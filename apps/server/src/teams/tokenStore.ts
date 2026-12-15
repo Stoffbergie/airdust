@@ -118,7 +118,8 @@ function extractJwt(raw: string): string {
   return "";
 }
 
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
+/** Decodes the JSON payload segment of a JWT without verifying its signature. */
+export function decodeJwtPayload(token: string): Record<string, unknown> | null {
   const payload = token.split(".")[1];
   if (!payload) return null;
   try {
@@ -132,27 +133,40 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
 }
 
 function readCookieRows(dbPath: string): ReadonlyArray<CookieRow> {
-  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-cookies-"));
+  const tmpDbPath = NodePath.join(tmpDir, "Cookies");
   try {
-    const rows = db
-      .prepare(
-        `SELECT host_key, name, encrypted_value
-         FROM cookies
-         WHERE (host_key LIKE '%teams%' OR host_key LIKE '%skype%')
-           AND (name = 'authtoken' OR name = 'skypetoken_asm')
-         ORDER BY expires_utc DESC`,
-      )
-      .all() as Array<Record<string, unknown>>;
-    return rows.map((row) => ({
-      host_key: String(row.host_key ?? ""),
-      name: String(row.name ?? ""),
-      encrypted_value:
-        row.encrypted_value instanceof Uint8Array
-          ? new Uint8Array(row.encrypted_value)
-          : new Uint8Array(),
-    }));
+    NodeFS.copyFileSync(dbPath, tmpDbPath);
+    for (const suffix of ["-wal", "-shm"]) {
+      const sidecar = `${dbPath}${suffix}`;
+      if (NodeFS.existsSync(sidecar)) {
+        NodeFS.copyFileSync(sidecar, `${tmpDbPath}${suffix}`);
+      }
+    }
+    const db = new DatabaseSync(tmpDbPath, { readOnly: true });
+    try {
+      const rows = db
+        .prepare(
+          `SELECT host_key, name, encrypted_value
+           FROM cookies
+           WHERE (host_key LIKE '%teams%' OR host_key LIKE '%skype%')
+             AND (name = 'authtoken' OR name = 'skypetoken_asm')
+           ORDER BY expires_utc DESC`,
+        )
+        .all() as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        host_key: String(row.host_key ?? ""),
+        name: String(row.name ?? ""),
+        encrypted_value:
+          row.encrypted_value instanceof Uint8Array
+            ? new Uint8Array(row.encrypted_value)
+            : new Uint8Array(),
+      }));
+    } finally {
+      db.close();
+    }
   } finally {
-    db.close();
+    NodeFS.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
@@ -178,6 +192,13 @@ function extractTokensWithKey(
     const exp = typeof payload?.exp === "number" ? payload.exp : 0;
     if (exp < nowSeconds) continue;
 
+    let skypeId: string | undefined;
+    if (typeof payload?.skypeid === "string" && payload.skypeid.length > 0) {
+      skypeId = payload.skypeid;
+    } else if (typeof payload?.oid === "string" && payload.oid.length > 0) {
+      skypeId = `orgid:${payload.oid}`;
+    }
+
     tokens.push({
       host: row.host_key,
       name: row.name,
@@ -185,7 +206,7 @@ function extractTokensWithKey(
       ...(typeof payload?.aud === "string" ? { audience: payload.aud } : {}),
       ...(typeof payload?.upn === "string" ? { upn: payload.upn } : {}),
       ...(typeof payload?.tid === "string" ? { tenantId: payload.tid } : {}),
-      ...(typeof payload?.skypeid === "string" ? { skypeId: payload.skypeid } : {}),
+      ...(skypeId !== undefined ? { skypeId } : {}),
       expiresAt: new Date(exp * 1000).toISOString(),
     });
   }

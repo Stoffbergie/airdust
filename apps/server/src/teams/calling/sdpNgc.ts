@@ -130,10 +130,39 @@ function deactivateMediaSection(section: SdpSection): void {
   }
 }
 
+function extractMid(lines: ReadonlyArray<string>): string | null {
+  for (const line of lines) {
+    if (line.startsWith("a=mid:")) return line.slice(6).trim();
+  }
+  return null;
+}
+
+function removeRejectedMidsFromBundle(
+  sessionSection: SdpSection,
+  rejectedMids: ReadonlySet<string>,
+): void {
+  if (rejectedMids.size === 0) return;
+  for (let i = 0; i < sessionSection.lines.length; i += 1) {
+    const line = sessionSection.lines[i];
+    if (!line || !line.startsWith("a=group:BUNDLE ")) continue;
+    const remaining = line
+      .slice("a=group:BUNDLE ".length)
+      .split(/\s+/)
+      .filter((mid) => mid.length > 0 && !rejectedMids.has(mid));
+    if (remaining.length > 0) {
+      sessionSection.lines[i] = `a=group:BUNDLE ${remaining.join(" ")}`;
+    } else {
+      sessionSection.lines.splice(i, 1);
+      i -= 1;
+    }
+  }
+}
+
 /** Adapts standard Chromium WebRTC SDP into Teams application/sdp-ngc-1.0 format. */
 export function toNgcSdp(options: ToNgcSdpOptions): string {
   const audioOnly = options.audioOnly ?? false;
   const sections = splitSections(options.sdp);
+  const rejectedMids = new Set<string>();
 
   let videoIndex = 0;
   for (const section of sections) {
@@ -142,6 +171,8 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
     if (section.kind === "video") {
       if (audioOnly) {
         deactivateMediaSection(section);
+        const mid = extractMid(section.lines);
+        if (mid !== null) rejectedMids.add(mid);
       } else {
         reorderVideoPayloads(section);
         if (!section.lines.some((line) => line.startsWith("a=label:"))) {
@@ -161,6 +192,11 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
         section.lines.push(`a=x-ssrc-range:${ssrc}-${ssrc + 99}`);
       }
     }
+  }
+
+  const sessionSection = sections[0];
+  if (sessionSection) {
+    removeRejectedMidsFromBundle(sessionSection, rejectedMids);
   }
 
   return joinSections(sections);

@@ -10,19 +10,19 @@ export interface IceServerConfig {
 export interface TrapRelayResult {
   readonly iceServers: ReadonlyArray<IceServerConfig>;
   readonly expiresInSeconds: number | null;
-  readonly rawRelayCount: number;
+  readonly tokenCount: number;
 }
 
 export interface FetchTrapOptions {
   readonly skypeToken: string;
-  readonly region?: "global" | "eu";
+  readonly region?: string;
   readonly tokenUrl?: string;
   readonly fetchImpl?: typeof fetch;
 }
 
 const DEFAULT_TRAP_TOKEN_URL = "https://teams.microsoft.com/trap/tokens";
-const GLOBAL_STUN_URL = "stun:worldaz.relay.teams.microsoft.com:3478";
-const EU_STUN_URL = "stun:euaz.relay.teams.microsoft.com:3478";
+const GLOBAL_RELAY_HOST = "worldaz.relay.teams.microsoft.com";
+const EU_RELAY_HOST = "euaz.relay.teams.microsoft.com";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
@@ -38,69 +38,44 @@ function generateTraceparent(): string {
   return `00-${traceId}-${parentId}-01`;
 }
 
-function collectRelayUrls(entry: Record<string, unknown>): ReadonlyArray<string> {
-  const urls: Array<string> = [];
-  if (Array.isArray(entry.urls)) {
-    for (const item of entry.urls) {
-      const value = asString(item);
-      if (value.length > 0) urls.push(value);
-    }
-  } else if (typeof entry.urls === "string" && entry.urls.trim().length > 0) {
-    urls.push(entry.urls.trim());
+function relayHostForRegion(region: string | undefined): string {
+  const normalized = (region ?? "").trim().toLowerCase();
+  if (normalized === "eu" || normalized === "emea" || normalized.startsWith("eu")) {
+    return EU_RELAY_HOST;
   }
-
-  const host = asString(entry.hostname);
-  if (host.length > 0) {
-    const udpPort = typeof entry.udpPort === "number" ? entry.udpPort : 3478;
-    const tcpPort = typeof entry.tcpPort === "number" ? entry.tcpPort : 443;
-    urls.push(`turn:${host}:${udpPort}?transport=udp`);
-    urls.push(`turns:${host}:${tcpPort}?transport=tcp`);
-  }
-
-  return [...new Set(urls)];
+  return GLOBAL_RELAY_HOST;
 }
 
-/** Parses a Microsoft TRAP token response into standard WebRTC RTCIceServer entries. */
-export function parseTrapTokenPayload(
-  payload: unknown,
-  region: "global" | "eu" = "global",
-): TrapRelayResult {
+/** Parses a live Microsoft Teams TRAP /trap/tokens response into standard WebRTC RTCIceServer entries. */
+export function parseTrapTokenPayload(payload: unknown, region?: string): TrapRelayResult {
   const root = asRecord(payload);
-  const topUsername = asString(root.username);
-  const topPassword = asString(root.password);
-  const expiresInSeconds = typeof root.expiresIn === "number" ? root.expiresIn : null;
-
-  let relayList: ReadonlyArray<unknown> = [];
-  if (Array.isArray(root.iceServers)) {
-    relayList = root.iceServers;
-  } else if (Array.isArray(root.relays)) {
-    relayList = root.relays;
-  }
-
+  const relayHost = relayHostForRegion(region);
+  const expiresInSeconds = typeof root.expires === "number" ? root.expires : null;
+  const rawTokens = Array.isArray(root.tokens) ? root.tokens : [];
   const servers: Array<IceServerConfig> = [];
-  for (const rawRelay of relayList) {
-    const relay = asRecord(rawRelay);
-    const urls = collectRelayUrls(relay);
-    if (urls.length === 0) continue;
-    const username = asString(relay.username) || topUsername;
-    const credential = asString(relay.credential || relay.password) || topPassword;
+
+  for (const rawEntry of rawTokens) {
+    const entry = asRecord(rawEntry);
+    const username = asString(entry.username);
+    const credential = asString(entry.password);
+    if (username.length === 0 || credential.length === 0) continue;
     servers.push({
-      urls,
-      ...(username.length > 0 ? { username } : {}),
-      ...(credential.length > 0 ? { credential } : {}),
+      urls: [
+        `turn:${relayHost}:3478?transport=udp`,
+        `turns:${relayHost}:443?transport=tcp`,
+        `turn:${GLOBAL_RELAY_HOST}:3478?transport=udp`,
+      ],
+      username,
+      credential,
     });
   }
 
-  const fallbackStun = region === "eu" ? EU_STUN_URL : GLOBAL_STUN_URL;
-  const hasFallback = servers.some((server) => server.urls.includes(fallbackStun));
-  if (!hasFallback) {
-    servers.push({ urls: [fallbackStun] });
-  }
+  servers.push({ urls: [`stun:${relayHost}:3478`] });
 
   return {
     iceServers: servers,
     expiresInSeconds,
-    rawRelayCount: relayList.length,
+    tokenCount: rawTokens.length,
   };
 }
 
@@ -108,7 +83,6 @@ export function parseTrapTokenPayload(
 export async function fetchTrapIceServers(options: FetchTrapOptions): Promise<TrapRelayResult> {
   const fetchFn = options.fetchImpl ?? fetch;
   const tokenUrl = options.tokenUrl ?? DEFAULT_TRAP_TOKEN_URL;
-  const region = options.region ?? "global";
 
   const response = await fetchFn(tokenUrl, {
     method: "GET",
@@ -126,5 +100,5 @@ export async function fetchTrapIceServers(options: FetchTrapOptions): Promise<Tr
   }
 
   const payload = await response.json();
-  return parseTrapTokenPayload(payload, region);
+  return parseTrapTokenPayload(payload, options.region);
 }

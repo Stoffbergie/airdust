@@ -14,11 +14,16 @@ export interface LocalParticipantIdentity {
 export interface TrouterCallbackLinks {
   readonly conversationEnd: string;
   readonly conversationUpdate: string;
+  readonly rosterUpdate: string;
   readonly localParticipantUpdate: string;
   readonly addParticipantSuccess: string;
   readonly addParticipantFailure: string;
-  readonly mediaRenegotiation: string;
+  readonly progress: string;
   readonly mediaAnswer: string;
+  readonly acceptance: string;
+  readonly redirection: string;
+  readonly end: string;
+  readonly mediaRenegotiation: string;
   readonly controlVideoStreaming: string;
   readonly updateMediaDescriptions: string;
 }
@@ -36,7 +41,22 @@ export interface JoinMeetingOptions {
   readonly fetchImpl?: typeof fetch;
 }
 
-export interface JoinMeetingResponse {
+export interface StartOneToOneCallOptions {
+  readonly skypeToken: string;
+  readonly peerMri: string;
+  readonly peerDisplayName?: string;
+  readonly threadId?: string;
+  readonly localParticipant: LocalParticipantIdentity;
+  readonly trouterSurl: string;
+  readonly sdpOffer: string;
+  readonly mediaLegId?: string;
+  readonly callId?: string;
+  readonly modalities?: ReadonlyArray<"Audio" | "Video">;
+  readonly conversationServiceUrl?: string;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export interface EpconvCallResponse {
   readonly callId: string;
   readonly participantId: string;
   readonly mediaLegId: string;
@@ -47,8 +67,7 @@ export interface JoinMeetingResponse {
   readonly rawBody: Record<string, unknown>;
 }
 
-const ENTERPRISE_EPCONV_URL = "https://api.flightproxy.teams.microsoft.com/api/v2/epconv";
-const FLIGHTPROXY_EP_PREFIX = "https://api.flightproxy.teams.microsoft.com/api/v2/ep/";
+const DEFAULT_ENTERPRISE_EPCONV_URL = "https://api.flightproxy.teams.microsoft.com/api/v2/epconv";
 const TEAMS_CALLING_CLIENT =
   "SkypeSpaces/1415/26070217343/os=mac; osVer=15; deviceType=computer; browser=chrome; browserVer=136.0.0.0/TsCallingVersion=2026.24.01.6/Ovb=0";
 const SDP_NGC_CONTENT_TYPE = "application/sdp-ngc-1.0";
@@ -59,6 +78,15 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+function flightproxyPrefixFor(conversationServiceUrl: string | undefined): string {
+  try {
+    const parsed = new URL(conversationServiceUrl || DEFAULT_ENTERPRISE_EPCONV_URL);
+    return `${parsed.origin}/api/v2/ep/`;
+  } catch {
+    return "https://api.flightproxy.teams.microsoft.com/api/v2/ep/";
+  }
 }
 
 /** Builds the standard Teams calling headers required by Flightproxy and Call Controller endpoints. */
@@ -88,27 +116,35 @@ export function buildTrouterCallbackLinks(
   return {
     conversationEnd: `${root}/conv/convEnd/`,
     conversationUpdate: `${root}/conv/convUpdate/`,
+    rosterUpdate: `${root}/conv/rosterUpdate/`,
     localParticipantUpdate: `${root}/conv/localParticipantUpdate/`,
     addParticipantSuccess: `${root}/conv/addParticipantSuccess/`,
     addParticipantFailure: `${root}/conv/addParticipantFailure/`,
+    progress: `${root}/call/progress/`,
+    mediaAnswer: `${root}/call/mediaAnswer/`,
+    acceptance: `${root}/call/acceptance/`,
+    redirection: `${root}/call/redirection/`,
+    end: `${root}/call/end/`,
     mediaRenegotiation: `${root}/media/mediaRenegotiation/`,
-    mediaAnswer: `${root}/media/mediaAnswer/`,
     controlVideoStreaming: `${root}/media/controlVideoStreaming/`,
     updateMediaDescriptions: `${root}/media/updateMediaDescriptions/`,
   };
 }
 
 /** Rewrites a direct Teams backend controller URL to route through Enterprise Flightproxy. */
-export function toFlightproxyUrl(url: string): string {
+export function toFlightproxyUrl(url: string, conversationServiceUrl?: string): string {
   if (!url.startsWith("https://")) return url;
-  if (url.startsWith("https://api.flightproxy.teams.microsoft.com/")) return url;
-  return `${FLIGHTPROXY_EP_PREFIX}${url.slice("https://".length)}`;
+  if (/^https:\/\/api(?:-[a-z]+)?\.flightproxy\.teams\.microsoft\.com\//.test(url)) return url;
+  return `${flightproxyPrefixFor(conversationServiceUrl)}${url.slice("https://".length)}`;
 }
 
 /** Derives the conversation leave URL from a conversationController URL. */
-export function buildConversationLeaveUrl(conversationController: string): string | null {
+export function buildConversationLeaveUrl(
+  conversationController: string,
+  conversationServiceUrl?: string,
+): string | null {
   if (conversationController.trim().length === 0) return null;
-  const proxied = toFlightproxyUrl(conversationController.trim());
+  const proxied = toFlightproxyUrl(conversationController.trim(), conversationServiceUrl);
   const queryIdx = proxied.indexOf("?");
   if (queryIdx < 0) {
     return `${proxied.replace(/\/+$/, "")}/leave`;
@@ -116,6 +152,33 @@ export function buildConversationLeaveUrl(conversationController: string): strin
   const base = proxied.slice(0, queryIdx).replace(/\/+$/, "");
   const query = proxied.slice(queryIdx);
   return `${base}/leave${query}`;
+}
+
+function buildConversationRequestBase(
+  links: TrouterCallbackLinks,
+  options: { readonly suppressDialout: boolean; readonly conversationType: "group" | "p2p" },
+): Record<string, unknown> {
+  return {
+    conversationType: options.conversationType,
+    suppressDialout: options.suppressDialout,
+    applicationType: "web",
+    roster: {
+      type: "Delta",
+      rosterUpdate: links.rosterUpdate,
+    },
+    properties: {
+      allowConversationWithoutHost: true,
+      enableGroupCallEventMessages: true,
+      enableGroupCallUpgradeMessage: true,
+    },
+    links: {
+      conversationEnd: links.conversationEnd,
+      conversationUpdate: links.conversationUpdate,
+      localParticipantUpdate: links.localParticipantUpdate,
+      addParticipantSuccess: links.addParticipantSuccess,
+      addParticipantFailure: links.addParticipantFailure,
+    },
+  };
 }
 
 /** Builds the epconv POST body for joining a scheduled or channel Teams meeting over WebRTC. */
@@ -139,40 +202,37 @@ export function buildMeetingJoinPayload(options: {
   };
 
   return {
-    conversationRequest: {
+    conversationRequest: buildConversationRequestBase(options.links, {
       conversationType: "group",
-      applicationType: "web",
       suppressDialout: true,
-      properties: {
-        allowConversationWithoutHost: true,
-        enableGroupCallEventMessages: true,
-        enableGroupCallUpgradeMessage: true,
-      },
-      links: {
-        conversationEnd: options.links.conversationEnd,
-        conversationUpdate: options.links.conversationUpdate,
-        localParticipantUpdate: options.links.localParticipantUpdate,
-        addParticipantSuccess: options.links.addParticipantSuccess,
-        addParticipantFailure: options.links.addParticipantFailure,
-      },
-      groupContext: {
-        threadId: options.locator.threadId,
-        messageId: options.locator.messageId,
-      },
-      meetingInfo: {
-        meetingType: options.locator.meetingType === "scheduled" ? 1 : 2,
-        tenantId: options.locator.tenantId,
-        organizerId: options.locator.organizerId,
-        replyChainMessageId: options.locator.messageId,
-      },
+    }),
+    participants: {
+      from: participant,
+      to: [],
+    },
+    capabilities: null,
+    endpointCapabilities: {
+      modalities,
+    },
+    groupContext: null,
+    groupChat: {
+      threadId: options.locator.threadId,
+      messageId: options.locator.messageId,
+    },
+    meetingInfo: {
+      meetingType: options.locator.meetingType === "scheduled" ? 1 : 2,
+      tenantId: options.locator.tenantId,
+      organizerId: options.locator.organizerId,
+      replyChainMessageId: options.locator.messageId,
     },
     callInvitation: {
       callModalities: modalities,
       links: {
+        progress: options.links.progress,
         mediaAnswer: options.links.mediaAnswer,
-        mediaRenegotiation: options.links.mediaRenegotiation,
-        controlVideoStreaming: options.links.controlVideoStreaming,
-        updateMediaDescriptions: options.links.updateMediaDescriptions,
+        acceptance: options.links.acceptance,
+        redirection: options.links.redirection,
+        end: options.links.end,
       },
       mediaContent: {
         contentType: SDP_NGC_CONTENT_TYPE,
@@ -180,12 +240,82 @@ export function buildMeetingJoinPayload(options: {
         mediaLegId: options.mediaLegId,
       },
     },
+    debugContent: {
+      callId: options.callId,
+      participantId: options.participantId,
+    },
+  };
+}
+
+/** Builds the epconv POST body for starting an outgoing 1:1 Teams call. */
+export function buildOneToOneCallPayload(options: {
+  readonly peerMri: string;
+  readonly peerDisplayName?: string;
+  readonly threadId?: string;
+  readonly localParticipant: LocalParticipantIdentity;
+  readonly participantId: string;
+  readonly callId: string;
+  readonly mediaLegId: string;
+  readonly sdpOffer: string;
+  readonly links: TrouterCallbackLinks;
+  readonly modalities?: ReadonlyArray<"Audio" | "Video">;
+}): Record<string, unknown> {
+  const modalities = options.modalities ?? ["Audio", "Video"];
+  const toEntry: Record<string, unknown> = { id: options.peerMri };
+  if (options.peerDisplayName) toEntry.displayName = options.peerDisplayName;
+
+  return {
+    conversationRequest: buildConversationRequestBase(options.links, {
+      conversationType: "p2p",
+      suppressDialout: false,
+    }),
     participants: {
-      from: participant,
+      from: {
+        id: options.localParticipant.mri,
+        displayName: options.localParticipant.displayName,
+        endpointId: options.localParticipant.endpointId,
+        participantId: options.participantId,
+        languageId: options.localParticipant.languageId ?? "en-US",
+      },
+      to: [toEntry],
+    },
+    capabilities: null,
+    endpointCapabilities: {
+      modalities,
+    },
+    groupContext: null,
+    groupChat: options.threadId ? { threadId: options.threadId, messageId: null } : null,
+    callInvitation: {
+      callModalities: modalities,
+      links: {
+        progress: options.links.progress,
+        mediaAnswer: options.links.mediaAnswer,
+        acceptance: options.links.acceptance,
+        redirection: options.links.redirection,
+        end: options.links.end,
+      },
+      mediaContent: {
+        contentType: SDP_NGC_CONTENT_TYPE,
+        blob: options.sdpOffer,
+        mediaLegId: options.mediaLegId,
+      },
     },
     debugContent: {
       callId: options.callId,
       participantId: options.participantId,
+    },
+  };
+}
+
+/** Builds the callAcceptanceAcknowledgement payload posted after receiving callAcceptance. */
+export function buildAcceptanceAckPayload(links: TrouterCallbackLinks): Record<string, unknown> {
+  return {
+    callAcceptanceAcknowledgement: {
+      links: {
+        mediaRenegotiation: links.mediaRenegotiation,
+        controlVideoStreaming: links.controlVideoStreaming,
+        updateMediaDescriptions: links.updateMediaDescriptions,
+      },
     },
   };
 }
@@ -196,6 +326,7 @@ export function buildIncomingAttachPayload(options: {
   readonly participantId: string;
   readonly conversationController: string;
   readonly links: TrouterCallbackLinks;
+  readonly conversationServiceUrl?: string;
 }): Record<string, unknown> {
   return {
     endpointCapabilities: {
@@ -204,11 +335,15 @@ export function buildIncomingAttachPayload(options: {
     additionalActions: [
       {
         name: "join",
-        url: toFlightproxyUrl(options.conversationController),
+        url: toFlightproxyUrl(options.conversationController, options.conversationServiceUrl),
         waitForResponse: true,
         input: {
           conversationRequest: {
             applicationType: "web",
+            roster: {
+              type: "Delta",
+              rosterUpdate: options.links.rosterUpdate,
+            },
             links: {
               conversationEnd: options.links.conversationEnd,
               conversationUpdate: options.links.conversationUpdate,
@@ -265,9 +400,58 @@ export function buildIncomingAcceptPayload(options: {
   };
 }
 
-/** Posts a Teams meeting join offer to Enterprise Flightproxy epconv. */
-export async function joinTeamsMeeting(options: JoinMeetingOptions): Promise<JoinMeetingResponse> {
+async function postEpconv(options: {
+  readonly skypeToken: string;
+  readonly callId: string;
+  readonly participantId: string;
+  readonly mediaLegId: string;
+  readonly payload: Record<string, unknown>;
+  readonly conversationServiceUrl?: string;
+  readonly fetchImpl?: typeof fetch;
+}): Promise<EpconvCallResponse> {
   const fetchFn = options.fetchImpl ?? fetch;
+  const serviceUrl = options.conversationServiceUrl ?? DEFAULT_ENTERPRISE_EPCONV_URL;
+  const response = await fetchFn(serviceUrl, {
+    method: "POST",
+    headers: buildCallControlHeaders({
+      skypeToken: options.skypeToken,
+      chainId: options.callId,
+    }),
+    body: JSON.stringify(options.payload),
+  });
+
+  const rawBody = asRecord(await response.json().catch(() => ({})));
+  if (!response.ok) {
+    throw new Error(
+      `Teams epconv request failed (${response.status}): ${JSON.stringify(rawBody).slice(0, 280)}`,
+    );
+  }
+
+  const conv = asRecord(rawBody.conversation);
+  const convLinks = asRecord(conv.links);
+  const callAcceptance = asRecord(rawBody.callAcceptance);
+  const mediaContent = asRecord(callAcceptance.mediaContent ?? rawBody.mediaContent);
+  const conversationController =
+    asString(conv.conversationController || rawBody.conversationController).trim() || null;
+  const leaveUrl =
+    asString(convLinks.leave).trim() ||
+    (conversationController ? buildConversationLeaveUrl(conversationController, serviceUrl) : null);
+  const sdpAnswer = asString(mediaContent.blob).trim() || null;
+
+  return {
+    callId: options.callId,
+    participantId: options.participantId,
+    mediaLegId: options.mediaLegId,
+    status: response.status,
+    conversationController,
+    leaveUrl,
+    sdpAnswer,
+    rawBody,
+  };
+}
+
+/** Posts a Teams meeting join offer to Enterprise Flightproxy epconv. */
+export async function joinTeamsMeeting(options: JoinMeetingOptions): Promise<EpconvCallResponse> {
   const callId = options.callId ?? NodeCrypto.randomUUID();
   const participantId = options.localParticipant.participantId ?? NodeCrypto.randomUUID();
   const mediaLegId = options.mediaLegId ?? NodeCrypto.randomBytes(8).toString("hex").toUpperCase();
@@ -288,43 +472,78 @@ export async function joinTeamsMeeting(options: JoinMeetingOptions): Promise<Joi
     ...(options.modalities !== undefined ? { modalities: options.modalities } : {}),
   });
 
-  const response = await fetchFn(options.conversationServiceUrl ?? ENTERPRISE_EPCONV_URL, {
-    method: "POST",
-    headers: buildCallControlHeaders({
-      skypeToken: options.skypeToken,
-      chainId: callId,
-    }),
-    body: JSON.stringify(payload),
-  });
-
-  const rawBody = asRecord(await response.json().catch(() => ({})));
-  if (!response.ok) {
-    throw new Error(
-      `Teams epconv join failed (${response.status}): ${JSON.stringify(rawBody).slice(0, 240)}`,
-    );
-  }
-
-  const conv = asRecord(rawBody.conversation);
-  const convLinks = asRecord(conv.links);
-  const callAcceptance = asRecord(rawBody.callAcceptance);
-  const mediaContent = asRecord(callAcceptance.mediaContent ?? rawBody.mediaContent);
-  const conversationController =
-    asString(conv.conversationController || rawBody.conversationController).trim() || null;
-  const leaveUrl =
-    asString(convLinks.leave).trim() ||
-    (conversationController ? buildConversationLeaveUrl(conversationController) : null);
-  const sdpAnswer = asString(mediaContent.blob).trim() || null;
-
-  return {
+  return postEpconv({
+    skypeToken: options.skypeToken,
     callId,
     participantId,
     mediaLegId,
-    status: response.status,
-    conversationController,
-    leaveUrl,
-    sdpAnswer,
-    rawBody,
-  };
+    payload,
+    ...(options.conversationServiceUrl !== undefined
+      ? { conversationServiceUrl: options.conversationServiceUrl }
+      : {}),
+    ...(options.fetchImpl !== undefined ? { fetchImpl: options.fetchImpl } : {}),
+  });
+}
+
+/** Starts an outgoing 1:1 Teams call via Enterprise Flightproxy epconv. */
+export async function startOneToOneCall(
+  options: StartOneToOneCallOptions,
+): Promise<EpconvCallResponse> {
+  const callId = options.callId ?? NodeCrypto.randomUUID();
+  const participantId = options.localParticipant.participantId ?? NodeCrypto.randomUUID();
+  const mediaLegId = options.mediaLegId ?? NodeCrypto.randomBytes(8).toString("hex").toUpperCase();
+  const callHash = NodeCrypto.createHash("sha256").update(callId).digest("hex").slice(0, 8);
+  const links = buildTrouterCallbackLinks(
+    options.trouterSurl,
+    options.localParticipant.endpointId,
+    callHash,
+  );
+  const payload = buildOneToOneCallPayload({
+    peerMri: options.peerMri,
+    ...(options.peerDisplayName !== undefined ? { peerDisplayName: options.peerDisplayName } : {}),
+    ...(options.threadId !== undefined ? { threadId: options.threadId } : {}),
+    localParticipant: options.localParticipant,
+    participantId,
+    callId,
+    mediaLegId,
+    sdpOffer: options.sdpOffer,
+    links,
+    ...(options.modalities !== undefined ? { modalities: options.modalities } : {}),
+  });
+
+  return postEpconv({
+    skypeToken: options.skypeToken,
+    callId,
+    participantId,
+    mediaLegId,
+    payload,
+    ...(options.conversationServiceUrl !== undefined
+      ? { conversationServiceUrl: options.conversationServiceUrl }
+      : {}),
+    ...(options.fetchImpl !== undefined ? { fetchImpl: options.fetchImpl } : {}),
+  });
+}
+
+/** Sends a JSON control action (attach, progress, accept, reject, renegotiation answer, ack) to a Teams call link. */
+export async function postCallControlLink(options: {
+  readonly skypeToken: string;
+  readonly url: string;
+  readonly body: Record<string, unknown>;
+  readonly chainId?: string;
+  readonly conversationServiceUrl?: string;
+  readonly fetchImpl?: typeof fetch;
+}): Promise<{ readonly status: number; readonly body: Record<string, unknown> }> {
+  const fetchFn = options.fetchImpl ?? fetch;
+  const response = await fetchFn(toFlightproxyUrl(options.url, options.conversationServiceUrl), {
+    method: "POST",
+    headers: buildCallControlHeaders({
+      skypeToken: options.skypeToken,
+      ...(options.chainId !== undefined ? { chainId: options.chainId } : {}),
+    }),
+    body: JSON.stringify(options.body),
+  });
+  const body = asRecord(await response.json().catch(() => ({})));
+  return { status: response.status, body };
 }
 
 /** Leaves an active Teams call or meeting by POSTing the conversation leave link. */
@@ -332,16 +551,20 @@ export async function leaveTeamsCall(options: {
   readonly skypeToken: string;
   readonly leaveUrl: string;
   readonly chainId?: string;
+  readonly conversationServiceUrl?: string;
   readonly fetchImpl?: typeof fetch;
 }): Promise<number> {
   const fetchFn = options.fetchImpl ?? fetch;
-  const response = await fetchFn(toFlightproxyUrl(options.leaveUrl), {
-    method: "POST",
-    headers: buildCallControlHeaders({
-      skypeToken: options.skypeToken,
-      ...(options.chainId !== undefined ? { chainId: options.chainId } : {}),
-    }),
-    body: "{}",
-  });
+  const response = await fetchFn(
+    toFlightproxyUrl(options.leaveUrl, options.conversationServiceUrl),
+    {
+      method: "POST",
+      headers: buildCallControlHeaders({
+        skypeToken: options.skypeToken,
+        ...(options.chainId !== undefined ? { chainId: options.chainId } : {}),
+      }),
+      body: "{}",
+    },
+  );
   return response.status;
 }

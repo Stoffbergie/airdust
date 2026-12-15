@@ -86,8 +86,10 @@ describe("sdpNgc", () => {
     expect(ngc).toContain("a=x-ssrc-range:2002002-2002101");
   });
 
-  it("supports an audio-only fast path that deactivates video m-lines", () => {
+  it("supports an audio-only fast path that deactivates video m-lines and updates BUNDLE", () => {
     const ngc = toNgcSdp({ sdp: SAMPLE_CHROMIUM_SDP, audioOnly: true });
+    expect(ngc).toContain("a=group:BUNDLE 0\r\n");
+    expect(ngc).not.toContain("a=group:BUNDLE 0 1");
     expect(ngc).toContain("m=video 0 UDP/TLS/RTP/SAVPF");
     expect(ngc).not.toContain("a=label:main-video");
     expect(ngc).toContain("a=x-ssrc-range:1001001-1001100");
@@ -128,41 +130,47 @@ describe("sdpNgc", () => {
 });
 
 describe("trapRelay", () => {
-  it("parses TRAP relay payloads into RTCIceServer configs with regional STUN fallback", async () => {
+  it("parses live TRAP /trap/tokens payloads into RTCIceServer configs with regional relays", async () => {
     const parsed = parseTrapTokenPayload(
       {
-        expiresIn: 3600,
-        username: "turn-user",
-        password: "turn-password",
-        relays: [{ hostname: "worldaz.relay.teams.microsoft.com", udpPort: 3478, tcpPort: 443 }],
+        tokens: [
+          {
+            realm: '"rtcmedia"',
+            username: "turn-user",
+            password: "turn-password",
+          },
+        ],
+        expires: 604800,
       },
-      "global",
+      "emea",
     );
-    expect(parsed.expiresInSeconds).toBe(3600);
+    expect(parsed.expiresInSeconds).toBe(604800);
+    expect(parsed.tokenCount).toBe(1);
     expect(parsed.iceServers[0]).toEqual({
       urls: [
+        "turn:euaz.relay.teams.microsoft.com:3478?transport=udp",
+        "turns:euaz.relay.teams.microsoft.com:443?transport=tcp",
         "turn:worldaz.relay.teams.microsoft.com:3478?transport=udp",
-        "turns:worldaz.relay.teams.microsoft.com:443?transport=tcp",
       ],
       username: "turn-user",
       credential: "turn-password",
     });
     expect(parsed.iceServers[1]).toEqual({
-      urls: ["stun:worldaz.relay.teams.microsoft.com:3478"],
+      urls: ["stun:euaz.relay.teams.microsoft.com:3478"],
     });
 
     const fetched = await fetchTrapIceServers({
       skypeToken: "skype-jwt",
-      region: "eu",
+      region: "global",
       fetchImpl: async (input, init) => {
         expect(String(input)).toBe("https://teams.microsoft.com/trap/tokens");
         const headers = init?.headers as Record<string, string>;
         expect(headers["X-Skypetoken"]).toBe("skype-jwt");
         expect(headers["api-version"]).toBe("2");
-        return new Response(JSON.stringify({ relays: [] }), { status: 200 });
+        return new Response(JSON.stringify({ tokens: [], expires: 3600 }), { status: 200 });
       },
     });
-    expect(fetched.iceServers).toEqual([{ urls: ["stun:euaz.relay.teams.microsoft.com:3478"] }]);
+    expect(fetched.iceServers).toEqual([{ urls: ["stun:worldaz.relay.teams.microsoft.com:3478"] }]);
   });
 });
 
@@ -336,14 +344,19 @@ describe("trouterClient", () => {
       classifyTrouterEvent({ id: 1, method: "POST", url, headers: {}, body: {} }).kind;
 
     expect(kindOf(links.conversationEnd)).toBe("callEnd");
+    expect(kindOf(links.end)).toBe("callEnd");
     expect(kindOf(links.conversationUpdate)).toBe("rosterUpdate");
+    expect(kindOf(links.rosterUpdate)).toBe("rosterUpdate");
     expect(kindOf(links.mediaRenegotiation)).toBe("mediaRenegotiation");
     expect(kindOf(links.mediaAnswer)).toBe("mediaAnswer");
+    expect(kindOf(links.acceptance)).toBe("mediaAnswer");
     expect(kindOf(links.localParticipantUpdate)).toBe("callUpdate");
     expect(kindOf(links.addParticipantSuccess)).toBe("callUpdate");
     expect(kindOf(links.addParticipantFailure)).toBe("callUpdate");
     expect(kindOf(links.controlVideoStreaming)).toBe("callUpdate");
     expect(kindOf(links.updateMediaDescriptions)).toBe("callUpdate");
+    expect(kindOf(links.progress)).toBe("callUpdate");
+    expect(kindOf(links.redirection)).toBe("callUpdate");
   });
 });
 
@@ -371,11 +384,13 @@ describe("epconvClient", () => {
         expect(headers["X-Skypetoken"]).toBe("skype-jwt");
         expect(headers["X-Microsoft-Skype-Client"]).toContain("SkypeSpaces/");
         const parsed = JSON.parse(String(init?.body)) as {
-          conversationRequest: { meetingInfo: { tenantId: string; organizerId: string } };
+          groupChat: { threadId: string; messageId: string };
+          meetingInfo: { tenantId: string; organizerId: string };
           callInvitation: { mediaContent: { contentType: string } };
         };
-        expect(parsed.conversationRequest.meetingInfo.tenantId).toBe("tid-1");
-        expect(parsed.conversationRequest.meetingInfo.organizerId).toBe("oid-1");
+        expect(parsed.groupChat.threadId).toBe("19:meeting_demo@thread.v2");
+        expect(parsed.meetingInfo.tenantId).toBe("tid-1");
+        expect(parsed.meetingInfo.organizerId).toBe("oid-1");
         expect(parsed.callInvitation.mediaContent.contentType).toBe("application/sdp-ngc-1.0");
         return new Response(
           JSON.stringify({

@@ -26,26 +26,29 @@ import {
   parseConsumptionHorizonMs,
 } from "@teamdust/shared/messageFormat";
 
-import { getAuthTokenForTenant, type ExtractedToken } from "./tokenStore.ts";
+import { decodeJwtPayload, getAuthTokenForTenant, type ExtractedToken } from "./tokenStore.ts";
 
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_AMS_URL = "https://api.asm.skype.com";
 const TEAMS_WEB_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-interface RegionGtms {
+export interface RegionGtms {
   readonly chatService: string;
   readonly middleTier: string;
   readonly unifiedPresence: string;
   readonly ams: string;
   readonly csa: string;
+  readonly callingConversationServiceUrl: string;
+  readonly callingRegistrarUrl: string;
 }
 
-interface TeamsAuthSession {
+export interface TeamsAuthSession {
   readonly tenantId: string;
   readonly upn: string;
   readonly skypeId: string;
   readonly selfMri: string;
+  readonly region: string;
   readonly authToken: ExtractedToken;
   readonly skypeToken: string;
   readonly skypeExpiresAtMs: number;
@@ -197,18 +200,43 @@ export class TeamsApiClient {
     const ams = asString(rawRegion.ams) || DEFAULT_AMS_URL;
     const csa =
       asString(rawRegion.teamsAndChannelsProvisioningService) || "https://teams.microsoft.com";
-    const skypeId = authToken.skypeId ?? "";
-    const selfMri = canonicalMri(skypeId.startsWith("8:") ? skypeId : `8:${skypeId}`);
+    const callingConversationServiceUrl =
+      asString(rawRegion.calling_conversationServiceUrl) ||
+      "https://api.flightproxy.teams.microsoft.com/api/v2/epconv";
+    const callingRegistrarUrl =
+      asString(rawRegion.calling_registrarUrl) ||
+      "https://teams.microsoft.com/registrar/prod/V2/registrations";
+
+    const skypeClaims = decodeJwtPayload(skypeToken);
+    const region =
+      asString(payload.region || skypeClaims?.rgn)
+        .trim()
+        .toLowerCase() || "global";
+    let skypeId = authToken.skypeId?.trim() ?? "";
+    if (skypeId.length === 0) {
+      skypeId = asString(skypeClaims?.skypeid).trim();
+    }
+    const selfMri =
+      skypeId.length > 0 ? canonicalMri(skypeId.startsWith("8:") ? skypeId : `8:${skypeId}`) : "";
 
     this.session = {
       tenantId: authToken.tenantId ?? "default",
       upn: authToken.upn ?? "",
       skypeId,
       selfMri,
+      region,
       authToken,
       skypeToken,
       skypeExpiresAtMs: Date.now() + expiresInSeconds * 1000,
-      regionGtms: { chatService, middleTier, unifiedPresence, ams, csa },
+      regionGtms: {
+        chatService,
+        middleTier,
+        unifiedPresence,
+        ams,
+        csa,
+        callingConversationServiceUrl,
+        callingRegistrarUrl,
+      },
     };
     return this.session;
   }

@@ -252,16 +252,20 @@ export function classifyTrouterEvent(request: TrouterIncomingRequest): TrouterSi
   if (url.endsWith("/messaging")) {
     return { kind: "chatEvent", requestUrl: url, payload: bodyObj };
   }
-  if (url.endsWith("/rosterUpdate") || url.includes("/convUpdate")) {
+  if (url.includes("/rosterUpdate") || url.includes("/convUpdate")) {
     return { kind: "rosterUpdate", requestUrl: url, payload: bodyObj };
   }
-  if (url.endsWith("/end") || url.includes("/convEnd") || bodyObj.callEnd !== undefined) {
+  if (url.includes("/end") || url.includes("/convEnd") || bodyObj.callEnd !== undefined) {
     return { kind: "callEnd", requestUrl: url, payload: bodyObj };
   }
   if (url.includes("/mediaRenegotiation") || bodyObj.mediaNegotiation !== undefined) {
     return { kind: "mediaRenegotiation", requestUrl: url, payload: bodyObj };
   }
-  if (url.includes("/mediaAnswer") || bodyObj.callAcceptance !== undefined) {
+  if (
+    url.includes("/mediaAnswer") ||
+    url.includes("/acceptance") ||
+    bodyObj.callAcceptance !== undefined
+  ) {
     return { kind: "mediaAnswer", requestUrl: url, payload: bodyObj };
   }
   if (
@@ -269,7 +273,9 @@ export function classifyTrouterEvent(request: TrouterIncomingRequest): TrouterSi
     url.includes("/addParticipantSuccess") ||
     url.includes("/addParticipantFailure") ||
     url.includes("/controlVideoStreaming") ||
-    url.includes("/updateMediaDescriptions")
+    url.includes("/updateMediaDescriptions") ||
+    url.includes("/progress") ||
+    url.includes("/redirection")
   ) {
     return { kind: "callUpdate", requestUrl: url, payload: bodyObj };
   }
@@ -427,6 +433,7 @@ export class TrouterClient {
       }),
     );
     params.set("con_num", `${Date.now()}_${this.connectionAttempt}`);
+    params.set("t", String(Date.now()));
     this.connectionAttempt += 1;
     params.set("epid", this.endpointId);
     if (allocation.ccid.length > 0) {
@@ -490,6 +497,10 @@ export class TrouterClient {
       });
       socket.addEventListener("close", () => {
         this.clearTimers();
+        if (!settled) {
+          settled = true;
+          reject(new Error("Trouter WebSocket closed before open."));
+        }
         this.onStateChange?.("closed");
       });
       socket.addEventListener("message", (event) => {
@@ -644,7 +655,19 @@ export class TrouterClient {
     if (rawFrame.startsWith("3:")) {
       const started = Date.now();
       const decoded = decodeTrouterFrame(rawFrame);
-      if (decoded === null) return;
+      if (decoded === null) {
+        const idMatch = /"id"\s*:\s*(\d+)/.exec(rawFrame);
+        if (idMatch?.[1]) {
+          this.socket?.send(
+            buildTrouterAckFrame(
+              { id: Number(idMatch[1]), headers: {} },
+              200,
+              Date.now() - started,
+            ),
+          );
+        }
+        return;
+      }
       const ack = buildTrouterAckFrame(decoded, 200, Date.now() - started);
       this.socket?.send(ack);
       this.onEvent?.(classifyTrouterEvent(decoded));

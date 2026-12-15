@@ -1,5 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalConsole:off -- Read-only macOS diagnostic probe for Teams WebRTC calling prerequisites.
+// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalConsole:off globalTimers:off globalDate:off -- Safe macOS diagnostic probe for Teams WebRTC calling prerequisites and solo epconv handshake.
+import * as NodeCrypto from "node:crypto";
+
+import { joinTeamsMeeting, leaveTeamsCall } from "../apps/server/src/teams/calling/epconvClient.ts";
 import { parseTeamsMeetingLink } from "../apps/server/src/teams/calling/meetingLink.ts";
+import { toNgcSdp } from "../apps/server/src/teams/calling/sdpNgc.ts";
 import { fetchTrapIceServers } from "../apps/server/src/teams/calling/trapRelay.ts";
 import { TrouterClient } from "../apps/server/src/teams/calling/trouterClient.ts";
 import { TeamsApiClient } from "../apps/server/src/teams/TeamsApi.ts";
@@ -8,60 +12,134 @@ function parseArgs(argv: ReadonlyArray<string>): {
   readonly region: "global" | "eu";
   readonly joinUrl: string | null;
   readonly probeRegistrar: boolean;
+  readonly soloJoin: boolean;
 } {
   let region: "global" | "eu" = "global";
   let joinUrl: string | null = null;
   let probeRegistrar = false;
+  let soloJoin = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--eu") region = "eu";
     if (arg === "--register") probeRegistrar = true;
+    if (arg === "--solo-join") soloJoin = true;
     if (arg === "--join-url" && argv[i + 1]) {
       joinUrl = argv[i + 1] ?? null;
       i += 1;
     }
   }
-  return { region, joinUrl, probeRegistrar };
+  return { region, joinUrl, probeRegistrar, soloJoin };
+}
+
+function buildProbeSdpOffer(): string {
+  const fingerprint = Array.from(NodeCrypto.randomBytes(32))
+    .map((b) => b.toString(16).padStart(2, "0").toUpperCase())
+    .join(":");
+  const ufrag = NodeCrypto.randomBytes(4).toString("hex");
+  const pwd = NodeCrypto.randomBytes(18).toString("base64url");
+  return toNgcSdp({
+    sdp: [
+      "v=0",
+      `o=- ${Date.now()} 2 IN IP4 127.0.0.1`,
+      "s=-",
+      "t=0 0",
+      "a=group:BUNDLE 0 1",
+      "m=audio 9 UDP/TLS/RTP/SAVPF 111",
+      "c=IN IP4 0.0.0.0",
+      `a=ice-ufrag:${ufrag}`,
+      `a=ice-pwd:${pwd}`,
+      `a=fingerprint:sha-256 ${fingerprint}`,
+      "a=setup:actpass",
+      "a=mid:0",
+      "a=sendrecv",
+      "a=rtcp-mux",
+      "a=rtpmap:111 opus/48000/2",
+      "a=fmtp:111 minptime=10;useinbandfec=1",
+      "a=ssrc:1001001 cname:teamdust-probe",
+      "a=candidate:1 1 UDP 2122260223 192.0.2.1 50000 typ host",
+      "m=video 9 UDP/TLS/RTP/SAVPF 106 107",
+      "c=IN IP4 0.0.0.0",
+      `a=ice-ufrag:${ufrag}`,
+      `a=ice-pwd:${pwd}`,
+      `a=fingerprint:sha-256 ${fingerprint}`,
+      "a=setup:actpass",
+      "a=mid:1",
+      "a=sendrecv",
+      "a=rtcp-mux",
+      "a=rtpmap:106 H264/90000",
+      "a=fmtp:106 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f;sps-pps-idr-in-keyframe=1",
+      "a=rtcp-fb:106 nack",
+      "a=rtcp-fb:106 nack pli",
+      "a=rtcp-fb:106 ccm fir",
+      "a=rtcp-fb:106 transport-cc",
+      "a=rtpmap:107 rtx/90000",
+      "a=fmtp:107 apt=106",
+      "a=ssrc:2002002 cname:teamdust-probe",
+      "a=candidate:1 1 UDP 2122260223 192.0.2.1 50000 typ host",
+    ].join("\r\n"),
+  });
 }
 
 async function main(): Promise<void> {
-  const { region, joinUrl, probeRegistrar } = parseArgs(process.argv.slice(2));
+  const { region, joinUrl, probeRegistrar, soloJoin } = parseArgs(process.argv.slice(2));
   const api = new TeamsApiClient();
   const session = await api.ensureSession();
   console.log("[1/3] authz OK", {
-    tenantId: session.tenantId,
-    selfMri: session.selfMri,
-    skypeTokenLen: session.skypeToken.length,
-    regionGtms: session.regionGtms,
+    region: session.region,
+    hasSelfMri: session.selfMri.length > 0,
+    callingConversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+    callingRegistrarUrl: session.regionGtms.callingRegistrarUrl,
   });
 
   const trap = await fetchTrapIceServers({
     skypeToken: session.skypeToken,
-    region,
+    region: session.region,
   });
   console.log("[2/3] TRAP /trap/tokens OK", {
-    rawRelayCount: trap.rawRelayCount,
+    tokenCount: trap.tokenCount,
     expiresInSeconds: trap.expiresInSeconds,
-    iceServerCount: trap.iceServers.length,
     urls: trap.iceServers.flatMap((server) => server.urls),
   });
 
+  const receivedEvents: Array<{
+    readonly kind: string;
+    readonly url: string;
+    readonly keys: ReadonlyArray<string>;
+    readonly sdpHead?: string;
+  }> = [];
   const trouter = new TrouterClient({
     skypeToken: session.skypeToken,
     authToken: session.authToken.token,
     region,
+    registrarUrl: session.regionGtms.callingRegistrarUrl,
     register: false,
     onEvent: (event) => {
-      console.log("[trouter event]", event.kind, event.requestUrl);
+      const payload =
+        typeof event.payload === "object" && event.payload !== null
+          ? (event.payload as Record<string, unknown>)
+          : {};
+      const ca = (payload.callAcceptance ?? payload.mediaNegotiation ?? payload) as Record<
+        string,
+        unknown
+      >;
+      const mc = (ca.mediaContent ?? {}) as Record<string, unknown>;
+      const blob = typeof mc.blob === "string" ? mc.blob : "";
+      receivedEvents.push({
+        kind: event.kind,
+        url: event.requestUrl,
+        keys: Object.keys(payload),
+        ...(blob.length > 0 ? { sdpHead: blob.slice(0, 600) } : {}),
+      });
+      console.log("[trouter event]", event.kind, Object.keys(payload));
     },
   });
 
+  let leaveUrl: string | null = null;
   try {
     const allocation = await trouter.connect();
-    console.log("[3/3] Trouter v4 connected (read-only, not registered)", {
+    console.log("[3/3] Trouter v4 connected (read-only)", {
       socketio: allocation.socketio,
-      surl: allocation.surl,
-      ccid: allocation.ccid,
+      surlHost: new URL(allocation.surl).host,
     });
 
     if (probeRegistrar) {
@@ -74,11 +152,52 @@ async function main(): Promise<void> {
       }
     }
 
+    if (soloJoin) {
+      const threadId = await api.createChat({ memberMris: [] });
+      const locator = {
+        threadId,
+        messageId: "0",
+        tenantId: session.tenantId,
+        organizerId: session.selfMri.replace(/^8:orgid:/, ""),
+        meetingType: "scheduled" as const,
+      };
+      const result = await joinTeamsMeeting({
+        skypeToken: session.skypeToken,
+        locator,
+        localParticipant: {
+          mri: session.selfMri,
+          displayName: "Teamdust Probe",
+          endpointId: trouter.endpointId,
+        },
+        trouterSurl: allocation.surl,
+        sdpOffer: buildProbeSdpOffer(),
+        conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+      });
+      leaveUrl = result.leaveUrl;
+      console.log("[--solo-join] epconv response", {
+        status: result.status,
+        hasController: result.conversationController !== null,
+        hasLeaveUrl: result.leaveUrl !== null,
+        hasSdpAnswer: result.sdpAnswer !== null,
+        rawKeys: Object.keys(result.rawBody),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      console.log("[--solo-join] trouter events received", receivedEvents);
+    }
+
     if (joinUrl !== null) {
       const locator = parseTeamsMeetingLink(joinUrl);
       console.log("[optional] Parsed meetup-join locator", locator);
     }
   } finally {
+    if (leaveUrl !== null) {
+      const leaveStatus = await leaveTeamsCall({
+        skypeToken: session.skypeToken,
+        leaveUrl,
+        conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+      });
+      console.log("[cleanup] leaveTeamsCall status", leaveStatus);
+    }
     trouter.stop();
   }
 }
