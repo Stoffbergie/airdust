@@ -1,0 +1,83 @@
+import { TEAMDUST_METHODS, TeamdustRpcGroup } from "@teamdust/contracts";
+import { SOCKET_PATH } from "@teamdust/shared/connectionUrl";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { RpcSerialization, RpcServer } from "effect/rpc";
+
+import { hasLaunchToken } from "./auth/launchToken.ts";
+import * as ServerConfig from "./config.ts";
+import { TeamsService } from "./teams/TeamsService.ts";
+import { Themes } from "./themes/ThemesLive.ts";
+
+const layerHandlers = TeamdustRpcGroup.toLayer(
+  Effect.gen(function* () {
+    const teams = yield* TeamsService;
+    const themes = yield* Themes;
+    return TeamdustRpcGroup.of({
+      [TEAMDUST_METHODS.engineGetStatus]: () => teams.getStatus,
+      [TEAMDUST_METHODS.engineSubscribeStatus]: () => teams.statusChanges,
+      [TEAMDUST_METHODS.engineSyncNow]: () => teams.syncNow,
+      [TEAMDUST_METHODS.accountsList]: () => teams.listAccounts,
+      [TEAMDUST_METHODS.accountsSwitch]: (input) => teams.switchAccount(input),
+      [TEAMDUST_METHODS.countsGet]: () => teams.getCounts,
+      [TEAMDUST_METHODS.conversationsList]: (input) => teams.listConversations(input),
+      [TEAMDUST_METHODS.conversationsGet]: (input) => teams.getConversation(input),
+      [TEAMDUST_METHODS.conversationsCreate]: (input) => teams.createChat(input),
+      [TEAMDUST_METHODS.conversationsMarkRead]: (input) => teams.markConversationRead(input),
+      [TEAMDUST_METHODS.conversationsSetFavorite]: (input) => teams.setFavorite(input),
+      [TEAMDUST_METHODS.conversationsSetSaved]: (input) => teams.setSaved(input),
+      [TEAMDUST_METHODS.conversationsSnooze]: (input) => teams.snoozeConversation(input),
+      [TEAMDUST_METHODS.messagesList]: (input) => teams.listMessages(input),
+      [TEAMDUST_METHODS.messagesSend]: (input) => teams.sendMessage(input),
+      [TEAMDUST_METHODS.messagesSendAttachment]: (input) => teams.sendAttachment(input),
+      [TEAMDUST_METHODS.messagesEdit]: (input) => teams.editMessage(input),
+      [TEAMDUST_METHODS.messagesDelete]: (input) => teams.deleteMessage(input),
+      [TEAMDUST_METHODS.messagesReact]: (input) => teams.reactMessage(input),
+      [TEAMDUST_METHODS.messagesSearch]: (input) => teams.searchMessages(input),
+      [TEAMDUST_METHODS.teamsList]: (input) => teams.listTeams(input),
+      [TEAMDUST_METHODS.calendarList]: (input) => teams.listCalendar(input),
+      [TEAMDUST_METHODS.calendarRsvp]: (input) => teams.rsvpMeeting(input),
+      [TEAMDUST_METHODS.activityList]: (input) => teams.listActivity(input),
+      [TEAMDUST_METHODS.peopleSearch]: (input) => teams.searchPeople(input),
+      [TEAMDUST_METHODS.presenceGet]: (input) => teams.getPresence(input),
+      [TEAMDUST_METHODS.presenceSet]: (input) => teams.setAvailability(input),
+      [TEAMDUST_METHODS.changesSubscribe]: () => teams.changes,
+      [TEAMDUST_METHODS.themesList]: () => themes.state,
+      [TEAMDUST_METHODS.themesSelect]: (input) => themes.select(input),
+      [TEAMDUST_METHODS.themesSetAppearance]: (input) => themes.setAppearance(input),
+      [TEAMDUST_METHODS.themesSubscribe]: () => themes.changes,
+    });
+  }),
+);
+
+const RPC_SERVER_OPTIONS = {
+  disableTracing: true,
+  disableFatalDefects: true,
+} as const;
+
+/** WebSocket RPC server gated by the per-launch token. */
+export const layer = Layer.unwrap(
+  Effect.gen(function* () {
+    const config = yield* ServerConfig.ServerConfig;
+    const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
+    yield* RpcServer.make(TeamdustRpcGroup, RPC_SERVER_OPTIONS).pipe(
+      Effect.provideService(RpcServer.Protocol, protocol),
+      Effect.forkScoped,
+    );
+    return HttpRouter.add(
+      "GET",
+      SOCKET_PATH,
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const url = HttpServerRequest.toURL(request);
+        if (Option.isNone(url) || !hasLaunchToken(url.value, Redacted.value(config.token))) {
+          return HttpServerResponse.empty({ status: 401 });
+        }
+        return yield* httpEffect;
+      }),
+    );
+  }),
+).pipe(Layer.provide(layerHandlers), Layer.provide(RpcSerialization.layerJson));

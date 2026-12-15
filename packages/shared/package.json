@@ -1,0 +1,36 @@
+{
+  "name": "@teamdust/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./avatarMri": {
+      "types": "./src/avatarMri.ts",
+      "import": "./src/avatarMri.ts"
+    },
+    "./builtInThemes": {
+      "types": "./src/builtInThemes.ts",
+      "import": "./src/builtInThemes.ts"
+    },
+    "./connectionUrl": {
+      "types": "./src/connectionUrl.ts",
+      "import": "./src/connectionUrl.ts"
+    },
+    "./messageFormat": {
+      "types": "./src/messageFormat.ts",
+      "import": "./src/messageFormat.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@teamdust/contracts": "workspace:*",
+    "effect": "catalog:",
+    "htmlparser2": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "fast-check": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

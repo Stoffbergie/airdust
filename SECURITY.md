@@ -13,14 +13,14 @@ Do not open public issues for:
 - Token extraction bugs.
 - Cookie database handling.
 - Electron IPC or preload bridge escapes.
-- Local file or image cache access.
+- Local SQLite or media cache access.
 - Anything that exposes chat content, account identifiers, tokens, or Teams session data.
 
 Include:
 
 - A short impact summary.
 - Reproduction steps.
-- Affected platform and Better Teams version or commit.
+- Affected platform and Teamdust version or commit.
 - Any logs with tokens, cookies, tenant IDs, user IDs, and private chat content removed.
 
 Expected handling:

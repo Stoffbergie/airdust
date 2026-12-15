@@ -1,0 +1,24 @@
+{
+  "name": "@teamdust/desktop",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "ensure:electron": "node node_modules/electron/install.js"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@teamdust/contracts": "workspace:*",
+    "@teamdust/shared": "workspace:*",
+    "effect": "catalog:",
+    "electron": "45.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "productName": "Teamdust"
+}

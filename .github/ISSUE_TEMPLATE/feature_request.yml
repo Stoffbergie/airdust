@@ -15,7 +15,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: What should Better Teams do?
+      description: What should Teamdust do?
     validations:
       required: true
   - type: textarea

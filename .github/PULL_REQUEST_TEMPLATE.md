@@ -8,7 +8,7 @@
 
 ## What I tested
 
-- [ ] `bun run verify`
+- [ ] `pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build`
 
 ## Risk
 
