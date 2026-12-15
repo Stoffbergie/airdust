@@ -137,7 +137,7 @@ export default defineConfig({
             {
               patterns: [
                 {
-                  group: ["node:*", "@teamdust/server", "**/apps/server/**"],
+                  group: ["node:*", "@teamdust/server", "**/server/**", "**/apps/server/**"],
                   message:
                     "apps/web is a dumb renderer; talk to apps/server through RPC contracts in @teamdust/contracts.",
                 },

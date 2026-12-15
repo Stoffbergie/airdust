@@ -35,15 +35,22 @@ function rel(filePath: string): string {
 function collectImportSpecifiers(source: string): Array<string> {
   const specifiers: Array<string> = [];
   const pattern =
-    /(?:import|export)\s+(?:type\s+)?[\s\S]*?\s+from\s+["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)/g;
+    /\bimport\s+["']([^"']+)["']|(?:import|export)\s+(?:type\s+)?[^;]*?\s+from\s+["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
   for (const match of source.matchAll(pattern)) {
-    const spec = match[1] ?? match[2];
+    const spec = match[1] ?? match[2] ?? match[3];
     if (spec !== undefined) specifiers.push(spec);
   }
   return specifiers;
 }
 
 describe("repository architecture invariants", () => {
+  it("extracts side-effect, static, and dynamic import specifiers", () => {
+    expect(
+      collectImportSpecifiers(
+        'import "effect/Context";\nimport * as Schema from "effect/Schema";\nconst m = import("./local.ts");',
+      ),
+    ).toEqual(["effect/Context", "effect/Schema", "./local.ts"]);
+  });
   it("keeps packages/contracts limited to Effect schemas, RPCs, and relative exports", () => {
     const files = walkSourceFiles(NodePath.join(REPO_ROOT, "packages/contracts/src"), [".ts"]);
     const violations: Array<string> = [];

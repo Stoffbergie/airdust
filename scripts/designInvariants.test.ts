@@ -172,13 +172,30 @@ describe("Teamdust design system invariants", () => {
 
     for (const file of files) {
       const path = rel(file);
-      if (path === "apps/web/src/components/Modals.tsx") continue;
       const lines = NodeFS.readFileSync(file, "utf8").split("\n");
+      let exemptStart = -1;
+      let exemptEnd = -1;
+      if (path === "apps/web/src/components/Modals.tsx") {
+        exemptStart = lines.findIndex((line) => line.startsWith("const SHORTCUT_GROUPS"));
+        const modalStart = lines.findIndex((line) =>
+          line.startsWith("export function ShortcutsModal"),
+        );
+        expect(exemptStart, "SHORTCUT_GROUPS not found in Modals.tsx").toBeGreaterThanOrEqual(0);
+        expect(modalStart, "ShortcutsModal not found in Modals.tsx").toBeGreaterThan(exemptStart);
+        const nextExport = lines.findIndex(
+          (line, idx) =>
+            idx > modalStart &&
+            (line.startsWith("export function ") || line.startsWith("interface ")),
+        );
+        exemptEnd = nextExport === -1 ? lines.length : nextExport;
+      }
+
       for (let index = 0; index < lines.length; index += 1) {
+        if (exemptStart !== -1 && index >= exemptStart && index < exemptEnd) continue;
         const line = lines[index] ?? "";
         if (shortcutHintPattern.test(line)) {
           violations.push(
-            `${path}:${index + 1} prints a shortcut hint outside ShortcutsModal (keep all shortcuts in apps/web/src/components/Modals.tsx only)`,
+            `${path}:${index + 1} prints a shortcut hint outside ShortcutsModal (keep all shortcuts in ShortcutsModal inside apps/web/src/components/Modals.tsx only)`,
           );
         }
       }
