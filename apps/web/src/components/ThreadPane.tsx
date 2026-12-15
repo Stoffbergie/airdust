@@ -19,10 +19,12 @@ import {
   ChevronUpIcon,
   ClockIcon,
   MessageSquareDotIcon,
+  PhoneIcon,
   PinIcon,
   StarIcon,
   UploadIcon,
   UsersIcon,
+  VideoIcon,
   XIcon,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -122,6 +124,12 @@ interface ThreadPaneProps {
   readonly onToggleMuted: () => void;
   readonly onToggleSaved: () => void;
   readonly onOpenSnooze: () => void;
+  readonly onStartCall?: (options: {
+    readonly peerMri: string;
+    readonly peerDisplayName: string;
+    readonly conversationId: string;
+    readonly audioOnly: boolean;
+  }) => void;
   readonly onTyping?: () => void;
 }
 
@@ -341,6 +349,7 @@ export function ThreadPane({
   onToggleMuted,
   onToggleSaved,
   onOpenSnooze,
+  onStartCall,
   onTyping,
 }: ThreadPaneProps) {
   const [membersOpen, setMembersOpen] = useState(false);
@@ -529,6 +538,36 @@ export function ThreadPane({
           </div>
 
           <div className="-mr-1.5 flex shrink-0 items-center gap-0.5">
+            {conversation.kind === "dm" && conversation.otherMri && onStartCall ? (
+              <>
+                <IconButton
+                  label="Audio call"
+                  onClick={() =>
+                    onStartCall({
+                      peerMri: conversation.otherMri as string,
+                      peerDisplayName: conversation.title,
+                      conversationId: conversation.id,
+                      audioOnly: true,
+                    })
+                  }
+                >
+                  <PhoneIcon {...ICON} />
+                </IconButton>
+                <IconButton
+                  label="Video call"
+                  onClick={() =>
+                    onStartCall({
+                      peerMri: conversation.otherMri as string,
+                      peerDisplayName: conversation.title,
+                      conversationId: conversation.id,
+                      audioOnly: false,
+                    })
+                  }
+                >
+                  <VideoIcon {...ICON} />
+                </IconButton>
+              </>
+            ) : null}
             <IconButton label={unread ? "Mark read" : "Mark unread"} onClick={onToggleRead}>
               <MessageSquareDotIcon {...ICON} />
             </IconButton>

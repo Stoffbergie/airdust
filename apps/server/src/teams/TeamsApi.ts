@@ -93,12 +93,14 @@ export function parseRetryAfterMs(headerValue: string | null, nowMs: number): nu
   return MIN_RETRY_AFTER_MS;
 }
 
-interface RegionGtms {
+export interface RegionGtms {
   readonly chatService: string;
   readonly middleTier: string;
   readonly presenceUPS: string;
   readonly unifiedPresence: string;
   readonly ams: string;
+  readonly callingConversationServiceUrl: string;
+  readonly callingRegistrarUrl: string;
 }
 
 export interface PollEventsResult {
@@ -111,12 +113,12 @@ export interface ConversationsAndTeamsResult {
   readonly teams: ReadonlyArray<Team>;
   readonly readReceiptsByConversation: ReadonlyMap<string, ReadonlyArray<ReadReceiptInput>>;
 }
-
 export interface TeamsAuthSession {
   readonly tenantId: string;
   readonly upn: string;
   readonly skypeId: string;
   readonly selfMri: string;
+  readonly region: string;
   readonly authToken: ExtractedToken;
   readonly skypeToken: string;
   readonly skypeExpiresAtMs: number;
@@ -578,8 +580,16 @@ export class TeamsApiClient {
     const unifiedPresence =
       asString(rawRegion.unifiedPresence).trim() || "https://presence.teams.microsoft.com";
     const ams = asString(rawRegion.ams) || DEFAULT_AMS_URL;
+    const callingConversationServiceUrl =
+      asString(rawRegion.calling_conversationServiceUrl) ||
+      "https://api.flightproxy.teams.microsoft.com/api/v2/epconv";
+    const callingRegistrarUrl = asString(rawRegion.calling_registrarUrl) || DEFAULT_REGISTRAR_URL;
 
     const skypePayload = decodeJwtPayload(skypeToken);
+    const region =
+      asString(payload.region || skypePayload?.rgn)
+        .trim()
+        .toLowerCase() || "global";
     const { skypeId } = assertSessionTokenIdentity(this.tenantId, authToken, skypePayload);
     let selfMri = "";
     if (skypeId.length > 0) {
@@ -593,10 +603,19 @@ export class TeamsApiClient {
       upn: authToken.upn ?? "",
       skypeId,
       selfMri,
+      region,
       authToken,
       skypeToken,
       skypeExpiresAtMs: this.nowImpl() + expiresInSeconds * 1000,
-      regionGtms: { chatService, middleTier, presenceUPS, unifiedPresence, ams },
+      regionGtms: {
+        chatService,
+        middleTier,
+        presenceUPS,
+        unifiedPresence,
+        ams,
+        callingConversationServiceUrl,
+        callingRegistrarUrl,
+      },
     };
     return this.session;
   }
@@ -1377,4 +1396,15 @@ export class TeamsApiClient {
   resetPollEndpoint(): void {
     this.pollEndpointUrl = null;
   }
+}
+
+const sharedTeamsApiClients = new Map<string, TeamsApiClient>();
+
+/** Returns a process-shared TeamsApiClient per tenant so messaging and calling reuse one authz session. */
+export function getSharedTeamsApiClient(tenantId: string): TeamsApiClient {
+  const existing = sharedTeamsApiClients.get(tenantId);
+  if (existing !== undefined) return existing;
+  const created = new TeamsApiClient(tenantId);
+  sharedTeamsApiClients.set(tenantId, created);
+  return created;
 }

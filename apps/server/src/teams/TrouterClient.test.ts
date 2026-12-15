@@ -56,6 +56,7 @@ function fakeSession(): TeamsAuthSession {
     upn: "dirk@acme.dev",
     skypeId: "orgid:self-1",
     selfMri: "8:orgid:self-1",
+    region: "emea",
     authToken: {
       host: "teams.microsoft.com",
       name: "authtoken",
@@ -70,6 +71,9 @@ function fakeSession(): TeamsAuthSession {
       presenceUPS: "https://presence.teams.microsoft.com",
       unifiedPresence: "https://presence.teams.microsoft.com",
       ams: "https://api.asm.skype.com",
+      callingConversationServiceUrl:
+        "https://api-emea.flightproxy.teams.microsoft.com/api/v2/epconv",
+      callingRegistrarUrl: "https://teams.microsoft.com/registrar/prod/V2/registrations",
     },
   };
 }

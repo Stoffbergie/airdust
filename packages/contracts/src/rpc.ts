@@ -3,6 +3,19 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 
 import {
+  CallMediaConfig,
+  CallSignalEvent,
+  CallSnapshot,
+  JoinMeetingCallInput,
+  LeaveCallInput,
+  PrepareCallMediaInput,
+  SendRenegotiationAnswerInput,
+  SendRenegotiationOfferInput,
+  StartOneToOneCallInput,
+  SubscribeCallsInput,
+  UpdateCallLocalStateInput,
+} from "./calling.ts";
+import {
   ConversationNotFoundError,
   EventNotFoundError,
   InvalidInputError,
@@ -112,6 +125,15 @@ export const TEAMDUST_METHODS = {
   localAccessUpdate: "localAccess.update",
   localAccessRevoke: "localAccess.revoke",
   localAccessActivity: "localAccess.activity",
+  callsGetState: "calls.getState",
+  callsSubscribe: "calls.subscribe",
+  callsPrepareMedia: "calls.prepareMedia",
+  callsJoinMeeting: "calls.joinMeeting",
+  callsStartOneToOne: "calls.startOneToOne",
+  callsSendRenegotiationAnswer: "calls.sendRenegotiationAnswer",
+  callsSendRenegotiationOffer: "calls.sendRenegotiationOffer",
+  callsUpdateLocalState: "calls.updateLocalState",
+  callsLeave: "calls.leave",
 } as const;
 
 const teamsDomainErrors = Schema.Union([
@@ -327,5 +349,48 @@ export class TeamdustRpcGroup extends RpcGroup.make(
   }),
   Rpc.make(TEAMDUST_METHODS.localAccessActivity, {
     success: Schema.Array(LocalActivityEntry),
+  }),
+  Rpc.make(TEAMDUST_METHODS.callsGetState, {
+    success: Schema.NullOr(CallSnapshot),
+  }),
+  Rpc.make(TEAMDUST_METHODS.callsSubscribe, {
+    payload: SubscribeCallsInput,
+    success: CallSignalEvent,
+    stream: true,
+  }),
+  Rpc.make(TEAMDUST_METHODS.callsPrepareMedia, {
+    payload: PrepareCallMediaInput,
+    success: CallMediaConfig,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.callsJoinMeeting, {
+    payload: JoinMeetingCallInput,
+    success: CallSnapshot,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.callsStartOneToOne, {
+    payload: StartOneToOneCallInput,
+    success: CallSnapshot,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.callsSendRenegotiationAnswer, {
+    payload: SendRenegotiationAnswerInput,
+    success: Schema.Struct({ ok: Schema.Literal(true) }),
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.callsSendRenegotiationOffer, {
+    payload: SendRenegotiationOfferInput,
+    success: Schema.Struct({ ok: Schema.Literal(true) }),
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.callsUpdateLocalState, {
+    payload: UpdateCallLocalStateInput,
+    success: CallSnapshot,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.callsLeave, {
+    payload: LeaveCallInput,
+    success: Schema.Struct({ left: Schema.Literal(true) }),
+    error: teamsDomainErrors,
   }),
 ) {}

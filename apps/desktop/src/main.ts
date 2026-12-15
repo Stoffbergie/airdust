@@ -74,6 +74,48 @@ let serverConnection: DesktopServerConnection | null = null;
 let desktopReady = false;
 let pendingWindowOpen = false;
 
+function configureMediaPermissions(allowedOrigin: string): void {
+  const defaultSession = Electron.session.defaultSession;
+  const isAllowedOrigin = (rawUrl: string): boolean => {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === "teamdust:") return true;
+      return parsed.origin === allowedOrigin;
+    } catch {
+      return false;
+    }
+  };
+
+  const allowedPermissions = new Set([
+    "media",
+    "display-capture",
+    "notifications",
+    "clipboard-sanitized-write",
+    "clipboard-read",
+  ]);
+
+  defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    if (!isAllowedOrigin(requestingOrigin)) return false;
+    return allowedPermissions.has(permission);
+  });
+
+  defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const origin = webContents.getURL();
+    if (!isAllowedOrigin(origin)) {
+      callback(false);
+      return;
+    }
+    callback(allowedPermissions.has(permission));
+  });
+
+  defaultSession.setDisplayMediaRequestHandler(
+    (_request, callback) => {
+      callback({});
+    },
+    { useSystemPicker: process.platform === "darwin" },
+  );
+}
+
 function isFromAppMainFrame(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
   if (mainWindow === null || mainWindow.isDestroyed()) return false;
   return event.senderFrame !== null && event.senderFrame === mainWindow.webContents.mainFrame;
@@ -205,6 +247,8 @@ const startDesktop = Effect.gen(function* () {
   if (devServerUrl === undefined) {
     handleAppProtocol(webDirectory, serverOriginOf(backend.connection.socketUrl));
   }
+  const allowedOrigin = devServerUrl ? new URL(devServerUrl).origin : new URL(APP_URL).origin;
+  configureMediaPermissions(allowedOrigin);
   yield* Effect.acquireRelease(
     Effect.sync(() => handleLaunchAtLogin(isFromAppMainFrame)),
     (dispose) => Effect.sync(dispose),

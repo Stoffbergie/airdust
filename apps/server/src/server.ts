@@ -15,12 +15,14 @@ import * as LocalUndos from "./localAccess/LocalUndos.ts";
 import * as LocalEndpoint from "./localAccess/localEndpoint.ts";
 import * as ServerActivity from "./serverActivity.ts";
 import * as CacheDb from "./store/CacheDb.ts";
+import * as CallLayer from "./teams/calling/CallLayer.ts";
 import * as TeamsLayer from "./teams/TeamsLayer.ts";
 import * as ThemesLive from "./themes/ThemesLive.ts";
 import * as Ws from "./ws.ts";
 
 const layerCoreServices = Layer.mergeAll(
   TeamsLayer.layer,
+  CallLayer.layer,
   ThemesLive.layer,
   LocalConnections.layer,
   LocalActivity.layer,

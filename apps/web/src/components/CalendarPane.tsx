@@ -1,5 +1,5 @@
 import type { CalendarEvent, MeetingRsvpAction } from "@teamdust/contracts";
-import { ArrowUpRightIcon, MessageSquareIcon } from "lucide-react";
+import { ArrowUpRightIcon, MessageSquareIcon, VideoIcon } from "lucide-react";
 
 import {
   dayKey,
@@ -20,6 +20,7 @@ interface CalendarPaneProps {
   readonly onToggleSidebar: () => void;
   readonly onRsvp: (eventId: string, action: MeetingRsvpAction) => Promise<void>;
   readonly onOpenMeetingChat: (conversationId: string) => void;
+  readonly onJoinMeeting: (event: CalendarEvent) => void;
 }
 
 const RSVP_OPTIONS: ReadonlyArray<{
@@ -66,11 +67,13 @@ function AgendaRow({
   nowMillis,
   onRsvp,
   onOpenMeetingChat,
+  onJoinMeeting,
 }: {
   readonly event: CalendarEvent;
   readonly nowMillis: number;
   readonly onRsvp: (eventId: string, action: MeetingRsvpAction) => Promise<void>;
   readonly onOpenMeetingChat: (conversationId: string) => void;
+  readonly onJoinMeeting: (event: CalendarEvent) => void;
 }) {
   const startsSoon = formatStartsSoon(event.startAt, event.endAt, nowMillis);
   const declined = event.responseStatus === "declined";
@@ -147,15 +150,27 @@ function AgendaRow({
         ) : null}
 
         {joinUrl !== null ? (
-          <Button
-            tone={startsSoon !== null ? "main" : "soft"}
-            size="small"
-            className="px-3"
-            onClick={() => void openExternalLink(joinUrl)}
-          >
-            Join
-            <ArrowUpRightIcon {...SMALL_ICON} />
-          </Button>
+          <>
+            <Button
+              tone={startsSoon !== null ? "main" : "soft"}
+              size="small"
+              className="px-3"
+              onClick={() => onJoinMeeting(event)}
+            >
+              <VideoIcon {...SMALL_ICON} />
+              Join
+            </Button>
+            <Button
+              tone="plain"
+              size="small"
+              aria-label="Open meeting in browser"
+              title="Open meeting in browser"
+              className="px-2"
+              onClick={() => void openExternalLink(joinUrl)}
+            >
+              <ArrowUpRightIcon {...SMALL_ICON} />
+            </Button>
+          </>
         ) : null}
       </div>
     </li>
@@ -168,6 +183,7 @@ export function CalendarPane({
   onToggleSidebar,
   onRsvp,
   onOpenMeetingChat,
+  onJoinMeeting,
 }: CalendarPaneProps) {
   const nowMillis = useNowMillis();
   const days = groupByDay(events, nowMillis);
@@ -197,6 +213,7 @@ export function CalendarPane({
                       nowMillis={nowMillis}
                       onRsvp={onRsvp}
                       onOpenMeetingChat={onOpenMeetingChat}
+                      onJoinMeeting={onJoinMeeting}
                     />
                   ))}
                 </ul>
