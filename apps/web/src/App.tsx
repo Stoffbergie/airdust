@@ -1,3 +1,12 @@
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
 // @effect-diagnostics cryptoRandomUUID:off -- Browser UI generates optimistic clientMessageId UUIDs with Web Crypto.
 import type {
   Account,
@@ -29,14 +38,6 @@ import type {
 } from "@teamdust/contracts";
 import { canonicalUserMri } from "@teamdust/shared/avatarMri";
 import { escapeHtml } from "@teamdust/shared/messageFormat";
-import * as Cause from "effect/Cause";
-import * as Clock from "effect/Clock";
-import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
-import * as Schedule from "effect/Schedule";
-import * as Stream from "effect/Stream";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type CallDeviceSelection,
@@ -648,46 +649,50 @@ export function App() {
       const engine = callEngineRef.current;
       if (activeCallRef.current === null || engine === null) return;
 
-      const reconcileDeviceSwitch = (
-        key: "audioInputId" | "videoInputId",
-        seqRef: { current: number },
-        switchPromise: Promise<{ readonly ok: boolean; readonly activeDeviceId: string | null }>,
-        requestedId: string | null,
-        previousId: string | null,
-      ) => {
+      const reconcileDeviceSwitch = (params: {
+        readonly key: "audioInputId" | "videoInputId";
+        readonly seqRef: { current: number };
+        readonly switchPromise: Promise<{
+          readonly ok: boolean;
+          readonly activeDeviceId: string | null;
+        }>;
+        readonly requestedId: string | null;
+        readonly previousId: string | null;
+      }) => {
+        const { key, seqRef, switchPromise, requestedId, previousId } = params;
         const seq = ++seqRef.current;
         void switchPromise.then((result) => {
           if (seq !== seqRef.current) return;
           const resolvedId = result.ok ? result.activeDeviceId : previousId;
           if (resolvedId === requestedId) return;
-          setCallDeviceSelection((current) => {
-            if (current[key] !== requestedId) return current;
+          const current = callDeviceSelectionRef.current;
+          if (current[key] === requestedId) {
             const corrected = { ...current, [key]: resolvedId };
             callDeviceSelectionRef.current = corrected;
             saveCallDeviceSelection(corrected);
-            return corrected;
-          });
+            setCallDeviceSelection(corrected);
+          }
           void refreshCallDevices();
         });
       };
 
       if (next.audioInputId !== prev.audioInputId) {
-        reconcileDeviceSwitch(
-          "audioInputId",
-          audioSwitchSeqRef,
-          engine.switchAudioInput(next.audioInputId ?? undefined),
-          next.audioInputId,
-          prev.audioInputId,
-        );
+        reconcileDeviceSwitch({
+          key: "audioInputId",
+          seqRef: audioSwitchSeqRef,
+          switchPromise: engine.switchAudioInput(next.audioInputId ?? undefined),
+          requestedId: next.audioInputId,
+          previousId: prev.audioInputId,
+        });
       }
       if (next.videoInputId !== prev.videoInputId) {
-        reconcileDeviceSwitch(
-          "videoInputId",
-          videoSwitchSeqRef,
-          engine.switchVideoInput(next.videoInputId ?? undefined),
-          next.videoInputId,
-          prev.videoInputId,
-        );
+        reconcileDeviceSwitch({
+          key: "videoInputId",
+          seqRef: videoSwitchSeqRef,
+          switchPromise: engine.switchVideoInput(next.videoInputId ?? undefined),
+          requestedId: next.videoInputId,
+          previousId: prev.videoInputId,
+        });
       }
     },
     [refreshCallDevices],
@@ -2935,12 +2940,15 @@ export function App() {
           setPlace("chats");
         }
         setSearchActive(true);
-      } else if (event.key === "c") {
+        return;
+      }
+      if (event.key === "c") {
         event.preventDefault();
         setNewChatOpen(true);
-      } else if (place === "activity") {
         return;
-      } else if (event.key === "j" || event.key === "k") {
+      }
+      if (place === "activity") return;
+      if (event.key === "j" || event.key === "k") {
         if (visibleConversations.length === 0 || searchActive) return;
         event.preventDefault();
         const currentIdx = visibleConversations.findIndex(
@@ -3718,7 +3726,7 @@ export function App() {
         errorMessage: null,
       };
 
-      void enqueueAndDeliverPending(pending).then((outcome) => {
+      void enqueueAndDeliverPending(pending).then(async (outcome) => {
         if (!outcome.delivered) {
           desktop.showNotification({
             title: "Couldn’t send reply",
@@ -3730,7 +3738,7 @@ export function App() {
           });
           return;
         }
-        void runTeamdust(
+        await runTeamdust(
           Effect.gen(function* () {
             const rpc = yield* TeamdustClient;
             yield* rpc["conversations.markRead"]({
@@ -3739,9 +3747,8 @@ export function App() {
               read: true,
             });
           }),
-        ).then(() => {
-          void refreshConversationsAndCounts(tenantId);
-        });
+        );
+        void refreshConversationsAndCounts(tenantId);
       });
     });
 
@@ -4274,7 +4281,7 @@ export function App() {
         <p className="max-w-[60ch] text-ui text-secondary">
           The local Teamdust server isn’t answering. Try again, or quit and reopen the app.
         </p>
-        <p className="line-clamp-2 max-w-[60ch] select-text text-meta text-muted">{error}</p>
+        <p className="line-clamp-2 max-w-[60ch] text-meta text-muted select-text">{error}</p>
         <Button tone="soft" className="mt-3" onClick={() => void retryCoreSnapshot()}>
           Try again
         </Button>
@@ -4283,7 +4290,7 @@ export function App() {
   }
 
   if (status === null) {
-    return <div className="app-drag h-full w-full bg-ground" />;
+    return <div className="h-full w-full bg-ground app-drag" />;
   }
 
   const isDesktop = window.teamdustDesktop !== undefined;
@@ -4525,7 +4532,7 @@ export function App() {
       {notice !== null ? (
         <div
           role="status"
-          className={`app-drag flex h-10 shrink-0 items-center gap-3 border-b border-hairline pr-3 text-label text-fg-read ${
+          className={`flex h-10 shrink-0 items-center gap-3 border-b border-hairline pr-3 text-label text-fg-read app-drag ${
             isDesktop ? "pl-22" : "pl-5"
           }`}
         >

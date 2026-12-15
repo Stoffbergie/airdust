@@ -134,7 +134,7 @@ function findHeaderIgnoreCase(
 }
 
 /** Generates a Microsoft correlation vector base string for Trouter messages. */
-export function generateCorrelationVector(): string {
+function generateCorrelationVector(): string {
   let out = "";
   for (let i = 0; i < 21; i += 1) {
     out += CV_ALPHABET[NodeCrypto.randomInt(CV_ALPHABET.length)];
@@ -143,7 +143,10 @@ export function generateCorrelationVector(): string {
   return out;
 }
 
-/** Builds a Trouter 3::: acknowledgement frame matching Teams Web headers so pushes do not redeliver. */
+/**
+ * Builds a Trouter 3::: acknowledgement frame matching Teams Web headers so pushes do not
+ * redeliver.
+ */
 export function buildTrouterAckFrame(
   request: {
     readonly id: number;
@@ -323,15 +326,19 @@ export function buildRegistrationPayload(options: {
   };
 }
 
+interface NodeWebSocketConstructor {
+  new (
+    targetUrl: string,
+    options?: { readonly headers?: Readonly<Record<string, string>> },
+  ): TrouterSocketLike;
+}
+
 function defaultWebSocketFactory(
   url: string,
   headers: Readonly<Record<string, string>>,
 ): TrouterSocketLike {
-  const Ctor = globalThis.WebSocket as unknown as new (
-    targetUrl: string,
-    options?: { readonly headers?: Readonly<Record<string, string>> },
-  ) => TrouterSocketLike;
-  return new Ctor(url, { headers });
+  const WebSocketCtor = globalThis.WebSocket as NodeWebSocketConstructor;
+  return new WebSocketCtor(url, { headers });
 }
 
 /** Manages a live Trouter v4 signaling WebSocket and Teams Registrar registrations. */

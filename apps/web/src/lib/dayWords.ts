@@ -61,7 +61,10 @@ export function formatDayLine(iso: string, nowMillis: number): string {
   return LONG_DAY_FMT.format(millis);
 }
 
-/** How soon something starts, in words a person acts on: `Now`, `In 20 min`, or null when it is not close. */
+/**
+ * How soon something starts, in words a person acts on: `Now`, `In 20 min`, or null when it is not
+ * close.
+ */
 export function formatStartsSoon(
   startIso: string,
   endIso: string,

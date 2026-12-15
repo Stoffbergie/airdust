@@ -1,5 +1,6 @@
-import type { MessageMention } from "@teamdust/contracts";
 import { useSyncExternalStore } from "react";
+
+import type { MessageMention } from "@teamdust/contracts";
 
 const STORAGE_KEY = "teamdust:drafts:v1";
 const LEGACY_OUTBOX_KEY = "teamdust.outbox.v1";
@@ -130,7 +131,10 @@ export function loadComposerDraft(key: string): ComposerDraft | null {
   return store[key] ?? null;
 }
 
-/** Saves or clears a composer draft in localStorage and notifies subscribers only when a chat gains or loses a draft. */
+/**
+ * Saves or clears a composer draft in localStorage and notifies subscribers only when a chat gains
+ * or loses a draft.
+ */
 export function saveComposerDraft(key: string, draft: ComposerDraft): boolean {
   const hasContent = draft.text.trim().length > 0 || draft.subject.trim().length > 0;
   const store = readStore();
@@ -221,9 +225,7 @@ function writeTabHeartbeats(map: Record<string, number>): void {
   try {
     if (Object.keys(map).length === 0) window.localStorage.removeItem(TAB_HEARTBEATS_KEY);
     else window.localStorage.setItem(TAB_HEARTBEATS_KEY, JSON.stringify(map));
-  } catch {
-    return;
-  }
+  } catch {}
 }
 
 function touchCurrentTabHeartbeat(): void {
@@ -267,7 +269,10 @@ function ensureHeartbeatRunning(): void {
   }
 }
 
-/** Saves an in-flight optimistic message to localStorage so it survives an offline reload until confirmed or dismissed. */
+/**
+ * Saves an in-flight optimistic message to localStorage so it survives an offline reload until
+ * confirmed or dismissed.
+ */
 export function saveInFlightPendingDraft(entry: InFlightPendingDraft): void {
   const existing = readInFlightList().filter((item) => item.id !== entry.id);
   writeInFlightList([
@@ -282,7 +287,10 @@ export function saveInFlightPendingDraft(entry: InFlightPendingDraft): void {
   ensureHeartbeatRunning();
 }
 
-/** Removes an in-flight optimistic message backup once delivery is confirmed or the user dismisses it. */
+/**
+ * Removes an in-flight optimistic message backup once delivery is confirmed or the user dismisses
+ * it.
+ */
 export function removeInFlightPendingDraft(id: string): void {
   const existing = readInFlightList();
   const next = existing.filter((item) => item.id !== id);
@@ -363,7 +371,10 @@ function mergeOrderedRecordsIntoDraftStore(
   return touchedTenants;
 }
 
-/** Moves any legacy outbox items and reload-interrupted in-flight sends into regular composer drafts. */
+/**
+ * Moves any legacy outbox items and reload-interrupted in-flight sends into regular composer
+ * drafts.
+ */
 export function migrateLegacyOutboxToDrafts(): number {
   if (typeof window === "undefined") return 0;
   const store = readStore();

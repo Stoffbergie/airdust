@@ -44,7 +44,10 @@ function toRow(item: ActivityItem): GroupedActivityRow {
   };
 }
 
-/** Rolls up burst reaction items targeting the same message while keeping mentions and replies individual. */
+/**
+ * Rolls up burst reaction items targeting the same message while keeping mentions and replies
+ * individual.
+ */
 export function groupActivityItems(
   items: ReadonlyArray<ActivityItem>,
 ): ReadonlyArray<GroupedActivityRow> {

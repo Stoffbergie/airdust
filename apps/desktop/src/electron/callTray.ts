@@ -1,5 +1,6 @@
-import type { DesktopCallTrayAction, DesktopCallTrayState } from "@teamdust/contracts";
 import * as Electron from "electron";
+
+import type { DesktopCallTrayAction, DesktopCallTrayState } from "@teamdust/contracts";
 
 const GLOBAL_MUTE_ACCELERATOR = "CommandOrControl+Shift+M";
 
@@ -86,9 +87,7 @@ export function createCallTrayController(options: CallTrayControllerOptions): Ca
       if (Electron.powerSaveBlocker.isStarted(id)) {
         Electron.powerSaveBlocker.stop(id);
       }
-    } catch {
-      return;
-    }
+    } catch {}
   };
 
   const registerMuteShortcut = (): void => {
@@ -110,9 +109,7 @@ export function createCallTrayController(options: CallTrayControllerOptions): Ca
       if (Electron.globalShortcut.isRegistered(GLOBAL_MUTE_ACCELERATOR)) {
         Electron.globalShortcut.unregister(GLOBAL_MUTE_ACCELERATOR);
       }
-    } catch {
-      return;
-    }
+    } catch {}
   };
 
   const destroyTray = (): void => {

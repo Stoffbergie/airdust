@@ -1,3 +1,6 @@
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+
 import {
   LocalAccessError,
   type Account,
@@ -7,8 +10,6 @@ import {
   type ScopeCounts,
   type SettableAvailability,
 } from "@teamdust/contracts";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
 
 import { ServerConfig } from "../config.ts";
 import { TeamsService, type TeamsServiceError } from "../teams/TeamsService.ts";

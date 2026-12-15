@@ -1,8 +1,9 @@
-import type { LocalActivityEntry } from "@teamdust/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+
+import type { LocalActivityEntry } from "@teamdust/contracts";
 
 const MAX_ACTIVITY_ENTRIES = 200;
 

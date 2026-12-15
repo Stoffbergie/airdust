@@ -8,7 +8,7 @@ import * as NodeZlib from "node:zlib";
 import { rawFs, rawFsPromises } from "./rawFs.ts";
 
 export const APP_BUNDLE_ID = "dev.stoff.teamdust";
-export const APPLE_TEAM_ID = "8HFP39249L";
+const APPLE_TEAM_ID = "8HFP39249L";
 export const PINNED_CODESIGN_REQUIREMENT = `=identifier "${APP_BUNDLE_ID}" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "${APPLE_TEAM_ID}"`;
 
 const PACK_MAGIC = Buffer.from("TDPK", "ascii");
@@ -169,11 +169,11 @@ export function isVersionNewer(candidate: string, current: string): boolean {
   return next.patch > prev.patch;
 }
 
-export function sha256Buffer(buffer: Buffer): string {
+function sha256Buffer(buffer: Buffer): string {
   return NodeCrypto.createHash("sha256").update(buffer).digest("hex");
 }
 
-export function sha256FileRange(filePath: string, offset: number, length: number): string {
+function sha256FileRange(filePath: string, offset: number, length: number): string {
   const hash = NodeCrypto.createHash("sha256");
   const fd = rawFs.openSync(filePath, "r");
   try {
@@ -201,7 +201,7 @@ export function sha256File(filePath: string): string {
   return sha256FileRange(filePath, 0, size);
 }
 
-export async function sha256FileRangeAsync(
+async function sha256FileRangeAsync(
   filePath: string,
   offset: number,
   length: number,
@@ -267,7 +267,7 @@ function readExactSlice(filePath: string, offset: number, length: number): Buffe
   return out;
 }
 
-export function inspectMachoSignature(filePath: string, fileSize: number): MachoSplit | null {
+function inspectMachoSignature(filePath: string, fileSize: number): MachoSplit | null {
   if (fileSize < MIN_PATCHABLE_BINARY_BYTES) return null;
   const fd = rawFs.openSync(filePath, "r");
   try {
@@ -604,7 +604,7 @@ function parsePackEntry(raw: unknown): PackEntry {
   }
 }
 
-export function parseUpdatePackManifest(rawPayload: Buffer): {
+function parseUpdatePackManifest(rawPayload: Buffer): {
   readonly manifest: UpdatePackManifest;
   readonly dataOffset: number;
 } {

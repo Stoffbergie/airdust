@@ -78,7 +78,7 @@ export function Dialog({
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={keepFocusInside}
-        className={`app-no-drag fixed z-50 flex flex-col overflow-clip rounded-panel border border-panel-border bg-panel text-fg shadow-panel outline-none ${PLACEMENTS[placement]} ${instant ? "" : "animate-panel-in"} ${className}`}
+        className={`fixed z-50 flex flex-col overflow-clip rounded-panel border border-panel-border bg-panel text-fg shadow-panel outline-none app-no-drag ${PLACEMENTS[placement]} ${instant ? "" : "animate-panel-in"} ${className}`}
       >
         {children}
       </div>

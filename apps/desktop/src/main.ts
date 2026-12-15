@@ -4,11 +4,12 @@ import * as NodePath from "node:path";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { DesktopCallTrayState, DesktopServerConnection } from "@teamdust/contracts";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { FetchHttpClient } from "effect/http";
+import * as Layer from "effect/Layer";
 import * as Electron from "electron";
+
+import type { DesktopCallTrayState, DesktopServerConnection } from "@teamdust/contracts";
 
 import * as DesktopBackend from "./backend/DesktopBackend.ts";
 import {

@@ -1,3 +1,14 @@
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
+
 // @effect-diagnostics globalDate:off -- Live Teams adapter translating REST & long-poll sync into CacheDb + Effect streams.
 import {
   ConversationNotFoundError,
@@ -26,16 +37,6 @@ import {
   normalizePreviewText,
   parseConsumptionHorizonMs,
 } from "@teamdust/shared/messageFormat";
-import * as Clock from "effect/Clock";
-import * as DateTime from "effect/DateTime";
-import * as Deferred from "effect/Deferred";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as PubSub from "effect/PubSub";
-import * as Queue from "effect/Queue";
-import * as Ref from "effect/Ref";
-import * as Schedule from "effect/Schedule";
-import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../config.ts";
 import {

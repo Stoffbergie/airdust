@@ -1,7 +1,10 @@
 import { IconButton } from "./icon-button.tsx";
 import { SidebarToggleGlyph } from "./icons.tsx";
 
-/** Start of a pane's top line while the sidebar is folded: room for the macOS window buttons, then the toggle. */
+/**
+ * Start of a pane's top line while the sidebar is folded: room for the macOS window buttons, then
+ * the toggle.
+ */
 export function WindowLead({ onShowSidebar }: { readonly onShowSidebar: () => void }) {
   const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
   return (

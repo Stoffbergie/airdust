@@ -1,3 +1,5 @@
+import { contextBridge, ipcRenderer } from "electron";
+
 import type {
   DesktopBridge,
   DesktopCallTrayAction,
@@ -9,7 +11,6 @@ import type {
   DesktopServerConnection,
   DesktopUpdateState,
 } from "@teamdust/contracts";
-import { contextBridge, ipcRenderer } from "electron";
 
 import {
   APP_UPDATE_STATE_CHANNEL,

@@ -25,6 +25,7 @@ function parseArgs(argv: ReadonlyArray<string>): CliOptions {
 
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
+    if (token === undefined) continue;
     const next = argv[index + 1] ?? "";
     switch (token) {
       case "--pack":

@@ -1,3 +1,11 @@
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
 // @effect-diagnostics globalJsonInEffect:off -- Serializes MCP JSON-RPC responses cleanly.
 import {
   findLocalOperation,
@@ -9,13 +17,6 @@ import {
   type LocalActivityOutcome,
   type LocalConnection,
 } from "@teamdust/contracts";
-import * as Cause from "effect/Cause";
-import * as Clock from "effect/Clock";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
 import desktopPackage from "../../../desktop/package.json" with { type: "json" };
 import { LocalActivity } from "./LocalActivity.ts";

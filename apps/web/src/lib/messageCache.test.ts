@@ -1,5 +1,6 @@
-import type { Message } from "@teamdust/contracts";
 import { describe, expect, it } from "vite-plus/test";
+
+import type { Message } from "@teamdust/contracts";
 
 import { conversationCacheKey, createMessageLruCache } from "./messageCache.ts";
 

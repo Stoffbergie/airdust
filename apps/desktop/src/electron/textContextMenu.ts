@@ -44,7 +44,9 @@ function linkItems(
     { label: "Open Link", click: () => openLink(href) },
     {
       label: isMail ? "Copy Email Address" : "Copy Link",
-      click: () => Electron.clipboard.writeText(isMail ? emailAddressOf(parsed) : href),
+      click: () => {
+        void Electron.clipboard.writeText(isMail ? emailAddressOf(parsed) : href);
+      },
     },
   ];
 }

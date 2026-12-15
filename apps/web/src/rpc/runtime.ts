@@ -5,7 +5,7 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import { appAtomRegistry } from "./atomRegistry.ts";
 import * as TeamdustClient from "./client.ts";
 
-export const teamdustRuntime = Atom.runtime(TeamdustClient.layer);
+const teamdustRuntime = Atom.runtime(TeamdustClient.layer);
 
 appAtomRegistry.mount(teamdustRuntime);
 

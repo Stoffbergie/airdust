@@ -23,7 +23,7 @@ export const EMPTY_CALL_DEVICES: CallMediaDevices = {
   cameras: [],
 };
 
-export const DEFAULT_CALL_DEVICE_SELECTION: CallDeviceSelection = {
+const DEFAULT_CALL_DEVICE_SELECTION: CallDeviceSelection = {
   audioInputId: null,
   audioOutputId: null,
   videoInputId: null,

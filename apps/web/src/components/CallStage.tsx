@@ -1,4 +1,3 @@
-import type { CallQualityPreset, CallSnapshot, Message } from "@teamdust/contracts";
 import {
   ChevronUpIcon,
   Maximize2Icon,
@@ -17,6 +16,8 @@ import {
   XIcon,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+
+import type { CallQualityPreset, CallSnapshot, Message } from "@teamdust/contracts";
 
 import {
   applyAudioSinkId,
@@ -139,7 +140,7 @@ function DeviceMenuGroup({
   if (options.length === 0) return null;
   return (
     <div className="py-1">
-      <p className="px-2.5 pt-1 pb-1 text-[11px] font-medium uppercase tracking-wide text-stage-ink-subtle">
+      <p className="px-2.5 pt-1 pb-1 text-[11px] font-medium tracking-wide text-stage-ink-subtle uppercase">
         {heading}
       </p>
       <div className="flex flex-col gap-0.5">
@@ -207,12 +208,12 @@ export function CallMiniBar({ call, stats, onExpand, onToggleMute, onLeave }: Ca
         className="flex min-w-0 items-center gap-2.5 text-left transition-opacity hover:opacity-90"
       >
         <span className="size-2 shrink-0 rounded-full bg-presence-available" />
-        <span className="tabular shrink-0 text-xs font-medium text-stage-ink-muted">
+        <span className="shrink-0 text-xs font-medium text-stage-ink-muted tabular">
           {call.phase === "connected" ? elapsed : call.phase}
         </span>
         <span className="text-stage-ink-faint">|</span>
         <span className="truncate text-label font-medium text-stage-ink">{call.title}</span>
-        <span className="tabular hidden shrink-0 rounded-full bg-stage-pill px-2.5 py-0.5 text-[11px] text-stage-ink-muted sm:inline">
+        <span className="hidden shrink-0 rounded-full bg-stage-pill px-2.5 py-0.5 text-[11px] text-stage-ink-muted tabular sm:inline">
           {codecTag}
           {stats.rttMs !== null ? ` · ${stats.rttMs} ms` : ""}
         </span>
@@ -248,7 +249,7 @@ export function CallMiniBar({ call, stats, onExpand, onToggleMute, onLeave }: Ca
         <button
           type="button"
           onClick={onLeave}
-          className="app-no-drag inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-stage-leave px-3.5 text-xs font-medium text-stage-ink transition-colors hover:bg-stage-leave-hover"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-stage-leave px-3.5 text-xs font-medium text-stage-ink transition-colors app-no-drag hover:bg-stage-leave-hover"
         >
           <PhoneOffIcon {...MARKER_ICON} />
           Leave
@@ -607,11 +608,11 @@ export function CallStage({
                   <span className="truncate text-xs font-medium text-stage-ink">
                     {msg.fromDisplayName}
                   </span>
-                  <span className="tabular shrink-0 text-[10px] text-stage-ink-subtle">
+                  <span className="shrink-0 text-[10px] text-stage-ink-subtle tabular">
                     {formatMessageTime(msg.createdAt)}
                   </span>
                 </div>
-                <p className="break-words whitespace-pre-wrap text-xs leading-relaxed text-stage-ink-muted">
+                <p className="text-xs leading-relaxed break-words whitespace-pre-wrap text-stage-ink-muted">
                   {msg.plainText}
                 </p>
               </div>
@@ -640,7 +641,7 @@ export function CallStage({
               setChatDraft(event.target.value);
               if (chatError !== null) setChatError(null);
             }}
-            className="h-9 min-w-0 flex-1 rounded-full border border-stage-border bg-stage-well px-3.5 text-xs text-stage-ink placeholder:text-stage-ink-subtle outline-none focus:border-stage-ink-muted"
+            className="h-9 min-w-0 flex-1 rounded-full border border-stage-border bg-stage-well px-3.5 text-xs text-stage-ink outline-none placeholder:text-stage-ink-subtle focus:border-stage-ink-muted"
           />
           <button
             type="submit"
@@ -665,22 +666,22 @@ export function CallStage({
       }}
     >
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="app-drag flex h-12 shrink-0 items-center justify-between gap-3 px-5">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-3 px-5 app-drag">
           <div className="flex min-w-0 items-center gap-2.5">
             <span
               className={`size-2 shrink-0 rounded-full ${
                 call.phase === "connected" ? "bg-presence-available" : "bg-amber"
               }`}
             />
-            <span className="tabular shrink-0 text-xs font-medium text-stage-ink-muted">
+            <span className="shrink-0 text-xs font-medium text-stage-ink-muted tabular">
               {call.phase === "connected" ? elapsed : call.phase}
             </span>
             <span className="text-stage-ink-faint">|</span>
             <h1 className="truncate text-ui font-medium text-stage-ink">{call.title}</h1>
           </div>
 
-          <div className="app-no-drag flex shrink-0 items-center gap-2">
-            <span className="tabular hidden rounded-full bg-stage-pill px-3 py-1 text-[11px] font-medium text-stage-ink-muted ring-1 ring-stage-border-soft sm:inline-flex">
+          <div className="flex shrink-0 items-center gap-2 app-no-drag">
+            <span className="hidden rounded-full bg-stage-pill px-3 py-1 text-[11px] font-medium text-stage-ink-muted tabular ring-1 ring-stage-border-soft sm:inline-flex">
               {telemetryPill}
             </span>
             <button
@@ -688,7 +689,7 @@ export function CallStage({
               onClick={() => toggleDrawer("people")}
               aria-label={`${call.participants.length} participants`}
               aria-pressed={activeDrawer === "people"}
-              className={`tabular inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-stage-border-soft transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium tabular ring-1 ring-stage-border-soft transition-colors ${
                 activeDrawer === "people"
                   ? "bg-stage-control-active text-stage-ink"
                   : "bg-stage-pill text-stage-ink hover:bg-stage-control"
@@ -936,7 +937,7 @@ export function CallStage({
               aria-label="Leave call"
               title="Leave call"
               onClick={onLeave}
-              className="app-no-drag inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-stage-leave px-5 text-sm font-medium text-stage-ink transition-colors hover:bg-stage-leave-hover"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-stage-leave px-5 text-sm font-medium text-stage-ink transition-colors app-no-drag hover:bg-stage-leave-hover"
             >
               <PhoneOffIcon size={17} strokeWidth={2.2} />
               Leave
@@ -992,7 +993,7 @@ export function CallStage({
                 aria-label="Call quality presets"
                 className="absolute bottom-16 left-1/2 w-64 -translate-x-1/2 rounded-2xl border border-stage-border bg-stage-dock/98 p-2 shadow-popover backdrop-blur-xl"
               >
-                <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-stage-ink-subtle">
+                <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium tracking-wide text-stage-ink-subtle uppercase">
                   Bandwidth & Hardware Video
                 </p>
                 <div className="flex flex-col gap-0.5">
@@ -1004,7 +1005,6 @@ export function CallStage({
                         type="button"
                         role="menuitemradio"
                         aria-checked={active}
-                        aria-pressed={active}
                         onClick={() => {
                           onSelectPreset(preset);
                           setQualityMenuOpen(false);

@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 
-/** Closes a floating surface on a pointer press outside it or on Escape, before the app's own Escape handling. */
+/**
+ * Closes a floating surface on a pointer press outside it or on Escape, before the app's own Escape
+ * handling.
+ */
 export function useDismiss(
   containerRef: React.RefObject<HTMLElement | null>,
   open: boolean,

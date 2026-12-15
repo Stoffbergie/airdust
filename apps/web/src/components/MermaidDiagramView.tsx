@@ -1,10 +1,11 @@
+import { useId } from "react";
+
 import type {
   MermaidDiagram,
   MermaidFlowchartDiagram,
   MermaidFlowNode,
   MermaidSequenceDiagram,
 } from "@teamdust/shared/developerPayloads";
-import { useId } from "react";
 
 function renderFlowNodeShape(node: MermaidFlowNode): React.ReactNode {
   if (node.shape === "diamond") {
@@ -287,7 +288,10 @@ function SequenceSvg({
   );
 }
 
-/** Renders a parsed Mermaid flowchart or sequence diagram directly as native warm-stone SVG elements. */
+/**
+ * Renders a parsed Mermaid flowchart or sequence diagram directly as native warm-stone SVG
+ * elements.
+ */
 export function MermaidDiagramView({ diagram }: { readonly diagram: MermaidDiagram }) {
   const rawId = useId();
   const markerId = `mermaid-arrow-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;

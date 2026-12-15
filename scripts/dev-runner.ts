@@ -169,7 +169,7 @@ function main(): void {
         env: { TEAMDUST_MODE: serverMode },
         unsetEnv: ["ELECTRON_RUN_AS_NODE"],
       });
-      return;
+      break;
   }
 }
 

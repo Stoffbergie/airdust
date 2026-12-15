@@ -1,3 +1,6 @@
+import { ArrowLeftIcon, CheckIcon, CopyIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
 import type {
   Conversation,
   CreatedLocalConnection,
@@ -5,8 +8,6 @@ import type {
   ThemeMode,
   ThemeState,
 } from "@teamdust/contracts";
-import { ArrowLeftIcon, CheckIcon, CopyIcon, SearchIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Place } from "./NavRail.tsx";
 import { Button } from "./ui/button.tsx";
@@ -298,7 +299,7 @@ export function CommandPalette({
                 items[activeIndex].run();
               }
             }}
-            className="h-full min-w-0 flex-1 select-text bg-transparent text-ui text-fg outline-none"
+            className="h-full min-w-0 flex-1 bg-transparent text-ui text-fg outline-none select-text"
           />
         </div>
 
@@ -365,7 +366,7 @@ export function CommandPalette({
           <div
             role="group"
             aria-label="Appearance"
-            className="mx-3.5 mb-2 flex rounded-button p-0.5 ring-1 ring-inset ring-hairline-strong"
+            className="mx-3.5 mb-2 flex rounded-button p-0.5 ring-1 ring-hairline-strong ring-inset"
           >
             {(["system", "light", "dark"] as const).map((mode) => {
               const chosen = themeState?.choice.appearance === mode;
@@ -376,7 +377,7 @@ export function CommandPalette({
                   aria-pressed={chosen}
                   data-autofocus={chosen ? "" : undefined}
                   onClick={() => onSetAppearance(mode)}
-                  className={`focus-inset flex h-7 flex-1 items-center justify-center rounded-segment px-3 text-label transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
+                  className={`flex h-7 flex-1 items-center justify-center rounded-segment px-3 text-label focus-inset transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
                     chosen ? "bg-chip font-medium text-fg" : "text-secondary hover:text-fg"
                   }`}
                 >
@@ -396,7 +397,7 @@ export function CommandPalette({
                 type="button"
                 aria-pressed={chosen}
                 onClick={() => onSelectTheme(theme.id)}
-                className="focus-inset flex h-option w-full items-center justify-between rounded-row px-3.5 text-left text-ui text-fg hover:bg-popover-chosen"
+                className="flex h-option w-full items-center justify-between rounded-row px-3.5 text-left text-ui text-fg focus-inset hover:bg-popover-chosen"
               >
                 <span>{theme.file.name}</span>
                 {chosen ? <CheckIcon {...ICON} aria-hidden="true" /> : null}
@@ -437,7 +438,7 @@ export function CommandPalette({
                 Token for {createdToken.connection.name}. Copy it now; it won’t be shown again.
               </p>
               <div className="mt-2 flex items-center gap-2">
-                <code className="flex h-icon-button min-w-0 flex-1 select-all items-center truncate rounded-button bg-soft px-3 font-mono text-code text-fg">
+                <code className="flex h-icon-button min-w-0 flex-1 items-center truncate rounded-button bg-soft px-3 font-mono text-code text-fg select-all">
                   {createdToken.token}
                 </code>
                 <Button

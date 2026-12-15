@@ -1,6 +1,7 @@
-import type { Conversation, Message, UserProfile } from "@teamdust/contracts";
 import { CheckIcon, SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+
+import type { Conversation, Message, UserProfile } from "@teamdust/contracts";
 
 import { useNowMillis } from "../lib/useNow.ts";
 import { SenderAvatar, SpaceAvatar } from "./SenderAvatar.tsx";
@@ -107,7 +108,7 @@ export function NewChatModal({ onClose, onSearchPeople, onCreateChat }: NewChatM
               }
             }}
             placeholder={selected.length === 0 ? "Search people by name or email" : "Add someone"}
-            className="h-7 min-w-32 flex-1 select-text bg-transparent text-ui text-fg outline-none"
+            className="h-7 min-w-32 flex-1 bg-transparent text-ui text-fg outline-none select-text"
           />
         </div>
 
@@ -129,7 +130,7 @@ export function NewChatModal({ onClose, onSearchPeople, onCreateChat }: NewChatM
                     type="button"
                     aria-pressed={picked}
                     onClick={() => toggleMember(person)}
-                    className={`focus-inset flex h-12 w-full items-center gap-3 rounded-row px-3.5 text-left ${
+                    className={`flex h-12 w-full items-center gap-3 rounded-row px-3.5 text-left focus-inset ${
                       picked ? "bg-popover-chosen" : "hover:bg-popover-chosen"
                     }`}
                   >
@@ -253,10 +254,10 @@ export function SnoozeModal({ open, currentlySnoozed, onClose, onSelectUntil }: 
           type="button"
           data-autofocus={index === 0 ? "" : undefined}
           onClick={() => choose(new Date(option.untilMillis).toISOString())}
-          className="focus-inset flex h-option w-full items-center justify-between gap-3 rounded-row px-3.5 text-left text-ui text-fg hover:bg-popover-chosen focus-visible:bg-popover-chosen"
+          className="flex h-option w-full items-center justify-between gap-3 rounded-row px-3.5 text-left text-ui text-fg focus-inset hover:bg-popover-chosen focus-visible:bg-popover-chosen"
         >
           <span>{option.label}</span>
-          <span className="tabular text-label text-secondary">
+          <span className="text-label text-secondary tabular">
             {option.format.format(option.untilMillis)}
           </span>
         </button>
@@ -267,7 +268,7 @@ export function SnoozeModal({ open, currentlySnoozed, onClose, onSelectUntil }: 
           <button
             type="button"
             onClick={() => choose(null)}
-            className="focus-inset flex h-option w-full items-center rounded-row px-3.5 text-left text-ui text-fg hover:bg-popover-chosen focus-visible:bg-popover-chosen"
+            className="flex h-option w-full items-center rounded-row px-3.5 text-left text-ui text-fg focus-inset hover:bg-popover-chosen focus-visible:bg-popover-chosen"
           >
             Unsnooze
           </button>
@@ -368,7 +369,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
                     {item.keys.map((key) => (
                       <kbd
                         key={key}
-                        className="flex h-[22px] min-w-[22px] items-center justify-center rounded-clip bg-soft px-1.5 font-sans text-meta font-medium text-fg-read ring-1 ring-inset ring-hairline-strong"
+                        className="flex h-[22px] min-w-[22px] items-center justify-center rounded-clip bg-soft px-1.5 font-sans text-meta font-medium text-fg-read ring-1 ring-hairline-strong ring-inset"
                       >
                         {key}
                       </kbd>
@@ -492,7 +493,7 @@ export function ForwardMessageModal({
                   key={conv.id}
                   type="button"
                   onClick={() => setSelectedId(conv.id)}
-                  className={`focus-inset flex w-full items-center gap-2.5 rounded-row px-2.5 py-2 text-left transition-colors duration-120 ${
+                  className={`flex w-full items-center gap-2.5 rounded-row px-2.5 py-2 text-left focus-inset transition-colors duration-120 ${
                     picked ? "bg-popover-chosen" : "hover:bg-faint"
                   }`}
                 >

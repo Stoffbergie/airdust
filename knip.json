@@ -1,0 +1,40 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": {
+    "interface": true,
+    "type": true
+  },
+  "workspaces": {
+    ".": {
+      "entry": [".agents/skills/*/scripts/*.mjs"],
+      "ignoreDependencies": ["fast-check"]
+    },
+    "apps/cli": {
+      "ignoreDependencies": ["effect"]
+    },
+    "apps/desktop": {
+      "entry": ["src/**/*.test.ts"],
+      "ignoreDependencies": ["electron-builder"]
+    },
+    "apps/server": {
+      "entry": ["src/**/*.test.ts"]
+    },
+    "apps/web": {
+      "entry": ["src/main.tsx", "src/**/*.test.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx,css}"]
+    },
+    "packages/contracts": {
+      "ignoreDependencies": ["vite-plus"]
+    },
+    "packages/shared": {
+      "ignoreDependencies": ["effect"]
+    },
+    "scripts": {
+      "entry": ["*.ts", "perf/*.ts", "lint/*.test.ts"],
+      "ignoreDependencies": ["@teamdust/cli", "@teamdust/shared", "effect"]
+    },
+    "site": {
+      "entry": ["src/main.ts"]
+    }
+  }
+}

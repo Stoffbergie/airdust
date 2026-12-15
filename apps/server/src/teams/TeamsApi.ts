@@ -168,7 +168,7 @@ export function normalizeAvailability(raw: string): Availability {
 }
 
 /** Extracts the peer MRI from a 1:1 DM thread id when member details are absent. */
-export function extractDmOtherMri(conversationId: string, selfMri: string): string | null {
+function extractDmOtherMri(conversationId: string, selfMri: string): string | null {
   const match = DM_THREAD_PATTERN.exec(conversationId.trim());
   if (match === null) return null;
   const firstGuid = match[1]?.toLowerCase() ?? "";
@@ -233,7 +233,7 @@ interface TopicMetadata {
 }
 
 /** Parses raw Chat Service conversation payloads into conversations and teams with channels. */
-export function parseConversationsAndTeams(
+function parseConversationsAndTeams(
   rawItems: ReadonlyArray<unknown>,
   session: { readonly tenantId: string; readonly selfMri: string },
 ): ConversationsAndTeamsResult {
@@ -671,13 +671,14 @@ export class TeamsApiClient {
         authMode === "skype"
           ? { Authentication: `skypetoken=${session.skypeToken}` }
           : { Authorization: `Bearer ${session.authToken.token}` };
+      const headers = new Headers(init?.headers);
+      for (const [key, value] of Object.entries(authHeaders)) {
+        if (!headers.has(key)) headers.set(key, value);
+      }
+      if (!headers.has("User-Agent")) headers.set("User-Agent", TEAMS_WEB_UA);
       const response = await this.fetchImpl(url, {
         ...init,
-        headers: {
-          ...authHeaders,
-          "User-Agent": TEAMS_WEB_UA,
-          ...init?.headers,
-        },
+        headers,
         signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
 
@@ -806,7 +807,10 @@ export class TeamsApiClient {
     return { items, notificationsHorizonMs };
   }
 
-  /** Registers a Trouter signaling URL (`surl`) so Teams pushes real-time chat events over WebSocket. */
+  /**
+   * Registers a Trouter signaling URL (`surl`) so Teams pushes real-time chat events over
+   * WebSocket.
+   */
   async registerTrouterEndpoint(options: {
     readonly surl: string;
     readonly epid: string;
@@ -1277,17 +1281,21 @@ export class TeamsApiClient {
       /\/+$/,
       "",
     );
+    const headers = new Headers(init.headers);
+    const defaults: Readonly<Record<string, string>> = {
+      Authorization: `Bearer ${session.authToken.token}`,
+      "x-skypetoken": session.skypeToken,
+      Origin: TEAMS_ORIGIN,
+      Referer: TEAMS_REFERER,
+      "User-Agent": TEAMS_WEB_UA,
+      "Content-Type": "application/json",
+    };
+    for (const [key, value] of Object.entries(defaults)) {
+      if (!headers.has(key)) headers.set(key, value);
+    }
     return this.fetchImpl(`${baseUrl}${path}`, {
       ...init,
-      headers: {
-        Authorization: `Bearer ${session.authToken.token}`,
-        "x-skypetoken": session.skypeToken,
-        Origin: TEAMS_ORIGIN,
-        Referer: TEAMS_REFERER,
-        "User-Agent": TEAMS_WEB_UA,
-        "Content-Type": "application/json",
-        ...init.headers,
-      },
+      headers,
     });
   }
 
@@ -1339,7 +1347,10 @@ export class TeamsApiClient {
     }
   }
 
-  /** Opens or reuses a Teams Chat Service long-poll subscription endpoint and fetches the next event batch. */
+  /**
+   * Opens or reuses a Teams Chat Service long-poll subscription endpoint and fetches the next event
+   * batch.
+   */
   async pollEvents(): Promise<PollEventsResult> {
     if (this.longPollUnsupported) {
       return { supported: false, events: [] };
@@ -1408,7 +1419,10 @@ export class TeamsApiClient {
 
 const sharedTeamsApiClients = new Map<string, TeamsApiClient>();
 
-/** Returns a process-shared TeamsApiClient per tenant so messaging and calling reuse one authz session. */
+/**
+ * Returns a process-shared TeamsApiClient per tenant so messaging and calling reuse one authz
+ * session.
+ */
 export function getSharedTeamsApiClient(tenantId: string): TeamsApiClient {
   const existing = sharedTeamsApiClients.get(tenantId);
   if (existing !== undefined) return existing;

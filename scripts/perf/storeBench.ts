@@ -224,7 +224,10 @@ function measureMedian(fn: () => void): number {
   return median(timings);
 }
 
-/** Benchmarks CacheDb queries, FTS5 indexing/search, and rich message parsing on a 50k-message store. */
+/**
+ * Benchmarks CacheDb queries, FTS5 indexing/search, and rich message parsing on a 50k-message
+ * store.
+ */
 export function runStoreSuite(): SuiteOutput {
   const startedAt = performance.now();
   const baseDbPath = ensureSyntheticStore();

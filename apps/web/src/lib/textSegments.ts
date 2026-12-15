@@ -8,7 +8,10 @@ function escapeForPattern(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Splits text into runs that match one of the given phrases and the runs between them, each with its offset. */
+/**
+ * Splits text into runs that match one of the given phrases and the runs between them, each with
+ * its offset.
+ */
 export function segmentByPhrases(
   text: string,
   phrases: ReadonlyArray<string>,

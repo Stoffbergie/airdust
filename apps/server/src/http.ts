@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { HttpRouter, HttpServerResponse } from "effect/http";
+import * as Layer from "effect/Layer";
 
 import * as ServerConfig from "./config.ts";
 

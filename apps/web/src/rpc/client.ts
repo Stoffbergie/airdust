@@ -1,10 +1,12 @@
-import { TeamdustRpcGroup } from "@teamdust/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { RpcClient, RpcSerialization } from "effect/rpc";
+import type { RpcClientError } from "effect/rpc";
 import * as Schema from "effect/Schema";
-import { RpcClient, RpcClientError, RpcSerialization } from "effect/rpc";
 import * as Socket from "effect/socket/Socket";
+
+import { TeamdustRpcGroup } from "@teamdust/contracts";
 
 import { resolveSocketUrl } from "./connection.ts";
 

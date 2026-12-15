@@ -1,6 +1,7 @@
+import { HashIcon, UsersIcon, VideoIcon } from "lucide-react";
+
 import type { Availability } from "@teamdust/contracts";
 import { initialsFromLabel } from "@teamdust/shared/avatarMri";
-import { HashIcon, UsersIcon, VideoIcon } from "lucide-react";
 
 import { presenceDotClass, presenceLabel } from "../lib/presence.ts";
 
@@ -51,7 +52,7 @@ export function SenderAvatar({
       <span
         aria-hidden="true"
         data-tint={own ? "own" : String(tintForSeed(seed ?? label))}
-        className={`sender-icon inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-semibold ${SIZE_CLASSES[size]}`}
+        className={`sender-icon inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold select-none ${SIZE_CLASSES[size]}`}
       >
         {initialsFromLabel(label)}
       </span>
@@ -72,7 +73,10 @@ const SPACE_ICONS = {
   channel: HashIcon,
 } as const;
 
-/** A shared space (group chat, meeting chat, channel): a rounded square, so it never reads as a person. */
+/**
+ * A shared space (group chat, meeting chat, channel): a rounded square, so it never reads as a
+ * person.
+ */
 export function SpaceAvatar({
   kind,
   size,

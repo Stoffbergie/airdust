@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-export const DEFAULT_LOCAL_SIGNING_IDENTITY = "Teamdust Local Signing";
+const DEFAULT_LOCAL_SIGNING_IDENTITY = "Teamdust Local Signing";
 
 export interface NotaryCredentials {
   readonly appleId: string;
@@ -12,7 +12,7 @@ export interface NotaryCredentials {
   readonly teamId: string;
 }
 
-export function localSigningIdentity(): string {
+function localSigningIdentity(): string {
   return process.env.TEAMDUST_SIGNING_IDENTITY?.trim() || DEFAULT_LOCAL_SIGNING_IDENTITY;
 }
 
@@ -83,7 +83,7 @@ function runCommand(
  * Checks whether a macOS `.app` bundle already carries a trusted Apple Developer ID Application
  * signature so local build scripts preserve it instead of re-signing with a local cert.
  */
-export function hasDeveloperIdSignature(appPath: string): boolean {
+function hasDeveloperIdSignature(appPath: string): boolean {
   const result = NodeChildProcess.spawnSync("codesign", ["-dvv", appPath], { encoding: "utf8" });
   return (
     result.status === 0 &&
@@ -95,7 +95,7 @@ export function hasDeveloperIdSignature(appPath: string): boolean {
  * Queries the macOS keychain search list (or `TEAMDUST_SIGNING_KEYCHAIN` when configured) for a
  * code signing identity without mutating keychain lock state.
  */
-export function hasSigningIdentity(name: string, keychainPath: string | null = null): boolean {
+function hasSigningIdentity(name: string, keychainPath: string | null = null): boolean {
   const args = ["find-identity", "-p", "codesigning"];
   if (keychainPath !== null) args.push(keychainPath);
   const result = NodeChildProcess.spawnSync("security", args, { encoding: "utf8" });
@@ -143,8 +143,8 @@ export function signBundleWithLocalIdentity(appPath: string, logPrefix: string):
 }
 
 /**
- * Submits a signed macOS `.app` bundle to Apple's notary service via `xcrun notarytool` and
- * staples the resulting ticket onto the bundle.
+ * Submits a signed macOS `.app` bundle to Apple's notary service via `xcrun notarytool` and staples
+ * the resulting ticket onto the bundle.
  */
 export function notarizeAndStapleApp(appPath: string, logPrefix: string): boolean {
   const credentials = configuredNotaryCredentials();

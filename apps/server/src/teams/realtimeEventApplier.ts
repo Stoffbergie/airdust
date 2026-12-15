@@ -12,13 +12,14 @@ export interface ApplyRealtimeResult {
   readonly needsConversationRefresh: boolean;
 }
 
-function resolveDisplayName(
-  db: CacheDbHandle,
-  tenantId: string,
-  conversationId: string,
-  userMri: string,
-  fallbackName: string,
-): string {
+function resolveDisplayName(options: {
+  readonly db: CacheDbHandle;
+  readonly tenantId: string;
+  readonly conversationId: string;
+  readonly userMri: string;
+  readonly fallbackName: string;
+}): string {
+  const { db, tenantId, conversationId, userMri, fallbackName } = options;
   if (fallbackName.trim().length > 0 && fallbackName !== userMri) {
     return fallbackName.trim();
   }
@@ -70,7 +71,10 @@ function deriveReactionActivityItems(options: {
   return items;
 }
 
-/** Applies one real-time Teams event to CacheDb and returns the TeamsChange notifications to publish. */
+/**
+ * Applies one real-time Teams event to CacheDb and returns the TeamsChange notifications to
+ * publish.
+ */
 export function applyRealtimeEvent(options: {
   readonly db: CacheDbHandle;
   readonly event: TrouterDomainEvent;
@@ -83,13 +87,13 @@ export function applyRealtimeEvent(options: {
 
   switch (event._tag) {
     case "Typing": {
-      const displayName = resolveDisplayName(
+      const displayName = resolveDisplayName({
         db,
         tenantId,
-        event.conversationId,
-        event.userMri,
-        event.displayName,
-      );
+        conversationId: event.conversationId,
+        userMri: event.userMri,
+        fallbackName: event.displayName,
+      });
       changes.push({
         _tag: "TypingIndicator",
         tenantId,
@@ -197,7 +201,13 @@ export function applyRealtimeEvent(options: {
         nowIso: new Date(nowMs).toISOString(),
       }).map((item) => ({
         ...item,
-        actorName: resolveDisplayName(db, tenantId, event.conversationId, item.actorName, ""),
+        actorName: resolveDisplayName({
+          db,
+          tenantId,
+          conversationId: event.conversationId,
+          userMri: item.actorName,
+          fallbackName: "",
+        }),
       }));
       if (reactionItems.length > 0) {
         db.upsertActivity(reactionItems);
@@ -255,7 +265,7 @@ export function applyRealtimeEvent(options: {
       }
 
       const conversation = db.getConversation(tenantId, conversationId);
-      let needsConversationRefresh = conversation === null;
+      const needsConversationRefresh = conversation === null;
       if (conversation !== null) {
         const incomingMs = Date.parse(message.createdAt);
         const existingLastMs = conversation.lastMessageAt

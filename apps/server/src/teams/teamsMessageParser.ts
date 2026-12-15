@@ -42,7 +42,7 @@ function parseJsonObjectOrArray(raw: unknown): unknown {
   }
 }
 
-export function extractConversationIdFromLink(link: string): string | null {
+function extractConversationIdFromLink(link: string): string | null {
   if (link.length === 0) return null;
   const marker = "/conversations/";
   const idx = link.indexOf(marker);
@@ -73,10 +73,7 @@ function safeDecodeUriComponent(value: string): string {
   }
 }
 
-export function parseReactions(
-  rawEmotions: unknown,
-  selfMri: string,
-): ReadonlyArray<MessageReaction> {
+function parseReactions(rawEmotions: unknown, selfMri: string): ReadonlyArray<MessageReaction> {
   const reactions: Array<MessageReaction> = [];
   for (const item of asArray(rawEmotions)) {
     const entry = asRecord(item);
@@ -96,7 +93,7 @@ export function parseReactions(
   return reactions;
 }
 
-export function parseAttachments(rawFiles: unknown): ReadonlyArray<MessageAttachment> {
+function parseAttachments(rawFiles: unknown): ReadonlyArray<MessageAttachment> {
   const parsed = parseJsonObjectOrArray(rawFiles);
   const files = asArray(parsed);
   return files
@@ -123,7 +120,7 @@ export function parseAttachments(rawFiles: unknown): ReadonlyArray<MessageAttach
     .filter((att): att is MessageAttachment => att !== null);
 }
 
-export function parseMentions(rawMentions: unknown): ReadonlyArray<MessageMention> {
+function parseMentions(rawMentions: unknown): ReadonlyArray<MessageMention> {
   const parsed = parseJsonObjectOrArray(rawMentions);
   const list = asArray(parsed);
   return list

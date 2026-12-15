@@ -2,8 +2,9 @@
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import type { DesktopCommandLineTool } from "@teamdust/contracts";
 import * as Electron from "electron";
+
+import type { DesktopCommandLineTool } from "@teamdust/contracts";
 
 import { GET_COMMAND_LINE_TOOL_CHANNEL, LINK_COMMAND_LINE_TOOL_CHANNEL } from "../ipc/channels.ts";
 import { linkedAt, linkTool } from "./commandLineLink.ts";

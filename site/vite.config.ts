@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+
 import { Parser } from "htmlparser2";
 import { defineConfig, type Plugin } from "vite-plus";
 

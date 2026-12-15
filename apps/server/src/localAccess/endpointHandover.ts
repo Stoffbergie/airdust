@@ -8,12 +8,12 @@ import type { LocalEndpoint, LocalEndpointOwner } from "@teamdust/contracts";
 const REAL_ENDPOINT_FILE = "local-endpoint.json";
 const SAMPLE_ENDPOINT_FILE = "local-endpoint-sample.json";
 
-export function endpointFilePath(isFakeMode: boolean): string {
+function endpointFilePath(isFakeMode: boolean): string {
   const dir = NodePath.join(NodeOS.homedir(), ".config", "teamdust");
   return NodePath.join(dir, isFakeMode ? SAMPLE_ENDPOINT_FILE : REAL_ENDPOINT_FILE);
 }
 
-export function readEndpointFile(isFakeMode: boolean): LocalEndpoint | null {
+function readEndpointFile(isFakeMode: boolean): LocalEndpoint | null {
   const filePath = endpointFilePath(isFakeMode);
   try {
     if (!NodeFS.existsSync(filePath)) return null;
@@ -76,8 +76,8 @@ async function isEndpointHealthy(endpoint: LocalEndpoint): Promise<boolean> {
 }
 
 /**
- * Coordinates endpoint ownership between `Teamdust.app` and `Teamdust Helper.app`.
- * The desktop app cleanly supersedes a running helper; a helper yields if any healthy server is up.
+ * Coordinates endpoint ownership between `Teamdust.app` and `Teamdust Helper.app`. The desktop app
+ * cleanly supersedes a running helper; a helper yields if any healthy server is up.
  */
 export async function coordinateEndpointHandover(
   owner: LocalEndpointOwner,

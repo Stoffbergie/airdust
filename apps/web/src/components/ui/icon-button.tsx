@@ -1,5 +1,7 @@
 import type * as React from "react";
 
+import { cn } from "../../lib/cn.ts";
+
 /** Square icon button; its label is both the accessible name and the hover tooltip. */
 export function IconButton({
   label,
@@ -20,7 +22,12 @@ export function IconButton({
       type="button"
       aria-label={label}
       title={label}
-      className={`app-no-drag flex shrink-0 items-center justify-center rounded-button transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) hover:text-fg active:[scale:var(--motion-press-icon-scale)] disabled:pointer-events-none disabled:opacity-40 ${sizeClass} ${stateClass} ${className}`}
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-button transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) app-no-drag hover:text-fg active:[scale:var(--motion-press-icon-scale)] disabled:pointer-events-none disabled:opacity-40",
+        sizeClass,
+        stateClass,
+        className,
+      )}
       {...props}
     >
       {children}

@@ -3,6 +3,10 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
 import type {
   ActivityItem,
   BookmarkedMessage,
@@ -18,9 +22,6 @@ import type {
   Team,
   UserProfile,
 } from "@teamdust/contracts";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 
 import { ServerConfig } from "../config.ts";
 

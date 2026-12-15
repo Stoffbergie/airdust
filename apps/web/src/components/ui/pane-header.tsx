@@ -11,7 +11,7 @@ export function PaneHeader({
   readonly children?: React.ReactNode;
 }) {
   return (
-    <header className="app-drag flex h-topline shrink-0 items-center gap-3 border-b border-hairline px-reader pt-topline-pad">
+    <header className="flex h-topline shrink-0 items-center gap-3 border-b border-hairline px-reader pt-topline-pad app-drag">
       {onShowSidebar ? <WindowLead onShowSidebar={onShowSidebar} /> : null}
       <h1 className="min-w-0 flex-1 truncate text-title text-fg">{title}</h1>
       {children}

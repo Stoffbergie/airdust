@@ -1,20 +1,4 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
-import type {
-  Account,
-  Conversation,
-  Message,
-  MessageMention,
-  PresenceInfo,
-  ReadReceiptReader,
-  SearchResult,
-  UserProfile,
-} from "@teamdust/contracts";
-import { parseConsumptionHorizonMs } from "@teamdust/shared/messageFormat";
-import {
-  parseRichMessageHtml,
-  type RichNode,
-  sanitizeImageUrl,
-} from "@teamdust/shared/richMessage";
 import {
   ArrowUpIcon,
   BellIcon,
@@ -34,6 +18,23 @@ import {
   XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type {
+  Account,
+  Conversation,
+  Message,
+  MessageMention,
+  PresenceInfo,
+  ReadReceiptReader,
+  SearchResult,
+  UserProfile,
+} from "@teamdust/contracts";
+import { parseConsumptionHorizonMs } from "@teamdust/shared/messageFormat";
+import {
+  parseRichMessageHtml,
+  type RichNode,
+  sanitizeImageUrl,
+} from "@teamdust/shared/richMessage";
 
 import { dayKey, formatClock, formatDayLine, formatExact } from "../lib/dayWords.ts";
 import { buildDraftKey } from "../lib/drafts.ts";
@@ -368,7 +369,7 @@ function ThreadReply({
             <time
               dateTime={reply.createdAt}
               title={formatExact(reply.createdAt)}
-              className="tabular shrink-0 text-meta text-secondary"
+              className="shrink-0 text-meta text-secondary tabular"
             >
               {formatClock(reply.createdAt)}
             </time>
@@ -379,7 +380,7 @@ function ThreadReply({
         ) : (
           <>
             {reply.subject ? (
-              <div className="mt-0.5 select-text text-ui font-semibold text-fg">
+              <div className="mt-0.5 text-ui font-semibold text-fg select-text">
                 {reply.subject}
               </div>
             ) : null}
@@ -757,7 +758,7 @@ export function ThreadPane({
   const executeFoundMessageJump = useCallback(
     (idx: number, messageId: string, rootMessageId: string | null) => {
       if (activeConversationKey === null) return;
-      listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.4 });
+      void listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.4 });
       if (rootMessageId !== null) {
         const targetRow = transcript[idx];
         pendingReplyJumpRef.current = {
@@ -908,7 +909,7 @@ export function ThreadPane({
               pendingJumpRef.current = null;
             }
             setJumpNotice(null);
-            listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.4 });
+            void listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.4 });
             flashHighlight(targetId);
           }, 20);
           return () => window.clearTimeout(timer);
@@ -1117,7 +1118,7 @@ export function ThreadPane({
   if (conversation === null || activeConversationKey === null) {
     return (
       <main className="relative flex min-w-0 flex-1 flex-col">
-        <div className="app-drag flex h-topline shrink-0 items-center px-reader pt-topline-pad">
+        <div className="flex h-topline shrink-0 items-center px-reader pt-topline-pad app-drag">
           {lead}
         </div>
         <div className="flex flex-1 flex-col justify-center px-reader pb-24">
@@ -1164,7 +1165,7 @@ export function ThreadPane({
     setEditingState({ conversationKey: activeConversationKey, messageId: latestSelfMessageId });
     const idx = transcript.findIndex((row) => row.message.id === latestSelfMessageId);
     if (idx >= 0) {
-      listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
+      void listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
     }
   };
 
@@ -1273,7 +1274,7 @@ export function ThreadPane({
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="app-drag flex h-topline shrink-0 items-center gap-3 border-b border-hairline px-reader pt-topline-pad">
+        <header className="flex h-topline shrink-0 items-center gap-3 border-b border-hairline px-reader pt-topline-pad app-drag">
           {lead}
 
           {conversation.kind === "dm" ? (
@@ -1288,7 +1289,7 @@ export function ThreadPane({
           )}
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <h1 className="select-text truncate text-heading text-fg">{conversation.title}</h1>
+            <h1 className="truncate text-heading text-fg select-text">{conversation.title}</h1>
             {subtitle.length > 0 ? (
               <p className="truncate text-meta text-secondary">{subtitle}</p>
             ) : null}
@@ -1667,7 +1668,7 @@ export function ThreadPane({
 
       {threadRoot !== null ? (
         <aside aria-label="Thread" className={THREAD_DRAWER}>
-          <div className="flex h-topline shrink-0 items-center justify-between border-b border-hairline pr-3 pl-5 pt-topline-pad">
+          <div className="flex h-topline shrink-0 items-center justify-between border-b border-hairline pt-topline-pad pr-3 pl-5">
             <div className="flex min-w-0 flex-col">
               <h2 className="text-heading text-fg">Thread</h2>
               <p className="truncate text-meta text-secondary">{conversation.title}</p>
@@ -1701,13 +1702,13 @@ export function ThreadPane({
                   <time
                     dateTime={threadRoot.createdAt}
                     title={formatExact(threadRoot.createdAt)}
-                    className="tabular shrink-0 text-meta text-secondary"
+                    className="shrink-0 text-meta text-secondary tabular"
                   >
                     {formatClock(threadRoot.createdAt)}
                   </time>
                 </div>
                 {threadRoot.subject ? (
-                  <div className="mt-0.5 select-text text-ui font-semibold text-fg">
+                  <div className="mt-0.5 text-ui font-semibold text-fg select-text">
                     {threadRoot.subject}
                   </div>
                 ) : null}
@@ -1774,10 +1775,10 @@ export function ThreadPane({
 
       {membersOpen && threadRoot === null ? (
         <aside aria-label="Members" className={MEMBERS_DRAWER}>
-          <div className="flex h-topline shrink-0 items-center justify-between border-b border-hairline pr-3 pl-5 pt-topline-pad">
+          <div className="flex h-topline shrink-0 items-center justify-between border-b border-hairline pt-topline-pad pr-3 pl-5">
             <h2 className="flex items-baseline gap-2 text-heading text-fg">
               Members
-              <span className="tabular text-meta font-normal text-muted">
+              <span className="text-meta font-normal text-muted tabular">
                 {conversation.members.length}
               </span>
             </h2>
@@ -1798,7 +1799,7 @@ export function ThreadPane({
                     availability={info?.availability}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="select-text truncate text-ui text-fg">{member.displayName}</div>
+                    <div className="truncate text-ui text-fg select-text">{member.displayName}</div>
                     {detail.length > 0 ? (
                       <div className="truncate text-meta text-secondary">{detail}</div>
                     ) : null}
