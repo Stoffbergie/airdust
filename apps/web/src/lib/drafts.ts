@@ -2,6 +2,7 @@ import type { MessageMention } from "@teamdust/contracts";
 import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "teamdust:drafts:v1";
+const LEGACY_OUTBOX_KEY = "teamdust.outbox.v1";
 
 export interface ComposerDraft {
   readonly html: string;
@@ -30,12 +31,13 @@ function readStore(): DraftStore {
   }
 }
 
-function writeStore(store: DraftStore): void {
-  if (typeof window === "undefined") return;
+function writeStore(store: DraftStore): boolean {
+  if (typeof window === "undefined") return false;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    return true;
   } catch {
-    return;
+    return false;
   }
 }
 
@@ -121,6 +123,105 @@ export function clearComposerDraft(key: string): void {
     writeStore(store);
     notifyIfChanged(tenantFromKey(key));
   }
+}
+
+/** Moves any legacy queued outbox items into regular composer drafts before removing the old key. */
+export function migrateLegacyOutboxToDrafts(): number {
+  if (typeof window === "undefined") return 0;
+  let raw: string | null;
+  try {
+    raw = window.localStorage.getItem(LEGACY_OUTBOX_KEY);
+  } catch {
+    return 0;
+  }
+  if (!raw) return 0;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    try {
+      window.localStorage.removeItem(LEGACY_OUTBOX_KEY);
+    } catch {
+      return 0;
+    }
+    return 0;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    try {
+      window.localStorage.removeItem(LEGACY_OUTBOX_KEY);
+    } catch {
+      return 0;
+    }
+    return 0;
+  }
+
+  const store = readStore();
+  const touchedTenants = new Set<string>();
+  let migrated = 0;
+
+  for (const entry of parsed) {
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      typeof (entry as Record<string, unknown>).tenantId !== "string" ||
+      typeof (entry as Record<string, unknown>).conversationId !== "string" ||
+      typeof (entry as Record<string, unknown>).html !== "string" ||
+      typeof (entry as Record<string, unknown>).plainText !== "string"
+    ) {
+      continue;
+    }
+    const record = entry as Record<string, unknown>;
+    const tenantId = record.tenantId as string;
+    const conversationId = record.conversationId as string;
+    const rootMessageId = typeof record.rootMessageId === "string" ? record.rootMessageId : null;
+    const html = record.html as string;
+    const text = record.plainText as string;
+    const subject = typeof record.subject === "string" ? record.subject : "";
+    const rawMentions = Array.isArray(record.mentions)
+      ? (record.mentions as ReadonlyArray<MessageMention>)
+      : [];
+    if (text.trim().length === 0 && subject.trim().length === 0) continue;
+
+    const key = buildDraftKey(tenantId, conversationId, rootMessageId);
+    const existing = store[key];
+    if (existing !== undefined) {
+      const mergedMentions = [
+        ...rawMentions,
+        ...existing.mentions.filter((m) => !rawMentions.some((inc) => inc.mri === m.mri)),
+      ];
+      store[key] = {
+        html: `${html}${existing.html}`,
+        text: existing.text.trim().length > 0 ? `${text}\n${existing.text}` : text,
+        subject: existing.subject.trim().length > 0 ? existing.subject : subject,
+        mentions: mergedMentions,
+        updatedAt: Date.now(),
+      };
+    } else {
+      store[key] = {
+        html,
+        text,
+        subject,
+        mentions: [...rawMentions],
+        updatedAt: Date.now(),
+      };
+    }
+    touchedTenants.add(tenantId);
+    migrated += 1;
+  }
+
+  if (migrated > 0 && !writeStore(store)) {
+    return 0;
+  }
+  try {
+    window.localStorage.removeItem(LEGACY_OUTBOX_KEY);
+  } catch {
+    return migrated;
+  }
+  for (const tenantId of touchedTenants) {
+    notifyIfChanged(tenantId);
+  }
+  return migrated;
 }
 
 /** Reactively returns the cached set of conversation IDs with unsent drafts for the active tenant. */

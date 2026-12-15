@@ -43,11 +43,6 @@ interface StagedAttachment {
 export interface MessageComposerHandle {
   readonly addFiles: (files: ReadonlyArray<File>) => void;
   readonly focus: () => void;
-  readonly restoreDraft: (draft: {
-    readonly html: string;
-    readonly subject?: string | null | undefined;
-    readonly mentions?: ReadonlyArray<MessageMention> | undefined;
-  }) => void;
 }
 
 export interface SendRejection {
@@ -63,6 +58,7 @@ interface MessageComposerProps {
   readonly replyTo: Message | null;
   readonly sendingAccount?: Account | null | undefined;
   readonly sendingAccountColor?: string | undefined;
+  readonly showSendingAccount?: boolean | undefined;
   readonly accountMismatch?: boolean | undefined;
   readonly compact?: boolean;
   readonly allowSubject?: boolean;
@@ -75,7 +71,6 @@ interface MessageComposerProps {
     readonly plainText: string;
     readonly mentions: ReadonlyArray<MessageMention>;
     readonly subject?: string | undefined;
-    readonly immediate?: boolean | undefined;
   }) => Promise<SendRejection | null>;
   readonly onDismissPending?: ((clientMessageId: string) => void) | undefined;
   readonly onSendAttachment?: (file: {
@@ -136,6 +131,7 @@ export function MessageComposer({
   replyTo,
   sendingAccount,
   sendingAccountColor,
+  showSendingAccount = false,
   accountMismatch = false,
   compact = false,
   allowSubject = false,
@@ -459,32 +455,8 @@ export function MessageComposer({
       focus: () => {
         editor?.commands.focus("end");
       },
-      restoreDraft: (draft) => {
-        if (editor !== null) {
-          if (editor.isEmpty) {
-            editor.commands.setContent(draft.html);
-          } else {
-            editor.commands.insertContentAt(0, draft.html);
-          }
-          editor.commands.focus("end");
-          const restoredText = editor.getText();
-          setIsEmpty(restoredText.trim().length === 0);
-          const nextSubject =
-            subjectRef.current.trim().length > 0 ? subjectRef.current : (draft.subject ?? "");
-          const nextMentions = [
-            ...mentionsRef.current,
-            ...(draft.mentions ?? []).filter(
-              (m) => !mentionsRef.current.some((existing) => existing.mri === m.mri),
-            ),
-          ];
-          setSubject(nextSubject);
-          setSubjectVisible(nextSubject.trim().length > 0);
-          setMentions(nextMentions);
-          persistDraft(editor.getHTML(), restoredText, nextSubject, nextMentions);
-        }
-      },
     }),
-    [editor, persistDraft, stageIncomingFiles],
+    [editor, stageIncomingFiles],
   );
 
   const insertMention = useCallback(
@@ -573,7 +545,6 @@ export function MessageComposer({
         plainText,
         mentions: mentionProcessed.activeMentions,
         ...(currentSubject.length > 0 ? { subject: currentSubject } : {}),
-        ...(hasFiles ? { immediate: true } : {}),
       });
     }
 
@@ -705,25 +676,6 @@ export function MessageComposer({
       ) : null}
 
       <div className="relative rounded-field border border-hairline-strong bg-field transition-colors duration-120 focus-within:border-muted">
-        {sendingAccount !== null && sendingAccount !== undefined ? (
-          <div className="flex items-center gap-1.5 border-b border-hairline px-4 py-2">
-            <span
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-hairline-strong bg-chip px-2.5 py-0.5 text-meta text-fg-read"
-              title={`Sending as ${sendingAccount.displayName} (${sendingAccount.upn})`}
-            >
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ backgroundColor: sendingAccountColor ?? "var(--fg)" }}
-              />
-              <span className="truncate">
-                Sending as{" "}
-                <strong className="font-medium text-fg">{sendingAccount.displayName}</strong> (
-                {sendingAccount.upn})
-              </span>
-            </span>
-          </div>
-        ) : null}
-
         {replyTo !== null ? (
           <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-2 text-label">
             <div className="min-w-0 border-l border-hairline-strong pl-2.5">
@@ -939,15 +891,33 @@ export function MessageComposer({
             ) : null}
           </div>
 
-          <Button
-            tone="soft"
-            size="small"
-            disabled={!canSend}
-            onClick={() => void handleSubmit()}
-            className="px-3.5"
-          >
-            Send
-          </Button>
+          <div className="flex min-w-0 items-center gap-2.5">
+            {showSendingAccount && sendingAccount !== null && sendingAccount !== undefined ? (
+              <span
+                data-sending-account=""
+                className="inline-flex min-w-0 items-center gap-1.5 text-meta text-secondary"
+                title={`Sending as ${sendingAccount.displayName} (${sendingAccount.upn})`}
+                aria-label={`Sending as ${sendingAccount.displayName} (${sendingAccount.upn})`}
+              >
+                <span
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: sendingAccountColor ?? "var(--fg)" }}
+                />
+                <span className={compact ? "max-w-28 truncate" : "max-w-44 truncate"}>
+                  {sendingAccount.upn}
+                </span>
+              </span>
+            ) : null}
+            <Button
+              tone="soft"
+              size="small"
+              disabled={!canSend}
+              onClick={() => void handleSubmit()}
+              className="shrink-0 px-3.5"
+            >
+              Send
+            </Button>
+          </div>
         </div>
       </div>
     </div>

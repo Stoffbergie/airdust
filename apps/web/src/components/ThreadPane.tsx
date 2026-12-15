@@ -36,7 +36,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { dayKey, formatClock, formatDayLine, formatExact } from "../lib/dayWords.ts";
 import { buildDraftKey } from "../lib/drafts.ts";
-import type { OutboxItem } from "../lib/outbox.ts";
 import { presenceLabel } from "../lib/presence.ts";
 import { useNowMillis } from "../lib/useNow.ts";
 import { AdaptiveCardView } from "./AdaptiveCardView.tsx";
@@ -54,7 +53,6 @@ import {
   PendingMessageBanner,
   type PendingMessageStatus,
 } from "./MessageRow.tsx";
-import { OutboxTray } from "./OutboxTray.tsx";
 import { RichMessageBody } from "./RichMessageBody.tsx";
 import { SenderAvatar, SpaceAvatar } from "./SenderAvatar.tsx";
 import { SenderCardPopover, type SenderCardTarget } from "./SenderCardPopover.tsx";
@@ -152,8 +150,8 @@ interface ThreadPaneProps {
   readonly conversation: Conversation | null;
   readonly activeAccount: Account | null;
   readonly activeAccountColor?: string | undefined;
+  readonly showSendingAccount?: boolean | undefined;
   readonly messages: ReadonlyArray<DisplayMessage>;
-  readonly outboxItems?: ReadonlyArray<OutboxItem> | undefined;
   readonly jumpRequest?: JumpToMessageRequest | null | undefined;
   readonly hasMoreMessages?: boolean;
   readonly loadingOlderMessages?: boolean;
@@ -182,10 +180,6 @@ interface ThreadPaneProps {
       }) => Promise<UserProfile | null>)
     | undefined;
   readonly onStartDirectChat?: ((tenantId: string, mri: string) => Promise<void>) | undefined;
-  readonly onUndoOutboxItem?: ((item: OutboxItem) => void) | undefined;
-  readonly onSendNowOutboxItem?: ((id: string) => void) | undefined;
-  readonly onRetryOutboxItem?: ((id: string) => void) | undefined;
-  readonly onDiscardOutboxItem?: ((id: string) => void) | undefined;
   readonly onSetReplyTo: (message: Message | null) => void;
   readonly onOpenThread: (message: Message | null) => void;
   readonly onOpenForward: (message: Message) => void;
@@ -195,7 +189,6 @@ interface ThreadPaneProps {
     readonly mentions: ReadonlyArray<MessageMention>;
     readonly subject?: string | undefined;
     readonly rootMessageId?: string | undefined;
-    readonly immediate?: boolean | undefined;
   }) => Promise<SendRejection | null>;
   readonly onRetryPendingMessage: (clientMessageId: string) => void;
   readonly onDismissPendingMessage: (clientMessageId: string) => void;
@@ -428,8 +421,8 @@ export function ThreadPane({
   conversation,
   activeAccount,
   activeAccountColor,
+  showSendingAccount = false,
   messages,
-  outboxItems = [],
   jumpRequest = null,
   hasMoreMessages = false,
   loadingOlderMessages = false,
@@ -445,10 +438,6 @@ export function ThreadPane({
   onSearchInConversation,
   onLookupProfile,
   onStartDirectChat,
-  onUndoOutboxItem,
-  onSendNowOutboxItem,
-  onRetryOutboxItem,
-  onDiscardOutboxItem,
   onSetReplyTo,
   onOpenThread,
   onOpenForward,
@@ -525,7 +514,6 @@ export function ThreadPane({
 
   const dragDepthRef = useRef(0);
   const composerRef = useRef<MessageComposerHandle>(null);
-  const threadComposerRef = useRef<MessageComposerHandle>(null);
   const threadScrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<LegendListRef>(null);
   const highlightTimerRef = useRef<number | null>(null);
@@ -1114,32 +1102,6 @@ export function ThreadPane({
   const lead =
     showSidebarToggle && onToggleSidebar ? <WindowLead onShowSidebar={onToggleSidebar} /> : null;
 
-  const mainOutboxItems = useMemo(
-    () =>
-      conversation === null
-        ? []
-        : outboxItems.filter(
-            (item) =>
-              item.tenantId === conversation.tenantId &&
-              item.conversationId === conversation.id &&
-              item.rootMessageId === null,
-          ),
-    [conversation, outboxItems],
-  );
-
-  const threadOutboxItems = useMemo(
-    () =>
-      conversation === null || threadRoot === null
-        ? []
-        : outboxItems.filter(
-            (item) =>
-              item.tenantId === conversation.tenantId &&
-              item.conversationId === conversation.id &&
-              item.rootMessageId === threadRoot.id,
-          ),
-    [conversation, outboxItems, threadRoot],
-  );
-
   if (conversation === null || activeConversationKey === null) {
     return (
       <main className="relative flex min-w-0 flex-1 flex-col">
@@ -1233,24 +1195,6 @@ export function ThreadPane({
       activeIndex: 0,
       remoteHits: [],
       searching: false,
-    });
-  };
-
-  const handleUndoMainOutbox = (item: OutboxItem) => {
-    onUndoOutboxItem?.(item);
-    composerRef.current?.restoreDraft({
-      html: item.html,
-      subject: item.subject,
-      mentions: item.mentions,
-    });
-  };
-
-  const handleUndoThreadOutbox = (item: OutboxItem) => {
-    onUndoOutboxItem?.(item);
-    threadComposerRef.current?.restoreDraft({
-      html: item.html,
-      subject: item.subject,
-      mentions: item.mentions,
     });
   };
 
@@ -1680,16 +1624,6 @@ export function ThreadPane({
           </div>
         ) : null}
 
-        {onUndoOutboxItem && onSendNowOutboxItem && onRetryOutboxItem && onDiscardOutboxItem ? (
-          <OutboxTray
-            items={mainOutboxItems}
-            onUndo={handleUndoMainOutbox}
-            onSendNow={onSendNowOutboxItem}
-            onRetry={onRetryOutboxItem}
-            onDiscard={onDiscardOutboxItem}
-          />
-        ) : null}
-
         <MessageComposer
           ref={composerRef}
           key={mainDraftKey}
@@ -1702,6 +1636,7 @@ export function ThreadPane({
           replyTo={replyTo}
           sendingAccount={activeAccount}
           sendingAccountColor={activeAccountColor}
+          showSendingAccount={showSendingAccount}
           accountMismatch={accountMismatch}
           onClearReplyTo={() => onSetReplyTo(null)}
           {...(onTyping ? { onTyping } : {})}
@@ -1801,19 +1736,7 @@ export function ThreadPane({
             )}
           </div>
 
-          {onUndoOutboxItem && onSendNowOutboxItem && onRetryOutboxItem && onDiscardOutboxItem ? (
-            <OutboxTray
-              items={threadOutboxItems}
-              compact
-              onUndo={handleUndoThreadOutbox}
-              onSendNow={onSendNowOutboxItem}
-              onRetry={onRetryOutboxItem}
-              onDiscard={onDiscardOutboxItem}
-            />
-          ) : null}
-
           <MessageComposer
-            ref={threadComposerRef}
             key={buildDraftKey(conversation.tenantId, conversation.id, threadRoot.id)}
             draftKey={buildDraftKey(conversation.tenantId, conversation.id, threadRoot.id)}
             compact
@@ -1822,6 +1745,7 @@ export function ThreadPane({
             replyTo={null}
             sendingAccount={activeAccount}
             sendingAccountColor={activeAccountColor}
+            showSendingAccount={showSendingAccount}
             accountMismatch={accountMismatch}
             onClearReplyTo={() => {}}
             {...(onTyping ? { onTyping } : {})}
