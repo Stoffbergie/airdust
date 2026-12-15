@@ -14,16 +14,19 @@ import type {
   SendRenegotiationAnswerInput,
   SendRenegotiationOfferInput,
   StartOneToOneCallInput,
+  SubscribeCallsInput,
   TeamsApiError,
   UpdateCallLocalStateInput,
 } from "@teamdust/contracts";
 import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
-import type * as Stream from "effect/Stream";
+import * as Effect from "effect/Effect";
+import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 
 export interface CallServiceShape {
   readonly getState: Effect.Effect<CallSnapshot | null>;
-  readonly subscribe: Stream.Stream<CallSignalEvent>;
+  readonly subscribe: (input: SubscribeCallsInput) => Stream.Stream<CallSignalEvent>;
   readonly prepareMedia: (
     input: PrepareCallMediaInput,
   ) => Effect.Effect<CallMediaConfig, TeamsApiError | ReadOnlyModeError>;
@@ -52,6 +55,7 @@ export class CallService extends Context.Service<CallService, CallServiceShape>(
 
 export interface InitialCallSnapshotOptions {
   readonly callId: string;
+  readonly ownerClientId?: string | null;
   readonly phase: CallPhase;
   readonly direction: CallDirection;
   readonly title: string;
@@ -79,6 +83,7 @@ export function buildInitialSnapshot(options: InitialCallSnapshotOptions): CallS
   };
   return {
     callId: options.callId,
+    ownerClientId: options.ownerClientId ?? null,
     phase: options.phase,
     direction: options.direction,
     title: options.title,
@@ -118,4 +123,45 @@ export function applyLocalState(
       p.isSelf ? { ...p, muted, videoEnabled: effectiveCamera, screenSharing } : p,
     ),
   };
+}
+
+export function createCallSubscriptionStream(options: {
+  readonly clientId: string | undefined;
+  readonly activeSubscribers: Map<string, number>;
+  readonly stateRef: Ref.Ref<CallSnapshot | null>;
+  readonly eventsHub: PubSub.PubSub<CallSignalEvent>;
+  readonly onClientDisconnected: (clientId: string) => Effect.Effect<void>;
+}): Stream.Stream<CallSignalEvent> {
+  return Stream.unwrap(
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const clientId = options.clientId;
+        if (clientId !== undefined) {
+          options.activeSubscribers.set(
+            clientId,
+            (options.activeSubscribers.get(clientId) ?? 0) + 1,
+          );
+        }
+      }),
+      () =>
+        Effect.suspend(() => {
+          const clientId = options.clientId;
+          if (clientId === undefined) return Effect.void;
+          const remaining = (options.activeSubscribers.get(clientId) ?? 1) - 1;
+          if (remaining > 0) {
+            options.activeSubscribers.set(clientId, remaining);
+            return Effect.void;
+          }
+          options.activeSubscribers.delete(clientId);
+          return options.onClientDisconnected(clientId);
+        }),
+    ).pipe(
+      Effect.as(
+        Stream.fromEffect(Ref.get(options.stateRef)).pipe(
+          Stream.map((snapshot): CallSignalEvent => ({ _tag: "StateChanged", snapshot })),
+          Stream.concat(Stream.fromPubSub(options.eventsHub)),
+        ),
+      ),
+    ),
+  );
 }

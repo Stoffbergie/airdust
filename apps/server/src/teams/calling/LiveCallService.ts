@@ -14,7 +14,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
-import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../../config.ts";
 import {
@@ -23,7 +22,12 @@ import {
   type TeamsAuthSession,
 } from "../TeamsApi.ts";
 import { discoverTeamsAccounts } from "../tokenStore.ts";
-import { applyLocalState, buildInitialSnapshot, CallService } from "./CallService.ts";
+import {
+  applyLocalState,
+  buildInitialSnapshot,
+  CallService,
+  createCallSubscriptionStream,
+} from "./CallService.ts";
 import {
   buildAcceptanceAckPayload,
   buildTrouterCallbackLinks,
@@ -41,6 +45,7 @@ import { TrouterClient, type TrouterSignalEvent } from "./trouterClient.ts";
 
 interface ActiveLiveCallContext {
   readonly callId: string;
+  readonly ownerClientId: string | null;
   readonly participantId: string;
   readonly mediaLegId: string;
   readonly localParticipant: LocalParticipantIdentity;
@@ -200,7 +205,7 @@ export const layer = Layer.effect(
     let activeTrouterTenantId: string | null = null;
     let activeCall: ActiveLiveCallContext | null = null;
     let startingCall = false;
-    let subscriberCount = 0;
+    const activeSubscribers = new Map<string, number>();
 
     const publishEvent = (event: CallSignalEvent): void => {
       runSync(PubSub.publish(eventsHub, event));
@@ -412,27 +417,19 @@ export const layer = Layer.effect(
 
     return CallService.of({
       getState: Ref.get(stateRef),
-      subscribe: Stream.unwrap(
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            subscriberCount += 1;
-          }),
-          () =>
+      subscribe: (input) =>
+        createCallSubscriptionStream({
+          clientId: input.clientId,
+          activeSubscribers,
+          stateRef,
+          eventsHub,
+          onClientDisconnected: (clientId) =>
             Effect.sync(() => {
-              subscriberCount = Math.max(0, subscriberCount - 1);
-              if (subscriberCount === 0 && activeCall !== null) {
+              if (activeCall !== null && activeCall.ownerClientId === clientId) {
                 void leaveCallInternal(activeCall.callId, "Client disconnected");
               }
             }),
-        ).pipe(
-          Effect.as(
-            Stream.fromEffect(Ref.get(stateRef)).pipe(
-              Stream.map((snapshot): CallSignalEvent => ({ _tag: "StateChanged", snapshot })),
-              Stream.concat(Stream.fromPubSub(eventsHub)),
-            ),
-          ),
-        ),
-      ),
+        }),
 
       prepareMedia: (input) =>
         Effect.gen(function* () {
@@ -485,11 +482,17 @@ export const layer = Layer.effect(
           return yield* Effect.tryPromise({
             try: async () => {
               try {
-                const startedWithSubscriber = subscriberCount > 0;
+                const ownerClientId = input.clientId ?? null;
+                const startedWithOwner =
+                  ownerClientId !== null && activeSubscribers.has(ownerClientId);
+                const ownerDisconnected = (): boolean =>
+                  ownerClientId !== null &&
+                  startedWithOwner &&
+                  !activeSubscribers.has(ownerClientId);
                 const api = await resolveTeamsApiClient(input.tenantId);
                 const session = await api.ensureSession();
                 const trouter = await ensureTrouterConnected(session);
-                if (startedWithSubscriber && subscriberCount === 0) {
+                if (ownerDisconnected()) {
                   throw new Error("Client disconnected before join completed.");
                 }
                 const allocation = trouter.currentAllocation;
@@ -522,6 +525,7 @@ export const layer = Layer.effect(
 
                 const call: ActiveLiveCallContext = {
                   callId,
+                  ownerClientId,
                   participantId,
                   mediaLegId,
                   localParticipant,
@@ -536,6 +540,7 @@ export const layer = Layer.effect(
                 };
                 const snapshot = buildInitialSnapshot({
                   callId,
+                  ownerClientId,
                   phase: "joining",
                   direction: "meeting",
                   title: input.title || "Teams Meeting",
@@ -573,7 +578,7 @@ export const layer = Layer.effect(
                   throw err;
                 }
 
-                if (activeCall !== call || (startedWithSubscriber && subscriberCount === 0)) {
+                if (activeCall !== call || ownerDisconnected()) {
                   call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
                   if (activeCall === call) {
                     await leaveCallInternal(callId, "Client disconnected");
@@ -622,11 +627,17 @@ export const layer = Layer.effect(
           return yield* Effect.tryPromise({
             try: async () => {
               try {
-                const startedWithSubscriber = subscriberCount > 0;
+                const ownerClientId = input.clientId ?? null;
+                const startedWithOwner =
+                  ownerClientId !== null && activeSubscribers.has(ownerClientId);
+                const ownerDisconnected = (): boolean =>
+                  ownerClientId !== null &&
+                  startedWithOwner &&
+                  !activeSubscribers.has(ownerClientId);
                 const api = await resolveTeamsApiClient(input.tenantId);
                 const session = await api.ensureSession();
                 const trouter = await ensureTrouterConnected(session);
-                if (startedWithSubscriber && subscriberCount === 0) {
+                if (ownerDisconnected()) {
                   throw new Error("Client disconnected before join completed.");
                 }
                 const allocation = trouter.currentAllocation;
@@ -659,6 +670,7 @@ export const layer = Layer.effect(
 
                 const call: ActiveLiveCallContext = {
                   callId,
+                  ownerClientId,
                   participantId,
                   mediaLegId,
                   localParticipant,
@@ -673,6 +685,7 @@ export const layer = Layer.effect(
                 };
                 const snapshot = buildInitialSnapshot({
                   callId,
+                  ownerClientId,
                   phase: "ringing",
                   direction: "outgoing",
                   title: input.peerDisplayName || "Call",
@@ -725,7 +738,7 @@ export const layer = Layer.effect(
                   throw err;
                 }
 
-                if (activeCall !== call || (startedWithSubscriber && subscriberCount === 0)) {
+                if (activeCall !== call || ownerDisconnected()) {
                   call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
                   if (activeCall === call) {
                     await leaveCallInternal(callId, "Client disconnected");

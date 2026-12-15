@@ -33,6 +33,7 @@ export type CallParticipant = typeof CallParticipant.Type;
 
 export const CallSnapshot = Schema.Struct({
   callId: NonEmptyString,
+  ownerClientId: NullableString,
   phase: CallPhase,
   direction: CallDirection,
   title: Schema.String,
@@ -78,6 +79,11 @@ export const CallSignalEvent = Schema.Union([
 ]);
 export type CallSignalEvent = typeof CallSignalEvent.Type;
 
+export const SubscribeCallsInput = Schema.Struct({
+  clientId: Schema.optional(NonEmptyString),
+});
+export type SubscribeCallsInput = typeof SubscribeCallsInput.Type;
+
 export const PrepareCallMediaInput = Schema.Struct({
   tenantId: Schema.optional(NonEmptyString),
 });
@@ -85,6 +91,7 @@ export type PrepareCallMediaInput = typeof PrepareCallMediaInput.Type;
 
 export const JoinMeetingCallInput = Schema.Struct({
   tenantId: Schema.optional(NonEmptyString),
+  clientId: Schema.optional(NonEmptyString),
   joinUrl: NonEmptyString,
   title: Schema.String,
   conversationId: Schema.optional(NonEmptyString),
@@ -96,6 +103,7 @@ export type JoinMeetingCallInput = typeof JoinMeetingCallInput.Type;
 
 export const StartOneToOneCallInput = Schema.Struct({
   tenantId: Schema.optional(NonEmptyString),
+  clientId: Schema.optional(NonEmptyString),
   peerMri: NonEmptyString,
   peerDisplayName: Schema.String,
   conversationId: Schema.optional(NonEmptyString),

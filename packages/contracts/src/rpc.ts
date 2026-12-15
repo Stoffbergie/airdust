@@ -12,6 +12,7 @@ import {
   SendRenegotiationAnswerInput,
   SendRenegotiationOfferInput,
   StartOneToOneCallInput,
+  SubscribeCallsInput,
   UpdateCallLocalStateInput,
 } from "./calling.ts";
 import {
@@ -353,6 +354,7 @@ export class TeamdustRpcGroup extends RpcGroup.make(
     success: Schema.NullOr(CallSnapshot),
   }),
   Rpc.make(TEAMDUST_METHODS.callsSubscribe, {
+    payload: SubscribeCallsInput,
     success: CallSignalEvent,
     stream: true,
   }),

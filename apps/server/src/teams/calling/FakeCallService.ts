@@ -6,16 +6,21 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
-import * as Stream from "effect/Stream";
 
-import { applyLocalState, buildInitialSnapshot, CallService } from "./CallService.ts";
+import {
+  applyLocalState,
+  buildInitialSnapshot,
+  CallService,
+  createCallSubscriptionStream,
+} from "./CallService.ts";
 
 export const layer = Layer.effect(
   CallService,
   Effect.gen(function* () {
     const stateRef = yield* Ref.make<CallSnapshot | null>(null);
     const eventsHub = yield* PubSub.unbounded<CallSignalEvent>();
-    let subscriberCount = 0;
+    const activeSubscribers = new Map<string, number>();
+    let activeCallOwnerClientId: string | null = null;
 
     const setSnapshot = (snapshot: CallSnapshot | null) =>
       Effect.gen(function* () {
@@ -25,35 +30,27 @@ export const layer = Layer.effect(
 
     return CallService.of({
       getState: Ref.get(stateRef),
-      subscribe: Stream.unwrap(
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            subscriberCount += 1;
-          }),
-          () =>
+      subscribe: (input) =>
+        createCallSubscriptionStream({
+          clientId: input.clientId,
+          activeSubscribers,
+          stateRef,
+          eventsHub,
+          onClientDisconnected: (clientId) =>
             Effect.gen(function* () {
-              subscriberCount = Math.max(0, subscriberCount - 1);
-              if (subscriberCount === 0) {
-                const current = yield* Ref.get(stateRef);
-                if (current !== null) {
-                  yield* setSnapshot(null);
-                  yield* PubSub.publish(eventsHub, {
-                    _tag: "CallEnded",
-                    callId: current.callId,
-                    reason: "Client disconnected",
-                  });
-                }
+              if (activeCallOwnerClientId !== clientId) return;
+              const current = yield* Ref.get(stateRef);
+              activeCallOwnerClientId = null;
+              if (current !== null) {
+                yield* setSnapshot(null);
+                yield* PubSub.publish(eventsHub, {
+                  _tag: "CallEnded",
+                  callId: current.callId,
+                  reason: "Client disconnected",
+                });
               }
             }),
-        ).pipe(
-          Effect.as(
-            Stream.fromEffect(Ref.get(stateRef)).pipe(
-              Stream.map((snapshot): CallSignalEvent => ({ _tag: "StateChanged", snapshot })),
-              Stream.concat(Stream.fromPubSub(eventsHub)),
-            ),
-          ),
-        ),
-      ),
+        }),
 
       prepareMedia: () =>
         Effect.succeed({
@@ -72,6 +69,7 @@ export const layer = Layer.effect(
           }
           const snapshot = buildInitialSnapshot({
             callId: NodeCrypto.randomUUID(),
+            ownerClientId: input.clientId ?? null,
             phase: "connected",
             direction: "meeting",
             title: input.title || "Teamdust Meeting",
@@ -105,6 +103,7 @@ export const layer = Layer.effect(
               },
             ],
           });
+          activeCallOwnerClientId = input.clientId ?? null;
           yield* setSnapshot(snapshot);
           return snapshot;
         }),
@@ -119,6 +118,7 @@ export const layer = Layer.effect(
           }
           const snapshot = buildInitialSnapshot({
             callId: NodeCrypto.randomUUID(),
+            ownerClientId: input.clientId ?? null,
             phase: "connected",
             direction: "outgoing",
             title: input.peerDisplayName || "Direct Call",
@@ -143,6 +143,7 @@ export const layer = Layer.effect(
               },
             ],
           });
+          activeCallOwnerClientId = input.clientId ?? null;
           yield* setSnapshot(snapshot);
           return snapshot;
         }),
@@ -171,6 +172,7 @@ export const layer = Layer.effect(
             return { left: true } as const;
           }
           const callId = input.callId ?? existing?.callId ?? "none";
+          activeCallOwnerClientId = null;
           yield* setSnapshot(null);
           yield* PubSub.publish(eventsHub, {
             _tag: "CallEnded",

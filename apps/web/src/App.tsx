@@ -441,6 +441,11 @@ function fetchCoreSnapshot() {
   );
 }
 
+const CALL_CLIENT_ID =
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `client-${Date.now()}`;
+
 export function App() {
   const nowMillis = useNowMillis();
   const [status, setStatus] = useState<EngineStatus | null>(null);
@@ -523,7 +528,7 @@ export function App() {
 
   const callEngineRef = useRef<WebRtcCallEngine | null>(null);
   const activeCallRef = useRef<CallSnapshot | null>(null);
-  const callJoiningRef = useRef(false);
+  const ownedCallIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     activeCallRef.current = activeCall;
@@ -585,35 +590,30 @@ export function App() {
     void runTeamdust(
       Effect.gen(function* () {
         const rpc = yield* TeamdustClient;
-        yield* Stream.runForEach(rpc["calls.subscribe"](), (event) =>
+        yield* Stream.runForEach(rpc["calls.subscribe"]({ clientId: CALL_CLIENT_ID }), (event) =>
           Effect.sync(() => {
             if (event._tag === "StateChanged") {
-              if (
-                event.snapshot !== null &&
-                !callJoiningRef.current &&
-                !(callEngineRef.current?.hasActiveSession() ?? false)
-              ) {
-                const orphanedCallId = event.snapshot.callId;
-                setActiveCall(null);
-                setCallMinimized(false);
-                void runTeamdust(
-                  Effect.gen(function* () {
-                    const client = yield* TeamdustClient;
-                    yield* client["calls.leave"]({ callId: orphanedCallId });
-                  }),
-                );
+              if (event.snapshot === null) {
+                if (ownedCallIdRef.current !== null || activeCallRef.current !== null) {
+                  ownedCallIdRef.current = null;
+                  setActiveCall(null);
+                  callEngineRef.current?.dispose();
+                  setCallMinimized(false);
+                }
                 return;
               }
-              setActiveCall(event.snapshot);
-              if (event.snapshot === null) {
-                callEngineRef.current?.dispose();
-                setCallMinimized(false);
+              if (event.snapshot.ownerClientId !== CALL_CLIENT_ID) {
+                return;
               }
+              ownedCallIdRef.current = event.snapshot.callId;
+              setActiveCall(event.snapshot);
             } else if (event._tag === "RemoteAnswer") {
+              if (ownedCallIdRef.current !== event.callId) return;
               void getCallEngine()
                 .applyRemoteAnswer(event.sdp)
                 .catch(() => {});
             } else if (event._tag === "RemoteOffer") {
+              if (ownedCallIdRef.current !== event.callId) return;
               void getCallEngine()
                 .handleRemoteOffer(event.sdp)
                 .then((sdpAnswer) => {
@@ -632,6 +632,8 @@ export function App() {
                 })
                 .catch(() => {});
             } else if (event._tag === "CallEnded") {
+              if (ownedCallIdRef.current !== event.callId) return;
+              ownedCallIdRef.current = null;
               callEngineRef.current?.dispose();
               setActiveCall(null);
               setCallMinimized(false);
@@ -654,7 +656,6 @@ export function App() {
         setCallJoinError("Already in an active call. Leave the current call first.");
         return;
       }
-      callJoiningRef.current = true;
       setCallJoining(true);
       setCallJoinError(null);
       const activeTenantId = status?.activeTenantId ?? undefined;
@@ -687,6 +688,7 @@ export function App() {
             if (target.kind === "meeting" && target.joinUrl) {
               return yield* rpc["calls.joinMeeting"]({
                 ...(activeTenantId ? { tenantId: activeTenantId } : {}),
+                clientId: CALL_CLIENT_ID,
                 joinUrl: target.joinUrl,
                 title: target.title,
                 ...(target.conversationId ? { conversationId: target.conversationId } : {}),
@@ -697,6 +699,7 @@ export function App() {
             }
             return yield* rpc["calls.startOneToOne"]({
               ...(activeTenantId ? { tenantId: activeTenantId } : {}),
+              clientId: CALL_CLIENT_ID,
               peerMri: target.peerMri ?? "",
               peerDisplayName: target.peerDisplayName ?? target.title,
               ...(target.conversationId ? { conversationId: target.conversationId } : {}),
@@ -711,6 +714,7 @@ export function App() {
           setCallJoinError(String(joinResult.cause));
           return;
         }
+        ownedCallIdRef.current = joinResult.value.callId;
         setActiveCall(joinResult.value);
         setCallMinimized(false);
         setCallLaunchTarget(null);
@@ -718,7 +722,6 @@ export function App() {
         callEngineRef.current?.dispose();
         setCallJoinError(err instanceof Error ? err.message : String(err));
       } finally {
-        callJoiningRef.current = false;
         setCallJoining(false);
       }
     },
@@ -802,6 +805,7 @@ export function App() {
 
   const handleLeaveCall = useCallback(() => {
     const current = activeCallRef.current;
+    ownedCallIdRef.current = null;
     callEngineRef.current?.dispose();
     setActiveCall(null);
     setCallMinimized(false);
