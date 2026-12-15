@@ -14,6 +14,7 @@ interface ParsedCandidate {
   readonly type: string;
 }
 
+const AUDIO_CODEC_PRIORITY = ["RED", "OPUS"];
 const HARDWARE_VIDEO_PRIORITY = ["H264", "H265", "HEVC", "AV1", "VP9", "VP8"];
 const TCP_JSEP_TO_MS: Readonly<Record<string, string>> = {
   active: "tcp-act",
@@ -74,6 +75,62 @@ function extractRtxAssoc(lines: ReadonlyArray<string>): Map<string, string> {
     }
   }
   return assoc;
+}
+
+function reorderAudioPayloads(section: SdpSection): void {
+  const header = section.lines[0];
+  if (!header || !header.startsWith("m=audio ")) return;
+  const parts = header.split(" ");
+  if (parts.length < 4) return;
+
+  const prefix = parts.slice(0, 3);
+  const payloads = parts.slice(3);
+  const codecs = extractRtpMap(section.lines);
+
+  const rankOf = (pt: string): number => {
+    const codec = codecs.get(pt);
+    if (!codec) return AUDIO_CODEC_PRIORITY.length;
+    const idx = AUDIO_CODEC_PRIORITY.indexOf(codec);
+    return idx >= 0 ? idx : AUDIO_CODEC_PRIORITY.length;
+  };
+
+  const sorted = [...payloads].sort((a, b) => rankOf(a) - rankOf(b));
+  section.lines[0] = [...prefix, ...sorted].join(" ");
+}
+
+function ensureOpusCapabilities(section: SdpSection): void {
+  const codecs = extractRtpMap(section.lines);
+  const required: ReadonlyArray<readonly [string, string]> = [
+    ["minptime", "10"],
+    ["useinbandfec", "1"],
+    ["usedtx", "1"],
+    ["maxaveragebitrate", "40000"],
+  ];
+  for (const [pt, codec] of codecs) {
+    if (codec !== "OPUS") continue;
+    const fmtpPrefix = `a=fmtp:${pt} `;
+    const idx = section.lines.findIndex((line) => line.startsWith(fmtpPrefix));
+    if (idx < 0) {
+      section.lines.push(`${fmtpPrefix}${required.map(([k, v]) => `${k}=${v}`).join(";")}`);
+      continue;
+    }
+    const existing = section.lines[idx] ?? "";
+    const parsed = new Map<string, string>();
+    for (const part of existing.slice(fmtpPrefix.length).split(";")) {
+      const trimmed = part.trim();
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim().toLowerCase();
+      const value = trimmed.slice(eq + 1).trim();
+      parsed.set(key, value);
+    }
+    for (const [key, value] of required) {
+      parsed.set(key, value);
+    }
+    section.lines[idx] = `${fmtpPrefix}${Array.from(parsed.entries())
+      .map(([k, v]) => `${k}=${v}`)
+      .join(";")}`;
+  }
 }
 
 function reorderVideoPayloads(section: SdpSection): void {
@@ -364,6 +421,11 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
       } else if (section.kind === "video") {
         label = videoIndex === 0 ? "main-video" : "applicationsharing-video";
       }
+    }
+
+    if (section.kind === "audio") {
+      reorderAudioPayloads(section);
+      ensureOpusCapabilities(section);
     }
 
     if (section.kind === "video") {

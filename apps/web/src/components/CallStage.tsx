@@ -7,6 +7,7 @@ import {
   MicOffIcon,
   MonitorUpIcon,
   PhoneOffIcon,
+  PictureInPicture2Icon,
   SlidersHorizontalIcon,
   UsersIcon,
   VideoIcon,
@@ -180,13 +181,39 @@ export function CallStage({
   onLeave,
 }: CallStageProps) {
   const nowMillis = useNowMillis();
+  const stageRef = useRef<HTMLElement | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
+  const [pipActive, setPipActive] = useState(false);
 
   useEffect(() => {
     const el = localVideoRef.current;
     if (el !== null) el.srcObject = localStream;
   }, [localStream]);
+
+  useEffect(() => {
+    const onPipChange = () => {
+      setPipActive(document.pictureInPictureElement !== null);
+    };
+    document.addEventListener("enterpictureinpicture", onPipChange, true);
+    document.addEventListener("leavepictureinpicture", onPipChange, true);
+    return () => {
+      document.removeEventListener("enterpictureinpicture", onPipChange, true);
+      document.removeEventListener("leavepictureinpicture", onPipChange, true);
+    };
+  }, []);
+
+  const handleTogglePip = () => {
+    if (document.pictureInPictureElement !== null) {
+      void document.exitPictureInPicture().catch(() => {});
+      return;
+    }
+    const videos = stageRef.current?.querySelectorAll("video");
+    const targetVideo = videos?.[0] ?? localVideoRef.current;
+    if (targetVideo && typeof targetVideo.requestPictureInPicture === "function") {
+      void targetVideo.requestPictureInPicture().catch(() => {});
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -224,6 +251,10 @@ export function CallStage({
       : null;
   const elapsed = formatElapsed(call.connectedAt ?? call.startedAt, nowMillis);
   const totalKbps = stats.sendKbps + stats.recvKbps;
+  const pipAvailable =
+    typeof document !== "undefined" &&
+    Boolean(document.pictureInPictureEnabled) &&
+    (remoteVideos.length > 0 || localStream !== null);
 
   let telemetryPill = call.audioOnly
     ? "Opus Audio"
@@ -238,6 +269,7 @@ export function CallStage({
 
   return (
     <section
+      ref={stageRef}
       className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-stage-ground text-stage-ink"
       onClick={() => {
         if (qualityMenuOpen) setQualityMenuOpen(false);
@@ -430,6 +462,23 @@ export function CallStage({
           >
             <MonitorUpIcon size={18} strokeWidth={2.2} />
           </button>
+
+          {pipAvailable ? (
+            <button
+              type="button"
+              aria-label={pipActive ? "Exit picture-in-picture" : "Pop out picture-in-picture"}
+              aria-pressed={pipActive}
+              title={pipActive ? "Exit picture-in-picture" : "Picture-in-picture"}
+              onClick={handleTogglePip}
+              className={`inline-flex size-11 items-center justify-center rounded-full transition-colors ${
+                pipActive
+                  ? "bg-stage-share-bg text-stage-accent-fg hover:bg-stage-share-hover"
+                  : "bg-stage-control text-stage-ink hover:bg-stage-control-hover"
+              }`}
+            >
+              <PictureInPicture2Icon size={17} strokeWidth={2.2} />
+            </button>
+          ) : null}
 
           <button
             type="button"

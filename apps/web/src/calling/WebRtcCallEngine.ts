@@ -72,9 +72,14 @@ export interface WebRtcEngineCallbacks {
   readonly onStatsChange: (stats: CallMediaStats) => void;
   readonly onScreenShareStopped: () => void;
   readonly onRenegotiationOffer?: (sdpOffer: string, audioOnly: boolean) => Promise<boolean>;
+  readonly onHardwareMuteToggle?: () => void;
+  readonly onIceRestart?: () => void;
 }
 
 const ICE_GATHER_TIMEOUT_MS = 2_500;
+const ICE_DISCONNECTED_RESTART_DELAY_MS = 5_000;
+const ICE_FAILED_RESTART_DELAY_MS = 500;
+const ICE_RESTART_MIN_INTERVAL_MS = 10_000;
 const STATS_POLL_MS = 2_000;
 const HARDWARE_CODEC_ORDER = ["video/h264", "video/h265", "video/hevc", "video/av1"];
 
@@ -153,6 +158,82 @@ function stopMediaStream(stream: MediaStream | null): void {
   }
 }
 
+function toRtcIceServers(iceServers: ReadonlyArray<CallIceServer>): Array<RTCIceServer> {
+  return iceServers.map((server) => ({
+    urls: [...server.urls],
+    ...(server.username !== undefined ? { username: server.username } : {}),
+    ...(server.credential !== undefined ? { credential: server.credential } : {}),
+  }));
+}
+
+function setTrackContentHint(track: MediaStreamTrack, hint: "motion" | "detail"): void {
+  try {
+    track.contentHint = hint;
+  } catch {}
+}
+
+async function applyAudioSenderPriority(sender: RTCRtpSender): Promise<void> {
+  try {
+    const params = sender.getParameters();
+    const first = params.encodings[0] ?? {};
+    params.encodings = [{ ...first, networkPriority: "high" }];
+    await sender.setParameters(params);
+  } catch {}
+}
+
+async function applyVideoSenderParameters(
+  sender: RTCRtpSender,
+  options: {
+    readonly maxBitrate: number;
+    readonly maxFramerate: number;
+    readonly degradationPreference: RTCDegradationPreference;
+  },
+): Promise<void> {
+  try {
+    const params = sender.getParameters();
+    const first = params.encodings[0] ?? {};
+    params.degradationPreference = options.degradationPreference;
+    params.encodings = [
+      {
+        ...first,
+        maxBitrate: options.maxBitrate,
+        maxFramerate: options.maxFramerate,
+        networkPriority: "medium",
+      },
+    ];
+    await sender.setParameters(params);
+  } catch {
+    try {
+      const fallback = sender.getParameters();
+      const first = fallback.encodings[0] ?? {};
+      fallback.encodings = [
+        {
+          ...first,
+          maxBitrate: options.maxBitrate,
+          maxFramerate: options.maxFramerate,
+        },
+      ];
+      await sender.setParameters(fallback);
+    } catch {}
+  }
+}
+
+function setMediaSessionToggleMicrophone(handler: MediaSessionActionHandler | null): void {
+  if (typeof navigator === "undefined" || !navigator.mediaSession) return;
+  try {
+    navigator.mediaSession.setActionHandler("togglemicrophone" as MediaSessionAction, handler);
+  } catch {}
+}
+
+function syncMediaSessionMicrophoneActive(active: boolean): void {
+  if (typeof navigator === "undefined" || !navigator.mediaSession) return;
+  try {
+    if (typeof navigator.mediaSession.setMicrophoneActive === "function") {
+      void navigator.mediaSession.setMicrophoneActive(active).catch(() => {});
+    }
+  } catch {}
+}
+
 /** On-demand Apple Silicon WebRTC media engine with 0 MB idle footprint and VideoToolbox H.264/HEVC priority. */
 export class WebRtcCallEngine {
   private readonly callbacks: WebRtcEngineCallbacks;
@@ -172,10 +253,61 @@ export class WebRtcCallEngine {
   private lastStatsTs = 0;
   private currentPreset: CallQualityPreset = "balanced";
   private visibilityBound = false;
+  private onlineBound = false;
+  private iceRestartTimer: number | null = null;
+  private lastIceRestartAt = 0;
+  private iceRestartInFlight = false;
 
   constructor(callbacks: WebRtcEngineCallbacks) {
     this.callbacks = callbacks;
   }
+
+  private clearIceRestartTimer(): void {
+    if (this.iceRestartTimer !== null) {
+      window.clearTimeout(this.iceRestartTimer);
+      this.iceRestartTimer = null;
+    }
+  }
+
+  private scheduleIceRestart(delayMs: number): void {
+    if (this.pc === null) return;
+    this.clearIceRestartTimer();
+    const gen = this.sessionGeneration;
+    this.iceRestartTimer = window.setTimeout(() => {
+      this.iceRestartTimer = null;
+      if (gen !== this.sessionGeneration) return;
+      void this.triggerIceRestart();
+    }, delayMs);
+  }
+
+  private async triggerIceRestart(): Promise<void> {
+    const pc = this.pc;
+    if (pc === null || this.iceRestartInFlight) return;
+    if (pc.connectionState === "closed" || pc.signalingState !== "stable") return;
+    const iceState = pc.iceConnectionState;
+    if (iceState !== "disconnected" && iceState !== "failed") return;
+    const now = Date.now();
+    if (now - this.lastIceRestartAt < ICE_RESTART_MIN_INTERVAL_MS) return;
+
+    const gen = this.sessionGeneration;
+    this.lastIceRestartAt = now;
+    this.iceRestartInFlight = true;
+    try {
+      this.callbacks.onIceRestart?.();
+      await this.renegotiateOutbound(this.currentPreset === "audio", true);
+    } catch {
+    } finally {
+      if (gen === this.sessionGeneration) {
+        this.iceRestartInFlight = false;
+      }
+    }
+  }
+
+  private readonly handleNetworkOnline = (): void => {
+    if (this.pc?.iceConnectionState === "failed") {
+      this.scheduleIceRestart(ICE_FAILED_RESTART_DELAY_MS);
+    }
+  };
 
   private readonly handleVisibilityChange = (): void => {
     const hidden = document.hidden;
@@ -213,12 +345,12 @@ export class WebRtcCallEngine {
     this.currentPreset = options.audioOnly ? "audio" : options.qualityPreset;
     const spec = CALL_QUALITY_PRESETS[this.currentPreset];
 
+    setMediaSessionToggleMicrophone(() => {
+      this.callbacks.onHardwareMuteToggle?.();
+    });
+
     const pc = new RTCPeerConnection({
-      iceServers: options.iceServers.map((server) => ({
-        urls: [...server.urls],
-        ...(server.username !== undefined ? { username: server.username } : {}),
-        ...(server.credential !== undefined ? { credential: server.credential } : {}),
-      })),
+      iceServers: toRtcIceServers(options.iceServers),
       bundlePolicy: "max-bundle",
       rtcpMuxPolicy: "require",
       iceCandidatePoolSize: 2,
@@ -239,6 +371,15 @@ export class WebRtcCallEngine {
 
     pc.addEventListener("iceconnectionstatechange", () => {
       void this.pollStats();
+      if (this.pc !== pc) return;
+      const state = pc.iceConnectionState;
+      if (state === "failed") {
+        this.scheduleIceRestart(ICE_FAILED_RESTART_DELAY_MS);
+      } else if (state === "disconnected") {
+        this.scheduleIceRestart(ICE_DISCONNECTED_RESTART_DELAY_MS);
+      } else if (state === "connected" || state === "completed") {
+        this.clearIceRestartTimer();
+      }
     });
 
     if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
@@ -275,10 +416,16 @@ export class WebRtcCallEngine {
       }
       this.audioTrack = stream?.getAudioTracks()[0] ?? null;
       this.cameraTrack = stream?.getVideoTracks()[0] ?? null;
+      if (this.cameraTrack !== null) {
+        setTrackContentHint(this.cameraTrack, "motion");
+      }
     }
 
     if (this.audioTrack !== null) {
-      pc.addTrack(this.audioTrack, new MediaStream([this.audioTrack]));
+      const audioSender = pc.addTrack(this.audioTrack, new MediaStream([this.audioTrack]));
+      await applyAudioSenderPriority(audioSender);
+      if (gen !== this.sessionGeneration) return "";
+      syncMediaSessionMicrophoneActive(this.audioTrack.enabled);
     } else {
       pc.addTransceiver("audio", { direction: "recvonly" });
     }
@@ -288,6 +435,7 @@ export class WebRtcCallEngine {
       this.videoTransceiver =
         pc.getTransceivers().find((t) => t.sender === this.videoSender) ?? null;
       await this.applyQualityParameters(this.currentPreset);
+      if (gen !== this.sessionGeneration) return "";
     } else if (!spec.audioOnly) {
       const transceiver = pc.addTransceiver("video", { direction: "recvonly" });
       this.videoTransceiver = transceiver;
@@ -298,8 +446,10 @@ export class WebRtcCallEngine {
     this.emitLocalPreview();
 
     const offer = await pc.createOffer();
+    if (gen !== this.sessionGeneration) return "";
     await pc.setLocalDescription(offer);
     await waitForIceGathering(pc);
+    if (gen !== this.sessionGeneration) return "";
 
     this.startMonitoring();
     return pc.localDescription?.sdp ?? offer.sdp ?? "";
@@ -323,9 +473,10 @@ export class WebRtcCallEngine {
     if (this.audioTrack !== null) {
       this.audioTrack.enabled = !muted;
     }
+    syncMediaSessionMicrophoneActive(!muted);
   }
 
-  private async renegotiateOutbound(audioOnly: boolean): Promise<boolean> {
+  private async renegotiateOutbound(audioOnly: boolean, iceRestart = false): Promise<boolean> {
     if (
       this.pc === null ||
       this.pc.signalingState !== "stable" ||
@@ -333,18 +484,24 @@ export class WebRtcCallEngine {
     ) {
       return false;
     }
-    pinHardwareCodecs(this.pc);
-    const offer = await this.pc.createOffer();
-    await this.pc.setLocalDescription(offer);
-    await waitForIceGathering(this.pc);
-    const sdp = this.pc.localDescription?.sdp ?? offer.sdp ?? "";
+    const pc = this.pc;
+    const isClosed = (): boolean => (pc.signalingState as RTCSignalingState) === "closed";
+    pinHardwareCodecs(pc);
+    const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
+    if (this.pc !== pc || isClosed()) return false;
+    await pc.setLocalDescription(offer);
+    await waitForIceGathering(pc);
+    if (this.pc !== pc || isClosed()) return false;
+    const sdp = pc.localDescription?.sdp ?? offer.sdp ?? "";
     if (sdp.length === 0) {
-      await this.pc.setLocalDescription({ type: "rollback" }).catch(() => {});
+      await pc.setLocalDescription({ type: "rollback" }).catch(() => {});
       return false;
     }
     const ok = await this.callbacks.onRenegotiationOffer(sdp, audioOnly).catch(() => false);
     if (!ok) {
-      await this.pc.setLocalDescription({ type: "rollback" }).catch(() => {});
+      if (this.pc === pc && !isClosed()) {
+        await pc.setLocalDescription({ type: "rollback" }).catch(() => {});
+      }
       return false;
     }
     return true;
@@ -461,6 +618,7 @@ export class WebRtcCallEngine {
         stopMediaStream(stream);
         return false;
       }
+      setTrackContentHint(track, "motion");
       capturedTrack = track;
       if (this.cameraTrack !== null && this.cameraTrack !== track) {
         this.cameraTrack.stop();
@@ -497,6 +655,17 @@ export class WebRtcCallEngine {
       }
       if (this.videoSender !== null) {
         await this.videoSender.replaceTrack(this.cameraTrack).catch(() => {});
+        if (this.cameraTrack !== null) {
+          const cameraSpec =
+            this.currentPreset === "audio"
+              ? CALL_QUALITY_PRESETS.balanced
+              : CALL_QUALITY_PRESETS[this.currentPreset];
+          await applyVideoSenderParameters(this.videoSender, {
+            maxBitrate: cameraSpec.maxBitrateBps,
+            maxFramerate: cameraSpec.maxFramerate,
+            degradationPreference: "maintain-framerate",
+          });
+        }
       }
       this.emitLocalPreview();
       return false;
@@ -522,6 +691,7 @@ export class WebRtcCallEngine {
         stopMediaStream(stream);
         return false;
       }
+      setTrackContentHint(track, "detail");
       capturedTrack = track;
       if (this.screenTrack !== null && this.screenTrack !== track) {
         this.screenTrack.stop();
@@ -530,7 +700,24 @@ export class WebRtcCallEngine {
         if (this.screenTrack !== track) return;
         this.screenTrack = null;
         if (this.videoSender !== null) {
-          void this.videoSender.replaceTrack(this.cameraTrack).catch(() => {});
+          const sender = this.videoSender;
+          const camera = this.cameraTrack;
+          void sender
+            .replaceTrack(camera)
+            .then(() => {
+              if (camera !== null && this.videoSender === sender) {
+                const cameraSpec =
+                  this.currentPreset === "audio"
+                    ? CALL_QUALITY_PRESETS.balanced
+                    : CALL_QUALITY_PRESETS[this.currentPreset];
+                return applyVideoSenderParameters(sender, {
+                  maxBitrate: cameraSpec.maxBitrateBps,
+                  maxFramerate: cameraSpec.maxFramerate,
+                  degradationPreference: "maintain-framerate",
+                });
+              }
+            })
+            .catch(() => {});
         }
         this.emitLocalPreview();
         this.callbacks.onScreenShareStopped();
@@ -542,10 +729,11 @@ export class WebRtcCallEngine {
         return false;
       }
       if (this.videoSender !== null && this.videoSender.track === track) {
-        const params = this.videoSender.getParameters();
-        const encoding = params.encodings[0] ?? {};
-        params.encodings = [{ ...encoding, maxFramerate: 15, maxBitrate: 1_500_000 }];
-        await this.videoSender.setParameters(params).catch(() => {});
+        await applyVideoSenderParameters(this.videoSender, {
+          maxBitrate: 1_500_000,
+          maxFramerate: 15,
+          degradationPreference: "maintain-resolution",
+        });
       }
       this.emitLocalPreview();
       return true;
@@ -579,18 +767,12 @@ export class WebRtcCallEngine {
         .catch(() => {});
     }
     if (this.videoSender !== null) {
-      try {
-        const params = this.videoSender.getParameters();
-        const first = params.encodings[0] ?? {};
-        params.encodings = [
-          {
-            ...first,
-            maxBitrate: spec.maxBitrateBps,
-            maxFramerate: spec.maxFramerate,
-          },
-        ];
-        await this.videoSender.setParameters(params);
-      } catch {}
+      const isScreen = this.screenTrack !== null && this.videoSender.track === this.screenTrack;
+      await applyVideoSenderParameters(this.videoSender, {
+        maxBitrate: spec.maxBitrateBps,
+        maxFramerate: spec.maxFramerate,
+        degradationPreference: isScreen ? "maintain-resolution" : "maintain-framerate",
+      });
     }
     return this.cameraTrack !== null;
   }
@@ -599,6 +781,10 @@ export class WebRtcCallEngine {
     if (!this.visibilityBound && typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.handleVisibilityChange);
       this.visibilityBound = true;
+    }
+    if (!this.onlineBound && typeof window !== "undefined") {
+      window.addEventListener("online", this.handleNetworkOnline);
+      this.onlineBound = true;
     }
     if (this.statsTimer === null) {
       this.statsTimer = window.setInterval(() => {
@@ -696,6 +882,10 @@ export class WebRtcCallEngine {
     this.sessionGeneration += 1;
     this.cameraRequestGeneration += 1;
     this.screenRequestGeneration += 1;
+    this.clearIceRestartTimer();
+    this.lastIceRestartAt = 0;
+    this.iceRestartInFlight = false;
+    setMediaSessionToggleMicrophone(null);
     if (this.statsTimer !== null) {
       window.clearInterval(this.statsTimer);
       this.statsTimer = null;
@@ -703,6 +893,10 @@ export class WebRtcCallEngine {
     if (this.visibilityBound && typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.handleVisibilityChange);
       this.visibilityBound = false;
+    }
+    if (this.onlineBound && typeof window !== "undefined") {
+      window.removeEventListener("online", this.handleNetworkOnline);
+      this.onlineBound = false;
     }
     if (this.audioTrack !== null) {
       this.audioTrack.stop();

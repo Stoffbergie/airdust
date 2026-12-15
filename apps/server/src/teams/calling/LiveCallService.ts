@@ -40,7 +40,7 @@ import {
 } from "./epconvClient.ts";
 import { parseTeamsMeetingLink } from "./meetingLink.ts";
 import { fromNgcSdp, toNgcSdp } from "./sdpNgc.ts";
-import { fetchTrapIceServers } from "./trapRelay.ts";
+import { clearTrapIceCache, fetchTrapIceServers } from "./trapRelay.ts";
 import { TrouterClient, type TrouterSignalEvent } from "./trouterClient.ts";
 
 interface ActiveLiveCallContext {
@@ -412,6 +412,7 @@ export const layer = Layer.effect(
       Effect.sync(() => {
         activeCall = null;
         stopTrouter();
+        clearTrapIceCache();
       }),
     );
 
@@ -444,6 +445,7 @@ export const layer = Layer.effect(
                 fetchTrapIceServers({
                   skypeToken: session.skypeToken,
                   region: session.region,
+                  ...(session.selfMri.length > 0 ? { cacheKey: session.selfMri } : {}),
                 }),
                 ensureTrouterConnected(session),
               ]);
