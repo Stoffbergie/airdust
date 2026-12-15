@@ -149,7 +149,6 @@ interface ThreadPaneProps {
   readonly selfMri: string | null;
   readonly conversation: Conversation | null;
   readonly activeAccount: Account | null;
-  readonly activeAccountColor?: string | undefined;
   readonly showSendingAccount?: boolean | undefined;
   readonly messages: ReadonlyArray<DisplayMessage>;
   readonly jumpRequest?: JumpToMessageRequest | null | undefined;
@@ -420,7 +419,6 @@ export function ThreadPane({
   selfMri,
   conversation,
   activeAccount,
-  activeAccountColor,
   showSendingAccount = false,
   messages,
   jumpRequest = null,
@@ -1635,7 +1633,6 @@ export function ThreadPane({
           members={conversation.members}
           replyTo={replyTo}
           sendingAccount={activeAccount}
-          sendingAccountColor={activeAccountColor}
           showSendingAccount={showSendingAccount}
           accountMismatch={accountMismatch}
           onClearReplyTo={() => onSetReplyTo(null)}
@@ -1744,7 +1741,6 @@ export function ThreadPane({
             members={conversation.members}
             replyTo={null}
             sendingAccount={activeAccount}
-            sendingAccountColor={activeAccountColor}
             showSendingAccount={showSendingAccount}
             accountMismatch={accountMismatch}
             onClearReplyTo={() => {}}

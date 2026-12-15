@@ -57,7 +57,6 @@ interface MessageComposerProps {
   readonly members: ReadonlyArray<ConversationMember>;
   readonly replyTo: Message | null;
   readonly sendingAccount?: Account | null | undefined;
-  readonly sendingAccountColor?: string | undefined;
   readonly showSendingAccount?: boolean | undefined;
   readonly accountMismatch?: boolean | undefined;
   readonly compact?: boolean;
@@ -130,7 +129,6 @@ export function MessageComposer({
   members,
   replyTo,
   sendingAccount,
-  sendingAccountColor,
   showSendingAccount = false,
   accountMismatch = false,
   compact = false,
@@ -895,17 +893,11 @@ export function MessageComposer({
             {showSendingAccount && sendingAccount !== null && sendingAccount !== undefined ? (
               <span
                 data-sending-account=""
-                className="inline-flex min-w-0 items-center gap-1.5 text-meta text-secondary"
+                className={`${compact ? "max-w-28" : "max-w-44"} truncate text-meta text-secondary`}
                 title={`Sending as ${sendingAccount.displayName} (${sendingAccount.upn})`}
                 aria-label={`Sending as ${sendingAccount.displayName} (${sendingAccount.upn})`}
               >
-                <span
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: sendingAccountColor ?? "var(--fg)" }}
-                />
-                <span className={compact ? "max-w-28 truncate" : "max-w-44 truncate"}>
-                  {sendingAccount.upn}
-                </span>
+                {sendingAccount.upn}
               </span>
             ) : null}
             <Button
