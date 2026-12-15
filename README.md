@@ -127,6 +127,6 @@ pnpm build:helper      # release/mac-arm64/Teamdust Helper.app (standalone CLI/M
 
 ## Privacy & license
 
-No Teamdust servers, accounts, or analytics. Your messages and calendar talk directly between your Mac and Microsoft Teams; the only other outbound request is GitHub Releases for update checks. Local cache and search files stay in `~/Library/Application Support/Teamdust` (protected by FileVault when enabled), and local CLI/MCP endpoints bind strictly to `127.0.0.1`. Do not paste tokens, cookie database contents, or private chat transcripts into issues.
+No Teamdust servers, accounts, or analytics. Your messages and calendar sync directly between your Mac and Microsoft Teams; Teamdust itself only contacts GitHub Releases for update checks (messages that embed externally hosted images load those image URLs directly when viewed). Local cache and search files stay in `~/Library/Application Support/Teamdust` (protected by FileVault when enabled), and local CLI/MCP endpoints bind strictly to `127.0.0.1`. Do not paste tokens, cookie database contents, or private chat transcripts into issues.
 
 [MIT](LICENSE). Independent project, not affiliated with, endorsed by, or supported by Microsoft.
