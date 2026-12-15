@@ -6,6 +6,7 @@ export type OutboxStatus = "pending" | "sending" | "failed";
 export interface OutboxItem {
   readonly id: string;
   readonly ownerTabId: string | null;
+  readonly sendingStartedAtMs: number | null;
   readonly tenantId: string;
   readonly conversationId: string;
   readonly rootMessageId: string | null;
@@ -22,25 +23,39 @@ export interface OutboxItem {
   readonly error: string | null;
 }
 
+interface RecoveredSnapshot {
+  readonly ownerTabId: string | null;
+  readonly sendingStartedAtMs: number | null;
+  readonly rawStatus: OutboxStatus;
+  readonly error: string;
+}
+
 const STORAGE_KEY = "teamdust.outbox.v1";
 export const UNDO_SEND_WINDOW_MS = 5_000;
 export const OUTBOX_TAB_ID = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 const listeners = new Set<() => void>();
 let cachedItems: ReadonlyArray<OutboxItem> | null = null;
+const memoryOnlyItems = new Map<string, OutboxItem>();
+const memoryOnlyRemovedIds = new Set<string>();
+const recoveredSnapshots = new Map<string, RecoveredSnapshot>();
 let storageListenerAttached = false;
 
 function notify(): void {
   for (const listener of listeners) listener();
 }
 
-function readStorage(normalizeInitial: boolean): ReadonlyArray<OutboxItem> | null {
+function readPersistedStorage(normalizeInitial: boolean): ReadonlyArray<OutboxItem> | null {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      recoveredSnapshots.clear();
+      return [];
+    }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
+    const seenIds = new Set<string>();
     const items: Array<OutboxItem> = [];
     for (const entry of parsed) {
       if (
@@ -52,31 +67,60 @@ function readStorage(normalizeInitial: boolean): ReadonlyArray<OutboxItem> | nul
         typeof entry.html === "string" &&
         typeof entry.plainText === "string"
       ) {
+        seenIds.add(entry.id);
         const ownerTabId = typeof entry.ownerTabId === "string" ? entry.ownerTabId : null;
+        const sendingStartedAtMs =
+          typeof entry.sendingStartedAtMs === "number" ? entry.sendingStartedAtMs : null;
         const rawStatus: OutboxStatus =
           entry.status === "pending" || entry.status === "sending" ? entry.status : "failed";
         const expiredPending = rawStatus === "pending" && entry.sendAfterMs <= Date.now();
         let status: OutboxStatus = rawStatus;
         let error: string | null = typeof entry.error === "string" ? entry.error : null;
         let autoRetry = entry.autoRetry === true;
+
         if (normalizeInitial) {
-          if (rawStatus === "sending" && ownerTabId === null) {
+          if (rawStatus === "sending") {
             status = "failed";
             error = "Send was interrupted by reload. Check the chat before retrying.";
             autoRetry = false;
+            recoveredSnapshots.set(entry.id, {
+              ownerTabId,
+              sendingStartedAtMs,
+              rawStatus,
+              error,
+            });
           } else if (expiredPending) {
             status = "failed";
             error = "Not sent before reload.";
             autoRetry = false;
-          } else if (rawStatus === "sending") {
-            status = "failed";
-            error = "Send was interrupted by reload. Check the chat before retrying.";
-            autoRetry = false;
+            recoveredSnapshots.set(entry.id, {
+              ownerTabId,
+              sendingStartedAtMs,
+              rawStatus,
+              error,
+            });
+          }
+        } else {
+          const recovered = recoveredSnapshots.get(entry.id);
+          if (recovered !== undefined) {
+            if (
+              recovered.rawStatus === rawStatus &&
+              recovered.ownerTabId === ownerTabId &&
+              recovered.sendingStartedAtMs === sendingStartedAtMs
+            ) {
+              status = "failed";
+              error = recovered.error;
+              autoRetry = false;
+            } else {
+              recoveredSnapshots.delete(entry.id);
+            }
           }
         }
+
         items.push({
           id: entry.id,
           ownerTabId,
+          sendingStartedAtMs,
           tenantId: entry.tenantId,
           conversationId: entry.conversationId,
           rootMessageId: typeof entry.rootMessageId === "string" ? entry.rootMessageId : null,
@@ -95,13 +139,50 @@ function readStorage(normalizeInitial: boolean): ReadonlyArray<OutboxItem> | nul
         });
       }
     }
+    for (const id of recoveredSnapshots.keys()) {
+      if (!seenIds.has(id)) recoveredSnapshots.delete(id);
+    }
     return items;
   } catch {
     return null;
   }
 }
 
-function writeStorage(items: ReadonlyArray<OutboxItem>): void {
+function mergeWithMemoryState(
+  persistedItems: ReadonlyArray<OutboxItem> | null,
+): ReadonlyArray<OutboxItem> {
+  if (persistedItems === null) {
+    return cachedItems ?? Array.from(memoryOnlyItems.values());
+  }
+  const merged: Array<OutboxItem> = [];
+  const mergedIds = new Set<string>();
+  for (const item of persistedItems) {
+    if (memoryOnlyRemovedIds.has(item.id)) continue;
+    const override = memoryOnlyItems.get(item.id);
+    if (override !== undefined) {
+      merged.push(override);
+    } else {
+      merged.push(item);
+    }
+    mergedIds.add(item.id);
+  }
+  for (const [id, item] of memoryOnlyItems) {
+    if (!mergedIds.has(id) && !memoryOnlyRemovedIds.has(id)) {
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+function readMergedItems(normalizeInitial: boolean): ReadonlyArray<OutboxItem> {
+  return mergeWithMemoryState(readPersistedStorage(normalizeInitial));
+}
+
+function writeStorage(
+  items: ReadonlyArray<OutboxItem>,
+  changedItem?: OutboxItem,
+  removedId?: string,
+): void {
   let persisted = true;
   if (typeof window !== "undefined") {
     try {
@@ -111,7 +192,26 @@ function writeStorage(items: ReadonlyArray<OutboxItem>): void {
       persisted = false;
     }
   }
-  cachedItems = persisted ? items : items.map((item) => ({ ...item, persisted: false }));
+  if (persisted) {
+    memoryOnlyItems.clear();
+    memoryOnlyRemovedIds.clear();
+    cachedItems = items.map((item) => (item.persisted ? item : { ...item, persisted: true }));
+  } else {
+    if (changedItem !== undefined) {
+      memoryOnlyRemovedIds.delete(changedItem.id);
+      memoryOnlyItems.set(changedItem.id, { ...changedItem, persisted: false });
+    }
+    if (removedId !== undefined) {
+      memoryOnlyItems.delete(removedId);
+      memoryOnlyRemovedIds.add(removedId);
+    }
+    cachedItems = items.map((item) => {
+      if (changedItem !== undefined && item.id === changedItem.id) {
+        return { ...item, persisted: false };
+      }
+      return memoryOnlyItems.has(item.id) ? { ...item, persisted: false } : item;
+    });
+  }
   notify();
 }
 
@@ -120,31 +220,24 @@ function ensureStorageListener(): void {
   storageListenerAttached = true;
   window.addEventListener("storage", (event) => {
     if (event.key !== null && event.key !== STORAGE_KEY) return;
-    const fresh = readStorage(false);
-    if (fresh !== null) {
-      cachedItems = fresh;
-      notify();
-    }
+    cachedItems = readMergedItems(false);
+    notify();
   });
 }
 
-/** Re-reads outbox items from localStorage so cross-tab changes are visible before dispatch. */
+/** Re-reads outbox items from localStorage while preserving memory-only entries and reload recovery state. */
 export function refreshOutboxFromStorage(): ReadonlyArray<OutboxItem> {
   ensureStorageListener();
-  const fresh = readStorage(false);
-  if (fresh !== null) {
-    cachedItems = fresh;
-    notify();
-    return fresh;
-  }
-  return cachedItems ?? [];
+  cachedItems = readMergedItems(false);
+  notify();
+  return cachedItems;
 }
 
-/** Returns all persisted local outbox items across tenants. */
+/** Returns all persisted and memory-only local outbox items across tenants. */
 export function getAllOutboxItems(): ReadonlyArray<OutboxItem> {
   ensureStorageListener();
   if (cachedItems === null) {
-    cachedItems = readStorage(true) ?? [];
+    cachedItems = readMergedItems(true);
   }
   return cachedItems;
 }
@@ -160,11 +253,12 @@ export function enqueueOutboxItem(input: {
   readonly subject?: string | null | undefined;
   readonly replyTo?: MessageQuote | null | undefined;
 }): OutboxItem {
-  const existing = readStorage(false) ?? getAllOutboxItems();
+  const existing = readMergedItems(false);
   const now = Date.now();
   const item: OutboxItem = {
     id: `outbox-${now}-${Math.random().toString(36).slice(2, 8)}`,
     ownerTabId: OUTBOX_TAB_ID,
+    sendingStartedAtMs: null,
     tenantId: input.tenantId,
     conversationId: input.conversationId,
     rootMessageId: input.rootMessageId ?? null,
@@ -180,7 +274,7 @@ export function enqueueOutboxItem(input: {
     persisted: true,
     error: null,
   };
-  writeStorage([...existing, item]);
+  writeStorage([...existing, item], item);
   return cachedItems?.find((entry) => entry.id === item.id) ?? item;
 }
 
@@ -189,36 +283,64 @@ export function updateOutboxItem(
   id: string,
   patch: {
     readonly ownerTabId?: string | null;
+    readonly sendingStartedAtMs?: number | null;
     readonly status?: OutboxStatus;
     readonly autoRetry?: boolean;
     readonly error?: string | null;
     readonly sendAfterMs?: number;
   },
 ): void {
-  const current = readStorage(false) ?? getAllOutboxItems();
-  let changed = false;
+  const current = readMergedItems(false);
+  let updatedItem: OutboxItem | undefined;
   const next = current.map((item) => {
     if (item.id !== id) return item;
-    changed = true;
-    return {
+    const nextStatus = patch.status ?? item.status;
+    let nextSendingStartedAtMs = item.sendingStartedAtMs;
+    if (patch.sendingStartedAtMs !== undefined) {
+      nextSendingStartedAtMs = patch.sendingStartedAtMs;
+    } else if (patch.status === "sending") {
+      nextSendingStartedAtMs = Date.now();
+    } else if (patch.status !== undefined) {
+      nextSendingStartedAtMs = null;
+    }
+    updatedItem = {
       ...item,
       ...(patch.ownerTabId !== undefined ? { ownerTabId: patch.ownerTabId } : {}),
-      ...(patch.status !== undefined ? { status: patch.status } : {}),
+      sendingStartedAtMs: nextSendingStartedAtMs,
+      status: nextStatus,
       ...(patch.autoRetry !== undefined ? { autoRetry: patch.autoRetry } : {}),
       ...(patch.error !== undefined ? { error: patch.error } : {}),
       ...(patch.sendAfterMs !== undefined ? { sendAfterMs: patch.sendAfterMs } : {}),
     };
+    return updatedItem;
   });
-  if (changed) writeStorage(next);
+  if (updatedItem !== undefined) {
+    recoveredSnapshots.delete(id);
+    writeStorage(next, updatedItem);
+  }
 }
 
 /** Removes an outbox item (after send succeeds, undo, or discard). */
 export function removeOutboxItem(id: string): OutboxItem | null {
-  const current = readStorage(false) ?? getAllOutboxItems();
+  const current = readMergedItems(false);
   const removed = current.find((item) => item.id === id) ?? null;
   if (removed === null) return null;
-  writeStorage(current.filter((item) => item.id !== id));
+  recoveredSnapshots.delete(id);
+  writeStorage(
+    current.filter((item) => item.id !== id),
+    undefined,
+    id,
+  );
   return removed;
+}
+
+/** Resets in-memory outbox cache for isolated unit tests. */
+export function resetOutboxMemoryCache(): void {
+  cachedItems = null;
+  memoryOnlyItems.clear();
+  memoryOnlyRemovedIds.clear();
+  recoveredSnapshots.clear();
+  storageListenerAttached = false;
 }
 
 function subscribe(callback: () => void): () => void {
