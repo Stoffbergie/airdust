@@ -278,7 +278,7 @@ interface CallStageProps {
   readonly onChangeDevices: (next: CallDeviceSelection) => void;
   readonly onRefreshDevices: () => void;
   readonly onOpenChatDrawer: () => void;
-  readonly onSendChatMessage: (text: string) => Promise<void>;
+  readonly onSendChatMessage: (text: string) => Promise<string | null>;
   readonly onLeave: () => void;
 }
 
@@ -317,6 +317,7 @@ export function CallStage({
   const [pttActive, setPttActive] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
   const [chatSending, setChatSending] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
   const visibleChatMessages = chatMessages.filter((msg) => !msg.deleted);
 
   useEffect(() => {
@@ -457,9 +458,14 @@ export function CallStage({
     const trimmed = chatDraft.trim();
     if (trimmed.length === 0 || chatSending) return;
     setChatSending(true);
-    setChatDraft("");
+    setChatError(null);
     try {
-      await onSendChatMessage(trimmed);
+      const errorMessage = await onSendChatMessage(trimmed);
+      if (errorMessage === null) {
+        setChatDraft("");
+      } else {
+        setChatError(errorMessage);
+      }
     } finally {
       setChatSending(false);
     }
@@ -612,6 +618,14 @@ export function CallStage({
           )}
           <div ref={chatEndRef} />
         </div>
+        {chatError !== null ? (
+          <p
+            role="alert"
+            className="border-t border-stage-border px-3 pt-2 text-[11px] text-stage-muted-fg"
+          >
+            {chatError}
+          </p>
+        ) : null}
         <form
           onSubmit={(event) => void handleSubmitChat(event)}
           className="flex items-center gap-2 border-t border-stage-border p-3"
@@ -621,7 +635,10 @@ export function CallStage({
             aria-label="Message meeting chat"
             placeholder="Message chat..."
             value={chatDraft}
-            onChange={(event) => setChatDraft(event.target.value)}
+            onChange={(event) => {
+              setChatDraft(event.target.value);
+              if (chatError !== null) setChatError(null);
+            }}
             className="h-9 min-w-0 flex-1 rounded-full border border-stage-border bg-stage-well px-3.5 text-xs text-stage-ink placeholder:text-stage-ink-subtle outline-none focus:border-stage-ink-muted"
           />
           <button

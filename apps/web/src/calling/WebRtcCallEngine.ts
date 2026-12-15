@@ -244,6 +244,7 @@ export class WebRtcCallEngine {
   private readonly callbacks: WebRtcEngineCallbacks;
   private pc: RTCPeerConnection | null = null;
   private audioTrack: MediaStreamTrack | null = null;
+  private pendingAudioTrack: MediaStreamTrack | null = null;
   private cameraTrack: MediaStreamTrack | null = null;
   private screenTrack: MediaStreamTrack | null = null;
   private audioSender: RTCRtpSender | null = null;
@@ -439,8 +440,8 @@ export class WebRtcCallEngine {
   private bindAudioTrackEnded(track: MediaStreamTrack): void {
     track.addEventListener("ended", () => {
       if (this.audioTrack !== track || this.pc === null) return;
-      void this.switchAudioInput(undefined).then((ok) => {
-        if (ok) this.callbacks.onAudioInputFallback?.();
+      void this.switchAudioInput(undefined).then((result) => {
+        if (result.ok) this.callbacks.onAudioInputFallback?.();
       });
     });
   }
@@ -448,8 +449,8 @@ export class WebRtcCallEngine {
   private bindCameraTrackEnded(track: MediaStreamTrack): void {
     track.addEventListener("ended", () => {
       if (this.cameraTrack !== track || this.pc === null) return;
-      void this.switchVideoInput(undefined).then((ok) => {
-        if (ok) this.callbacks.onVideoInputFallback?.();
+      void this.switchVideoInput(undefined).then((result) => {
+        if (result.ok) this.callbacks.onVideoInputFallback?.();
       });
     });
   }
@@ -619,6 +620,9 @@ export class WebRtcCallEngine {
     if (this.audioTrack !== null) {
       this.audioTrack.enabled = !muted;
     }
+    if (this.pendingAudioTrack !== null) {
+      this.pendingAudioTrack.enabled = !muted;
+    }
     syncMediaSessionMicrophoneActive(!muted);
     if (muted) {
       this.startMutedSpeechMonitor();
@@ -627,7 +631,9 @@ export class WebRtcCallEngine {
     }
   }
 
-  async switchAudioInput(deviceId?: string): Promise<boolean> {
+  async switchAudioInput(
+    deviceId?: string,
+  ): Promise<{ readonly ok: boolean; readonly activeDeviceId: string | null }> {
     const req = ++this.audioDeviceRequestGeneration;
     const gen = this.sessionGeneration;
     if (
@@ -636,7 +642,7 @@ export class WebRtcCallEngine {
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia
     ) {
-      return false;
+      return { ok: false, activeDeviceId: null };
     }
     const baseConstraints: MediaTrackConstraints = {
       echoCancellation: true,
@@ -644,6 +650,7 @@ export class WebRtcCallEngine {
       autoGainControl: true,
     };
     let stream: MediaStream | null = null;
+    let usedFallback = false;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -654,37 +661,39 @@ export class WebRtcCallEngine {
       });
     } catch {
       if (deviceId) {
+        usedFallback = true;
         stream = await navigator.mediaDevices
           .getUserMedia({ audio: baseConstraints, video: false })
           .catch(() => null);
       }
     }
-    if (stream === null) return false;
+    if (stream === null) return { ok: false, activeDeviceId: null };
     if (gen !== this.sessionGeneration || req !== this.audioDeviceRequestGeneration) {
       stopMediaStream(stream);
-      return false;
+      return { ok: false, activeDeviceId: null };
     }
     const newTrack = stream.getAudioTracks()[0] ?? null;
     if (newTrack === null) {
       stopMediaStream(stream);
-      return false;
+      return { ok: false, activeDeviceId: null };
     }
+    this.pendingAudioTrack = newTrack;
     newTrack.enabled = !this.isMuted;
     this.bindAudioTrackEnded(newTrack);
-    if (this.audioSender !== null) {
-      const replaced = await this.audioSender
-        .replaceTrack(newTrack)
-        .then(() => true)
-        .catch(() => false);
-      if (
-        !replaced ||
-        gen !== this.sessionGeneration ||
-        req !== this.audioDeviceRequestGeneration
-      ) {
-        newTrack.stop();
-        return false;
-      }
+    const replaced =
+      this.audioSender !== null &&
+      (await this.audioSender.replaceTrack(newTrack).then(
+        () => true,
+        () => false,
+      ));
+    if (this.pendingAudioTrack === newTrack) {
+      this.pendingAudioTrack = null;
     }
+    if (!replaced || gen !== this.sessionGeneration || req !== this.audioDeviceRequestGeneration) {
+      newTrack.stop();
+      return { ok: false, activeDeviceId: null };
+    }
+    newTrack.enabled = !this.isMuted;
     this.stopMutedSpeechMonitor();
     if (this.audioTrack !== null && this.audioTrack !== newTrack) {
       this.audioTrack.stop();
@@ -693,15 +702,25 @@ export class WebRtcCallEngine {
     if (this.isMuted) {
       this.startMutedSpeechMonitor();
     }
-    return true;
+    return { ok: true, activeDeviceId: usedFallback ? null : (deviceId ?? null) };
   }
 
-  async switchVideoInput(deviceId?: string): Promise<boolean> {
+  async switchVideoInput(
+    deviceId?: string,
+  ): Promise<{ readonly ok: boolean; readonly activeDeviceId: string | null }> {
+    const previousDeviceId = this.selectedVideoDeviceId;
     this.selectedVideoDeviceId = deviceId;
     if (this.cameraTrack === null) {
-      return true;
+      return { ok: true, activeDeviceId: deviceId ?? null };
     }
-    return this.setCameraEnabled(true, deviceId);
+    const ok = await this.setCameraEnabled(true, deviceId);
+    if (!ok) {
+      if (this.selectedVideoDeviceId === deviceId) {
+        this.selectedVideoDeviceId = previousDeviceId;
+      }
+      return { ok: false, activeDeviceId: previousDeviceId ?? null };
+    }
+    return { ok: true, activeDeviceId: this.selectedVideoDeviceId ?? null };
   }
 
   private async renegotiateOutbound(audioOnly: boolean, iceRestart = false): Promise<boolean> {
@@ -836,6 +855,7 @@ export class WebRtcCallEngine {
       frameRate: { ideal: spec.maxFramerate, max: spec.maxFramerate },
     };
     let capturedTrack: MediaStreamTrack | null = null;
+    let usedFallback = false;
     try {
       let stream: MediaStream;
       try {
@@ -848,6 +868,7 @@ export class WebRtcCallEngine {
         });
       } catch {
         if (!targetDeviceId) throw new Error("Camera capture failed.");
+        usedFallback = true;
         stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: baseVideoConstraints,
@@ -856,6 +877,9 @@ export class WebRtcCallEngine {
       if (gen !== this.sessionGeneration || cameraReq !== this.cameraRequestGeneration) {
         stopMediaStream(stream);
         return false;
+      }
+      if (usedFallback) {
+        this.selectedVideoDeviceId = undefined;
       }
       const track = stream.getVideoTracks()[0] ?? null;
       if (track === null) {
@@ -1151,6 +1175,7 @@ export class WebRtcCallEngine {
       window.removeEventListener("online", this.handleNetworkOnline);
       this.onlineBound = false;
     }
+    this.pendingAudioTrack = null;
     if (this.audioTrack !== null) {
       this.audioTrack.stop();
       this.audioTrack = null;

@@ -575,7 +575,10 @@ export function App() {
   const callEngineRef = useRef<WebRtcCallEngine | null>(null);
   const activeCallRef = useRef<CallSnapshot | null>(null);
   const ownedCallIdRef = useRef<string | null>(null);
+  const callTenantIdRef = useRef<string | null>(null);
   const callDeviceSelectionRef = useRef<CallDeviceSelection>(callDeviceSelection);
+  const audioSwitchSeqRef = useRef(0);
+  const videoSwitchSeqRef = useRef(0);
   const handleToggleCallMuteRef = useRef<() => void>(() => {});
   const handleLeaveCallRef = useRef<() => void>(() => {});
   const refreshCallChatMessagesRef = useRef<(tenantId: string, conversationId: string) => void>(
@@ -624,20 +627,59 @@ export function App() {
     applyEnumeratedCallDevices(next);
   }, [applyEnumeratedCallDevices]);
 
-  const handleChangeCallDevices = useCallback((next: CallDeviceSelection) => {
-    const prev = callDeviceSelectionRef.current;
-    callDeviceSelectionRef.current = next;
-    setCallDeviceSelection(next);
-    saveCallDeviceSelection(next);
-    if (activeCallRef.current !== null && callEngineRef.current !== null) {
+  const handleChangeCallDevices = useCallback(
+    (next: CallDeviceSelection) => {
+      const prev = callDeviceSelectionRef.current;
+      callDeviceSelectionRef.current = next;
+      setCallDeviceSelection(next);
+      saveCallDeviceSelection(next);
+      const engine = callEngineRef.current;
+      if (activeCallRef.current === null || engine === null) return;
+
+      const reconcileDeviceSwitch = (
+        key: "audioInputId" | "videoInputId",
+        seqRef: { current: number },
+        switchPromise: Promise<{ readonly ok: boolean; readonly activeDeviceId: string | null }>,
+        requestedId: string | null,
+        previousId: string | null,
+      ) => {
+        const seq = ++seqRef.current;
+        void switchPromise.then((result) => {
+          if (seq !== seqRef.current) return;
+          const resolvedId = result.ok ? result.activeDeviceId : previousId;
+          if (resolvedId === requestedId) return;
+          setCallDeviceSelection((current) => {
+            if (current[key] !== requestedId) return current;
+            const corrected = { ...current, [key]: resolvedId };
+            callDeviceSelectionRef.current = corrected;
+            saveCallDeviceSelection(corrected);
+            return corrected;
+          });
+          void refreshCallDevices();
+        });
+      };
+
       if (next.audioInputId !== prev.audioInputId) {
-        void callEngineRef.current.switchAudioInput(next.audioInputId ?? undefined);
+        reconcileDeviceSwitch(
+          "audioInputId",
+          audioSwitchSeqRef,
+          engine.switchAudioInput(next.audioInputId ?? undefined),
+          next.audioInputId,
+          prev.audioInputId,
+        );
       }
       if (next.videoInputId !== prev.videoInputId) {
-        void callEngineRef.current.switchVideoInput(next.videoInputId ?? undefined);
+        reconcileDeviceSwitch(
+          "videoInputId",
+          videoSwitchSeqRef,
+          engine.switchVideoInput(next.videoInputId ?? undefined),
+          next.videoInputId,
+          prev.videoInputId,
+        );
       }
-    }
-  }, []);
+    },
+    [refreshCallDevices],
+  );
 
   useEffect(() => {
     if (callLaunchTarget === null && activeCall === null) return;
@@ -815,6 +857,7 @@ export function App() {
               if (event.snapshot === null) {
                 if (ownedCallIdRef.current !== null || activeCallRef.current !== null) {
                   ownedCallIdRef.current = null;
+                  callTenantIdRef.current = null;
                   setActiveCall(null);
                   setCallChatMessages([]);
                   callEngineRef.current?.dispose();
@@ -854,6 +897,7 @@ export function App() {
             } else if (event._tag === "CallEnded") {
               if (ownedCallIdRef.current !== event.callId) return;
               ownedCallIdRef.current = null;
+              callTenantIdRef.current = null;
               callEngineRef.current?.dispose();
               setActiveCall(null);
               setCallChatMessages([]);
@@ -946,6 +990,7 @@ export function App() {
           return;
         }
         ownedCallIdRef.current = joinResult.value.callId;
+        callTenantIdRef.current = activeTenantId ?? activeAccountRef.current?.tenantId ?? null;
         setActiveCall(joinResult.value);
         setCallMinimized(false);
         setCallLaunchTarget(null);
@@ -1042,6 +1087,7 @@ export function App() {
   const handleLeaveCall = useCallback(() => {
     const current = activeCallRef.current;
     ownedCallIdRef.current = null;
+    callTenantIdRef.current = null;
     callEngineRef.current?.dispose();
     setActiveCall(null);
     setCallChatMessages([]);
@@ -1235,7 +1281,11 @@ export function App() {
 
   const handleOpenCallChatDrawer = useCallback(() => {
     const call = activeCallRef.current;
-    const tenantId = activeTenantIdRef.current ?? activeAccountRef.current?.tenantId ?? null;
+    const tenantId =
+      callTenantIdRef.current ??
+      activeTenantIdRef.current ??
+      activeAccountRef.current?.tenantId ??
+      null;
     if (call === null || call.conversationId === null || tenantId === null) return;
     void refreshCallChatMessages(tenantId, call.conversationId);
   }, [refreshCallChatMessages]);
@@ -2163,7 +2213,10 @@ export function App() {
             ) {
               reloadActiveConversation();
             }
-            if (activeCallRef.current?.conversationId === change.conversationId) {
+            if (
+              activeCallRef.current?.conversationId === change.conversationId &&
+              (callTenantIdRef.current === null || callTenantIdRef.current === change.tenantId)
+            ) {
               refreshCallChatMessagesRef.current(change.tenantId, change.conversationId);
             }
             const hasBookmarkedInConversation = bookmarkedMessagesRef.current.some(
@@ -4022,10 +4075,13 @@ export function App() {
     listEmptyText = `No chats match “${searchQuery.trim()}”.`;
   }
 
-  const handleSendCallChatMessage = async (text: string): Promise<void> => {
+  const handleSendCallChatMessage = async (text: string): Promise<string | null> => {
     const call = activeCallRef.current;
-    const tenantId = status?.activeTenantId ?? activeAccount?.tenantId ?? null;
-    if (call === null || call.conversationId === null || tenantId === null) return;
+    const tenantId =
+      callTenantIdRef.current ?? status?.activeTenantId ?? activeAccount?.tenantId ?? null;
+    if (call === null || call.conversationId === null || tenantId === null) {
+      return "No linked chat for this call.";
+    }
     const html = escapePlainTextToHtml(text);
     const clientMessageId = crypto.randomUUID();
     const result = await runTeamdust(
@@ -4040,29 +4096,31 @@ export function App() {
         });
       }),
     );
-    if (Exit.isSuccess(result)) {
-      const confirmed = result.value;
-      const key = conversationCacheKey(tenantId, call.conversationId);
-      const existingCached = messageCacheRef.current.get(key) ?? [];
-      const mergedCache = mergeConfirmedMessage(existingCached, confirmed);
-      messageCacheRef.current.set(key, mergedCache);
-      if (activeCallRef.current?.conversationId === call.conversationId) {
-        setCallChatMessages((prev) => mergeConfirmedMessage(prev, confirmed));
-      }
-      if (
-        selectedRef.current?.tenantId === tenantId &&
-        selectedRef.current?.conversationId === call.conversationId
-      ) {
-        setMessages((prev) => mergeConfirmedMessage(prev, confirmed));
-      }
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.tenantId === tenantId && c.id === call.conversationId
-            ? applyConfirmedSendPreview(c, confirmed)
-            : c,
-        ),
-      );
+    if (Exit.isFailure(result)) {
+      return classifySendFailure(result.cause).message;
     }
+    const confirmed = result.value;
+    const key = conversationCacheKey(tenantId, call.conversationId);
+    const existingCached = messageCacheRef.current.get(key) ?? [];
+    const mergedCache = mergeConfirmedMessage(existingCached, confirmed);
+    messageCacheRef.current.set(key, mergedCache);
+    if (activeCallRef.current?.conversationId === call.conversationId) {
+      setCallChatMessages((prev) => mergeConfirmedMessage(prev, confirmed));
+    }
+    if (
+      selectedRef.current?.tenantId === tenantId &&
+      selectedRef.current?.conversationId === call.conversationId
+    ) {
+      setMessages((prev) => mergeConfirmedMessage(prev, confirmed));
+    }
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.tenantId === tenantId && c.id === call.conversationId
+          ? applyConfirmedSendPreview(c, confirmed)
+          : c,
+      ),
+    );
+    return null;
   };
 
   let mainPane: React.ReactNode;
