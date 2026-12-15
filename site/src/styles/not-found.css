@@ -1,24 +1,13 @@
 @import "./fonts.css";
 
 :root {
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ground: #0c0a09;
-  --text: #f5f3f0;
-  --secondary: #9a948c;
-  --btn-bg: #f5f3f0;
-  --btn-fg: #0c0a09;
-  color-scheme: dark;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    --ground: #faf9f7;
-    --text: #1c1917;
-    --secondary: #5f5953;
-    --btn-bg: #1c1917;
-    --btn-fg: #faf9f7;
-    color-scheme: light;
-  }
+  --paper: #f4f5f8;
+  --raised: #ffffff;
+  --ink: #161820;
+  --muted: #555b6e;
+  --cobalt: #4f63b8;
+  --cobalt-deep: #3e52a8;
+  color-scheme: light;
 }
 
 body {
@@ -28,11 +17,11 @@ body {
   place-items: center;
   padding: 16px;
   box-sizing: border-box;
-  background-color: var(--ground);
+  background-color: var(--paper);
   background-image: url("/grain.svg");
   background-size: 256px 256px;
-  color: var(--secondary);
-  font-family: "Hanken Grotesk", -apple-system, sans-serif;
+  color: var(--muted);
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   text-align: center;
   -webkit-font-smoothing: antialiased;
 }
@@ -40,39 +29,56 @@ body {
 img {
   width: 64px;
   height: 64px;
-  border-radius: 15px;
   margin: 0 auto;
   display: block;
 }
 
 h1 {
-  margin: 22px 0 0;
-  color: var(--text);
-  font-size: 30px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
+  margin: 24px 0 0;
+  color: var(--ink);
+  font-family: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: clamp(44px, 9vw, 72px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+h1 em {
+  color: var(--cobalt);
+  font-style: normal;
 }
 
 p {
-  margin: 8px 0 0;
-  font-size: 15.5px;
+  margin: 14px 0 0;
+  font-size: 17px;
 }
 
 a {
   display: inline-flex;
-  margin-top: 26px;
-  height: 40px;
+  margin-top: 30px;
+  min-height: 48px;
   align-items: center;
-  padding: 0 18px;
-  border-radius: 10px;
-  background: var(--btn-bg);
-  color: var(--btn-fg);
-  font-size: 14.5px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--raised);
+  font-size: 15px;
   font-weight: 600;
   text-decoration: none;
-  transition: transform 160ms var(--ease-out);
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
+}
+
+a:hover {
+  background: var(--cobalt-deep);
 }
 
 a:active {
-  transform: scale(0.97);
+  transform: translateY(1px);
+}
+
+a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
