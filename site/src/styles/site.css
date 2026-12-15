@@ -2122,7 +2122,7 @@ kbd {
   }
 
   [data-fig] .packet {
-    animation: fx-cross 3400ms cubic-bezier(0.45, 0, 0.25, 1) var(--fx-delay, 400ms) infinite both;
+    animation: fx-cross 3400ms cubic-bezier(0.45, 0, 0.25, 1) var(--fx-delay, 400ms) 1 both;
   }
 
   [data-fig] .wire--v .packet {
@@ -2131,11 +2131,11 @@ kbd {
   }
 
   [data-fig] .wire--dashed {
-    animation: fx-dash-up 1400ms linear infinite;
+    animation: fx-dash-up 1400ms linear 3;
   }
 
   [data-fig] .pulse {
-    animation: fx-pulse 2400ms ease-in-out infinite;
+    animation: fx-pulse 2400ms ease-in-out 2;
   }
 
   .direct-main .mini:last-child {
@@ -2211,7 +2211,7 @@ kbd {
   }
 
   [data-fig] .badge--lock::after {
-    animation: fx-lock-ping 4200ms ease-out 1500ms infinite;
+    animation: fx-lock-ping 2400ms ease-out 1500ms 1;
   }
 
   .fig--trust .step:nth-of-type(2) {
@@ -2227,7 +2227,7 @@ kbd {
   }
 
   [data-fig] .rail .packet {
-    animation: fx-rail 7000ms ease-in-out 300ms infinite both;
+    animation: fx-rail 4200ms ease-in-out 300ms 1 both;
   }
 
   [data-fig] .step .fx-pop,
@@ -2236,7 +2236,7 @@ kbd {
   }
 
   [data-fig] .node::before {
-    animation: fx-node-ping 7000ms ease-out calc(var(--fx-delay, 0ms) + 300ms) infinite;
+    animation: fx-node-ping 1400ms ease-out calc(var(--fx-delay, 0ms) + 300ms) 1;
   }
 
   .fig--open .mini--quiet {
@@ -2268,21 +2268,21 @@ kbd {
   }
 
   [data-fig] .wave span {
-    animation: fx-wave 1500ms ease-in-out infinite;
+    animation: fx-wave 1500ms ease-in-out 2;
   }
 
   [data-fig] .wave span:nth-child(2n) {
     animation-duration: 1180ms;
-    animation-delay: -400ms;
+    animation-delay: 180ms;
   }
 
   [data-fig] .wave span:nth-child(3n) {
     animation-duration: 1720ms;
-    animation-delay: -900ms;
+    animation-delay: 320ms;
   }
 
   [data-fig] .call-who .dot::after {
-    animation: fx-ring 2600ms ease-in-out infinite;
+    animation: fx-ring 2200ms ease-in-out 2;
   }
 
   .fig--call .handoff {
@@ -2296,17 +2296,17 @@ kbd {
   [data-fig] .handoff {
     animation:
       fx-pop 360ms var(--fx-ease) var(--fx-delay, 0ms) both,
-      fx-press 6400ms ease-in-out 1400ms infinite;
+      fx-press 3400ms ease-in-out 1000ms 1;
   }
 
   [data-fig] .call-off .packet {
-    animation: fx-handoff 6400ms cubic-bezier(0.45, 0, 0.25, 1) 1400ms infinite both;
+    animation: fx-handoff 3400ms cubic-bezier(0.45, 0, 0.25, 1) 1000ms 1 both;
   }
 
   [data-fig] .call-off .mini {
     animation:
       fx-rise 440ms var(--fx-ease) var(--fx-delay, 0ms) both,
-      fx-arrive 6400ms ease 1400ms infinite;
+      fx-arrive 3400ms ease 1000ms 1;
   }
 
   .fig--lean .mini:last-child {
@@ -2318,7 +2318,7 @@ kbd {
   }
 
   [data-fig] .lean-sweep {
-    animation: fx-sweep 5600ms linear 600ms infinite both;
+    animation: fx-sweep 3600ms linear 600ms 1 both;
   }
 
   [data-fig]:not(.in-view) *,
