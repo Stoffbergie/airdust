@@ -12,6 +12,7 @@ import type {
   ConversationKind,
   Message,
   PresenceInfo,
+  ReadReceiptReader,
   ScopeCounts,
   SearchResult,
   Team,
@@ -393,6 +394,10 @@ export interface CacheDbHandle {
     conversationId: string,
     receipts: ReadonlyArray<ReadReceiptInput>,
   ) => boolean;
+  readonly listReadReceipts: (
+    tenantId: string,
+    conversationId: string,
+  ) => ReadonlyArray<ReadReceiptReader>;
   readonly getMessage: (
     tenantId: string,
     conversationId: string,
@@ -1230,6 +1235,47 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         changed = recalculateSelfReadCounts(tenantId, conversationId);
       });
       return changed;
+    },
+
+    listReadReceipts: (tenantId, conversationId) => {
+      const rows = db
+        .prepare(
+          `SELECT r.user_mri, r.read_up_to_ms, p.display_name AS profile_name
+           FROM read_receipts r
+           LEFT JOIN profiles p ON p.tenant_id = r.tenant_id AND p.mri = r.user_mri
+           WHERE r.tenant_id = ? AND r.conversation_id = ?
+           ORDER BY r.read_up_to_ms DESC`,
+        )
+        .all(tenantId, conversationId) as Array<Record<string, unknown>>;
+      if (rows.length === 0) return [];
+      const convRow = db
+        .prepare("SELECT members_json FROM conversations WHERE tenant_id = ? AND id = ?")
+        .get(tenantId, conversationId) as { members_json?: unknown } | undefined;
+      const members =
+        convRow !== undefined ? parseJson<Conversation["members"]>(convRow.members_json, []) : [];
+      const memberNames = new Map<string, string>();
+      for (const member of members) {
+        if (member.displayName.trim().length > 0) {
+          memberNames.set(member.mri, member.displayName.trim());
+        }
+      }
+      const readers: Array<ReadReceiptReader> = [];
+      for (const row of rows) {
+        const userMri = String(row.user_mri);
+        const readUpToMs = Number(row.read_up_to_ms ?? 0);
+        if (!Number.isFinite(readUpToMs) || readUpToMs <= 0) continue;
+        const memberName = memberNames.get(userMri);
+        const profileName =
+          typeof row.profile_name === "string" && row.profile_name.trim().length > 0
+            ? row.profile_name.trim()
+            : undefined;
+        readers.push({
+          userMri,
+          displayName: memberName ?? profileName ?? "Teammate",
+          readUpToMs,
+        });
+      }
+      return readers;
     },
 
     getMessage: (tenantId, conversationId, messageId) => {

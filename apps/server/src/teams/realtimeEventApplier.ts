@@ -281,11 +281,12 @@ export function applyRealtimeEvent(options: {
         }
       }
 
+      const isMention =
+        !message.isSelf && !message.deleted && message.mentions.some((m) => m.mri === selfMri);
       if (existingMessage === null && !message.isSelf && !message.deleted) {
         const convTitle = conversation?.teamName
           ? `${conversation.teamName} / ${conversation.title}`
           : (conversation?.title ?? "Conversation");
-        const isMention = message.mentions.some((m) => m.mri === selfMri);
         const isReplyToParticipatedThread =
           message.rootMessageId !== null &&
           db.hasSelfRepliedInThread(tenantId, conversationId, message.rootMessageId);
@@ -317,9 +318,11 @@ export function applyRealtimeEvent(options: {
           ? {
               incoming: {
                 messageId: message.id,
+                rootMessageId: message.rootMessageId,
                 fromDisplayName: message.fromDisplayName,
                 preview: normalizePreviewText(message.plainText || "New message"),
                 isSelf: message.isSelf,
+                mentionsSelf: isMention,
               },
             }
           : {}),

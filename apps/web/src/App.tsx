@@ -2,6 +2,7 @@
 import type {
   Account,
   ActivityItem,
+  Availability,
   BookmarkedMessage,
   CalendarEvent,
   CallQualityPreset,
@@ -17,6 +18,7 @@ import type {
   Message,
   MessageMention,
   PresenceInfo,
+  ReadReceiptReader,
   ScopeCounts,
   SearchResult,
   SettableAvailability,
@@ -66,6 +68,7 @@ import {
   type SendRejection,
 } from "./components/ThreadPane.tsx";
 import { Button } from "./components/ui/button.tsx";
+import { formatClock } from "./lib/dayWords.ts";
 import {
   migrateLegacyOutboxToDrafts,
   removeInFlightPendingDraft,
@@ -82,15 +85,18 @@ import {
   resolveFirstPagePagination,
 } from "./lib/optimisticState.ts";
 import { SETTABLE_AVAILABILITY } from "./lib/presence.ts";
+import { isInActiveMeeting, shouldDeliverDesktopNotification } from "./lib/smartNotify.ts";
 import { applyThemeState } from "./lib/themeApply.ts";
 import { useNowMillis } from "./lib/useNow.ts";
 import { TeamdustClient } from "./rpc/client.ts";
 import { runTeamdust } from "./rpc/runtime.ts";
 
-interface PendingNavigationTarget extends DesktopNotificationTarget {
-  readonly messageId?: string | undefined;
+interface PendingNavigationTarget extends Omit<DesktopNotificationTarget, "rootMessageId"> {
   readonly rootMessageId?: string | null | undefined;
 }
+
+const REALTIME_DEGRADED_GRACE_MS = 4_000;
+const RECONNECT_DEBOUNCE_MS = 2_000;
 
 interface PendingMessage {
   readonly clientMessageId: string;
@@ -499,6 +505,7 @@ export function App() {
 
   const [selected, setSelected] = useState<SelectedConversation | null>(null);
   const [messages, setMessages] = useState<ReadonlyArray<Message>>([]);
+  const [readReceipts, setReadReceipts] = useState<ReadonlyArray<ReadReceiptReader>>([]);
   const [pendingMessagesByKey, setPendingMessagesByKey] = useState<
     Readonly<Record<string, ReadonlyArray<PendingMessage>>>
   >({});
@@ -528,6 +535,8 @@ export function App() {
     () => typeof document !== "undefined" && !document.hidden && document.hasFocus(),
   );
   const [error, setError] = useState<string | null>(null);
+  const [realtimeDegradedReady, setRealtimeDegradedReady] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
 
   const [callLaunchTarget, setCallLaunchTarget] = useState<CallLaunchTarget | null>(null);
   const [callJoining, setCallJoining] = useState(false);
@@ -928,6 +937,9 @@ export function App() {
   const navigationSeqRef = useRef(0);
   const threadRootRef = useRef<Message | null>(null);
   const conversationsRef = useRef<ReadonlyArray<Conversation>>([]);
+  const calendarRef = useRef<ReadonlyArray<CalendarEvent>>([]);
+  const statusRef = useRef<EngineStatus | null>(null);
+  const selfAvailabilityRef = useRef<Availability>("Available");
   const bookmarkedMessagesRef = useRef<ReadonlyArray<BookmarkedMessage>>([]);
   const accountEpochRef = useRef(0);
   const paginationRef = useRef(pagination);
@@ -935,8 +947,10 @@ export function App() {
   const messagesLoadSeqRef = useRef(0);
   const notifiedMessageIdsRef = useRef<Set<string>>(new Set());
   const lastTypingSentAtRef = useRef<Map<string, number>>(new Map());
+  const reconnectTimerRef = useRef<number | null>(null);
   const pendingMessagesRef = useRef<Readonly<Record<string, ReadonlyArray<PendingMessage>>>>({});
   const messageCacheRef = useRef(createMessageLruCache(50));
+  const readReceiptsCacheRef = useRef<Map<string, ReadonlyArray<ReadReceiptReader>>>(new Map());
   const prefetchInFlightRef = useRef(new Set<string>());
   const accountRefreshInFlightRef = useRef(false);
   const accountRefreshPendingRef = useRef(false);
@@ -1019,6 +1033,14 @@ export function App() {
   }, [conversations]);
 
   useEffect(() => {
+    calendarRef.current = calendar;
+  }, [calendar]);
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+
+  useEffect(() => {
     paginationRef.current = pagination;
   }, [pagination]);
 
@@ -1052,11 +1074,13 @@ export function App() {
       }
       const key = conversationCacheKey(next.tenantId, next.conversationId);
       const cached = messageCacheRef.current.get(key);
+      const cachedReceipts = readReceiptsCacheRef.current.get(key);
       selectedRef.current = next;
       threadRootRef.current = null;
       loadingOlderRef.current = false;
       setSelected(next);
       setMessages(cached ?? []);
+      setReadReceipts(cachedReceipts ?? []);
       paginationRef.current = EMPTY_MESSAGE_PAGINATION;
       setPagination(EMPTY_MESSAGE_PAGINATION);
       setLoadingOlderTarget(null);
@@ -1606,10 +1630,15 @@ export function App() {
         readonly messages: ReadonlyArray<Message>;
         readonly hasMore: boolean;
         readonly nextBefore: string | null;
+        readonly readReceipts?: ReadonlyArray<ReadReceiptReader> | undefined;
       },
       preserveOlder: boolean,
     ) => {
       const key = conversationCacheKey(tenantId, conversationId);
+      if (page.readReceipts !== undefined) {
+        readReceiptsCacheRef.current.set(key, page.readReceipts);
+        setReadReceipts(page.readReceipts);
+      }
       const currentPagination = paginationRef.current;
       const sameConversation =
         currentPagination.tenantId === tenantId &&
@@ -1772,6 +1801,9 @@ export function App() {
             }
             if (!messageCacheRef.current.has(key)) {
               messageCacheRef.current.set(key, result.value.messages);
+            }
+            if (result.value.readReceipts !== undefined && !readReceiptsCacheRef.current.has(key)) {
+              readReceiptsCacheRef.current.set(key, result.value.readReceipts);
             }
           }
         })
@@ -1940,7 +1972,14 @@ export function App() {
                 !notifiedMessageIdsRef.current.has(incoming.messageId)
               ) {
                 const notifyWithConversation = (conv: Conversation | undefined) => {
-                  if (conv?.muted) return;
+                  const deliver = shouldDeliverDesktopNotification({
+                    conversation: conv,
+                    incoming,
+                    inCall: activeCallRef.current !== null,
+                    inMeeting: isInActiveMeeting(calendarRef.current, nowMs),
+                    availability: selfAvailabilityRef.current,
+                  });
+                  if (!deliver) return;
                   const seen = notifiedMessageIdsRef.current;
                   if (seen.has(incoming.messageId)) return;
                   seen.add(incoming.messageId);
@@ -1954,11 +1993,15 @@ export function App() {
                     conv && conv.kind !== "dm"
                       ? `${incoming.fromDisplayName}: ${incoming.preview}`
                       : incoming.preview;
+                  const canReply = statusRef.current?.mode !== "readonly";
                   window.teamdustDesktop?.showNotification({
                     title,
                     body: body || "New message",
                     conversationId: change.conversationId,
                     tenantId: change.tenantId,
+                    messageId: incoming.messageId,
+                    ...(incoming.rootMessageId ? { rootMessageId: incoming.rootMessageId } : {}),
+                    allowReply: canReply,
                   });
                 };
 
@@ -2042,28 +2085,73 @@ export function App() {
     };
   }, []);
 
+  const runReconnect = useCallback(() => {
+    setReconnecting(true);
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["engine.reconnect"]();
+      }),
+    ).then((result) => {
+      setReconnecting(false);
+      if (Exit.isSuccess(result)) {
+        setStatus(result.value);
+      }
+      void refreshAccountSlices();
+      reloadActiveConversation();
+    });
+  }, [refreshAccountSlices, reloadActiveConversation]);
+
+  const triggerReconnect = useCallback(
+    (options?: { readonly force?: boolean }) => {
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      if (options?.force) {
+        runReconnect();
+        return;
+      }
+      reconnectTimerRef.current = window.setTimeout(() => {
+        reconnectTimerRef.current = null;
+        runReconnect();
+      }, RECONNECT_DEBOUNCE_MS);
+    },
+    [runReconnect],
+  );
+
   useEffect(() => {
-    const reconnect = () => {
-      void runTeamdust(
-        Effect.gen(function* () {
-          const rpc = yield* TeamdustClient;
-          return yield* rpc["engine.reconnect"]();
-        }),
-      ).then((result) => {
-        if (Exit.isSuccess(result)) {
-          setStatus(result.value);
-        }
-        void refreshAccountSlices();
-        reloadActiveConversation();
-      });
-    };
-    const unsubscribeResume = window.teamdustDesktop?.onSystemResume(reconnect);
-    window.addEventListener("online", reconnect);
+    const onWake = () => triggerReconnect();
+    const unsubscribeResume = window.teamdustDesktop?.onSystemResume(onWake);
+    window.addEventListener("online", onWake);
     return () => {
       unsubscribeResume?.();
-      window.removeEventListener("online", reconnect);
+      window.removeEventListener("online", onWake);
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
     };
-  }, [refreshAccountSlices, reloadActiveConversation]);
+  }, [triggerReconnect]);
+
+  const realtimeOffline =
+    status !== null &&
+    status.state === "ready" &&
+    status.mode !== "fake" &&
+    !status.realtimeConnected;
+
+  useEffect(() => {
+    if (!realtimeOffline) return;
+    const timer = window.setTimeout(() => {
+      setRealtimeDegradedReady(true);
+    }, REALTIME_DEGRADED_GRACE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setRealtimeDegradedReady(false);
+    };
+  }, [realtimeOffline]);
+
+  const realtimeDegraded = realtimeOffline && realtimeDegradedReady;
 
   useEffect(() => {
     if (themeState === null || themeState.choice.appearance !== "system") return;
@@ -2182,6 +2270,9 @@ export function App() {
   const draftConversationIds = useDraftConversationIds(activeTenantId);
   const selfAvailability =
     (activeAccount ? presenceByMri[activeAccount.skypeId]?.availability : undefined) ?? "Available";
+  useEffect(() => {
+    selfAvailabilityRef.current = selfAvailability;
+  }, [selfAvailability]);
 
   const visibleConversations = useMemo(() => {
     let list = conversations;
@@ -3269,6 +3360,8 @@ export function App() {
       loadingOlderRef.current = false;
       setSelected(null);
       setMessages([]);
+      setReadReceipts([]);
+      readReceiptsCacheRef.current.clear();
       paginationRef.current = EMPTY_MESSAGE_PAGINATION;
       setPagination(EMPTY_MESSAGE_PAGINATION);
       setLoadingOlderTarget(null);
@@ -3289,7 +3382,9 @@ export function App() {
   );
 
   useEffect(() => {
-    const unsubscribe = window.teamdustDesktop?.onNotificationClick((target) => {
+    const desktop = window.teamdustDesktop;
+    if (desktop === undefined) return;
+    const unsubscribeClick = desktop.onNotificationClick((target) => {
       if (
         target.tenantId !== undefined &&
         activeTenantIdRef.current !== null &&
@@ -3299,15 +3394,97 @@ export function App() {
         void handleSwitchAccount(target.tenantId);
         return;
       }
-      selectConversationById(target.conversationId, {
-        nextPlace: "auto",
+      const existing = conversationsRef.current.find(
+        (c) =>
+          c.id === target.conversationId &&
+          (target.tenantId === undefined || c.tenantId === target.tenantId),
+      );
+      if (existing !== undefined) {
+        selectConversationAndJump(existing, {
+          messageId: target.messageId,
+          rootMessageId: target.rootMessageId ?? null,
+        });
+        return;
+      }
+      fetchAndSelectConversation({
+        conversationId: target.conversationId,
         ...(target.tenantId !== undefined ? { tenantId: target.tenantId } : {}),
+        ...(target.messageId !== undefined ? { messageId: target.messageId } : {}),
+        ...(target.rootMessageId !== undefined ? { rootMessageId: target.rootMessageId } : {}),
       });
     });
+
+    const unsubscribeReply = desktop.onNotificationReply((payload) => {
+      if (statusRef.current?.mode === "readonly") return;
+      const trimmed = payload.reply.trim();
+      if (trimmed.length === 0) return;
+      const tenantId = payload.tenantId ?? activeTenantIdRef.current ?? undefined;
+      const conversation = conversationsRef.current.find(
+        (c) =>
+          c.id === payload.conversationId && (tenantId === undefined || c.tenantId === tenantId),
+      );
+      const isChannel =
+        conversation !== undefined
+          ? conversation.kind === "channel"
+          : payload.conversationId.toLowerCase().includes("@thread.tacv2");
+      const threadRootId = isChannel ? (payload.rootMessageId ?? payload.messageId ?? null) : null;
+      void runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          yield* rpc["messages.send"]({
+            ...(tenantId !== undefined ? { tenantId } : {}),
+            conversationId: payload.conversationId,
+            content: trimmed,
+            ...(threadRootId !== null ? { rootMessageId: threadRootId } : {}),
+          });
+          yield* rpc["conversations.markRead"]({
+            ...(tenantId !== undefined ? { tenantId } : {}),
+            conversationId: payload.conversationId,
+            read: true,
+          }).pipe(Effect.ignore);
+        }),
+      ).then((result) => {
+        if (Exit.isFailure(result)) return;
+        void refreshConversationsAndCounts(tenantId);
+        if (
+          selectedRef.current?.conversationId === payload.conversationId &&
+          (tenantId === undefined || selectedRef.current.tenantId === tenantId)
+        ) {
+          reloadActiveConversation();
+        }
+      });
+    });
+
+    const unsubscribeMarkRead = desktop.onNotificationMarkRead((target) => {
+      if (statusRef.current?.mode === "readonly") return;
+      const tenantId = target.tenantId ?? activeTenantIdRef.current ?? undefined;
+      void runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          yield* rpc["conversations.markRead"]({
+            ...(tenantId !== undefined ? { tenantId } : {}),
+            conversationId: target.conversationId,
+            read: true,
+          });
+        }),
+      ).then((result) => {
+        if (Exit.isFailure(result)) return;
+        void refreshConversationsAndCounts(tenantId);
+      });
+    });
+
     return () => {
-      unsubscribe?.();
+      unsubscribeClick();
+      unsubscribeReply();
+      unsubscribeMarkRead();
     };
-  }, [handleSwitchAccount, selectConversationById]);
+  }, [
+    fetchAndSelectConversation,
+    handleSwitchAccount,
+    refreshConversationsAndCounts,
+    reloadActiveConversation,
+    selectConversationAndJump,
+  ]);
 
   const handleToggleAllActivityAccounts = useCallback(() => {
     const next = !showAllActivityAccountsRef.current;
@@ -3822,10 +3999,18 @@ export function App() {
   const isDesktop = window.teamdustDesktop !== undefined;
   const engineNeedsUser = status.state === "needsTeams" || status.state === "error";
   let notice: string | null = null;
+  let noticeAction: "retry" | "reconnect" = "retry";
   if (engineNeedsUser) {
     notice = status.detail ?? "Sign in to Microsoft Teams on this Mac, then try again.";
   } else if (error !== null) {
     notice = "Couldn’t refresh from Teams. What you see may be out of date.";
+  } else if (realtimeDegraded) {
+    const lastSyncClock = status.lastSyncAt ? formatClock(status.lastSyncAt) : "";
+    notice =
+      lastSyncClock.length > 0
+        ? `Live updates paused · Last synced ${lastSyncClock}`
+        : "Live updates paused";
+    noticeAction = "reconnect";
   }
 
   const showListPane =
@@ -3920,6 +4105,7 @@ export function App() {
         activeAccount={activeAccount}
         showSendingAccount={accounts.length > 1}
         messages={displayMessages}
+        readReceipts={readReceipts}
         jumpRequest={jumpRequest}
         hasMoreMessages={hasMoreMessages}
         loadingOlderMessages={loadingOlderMessages}
@@ -3994,9 +4180,20 @@ export function App() {
           <span className="min-w-0 flex-1 truncate" title={error ?? undefined}>
             {notice}
           </span>
-          <Button tone="plain" size="small" onClick={() => void refreshAccountSlices()}>
-            Try again
-          </Button>
+          {noticeAction === "reconnect" ? (
+            <Button
+              tone="plain"
+              size="small"
+              disabled={reconnecting}
+              onClick={() => triggerReconnect({ force: true })}
+            >
+              {reconnecting ? "Reconnecting…" : "Reconnect"}
+            </Button>
+          ) : (
+            <Button tone="plain" size="small" onClick={() => void refreshAccountSlices()}>
+              Try again
+            </Button>
+          )}
         </div>
       ) : null}
 

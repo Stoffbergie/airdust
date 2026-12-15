@@ -28,6 +28,8 @@ import {
   CALL_TRAY_ACTION_CHANNEL,
   GET_SERVER_CONNECTION_CHANNEL,
   NOTIFICATION_CLICK_CHANNEL,
+  NOTIFICATION_MARK_READ_CHANNEL,
+  NOTIFICATION_REPLY_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
   SET_BADGE_COUNT_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
@@ -225,7 +227,15 @@ Electron.ipcMain.on(
   SHOW_NOTIFICATION_CHANNEL,
   (
     _event,
-    options: { title?: string; body?: string; conversationId?: string; tenantId?: string } | null,
+    options: {
+      title?: string;
+      body?: string;
+      conversationId?: string;
+      tenantId?: string;
+      messageId?: string;
+      rootMessageId?: string;
+      allowReply?: boolean;
+    } | null,
   ) => {
     if (!Electron.Notification.isSupported()) return;
     if (options === null || typeof options !== "object") return;
@@ -234,19 +244,56 @@ Electron.ipcMain.on(
     const conversationId =
       typeof options.conversationId === "string" ? options.conversationId : undefined;
     const tenantId = typeof options.tenantId === "string" ? options.tenantId : undefined;
-    const notification = new Electron.Notification({ title, body });
+    const messageId = typeof options.messageId === "string" ? options.messageId : undefined;
+    const rootMessageId =
+      typeof options.rootMessageId === "string" ? options.rootMessageId : undefined;
+    const allowReply = options.allowReply === true;
+    const targetPayload =
+      conversationId !== undefined
+        ? {
+            conversationId,
+            ...(tenantId ? { tenantId } : {}),
+            ...(messageId ? { messageId } : {}),
+            ...(rootMessageId ? { rootMessageId } : {}),
+          }
+        : null;
+    const notificationOptions: Electron.NotificationConstructorOptions = {
+      title,
+      body,
+      ...(process.platform === "darwin" && allowReply && targetPayload !== null
+        ? {
+            hasReply: true,
+            replyPlaceholder: "Reply…",
+            actions: [{ type: "button", text: "Mark Read" }],
+          }
+        : {}),
+    };
+    const notification = new Electron.Notification(notificationOptions);
     activeNotifications.add(notification);
     notification.on("click", () => {
       activeNotifications.delete(notification);
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.show();
         mainWindow.focus();
-        if (conversationId) {
-          mainWindow.webContents.send(NOTIFICATION_CLICK_CHANNEL, {
-            conversationId,
-            ...(tenantId ? { tenantId } : {}),
-          });
+        if (targetPayload !== null) {
+          mainWindow.webContents.send(NOTIFICATION_CLICK_CHANNEL, targetPayload);
         }
+      }
+    });
+    notification.on("reply", (_replyEvent, rawReply) => {
+      activeNotifications.delete(notification);
+      const reply = typeof rawReply === "string" ? rawReply.trim() : "";
+      if (targetPayload !== null && reply.length > 0 && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(NOTIFICATION_REPLY_CHANNEL, {
+          ...targetPayload,
+          reply,
+        });
+      }
+    });
+    notification.on("action", (_actionEvent, index) => {
+      activeNotifications.delete(notification);
+      if (index === 0 && targetPayload !== null && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(NOTIFICATION_MARK_READ_CHANNEL, targetPayload);
       }
     });
     notification.on("close", () => {

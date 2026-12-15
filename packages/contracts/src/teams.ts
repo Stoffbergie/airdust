@@ -296,11 +296,20 @@ export const SearchResult = Schema.Struct({
 });
 export type SearchResult = typeof SearchResult.Type;
 
+export const ReadReceiptReader = Schema.Struct({
+  userMri: UserMri,
+  displayName: Schema.String,
+  readUpToMs: Schema.Number,
+});
+export type ReadReceiptReader = typeof ReadReceiptReader.Type;
+
 export const IncomingMessageNotice = Schema.Struct({
   messageId: MessageId,
+  rootMessageId: Schema.optional(Schema.NullOr(MessageId)),
   fromDisplayName: Schema.String,
   preview: Schema.String,
   isSelf: Schema.Boolean,
+  mentionsSelf: Schema.optional(Schema.Boolean),
   conversationTitle: Schema.optional(Schema.String),
 });
 export type IncomingMessageNotice = typeof IncomingMessageNotice.Type;
@@ -309,6 +318,7 @@ export const MessagePage = Schema.Struct({
   messages: Schema.Array(Message),
   nextBefore: Schema.NullOr(Schema.String),
   hasMore: Schema.Boolean,
+  readReceipts: Schema.optional(Schema.Array(ReadReceiptReader)),
 });
 export type MessagePage = typeof MessagePage.Type;
 

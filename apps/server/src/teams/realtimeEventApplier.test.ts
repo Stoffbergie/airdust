@@ -82,9 +82,11 @@ describe("applyRealtimeEvent", () => {
       if (msgChange?._tag === "MessagesUpdated") {
         expect(msgChange.incoming).toEqual({
           messageId: "msg-remote-1",
+          rootMessageId: null,
           fromDisplayName: "Maya Lin",
           preview: "@Dirk ready for launch?",
           isSelf: false,
+          mentionsSelf: true,
         });
       }
       expect(remoteRes.changes.some((c) => c._tag === "ActivityUpdated")).toBe(true);

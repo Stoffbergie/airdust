@@ -1157,6 +1157,9 @@ export const layer = Layer.effect(
             messages: currentPage.messages,
             nextBefore: hasMore ? (currentPage.nextBefore ?? input.before ?? null) : null,
             hasMore,
+            ...(input.rootMessageId === undefined
+              ? { readReceipts: db.listReadReceipts(tenantId, input.conversationId) }
+              : {}),
           };
         };
 
