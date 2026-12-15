@@ -70,7 +70,9 @@ import { conversationCacheKey, createMessageLruCache } from "./lib/messageCache.
 import {
   enqueueOutboxItem,
   getAllOutboxItems,
+  OUTBOX_TAB_ID,
   type OutboxItem,
+  refreshOutboxFromStorage,
   removeOutboxItem,
   updateOutboxItem,
   useAllOutboxItems,
@@ -1912,7 +1914,7 @@ export function App() {
         setJumpRequest({
           conversationId: target.id,
           messageId: jumpMessageId,
-          openThread: Boolean(threadRootId),
+          rootMessageId: threadRootId ?? null,
           seq: jumpSeqRef.current,
         });
       } else {
@@ -2382,7 +2384,8 @@ export function App() {
       window.clearTimeout(existingTimer);
       outboxTimersRef.current.delete(id);
     }
-    const item = getAllOutboxItems().find((entry) => entry.id === id);
+    const freshItems = refreshOutboxFromStorage();
+    const item = freshItems.find((entry) => entry.id === id);
     if (!item || item.status === "sending") return;
     const currentAccount = activeAccountRef.current;
     if (currentAccount !== null && item.tenantId !== currentAccount.tenantId) {
@@ -2393,7 +2396,7 @@ export function App() {
       });
       return;
     }
-    updateOutboxItem(id, { status: "sending", error: null });
+    updateOutboxItem(id, { ownerTabId: OUTBOX_TAB_ID, status: "sending", error: null });
     const result = await runTeamdust(
       Effect.gen(function* () {
         const rpc = yield* TeamdustClient;
@@ -2414,12 +2417,20 @@ export function App() {
     );
     if (Exit.isFailure(result)) {
       const offline = typeof navigator !== "undefined" && !navigator.onLine;
+      const latest = getAllOutboxItems().find((entry) => entry.id === id);
+      const persisted = latest?.persisted ?? item.persisted;
+      let errorCopy = "Couldn’t send. Retry or discard.";
+      if (offline) {
+        errorCopy = persisted
+          ? "Offline. Saved locally and will retry when back online."
+          : "Offline. Will retry when back online while this tab stays open.";
+      } else if (!persisted) {
+        errorCopy = "Couldn’t send (local storage unavailable). Retry or discard.";
+      }
       updateOutboxItem(id, {
         status: "failed",
         autoRetry: offline,
-        error: offline
-          ? "Offline. Saved locally and will retry when back online."
-          : "Couldn’t send. Retry or discard.",
+        error: errorCopy,
       });
       return;
     }
@@ -2473,14 +2484,33 @@ export function App() {
   );
 
   useEffect(() => {
+    const pendingOwnedIds = new Set<string>();
+    for (const item of outboxItems) {
+      if (item.status === "pending" && item.ownerTabId === OUTBOX_TAB_ID) {
+        pendingOwnedIds.add(item.id);
+      }
+    }
+    for (const [id, timer] of outboxTimersRef.current) {
+      if (!pendingOwnedIds.has(id)) {
+        window.clearTimeout(timer);
+        outboxTimersRef.current.delete(id);
+      }
+    }
+  }, [outboxItems]);
+
+  useEffect(() => {
     for (const item of getAllOutboxItems()) {
-      if (item.status === "pending" && !outboxTimersRef.current.has(item.id)) {
+      if (
+        item.status === "pending" &&
+        item.ownerTabId === OUTBOX_TAB_ID &&
+        !outboxTimersRef.current.has(item.id)
+      ) {
         scheduleOutboxItem(item);
       }
     }
     const handleOnline = () => {
       const tenant = activeAccountRef.current?.tenantId;
-      for (const item of getAllOutboxItems()) {
+      for (const item of refreshOutboxFromStorage()) {
         if (item.status === "failed" && item.autoRetry && (!tenant || item.tenantId === tenant)) {
           void dispatchOutboxItem(item.id);
         }

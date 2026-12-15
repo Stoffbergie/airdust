@@ -75,7 +75,7 @@ interface TypingUser {
 export interface JumpToMessageRequest {
   readonly conversationId: string;
   readonly messageId: string;
-  readonly openThread?: boolean | undefined;
+  readonly rootMessageId?: string | null | undefined;
   readonly seq: number;
 }
 
@@ -90,26 +90,60 @@ function formatTypingLabel(users: ReadonlyArray<TypingUser>): string | null {
 
 export type { DisplayMessage, PendingMessageStatus, SendRejection };
 
-function computeFirstUnreadMessageId(
-  conversation: Conversation | null,
-  messages: ReadonlyArray<Message>,
-): string | null {
-  if (conversation === null) return null;
-  if (!conversation.isUnread && conversation.unreadCount <= 0) return null;
-  const nonSelf = messages.filter((m) => !m.isSelf && !m.deleted);
-  if (nonSelf.length === 0) return null;
+interface UnreadBoundary {
+  readonly messageId: string | null;
+  readonly horizonMs: number;
+  readonly needsOlderPages: boolean;
+  readonly count: number;
+}
 
-  const horizonMs = parseConsumptionHorizonMs(conversation.consumptionHorizon);
+function locateUnreadByHorizon(
+  messages: ReadonlyArray<Message>,
+  horizonMs: number,
+  hasMoreMessages: boolean,
+  fallbackCount: number,
+): { readonly messageId: string | null; readonly needsOlderPages: boolean } {
+  const nonSelf = messages.filter((m) => !m.isSelf && !m.deleted);
+  if (nonSelf.length === 0) {
+    return { messageId: null, needsOlderPages: hasMoreMessages };
+  }
   if (horizonMs > 0) {
+    const oldestMs = Date.parse(messages[0]?.createdAt ?? "");
+    if (hasMoreMessages && Number.isFinite(oldestMs) && oldestMs > horizonMs) {
+      return { messageId: null, needsOlderPages: true };
+    }
     const firstAfter = nonSelf.find((m) => {
       const createdMs = Date.parse(m.createdAt);
       return Number.isFinite(createdMs) && createdMs > horizonMs;
     });
-    if (firstAfter !== undefined) return firstAfter.id;
+    if (firstAfter !== undefined) {
+      return { messageId: firstAfter.id, needsOlderPages: false };
+    }
   }
+  const targetCount = Math.max(1, fallbackCount);
+  if (hasMoreMessages && targetCount > nonSelf.length) {
+    return { messageId: null, needsOlderPages: true };
+  }
+  const clamped = Math.max(1, Math.min(targetCount, nonSelf.length));
+  return { messageId: nonSelf[nonSelf.length - clamped]?.id ?? null, needsOlderPages: false };
+}
 
-  const count = Math.max(1, Math.min(conversation.unreadCount || 1, nonSelf.length));
-  return nonSelf[nonSelf.length - count]?.id ?? null;
+function computeUnreadBoundary(
+  conversation: Conversation | null,
+  messages: ReadonlyArray<Message>,
+  hasMoreMessages: boolean,
+): UnreadBoundary | null {
+  if (conversation === null) return null;
+  if (!conversation.isUnread && conversation.unreadCount <= 0) return null;
+  const horizonMs = parseConsumptionHorizonMs(conversation.consumptionHorizon);
+  const count = Math.max(1, conversation.unreadCount || 1);
+  const located = locateUnreadByHorizon(messages, horizonMs, hasMoreMessages, count);
+  return {
+    messageId: located.messageId,
+    horizonMs,
+    needsOlderPages: located.needsOlderPages,
+    count,
+  };
 }
 
 interface ThreadPaneProps {
@@ -296,6 +330,8 @@ function ThreadReply({
   reply,
   last,
   selfMri,
+  highlighted = false,
+  highlightQuery,
   onOpenImage,
   onHoverLink,
   onRetryPendingMessage,
@@ -304,13 +340,21 @@ function ThreadReply({
   readonly reply: DisplayMessage;
   readonly last: boolean;
   readonly selfMri: string | null;
+  readonly highlighted?: boolean | undefined;
+  readonly highlightQuery?: string | undefined;
   readonly onOpenImage: (image: EnlargedImage) => void;
   readonly onHoverLink?: ((href: string | null) => void) | undefined;
   readonly onRetryPendingMessage: (clientMessageId: string) => void;
   readonly onDismissPendingMessage: (clientMessageId: string) => void;
 }) {
   return (
-    <div className={`flex gap-3 ${reply.pendingStatus === "sending" ? "opacity-70" : ""}`}>
+    <div
+      data-thread-reply-id={reply.id}
+      data-highlighted={highlighted ? "true" : undefined}
+      className={`-mx-2 flex gap-3 rounded-row px-2 transition-colors duration-120 ease-(--ease-out-quick) ${
+        highlighted ? "bg-open" : ""
+      } ${reply.pendingStatus === "sending" ? "opacity-70" : ""}`}
+    >
       <div className="flex w-7 shrink-0 flex-col items-center">
         <span className="h-2.5 w-px bg-hairline-strong" />
         <SenderAvatar
@@ -351,6 +395,7 @@ function ThreadReply({
               mentions={reply.mentions}
               selfMri={selfMri}
               compact
+              highlightQuery={highlightQuery}
               onOpenImage={onOpenImage}
               onHoverLink={onHoverLink}
             />
@@ -448,9 +493,14 @@ export function ThreadPane({
   } | null>(null);
   const [anchoredUnread, setAnchoredUnread] = useState<{
     readonly conversationKey: string;
-    readonly messageId: string;
+    readonly messageId: string | null;
+    readonly horizonMs: number;
     readonly count: number;
     readonly dismissed: boolean;
+  } | null>(null);
+  const [jumpNotice, setJumpNotice] = useState<{
+    readonly conversationKey: string;
+    readonly status: "loading" | "notFound";
   } | null>(null);
   const [findState, setFindState] = useState<{
     readonly conversationKey: string;
@@ -459,8 +509,8 @@ export function ThreadPane({
     readonly activeIndex: number;
     readonly remoteHits: ReadonlyArray<{
       readonly id: string;
+      readonly rootMessageId: string | null;
       readonly createdAt: string;
-      readonly openThread: boolean;
     }>;
     readonly searching: boolean;
   }>({
@@ -476,13 +526,32 @@ export function ThreadPane({
   const dragDepthRef = useRef(0);
   const composerRef = useRef<MessageComposerHandle>(null);
   const threadComposerRef = useRef<MessageComposerHandle>(null);
+  const threadScrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<LegendListRef>(null);
   const highlightTimerRef = useRef<number | null>(null);
-  const pendingJumpRef = useRef<{
+  const pendingJumpRef = useRef<
+    | {
+        readonly kind: "message";
+        readonly conversationKey: string;
+        readonly messageId: string;
+        readonly rootMessageId: string | null;
+        lastLoadedCount: number;
+        loadingIssued: boolean;
+      }
+    | {
+        readonly kind: "unreadHorizon";
+        readonly conversationKey: string;
+        readonly horizonMs: number;
+        readonly count: number;
+        lastLoadedCount: number;
+        loadingIssued: boolean;
+      }
+    | null
+  >(null);
+  const pendingReplyJumpRef = useRef<{
     readonly conversationKey: string;
-    readonly messageId: string;
-    readonly openThread: boolean;
-    attempts: number;
+    readonly rootMessageId: string;
+    readonly replyId: string;
   } | null>(null);
   const lastHandledJumpSeqRef = useRef<number>(-1);
 
@@ -512,62 +581,115 @@ export function ThreadPane({
       ? senderCard.target
       : null;
 
-  const computedUnreadMessageId = useMemo(
+  const computedUnread = useMemo(
     () =>
-      messagesBelongToConversation ? computeFirstUnreadMessageId(conversation, messages) : null,
-    [conversation, messages, messagesBelongToConversation],
+      messagesBelongToConversation
+        ? computeUnreadBoundary(conversation, messages, hasMoreMessages)
+        : null,
+    [conversation, hasMoreMessages, messages, messagesBelongToConversation],
   );
-
-  const computedUnreadCount = Math.max(1, conversation?.unreadCount ?? 1);
-  if (
-    activeConversationKey !== null &&
-    computedUnreadMessageId !== null &&
-    (anchoredUnread === null ||
-      anchoredUnread.conversationKey !== activeConversationKey ||
-      anchoredUnread.messageId !== computedUnreadMessageId ||
-      (!anchoredUnread.dismissed && anchoredUnread.count !== computedUnreadCount))
-  ) {
-    setAnchoredUnread({
-      conversationKey: activeConversationKey,
-      messageId: computedUnreadMessageId,
-      count: computedUnreadCount,
-      dismissed: false,
-    });
-  } else if (
-    anchoredUnread !== null &&
-    (activeConversationKey === null ||
-      (anchoredUnread.conversationKey !== activeConversationKey &&
-        computedUnreadMessageId === null))
-  ) {
-    setAnchoredUnread(null);
-  }
 
   const sameConversationAnchor =
     anchoredUnread !== null && anchoredUnread.conversationKey === activeConversationKey
       ? anchoredUnread
       : null;
-  const firstUnreadMessageId = sameConversationAnchor?.dismissed
+
+  const resolvedFromAnchor = useMemo(() => {
+    if (
+      sameConversationAnchor === null ||
+      sameConversationAnchor.dismissed ||
+      sameConversationAnchor.messageId !== null ||
+      !messagesBelongToConversation
+    ) {
+      return null;
+    }
+    return locateUnreadByHorizon(
+      messages,
+      sameConversationAnchor.horizonMs,
+      hasMoreMessages,
+      sameConversationAnchor.count,
+    );
+  }, [hasMoreMessages, messages, messagesBelongToConversation, sameConversationAnchor]);
+
+  if (
+    activeConversationKey !== null &&
+    computedUnread !== null &&
+    (anchoredUnread === null ||
+      anchoredUnread.conversationKey !== activeConversationKey ||
+      anchoredUnread.horizonMs !== computedUnread.horizonMs ||
+      (computedUnread.messageId !== null &&
+        anchoredUnread.messageId !== computedUnread.messageId) ||
+      (!anchoredUnread.dismissed && anchoredUnread.count !== computedUnread.count))
+  ) {
+    setAnchoredUnread({
+      conversationKey: activeConversationKey,
+      messageId: computedUnread.messageId,
+      horizonMs: computedUnread.horizonMs,
+      count: computedUnread.count,
+      dismissed: false,
+    });
+  } else if (
+    sameConversationAnchor !== null &&
+    resolvedFromAnchor !== null &&
+    resolvedFromAnchor.messageId !== null &&
+    sameConversationAnchor.messageId !== resolvedFromAnchor.messageId
+  ) {
+    setAnchoredUnread({
+      ...sameConversationAnchor,
+      messageId: resolvedFromAnchor.messageId,
+    });
+  } else if (
+    anchoredUnread !== null &&
+    (activeConversationKey === null ||
+      (anchoredUnread.conversationKey !== activeConversationKey && computedUnread === null))
+  ) {
+    setAnchoredUnread(null);
+  }
+
+  const activeAnchor =
+    anchoredUnread !== null && anchoredUnread.conversationKey === activeConversationKey
+      ? anchoredUnread
+      : null;
+  const firstUnreadMessageId = activeAnchor?.dismissed
     ? null
-    : (computedUnreadMessageId ?? sameConversationAnchor?.messageId ?? null);
-  const unreadBannerCount = Math.max(
-    conversation?.unreadCount ?? 0,
-    sameConversationAnchor?.count ?? 0,
-  );
+    : (computedUnread?.messageId ??
+      resolvedFromAnchor?.messageId ??
+      activeAnchor?.messageId ??
+      null);
+  const unreadNeedsOlderPages =
+    !activeAnchor?.dismissed &&
+    firstUnreadMessageId === null &&
+    (computedUnread?.needsOlderPages === true ||
+      (activeAnchor !== null &&
+        activeAnchor.messageId === null &&
+        (activeAnchor.horizonMs > 0 || activeAnchor.count > 0)));
+  const showUnreadBanner = firstUnreadMessageId !== null || unreadNeedsOlderPages;
+  const unreadBannerCount = Math.max(conversation?.unreadCount ?? 0, activeAnchor?.count ?? 0);
+  const unreadBannerHorizonMs = computedUnread?.horizonMs ?? activeAnchor?.horizonMs ?? 0;
   const conversationIsUnread =
     conversation !== null && (conversation.isUnread || conversation.unreadCount > 0);
+  const activeJumpNotice =
+    jumpNotice !== null && jumpNotice.conversationKey === activeConversationKey ? jumpNotice : null;
 
   const dismissAnchoredUnread = useCallback(() => {
-    if (activeConversationKey === null || firstUnreadMessageId === null) {
+    if (activeConversationKey === null || !showUnreadBanner) {
       setAnchoredUnread(null);
       return;
     }
     setAnchoredUnread({
       conversationKey: activeConversationKey,
       messageId: firstUnreadMessageId,
+      horizonMs: unreadBannerHorizonMs,
       count: unreadBannerCount,
       dismissed: true,
     });
-  }, [activeConversationKey, firstUnreadMessageId, unreadBannerCount]);
+  }, [
+    activeConversationKey,
+    firstUnreadMessageId,
+    showUnreadBanner,
+    unreadBannerCount,
+    unreadBannerHorizonMs,
+  ]);
 
   const handleDismissUnread = useCallback(() => {
     dismissAnchoredUnread();
@@ -577,7 +699,7 @@ export function ThreadPane({
   }, [conversationIsUnread, dismissAnchoredUnread, onToggleRead]);
 
   useEffect(() => {
-    if (firstUnreadMessageId === null) return;
+    if (!showUnreadBanner) return;
     const onShiftEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && event.shiftKey) {
         dismissAnchoredUnread();
@@ -585,14 +707,14 @@ export function ThreadPane({
     };
     window.addEventListener("keydown", onShiftEscape);
     return () => window.removeEventListener("keydown", onShiftEscape);
-  }, [dismissAnchoredUnread, firstUnreadMessageId]);
+  }, [dismissAnchoredUnread, showUnreadBanner]);
 
   const findMatches = useMemo(() => {
     const trimmed = findQuery.trim().toLowerCase();
     if (trimmed.length === 0) return [];
     const byId = new Map<
       string,
-      { readonly id: string; readonly createdAtMs: number; readonly openThread: boolean }
+      { readonly id: string; readonly rootMessageId: string | null; readonly createdAtMs: number }
     >();
     if (messagesBelongToConversation) {
       for (const msg of messages) {
@@ -601,8 +723,8 @@ export function ThreadPane({
         if (haystack.includes(trimmed)) {
           byId.set(msg.id, {
             id: msg.id,
+            rootMessageId: null,
             createdAtMs: Date.parse(msg.createdAt) || 0,
-            openThread: false,
           });
         }
       }
@@ -612,11 +734,11 @@ export function ThreadPane({
       if (existing === undefined) {
         byId.set(hit.id, {
           id: hit.id,
+          rootMessageId: hit.rootMessageId,
           createdAtMs: Date.parse(hit.createdAt) || 0,
-          openThread: hit.openThread,
         });
-      } else if (hit.openThread && !existing.openThread) {
-        byId.set(hit.id, { ...existing, openThread: true });
+      } else if (hit.rootMessageId !== null && existing.rootMessageId === null) {
+        byId.set(hit.id, { ...existing, rootMessageId: hit.rootMessageId });
       }
     }
     return Array.from(byId.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
@@ -637,43 +759,110 @@ export function ThreadPane({
     [activeConversationKey],
   );
 
-  const jumpToMessage = useCallback(
-    (messageId: string, openThread = false) => {
+  const cancelPendingJump = useCallback(() => {
+    pendingJumpRef.current = null;
+    pendingReplyJumpRef.current = null;
+    setJumpNotice(null);
+  }, []);
+
+  const executeFoundMessageJump = useCallback(
+    (idx: number, messageId: string, rootMessageId: string | null) => {
       if (activeConversationKey === null) return;
+      listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.4 });
+      if (rootMessageId !== null) {
+        const targetRow = transcript[idx];
+        pendingReplyJumpRef.current = {
+          conversationKey: activeConversationKey,
+          rootMessageId,
+          replyId: messageId,
+        };
+        if (targetRow) onOpenThread(targetRow.message);
+      } else {
+        flashHighlight(messageId);
+      }
+    },
+    [activeConversationKey, flashHighlight, onOpenThread, transcript],
+  );
+
+  const jumpToMessage = useCallback(
+    (messageId: string, rootMessageId: string | null = null) => {
+      if (activeConversationKey === null) return;
+      const mainId = rootMessageId ?? messageId;
       if (messagesBelongToConversation) {
-        const idx = transcript.findIndex((row) => row.message.id === messageId);
+        const idx = transcript.findIndex((row) => row.message.id === mainId);
         if (idx >= 0) {
           pendingJumpRef.current = null;
-          listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.4 });
-          flashHighlight(messageId);
-          if (openThread) {
-            const targetRow = transcript[idx];
-            if (targetRow) onOpenThread(targetRow.message);
-          }
+          setJumpNotice(null);
+          executeFoundMessageJump(idx, messageId, rootMessageId);
           return;
         }
       }
-      pendingJumpRef.current = {
+      const nextPending = {
+        kind: "message" as const,
         conversationKey: activeConversationKey,
         messageId,
-        openThread,
-        attempts: 0,
+        rootMessageId,
+        lastLoadedCount: messagesBelongToConversation ? messages.length : 0,
+        loadingIssued: false,
       };
+      pendingJumpRef.current = nextPending;
       if (messagesBelongToConversation && hasMoreMessages && onLoadOlderMessages) {
-        pendingJumpRef.current.attempts = 1;
-        onLoadOlderMessages();
+        if (!loadingOlderMessages) {
+          nextPending.loadingIssued = true;
+          onLoadOlderMessages();
+        }
+        setJumpNotice({ conversationKey: activeConversationKey, status: "loading" });
+      } else if (messagesBelongToConversation && !hasMoreMessages) {
+        pendingJumpRef.current = null;
+        setJumpNotice({ conversationKey: activeConversationKey, status: "notFound" });
       }
     },
     [
       activeConversationKey,
-      flashHighlight,
+      executeFoundMessageJump,
       hasMoreMessages,
+      loadingOlderMessages,
+      messages.length,
       messagesBelongToConversation,
       onLoadOlderMessages,
-      onOpenThread,
       transcript,
     ],
   );
+
+  const jumpToUnread = useCallback(() => {
+    if (activeConversationKey === null) return;
+    if (firstUnreadMessageId !== null) {
+      jumpToMessage(firstUnreadMessageId);
+      return;
+    }
+    if (!unreadNeedsOlderPages || !onLoadOlderMessages) return;
+    const nextPending = {
+      kind: "unreadHorizon" as const,
+      conversationKey: activeConversationKey,
+      horizonMs: unreadBannerHorizonMs,
+      count: Math.max(1, unreadBannerCount),
+      lastLoadedCount: messagesBelongToConversation ? messages.length : 0,
+      loadingIssued: false,
+    };
+    pendingJumpRef.current = nextPending;
+    if (messagesBelongToConversation && hasMoreMessages && !loadingOlderMessages) {
+      nextPending.loadingIssued = true;
+      onLoadOlderMessages();
+      setJumpNotice({ conversationKey: activeConversationKey, status: "loading" });
+    }
+  }, [
+    activeConversationKey,
+    firstUnreadMessageId,
+    hasMoreMessages,
+    jumpToMessage,
+    loadingOlderMessages,
+    messages.length,
+    messagesBelongToConversation,
+    onLoadOlderMessages,
+    unreadBannerCount,
+    unreadBannerHorizonMs,
+    unreadNeedsOlderPages,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -694,14 +883,9 @@ export function ThreadPane({
       return;
     }
     lastHandledJumpSeqRef.current = jumpRequest.seq;
-    pendingJumpRef.current = {
-      conversationKey: activeConversationKey,
-      messageId: jumpRequest.messageId,
-      openThread: jumpRequest.openThread ?? false,
-      attempts: 0,
-    };
     onJumpRequestHandled?.(jumpRequest.seq);
-  }, [activeConversationKey, conversation, jumpRequest, onJumpRequestHandled]);
+    jumpToMessage(jumpRequest.messageId, jumpRequest.rootMessageId ?? null);
+  }, [activeConversationKey, conversation, jumpRequest, jumpToMessage, onJumpRequestHandled]);
 
   useEffect(() => {
     const pending = pendingJumpRef.current;
@@ -713,40 +897,111 @@ export function ThreadPane({
     if (!messagesBelongToConversation) {
       return;
     }
-    const idx = transcript.findIndex((row) => row.message.id === pending.messageId);
+    const scheduleNotice = (
+      next: { readonly conversationKey: string; readonly status: "loading" | "notFound" } | null,
+    ) => {
+      const timer = window.setTimeout(() => setJumpNotice(next), 0);
+      return () => window.clearTimeout(timer);
+    };
+    if (pending.kind === "unreadHorizon") {
+      const located = locateUnreadByHorizon(
+        messages,
+        pending.horizonMs,
+        hasMoreMessages,
+        pending.count,
+      );
+      if (located.messageId !== null) {
+        const targetId = located.messageId;
+        const idx = transcript.findIndex((row) => row.message.id === targetId);
+        if (idx >= 0) {
+          const timer = window.setTimeout(() => {
+            if (pendingJumpRef.current === pending) {
+              pendingJumpRef.current = null;
+            }
+            setJumpNotice(null);
+            listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.4 });
+            flashHighlight(targetId);
+          }, 20);
+          return () => window.clearTimeout(timer);
+        }
+      }
+      if (loadingOlderMessages) return undefined;
+      if (pending.loadingIssued && messages.length <= pending.lastLoadedCount) {
+        pendingJumpRef.current = null;
+        return scheduleNotice(null);
+      }
+      if (hasMoreMessages && onLoadOlderMessages) {
+        pending.lastLoadedCount = messages.length;
+        pending.loadingIssued = true;
+        onLoadOlderMessages();
+        return scheduleNotice({ conversationKey: activeConversationKey, status: "loading" });
+      }
+      pendingJumpRef.current = null;
+      return scheduleNotice(null);
+    }
+
+    const mainId = pending.rootMessageId ?? pending.messageId;
+    const idx = transcript.findIndex((row) => row.message.id === mainId);
     if (idx >= 0) {
-      const targetId = pending.messageId;
-      const shouldOpenThread = pending.openThread;
-      const targetRow = transcript[idx];
+      const targetMessageId = pending.messageId;
+      const targetRootId = pending.rootMessageId;
       const timer = window.setTimeout(() => {
         if (pendingJumpRef.current === pending) {
           pendingJumpRef.current = null;
         }
-        listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.4 });
-        flashHighlight(targetId);
-        if (shouldOpenThread && targetRow) {
-          onOpenThread(targetRow.message);
-        }
+        setJumpNotice(null);
+        executeFoundMessageJump(idx, targetMessageId, targetRootId);
       }, 20);
       return () => window.clearTimeout(timer);
     }
-    if (hasMoreMessages && !loadingOlderMessages && onLoadOlderMessages && pending.attempts < 5) {
-      pending.attempts += 1;
-      onLoadOlderMessages();
-    } else if (!hasMoreMessages || pending.attempts >= 5) {
+    if (loadingOlderMessages) return undefined;
+    if (pending.loadingIssued && messages.length <= pending.lastLoadedCount) {
       pendingJumpRef.current = null;
+      return scheduleNotice({ conversationKey: activeConversationKey, status: "notFound" });
     }
-    return undefined;
+    if (hasMoreMessages && onLoadOlderMessages) {
+      pending.lastLoadedCount = messages.length;
+      pending.loadingIssued = true;
+      onLoadOlderMessages();
+      return scheduleNotice({ conversationKey: activeConversationKey, status: "loading" });
+    }
+    pendingJumpRef.current = null;
+    return scheduleNotice({ conversationKey: activeConversationKey, status: "notFound" });
   }, [
     activeConversationKey,
+    executeFoundMessageJump,
     flashHighlight,
     hasMoreMessages,
     loadingOlderMessages,
+    messages,
     messagesBelongToConversation,
     onLoadOlderMessages,
-    onOpenThread,
     transcript,
   ]);
+
+  useEffect(() => {
+    const pendingReply = pendingReplyJumpRef.current;
+    if (pendingReply === null) return;
+    if (pendingReply.conversationKey !== activeConversationKey) {
+      pendingReplyJumpRef.current = null;
+      return;
+    }
+    if (threadRoot === null || threadRoot.id !== pendingReply.rootMessageId) return;
+    if (!threadReplies.some((reply) => reply.id === pendingReply.replyId)) return;
+    const replyId = pendingReply.replyId;
+    const timer = window.setTimeout(() => {
+      if (pendingReplyJumpRef.current === pendingReply) {
+        pendingReplyJumpRef.current = null;
+      }
+      const container = threadScrollRef.current;
+      const node = container?.querySelector<HTMLElement>(
+        `[data-thread-reply-id="${CSS.escape(replyId)}"]`,
+      );
+      node?.scrollIntoView({ behavior: "smooth", block: "center" });
+      flashHighlight(replyId);
+    }, 20);
+    return () => window.clearTimeout(timer);
+  }, [activeConversationKey, flashHighlight, threadReplies, threadRoot]);
 
   useEffect(() => {
     if (conversation === null || activeConversationKey === null) return;
@@ -779,9 +1034,9 @@ export function ThreadPane({
       void onSearchInConversation(conversation.tenantId, conversation.id, trimmed).then((hits) => {
         if (cancelled) return;
         const remoteHits = hits.map((hit) => ({
-          id: hit.rootMessageId ?? hit.messageId,
+          id: hit.messageId,
+          rootMessageId: hit.rootMessageId,
           createdAt: hit.createdAt,
-          openThread: hit.rootMessageId !== null,
         }));
         setFindState((prev) =>
           prev.conversationKey === activeConversationKey && prev.query.trim() === trimmed
@@ -967,7 +1222,7 @@ export function ThreadPane({
     const nextIdx = (currentIdx + delta + findMatches.length) % findMatches.length;
     setFindState((prev) => ({ ...prev, activeIndex: nextIdx }));
     const target = findMatches[nextIdx];
-    if (target !== undefined) jumpToMessage(target.id, target.openThread);
+    if (target !== undefined) jumpToMessage(target.id, target.rootMessageId);
   };
 
   const handleCloseFind = () => {
@@ -1253,14 +1508,14 @@ export function ThreadPane({
           </div>
         ) : null}
 
-        {firstUnreadMessageId !== null ? (
+        {showUnreadBanner ? (
           <div
             data-unread-banner=""
             className="flex shrink-0 items-center justify-between border-b border-hairline bg-faint px-reader py-1.5 text-meta"
           >
             <button
               type="button"
-              onClick={() => jumpToMessage(firstUnreadMessageId)}
+              onClick={jumpToUnread}
               className="inline-flex items-center gap-1.5 font-medium text-fg transition-colors hover:underline"
             >
               <ArrowUpIcon size={12} strokeWidth={2.2} className="text-icon" />
@@ -1276,6 +1531,26 @@ export function ThreadPane({
               className="text-meta text-secondary transition-colors hover:text-fg"
             >
               {conversationIsUnread ? "Mark read" : "Clear divider"}
+            </button>
+          </div>
+        ) : null}
+
+        {activeJumpNotice !== null ? (
+          <div
+            data-jump-notice={activeJumpNotice.status}
+            className="flex shrink-0 items-center justify-between border-b border-hairline bg-faint px-reader py-1.5 text-meta"
+          >
+            <span className="text-secondary">
+              {activeJumpNotice.status === "loading"
+                ? "Loading older messages to find target…"
+                : "Couldn’t find that message in chat history."}
+            </span>
+            <button
+              type="button"
+              onClick={cancelPendingJump}
+              className="text-meta text-secondary transition-colors hover:text-fg"
+            >
+              {activeJumpNotice.status === "loading" ? "Cancel" : "Dismiss"}
             </button>
           </div>
         ) : null}
@@ -1450,6 +1725,7 @@ export function ThreadPane({
             </IconButton>
           </div>
           <div
+            ref={threadScrollRef}
             className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-2"
             onScrollCapture={() => setHoveredLinkState(null)}
           >
@@ -1488,6 +1764,7 @@ export function ThreadPane({
                   plainText={threadRoot.plainText}
                   mentions={threadRoot.mentions}
                   selfMri={selfMri}
+                  highlightQuery={findQuery.trim().length > 0 ? findQuery : undefined}
                   onOpenImage={openImage}
                   onHoverLink={setHoveredLink}
                 />
@@ -1513,6 +1790,8 @@ export function ThreadPane({
                   reply={reply}
                   last={index === replies.length - 1}
                   selfMri={selfMri}
+                  highlighted={reply.id === highlightedMessageId}
+                  highlightQuery={findQuery.trim().length > 0 ? findQuery : undefined}
                   onOpenImage={openImage}
                   onHoverLink={setHoveredLink}
                   onRetryPendingMessage={onRetryPendingMessage}

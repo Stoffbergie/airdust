@@ -18,6 +18,9 @@ describe("developerPayloads", () => {
     expect(analyzeJsonPayload(`{"id": 1234567890123456789, "ratio": 1.0}`, "json")).toBeNull();
     const fourSpace = `{\n    "a": 1\n}`;
     expect(analyzeJsonPayload(fourSpace, "json")?.isMinified).toBe(false);
+    const deeplyNested = `${"[".repeat(10_000)}0${"]".repeat(10_000)}`;
+    expect(() => analyzeJsonPayload(deeplyNested, "json")).not.toThrow();
+    expect(analyzeJsonPayload(deeplyNested, "json")).toBeNull();
   });
 
   it("parses CSV and TSV tables with quoted commas without matching prose", () => {
@@ -54,13 +57,24 @@ describe("developerPayloads", () => {
     }
 
     const state = parseMermaidDiagram(
-      `stateDiagram-v2\n  [*] --> Idle\n  Idle --> Running : start`,
+      `stateDiagram-v2\n  [*] --> Idle\n  Idle --> Running : start\n  Running --> [*]`,
     );
     expect(state?.kind).toBe("flowchart");
     if (state?.kind === "flowchart") {
-      expect(state.edges).toHaveLength(2);
+      expect(state.edges).toHaveLength(3);
+      expect(state.edges[0]?.from).toBe("__start__");
       expect(state.edges[1]?.label).toBe("start");
+      expect(state.edges[2]?.to).toBe("__end__");
+      expect(state.nodes.some((n) => n.id === "__start__" && n.label === "Start")).toBe(true);
+      expect(state.nodes.some((n) => n.id === "__end__" && n.label === "End")).toBe(true);
     }
+
+    expect(parseMermaidDiagram(`flowchart RL\n  A --> B`)).toBeNull();
+    const oversized = [
+      "flowchart TD",
+      ...Array.from({ length: 45 }, (_, i) => `N${i} --> N${i + 1}`),
+    ].join("\n");
+    expect(parseMermaidDiagram(oversized)).toBeNull();
 
     const seq = parseMermaidDiagram(
       `sequenceDiagram\n  participant C as Client\n  participant S as Server\n  C->>S: messages.send\n  S-->>C: ack`,

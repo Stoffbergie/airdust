@@ -59,11 +59,7 @@ export function SearchPane({ query, results, searching, onOpenConversation }: Se
                   type="button"
                   data-search-hit
                   onClick={() =>
-                    onOpenConversation(
-                      hit.conversationId,
-                      hit.rootMessageId ?? hit.messageId,
-                      hit.rootMessageId,
-                    )
+                    onOpenConversation(hit.conversationId, hit.messageId, hit.rootMessageId)
                   }
                   className="focus-inset flex w-full items-start gap-3 rounded-row px-3 py-2.5 text-left transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
                 >

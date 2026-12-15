@@ -87,14 +87,14 @@ export function analyzeJsonPayload(
   if (/\b\d{16,}\b/.test(trimmed)) return null;
 
   let parsed: unknown;
+  let formatted: string;
   try {
     parsed = JSON.parse(trimmed);
+    if (parsed === null || typeof parsed !== "object") return null;
+    formatted = JSON.stringify(parsed, null, 2);
   } catch {
     return null;
   }
-  if (parsed === null || typeof parsed !== "object") return null;
-
-  const formatted = JSON.stringify(parsed, null, 2);
   let summary: string;
   if (Array.isArray(parsed)) {
     summary = parsed.length === 1 ? "1 item" : `${parsed.length} items`;
@@ -201,7 +201,10 @@ function unquoteMermaidLabel(raw: string): string {
   return trimmed;
 }
 
-function parseNodeToken(rawToken: string): {
+function parseNodeToken(
+  rawToken: string,
+  role: "from" | "to" | "standalone" = "standalone",
+): {
   readonly id: string;
   readonly label: string | null;
   readonly shape: MermaidNodeShape;
@@ -209,7 +212,9 @@ function parseNodeToken(rawToken: string): {
   const token = rawToken.trim();
   if (token.length === 0) return null;
   if (token === "[*]") {
-    return { id: "__start__", label: "Start", shape: "pill" };
+    return role === "to"
+      ? { id: "__end__", label: "End", shape: "pill" }
+      : { id: "__start__", label: "Start", shape: "pill" };
   }
 
   let idEnd = 0;
@@ -407,21 +412,22 @@ function parseFlowchart(
     readonly id: string;
     readonly label: string | null;
     readonly shape: MermaidNodeShape;
-  }) => {
+  }): boolean => {
     const existing = nodeMap.get(token.id);
     if (existing !== undefined) {
       if (token.label !== null) {
         existing.label = token.label;
         existing.shape = token.shape;
       }
-      return;
+      return true;
     }
-    if (nodeMap.size >= MAX_FLOW_NODES) return;
+    if (nodeMap.size >= MAX_FLOW_NODES) return false;
     nodeMap.set(token.id, {
       label: token.label ?? token.id,
       shape: token.shape,
       order: nodeMap.size,
     });
+    return true;
   };
 
   for (const rawLine of lines) {
@@ -441,27 +447,25 @@ function parseFlowchart(
     const lineEdges = parseFlowEdgesOnLine(clean);
     if (lineEdges.length > 0) {
       for (const edge of lineEdges) {
-        const fromNode = parseNodeToken(edge.left);
-        const toNode = parseNodeToken(edge.right);
+        const fromNode = parseNodeToken(edge.left, "from");
+        const toNode = parseNodeToken(edge.right, "to");
         if (fromNode !== null && toNode !== null) {
-          registerNode(fromNode);
-          registerNode(toNode);
-          if (edges.length < MAX_FLOW_EDGES) {
-            edges.push({
-              from: fromNode.id,
-              to: toNode.id,
-              label: edge.label,
-              dashed: edge.dashed,
-              thick: edge.thick,
-            });
-          }
+          if (!registerNode(fromNode) || !registerNode(toNode)) return null;
+          if (edges.length >= MAX_FLOW_EDGES) return null;
+          edges.push({
+            from: fromNode.id,
+            to: toNode.id,
+            label: edge.label,
+            dashed: edge.dashed,
+            thick: edge.thick,
+          });
         }
       }
       continue;
     }
-    const standalone = parseNodeToken(clean);
+    const standalone = parseNodeToken(clean, "standalone");
     if (standalone !== null && standalone.label !== null) {
-      registerNode(standalone);
+      if (!registerNode(standalone)) return null;
     }
   }
 
@@ -630,13 +634,14 @@ function parseSequence(lines: ReadonlyArray<string>): MermaidSequenceDiagram | n
     readonly dashed: boolean;
   }> = [];
 
-  const ensureParticipant = (id: string, label?: string) => {
+  const ensureParticipant = (id: string, label?: string): boolean => {
     if (participants.has(id)) {
       if (label !== undefined) participants.set(id, label);
-      return;
+      return true;
     }
-    if (participants.size >= MAX_SEQ_PARTICIPANTS) return;
+    if (participants.size >= MAX_SEQ_PARTICIPANTS) return false;
     participants.set(id, label ?? id);
+    return true;
   };
 
   const seqArrows: ReadonlyArray<{ readonly token: string; readonly dashed: boolean }> = [
@@ -653,9 +658,11 @@ function parseSequence(lines: ReadonlyArray<string>): MermaidSequenceDiagram | n
       const rest = line.slice(line.indexOf(" ") + 1).trim();
       const asIdx = rest.indexOf(" as ");
       if (asIdx > 0) {
-        ensureParticipant(rest.slice(0, asIdx).trim(), rest.slice(asIdx + 4).trim());
+        if (!ensureParticipant(rest.slice(0, asIdx).trim(), rest.slice(asIdx + 4).trim())) {
+          return null;
+        }
       } else if (rest.length > 0) {
-        ensureParticipant(rest);
+        if (!ensureParticipant(rest)) return null;
       }
       continue;
     }
@@ -667,9 +674,9 @@ function parseSequence(lines: ReadonlyArray<string>): MermaidSequenceDiagram | n
       const from = line.slice(0, arrowIdx).trim();
       const to = line.slice(arrowIdx + arrow.token.length, colonIdx).trim();
       const label = line.slice(colonIdx + 1).trim();
-      if (from.length > 0 && to.length > 0 && rawMessages.length < MAX_SEQ_MESSAGES) {
-        ensureParticipant(from);
-        ensureParticipant(to);
+      if (from.length > 0 && to.length > 0) {
+        if (rawMessages.length >= MAX_SEQ_MESSAGES) return null;
+        if (!ensureParticipant(from) || !ensureParticipant(to)) return null;
         rawMessages.push({ from, to, label, dashed: arrow.dashed });
       }
       break;
@@ -723,7 +730,8 @@ export function parseMermaidDiagram(code: string): MermaidDiagram | null {
   }
   if (header.startsWith("flowchart ") || header.startsWith("graph ")) {
     const dirToken = header.split(/\s+/)[1]?.toUpperCase() ?? "TD";
-    const direction: "TD" | "LR" = dirToken === "LR" || dirToken === "RL" ? "LR" : "TD";
+    if (dirToken !== "TD" && dirToken !== "TB" && dirToken !== "LR") return null;
+    const direction: "TD" | "LR" = dirToken === "LR" ? "LR" : "TD";
     return parseFlowchart(body, direction);
   }
   if (header === "stateDiagram" || header === "stateDiagram-v2") {

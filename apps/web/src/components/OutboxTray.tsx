@@ -1,7 +1,7 @@
 import { RotateCcwIcon, SendHorizontalIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import type { OutboxItem } from "../lib/outbox.ts";
+import { OUTBOX_TAB_ID, type OutboxItem } from "../lib/outbox.ts";
 import { Button } from "./ui/button.tsx";
 
 interface OutboxTrayProps {
@@ -46,6 +46,13 @@ export function OutboxTray({
     >
       {items.map((item) => {
         const remainingSec = Math.max(1, Math.ceil((item.sendAfterMs - nowMs) / 1000));
+        const ownedElsewhere = item.ownerTabId !== null && item.ownerTabId !== OUTBOX_TAB_ID;
+        let pendingLabel = `Sending in ${remainingSec}s…`;
+        if (ownedElsewhere && item.sendAfterMs <= nowMs) {
+          pendingLabel = "Queued in another tab";
+        } else if (!item.persisted) {
+          pendingLabel = `Sending in ${remainingSec}s… (this tab only)`;
+        }
         return (
           <div
             key={item.id}
@@ -57,7 +64,7 @@ export function OutboxTray({
                 {item.subject ? `${item.subject} · ${item.plainText}` : item.plainText}
               </div>
               {item.status === "pending" ? (
-                <div className="tabular text-meta text-secondary">Sending in {remainingSec}s…</div>
+                <div className="tabular text-meta text-secondary">{pendingLabel}</div>
               ) : null}
               {item.status === "sending" ? (
                 <div className="text-meta text-secondary">Sending…</div>
