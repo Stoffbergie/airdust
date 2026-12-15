@@ -3,63 +3,57 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Teamdust: a faster, calmer Microsoft Teams app for Mac</title>
+    <title>Teamdust: a fast, lightweight Microsoft Teams app for Mac</title>
     <meta
       name="description"
-      content="A free Mac app that opens straight into the Microsoft Teams you're already signed in to. Faster chats, instant search, a calm calendar and no new login."
+      content="A fast, lightweight Mac app for Microsoft Teams. Same chats, same meetings, same work account, without the bloat. Free and open source."
     />
     <link rel="canonical" href="https://teamdust.stoff.dev/" />
-    <meta name="theme-color" content="#0c0a09" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#faf9f7" media="(prefers-color-scheme: light)" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#f4f5f8" />
+    <meta name="color-scheme" content="light" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Teamdust" />
     <meta property="og:url" content="https://teamdust.stoff.dev/" />
-    <meta property="og:title" content="Teamdust: a faster, calmer Microsoft Teams app for Mac" />
+    <meta property="og:title" content="Teamdust: a fast, lightweight Microsoft Teams app for Mac" />
     <meta
       property="og:description"
-      content="Same colleagues, same chats and same meetings, only fast, quiet and ready the second you open it. Free for Mac, with no new login."
+      content="Same chats, same meetings, same work account, without the bloat. Free and open source for Mac."
     />
     <meta property="og:image" content="https://teamdust.stoff.dev/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Teamdust on macOS showing a calm sidebar, chat list, and open team conversation."
+      content="Let the dust settle. Teamdust on macOS with a calm sidebar, chat list and open conversation."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Teamdust: a faster, calmer Microsoft Teams app for Mac" />
+    <meta
+      name="twitter:title"
+      content="Teamdust: a fast, lightweight Microsoft Teams app for Mac"
+    />
     <meta
       name="twitter:description"
-      content="A free Mac app that opens straight into the Microsoft Teams you're already signed in to."
+      content="Same chats, same meetings, same work account, without the bloat. Free and open source for Mac."
     />
     <meta name="twitter:image" content="https://teamdust.stoff.dev/og.png" />
     <link
       rel="preload"
       as="font"
       type="font/woff2"
-      href="/src/assets/fonts/hanken-grotesk-latin.woff2"
+      href="/src/assets/fonts/instrument-sans-latin.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/src/assets/fonts/plus-jakarta-sans-latin.woff2"
       crossorigin
     />
     <link rel="stylesheet" href="/src/styles/site.css" />
-    <script>
-      (function () {
-        try {
-          var saved = localStorage.getItem("teamdust-site-theme");
-          if (saved === "light" || saved === "dark") {
-            document.documentElement.dataset.theme = saved;
-            return;
-          }
-        } catch (e) {}
-        document.documentElement.dataset.theme =
-          window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
-            ? "light"
-            : "dark";
-      })();
-    </script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -67,11 +61,11 @@
           {
             "@type": "SoftwareApplication",
             "name": "Teamdust",
-            "description": "A free Mac app that opens straight into the Microsoft Teams you're already signed in to. Faster chats, instant search, a calm calendar and no new login.",
+            "description": "A fast, lightweight Mac app for Microsoft Teams. Same chats, same meetings, same work account, without the bloat. Free and open source.",
             "url": "https://teamdust.stoff.dev/",
             "downloadUrl": "https://teamdust.stoff.dev/download",
             "image": "https://teamdust.stoff.dev/og.png",
-            "screenshot": "https://teamdust.stoff.dev/images/main.webp",
+            "screenshot": "https://teamdust.stoff.dev/media/hero-poster.webp",
             "applicationCategory": "BusinessApplication",
             "operatingSystem": "macOS 14 or later",
             "processorRequirements": "Apple silicon (arm64)",
@@ -85,50 +79,50 @@
             "mainEntity": [
               {
                 "@type": "Question",
-                "name": "Do I need to sign in or ask IT for permission?",
+                "name": "Do I need permission from IT to install it?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "There is nothing new to sign in to, and nothing gets added to or registered with your company's Teams. Teamdust uses the Teams already signed in on your Mac and can only see and do what you can. It is an independent app, though, so your company's rules on workplace software still apply. If you're unsure, check with IT."
+                  "text": "There is nothing for anyone to set up or approve in Microsoft 365: no new account, no app registration and no admin consent. Teamdust uses the Teams sign-in already on your Mac and can only see what you can. If your company has its own rules about installing apps, those still apply."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Will my coworkers notice I'm using Teamdust?",
+                "name": "Do I still need the official Microsoft Teams app?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. Your messages, replies, reactions, read receipts and meeting responses go straight to Microsoft Teams as you. To everyone else they look exactly like they always have."
+                  "text": "Yes. Keep it installed and signed in. Teamdust uses that sign-in, and it is where a meeting goes when you hand one off. You just won't need it open in front of you."
                 }
               },
               {
                 "@type": "Question",
-                "name": "What about voice and video calls?",
+                "name": "How do calls and meetings work?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Your full calendar and meeting chats live in Teamdust, with Accept, Maybe and Decline right on the row. Clicking Join opens the call straight in Microsoft Teams, so calls work the way they always did."
+                  "text": "Join right inside Teamdust, with Accept, Maybe and Decline on every meeting in your calendar. When you need your company's call recording or DLP rules, hand the meeting to official Microsoft Teams in one click."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Does my work chat leave my Mac?",
+                "name": "Where is my data stored?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Never to us. There are no Teamdust servers, accounts or analytics. Teamdust only talks directly to Microsoft Teams, the same way the official app does, and keeps its copy of your chats on your Mac."
+                  "text": "On your Mac, in ~/Library/Application Support/Teamdust. The cache and search index are local files, protected by FileVault when it is switched on. There are no Teamdust servers, so there is no other copy."
                 }
               },
               {
                 "@type": "Question",
-                "name": "What does it need on my Mac?",
+                "name": "Can I customize how it looks?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "A Mac with Apple silicon running macOS 14 or later, with Microsoft Teams installed and signed in. The first time you open Teamdust, macOS asks your permission to let it read that existing Teams sign-in."
+                  "text": "Yes. Choose a theme for light and another for dark, or write your own. A theme can change the colours, type and spacing of the whole app."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Is it free?",
+                "name": "Is it really free?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes, completely free. It is also open source, so anyone, including your security team, can inspect the code on GitHub. The app is signed and notarised for macOS and updates itself quietly in the background. Technical users will find an optional command-line tool there too."
+                  "text": "Yes. Teamdust is free and open source under the MIT license, with no paid tier and no Teamdust account. Updates come straight from GitHub Releases."
                 }
               }
             ]
@@ -139,764 +133,555 @@
   </head>
   <body>
     <svg class="sprite" aria-hidden="true" focusable="false">
-      <symbol id="icon-apple" viewBox="0 0 814 1000">
+      <symbol id="i-down" viewBox="0 0 20 20">
         <path
-          fill="currentColor"
-          d="M788 341c-6 4-108 62-108 190 0 148 130 200 134 201-1 3-21 71-68 141-43 61-87 122-155 122s-86-40-164-40c-77 0-104 41-166 41s-106-57-155-127C49 787 0 652 0 524 0 318 134 209 266 209c70 0 129 46 173 46 42 0 107-49 187-49 31 0 140 3 162 135zM554 158c33-39 56-93 56-147 0-8-1-15-2-21-53 2-116 35-154 79-30 34-58 88-58 143 0 8 1 16 2 19 3 0 9 1 14 1 48 0 108-32 142-74z"
-        />
-      </symbol>
-      <symbol id="icon-plus" viewBox="0 0 24 24">
-        <path
-          d="M12 5v14M5 12h14"
+          d="M10 3v10m0 0l-4-4m4 4l4-4M4 16.5h12"
           fill="none"
           stroke="currentColor"
-          stroke-width="2"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 20 20">
+        <path
+          d="M10 4v12m0 0l-4.5-4.5M10 16l4.5-4.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-github" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+        />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 20 20">
+        <path
+          d="M6.5 4.5v11M13.5 4.5v11"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
           stroke-linecap="round"
         />
       </symbol>
+      <symbol id="i-play" viewBox="0 0 20 20">
+        <path
+          d="M7 4.6v10.8a.6.6 0 0 0 .92.5l8.3-5.4a.6.6 0 0 0 0-1L7.92 4.1a.6.6 0 0 0-.92.5z"
+          fill="currentColor"
+        />
+      </symbol>
+      <symbol id="i-direct" viewBox="0 0 24 24">
+        <path
+          d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <g
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="m8.5 12.2 2.4 2.4 4.6-4.9" />
+        </g>
+      </symbol>
+      <symbol id="i-laptop" viewBox="0 0 24 24">
+        <path
+          d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <g
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+          />
+          <path d="m9 12 2 2 4-4" />
+        </g>
+      </symbol>
     </svg>
 
-    <div class="nav-sentinel" id="nav-sentinel" aria-hidden="true"></div>
     <a class="skip" href="#main">Skip to content</a>
 
-    <header class="nav" id="nav">
-      <div class="wrap nav-row">
-        <a class="brand" href="#main" aria-label="Teamdust home">
-          <img
-            class="app-icon"
-            src="/src/assets/images/icon-26.webp"
-            srcset="/src/assets/images/icon-26.webp 1x, /src/assets/images/icon-52.webp 2x"
-            alt=""
-            width="26"
-            height="26"
-          />
-          Teamdust
+    <header class="wrap">
+      <div class="masthead">
+        <a class="brand" href="/" aria-label="Teamdust home">
+          <img src="/icon-192.png" alt="" width="34" height="34" />
+          <b>Teamdust</b>
         </a>
-        <nav class="nav-links" aria-label="Main">
-          <a href="#fast">Why it's faster</a>
-          <a href="#work">Daily work</a>
-          <a href="#how">How it works</a>
-          <a href="#faq">FAQ</a>
-          <div class="nav-actions">
-            <button
-              class="icon-btn"
-              id="theme-toggle"
-              type="button"
-              aria-label="Switch to light appearance"
-              title="Switch to light appearance"
-            >
-              <svg
-                class="theme-icon-sun"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path
-                  d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
-                />
-              </svg>
-              <svg
-                class="theme-icon-moon"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-              </svg>
-            </button>
-            <a class="button primary small" href="#download">Download</a>
-          </div>
+        <nav class="nav" aria-label="Main">
+          <a class="nav-link" href="#features">Features</a>
+          <a class="nav-link" href="#themes">Themes</a>
+          <a class="nav-link" href="#lightweight">Lightweight</a>
+          <a class="nav-link" href="#safety">Safety</a>
+          <a class="nav-link" href="#faq">FAQ</a>
+          <a
+            class="nav-icon"
+            href="https://github.com/Stoffbergie/teamdust"
+            aria-label="Teamdust on GitHub"
+          >
+            <svg aria-hidden="true"><use href="#i-github" /></svg>
+          </a>
+          <a class="btn btn--small" href="/download"><span>Download</span></a>
         </nav>
       </div>
     </header>
 
-    <main id="main" tabindex="-1">
-      <div class="hero">
-        <div class="wrap">
-          <div class="hero-head">
-            <h1>A faster, calmer Microsoft&nbsp;Teams. <span>No sign-in needed.</span></h1>
-            <div class="hero-pitch">
+    <main id="main">
+      <div class="wrap">
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="panel hero-panel">
+            <div class="art art--sunbeam">
+              <img
+                src="/media/sunbeam-cobalt.webp"
+                alt=""
+                width="1344"
+                height="756"
+                fetchpriority="high"
+              />
+            </div>
+            <div class="hero-copy">
+              <h1 class="display" id="hero-title">Let the <em class="inked">dust</em> settle.</h1>
               <p class="lede">
-                Teamdust opens straight into the Microsoft Teams you're already signed in to on your
-                Mac. Same colleagues, same chats and same meetings, only fast, quiet and ready the
-                second you open it.
+                A fast, lightweight Mac app for Microsoft Teams. Same chats, same meetings, same
+                work account, without the bloat.
               </p>
-              <div class="actions">
-                <a class="button primary" href="/download">
-                  <svg width="15" height="17" aria-hidden="true"><use href="#icon-apple" /></svg>
-                  Download for macOS
+              <div class="cta-row">
+                <a class="btn" href="/download">
+                  <span>
+                    <svg aria-hidden="true"><use href="#i-down" /></svg>
+                    Download for Mac
+                  </span>
+                  <span class="seg">Apple Silicon · macOS 14+</span>
                 </a>
-                <a class="button secondary" href="#how">See how it works</a>
+                <a class="link" href="#features">
+                  How it works
+                  <svg aria-hidden="true"><use href="#i-arrow" /></svg>
+                </a>
               </div>
-              <ul class="trust">
-                <li>Free for Mac</li>
-                <li>Apple silicon, macOS 14 or later</li>
-                <li>Uses your existing Teams sign-in</li>
-                <li>Nothing sent to our servers</li>
-              </ul>
             </div>
           </div>
 
-          <div class="hero-stage">
-            <figure class="shot-frame is-window" id="hero-frame" data-view="dark">
-              <div class="shot-layer is-active" data-view="dark">
-                <img
-                  class="shot"
-                  src="/src/assets/images/chats-1440.webp"
-                  srcset="
-                    /src/assets/images/chats-720.webp   720w,
-                    /src/assets/images/chats-1160.webp 1160w,
-                    /src/assets/images/chats-1440.webp 1440w,
-                    /src/assets/images/chats-2320.webp 2320w
-                  "
-                  sizes="(max-width: 680px) calc(100vw - 32px), (max-width: 1208px) calc(100vw - 48px), 1160px"
-                  width="2320"
-                  height="1450"
-                  alt="Teamdust in dark: your teams and channels on the left, your chats in the middle, and an open conversation with a quoted reply and reactions."
-                  fetchpriority="high"
-                />
-              </div>
-              <div class="shot-layer" data-view="light" aria-hidden="true">
-                <img
-                  class="shot"
-                  src="/src/assets/images/chats-light-1440.webp"
-                  srcset="
-                    /src/assets/images/chats-light-720.webp   720w,
-                    /src/assets/images/chats-light-1160.webp 1160w,
-                    /src/assets/images/chats-light-1440.webp 1440w,
-                    /src/assets/images/chats-light-2320.webp 2320w
-                  "
-                  sizes="(max-width: 680px) calc(100vw - 32px), (max-width: 1208px) calc(100vw - 48px), 1160px"
-                  width="2320"
-                  height="1450"
-                  loading="lazy"
-                  decoding="async"
-                  alt="The same Teamdust window in the light appearance."
-                />
-              </div>
-              <div class="shot-layer" data-view="calendar" aria-hidden="true">
-                <picture data-theme-picture>
-                  <source
-                    data-theme-source="light"
-                    type="image/webp"
-                    media="(prefers-color-scheme: light)"
-                    srcset="
-                      /src/assets/images/calendar-light-644.webp   644w,
-                      /src/assets/images/calendar-light-900.webp   900w,
-                      /src/assets/images/calendar-light-1288.webp 1288w
-                    "
-                    sizes="(max-width: 680px) calc(100vw - 32px), (max-width: 1208px) calc(100vw - 48px), 1160px"
-                  />
-                  <source
-                    data-theme-source="dark"
-                    type="image/webp"
-                    media="(prefers-color-scheme: dark)"
-                    srcset="
-                      /src/assets/images/calendar-644.webp   644w,
-                      /src/assets/images/calendar-900.webp   900w,
-                      /src/assets/images/calendar-1288.webp 1288w
-                    "
-                    sizes="(max-width: 680px) calc(100vw - 32px), (max-width: 1208px) calc(100vw - 48px), 1160px"
-                  />
-                  <img
-                    class="shot"
-                    data-theme-img
-                    src="/src/assets/images/calendar-1288.webp"
-                    width="1288"
-                    height="805"
-                    loading="lazy"
-                    decoding="async"
-                    alt="The Teamdust calendar as a simple agenda: each meeting on one row with Accept, Maybe, Decline and Join."
-                  />
-                </picture>
-              </div>
-              <div class="shot-layer" data-view="palette" aria-hidden="true">
-                <picture data-theme-picture>
-                  <source
-                    data-theme-source="light"
-                    type="image/webp"
-                    media="(prefers-color-scheme: light)"
-                    srcset="
-                      /src/assets/images/palette-light-644.webp   644w,
-                      /src/assets/images/palette-light-900.webp   900w,
-                      /src/assets/images/palette-light-1288.webp 1288w
-                    "
-                    sizes="(max-width: 680px) calc(100vw - 32px), (max-width: 1208px) calc(100vw - 48px), 1160px"
-                  />
-                  <source
-                    data-theme-source="dark"
-                    type="image/webp"
-                    media="(prefers-color-scheme: dark)"
-                    srcset="
-                      /src/assets/images/palette-644.webp   644w,
-                      /src/assets/images/palette-900.webp   900w,
-                      /src/assets/images/palette-1288.webp 1288w
-                    "
-                    sizes="(max-width: 680px) calc(100vw - 32px), (max-width: 1208px) calc(100vw - 48px), 1160px"
-                  />
-                  <img
-                    class="shot"
-                    data-theme-img
-                    src="/src/assets/images/palette-1288.webp"
-                    width="1288"
-                    height="805"
-                    loading="lazy"
-                    decoding="async"
-                    alt="Quick jump open over the chats: one box to find a chat, a channel or an action."
-                  />
-                </picture>
-              </div>
-            </figure>
-            <div class="stage-bar">
-              <span>Your chats, channels and meetings in one calm window.</span>
-              <div class="seg-switch" id="hero-switch" role="group" aria-label="Hero preview">
-                <div class="seg-thumb" aria-hidden="true"></div>
-                <button type="button" data-hero-view="dark" aria-pressed="true">Dark</button>
-                <button type="button" data-hero-view="light" aria-pressed="false">Light</button>
-                <button type="button" data-hero-view="calendar" aria-pressed="false">
-                  Calendar
-                </button>
-                <button type="button" data-hero-view="palette" aria-pressed="false">
-                  Quick jump
-                </button>
-              </div>
+          <div class="stage">
+            <div class="screen">
+              <video
+                id="hero-video"
+                muted
+                loop
+                playsinline
+                preload="metadata"
+                poster="/media/hero-poster.webp"
+                width="1280"
+                height="800"
+                aria-label="Teamdust in use: switching chats, searching from the command palette, opening the calendar and changing to a dark theme."
+              >
+                <source src="/media/hero-demo.webm" type="video/webm" />
+                <source src="/media/hero-demo.mp4" type="video/mp4" />
+              </video>
+              <button
+                class="playback"
+                id="hero-playback"
+                type="button"
+                data-state="playing"
+                aria-label="Pause the demo"
+                hidden
+              >
+                <svg class="playback-pause" aria-hidden="true"><use href="#i-pause" /></svg>
+                <svg class="playback-play" aria-hidden="true"><use href="#i-play" /></svg>
+              </button>
             </div>
           </div>
-        </div>
+        </section>
       </div>
 
-      <section id="fast" aria-labelledby="fast-title">
-        <div class="wrap">
-          <div class="section-head">
-            <h2 id="fast-title">Drop in. Everything is already&nbsp;there.</h2>
-            <p class="section-lede">
-              Teamdust keeps a copy of your chats, channels and calendar on your Mac, synced live
-              with Microsoft Teams. Nothing has to load before you can read it.
-            </p>
-          </div>
+      <section class="wrap section" id="features" aria-labelledby="features-title">
+        <div class="narrow">
+          <header class="section-head">
+            <h2 class="display" id="features-title">Three things you’ll notice on day one.</h2>
+          </header>
 
-          <div class="ledger" role="table" aria-label="Why everyday actions feel instant">
-            <div class="ledger-row is-head" role="row">
-              <span role="columnheader">When you</span>
-              <span role="columnheader">What happens</span>
-              <span role="columnheader">Why it's quick</span>
-            </div>
-            <div class="ledger-row" role="row">
-              <h3 role="cell">Open any chat</h3>
-              <p role="cell">Already saved on your Mac, so switching takes no reload.</p>
-              <span class="tag" role="cell">On your Mac</span>
-            </div>
-            <div class="ledger-row" role="row">
-              <h3 role="cell">Find an old message</h3>
-              <p role="cell">Search across your chats and channels without waiting on a spinner.</p>
-              <span class="tag" role="cell">Instant search</span>
-            </div>
-            <div class="ledger-row" role="row">
-              <h3 role="cell">Stay up to date</h3>
-              <p role="cell">New messages, edits and replies appear the moment they arrive.</p>
-              <span class="tag" role="cell">Live sync</span>
-            </div>
-            <div class="zeros" role="presentation">
-              <div><strong>0</strong> new logins</div>
-              <div><strong>0</strong> IT setup</div>
-              <div><strong>0</strong> data sent to us</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="work" aria-labelledby="work-title">
-        <div class="wrap split">
-          <div class="split-text">
-            <h2 id="work-title">Keep your place in every conversation.</h2>
-            <p class="section-lede section-lede-gap">
-              Read, reply and catch up without losing where you were. The conversation stays in
-              front of you and everything around it stays quiet.
-            </p>
-            <ul class="thread">
-              <li>
-                <strong>Threads stay beside you.</strong> Replies to a channel post open next to the
-                conversation instead of covering it.
-              </li>
-              <li>
-                <strong>Save and snooze for later.</strong> Keep a chat you need to come back to, or
-                snooze it until you have time. Nothing slips through.
-              </li>
-              <li>
-                <strong>Every message as it was sent.</strong> Mentions, images, files and reactions
-                all show up properly, and a half-written reply waits right where you left it.
-              </li>
-            </ul>
-          </div>
-          <div class="split-media">
-            <figure class="shot-frame is-transcript">
-              <div class="shot-layer is-solo">
-                <picture data-theme-picture>
-                  <source
-                    data-theme-source="light"
-                    type="image/webp"
-                    media="(prefers-color-scheme: light)"
-                    srcset="
-                      /src/assets/images/chats-light-720.webp   720w,
-                      /src/assets/images/chats-light-1160.webp 1160w,
-                      /src/assets/images/chats-light-1440.webp 1440w,
-                      /src/assets/images/chats-light-2320.webp 2320w
-                    "
-                    sizes="(max-width: 960px) calc(100vw - 32px), 700px"
-                  />
-                  <source
-                    data-theme-source="dark"
-                    type="image/webp"
-                    media="(prefers-color-scheme: dark)"
-                    srcset="
-                      /src/assets/images/chats-720.webp   720w,
-                      /src/assets/images/chats-1160.webp 1160w,
-                      /src/assets/images/chats-1440.webp 1440w,
-                      /src/assets/images/chats-2320.webp 2320w
-                    "
-                    sizes="(max-width: 960px) calc(100vw - 32px), 700px"
-                  />
-                  <img
-                    class="shot crop-transcript"
-                    data-theme-img
-                    src="/src/assets/images/chats-1440.webp"
-                    width="1440"
-                    height="900"
-                    loading="lazy"
-                    decoding="async"
-                    alt="A Teamdust conversation up close: messages grouped by person, a quoted reply, reactions and the box where you type your reply."
-                  />
-                </picture>
+          <div class="features">
+            <article class="feature">
+              <div class="crop crop--search">
+                <img
+                  src="/media/feature-search.webp"
+                  alt="The Teamdust command palette with “Maya” typed in and the chat with Maya Lin already found."
+                  width="1600"
+                  height="1000"
+                  loading="lazy"
+                />
               </div>
-            </figure>
-          </div>
-        </div>
-      </section>
-
-      <section id="day" aria-labelledby="day-title">
-        <div class="wrap split flip">
-          <div class="split-text">
-            <h2 id="day-title">Your day, clear of the&nbsp;noise.</h2>
-            <p class="section-lede section-lede-gap">
-              Made for busy days split between chats, channels and back-to-back calls. Everything
-              stays calm until something actually needs you.
-            </p>
-            <ul class="thread">
-              <li>
-                <strong>Your day at a glance.</strong> Meetings sit in one clean agenda where you
-                can Accept, Maybe or Decline on the row, and Join opens straight into your Teams
-                call.
-              </li>
-              <li>
-                <strong>Jump anywhere in a second.</strong> Find any person, channel or action from
-                one quiet menu without hunting through sidebars.
-              </li>
-              <li>
-                <strong>Quiet until you need it.</strong> Unread counts are plain numbers, not red
-                badges. Your status stays out of sight while you're Available, and five calm themes
-                <span class="theme-dots" aria-hidden="true">
-                  <i class="theme-dot-stone"></i>
-                  <i class="theme-dot-pine"></i>
-                  <i class="theme-dot-slate"></i>
-                  <i class="theme-dot-ochre"></i>
-                  <i class="theme-dot-plum"></i>
-                </span>
-                make it feel like yours.
-              </li>
-            </ul>
-          </div>
-          <div class="split-media">
-            <figure class="shot-frame is-closeup" id="closeup-frame" data-view="calendar">
-              <div class="shot-layer is-active" data-view="calendar">
-                <picture data-theme-picture>
-                  <source
-                    data-theme-source="light"
-                    type="image/webp"
-                    media="(prefers-color-scheme: light)"
-                    srcset="
-                      /src/assets/images/calendar-light-644.webp   644w,
-                      /src/assets/images/calendar-light-900.webp   900w,
-                      /src/assets/images/calendar-light-1288.webp 1288w
-                    "
-                    sizes="(max-width: 960px) calc(100vw - 32px), 700px"
-                  />
-                  <source
-                    data-theme-source="dark"
-                    type="image/webp"
-                    media="(prefers-color-scheme: dark)"
-                    srcset="
-                      /src/assets/images/calendar-644.webp   644w,
-                      /src/assets/images/calendar-900.webp   900w,
-                      /src/assets/images/calendar-1288.webp 1288w
-                    "
-                    sizes="(max-width: 960px) calc(100vw - 32px), 700px"
-                  />
-                  <img
-                    class="shot crop-calendar"
-                    data-theme-img
-                    src="/src/assets/images/calendar-1288.webp"
-                    width="1288"
-                    height="805"
-                    loading="lazy"
-                    decoding="async"
-                    alt="The calendar agenda up close: each meeting on one row with its time, organiser, Accept, Maybe, Decline and Join."
-                  />
-                </picture>
-              </div>
-              <div class="shot-layer" data-view="palette" aria-hidden="true">
-                <picture data-theme-picture>
-                  <source
-                    data-theme-source="light"
-                    type="image/webp"
-                    media="(prefers-color-scheme: light)"
-                    srcset="
-                      /src/assets/images/palette-light-644.webp   644w,
-                      /src/assets/images/palette-light-900.webp   900w,
-                      /src/assets/images/palette-light-1288.webp 1288w
-                    "
-                    sizes="(max-width: 960px) calc(100vw - 32px), 700px"
-                  />
-                  <source
-                    data-theme-source="dark"
-                    type="image/webp"
-                    media="(prefers-color-scheme: dark)"
-                    srcset="
-                      /src/assets/images/palette-644.webp   644w,
-                      /src/assets/images/palette-900.webp   900w,
-                      /src/assets/images/palette-1288.webp 1288w
-                    "
-                    sizes="(max-width: 960px) calc(100vw - 32px), 700px"
-                  />
-                  <img
-                    class="shot crop-palette"
-                    data-theme-img
-                    src="/src/assets/images/palette-1288.webp"
-                    width="1288"
-                    height="805"
-                    loading="lazy"
-                    decoding="async"
-                    alt="Quick jump up close: start a chat, search messages, or save and snooze the open chat from one box."
-                  />
-                </picture>
-              </div>
-            </figure>
-            <div
-              class="seg-switch on-shot"
-              id="closeup-switch"
-              role="group"
-              aria-label="Close-up preview"
-            >
-              <div class="seg-thumb" aria-hidden="true"></div>
-              <button type="button" data-closeup-view="calendar" aria-pressed="true">
-                Calendar
-              </button>
-              <button type="button" data-closeup-view="palette" aria-pressed="false">
-                Quick jump
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="how" aria-labelledby="how-title">
-        <div class="wrap">
-          <div class="section-head">
-            <h2 id="how-title">Works with your Teams. Nothing sits in the&nbsp;middle.</h2>
-            <p class="section-lede">
-              Teamdust sits directly on top of the Microsoft Teams already signed in on your Mac.
-              Your messages go straight between your Mac and Microsoft, never through our servers.
-            </p>
-          </div>
-
-          <div class="arch-stage">
-            <div class="arch-canvas">
-              <div class="flow">
-                <ul>
-                  <li class="flow-root">
-                    <div class="node">
-                      <span class="node-av" aria-hidden="true">
-                        <svg
-                          width="18"
-                          height="18"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" />
-                          <path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" />
-                        </svg>
-                      </span>
-                      <h3 class="node-name">Microsoft Teams</h3>
-                      <p class="node-desc">already signed in on this Mac</p>
-                      <span class="tag">Your existing sign-in</span>
-                      <span class="node-wire is-arrow" aria-hidden="true"></span>
-                    </div>
-                    <ul class="flow-children">
-                      <li>
-                        <div class="node">
-                          <span class="node-av" aria-hidden="true">
-                            <svg
-                              width="18"
-                              height="18"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <path
-                                d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"
-                              />
-                            </svg>
-                          </span>
-                          <h3 class="node-name">Local copy on your Mac</h3>
-                          <p class="node-desc">keeps chats, channels and calendar instant</p>
-                        </div>
-                      </li>
-                      <li class="is-last-solid">
-                        <div class="node">
-                          <span class="node-av" aria-hidden="true">
-                            <img
-                              class="app-icon"
-                              src="/src/assets/images/icon-26.webp"
-                              srcset="
-                                /src/assets/images/icon-26.webp 1x,
-                                /src/assets/images/icon-52.webp 2x
-                              "
-                              alt=""
-                              width="24"
-                              height="24"
-                            />
-                          </span>
-                          <h3 class="node-name">Teamdust</h3>
-                          <p class="node-desc">the calm, fast workspace you use all day</p>
-                          <span class="node-wire" aria-hidden="true"></span>
-                        </div>
-                      </li>
-                      <li class="is-optional">
-                        <div class="node">
-                          <span class="node-av" aria-hidden="true">
-                            <svg
-                              width="18"
-                              height="18"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <path
-                                d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"
-                              />
-                              <rect x="2" y="6" width="14" height="12" rx="2" />
-                            </svg>
-                          </span>
-                          <h3 class="node-name">Your meetings</h3>
-                          <p class="node-desc">clicking Join opens the call in Microsoft Teams</p>
-                        </div>
-                      </li>
-                    </ul>
-                  </li>
-                </ul>
-                <span class="flow-rail" aria-hidden="true"></span>
-                <p class="flow-return">
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M14 9 9 4 4 9" />
-                    <path d="M20 20h-7a4 4 0 0 1-4-4V4" />
-                  </svg>
-                  <span>
-                    <span>Replies, reactions, read status and RSVPs</span>
-                    <span>→ straight back to Microsoft Teams, as you</span>
-                  </span>
+              <div class="feature-copy">
+                <h3>Instant local search</h3>
+                <p>
+                  Press <kbd>⌘K</kbd> to jump to any chat, person or message, found in an index on
+                  your Mac as you type.
                 </p>
               </div>
-            </div>
+            </article>
 
-            <div class="guarantees">
-              <div>
-                <strong>Nothing to set up with IT</strong>
-                <span>No new account or password, and nothing added to your company's Teams.</span>
+            <article class="feature">
+              <div class="crop crop--unread">
+                <img
+                  src="/media/feature-unread.webp"
+                  alt="The Teamdust sidebar with separate Unread, Activity, Saved and Snoozed lists, and two unread channel threads."
+                  width="1600"
+                  height="1000"
+                  loading="lazy"
+                />
               </div>
-              <div>
-                <strong>Your messages stay private</strong>
-                <span>There are no Teamdust servers, accounts or tracking.</span>
+              <div class="feature-copy">
+                <h3>Focus without the noise</h3>
+                <p>
+                  Unread, Activity, Saved and Snoozed each get their own list, so the thread that
+                  matters never drowns under reactions.
+                </p>
               </div>
-              <div>
-                <strong>Keep Teams for calls</strong>
-                <span>Everything syncs both ways, so colleagues see no difference.</span>
-              </div>
-            </div>
-          </div>
-          <p class="fineprint">
-            Teamdust is an independent app, not made by or affiliated with Microsoft. Your company's
-            existing sign-in and workplace software policies still apply.
-          </p>
-        </div>
-      </section>
+            </article>
 
-      <section id="faq" aria-labelledby="faq-title">
-        <div class="wrap faq-layout">
-          <h2 id="faq-title">Questions</h2>
-          <div class="faq">
-            <details open>
-              <summary>
-                Do I need to sign in or ask IT for permission?
-                <svg width="17" height="17" aria-hidden="true"><use href="#icon-plus" /></svg>
-              </summary>
-              <p>
-                There is nothing new to sign in to, and nothing gets added to or registered with
-                your company's Teams. Teamdust uses the Teams already signed in on your Mac and can
-                only see and do what you can. It is an independent app, though, so your company's
-                rules on workplace software still apply. If you're unsure, check with IT.
-              </p>
-            </details>
-            <details>
-              <summary>
-                Will my coworkers notice I'm using Teamdust?
-                <svg width="17" height="17" aria-hidden="true"><use href="#icon-plus" /></svg>
-              </summary>
-              <p>
-                No. Your messages, replies, reactions, read receipts and meeting responses go
-                straight to Microsoft Teams as you. To everyone else they look exactly like they
-                always have.
-              </p>
-            </details>
-            <details>
-              <summary>
-                What about voice and video calls?
-                <svg width="17" height="17" aria-hidden="true"><use href="#icon-plus" /></svg>
-              </summary>
-              <p>
-                Your full calendar and meeting chats live in Teamdust, with Accept, Maybe and
-                Decline right on the row. Clicking Join opens the call straight in Microsoft Teams,
-                so calls work the way they always did.
-              </p>
-            </details>
-            <details>
-              <summary>
-                Does my work chat leave my Mac?
-                <svg width="17" height="17" aria-hidden="true"><use href="#icon-plus" /></svg>
-              </summary>
-              <p>
-                Never to us. There are no Teamdust servers, accounts or analytics. Teamdust only
-                talks directly to Microsoft Teams, the same way the official app does, and keeps its
-                copy of your chats on your Mac.
-              </p>
-            </details>
-            <details>
-              <summary>
-                What does it need on my Mac?
-                <svg width="17" height="17" aria-hidden="true"><use href="#icon-plus" /></svg>
-              </summary>
-              <p>
-                A Mac with Apple silicon running macOS 14 or later, with Microsoft Teams installed
-                and signed in. The first time you open Teamdust, macOS asks your permission to let
-                it read that existing Teams sign-in.
-              </p>
-            </details>
-            <details>
-              <summary>
-                Is it free?
-                <svg width="17" height="17" aria-hidden="true"><use href="#icon-plus" /></svg>
-              </summary>
-              <p>
-                Yes, completely free. It is also open source, so anyone, including your security
-                team, can inspect the code on
-                <a href="https://github.com/Stoffbergie/teamdust">GitHub</a>. The app is signed and
-                notarised for macOS and updates itself quietly in the background. Technical users
-                will find an optional command-line tool there too.
-              </p>
-            </details>
+            <article class="feature feature--wide">
+              <div class="crop crop--calendar">
+                <img
+                  src="/media/feature-calendar.webp"
+                  alt="Today and tomorrow in the Teamdust calendar. Every meeting has Accept, Maybe, Decline and Join on its row."
+                  width="1600"
+                  height="1000"
+                  loading="lazy"
+                />
+              </div>
+              <div class="feature-copy">
+                <h3>Your day in one clean list</h3>
+                <p>
+                  Accept, Maybe or Decline right on the row, or jump straight into your next
+                  meeting.
+                </p>
+              </div>
+            </article>
           </div>
         </div>
       </section>
 
-      <div class="closing" id="download">
-        <div class="wrap">
-          <div class="closing-band">
-            <div class="closing-left">
+      <div class="wrap">
+        <section class="themes" id="themes" aria-labelledby="themes-title">
+          <div class="themes-inner">
+            <div class="themes-panel">
+              <div class="themes-top">
+                <div>
+                  <span class="chip label">Themes</span>
+                  <h2 class="display" id="themes-title">Make Teams look completely different.</h2>
+                </div>
+                <p>
+                  A theme restyles the whole app: colours, type, spacing, all of it. Here are five
+                  custom themes. Start from a built-in one, or write your own.
+                </p>
+              </div>
+
+              <div class="fan" id="fan">
+                <label class="fan-card" for="style-paper">
+                  <img
+                    src="/media/style-1-nordic-paper.webp"
+                    alt="Teamdust in a clean, light paper style."
+                    width="1400"
+                    height="875"
+                    loading="lazy"
+                  />
+                </label>
+                <label class="fan-card" for="style-obsidian">
+                  <img
+                    src="/media/style-2-midnight-obsidian.webp"
+                    alt="Teamdust in a deep obsidian night style."
+                    width="1400"
+                    height="875"
+                    loading="lazy"
+                  />
+                </label>
+                <label class="fan-card" for="style-botanical">
+                  <img
+                    src="/media/style-3-botanical-sage.webp"
+                    alt="Teamdust in a warm sage style with editorial type."
+                    width="1400"
+                    height="875"
+                    loading="lazy"
+                  />
+                </label>
+                <label class="fan-card" for="style-espresso">
+                  <img
+                    src="/media/style-4-espresso-clay.webp"
+                    alt="Teamdust in a roasted dark style with terracotta accents."
+                    width="1400"
+                    height="875"
+                    loading="lazy"
+                  />
+                </label>
+                <label class="fan-card" for="style-archival">
+                  <img
+                    src="/media/style-5-swiss-cream.webp"
+                    alt="Teamdust in a warm cream style with sharp Swiss geometry."
+                    width="1400"
+                    height="875"
+                    loading="lazy"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <fieldset class="styles">
+            <legend class="vh">Bring a style to the front</legend>
+            <label class="pill">
+              <input type="radio" name="style" id="style-paper" checked />
+              <span>Paper</span>
+            </label>
+            <label class="pill">
+              <input type="radio" name="style" id="style-obsidian" />
+              <span>Obsidian</span>
+            </label>
+            <label class="pill">
+              <input type="radio" name="style" id="style-botanical" />
+              <span>Botanical</span>
+            </label>
+            <label class="pill">
+              <input type="radio" name="style" id="style-espresso" />
+              <span>Espresso</span>
+            </label>
+            <label class="pill">
+              <input type="radio" name="style" id="style-archival" />
+              <span>Archival</span>
+            </label>
+          </fieldset>
+          <div class="style-note" aria-live="polite">
+            <p>Clean daylight minimalism.</p>
+            <p>Deep night mode with slate-blue accents.</p>
+            <p>Warm sage with editorial type.</p>
+            <p>Roasted dark with terracotta accents.</p>
+            <p>Warm cream with sharp Swiss geometry.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="wrap">
+        <section class="light" id="lightweight" aria-labelledby="light-title">
+          <div class="light-panel">
+            <div class="dust" aria-hidden="true">
+              <div class="dust-dots"></div>
+              <div class="dust-ink"></div>
+              <div class="dust-ground"></div>
+            </div>
+            <div class="light-head">
+              <div>
+                <span class="chip chip--ink label">Lightweight</span>
+                <h2 class="display" id="light-title">Lightweight by design.</h2>
+              </div>
+              <p>Teams the way it was meant to feel: lean, quick and out of your way.</p>
+            </div>
+            <ul class="light-list">
+              <li>
+                <h3>Opens on your day</h3>
+                <p>
+                  Chats and calendar load from a cache on your Mac first, then catch up with Teams
+                  in the background.
+                </p>
+              </li>
+              <li>
+                <h3>Meetings built in</h3>
+                <p>
+                  Join calls right inside Teamdust, or hand one to official Microsoft Teams in one
+                  click when you need your company’s recording or DLP rules.
+                </p>
+              </li>
+              <li>
+                <h3>Easy on your Mac</h3>
+                <p>
+                  A lean interface over a small local database, built to stay light on memory and
+                  CPU all day.
+                </p>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <section class="wrap section" id="safety" aria-labelledby="safety-title">
+        <div class="narrow">
+          <header class="section-head section-head--split">
+            <h2 class="display" id="safety-title">Private and safe by design.</h2>
+            <p>
+              Install it today. Nothing changes at work, and nothing new sits between you and
+              Microsoft Teams.
+            </p>
+          </header>
+
+          <ul class="safety">
+            <li class="safe">
+              <svg aria-hidden="true"><use href="#i-direct" /></svg>
+              <h3>Direct to Microsoft Teams</h3>
+              <p>
+                Teamdust talks straight from your Mac to Microsoft Teams, using the session you’re
+                already signed in to. No Teamdust servers, no relay, no analytics. The only other
+                thing it checks is GitHub Releases, for app updates.
+              </p>
+            </li>
+            <li class="safe">
+              <svg aria-hidden="true"><use href="#i-check" /></svg>
+              <h3>Nothing to configure at work</h3>
+              <p>
+                No new account, no app registration, no admin approval flow. Install it on your Mac
+                and start working.
+              </p>
+            </li>
+            <li class="safe">
+              <svg aria-hidden="true"><use href="#i-laptop" /></svg>
+              <h3>Stays on your Mac</h3>
+              <p>
+                Your local cache and search index live in
+                <code>~/Library/Application Support/Teamdust</code>, protected by FileVault when
+                it’s switched on.
+              </p>
+            </li>
+            <li class="safe">
+              <svg aria-hidden="true"><use href="#i-shield" /></svg>
+              <h3>Open source and Apple notarized</h3>
+              <p>
+                Every line is MIT licensed on
+                <a href="https://github.com/Stoffbergie/teamdust">GitHub</a>. Each release is signed
+                with an Apple Developer ID, notarized by Apple and published with SHA-256 checksums.
+                There’s a read-only mode too (<code>TEAMDUST_MODE=readonly</code>), if you’d rather
+                look before you touch.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="wrap section" id="faq" aria-labelledby="faq-title">
+        <div class="narrow">
+          <header class="section-head">
+            <h2 class="display" id="faq-title">Questions</h2>
+          </header>
+          <dl class="faq">
+            <div class="qa">
+              <dt>Do I need permission from IT to install it?</dt>
+              <dd>
+                There is nothing for anyone to set up or approve in Microsoft 365: no new account,
+                no app registration and no admin consent. Teamdust uses the Teams sign-in already on
+                your Mac and can only see what you can. If your company has its own rules about
+                installing apps, those still apply.
+              </dd>
+            </div>
+            <div class="qa">
+              <dt>Do I still need the official Microsoft Teams app?</dt>
+              <dd>
+                Yes. Keep it installed and signed in. Teamdust uses that sign-in, and it is where a
+                meeting goes when you hand one off. You just won’t need it open in front of you.
+              </dd>
+            </div>
+            <div class="qa">
+              <dt>How do calls and meetings work?</dt>
+              <dd>
+                Join right inside Teamdust, with Accept, Maybe and Decline on every meeting in your
+                calendar. When you need your company’s call recording or DLP rules, hand the meeting
+                to official Microsoft Teams in one click.
+              </dd>
+            </div>
+            <div class="qa">
+              <dt>Where is my data stored?</dt>
+              <dd>
+                On your Mac, in <code>~/Library/Application Support/Teamdust</code>. The cache and
+                search index are local files, protected by FileVault when it is switched on. There
+                are no Teamdust servers, so there is no other copy.
+              </dd>
+            </div>
+            <div class="qa">
+              <dt>Can I customize how it looks?</dt>
+              <dd>
+                Yes. Choose a theme for light and another for dark, or write your own. A theme can
+                change the colours, type and spacing of the whole app.
+              </dd>
+            </div>
+            <div class="qa">
+              <dt>Is it really free?</dt>
+              <dd>
+                Yes. Teamdust is free and open source under the MIT license, with no paid tier and
+                no Teamdust account. Updates come straight from GitHub Releases.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <div class="wrap">
+        <section class="close" aria-labelledby="close-title">
+          <div class="panel close-panel">
+            <div class="art art--settled">
               <img
-                class="closing-icon"
-                src="/src/assets/images/icon-68.webp"
-                srcset="/src/assets/images/icon-68.webp 1x, /src/assets/images/icon-136.webp 2x"
+                src="/media/settled-cobalt.webp"
                 alt=""
-                width="68"
-                height="68"
+                width="1049"
+                height="812"
+                loading="lazy"
               />
-              <div>
-                <h2>Microsoft Teams, finally calm.</h2>
-                <p>Opens straight into the Teams you already have.</p>
-              </div>
             </div>
-            <div class="closing-right">
-              <div class="actions">
-                <a class="text-link" href="https://github.com/Stoffbergie/teamdust"
-                  >View on GitHub</a
-                >
-                <a class="button primary" href="/download">
-                  <svg width="15" height="17" aria-hidden="true"><use href="#icon-apple" /></svg>
-                  Download for macOS
+            <div class="close-copy">
+              <h2 class="display" id="close-title">
+                Same Teams. <span class="inked">Quieter</span> day.
+              </h2>
+              <div class="cta-row">
+                <a class="btn" href="/download">
+                  <span>
+                    <svg aria-hidden="true"><use href="#i-down" /></svg>
+                    Download for Mac
+                  </span>
+                  <span class="seg">Free · Open source</span>
+                </a>
+                <a class="link" href="https://github.com/Stoffbergie/teamdust">
+                  <svg aria-hidden="true"><use href="#i-github" /></svg>
+                  View on GitHub
                 </a>
               </div>
-              <ul class="trust closing-note">
-                <li>Free for macOS</li>
-                <li>Apple silicon, macOS 14 or later</li>
-                <li>Nothing to sign in to</li>
-              </ul>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </main>
 
-    <footer>
-      <div class="wrap foot-row">
-        <div class="foot-brand">
-          <img
-            class="foot-icon"
-            src="/src/assets/images/icon-26.webp"
-            srcset="/src/assets/images/icon-26.webp 1x, /src/assets/images/icon-52.webp 2x"
-            alt=""
-            width="18"
-            height="18"
-          />
-          Teamdust · Free &amp; open source · Not affiliated with Microsoft
-        </div>
-        <nav aria-label="Footer">
-          <a href="https://github.com/Stoffbergie/teamdust">GitHub</a>
-          <a href="https://github.com/Stoffbergie/teamdust/releases">Releases</a>
-          <a href="https://github.com/Stoffbergie/teamdust/issues">Issues</a>
-          <a href="https://maildust.stoff.dev">Maildust</a>
-          <a href="https://stoff.dev">Made by Stoffberg</a>
-        </nav>
+    <footer class="wrap">
+      <div class="foot">
+        <a class="brand brand--foot" href="/" aria-label="Teamdust home">
+          <img src="/icon-192.png" alt="" width="26" height="26" loading="lazy" />
+          <b>Teamdust</b>
+        </a>
+        <p>Independent open-source Mac client. Not affiliated with Microsoft.</p>
+        <ul>
+          <li><a href="https://github.com/Stoffbergie/teamdust">GitHub</a></li>
+          <li><a href="https://github.com/Stoffbergie/teamdust/releases">Releases</a></li>
+          <li>
+            <a href="https://github.com/Stoffbergie/teamdust/blob/main/LICENSE">MIT License</a>
+          </li>
+          <li>
+            <a href="https://github.com/Stoffbergie/teamdust/security/policy">Security</a>
+          </li>
+        </ul>
       </div>
     </footer>
 

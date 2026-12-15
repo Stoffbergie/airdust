@@ -1,151 +1,152 @@
-type Theme = "dark" | "light";
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-const root = document.documentElement;
-const nav = document.getElementById("nav");
-const navSentinel = document.getElementById("nav-sentinel");
-const themeToggle = document.getElementById("theme-toggle");
-const heroFrame = document.getElementById("hero-frame");
-const heroSwitch = document.getElementById("hero-switch");
-const closeupFrame = document.getElementById("closeup-frame");
-const closeupSwitch = document.getElementById("closeup-switch");
-const themePictures = Array.from(document.querySelectorAll<HTMLElement>("[data-theme-picture]"));
+const fanScrollsAsRow = window.matchMedia("(max-width: 760px)");
 
-if (nav && navSentinel) {
-  const observer = new IntersectionObserver((entries) => {
-    const latest = entries[entries.length - 1];
-    if (latest) {
-      nav.classList.toggle("scrolled", !latest.isIntersecting);
-    }
-  });
-  observer.observe(navSentinel);
-}
+const HOVER_DWELL_MS = 160;
 
-function currentTheme(): Theme {
-  return root.dataset.theme === "light" ? "light" : "dark";
-}
+const CENTRED_RATIO = 0.75;
 
-function syncThemePictures(next: Theme, animate: boolean) {
-  for (const picture of themePictures) {
-    const sources = Array.from(picture.querySelectorAll<HTMLSourceElement>("[data-theme-source]"));
-    const img = picture.querySelector<HTMLImageElement>("[data-theme-img]");
-    if (sources.length === 0 || !img) {
-      continue;
-    }
+function setupHeroVideo(video: HTMLVideoElement, playback: HTMLButtonElement) {
+  let pausedByViewer = false;
 
-    let changed = false;
-    for (const source of sources) {
-      const nextMedia = source.dataset.themeSource === next ? "all" : "not all";
-      if (source.media !== nextMedia) {
-        changed = true;
-        source.media = nextMedia;
-      }
-    }
-
-    if (animate && changed) {
-      img.classList.add("is-swapping");
-      const clearSwap = () => {
-        img.classList.remove("is-swapping");
-      };
-      img.addEventListener("load", clearSwap, { once: true });
-      window.setTimeout(clearSwap, 260);
-    }
-  }
-}
-
-function showView(
-  frame: HTMLElement | null,
-  switcher: HTMLElement | null,
-  attribute: string,
-  view: string,
-  animate: boolean,
-) {
-  if (!frame || !switcher) {
-    return;
-  }
-  const buttons = Array.from(switcher.querySelectorAll<HTMLButtonElement>("button"));
-  const layers = Array.from(frame.querySelectorAll<HTMLElement>(".shot-layer"));
-  const current = frame.querySelector<HTMLElement>(".shot-layer.is-active");
-  const next = frame.querySelector<HTMLElement>(`.shot-layer[data-view="${view}"]`);
-  if (!next) {
-    return;
+  function syncPlayback() {
+    const playing = !video.paused;
+    playback.dataset.state = playing ? "playing" : "paused";
+    playback.setAttribute("aria-label", playing ? "Pause the demo" : "Play the demo");
   }
 
-  if (next !== current) {
-    for (const layer of layers) {
-      layer.classList.remove("is-leaving");
-      layer.setAttribute("aria-hidden", "true");
-    }
-    if (current) {
-      current.classList.remove("is-active");
-      if (animate) {
-        current.classList.add("is-leaving");
-        window.setTimeout(() => {
-          current.classList.remove("is-leaving");
-        }, 320);
-      }
-    }
-    next.classList.add("is-active");
-    next.removeAttribute("aria-hidden");
+  function play() {
+    video.play().catch(syncPlayback);
   }
 
-  for (let index = 0; index < buttons.length; index += 1) {
-    const button = buttons[index];
-    if (!button) {
-      continue;
-    }
-    const pressed = button.getAttribute(attribute) === view;
-    button.setAttribute("aria-pressed", String(pressed));
-    if (pressed) {
-      switcher.style.setProperty("--at", String(index));
-    }
-  }
-  frame.dataset.view = view;
-}
+  video.addEventListener("play", syncPlayback);
+  video.addEventListener("pause", syncPlayback);
 
-function applyTheme(next: Theme, persist: boolean) {
-  root.dataset.theme = next;
-  if (themeToggle) {
-    const label = next === "light" ? "Switch to dark appearance" : "Switch to light appearance";
-    themeToggle.setAttribute("aria-label", label);
-    themeToggle.setAttribute("title", label);
-  }
-  syncThemePictures(next, persist);
-  const heroView = heroFrame?.dataset.view ?? "dark";
-  if (heroView === "dark" || heroView === "light") {
-    showView(heroFrame, heroSwitch, "data-hero-view", next, persist);
-  }
-  if (persist) {
-    try {
-      localStorage.setItem("teamdust-site-theme", next);
-    } catch {
+  playback.addEventListener("click", () => {
+    if (video.paused) {
+      pausedByViewer = false;
+      play();
       return;
     }
+    pausedByViewer = true;
+    video.pause();
+  });
+
+  if (reduceMotion.matches) {
+    pausedByViewer = true;
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      const latest = entries[entries.length - 1];
+      if (!latest || pausedByViewer) {
+        return;
+      }
+      if (latest.isIntersecting) {
+        play();
+        return;
+      }
+      video.pause();
+    },
+    { threshold: 0.1 },
+  );
+  observer.observe(video);
+
+  playback.hidden = false;
+  syncPlayback();
+}
+
+function radioForCard(card: HTMLLabelElement): HTMLInputElement | null {
+  const radio = document.getElementById(card.htmlFor);
+  return radio instanceof HTMLInputElement ? radio : null;
+}
+
+function setupThemeFan(fan: HTMLElement) {
+  const cards = Array.from(fan.querySelectorAll<HTMLLabelElement>(".fan-card"));
+
+  function scrollToCard(card: HTMLLabelElement) {
+    if (!fanScrollsAsRow.matches) {
+      return;
+    }
+    const left = card.offsetLeft - (fan.clientWidth - card.offsetWidth) / 2;
+    fan.scrollTo({ left, behavior: reduceMotion.matches ? "auto" : "smooth" });
+  }
+
+  function bringToFront(card: HTMLLabelElement) {
+    const radio = radioForCard(card);
+    if (!radio || radio.checked) {
+      return;
+    }
+    radio.checked = true;
+    radio.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  for (const card of cards) {
+    radioForCard(card)?.addEventListener("change", () => {
+      scrollToCard(card);
+    });
+  }
+
+  let dwellTimer = 0;
+  let lastX = -1;
+  let lastY = -1;
+
+  fan.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || fanScrollsAsRow.matches) {
+      return;
+    }
+    if (event.clientX === lastX && event.clientY === lastY) {
+      return;
+    }
+    lastX = event.clientX;
+    lastY = event.clientY;
+    window.clearTimeout(dwellTimer);
+    const card =
+      event.target instanceof Element ? event.target.closest<HTMLLabelElement>(".fan-card") : null;
+    if (!card) {
+      return;
+    }
+    dwellTimer = window.setTimeout(() => {
+      bringToFront(card);
+    }, HOVER_DWELL_MS);
+  });
+
+  fan.addEventListener("pointerleave", () => {
+    window.clearTimeout(dwellTimer);
+  });
+
+  const centred = new IntersectionObserver(
+    (entries) => {
+      if (!fanScrollsAsRow.matches) {
+        return;
+      }
+      for (const entry of entries) {
+        if (
+          entry.intersectionRatio < CENTRED_RATIO ||
+          !(entry.target instanceof HTMLLabelElement)
+        ) {
+          continue;
+        }
+        const radio = radioForCard(entry.target);
+        if (radio) {
+          radio.checked = true;
+        }
+      }
+    },
+    { root: fan, threshold: CENTRED_RATIO },
+  );
+  for (const card of cards) {
+    centred.observe(card);
   }
 }
 
-heroSwitch?.addEventListener("click", (event) => {
-  const target = event.target instanceof Element ? event.target.closest("button") : null;
-  const view = target?.getAttribute("data-hero-view");
-  if (!view) {
-    return;
-  }
-  showView(heroFrame, heroSwitch, "data-hero-view", view, true);
-  if (view === "dark" || view === "light") {
-    applyTheme(view, true);
-  }
-});
+const heroVideo = document.getElementById("hero-video");
+const heroPlayback = document.getElementById("hero-playback");
+if (heroVideo instanceof HTMLVideoElement && heroPlayback instanceof HTMLButtonElement) {
+  setupHeroVideo(heroVideo, heroPlayback);
+}
 
-closeupSwitch?.addEventListener("click", (event) => {
-  const target = event.target instanceof Element ? event.target.closest("button") : null;
-  const view = target?.getAttribute("data-closeup-view");
-  if (!view) {
-    return;
-  }
-  showView(closeupFrame, closeupSwitch, "data-closeup-view", view, true);
-});
-
-themeToggle?.addEventListener("click", () => {
-  applyTheme(currentTheme() === "light" ? "dark" : "light", true);
-});
-
-applyTheme(currentTheme(), false);
+const fan = document.getElementById("fan");
+if (fan) {
+  setupThemeFan(fan);
+}
