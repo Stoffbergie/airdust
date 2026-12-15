@@ -9,7 +9,10 @@
     "@teamdust/cli": "workspace:*"
   },
   "devDependencies": {
+    "@teamdust/contracts": "workspace:*",
+    "@teamdust/shared": "workspace:*",
     "@types/node": "catalog:",
+    "effect": "catalog:",
     "vite-plus": "catalog:"
   }
 }

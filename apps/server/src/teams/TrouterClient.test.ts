@@ -211,6 +211,15 @@ describe("Trouter protocol & client", () => {
     const connectionStates: Array<boolean> = [];
     let messageLossCount = 0;
 
+    let resolveSocketCreated: (ws: FakeWebSocket) => void = () => {};
+    const socketCreated = new Promise<FakeWebSocket>((resolve) => {
+      resolveSocketCreated = resolve;
+    });
+    let resolveConnected: () => void = () => {};
+    const connected = new Promise<void>((resolve) => {
+      resolveConnected = resolve;
+    });
+
     const fakeApi = {
       ensureSession: async () => fakeSession(),
       registerTrouterEndpoint: async (opts: { readonly surl: string }) => {
@@ -218,10 +227,18 @@ describe("Trouter protocol & client", () => {
       },
     } as unknown as TeamsApiClient;
 
+    const makeResponse = (body: string, status = 200): Response =>
+      ({
+        ok: status >= 200 && status < 300,
+        status,
+        json: async () => JSON.parse(body),
+        text: async () => body,
+      }) as unknown as Response;
+
     const fetchMock: typeof fetch = async (input) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/v4/a")) {
-        return new Response(
+        return makeResponse(
           JSON.stringify({
             ccid: "ccid-1",
             socketio: "https://trouter-test.trouter.teams.microsoft.com:443/",
@@ -229,13 +246,12 @@ describe("Trouter protocol & client", () => {
             connectparams: { sr: "sr-1", sig: "sig-1" },
             ttl: 3600,
           }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
       if (url.includes("socket.io/1/")) {
-        return new Response("ws-session-1:60:60:websocket", { status: 200 });
+        return makeResponse("ws-session-1:60:60:websocket");
       }
-      return new Response("Not found", { status: 404 });
+      return makeResponse("Not found", 404);
     };
 
     const client = new TrouterClient({
@@ -244,24 +260,25 @@ describe("Trouter protocol & client", () => {
       createWebSocket: () => {
         const ws = new FakeWebSocket();
         sockets.push(ws);
+        resolveSocketCreated(ws);
         return ws;
       },
       onEvents: (events) => receivedEvents.push(...events),
-      onConnectionChange: (connected) => connectionStates.push(connected),
+      onConnectionChange: (isConnected) => {
+        connectionStates.push(isConnected);
+        if (isConnected) resolveConnected();
+      },
       onMessageLoss: () => {
         messageLossCount += 1;
       },
     });
 
     client.start();
-    await new Promise((resolve) => setTimeout(resolve, 25));
-
-    const ws = sockets[0];
+    const ws = await socketCreated;
     expect(ws).toBeDefined();
-    if (!ws) return;
 
     ws.open();
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await connected;
 
     expect(registeredSurls).toEqual([
       "https://trouter-test.trouter.teams.microsoft.com:443/v4/f/token-xyz/",

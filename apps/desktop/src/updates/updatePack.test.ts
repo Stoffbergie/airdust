@@ -80,6 +80,7 @@ describe("updatePack", () => {
         version: "2.0.1",
         electronVersion: "45.6.1",
         outPackPath: packPath,
+        compressionLevel: 1,
       });
       expect(built.reusedFiles).toBe(1);
       expect(built.shippedFiles).toBe(1);

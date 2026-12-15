@@ -23,6 +23,8 @@ import * as Layer from "effect/Layer";
 
 import { ServerConfig } from "../config.ts";
 
+const FTS_ROWID_ALIGNED_SCHEMA_VERSION = 2;
+
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS conversations (
   id TEXT NOT NULL,
@@ -441,6 +443,32 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
   ensureColumn("messages", "pinned", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("messages", "bookmarked", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("messages", "cards_json", "TEXT NOT NULL DEFAULT '[]'");
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_messages_tenant_bookmarked
+      ON messages (tenant_id, created_at DESC)
+      WHERE bookmarked = 1 AND deleted = 0;
+  `);
+
+  const versionRow = db.prepare("PRAGMA user_version").get() as
+    | { user_version?: number }
+    | undefined;
+  if (Number(versionRow?.user_version ?? 0) < FTS_ROWID_ALIGNED_SCHEMA_VERSION) {
+    db.exec("BEGIN");
+    try {
+      db.exec("DELETE FROM messages_fts");
+      db.exec(`
+        INSERT INTO messages_fts (rowid, message_id, conversation_id, tenant_id, from_display_name, plain_text)
+        SELECT rowid, id, conversation_id, tenant_id, from_display_name, TRIM(COALESCE(subject, '') || ' ' || plain_text)
+        FROM messages
+        WHERE deleted = 0 AND LENGTH(TRIM(COALESCE(subject, '') || ' ' || plain_text)) > 0
+      `);
+      db.exec(`PRAGMA user_version = ${FTS_ROWID_ALIGNED_SCHEMA_VERSION}`);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
 
   const upsertConversationStmt = db.prepare(`
     INSERT INTO conversations (
@@ -507,13 +535,15 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       mentions_json = excluded.mentions_json,
       reply_count = MAX(messages.reply_count, excluded.reply_count),
       read_by_count = MAX(messages.read_by_count, excluded.read_by_count)
+    RETURNING rowid
   `);
 
-  const deleteFtsStmt = db.prepare(
-    `DELETE FROM messages_fts WHERE tenant_id = ? AND conversation_id = ? AND message_id = ?`,
-  );
+  const deleteFtsByRowidStmt = db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`);
   const insertFtsStmt = db.prepare(
-    `INSERT INTO messages_fts (message_id, conversation_id, tenant_id, from_display_name, plain_text) VALUES (?, ?, ?, ?, ?)`,
+    `INSERT INTO messages_fts (rowid, message_id, conversation_id, tenant_id, from_display_name, plain_text) VALUES (?, ?, ?, ?, ?, ?)`,
+  );
+  const markMessageDeletedStmt = db.prepare(
+    `UPDATE messages SET deleted = 1, pinned = 0, bookmarked = 0, content_html = '', plain_text = '' WHERE tenant_id = ? AND conversation_id = ? AND id = ? RETURNING rowid`,
   );
 
   const upsertTeamStmt = db.prepare(`
@@ -788,7 +818,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       const touchedConversations = new Set<string>();
       runTransaction(() => {
         for (const item of items) {
-          upsertMessageStmt.run(
+          const inserted = upsertMessageStmt.get(
             item.id,
             item.conversationId,
             item.tenantId,
@@ -812,20 +842,23 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             JSON.stringify(item.mentions),
             item.replyCount,
             item.readByCount,
-          );
+          ) as { rowid: number | bigint } | undefined;
           if (item.isSelf && !item.deleted) {
             touchedConversations.add(`${item.tenantId}\x1f${item.conversationId}`);
           }
-          deleteFtsStmt.run(item.tenantId, item.conversationId, item.id);
-          const searchableText = [item.subject ?? "", item.plainText].join(" ").trim();
-          if (!item.deleted && searchableText.length > 0) {
-            insertFtsStmt.run(
-              item.id,
-              item.conversationId,
-              item.tenantId,
-              item.fromDisplayName,
-              searchableText,
-            );
+          if (inserted !== undefined) {
+            deleteFtsByRowidStmt.run(inserted.rowid);
+            const searchableText = [item.subject ?? "", item.plainText].join(" ").trim();
+            if (!item.deleted && searchableText.length > 0) {
+              insertFtsStmt.run(
+                inserted.rowid,
+                item.id,
+                item.conversationId,
+                item.tenantId,
+                item.fromDisplayName,
+                searchableText,
+              );
+            }
           }
         }
         for (const key of touchedConversations) {
@@ -922,10 +955,12 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
 
     markMessageDeleted: (tenantId, conversationId, messageId) => {
       runTransaction(() => {
-        db.prepare(
-          `UPDATE messages SET deleted = 1, pinned = 0, bookmarked = 0, content_html = '', plain_text = '' WHERE tenant_id = ? AND conversation_id = ? AND id = ?`,
-        ).run(tenantId, conversationId, messageId);
-        deleteFtsStmt.run(tenantId, conversationId, messageId);
+        const deleted = markMessageDeletedStmt.get(tenantId, conversationId, messageId) as
+          | { rowid: number | bigint }
+          | undefined;
+        if (deleted !== undefined) {
+          deleteFtsByRowidStmt.run(deleted.rowid);
+        }
       });
     },
 
@@ -985,9 +1020,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
           m.created_at AS created_at
         FROM messages_fts
         JOIN messages m
-          ON m.tenant_id = messages_fts.tenant_id
-         AND m.conversation_id = messages_fts.conversation_id
-         AND m.id = messages_fts.message_id
+          ON m.rowid = messages_fts.rowid
         LEFT JOIN conversations c
           ON c.tenant_id = m.tenant_id
          AND c.id = m.conversation_id
