@@ -27,7 +27,7 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState 
 import { clearComposerDraft, loadComposerDraft, saveComposerDraft } from "../lib/drafts.ts";
 import { Button } from "./ui/button.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
-import { ICON } from "./ui/icons.tsx";
+import { ICON, MARKER_ICON } from "./ui/icons.tsx";
 
 interface StagedAttachment {
   readonly id: string;
@@ -589,7 +589,7 @@ export function MessageComposer({
                   />
                 ) : (
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-clip bg-chip text-icon">
-                    <FileIcon size={15} strokeWidth={2.1} />
+                    <FileIcon size={15} strokeWidth={2.2} />
                   </span>
                 )}
                 <div className="min-w-0 max-w-44">
@@ -603,7 +603,7 @@ export function MessageComposer({
                   size="small"
                   onClick={() => removeStagedFile(att.id)}
                 >
-                  <XIcon size={13} strokeWidth={2.2} />
+                  <XIcon {...MARKER_ICON} />
                 </IconButton>
               </div>
             ))}

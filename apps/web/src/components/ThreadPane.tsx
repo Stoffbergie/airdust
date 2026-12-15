@@ -38,7 +38,7 @@ import { AttachmentList, MessageRow } from "./MessageRow.tsx";
 import { RichMessageBody } from "./RichMessageBody.tsx";
 import { SenderAvatar, SpaceAvatar } from "./SenderAvatar.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
-import { ICON, SMALL_ICON } from "./ui/icons.tsx";
+import { ICON, MARKER_ICON, SMALL_ICON } from "./ui/icons.tsx";
 import { WindowLead } from "./ui/window-lead.tsx";
 
 const GROUP_WINDOW_MILLIS = 5 * 60_000;
@@ -556,7 +556,7 @@ export function ThreadPane({
               onClick={() => setPinnedOpen((open) => !open)}
               className="flex w-full items-center gap-2 text-left text-label"
             >
-              <PinIcon size={13} strokeWidth={2.2} className="shrink-0 text-icon" />
+              <PinIcon {...MARKER_ICON} className="shrink-0 text-icon" />
               <span className="shrink-0 font-medium text-fg">{pinnedMessages.length} pinned</span>
               <span className="min-w-0 flex-1 truncate text-secondary">
                 {pinnedMessages[pinnedMessages.length - 1]?.subject ??
