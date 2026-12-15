@@ -72,18 +72,20 @@ let isQuitting = false;
 let serverConnection: DesktopServerConnection | null = null;
 let desktopReady = false;
 let pendingWindowOpen = false;
+let pendingMaximize = false;
 
 function isFromAppMainFrame(event: Electron.IpcMainInvokeEvent): boolean {
   if (mainWindow === null || mainWindow.isDestroyed()) return false;
   return event.senderFrame !== null && event.senderFrame === mainWindow.webContents.mainFrame;
 }
 
-function createMainWindow(): Electron.BrowserWindow {
+function createMainWindow(show = true): Electron.BrowserWindow {
   const restored = restoreWindowState({ width: MIN_WINDOW_WIDTH, height: MIN_WINDOW_HEIGHT });
   const win = new Electron.BrowserWindow({
     ...(restored.bounds ?? { width: DEFAULT_WINDOW_WIDTH, height: DEFAULT_WINDOW_HEIGHT }),
     minWidth: MIN_WINDOW_WIDTH,
     minHeight: MIN_WINDOW_HEIGHT,
+    show,
     title: "Teamdust",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     webPreferences: {
@@ -94,7 +96,11 @@ function createMainWindow(): Electron.BrowserWindow {
   });
 
   if (restored.isMaximized) {
-    win.maximize();
+    if (show) {
+      win.maximize();
+    } else {
+      pendingMaximize = true;
+    }
   }
   trackWindowState(win);
   attachTextContextMenu(win, (url) => {
@@ -118,9 +124,14 @@ function presentMainWindow(): void {
     return;
   }
   if (mainWindow === null || mainWindow.isDestroyed()) {
-    mainWindow = createMainWindow();
+    pendingMaximize = false;
+    mainWindow = createMainWindow(true);
   } else {
     mainWindow.show();
+    if (pendingMaximize) {
+      pendingMaximize = false;
+      mainWindow.maximize();
+    }
     mainWindow.focus();
   }
 }
@@ -208,12 +219,15 @@ const startDesktop = Effect.gen(function* () {
     (dispose) => Effect.sync(dispose),
   );
   desktopReady = true;
-  if (!startedInBackground && !wasOpenedAtLogin()) {
+  const openedAtLogin = wasOpenedAtLogin();
+  if (!startedInBackground && !openedAtLogin) {
     pendingWindowOpen = true;
   }
   if (pendingWindowOpen) {
     pendingWindowOpen = false;
     presentMainWindow();
+  } else if (openedAtLogin && !startedInBackground) {
+    mainWindow = createMainWindow(false);
   }
   yield* Effect.callback<void>((resume) => {
     Electron.app.once("will-quit", () => resume(Effect.void));

@@ -25,6 +25,8 @@ export function writeJsonFile(path: string, value: unknown): void {
     NodeFS.writeFileSync(temporaryPath, JSON.stringify(value), { mode: 0o600 });
     NodeFS.renameSync(temporaryPath, path);
   } catch {
-    NodeFS.rmSync(temporaryPath, { force: true });
+    try {
+      NodeFS.rmSync(temporaryPath, { force: true });
+    } catch {}
   }
 }
