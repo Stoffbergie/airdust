@@ -27,6 +27,7 @@ import type {
   ThemeState,
   UserProfile,
 } from "@teamdust/contracts";
+import { canonicalUserMri } from "@teamdust/shared/avatarMri";
 import { escapeHtml } from "@teamdust/shared/messageFormat";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -2517,8 +2518,9 @@ export function App() {
     syncActiveTenant(activeAccountTenantId);
   }, [activeAccountTenantId, syncActiveTenant]);
   const draftConversationIds = useDraftConversationIds(activeTenantId);
+  const activeSelfMri = activeAccount ? canonicalUserMri(activeAccount.skypeId) : null;
   const selfAvailability =
-    (activeAccount ? presenceByMri[activeAccount.skypeId]?.availability : undefined) ?? "Available";
+    (activeSelfMri ? presenceByMri[activeSelfMri]?.availability : undefined) ?? "Available";
   useEffect(() => {
     selfAvailabilityRef.current = selfAvailability;
   }, [selfAvailability]);
@@ -4445,7 +4447,7 @@ export function App() {
     mainPane = (
       <ThreadPane
         tenantId={activeTenantId}
-        selfMri={activeAccount?.skypeId ?? null}
+        selfMri={activeSelfMri}
         conversation={activeConversation}
         activeAccount={activeAccount}
         showSendingAccount={accounts.length > 1}

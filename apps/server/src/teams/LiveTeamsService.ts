@@ -16,7 +16,7 @@ import {
   type PresenceInfo,
   type TeamsChange,
 } from "@teamdust/contracts";
-import { canonicalMri, displayNameFromUpn } from "@teamdust/shared/avatarMri";
+import { canonicalUserMri, displayNameFromUpn } from "@teamdust/shared/avatarMri";
 import {
   buildForwardedMessageHtml,
   escapeHtml,
@@ -667,7 +667,7 @@ export const layer = Layer.effect(
         const selfMri =
           sessionResult._tag === "Success"
             ? sessionResult.success.selfMri
-            : canonicalMri(account.skypeId);
+            : canonicalUserMri(account.skypeId);
         const updatedConversations = db.listConversations({
           tenantId: account.tenantId,
           limit: 200,

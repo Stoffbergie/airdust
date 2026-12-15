@@ -1,7 +1,13 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
-import { canonicalMri, displayNameFromUpn, initialsFromLabel, mriObjectId } from "./avatarMri.ts";
+import {
+  canonicalMri,
+  canonicalUserMri,
+  displayNameFromUpn,
+  initialsFromLabel,
+  mriObjectId,
+} from "./avatarMri.ts";
 
 describe("avatarMri", () => {
   it("canonicalizes full contact URLs and trims case", () => {
@@ -11,6 +17,9 @@ describe("avatarMri", () => {
     expect(canonicalMri("  8:ORGID:11111111-2222-3333-4444-555555555555 ")).toBe(
       "8:orgid:11111111-2222-3333-4444-555555555555",
     );
+    expect(canonicalUserMri("orgid:AbC-123")).toBe("8:orgid:abc-123");
+    expect(canonicalUserMri("8:ORGID:AbC-123")).toBe("8:orgid:abc-123");
+    expect(canonicalUserMri("")).toBe("");
   });
 
   it("extracts object ids from orgid and live MRIs", () => {
