@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 
 import { ServerConfig } from "../config.ts";
 import { TeamsService, type TeamsServiceError } from "../teams/TeamsService.ts";
+import { resolveWriteTenantFromAccounts } from "../teams/tenantGuards.ts";
 import { LocalUndos } from "./LocalUndos.ts";
 
 function mapTeamsError(error: TeamsServiceError): LocalAccessError {
@@ -173,80 +174,23 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
   const resolveWriteAccount = Effect.fn("LocalHandlers.resolveWriteAccount")(function* (
     requested?: string,
   ) {
-    const allAccounts = yield* runTeams(teams.listAccounts);
-    const permittedAccounts = filterAccounts(allAccounts);
     if (requested !== undefined) {
       yield* assertTenantAllowed(requested);
-      const matched = allAccounts.find((account) => account.tenantId === requested);
-      if (matched === undefined) {
-        return yield* new LocalAccessError({
-          code: "notPermitted",
-          detail: `Tenant "${requested}" is not a signed-in Teams account.`,
-          next: "Specify the matching --tenant / tenantId for the target account.",
-        });
-      }
-      return matched;
     }
-    if (permittedAccounts.length === 1) {
-      return permittedAccounts[0]!;
-    }
-    if (permittedAccounts.length === 0) {
+    const allAccounts = yield* runTeams(teams.listAccounts);
+    const permittedAccounts = filterAccounts(allAccounts);
+    const resolvedTenantId = yield* runTeams(
+      resolveWriteTenantFromAccounts(permittedAccounts, requested),
+    );
+    const matched = permittedAccounts.find((account) => account.tenantId === resolvedTenantId);
+    if (matched === undefined) {
       return yield* new LocalAccessError({
         code: "notPermitted",
-        detail:
-          allowedTenants !== null
-            ? "None of this connection's allowed tenants are currently signed in."
-            : "No signed-in Teams accounts are available.",
-        next: "Open Microsoft Teams 2 and sign in, or update this connection's allowedTenants.",
+        detail: `Tenant "${resolvedTenantId}" is not a signed-in Teams account.`,
+        next: "Specify the matching --tenant / tenantId for the target account.",
       });
     }
-    return yield* new LocalAccessError({
-      code: "notPermitted",
-      detail:
-        "Multiple Teams accounts are signed in. Provide tenantId explicitly for write operations.",
-      next: "Specify the matching --tenant / tenantId for the target account.",
-    });
-  });
-
-  const computeTenantCounts = Effect.fn("LocalHandlers.computeTenantCounts")(function* (
-    targetTenantId: string,
-    now: DateTime.Utc,
-  ): Effect.fn.Return<ScopeCounts, LocalAccessError> {
-    const nowIso = DateTime.formatIso(now);
-    const todayStartIso = DateTime.formatIso(DateTime.startOf(now, "day"));
-    const todayEndIso = DateTime.formatIso(DateTime.endOf(now, "day"));
-    const [conversations, unreadActivity, meetings] = yield* Effect.all([
-      runTeams(teams.listConversations({ tenantId: targetTenantId, limit: 500 })),
-      runTeams(teams.listActivity({ tenantId: targetTenantId, unreadOnly: true, limit: 200 })),
-      runTeams(
-        teams.listCalendar({
-          tenantId: targetTenantId,
-          startAt: todayStartIso,
-          endAt: todayEndIso,
-        }),
-      ),
-    ]);
-    let unreadChats = 0;
-    let unreadChannels = 0;
-    let savedCount = 0;
-    let snoozedCount = 0;
-    for (const conv of conversations) {
-      const unread = conv.isUnread || conv.unreadCount > 0;
-      if (unread) {
-        if (conv.kind === "channel") unreadChannels += 1;
-        else unreadChats += 1;
-      }
-      if (conv.saved) savedCount += 1;
-      if (conv.snoozedUntil !== null && conv.snoozedUntil > nowIso) snoozedCount += 1;
-    }
-    return {
-      unreadChats,
-      unreadChannels,
-      unreadActivity: unreadActivity.length,
-      savedCount,
-      snoozedCount,
-      upcomingMeetingsToday: meetings.length,
-    };
+    return matched;
   });
 
   switch (operationName) {
@@ -254,8 +198,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       const status = yield* teams.getStatus;
       const allAccounts = yield* runTeams(teams.listAccounts);
       const accounts = filterAccounts(allAccounts);
-      const now = yield* DateTime.now;
-      const nowIso = DateTime.formatIso(now);
+      const nowIso = DateTime.formatIso(yield* DateTime.now);
       const effectiveActiveTenantId =
         status.activeTenantId !== null && isTenantAllowed(status.activeTenantId)
           ? status.activeTenantId
@@ -267,13 +210,12 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
           unreadChannels: 0,
           unreadActivity: 0,
           savedCount: 0,
+          bookmarkedCount: 0,
           snoozedCount: 0,
           upcomingMeetingsToday: 0,
         };
-      } else if (effectiveActiveTenantId === status.activeTenantId) {
-        counts = yield* runTeams(teams.getCounts);
       } else {
-        counts = yield* computeTenantCounts(effectiveActiveTenantId, now);
+        counts = yield* runTeams(teams.getCounts({ tenantId: effectiveActiveTenantId }));
       }
       return {
         connection: connection.name,

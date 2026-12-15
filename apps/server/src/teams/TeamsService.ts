@@ -13,6 +13,7 @@ import type {
   EventNotFoundError,
   ForwardMessageInput,
   GetConversationInput,
+  GetCountsInput,
   GetPresenceInput,
   InvalidInputError,
   ListActivityInput,
@@ -73,7 +74,7 @@ export class TeamsService extends Context.Service<
     readonly switchAccount: (
       input: SwitchAccountInput,
     ) => Effect.Effect<EngineStatus, TeamsServiceError>;
-    readonly getCounts: Effect.Effect<ScopeCounts, TeamsServiceError>;
+    readonly getCounts: (input?: GetCountsInput) => Effect.Effect<ScopeCounts, TeamsServiceError>;
     readonly listConversations: (
       input: ListConversationsInput,
     ) => Effect.Effect<ReadonlyArray<Conversation>, TeamsServiceError>;

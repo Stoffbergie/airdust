@@ -57,6 +57,7 @@ describe("FakeTeamsService", () => {
         );
 
         const pinned = yield* teams.pinMessage({
+          tenantId: dm.tenantId,
           conversationId: dm.id,
           messageId: sent.id,
           pinned: true,
@@ -64,6 +65,7 @@ describe("FakeTeamsService", () => {
         expect(pinned.pinned).toBe(true);
 
         const bookmarked = yield* teams.bookmarkMessage({
+          tenantId: dm.tenantId,
           conversationId: dm.id,
           messageId: sent.id,
           bookmarked: true,
@@ -75,6 +77,7 @@ describe("FakeTeamsService", () => {
         const otherConv = conversations.find((c) => c.id !== dm.id);
         if (otherConv) {
           const forwarded = yield* teams.forwardMessage({
+            tenantId: dm.tenantId,
             sourceConversationId: dm.id,
             messageId: sent.id,
             targetConversationId: otherConv.id,
@@ -149,10 +152,14 @@ describe("FakeTeamsService", () => {
         expect(page3.messages.length).toBeGreaterThan(0);
         expect(page3.hasMore).toBe(false);
 
-        const countsBeforeRead = yield* teams.getCounts;
+        const countsBeforeRead = yield* teams.getCounts();
         expect(countsBeforeRead.unreadActivity).toBeGreaterThanOrEqual(1);
-        yield* teams.markConversationRead({ conversationId: dm.id, read: true });
-        const countsAfterRead = yield* teams.getCounts;
+        yield* teams.markConversationRead({
+          tenantId: dm.tenantId,
+          conversationId: dm.id,
+          read: true,
+        });
+        const countsAfterRead = yield* teams.getCounts();
         expect(countsAfterRead.unreadActivity).toBeLessThan(countsBeforeRead.unreadActivity);
       }).pipe(Effect.provide(makeTestLayer())),
     );
@@ -230,6 +237,22 @@ describe("FakeTeamsService", () => {
           }),
         );
         expect(failureTag(crossTenantRsvp)).toBe("TenantMismatchError");
+
+        const unknownSwitch = yield* Effect.exit(
+          teams.switchAccount({ tenantId: "tenant-unknown" }),
+        );
+        expect(failureTag(unknownSwitch)).toBe("TenantMismatchError");
+        if (Exit.isFailure(unknownSwitch)) {
+          const err = Cause.findErrorOption(unknownSwitch.cause);
+          expect(Option.isSome(err)).toBe(true);
+          if (Option.isSome(err) && err.value._tag === "TenantMismatchError") {
+            expect(err.value.expectedTenantId).toBe("tenant-unknown");
+          }
+        }
+
+        const studioCounts = yield* teams.getCounts({ tenantId: "tenant-studio" });
+        expect(studioCounts.unreadChats).toBe(1);
+        expect(studioCounts.unreadChannels).toBe(0);
       }).pipe(Effect.provide(makeTestLayer())),
     );
   });

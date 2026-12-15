@@ -31,6 +31,7 @@ import {
   ConversationList,
   type ChatKindFilter,
   type SavedTab,
+  type SelectedConversation,
 } from "./components/ConversationList.tsx";
 import {
   ForwardMessageModal,
@@ -91,11 +92,6 @@ function describeAppUpdateState(state: DesktopUpdateState | null): string | unde
     case "error":
       return `v${state.currentVersion}`;
   }
-}
-
-interface SelectedConversation {
-  readonly tenantId: string;
-  readonly conversationId: string;
 }
 
 const EMPTY_COUNTS: ScopeCounts = {
@@ -182,7 +178,7 @@ function fetchCoreSnapshot() {
       const [counts, conversations, teams, calendar, activity, presence, bookmarkedMessages] =
         yield* Effect.all(
           [
-            rpc["counts.get"](),
+            rpc["counts.get"]({}),
             rpc["conversations.list"]({}),
             rpc["teams.list"]({}),
             rpc["calendar.list"]({}),
@@ -261,7 +257,6 @@ export function App() {
   const selectedRef = useRef<SelectedConversation | null>(null);
   const threadRootRef = useRef<Message | null>(null);
   const conversationsRef = useRef<ReadonlyArray<Conversation>>([]);
-  const activeAccountRef = useRef<Account | null>(null);
   const paginationRef = useRef(pagination);
   const loadingOlderRef = useRef(false);
   const messagesLoadSeqRef = useRef(0);
@@ -707,18 +702,29 @@ export function App() {
     void loadThreadReplies(selected.tenantId, selected.conversationId, threadRoot.id);
   }, [loadThreadReplies, selected, threadRoot]);
 
+  const selectConversationById = useCallback(
+    (conversationId: string, nextPlace?: Place): Conversation | null => {
+      const target = conversationsRef.current.find((c) => c.id === conversationId);
+      if (target === undefined) return null;
+      if (nextPlace !== undefined) {
+        setPlace(nextPlace);
+      }
+      setSelected({ tenantId: target.tenantId, conversationId: target.id });
+      setReplyTo(null);
+      setThreadRoot(null);
+      return target;
+    },
+    [],
+  );
+
   useEffect(() => {
     const unsubscribe = window.teamdustDesktop?.onNotificationClick((conversationId) => {
-      const matched = conversationsRef.current.find((c) => c.id === conversationId);
-      const tenantId = matched?.tenantId ?? activeAccountRef.current?.tenantId;
-      if (!tenantId) return;
-      setPlace("chats");
-      setSelected({ tenantId, conversationId });
+      selectConversationById(conversationId, "chats");
     });
     return () => {
       unsubscribe?.();
     };
-  }, []);
+  }, [selectConversationById]);
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
@@ -756,10 +762,6 @@ export function App() {
   const selfAvailability =
     (activeAccount ? presenceByMri[activeAccount.skypeId]?.availability : undefined) ?? "Available";
 
-  useEffect(() => {
-    activeAccountRef.current = activeAccount;
-  }, [activeAccount]);
-
   const visibleConversations = useMemo(() => {
     let list = conversations;
     if (searchActive && searchQuery.trim().length > 0) {
@@ -793,21 +795,17 @@ export function App() {
 
   const openConversation = useCallback(
     (conversationId: string) => {
-      const target = conversations.find((c) => c.id === conversationId);
-      const tenantId = target?.tenantId ?? activeAccount?.tenantId;
-      if (!tenantId) return;
+      const target = selectConversationById(conversationId);
+      if (target === null) return;
       setSearchActive(false);
       setSearchQuery("");
-      if (target?.kind === "channel") {
+      if (target.kind === "channel") {
         setPlace("channel");
       } else if (place === "activity" || place === "calendar") {
         setPlace("chats");
       }
-      setSelected({ tenantId, conversationId });
-      setReplyTo(null);
-      setThreadRoot(null);
     },
-    [activeAccount?.tenantId, conversations, place],
+    [place, selectConversationById],
   );
 
   const toggleRead = useCallback(async () => {
@@ -974,13 +972,7 @@ export function App() {
     readonly subject?: string | undefined;
     readonly rootMessageId?: string | undefined;
   }): Promise<boolean> => {
-    if (activeConversation === null || activeAccount === null) return false;
-    if (activeConversation.tenantId !== activeAccount.tenantId) {
-      setError(
-        `Refused to send: conversation belongs to ${activeConversation.tenantId}, active account is ${activeAccount.tenantId}.`,
-      );
-      return false;
-    }
+    if (activeConversation === null) return false;
     const convId = activeConversation.id;
     const tenantId = activeConversation.tenantId;
     const result = await runTeamdust(
@@ -1014,13 +1006,7 @@ export function App() {
     readonly caption?: string | undefined;
     readonly rootMessageId?: string | undefined;
   }): Promise<boolean> => {
-    if (activeConversation === null || activeAccount === null) return false;
-    if (activeConversation.tenantId !== activeAccount.tenantId) {
-      setError(
-        `Refused to send attachment: conversation belongs to ${activeConversation.tenantId}, active account is ${activeAccount.tenantId}.`,
-      );
-      return false;
-    }
+    if (activeConversation === null) return false;
     const convId = activeConversation.id;
     const tenantId = activeConversation.tenantId;
     const result = await runTeamdust(
@@ -1653,15 +1639,9 @@ export function App() {
               }
             }}
             onSelectChannel={(channelId) => {
-              const channelConv = conversations.find((c) => c.id === channelId);
-              const tenantId = channelConv?.tenantId ?? activeAccount?.tenantId;
-              if (!tenantId) return;
-              setPlace("channel");
               setSearchActive(false);
               setSearchQuery("");
-              setSelected({ tenantId, conversationId: channelId });
-              setThreadRoot(null);
-              setReplyTo(null);
+              selectConversationById(channelId, "channel");
             }}
             onSwitchAccount={(tenantId) => void handleSwitchAccount(tenantId)}
             onSetAvailability={(avail) => void handleSetAvailability(avail)}
@@ -1675,7 +1655,7 @@ export function App() {
             conversations={visibleConversations}
             bookmarkedMessages={bookmarkedMessages}
             draftConversationIds={draftConversationIds}
-            selectedId={selected?.conversationId ?? null}
+            selected={selected}
             presenceByMri={presenceByMri}
             typingByConversation={typingByConversation}
             sidebarCollapsed={sidebarCollapsed}

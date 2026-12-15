@@ -13,6 +13,11 @@ import { WindowLead } from "./ui/window-lead.tsx";
 export type ChatKindFilter = "all" | "dm" | "group" | "meeting";
 export type SavedTab = "chats" | "messages";
 
+export interface SelectedConversation {
+  readonly tenantId: string;
+  readonly conversationId: string;
+}
+
 interface TypingUser {
   readonly userMri: string;
   readonly displayName: string;
@@ -24,7 +29,7 @@ interface ConversationListProps {
   readonly conversations: ReadonlyArray<Conversation>;
   readonly bookmarkedMessages?: ReadonlyArray<BookmarkedMessage>;
   readonly draftConversationIds: ReadonlySet<string>;
-  readonly selectedId: string | null;
+  readonly selected: SelectedConversation | null;
   readonly presenceByMri: Readonly<Record<string, PresenceInfo>>;
   readonly typingByConversation?: Readonly<Record<string, ReadonlyArray<TypingUser>>>;
   readonly sidebarCollapsed: boolean;
@@ -178,7 +183,7 @@ export function ConversationList({
   conversations,
   bookmarkedMessages = [],
   draftConversationIds,
-  selectedId,
+  selected,
   presenceByMri,
   typingByConversation = {},
   sidebarCollapsed,
@@ -213,12 +218,15 @@ export function ConversationList({
     listContent = (
       <div className="h-full space-y-1 overflow-y-auto">
         {bookmarkedMessages.map((entry) => {
-          const selected = entry.message.conversationId === selectedId;
+          const isSelected =
+            selected !== null &&
+            entry.message.tenantId === selected.tenantId &&
+            entry.message.conversationId === selected.conversationId;
           return (
             <div
-              key={`${entry.message.conversationId}-${entry.message.id}`}
+              key={`${entry.message.tenantId}-${entry.message.conversationId}-${entry.message.id}`}
               className={`group flex items-start gap-2.5 rounded-row px-3 py-2.5 transition-colors duration-120 ease-(--ease-out-quick) ${
-                selected ? "bg-open" : "hover:bg-faint"
+                isSelected ? "bg-open" : "hover:bg-faint"
               }`}
             >
               <button
@@ -274,7 +282,7 @@ export function ConversationList({
         keyExtractor={(item) => `${item.tenantId}:${item.id}`}
         estimatedItemSize={58}
         extraData={{
-          selectedId,
+          selected,
           nowMillis,
           presenceByMri,
           draftConversationIds,
@@ -284,7 +292,11 @@ export function ConversationList({
         renderItem={({ item }) => (
           <ConversationRow
             item={item}
-            selected={item.id === selectedId}
+            selected={
+              selected !== null &&
+              item.tenantId === selected.tenantId &&
+              item.id === selected.conversationId
+            }
             hasDraft={draftConversationIds.has(item.id)}
             presence={item.otherMri ? presenceByMri[item.otherMri] : undefined}
             typers={typingByConversation[item.id] ?? []}

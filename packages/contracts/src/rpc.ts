@@ -25,6 +25,7 @@ import {
   EngineStatus,
   ForwardMessageInput,
   GetConversationInput,
+  GetCountsInput,
   GetPresenceInput,
   ListActivityInput,
   ListBookmarkedMessagesInput,
@@ -142,6 +143,7 @@ export class TeamdustRpcGroup extends RpcGroup.make(
     error: teamsDomainErrors,
   }),
   Rpc.make(TEAMDUST_METHODS.countsGet, {
+    payload: GetCountsInput,
     success: ScopeCounts,
     error: teamsDomainErrors,
   }),

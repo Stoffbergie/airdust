@@ -3,6 +3,7 @@ import {
   ConversationNotFoundError,
   InvalidInputError,
   MessageNotFoundError,
+  TenantMismatchError,
   type Account,
   type ActivityItem,
   type CalendarEvent,
@@ -34,7 +35,7 @@ import * as Stream from "effect/Stream";
 import { CacheDb, type CacheDbHandle } from "../store/CacheDb.ts";
 import { TeamsService } from "./TeamsService.ts";
 import {
-  assertConversationNotInOtherTenant,
+  findConversationForWrite,
   requireCalendarEventInTenant,
   requireConversationInTenant,
   resolveWriteTenantFromAccounts,
@@ -1149,7 +1150,10 @@ export const layer = Layer.effect(
       switchAccount: Effect.fn("TeamsService.switchAccount")(function* (input) {
         const found = accounts.find((account) => account.tenantId === input.tenantId);
         if (found === undefined) {
-          return yield* new InvalidInputError({ reason: `Unknown tenant: ${input.tenantId}` });
+          return yield* new TenantMismatchError({
+            expectedTenantId: input.tenantId,
+            reason: `Tenant "${input.tenantId}" is not a signed-in Teams account.`,
+          });
         }
         yield* Ref.set(activeTenantRef, found.tenantId);
         const status = yield* currentStatus;
@@ -1158,8 +1162,8 @@ export const layer = Layer.effect(
         return status;
       }),
 
-      getCounts: Effect.gen(function* () {
-        const tenantId = yield* Ref.get(activeTenantRef);
+      getCounts: Effect.fn("TeamsService.getCounts")(function* (input) {
+        const tenantId = yield* resolveTenant(input?.tenantId);
         const now = yield* DateTime.now;
         return db.getCounts(
           tenantId,
@@ -1525,7 +1529,17 @@ export const layer = Layer.effect(
       }),
 
       forwardMessage: Effect.fn("TeamsService.forwardMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const sourceConversation = yield* requireConversationInTenant(
+          db,
+          tenantId,
+          input.sourceConversationId,
+        );
+        const targetConversation = yield* requireConversationInTenant(
+          db,
+          tenantId,
+          input.targetConversationId,
+        );
         const sourceMessage = db.getMessage(tenantId, input.sourceConversationId, input.messageId);
         if (sourceMessage === null) {
           return yield* new MessageNotFoundError({
@@ -1533,19 +1547,12 @@ export const layer = Layer.effect(
             messageId: input.messageId,
           });
         }
-        const targetConversation = db.getConversation(tenantId, input.targetConversationId);
-        if (targetConversation === null) {
-          return yield* new ConversationNotFoundError({
-            conversationId: input.targetConversationId,
-          });
-        }
-        const sourceConversation = db.getConversation(tenantId, input.sourceConversationId);
         const self = selfForTenant(tenantId);
         const seq = yield* Ref.updateAndGet(nextIdRef, (n) => n + 1);
         const nowIso = DateTime.formatIso(yield* DateTime.now);
         const forwardedHtml = buildForwardedMessageHtml({
           originalAuthor: sourceMessage.fromDisplayName,
-          sourceTitle: sourceConversation?.title ?? "Teams",
+          sourceTitle: sourceConversation.title,
           originalText: sourceMessage.plainText,
           comment: input.comment,
         });
@@ -1599,7 +1606,7 @@ export const layer = Layer.effect(
 
       editMessage: Effect.fn("TeamsService.editMessage")(function* (input) {
         const tenantId = yield* resolveWriteTenant(input.tenantId);
-        yield* assertConversationNotInOtherTenant(db, tenantId, input.conversationId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1628,7 +1635,7 @@ export const layer = Layer.effect(
 
       deleteMessage: Effect.fn("TeamsService.deleteMessage")(function* (input) {
         const tenantId = yield* resolveWriteTenant(input.tenantId);
-        yield* assertConversationNotInOtherTenant(db, tenantId, input.conversationId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1647,7 +1654,7 @@ export const layer = Layer.effect(
 
       reactMessage: Effect.fn("TeamsService.reactMessage")(function* (input) {
         const tenantId = yield* resolveWriteTenant(input.tenantId);
-        yield* assertConversationNotInOtherTenant(db, tenantId, input.conversationId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1687,7 +1694,8 @@ export const layer = Layer.effect(
       }),
 
       pinMessage: Effect.fn("TeamsService.pinMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1706,7 +1714,8 @@ export const layer = Layer.effect(
       }),
 
       bookmarkMessage: Effect.fn("TeamsService.bookmarkMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({

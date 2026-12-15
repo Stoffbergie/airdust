@@ -497,11 +497,6 @@ export class TeamsApiClient {
     if (authToken === null) {
       throw new Error(`No valid Teams authtoken found for tenant ${this.tenantId}.`);
     }
-    if (authToken.tenantId !== this.tenantId) {
-      throw new Error(
-        `Teams authtoken tenant mismatch: expected ${this.tenantId}, got ${authToken.tenantId ?? "none"}.`,
-      );
-    }
     const response = await fetch(AUTHZ_URL, {
       method: "POST",
       headers: {

@@ -47,56 +47,42 @@ export function resolveWriteTenantFromAccounts(
   return Effect.succeed(matched.tenantId);
 }
 
+/** Looks up a conversation in the target tenant, failing with TenantMismatchError if owned by another tenant. */
+export function findConversationForWrite(
+  db: CacheDbHandle,
+  tenantId: string,
+  conversationId: string,
+): Effect.Effect<Conversation | null, TenantMismatchError> {
+  const existing = db.getConversation(tenantId, conversationId);
+  if (existing !== null) {
+    return Effect.succeed(existing);
+  }
+  const otherTenants = db.findConversationTenants(conversationId);
+  if (otherTenants.length > 0) {
+    const actualTenantId = otherTenants[0]!;
+    return Effect.fail(
+      new TenantMismatchError({
+        expectedTenantId: tenantId,
+        actualTenantId,
+        reason: `Conversation ${conversationId} belongs to tenant ${actualTenantId}, not ${tenantId}.`,
+      }),
+    );
+  }
+  return Effect.succeed(null);
+}
+
 /** Verifies a conversation exists in the target tenant, failing with TenantMismatchError if owned by another tenant. */
 export function requireConversationInTenant(
   db: CacheDbHandle,
   tenantId: string,
   conversationId: string,
 ): Effect.Effect<Conversation, ConversationNotFoundError | TenantMismatchError> {
-  const existing = db.getConversation(tenantId, conversationId);
-  if (existing !== null) {
-    return Effect.succeed(existing);
-  }
-  const otherTenants = db.findConversationTenants(conversationId);
-  if (otherTenants.length > 0) {
-    const actualTenantId = otherTenants[0]!;
-    return Effect.fail(
-      new TenantMismatchError({
-        expectedTenantId: tenantId,
-        actualTenantId,
-        reason: `Conversation ${conversationId} belongs to tenant ${actualTenantId}, not ${tenantId}.`,
-      }),
-    );
-  }
-  return Effect.fail(new ConversationNotFoundError({ conversationId }));
-}
-
-/** Ensures a conversation is not owned by a different cached tenant before mutating it. */
-export function assertConversationNotInOtherTenant(
-  db: CacheDbHandle,
-  tenantId: string,
-  conversationId: string,
-  options?: { readonly requireCachedWhenTenantHasData?: boolean | undefined },
-): Effect.Effect<Conversation | null, ConversationNotFoundError | TenantMismatchError> {
-  const existing = db.getConversation(tenantId, conversationId);
-  if (existing !== null) {
-    return Effect.succeed(existing);
-  }
-  const otherTenants = db.findConversationTenants(conversationId);
-  if (otherTenants.length > 0) {
-    const actualTenantId = otherTenants[0]!;
-    return Effect.fail(
-      new TenantMismatchError({
-        expectedTenantId: tenantId,
-        actualTenantId,
-        reason: `Conversation ${conversationId} belongs to tenant ${actualTenantId}, not ${tenantId}.`,
-      }),
-    );
-  }
-  if (options?.requireCachedWhenTenantHasData && db.hasTenantData(tenantId)) {
-    return Effect.fail(new ConversationNotFoundError({ conversationId }));
-  }
-  return Effect.succeed(null);
+  return findConversationForWrite(db, tenantId, conversationId).pipe(
+    Effect.filterOrFail(
+      (existing): existing is Conversation => existing !== null,
+      () => new ConversationNotFoundError({ conversationId }),
+    ),
+  );
 }
 
 /** Verifies a calendar event exists in the target tenant, failing with TenantMismatchError if owned by another tenant. */
