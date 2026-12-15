@@ -4,7 +4,10 @@ import { useSyncExternalStore } from "react";
 const STORAGE_KEY = "teamdust:drafts:v1";
 const LEGACY_OUTBOX_KEY = "teamdust.outbox.v1";
 const INFLIGHT_PENDING_KEY = "teamdust:inflight:v1";
+const TAB_HEARTBEATS_KEY = "teamdust:tabHeartbeats:v1";
 const TAB_ID_SESSION_KEY = "teamdust:tabId";
+const TAB_HEARTBEAT_INTERVAL_MS = 10_000;
+const TAB_HEARTBEAT_TTL_MS = 30_000;
 
 function resolveDraftTabId(): string {
   const generated = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -191,6 +194,79 @@ function writeInFlightList(list: ReadonlyArray<StoredInFlightPending>): boolean 
   }
 }
 
+let heartbeatTimer: number | null = null;
+let unloadListenerAttached = false;
+
+function readTabHeartbeats(): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(TAB_HEARTBEATS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+    const result: Record<string, number> = {};
+    for (const [tabId, ts] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof ts === "number" && Number.isFinite(ts)) {
+        result[tabId] = ts;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeTabHeartbeats(map: Record<string, number>): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (Object.keys(map).length === 0) window.localStorage.removeItem(TAB_HEARTBEATS_KEY);
+    else window.localStorage.setItem(TAB_HEARTBEATS_KEY, JSON.stringify(map));
+  } catch {
+    return;
+  }
+}
+
+function touchCurrentTabHeartbeat(): void {
+  if (typeof window === "undefined") return;
+  const now = Date.now();
+  const map = readTabHeartbeats();
+  for (const [tabId, ts] of Object.entries(map)) {
+    if (now - ts > TAB_HEARTBEAT_TTL_MS * 4) delete map[tabId];
+  }
+  map[CURRENT_TAB_ID] = now;
+  writeTabHeartbeats(map);
+}
+
+function clearCurrentTabHeartbeat(): void {
+  if (heartbeatTimer !== null && typeof window !== "undefined") {
+    window.clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+  const map = readTabHeartbeats();
+  if (CURRENT_TAB_ID in map) {
+    delete map[CURRENT_TAB_ID];
+    writeTabHeartbeats(map);
+  }
+}
+
+function ensureHeartbeatRunning(): void {
+  if (typeof window === "undefined") return;
+  touchCurrentTabHeartbeat();
+  if (heartbeatTimer === null && typeof window.setInterval === "function") {
+    heartbeatTimer = window.setInterval(() => {
+      if (readInFlightList().some((item) => item.tabId === CURRENT_TAB_ID)) {
+        touchCurrentTabHeartbeat();
+      } else {
+        clearCurrentTabHeartbeat();
+      }
+    }, TAB_HEARTBEAT_INTERVAL_MS);
+  }
+  if (!unloadListenerAttached && typeof window.addEventListener === "function") {
+    unloadListenerAttached = true;
+    window.addEventListener("pagehide", clearCurrentTabHeartbeat);
+  }
+}
+
 /** Saves an in-flight optimistic message to localStorage so it survives an offline reload until confirmed or dismissed. */
 export function saveInFlightPendingDraft(entry: InFlightPendingDraft): void {
   const existing = readInFlightList().filter((item) => item.id !== entry.id);
@@ -203,6 +279,7 @@ export function saveInFlightPendingDraft(entry: InFlightPendingDraft): void {
       savedAtMs: Date.now(),
     },
   ]);
+  ensureHeartbeatRunning();
 }
 
 /** Removes an in-flight optimistic message backup once delivery is confirmed or the user dismisses it. */
@@ -212,53 +289,85 @@ export function removeInFlightPendingDraft(id: string): void {
   if (next.length !== existing.length) {
     writeInFlightList(next);
   }
+  if (!next.some((item) => item.tabId === CURRENT_TAB_ID)) {
+    clearCurrentTabHeartbeat();
+  }
 }
 
-function mergeRecordIntoDraftStore(
+interface RecoverableDraftRecord {
+  readonly tenantId: string;
+  readonly conversationId: string;
+  readonly rootMessageId: string | null;
+  readonly html: string;
+  readonly text: string;
+  readonly subject: string;
+  readonly mentions: ReadonlyArray<MessageMention>;
+}
+
+function mergeOrderedRecordsIntoDraftStore(
   store: DraftStore,
-  record: {
-    readonly tenantId: string;
-    readonly conversationId: string;
-    readonly rootMessageId: string | null;
-    readonly html: string;
-    readonly text: string;
-    readonly subject: string;
-    readonly mentions: ReadonlyArray<MessageMention>;
-  },
-): boolean {
-  if (record.text.trim().length === 0 && record.subject.trim().length === 0) return false;
-  const key = buildDraftKey(record.tenantId, record.conversationId, record.rootMessageId);
-  const existing = store[key];
-  if (existing !== undefined) {
-    const mergedMentions = [
-      ...record.mentions,
-      ...existing.mentions.filter((m) => !record.mentions.some((inc) => inc.mri === m.mri)),
-    ];
-    store[key] = {
-      html: `${record.html}${existing.html}`,
-      text: existing.text.trim().length > 0 ? `${record.text}\n${existing.text}` : record.text,
-      subject: existing.subject.trim().length > 0 ? existing.subject : record.subject,
-      mentions: mergedMentions,
-      updatedAt: Date.now(),
-    };
-  } else {
-    store[key] = {
-      html: record.html,
-      text: record.text,
-      subject: record.subject,
-      mentions: [...record.mentions],
-      updatedAt: Date.now(),
-    };
+  records: ReadonlyArray<RecoverableDraftRecord>,
+): ReadonlySet<string> {
+  const grouped = new Map<string, Array<RecoverableDraftRecord>>();
+  for (const record of records) {
+    if (record.text.trim().length === 0 && record.subject.trim().length === 0) continue;
+    const key = buildDraftKey(record.tenantId, record.conversationId, record.rootMessageId);
+    const list = grouped.get(key);
+    if (list !== undefined) list.push(record);
+    else grouped.set(key, [record]);
   }
-  return true;
+
+  const touchedTenants = new Set<string>();
+  for (const [key, list] of grouped) {
+    let combinedHtml = "";
+    const textParts: Array<string> = [];
+    let combinedSubject = "";
+    const combinedMentions: Array<MessageMention> = [];
+    for (const record of list) {
+      combinedHtml += record.html;
+      if (record.text.trim().length > 0) textParts.push(record.text);
+      if (combinedSubject.length === 0 && record.subject.trim().length > 0) {
+        combinedSubject = record.subject;
+      }
+      for (const mention of record.mentions) {
+        if (!combinedMentions.some((m) => m.mri === mention.mri)) {
+          combinedMentions.push(mention);
+        }
+      }
+      touchedTenants.add(record.tenantId);
+    }
+    const combinedText = textParts.join("\n");
+    const existing = store[key];
+    if (existing !== undefined) {
+      const mergedMentions = [
+        ...combinedMentions,
+        ...existing.mentions.filter((m) => !combinedMentions.some((inc) => inc.mri === m.mri)),
+      ];
+      store[key] = {
+        html: `${combinedHtml}${existing.html}`,
+        text: existing.text.trim().length > 0 ? `${combinedText}\n${existing.text}` : combinedText,
+        subject: existing.subject.trim().length > 0 ? existing.subject : combinedSubject,
+        mentions: mergedMentions,
+        updatedAt: Date.now(),
+      };
+    } else {
+      store[key] = {
+        html: combinedHtml,
+        text: combinedText,
+        subject: combinedSubject,
+        mentions: combinedMentions,
+        updatedAt: Date.now(),
+      };
+    }
+  }
+  return touchedTenants;
 }
 
 /** Moves any legacy outbox items and reload-interrupted in-flight sends into regular composer drafts. */
 export function migrateLegacyOutboxToDrafts(): number {
   if (typeof window === "undefined") return 0;
   const store = readStore();
-  const touchedTenants = new Set<string>();
-  let migratedLegacy = 0;
+  const recoverable: Array<RecoverableDraftRecord> = [];
   let hasLegacyKey = false;
 
   try {
@@ -279,22 +388,20 @@ export function migrateLegacyOutboxToDrafts(): number {
             continue;
           }
           const rec = entry as Record<string, unknown>;
-          const tenantId = rec.tenantId as string;
-          const merged = mergeRecordIntoDraftStore(store, {
-            tenantId,
+          const text = rec.plainText as string;
+          const subject = typeof rec.subject === "string" ? rec.subject : "";
+          if (text.trim().length === 0 && subject.trim().length === 0) continue;
+          recoverable.push({
+            tenantId: rec.tenantId as string,
             conversationId: rec.conversationId as string,
             rootMessageId: typeof rec.rootMessageId === "string" ? rec.rootMessageId : null,
             html: rec.html as string,
-            text: rec.plainText as string,
-            subject: typeof rec.subject === "string" ? rec.subject : "",
+            text,
+            subject,
             mentions: Array.isArray(rec.mentions)
               ? (rec.mentions as ReadonlyArray<MessageMention>)
               : [],
           });
-          if (merged) {
-            touchedTenants.add(tenantId);
-            migratedLegacy += 1;
-          }
         }
       }
     }
@@ -310,24 +417,29 @@ export function migrateLegacyOutboxToDrafts(): number {
   }
 
   const now = Date.now();
+  const heartbeats = readTabHeartbeats();
   const inFlight = readInFlightList();
   const remainingInFlight: Array<StoredInFlightPending> = [];
   let migratedInFlight = 0;
   for (const item of inFlight) {
     const ownedByReloadedTab = item.tabId === CURRENT_TAB_ID;
-    const staleFromClosedTab = typeof item.savedAtMs === "number" && now - item.savedAtMs > 30_000;
-    if (ownedByReloadedTab || staleFromClosedTab) {
-      const merged = mergeRecordIntoDraftStore(store, {
-        tenantId: item.tenantId,
-        conversationId: item.conversationId,
-        rootMessageId: item.rootMessageId,
-        html: item.html,
-        text: item.plainText,
-        subject: item.subject ?? "",
-        mentions: Array.isArray(item.mentions) ? item.mentions : [],
-      });
-      if (merged) {
-        touchedTenants.add(item.tenantId);
+    const ownerHeartbeat = heartbeats[item.tabId];
+    const ownerTabActive =
+      !ownedByReloadedTab &&
+      ownerHeartbeat !== undefined &&
+      now - ownerHeartbeat <= TAB_HEARTBEAT_TTL_MS;
+    if (ownedByReloadedTab || !ownerTabActive) {
+      const subject = item.subject ?? "";
+      if (item.plainText.trim().length > 0 || subject.trim().length > 0) {
+        recoverable.push({
+          tenantId: item.tenantId,
+          conversationId: item.conversationId,
+          rootMessageId: item.rootMessageId,
+          html: item.html,
+          text: item.plainText,
+          subject,
+          mentions: Array.isArray(item.mentions) ? item.mentions : [],
+        });
         migratedInFlight += 1;
       }
     } else {
@@ -335,7 +447,8 @@ export function migrateLegacyOutboxToDrafts(): number {
     }
   }
 
-  const totalMigrated = migratedLegacy + migratedInFlight;
+  const totalMigrated = recoverable.length;
+  const touchedTenants = mergeOrderedRecordsIntoDraftStore(store, recoverable);
   if (totalMigrated > 0 && !writeStore(store)) {
     return 0;
   }

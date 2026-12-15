@@ -142,4 +142,66 @@ describe("migrateLegacyOutboxToDrafts", () => {
     expect(loadComposerDraft(buildDraftKey("t1", "c1"))?.text).toBe("Sent offline");
     expect(loadComposerDraft(buildDraftKey("t1", "c2"))).toBeNull();
   });
+
+  it("preserves chronological send order and skips sends owned by an active sibling tab", () => {
+    const now = Date.now();
+    const store = installFakeStorage({
+      initial: {
+        "teamdust:tabHeartbeats:v1": JSON.stringify({
+          "tab-live-sibling": now - 2_000,
+          "tab-dead-sibling": now - 90_000,
+        }),
+        "teamdust:inflight:v1": JSON.stringify([
+          {
+            id: "m1",
+            tenantId: "t1",
+            conversationId: "c1",
+            rootMessageId: null,
+            html: "<p>First</p>",
+            plainText: "First",
+            subject: null,
+            mentions: [],
+            tabId: "tab-dead-sibling",
+            savedAtMs: now - 95_000,
+          },
+          {
+            id: "m2",
+            tenantId: "t1",
+            conversationId: "c1",
+            rootMessageId: null,
+            html: "<p>Second</p>",
+            plainText: "Second",
+            subject: null,
+            mentions: [],
+            tabId: "tab-dead-sibling",
+            savedAtMs: now - 94_000,
+          },
+          {
+            id: "m3",
+            tenantId: "t1",
+            conversationId: "c2",
+            rootMessageId: null,
+            html: "<p>Still live</p>",
+            plainText: "Still live",
+            subject: null,
+            mentions: [],
+            tabId: "tab-live-sibling",
+            savedAtMs: now - 60_000,
+          },
+        ]),
+      },
+    });
+    saveComposerDraft(buildDraftKey("t1", "c1"), {
+      html: "<p>Third</p>",
+      text: "Third",
+      subject: "",
+      mentions: [],
+      updatedAt: 1,
+    });
+
+    expect(migrateLegacyOutboxToDrafts()).toBe(2);
+    expect(loadComposerDraft(buildDraftKey("t1", "c1"))?.text).toBe("First\nSecond\nThird");
+    expect(loadComposerDraft(buildDraftKey("t1", "c2"))).toBeNull();
+    expect(JSON.parse(store.get("teamdust:inflight:v1") ?? "[]")).toHaveLength(1);
+  });
 });
