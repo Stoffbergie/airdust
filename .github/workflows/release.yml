@@ -11,6 +11,9 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   build:
     name: Build macOS app
@@ -23,8 +26,11 @@ jobs:
 
       - name: Check the tag matches the app version
         run: |
-          version=$(node -p "require('./apps/desktop/package.json').version")
-          test "${GITHUB_REF_NAME#v}" = "$version"
+          tag_version="${GITHUB_REF_NAME#v}"
+          desktop_version="$(node -p "require('./apps/desktop/package.json').version")"
+          cargo_version="$(sed -n 's/^version = "\(.*\)"/\1/p' apps/mcp-pipe/Cargo.toml | head -1)"
+          test "$tag_version" = "$desktop_version"
+          test "$tag_version" = "$cargo_version"
 
       - uses: pnpm/action-setup@v6
 
@@ -37,6 +43,10 @@ jobs:
         with:
           path: ~/Library/Caches/electron
           key: electron-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/mcp-pipe
 
       - run: pnpm install --frozen-lockfile
 
@@ -213,7 +223,8 @@ jobs:
   publish:
     name: Publish release
     needs: [build]
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v8
         with:
