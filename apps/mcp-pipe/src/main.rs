@@ -66,22 +66,63 @@ fn read_endpoint() -> Option<Endpoint> {
     Some(Endpoint { host, port })
 }
 
-fn try_start_helper() {
-    let candidates: Vec<PathBuf> = vec![
+fn try_start_helper_bundle() -> bool {
+    let helper_candidates: Vec<PathBuf> = vec![
         PathBuf::from("/Applications/Teamdust Helper.app/Contents/MacOS/teamdust-helper"),
         init::home_dir()
             .map(|h| h.join("Applications/Teamdust Helper.app/Contents/MacOS/teamdust-helper"))
             .unwrap_or_default(),
     ];
-    for candidate in candidates {
+    for candidate in helper_candidates {
         if candidate.is_file() {
-            let _ = Command::new(&candidate)
+            return Command::new(&candidate)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .spawn();
-            return;
+                .spawn()
+                .is_ok();
         }
+    }
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn try_open_app_in_background() -> bool {
+    let app_candidates: Vec<PathBuf> = vec![
+        PathBuf::from("/Applications/Teamdust.app"),
+        init::home_dir()
+            .map(|h| h.join("Applications/Teamdust.app"))
+            .unwrap_or_default(),
+    ];
+    for bundle in app_candidates {
+        if bundle.is_dir() {
+            let mut cmd = Command::new("/usr/bin/open");
+            cmd.args(["-n", "-g", "-a"]).arg(&bundle);
+            for var in ["HOME", "TEAMDUST_MODE"] {
+                if let Ok(val) = env::var(var) {
+                    cmd.args(["--env", &format!("{var}={val}")]);
+                }
+            }
+            return cmd
+                .args(["--args", "--background"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+        }
+    }
+    false
+}
+
+fn try_start_local_server() {
+    if try_start_helper_bundle() {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = try_open_app_in_background();
     }
 }
 
@@ -102,7 +143,7 @@ fn ensure_endpoint() -> Result<Endpoint, String> {
         }
     }
 
-    try_start_helper();
+    try_start_local_server();
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
         if let Some(ep) = read_endpoint() {
