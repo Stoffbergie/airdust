@@ -1,8 +1,16 @@
-import type { DesktopBridge, DesktopServerConnection } from "@teamdust/contracts";
+import type {
+  DesktopBridge,
+  DesktopServerConnection,
+  DesktopUpdateState,
+} from "@teamdust/contracts";
 import { contextBridge, ipcRenderer } from "electron";
 
 import {
+  APP_UPDATE_STATE_CHANNEL,
+  CHECK_FOR_APP_UPDATES_CHANNEL,
+  GET_APP_UPDATE_STATE_CHANNEL,
   GET_SERVER_CONNECTION_CHANNEL,
+  INSTALL_APP_UPDATE_CHANNEL,
   NOTIFICATION_CLICK_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
@@ -17,6 +25,17 @@ ipcRenderer.on(
   },
 );
 
+let lastAppUpdateState: DesktopUpdateState | null = null;
+const appUpdateListeners = new Set<(state: DesktopUpdateState) => void>();
+
+ipcRenderer.on(
+  APP_UPDATE_STATE_CHANNEL,
+  (_event: Electron.IpcRendererEvent, updateState: DesktopUpdateState) => {
+    lastAppUpdateState = updateState;
+    for (const listener of appUpdateListeners) listener(updateState);
+  },
+);
+
 const bridge: DesktopBridge = {
   getServerConnection: () =>
     ipcRenderer.sendSync(GET_SERVER_CONNECTION_CHANNEL) as DesktopServerConnection | null,
@@ -28,6 +47,18 @@ const bridge: DesktopBridge = {
       notificationListeners.delete(listener);
     };
   },
+  getAppUpdateState: () =>
+    ipcRenderer.invoke(GET_APP_UPDATE_STATE_CHANNEL) as Promise<DesktopUpdateState>,
+  onAppUpdateState: (listener) => {
+    appUpdateListeners.add(listener);
+    if (lastAppUpdateState !== null) listener(lastAppUpdateState);
+    return () => {
+      appUpdateListeners.delete(listener);
+    };
+  },
+  checkForAppUpdates: () =>
+    ipcRenderer.invoke(CHECK_FOR_APP_UPDATES_CHANNEL) as Promise<DesktopUpdateState>,
+  installAppUpdate: () => ipcRenderer.invoke(INSTALL_APP_UPDATE_CHANNEL) as Promise<boolean>,
 };
 
 contextBridge.exposeInMainWorld("teamdustDesktop", bridge);

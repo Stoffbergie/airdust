@@ -1,7 +1,15 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- Plain Node build script for the standalone UI-less Teamdust Helper.app bundle.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+
+import { buildIcns } from "./lib/icon.ts";
+import {
+  configuredDeveloperIdentity,
+  notarizeAndStapleApp,
+  signBundleWithLocalIdentity,
+} from "./lib/signing.ts";
 
 const PRODUCT_NAME = "Teamdust Helper";
 const HELPER_BUNDLE_ID = "dev.stoff.teamdust.helper";
@@ -23,6 +31,14 @@ function readVersion(): string {
   return String(pkg.version ?? "2.0.0");
 }
 
+function escapeXml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
 function infoPlist(version: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -32,20 +48,22 @@ function infoPlist(version: string): string {
   <string>en</string>
   <key>CFBundleExecutable</key>
   <string>teamdust-helper</string>
+  <key>CFBundleIconFile</key>
+  <string>icon.icns</string>
   <key>CFBundleIdentifier</key>
-  <string>${HELPER_BUNDLE_ID}</string>
+  <string>${escapeXml(HELPER_BUNDLE_ID)}</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>${PRODUCT_NAME}</string>
+  <string>${escapeXml(PRODUCT_NAME)}</string>
   <key>CFBundleDisplayName</key>
-  <string>${PRODUCT_NAME}</string>
+  <string>${escapeXml(PRODUCT_NAME)}</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>${version}</string>
+  <string>${escapeXml(version)}</string>
   <key>CFBundleVersion</key>
-  <string>${version}</string>
+  <string>${escapeXml(version)}</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>
@@ -55,53 +73,156 @@ function infoPlist(version: string): string {
 `;
 }
 
+function signHelperBundle(appPath: string): void {
+  if (process.platform !== "darwin") return;
+  run("clear extended attributes", "xattr", ["-cr", appPath]);
+  const developerIdentity = configuredDeveloperIdentity();
+  if (developerIdentity !== null) {
+    const cliBinary = NodePath.join(appPath, "Contents/Resources/cli/teamdust");
+    run("sign helper CLI binary with Developer ID", "codesign", [
+      "--force",
+      "--options",
+      "runtime",
+      "--timestamp",
+      "--sign",
+      developerIdentity,
+      cliBinary,
+    ]);
+    run("sign helper bundle with Developer ID", "codesign", [
+      "--force",
+      "--options",
+      "runtime",
+      "--timestamp",
+      "--sign",
+      developerIdentity,
+      appPath,
+    ]);
+    run("verify helper signature", "codesign", ["--verify", "--deep", "--strict", appPath]);
+    notarizeAndStapleApp(appPath, "build:helper");
+    return;
+  }
+  if (signBundleWithLocalIdentity(appPath, "build:helper")) return;
+  run('sign helper ad hoc ("-")', "codesign", ["--force", "--deep", "--sign", "-", appPath]);
+  run("verify helper signature", "codesign", ["--verify", "--deep", "--strict", appPath]);
+}
+
+function copyServerResources(targetServerDir: string): void {
+  const sourceServerDir = NodePath.join(repoRoot, "apps/server/dist");
+  NodeFS.mkdirSync(targetServerDir, { recursive: true });
+  for (const entry of NodeFS.readdirSync(sourceServerDir, { withFileTypes: true })) {
+    const src = NodePath.join(sourceServerDir, entry.name);
+    const dst = NodePath.join(targetServerDir, entry.name);
+    if (entry.isDirectory()) {
+      NodeFS.cpSync(src, dst, { recursive: true });
+    } else if (entry.name.endsWith(".mjs")) {
+      NodeFS.copyFileSync(src, dst);
+    }
+  }
+}
+
+const INSTALL_HELPER_SCRIPT = `#!/usr/bin/env bash
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+TARGET_APP="/Applications/Teamdust Helper.app"
+BIN_DIR="$HOME/.local/bin"
+
+if [ ! -d "$SCRIPT_DIR/Teamdust Helper.app" ]; then
+  echo "Teamdust Helper.app not found next to install.sh" >&2
+  exit 1
+fi
+
+echo "Installing Teamdust Helper.app to $TARGET_APP..."
+rm -rf "$TARGET_APP"
+ditto "$SCRIPT_DIR/Teamdust Helper.app" "$TARGET_APP"
+xattr -cr "$TARGET_APP" 2>/dev/null || true
+
+IDENTITY="\${TEAMDUST_SIGNING_IDENTITY:-Teamdust Local Signing}"
+if codesign -dvv "$TARGET_APP" 2>&1 | grep -q '^Authority=Developer ID Application:'; then
+  echo "Preserving Apple Developer ID signature on Teamdust Helper.app..."
+elif security find-identity -p codesigning 2>/dev/null | grep -Fq "\\"$IDENTITY\\""; then
+  echo "Signing Teamdust Helper.app with $IDENTITY..."
+  codesign --force --deep --sign "$IDENTITY" "$TARGET_APP"
+  codesign --verify --deep --strict "$TARGET_APP"
+fi
+
+mkdir -p "$BIN_DIR"
+ln -sfn "$TARGET_APP/Contents/Resources/cli/teamdust" "$BIN_DIR/teamdust"
+
+echo ""
+echo "Installed:"
+echo "  Helper: $TARGET_APP"
+echo "  CLI/MCP: $BIN_DIR/teamdust"
+echo ""
+echo "Next steps:"
+echo "  1. Ensure $BIN_DIR is on your PATH."
+echo "  2. Run: teamdust init"
+echo "  3. Run: teamdust doctor"
+`;
+
 function main(): void {
-  const version = readVersion();
-  run("generate CLI manifest", "pnpm", ["run", "generate:cli-manifest"]);
-  run("build server bundle", "pnpm", ["--filter", "@teamdust/server", "build"]);
-  run(
-    "build native Rust CLI and helper",
-    "cargo",
-    ["build", "--release"],
-    NodePath.join(repoRoot, "apps/mcp-pipe"),
-  );
-
-  const arch = process.arch === "arm64" ? "mac-arm64" : `mac-${process.arch}`;
-  const outRoot = NodePath.join(releaseDirectory, arch);
-  const appBundle = NodePath.join(outRoot, `${PRODUCT_NAME}.app`);
-  const macosDir = NodePath.join(appBundle, "Contents", "MacOS");
-  const resourcesDir = NodePath.join(appBundle, "Contents", "Resources");
-  const serverDir = NodePath.join(resourcesDir, "server");
-  const cliDir = NodePath.join(resourcesDir, "cli");
-
-  NodeFS.rmSync(appBundle, { recursive: true, force: true });
-  NodeFS.mkdirSync(macosDir, { recursive: true });
-  NodeFS.mkdirSync(serverDir, { recursive: true });
-  NodeFS.mkdirSync(cliDir, { recursive: true });
-
-  NodeFS.writeFileSync(
-    NodePath.join(appBundle, "Contents", "Info.plist"),
-    infoPlist(version),
-    "utf8",
-  );
-
-  const rustRelease = NodePath.join(repoRoot, "apps/mcp-pipe/target/release");
-  NodeFS.copyFileSync(
-    NodePath.join(rustRelease, "teamdust-helper"),
-    NodePath.join(macosDir, "teamdust-helper"),
-  );
-  NodeFS.chmodSync(NodePath.join(macosDir, "teamdust-helper"), 0o755);
-
-  NodeFS.copyFileSync(NodePath.join(rustRelease, "teamdust"), NodePath.join(cliDir, "teamdust"));
-  NodeFS.chmodSync(NodePath.join(cliDir, "teamdust"), 0o755);
-
-  const serverDist = NodePath.join(repoRoot, "apps/server/dist");
-  for (const entry of NodeFS.readdirSync(serverDist)) {
-    if (entry.endsWith(".map")) continue;
-    NodeFS.copyFileSync(NodePath.join(serverDist, entry), NodePath.join(serverDir, entry));
+  const skipBuild = process.argv.includes("--skip-build");
+  if (!skipBuild) {
+    run("generate CLI manifest", "pnpm", ["run", "generate:cli-manifest"]);
+    run("build server", "pnpm", ["--filter", "@teamdust/server", "build"]);
+    const cargoManifest = NodePath.join(repoRoot, "apps/mcp-pipe/Cargo.toml");
+    run("build native CLI and helper binaries", "cargo", [
+      "build",
+      "--release",
+      "--locked",
+      "--manifest-path",
+      cargoManifest,
+    ]);
   }
 
-  console.log(`[build:helper] built ${appBundle}`);
+  const version = readVersion();
+  const cliBinary = NodePath.join(repoRoot, "apps/mcp-pipe/target/release/teamdust");
+  const helperBinary = NodePath.join(repoRoot, "apps/mcp-pipe/target/release/teamdust-helper");
+  const stageDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-helper-stage-"));
+
+  try {
+    const stagedApp = NodePath.join(stageDir, `${PRODUCT_NAME}.app`);
+    const contentsDir = NodePath.join(stagedApp, "Contents");
+    const macosDir = NodePath.join(contentsDir, "MacOS");
+    const resourcesDir = NodePath.join(contentsDir, "Resources");
+    const cliDir = NodePath.join(resourcesDir, "cli");
+    const serverDir = NodePath.join(resourcesDir, "server");
+
+    NodeFS.mkdirSync(macosDir, { recursive: true });
+    NodeFS.mkdirSync(cliDir, { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(contentsDir, "Info.plist"), infoPlist(version));
+    NodeFS.copyFileSync(helperBinary, NodePath.join(macosDir, "teamdust-helper"));
+    NodeFS.chmodSync(NodePath.join(macosDir, "teamdust-helper"), 0o755);
+    NodeFS.copyFileSync(cliBinary, NodePath.join(cliDir, "teamdust"));
+    NodeFS.chmodSync(NodePath.join(cliDir, "teamdust"), 0o755);
+    copyServerResources(serverDir);
+    if (process.platform === "darwin") {
+      buildIcns(
+        NodePath.join(desktopDirectory, "resources/icon.png"),
+        NodePath.join(resourcesDir, "icon.icns"),
+        stageDir,
+        "build:helper",
+      );
+    }
+    NodeFS.copyFileSync(NodePath.join(repoRoot, "LICENSE"), NodePath.join(resourcesDir, "LICENSE"));
+
+    signHelperBundle(stagedApp);
+
+    const archDir = process.arch === "arm64" ? "mac-arm64" : `mac-${process.arch}`;
+    const targetApp = NodePath.join(releaseDirectory, archDir, `${PRODUCT_NAME}.app`);
+    const installScriptPath = NodePath.join(releaseDirectory, archDir, "install-helper.sh");
+    NodeFS.mkdirSync(NodePath.dirname(targetApp), { recursive: true });
+    NodeFS.rmSync(targetApp, { recursive: true, force: true });
+    if (process.platform === "darwin") {
+      run("copy helper bundle into release", "ditto", [stagedApp, targetApp]);
+    } else {
+      NodeFS.cpSync(stagedApp, targetApp, { recursive: true });
+    }
+    NodeFS.writeFileSync(installScriptPath, INSTALL_HELPER_SCRIPT, { mode: 0o755 });
+    NodeFS.chmodSync(installScriptPath, 0o755);
+    console.log(`[build:helper] Built ${targetApp}`);
+  } finally {
+    NodeFS.rmSync(stageDir, { recursive: true, force: true });
+  }
 }
 
 main();

@@ -1,5 +1,6 @@
 mod http;
 mod init;
+mod update_swap;
 
 use serde_json::{Value, json};
 use std::env;
@@ -334,6 +335,9 @@ fn exit_code_for_status(status: u16) -> i32 {
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("__apply-update") {
+        std::process::exit(update_swap::run_apply_update(&args[1..]));
+    }
     let manifest: Value = serde_json::from_str(MANIFEST_JSON).expect("embedded manifest JSON");
 
     let Some(command) = args.first().map(String::as_str) else {
