@@ -22,6 +22,16 @@ Tooling: pnpm workspaces with a catalog, Vite+ (`vp`), Node 26, TypeScript check
 - Nothing outside `apps/server/src/store/` touches SQLite directly.
 - Development on Linux uses `pnpm dev:fake` (`TEAMDUST_MODE=fake`) with rich multi-tenant sample data. Live mode requires macOS with Microsoft Teams 2 signed in.
 
+## Interface work
+
+The owner's standard for the interface is high, and generic generated-looking UI is rejected on sight: purple or indigo dark mode, glowing accent bars on sidebar items, two-tone sidebar cards, chat-app profile footers, a lone green "Available" pill.
+
+- Follow the Impeccable skill, installed locally at `.claude/skills/impeccable` or `.agents/skills/impeccable` (both are git-ignored). Before editing any interface code, read its `SKILL.md`, the playbook in `reference/` for the task at hand, and `reference/craft-floor.md`. This app is an "Operate" surface.
+- `PRODUCT.md` and `DESIGN.md` in the repository root record the product context and the visual system. Read them first, follow them, and update them when the design changes.
+- Teamdust is Maildust's sibling and must be told apart from it at a glance: warm stone instead of cold carbon, a chat's structure, and the thread line. Never borrow Maildust's greys or its star-field.
+- Nothing is on screen without a job. Status appears only when it changes what the user should do. A healthy state is silent, and no shortcut is printed outside the Shortcuts reference.
+- Before handing back interface work, run the detector over the source and over every view in a running app, in light and dark: `npx impeccable detect apps/web/src` and `npx impeccable detect http://localhost:<port>`. Fix every finding, or record why one is ignored with `npx impeccable ignores`. Then look at each rendered view and work through the skill's `critique`, `audit` and `polish` playbooks.
+
 ## Conventions
 
 - Readability over brevity: clear names, explicit control flow, named options. No dense expressions or premature abstractions.

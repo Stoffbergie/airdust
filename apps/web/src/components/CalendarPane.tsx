@@ -1,18 +1,23 @@
 import type { CalendarEvent, MeetingRsvpAction } from "@teamdust/contracts";
-import { formatDayHeading, formatMeetingRange } from "@teamdust/shared/timeWords";
-import { CalendarIcon, CommandIcon, ExternalLinkIcon, MessageSquareIcon } from "lucide-react";
+import { ArrowUpRightIcon, MessageSquareIcon } from "lucide-react";
 
+import {
+  dayKey,
+  formatClock,
+  formatDayLine,
+  formatDuration,
+  formatStartsSoon,
+} from "../lib/dayWords.ts";
 import { openExternalLink } from "../lib/external.ts";
 import { useNowMillis } from "../lib/useNow.ts";
 import { Button } from "./ui/button.tsx";
-import { IconButton } from "./ui/icon-button.tsx";
-import { ICON, SidebarToggleGlyph } from "./ui/icons.tsx";
+import { SMALL_ICON } from "./ui/icons.tsx";
+import { PaneHeader } from "./ui/pane-header.tsx";
 
 interface CalendarPaneProps {
   readonly events: ReadonlyArray<CalendarEvent>;
   readonly sidebarCollapsed: boolean;
   readonly onToggleSidebar: () => void;
-  readonly onOpenPalette: () => void;
   readonly onRsvp: (eventId: string, action: MeetingRsvpAction) => Promise<void>;
   readonly onOpenMeetingChat: (conversationId: string) => void;
 }
@@ -27,148 +32,178 @@ const RSVP_OPTIONS: ReadonlyArray<{
   { action: "decline", label: "Decline", match: "declined" },
 ];
 
+const LONG_DATE_FMT = new Intl.DateTimeFormat("en-US", {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+});
+
+interface AgendaDay {
+  readonly key: string;
+  readonly heading: string;
+  readonly date: string;
+  readonly events: Array<CalendarEvent>;
+}
+
+function groupByDay(events: ReadonlyArray<CalendarEvent>, nowMillis: number): Array<AgendaDay> {
+  const days: Array<AgendaDay> = [];
+  for (const event of events) {
+    const key = dayKey(event.startAt);
+    const current = days[days.length - 1];
+    if (current !== undefined && current.key === key) {
+      current.events.push(event);
+    } else {
+      const heading = formatDayLine(event.startAt, nowMillis);
+      const date = LONG_DATE_FMT.format(Date.parse(event.startAt));
+      days.push({ key, heading, date: heading === date ? "" : date, events: [event] });
+    }
+  }
+  return days;
+}
+
+function AgendaRow({
+  event,
+  nowMillis,
+  onRsvp,
+  onOpenMeetingChat,
+}: {
+  readonly event: CalendarEvent;
+  readonly nowMillis: number;
+  readonly onRsvp: (eventId: string, action: MeetingRsvpAction) => Promise<void>;
+  readonly onOpenMeetingChat: (conversationId: string) => void;
+}) {
+  const startsSoon = formatStartsSoon(event.startAt, event.endAt, nowMillis);
+  const declined = event.responseStatus === "declined";
+  const { conversationId, joinUrl } = event;
+  const invited = event.attendees.length;
+  const details = [
+    event.organizerName,
+    event.location,
+    invited > 0 ? `${invited} invited` : null,
+  ].filter((part): part is string => part !== null && part.length > 0);
+
+  return (
+    <li
+      data-agenda-row
+      className="flex flex-wrap items-center gap-x-5 gap-y-2.5 border-b border-hairline py-3.5"
+    >
+      <div className="flex w-22 shrink-0 flex-col">
+        <span className={`tabular text-ui font-medium ${declined ? "text-muted" : "text-fg"}`}>
+          {event.isAllDay ? "All day" : formatClock(event.startAt)}
+        </span>
+        {startsSoon !== null ? (
+          <span className="tabular text-meta font-medium text-fg">{startsSoon}</span>
+        ) : (
+          <span className="tabular text-meta text-secondary">
+            {event.isAllDay ? "" : formatDuration(event.startAt, event.endAt)}
+          </span>
+        )}
+      </div>
+
+      <div className="flex min-w-56 flex-1 flex-col">
+        <h3
+          className={`select-text truncate text-ui font-semibold ${
+            declined ? "text-muted line-through" : "text-fg"
+          }`}
+        >
+          {event.subject}
+        </h3>
+        <p className="truncate text-label text-secondary">{details.join(" · ")}</p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        {event.responseStatus === "organizer" ? (
+          <span className="pr-1 text-label text-secondary">You’re organising</span>
+        ) : (
+          <div
+            role="group"
+            aria-label={`Respond to ${event.subject}`}
+            className="flex items-center rounded-button p-0.5 ring-1 ring-inset ring-hairline-strong"
+          >
+            {RSVP_OPTIONS.map((option) => {
+              const chosen = event.responseStatus === option.match;
+              return (
+                <button
+                  key={option.action}
+                  type="button"
+                  aria-pressed={chosen}
+                  onClick={() => void onRsvp(event.id, option.action)}
+                  className={`focus-inset flex h-6 items-center rounded-segment px-2.5 text-label transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
+                    chosen ? "bg-chip font-medium text-fg" : "text-secondary hover:text-fg"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {conversationId !== null ? (
+          <Button tone="plain" size="small" onClick={() => onOpenMeetingChat(conversationId)}>
+            <MessageSquareIcon {...SMALL_ICON} />
+            Chat
+          </Button>
+        ) : null}
+
+        {joinUrl !== null ? (
+          <Button
+            tone={startsSoon !== null ? "main" : "soft"}
+            size="small"
+            className="px-3"
+            onClick={() => void openExternalLink(joinUrl)}
+          >
+            Join
+            <ArrowUpRightIcon {...SMALL_ICON} />
+          </Button>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
 export function CalendarPane({
   events,
   sidebarCollapsed,
   onToggleSidebar,
-  onOpenPalette,
   onRsvp,
   onOpenMeetingChat,
 }: CalendarPaneProps) {
   const nowMillis = useNowMillis();
-  const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
-  const groups = new Map<string, Array<CalendarEvent>>();
-  for (const event of events) {
-    const heading = formatDayHeading(event.startAt, nowMillis);
-    const list = groups.get(heading) ?? [];
-    list.push(event);
-    groups.set(heading, list);
-  }
+  const days = groupByDay(events, nowMillis);
 
   return (
-    <main className="reader-ground relative flex min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="app-drag flex h-topline shrink-0 items-center justify-between px-actions pt-topline-pad">
-        <div className="flex items-center gap-3.5">
-          {sidebarCollapsed ? (
-            <>
-              {isDesktop ? (
-                <span className="h-3 w-window-buttons shrink-0" aria-hidden="true" />
-              ) : null}
-              <IconButton label="Show sidebar" onClick={onToggleSidebar}>
-                <SidebarToggleGlyph />
-              </IconButton>
-            </>
-          ) : null}
-        </div>
-        <IconButton label="Command palette (Cmd+K)" onClick={onOpenPalette}>
-          <CommandIcon {...ICON} />
-        </IconButton>
-      </div>
+    <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+      <PaneHeader title="Calendar" onShowSidebar={sidebarCollapsed ? onToggleSidebar : undefined} />
 
-      <div className="flex-1 overflow-y-auto px-reader pt-2 pb-10">
-        <div className="max-w-2xl">
-          <header className="pb-6">
-            <h1 className="text-subject text-fg">Calendar</h1>
-            <p className="mt-0.5 tabular text-meta text-secondary">
-              {events.length} upcoming {events.length === 1 ? "meeting" : "meetings"}
-            </p>
-          </header>
-
-          {events.length === 0 ? (
-            <p className="text-body text-secondary">No upcoming meetings in the next 7 days.</p>
-          ) : (
-            <div className="space-y-7">
-              {Array.from(groups.entries()).map(([heading, dayEvents]) => (
-                <section key={heading}>
-                  <h2 className="mb-3 text-type-label uppercase text-muted">{heading}</h2>
-                  <div className="space-y-3">
-                    {dayEvents.map((event) => {
-                      let statusLabel = "Awaiting reply";
-                      if (event.responseStatus === "organizer") statusLabel = "Organiser";
-                      else if (event.responseStatus === "accepted") statusLabel = "Accepted";
-                      else if (event.responseStatus === "tentative") statusLabel = "Tentative";
-                      else if (event.responseStatus === "declined") statusLabel = "Declined";
-
-                      return (
-                        <article
-                          key={event.id}
-                          className="flex flex-wrap items-start gap-3 rounded-row bg-soft py-3.5 pr-3.5 pl-4"
-                        >
-                          <CalendarIcon
-                            {...ICON}
-                            className="mt-0.5 shrink-0 text-icon"
-                            aria-hidden="true"
-                          />
-                          <div className="flex min-w-48 flex-1 flex-col">
-                            <p className="select-text font-medium text-fg">{event.subject}</p>
-                            <p className="tabular mt-0.5 select-text text-ui text-fg-body">
-                              {formatMeetingRange(event.startAt, event.endAt)}
-                            </p>
-                            <p className="mt-0.5 text-label text-secondary">
-                              {event.organizerName}
-                              {event.location ? ` · ${event.location}` : ""} · {statusLabel} ·{" "}
-                              {event.attendees.length} invited
-                            </p>
-
-                            {event.responseStatus !== "organizer" ? (
-                              <div
-                                role="group"
-                                aria-label="Respond to meeting"
-                                className="mt-3 flex flex-wrap items-center gap-1.5"
-                              >
-                                {RSVP_OPTIONS.map((opt) => {
-                                  const selected = event.responseStatus === opt.match;
-                                  return (
-                                    <button
-                                      key={opt.action}
-                                      type="button"
-                                      aria-pressed={selected}
-                                      onClick={() => void onRsvp(event.id, opt.action)}
-                                      className={`flex h-chip items-center rounded-full px-3 text-label transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
-                                        selected
-                                          ? "bg-popover-chosen font-medium text-fg ring-1 ring-inset ring-pill-border"
-                                          : "bg-chip text-fg-read hover:text-fg"
-                                      }`}
-                                    >
-                                      {opt.label}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            ) : null}
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {event.conversationId ? (
-                              <Button
-                                tone="plain"
-                                onClick={() => onOpenMeetingChat(event.conversationId as string)}
-                                className="h-header-button px-3 text-label"
-                              >
-                                <MessageSquareIcon size={14} strokeWidth={2.2} />
-                                Chat
-                              </Button>
-                            ) : null}
-                            {event.joinUrl ? (
-                              <Button
-                                tone="soft"
-                                onClick={() => void openExternalLink(event.joinUrl as string)}
-                                className="h-header-button px-3 text-label"
-                              >
-                                Join
-                                <ExternalLinkIcon size={13} strokeWidth={2.2} />
-                              </Button>
-                            ) : null}
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-        </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-reader pb-10">
+        {days.length === 0 ? (
+          <p className="pt-5 text-ui text-secondary">No meetings in the next 7 days.</p>
+        ) : (
+          <div className="max-w-[880px]">
+            {days.map((day) => (
+              <section key={day.key} aria-label={day.heading}>
+                <h2 className="flex items-baseline gap-2 border-b border-hairline pt-6 pb-2 text-ui font-semibold text-fg">
+                  {day.heading}
+                  {day.date.length > 0 ? (
+                    <span className="font-normal text-secondary">{day.date}</span>
+                  ) : null}
+                </h2>
+                <ul>
+                  {day.events.map((event) => (
+                    <AgendaRow
+                      key={event.id}
+                      event={event}
+                      nowMillis={nowMillis}
+                      onRsvp={onRsvp}
+                      onOpenMeetingChat={onOpenMeetingChat}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
       </div>
     </main>
   );

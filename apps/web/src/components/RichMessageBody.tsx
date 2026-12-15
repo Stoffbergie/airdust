@@ -32,14 +32,14 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-2 overflow-hidden rounded-row border border-composer-border bg-composer">
-      <div className="flex items-center justify-between border-b border-composer-divider px-3 py-1.5 text-row-meta text-secondary">
+    <div className="my-2 overflow-hidden rounded-row border border-hairline-strong bg-field">
+      <div className="flex items-center justify-between border-b border-hairline px-3 py-1.5 text-meta text-secondary">
         <span className="font-mono uppercase">{language ?? "code"}</span>
         <button
           type="button"
           onClick={handleCopy}
           aria-label="Copy code"
-          className="inline-flex items-center gap-1 rounded-clip px-1.5 py-0.5 text-row-meta text-secondary transition-colors hover:bg-soft hover:text-fg"
+          className="inline-flex items-center gap-1 rounded-clip px-1.5 py-0.5 text-meta text-secondary transition-colors hover:bg-soft hover:text-fg"
         >
           {copied ? (
             <CheckIcon size={12} strokeWidth={2.2} />
@@ -131,7 +131,7 @@ function renderNodes(
               event.preventDefault();
               void openExternalLink(node.href);
             }}
-            className="text-accent underline decoration-accent/40 underline-offset-2 transition-colors hover:decoration-accent"
+            className="text-fg underline decoration-muted underline-offset-3 transition-colors hover:decoration-fg"
           >
             {renderNodes(node.children, context, key)}
           </a>,
@@ -145,8 +145,8 @@ function renderNodes(
             data-mention={node.mri ?? ""}
             className={`inline-block rounded-clip px-1.5 py-px font-medium ${
               mentionsSelf
-                ? "bg-soft text-fg ring-1 ring-inset ring-accent/50"
-                : "bg-soft text-accent"
+                ? "bg-chip text-fg ring-1 ring-inset ring-hairline-strong"
+                : "bg-soft text-fg"
             }`}
           >
             {node.label}
@@ -167,7 +167,7 @@ function renderNodes(
                   name: node.alt || "Inline image",
                 })
               }
-              className="group/img block max-w-full cursor-zoom-in overflow-hidden rounded-row border border-hairline-strong bg-soft text-left transition-colors hover:border-accent/60"
+              className="group/img block max-w-full cursor-zoom-in overflow-hidden rounded-row border border-hairline-strong bg-soft text-left transition-colors hover:border-fg"
             >
               <img
                 src={node.src}
@@ -203,10 +203,7 @@ function renderNodes(
       }
       case "blockquote":
         elements.push(
-          <blockquote
-            key={key}
-            className="my-2 border-l-2 border-hairline-strong pl-3 text-fg-read"
-          >
+          <blockquote key={key} className="my-2 border-l border-hairline-strong pl-3 text-fg-read">
             {renderNodes(node.children, context, key)}
           </blockquote>,
         );
@@ -259,7 +256,7 @@ function renderNodes(
             );
           }
           tableRows.push(
-            <tr key={rowKey} className="border-b border-composer-divider last:border-b-0">
+            <tr key={rowKey} className="border-b border-hairline last:border-b-0">
               {cells}
             </tr>,
           );
@@ -267,7 +264,7 @@ function renderNodes(
         elements.push(
           <div
             key={key}
-            className="my-2 overflow-x-auto rounded-row border border-composer-border bg-composer"
+            className="my-2 overflow-x-auto rounded-row border border-hairline-strong bg-field"
           >
             <table className="w-full border-collapse text-left text-label">
               <tbody>{tableRows}</tbody>

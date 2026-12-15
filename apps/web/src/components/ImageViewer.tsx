@@ -69,17 +69,17 @@ export function ImageViewer({ image, onClose }: ImageViewerProps) {
         {isExternalHttp ? (
           <IconButton
             label="Open original image"
-            size="header"
+            size="small"
             onClick={() => void openExternalLink(safeSrc)}
           >
             <ExternalLinkIcon size={15} strokeWidth={2.2} />
           </IconButton>
         ) : (
-          <IconButton label="Download image" size="header" onClick={handleDownload}>
+          <IconButton label="Download image" size="small" onClick={handleDownload}>
             <DownloadIcon size={15} strokeWidth={2.2} />
           </IconButton>
         )}
-        <IconButton label="Close image viewer" size="header" onClick={onClose}>
+        <IconButton label="Close image viewer" size="small" onClick={onClose}>
           <XIcon {...ICON} />
         </IconButton>
       </div>
@@ -89,7 +89,7 @@ export function ImageViewer({ image, onClose }: ImageViewerProps) {
         alt={image.alt}
         data-enlarged-image=""
         onClick={(event) => event.stopPropagation()}
-        className="max-h-[calc(100vh-96px)] max-w-[calc(100vw-80px)] cursor-default rounded-row border border-composer-border bg-composer object-contain shadow-composer"
+        className="max-h-[calc(100vh-96px)] max-w-[calc(100vw-80px)] cursor-default rounded-panel border border-panel-border bg-panel object-contain shadow-panel"
       />
     </div>
   );

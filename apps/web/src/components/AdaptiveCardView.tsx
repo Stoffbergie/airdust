@@ -10,7 +10,7 @@ interface AdaptiveCardViewProps {
   readonly onOpenImage: (image: EnlargedImage) => void;
 }
 
-function accentBarClass(tone: AdaptiveCardTone): string {
+function toneDotClass(tone: AdaptiveCardTone): string | null {
   switch (tone) {
     case "good":
       return "bg-presence-available";
@@ -19,9 +19,8 @@ function accentBarClass(tone: AdaptiveCardTone): string {
     case "attention":
       return "bg-danger";
     case "accent":
-      return "bg-accent";
     case "default":
-      return "bg-hairline-strong";
+      return null;
   }
 }
 
@@ -32,13 +31,13 @@ function textBlockColorClass(
   if (color === "good") return "text-presence-available";
   if (color === "warning") return "text-amber";
   if (color === "attention") return "text-danger";
-  if (color === "accent") return "text-accent";
+  if (color === "accent") return "text-fg";
   if (color === "subtle" || isSubtle) return "text-secondary";
   return "text-fg-body";
 }
 
 function textBlockSizeClass(size: "small" | "default" | "medium" | "large"): string {
-  if (size === "small") return "text-row-meta";
+  if (size === "small") return "text-meta";
   if (size === "medium" || size === "large") return "text-ui";
   return "text-label";
 }
@@ -83,29 +82,37 @@ export function AdaptiveCardView({ cards, onOpenImage }: AdaptiveCardViewProps) 
           `${card.id}:act`,
           (act) => `${act.title}:${act.url}`,
         );
+        const toneDot = toneDotClass(card.accent);
         return (
           <div
             key={card.id}
             data-adaptive-card={card.id}
-            className="relative max-w-xl overflow-hidden rounded-row border border-composer-border bg-composer"
+            className="max-w-xl overflow-hidden rounded-row border border-hairline-strong bg-field"
           >
-            <span
-              aria-hidden="true"
-              className={`absolute inset-y-0 left-0 w-0.5 ${accentBarClass(card.accent)}`}
-            />
-            <div className="space-y-2.5 py-3 pr-4 pl-4">
+            <div className="space-y-2.5 px-4 py-3">
               {card.provider !== null || card.title !== null || card.subtitle !== null ? (
                 <div>
                   {card.provider !== null ? (
-                    <div className="mb-1 inline-flex items-center rounded-clip bg-soft px-1.5 py-0.5 text-type-label uppercase text-secondary">
-                      {card.provider}
+                    <div className="mb-1 inline-flex items-center gap-1.5 text-meta font-medium text-secondary">
+                      {toneDot !== null ? (
+                        <span aria-hidden="true" className={`size-1.5 rounded-full ${toneDot}`} />
+                      ) : null}
+                      <span>{card.provider}</span>
                     </div>
                   ) : null}
                   {card.title !== null ? (
-                    <div className="select-text text-ui font-semibold text-fg">{card.title}</div>
+                    <div className="flex items-center gap-1.5 select-text text-ui font-semibold text-fg">
+                      {card.provider === null && toneDot !== null ? (
+                        <span
+                          aria-hidden="true"
+                          className={`size-1.5 shrink-0 rounded-full ${toneDot}`}
+                        />
+                      ) : null}
+                      <span>{card.title}</span>
+                    </div>
                   ) : null}
                   {card.subtitle !== null ? (
-                    <div className="mt-0.5 select-text text-row-meta text-secondary">
+                    <div className="mt-0.5 select-text text-meta text-secondary">
                       {card.subtitle}
                     </div>
                   ) : null}
@@ -151,7 +158,7 @@ export function AdaptiveCardView({ cards, onOpenImage }: AdaptiveCardViewProps) 
                   return (
                     <pre
                       key={blockKey}
-                      className="select-text overflow-x-auto rounded-clip border border-composer-divider bg-faint px-3 py-2 font-mono text-code text-fg-body"
+                      className="select-text overflow-x-auto rounded-clip border border-hairline bg-faint px-3 py-2 font-mono text-code text-fg-body"
                     >
                       <code>{block.code}</code>
                     </pre>
@@ -187,10 +194,9 @@ export function AdaptiveCardView({ cards, onOpenImage }: AdaptiveCardViewProps) 
                   {keyedActions.map(({ item: action, key: actionKey }) => {
                     const safeUrl = sanitizeExternalUrl(action.url);
                     if (safeUrl === null) return null;
-                    let styleClass =
-                      "border-composer-border bg-soft text-fg hover:border-hairline-strong";
+                    let styleClass = "border-hairline-strong bg-soft text-fg hover:bg-open";
                     if (action.style === "positive") {
-                      styleClass = "border-accent/45 bg-soft text-accent hover:bg-open";
+                      styleClass = "border-transparent bg-fg text-ground hover:opacity-90";
                     } else if (action.style === "destructive") {
                       styleClass = "border-danger/45 bg-soft text-danger hover:bg-open";
                     }
@@ -199,7 +205,7 @@ export function AdaptiveCardView({ cards, onOpenImage }: AdaptiveCardViewProps) 
                         key={actionKey}
                         type="button"
                         onClick={() => void openExternalLink(safeUrl)}
-                        className={`inline-flex h-header-button items-center gap-1.5 rounded-button border px-3 text-label font-medium transition-[scale,background-color,border-color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${styleClass}`}
+                        className={`inline-flex h-small-button items-center gap-1.5 rounded-button border px-3 text-label font-medium transition-[scale,background-color,border-color,opacity] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${styleClass}`}
                       >
                         <span>{action.title}</span>
                         <ExternalLinkIcon size={12} strokeWidth={2.2} className="opacity-75" />

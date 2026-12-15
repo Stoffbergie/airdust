@@ -69,7 +69,9 @@ export function EmojiPickerPopover({
                 onClose();
               }}
               className={`flex size-8 items-center justify-center rounded-button text-ui transition-colors ${
-                active ? "bg-popover-chosen ring-1 ring-inset ring-pill-border" : "hover:bg-soft"
+                active
+                  ? "bg-popover-chosen ring-1 ring-inset ring-hairline-strong"
+                  : "hover:bg-soft"
               }`}
             >
               {choice.emoji}
@@ -83,7 +85,7 @@ export function EmojiPickerPopover({
       <div className="space-y-2.5">
         {EMOJI_CATEGORIES.map((category) => (
           <div key={category.id}>
-            <div className="mb-1 px-1 text-row-meta font-medium text-muted">{category.label}</div>
+            <div className="mb-1 px-1 text-meta font-medium text-muted">{category.label}</div>
             <div className="grid grid-cols-8 gap-0.5">
               {category.items.map((choice) => {
                 const active = reactedKeys.has(choice.key);
@@ -99,7 +101,7 @@ export function EmojiPickerPopover({
                     }}
                     className={`flex size-8 items-center justify-center rounded-button text-ui transition-colors ${
                       active
-                        ? "bg-popover-chosen ring-1 ring-inset ring-pill-border"
+                        ? "bg-popover-chosen ring-1 ring-inset ring-hairline-strong"
                         : "hover:bg-soft"
                     }`}
                   >
@@ -120,17 +122,17 @@ export function EmojiPickerPopover({
       role="dialog"
       aria-label="Emoji reaction picker"
       data-emoji-picker=""
-      className="absolute right-0 top-full z-40 mt-1.5 flex w-72 flex-col overflow-hidden rounded-popover border border-popover-border bg-popover shadow-popover"
+      className="absolute right-0 top-full z-40 mt-1.5 flex w-72 animate-popover-in flex-col overflow-hidden rounded-popover border border-popover-border bg-popover shadow-popover"
     >
-      <div className="border-b border-composer-divider p-2">
+      <div className="border-b border-hairline p-2">
         <input
           type="text"
           autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search emoji..."
+          placeholder="Search emoji"
           aria-label="Search emoji"
-          className="h-8 w-full select-text rounded-button border border-composer-border bg-ground px-2.5 text-label text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
+          className="h-8 w-full select-text rounded-button border border-hairline-strong bg-field px-2.5 text-label text-fg outline-none placeholder:text-secondary focus:border-fg"
         />
       </div>
 
