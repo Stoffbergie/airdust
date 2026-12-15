@@ -40,7 +40,7 @@ import {
 } from "./epconvClient.ts";
 import { parseTeamsMeetingLink } from "./meetingLink.ts";
 import { fromNgcSdp, toNgcSdp } from "./sdpNgc.ts";
-import { fetchTrapIceServers } from "./trapRelay.ts";
+import { clearTrapIceCache, fetchTrapIceServers } from "./trapRelay.ts";
 import { TrouterClient, type TrouterSignalEvent } from "./trouterClient.ts";
 
 interface ActiveLiveCallContext {
@@ -203,6 +203,11 @@ export const layer = Layer.effect(
 
     let activeTrouter: TrouterClient | null = null;
     let activeTrouterTenantId: string | null = null;
+    let connectingTrouter: {
+      readonly tenantId: string;
+      readonly client: TrouterClient;
+      readonly promise: Promise<TrouterClient>;
+    } | null = null;
     let activeCall: ActiveLiveCallContext | null = null;
     let startingCall = false;
     const activeSubscribers = new Map<string, number>();
@@ -219,6 +224,11 @@ export const layer = Layer.effect(
     const getSnapshotSync = (): CallSnapshot | null => runSync(Ref.get(stateRef));
 
     const stopTrouter = (): void => {
+      if (connectingTrouter !== null) {
+        const pending = connectingTrouter;
+        connectingTrouter = null;
+        pending.client.stop();
+      }
       if (activeTrouter !== null) {
         activeTrouter.stop();
         activeTrouter = null;
@@ -383,6 +393,9 @@ export const layer = Layer.effect(
       ) {
         return activeTrouter;
       }
+      if (connectingTrouter !== null && connectingTrouter.tenantId === session.tenantId) {
+        return connectingTrouter.promise;
+      }
       stopTrouter();
       const trouterRegion = session.region === "eu" || session.region === "emea" ? "eu" : "global";
       const client = new TrouterClient({
@@ -399,19 +412,31 @@ export const layer = Layer.effect(
           }
         },
       });
-      await client.connect();
-      if (activeTrouter !== null && activeTrouter !== client) {
-        activeTrouter.stop();
-      }
-      activeTrouter = client;
-      activeTrouterTenantId = session.tenantId;
-      return client;
+      const promise = (async () => {
+        try {
+          await client.connect();
+          if (connectingTrouter?.client !== client) {
+            client.stop();
+            throw new Error("Trouter connection was cancelled.");
+          }
+          activeTrouter = client;
+          activeTrouterTenantId = session.tenantId;
+          return client;
+        } finally {
+          if (connectingTrouter?.client === client) {
+            connectingTrouter = null;
+          }
+        }
+      })();
+      connectingTrouter = { tenantId: session.tenantId, client, promise };
+      return promise;
     };
 
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         activeCall = null;
         stopTrouter();
+        clearTrapIceCache();
       }),
     );
 
@@ -444,6 +469,7 @@ export const layer = Layer.effect(
                 fetchTrapIceServers({
                   skypeToken: session.skypeToken,
                   region: session.region,
+                  ...(session.selfMri.length > 0 ? { cacheKey: session.selfMri } : {}),
                 }),
                 ensureTrouterConnected(session),
               ]);

@@ -549,10 +549,11 @@ export function App() {
     resolution: null,
     iceState: "idle",
   });
-
   const callEngineRef = useRef<WebRtcCallEngine | null>(null);
   const activeCallRef = useRef<CallSnapshot | null>(null);
   const ownedCallIdRef = useRef<string | null>(null);
+  const handleToggleCallMuteRef = useRef<() => void>(() => {});
+  const handleLeaveCallRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     activeCallRef.current = activeCall;
@@ -564,6 +565,9 @@ export function App() {
       onLocalStreamChange: (stream) => setLocalCallStream(stream),
       onRemoteTracksChange: (tracks) => setRemoteCallTracks(tracks),
       onStatsChange: (stats) => setCallStats(stats),
+      onHardwareMuteToggle: () => {
+        handleToggleCallMuteRef.current();
+      },
       onScreenShareStopped: () => {
         const current = activeCallRef.current;
         if (current === null) return;
@@ -607,6 +611,77 @@ export function App() {
       callEngineRef.current?.dispose();
       callEngineRef.current = null;
     };
+  }, []);
+
+  useEffect(() => {
+    if (callLaunchTarget === null || activeCallRef.current !== null) return;
+    const activeTenantId = status?.activeTenantId ?? undefined;
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["calls.prepareMedia"](activeTenantId ? { tenantId: activeTenantId } : {});
+      }),
+    );
+  }, [callLaunchTarget, status?.activeTenantId]);
+
+  useEffect(() => {
+    const desktop = window.teamdustDesktop;
+    if (!desktop) return;
+    let nextMeeting: {
+      readonly title: string;
+      readonly joinUrl: string;
+      readonly startsInMinutes: number;
+    } | null = null;
+    if (activeCall === null) {
+      let bestStartMs = Number.POSITIVE_INFINITY;
+      for (const event of calendar) {
+        if (!event.joinUrl || event.responseStatus === "declined") continue;
+        const startMs = Date.parse(event.startAt);
+        const endMs = Date.parse(event.endAt);
+        if (!Number.isFinite(startMs)) continue;
+        const minutesUntil = Math.round((startMs - nowMillis) / 60_000);
+        const ongoing = Number.isFinite(endMs) && nowMillis >= startMs && nowMillis <= endMs;
+        if ((minutesUntil <= 15 && minutesUntil >= -5) || ongoing) {
+          if (startMs < bestStartMs) {
+            bestStartMs = startMs;
+            nextMeeting = {
+              title: event.subject,
+              joinUrl: event.joinUrl,
+              startsInMinutes: Math.max(0, minutesUntil),
+            };
+          }
+        }
+      }
+    }
+    desktop.syncCallTrayState({
+      activeCall:
+        activeCall !== null
+          ? { title: activeCall.title, muted: activeCall.muted, phase: activeCall.phase }
+          : null,
+      nextMeeting,
+    });
+  }, [activeCall, calendar, nowMillis]);
+
+  useEffect(() => {
+    const desktop = window.teamdustDesktop;
+    if (!desktop) return;
+    return desktop.onCallTrayAction((action) => {
+      if (action.kind === "toggleMute") {
+        handleToggleCallMuteRef.current();
+      } else if (action.kind === "expandCall") {
+        setCallMinimized(false);
+      } else if (action.kind === "leaveCall") {
+        handleLeaveCallRef.current();
+      } else if (action.kind === "joinMeeting") {
+        if (activeCallRef.current !== null) return;
+        setCallJoinError(null);
+        setCallLaunchTarget({
+          kind: "meeting",
+          title: action.title,
+          joinUrl: action.joinUrl,
+        });
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -841,6 +916,11 @@ export function App() {
       }),
     );
   }, []);
+
+  useEffect(() => {
+    handleToggleCallMuteRef.current = handleToggleCallMute;
+    handleLeaveCallRef.current = handleLeaveCall;
+  }, [handleLeaveCall, handleToggleCallMute]);
 
   const selectedRef = useRef<SelectedConversation | null>(null);
   const activeTenantIdRef = useRef<string | null>(null);

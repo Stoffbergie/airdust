@@ -12,7 +12,7 @@ import {
 } from "./epconvClient.ts";
 import { parseTeamsMeetingLink } from "./meetingLink.ts";
 import { fromNgcSdp, toNgcSdp } from "./sdpNgc.ts";
-import { fetchTrapIceServers, parseTrapTokenPayload } from "./trapRelay.ts";
+import { clearTrapIceCache, fetchTrapIceServers, parseTrapTokenPayload } from "./trapRelay.ts";
 import {
   buildRegistrationPayload,
   buildTrouterAckFrame,
@@ -82,6 +82,7 @@ describe("sdpNgc", () => {
     const ngc = toNgcSdp({ sdp: SAMPLE_CHROMIUM_SDP });
     expect(ngc).toContain("a=msid-semantic: WMS *");
     expect(ngc).toContain("m=audio 51234 RTP/SAVP 111 103");
+    expect(ngc).toContain("a=fmtp:111 minptime=10;useinbandfec=1;usedtx=1;maxaveragebitrate=40000");
     expect(ngc).toContain("c=IN IP4 198.51.100.10");
     expect(ngc).toContain("m=video 51234 RTP/SAVP 106 107 108 109 98 99 96 97");
     expect(ngc).toContain("profile-level-id=42C02A");
@@ -218,6 +219,45 @@ describe("sdpNgc", () => {
     expect(browserAnswer).not.toContain("\\");
     expect(browserAnswer).not.toContain("unoffered");
   });
+
+  it("prioritizes audio/red and audio/opus and merges Opus FEC/DTX fmtp without duplicate keys", () => {
+    const sdpWithRedAndOpusFmtp = [
+      "v=0",
+      "o=- 1 2 IN IP4 127.0.0.1",
+      "s=-",
+      "t=0 0",
+      "a=group:BUNDLE 0",
+      "m=audio 9 UDP/TLS/RTP/SAVPF 0 8 111 63 126",
+      "c=IN IP4 0.0.0.0",
+      "a=mid:0",
+      "a=sendrecv",
+      "a=rtpmap:0 PCMU/8000",
+      "a=rtpmap:8 PCMA/8000",
+      "a=rtpmap:111 opus/48000/2",
+      "a=fmtp:111 minptime=20;useinbandfec=1;stereo=1;usedtx=0",
+      "a=rtpmap:63 red/48000/2",
+      "a=fmtp:63 111/111",
+      "a=rtpmap:126 telephone-event/8000",
+      "a=ssrc:1001001 cname:teamdust",
+      "a=candidate:1 1 UDP 2122260223 198.51.100.10 51234 typ host",
+    ].join("\r\n");
+
+    const ngc = toNgcSdp({ sdp: sdpWithRedAndOpusFmtp });
+    expect(ngc).toContain("m=audio 51234 RTP/SAVP 63 111 0 8 126");
+
+    const fmtpLines = ngc.split("\r\n").filter((line) => line.startsWith("a=fmtp:111 "));
+    expect(fmtpLines.length).toBe(1);
+    const params = (fmtpLines[0] ?? "").slice("a=fmtp:111 ".length).split(";");
+    const keys = params.map((entry) => entry.split("=")[0]);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(params).toContain("stereo=1");
+    expect(params).toContain("minptime=10");
+    expect(params).toContain("useinbandfec=1");
+    expect(params).toContain("usedtx=1");
+    expect(params).toContain("maxaveragebitrate=40000");
+    expect(params).not.toContain("minptime=20");
+    expect(params).not.toContain("usedtx=0");
+  });
 });
 
 describe("trapRelay", () => {
@@ -262,6 +302,95 @@ describe("trapRelay", () => {
       },
     });
     expect(fetched.iceServers).toEqual([{ urls: ["stun:worldaz.relay.teams.microsoft.com:3478"] }]);
+  });
+
+  it("caches TRAP ICE servers per (cacheKey, region), enforces the 5-minute safety margin, and respects clearTrapIceCache", async () => {
+    clearTrapIceCache();
+    let fetchCount = 0;
+
+    const makeFetch =
+      (expires: number): typeof fetch =>
+      async () => {
+        fetchCount += 1;
+        return new Response(
+          JSON.stringify({
+            tokens: [
+              {
+                username: `turn-user-${fetchCount}`,
+                password: `turn-pass-${fetchCount}`,
+              },
+            ],
+            expires,
+          }),
+          { status: 200 },
+        );
+      };
+
+    try {
+      const first = await fetchTrapIceServers({
+        skypeToken: "tok-1",
+        region: "emea",
+        cacheKey: "tenant-1",
+        fetchImpl: makeFetch(604800),
+      });
+      const cached = await fetchTrapIceServers({
+        skypeToken: "tok-1",
+        region: "emea",
+        cacheKey: "tenant-1",
+        fetchImpl: makeFetch(604800),
+      });
+      expect(fetchCount).toBe(1);
+      expect(cached).toEqual(first);
+
+      const otherRegion = await fetchTrapIceServers({
+        skypeToken: "tok-1",
+        region: "global",
+        cacheKey: "tenant-1",
+        fetchImpl: makeFetch(604800),
+      });
+      expect(fetchCount).toBe(2);
+      expect(otherRegion.iceServers[0]?.username).toBe("turn-user-2");
+
+      const noKeyOne = await fetchTrapIceServers({
+        skypeToken: "tok-1",
+        region: "emea",
+        fetchImpl: makeFetch(604800),
+      });
+      const noKeyTwo = await fetchTrapIceServers({
+        skypeToken: "tok-1",
+        region: "emea",
+        fetchImpl: makeFetch(604800),
+      });
+      expect(fetchCount).toBe(4);
+      expect(noKeyOne.iceServers[0]?.username).toBe("turn-user-3");
+      expect(noKeyTwo.iceServers[0]?.username).toBe("turn-user-4");
+
+      await fetchTrapIceServers({
+        skypeToken: "tok-1",
+        region: "global",
+        cacheKey: "tenant-expiring",
+        fetchImpl: makeFetch(240),
+      });
+      await fetchTrapIceServers({
+        skypeToken: "tok-1",
+        region: "global",
+        cacheKey: "tenant-expiring",
+        fetchImpl: makeFetch(240),
+      });
+      expect(fetchCount).toBe(6);
+
+      clearTrapIceCache();
+      const afterClear = await fetchTrapIceServers({
+        skypeToken: "tok-1",
+        region: "emea",
+        cacheKey: "tenant-1",
+        fetchImpl: makeFetch(604800),
+      });
+      expect(fetchCount).toBe(7);
+      expect(afterClear.iceServers[0]?.username).toBe("turn-user-7");
+    } finally {
+      clearTrapIceCache();
+    }
   });
 });
 

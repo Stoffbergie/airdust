@@ -54,6 +54,32 @@ export interface DesktopNotificationTarget {
   readonly tenantId?: string;
 }
 
+/** Active call summary mirrored to the desktop menu bar tray. */
+export interface DesktopCallTrayActiveCall {
+  readonly title: string;
+  readonly muted: boolean;
+  readonly phase: string;
+}
+
+/** Imminent meeting summary mirrored to the desktop menu bar tray. */
+export interface DesktopCallTrayNextMeeting {
+  readonly title: string;
+  readonly joinUrl: string;
+  readonly startsInMinutes: number;
+}
+
+/** State mirrored from the renderer to the desktop call tray controller. */
+export interface DesktopCallTrayState {
+  readonly activeCall: DesktopCallTrayActiveCall | null;
+  readonly nextMeeting: DesktopCallTrayNextMeeting | null;
+}
+
+/** Action dispatched from the desktop call tray or global mute shortcut. */
+export type DesktopCallTrayAction =
+  | { readonly kind: "toggleMute" }
+  | { readonly kind: "expandCall" }
+  | { readonly kind: "leaveCall" }
+  | { readonly kind: "joinMeeting"; readonly joinUrl: string; readonly title: string };
 /** Exposed to the renderer as `window.teamdustDesktop` by the desktop preload. */
 export interface DesktopBridge {
   readonly getServerConnection: () => DesktopServerConnection | null;
@@ -77,4 +103,8 @@ export interface DesktopBridge {
   readonly setLaunchAtLogin: (enabled: boolean) => Promise<DesktopLaunchAtLogin>;
   readonly getCommandLineTool: () => Promise<DesktopCommandLineTool>;
   readonly linkCommandLineTool: () => Promise<DesktopCommandLineTool>;
+  readonly syncCallTrayState: (state: DesktopCallTrayState) => void;
+  readonly onCallTrayAction: (
+    listener: (action: DesktopCallTrayAction) => void,
+  ) => DesktopUnsubscribe;
 }
