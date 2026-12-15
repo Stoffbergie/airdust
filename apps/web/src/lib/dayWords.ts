@@ -32,6 +32,17 @@ export function formatClock(iso: string): string {
   return Number.isFinite(millis) ? CLOCK_FMT.format(millis) : "";
 }
 
+/** Compact clock time without AM/PM such as `2:01`, for narrow hover gutters. */
+export function formatShortClock(iso: string): string {
+  const millis = Date.parse(iso);
+  if (!Number.isFinite(millis)) return "";
+  return CLOCK_FMT.formatToParts(millis)
+    .filter((part) => part.type === "hour" || part.type === "minute" || part.type === "literal")
+    .map((part) => part.value)
+    .join("")
+    .trim();
+}
+
 /** Full date and time for tooltips on short times. */
 export function formatExact(iso: string): string {
   const millis = Date.parse(iso);

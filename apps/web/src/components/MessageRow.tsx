@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { formatClock, formatExact } from "../lib/dayWords.ts";
+import { formatClock, formatExact, formatShortClock } from "../lib/dayWords.ts";
 import { openExternalLink } from "../lib/external.ts";
 import { AdaptiveCardView } from "./AdaptiveCardView.tsx";
 import { EmojiPickerPopover } from "./EmojiPickerPopover.tsx";
@@ -65,77 +65,116 @@ function openOrDownloadAttachment(attachment: MessageAttachment): void {
 export function AttachmentList({
   attachments,
   onOpenImage,
+  onHoverLink,
 }: {
   readonly attachments: ReadonlyArray<MessageAttachment>;
   readonly onOpenImage: (image: EnlargedImage) => void;
+  readonly onHoverLink?: ((href: string | null) => void) | undefined;
 }) {
   if (attachments.length === 0) return null;
 
+  const imageItems: Array<{ readonly att: MessageAttachment; readonly safeSrc: string }> = [];
+  const fileItems: Array<MessageAttachment> = [];
+  for (const att of attachments) {
+    const safeSrc = att.isImage ? sanitizeImageUrl(att.url) : null;
+    if (safeSrc !== null) imageItems.push({ att, safeSrc });
+    else fileItems.push(att);
+  }
+
+  let imageGridClass = "flex flex-wrap gap-2";
+  if (imageItems.length === 2) {
+    imageGridClass = "grid max-w-2xl grid-cols-2 gap-2";
+  } else if (imageItems.length >= 3) {
+    imageGridClass = "grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3";
+  }
+
   return (
-    <div className="mt-2 flex flex-wrap gap-2 pb-1">
-      {attachments.map((att) => {
-        const safeImageSrc = att.isImage ? sanitizeImageUrl(att.url) : null;
-        if (safeImageSrc !== null) {
-          return (
-            <button
-              key={att.id}
-              type="button"
-              aria-label={`View attachment ${att.name}`}
-              onClick={() => onOpenImage({ src: safeImageSrc, alt: att.name, name: att.name })}
-              className="block max-w-full cursor-zoom-in overflow-hidden rounded-row border border-hairline-strong bg-soft text-left transition-colors hover:border-fg"
-            >
-              <img
-                src={safeImageSrc}
-                alt={att.name}
-                loading="lazy"
-                className="max-h-60 max-w-full object-contain"
-              />
-            </button>
-          );
-        }
+    <div className="mt-2 space-y-2 pb-1">
+      {imageItems.length > 0 ? (
+        <div className={imageGridClass}>
+          {imageItems.map(({ att, safeSrc }) => {
+            let imgClass = "max-h-80 max-w-full object-contain";
+            if (imageItems.length === 2) imgClass = "h-56 w-full object-cover";
+            else if (imageItems.length >= 3) imgClass = "aspect-4/3 w-full object-cover";
+            return (
+              <button
+                key={att.id}
+                type="button"
+                aria-label={`View attachment ${att.name}`}
+                onClick={() => onOpenImage({ src: safeSrc, alt: att.name, name: att.name })}
+                className="block max-w-full cursor-zoom-in overflow-hidden rounded-row border border-hairline-strong bg-soft text-left transition-colors hover:border-fg"
+              >
+                <img src={safeSrc} alt={att.name} loading="lazy" className={imgClass} />
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
-        const ext = fileExtensionLabel(att.name);
-        const source = attachmentSourceLabel(att.url);
-        const sizeText = formatFileSize(att.sizeBytes);
-        const metaParts = [source, sizeText].filter((part): part is string =>
-          Boolean(part && part.length > 0),
-        );
-        const canOpen =
-          sanitizeExternalUrl(att.url) !== null ||
-          (att.url.startsWith("data:") && !att.url.startsWith("data:text/html"));
+      {fileItems.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {fileItems.map((att) => {
+            const ext = fileExtensionLabel(att.name);
+            const source = attachmentSourceLabel(att.url);
+            const sizeText = formatFileSize(att.sizeBytes);
+            const metaParts = [source, sizeText].filter((part): part is string =>
+              Boolean(part && part.length > 0),
+            );
+            const safeExternal = sanitizeExternalUrl(att.url);
+            const canOpen =
+              safeExternal !== null ||
+              (att.url.startsWith("data:") && !att.url.startsWith("data:text/html"));
 
-        return (
-          <button
-            key={att.id}
-            type="button"
-            disabled={!canOpen}
-            data-file-attachment={att.id}
-            onClick={() => openOrDownloadAttachment(att)}
-            className={`flex max-w-sm items-center gap-3 rounded-row border border-hairline bg-soft px-3 py-2 text-left transition-colors ${
-              canOpen
-                ? "cursor-pointer hover:border-hairline-strong hover:bg-open"
-                : "cursor-default opacity-80"
-            }`}
-          >
-            <span className="flex h-7 shrink-0 items-center rounded-clip bg-chip px-2 text-meta font-medium text-fg-read">
-              {ext}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-label font-medium text-fg">{att.name}</span>
-              {metaParts.length > 0 ? (
-                <span className="tabular block truncate text-meta text-secondary">
-                  {metaParts.join(" · ")}
+            return (
+              <button
+                key={att.id}
+                type="button"
+                disabled={!canOpen}
+                data-file-attachment={att.id}
+                onMouseEnter={() => {
+                  if (safeExternal !== null) onHoverLink?.(safeExternal);
+                }}
+                onMouseLeave={() => {
+                  if (safeExternal !== null) onHoverLink?.(null);
+                }}
+                onFocus={() => {
+                  if (safeExternal !== null) onHoverLink?.(safeExternal);
+                }}
+                onBlur={() => {
+                  if (safeExternal !== null) onHoverLink?.(null);
+                }}
+                onClick={() => openOrDownloadAttachment(att)}
+                className={`flex max-w-sm items-center gap-3 rounded-row border border-hairline bg-soft px-3 py-2 text-left transition-colors ${
+                  canOpen
+                    ? "cursor-pointer hover:border-hairline-strong hover:bg-open"
+                    : "cursor-default opacity-80"
+                }`}
+              >
+                <span className="flex h-7 shrink-0 items-center rounded-clip bg-chip px-2 text-meta font-medium text-fg-read">
+                  {ext}
                 </span>
-              ) : null}
-            </span>
-            {canOpen ? (
-              <span className="shrink-0 text-icon">
-                {source ? <ExternalLinkIcon {...SMALL_ICON} /> : <DownloadIcon {...SMALL_ICON} />}
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-label font-medium text-fg">{att.name}</span>
+                  {metaParts.length > 0 ? (
+                    <span className="tabular block truncate text-meta text-secondary">
+                      {metaParts.join(" · ")}
+                    </span>
+                  ) : null}
+                </span>
+                {canOpen ? (
+                  <span className="shrink-0 text-icon">
+                    {source ? (
+                      <ExternalLinkIcon {...SMALL_ICON} />
+                    ) : (
+                      <DownloadIcon {...SMALL_ICON} />
+                    )}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -149,6 +188,7 @@ export interface MessageRowProps {
   readonly isDirectChat: boolean;
   readonly showSeenState: boolean;
   readonly onOpenImage: (image: EnlargedImage) => void;
+  readonly onHoverLink?: ((href: string | null) => void) | undefined;
   readonly onSetReplyTo: (message: Message) => void;
   readonly onOpenThread: (message: Message) => void;
   readonly onOpenForward: (message: Message) => void;
@@ -172,6 +212,7 @@ export function MessageRow({
   isDirectChat,
   showSeenState,
   onOpenImage,
+  onHoverLink,
   onSetReplyTo,
   onOpenThread,
   onOpenForward,
@@ -337,9 +378,10 @@ export function MessageRow({
             mentions={item.mentions}
             selfMri={selfMri}
             onOpenImage={onOpenImage}
+            onHoverLink={onHoverLink}
           />
         )}
-        <AdaptiveCardView cards={item.cards} onOpenImage={onOpenImage} />
+        <AdaptiveCardView cards={item.cards} onOpenImage={onOpenImage} onHoverLink={onHoverLink} />
       </div>
     );
   }
@@ -348,6 +390,7 @@ export function MessageRow({
     <div>
       {dayLine !== null ? (
         <div
+          data-day-divider={dayLine}
           className="flex items-center gap-3 px-2 pt-5 pb-1.5"
           role="separator"
           aria-label={dayLine}
@@ -360,13 +403,14 @@ export function MessageRow({
       <article
         data-message
         data-message-id={item.id}
+        data-compacted={startsGroup ? undefined : "true"}
         onPointerLeave={settleToolbar}
         className={`group relative min-h-7 rounded-row px-2 transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint ${
           startsGroup ? "mt-1.5 pt-2 pb-1" : "py-0.5"
         }`}
       >
         <div className="flex gap-3">
-          <div className="flex w-9 shrink-0 flex-col items-center">
+          <div className="relative flex w-9 shrink-0 flex-col items-center">
             {startsGroup ? (
               <SenderAvatar
                 label={item.fromDisplayName}
@@ -374,7 +418,15 @@ export function MessageRow({
                 own={item.isSelf}
                 size={36}
               />
-            ) : null}
+            ) : (
+              <time
+                dateTime={item.createdAt}
+                title={formatExact(item.createdAt)}
+                className="tabular absolute inset-x-0 top-1 whitespace-nowrap text-center text-meta text-muted opacity-0 transition-opacity duration-120 group-hover:opacity-100"
+              >
+                {formatShortClock(item.createdAt)}
+              </time>
+            )}
             {hasThread ? <span className="mt-1 w-px flex-1 bg-hairline-strong" /> : null}
           </div>
 
@@ -400,7 +452,11 @@ export function MessageRow({
             ) : null}
 
             {item.deleted ? null : (
-              <AttachmentList attachments={item.attachments} onOpenImage={onOpenImage} />
+              <AttachmentList
+                attachments={item.attachments}
+                onOpenImage={onOpenImage}
+                onHoverLink={onHoverLink}
+              />
             )}
 
             {!item.deleted && item.reactions.length > 0 ? (

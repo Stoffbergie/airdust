@@ -31,6 +31,15 @@
   --popover-chosen: light-dark(#efece8, #221f1c);
   --own-tint-bg: light-dark(#e6e2dd, #292524);
   --own-tint-fg: light-dark(#44403c, #bfb9b1);
+  --code-keyword: light-dark(#7c3a1d, #e0a57a);
+  --code-string: light-dark(#246b42, #7ec99a);
+  --code-number: light-dark(#8c5308, #e4b468);
+  --code-type: light-dark(#2b5c6e, #8abed2);
+  --code-property: light-dark(#5c5426, #c8bc7e);
+  --code-comment: var(--muted);
+  --diff-add-bg: color-mix(in srgb, var(--presence-available) 13%, transparent);
+  --diff-del-bg: color-mix(in srgb, var(--danger) 13%, transparent);
+  --diff-hunk-bg: color-mix(in srgb, var(--fg) 6%, transparent);
   --scrim: color-mix(in srgb, var(--ground) 68%, transparent);
   --grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
   --shadow-panel-value:
@@ -181,6 +190,15 @@
   --color-popover: var(--popover);
   --color-popover-border: var(--popover-border);
   --color-popover-chosen: var(--popover-chosen);
+  --color-code-keyword: var(--code-keyword);
+  --color-code-string: var(--code-string);
+  --color-code-number: var(--code-number);
+  --color-code-type: var(--code-type);
+  --color-code-property: var(--code-property);
+  --color-code-comment: var(--code-comment);
+  --color-diff-add: var(--diff-add-bg);
+  --color-diff-del: var(--diff-del-bg);
+  --color-diff-hunk: var(--diff-hunk-bg);
   --color-scrim: var(--scrim);
   --shadow-panel: var(--shadow-panel-value);
   --shadow-popover: var(--shadow-popover-value);

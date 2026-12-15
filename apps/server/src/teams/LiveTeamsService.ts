@@ -915,6 +915,9 @@ export const layer = Layer.effect(
           originalAuthor: sourceMessage.fromDisplayName,
           sourceTitle: sourceConversation?.title ?? "Teams",
           originalText: sourceMessage.plainText,
+          originalSubject: sourceMessage.subject,
+          attachments: sourceMessage.attachments,
+          cards: sourceMessage.cards,
           comment: input.comment,
         });
         const sent = yield* Effect.tryPromise({
