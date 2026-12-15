@@ -223,6 +223,61 @@ describe("CacheDb", () => {
         backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",
         exhausted: false,
       });
+
+      db.upsertConversations([
+        {
+          id: "19:snooze-expired@unq.gbl.spaces",
+          tenantId: "tenant-a",
+          kind: "dm",
+          title: "Expired Snooze",
+          teamId: null,
+          teamName: null,
+          channelName: null,
+          lastMessageText: "Ping later",
+          lastMessageAt: "2026-12-15T09:00:00.000Z",
+          lastMessageFrom: "Maya",
+          unreadCount: 0,
+          isUnread: false,
+          favorite: false,
+          muted: false,
+          saved: false,
+          snoozedUntil: "2026-12-15T10:00:00.000Z",
+          memberCount: 2,
+          members: [],
+          otherMri: "8:orgid:maya",
+          consumptionHorizon: null,
+        },
+        {
+          id: "19:snooze-future@unq.gbl.spaces",
+          tenantId: "tenant-a",
+          kind: "dm",
+          title: "Future Snooze",
+          teamId: null,
+          teamName: null,
+          channelName: null,
+          lastMessageText: "Tomorrow",
+          lastMessageAt: "2026-12-15T09:00:00.000Z",
+          lastMessageFrom: "Liam",
+          unreadCount: 0,
+          isUnread: false,
+          favorite: false,
+          muted: false,
+          saved: false,
+          snoozedUntil: "2099-01-01T00:00:00.000Z",
+          memberCount: 2,
+          members: [],
+          otherMri: "8:orgid:liam",
+          consumptionHorizon: null,
+        },
+      ]);
+      const woken = db.wakeExpiredSnoozes("tenant-a", "2026-12-15T10:05:00.000Z");
+      expect(woken.map((c) => c.id)).toEqual(["19:snooze-expired@unq.gbl.spaces"]);
+      const wokenRow = db.getConversation("tenant-a", "19:snooze-expired@unq.gbl.spaces");
+      expect(wokenRow?.snoozedUntil).toBeNull();
+      expect(wokenRow?.isUnread).toBe(true);
+      expect(db.getConversation("tenant-a", "19:snooze-future@unq.gbl.spaces")?.snoozedUntil).toBe(
+        "2099-01-01T00:00:00.000Z",
+      );
     } finally {
       db.close();
     }

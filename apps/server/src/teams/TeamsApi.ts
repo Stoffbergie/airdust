@@ -910,6 +910,32 @@ export class TeamsApiClient {
     });
   }
 
+  async setMuted(conversationId: string, muted: boolean): Promise<void> {
+    const session = await this.ensureSession();
+    const encodedConv = encodeURIComponent(conversationId);
+    const url = `${session.regionGtms.chatService}/v1/users/ME/conversations/${encodedConv}/properties?name=isMuted`;
+    await this.skypeRequest(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isMuted: muted }),
+    });
+  }
+
+  async sendTyping(conversationId: string): Promise<void> {
+    const session = await this.ensureSession();
+    const encodedConv = encodeURIComponent(conversationId);
+    const url = `${session.regionGtms.chatService}/v1/users/ME/conversations/${encodedConv}/messages`;
+    await this.skypeRequest(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        content: "",
+        messagetype: "Control/Typing",
+        contenttype: "Application/Message",
+      }),
+    });
+  }
+
   async createChat(options: {
     readonly memberMris: ReadonlyArray<string>;
     readonly topic?: string | undefined;

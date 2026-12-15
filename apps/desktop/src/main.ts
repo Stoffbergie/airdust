@@ -27,6 +27,7 @@ import {
   GET_SERVER_CONNECTION_CHANNEL,
   NOTIFICATION_CLICK_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
+  SET_BADGE_COUNT_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
 } from "./ipc/channels.ts";
 import { handleAppUpdates } from "./updates/appUpdates.ts";
@@ -73,7 +74,7 @@ let serverConnection: DesktopServerConnection | null = null;
 let desktopReady = false;
 let pendingWindowOpen = false;
 
-function isFromAppMainFrame(event: Electron.IpcMainInvokeEvent): boolean {
+function isFromAppMainFrame(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
   if (mainWindow === null || mainWindow.isDestroyed()) return false;
   return event.senderFrame !== null && event.senderFrame === mainWindow.webContents.mainFrame;
 }
@@ -170,6 +171,13 @@ Electron.ipcMain.on(
     notification.show();
   },
 );
+
+Electron.ipcMain.on(SET_BADGE_COUNT_CHANNEL, (event, rawCount: unknown) => {
+  if (!isFromAppMainFrame(event)) return;
+  const count =
+    typeof rawCount === "number" && Number.isFinite(rawCount) ? Math.floor(rawCount) : 0;
+  Electron.app.setBadgeCount(Math.max(0, count));
+});
 
 Electron.app.on("before-quit", () => {
   isQuitting = true;

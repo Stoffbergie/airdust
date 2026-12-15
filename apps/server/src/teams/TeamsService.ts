@@ -37,8 +37,10 @@ import type {
   SearchResult,
   SendAttachmentInput,
   SendMessageInput,
+  SendTypingInput,
   SetAvailabilityInput,
   SetFavoriteInput,
+  SetMutedInput,
   SetSavedInput,
   SnoozeConversationInput,
   SwitchAccountInput,
@@ -88,6 +90,7 @@ export class TeamsService extends Context.Service<
     readonly setFavorite: (
       input: SetFavoriteInput,
     ) => Effect.Effect<Conversation, TeamsServiceError>;
+    readonly setMuted: (input: SetMutedInput) => Effect.Effect<Conversation, TeamsServiceError>;
     readonly setSaved: (input: SetSavedInput) => Effect.Effect<Conversation, TeamsServiceError>;
     readonly snoozeConversation: (
       input: SnoozeConversationInput,
@@ -96,6 +99,9 @@ export class TeamsService extends Context.Service<
       input: ListMessagesInput,
     ) => Effect.Effect<MessagePage, TeamsServiceError>;
     readonly sendMessage: (input: SendMessageInput) => Effect.Effect<Message, TeamsServiceError>;
+    readonly sendTyping: (
+      input: SendTypingInput,
+    ) => Effect.Effect<{ readonly sent: boolean }, TeamsServiceError>;
     readonly sendAttachment: (
       input: SendAttachmentInput,
     ) => Effect.Effect<Message, TeamsServiceError>;

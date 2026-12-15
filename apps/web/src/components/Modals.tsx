@@ -306,6 +306,7 @@ const SHORTCUT_GROUPS: ReadonlyArray<{
       { keys: ["K"], action: "Previous chat" },
       { keys: ["U"], action: "Mark read or unread" },
       { keys: ["F"], action: "Favorite" },
+      { keys: ["M"], action: "Mute or unmute" },
       { keys: ["S"], action: "Save" },
       { keys: ["H"], action: "Snooze" },
       { keys: ["R"], action: "Quote the latest message in a reply" },

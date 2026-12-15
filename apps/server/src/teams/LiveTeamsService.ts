@@ -153,6 +153,7 @@ export const layer = Layer.effect(
 
     const syncedTenants = new Set<string>();
     const trouterConnectedTenants = new Set<string>();
+    const trouterVerifiedTenants = new Set<string>();
     const fallbackPollTicks = new Map<string, number>();
     type TrouterSignal =
       | {
@@ -164,6 +165,10 @@ export const layer = Layer.effect(
           readonly _tag: "Connection";
           readonly tenantId: string;
           readonly connected: boolean;
+        }
+      | {
+          readonly _tag: "Verified";
+          readonly tenantId: string;
         }
       | {
           readonly _tag: "MessageLoss";
@@ -326,10 +331,32 @@ export const layer = Layer.effect(
       }
     });
 
+    const wakeSnoozesForTenant = Effect.fn("LiveTeamsService.wakeSnoozes")(function* (
+      tenantId: string,
+    ) {
+      const nowIso = DateTime.formatIso(yield* DateTime.now);
+      const woken = db.wakeExpiredSnoozes(tenantId, nowIso);
+      if (woken.length === 0) return;
+      for (const conv of woken) {
+        yield* PubSub.publish(changesHub, {
+          _tag: "SnoozeExpired",
+          tenantId,
+          conversationId: conv.id,
+          title: conv.title,
+        });
+      }
+      yield* PubSub.publish(changesHub, {
+        _tag: "ConversationsUpdated",
+        tenantId,
+        conversationIds: woken.map((c) => c.id),
+      });
+    });
+
     const ensureTrouterForTenant = (tenantId: string) => {
       if (activeTrouter?.tenantId === tenantId) return;
       if (activeTrouter !== null) {
         trouterConnectedTenants.delete(activeTrouter.tenantId);
+        trouterVerifiedTenants.delete(activeTrouter.tenantId);
         activeTrouter.client.stop();
         activeTrouter = null;
       }
@@ -343,6 +370,9 @@ export const layer = Layer.effect(
         },
         onConnectionChange: (connected) => {
           Queue.offerUnsafe(trouterQueue, { _tag: "Connection", tenantId, connected });
+        },
+        onVerified: () => {
+          Queue.offerUnsafe(trouterQueue, { _tag: "Verified", tenantId });
         },
         onMessageLoss: () => {
           Queue.offerUnsafe(trouterQueue, { _tag: "MessageLoss", tenantId });
@@ -359,11 +389,14 @@ export const layer = Layer.effect(
           trouterConnectedTenants.add(signal.tenantId);
         } else {
           trouterConnectedTenants.delete(signal.tenantId);
+          trouterVerifiedTenants.delete(signal.tenantId);
         }
         const status = yield* Ref.get(statusRef);
         if (status.activeTenantId === signal.tenantId) {
           yield* updateStatus({ realtimeConnected: signal.connected });
         }
+      } else if (signal._tag === "Verified") {
+        trouterVerifiedTenants.add(signal.tenantId);
       } else if (signal._tag === "MessageLoss") {
         yield* syncTenant(signal.tenantId).pipe(Effect.ignore);
       } else {
@@ -384,6 +417,8 @@ export const layer = Layer.effect(
         return;
       }
       const tenantId = tenantResult.success;
+      yield* wakeSnoozesForTenant(tenantId);
+
       if (!syncedTenants.has(tenantId)) {
         const syncResult = yield* syncTenant(tenantId).pipe(Effect.result);
         if (syncResult._tag === "Failure") {
@@ -398,7 +433,7 @@ export const layer = Layer.effect(
 
       ensureTrouterForTenant(tenantId);
 
-      if (trouterConnectedTenants.has(tenantId)) {
+      if (trouterConnectedTenants.has(tenantId) && trouterVerifiedTenants.has(tenantId)) {
         if (backgroundTicks % 20 === 0) {
           yield* syncTenant(tenantId).pipe(Effect.ignore);
         }
@@ -451,6 +486,7 @@ export const layer = Layer.effect(
         }
       } else {
         client.resetPollEndpoint();
+        syncedTenants.delete(tenantId);
         if (!trouterConnectedTenants.has(tenantId)) {
           yield* updateStatus({ realtimeConnected: false });
         }
@@ -608,6 +644,28 @@ export const layer = Layer.effect(
         return updated;
       }),
 
+      setMuted: Effect.fn("TeamsService.setMuted")(function* (input) {
+        yield* requireWritable("conversations.setMuted");
+        const tenantId = yield* resolveTenant(input.tenantId);
+        const existing = db.getConversation(tenantId, input.conversationId);
+        if (existing === null) {
+          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
+        }
+        const client = getClient(tenantId);
+        yield* Effect.tryPromise({
+          try: () => client.setMuted(input.conversationId, input.muted),
+          catch: (cause) => toApiError("conversations.setMuted", cause),
+        });
+        const updated: Conversation = { ...existing, muted: input.muted };
+        db.upsertConversations([updated]);
+        yield* PubSub.publish(changesHub, {
+          _tag: "ConversationsUpdated",
+          tenantId,
+          conversationIds: [existing.id],
+        });
+        return updated;
+      }),
+
       setSaved: Effect.fn("TeamsService.setSaved")(function* (input) {
         const tenantId = yield* resolveWriteTenant(input.tenantId);
         const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
@@ -649,8 +707,21 @@ export const layer = Layer.effect(
             limit,
           });
 
-        const fetchRemote = (backwardLink?: string) =>
-          Effect.tryPromise({
+        const oldestCreatedAt = (items: ReadonlyArray<Message>): string | null => {
+          let oldest: string | null = null;
+          for (const item of items) {
+            if (oldest === null || item.createdAt < oldest) oldest = item.createdAt;
+          }
+          return oldest;
+        };
+
+        const fetchRemote = (options?: {
+          readonly backwardLink?: string;
+          readonly persistHistory?: boolean;
+        }) => {
+          const backwardLink = options?.backwardLink;
+          const persistHistory = options?.persistHistory ?? true;
+          return Effect.tryPromise({
             try: () =>
               client.listMessagesPage(input.conversationId, {
                 pageSize: Math.max(limit, 60),
@@ -665,32 +736,71 @@ export const layer = Layer.effect(
                 db.upsertMessages(remote.success.messages);
               }
               const nextBackward = remote.success.backwardLink;
-              if (backwardLink !== undefined) {
-                const exhausted =
-                  nextBackward === null ||
-                  nextBackward === backwardLink ||
-                  remote.success.messages.length === 0;
-                const updated = { backwardLink: exhausted ? null : nextBackward, exhausted };
-                db.setConversationHistory(tenantId, input.conversationId, updated);
-                return updated;
+              let nextHistory = history;
+              if (persistHistory) {
+                if (backwardLink !== undefined) {
+                  const exhausted =
+                    nextBackward === null ||
+                    nextBackward === backwardLink ||
+                    remote.success.messages.length === 0;
+                  nextHistory = { backwardLink: exhausted ? null : nextBackward, exhausted };
+                  db.setConversationHistory(tenantId, input.conversationId, nextHistory);
+                } else if (history === null) {
+                  nextHistory = {
+                    backwardLink: nextBackward,
+                    exhausted: nextBackward === null,
+                  };
+                  db.setConversationHistory(tenantId, input.conversationId, nextHistory);
+                }
               }
-              if (history === null) {
-                const updated = {
-                  backwardLink: nextBackward,
-                  exhausted: nextBackward === null,
-                };
-                db.setConversationHistory(tenantId, input.conversationId, updated);
-                return updated;
-              }
-              return history;
+              return {
+                history: nextHistory,
+                messages: remote.success.messages,
+                backwardLink: nextBackward,
+              };
             }),
           );
+        };
+
+        const bridgeOfflineGap = Effect.fn("LiveTeamsService.bridgeOfflineGap")(function* (
+          previousNewestAt: string,
+          initialMessages: ReadonlyArray<Message>,
+          initialBackwardLink: string | null,
+        ) {
+          let bridgeLink = initialBackwardLink;
+          let oldestFetchedAt = oldestCreatedAt(initialMessages);
+          let bridgeFetches = 0;
+          while (
+            oldestFetchedAt !== null &&
+            oldestFetchedAt > previousNewestAt &&
+            bridgeLink !== null &&
+            bridgeFetches < 2
+          ) {
+            bridgeFetches += 1;
+            const gapPage = yield* fetchRemote({
+              backwardLink: bridgeLink,
+              persistHistory: false,
+            });
+            if (gapPage === null || gapPage.messages.length === 0) break;
+            const pageOldest = oldestCreatedAt(gapPage.messages);
+            if (pageOldest !== null && pageOldest < oldestFetchedAt) {
+              oldestFetchedAt = pageOldest;
+            }
+            bridgeLink = gapPage.backwardLink === bridgeLink ? null : gapPage.backwardLink;
+          }
+        });
 
         let page = readCachedPage();
 
         if (input.before === undefined) {
-          const updated = yield* fetchRemote();
-          if (updated !== null) history = updated;
+          const previousNewestAt = page.messages[page.messages.length - 1]?.createdAt ?? null;
+          const initial = yield* fetchRemote();
+          if (initial !== null) {
+            history = initial.history;
+            if (previousNewestAt !== null) {
+              yield* bridgeOfflineGap(previousNewestAt, initial.messages, initial.backwardLink);
+            }
+          }
           page = readCachedPage();
         } else if (
           input.rootMessageId === undefined &&
@@ -699,7 +809,7 @@ export const layer = Layer.effect(
         ) {
           if (history === null) {
             const updated = yield* fetchRemote();
-            if (updated !== null) history = updated;
+            if (updated !== null) history = updated.history;
             page = readCachedPage();
           }
           let fetches = 0;
@@ -711,9 +821,9 @@ export const layer = Layer.effect(
             history.backwardLink !== null
           ) {
             fetches += 1;
-            const updated = yield* fetchRemote(history.backwardLink);
+            const updated = yield* fetchRemote({ backwardLink: history.backwardLink });
             if (updated === null) break;
-            history = updated;
+            history = updated.history;
             page = readCachedPage();
           }
         }
@@ -726,9 +836,20 @@ export const layer = Layer.effect(
 
         return {
           messages: page.messages,
-          nextBefore: hasMore ? page.nextBefore : null,
+          nextBefore: hasMore ? (page.nextBefore ?? input.before ?? null) : null,
           hasMore,
         };
+      }),
+
+      sendTyping: Effect.fn("TeamsService.sendTyping")(function* (input) {
+        if (isReadOnly) return { sent: false };
+        const tenantId = yield* resolveTenant(input.tenantId);
+        const client = getClient(tenantId);
+        const outcome = yield* Effect.tryPromise({
+          try: () => client.sendTyping(input.conversationId),
+          catch: (cause) => toApiError("messages.sendTyping", cause),
+        }).pipe(Effect.result);
+        return { sent: outcome._tag === "Success" };
       }),
 
       sendMessage: Effect.fn("TeamsService.sendMessage")(function* (input) {

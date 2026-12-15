@@ -18,6 +18,7 @@ import {
   LINK_COMMAND_LINE_TOOL_CHANNEL,
   NOTIFICATION_CLICK_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
+  SET_BADGE_COUNT_CHANNEL,
   SET_LAUNCH_AT_LOGIN_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
 } from "./ipc/channels.ts";
@@ -53,6 +54,7 @@ const bridge: DesktopBridge = {
       notificationListeners.delete(listener);
     };
   },
+  setBadgeCount: (count) => ipcRenderer.send(SET_BADGE_COUNT_CHANNEL, count),
   getAppUpdateState: () =>
     ipcRenderer.invoke(GET_APP_UPDATE_STATE_CHANNEL) as Promise<DesktopUpdateState>,
   onAppUpdateState: (listener) => {

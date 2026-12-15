@@ -44,6 +44,7 @@ export interface TrouterClientOptions {
   readonly apiClient: TeamsApiClient;
   readonly onEvents: (events: ReadonlyArray<TrouterDomainEvent>) => void;
   readonly onConnectionChange: (connected: boolean) => void;
+  readonly onVerified?: () => void;
   readonly onMessageLoss?: () => void;
   readonly conversationTitleLookup?: (conversationId: string) => string | null;
   readonly fetchImpl?: typeof fetch;
@@ -85,6 +86,7 @@ export class TrouterClient {
   private readonly apiClient: TeamsApiClient;
   private readonly onEvents: (events: ReadonlyArray<TrouterDomainEvent>) => void;
   private readonly onConnectionChange: (connected: boolean) => void;
+  private readonly onVerified: (() => void) | undefined;
   private readonly onMessageLoss: (() => void) | undefined;
   private readonly conversationTitleLookup: ((conversationId: string) => string | null) | undefined;
   private readonly fetchImpl: typeof fetch;
@@ -104,6 +106,7 @@ export class TrouterClient {
     this.apiClient = options.apiClient;
     this.onEvents = options.onEvents;
     this.onConnectionChange = options.onConnectionChange;
+    this.onVerified = options.onVerified;
     this.onMessageLoss = options.onMessageLoss;
     this.conversationTitleLookup = options.conversationTitleLookup;
     this.fetchImpl = options.fetchImpl ?? fetch;
@@ -154,7 +157,6 @@ export class TrouterClient {
   private async runLoop(): Promise<void> {
     let attempt = 0;
     while (!this.stopped) {
-      const startedAt = Date.now();
       let establishedAt: number | null = null;
       try {
         await this.connectOnce(() => {
@@ -163,8 +165,7 @@ export class TrouterClient {
       } catch {}
       if (this.stopped) break;
       const connectedDuration = establishedAt !== null ? Date.now() - establishedAt : 0;
-      const totalDuration = Date.now() - startedAt;
-      if (connectedDuration >= STABLE_SESSION_MS || totalDuration >= STABLE_SESSION_MS) {
+      if (connectedDuration >= STABLE_SESSION_MS) {
         attempt = 0;
       } else {
         attempt += 1;
@@ -283,6 +284,13 @@ export class TrouterClient {
       let renewalTimer: ReturnType<typeof setInterval> | null = null;
       let lastActivityMs = Date.now();
       let registered = false;
+      let verified = false;
+
+      const markVerified = () => {
+        if (verified || finished || this.stopped) return;
+        verified = true;
+        this.onVerified?.();
+      };
 
       const openTimeoutTimer = setTimeout(() => {
         if (!opened && !finished) {
@@ -391,12 +399,15 @@ export class TrouterClient {
           return;
         }
         if (frame.kind === "event") {
-          if (frame.name === "trouter.message_loss") {
+          if (frame.name === "trouter.connected") {
+            markVerified();
+          } else if (frame.name === "trouter.message_loss") {
             this.onMessageLoss?.();
           }
           return;
         }
         if (frame.kind === "message") {
+          markVerified();
           const messageId = frame.payload.id;
           if (messageId !== undefined && messageId !== null) {
             sendSafe(

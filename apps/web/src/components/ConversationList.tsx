@@ -1,7 +1,15 @@
 import { LegendList } from "@legendapp/list/react";
 import type { BookmarkedMessage, Conversation, PresenceInfo } from "@teamdust/contracts";
 import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
-import { BookmarkIcon, ClockIcon, SearchIcon, SquarePenIcon, StarIcon, XIcon } from "lucide-react";
+import {
+  BellOffIcon,
+  BookmarkIcon,
+  ClockIcon,
+  SearchIcon,
+  SquarePenIcon,
+  StarIcon,
+  XIcon,
+} from "lucide-react";
 import { useMemo } from "react";
 
 import { useNowMillis } from "../lib/useNow.ts";
@@ -145,6 +153,9 @@ function ConversationRow({
                 aria-label="Favorite"
                 className="shrink-0 fill-amber text-amber"
               />
+            ) : null}
+            {item.muted ? (
+              <BellOffIcon {...MARKER_ICON} aria-label="Muted" className="shrink-0 text-muted" />
             ) : null}
             {item.saved ? (
               <BookmarkIcon {...MARKER_ICON} aria-label="Saved" className="shrink-0 text-muted" />

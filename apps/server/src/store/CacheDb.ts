@@ -318,6 +318,7 @@ export interface CacheDbHandle {
     conversationId: string,
     until: string | null,
   ) => void;
+  readonly wakeExpiredSnoozes: (tenantId: string, nowIso: string) => ReadonlyArray<Conversation>;
   readonly listConversations: (options: {
     readonly tenantId: string;
     readonly filter?: "all" | "unread" | "favorites" | "saved" | "snoozed" | undefined;
@@ -751,6 +752,35 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         tenantId,
         conversationId,
       );
+    },
+
+    wakeExpiredSnoozes: (tenantId, nowIso) => {
+      const rows = db
+        .prepare(
+          `SELECT * FROM conversations
+           WHERE tenant_id = ?
+             AND snoozed_until IS NOT NULL
+             AND snoozed_until <= ?`,
+        )
+        .all(tenantId, nowIso) as Array<Record<string, unknown>>;
+      if (rows.length === 0) return [];
+      const woken = rows.map(rowToConversation).map((conv): Conversation => ({
+        ...conv,
+        snoozedUntil: null,
+        isUnread: true,
+        unreadCount: Math.max(1, conv.unreadCount),
+      }));
+      runTransaction(() => {
+        const wakeStmt = db.prepare(
+          `UPDATE conversations
+           SET snoozed_until = NULL, is_unread = 1, unread_count = MAX(1, unread_count)
+           WHERE tenant_id = ? AND id = ?`,
+        );
+        for (const conv of woken) {
+          wakeStmt.run(tenantId, conv.id);
+        }
+      });
+      return woken;
     },
 
     listConversations: (options) => {

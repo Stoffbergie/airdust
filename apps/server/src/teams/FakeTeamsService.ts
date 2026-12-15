@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 
 import { CacheDb, type CacheDbHandle } from "../store/CacheDb.ts";
@@ -1157,12 +1158,39 @@ export const layer = Layer.effect(
     const publishChange = (change: TeamsChange) =>
       PubSub.publish(changesHub, change).pipe(Effect.asVoid);
 
+    const wakeExpiredSnoozes = Effect.gen(function* () {
+      const tenantId = yield* Ref.get(activeTenantRef);
+      const nowIso = DateTime.formatIso(yield* DateTime.now);
+      const woken = db.wakeExpiredSnoozes(tenantId, nowIso);
+      if (woken.length === 0) return;
+      for (const conv of woken) {
+        yield* publishChange({
+          _tag: "SnoozeExpired",
+          tenantId,
+          conversationId: conv.id,
+          title: conv.title,
+        });
+      }
+      yield* publishChange({
+        _tag: "ConversationsUpdated",
+        tenantId,
+        conversationIds: woken.map((c) => c.id),
+      });
+    });
+
+    yield* Effect.forkScoped(
+      wakeExpiredSnoozes.pipe(Effect.repeat(Schedule.spaced("15 seconds")), Effect.ignore),
+    );
+
     return TeamsService.of({
       getStatus: currentStatus,
       statusChanges: Stream.fromEffect(currentStatus).pipe(
         Stream.concat(Stream.fromPubSub(statusHub)),
       ),
-      syncNow: currentStatus.pipe(Effect.tap((status) => PubSub.publish(statusHub, status))),
+      syncNow: wakeExpiredSnoozes.pipe(
+        Effect.andThen(currentStatus),
+        Effect.tap((status) => PubSub.publish(statusHub, status)),
+      ),
 
       listAccounts: Ref.get(activeTenantRef).pipe(
         Effect.map((activeId) =>
@@ -1345,6 +1373,22 @@ export const layer = Layer.effect(
         return updated;
       }),
 
+      setMuted: Effect.fn("TeamsService.setMuted")(function* (input) {
+        const tenantId = yield* resolveTenant(input.tenantId);
+        const existing = db.getConversation(tenantId, input.conversationId);
+        if (existing === null) {
+          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
+        }
+        const updated: Conversation = { ...existing, muted: input.muted };
+        db.upsertConversations([updated]);
+        yield* publishChange({
+          _tag: "ConversationsUpdated",
+          tenantId,
+          conversationIds: [existing.id],
+        });
+        return updated;
+      }),
+
       setSaved: Effect.fn("TeamsService.setSaved")(function* (input) {
         const tenantId = yield* resolveWriteTenant(input.tenantId);
         const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
@@ -1385,6 +1429,12 @@ export const layer = Layer.effect(
           nextBefore: page.hasMoreInCache ? page.nextBefore : null,
           hasMore: page.hasMoreInCache,
         };
+      }),
+
+      sendTyping: Effect.fn("TeamsService.sendTyping")(function* (input) {
+        const tenantId = yield* resolveTenant(input.tenantId);
+        const existing = db.getConversation(tenantId, input.conversationId);
+        return { sent: existing !== null };
       }),
 
       sendMessage: Effect.fn("TeamsService.sendMessage")(function* (input) {

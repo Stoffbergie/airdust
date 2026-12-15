@@ -12,6 +12,8 @@ import {
   sanitizeImageUrl,
 } from "@teamdust/shared/richMessage";
 import {
+  BellIcon,
+  BellOffIcon,
   BookmarkIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -102,8 +104,10 @@ interface ThreadPaneProps {
   readonly onToggleBookmark: (messageId: string, bookmarked: boolean) => Promise<void>;
   readonly onToggleRead: () => void;
   readonly onToggleFavorite: () => void;
+  readonly onToggleMuted: () => void;
   readonly onToggleSaved: () => void;
   readonly onOpenSnooze: () => void;
+  readonly onTyping?: () => void;
 }
 
 interface TranscriptRow {
@@ -303,8 +307,10 @@ export function ThreadPane({
   onToggleBookmark,
   onToggleRead,
   onToggleFavorite,
+  onToggleMuted,
   onToggleSaved,
   onOpenSnooze,
+  onTyping,
 }: ThreadPaneProps) {
   const [membersOpen, setMembersOpen] = useState(false);
   const [pinnedOpen, setPinnedOpen] = useState(false);
@@ -507,6 +513,14 @@ export function ThreadPane({
               />
             </IconButton>
             <IconButton
+              label={conversation.muted ? "Unmute" : "Mute"}
+              aria-pressed={conversation.muted}
+              active={conversation.muted}
+              onClick={onToggleMuted}
+            >
+              {conversation.muted ? <BellOffIcon {...ICON} /> : <BellIcon {...ICON} />}
+            </IconButton>
+            <IconButton
               label={conversation.saved ? "Remove from Saved" : "Save"}
               aria-pressed={conversation.saved}
               onClick={onToggleSaved}
@@ -684,6 +698,7 @@ export function ThreadPane({
           sendingAccountColor={activeAccountColor}
           accountMismatch={accountMismatch}
           onClearReplyTo={() => onSetReplyTo(null)}
+          {...(onTyping ? { onTyping } : {})}
           onSend={(payload) => onSendMessage(payload)}
           onSendAttachment={onSendAttachment}
         />
