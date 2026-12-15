@@ -65,8 +65,31 @@ function formatTrayTooltip(state: DesktopCallTrayState): string {
 export function createCallTrayController(options: CallTrayControllerOptions): CallTrayController {
   let tray: Electron.Tray | null = null;
   let muteShortcutRegistered = false;
+  let sleepBlockerId: number | null = null;
   let disposed = false;
   let currentState: DesktopCallTrayState = { activeCall: null, nextMeeting: null };
+
+  const startSleepBlocker = (): void => {
+    if (sleepBlockerId !== null || disposed) return;
+    try {
+      sleepBlockerId = Electron.powerSaveBlocker.start("prevent-display-sleep");
+    } catch {
+      sleepBlockerId = null;
+    }
+  };
+
+  const stopSleepBlocker = (): void => {
+    if (sleepBlockerId === null) return;
+    const id = sleepBlockerId;
+    sleepBlockerId = null;
+    try {
+      if (Electron.powerSaveBlocker.isStarted(id)) {
+        Electron.powerSaveBlocker.stop(id);
+      }
+    } catch {
+      return;
+    }
+  };
 
   const registerMuteShortcut = (): void => {
     if (muteShortcutRegistered || disposed) return;
@@ -166,8 +189,10 @@ export function createCallTrayController(options: CallTrayControllerOptions): Ca
 
     if (state.activeCall === null) {
       unregisterMuteShortcut();
+      stopSleepBlocker();
     } else {
       registerMuteShortcut();
+      startSleepBlocker();
     }
 
     if (state.activeCall === null && state.nextMeeting === null) {
@@ -188,6 +213,7 @@ export function createCallTrayController(options: CallTrayControllerOptions): Ca
     disposed = true;
     currentState = { activeCall: null, nextMeeting: null };
     unregisterMuteShortcut();
+    stopSleepBlocker();
     destroyTray();
   };
 

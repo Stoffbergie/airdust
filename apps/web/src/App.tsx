@@ -35,6 +35,15 @@ import * as Stream from "effect/Stream";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  type CallDeviceSelection,
+  type CallMediaDevices,
+  EMPTY_CALL_DEVICES,
+  enumerateCallDevices,
+  loadCallDeviceSelection,
+  resolveAvailableDeviceId,
+  saveCallDeviceSelection,
+} from "./calling/callDevices.ts";
+import {
   WebRtcCallEngine,
   type CallMediaStats,
   type RemoteMediaTrack,
@@ -90,6 +99,17 @@ import { runTeamdust } from "./rpc/runtime.ts";
 interface PendingNavigationTarget extends DesktopNotificationTarget {
   readonly messageId?: string | undefined;
   readonly rootMessageId?: string | null | undefined;
+}
+
+function escapePlainTextToHtml(text: string): string {
+  const escaped = text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+    .replaceAll("\n", "<br/>");
+  return `<p>${escaped}</p>`;
 }
 
 interface PendingMessage {
@@ -536,6 +556,12 @@ export function App() {
   const [callMinimized, setCallMinimized] = useState(false);
   const [localCallStream, setLocalCallStream] = useState<MediaStream | null>(null);
   const [remoteCallTracks, setRemoteCallTracks] = useState<ReadonlyArray<RemoteMediaTrack>>([]);
+  const [speakingWhileMuted, setSpeakingWhileMuted] = useState(false);
+  const [callChatMessages, setCallChatMessages] = useState<ReadonlyArray<Message>>([]);
+  const [callDevices, setCallDevices] = useState<CallMediaDevices>(EMPTY_CALL_DEVICES);
+  const [callDeviceSelection, setCallDeviceSelection] = useState<CallDeviceSelection>(() =>
+    loadCallDeviceSelection(),
+  );
   const [callStats, setCallStats] = useState<CallMediaStats>({
     audioCodec: null,
     videoCodec: null,
@@ -549,12 +575,90 @@ export function App() {
   const callEngineRef = useRef<WebRtcCallEngine | null>(null);
   const activeCallRef = useRef<CallSnapshot | null>(null);
   const ownedCallIdRef = useRef<string | null>(null);
+  const callDeviceSelectionRef = useRef<CallDeviceSelection>(callDeviceSelection);
   const handleToggleCallMuteRef = useRef<() => void>(() => {});
   const handleLeaveCallRef = useRef<() => void>(() => {});
+  const refreshCallChatMessagesRef = useRef<(tenantId: string, conversationId: string) => void>(
+    () => {},
+  );
 
   useEffect(() => {
     activeCallRef.current = activeCall;
   }, [activeCall]);
+
+  useEffect(() => {
+    callDeviceSelectionRef.current = callDeviceSelection;
+  }, [callDeviceSelection]);
+
+  const applyEnumeratedCallDevices = useCallback((next: CallMediaDevices) => {
+    setCallDevices(next);
+    setCallDeviceSelection((prev) => {
+      const resolved: CallDeviceSelection = {
+        audioInputId:
+          next.microphones.length > 0
+            ? resolveAvailableDeviceId(prev.audioInputId, next.microphones)
+            : prev.audioInputId,
+        audioOutputId:
+          next.speakers.length > 0
+            ? resolveAvailableDeviceId(prev.audioOutputId, next.speakers)
+            : prev.audioOutputId,
+        videoInputId:
+          next.cameras.length > 0
+            ? resolveAvailableDeviceId(prev.videoInputId, next.cameras)
+            : prev.videoInputId,
+      };
+      if (
+        resolved.audioInputId === prev.audioInputId &&
+        resolved.audioOutputId === prev.audioOutputId &&
+        resolved.videoInputId === prev.videoInputId
+      ) {
+        return prev;
+      }
+      saveCallDeviceSelection(resolved);
+      return resolved;
+    });
+  }, []);
+
+  const refreshCallDevices = useCallback(async () => {
+    const next = await enumerateCallDevices();
+    applyEnumeratedCallDevices(next);
+  }, [applyEnumeratedCallDevices]);
+
+  const handleChangeCallDevices = useCallback((next: CallDeviceSelection) => {
+    const prev = callDeviceSelectionRef.current;
+    callDeviceSelectionRef.current = next;
+    setCallDeviceSelection(next);
+    saveCallDeviceSelection(next);
+    if (activeCallRef.current !== null && callEngineRef.current !== null) {
+      if (next.audioInputId !== prev.audioInputId) {
+        void callEngineRef.current.switchAudioInput(next.audioInputId ?? undefined);
+      }
+      if (next.videoInputId !== prev.videoInputId) {
+        void callEngineRef.current.switchVideoInput(next.videoInputId ?? undefined);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (callLaunchTarget === null && activeCall === null) return;
+    let cancelled = false;
+    const syncDevices = () => {
+      void enumerateCallDevices().then((next) => {
+        if (!cancelled) applyEnumeratedCallDevices(next);
+      });
+    };
+    syncDevices();
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.addEventListener) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    navigator.mediaDevices.addEventListener("devicechange", syncDevices);
+    return () => {
+      cancelled = true;
+      navigator.mediaDevices.removeEventListener("devicechange", syncDevices);
+    };
+  }, [activeCall, applyEnumeratedCallDevices, callLaunchTarget]);
 
   const getCallEngine = useCallback((): WebRtcCallEngine => {
     if (callEngineRef.current !== null) return callEngineRef.current;
@@ -562,6 +666,25 @@ export function App() {
       onLocalStreamChange: (stream) => setLocalCallStream(stream),
       onRemoteTracksChange: (tracks) => setRemoteCallTracks(tracks),
       onStatsChange: (stats) => setCallStats(stats),
+      onSpeakingWhileMutedChange: (speaking) => setSpeakingWhileMuted(speaking),
+      onAudioInputFallback: () => {
+        setCallDeviceSelection((prev) => {
+          if (prev.audioInputId === null) return prev;
+          const next = { ...prev, audioInputId: null };
+          saveCallDeviceSelection(next);
+          return next;
+        });
+        void refreshCallDevices();
+      },
+      onVideoInputFallback: () => {
+        setCallDeviceSelection((prev) => {
+          if (prev.videoInputId === null) return prev;
+          const next = { ...prev, videoInputId: null };
+          saveCallDeviceSelection(next);
+          return next;
+        });
+        void refreshCallDevices();
+      },
       onHardwareMuteToggle: () => {
         handleToggleCallMuteRef.current();
       },
@@ -596,7 +719,7 @@ export function App() {
     });
     callEngineRef.current = engine;
     return engine;
-  }, []);
+  }, [refreshCallDevices]);
 
   useEffect(() => {
     const onBeforeUnload = () => {
@@ -693,6 +816,7 @@ export function App() {
                 if (ownedCallIdRef.current !== null || activeCallRef.current !== null) {
                   ownedCallIdRef.current = null;
                   setActiveCall(null);
+                  setCallChatMessages([]);
                   callEngineRef.current?.dispose();
                   setCallMinimized(false);
                 }
@@ -732,6 +856,7 @@ export function App() {
               ownedCallIdRef.current = null;
               callEngineRef.current?.dispose();
               setActiveCall(null);
+              setCallChatMessages([]);
               setCallMinimized(false);
             }
           }),
@@ -745,7 +870,11 @@ export function App() {
   }, []);
 
   const handleConfirmJoinCall = useCallback(
-    async (options: { readonly audioOnly: boolean; readonly qualityPreset: CallQualityPreset }) => {
+    async (options: {
+      readonly audioOnly: boolean;
+      readonly qualityPreset: CallQualityPreset;
+      readonly initialMuted: boolean;
+    }) => {
       const target = callLaunchTarget;
       if (target === null || callJoining) return;
       if (activeCallRef.current !== null) {
@@ -772,11 +901,15 @@ export function App() {
           setCallJoinError("Already in an active call. Leave the current call first.");
           return;
         }
+        const selectedDevices = callDeviceSelectionRef.current;
         const engine = getCallEngine();
         const sdpOffer = await engine.createOfferSession({
           iceServers: prepResult.value.iceServers,
           audioOnly: options.audioOnly,
           qualityPreset: options.qualityPreset,
+          initialMuted: options.initialMuted,
+          ...(selectedDevices.audioInputId ? { audioDeviceId: selectedDevices.audioInputId } : {}),
+          ...(selectedDevices.videoInputId ? { videoDeviceId: selectedDevices.videoInputId } : {}),
         });
         const joinResult = await runTeamdust(
           Effect.gen(function* () {
@@ -791,6 +924,7 @@ export function App() {
                 sdpOffer,
                 audioOnly: options.audioOnly,
                 qualityPreset: options.qualityPreset,
+                initialMuted: options.initialMuted,
               });
             }
             return yield* rpc["calls.startOneToOne"]({
@@ -802,6 +936,7 @@ export function App() {
               sdpOffer,
               audioOnly: options.audioOnly,
               qualityPreset: options.qualityPreset,
+              initialMuted: options.initialMuted,
             });
           }),
         );
@@ -824,10 +959,9 @@ export function App() {
     [callJoining, callLaunchTarget, getCallEngine, status?.activeTenantId],
   );
 
-  const handleToggleCallMute = useCallback(() => {
+  const handleSetCallMuted = useCallback((nextMuted: boolean) => {
     const current = activeCallRef.current;
     if (current === null) return;
-    const nextMuted = !current.muted;
     callEngineRef.current?.setMuted(nextMuted);
     void runTeamdust(
       Effect.gen(function* () {
@@ -836,6 +970,12 @@ export function App() {
       }),
     );
   }, []);
+
+  const handleToggleCallMute = useCallback(() => {
+    const current = activeCallRef.current;
+    if (current === null) return;
+    handleSetCallMuted(!current.muted);
+  }, [handleSetCallMuted]);
 
   const handleToggleCallCamera = useCallback(() => {
     const current = activeCallRef.current;
@@ -904,6 +1044,7 @@ export function App() {
     ownedCallIdRef.current = null;
     callEngineRef.current?.dispose();
     setActiveCall(null);
+    setCallChatMessages([]);
     setCallMinimized(false);
     if (current === null) return;
     void runTeamdust(
@@ -1066,6 +1207,38 @@ export function App() {
     },
     [],
   );
+
+  const refreshCallChatMessages = useCallback(async (tenantId: string, conversationId: string) => {
+    const key = conversationCacheKey(tenantId, conversationId);
+    const cached = messageCacheRef.current.get(key);
+    if (cached !== undefined && activeCallRef.current?.conversationId === conversationId) {
+      setCallChatMessages(cached);
+    }
+    const result = await fetchMessagesPage({
+      tenantId,
+      conversationId,
+      limit: MESSAGE_PAGE_SIZE,
+    });
+    if (Exit.isSuccess(result)) {
+      messageCacheRef.current.set(key, result.value.messages);
+      if (activeCallRef.current?.conversationId === conversationId) {
+        setCallChatMessages(result.value.messages);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshCallChatMessagesRef.current = (tenantId, conversationId) => {
+      void refreshCallChatMessages(tenantId, conversationId);
+    };
+  }, [refreshCallChatMessages]);
+
+  const handleOpenCallChatDrawer = useCallback(() => {
+    const call = activeCallRef.current;
+    const tenantId = activeTenantIdRef.current ?? activeAccountRef.current?.tenantId ?? null;
+    if (call === null || call.conversationId === null || tenantId === null) return;
+    void refreshCallChatMessages(tenantId, call.conversationId);
+  }, [refreshCallChatMessages]);
 
   const mergeOutOfListConversation = useCallback(
     (nextConversations: ReadonlyArray<Conversation>): ReadonlyArray<Conversation> => {
@@ -1989,6 +2162,9 @@ export function App() {
               selectedRef.current?.conversationId === change.conversationId
             ) {
               reloadActiveConversation();
+            }
+            if (activeCallRef.current?.conversationId === change.conversationId) {
+              refreshCallChatMessagesRef.current(change.tenantId, change.conversationId);
             }
             const hasBookmarkedInConversation = bookmarkedMessagesRef.current.some(
               (entry) =>
@@ -3846,6 +4022,49 @@ export function App() {
     listEmptyText = `No chats match “${searchQuery.trim()}”.`;
   }
 
+  const handleSendCallChatMessage = async (text: string): Promise<void> => {
+    const call = activeCallRef.current;
+    const tenantId = status?.activeTenantId ?? activeAccount?.tenantId ?? null;
+    if (call === null || call.conversationId === null || tenantId === null) return;
+    const html = escapePlainTextToHtml(text);
+    const clientMessageId = crypto.randomUUID();
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["messages.send"]({
+          tenantId,
+          conversationId: call.conversationId as string,
+          content: html,
+          format: "html",
+          clientMessageId,
+        });
+      }),
+    );
+    if (Exit.isSuccess(result)) {
+      const confirmed = result.value;
+      const key = conversationCacheKey(tenantId, call.conversationId);
+      const existingCached = messageCacheRef.current.get(key) ?? [];
+      const mergedCache = mergeConfirmedMessage(existingCached, confirmed);
+      messageCacheRef.current.set(key, mergedCache);
+      if (activeCallRef.current?.conversationId === call.conversationId) {
+        setCallChatMessages((prev) => mergeConfirmedMessage(prev, confirmed));
+      }
+      if (
+        selectedRef.current?.tenantId === tenantId &&
+        selectedRef.current?.conversationId === call.conversationId
+      ) {
+        setMessages((prev) => mergeConfirmedMessage(prev, confirmed));
+      }
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.tenantId === tenantId && c.id === call.conversationId
+            ? applyConfirmedSendPreview(c, confirmed)
+            : c,
+        ),
+      );
+    }
+  };
+
   let mainPane: React.ReactNode;
   if (activeCall !== null && !callMinimized) {
     mainPane = (
@@ -3854,11 +4073,20 @@ export function App() {
         localStream={localCallStream}
         remoteTracks={remoteCallTracks}
         stats={callStats}
+        speakingWhileMuted={speakingWhileMuted}
+        devices={callDevices}
+        deviceSelection={callDeviceSelection}
+        chatMessages={callChatMessages}
         onMinimize={() => setCallMinimized(true)}
         onToggleMute={handleToggleCallMute}
+        onSetMuted={handleSetCallMuted}
         onToggleCamera={handleToggleCallCamera}
         onToggleScreenShare={handleToggleCallScreenShare}
         onSelectPreset={handleSelectCallPreset}
+        onChangeDevices={handleChangeCallDevices}
+        onRefreshDevices={() => void refreshCallDevices()}
+        onOpenChatDrawer={handleOpenCallChatDrawer}
+        onSendChatMessage={handleSendCallChatMessage}
         onLeave={handleLeaveCall}
       />
     );
@@ -3974,7 +4202,12 @@ export function App() {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-ground">
-      {activeCall !== null ? <CallAudioSinks remoteTracks={remoteCallTracks} /> : null}
+      {activeCall !== null ? (
+        <CallAudioSinks
+          remoteTracks={remoteCallTracks}
+          audioOutputId={callDeviceSelection.audioOutputId}
+        />
+      ) : null}
       {activeCall !== null && callMinimized ? (
         <CallMiniBar
           call={activeCall}
@@ -4124,6 +4357,10 @@ export function App() {
         target={callLaunchTarget}
         joining={callJoining}
         error={callJoinError}
+        devices={callDevices}
+        deviceSelection={callDeviceSelection}
+        onChangeDevices={handleChangeCallDevices}
+        onRefreshDevices={() => void refreshCallDevices()}
         onClose={() => {
           if (!callJoining) setCallLaunchTarget(null);
         }}

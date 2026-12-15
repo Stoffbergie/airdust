@@ -64,6 +64,7 @@ export interface InitialCallSnapshotOptions {
   readonly nowIso: string;
   readonly connected: boolean;
   readonly audioOnly: boolean;
+  readonly initialMuted?: boolean;
   readonly qualityPreset: CallQualityPreset;
   readonly selfMri: string;
   readonly selfDisplayName: string;
@@ -72,11 +73,12 @@ export interface InitialCallSnapshotOptions {
 }
 
 export function buildInitialSnapshot(options: InitialCallSnapshotOptions): CallSnapshot {
+  const muted = options.initialMuted ?? false;
   const selfParticipant: CallParticipant = {
     mri: options.selfMri,
     displayName: options.selfDisplayName,
     isSelf: true,
-    muted: false,
+    muted,
     videoEnabled: !options.audioOnly,
     screenSharing: false,
     isSpeaking: false,
@@ -91,7 +93,7 @@ export function buildInitialSnapshot(options: InitialCallSnapshotOptions): CallS
     joinUrl: options.joinUrl,
     startedAt: options.nowIso,
     connectedAt: options.connected ? options.nowIso : null,
-    muted: false,
+    muted,
     cameraOn: !options.audioOnly,
     screenSharing: false,
     audioOnly: options.audioOnly,
