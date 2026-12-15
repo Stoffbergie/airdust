@@ -354,6 +354,8 @@ describe("trouterClient", () => {
     expect(kindOf(links.addParticipantSuccess)).toBe("callUpdate");
     expect(kindOf(links.addParticipantFailure)).toBe("callUpdate");
     expect(kindOf(links.controlVideoStreaming)).toBe("callUpdate");
+    expect(kindOf(links.csrcInfo)).toBe("callUpdate");
+    expect(kindOf(links.dominantSpeakerInfo)).toBe("callUpdate");
     expect(kindOf(links.updateMediaDescriptions)).toBe("callUpdate");
     expect(kindOf(links.progress)).toBe("callUpdate");
     expect(kindOf(links.redirection)).toBe("callUpdate");

@@ -25,6 +25,8 @@ export interface TrouterCallbackLinks {
   readonly end: string;
   readonly mediaRenegotiation: string;
   readonly controlVideoStreaming: string;
+  readonly csrcInfo: string;
+  readonly dominantSpeakerInfo: string;
   readonly updateMediaDescriptions: string;
 }
 
@@ -71,6 +73,7 @@ const DEFAULT_ENTERPRISE_EPCONV_URL = "https://api.flightproxy.teams.microsoft.c
 const TEAMS_CALLING_CLIENT =
   "SkypeSpaces/1415/26070217343/os=mac; osVer=15; deviceType=computer; browser=chrome; browserVer=136.0.0.0/TsCallingVersion=2026.24.01.6/Ovb=0";
 const SDP_NGC_CONTENT_TYPE = "application/sdp-ngc-1.0";
+const WEB_ENDPOINT_CAPABILITIES = 1 | 2 | 4 | 64 | 1024;
 
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
@@ -127,6 +130,8 @@ export function buildTrouterCallbackLinks(
     end: `${root}/call/end/`,
     mediaRenegotiation: `${root}/media/mediaRenegotiation/`,
     controlVideoStreaming: `${root}/media/controlVideoStreaming/`,
+    csrcInfo: `${root}/media/csrcInfo/`,
+    dominantSpeakerInfo: `${root}/media/dominantSpeakerInfo/`,
     updateMediaDescriptions: `${root}/media/updateMediaDescriptions/`,
   };
 }
@@ -156,12 +161,11 @@ export function buildConversationLeaveUrl(
 
 function buildConversationRequestBase(
   links: TrouterCallbackLinks,
-  options: { readonly suppressDialout: boolean; readonly conversationType: "group" | "p2p" },
+  options: { readonly suppressDialout: boolean },
 ): Record<string, unknown> {
   return {
-    conversationType: options.conversationType,
+    conversationType: null,
     suppressDialout: options.suppressDialout,
-    applicationType: "web",
     roster: {
       type: "Delta",
       rosterUpdate: links.rosterUpdate,
@@ -178,6 +182,14 @@ function buildConversationRequestBase(
       addParticipantSuccess: links.addParticipantSuccess,
       addParticipantFailure: links.addParticipantFailure,
     },
+  };
+}
+
+function buildClientContentForMediaController(links: TrouterCallbackLinks): Record<string, string> {
+  return {
+    controlVideoStreaming: links.controlVideoStreaming,
+    csrcInfo: links.csrcInfo,
+    dominantSpeakerInfo: links.dominantSpeakerInfo,
   };
 }
 
@@ -203,21 +215,17 @@ export function buildMeetingJoinPayload(options: {
 
   return {
     conversationRequest: buildConversationRequestBase(options.links, {
-      conversationType: "group",
       suppressDialout: true,
     }),
     participants: {
       from: participant,
-      to: [],
     },
     capabilities: null,
-    endpointCapabilities: {
-      modalities,
-    },
+    endpointCapabilities: WEB_ENDPOINT_CAPABILITIES,
     groupContext: null,
     groupChat: {
       threadId: options.locator.threadId,
-      messageId: options.locator.messageId,
+      messageId: options.locator.messageId === "0" ? null : options.locator.messageId,
     },
     meetingInfo: {
       meetingType: options.locator.meetingType === "scheduled" ? 1 : 2,
@@ -226,6 +234,8 @@ export function buildMeetingJoinPayload(options: {
       replyChainMessageId: options.locator.messageId,
     },
     callInvitation: {
+      replaces: null,
+      transferor: null,
       callModalities: modalities,
       links: {
         progress: options.links.progress,
@@ -234,10 +244,10 @@ export function buildMeetingJoinPayload(options: {
         redirection: options.links.redirection,
         end: options.links.end,
       },
+      clientContentForMediaController: buildClientContentForMediaController(options.links),
       mediaContent: {
         contentType: SDP_NGC_CONTENT_TYPE,
         blob: options.sdpOffer,
-        mediaLegId: options.mediaLegId,
       },
     },
     debugContent: {
@@ -266,7 +276,6 @@ export function buildOneToOneCallPayload(options: {
 
   return {
     conversationRequest: buildConversationRequestBase(options.links, {
-      conversationType: "p2p",
       suppressDialout: false,
     }),
     participants: {
@@ -280,12 +289,12 @@ export function buildOneToOneCallPayload(options: {
       to: [toEntry],
     },
     capabilities: null,
-    endpointCapabilities: {
-      modalities,
-    },
+    endpointCapabilities: WEB_ENDPOINT_CAPABILITIES,
     groupContext: null,
     groupChat: options.threadId ? { threadId: options.threadId, messageId: null } : null,
     callInvitation: {
+      replaces: null,
+      transferor: null,
       callModalities: modalities,
       links: {
         progress: options.links.progress,
@@ -294,10 +303,10 @@ export function buildOneToOneCallPayload(options: {
         redirection: options.links.redirection,
         end: options.links.end,
       },
+      clientContentForMediaController: buildClientContentForMediaController(options.links),
       mediaContent: {
         contentType: SDP_NGC_CONTENT_TYPE,
         blob: options.sdpOffer,
-        mediaLegId: options.mediaLegId,
       },
     },
     debugContent: {
@@ -329,17 +338,21 @@ export function buildIncomingAttachPayload(options: {
   readonly conversationServiceUrl?: string;
 }): Record<string, unknown> {
   return {
-    endpointCapabilities: {
-      modalities: ["Audio", "Video"],
+    attach: {
+      requireMediaContent: true,
+      links: { end: options.links.end },
     },
+    capabilities: null,
+    endpointCapabilities: WEB_ENDPOINT_CAPABILITIES,
     additionalActions: [
       {
         name: "join",
         url: toFlightproxyUrl(options.conversationController, options.conversationServiceUrl),
         waitForResponse: true,
         input: {
+          capabilities: null,
+          endpointCapabilities: WEB_ENDPOINT_CAPABILITIES,
           conversationRequest: {
-            applicationType: "web",
             roster: {
               type: "Delta",
               rosterUpdate: options.links.rosterUpdate,
@@ -386,15 +399,17 @@ export function buildIncomingAcceptPayload(options: {
         languageId: options.localParticipant.languageId ?? "en-US",
       },
       acceptedCallModalities: options.modalities ?? ["Audio", "Video"],
+      capabilities: null,
+      endpointCapabilities: WEB_ENDPOINT_CAPABILITIES,
       links: {
         mediaRenegotiation: options.links.mediaRenegotiation,
         controlVideoStreaming: options.links.controlVideoStreaming,
         updateMediaDescriptions: options.links.updateMediaDescriptions,
       },
+      clientContentForMediaController: buildClientContentForMediaController(options.links),
       mediaContent: {
         contentType: SDP_NGC_CONTENT_TYPE,
         blob: options.sdpAnswer,
-        mediaLegId: options.mediaLegId,
       },
     },
   };

@@ -153,7 +153,9 @@ async function main(): Promise<void> {
     }
 
     if (soloJoin) {
-      const threadId = await api.createChat({ memberMris: [] });
+      const existing = await api.listConversations(20);
+      const reusable = existing.find((c) => c.memberCount <= 1 && c.lastMessageAt === null);
+      const threadId = reusable ? reusable.id : await api.createChat({ memberMris: [] });
       const locator = {
         threadId,
         messageId: "0",

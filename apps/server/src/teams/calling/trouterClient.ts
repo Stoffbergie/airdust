@@ -273,6 +273,8 @@ export function classifyTrouterEvent(request: TrouterIncomingRequest): TrouterSi
     url.includes("/addParticipantSuccess") ||
     url.includes("/addParticipantFailure") ||
     url.includes("/controlVideoStreaming") ||
+    url.includes("/csrcInfo") ||
+    url.includes("/dominantSpeakerInfo") ||
     url.includes("/updateMediaDescriptions") ||
     url.includes("/progress") ||
     url.includes("/redirection")
