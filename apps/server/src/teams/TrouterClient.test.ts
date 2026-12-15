@@ -1,0 +1,306 @@
+// @effect-diagnostics globalDate:off globalTimers:off -- Unit tests for Trouter v4 protocol parsing and WebSocket client lifecycle.
+import { describe, expect, it } from "vite-plus/test";
+
+import type { TeamsApiClient, TeamsAuthSession } from "./TeamsApi.ts";
+import {
+  parseActivityNotification,
+  parseSocketIoFrame,
+  parseSocketIoHandshake,
+  parseTeamsEventPayload,
+  type TrouterDomainEvent,
+} from "./teamsMessageParser.ts";
+import { computeReconnectDelayMs, TrouterClient, type WebSocketLike } from "./TrouterClient.ts";
+
+class FakeWebSocket implements WebSocketLike {
+  readyState = 0;
+  readonly sent: Array<string> = [];
+  readonly listeners = new Map<string, Array<(event: unknown) => void>>();
+  closed = false;
+
+  send(data: string): void {
+    this.sent.push(data);
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.readyState = 3;
+    this.emit("close", {});
+  }
+
+  addEventListener(type: string, listener: (event: unknown) => void): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+
+  open(): void {
+    this.readyState = 1;
+    this.emit("open", {});
+  }
+
+  receive(data: string): void {
+    this.emit("message", { data });
+  }
+
+  private emit(type: string, event: unknown): void {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event);
+    }
+  }
+}
+
+function fakeSession(): TeamsAuthSession {
+  return {
+    tenantId: "tenant-acme",
+    upn: "dirk@acme.dev",
+    skypeId: "orgid:self-1",
+    selfMri: "8:orgid:self-1",
+    authToken: {
+      host: "teams.microsoft.com",
+      name: "authtoken",
+      token: "eyJ.eyJ.sig",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    },
+    skypeToken: "skype-token-123",
+    skypeExpiresAtMs: Date.now() + 3_600_000,
+    regionGtms: {
+      chatService: "https://emea.ng.msg.teams.microsoft.com",
+      middleTier: "https://teams.microsoft.com/api/mt/emea",
+      unifiedPresence: "https://presence.teams.microsoft.com",
+      ams: "https://api.asm.skype.com",
+      csa: "https://teams.microsoft.com",
+    },
+  };
+}
+
+describe("Trouter protocol & client", () => {
+  it("parses Socket.IO v1 handshakes, frames, and Teams event payloads", () => {
+    const handshake = parseSocketIoHandshake("sid-abc:60:60:websocket,xhr-polling");
+    expect(handshake).toEqual({
+      sessionId: "sid-abc",
+      heartbeatTimeoutSeconds: 60,
+      closeTimeoutSeconds: 60,
+    });
+
+    expect(parseSocketIoFrame("2::")).toEqual({ kind: "heartbeat" });
+    expect(parseSocketIoFrame("1::")).toEqual({ kind: "connect" });
+    expect(parseSocketIoFrame("0::")).toEqual({ kind: "disconnect" });
+
+    const msgFrame = parseSocketIoFrame(
+      '3:12+::{"id":42,"method":"POST","url":"/trouter/v4/f/x","body":"{\\"eventMessages\\":[]}"}',
+    );
+    expect(msgFrame.kind).toBe("message");
+    if (msgFrame.kind === "message") {
+      expect(msgFrame.ackId).toBe("12");
+      expect(msgFrame.payload.id).toBe(42);
+    }
+
+    const events = parseTeamsEventPayload({
+      tenantId: "tenant-acme",
+      selfMri: "8:orgid:self-1",
+      payload: {
+        eventMessages: [
+          {
+            resourceType: "NewMessage",
+            resource: {
+              id: "1700000001000",
+              messagetype: "RichText/Html",
+              conversationLink:
+                "https://emea.ng.msg.teams.microsoft.com/v1/users/ME/conversations/19%3Amaya_dirk%40unq.gbl.spaces",
+              from: "https://emea.ng.msg.teams.microsoft.com/v1/users/ME/contacts/8:orgid:maya",
+              imdisplayname: "Maya Lin",
+              content: "<p>Live over Trouter!</p>",
+              originalarrivaltime: "2026-12-15T12:00:00.000Z",
+              properties: {},
+            },
+          },
+          {
+            resourceType: "NewMessage",
+            resource: {
+              id: "typing-1",
+              messagetype: "Control/Typing",
+              conversationLink:
+                "https://emea.ng.msg.teams.microsoft.com/v1/users/ME/conversations/19%3Amaya_dirk%40unq.gbl.spaces",
+              from: "8:orgid:maya",
+              imdisplayname: "Maya Lin",
+            },
+          },
+          {
+            resourceType: "ConversationUpdate",
+            resourceLink:
+              "https://emea.ng.msg.teams.microsoft.com/v1/users/ME/conversations/19%3Amaya_dirk%40unq.gbl.spaces",
+            resource: {
+              id: "19:maya_dirk@unq.gbl.spaces",
+              properties: {
+                consumptionhorizons: JSON.stringify({
+                  version: 1,
+                  consumptionhorizons: [
+                    { id: "8:orgid:maya", consumptionhorizon: "1765800000000;1765800001000;0" },
+                    { id: "8:orgid:self-1", consumptionhorizon: "1765800000000;1765800001000;0" },
+                  ],
+                }),
+              },
+            },
+          },
+        ],
+      },
+    });
+
+    expect(events).toHaveLength(3);
+    expect(events[0]?._tag).toBe("NewMessage");
+    if (events[0]?._tag === "NewMessage") {
+      expect(events[0].conversationId).toBe("19:maya_dirk@unq.gbl.spaces");
+      expect(events[0].message.plainText).toBe("Live over Trouter!");
+      expect(events[0].message.isSelf).toBe(false);
+    }
+    expect(events[1]).toEqual({
+      _tag: "Typing",
+      conversationId: "19:maya_dirk@unq.gbl.spaces",
+      userMri: "8:orgid:maya",
+      displayName: "Maya Lin",
+      isTyping: true,
+    });
+    expect(events[2]).toEqual({
+      _tag: "ReadReceipt",
+      conversationId: "19:maya_dirk@unq.gbl.spaces",
+      receipts: [{ userMri: "8:orgid:maya", readUpToMs: 1765800000000 }],
+      selfHorizon: null,
+    });
+
+    const activity = parseActivityNotification({
+      tenantId: "tenant-acme",
+      notificationsHorizonMs: Date.parse("2026-12-15T11:00:00.000Z"),
+      raw: {
+        id: "notif-1",
+        originalarrivaltime: "2026-12-15T12:00:00.000Z",
+        properties: {
+          activity: JSON.stringify({
+            activityType: "mention",
+            activitySubtype: "chatMention",
+            sourceThreadId: "19:maya_dirk@unq.gbl.spaces",
+            sourceMessageId: "msg-99",
+            sourceUserImDisplayName: "Maya Lin",
+            messagePreview: "@Dirk can you check Trouter?",
+          }),
+        },
+      },
+      conversationTitleLookup: () => "Maya Lin",
+    });
+    expect(activity).toMatchObject({
+      id: "mention:19:maya_dirk@unq.gbl.spaces:msg-99",
+      kind: "mention",
+      conversationId: "19:maya_dirk@unq.gbl.spaces",
+      conversationTitle: "Maya Lin",
+      actorName: "Maya Lin",
+      isUnread: true,
+    });
+  });
+
+  it("caps exponential backoff reconnect delays cleanly", () => {
+    expect(computeReconnectDelayMs(0, 0)).toBe(1_000);
+    expect(computeReconnectDelayMs(1, 0)).toBe(2_000);
+    expect(computeReconnectDelayMs(2, 0)).toBe(4_000);
+    expect(computeReconnectDelayMs(10, 1)).toBe(60_000);
+  });
+
+  it("connects, registers surl, replies to heartbeats, acknowledges pushed frames, and delivers events", async () => {
+    const sockets: Array<FakeWebSocket> = [];
+    const registeredSurls: Array<string> = [];
+    const receivedEvents: Array<TrouterDomainEvent> = [];
+    const connectionStates: Array<boolean> = [];
+    let messageLossCount = 0;
+
+    const fakeApi = {
+      ensureSession: async () => fakeSession(),
+      registerTrouterEndpoint: async (opts: { readonly surl: string }) => {
+        registeredSurls.push(opts.surl);
+      },
+    } as unknown as TeamsApiClient;
+
+    const fetchMock: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/v4/a")) {
+        return new Response(
+          JSON.stringify({
+            ccid: "ccid-1",
+            socketio: "https://trouter-test.trouter.teams.microsoft.com:443/",
+            surl: "https://trouter-test.trouter.teams.microsoft.com:443/v4/f/token-xyz/",
+            connectparams: { sr: "sr-1", sig: "sig-1" },
+            ttl: 3600,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("socket.io/1/")) {
+        return new Response("ws-session-1:60:60:websocket", { status: 200 });
+      }
+      return new Response("Not found", { status: 404 });
+    };
+
+    const client = new TrouterClient({
+      apiClient: fakeApi,
+      fetchImpl: fetchMock,
+      createWebSocket: () => {
+        const ws = new FakeWebSocket();
+        sockets.push(ws);
+        return ws;
+      },
+      onEvents: (events) => receivedEvents.push(...events),
+      onConnectionChange: (connected) => connectionStates.push(connected),
+      onMessageLoss: () => {
+        messageLossCount += 1;
+      },
+    });
+
+    client.start();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    const ws = sockets[0];
+    expect(ws).toBeDefined();
+    if (!ws) return;
+
+    ws.open();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    expect(registeredSurls).toEqual([
+      "https://trouter-test.trouter.teams.microsoft.com:443/v4/f/token-xyz/",
+    ]);
+    expect(connectionStates).toContain(true);
+
+    ws.receive("2::");
+    expect(ws.sent).toContain("2::");
+
+    const pushedBody = JSON.stringify({
+      eventMessages: [
+        {
+          resourceType: "NewMessage",
+          resource: {
+            id: "msg-live-1",
+            messagetype: "Text",
+            conversationLink:
+              "https://emea.ng.msg.teams.microsoft.com/v1/users/ME/conversations/19%3Amaya_dirk%40unq.gbl.spaces",
+            from: "8:orgid:maya",
+            imdisplayname: "Maya Lin",
+            content: "Instant Trouter push",
+            originalarrivaltime: "2026-12-15T12:15:00.000Z",
+          },
+        },
+      ],
+    });
+    ws.receive(`3:::${JSON.stringify({ id: 99, method: "POST", body: pushedBody })}`);
+
+    expect(
+      ws.sent.some((frame) => frame.includes('"id":99') && frame.includes('"status":200')),
+    ).toBe(true);
+    expect(receivedEvents).toHaveLength(1);
+    expect(receivedEvents[0]?._tag).toBe("NewMessage");
+
+    ws.receive('5:1+::{"name":"trouter.message_loss","args":[]}');
+    expect(messageLossCount).toBe(1);
+
+    client.stop();
+    expect(ws.closed).toBe(true);
+    expect(connectionStates[connectionStates.length - 1]).toBe(false);
+  });
+});

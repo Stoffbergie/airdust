@@ -21,15 +21,19 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../config.ts";
 import { CacheDb } from "../store/CacheDb.ts";
+import { applyRealtimeEvent } from "./realtimeEventApplier.ts";
 import { normalizeAvailability, TeamsApiClient } from "./TeamsApi.ts";
+import { parseTeamsEventPayload, type TrouterDomainEvent } from "./teamsMessageParser.ts";
 import { TeamsService } from "./TeamsService.ts";
 import { discoverTeamsAccounts, scanLocalTeamsPresence } from "./tokenStore.ts";
+import { TrouterClient } from "./TrouterClient.ts";
 
 function toApiError(operation: string, cause: unknown): TeamsApiError {
   const reason = cause instanceof Error ? cause.message : String(cause);
@@ -119,19 +123,56 @@ export const layer = Layer.effect(
       isReadOnly ? Effect.fail(new ReadOnlyModeError({ operation })) : Effect.void;
 
     const syncedTenants = new Set<string>();
+    const trouterConnectedTenants = new Set<string>();
+    type TrouterSignal =
+      | {
+          readonly _tag: "Events";
+          readonly tenantId: string;
+          readonly events: ReadonlyArray<TrouterDomainEvent>;
+        }
+      | {
+          readonly _tag: "Connection";
+          readonly tenantId: string;
+          readonly connected: boolean;
+        }
+      | {
+          readonly _tag: "MessageLoss";
+          readonly tenantId: string;
+        };
+
+    const trouterQueue = yield* Queue.unbounded<TrouterSignal>();
+    let activeTrouter: { readonly tenantId: string; readonly client: TrouterClient } | null = null;
+    let backgroundTicks = 0;
+
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        activeTrouter?.client.stop();
+        activeTrouter = null;
+      }).pipe(Effect.andThen(Queue.shutdown(trouterQueue))),
+    );
 
     const syncTenant = Effect.fn("LiveTeamsService.syncTenant")(function* (tenantId: string) {
       yield* updateStatus({ state: "syncing", activeTenantId: tenantId, detail: null });
       const client = getClient(tenantId);
-      const conversations = yield* Effect.tryPromise({
-        try: () => client.listConversations(80),
+      const convSync = yield* Effect.tryPromise({
+        try: () => client.listConversationsWithReceipts(80),
         catch: (cause) => toApiError("conversations.list", cause),
       });
-      db.upsertConversations(conversations);
+      db.upsertConversations(convSync.conversations);
+      for (const [conversationId, receipts] of convSync.readReceiptsByConversation) {
+        const readCountChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
+        if (readCountChanged) {
+          yield* PubSub.publish(changesHub, {
+            _tag: "MessagesUpdated",
+            tenantId,
+            conversationId,
+          });
+        }
+      }
       yield* PubSub.publish(changesHub, {
         _tag: "ConversationsUpdated",
         tenantId,
-        conversationIds: conversations.map((c) => c.id),
+        conversationIds: convSync.conversations.map((c) => c.id),
       });
 
       const teams = yield* Effect.tryPromise({
@@ -155,6 +196,24 @@ export const layer = Layer.effect(
         yield* PubSub.publish(changesHub, { _tag: "CalendarUpdated", tenantId });
       }
 
+      const activityFeed = yield* Effect.tryPromise({
+        try: () =>
+          client.listActivityFeed(
+            50,
+            (conversationId) => db.getConversation(tenantId, conversationId)?.title ?? null,
+          ),
+        catch: (cause) => toApiError("activity.list", cause),
+      }).pipe(Effect.orElseSucceed(() => ({ items: [], notificationsHorizonMs: 0 })));
+      if (activityFeed.items.length > 0) {
+        db.upsertActivity(activityFeed.items);
+      }
+      if (activityFeed.notificationsHorizonMs > 0) {
+        db.markActivityReadBefore(tenantId, activityFeed.notificationsHorizonMs);
+      }
+      if (activityFeed.items.length > 0 || activityFeed.notificationsHorizonMs > 0) {
+        yield* PubSub.publish(changesHub, { _tag: "ActivityUpdated", tenantId });
+      }
+
       syncedTenants.add(tenantId);
       const nowIso = DateTime.formatIso(yield* DateTime.now);
       return yield* updateStatus({
@@ -165,7 +224,104 @@ export const layer = Layer.effect(
       });
     });
 
+    const processRealtimeEvents = Effect.fn("LiveTeamsService.processRealtimeEvents")(function* (
+      tenantId: string,
+      events: ReadonlyArray<TrouterDomainEvent>,
+    ) {
+      if (events.length === 0) return;
+      const client = getClient(tenantId);
+      const sessionResult = yield* Effect.tryPromise({
+        try: () => client.ensureSession(),
+        catch: (cause) => toApiError("auth.session", cause),
+      }).pipe(Effect.result);
+      const selfMri = sessionResult._tag === "Success" ? sessionResult.success.selfMri : "";
+      const nowMs = yield* Clock.currentTimeMillis;
+
+      let needsConversationRefresh = false;
+      for (const event of events) {
+        const applied = applyRealtimeEvent({
+          db,
+          event,
+          tenantId,
+          selfMri,
+          nowMs,
+        });
+        if (applied.needsConversationRefresh) {
+          needsConversationRefresh = true;
+        }
+        for (const change of applied.changes) {
+          yield* PubSub.publish(changesHub, change);
+        }
+      }
+
+      if (needsConversationRefresh) {
+        const refreshed = yield* Effect.tryPromise({
+          try: () => client.listConversationsWithReceipts(80),
+          catch: (cause) => toApiError("conversations.list", cause),
+        }).pipe(Effect.result);
+        if (refreshed._tag === "Success") {
+          db.upsertConversations(refreshed.success.conversations);
+          for (const [conversationId, receipts] of refreshed.success.readReceiptsByConversation) {
+            db.upsertReadReceipts(tenantId, conversationId, receipts);
+          }
+          yield* PubSub.publish(changesHub, {
+            _tag: "ConversationsUpdated",
+            tenantId,
+            conversationIds: refreshed.success.conversations.map((c) => c.id),
+          });
+        }
+      }
+    });
+
+    const ensureTrouterForTenant = (tenantId: string) => {
+      if (activeTrouter?.tenantId === tenantId) return;
+      if (activeTrouter !== null) {
+        trouterConnectedTenants.delete(activeTrouter.tenantId);
+        activeTrouter.client.stop();
+        activeTrouter = null;
+      }
+      const apiClient = getClient(tenantId);
+      const trouter = new TrouterClient({
+        apiClient,
+        conversationTitleLookup: (conversationId) =>
+          db.getConversation(tenantId, conversationId)?.title ?? null,
+        onEvents: (events) => {
+          Queue.offerUnsafe(trouterQueue, { _tag: "Events", tenantId, events });
+        },
+        onConnectionChange: (connected) => {
+          Queue.offerUnsafe(trouterQueue, { _tag: "Connection", tenantId, connected });
+        },
+        onMessageLoss: () => {
+          Queue.offerUnsafe(trouterQueue, { _tag: "MessageLoss", tenantId });
+        },
+      });
+      activeTrouter = { tenantId, client: trouter };
+      trouter.start();
+    };
+
+    const trouterConsumerLoop = Effect.gen(function* () {
+      const signal = yield* Queue.take(trouterQueue);
+      if (signal._tag === "Connection") {
+        if (signal.connected) {
+          trouterConnectedTenants.add(signal.tenantId);
+        } else {
+          trouterConnectedTenants.delete(signal.tenantId);
+        }
+        const status = yield* Ref.get(statusRef);
+        if (status.activeTenantId === signal.tenantId) {
+          yield* updateStatus({ realtimeConnected: signal.connected });
+        }
+      } else if (signal._tag === "MessageLoss") {
+        yield* syncTenant(signal.tenantId).pipe(Effect.ignore);
+      } else {
+        yield* processRealtimeEvents(signal.tenantId, signal.events).pipe(Effect.ignore);
+      }
+    });
+
+    yield* Effect.forkScoped(Effect.forever(trouterConsumerLoop).pipe(Effect.ignore));
+
     const backgroundLoop = Effect.gen(function* () {
+      backgroundTicks += 1;
       const tenantResult = yield* resolveTenant().pipe(Effect.result);
       if (tenantResult._tag === "Failure") {
         yield* updateStatus({
@@ -187,6 +343,16 @@ export const layer = Layer.effect(
           return;
         }
       }
+
+      ensureTrouterForTenant(tenantId);
+
+      if (trouterConnectedTenants.has(tenantId)) {
+        if (backgroundTicks % 20 === 0) {
+          yield* syncTenant(tenantId).pipe(Effect.ignore);
+        }
+        return;
+      }
+
       const client = getClient(tenantId);
       const eventsResult = yield* Effect.tryPromise({
         try: () => client.pollEvents(),
@@ -195,12 +361,29 @@ export const layer = Layer.effect(
       if (eventsResult._tag === "Success") {
         yield* updateStatus({ realtimeConnected: true });
         if (eventsResult.success.length > 0) {
-          yield* syncTenant(tenantId).pipe(Effect.ignore);
+          const sessionResult = yield* Effect.tryPromise({
+            try: () => client.ensureSession(),
+            catch: (cause) => toApiError("auth.session", cause),
+          }).pipe(Effect.result);
+          const selfMri = sessionResult._tag === "Success" ? sessionResult.success.selfMri : "";
+          const parsed = parseTeamsEventPayload({
+            payload: eventsResult.success,
+            tenantId,
+            selfMri,
+            conversationTitleLookup: (conversationId) =>
+              db.getConversation(tenantId, conversationId)?.title ?? null,
+          });
+          if (parsed.length > 0) {
+            yield* processRealtimeEvents(tenantId, parsed);
+          } else {
+            yield* syncTenant(tenantId).pipe(Effect.ignore);
+          }
         }
       } else {
         client.resetPollEndpoint();
-        syncedTenants.delete(tenantId);
-        yield* updateStatus({ realtimeConnected: false });
+        if (!trouterConnectedTenants.has(tenantId)) {
+          yield* updateStatus({ realtimeConnected: false });
+        }
       }
     });
 
@@ -217,9 +400,11 @@ export const layer = Layer.effect(
       listAccounts: listAccountsEffect,
 
       switchAccount: Effect.fn("TeamsService.switchAccount")(function* (input) {
-        yield* updateStatus({ activeTenantId: input.tenantId });
+        yield* updateStatus({ activeTenantId: input.tenantId, realtimeConnected: false });
         yield* PubSub.publish(changesHub, { _tag: "AccountsUpdated" });
-        return yield* syncTenant(input.tenantId);
+        const nextStatus = yield* syncTenant(input.tenantId);
+        ensureTrouterForTenant(input.tenantId);
+        return nextStatus;
       }),
 
       getCounts: Effect.gen(function* () {
@@ -313,6 +498,15 @@ export const layer = Layer.effect(
           unreadCount: input.read ? 0 : Math.max(1, existing.unreadCount),
         };
         db.upsertConversations([updated]);
+        if (input.read) {
+          const clearedActivity = db.markActivityReadForConversation(
+            tenantId,
+            input.conversationId,
+          );
+          if (clearedActivity > 0) {
+            yield* PubSub.publish(changesHub, { _tag: "ActivityUpdated", tenantId });
+          }
+        }
         yield* PubSub.publish(changesHub, {
           _tag: "ConversationsUpdated",
           tenantId,
@@ -377,29 +571,99 @@ export const layer = Layer.effect(
 
       listMessages: Effect.fn("TeamsService.listMessages")(function* (input) {
         const tenantId = yield* resolveTenant(input.tenantId);
-        const cached = db.listMessages({
-          tenantId,
-          conversationId: input.conversationId,
-          rootMessageId: input.rootMessageId,
-          before: input.before,
-          limit: input.limit,
-        });
+        const limit = Math.max(1, Math.min(input.limit ?? 50, 200));
         const client = getClient(tenantId);
-        const fetched = yield* Effect.tryPromise({
-          try: () => client.listMessages(input.conversationId, input.limit ?? 60),
-          catch: (cause) => toApiError("messages.list", cause),
-        }).pipe(Effect.orElseSucceed(() => []));
-        if (fetched.length > 0) {
-          db.upsertMessages(fetched);
-          return db.listMessages({
+        let history = db.getConversationHistory(tenantId, input.conversationId);
+
+        const readCachedPage = () =>
+          db.listMessagesPage({
             tenantId,
             conversationId: input.conversationId,
             rootMessageId: input.rootMessageId,
             before: input.before,
-            limit: input.limit,
+            limit,
           });
+
+        const fetchRemote = (backwardLink?: string) =>
+          Effect.tryPromise({
+            try: () =>
+              client.listMessagesPage(input.conversationId, {
+                pageSize: Math.max(limit, 60),
+                ...(backwardLink ? { backwardLink } : {}),
+              }),
+            catch: (cause) => toApiError("messages.list", cause),
+          }).pipe(
+            Effect.result,
+            Effect.map((remote) => {
+              if (remote._tag === "Failure") return null;
+              if (remote.success.messages.length > 0) {
+                db.upsertMessages(remote.success.messages);
+              }
+              const nextBackward = remote.success.backwardLink;
+              if (backwardLink !== undefined) {
+                const exhausted =
+                  nextBackward === null ||
+                  nextBackward === backwardLink ||
+                  remote.success.messages.length === 0;
+                const updated = { backwardLink: exhausted ? null : nextBackward, exhausted };
+                db.setConversationHistory(tenantId, input.conversationId, updated);
+                return updated;
+              }
+              if (history === null) {
+                const updated = {
+                  backwardLink: nextBackward,
+                  exhausted: nextBackward === null,
+                };
+                db.setConversationHistory(tenantId, input.conversationId, updated);
+                return updated;
+              }
+              return history;
+            }),
+          );
+
+        let page = readCachedPage();
+
+        if (input.before === undefined) {
+          const updated = yield* fetchRemote();
+          if (updated !== null) history = updated;
+          page = readCachedPage();
+        } else if (
+          input.rootMessageId === undefined &&
+          page.messages.length < limit &&
+          !(history?.exhausted ?? false)
+        ) {
+          if (history === null) {
+            const updated = yield* fetchRemote();
+            if (updated !== null) history = updated;
+            page = readCachedPage();
+          }
+          let fetches = 0;
+          while (
+            fetches < 2 &&
+            page.messages.length < limit &&
+            history !== null &&
+            !history.exhausted &&
+            history.backwardLink !== null
+          ) {
+            fetches += 1;
+            const updated = yield* fetchRemote(history.backwardLink);
+            if (updated === null) break;
+            history = updated;
+            page = readCachedPage();
+          }
         }
-        return cached;
+
+        const hasMore =
+          input.rootMessageId !== undefined
+            ? page.hasMoreInCache
+            : page.hasMoreInCache ||
+              (history !== null && !history.exhausted && history.backwardLink !== null);
+
+        return {
+          messages: page.messages,
+          nextBefore: hasMore ? page.nextBefore : null,
+          hasMore,
+        };
       }),
 
       sendMessage: Effect.fn("TeamsService.sendMessage")(function* (input) {

@@ -76,6 +76,33 @@ describe("FakeTeamsService", () => {
           });
           expect(rsvped.responseStatus).toBe("tentative");
         }
+
+        const page1 = yield* teams.listMessages({ conversationId: dm.id, limit: 50 });
+        expect(page1.messages).toHaveLength(50);
+        expect(page1.hasMore).toBe(true);
+        expect(page1.nextBefore).not.toBeNull();
+
+        const page2 = yield* teams.listMessages({
+          conversationId: dm.id,
+          before: page1.nextBefore ?? undefined,
+          limit: 50,
+        });
+        expect(page2.messages).toHaveLength(50);
+        expect(page2.hasMore).toBe(true);
+
+        const page3 = yield* teams.listMessages({
+          conversationId: dm.id,
+          before: page2.nextBefore ?? undefined,
+          limit: 50,
+        });
+        expect(page3.messages.length).toBeGreaterThan(0);
+        expect(page3.hasMore).toBe(false);
+
+        const countsBeforeRead = yield* teams.getCounts;
+        expect(countsBeforeRead.unreadActivity).toBeGreaterThanOrEqual(1);
+        yield* teams.markConversationRead({ conversationId: dm.id, read: true });
+        const countsAfterRead = yield* teams.getCounts;
+        expect(countsAfterRead.unreadActivity).toBeLessThan(countsBeforeRead.unreadActivity);
       }).pipe(Effect.provide(makeTestLayer())),
     );
   });

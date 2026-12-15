@@ -1,13 +1,12 @@
 // @effect-diagnostics globalFetch:off globalDate:off -- HTTP adapter boundary for Microsoft Teams internal endpoints.
 import type {
+  ActivityItem,
   Availability,
   CalendarEvent,
   Conversation,
   MeetingRsvpAction,
   Message,
-  MessageAttachment,
   MessageMention,
-  MessageReaction,
   PresenceInfo,
   SettableAvailability,
   Team,
@@ -19,17 +18,26 @@ import {
   buildTeamsMentionsPayload,
   classifyConversationKind,
   escapeHtml,
-  extractQuoteAndBody,
   htmlToPlainText,
   isSystemNoiseConversation,
   normalizePreviewText,
   parseConsumptionHorizonMs,
 } from "@teamdust/shared/messageFormat";
 
+import type { ReadReceiptInput } from "../store/CacheDb.ts";
+import {
+  asArray,
+  asRecord,
+  asString,
+  parseActivityNotification,
+  parseConsumptionHorizons,
+  parseTeamsMessage,
+} from "./teamsMessageParser.ts";
 import { getAuthTokenForTenant, type ExtractedToken } from "./tokenStore.ts";
 
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_AMS_URL = "https://api.asm.skype.com";
+const DEFAULT_REGISTRAR_URL = "https://teams.microsoft.com/registrar/prod/V2/registrations";
 const TEAMS_WEB_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -41,7 +49,7 @@ interface RegionGtms {
   readonly csa: string;
 }
 
-interface TeamsAuthSession {
+export interface TeamsAuthSession {
   readonly tenantId: string;
   readonly upn: string;
   readonly skypeId: string;
@@ -52,16 +60,30 @@ interface TeamsAuthSession {
   readonly regionGtms: RegionGtms;
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+export interface TeamsConversationSyncResult {
+  readonly conversations: ReadonlyArray<Conversation>;
+  readonly readReceiptsByConversation: ReadonlyMap<string, ReadonlyArray<ReadReceiptInput>>;
 }
 
-function asString(value: unknown): string {
-  return typeof value === "string" ? value : "";
+export interface TeamsMessagesPageResult {
+  readonly messages: ReadonlyArray<Message>;
+  readonly backwardLink: string | null;
 }
 
-function asArray(value: unknown): ReadonlyArray<unknown> {
-  return Array.isArray(value) ? value : [];
+export function isTrustedTeamsServiceUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host.endsWith(".teams.microsoft.com") ||
+      host === "teams.microsoft.com" ||
+      host.endsWith(".skype.com") ||
+      host.endsWith(".cloud.microsoft")
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function normalizeAvailability(raw: string): Availability {
@@ -76,79 +98,6 @@ export function normalizeAvailability(raw: string): Availability {
     default:
       return "PresenceUnknown";
   }
-}
-
-function parseReactions(rawEmotions: unknown, selfMri: string): ReadonlyArray<MessageReaction> {
-  const reactions: Array<MessageReaction> = [];
-  for (const item of asArray(rawEmotions)) {
-    const entry = asRecord(item);
-    const key = asString(entry.key).trim();
-    if (key.length === 0) continue;
-    const users = asArray(entry.users)
-      .map((u) => canonicalMri(asString(asRecord(u).mri)))
-      .filter((mri) => mri.length > 0);
-    if (users.length === 0) continue;
-    reactions.push({
-      key,
-      count: users.length,
-      userMris: users,
-      selfReacted: users.includes(selfMri),
-    });
-  }
-  return reactions;
-}
-
-function parseAttachments(rawFiles: unknown): ReadonlyArray<MessageAttachment> {
-  let files: ReadonlyArray<unknown> = [];
-  if (typeof rawFiles === "string" && rawFiles.trim().startsWith("[")) {
-    try {
-      files = JSON.parse(rawFiles) as Array<unknown>;
-    } catch {
-      files = [];
-    }
-  } else if (Array.isArray(rawFiles)) {
-    files = rawFiles;
-  }
-  return files
-    .map((item, index): MessageAttachment | null => {
-      const file = asRecord(item);
-      const url = asString(file.objectUrl || file.fileUrl || file.url).trim();
-      const name = asString(file.fileName || file.title || file.name).trim();
-      if (url.length === 0 && name.length === 0) return null;
-      const ext = asString(file.fileType).toLowerCase();
-      const isImage = ["png", "jpg", "jpeg", "gif", "webp", "avif"].includes(ext);
-      return {
-        id: asString(file.id || file.itemid) || `att-${index}`,
-        name: name || "Attachment",
-        contentType: isImage ? `image/${ext === "jpg" ? "jpeg" : ext}` : "application/octet-stream",
-        url,
-        isImage,
-        sizeBytes: typeof file.size === "number" ? file.size : null,
-      };
-    })
-    .filter((att): att is MessageAttachment => att !== null);
-}
-
-function parseMentions(rawMentions: unknown): ReadonlyArray<MessageMention> {
-  let list: ReadonlyArray<unknown> = [];
-  if (typeof rawMentions === "string" && rawMentions.trim().startsWith("[")) {
-    try {
-      list = JSON.parse(rawMentions) as Array<unknown>;
-    } catch {
-      list = [];
-    }
-  } else if (Array.isArray(rawMentions)) {
-    list = rawMentions;
-  }
-  return list
-    .map((item): MessageMention | null => {
-      const entry = asRecord(item);
-      const mri = canonicalMri(asString(entry.mri));
-      const displayName = asString(entry.displayName).trim();
-      if (mri.length === 0 || displayName.length === 0) return null;
-      return { mri, displayName };
-    })
-    .filter((mention): mention is MessageMention => mention !== null);
 }
 
 /** HTTP client for Microsoft Teams internal CSA, Chat Service, Middle Tier, and Presence APIs. */
@@ -247,12 +196,13 @@ export class TeamsApiClient {
     return response;
   }
 
-  async listConversations(pageSize = 80): Promise<ReadonlyArray<Conversation>> {
+  async listConversationsWithReceipts(pageSize = 80): Promise<TeamsConversationSyncResult> {
     const session = await this.ensureSession();
     const url = `${session.regionGtms.chatService}/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=${pageSize}&startTime=0`;
     const response = await this.skypeRequest(url);
     const data = asRecord(await response.json());
     const conversations: Array<Conversation> = [];
+    const readReceiptsByConversation = new Map<string, ReadonlyArray<ReadReceiptInput>>();
 
     for (const rawItem of asArray(data.conversations)) {
       const item = asRecord(rawItem);
@@ -291,6 +241,14 @@ export class TeamsApiClient {
       const horizonMs = parseConsumptionHorizonMs(horizon);
       const isUnread = lastMsgMs > 0 && horizonMs > 0 && lastMsgMs > horizonMs;
 
+      const receipts = [
+        ...parseConsumptionHorizons(props.consumptionhorizons, session.selfMri),
+        ...parseConsumptionHorizons(threadProps.consumptionhorizons, session.selfMri),
+      ];
+      if (receipts.length > 0) {
+        readReceiptsByConversation.set(id, receipts);
+      }
+
       conversations.push({
         id,
         tenantId: session.tenantId,
@@ -314,56 +272,157 @@ export class TeamsApiClient {
         consumptionHorizon: horizon,
       });
     }
-    return conversations;
+    return { conversations, readReceiptsByConversation };
   }
 
-  async listMessages(conversationId: string, pageSize = 60): Promise<ReadonlyArray<Message>> {
+  async listMessagesPage(
+    conversationId: string,
+    options?: { readonly pageSize?: number; readonly backwardLink?: string | null },
+  ): Promise<TeamsMessagesPageResult> {
     const session = await this.ensureSession();
-    const encodedId = encodeURIComponent(conversationId);
-    const url = `${session.regionGtms.chatService}/v1/users/ME/conversations/${encodedId}/messages?view=msnp24Equivalent|supportsMessageProperties&pageSize=${pageSize}&startTime=1`;
+    const pageSize = Math.max(1, Math.min(options?.pageSize ?? 60, 200));
+    let url: string;
+    if (options?.backwardLink) {
+      if (!isTrustedTeamsServiceUrl(options.backwardLink)) {
+        throw new Error("Refused untrusted Teams pagination link.");
+      }
+      url = options.backwardLink;
+    } else {
+      const encodedId = encodeURIComponent(conversationId);
+      url = `${session.regionGtms.chatService}/v1/users/ME/conversations/${encodedId}/messages?view=msnp24Equivalent|supportsMessageProperties&pageSize=${pageSize}&startTime=1`;
+    }
+
     const response = await this.skypeRequest(url);
     const data = asRecord(await response.json());
+    const metadata = asRecord(data._metadata);
+    const rawBackwardLink = asString(metadata.backwardLink).trim();
+    const backwardLink =
+      rawBackwardLink.length > 0 && isTrustedTeamsServiceUrl(rawBackwardLink)
+        ? rawBackwardLink
+        : null;
+
     const messages: Array<Message> = [];
-
     for (const rawItem of asArray(data.messages)) {
-      const item = asRecord(rawItem);
-      const id = asString(item.id).trim();
-      const messageType = asString(item.messagetype);
-      if (id.length === 0) continue;
-      if (messageType.startsWith("Control/") || messageType.startsWith("ThreadActivity/")) {
-        continue;
-      }
-      const props = asRecord(item.properties);
-      const rawHtml = asString(item.content);
-      const { quote, bodyText } = extractQuoteAndBody(rawHtml);
-      const fromMri = canonicalMri(asString(item.from));
-      const deleted = props.deletetime !== undefined && props.deletetime !== null;
-      const rootMessageId = asString(item.rootMessageId).trim() || null;
-
-      messages.push({
-        id,
+      const parsed = parseTeamsMessage({
+        raw: asRecord(rawItem),
         conversationId,
         tenantId: session.tenantId,
-        rootMessageId: rootMessageId === id ? null : rootMessageId,
-        fromMri,
-        fromDisplayName: asString(item.imdisplayname).trim() || fromMri,
-        contentHtml: deleted ? "" : rawHtml,
-        plainText: deleted ? "" : bodyText,
-        messageType,
-        createdAt:
-          asString(item.originalarrivaltime || item.composetime) || new Date().toISOString(),
-        editedAt: asString(props.edittime).trim() || null,
-        deleted,
-        isSelf: fromMri === session.selfMri,
-        reactions: parseReactions(props.emotions, session.selfMri),
-        attachments: parseAttachments(props.files),
-        quote,
-        mentions: parseMentions(props.mentions),
-        replyCount: 0,
-        readByCount: 0,
+        selfMri: session.selfMri,
       });
+      if (parsed !== null) messages.push(parsed);
     }
-    return messages;
+    return { messages, backwardLink };
+  }
+
+  async listActivityFeed(
+    pageSize = 50,
+    conversationTitleLookup?: (conversationId: string) => string | null,
+  ): Promise<{
+    readonly items: ReadonlyArray<ActivityItem>;
+    readonly notificationsHorizonMs: number;
+  }> {
+    const session = await this.ensureSession();
+    const encodedId = encodeURIComponent("48:notifications");
+    let notificationsHorizonMs = 0;
+    try {
+      const convRes = await this.skypeRequest(
+        `${session.regionGtms.chatService}/v1/users/ME/conversations/${encodedId}?view=msnp24Equivalent`,
+      );
+      const convData = asRecord(await convRes.json());
+      const props = asRecord(convData.properties);
+      notificationsHorizonMs = parseConsumptionHorizonMs(asString(props.consumptionhorizon));
+    } catch {
+      notificationsHorizonMs = 0;
+    }
+
+    const msgRes = await this.skypeRequest(
+      `${session.regionGtms.chatService}/v1/users/ME/conversations/${encodedId}/messages?view=msnp24Equivalent|supportsMessageProperties&pageSize=${pageSize}&startTime=1`,
+    );
+    const data = asRecord(await msgRes.json());
+    const items: Array<ActivityItem> = [];
+    for (const rawItem of asArray(data.messages)) {
+      const parsed = parseActivityNotification({
+        raw: asRecord(rawItem),
+        tenantId: session.tenantId,
+        notificationsHorizonMs,
+        conversationTitleLookup,
+      });
+      if (parsed !== null) items.push(parsed);
+    }
+    return { items, notificationsHorizonMs };
+  }
+
+  /** Registers a Trouter signaling URL (`surl`) so Teams pushes real-time chat events over WebSocket. */
+  async registerTrouterEndpoint(options: {
+    readonly surl: string;
+    readonly epid: string;
+    readonly ttlSeconds?: number;
+  }): Promise<void> {
+    const session = await this.ensureSession();
+    const ttl = Math.max(300, Math.min(options.ttlSeconds ?? 86_400, 86_400));
+    const registrarRes = await fetch(DEFAULT_REGISTRAR_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${session.authToken.token}`,
+        "X-Skypetoken": session.skypeToken,
+        "Content-Type": "application/json",
+        "User-Agent": TEAMS_WEB_UA,
+      },
+      body: JSON.stringify({
+        clientDescription: {
+          appId: "com.microsoft.teams",
+          aesKey: "",
+          languageId: "en-US",
+          platform: "MacOS",
+          templateKey: "TeamsWeb_2.0",
+          platformUIVersion: "27/1.0.0.2024010101",
+        },
+        registrationId: options.epid,
+        nodeId: "",
+        transports: {
+          TROUTER: [
+            {
+              context: "",
+              creationTime: "",
+              path: options.surl,
+              ttl,
+            },
+          ],
+        },
+      }),
+    });
+    if (registrarRes.ok) return;
+
+    const endpointRes = await this.skypeRequest(
+      `${session.regionGtms.chatService}/v1/users/ME/endpoints`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpointFeatures:
+            "Agent,Presence2015,MessageProperties,CustomUserProperties,NotificationStream,SupportsMessageProperties",
+        }),
+      },
+    );
+    const endpointLocation = endpointRes.headers.get("location");
+    if (!endpointLocation) {
+      throw new Error(
+        `Trouter registration failed (${registrarRes.status}) and no fallback endpoint location.`,
+      );
+    }
+    await this.skypeRequest(`${endpointLocation}/subscriptions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        channelType: "trouter",
+        trouterUrl: options.surl,
+        interestedResources: [
+          "/v1/users/ME/conversations/ALL/properties",
+          "/v1/users/ME/conversations/ALL/messages",
+          "/v1/threads/ALL",
+        ],
+      }),
+    });
   }
 
   async sendMessage(options: {

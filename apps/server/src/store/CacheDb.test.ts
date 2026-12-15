@@ -107,4 +107,80 @@ describe("CacheDb", () => {
       db.close();
     }
   });
+
+  it("paginates older messages with composite cursors and preserves monotonic read receipts", () => {
+    const db = openCacheDb(":memory:");
+    try {
+      const convId = "19:history@unq.gbl.spaces";
+      const messages = Array.from({ length: 115 }, (_, index) => {
+        const num = index + 1;
+        const minute = Math.floor(index / 2);
+        const hour = String(Math.floor(minute / 60)).padStart(2, "0");
+        const min = String(minute % 60).padStart(2, "0");
+        return {
+          id: `msg-${String(num).padStart(3, "0")}`,
+          conversationId: convId,
+          tenantId: "tenant-a",
+          rootMessageId: null,
+          fromMri: num % 2 === 0 ? "8:orgid:self" : "8:orgid:maya",
+          fromDisplayName: num % 2 === 0 ? "Dirk" : "Maya",
+          contentHtml: `<p>Message ${num}</p>`,
+          plainText: `Message ${num}`,
+          messageType: "RichText/Html",
+          createdAt: `2026-12-15T${hour}:${min}:00.000Z`,
+          editedAt: null,
+          deleted: false,
+          isSelf: num % 2 === 0,
+          reactions: [],
+          attachments: [],
+          quote: null,
+          mentions: [],
+          replyCount: 0,
+          readByCount: num % 2 === 0 ? 1 : 0,
+        };
+      });
+      db.upsertMessages(messages);
+
+      const seenIds = new Set<string>();
+      let cursor: string | undefined;
+      let pages = 0;
+      for (;;) {
+        const page = db.listMessagesPage({
+          tenantId: "tenant-a",
+          conversationId: convId,
+          before: cursor,
+          limit: 40,
+        });
+        pages += 1;
+        for (const msg of page.messages) {
+          expect(seenIds.has(msg.id)).toBe(false);
+          seenIds.add(msg.id);
+        }
+        if (!page.hasMoreInCache || page.nextBefore === null) break;
+        cursor = page.nextBefore;
+      }
+      expect(pages).toBe(3);
+      expect(seenIds.size).toBe(115);
+
+      const changed = db.upsertReadReceipts("tenant-a", convId, [
+        { userMri: "8:orgid:maya", readUpToMs: Date.parse("2026-12-15T05:00:00.000Z") },
+      ]);
+      expect(changed).toBe(true);
+      expect(db.getMessage("tenant-a", convId, "msg-114")?.readByCount).toBe(2);
+
+      db.upsertMessages([{ ...messages[113]!, readByCount: 0 }]);
+      expect(db.getMessage("tenant-a", convId, "msg-114")?.readByCount).toBe(2);
+
+      db.setConversationHistory("tenant-a", convId, {
+        backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",
+        exhausted: false,
+      });
+      expect(db.getConversationHistory("tenant-a", convId)).toEqual({
+        backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",
+        exhausted: false,
+      });
+    } finally {
+      db.close();
+    }
+  });
 });

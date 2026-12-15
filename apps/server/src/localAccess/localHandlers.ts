@@ -170,7 +170,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       const rootMessageId = optionalString(payload, "rootMessageId");
       const before = optionalString(payload, "before");
       const limit = optionalNumber(payload, "limit") ?? 40;
-      const messages = yield* runTeams(
+      const page = yield* runTeams(
         teams.listMessages({
           conversationId,
           ...(tenantId ? { tenantId } : {}),
@@ -179,7 +179,12 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
           limit,
         }),
       );
-      return { conversationId, messages };
+      return {
+        conversationId,
+        messages: page.messages,
+        nextBefore: page.nextBefore,
+        hasMore: page.hasMore,
+      };
     }
 
     case "search": {

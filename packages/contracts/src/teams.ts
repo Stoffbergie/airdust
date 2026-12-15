@@ -226,6 +226,21 @@ export const SearchResult = Schema.Struct({
 });
 export type SearchResult = typeof SearchResult.Type;
 
+export const IncomingMessageNotice = Schema.Struct({
+  messageId: MessageId,
+  fromDisplayName: Schema.String,
+  preview: Schema.String,
+  isSelf: Schema.Boolean,
+});
+export type IncomingMessageNotice = typeof IncomingMessageNotice.Type;
+
+export const MessagePage = Schema.Struct({
+  messages: Schema.Array(Message),
+  nextBefore: Schema.NullOr(Schema.String),
+  hasMore: Schema.Boolean,
+});
+export type MessagePage = typeof MessagePage.Type;
+
 export const TeamsChange = Schema.Union([
   Schema.TaggedStruct("ConversationsUpdated", {
     tenantId: TenantId,
@@ -234,6 +249,18 @@ export const TeamsChange = Schema.Union([
   Schema.TaggedStruct("MessagesUpdated", {
     tenantId: TenantId,
     conversationId: ConversationId,
+    incoming: Schema.optional(IncomingMessageNotice),
+  }),
+  Schema.TaggedStruct("TypingIndicator", {
+    tenantId: TenantId,
+    conversationId: ConversationId,
+    userMri: UserMri,
+    displayName: Schema.String,
+    isTyping: Schema.Boolean,
+    expiresAt: Schema.String,
+  }),
+  Schema.TaggedStruct("ActivityUpdated", {
+    tenantId: TenantId,
   }),
   Schema.TaggedStruct("PresenceUpdated", {
     tenantId: TenantId,

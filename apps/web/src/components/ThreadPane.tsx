@@ -3,6 +3,7 @@ import type { Conversation, Message, MessageMention, PresenceInfo } from "@teamd
 import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
 import {
   BookmarkIcon,
+  CheckCheckIcon,
   ClockIcon,
   CommandIcon,
   HashIcon,
@@ -37,9 +38,26 @@ function reactionEmoji(key: string): string {
   return REACTION_CHOICES.find((choice) => choice.key === key)?.emoji ?? key;
 }
 
+interface TypingUser {
+  readonly userMri: string;
+  readonly displayName: string;
+}
+
+function formatTypingLabel(users: ReadonlyArray<TypingUser>): string | null {
+  if (users.length === 0) return null;
+  if (users.length === 1) return `${users[0]?.displayName ?? "Someone"} is typing…`;
+  if (users.length === 2) {
+    return `${users[0]?.displayName ?? "Someone"} and ${users[1]?.displayName ?? "someone"} are typing…`;
+  }
+  return `${users.length} people are typing…`;
+}
+
 interface ThreadPaneProps {
   readonly conversation: Conversation | null;
   readonly messages: ReadonlyArray<Message>;
+  readonly hasMoreMessages?: boolean;
+  readonly loadingOlderMessages?: boolean;
+  readonly typingUsers?: ReadonlyArray<TypingUser>;
   readonly threadRoot: Message | null;
   readonly threadReplies: ReadonlyArray<Message>;
   readonly presenceByMri: Readonly<Record<string, PresenceInfo>>;
@@ -47,6 +65,7 @@ interface ThreadPaneProps {
   readonly showSidebarToggle?: boolean;
   readonly onToggleSidebar?: () => void;
   readonly onOpenPalette: () => void;
+  readonly onLoadOlderMessages?: () => void;
   readonly onSetReplyTo: (message: Message | null) => void;
   readonly onOpenThread: (message: Message | null) => void;
   readonly onSendMessage: (payload: {
@@ -75,6 +94,8 @@ interface ThreadPaneProps {
 interface MessageRowProps {
   readonly item: Message;
   readonly isChannel: boolean;
+  readonly isDirectChat: boolean;
+  readonly showSeenState: boolean;
   readonly nowMillis: number;
   readonly onSetReplyTo: (message: Message) => void;
   readonly onOpenThread: (message: Message) => void;
@@ -90,6 +111,8 @@ interface MessageRowProps {
 function MessageRow({
   item,
   isChannel,
+  isDirectChat,
+  showSeenState,
   nowMillis,
   onSetReplyTo,
   onOpenThread,
@@ -244,6 +267,13 @@ function MessageRow({
               ) : null}
             </div>
           ) : null}
+
+          {showSeenState ? (
+            <div className="mt-1.5 flex items-center gap-1 text-row-meta text-muted">
+              <CheckCheckIcon size={12} strokeWidth={2} />
+              <span>{isDirectChat ? "Seen" : `Seen by ${item.readByCount - 1}`}</span>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -289,6 +319,9 @@ function MessageRow({
 export function ThreadPane({
   conversation,
   messages,
+  hasMoreMessages = false,
+  loadingOlderMessages = false,
+  typingUsers = [],
   threadRoot,
   threadReplies,
   presenceByMri,
@@ -296,6 +329,7 @@ export function ThreadPane({
   showSidebarToggle = false,
   onToggleSidebar,
   onOpenPalette,
+  onLoadOlderMessages,
   onSetReplyTo,
   onOpenThread,
   onSendMessage,
@@ -312,6 +346,16 @@ export function ThreadPane({
 
   const nowMillis = useNowMillis();
   const messageData = useMemo(() => [...messages], [messages]);
+  const latestSelfMessageId = useMemo(() => {
+    for (let index = messageData.length - 1; index >= 0; index -= 1) {
+      const candidate = messageData[index];
+      if (candidate && candidate.isSelf && !candidate.deleted) {
+        return candidate.id;
+      }
+    }
+    return null;
+  }, [messageData]);
+  const typingLabel = formatTypingLabel(typingUsers);
   const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
 
   if (conversation === null) {
@@ -422,15 +466,41 @@ export function ThreadPane({
               data={messageData}
               keyExtractor={(item) => item.id}
               estimatedItemSize={96}
-              extraData={nowMillis}
+              extraData={{ nowMillis, latestSelfMessageId }}
               initialScrollAtEnd
               alignItemsAtEnd
               maintainScrollAtEnd
+              maintainVisibleContentPosition
+              onStartReachedThreshold={0.25}
+              onStartReached={() => {
+                if (hasMoreMessages && !loadingOlderMessages) {
+                  onLoadOlderMessages?.();
+                }
+              }}
+              ListHeaderComponent={
+                hasMoreMessages || loadingOlderMessages ? (
+                  <div className="py-3 text-center">
+                    {loadingOlderMessages ? (
+                      <span className="text-row-meta text-muted">Loading earlier messages…</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onLoadOlderMessages?.()}
+                        className="text-row-meta text-secondary transition-colors hover:text-fg"
+                      >
+                        Load earlier messages
+                      </button>
+                    )}
+                  </div>
+                ) : null
+              }
               style={{ height: "100%" }}
               renderItem={({ item }) => (
                 <MessageRow
                   item={item}
                   isChannel={conversation.kind === "channel"}
+                  isDirectChat={conversation.kind === "dm"}
+                  showSeenState={item.id === latestSelfMessageId && item.readByCount > 1}
                   nowMillis={nowMillis}
                   onSetReplyTo={onSetReplyTo}
                   onOpenThread={onOpenThread}
@@ -442,6 +512,16 @@ export function ThreadPane({
             />
           )}
         </div>
+
+        {typingLabel !== null ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="shrink-0 px-reader pt-1 text-row-meta text-secondary"
+          >
+            {typingLabel}
+          </div>
+        ) : null}
 
         <MessageComposer
           key={conversation.id}
