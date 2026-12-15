@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   members_json TEXT NOT NULL DEFAULT '[]',
   other_mri TEXT,
   consumption_horizon TEXT,
+  messages_synced_at TEXT,
   PRIMARY KEY (tenant_id, id)
 );
 
@@ -325,6 +326,11 @@ function rowToProfile(row: Record<string, unknown>): UserProfile {
   };
 }
 
+export interface UpsertMessagesResult {
+  readonly changed: boolean;
+  readonly changedCount: number;
+}
+
 export interface CacheDbHandle {
   readonly close: () => void;
   readonly upsertConversations: (items: ReadonlyArray<Conversation>) => void;
@@ -336,6 +342,15 @@ export interface CacheDbHandle {
   ) => void;
   readonly clearConversationSnoozeWoken: (tenantId: string, conversationId: string) => void;
   readonly wakeExpiredSnoozes: (tenantId: string, nowIso: string) => ReadonlyArray<Conversation>;
+  readonly markConversationMessagesSynced: (
+    tenantId: string,
+    conversationId: string,
+    syncedAtIso: string,
+  ) => void;
+  readonly getConversationMessagesSyncedAt: (
+    tenantId: string,
+    conversationId: string,
+  ) => string | null;
   readonly listConversations: (options: {
     readonly tenantId: string;
     readonly filter?: "all" | "unread" | "favorites" | "saved" | "snoozed" | undefined;
@@ -346,7 +361,7 @@ export interface CacheDbHandle {
   }) => ReadonlyArray<Conversation>;
   readonly getConversation: (tenantId: string, conversationId: string) => Conversation | null;
   readonly findConversationTenants: (conversationId: string) => ReadonlyArray<string>;
-  readonly upsertMessages: (items: ReadonlyArray<Message>) => void;
+  readonly upsertMessages: (items: ReadonlyArray<Message>) => UpsertMessagesResult;
   readonly listMessagesPage: (options: {
     readonly tenantId: string;
     readonly conversationId: string;
@@ -459,6 +474,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     }
   };
   ensureColumn("conversations", "snooze_woken", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("conversations", "messages_synced_at", "TEXT");
   ensureColumn("conversation_history", "synced_up_to_at", "TEXT");
   ensureColumn("conversation_history", "gap_backward_link", "TEXT");
   ensureColumn("conversation_history", "gap_stop_at", "TEXT");
@@ -587,12 +603,43 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     RETURNING rowid
   `);
 
+  const selectMessageForDiffStmt = db.prepare(`
+    SELECT
+      root_message_id,
+      subject,
+      from_mri,
+      from_display_name,
+      content_html,
+      plain_text,
+      message_type,
+      created_at,
+      edited_at,
+      deleted,
+      is_self,
+      pinned,
+      reactions_json,
+      attachments_json,
+      cards_json,
+      quote_json,
+      mentions_json,
+      reply_count,
+      read_by_count
+    FROM messages
+    WHERE tenant_id = ? AND conversation_id = ? AND id = ?
+  `);
+
   const deleteFtsByRowidStmt = db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`);
   const insertFtsStmt = db.prepare(
     `INSERT INTO messages_fts (rowid, message_id, conversation_id, tenant_id, from_display_name, plain_text) VALUES (?, ?, ?, ?, ?, ?)`,
   );
   const markMessageDeletedStmt = db.prepare(
     `UPDATE messages SET deleted = 1, pinned = 0, bookmarked = 0, content_html = '', plain_text = '' WHERE tenant_id = ? AND conversation_id = ? AND id = ? RETURNING rowid`,
+  );
+  const markConversationMessagesSyncedStmt = db.prepare(
+    `UPDATE conversations SET messages_synced_at = ? WHERE tenant_id = ? AND id = ?`,
+  );
+  const getConversationMessagesSyncedAtStmt = db.prepare(
+    `SELECT messages_synced_at FROM conversations WHERE tenant_id = ? AND id = ?`,
   );
 
   const upsertTeamStmt = db.prepare(`
@@ -848,6 +895,18 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       return woken;
     },
 
+    markConversationMessagesSynced: (tenantId, conversationId, syncedAtIso) => {
+      markConversationMessagesSyncedStmt.run(syncedAtIso, tenantId, conversationId);
+    },
+
+    getConversationMessagesSyncedAt: (tenantId, conversationId) => {
+      const row = getConversationMessagesSyncedAtStmt.get(tenantId, conversationId) as
+        | { messages_synced_at: string | null }
+        | undefined;
+      if (row === undefined || row.messages_synced_at === null) return null;
+      return String(row.messages_synced_at);
+    },
+
     listConversations: (options) => {
       const clauses = ["tenant_id = ?"];
       const params: Array<string | number> = [options.tenantId];
@@ -910,10 +969,61 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     },
 
     upsertMessages: (items) => {
-      if (items.length === 0) return;
+      if (items.length === 0) return { changed: false, changedCount: 0 };
       const touchedConversations = new Set<string>();
+      let changedCount = 0;
       runTransaction(() => {
         for (const item of items) {
+          const deletedInt = item.deleted ? 1 : 0;
+          const isSelfInt = item.isSelf ? 1 : 0;
+          const pinnedInt = item.pinned ? 1 : 0;
+          const reactionsJson = JSON.stringify(item.reactions);
+          const attachmentsJson = JSON.stringify(item.attachments);
+          const cardsJson = JSON.stringify(item.cards);
+          const quoteJson = item.quote === null ? null : JSON.stringify(item.quote);
+          const mentionsJson = JSON.stringify(item.mentions);
+
+          const existing = selectMessageForDiffStmt.get(
+            item.tenantId,
+            item.conversationId,
+            item.id,
+          ) as Record<string, unknown> | undefined;
+
+          const effectiveReplyCount =
+            existing !== undefined
+              ? Math.max(Number(existing.reply_count), item.replyCount)
+              : item.replyCount;
+          const effectiveReadByCount =
+            existing !== undefined
+              ? Math.max(Number(existing.read_by_count), item.readByCount)
+              : item.readByCount;
+
+          if (
+            existing !== undefined &&
+            existing.root_message_id === item.rootMessageId &&
+            existing.subject === item.subject &&
+            existing.from_mri === item.fromMri &&
+            existing.from_display_name === item.fromDisplayName &&
+            existing.content_html === item.contentHtml &&
+            existing.plain_text === item.plainText &&
+            existing.message_type === item.messageType &&
+            existing.created_at === item.createdAt &&
+            existing.edited_at === item.editedAt &&
+            Number(existing.deleted) === deletedInt &&
+            Number(existing.is_self) === isSelfInt &&
+            Number(existing.pinned) === pinnedInt &&
+            existing.reactions_json === reactionsJson &&
+            existing.attachments_json === attachmentsJson &&
+            existing.cards_json === cardsJson &&
+            existing.quote_json === quoteJson &&
+            existing.mentions_json === mentionsJson &&
+            Number(existing.reply_count) === effectiveReplyCount &&
+            Number(existing.read_by_count) === effectiveReadByCount
+          ) {
+            continue;
+          }
+
+          changedCount += 1;
           const inserted = upsertMessageStmt.get(
             item.id,
             item.conversationId,
@@ -927,22 +1037,30 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             item.messageType,
             item.createdAt,
             item.editedAt,
-            item.deleted ? 1 : 0,
-            item.isSelf ? 1 : 0,
-            item.pinned ? 1 : 0,
+            deletedInt,
+            isSelfInt,
+            pinnedInt,
             item.bookmarked ? 1 : 0,
-            JSON.stringify(item.reactions),
-            JSON.stringify(item.attachments),
-            JSON.stringify(item.cards),
-            item.quote === null ? null : JSON.stringify(item.quote),
-            JSON.stringify(item.mentions),
+            reactionsJson,
+            attachmentsJson,
+            cardsJson,
+            quoteJson,
+            mentionsJson,
             item.replyCount,
             item.readByCount,
           ) as { rowid: number | bigint } | undefined;
           if (item.isSelf && !item.deleted) {
             touchedConversations.add(`${item.tenantId}\x1f${item.conversationId}`);
           }
-          if (inserted !== undefined) {
+
+          const ftsChanged =
+            existing === undefined ||
+            existing.from_display_name !== item.fromDisplayName ||
+            existing.subject !== item.subject ||
+            existing.plain_text !== item.plainText ||
+            Number(existing.deleted) !== deletedInt;
+
+          if (ftsChanged && inserted !== undefined) {
             deleteFtsByRowidStmt.run(inserted.rowid);
             const searchableText = [item.subject ?? "", item.plainText].join(" ").trim();
             if (!item.deleted && searchableText.length > 0) {
@@ -964,6 +1082,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
           }
         }
       });
+      return { changed: changedCount > 0, changedCount };
     },
 
     listMessagesPage: (options) => {

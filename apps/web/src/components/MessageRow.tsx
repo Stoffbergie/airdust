@@ -7,6 +7,7 @@ import {
   urlMatchesHost,
 } from "@teamdust/shared/richMessage";
 import {
+  AlertTriangleIcon,
   BookmarkIcon,
   CheckCheckIcon,
   DownloadIcon,
@@ -16,6 +17,7 @@ import {
   PencilIcon,
   PinIcon,
   ReplyIcon,
+  RotateCcwIcon,
   SmilePlusIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -179,8 +181,16 @@ export function AttachmentList({
   );
 }
 
+export type PendingMessageStatus = "sending" | "uncertain";
+
+export interface DisplayMessage extends Message {
+  readonly pendingStatus?: PendingMessageStatus | undefined;
+  readonly pendingError?: string | null | undefined;
+  readonly clientMessageId?: string | undefined;
+}
+
 export interface MessageRowProps {
-  readonly item: Message;
+  readonly item: DisplayMessage;
   readonly selfMri: string | null;
   readonly startsGroup: boolean;
   readonly dayLine: string | null;
@@ -192,6 +202,8 @@ export interface MessageRowProps {
   readonly onSetReplyTo: (message: Message) => void;
   readonly onOpenThread: (message: Message) => void;
   readonly onOpenForward: (message: Message) => void;
+  readonly onRetryPendingMessage: (clientMessageId: string) => void;
+  readonly onDismissPendingMessage: (clientMessageId: string) => void;
   readonly onEditMessage: (messageId: string, content: string) => Promise<boolean>;
   readonly onDeleteMessage: (messageId: string) => Promise<void>;
   readonly onToggleReaction: (
@@ -216,6 +228,8 @@ export function MessageRow({
   onSetReplyTo,
   onOpenThread,
   onOpenForward,
+  onRetryPendingMessage,
+  onDismissPendingMessage,
   onEditMessage,
   onDeleteMessage,
   onToggleReaction,
@@ -266,12 +280,16 @@ export function MessageRow({
     disarmDelete(false);
   };
 
-  const hasThread = isChannel && item.replyCount > 0;
+  const isPending = item.pendingStatus !== undefined;
+  const hasThread = isChannel && !isPending && item.replyCount > 0;
   const toolbarPinned = emojiPickerOpen || deleteArmed;
 
   const statusMarkers =
-    item.pinned || item.bookmarked ? (
+    item.pinned || item.bookmarked || item.pendingStatus === "sending" ? (
       <>
+        {item.pendingStatus === "sending" ? (
+          <span className="shrink-0 text-meta text-muted">Sending…</span>
+        ) : null}
         {item.pinned ? (
           <span
             data-pinned-badge={item.id}
@@ -407,7 +425,7 @@ export function MessageRow({
         onPointerLeave={settleToolbar}
         className={`group relative min-h-7 rounded-row px-2 transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint ${
           startsGroup ? "mt-1.5 pt-2 pb-1" : "py-0.5"
-        }`}
+        } ${item.pendingStatus === "sending" ? "opacity-70" : ""}`}
       >
         <div className="flex gap-3">
           <div className="relative flex w-9 shrink-0 flex-col items-center">
@@ -444,6 +462,30 @@ export function MessageRow({
             ) : null}
 
             {messageBody}
+
+            {item.pendingStatus === "uncertain" && item.clientMessageId !== undefined ? (
+              <div className="mt-2 flex max-w-[72ch] flex-wrap items-center gap-2 rounded-row border border-amber/35 bg-amber/10 px-3 py-1.5 text-label text-fg">
+                <AlertTriangleIcon {...SMALL_ICON} className="shrink-0 text-amber" />
+                <span className="min-w-0 flex-1">
+                  Delivery uncertain{item.pendingError ? `: ${item.pendingError}` : "."}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRetryPendingMessage(item.clientMessageId!)}
+                  className="inline-flex items-center gap-1 rounded-clip px-2 py-0.5 text-meta font-medium text-fg transition-colors hover:bg-soft"
+                >
+                  <RotateCcwIcon size={12} strokeWidth={2.2} />
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDismissPendingMessage(item.clientMessageId!)}
+                  className="rounded-clip px-2 py-0.5 text-meta text-secondary transition-colors hover:bg-soft hover:text-fg"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
 
             {item.editedAt && !item.deleted && !editing ? (
               <span className="text-meta text-muted" title={formatExact(item.editedAt)}>
@@ -494,7 +536,7 @@ export function MessageRow({
               </div>
             ) : null}
 
-            {showSeenState ? (
+            {showSeenState && !isPending ? (
               <div className="mt-1 flex items-center gap-1 text-meta text-muted">
                 <CheckCheckIcon {...MARKER_ICON} aria-hidden="true" />
                 <span>{isDirectChat ? "Seen" : `Seen by ${item.readByCount - 1}`}</span>
@@ -520,7 +562,7 @@ export function MessageRow({
           </div>
         ) : null}
 
-        {!item.deleted && !editing ? (
+        {!item.deleted && !editing && !isPending ? (
           <div
             onKeyDown={(event) => {
               if (deleteArmed && event.key === "Escape") {

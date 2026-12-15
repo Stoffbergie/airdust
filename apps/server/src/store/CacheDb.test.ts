@@ -1,12 +1,42 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Uses a temporary SQLite file to verify legacy FTS5 rowid migration.
+// @effect-diagnostics nodeBuiltinImport:off -- Uses temporary SQLite files to verify migrations and FTS5 rowid alignment.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import type { Message } from "@teamdust/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { openCacheDb } from "./CacheDb.ts";
+
+function makeMessage(overrides: Partial<Message> = {}): Message {
+  return {
+    id: "msg-1",
+    conversationId: "19:conv-1@unq.gbl.spaces",
+    tenantId: "tenant-a",
+    rootMessageId: null,
+    fromMri: "8:orgid:maya",
+    fromDisplayName: "Maya Lin",
+    contentHtml: "<p>SQLite FTS5 indexing is blazing fast</p>",
+    plainText: "SQLite FTS5 indexing is blazing fast",
+    messageType: "RichText/Html",
+    createdAt: "2026-12-15T10:00:00.000Z",
+    editedAt: null,
+    deleted: false,
+    isSelf: false,
+    subject: null,
+    pinned: false,
+    bookmarked: false,
+    reactions: [],
+    attachments: [],
+    cards: [],
+    quote: null,
+    mentions: [],
+    replyCount: 0,
+    readByCount: 1,
+    ...overrides,
+  };
+}
 
 describe("CacheDb", () => {
   it("stores conversations, indexes messages with FTS5, and removes deleted messages from search", () => {
@@ -378,31 +408,13 @@ describe("CacheDb", () => {
     try {
       const seeded = openCacheDb(dbPath);
       seeded.upsertMessages([
-        {
+        makeMessage({
           id: "msg-legacy",
           conversationId: "19:legacy@unq.gbl.spaces",
-          tenantId: "tenant-a",
-          rootMessageId: null,
           subject: "Migration",
-          fromMri: "8:orgid:maya",
-          fromDisplayName: "Maya Lin",
           contentHtml: "<p>Legacy searchable content</p>",
           plainText: "Legacy searchable content",
-          messageType: "RichText/Html",
-          createdAt: "2026-12-15T10:00:00.000Z",
-          editedAt: null,
-          deleted: false,
-          isSelf: false,
-          pinned: false,
-          bookmarked: false,
-          reactions: [],
-          attachments: [],
-          cards: [],
-          quote: null,
-          mentions: [],
-          replyCount: 0,
-          readByCount: 1,
-        },
+        }),
       ]);
       seeded.close();
 
@@ -488,6 +500,220 @@ describe("CacheDb", () => {
       }
     } finally {
       NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("diffs message content on upsert and keeps FTS5 rowids aligned with messages", () => {
+    const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-cachedb-"));
+    const dbPath = NodePath.join(tempDir, "cache.db");
+    const db = openCacheDb(dbPath);
+    try {
+      const msg = makeMessage();
+      expect(db.upsertMessages([msg])).toEqual({ changed: true, changedCount: 1 });
+      expect(db.upsertMessages([msg])).toEqual({ changed: false, changedCount: 0 });
+
+      const rawDb = new DatabaseSync(dbPath, { readOnly: true });
+      let initialRowId: number;
+      try {
+        const msgRow = rawDb
+          .prepare(
+            "SELECT rowid FROM messages WHERE tenant_id = ? AND conversation_id = ? AND id = ?",
+          )
+          .get("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1") as { rowid: number } | undefined;
+        const ftsRow = rawDb
+          .prepare(
+            "SELECT rowid FROM messages_fts WHERE tenant_id = ? AND conversation_id = ? AND message_id = ?",
+          )
+          .get("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1") as { rowid: number } | undefined;
+        expect(msgRow).toBeDefined();
+        expect(ftsRow?.rowid).toBe(msgRow!.rowid);
+        initialRowId = msgRow!.rowid;
+      } finally {
+        rawDb.close();
+      }
+
+      const reactionUpdated = makeMessage({
+        reactions: [{ key: "like", count: 1, userMris: ["8:orgid:dirk"], selfReacted: true }],
+      });
+      expect(db.upsertMessages([reactionUpdated])).toEqual({ changed: true, changedCount: 1 });
+      expect(db.upsertMessages([reactionUpdated])).toEqual({ changed: false, changedCount: 0 });
+
+      const rawDbAfterReaction = new DatabaseSync(dbPath, { readOnly: true });
+      try {
+        const ftsRow = rawDbAfterReaction
+          .prepare(
+            "SELECT rowid FROM messages_fts WHERE tenant_id = ? AND conversation_id = ? AND message_id = ?",
+          )
+          .get("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1") as { rowid: number } | undefined;
+        expect(ftsRow?.rowid).toBe(initialRowId);
+      } finally {
+        rawDbAfterReaction.close();
+      }
+
+      const edited = makeMessage({
+        contentHtml: "<p>Quantum lattice cache updated</p>",
+        plainText: "Quantum lattice cache updated",
+        editedAt: "2026-12-15T10:05:00.000Z",
+      });
+      expect(db.upsertMessages([edited])).toEqual({ changed: true, changedCount: 1 });
+      expect(db.searchMessages({ tenantId: "tenant-a", query: "blazing" })).toHaveLength(0);
+      expect(db.searchMessages({ tenantId: "tenant-a", query: "Quantum" })).toHaveLength(1);
+
+      db.markMessageDeleted("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1");
+      expect(db.searchMessages({ tenantId: "tenant-a", query: "Quantum" })).toHaveLength(0);
+
+      const rawDbAfterDelete = new DatabaseSync(dbPath, { readOnly: true });
+      try {
+        const countRow = rawDbAfterDelete
+          .prepare("SELECT COUNT(*) AS count FROM messages_fts")
+          .get() as { count: number };
+        expect(countRow.count).toBe(0);
+      } finally {
+        rawDbAfterDelete.close();
+      }
+    } finally {
+      db.close();
+      NodeFS.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("persists messages_synced_at and migrates legacy databases without messages_synced_at or aligned FTS5", () => {
+    const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-migrate-"));
+    const dbPath = NodePath.join(tempDir, "legacy.db");
+
+    const legacy = new DatabaseSync(dbPath);
+    try {
+      legacy.exec(`
+        CREATE TABLE conversations (
+          id TEXT NOT NULL,
+          tenant_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL,
+          team_id TEXT,
+          team_name TEXT,
+          channel_name TEXT,
+          last_message_text TEXT NOT NULL DEFAULT '',
+          last_message_at TEXT,
+          last_message_from TEXT,
+          unread_count INTEGER NOT NULL DEFAULT 0,
+          is_unread INTEGER NOT NULL DEFAULT 0,
+          favorite INTEGER NOT NULL DEFAULT 0,
+          muted INTEGER NOT NULL DEFAULT 0,
+          saved INTEGER NOT NULL DEFAULT 0,
+          snoozed_until TEXT,
+          member_count INTEGER NOT NULL DEFAULT 0,
+          members_json TEXT NOT NULL DEFAULT '[]',
+          other_mri TEXT,
+          consumption_horizon TEXT,
+          PRIMARY KEY (tenant_id, id)
+        );
+        CREATE TABLE messages (
+          id TEXT NOT NULL,
+          conversation_id TEXT NOT NULL,
+          tenant_id TEXT NOT NULL,
+          root_message_id TEXT,
+          from_mri TEXT NOT NULL,
+          from_display_name TEXT NOT NULL,
+          content_html TEXT NOT NULL,
+          plain_text TEXT NOT NULL,
+          message_type TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          edited_at TEXT,
+          deleted INTEGER NOT NULL DEFAULT 0,
+          is_self INTEGER NOT NULL DEFAULT 0,
+          reactions_json TEXT NOT NULL DEFAULT '[]',
+          attachments_json TEXT NOT NULL DEFAULT '[]',
+          quote_json TEXT,
+          mentions_json TEXT NOT NULL DEFAULT '[]',
+          reply_count INTEGER NOT NULL DEFAULT 0,
+          read_by_count INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (tenant_id, conversation_id, id)
+        );
+        CREATE VIRTUAL TABLE messages_fts USING fts5(
+          message_id UNINDEXED,
+          conversation_id UNINDEXED,
+          tenant_id UNINDEXED,
+          from_display_name,
+          plain_text,
+          tokenize = 'unicode61'
+        );
+      `);
+      legacy
+        .prepare(`INSERT INTO conversations (id, tenant_id, kind, title) VALUES (?, ?, ?, ?)`)
+        .run("19:conv-legacy@unq.gbl.spaces", "tenant-a", "dm", "Legacy Chat");
+      legacy
+        .prepare(
+          `INSERT INTO messages (
+            id, conversation_id, tenant_id, from_mri, from_display_name,
+            content_html, plain_text, message_type, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          "m-legacy-1",
+          "19:conv-legacy@unq.gbl.spaces",
+          "tenant-a",
+          "8:orgid:maya",
+          "Maya Lin",
+          "<p>Migrated search token</p>",
+          "Migrated search token",
+          "RichText/Html",
+          "2026-12-15T09:00:00.000Z",
+        );
+    } finally {
+      legacy.close();
+    }
+
+    const migrated = openCacheDb(dbPath);
+    try {
+      expect(
+        migrated.getConversationMessagesSyncedAt("tenant-a", "19:conv-legacy@unq.gbl.spaces"),
+      ).toBeNull();
+      migrated.markConversationMessagesSynced(
+        "tenant-a",
+        "19:conv-legacy@unq.gbl.spaces",
+        "2026-12-15T12:00:00.000Z",
+      );
+      expect(
+        migrated.getConversationMessagesSyncedAt("tenant-a", "19:conv-legacy@unq.gbl.spaces"),
+      ).toBe("2026-12-15T12:00:00.000Z");
+
+      migrated.upsertConversations([
+        {
+          id: "19:conv-legacy@unq.gbl.spaces",
+          tenantId: "tenant-a",
+          kind: "dm",
+          title: "Legacy Chat Updated",
+          teamId: null,
+          teamName: null,
+          channelName: null,
+          lastMessageText: "Updated",
+          lastMessageAt: "2026-12-15T12:05:00.000Z",
+          lastMessageFrom: "Maya Lin",
+          unreadCount: 0,
+          isUnread: false,
+          favorite: false,
+          muted: false,
+          saved: false,
+          snoozedUntil: null,
+          memberCount: 2,
+          members: [],
+          otherMri: null,
+          consumptionHorizon: null,
+        },
+      ]);
+      expect(
+        migrated.getConversationMessagesSyncedAt("tenant-a", "19:conv-legacy@unq.gbl.spaces"),
+      ).toBe("2026-12-15T12:00:00.000Z");
+
+      const hits = migrated.searchMessages({ tenantId: "tenant-a", query: "Migrated" });
+      expect(hits).toHaveLength(1);
+      expect(hits[0]?.messageId).toBe("m-legacy-1");
+
+      migrated.markMessageDeleted("tenant-a", "19:conv-legacy@unq.gbl.spaces", "m-legacy-1");
+      expect(migrated.searchMessages({ tenantId: "tenant-a", query: "Migrated" })).toHaveLength(0);
+    } finally {
+      migrated.close();
+      NodeFS.rmSync(tempDir, { recursive: true, force: true });
     }
   });
 });
