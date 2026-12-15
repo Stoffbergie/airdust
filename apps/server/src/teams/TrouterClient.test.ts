@@ -67,9 +67,9 @@ function fakeSession(): TeamsAuthSession {
     regionGtms: {
       chatService: "https://emea.ng.msg.teams.microsoft.com",
       middleTier: "https://teams.microsoft.com/api/mt/emea",
+      presenceUPS: "https://presence.teams.microsoft.com",
       unifiedPresence: "https://presence.teams.microsoft.com",
       ams: "https://api.asm.skype.com",
-      csa: "https://teams.microsoft.com",
     },
   };
 }

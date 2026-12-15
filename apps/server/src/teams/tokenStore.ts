@@ -12,6 +12,7 @@ export interface ExtractedToken {
   readonly token: string;
   readonly audience?: string;
   readonly upn?: string;
+  readonly displayName?: string;
   readonly tenantId?: string;
   readonly skypeId?: string;
   readonly expiresAt: string;
@@ -19,6 +20,7 @@ export interface ExtractedToken {
 
 export interface DiscoveredAccount {
   readonly upn: string;
+  readonly displayName?: string;
   readonly tenantId: string;
   readonly skypeId: string;
 }
@@ -45,6 +47,8 @@ let cachedPresenceState: {
   expiresAt: number;
   entries: ReadonlyArray<CachedPresenceEntry>;
 } | null = null;
+
+let inFlightKeyPromise: Promise<Buffer> | null = null;
 
 function cookiesDbPath(): string {
   return NodePath.join(
@@ -85,13 +89,39 @@ function writeCachedDecryptionKey(key: Buffer): void {
   NodeFS.chmodSync(target, 0o600);
 }
 
-function getSafeStorageKey(): Buffer {
-  const password = NodeChildProcess.execFileSync(
-    "security",
-    ["find-generic-password", "-w", "-s", "Microsoft Teams Safe Storage", "-a", "Microsoft Teams"],
-    { encoding: "utf8" },
-  ).trimEnd();
-  return Buffer.from(password, "utf8");
+function readKeychainSafeStorageKey(): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    NodeChildProcess.execFile(
+      "security",
+      [
+        "find-generic-password",
+        "-w",
+        "-s",
+        "Microsoft Teams Safe Storage",
+        "-a",
+        "Microsoft Teams",
+      ],
+      { encoding: "utf8" },
+      (error, stdout) => {
+        if (error !== null) {
+          reject(error);
+          return;
+        }
+        resolve(Buffer.from(stdout.trimEnd(), "utf8"));
+      },
+    );
+  });
+}
+
+function getSafeStorageKey(): Promise<Buffer> {
+  if (inFlightKeyPromise !== null) return inFlightKeyPromise;
+  const pending = readKeychainSafeStorageKey().finally(() => {
+    if (inFlightKeyPromise === pending) {
+      inFlightKeyPromise = null;
+    }
+  });
+  inFlightKeyPromise = pending;
+  return pending;
 }
 
 function deriveDecryptionKey(safeStorageKey: Buffer): Buffer {
@@ -118,7 +148,8 @@ function extractJwt(raw: string): string {
   return "";
 }
 
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
+/** Decodes the JSON payload segment of a JWT without verifying its signature. */
+export function decodeJwtPayload(token: string): Record<string, unknown> | null {
   const payload = token.split(".")[1];
   if (!payload) return null;
   try {
@@ -178,14 +209,26 @@ function extractTokensWithKey(
     const exp = typeof payload?.exp === "number" ? payload.exp : 0;
     if (exp < nowSeconds) continue;
 
+    let skypeId: string | undefined;
+    if (typeof payload?.skypeid === "string" && payload.skypeid.length > 0) {
+      skypeId = payload.skypeid;
+    } else if (typeof payload?.oid === "string" && payload.oid.length > 0) {
+      skypeId = `orgid:${payload.oid}`;
+    }
+    const displayName =
+      typeof payload?.name === "string" && payload.name.trim().length > 0
+        ? payload.name.trim()
+        : undefined;
+
     tokens.push({
       host: row.host_key,
       name: row.name,
       token: jwt,
       ...(typeof payload?.aud === "string" ? { audience: payload.aud } : {}),
       ...(typeof payload?.upn === "string" ? { upn: payload.upn } : {}),
+      ...(displayName !== undefined ? { displayName } : {}),
       ...(typeof payload?.tid === "string" ? { tenantId: payload.tid } : {}),
-      ...(typeof payload?.skypeid === "string" ? { skypeId: payload.skypeid } : {}),
+      ...(skypeId !== undefined ? { skypeId } : {}),
       expiresAt: new Date(exp * 1000).toISOString(),
     });
   }
@@ -195,7 +238,7 @@ function extractTokensWithKey(
 }
 
 /** Extracts active JWT tokens from the local macOS Microsoft Teams 2 Cookies SQLite store. */
-export function extractTeamsTokens(): ReadonlyArray<ExtractedToken> {
+export async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
   if (process.platform !== "darwin") {
     throw new Error(
       "Live Teams 2 session extraction requires macOS with Microsoft Teams 2 signed in. Use --fake mode on Linux.",
@@ -213,7 +256,7 @@ export function extractTeamsTokens(): ReadonlyArray<ExtractedToken> {
       return outcome.tokens;
     }
   }
-  const safeStorageKey = getSafeStorageKey();
+  const safeStorageKey = await getSafeStorageKey();
   const decryptionKey = deriveDecryptionKey(safeStorageKey);
   const outcome = extractTokensWithKey(rows, decryptionKey);
   writeCachedDecryptionKey(decryptionKey);
@@ -221,10 +264,11 @@ export function extractTeamsTokens(): ReadonlyArray<ExtractedToken> {
 }
 
 /** Discovers signed-in Teams accounts from local authtoken cookies. */
-export function discoverTeamsAccounts(): ReadonlyArray<DiscoveredAccount> {
+export async function discoverTeamsAccounts(): Promise<ReadonlyArray<DiscoveredAccount>> {
   const seen = new Set<string>();
   const accounts: Array<DiscoveredAccount> = [];
-  for (const token of extractTeamsTokens()) {
+  const tokens = await extractTeamsTokens();
+  for (const token of tokens) {
     if (token.name !== "authtoken" || !token.tenantId) continue;
     const key = `${token.tenantId}\x1f${token.upn ?? ""}`;
     if (seen.has(key)) continue;
@@ -232,6 +276,7 @@ export function discoverTeamsAccounts(): ReadonlyArray<DiscoveredAccount> {
     accounts.push({
       tenantId: token.tenantId,
       upn: token.upn ?? token.tenantId,
+      ...(token.displayName !== undefined ? { displayName: token.displayName } : {}),
       skypeId: token.skypeId ?? "",
     });
   }
@@ -239,8 +284,10 @@ export function discoverTeamsAccounts(): ReadonlyArray<DiscoveredAccount> {
 }
 
 /** Returns the freshest authtoken for a tenant (or the first available tenant). */
-export function getAuthTokenForTenant(tenantId?: string | null): ExtractedToken | null {
-  const tokens = extractTeamsTokens();
+export async function getAuthTokenForTenant(
+  tenantId?: string | null,
+): Promise<ExtractedToken | null> {
+  const tokens = await extractTeamsTokens();
   return (
     tokens.find((token) => {
       if (token.name !== "authtoken") return false;

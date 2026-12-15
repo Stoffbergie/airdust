@@ -18,6 +18,7 @@ interface Task {
   readonly args: ReadonlyArray<string>;
   readonly cwd: string;
   readonly env?: Record<string, string>;
+  readonly unsetEnv?: ReadonlyArray<string>;
 }
 
 const children = new Set<NodeChildProcess.ChildProcess>();
@@ -49,10 +50,18 @@ function stopAll(exitCode: number): void {
   }, 3_000).unref();
 }
 
+function buildEnv(task: Task): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...task.env };
+  for (const key of task.unsetEnv ?? []) {
+    delete env[key];
+  }
+  return env;
+}
+
 function start(task: Task): NodeChildProcess.ChildProcess {
   const child = NodeChildProcess.spawn(task.command, task.args, {
     cwd: task.cwd,
-    env: { ...process.env, ...task.env },
+    env: buildEnv(task),
     stdio: "inherit",
     detached: true,
   });
@@ -70,7 +79,7 @@ function start(task: Task): NodeChildProcess.ChildProcess {
 function runOnce(task: Task): void {
   const result = NodeChildProcess.spawnSync(task.command, task.args, {
     cwd: task.cwd,
-    env: { ...process.env, ...task.env },
+    env: buildEnv(task),
     stdio: "inherit",
   });
   if (result.status !== 0) throw new Error(`${task.name} failed.`);
@@ -158,6 +167,7 @@ function main(): void {
         args: ["start"],
         cwd: NodePath.join(repoRoot, "apps/desktop"),
         env: { TEAMDUST_MODE: serverMode },
+        unsetEnv: ["ELECTRON_RUN_AS_NODE"],
       });
       return;
   }
