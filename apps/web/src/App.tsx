@@ -50,6 +50,7 @@ import {
   ThreadPane,
   type DisplayMessage,
   type PendingMessageStatus,
+  type SendRejection,
 } from "./components/ThreadPane.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { useDraftConversationIds } from "./lib/drafts.ts";
@@ -1918,7 +1919,7 @@ export function App() {
   );
 
   const deliverPendingMessage = useCallback(
-    async (pending: PendingMessage): Promise<string | null> => {
+    async (pending: PendingMessage): Promise<SendRejection | null> => {
       const key = conversationCacheKey(pending.tenantId, pending.conversationId);
       const result = await runTeamdust(
         Effect.gen(function* () {
@@ -1978,8 +1979,11 @@ export function App() {
 
       const failure = classifySendFailure(result.cause);
       if (failure.deterministic) {
-        removePendingMessage(key, pending.clientMessageId);
-        return failure.message;
+        updatePendingStatus(key, pending.clientMessageId, "failed", failure.message);
+        return {
+          clientMessageId: pending.clientMessageId,
+          message: failure.message,
+        };
       }
       updatePendingStatus(key, pending.clientMessageId, "uncertain", failure.message);
       return null;
@@ -1993,7 +1997,7 @@ export function App() {
     readonly mentions: ReadonlyArray<MessageMention>;
     readonly subject?: string | undefined;
     readonly rootMessageId?: string | undefined;
-  }): Promise<string | null> => {
+  }): Promise<SendRejection | null> => {
     if (activeConversation === null) return null;
     const convId = activeConversation.id;
     const tenantId = activeConversation.tenantId;
@@ -2047,9 +2051,7 @@ export function App() {
             errorMessage: null,
           };
           updatePendingStatus(key, clientMessageId, "sending", null);
-          void deliverPendingMessage(retrying).then((rejection) => {
-            if (rejection !== null) setError(rejection);
-          });
+          void deliverPendingMessage(retrying);
           return;
         }
       }
@@ -2057,18 +2059,22 @@ export function App() {
     [deliverPendingMessage, updatePendingStatus],
   );
 
-  const handleDismissPendingMessage = useCallback(
-    (clientMessageId: string) => {
-      const allPending = pendingMessagesRef.current;
-      for (const [key, list] of Object.entries(allPending)) {
-        if (list.some((item) => item.clientMessageId === clientMessageId)) {
-          removePendingMessage(key, clientMessageId);
-          return;
+  const handleDismissPendingMessage = useCallback((clientMessageId: string) => {
+    setPendingMessagesByKey((prev) => {
+      let changed = false;
+      const next: Record<string, ReadonlyArray<PendingMessage>> = {};
+      for (const [key, list] of Object.entries(prev)) {
+        const filtered = list.filter((item) => item.clientMessageId !== clientMessageId);
+        if (filtered.length !== list.length) {
+          changed = true;
+        }
+        if (filtered.length > 0) {
+          next[key] = filtered;
         }
       }
-    },
-    [removePendingMessage],
-  );
+      return changed ? next : prev;
+    });
+  }, []);
 
   const handleSendAttachment = async (file: {
     readonly fileName: string;

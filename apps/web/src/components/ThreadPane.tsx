@@ -12,7 +12,6 @@ import {
   sanitizeImageUrl,
 } from "@teamdust/shared/richMessage";
 import {
-  AlertTriangleIcon,
   BellIcon,
   BellOffIcon,
   BookmarkIcon,
@@ -21,7 +20,6 @@ import {
   ClockIcon,
   MessageSquareDotIcon,
   PinIcon,
-  RotateCcwIcon,
   StarIcon,
   UploadIcon,
   UsersIcon,
@@ -35,11 +33,16 @@ import { presenceLabel } from "../lib/presence.ts";
 import { useNowMillis } from "../lib/useNow.ts";
 import { AdaptiveCardView } from "./AdaptiveCardView.tsx";
 import { type EnlargedImage, type ImageGalleryState, ImageViewer } from "./ImageViewer.tsx";
-import { MessageComposer, type MessageComposerHandle } from "./MessageComposer.tsx";
+import {
+  MessageComposer,
+  type MessageComposerHandle,
+  type SendRejection,
+} from "./MessageComposer.tsx";
 import {
   AttachmentList,
   type DisplayMessage,
   MessageRow,
+  PendingMessageBanner,
   type PendingMessageStatus,
 } from "./MessageRow.tsx";
 import { RichMessageBody } from "./RichMessageBody.tsx";
@@ -67,7 +70,7 @@ function formatTypingLabel(users: ReadonlyArray<TypingUser>): string | null {
   return `${users.length} people are typing…`;
 }
 
-export type { DisplayMessage, PendingMessageStatus };
+export type { DisplayMessage, PendingMessageStatus, SendRejection };
 
 interface ThreadPaneProps {
   readonly tenantId: string | null;
@@ -95,7 +98,7 @@ interface ThreadPaneProps {
     readonly mentions: ReadonlyArray<MessageMention>;
     readonly subject?: string | undefined;
     readonly rootMessageId?: string | undefined;
-  }) => Promise<string | null>;
+  }) => Promise<SendRejection | null>;
   readonly onRetryPendingMessage: (clientMessageId: string) => void;
   readonly onDismissPendingMessage: (clientMessageId: string) => void;
   readonly onSendAttachment: (file: {
@@ -291,29 +294,12 @@ function ThreadReply({
               onOpenImage={onOpenImage}
               onHoverLink={onHoverLink}
             />
-            {reply.pendingStatus === "uncertain" && reply.clientMessageId !== undefined ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-row border border-amber/35 bg-amber/10 px-2.5 py-1.5 text-label text-fg">
-                <AlertTriangleIcon {...SMALL_ICON} className="shrink-0 text-amber" />
-                <span className="min-w-0 flex-1">
-                  Delivery uncertain{reply.pendingError ? `: ${reply.pendingError}` : "."}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onRetryPendingMessage(reply.clientMessageId!)}
-                  className="inline-flex items-center gap-1 rounded-clip px-1.5 py-0.5 text-meta font-medium text-fg transition-colors hover:bg-soft"
-                >
-                  <RotateCcwIcon size={12} strokeWidth={2.2} />
-                  Retry
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDismissPendingMessage(reply.clientMessageId!)}
-                  className="rounded-clip px-1.5 py-0.5 text-meta text-secondary transition-colors hover:bg-soft hover:text-fg"
-                >
-                  Dismiss
-                </button>
-              </div>
-            ) : null}
+            <PendingMessageBanner
+              item={reply}
+              compact
+              onRetry={onRetryPendingMessage}
+              onDismiss={onDismissPendingMessage}
+            />
           </>
         )}
       </div>
@@ -752,6 +738,7 @@ export function ThreadPane({
           onClearReplyTo={() => onSetReplyTo(null)}
           {...(onTyping ? { onTyping } : {})}
           onSend={(payload) => onSendMessage(payload)}
+          onDismissPending={onDismissPendingMessage}
           onSendAttachment={onSendAttachment}
         />
       </div>
@@ -853,6 +840,7 @@ export function ThreadPane({
             onClearReplyTo={() => {}}
             {...(onTyping ? { onTyping } : {})}
             onSend={(payload) => onSendMessage({ ...payload, rootMessageId: threadRoot.id })}
+            onDismissPending={onDismissPendingMessage}
             onSendAttachment={(file) => onSendAttachment({ ...file, rootMessageId: threadRoot.id })}
           />
         </aside>

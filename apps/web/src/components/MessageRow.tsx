@@ -10,6 +10,8 @@ import {
   AlertTriangleIcon,
   BookmarkIcon,
   CheckCheckIcon,
+  CheckIcon,
+  CopyIcon,
   DownloadIcon,
   ExternalLinkIcon,
   ForwardIcon,
@@ -21,7 +23,7 @@ import {
   SmilePlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { formatClock, formatExact, formatShortClock } from "../lib/dayWords.ts";
 import { openExternalLink } from "../lib/external.ts";
@@ -181,12 +183,121 @@ export function AttachmentList({
   );
 }
 
-export type PendingMessageStatus = "sending" | "uncertain";
+export type PendingMessageStatus = "sending" | "uncertain" | "failed";
 
 export interface DisplayMessage extends Message {
   readonly pendingStatus?: PendingMessageStatus | undefined;
   readonly pendingError?: string | null | undefined;
   readonly clientMessageId?: string | undefined;
+}
+
+export function PendingMessageBanner({
+  item,
+  compact = false,
+  onRetry,
+  onDismiss,
+}: {
+  readonly item: DisplayMessage;
+  readonly compact?: boolean;
+  readonly onRetry: (clientMessageId: string) => void;
+  readonly onDismiss: (clientMessageId: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  if (
+    item.clientMessageId === undefined ||
+    (item.pendingStatus !== "uncertain" && item.pendingStatus !== "failed")
+  ) {
+    return null;
+  }
+
+  const clientMessageId = item.clientMessageId;
+  const padding = compact ? "px-2.5 py-1.5" : "max-w-[72ch] px-3 py-1.5";
+  const buttonPadding = compact ? "px-1.5 py-0.5" : "px-2 py-0.5";
+
+  if (item.pendingStatus === "uncertain") {
+    return (
+      <div
+        className={`mt-2 flex flex-wrap items-center gap-2 rounded-row border border-amber/35 bg-amber/10 text-label text-fg ${padding}`}
+      >
+        <AlertTriangleIcon {...SMALL_ICON} className="shrink-0 text-amber" />
+        <span className="min-w-0 flex-1">
+          Delivery uncertain{item.pendingError ? `: ${item.pendingError}` : "."}
+        </span>
+        <button
+          type="button"
+          onClick={() => onRetry(clientMessageId)}
+          className={`inline-flex items-center gap-1 rounded-clip text-meta font-medium text-fg transition-colors hover:bg-soft ${buttonPadding}`}
+        >
+          <RotateCcwIcon size={12} strokeWidth={2.2} />
+          Retry
+        </button>
+        <button
+          type="button"
+          onClick={() => onDismiss(clientMessageId)}
+          className={`rounded-clip text-meta text-secondary transition-colors hover:bg-soft hover:text-fg ${buttonPadding}`}
+        >
+          Dismiss
+        </button>
+      </div>
+    );
+  }
+
+  const textToCopy = item.subject ? `${item.subject}\n${item.plainText}` : item.plainText;
+
+  return (
+    <div
+      role="alert"
+      className={`mt-2 flex flex-wrap items-center gap-2 rounded-row border border-danger/30 bg-danger/10 text-label text-fg ${padding}`}
+    >
+      <AlertTriangleIcon {...SMALL_ICON} className="shrink-0 text-danger" />
+      <span className="min-w-0 flex-1">
+        Not sent{item.pendingError ? `: ${item.pendingError}` : "."}
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          void navigator.clipboard?.writeText(textToCopy).then(
+            () => {
+              setCopied(true);
+              if (copyTimerRef.current !== null) {
+                window.clearTimeout(copyTimerRef.current);
+              }
+              copyTimerRef.current = window.setTimeout(() => {
+                copyTimerRef.current = null;
+                setCopied(false);
+              }, 1800);
+            },
+            () => undefined,
+          );
+        }}
+        className={`inline-flex items-center gap-1 rounded-clip text-meta font-medium text-fg transition-colors hover:bg-soft ${buttonPadding}`}
+      >
+        {copied ? (
+          <CheckIcon size={12} strokeWidth={2.2} />
+        ) : (
+          <CopyIcon size={12} strokeWidth={2.2} />
+        )}
+        {copied ? "Copied" : "Copy"}
+      </button>
+      <button
+        type="button"
+        onClick={() => onDismiss(clientMessageId)}
+        className={`rounded-clip text-meta text-secondary transition-colors hover:bg-soft hover:text-fg ${buttonPadding}`}
+      >
+        Dismiss
+      </button>
+    </div>
+  );
 }
 
 export interface MessageRowProps {
@@ -463,29 +574,11 @@ export function MessageRow({
 
             {messageBody}
 
-            {item.pendingStatus === "uncertain" && item.clientMessageId !== undefined ? (
-              <div className="mt-2 flex max-w-[72ch] flex-wrap items-center gap-2 rounded-row border border-amber/35 bg-amber/10 px-3 py-1.5 text-label text-fg">
-                <AlertTriangleIcon {...SMALL_ICON} className="shrink-0 text-amber" />
-                <span className="min-w-0 flex-1">
-                  Delivery uncertain{item.pendingError ? `: ${item.pendingError}` : "."}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onRetryPendingMessage(item.clientMessageId!)}
-                  className="inline-flex items-center gap-1 rounded-clip px-2 py-0.5 text-meta font-medium text-fg transition-colors hover:bg-soft"
-                >
-                  <RotateCcwIcon size={12} strokeWidth={2.2} />
-                  Retry
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDismissPendingMessage(item.clientMessageId!)}
-                  className="rounded-clip px-2 py-0.5 text-meta text-secondary transition-colors hover:bg-soft hover:text-fg"
-                >
-                  Dismiss
-                </button>
-              </div>
-            ) : null}
+            <PendingMessageBanner
+              item={item}
+              onRetry={onRetryPendingMessage}
+              onDismiss={onDismissPendingMessage}
+            />
 
             {item.editedAt && !item.deleted && !editing ? (
               <span className="text-meta text-muted" title={formatExact(item.editedAt)}>

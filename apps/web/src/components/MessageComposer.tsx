@@ -42,6 +42,11 @@ export interface MessageComposerHandle {
   readonly addFiles: (files: ReadonlyArray<File>) => void;
 }
 
+export interface SendRejection {
+  readonly clientMessageId: string;
+  readonly message: string;
+}
+
 interface MessageComposerProps {
   readonly ref?: React.Ref<MessageComposerHandle>;
   readonly draftKey: string;
@@ -60,7 +65,8 @@ interface MessageComposerProps {
     readonly plainText: string;
     readonly mentions: ReadonlyArray<MessageMention>;
     readonly subject?: string | undefined;
-  }) => Promise<string | null>;
+  }) => Promise<SendRejection | null>;
+  readonly onDismissPending?: ((clientMessageId: string) => void) | undefined;
   readonly onSendAttachment?: (file: {
     readonly fileName: string;
     readonly mimeType: string;
@@ -125,6 +131,7 @@ export function MessageComposer({
   onClearReplyTo,
   onTyping,
   onSend,
+  onDismissPending,
   onSendAttachment,
 }: MessageComposerProps) {
   const initialDraft = useMemo(() => loadComposerDraft(draftKey), [draftKey]);
@@ -418,7 +425,7 @@ export function MessageComposer({
     if (!hasText && !hasFiles) return;
 
     setSendError(null);
-    let textSendPromise: Promise<string | null> | null = null;
+    let textSendPromise: Promise<SendRejection | null> | null = null;
     let sentDraft: {
       readonly draftKey: string;
       readonly rawHtml: string;
@@ -495,44 +502,32 @@ export function MessageComposer({
     }
 
     if (textSendPromise !== null) {
-      const rejectionError = await textSendPromise;
-      if (rejectionError !== null) {
+      const rejection = await textSendPromise;
+      if (rejection !== null && sentDraft !== null) {
         const stillOnSameComposer =
-          mountedRef.current && sentDraft !== null && draftKeyRef.current === sentDraft.draftKey;
-        if (stillOnSameComposer) {
-          setSendError(rejectionError);
-        }
-        if (sentDraft !== null) {
-          const draftPayload = {
+          mountedRef.current && draftKeyRef.current === sentDraft.draftKey;
+        if (
+          stillOnSameComposer &&
+          !editor.isDestroyed &&
+          editor.getText().trim().length === 0 &&
+          subjectRef.current.trim().length === 0
+        ) {
+          setSendError(rejection.message);
+          editor.commands.setContent(sentDraft.rawHtml);
+          setMentions(sentDraft.mentions);
+          setIsEmpty(false);
+          if (sentDraft.subject.length > 0) {
+            setSubject(sentDraft.subject);
+            setSubjectVisible(true);
+          }
+          saveComposerDraft(sentDraft.draftKey, {
             html: sentDraft.rawHtml,
             text: sentDraft.plainText,
             subject: sentDraft.subject,
             mentions: sentDraft.mentions,
             updatedAt: Date.now(),
-          };
-          if (
-            stillOnSameComposer &&
-            !editor.isDestroyed &&
-            editor.getText().trim().length === 0 &&
-            subjectRef.current.trim().length === 0
-          ) {
-            editor.commands.setContent(sentDraft.rawHtml);
-            setMentions(sentDraft.mentions);
-            setIsEmpty(false);
-            if (sentDraft.subject.length > 0) {
-              setSubject(sentDraft.subject);
-              setSubjectVisible(true);
-            }
-            saveComposerDraft(sentDraft.draftKey, draftPayload);
-          } else {
-            const existing = loadComposerDraft(sentDraft.draftKey);
-            const hasExistingDraft =
-              existing !== null &&
-              (existing.text.trim().length > 0 || existing.subject.trim().length > 0);
-            if (!hasExistingDraft) {
-              saveComposerDraft(sentDraft.draftKey, draftPayload);
-            }
-          }
+          });
+          onDismissPending?.(rejection.clientMessageId);
         }
       }
     }
