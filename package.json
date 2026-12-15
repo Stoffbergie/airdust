@@ -1,0 +1,33 @@
+{
+  "name": "@airdust/monorepo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vp run --filter './apps/*' build",
+    "build:site": "pnpm --filter @airdust/site build",
+    "test:rust": "cargo test --manifest-path apps/cli/Cargo.toml",
+    "typecheck": "vp run -r --cache --concurrency-limit 4 typecheck",
+    "lint": "vp lint --deny-warnings --report-unused-disable-directives",
+    "fmt": "vp fmt",
+    "fmt:check": "vp fmt --check",
+    "deadcode": "knip",
+    "react:doctor": "react-doctor --yes --blocking warning",
+    "react:doctor:audit": "react-doctor --yes --verbose --blocking none",
+    "style:ratchet": "node scripts/styleRatchet.ts",
+    "style:ratchet:check": "node scripts/styleRatchet.ts --check",
+    "style:check": "pnpm fmt:check && pnpm lint && pnpm style:ratchet:check && pnpm deadcode && pnpm react:doctor",
+    "test": "vp test run"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.77.1",
+    "@types/node": "catalog:",
+    "fast-check": "catalog:",
+    "knip": "^6.56.0",
+    "react-doctor": "^0.9.23",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": "26.14.0"
+  },
+  "packageManager": "pnpm@12.29.0"
+}

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Airdust — Local communication, calendar, and CLI for Mac</title>
+    <meta
+      name="description"
+      content="One fast, local-first Mac app, daemon, CLI, and MCP server unifying Mail, Teams, Calendar, and desktop communication under one store."
+    />
+    <link rel="canonical" href="https://airdust.stoff.dev/" />
+    <meta name="color-scheme" content="dark light" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Airdust" />
+    <meta property="og:url" content="https://airdust.stoff.dev/" />
+    <meta property="og:title" content="Airdust" />
+    <meta
+      property="og:description"
+      content="Fast, local-first Mac communication, calendar, CLI, and MCP server built from Maildust and Teamdust."
+    />
+    <link rel="stylesheet" href="/src/styles/site.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="top">
+        <span class="wordmark">Airdust</span>
+        <nav class="nav" aria-label="Links">
+          <a href="https://github.com/Stoffbergie/airdust">GitHub</a>
+          <a href="https://maildust.stoff.dev">Maildust</a>
+          <a href="https://teamdust.stoff.dev">Teamdust</a>
+        </nav>
+      </header>
+
+      <section class="hero">
+        <h1>One quiet, local-first Mac inbox for humans and tools.</h1>
+        <p class="lead">
+          Airdust brings Mail, Teams, Calendar, and future local desktop apps onto one
+          sub-millisecond SQLite store, one Rust CLI, and one account-scoped MCP server.
+        </p>
+      </section>
+
+      <section class="grid" aria-label="Architecture pillars">
+        <article class="cell">
+          <h2>Local by default</h2>
+          <p>
+            Piggybacks the signed-in sessions already on your Mac. Reads stay on disk in
+            milliseconds with zero cloud proxy and zero idle bloat.
+          </p>
+        </article>
+        <article class="cell">
+          <h2>Unified notification inbox</h2>
+          <p>
+            Emails, DMs, channel messages, calendar invites, and drafts land in one keyboard-first
+            feed and open in their native pane.
+          </p>
+        </article>
+        <article class="cell">
+          <h2>Per-account scoped access</h2>
+          <p>
+            Mint tokens scoped to exact email, Teams, and calendar accounts with fail-closed
+            defaults and known-recipient outbound guardrails.
+          </p>
+        </article>
+        <article class="cell">
+          <h2>Always-on daemon, light UI</h2>
+          <p>
+            Closing the window frees Chromium RAM completely while the signed local daemon keeps
+            serving the CLI, MCP, and push sync.
+          </p>
+        </article>
+      </section>
+
+      <footer class="foot">
+        <span>In early architecture and scaffolding.</span>
+        <a href="https://github.com/Stoffbergie/airdust/blob/main/docs/ARCHITECTURE.md"
+          >Read the architecture doc</a
+        >
+      </footer>
+    </main>
+  </body>
+</html>

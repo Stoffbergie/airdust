@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  FORCE_COLOR: "1"
+
+jobs:
+  checks:
+    name: Checks, tests & build
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.14.0"
+          cache: pnpm
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/cli
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Format, lint, typecheck, tests & Rust
+        run: |
+          set -uo pipefail
+          (pnpm style:check) >"$RUNNER_TEMP/lint.log" 2>&1 &
+          lint_pid=$!
+
+          pnpm typecheck >"$RUNNER_TEMP/typecheck.log" 2>&1 &
+          typecheck_pid=$!
+
+          pnpm test >"$RUNNER_TEMP/test.log" 2>&1 &
+          test_pid=$!
+
+          (
+            cargo test --locked --manifest-path apps/cli/Cargo.toml &&
+            cargo build --locked --bins --manifest-path apps/cli/Cargo.toml
+          ) >"$RUNNER_TEMP/rust.log" 2>&1 &
+          rust_pid=$!
+
+          lint_status=0
+          wait "$lint_pid" || lint_status=$?
+          typecheck_status=0
+          wait "$typecheck_pid" || typecheck_status=$?
+          test_status=0
+          wait "$test_pid" || test_status=$?
+          rust_status=0
+          wait "$rust_pid" || rust_status=$?
+
+          echo "::group::Format & Lint"
+          cat "$RUNNER_TEMP/lint.log"
+          echo "::endgroup::"
+          echo "::group::Typecheck"
+          cat "$RUNNER_TEMP/typecheck.log"
+          echo "::endgroup::"
+          echo "::group::Unit tests"
+          cat "$RUNNER_TEMP/test.log"
+          echo "::endgroup::"
+          echo "::group::Rust CLI"
+          cat "$RUNNER_TEMP/rust.log"
+          echo "::endgroup::"
+
+          if [ "$lint_status" -ne 0 ]; then echo "::error::Format & Lint failed"; fi
+          if [ "$typecheck_status" -ne 0 ]; then echo "::error::Typecheck failed"; fi
+          if [ "$test_status" -ne 0 ]; then echo "::error::Unit tests failed"; fi
+          if [ "$rust_status" -ne 0 ]; then echo "::error::Rust CLI checks failed"; fi
+
+          if [ "$lint_status" -ne 0 ] || [ "$typecheck_status" -ne 0 ] || [ "$test_status" -ne 0 ] || [ "$rust_status" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Build apps & site
+        run: |
+          pnpm build
+          pnpm build:site

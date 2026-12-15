@@ -1,0 +1,17 @@
+{
+  "name": "@airdust/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vp build",
+    "dev": "vp dev",
+    "preview": "vp preview",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "htmlparser2": "catalog:",
+    "vite-plus": "catalog:",
+    "wrangler": "4.170.0"
+  }
+}

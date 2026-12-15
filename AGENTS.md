@@ -1,0 +1,46 @@
+# Airdust
+
+Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI, and MCP server that unifies Mail, Teams, Calendar, and future local desktop sources under one store and one account-scoped local access boundary.
+
+## Required reading before editing
+
+- Architecture & data model: `docs/ARCHITECTURE.md`
+- Technology stack & versions: `docs/TECH_STACK.md`
+- Enforced code style & structural budgets: `docs/STYLE_GUIDE.md`
+- Visual system & interaction rules: `docs/DESIGN.md`
+- Phased implementation plan: `docs/ROADMAP.md`
+
+## Package roles and hard boundaries
+
+- `packages/contracts`: Effect Schema wire contracts and RPC definitions only. No `node:*`, no `effect/Effect`, no `@airdust/*`.
+- `packages/shared`: Runtime-pure helpers shared by daemon and clients. Explicit subpath exports in `package.json`; no barrel `index.ts`; no `node:*`.
+- `packages/client-runtime`: Shared client connection, socket/WS transport, and state helpers reused across desktop and browser shells. Explicit subpath exports; no barrel `index.ts`; no `node:*`.
+- `apps/daemon`: Headless local Node 26 + Effect daemon (`airdustd`). Owns `store.sqlite`, `ScopeGuard`, Keychain-MAC'd connections, `outbox`, `/local/call`, `/local/mcp`, and source adapters (`adapters/mail`, `adapters/teams`, `adapters/calendar`).
+- `apps/web`: Dumb React 19 + Vite+ + Tailwind 4 UI renderer. Talks to `apps/daemon` only through `@airdust/contracts` and `@airdust/client-runtime`. No `node:*`, no daemon imports.
+- `apps/desktop`: Thin Electron window host (with the `RunAsNode` fuse disabled). Exits completely when the window closes so idle Chromium RAM drops to zero while `airdustd` stays alive.
+- `apps/cli`: Thin Rust binary (`airdust`) providing sub-millisecond CLI and stdio MCP piping over the `0700` Unix domain socket.
+- `site`: Static landing page for `airdust.stoff.dev`, deployed to Cloudflare Workers via `site/wrangler.toml`.
+
+## Non-negotiable invariants
+
+- **Never damage real mail, chat, or calendar data during development.** Linux development runs in fake mode (`AIRDUST_MODE=fake`). Never send real emails/messages, mutate real mailboxes/calendars, or write inside `~/Library/Mail` during development or verification.
+- **Fail-closed local access.** Omitted `accountIds` means zero accounts (never "all"). Omitted `groups` means `["read"]`. Omitted `sendPolicy` means `"known-only"`. Out-of-scope handles return `notFound` without naming foreign accounts.
+- **No unscoped database handles in `localAccess`.** Every handler in `apps/daemon/src/localAccess/` queries through `ScopedDb` provided by `ScopeGuard`, enforced by Oxlint (`scripts/lint/architectureOverrides.ts`).
+- **Daemon-only token minting.** CLI tools never write connection records directly to disk. New tokens and widened scopes are minted only by `airdustd` after human confirmation and protected with a Keychain-backed MAC.
+- **Never ship `ELECTRON_RUN_AS_NODE=1`.** `Airdust.app` disables the Electron `RunAsNode` fuse; `airdustd` ships as a signed standalone Node single-executable managed via `SMAppService`.
+- **Zero non-JSDoc comments.** No inline, standalone `//`, or non-JSDoc `/* */` comments in TypeScript (`eslint/no-inline-comments`, `scripts/repoInvariants.test.ts`). Use concise `/** ... */` JSDoc on critical public exports only.
+- **Hoist Effect Schema codecs.** Never compile `Schema.decode*` / `Schema.encode*` inside hot functions (`airdust/no-inline-schema-compile`).
+- **Canonical Node built-in imports.** Always use namespace imports (`import * as NodeFS from "node:fs"`, `import * as NodePath from "node:path"`) enforced by `airdust/namespace-node-imports` (except `node:sqlite`).
+
+## Validation commands
+
+- Full quality gate: `pnpm style:check && pnpm typecheck && pnpm test && pnpm build && pnpm build:site && pnpm test:rust`
+- `pnpm style:check` runs `fmt:check`, `lint`, `style:ratchet:check`, `deadcode` (Knip), and `react:doctor`.
+- When intentionally shrinking a ratcheted file or function, run `pnpm style:ratchet` to lower its ceiling permanently.
+- Keep local verification focused during iteration; run the full gate before opening or updating a PR.
+
+## Workflow & PRs
+
+- Work in a git worktree, never in the main checkout.
+- Use conventional commit messages in plain language.
+- PR reviews use Greptile (`greptile-apps[bot]`, check `Greptile Review`, `.greptile/config.json` with `requiredConfidenceScore: 5` enforced on `main`). Wait for Greptile on the latest head commit, fix valid findings or reply with reasoning on false positives, resolve all threads, and loop until `Greptile Review` passes before merging.

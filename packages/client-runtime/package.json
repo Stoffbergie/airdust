@@ -1,0 +1,17 @@
+{
+  "name": "@airdust/client-runtime",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./daemonAddress": "./src/daemonAddress.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}

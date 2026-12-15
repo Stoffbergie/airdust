@@ -1,0 +1,26 @@
+# Airdust Design System
+
+Airdust carries forward the visual craft and keyboard-first discipline refined in Maildust and Teamdust: one continuous ground, hairlines instead of boxes, and typography doing the work that cards and chrome do elsewhere.
+
+## Named Rules
+
+- **The Meaning Rule.** Everything stays neutral unless colour carries meaning: amber is a flag/star, red is an error or destructive confirm word, a dot is a person's presence (paired with words where space allows), and a muted tint identifies a person. Unread, open, picked, and active states use weight and neutral steps only, never colour.
+- **The Thread Line Rule.** A single 1px strong hairline (`border-l border-hairline-strong`) draws every parent-to-child relationship: team -> channels, post -> replies, root -> thread pane, quoted message preview. Never thicker than 1px, never coloured, never on a filled or rounded box.
+- **The Silent Health Rule.** Healthy states draw nothing. No permanent green "Up to date" dots, no "Available" pills, no decorative status badges. A single quiet notice bar appears only when an actionable failure requires the user (missing permission, sign-in expired, send problem) and vanishes once resolved.
+- **Keyboard-First, Zero Printed Hints.** Every action has a shortcut and no shortcut is printed in chrome or tooltips; the shortcuts reference opens only from the command palette (`⌘K`). High-frequency navigation (`J`/`K`, folding sidebar, `⌘K`, Snooze) never animates.
+- **Locked Reply Identity.** In the Unified Inbox across all accounts, replying always locks the outbound account and source to the focused item's own account and displays a quiet account label beside Send so cross-account mistakes cannot happen.
+
+## Ground & Themes
+
+- All colours live as semantic `light-dark()` tokens in `apps/web/src/index.css`, painted from T3-compatible theme files (`~/.config/airdust/themes/*.json` or Application Support).
+- Default neutral ground ships with dark/light parity and fractal-noise grain; Teamdust's warm stone and Maildust's cold carbon + optional reader texture are both available as first-class built-in themes, all enforcing >= 4.5:1 WCAG AA text contrast.
+- Typography: Hanken Grotesk (`@fontsource-variable/hanken-grotesk`) for UI and body, system monospace for code, `tabular-nums` for times and counts.
+
+## The Four First-Party Layout Archetypes
+
+Airdust intentionally rejects third-party UI plugins. Every source adapter renders inside one of four hardcoded, sub-millisecond archetypes:
+
+1. **Unified Inbox (Notifications & Triage):** Three panes (Sidebar -> virtualised notification list -> polymorphic native right pane). Incoming emails, DMs, channel messages/mentions, calendar invites, and agent approval drafts land in one feed with one universal verb (`E` settle, `H` snooze, `S` flag, `R` reply). The right pane swaps cleanly to Mail reader, Chat stream, Invite RSVP card, or Agent draft approval based on the focused row.
+2. **Chat Stream (Teams, Slack, WhatsApp):** Sidebar with account filter + collapsible 1px thread-line channel/space trees, conversation list, bottom-anchored transcript with 5-minute sender grouping, docked composer, and slide-over thread drawer.
+3. **Calendar Agenda (Apple Calendar + Teams Profiles):** Flat `max-w-[880px]` day-grouped agenda merging all accounts in the human view (collapsing matching `ical_uid`s visually only), with fixed time column, inline Accept / Maybe / Decline, Join, and jump-to-thread.
+4. **Global Search & Agent Activity (`⌘K`):** Single-column `max-w-[880px]` instant cross-source search filterable by account/source/person, plus a live Agent Activity & Approval queue showing what scoped tokens read, drafted, or queued.

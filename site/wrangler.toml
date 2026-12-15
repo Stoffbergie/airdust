@@ -1,0 +1,14 @@
+name = "airdust-site"
+compatibility_date = "2026-11-23"
+account_id = "628c0e516646e33b3f22f2e8741bf0a5"
+workers_dev = false
+routes = [{ pattern = "airdust.stoff.dev", custom_domain = true }]
+
+[build]
+command = "pnpm build"
+watch_dir = ["index.html", "404.html", "src", "_headers"]
+
+[assets]
+directory = "dist"
+not_found_handling = "404-page"
+html_handling = "auto-trailing-slash"

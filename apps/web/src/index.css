@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#fcfcfc, #0a0a0a);
+  --soft: light-dark(#efefef, #171717);
+  --hairline: light-dark(#ebebeb, #121212);
+  --hairline-strong: light-dark(#dcdcdc, #222222);
+  --fg: light-dark(#171717, #eeeeee);
+  --fg-secondary: light-dark(#5f5f5f, #8f8f8f);
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-soft: var(--soft);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-fg: var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--fg);
+}

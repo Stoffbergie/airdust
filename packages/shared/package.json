@@ -1,0 +1,18 @@
+{
+  "name": "@airdust/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./accountKey": "./src/accountKey.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@airdust/contracts": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}

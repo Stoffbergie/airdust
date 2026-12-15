@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-electron/
+release/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+apps/cli/target/
+.repos/
+.claude/skills/
+.agents/skills/
+site/.wrangler/

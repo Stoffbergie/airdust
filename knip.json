@@ -1,0 +1,23 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": {
+    "interface": true,
+    "type": true
+  },
+  "workspaces": {
+    "apps/web": {
+      "entry": ["src/main.tsx"],
+      "project": ["src/**/*.{ts,tsx,css}"]
+    },
+    "packages/client-runtime": {
+      "ignoreDependencies": ["effect", "vite-plus"]
+    },
+    "packages/contracts": {
+      "ignoreDependencies": ["vite-plus"]
+    },
+    "scripts": {
+      "entry": ["*.ts"],
+      "ignoreDependencies": ["effect"]
+    }
+  }
+}
