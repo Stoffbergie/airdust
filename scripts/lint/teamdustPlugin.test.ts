@@ -14,6 +14,7 @@ import {
 } from "./metrics.ts";
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
+const PLUGIN_SPECIFIER = NodePath.join(REPO_ROOT, "scripts/lint/teamdustPlugin.ts");
 
 function lintFixture(
   relativeFixturePath: string,
@@ -22,32 +23,47 @@ function lintFixture(
   readonly status: number;
   readonly output: string;
 } {
-  const targetPath = NodePath.join(REPO_ROOT, relativeFixturePath);
-  const createdDirs: Array<string> = [];
-  let cursor = NodePath.dirname(targetPath);
-  while (!NodeFS.existsSync(cursor)) {
-    createdDirs.push(cursor);
-    cursor = NodePath.dirname(cursor);
-  }
+  const tempRoot = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-lint-fixture-"));
+  const targetPath = NodePath.join(tempRoot, relativeFixturePath);
+  const configPath = NodePath.join(tempRoot, "oxlint.json");
   NodeFS.mkdirSync(NodePath.dirname(targetPath), { recursive: true });
   NodeFS.writeFileSync(targetPath, source, "utf8");
+  NodeFS.writeFileSync(
+    configPath,
+    JSON.stringify({
+      plugins: [],
+      jsPlugins: [{ name: "teamdust", specifier: PLUGIN_SPECIFIER }],
+      rules: {
+        "teamdust/no-generic-filenames": "error",
+        "teamdust/file-naming-convention": "error",
+        "teamdust/no-double-type-assertion": "error",
+        "teamdust/no-todo-placeholder": "error",
+        "teamdust/no-process-exit-in-lib": "error",
+        "teamdust/max-file-lines": "error",
+        "teamdust/max-function-lines": "error",
+        "teamdust/max-function-complexity": "error",
+        "teamdust/max-nesting-depth": "error",
+        "teamdust/max-exported-components": "error",
+      },
+    }),
+    "utf8",
+  );
   try {
     const result = NodeChildProcess.spawnSync(
       "pnpm",
-      ["vp", "lint", "--deny-warnings", relativeFixturePath],
-      { cwd: REPO_ROOT, encoding: "utf8" },
+      ["vp", "lint", "-c", configPath, "--deny-warnings", targetPath],
+      {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        env: { ...process.env, TEAMDUST_LINT_ROOT: tempRoot },
+      },
     );
     return {
       status: result.status ?? 1,
       output: `${result.stdout}\n${result.stderr}`,
     };
   } finally {
-    NodeFS.rmSync(targetPath, { force: true });
-    for (const dir of createdDirs) {
-      try {
-        NodeFS.rmdirSync(dir);
-      } catch {}
-    }
+    NodeFS.rmSync(tempRoot, { recursive: true, force: true });
   }
 }
 
@@ -111,7 +127,7 @@ describe("teamdust custom Oxlint plugin", () => {
       "",
     ].join("\n");
 
-    const result = lintFixture(`apps/web/src/lib/utils.ts`, badSource);
+    const result = lintFixture("apps/web/src/lib/utils.ts", badSource);
     expect(result.status).not.toBe(0);
     expect(result.output).toContain("no-generic-filenames");
     expect(result.output).toContain("no-double-type-assertion");
@@ -136,6 +152,26 @@ describe("teamdust custom Oxlint plugin", () => {
     expect(result.output).toContain("max-function-lines");
   });
 
+  it("counts default, specifier, and multi-declarator exported components and allows component tests", () => {
+    const multiExport = [
+      "function Panel() { return <div />; }",
+      "const Header = () => <header />;",
+      "export default function Shell() { return <section />; }",
+      "export { Panel, Header };",
+      "",
+    ].join("\n");
+
+    const multiResult = lintFixture("apps/web/src/components/MultiPanel.tsx", multiExport);
+    expect(multiResult.status).not.toBe(0);
+    expect(multiResult.output).toContain("max-exported-components");
+
+    const testResult = lintFixture(
+      "apps/web/src/components/ThreadPane.test.tsx",
+      "export function TestWrapper() { return <div />; }\n",
+    );
+    expect(testResult.status).toBe(0);
+  });
+
   it("accepts a clean, focused domain module", () => {
     const clean = [
       "/** Formats a short display badge count. */",
@@ -147,8 +183,7 @@ describe("teamdust custom Oxlint plugin", () => {
       "",
     ].join("\n");
 
-    const tmpName = `probeClean${NodeOS.hostname().replace(/[^a-zA-Z0-9]/g, "")}${process.pid}.ts`;
-    const result = lintFixture(`apps/web/src/lib/${tmpName}`, clean);
+    const result = lintFixture("apps/web/src/lib/badgeCount.ts", clean);
     expect(result.status).toBe(0);
   });
 });

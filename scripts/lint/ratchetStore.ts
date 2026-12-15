@@ -65,8 +65,9 @@ export function encodeCeilings(values: ReadonlyArray<number>): RatchetEntry | un
 
 /** Converts an absolute file path into a repo-relative POSIX path. */
 export function toRepoRelative(filePath: string): string {
-  const absolute = NodePath.isAbsolute(filePath) ? filePath : NodePath.resolve(REPO_ROOT, filePath);
-  return NodePath.relative(REPO_ROOT, absolute).split(NodePath.sep).join("/");
+  const root = process.env["TEAMDUST_LINT_ROOT"] || REPO_ROOT;
+  const absolute = NodePath.isAbsolute(filePath) ? filePath : NodePath.resolve(root, filePath);
+  return NodePath.relative(root, absolute).split(NodePath.sep).join("/");
 }
 
 /** Loads the cached structural ratchet baseline for lint execution. */

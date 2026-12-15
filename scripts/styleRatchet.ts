@@ -42,23 +42,59 @@ function sortRecord<T>(record: Record<string, T>): Record<string, T> {
   return sorted;
 }
 
+function buildCollectionConfig() {
+  return {
+    ignorePatterns: [
+      "dist",
+      "dist-electron",
+      "node_modules",
+      "pnpm-lock.yaml",
+      "*.tsbuildinfo",
+      "**/routeTree.gen.ts",
+      "apps/mcp-pipe/target/**",
+      "apps/mcp-pipe/src/manifest.json",
+      "release/**",
+    ],
+    plugins: [],
+    jsPlugins: [
+      {
+        name: "teamdust",
+        specifier: NodePath.join(REPO_ROOT, "scripts/lint/teamdustPlugin.ts"),
+      },
+    ],
+    rules: {
+      "teamdust/max-file-lines": "error",
+      "teamdust/max-function-lines": "error",
+      "teamdust/max-function-complexity": "error",
+      "teamdust/max-nesting-depth": "error",
+      "teamdust/max-exported-components": "error",
+    },
+  };
+}
+
 function collectLiveObservations(): ReadonlyArray<RatchetObservation> {
   const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-ratchet-"));
   const tempFile = NodePath.join(tempDir, "observations.jsonl");
+  const configPath = NodePath.join(tempDir, "oxlint.json");
   NodeFS.writeFileSync(tempFile, "", "utf8");
+  NodeFS.writeFileSync(configPath, JSON.stringify(buildCollectionConfig()), "utf8");
   try {
-    const result = NodeChildProcess.spawnSync("pnpm", ["vp", "lint", "--quiet"], {
+    const result = NodeChildProcess.spawnSync("pnpm", ["vp", "lint", "-c", configPath, "--quiet"], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       env: { ...process.env, TEAMDUST_RATCHET_COLLECT: tempFile },
     });
     if (result.error) throw result.error;
+    if (result.status !== 0) {
+      throw new Error(
+        `Structural measurement scan failed with exit code ${String(result.status)}; refusing to update ratchet.\n${result.stdout}\n${result.stderr}`,
+      );
+    }
     const raw = NodeFS.readFileSync(tempFile, "utf8");
     const observations: Array<RatchetObservation> = [];
     for (const line of raw.split("\n")) {
       const trimmed = line.trim();
-      if (trimmed === "") continue;
-      observations.push(JSON.parse(trimmed) as RatchetObservation);
+      if (trimmed !== "") observations.push(JSON.parse(trimmed) as RatchetObservation);
     }
     if (observations.length === 0) {
       throw new Error(

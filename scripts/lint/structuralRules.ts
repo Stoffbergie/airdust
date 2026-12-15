@@ -1,10 +1,10 @@
 import { defineRule } from "vite-plus/lint/plugins";
 
+import { maxExportedComponents } from "./componentRules.ts";
 import {
   computeCyclomaticComplexity,
   computeMaxNestingDepth,
   countLogicalLines,
-  isFunctionNode,
   isReactComponentLabel,
   isThinEffectWrapper,
   resolveFunctionName,
@@ -224,60 +224,6 @@ const maxNestingDepth = createFunctionMetricRule({
   measure: (node) => computeMaxNestingDepth(node),
   limitFor: () => STYLE_LIMITS.maxNestingDepth,
   growHint: "Flatten nested blocks with guard clauses and early returns.",
-});
-
-function isExportedComponentNode(rawDeclaration: unknown): boolean {
-  if (!rawDeclaration || typeof rawDeclaration !== "object") return false;
-  const declaration = rawDeclaration as AstNode;
-  const isPascal = (name: string | undefined): boolean =>
-    typeof name === "string" && /^[A-Z][A-Za-z0-9]*$/.test(name);
-  if (declaration.type === "FunctionDeclaration") return isPascal(declaration.id?.name);
-  if (declaration.type === "VariableDeclaration") {
-    return (declaration.declarations ?? []).some((entry) => {
-      if (!isPascal(entry.id?.name)) return false;
-      const init = entry.init as AstNode | null | undefined;
-      return Boolean(init && (isFunctionNode(init) || init.type === "CallExpression"));
-    });
-  }
-  return false;
-}
-
-const maxExportedComponents = defineRule({
-  meta: {
-    type: "suggestion",
-    docs: { description: "Keep feature component files focused on a single exported component" },
-    schema: [],
-  },
-  create(context) {
-    const relPath = toRepoRelative(context.filename);
-    if (
-      !relPath.startsWith("apps/web/src/components/") ||
-      relPath.startsWith("apps/web/src/components/ui/") ||
-      !relPath.endsWith(".tsx")
-    ) {
-      return {};
-    }
-
-    let exportedCount = 0;
-    return {
-      ExportNamedDeclaration(node) {
-        if (isExportedComponentNode(node.declaration)) exportedCount += 1;
-      },
-      "Program:exit"(node) {
-        const message = evaluateScalarRatchet({
-          category: "exportedComponents",
-          key: relPath,
-          value: exportedCount,
-          limit: STYLE_LIMITS.maxExportedComponents,
-          growHint:
-            "Keep one exported feature component per file in apps/web/src/components/; move extra components into their own PascalCase files.",
-          subject: `Component file "${relPath}"`,
-          unit: "exported components",
-        });
-        if (message !== null) context.report({ node, message });
-      },
-    };
-  },
 });
 
 export const structuralRules = {

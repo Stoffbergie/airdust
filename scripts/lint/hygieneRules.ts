@@ -34,14 +34,14 @@ const DIRECTORY_NAMING_RULES: ReadonlyArray<{
   {
     dirPrefix: "apps/web/src/components/ui/",
     extension: ".tsx",
-    pattern: /^[a-z][a-z0-9-]*\.tsx$/,
+    pattern: /^[a-z][a-z0-9-]*(?:\.test)?\.tsx$/,
     description: "kebab-case",
     example: "icon-button.tsx",
   },
   {
     dirPrefix: "apps/web/src/components/",
     extension: ".tsx",
-    pattern: /^[A-Z][A-Za-z0-9]*\.tsx$/,
+    pattern: /^[A-Z][A-Za-z0-9]*(?:\.test)?\.tsx$/,
     description: "PascalCase",
     example: "ThreadPane.tsx",
   },

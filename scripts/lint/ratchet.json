@@ -169,6 +169,8 @@
     "scripts/perf/storeBench.ts::buildSyntheticStore": 122,
     "scripts/perf/storeBench.ts::runStoreSuite": 213,
     "scripts/perf/testsBench.ts::runTestsSuite": 125,
+    "site/src/main.ts::setupHeroVideo": 61,
+    "site/src/main.ts::setupThemeFan": 71,
     "site/vite.config.ts::inlineAssetsAndCsp": 79,
     "site/vite.config.ts::inlineAssetsAndCsp>generateBundle": 73
   },
