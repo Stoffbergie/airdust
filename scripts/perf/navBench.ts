@@ -128,11 +128,40 @@ function stopGroup(child: NodeChildProcess.ChildProcess | undefined): void {
   } catch {}
 }
 
+function loadStaticAssets(
+  webDistDir: string,
+): ReadonlyMap<string, { readonly contentType: string; readonly body: Buffer }> {
+  const assets = new Map<string, { readonly contentType: string; readonly body: Buffer }>();
+  const walk = (dir: string, prefix: string): void => {
+    for (const entry of NodeFs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = NodePath.join(dir, entry.name);
+      const routePath = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(fullPath, routePath);
+      } else if (entry.isFile()) {
+        const ext = NodePath.extname(entry.name);
+        assets.set(routePath, {
+          contentType: CONTENT_TYPES[ext] ?? "application/octet-stream",
+          body: NodeFs.readFileSync(fullPath),
+        });
+      }
+    }
+  };
+  walk(webDistDir, "");
+  return assets;
+}
+
 function startStaticWebProxy(
   webDistDir: string,
   serverPort: number,
   webPort: number,
 ): Promise<NodeHttp.Server> {
+  const assets = loadStaticAssets(webDistDir);
+  const indexAsset = assets.get("/index.html");
+  if (indexAsset === undefined) {
+    return Promise.reject(new Error(`Missing index.html in ${webDistDir}`));
+  }
+
   return new Promise((resolve, reject) => {
     const server = NodeHttp.createServer((req, res) => {
       const urlPath = (req.url ?? "/").split("?")[0] ?? "/";
@@ -151,18 +180,9 @@ function startStaticWebProxy(
         return;
       }
 
-      const relPath = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
-      const candidate = NodePath.resolve(webDistDir, relPath);
-      const insideDist =
-        candidate.startsWith(`${NodePath.resolve(webDistDir)}${NodePath.sep}`) ||
-        candidate === NodePath.resolve(webDistDir, "index.html");
-      const targetPath =
-        insideDist && NodeFs.existsSync(candidate) && NodeFs.statSync(candidate).isFile()
-          ? candidate
-          : NodePath.join(webDistDir, "index.html");
-      const ext = NodePath.extname(targetPath);
-      res.writeHead(200, { "Content-Type": CONTENT_TYPES[ext] ?? "application/octet-stream" });
-      NodeFs.createReadStream(targetPath).pipe(res);
+      const asset = assets.get(urlPath) ?? indexAsset;
+      res.writeHead(200, { "Content-Type": asset.contentType });
+      res.end(asset.body);
     });
 
     server.on("upgrade", (req, clientSocket, head) => {
