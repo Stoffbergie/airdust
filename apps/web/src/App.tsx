@@ -424,6 +424,10 @@ export function App() {
     async (options: { readonly audioOnly: boolean; readonly qualityPreset: CallQualityPreset }) => {
       const target = callLaunchTarget;
       if (target === null || callJoining) return;
+      if (activeCallRef.current !== null) {
+        setCallJoinError("Already in an active call. Leave the current call first.");
+        return;
+      }
       setCallJoining(true);
       setCallJoinError(null);
       const activeTenantId = status?.activeTenantId ?? undefined;
@@ -438,6 +442,10 @@ export function App() {
         );
         if (Exit.isFailure(prepResult)) {
           setCallJoinError(String(prepResult.cause));
+          return;
+        }
+        if (activeCallRef.current !== null) {
+          setCallJoinError("Already in an active call. Leave the current call first.");
           return;
         }
         const engine = getCallEngine();

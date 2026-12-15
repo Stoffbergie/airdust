@@ -379,16 +379,43 @@ export class WebRtcCallEngine {
       }
       return true;
     }
-    const addedSender = this.pc.addTrack(track, new MediaStream([track]));
-    const addedTx = this.pc.getTransceivers().find((t) => t.sender === addedSender) ?? null;
-    const ok = await this.renegotiateOutbound(false);
+    const pc = this.pc;
+    const addedSender = pc.addTrack(track, new MediaStream([track]));
+    const addedTx = pc.getTransceivers().find((t) => t.sender === addedSender) ?? null;
+    let ok = false;
+    try {
+      ok = await this.renegotiateOutbound(false);
+    } finally {
+      if (!ok && this.pc === pc && pc.signalingState !== "closed") {
+        try {
+          pc.removeTrack(addedSender);
+        } catch {}
+      }
+    }
     if (!ok) {
-      this.pc.removeTrack(addedSender);
       return false;
     }
     this.videoSender = addedSender;
     this.videoTransceiver = addedTx;
     return true;
+  }
+
+  private async discardCameraTrack(track: MediaStreamTrack): Promise<void> {
+    track.stop();
+    if (this.cameraTrack === track) this.cameraTrack = null;
+    if (this.videoSender?.track === track) {
+      await this.videoSender.replaceTrack(this.screenTrack ?? null).catch(() => {});
+    }
+    this.emitLocalPreview();
+  }
+
+  private async discardScreenTrack(track: MediaStreamTrack): Promise<void> {
+    track.stop();
+    if (this.screenTrack === track) this.screenTrack = null;
+    if (this.videoSender?.track === track) {
+      await this.videoSender.replaceTrack(this.cameraTrack).catch(() => {});
+    }
+    this.emitLocalPreview();
   }
 
   async setCameraEnabled(enabled: boolean, videoDeviceId?: string): Promise<boolean> {
@@ -414,6 +441,7 @@ export class WebRtcCallEngine {
       this.currentPreset === "audio"
         ? CALL_QUALITY_PRESETS.balanced
         : CALL_QUALITY_PRESETS[this.currentPreset];
+    let capturedTrack: MediaStreamTrack | null = null;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -433,6 +461,7 @@ export class WebRtcCallEngine {
         stopMediaStream(stream);
         return false;
       }
+      capturedTrack = track;
       if (this.cameraTrack !== null && this.cameraTrack !== track) {
         this.cameraTrack.stop();
       }
@@ -440,12 +469,7 @@ export class WebRtcCallEngine {
       if (this.screenTrack === null) {
         const ok = await this.attachOutboundVideoTrack(track);
         if (!ok || gen !== this.sessionGeneration || cameraReq !== this.cameraRequestGeneration) {
-          track.stop();
-          if (this.cameraTrack === track) this.cameraTrack = null;
-          if (this.videoSender?.track === track) {
-            await this.videoSender.replaceTrack(this.screenTrack ?? null).catch(() => {});
-          }
-          this.emitLocalPreview();
+          await this.discardCameraTrack(track);
           return false;
         }
         if (this.videoSender?.track === track) {
@@ -457,6 +481,9 @@ export class WebRtcCallEngine {
       this.emitLocalPreview();
       return true;
     } catch {
+      if (capturedTrack !== null) {
+        await this.discardCameraTrack(capturedTrack);
+      }
       return false;
     }
   }
@@ -480,6 +507,7 @@ export class WebRtcCallEngine {
     }
 
     const gen = this.sessionGeneration;
+    let capturedTrack: MediaStreamTrack | null = null;
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: 15, max: 15 } },
@@ -494,6 +522,7 @@ export class WebRtcCallEngine {
         stopMediaStream(stream);
         return false;
       }
+      capturedTrack = track;
       if (this.screenTrack !== null && this.screenTrack !== track) {
         this.screenTrack.stop();
       }
@@ -509,12 +538,7 @@ export class WebRtcCallEngine {
       this.screenTrack = track;
       const ok = await this.attachOutboundVideoTrack(track);
       if (!ok || gen !== this.sessionGeneration || screenReq !== this.screenRequestGeneration) {
-        track.stop();
-        if (this.screenTrack === track) this.screenTrack = null;
-        if (this.videoSender?.track === track) {
-          await this.videoSender.replaceTrack(this.cameraTrack).catch(() => {});
-        }
-        this.emitLocalPreview();
+        await this.discardScreenTrack(track);
         return false;
       }
       if (this.videoSender !== null && this.videoSender.track === track) {
@@ -526,6 +550,9 @@ export class WebRtcCallEngine {
       this.emitLocalPreview();
       return true;
     } catch {
+      if (capturedTrack !== null) {
+        await this.discardScreenTrack(capturedTrack);
+      }
       return false;
     }
   }
