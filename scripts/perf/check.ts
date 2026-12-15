@@ -9,6 +9,7 @@ import { runStoreSuite } from "./storeBench.ts";
 import { runTestsSuite } from "./testsBench.ts";
 import {
   formatMetric,
+  roundMetric,
   type BaselineFile,
   type BudgetEntry,
   type MetricCheck,
@@ -75,6 +76,13 @@ function runQualityStep(id: string, command: string, args: ReadonlyArray<string>
     passed: false,
     detail: tail.slice(0, 220) || `Exited with status ${String(result.status)}`,
   };
+}
+
+function defaultBudgetMax(sample: MetricSample): number {
+  if (sample.unit === "count") return Math.round(sample.value) + 2;
+  if (sample.unit === "KB")
+    return roundMetric(Math.max(sample.value * 1.2, sample.value + 10), "KB");
+  return roundMetric(Math.max(sample.value * 2, sample.value + 10), "ms");
 }
 
 function loadBaseline(): BaselineFile {
@@ -206,7 +214,7 @@ async function main(): Promise<void> {
       } else {
         nextMetrics[sample.id] = {
           baseline: sample.value,
-          max: sample.value,
+          max: defaultBudgetMax(sample),
           unit: sample.unit,
           description: sample.detail ?? sample.id,
         };

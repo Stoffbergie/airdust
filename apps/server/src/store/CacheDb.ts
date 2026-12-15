@@ -1021,6 +1021,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         FROM messages_fts
         JOIN messages m
           ON m.rowid = messages_fts.rowid
+         AND m.tenant_id = messages_fts.tenant_id
         LEFT JOIN conversations c
           ON c.tenant_id = m.tenant_id
          AND c.id = m.conversation_id

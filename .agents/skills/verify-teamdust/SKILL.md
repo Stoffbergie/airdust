@@ -46,7 +46,8 @@ Doctor checks:
 4. `endpoint-published`: `<home>/.config/teamdust/local-endpoint-sample.json` exists and points at `127.0.0.1:<serverPort>` in `fake` mode.
 5. `local-auth`: authenticated `POST /local/call` `{ operation: "overview" }` with `accessToken` returns `200` with both sample tenants (`tenant-acme`, `tenant-studio`).
 6. `local-unauth-rejected`: unauthenticated `POST /local/call` returns `401`.
-7. `local-mcp`: authenticated `POST /local/mcp` JSON-RPC `initialize` returns `200` with `serverInfo.name === "teamdust"`.
+7. `origin-guard`: `POST /local/call` with a browser `Origin` header returns `403`.
+8. `local-mcp`: authenticated `POST /local/mcp` JSON-RPC `initialize` returns `200` with `serverInfo.name === "teamdust"`.
 
 ## Drive
 
