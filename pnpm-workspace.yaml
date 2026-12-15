@@ -11,28 +11,28 @@ allowBuilds:
   workerd: false
 
 catalog:
-  "@effect/atom-react": 4.2.0
-  "@effect/platform-node": 4.2.0
-  "@fontsource-variable/hanken-grotesk": 5.3.0
-  "@legendapp/list": 3.9.2
+  "@effect/atom-react": 4.2.1
+  "@effect/platform-node": 4.2.1
+  "@fontsource-variable/hanken-grotesk": 5.3.1
+  "@legendapp/list": 3.9.4
   "@tailwindcss/vite": 4.3.5
-  "@tiptap/core": 3.35.1
-  "@tiptap/extension-link": 3.35.1
-  "@tiptap/pm": 3.35.1
-  "@tiptap/react": 3.35.1
-  "@tiptap/starter-kit": 3.35.1
-  "@types/node": 24.19.4
+  "@tiptap/core": 3.35.2
+  "@tiptap/extension-link": 3.35.2
+  "@tiptap/pm": 3.35.2
+  "@tiptap/react": 3.35.2
+  "@tiptap/starter-kit": 3.35.2
+  "@types/node": 26.6.12
   "@types/react": ~19.3.0
   "@types/react-dom": ~19.3.0
-  effect: 4.2.0
+  effect: 4.2.1
   fast-check: 4.11.0
   htmlparser2: 12.0.0
   lucide-react: 1.91.0
   react: 19.3.1
   react-dom: 19.3.1
   tailwindcss: 4.3.5
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
-  vite-plus: 1.9.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vite-plus: 1.10.0
 
 overrides:
   "@effect/atom-react": "catalog:"

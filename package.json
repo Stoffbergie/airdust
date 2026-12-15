@@ -28,7 +28,7 @@
     "test": "vp test run"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.74.1",
+    "@effect/tsgo": "0.77.1",
     "@types/node": "catalog:",
     "fast-check": "catalog:",
     "vite-plus": "catalog:"
