@@ -72,7 +72,6 @@ let isQuitting = false;
 let serverConnection: DesktopServerConnection | null = null;
 let desktopReady = false;
 let pendingWindowOpen = false;
-let pendingMaximize = false;
 
 function isFromAppMainFrame(event: Electron.IpcMainInvokeEvent): boolean {
   if (mainWindow === null || mainWindow.isDestroyed()) return false;
@@ -99,10 +98,12 @@ function createMainWindow(show = true): Electron.BrowserWindow {
     if (show) {
       win.maximize();
     } else {
-      pendingMaximize = true;
+      win.once("show", () => {
+        if (!win.isDestroyed()) win.maximize();
+      });
     }
   }
-  trackWindowState(win);
+  trackWindowState(win, { initiallyShown: show });
   attachTextContextMenu(win, (url) => {
     void openExternalUrl(url);
   });
@@ -124,14 +125,9 @@ function presentMainWindow(): void {
     return;
   }
   if (mainWindow === null || mainWindow.isDestroyed()) {
-    pendingMaximize = false;
     mainWindow = createMainWindow(true);
   } else {
     mainWindow.show();
-    if (pendingMaximize) {
-      pendingMaximize = false;
-      mainWindow.maximize();
-    }
     mainWindow.focus();
   }
 }

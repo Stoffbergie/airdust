@@ -64,11 +64,19 @@ export function restoreWindowState(minimumSize: {
   };
 }
 
+export interface TrackWindowStateOptions {
+  readonly initiallyShown?: boolean;
+}
+
 /**
  * Saves the window's normal bounds, display, and maximised state as it moves and when it closes.
  * Minimised and full-screen frames are not saved; the normal frame under them is.
  */
-export function trackWindowState(window: Electron.BrowserWindow): void {
+export function trackWindowState(
+  window: Electron.BrowserWindow,
+  options: TrackWindowStateOptions = {},
+): void {
+  let hasBeenShown = options.initiallyShown ?? window.isVisible();
   let timer: ReturnType<typeof setTimeout> | null = null;
   const cancelSave = () => {
     if (timer !== null) clearTimeout(timer);
@@ -76,7 +84,9 @@ export function trackWindowState(window: Electron.BrowserWindow): void {
   };
   const save = () => {
     cancelSave();
-    if (window.isDestroyed() || window.isMinimized() || window.isFullScreen()) return;
+    if (!hasBeenShown || window.isDestroyed() || window.isMinimized() || window.isFullScreen()) {
+      return;
+    }
     const bounds = window.getNormalBounds();
     const state: SavedWindowState = {
       bounds,
@@ -86,9 +96,15 @@ export function trackWindowState(window: Electron.BrowserWindow): void {
     writeJsonFile(userDataFile(FILE_NAME), state);
   };
   const scheduleSave = () => {
+    if (!hasBeenShown) return;
     cancelSave();
     timer = setTimeout(save, SAVE_DELAY_MILLIS);
   };
+  if (!hasBeenShown) {
+    window.once("show", () => {
+      hasBeenShown = true;
+    });
+  }
   window.on("resize", scheduleSave);
   window.on("move", scheduleSave);
   window.on("maximize", scheduleSave);
