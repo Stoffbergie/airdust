@@ -280,25 +280,47 @@ export class WebRtcCallEngine {
     }, delayMs);
   }
 
+  private hasNegotiatedVideo(pc: RTCPeerConnection): boolean {
+    return pc
+      .getTransceivers()
+      .some((tx) => tx.receiver.track.kind === "video" && tx.currentDirection !== "stopped");
+  }
+
   private async triggerIceRestart(): Promise<void> {
     const pc = this.pc;
     if (pc === null || this.iceRestartInFlight) return;
-    if (pc.connectionState === "closed" || pc.signalingState !== "stable") return;
+    if (pc.connectionState === "closed") return;
     const iceState = pc.iceConnectionState;
     if (iceState !== "disconnected" && iceState !== "failed") return;
+    if (pc.signalingState !== "stable") {
+      this.scheduleIceRestart(ICE_FAILED_RESTART_DELAY_MS);
+      return;
+    }
     const now = Date.now();
-    if (now - this.lastIceRestartAt < ICE_RESTART_MIN_INTERVAL_MS) return;
+    const elapsedSinceLastRestart = now - this.lastIceRestartAt;
+    if (elapsedSinceLastRestart < ICE_RESTART_MIN_INTERVAL_MS) {
+      this.scheduleIceRestart(ICE_RESTART_MIN_INTERVAL_MS - elapsedSinceLastRestart);
+      return;
+    }
 
     const gen = this.sessionGeneration;
     this.lastIceRestartAt = now;
     this.iceRestartInFlight = true;
     try {
       this.callbacks.onIceRestart?.();
-      await this.renegotiateOutbound(this.currentPreset === "audio", true);
+      await this.renegotiateOutbound(!this.hasNegotiatedVideo(pc), true);
     } catch {
     } finally {
       if (gen === this.sessionGeneration) {
         this.iceRestartInFlight = false;
+        const currentIceState = pc.iceConnectionState;
+        if (
+          this.pc === pc &&
+          (pc.connectionState as RTCPeerConnectionState) !== "closed" &&
+          (currentIceState === "disconnected" || currentIceState === "failed")
+        ) {
+          this.scheduleIceRestart(ICE_RESTART_MIN_INTERVAL_MS);
+        }
       }
     }
   }
@@ -311,10 +333,15 @@ export class WebRtcCallEngine {
 
   private readonly handleVisibilityChange = (): void => {
     const hidden = document.hidden;
+    const pipElement = document.pictureInPictureElement;
+    const pipTrackIds =
+      pipElement instanceof HTMLVideoElement && pipElement.srcObject instanceof MediaStream
+        ? new Set(pipElement.srcObject.getVideoTracks().map((track) => track.id))
+        : null;
     for (const entry of this.remoteTracks.values()) {
       if (entry.kind === "video") {
         for (const track of entry.stream.getVideoTracks()) {
-          track.enabled = !hidden;
+          track.enabled = !hidden || (pipTrackIds !== null && pipTrackIds.has(track.id));
         }
       }
     }
@@ -780,6 +807,8 @@ export class WebRtcCallEngine {
   private startMonitoring(): void {
     if (!this.visibilityBound && typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.handleVisibilityChange);
+      document.addEventListener("enterpictureinpicture", this.handleVisibilityChange, true);
+      document.addEventListener("leavepictureinpicture", this.handleVisibilityChange, true);
       this.visibilityBound = true;
     }
     if (!this.onlineBound && typeof window !== "undefined") {
@@ -892,6 +921,8 @@ export class WebRtcCallEngine {
     }
     if (this.visibilityBound && typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+      document.removeEventListener("enterpictureinpicture", this.handleVisibilityChange, true);
+      document.removeEventListener("leavepictureinpicture", this.handleVisibilityChange, true);
       this.visibilityBound = false;
     }
     if (this.onlineBound && typeof window !== "undefined") {
