@@ -425,7 +425,6 @@ export const layer = Layer.effect(
       if (!syncedTenants.has(tenantId)) {
         const syncResult = yield* syncTenant(tenantId).pipe(Effect.result);
         if (syncResult._tag === "Failure") {
-          yield* wakeSnoozesForTenant(tenantId);
           yield* updateStatus({
             state: "error",
             realtimeConnected: false,
@@ -434,8 +433,6 @@ export const layer = Layer.effect(
           return;
         }
       }
-
-      yield* wakeSnoozesForTenant(tenantId);
 
       ensureTrouterForTenant(tenantId);
 
@@ -499,8 +496,18 @@ export const layer = Layer.effect(
       }
     });
 
+    const snoozeWakeLoop = Effect.gen(function* () {
+      const tenantResult = yield* resolveTenant().pipe(Effect.result);
+      if (tenantResult._tag === "Success") {
+        yield* wakeSnoozesForTenant(tenantResult.success);
+      }
+    });
+
     yield* Effect.forkScoped(
       backgroundLoop.pipe(Effect.repeat(Schedule.spaced("15 seconds")), Effect.ignore),
+    );
+    yield* Effect.forkScoped(
+      snoozeWakeLoop.pipe(Effect.repeat(Schedule.spaced("15 seconds")), Effect.ignore),
     );
 
     return TeamsService.of({
