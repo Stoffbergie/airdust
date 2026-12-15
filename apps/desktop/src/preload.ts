@@ -2,6 +2,7 @@ import type {
   DesktopBridge,
   DesktopCommandLineTool,
   DesktopLaunchAtLogin,
+  DesktopNotificationTarget,
   DesktopServerConnection,
   DesktopUpdateState,
 } from "@teamdust/contracts";
@@ -21,16 +22,23 @@ import {
   SET_BADGE_COUNT_CHANNEL,
   SET_LAUNCH_AT_LOGIN_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
+  SYSTEM_RESUME_CHANNEL,
 } from "./ipc/channels.ts";
 
-const notificationListeners = new Set<(conversationId: string) => void>();
+const notificationListeners = new Set<(target: DesktopNotificationTarget) => void>();
 
 ipcRenderer.on(
   NOTIFICATION_CLICK_CHANNEL,
-  (_event: Electron.IpcRendererEvent, conversationId: string) => {
-    for (const listener of notificationListeners) listener(conversationId);
+  (_event: Electron.IpcRendererEvent, target: DesktopNotificationTarget) => {
+    for (const listener of notificationListeners) listener(target);
   },
 );
+
+const systemResumeListeners = new Set<() => void>();
+
+ipcRenderer.on(SYSTEM_RESUME_CHANNEL, () => {
+  for (const listener of systemResumeListeners) listener();
+});
 
 let lastAppUpdateState: DesktopUpdateState | null = null;
 const appUpdateListeners = new Set<(state: DesktopUpdateState) => void>();
@@ -52,6 +60,12 @@ const bridge: DesktopBridge = {
     notificationListeners.add(listener);
     return () => {
       notificationListeners.delete(listener);
+    };
+  },
+  onSystemResume: (listener) => {
+    systemResumeListeners.add(listener);
+    return () => {
+      systemResumeListeners.delete(listener);
     };
   },
   setBadgeCount: (count) => ipcRenderer.send(SET_BADGE_COUNT_CHANNEL, count),

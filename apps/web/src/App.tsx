@@ -6,6 +6,7 @@ import type {
   Conversation,
   DesktopCommandLineTool,
   DesktopLaunchAtLogin,
+  DesktopNotificationTarget,
   DesktopUpdateState,
   EngineStatus,
   LocalConnection,
@@ -23,6 +24,7 @@ import type {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -291,6 +293,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
 
   const selectedRef = useRef<SelectedConversation | null>(null);
+  const activeTenantIdRef = useRef<string | null>(null);
+  const pendingNotificationTargetRef = useRef<DesktopNotificationTarget | null>(null);
   const threadRootRef = useRef<Message | null>(null);
   const conversationsRef = useRef<ReadonlyArray<Conversation>>([]);
   const paginationRef = useRef(pagination);
@@ -404,21 +408,38 @@ export function App() {
       setThemeState(data.themeState);
       setLocalConnections(data.connections);
       applyThemeState(data.themeState);
-      setSelected((prev) => {
-        if (
-          prev !== null &&
-          data.conversations.some(
-            (c) => c.tenantId === prev.tenantId && c.id === prev.conversationId,
-          )
-        ) {
-          return prev;
-        }
-        const fallback =
-          data.conversations.find((c) => c.kind !== "channel") ?? data.conversations[0] ?? null;
-        return fallback === null
-          ? null
-          : { tenantId: fallback.tenantId, conversationId: fallback.id };
-      });
+      const pending = pendingNotificationTargetRef.current;
+      const pendingMatch =
+        pending === null
+          ? undefined
+          : data.conversations.find(
+              (c) =>
+                c.id === pending.conversationId &&
+                (pending.tenantId === undefined || c.tenantId === pending.tenantId),
+            );
+      if (pendingMatch !== undefined) {
+        pendingNotificationTargetRef.current = null;
+        setPlace(pendingMatch.kind === "channel" ? "channel" : "chats");
+        setReplyTo(null);
+        setThreadRoot(null);
+        setSelected({ tenantId: pendingMatch.tenantId, conversationId: pendingMatch.id });
+      } else {
+        setSelected((prev) => {
+          if (
+            prev !== null &&
+            data.conversations.some(
+              (c) => c.tenantId === prev.tenantId && c.id === prev.conversationId,
+            )
+          ) {
+            return prev;
+          }
+          const fallback =
+            data.conversations.find((c) => c.kind !== "channel") ?? data.conversations[0] ?? null;
+          return fallback === null
+            ? null
+            : { tenantId: fallback.tenantId, conversationId: fallback.id };
+        });
+      }
       return data;
     },
     [],
@@ -607,93 +628,121 @@ export function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void runTeamdust(
-      Effect.gen(function* () {
-        const rpc = yield* TeamdustClient;
-        yield* Stream.runForEach(rpc["changes.subscribe"](), (change) =>
-          Effect.gen(function* () {
-            const nowMs = yield* Clock.currentTimeMillis;
-            if (change._tag === "TypingIndicator") {
-              const parsedExpiry = Date.parse(change.expiresAt);
-              const expiresAtMs = Number.isFinite(parsedExpiry) ? parsedExpiry : nowMs + 6_000;
-              setTypingByConversation((prev) => {
-                const current = prev[change.conversationId] ?? [];
-                const withoutUser = current.filter((entry) => entry.userMri !== change.userMri);
-                const updated = change.isTyping
-                  ? [
-                      ...withoutUser,
-                      {
-                        userMri: change.userMri,
-                        displayName: change.displayName,
-                        expiresAtMs,
-                      },
-                    ]
-                  : withoutUser;
-                if (updated.length === 0) {
-                  if (!(change.conversationId in prev)) return prev;
-                  const copy = { ...prev };
-                  delete copy[change.conversationId];
-                  return copy;
-                }
-                return { ...prev, [change.conversationId]: updated };
-              });
-              return;
-            }
+    let hasSubscribed = false;
+    const subscribe = Effect.gen(function* () {
+      const rpc = yield* TeamdustClient;
+      if (hasSubscribed) {
+        const nextStatus = yield* rpc["engine.getStatus"]();
+        setStatus(nextStatus);
+        void refreshSnapshot();
+        const current = selectedRef.current;
+        if (current !== null) {
+          void loadMessagesFor(current.tenantId, current.conversationId, {
+            preserveOlder: true,
+          });
+        }
+      }
+      hasSubscribed = true;
+      yield* Stream.runForEach(rpc["changes.subscribe"](), (change) =>
+        Effect.gen(function* () {
+          const nowMs = yield* Clock.currentTimeMillis;
+          const isDifferentTenant =
+            change._tag !== "AccountsUpdated" &&
+            activeTenantIdRef.current !== null &&
+            change.tenantId !== activeTenantIdRef.current;
 
-            if (change._tag === "SnoozeExpired") {
-              window.teamdustDesktop?.showNotification({
-                title: change.title,
-                body: "Snoozed conversation is back",
-                conversationId: change.conversationId,
-              });
+          if (change._tag === "TypingIndicator") {
+            if (isDifferentTenant) return;
+            const parsedExpiry = Date.parse(change.expiresAt);
+            const expiresAtMs = Number.isFinite(parsedExpiry) ? parsedExpiry : nowMs + 6_000;
+            setTypingByConversation((prev) => {
+              const current = prev[change.conversationId] ?? [];
+              const withoutUser = current.filter((entry) => entry.userMri !== change.userMri);
+              const updated = change.isTyping
+                ? [
+                    ...withoutUser,
+                    {
+                      userMri: change.userMri,
+                      displayName: change.displayName,
+                      expiresAtMs,
+                    },
+                  ]
+                : withoutUser;
+              if (updated.length === 0) {
+                if (!(change.conversationId in prev)) return prev;
+                const copy = { ...prev };
+                delete copy[change.conversationId];
+                return copy;
+              }
+              return { ...prev, [change.conversationId]: updated };
+            });
+            return;
+          }
+
+          if (change._tag === "SnoozeExpired") {
+            window.teamdustDesktop?.showNotification({
+              title: change.title,
+              body: "Snoozed conversation is back",
+              conversationId: change.conversationId,
+              tenantId: change.tenantId,
+            });
+            if (!isDifferentTenant) {
               void refreshSnapshot();
-              return;
             }
+            return;
+          }
 
-            if (change._tag === "MessagesUpdated") {
-              const incoming = change.incoming;
-              if (incoming !== undefined) {
-                setManualUnreadSelection((prev) =>
-                  prev !== null &&
-                  prev.tenantId === change.tenantId &&
-                  prev.conversationId === change.conversationId
-                    ? null
-                    : prev,
-                );
+          if (change._tag === "MessagesUpdated") {
+            const incoming = change.incoming;
+            if (incoming !== undefined) {
+              setManualUnreadSelection((prev) =>
+                prev !== null &&
+                prev.tenantId === change.tenantId &&
+                prev.conversationId === change.conversationId
+                  ? null
+                  : prev,
+              );
+              if (!isDifferentTenant) {
                 setTypingByConversation((prev) => {
                   if (!(change.conversationId in prev)) return prev;
                   const copy = { ...prev };
                   delete copy[change.conversationId];
                   return copy;
                 });
+              }
 
-                const isUnfocused = document.hidden || !document.hasFocus();
-                if (
-                  !incoming.isSelf &&
-                  isUnfocused &&
-                  !notifiedMessageIdsRef.current.has(incoming.messageId)
-                ) {
-                  const notifyWithConversation = (conv: Conversation | undefined) => {
-                    if (conv?.muted) return;
-                    const seen = notifiedMessageIdsRef.current;
-                    if (seen.has(incoming.messageId)) return;
-                    seen.add(incoming.messageId);
-                    if (seen.size > 200) {
-                      const oldest = seen.values().next().value;
-                      if (oldest !== undefined) seen.delete(oldest);
-                    }
-                    const title = conv?.title ?? incoming.fromDisplayName;
-                    const body =
-                      conv && conv.kind !== "dm"
-                        ? `${incoming.fromDisplayName}: ${incoming.preview}`
-                        : incoming.preview;
-                    window.teamdustDesktop?.showNotification({
-                      title,
-                      body: body || "New message",
-                      conversationId: change.conversationId,
-                    });
-                  };
+              const isUnfocused = document.hidden || !document.hasFocus();
+              if (
+                !incoming.isSelf &&
+                (isUnfocused || isDifferentTenant) &&
+                !notifiedMessageIdsRef.current.has(incoming.messageId)
+              ) {
+                const notifyWithConversation = (conv: Conversation | undefined) => {
+                  if (conv?.muted) return;
+                  const seen = notifiedMessageIdsRef.current;
+                  if (seen.has(incoming.messageId)) return;
+                  seen.add(incoming.messageId);
+                  if (seen.size > 200) {
+                    const oldest = seen.values().next().value;
+                    if (oldest !== undefined) seen.delete(oldest);
+                  }
+                  const title =
+                    conv?.title ?? incoming.conversationTitle ?? incoming.fromDisplayName;
+                  const body =
+                    conv && conv.kind !== "dm"
+                      ? `${incoming.fromDisplayName}: ${incoming.preview}`
+                      : incoming.preview;
+                  window.teamdustDesktop?.showNotification({
+                    title,
+                    body: body || "New message",
+                    conversationId: change.conversationId,
+                    tenantId: change.tenantId,
+                  });
+                };
 
+                if (isDifferentTenant) {
+                  notifyWithConversation(undefined);
+                } else {
                   const cachedConv = conversationsRef.current.find(
                     (c) => c.tenantId === change.tenantId && c.id === change.conversationId,
                   );
@@ -709,28 +758,51 @@ export function App() {
                   }
                 }
               }
-
-              if (
-                selectedRef.current?.tenantId === change.tenantId &&
-                selectedRef.current?.conversationId === change.conversationId
-              ) {
-                void loadMessagesFor(change.tenantId, change.conversationId, {
-                  preserveOlder: true,
-                });
-                if (threadRootRef.current !== null) {
-                  void loadThreadReplies(
-                    change.tenantId,
-                    change.conversationId,
-                    threadRootRef.current.id,
-                  );
-                }
-              }
             }
 
+            if (
+              selectedRef.current?.tenantId === change.tenantId &&
+              selectedRef.current?.conversationId === change.conversationId
+            ) {
+              void loadMessagesFor(change.tenantId, change.conversationId, {
+                preserveOlder: true,
+              });
+              if (threadRootRef.current !== null) {
+                void loadThreadReplies(
+                  change.tenantId,
+                  change.conversationId,
+                  threadRootRef.current.id,
+                );
+              }
+            }
+          }
+
+          if (!isDifferentTenant) {
             void refreshSnapshot();
-          }),
-        );
-      }),
+          }
+        }),
+      );
+    });
+    void runTeamdust(subscribe.pipe(Effect.ignore, Effect.repeat(Schedule.spaced("2 seconds"))), {
+      signal: controller.signal,
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [loadMessagesFor, refreshSnapshot]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const subscribeStatus = Effect.gen(function* () {
+      const rpc = yield* TeamdustClient;
+      yield* Stream.runForEach(rpc["engine.subscribeStatus"](), (nextStatus) =>
+        Effect.sync(() => {
+          setStatus(nextStatus);
+        }),
+      );
+    });
+    void runTeamdust(
+      subscribeStatus.pipe(Effect.ignore, Effect.repeat(Schedule.spaced("2 seconds"))),
       { signal: controller.signal },
     );
     return () => {
@@ -739,22 +811,32 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void runTeamdust(
-      Effect.gen(function* () {
-        const rpc = yield* TeamdustClient;
-        yield* Stream.runForEach(rpc["engine.subscribeStatus"](), (nextStatus) =>
-          Effect.sync(() => {
-            setStatus(nextStatus);
-          }),
-        );
-      }),
-      { signal: controller.signal },
-    );
-    return () => {
-      controller.abort();
+    const reconnect = () => {
+      void runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["engine.reconnect"]();
+        }),
+      ).then((result) => {
+        if (Exit.isSuccess(result)) {
+          setStatus(result.value);
+        }
+        void refreshSnapshot();
+        const current = selectedRef.current;
+        if (current !== null) {
+          void loadMessagesFor(current.tenantId, current.conversationId, {
+            preserveOlder: true,
+          });
+        }
+      });
     };
-  }, []);
+    const unsubscribeResume = window.teamdustDesktop?.onSystemResume(reconnect);
+    window.addEventListener("online", reconnect);
+    return () => {
+      unsubscribeResume?.();
+      window.removeEventListener("online", reconnect);
+    };
+  }, [loadMessagesFor, refreshSnapshot]);
 
   useEffect(() => {
     if (themeState === null || themeState.choice.appearance !== "system") return;
@@ -803,11 +885,20 @@ export function App() {
   }, []);
 
   const selectConversationById = useCallback(
-    (conversationId: string, nextPlace?: Place): Conversation | null => {
-      const target = conversationsRef.current.find((c) => c.id === conversationId);
+    (
+      conversationId: string,
+      options?: { readonly nextPlace?: Place | "auto"; readonly tenantId?: string },
+    ): Conversation | null => {
+      const target = conversationsRef.current.find(
+        (c) =>
+          c.id === conversationId &&
+          (options?.tenantId === undefined || c.tenantId === options.tenantId),
+      );
       if (target === undefined) return null;
-      if (nextPlace !== undefined) {
-        setPlace(nextPlace);
+      if (options?.nextPlace === "auto") {
+        setPlace(target.kind === "channel" ? "channel" : "chats");
+      } else if (options?.nextPlace !== undefined) {
+        setPlace(options.nextPlace);
       }
       selectConversation({ tenantId: target.tenantId, conversationId: target.id });
       setReplyTo(null);
@@ -836,15 +927,6 @@ export function App() {
     const totalUnread = counts.unreadChats + counts.unreadChannels + counts.unreadActivity;
     window.teamdustDesktop?.setBadgeCount(totalUnread);
   }, [counts]);
-
-  useEffect(() => {
-    const unsubscribe = window.teamdustDesktop?.onNotificationClick((conversationId) => {
-      selectConversationById(conversationId, "chats");
-    });
-    return () => {
-      unsubscribe?.();
-    };
-  }, [selectConversationById]);
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
@@ -878,6 +960,9 @@ export function App() {
   const activeAccount = accounts.find((acc) => acc.active) ?? accounts[0] ?? null;
   const activeAccountColor = activeAccount ? tenantAccentColor(activeAccount.tenantId) : undefined;
   const activeTenantId = status?.activeTenantId ?? activeAccount?.tenantId ?? null;
+  useEffect(() => {
+    activeTenantIdRef.current = activeTenantId;
+  }, [activeTenantId]);
   const draftConversationIds = useDraftConversationIds(activeTenantId);
   const selfAvailability =
     (activeAccount ? presenceByMri[activeAccount.skypeId]?.availability : undefined) ?? "Available";
@@ -1418,6 +1503,27 @@ export function App() {
     [refreshSnapshot],
   );
 
+  useEffect(() => {
+    const unsubscribe = window.teamdustDesktop?.onNotificationClick((target) => {
+      if (
+        target.tenantId !== undefined &&
+        activeTenantIdRef.current !== null &&
+        target.tenantId !== activeTenantIdRef.current
+      ) {
+        pendingNotificationTargetRef.current = target;
+        void handleSwitchAccount(target.tenantId);
+        return;
+      }
+      selectConversationById(target.conversationId, {
+        nextPlace: "auto",
+        ...(target.tenantId !== undefined ? { tenantId: target.tenantId } : {}),
+      });
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, [handleSwitchAccount, selectConversationById]);
+
   const handleSetAvailability = useCallback(
     async (availability: SettableAvailability) => {
       if (activeAccount === null) return;
@@ -1936,7 +2042,7 @@ export function App() {
             onSelectChannel={(channelId) => {
               setSearchActive(false);
               setSearchQuery("");
-              selectConversationById(channelId, "channel");
+              selectConversationById(channelId, { nextPlace: "channel" });
             }}
             onSwitchAccount={(tenantId) => void handleSwitchAccount(tenantId)}
             onSetAvailability={(avail) => void handleSetAvailability(avail)}

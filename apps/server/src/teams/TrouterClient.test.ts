@@ -213,13 +213,25 @@ describe("Trouter protocol & client", () => {
     let messageLossCount = 0;
 
     let resolveSocketCreated: (ws: FakeWebSocket) => void = () => {};
-    const socketCreated = new Promise<FakeWebSocket>((resolve) => {
+    let socketCreated = new Promise<FakeWebSocket>((resolve) => {
       resolveSocketCreated = resolve;
     });
+    const nextSocketCreated = () => {
+      socketCreated = new Promise<FakeWebSocket>((resolve) => {
+        resolveSocketCreated = resolve;
+      });
+      return socketCreated;
+    };
     let resolveConnected: () => void = () => {};
-    const connected = new Promise<void>((resolve) => {
+    let connected = new Promise<void>((resolve) => {
       resolveConnected = resolve;
     });
+    const nextConnected = () => {
+      connected = new Promise<void>((resolve) => {
+        resolveConnected = resolve;
+      });
+      return connected;
+    };
 
     const fakeApi = {
       ensureSession: async () => fakeSession(),
@@ -324,8 +336,18 @@ describe("Trouter protocol & client", () => {
     ws.receive('5:1+::{"name":"trouter.message_loss","args":[]}');
     expect(messageLossCount).toBe(1);
 
-    client.stop();
+    const secondSocketPromise = nextSocketCreated();
+    const secondConnectedPromise = nextConnected();
+    client.reconnectNow();
     expect(ws.closed).toBe(true);
+    const secondWs = await secondSocketPromise;
+    expect(secondWs).not.toBe(ws);
+    secondWs.open();
+    await secondConnectedPromise;
+    expect(registeredSurls).toHaveLength(2);
+
+    client.stop();
+    expect(secondWs.closed).toBe(true);
     expect(connectionStates[connectionStates.length - 1]).toBe(false);
   });
 });

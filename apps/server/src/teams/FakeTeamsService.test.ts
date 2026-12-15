@@ -190,6 +190,22 @@ describe("FakeTeamsService", () => {
         const woke = yield* teams.getConversation({ conversationId: dm.id });
         expect(woke.snoozedUntil).toBeNull();
         expect(woke.isUnread).toBe(true);
+
+        const studioConversations = yield* teams.listConversations({ tenantId: "tenant-studio" });
+        const studioDm = studioConversations[0];
+        expect(studioDm).toBeDefined();
+        yield* teams.snoozeConversation({
+          tenantId: "tenant-studio",
+          conversationId: studioDm!.id,
+          until: "2000-01-01T00:00:00.000Z",
+        });
+        yield* teams.reconnectRealtime;
+        const wokeStudio = yield* teams.getConversation({
+          tenantId: "tenant-studio",
+          conversationId: studioDm!.id,
+        });
+        expect(wokeStudio.snoozedUntil).toBeNull();
+        expect(wokeStudio.isUnread).toBe(true);
       }).pipe(Effect.provide(makeTestLayer())),
     );
   });

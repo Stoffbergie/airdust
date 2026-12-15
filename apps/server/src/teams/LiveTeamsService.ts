@@ -158,6 +158,7 @@ export const layer = Layer.effect(
     const syncedTenants = new Set<string>();
     const trouterConnectedTenants = new Set<string>();
     const trouterVerifiedTenants = new Set<string>();
+    const trouterNeedsCatchupTenants = new Set<string>();
     const fallbackPollTicks = new Map<string, number>();
     type TrouterSignal =
       | {
@@ -335,6 +336,50 @@ export const layer = Layer.effect(
       }
     });
 
+    const pollSecondaryTenants = Effect.fn("LiveTeamsService.pollSecondaryTenants")(function* (
+      activeTenantId: string,
+    ) {
+      const accountsResult = yield* listAccountsEffect.pipe(Effect.result);
+      if (accountsResult._tag === "Failure") return;
+      for (const account of accountsResult.success) {
+        if (account.tenantId === activeTenantId) continue;
+        const previousById = new Map(
+          db
+            .listConversations({ tenantId: account.tenantId, limit: 200 })
+            .map((conv) => [conv.id, conv] as const),
+        );
+        const pollResult = yield* syncConversationsAndTeams(account.tenantId).pipe(Effect.result);
+        if (pollResult._tag === "Failure" || previousById.size === 0) continue;
+        const updatedConversations = db.listConversations({
+          tenantId: account.tenantId,
+          limit: 200,
+        });
+        for (const conv of updatedConversations) {
+          if (!conv.isUnread || conv.muted || conv.lastMessageAt === null) continue;
+          const prev = previousById.get(conv.id);
+          if (
+            prev !== undefined &&
+            prev.lastMessageAt !== null &&
+            conv.lastMessageAt <= prev.lastMessageAt
+          ) {
+            continue;
+          }
+          yield* PubSub.publish(changesHub, {
+            _tag: "MessagesUpdated",
+            tenantId: account.tenantId,
+            conversationId: conv.id,
+            incoming: {
+              messageId: `${conv.id}:${conv.lastMessageAt}`,
+              fromDisplayName: conv.lastMessageFrom ?? conv.title,
+              preview: conv.lastMessageText || "New message",
+              isSelf: false,
+              conversationTitle: conv.teamName ? `${conv.teamName} / ${conv.title}` : conv.title,
+            },
+          });
+        }
+      }
+    });
+
     const wakeSnoozesForTenant = Effect.fn("LiveTeamsService.wakeSnoozes")(function* (
       tenantId: string,
     ) {
@@ -391,9 +436,15 @@ export const layer = Layer.effect(
       if (signal._tag === "Connection") {
         if (signal.connected) {
           trouterConnectedTenants.add(signal.tenantId);
+          if (trouterNeedsCatchupTenants.delete(signal.tenantId)) {
+            yield* syncTenant(signal.tenantId).pipe(Effect.ignore);
+          }
         } else {
           trouterConnectedTenants.delete(signal.tenantId);
           trouterVerifiedTenants.delete(signal.tenantId);
+          if (syncedTenants.has(signal.tenantId)) {
+            trouterNeedsCatchupTenants.add(signal.tenantId);
+          }
         }
         const status = yield* Ref.get(statusRef);
         if (status.activeTenantId === signal.tenantId) {
@@ -435,6 +486,10 @@ export const layer = Layer.effect(
       }
 
       ensureTrouterForTenant(tenantId);
+
+      if (backgroundTicks % 4 === 0) {
+        yield* pollSecondaryTenants(tenantId);
+      }
 
       if (trouterConnectedTenants.has(tenantId) && trouterVerifiedTenants.has(tenantId)) {
         if (backgroundTicks % 20 === 0) {
@@ -497,6 +552,13 @@ export const layer = Layer.effect(
     });
 
     const snoozeWakeLoop = Effect.gen(function* () {
+      const accountsResult = yield* listAccountsEffect.pipe(Effect.result);
+      if (accountsResult._tag === "Success" && accountsResult.success.length > 0) {
+        for (const account of accountsResult.success) {
+          yield* wakeSnoozesForTenant(account.tenantId);
+        }
+        return;
+      }
       const tenantResult = yield* resolveTenant().pipe(Effect.result);
       if (tenantResult._tag === "Success") {
         yield* wakeSnoozesForTenant(tenantResult.success);
@@ -516,6 +578,19 @@ export const layer = Layer.effect(
         Stream.concat(Stream.fromPubSub(statusHub)),
       ),
       syncNow: resolveTenant().pipe(Effect.flatMap(syncTenant)),
+      reconnectRealtime: resolveTenant().pipe(
+        Effect.flatMap((tenantId) =>
+          Effect.gen(function* () {
+            getClient(tenantId).resetPollEndpoint();
+            if (activeTrouter?.tenantId === tenantId) {
+              activeTrouter.client.reconnectNow();
+            } else {
+              ensureTrouterForTenant(tenantId);
+            }
+            return yield* syncTenant(tenantId);
+          }),
+        ),
+      ),
       listAccounts: listAccountsEffect,
 
       switchAccount: Effect.fn("TeamsService.switchAccount")(function* (input) {

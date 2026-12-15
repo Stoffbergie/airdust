@@ -96,6 +96,7 @@ export class TrouterClient {
 
   private stopped = false;
   private started = false;
+  private immediateReconnect = false;
   private connectCount = 0;
   private activeSocket: WebSocketLike | null = null;
   private activeAbort: AbortController | null = null;
@@ -121,13 +122,12 @@ export class TrouterClient {
     void this.runLoop();
   }
 
-  stop(): void {
-    this.stopped = true;
+  private interruptActive(reason: string): void {
     this.activeAbort?.abort();
     this.activeAbort = null;
     if (this.activeSocket !== null) {
       try {
-        this.activeSocket.close(1000, "Client stopped");
+        this.activeSocket.close(1000, reason);
       } catch {}
       this.activeSocket = null;
     }
@@ -139,7 +139,19 @@ export class TrouterClient {
       this.sleepResolve();
       this.sleepResolve = null;
     }
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.immediateReconnect = false;
+    this.interruptActive("Client stopped");
     this.onConnectionChange(false);
+  }
+
+  reconnectNow(): void {
+    if (!this.started || this.stopped) return;
+    this.immediateReconnect = true;
+    this.interruptActive("Reconnect requested");
   }
 
   private waitInterruptible(ms: number): Promise<void> {
@@ -164,6 +176,11 @@ export class TrouterClient {
         });
       } catch {}
       if (this.stopped) break;
+      if (this.immediateReconnect) {
+        this.immediateReconnect = false;
+        attempt = 0;
+        continue;
+      }
       const connectedDuration = establishedAt !== null ? Date.now() - establishedAt : 0;
       if (connectedDuration >= STABLE_SESSION_MS) {
         attempt = 0;

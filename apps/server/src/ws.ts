@@ -25,6 +25,7 @@ const layerHandlers = TeamdustRpcGroup.toLayer(
       [TEAMDUST_METHODS.engineGetStatus]: () => teams.getStatus,
       [TEAMDUST_METHODS.engineSubscribeStatus]: () => teams.statusChanges,
       [TEAMDUST_METHODS.engineSyncNow]: () => teams.syncNow,
+      [TEAMDUST_METHODS.engineReconnect]: () => teams.reconnectRealtime,
       [TEAMDUST_METHODS.accountsList]: () => teams.listAccounts,
       [TEAMDUST_METHODS.accountsSwitch]: (input) => teams.switchAccount(input),
       [TEAMDUST_METHODS.countsGet]: (input) => teams.getCounts(input),
