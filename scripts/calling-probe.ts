@@ -36,7 +36,7 @@ function buildProbeSdpOffer(): string {
     .map((b) => b.toString(16).padStart(2, "0").toUpperCase())
     .join(":");
   const ufrag = NodeCrypto.randomBytes(4).toString("hex");
-  const pwd = NodeCrypto.randomBytes(18).toString("base64url");
+  const pwd = NodeCrypto.randomBytes(16).toString("hex");
   return toNgcSdp({
     sdp: [
       "v=0",
@@ -105,7 +105,8 @@ async function main(): Promise<void> {
     readonly kind: string;
     readonly url: string;
     readonly keys: ReadonlyArray<string>;
-    readonly sdpHead?: string;
+    readonly phrase?: string;
+    readonly sdpLines?: ReadonlyArray<string>;
   }> = [];
   const trouter = new TrouterClient({
     skypeToken: session.skypeToken,
@@ -118,19 +119,37 @@ async function main(): Promise<void> {
         typeof event.payload === "object" && event.payload !== null
           ? (event.payload as Record<string, unknown>)
           : {};
-      const ca = (payload.callAcceptance ?? payload.mediaNegotiation ?? payload) as Record<
-        string,
-        unknown
-      >;
+      const ca = (payload.callAcceptance ??
+        payload.mediaAnswer ??
+        payload.mediaNegotiation ??
+        payload) as Record<string, unknown>;
       const mc = (ca.mediaContent ?? {}) as Record<string, unknown>;
       const blob = typeof mc.blob === "string" ? mc.blob : "";
+      const safeSdpLines =
+        blob.length > 0
+          ? blob
+              .replace(/\r\n/g, "\n")
+              .split("\n")
+              .filter((line) => line.length > 0)
+              .map((line) => {
+                if (line.startsWith("a=ice-pwd:")) return "a=ice-pwd:<redacted>";
+                if (line.startsWith("a=fingerprint:")) return "a=fingerprint:<redacted>";
+                if (line.startsWith("a=candidate:")) return "a=candidate:<redacted>";
+                if (line.startsWith("c=")) return "c=<redacted>";
+                if (line.startsWith("o=")) return "o=<redacted>";
+                return line;
+              })
+          : [];
+      const endObj = (payload.callEnd ?? payload) as Record<string, unknown>;
+      const phrase = typeof endObj.phrase === "string" ? endObj.phrase : undefined;
       receivedEvents.push({
         kind: event.kind,
-        url: event.requestUrl,
+        url: event.requestUrl.replace(/\/v4\/f\/[^/]+\//, "/v4/f/<tok>/"),
         keys: Object.keys(payload),
-        ...(blob.length > 0 ? { sdpHead: blob.slice(0, 600) } : {}),
+        ...(phrase !== undefined ? { phrase } : {}),
+        ...(safeSdpLines.length > 0 ? { sdpLines: safeSdpLines } : {}),
       });
-      console.log("[trouter event]", event.kind, Object.keys(payload));
+      console.log("[trouter event]", event.kind, Object.keys(payload), phrase ?? "");
     },
   });
 
