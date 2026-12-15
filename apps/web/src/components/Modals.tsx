@@ -305,6 +305,8 @@ const SHORTCUT_GROUPS: ReadonlyArray<{
       { keys: ["J"], action: "Next chat" },
       { keys: ["K"], action: "Previous chat" },
       { keys: ["U"], action: "Mark read or unread" },
+      { keys: ["Shift", "Esc"], action: "Mark conversation read" },
+      { keys: ["⌘", "F"], action: "Find in open chat" },
       { keys: ["F"], action: "Favorite" },
       { keys: ["M"], action: "Mute or unmute" },
       { keys: ["S"], action: "Save" },
@@ -317,6 +319,7 @@ const SHORTCUT_GROUPS: ReadonlyArray<{
     items: [
       { keys: ["Enter"], action: "Send" },
       { keys: ["Shift", "Enter"], action: "New line" },
+      { keys: ["↑"], action: "Edit your latest message" },
     ],
   },
 ];

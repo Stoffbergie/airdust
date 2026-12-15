@@ -305,11 +305,27 @@ export interface MessageRowProps {
   readonly selfMri: string | null;
   readonly startsGroup: boolean;
   readonly dayLine: string | null;
+  readonly unreadDivider?: boolean | undefined;
+  readonly highlighted?: boolean | undefined;
+  readonly highlightQuery?: string | undefined;
+  readonly editing?: boolean | undefined;
   readonly isChannel: boolean;
   readonly isDirectChat: boolean;
   readonly showSeenState: boolean;
   readonly onOpenImage: (image: EnlargedImage) => void;
   readonly onHoverLink?: ((href: string | null) => void) | undefined;
+  readonly onJumpToMessage?: ((messageId: string) => void) | undefined;
+  readonly onOpenSenderCard?:
+    | ((anchor: {
+        readonly mri: string;
+        readonly displayName: string;
+        readonly isSelf: boolean;
+        readonly x: number;
+        readonly y: number;
+      }) => void)
+    | undefined;
+  readonly onStartEdit?: ((messageId: string) => void) | undefined;
+  readonly onEndEdit?: ((refocusComposer: boolean) => void) | undefined;
   readonly onSetReplyTo: (message: Message) => void;
   readonly onOpenThread: (message: Message) => void;
   readonly onOpenForward: (message: Message) => void;
@@ -326,16 +342,92 @@ export interface MessageRowProps {
   readonly onToggleBookmark: (messageId: string, bookmarked: boolean) => Promise<void>;
 }
 
+function InlineMessageEditor({
+  initialText,
+  onSave,
+  onCancel,
+}: {
+  readonly initialText: string;
+  readonly onSave: (text: string) => Promise<boolean>;
+  readonly onCancel: () => void;
+}) {
+  const [editDraft, setEditDraft] = useState(initialText);
+  const [saving, setSaving] = useState(false);
+  const [editFailed, setEditFailed] = useState(false);
+
+  const commit = async () => {
+    const trimmed = editDraft.trim();
+    if (trimmed.length === 0 || saving) return;
+    setSaving(true);
+    const saved = await onSave(trimmed);
+    setSaving(false);
+    if (!saved) setEditFailed(true);
+  };
+
+  return (
+    <div className="max-w-[72ch] pt-1 pb-1.5">
+      <textarea
+        autoFocus
+        aria-label="Edit message"
+        value={editDraft}
+        rows={Math.min(8, Math.max(2, editDraft.split("\n").length))}
+        onChange={(event) => setEditDraft(event.target.value)}
+        onFocus={(event) => {
+          const end = event.target.value.length;
+          event.target.setSelectionRange(end, end);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            void commit();
+          }
+        }}
+        className="block w-full resize-none select-text rounded-field border border-hairline-strong bg-field px-3 py-2 text-body text-fg outline-none transition-colors duration-120 focus:border-muted"
+      />
+      <div className="mt-2 flex items-center gap-1.5">
+        <Button
+          tone="main"
+          size="small"
+          disabled={saving || editDraft.trim().length === 0}
+          onClick={() => void commit()}
+        >
+          Save
+        </Button>
+        <Button tone="plain" size="small" onClick={onCancel}>
+          Cancel
+        </Button>
+        {editFailed ? (
+          <span role="alert" className="pl-1 text-label text-danger">
+            Couldn’t save the edit. Try again.
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function MessageRow({
   item,
   selfMri,
   startsGroup,
   dayLine,
+  unreadDivider = false,
+  highlighted = false,
+  highlightQuery,
+  editing: controlledEditing,
   isChannel,
   isDirectChat,
   showSeenState,
   onOpenImage,
   onHoverLink,
+  onJumpToMessage,
+  onOpenSenderCard,
+  onStartEdit,
+  onEndEdit,
   onSetReplyTo,
   onOpenThread,
   onOpenForward,
@@ -347,13 +439,12 @@ export function MessageRow({
   onTogglePin,
   onToggleBookmark,
 }: MessageRowProps) {
-  const [editing, setEditing] = useState(false);
-  const [editDraft, setEditDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [editFailed, setEditFailed] = useState(false);
+  const [localEditing, setLocalEditing] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [focusDeleteTrigger, setFocusDeleteTrigger] = useState(false);
+
+  const editing = controlledEditing ?? localEditing;
 
   const reactedKeys = useMemo(
     () => new Set(item.reactions.filter((reaction) => reaction.selfReacted).map((r) => r.key)),
@@ -361,25 +452,31 @@ export function MessageRow({
   );
 
   const startEdit = () => {
-    setEditDraft(item.plainText);
-    setEditFailed(false);
-    setEditing(true);
+    if (onStartEdit) onStartEdit(item.id);
+    else setLocalEditing(true);
   };
 
-  const cancelEdit = () => {
-    setEditing(false);
-    setEditDraft("");
-    setEditFailed(false);
+  const cancelEdit = (refocusComposer: boolean) => {
+    if (onEndEdit) onEndEdit(refocusComposer);
+    else setLocalEditing(false);
   };
 
-  const commitEdit = async () => {
-    const trimmed = editDraft.trim();
-    if (trimmed.length === 0 || saving) return;
-    setSaving(true);
+  const handleSaveEdit = async (trimmed: string): Promise<boolean> => {
     const saved = await onEditMessage(item.id, trimmed);
-    setSaving(false);
-    if (saved) cancelEdit();
-    else setEditFailed(true);
+    if (saved) cancelEdit(true);
+    return saved;
+  };
+
+  const triggerSenderCard = (event: React.MouseEvent<HTMLElement>) => {
+    if (!onOpenSenderCard) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    onOpenSenderCard({
+      mri: item.fromMri,
+      displayName: item.fromDisplayName,
+      isSelf: item.isSelf,
+      x: rect.left,
+      y: rect.bottom,
+    });
   };
 
   const disarmDelete = (refocus: boolean) => {
@@ -425,9 +522,19 @@ export function MessageRow({
   if (startsGroup) {
     headerRow = (
       <div className="flex items-baseline gap-2">
-        <span className="select-text truncate text-ui font-semibold text-fg">
-          {item.fromDisplayName}
-        </span>
+        {onOpenSenderCard ? (
+          <button
+            type="button"
+            onClick={triggerSenderCard}
+            className="select-text truncate rounded-clip text-left text-ui font-semibold text-fg transition-colors hover:underline"
+          >
+            {item.fromDisplayName}
+          </button>
+        ) : (
+          <span className="select-text truncate text-ui font-semibold text-fg">
+            {item.fromDisplayName}
+          </span>
+        )}
         <time
           dateTime={item.createdAt}
           title={formatExact(item.createdAt)}
@@ -447,48 +554,12 @@ export function MessageRow({
     messageBody = <p className="text-body text-muted">This message was deleted.</p>;
   } else if (editing) {
     messageBody = (
-      <div className="max-w-[72ch] pt-1 pb-1.5">
-        <textarea
-          autoFocus
-          aria-label="Edit message"
-          value={editDraft}
-          rows={Math.min(8, Math.max(2, editDraft.split("\n").length))}
-          onChange={(event) => setEditDraft(event.target.value)}
-          onFocus={(event) => {
-            const end = event.target.value.length;
-            event.target.setSelectionRange(end, end);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              cancelEdit();
-            } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              void commitEdit();
-            }
-          }}
-          className="block w-full resize-none select-text rounded-field border border-hairline-strong bg-field px-3 py-2 text-body text-fg outline-none transition-colors duration-120 focus:border-muted"
-        />
-        <div className="mt-2 flex items-center gap-1.5">
-          <Button
-            tone="main"
-            size="small"
-            disabled={saving || editDraft.trim().length === 0}
-            onClick={() => void commitEdit()}
-          >
-            Save
-          </Button>
-          <Button tone="plain" size="small" onClick={cancelEdit}>
-            Cancel
-          </Button>
-          {editFailed ? (
-            <span role="alert" className="pl-1 text-label text-danger">
-              Couldn’t save the edit. Try again.
-            </span>
-          ) : null}
-        </div>
-      </div>
+      <InlineMessageEditor
+        key={item.id}
+        initialText={item.plainText}
+        onSave={handleSaveEdit}
+        onCancel={() => cancelEdit(true)}
+      />
     );
   } else {
     const hideRedundantFilenameBody =
@@ -506,6 +577,7 @@ export function MessageRow({
             plainText={item.plainText}
             mentions={item.mentions}
             selfMri={selfMri}
+            highlightQuery={highlightQuery}
             onOpenImage={onOpenImage}
             onHoverLink={onHoverLink}
           />
@@ -513,6 +585,68 @@ export function MessageRow({
         <AdaptiveCardView cards={item.cards} onOpenImage={onOpenImage} onHoverLink={onHoverLink} />
       </div>
     );
+  }
+
+  let avatarSlot: React.ReactNode;
+  if (startsGroup && onOpenSenderCard) {
+    avatarSlot = (
+      <button
+        type="button"
+        aria-label={`View ${item.fromDisplayName} profile`}
+        onClick={triggerSenderCard}
+        className="cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        <SenderAvatar
+          label={item.fromDisplayName}
+          seed={item.fromMri}
+          own={item.isSelf}
+          size={36}
+        />
+      </button>
+    );
+  } else if (startsGroup) {
+    avatarSlot = (
+      <SenderAvatar label={item.fromDisplayName} seed={item.fromMri} own={item.isSelf} size={36} />
+    );
+  } else {
+    avatarSlot = (
+      <time
+        dateTime={item.createdAt}
+        title={formatExact(item.createdAt)}
+        className="tabular absolute inset-x-0 top-1 whitespace-nowrap text-center text-meta text-muted opacity-0 transition-opacity duration-120 group-hover:opacity-100"
+      >
+        {formatShortClock(item.createdAt)}
+      </time>
+    );
+  }
+
+  let quoteBlock: React.ReactNode = null;
+  if (item.quote !== null) {
+    const quoteTargetId = item.quote.messageId;
+    if (quoteTargetId !== null && onJumpToMessage) {
+      quoteBlock = (
+        <button
+          type="button"
+          data-jump-quote={quoteTargetId}
+          onClick={() => onJumpToMessage(quoteTargetId)}
+          className="group/quote my-1.5 block w-full max-w-[72ch] cursor-pointer border-l border-hairline-strong py-0.5 pl-3 text-left text-label transition-colors"
+        >
+          <div className="font-medium text-fg-read transition-colors group-hover/quote:text-fg">
+            {item.quote.authorName}
+          </div>
+          <div className="truncate text-secondary transition-colors group-hover/quote:text-fg-body">
+            {item.quote.content}
+          </div>
+        </button>
+      );
+    } else {
+      quoteBlock = (
+        <blockquote className="my-1.5 max-w-[72ch] border-l border-hairline-strong pl-3 text-label">
+          <div className="font-medium text-fg-read">{item.quote.authorName}</div>
+          <div className="truncate text-secondary">{item.quote.content}</div>
+        </blockquote>
+      );
+    }
   }
 
   return (
@@ -529,33 +663,34 @@ export function MessageRow({
         </div>
       ) : null}
 
+      {unreadDivider ? (
+        <div
+          data-unread-divider=""
+          className="flex items-center gap-3 px-2 pt-3 pb-1"
+          role="separator"
+          aria-label="New messages"
+        >
+          <span className="h-px flex-1 bg-hairline-strong" />
+          <span className="text-meta font-semibold text-fg">New</span>
+          <span className="h-px flex-1 bg-hairline-strong" />
+        </div>
+      ) : null}
+
       <article
         data-message
         data-message-id={item.id}
         data-compacted={startsGroup ? undefined : "true"}
+        data-highlighted={highlighted ? "true" : undefined}
         onPointerLeave={settleToolbar}
-        className={`group relative min-h-7 rounded-row px-2 transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint ${
-          startsGroup ? "mt-1.5 pt-2 pb-1" : "py-0.5"
-        } ${item.pendingStatus === "sending" ? "opacity-70" : ""}`}
+        className={`group relative min-h-7 rounded-row px-2 transition-colors duration-120 ease-(--ease-out-quick) ${
+          highlighted ? "bg-open" : "hover:bg-faint"
+        } ${startsGroup ? "mt-1.5 pt-2 pb-1" : "py-0.5"} ${
+          item.pendingStatus === "sending" ? "opacity-70" : ""
+        }`}
       >
         <div className="flex gap-3">
           <div className="relative flex w-9 shrink-0 flex-col items-center">
-            {startsGroup ? (
-              <SenderAvatar
-                label={item.fromDisplayName}
-                seed={item.fromMri}
-                own={item.isSelf}
-                size={36}
-              />
-            ) : (
-              <time
-                dateTime={item.createdAt}
-                title={formatExact(item.createdAt)}
-                className="tabular absolute inset-x-0 top-1 whitespace-nowrap text-center text-meta text-muted opacity-0 transition-opacity duration-120 group-hover:opacity-100"
-              >
-                {formatShortClock(item.createdAt)}
-              </time>
-            )}
+            {avatarSlot}
             {hasThread ? <span className="mt-1 w-px flex-1 bg-hairline-strong" /> : null}
           </div>
 
@@ -565,12 +700,7 @@ export function MessageRow({
           >
             {headerRow}
 
-            {item.quote !== null ? (
-              <blockquote className="my-1.5 max-w-[72ch] border-l border-hairline-strong pl-3 text-label">
-                <div className="font-medium text-fg-read">{item.quote.authorName}</div>
-                <div className="truncate text-secondary">{item.quote.content}</div>
-              </blockquote>
-            ) : null}
+            {quoteBlock}
 
             {messageBody}
 

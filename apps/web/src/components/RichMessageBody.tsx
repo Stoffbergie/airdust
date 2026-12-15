@@ -1,6 +1,12 @@
 import type { MessageMention } from "@teamdust/contracts";
 import { type CodeTokenKind, tokenizeCode } from "@teamdust/shared/codeHighlight";
 import {
+  analyzeJsonPayload,
+  parseMermaidDiagram,
+  parseTabularPayload,
+  type TabularPayload,
+} from "@teamdust/shared/developerPayloads";
+import {
   describeSmartLink,
   parseRichMessageHtml,
   type RichNode,
@@ -9,7 +15,9 @@ import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 
 import { openExternalLink } from "../lib/external.ts";
+import { segmentByPhrases } from "../lib/textSegments.ts";
 import type { EnlargedImage } from "./ImageViewer.tsx";
+import { MermaidDiagramView } from "./MermaidDiagramView.tsx";
 
 const COLLAPSE_LINE_THRESHOLD = 18;
 
@@ -19,6 +27,7 @@ interface RichMessageBodyProps {
   readonly mentions: ReadonlyArray<MessageMention>;
   readonly selfMri?: string | null | undefined;
   readonly compact?: boolean | undefined;
+  readonly highlightQuery?: string | undefined;
   readonly onOpenImage: (image: EnlargedImage) => void;
   readonly onHoverLink?: ((href: string | null) => void) | undefined;
 }
@@ -42,6 +51,52 @@ function tokenColorClass(kind: CodeTokenKind): string {
   }
 }
 
+function TabularTableView({ table }: { readonly table: TabularPayload }) {
+  let headerSeq = 0;
+  const headerCells: Array<React.ReactNode> = [];
+  for (const col of table.headers) {
+    headerSeq += 1;
+    headerCells.push(
+      <th key={`th-${headerSeq}`} className="bg-soft/60 px-3 py-1.5 font-semibold text-fg">
+        {col}
+      </th>,
+    );
+  }
+
+  let rowSeq = 0;
+  const bodyRows: Array<React.ReactNode> = [];
+  for (const row of table.rows) {
+    rowSeq += 1;
+    const rowKey = `tr-${rowSeq}`;
+    let cellSeq = 0;
+    const cells: Array<React.ReactNode> = [];
+    for (const val of row) {
+      cellSeq += 1;
+      cells.push(
+        <td key={`${rowKey}-td-${cellSeq}`} className="tabular px-3 py-1.5 text-fg-body">
+          {val}
+        </td>,
+      );
+    }
+    bodyRows.push(
+      <tr key={rowKey} className="border-b border-hairline last:border-b-0">
+        {cells}
+      </tr>,
+    );
+  }
+
+  return (
+    <div data-tabular-view={table.delimiter} className="overflow-x-auto">
+      <table className="w-full border-collapse text-left text-label">
+        <thead>
+          <tr className="border-b border-hairline">{headerCells}</tr>
+        </thead>
+        <tbody>{bodyRows}</tbody>
+      </table>
+    </div>
+  );
+}
+
 function CodeBlock({
   code,
   language,
@@ -52,7 +107,38 @@ function CodeBlock({
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
-  const lines = useMemo(() => tokenizeCode(code, language), [code, language]);
+  const lowerLang = (language ?? "").trim().toLowerCase();
+  const mermaidDiagram = useMemo(
+    () => (lowerLang === "mermaid" ? parseMermaidDiagram(code) : null),
+    [code, lowerLang],
+  );
+  const tabularPayload = useMemo(
+    () =>
+      lowerLang === "csv" || lowerLang === "tsv" || lowerLang === "tab"
+        ? parseTabularPayload(code, lowerLang)
+        : null,
+    [code, lowerLang],
+  );
+  const jsonInfo = useMemo(
+    () =>
+      mermaidDiagram === null && tabularPayload === null
+        ? analyzeJsonPayload(code, language)
+        : null,
+    [code, language, mermaidDiagram, tabularPayload],
+  );
+
+  const [viewMode, setViewMode] = useState<"rich" | "raw">(() => {
+    if (mermaidDiagram !== null || tabularPayload !== null) return "rich";
+    if (jsonInfo !== null && jsonInfo.isMinified) return "rich";
+    return "raw";
+  });
+
+  const displayCode = jsonInfo !== null && viewMode === "rich" ? jsonInfo.formatted : code;
+  const effectiveLang = jsonInfo !== null ? "json" : language;
+  const lines = useMemo(
+    () => tokenizeCode(displayCode, effectiveLang),
+    [displayCode, effectiveLang],
+  );
   const isLong = lines.length > COLLAPSE_LINE_THRESHOLD;
   const visibleLines = isLong && !expanded ? lines.slice(0, COLLAPSE_LINE_THRESHOLD) : lines;
   const showGutter = lines.length >= 3 && !lines.some((line) => line.lineKind !== "normal");
@@ -64,86 +150,143 @@ function CodeBlock({
     });
   };
 
-  let lineNo = 0;
-  const renderedLines: Array<React.ReactNode> = [];
-  for (const line of visibleLines) {
-    lineNo += 1;
-    const lineKey = `ln-${lineNo}`;
-    let rowBg = "";
-    if (line.lineKind === "add") rowBg = "bg-diff-add";
-    else if (line.lineKind === "del") rowBg = "bg-diff-del";
-    else if (line.lineKind === "hunk") rowBg = "bg-diff-hunk";
+  let headerMeta: string | null = null;
+  let toggleLabels: { readonly rich: string; readonly raw: string } | null = null;
+  if (mermaidDiagram !== null) {
+    headerMeta = mermaidDiagram.kind;
+    toggleLabels = { rich: "Diagram", raw: "Code" };
+  } else if (tabularPayload !== null) {
+    headerMeta = `${tabularPayload.rows.length} rows × ${tabularPayload.headers.length} cols`;
+    toggleLabels = { rich: "Table", raw: "Raw" };
+  } else if (jsonInfo !== null) {
+    headerMeta = jsonInfo.summary;
+    if (jsonInfo.formatted !== code.trim()) {
+      toggleLabels = { rich: "Pretty", raw: "Raw" };
+    }
+  } else if (lines.length > 1) {
+    headerMeta = `${lines.length} lines`;
+  }
 
-    let tokSeq = 0;
-    const renderedTokens: Array<React.ReactNode> = [];
-    for (const token of line.tokens) {
-      tokSeq += 1;
-      renderedTokens.push(
-        <span key={`${lineKey}-t-${tokSeq}`} className={tokenColorClass(token.kind)}>
-          {token.text}
-        </span>,
+  let bodyContent: React.ReactNode;
+  if (mermaidDiagram !== null && viewMode === "rich") {
+    bodyContent = <MermaidDiagramView diagram={mermaidDiagram} />;
+  } else if (tabularPayload !== null && viewMode === "rich") {
+    bodyContent = <TabularTableView table={tabularPayload} />;
+  } else {
+    let lineNo = 0;
+    const renderedLines: Array<React.ReactNode> = [];
+    for (const line of visibleLines) {
+      lineNo += 1;
+      const lineKey = `ln-${lineNo}`;
+      let rowBg = "";
+      if (line.lineKind === "add") rowBg = "bg-diff-add";
+      else if (line.lineKind === "del") rowBg = "bg-diff-del";
+      else if (line.lineKind === "hunk") rowBg = "bg-diff-hunk";
+
+      let tokSeq = 0;
+      const renderedTokens: Array<React.ReactNode> = [];
+      for (const token of line.tokens) {
+        tokSeq += 1;
+        renderedTokens.push(
+          <span key={`${lineKey}-t-${tokSeq}`} className={tokenColorClass(token.kind)}>
+            {token.text}
+          </span>,
+        );
+      }
+
+      renderedLines.push(
+        <div key={lineKey} className={`flex px-3.5 ${rowBg}`}>
+          {showGutter ? (
+            <span
+              aria-hidden="true"
+              className="tabular mr-4 w-6 shrink-0 select-none text-right text-muted"
+            >
+              {lineNo}
+            </span>
+          ) : null}
+          <span className="min-w-0 flex-1 whitespace-pre">
+            {renderedTokens.length > 0 ? renderedTokens : " "}
+          </span>
+        </div>,
       );
     }
-
-    renderedLines.push(
-      <div key={lineKey} className={`flex px-3.5 ${rowBg}`}>
-        {showGutter ? (
-          <span
-            aria-hidden="true"
-            className="tabular mr-4 w-6 shrink-0 select-none text-right text-muted"
-          >
-            {lineNo}
-          </span>
+    bodyContent = (
+      <>
+        <pre className="select-text overflow-x-auto py-2.5 font-mono text-code">
+          <code>{renderedLines}</code>
+        </pre>
+        {isLong ? (
+          <div className="border-t border-hairline px-3 py-1.5">
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              className="text-meta text-secondary transition-colors hover:text-fg"
+            >
+              {expanded
+                ? "Collapse code"
+                : `Show all ${lines.length} lines (${lines.length - COLLAPSE_LINE_THRESHOLD} more)`}
+            </button>
+          </div>
         ) : null}
-        <span className="min-w-0 flex-1 whitespace-pre">
-          {renderedTokens.length > 0 ? renderedTokens : " "}
-        </span>
-      </div>,
+      </>
     );
   }
 
   return (
     <div
-      data-code-block={language ?? "code"}
+      data-code-block={effectiveLang ?? "code"}
       className="my-2 overflow-hidden rounded-row border border-hairline-strong bg-field"
     >
       <div className="flex items-center justify-between border-b border-hairline px-3 py-1.5 text-meta text-secondary">
         <div className="flex items-center gap-2">
-          <span className="font-mono uppercase">{language ?? "code"}</span>
-          {lines.length > 1 ? (
-            <span className="tabular text-muted">{lines.length} lines</span>
-          ) : null}
+          <span className="font-mono uppercase">{effectiveLang ?? "code"}</span>
+          {headerMeta !== null ? <span className="tabular text-muted">{headerMeta}</span> : null}
         </div>
-        <button
-          type="button"
-          onClick={handleCopy}
-          aria-label="Copy code"
-          className="inline-flex items-center gap-1 rounded-clip px-1.5 py-0.5 text-meta text-secondary transition-colors hover:bg-soft hover:text-fg"
-        >
-          {copied ? (
-            <CheckIcon size={12} strokeWidth={2.2} />
-          ) : (
-            <CopyIcon size={12} strokeWidth={2.2} />
-          )}
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre className="select-text overflow-x-auto py-2.5 font-mono text-code">
-        <code>{renderedLines}</code>
-      </pre>
-      {isLong ? (
-        <div className="border-t border-hairline px-3 py-1.5">
+        <div className="flex items-center gap-1.5">
+          {toggleLabels !== null ? (
+            <div className="inline-flex rounded-button border border-hairline p-px">
+              <button
+                type="button"
+                aria-pressed={viewMode === "rich"}
+                onClick={() => setViewMode("rich")}
+                className={`rounded-segment px-1.5 py-px text-meta transition-colors ${
+                  viewMode === "rich"
+                    ? "bg-chip font-medium text-fg"
+                    : "text-secondary hover:text-fg"
+                }`}
+              >
+                {toggleLabels.rich}
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === "raw"}
+                onClick={() => setViewMode("raw")}
+                className={`rounded-segment px-1.5 py-px text-meta transition-colors ${
+                  viewMode === "raw"
+                    ? "bg-chip font-medium text-fg"
+                    : "text-secondary hover:text-fg"
+                }`}
+              >
+                {toggleLabels.raw}
+              </button>
+            </div>
+          ) : null}
           <button
             type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="text-meta text-secondary transition-colors hover:text-fg"
+            onClick={handleCopy}
+            aria-label="Copy code"
+            className="inline-flex items-center gap-1 rounded-clip px-1.5 py-0.5 text-meta text-secondary transition-colors hover:bg-soft hover:text-fg"
           >
-            {expanded
-              ? "Collapse code"
-              : `Show all ${lines.length} lines (${lines.length - COLLAPSE_LINE_THRESHOLD} more)`}
+            {copied ? (
+              <CheckIcon size={12} strokeWidth={2.2} />
+            ) : (
+              <CopyIcon size={12} strokeWidth={2.2} />
+            )}
+            {copied ? "Copied" : "Copy"}
           </button>
         </div>
-      ) : null}
+      </div>
+      {bodyContent}
     </div>
   );
 }
@@ -157,11 +300,35 @@ function isBareUrlLink(href: string, children: ReadonlyArray<RichNode>): boolean
   return text === normalizedHref;
 }
 
+function renderHighlightedText(
+  text: string,
+  highlightWords: ReadonlyArray<string>,
+  keyPrefix: string,
+): React.ReactNode {
+  if (highlightWords.length === 0) return text;
+  const segments = segmentByPhrases(text, highlightWords, { ignoreCase: true });
+  if (segments.length === 1 && !segments[0]?.matched) return text;
+  return segments.map((seg) =>
+    seg.matched ? (
+      <mark
+        key={`${keyPrefix}-m-${seg.start}`}
+        data-find-mark=""
+        className="rounded-xs bg-chip px-0.5 font-medium text-fg"
+      >
+        {seg.text}
+      </mark>
+    ) : (
+      <Fragment key={`${keyPrefix}-t-${seg.start}`}>{seg.text}</Fragment>
+    ),
+  );
+}
+
 function renderNodes(
   nodes: ReadonlyArray<RichNode>,
   context: {
     readonly selfMri: string | null;
     readonly textClass: string;
+    readonly highlightWords: ReadonlyArray<string>;
     readonly onOpenImage: (image: EnlargedImage) => void;
     readonly onHoverLink?: ((href: string | null) => void) | undefined;
   },
@@ -174,7 +341,11 @@ function renderNodes(
     const key = `${keyPrefix}-${node.kind}-${seq}`;
     switch (node.kind) {
       case "text":
-        elements.push(<Fragment key={key}>{node.text}</Fragment>);
+        elements.push(
+          <Fragment key={key}>
+            {renderHighlightedText(node.text, context.highlightWords, key)}
+          </Fragment>,
+        );
         break;
       case "lineBreak":
         elements.push(<br key={key} />);
@@ -422,6 +593,7 @@ export function RichMessageBody({
   mentions,
   selfMri = null,
   compact = false,
+  highlightQuery,
   onOpenImage,
   onHoverLink,
 }: RichMessageBodyProps) {
@@ -429,6 +601,11 @@ export function RichMessageBody({
     () => parseRichMessageHtml(contentHtml, { mentions, stripReplyQuote: true }),
     [contentHtml, mentions],
   );
+  const highlightWords = useMemo(() => {
+    const trimmed = highlightQuery?.trim() ?? "";
+    if (trimmed.length === 0) return [];
+    return trimmed.split(/\s+/).filter((w) => w.length > 0);
+  }, [highlightQuery]);
   const textClass = compact ? "text-ui" : "text-body";
 
   if (nodes.length === 0) {
@@ -437,14 +614,14 @@ export function RichMessageBody({
       <p
         className={`mt-1 select-text whitespace-pre-wrap break-words text-pretty ${textClass} text-fg-body`}
       >
-        {plainText}
+        {renderHighlightedText(plainText, highlightWords, "plain")}
       </p>
     );
   }
 
   return (
     <div className="select-text">
-      {renderNodes(nodes, { selfMri, textClass, onOpenImage, onHoverLink }, "root")}
+      {renderNodes(nodes, { selfMri, textClass, highlightWords, onOpenImage, onHoverLink }, "root")}
     </div>
   );
 }

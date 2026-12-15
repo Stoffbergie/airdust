@@ -11,7 +11,11 @@ interface SearchPaneProps {
   readonly query: string;
   readonly results: ReadonlyArray<SearchResult>;
   readonly searching: boolean;
-  readonly onOpenConversation: (conversationId: string) => void;
+  readonly onOpenConversation: (
+    conversationId: string,
+    jumpMessageId?: string,
+    threadRootId?: string | null,
+  ) => void;
 }
 
 function snippetWithMatches(snippet: string, query: string): ReadonlyArray<React.ReactNode> {
@@ -54,7 +58,13 @@ export function SearchPane({ query, results, searching, onOpenConversation }: Se
                 <button
                   type="button"
                   data-search-hit
-                  onClick={() => onOpenConversation(hit.conversationId)}
+                  onClick={() =>
+                    onOpenConversation(
+                      hit.conversationId,
+                      hit.rootMessageId ?? hit.messageId,
+                      hit.rootMessageId,
+                    )
+                  }
                   className="focus-inset flex w-full items-start gap-3 rounded-row px-3 py-2.5 text-left transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
                 >
                   <SenderAvatar label={hit.fromDisplayName} size={32} className="mt-0.5" />
