@@ -789,6 +789,19 @@ export function App() {
     void loadThreadReplies(selected.tenantId, selected.conversationId, threadRoot.id);
   }, [loadThreadReplies, selected, threadRoot]);
 
+  const selectConversation = useCallback((next: SelectedConversation) => {
+    setSelected((prev) => {
+      if (
+        prev !== null &&
+        prev.tenantId === next.tenantId &&
+        prev.conversationId === next.conversationId
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
   const selectConversationById = useCallback(
     (conversationId: string, nextPlace?: Place): Conversation | null => {
       const target = conversationsRef.current.find((c) => c.id === conversationId);
@@ -796,12 +809,12 @@ export function App() {
       if (nextPlace !== undefined) {
         setPlace(nextPlace);
       }
-      setSelected({ tenantId: target.tenantId, conversationId: target.id });
+      selectConversation({ tenantId: target.tenantId, conversationId: target.id });
       setReplyTo(null);
       setThreadRoot(null);
       return target;
     },
-    [],
+    [selectConversation],
   );
 
   useEffect(() => {
@@ -1131,7 +1144,7 @@ export function App() {
             : Math.max(0, Math.min(visibleConversations.length - 1, currentIdx + delta));
         const target = visibleConversations[nextIdx];
         if (target) {
-          setSelected({ tenantId: target.tenantId, conversationId: target.id });
+          selectConversation({ tenantId: target.tenantId, conversationId: target.id });
           setReplyTo(null);
           setThreadRoot(null);
         }
@@ -1167,6 +1180,7 @@ export function App() {
     place,
     replyTo,
     searchActive,
+    selectConversation,
     selected,
     shortcutsOpen,
     snoozeOpen,
@@ -1462,7 +1476,7 @@ export function App() {
     );
     if (Exit.isFailure(result)) return false;
     setPlace("chats");
-    setSelected({ tenantId: result.value.tenantId, conversationId: result.value.id });
+    selectConversation({ tenantId: result.value.tenantId, conversationId: result.value.id });
     void refreshSnapshot();
     return true;
   };
@@ -1912,7 +1926,10 @@ export function App() {
               if (nextPlace === "chats" && activeConversation?.kind === "channel") {
                 const firstChat = conversations.find((c) => c.kind !== "channel");
                 if (firstChat) {
-                  setSelected({ tenantId: firstChat.tenantId, conversationId: firstChat.id });
+                  selectConversation({
+                    tenantId: firstChat.tenantId,
+                    conversationId: firstChat.id,
+                  });
                 }
               }
             }}
