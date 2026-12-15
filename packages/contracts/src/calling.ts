@@ -98,6 +98,7 @@ export const JoinMeetingCallInput = Schema.Struct({
   sdpOffer: Schema.String,
   audioOnly: Schema.Boolean,
   qualityPreset: CallQualityPreset,
+  initialMuted: Schema.optional(Schema.Boolean),
 });
 export type JoinMeetingCallInput = typeof JoinMeetingCallInput.Type;
 
@@ -110,6 +111,7 @@ export const StartOneToOneCallInput = Schema.Struct({
   sdpOffer: Schema.String,
   audioOnly: Schema.Boolean,
   qualityPreset: CallQualityPreset,
+  initialMuted: Schema.optional(Schema.Boolean),
 });
 export type StartOneToOneCallInput = typeof StartOneToOneCallInput.Type;
 
