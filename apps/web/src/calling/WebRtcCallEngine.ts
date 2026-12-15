@@ -239,7 +239,10 @@ function syncMediaSessionMicrophoneActive(active: boolean): void {
   } catch {}
 }
 
-/** On-demand Apple Silicon WebRTC media engine with 0 MB idle footprint and VideoToolbox H.264/HEVC priority. */
+/**
+ * On-demand Apple Silicon WebRTC media engine with 0 MB idle footprint and VideoToolbox H.264/HEVC
+ * priority.
+ */
 export class WebRtcCallEngine {
   private readonly callbacks: WebRtcEngineCallbacks;
   private pc: RTCPeerConnection | null = null;
@@ -732,7 +735,7 @@ export class WebRtcCallEngine {
       return false;
     }
     const pc = this.pc;
-    const isClosed = (): boolean => (pc.signalingState as RTCSignalingState) === "closed";
+    const isClosed = (): boolean => pc.signalingState === "closed";
     pinHardwareCodecs(pc);
     const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
     if (this.pc !== pc || isClosed()) return false;

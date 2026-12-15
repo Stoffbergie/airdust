@@ -403,7 +403,10 @@ function seedLocalConnection(dataDir: string, accessToken: string): void {
   );
 }
 
-/** Benchmarks live Teamdust UI rendering, keyboard navigation, FTS5 search, local API latency, and idle CPU. */
+/**
+ * Benchmarks live Teamdust UI rendering, keyboard navigation, FTS5 search, local API latency, and
+ * idle CPU.
+ */
 export async function runNavSuite(repoRoot: string): Promise<SuiteOutput> {
   const startedAt = performance.now();
   const serverEntry = NodePath.join(repoRoot, "apps/server/dist/bin.mjs");

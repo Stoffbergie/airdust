@@ -1,3 +1,6 @@
+import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+
 import type { MessageMention } from "@teamdust/contracts";
 import { type CodeTokenKind, tokenizeCode } from "@teamdust/shared/codeHighlight";
 import {
@@ -11,8 +14,6 @@ import {
   parseRichMessageHtml,
   type RichNode,
 } from "@teamdust/shared/richMessage";
-import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
 
 import { openExternalLink } from "../lib/external.ts";
 import { segmentByPhrases } from "../lib/textSegments.ts";
@@ -73,7 +74,7 @@ function TabularTableView({ table }: { readonly table: TabularPayload }) {
     for (const val of row) {
       cellSeq += 1;
       cells.push(
-        <td key={`${rowKey}-td-${cellSeq}`} className="tabular px-3 py-1.5 text-fg-body">
+        <td key={`${rowKey}-td-${cellSeq}`} className="px-3 py-1.5 text-fg-body tabular">
           {val}
         </td>,
       );
@@ -199,7 +200,7 @@ function CodeBlock({
           {showGutter ? (
             <span
               aria-hidden="true"
-              className="tabular mr-4 w-6 shrink-0 select-none text-right text-muted"
+              className="mr-4 w-6 shrink-0 text-right text-muted tabular select-none"
             >
               {lineNo}
             </span>
@@ -212,7 +213,7 @@ function CodeBlock({
     }
     bodyContent = (
       <>
-        <pre className="select-text overflow-x-auto py-2.5 font-mono text-code">
+        <pre className="overflow-x-auto py-2.5 font-mono text-code select-text">
           <code>{renderedLines}</code>
         </pre>
         {isLong ? (
@@ -240,7 +241,7 @@ function CodeBlock({
       <div className="flex items-center justify-between border-b border-hairline px-3 py-1.5 text-meta text-secondary">
         <div className="flex items-center gap-2">
           <span className="font-mono uppercase">{effectiveLang ?? "code"}</span>
-          {headerMeta !== null ? <span className="tabular text-muted">{headerMeta}</span> : null}
+          {headerMeta !== null ? <span className="text-muted tabular">{headerMeta}</span> : null}
         </div>
         <div className="flex items-center gap-1.5">
           {toggleLabels !== null ? (
@@ -453,7 +454,7 @@ function renderNodes(
             data-mention={node.mri ?? ""}
             className={`inline-block rounded-clip px-1.5 py-px font-medium ${
               mentionsSelf
-                ? "bg-chip text-fg ring-1 ring-inset ring-hairline-strong"
+                ? "bg-chip text-fg ring-1 ring-hairline-strong ring-inset"
                 : "bg-soft text-fg"
             }`}
           >
@@ -491,7 +492,7 @@ function renderNodes(
         elements.push(
           <p
             key={key}
-            className={`mt-1.5 first:mt-1 break-words text-pretty ${context.textClass} text-fg-body`}
+            className={`mt-1.5 text-pretty break-words first:mt-1 ${context.textClass} text-fg-body`}
           >
             {renderNodes(node.children, context, key)}
           </p>,
@@ -612,7 +613,7 @@ export function RichMessageBody({
     if (plainText.trim().length === 0) return null;
     return (
       <p
-        className={`mt-1 select-text whitespace-pre-wrap break-words text-pretty ${textClass} text-fg-body`}
+        className={`mt-1 text-pretty break-words whitespace-pre-wrap select-text ${textClass} text-fg-body`}
       >
         {renderHighlightedText(plainText, highlightWords, "plain")}
       </p>

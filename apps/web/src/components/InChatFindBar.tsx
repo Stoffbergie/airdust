@@ -64,12 +64,12 @@ export function InChatFindBar({
             onStep(event.shiftKey ? -1 : 1);
           }
         }}
-        className="min-w-0 flex-1 select-text bg-transparent px-1 text-label text-fg outline-none placeholder:text-secondary"
+        className="min-w-0 flex-1 bg-transparent px-1 text-label text-fg outline-none select-text placeholder:text-secondary"
       />
       {countLabel.length > 0 ? (
         <span
           data-find-count=""
-          className="tabular shrink-0 px-1 text-meta text-secondary select-none"
+          className="shrink-0 px-1 text-meta text-secondary tabular select-none"
         >
           {countLabel}
         </span>

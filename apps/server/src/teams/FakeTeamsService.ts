@@ -1,3 +1,12 @@
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
+
 // @effect-diagnostics globalDate:off -- Seeds deterministic relative timestamps for fake sample data.
 import {
   ConversationNotFoundError,
@@ -24,14 +33,6 @@ import {
   MAX_ATTACHMENT_BYTES,
   normalizePreviewText,
 } from "@teamdust/shared/messageFormat";
-import * as Clock from "effect/Clock";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as PubSub from "effect/PubSub";
-import * as Ref from "effect/Ref";
-import * as Schedule from "effect/Schedule";
-import * as Stream from "effect/Stream";
 
 import { CacheDb, type CacheDbHandle } from "../store/CacheDb.ts";
 import { TeamsService } from "./TeamsService.ts";

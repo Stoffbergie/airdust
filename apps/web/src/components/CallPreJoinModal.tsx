@@ -1,4 +1,3 @@
-import type { CallQualityPreset } from "@teamdust/contracts";
 import {
   ExternalLinkIcon,
   MicIcon,
@@ -9,6 +8,8 @@ import {
   XIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+
+import type { CallQualityPreset } from "@teamdust/contracts";
 
 import {
   type CallDeviceSelection,
@@ -219,7 +220,7 @@ function CallPreJoinDialog({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-stage-ink-subtle">
+            <p className="text-[11px] font-medium tracking-wider text-stage-ink-subtle uppercase">
               {target.kind === "meeting" ? "Teams Meeting" : "Direct Call"}
             </p>
             <h2 className="mt-0.5 truncate text-base font-semibold text-stage-ink">
@@ -415,7 +416,7 @@ function CallPreJoinDialog({
         ) : null}
 
         {error !== null ? (
-          <p className="mt-3 max-h-24 overflow-y-auto break-words rounded-xl bg-stage-muted-bg px-3 py-2 text-xs text-stage-muted-fg ring-1 ring-stage-muted-ring">
+          <p className="mt-3 max-h-24 overflow-y-auto rounded-xl bg-stage-muted-bg px-3 py-2 text-xs break-words text-stage-muted-fg ring-1 ring-stage-muted-ring">
             {error}
           </p>
         ) : null}

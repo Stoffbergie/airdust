@@ -4,10 +4,10 @@ import * as NodeURL from "node:url";
 
 import * as Electron from "electron";
 
-export const APP_SCHEME = "teamdust";
+const APP_SCHEME = "teamdust";
 export const APP_URL = `${APP_SCHEME}://app/`;
 
-export function contentSecurityPolicy(serverOrigin: string): string {
+function contentSecurityPolicy(serverOrigin: string): string {
   return [
     "default-src 'self'",
     "script-src 'self'",

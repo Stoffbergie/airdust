@@ -1,7 +1,8 @@
-import type { ReadReceiptReader } from "@teamdust/contracts";
 import { CheckCheckIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+
+import type { ReadReceiptReader } from "@teamdust/contracts";
 
 import { formatClock, formatDayLine, formatExact } from "../lib/dayWords.ts";
 import { SenderAvatar } from "./SenderAvatar.tsx";
@@ -182,7 +183,7 @@ export function SeenByPopover({
                       {reader.readAtMs !== null && readAtIso !== null ? (
                         <span
                           title={formatExact(readAtIso)}
-                          className="shrink-0 tabular text-meta text-muted"
+                          className="shrink-0 text-meta text-muted tabular"
                         >
                           {formatSeenTime(reader.readAtMs, nowMillis)}
                         </span>

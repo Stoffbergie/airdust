@@ -1,6 +1,6 @@
-import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
 
 import {
   CallMediaConfig,
@@ -25,6 +25,15 @@ import {
   TeamsAuthUnavailableError,
   TenantMismatchError,
 } from "./errors.ts";
+import {
+  CreatedLocalConnection,
+  CreateLocalConnectionInput,
+  LocalAccessError,
+  LocalActivityEntry,
+  LocalConnection,
+  RevokeLocalConnectionInput,
+  UpdateLocalConnectionInput,
+} from "./localAccess.ts";
 import {
   Account,
   ActivityItem,
@@ -71,15 +80,6 @@ import {
   TeamsChange,
   UserProfile,
 } from "./teams.ts";
-import {
-  CreatedLocalConnection,
-  CreateLocalConnectionInput,
-  LocalAccessError,
-  LocalActivityEntry,
-  LocalConnection,
-  RevokeLocalConnectionInput,
-  UpdateLocalConnectionInput,
-} from "./localAccess.ts";
 import { SelectThemeInput, SetThemeModeInput, ThemeRefusedError, ThemeState } from "./theme.ts";
 
 export const TEAMDUST_METHODS = {

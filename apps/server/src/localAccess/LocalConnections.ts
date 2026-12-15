@@ -3,6 +3,11 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
 import {
   ALL_LOCAL_GROUPS,
   LocalAccessError,
@@ -13,10 +18,6 @@ import {
   type RevokeLocalConnectionInput,
   type UpdateLocalConnectionInput,
 } from "@teamdust/contracts";
-import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 
 import { ServerConfig } from "../config.ts";
 
@@ -33,7 +34,7 @@ interface StoredConnectionRecord {
   readonly lastUsedAt: string | null;
 }
 
-export function sha256Hex(value: string): string {
+function sha256Hex(value: string): string {
   return NodeCrypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 

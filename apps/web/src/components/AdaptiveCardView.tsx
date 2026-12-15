@@ -1,11 +1,12 @@
+import { ExternalLinkIcon } from "lucide-react";
+import { Fragment, useState } from "react";
+
 import type { AdaptiveCardTone, MessageCard } from "@teamdust/contracts";
 import {
   parseInlineCardMarkdown,
   sanitizeExternalUrl,
   sanitizeImageUrl,
 } from "@teamdust/shared/richMessage";
-import { ExternalLinkIcon } from "lucide-react";
-import { Fragment, useState } from "react";
 
 import { openExternalLink } from "../lib/external.ts";
 import type { EnlargedImage } from "./ImageViewer.tsx";
@@ -139,7 +140,7 @@ function CardInlineText({
         break;
     }
   }
-  return <>{elements}</>;
+  return elements;
 }
 
 function SingleAdaptiveCard({
@@ -180,7 +181,7 @@ function SingleAdaptiveCard({
               </div>
             ) : null}
             {card.title !== null ? (
-              <div className="flex items-center gap-1.5 select-text text-ui font-semibold text-fg">
+              <div className="flex items-center gap-1.5 text-ui font-semibold text-fg select-text">
                 {card.provider === null && toneDot !== null ? (
                   <span
                     aria-hidden="true"
@@ -197,7 +198,7 @@ function SingleAdaptiveCard({
               </div>
             ) : null}
             {card.subtitle !== null ? (
-              <div className="mt-0.5 select-text text-meta text-secondary">
+              <div className="mt-0.5 text-meta text-secondary select-text">
                 <CardInlineText
                   text={card.subtitle}
                   keyPrefix={`${card.id}-sub`}
@@ -213,7 +214,7 @@ function SingleAdaptiveCard({
             return (
               <p
                 key={blockKey}
-                className={`select-text whitespace-pre-wrap break-words text-pretty ${textBlockSizeClass(block.size)} ${
+                className={`text-pretty break-words whitespace-pre-wrap select-text ${textBlockSizeClass(block.size)} ${
                   block.weight === "bolder" ? "font-semibold text-fg" : ""
                 } ${textBlockColorClass(block.color, block.isSubtle)}`}
               >
@@ -235,7 +236,7 @@ function SingleAdaptiveCard({
                 {keyedFacts.map(({ item: fact, key: factKey }) => (
                   <div key={factKey} className="contents">
                     <dt className="truncate text-secondary">{fact.title}</dt>
-                    <dd className="tabular select-text break-words font-medium text-fg-read">
+                    <dd className="font-medium break-words text-fg-read tabular select-text">
                       <CardInlineText
                         text={fact.value}
                         keyPrefix={factKey}
@@ -251,7 +252,7 @@ function SingleAdaptiveCard({
             return (
               <pre
                 key={blockKey}
-                className="select-text overflow-x-auto rounded-clip border border-hairline bg-faint px-3 py-2 font-mono text-code text-fg-body"
+                className="overflow-x-auto rounded-clip border border-hairline bg-faint px-3 py-2 font-mono text-code text-fg-body select-text"
               >
                 <code>{block.code}</code>
               </pre>

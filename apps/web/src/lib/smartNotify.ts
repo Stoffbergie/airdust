@@ -19,9 +19,9 @@ export function isInActiveMeeting(events: ReadonlyArray<CalendarEvent>, nowMs: n
 }
 
 /**
- * Decides whether a candidate incoming message should break through mute and focus rules.
- * While in a call, active meeting, or Do Not Disturb, suppresses routine pings
- * but still lets direct @mentions and favorite conversations break through.
+ * Decides whether a candidate incoming message should break through mute and focus rules. While in
+ * a call, active meeting, or Do Not Disturb, suppresses routine pings but still lets direct @mentions
+ * and favorite conversations break through.
  */
 export function shouldDeliverDesktopNotification(input: {
   readonly conversation: Conversation | undefined;

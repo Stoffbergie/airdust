@@ -1,5 +1,6 @@
-import type { CalendarEvent, Conversation, IncomingMessageNotice } from "@teamdust/contracts";
 import { describe, expect, it } from "vite-plus/test";
+
+import type { CalendarEvent, Conversation, IncomingMessageNotice } from "@teamdust/contracts";
 
 import { isInActiveMeeting, shouldDeliverDesktopNotification } from "./smartNotify.ts";
 

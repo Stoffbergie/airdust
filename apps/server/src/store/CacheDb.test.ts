@@ -4,8 +4,9 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import type { Message } from "@teamdust/contracts";
 import { describe, expect, it } from "vite-plus/test";
+
+import type { Message } from "@teamdust/contracts";
 
 import { openCacheDb } from "./CacheDb.ts";
 

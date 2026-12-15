@@ -43,7 +43,10 @@ export function resolveFirstPagePagination(
   };
 }
 
-/** Removes sending or uncertain pending overlays whose clientMessageId appears in confirmed messages. */
+/**
+ * Removes sending or uncertain pending overlays whose clientMessageId appears in confirmed
+ * messages.
+ */
 export function pruneConfirmedPendingMessages<
   T extends { readonly clientMessageId: string; readonly status: PendingMessageStatus },
 >(
@@ -70,7 +73,10 @@ export function pruneConfirmedPendingMessages<
   return changed ? remaining : pending;
 }
 
-/** Patches specific fields on a single conversation without overwriting unrelated concurrent updates. */
+/**
+ * Patches specific fields on a single conversation without overwriting unrelated concurrent
+ * updates.
+ */
 export function patchConversation(
   conversations: ReadonlyArray<Conversation>,
   tenantId: string,

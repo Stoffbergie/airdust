@@ -1,3 +1,6 @@
+import { ArrowUpCircleIcon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon } from "lucide-react";
+import { useRef, useState } from "react";
+
 import type {
   Account,
   Availability,
@@ -6,8 +9,6 @@ import type {
   SettableAvailability,
   Team,
 } from "@teamdust/contracts";
-import { ArrowUpCircleIcon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon } from "lucide-react";
-import { useRef, useState } from "react";
 
 import { presenceDotClass, presenceLabel, SETTABLE_AVAILABILITY } from "../lib/presence.ts";
 import { useDismiss } from "../lib/useDismiss.ts";
@@ -108,7 +109,7 @@ function WorkspaceSwitcher({
                 close();
                 if (!account.active) onSwitchAccount(account.tenantId);
               }}
-              className="focus-inset flex w-full items-center gap-2 rounded-clip px-2.5 py-1.5 text-left hover:bg-popover-chosen"
+              className="flex w-full items-center gap-2 rounded-clip px-2.5 py-1.5 text-left focus-inset hover:bg-popover-chosen"
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-ui text-fg">{accountLabel(account)}</span>
@@ -135,7 +136,7 @@ function WorkspaceSwitcher({
                   close();
                   if (!current) onSetAvailability(option.value);
                 }}
-                className="focus-inset flex h-8 w-full items-center gap-2.5 rounded-clip px-2.5 text-left text-ui text-fg hover:bg-popover-chosen"
+                className="flex h-8 w-full items-center gap-2.5 rounded-clip px-2.5 text-left text-ui text-fg focus-inset hover:bg-popover-chosen"
               >
                 <span
                   aria-hidden="true"
@@ -216,7 +217,7 @@ export function NavRail({
       aria-label="Sidebar"
       className="flex h-full w-sidebar shrink-0 flex-col border-r border-hairline px-3 pb-3"
     >
-      <div className="app-drag flex h-topline shrink-0 items-center pt-topline-pad">
+      <div className="flex h-topline shrink-0 items-center pt-topline-pad app-drag">
         {isDesktop ? <span className="h-3 w-window-buttons shrink-0" aria-hidden="true" /> : null}
         <span className="flex-1" />
         <IconButton label="Hide sidebar" onClick={onToggleSidebar} className="-mr-1">
@@ -245,7 +246,7 @@ export function NavRail({
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.count > 0 ? (
                 <span
-                  className={`tabular shrink-0 text-label font-normal ${
+                  className={`shrink-0 text-label font-normal tabular ${
                     item.countNeedsYou ? "text-fg" : "text-muted"
                   }`}
                 >
@@ -260,7 +261,7 @@ export function NavRail({
       {teams.length > 0 ? (
         <nav
           aria-label="Teams"
-          className="no-scrollbar mt-6 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto overscroll-contain"
+          className="mt-6 no-scrollbar flex min-h-0 flex-1 flex-col gap-px overflow-y-auto overscroll-contain"
         >
           <h2 className="shrink-0 px-2.5 pb-1.5 text-label font-normal text-muted">Teams</h2>
           {teams.map((team) => {
@@ -278,7 +279,7 @@ export function NavRail({
                 >
                   <span className="min-w-0 flex-1 truncate">{team.name}</span>
                   {hiddenUnread > 0 ? (
-                    <span className="tabular shrink-0 text-label text-fg">{hiddenUnread}</span>
+                    <span className="shrink-0 text-label text-fg tabular">{hiddenUnread}</span>
                   ) : null}
                   <ChevronRightIcon
                     {...SMALL_ICON}
@@ -307,7 +308,7 @@ export function NavRail({
                         >
                           <span className="min-w-0 flex-1 truncate">{channel.name}</span>
                           {unread ? (
-                            <span className="tabular shrink-0 text-label font-normal text-fg">
+                            <span className="shrink-0 text-label font-normal text-fg tabular">
                               {channel.unreadCount}
                             </span>
                           ) : null}

@@ -4,23 +4,24 @@ import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { ServerBootstrap, type DesktopServerConnection } from "@teamdust/contracts";
-import { makeSocketUrl } from "@teamdust/shared/connectionUrl";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import { HttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import { ServerBootstrap, type DesktopServerConnection } from "@teamdust/contracts";
+import { makeSocketUrl } from "@teamdust/shared/connectionUrl";
 
 const READINESS_TIMEOUT = "20 seconds";
 const READINESS_INTERVAL = "100 millis";
 const STOP_GRACE = "5 seconds";
 const LOOPBACK_HOST = "127.0.0.1";
 
-export class DesktopBackendStartError extends Schema.TaggedError<DesktopBackendStartError>()(
+class DesktopBackendStartError extends Schema.TaggedError<DesktopBackendStartError>()(
   "DesktopBackendStartError",
   {
     stage: Schema.Literals(["port", "bootstrap", "spawn", "readiness"]),

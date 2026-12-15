@@ -70,7 +70,10 @@ function relayHostForRegion(region: string | undefined): string {
   return GLOBAL_RELAY_HOST;
 }
 
-/** Parses a live Microsoft Teams TRAP /trap/tokens response into standard WebRTC RTCIceServer entries. */
+/**
+ * Parses a live Microsoft Teams TRAP /trap/tokens response into standard WebRTC RTCIceServer
+ * entries.
+ */
 export function parseTrapTokenPayload(payload: unknown, region?: string): TrapRelayResult {
   const root = asRecord(payload);
   const relayHost = relayHostForRegion(region);

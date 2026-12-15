@@ -40,7 +40,7 @@ export function SearchPane({ query, results, searching, onOpenConversation }: Se
     <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
       <PaneHeader title="Messages">
         {settled && results.length > 0 ? (
-          <span className="tabular shrink-0 text-label text-secondary">
+          <span className="shrink-0 text-label text-secondary tabular">
             {results.length === 1 ? "1 result" : `${results.length} results`}
           </span>
         ) : null}
@@ -61,7 +61,7 @@ export function SearchPane({ query, results, searching, onOpenConversation }: Se
                   onClick={() =>
                     onOpenConversation(hit.conversationId, hit.messageId, hit.rootMessageId)
                   }
-                  className="focus-inset flex w-full items-start gap-3 rounded-row px-3 py-2.5 text-left transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
+                  className="flex w-full items-start gap-3 rounded-row px-3 py-2.5 text-left focus-inset transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
                 >
                   <SenderAvatar label={hit.fromDisplayName} size={32} className="mt-0.5" />
                   <div className="min-w-0 flex-1">
@@ -73,7 +73,7 @@ export function SearchPane({ query, results, searching, onOpenConversation }: Se
                       <time
                         dateTime={hit.createdAt}
                         title={formatExact(hit.createdAt)}
-                        className="tabular shrink-0 text-meta text-muted"
+                        className="shrink-0 text-meta text-muted tabular"
                       >
                         {formatCompactTimestamp(hit.createdAt, nowMillis)}
                       </time>

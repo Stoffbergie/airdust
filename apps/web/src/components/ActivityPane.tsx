@@ -1,7 +1,8 @@
-import type { Account, ActivityItem } from "@teamdust/contracts";
-import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
 import { CheckIcon, CornerUpLeftIcon, SendHorizontalIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type { Account, ActivityItem } from "@teamdust/contracts";
+import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
 
 import {
   type ActivityFilter,
@@ -289,12 +290,12 @@ export function ActivityPane({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setFilter(tab.id)}
-                  className={`focus-inset flex items-baseline gap-1.5 py-0.5 text-label transition-colors duration-120 ${
+                  className={`flex items-baseline gap-1.5 py-0.5 text-label focus-inset transition-colors duration-120 ${
                     selected ? "font-semibold text-fg" : "text-secondary hover:text-fg"
                   }`}
                 >
                   <span>{tab.label}</span>
-                  {badge > 0 ? <span className="tabular text-meta text-muted">{badge}</span> : null}
+                  {badge > 0 ? <span className="text-meta text-muted tabular">{badge}</span> : null}
                 </button>
               );
             })}
@@ -305,7 +306,7 @@ export function ActivityPane({
               type="button"
               aria-pressed={showAllAccounts}
               onClick={onToggleAllAccounts}
-              className={`focus-inset py-0.5 text-label transition-colors duration-120 ${
+              className={`py-0.5 text-label focus-inset transition-colors duration-120 ${
                 showAllAccounts ? "font-semibold text-fg" : "text-secondary hover:text-fg"
               }`}
             >
@@ -359,7 +360,7 @@ export function ActivityPane({
                           itemIds: row.itemIds,
                         });
                       }}
-                      className="focus-inset flex min-w-0 flex-1 items-start gap-3 rounded-row text-left"
+                      className="flex min-w-0 flex-1 items-start gap-3 rounded-row text-left focus-inset"
                     >
                       <SenderAvatar label={row.primaryActor} size={32} />
                       <div className="min-w-0 flex-1">
@@ -386,7 +387,7 @@ export function ActivityPane({
                           <time
                             dateTime={row.createdAt}
                             title={formatExact(row.createdAt)}
-                            className={`tabular shrink-0 text-meta ${
+                            className={`shrink-0 text-meta tabular ${
                               row.isUnread ? "text-fg-read" : "text-muted"
                             }`}
                           >
@@ -468,7 +469,7 @@ export function ActivityPane({
                           aria-busy={replySending}
                           placeholder={`Reply in ${row.conversationTitle}…`}
                           aria-label={`Reply in ${row.conversationTitle}`}
-                          className="h-8 min-w-0 flex-1 select-text rounded-button border border-hairline-strong bg-field px-2.5 text-ui text-fg outline-none transition-colors duration-120 focus:border-muted"
+                          className="h-8 min-w-0 flex-1 rounded-button border border-hairline-strong bg-field px-2.5 text-ui text-fg transition-colors duration-120 outline-none select-text focus:border-muted"
                         />
                         <IconButton
                           label="Send reply"

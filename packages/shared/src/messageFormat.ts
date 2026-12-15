@@ -245,9 +245,9 @@ function serializeOpenTag(name: string, attribs: Record<string, string>): string
 }
 
 /**
- * Rewrites `@DisplayName` occurrences in HTML text nodes into Teams' native
- * `<span itemtype="http://schema.skype.com/Mention" itemid="N">@Name</span>` markup
- * and returns the ordered mentions whose indices match `buildTeamsMentionsPayload`.
+ * Rewrites `@DisplayName` occurrences in HTML text nodes into Teams' native `<span
+ * itemtype="http://schema.skype.com/Mention" itemid="N">@Name</span>` markup and returns the
+ * ordered mentions whose indices match `buildTeamsMentionsPayload`.
  */
 export function injectTeamsMentionMarkup(
   html: string,
@@ -384,7 +384,10 @@ function safeForwardHref(rawUrl: string): string | null {
   }
 }
 
-/** Builds a Teams RichText/Html payload for forwarding an existing message with attachments and cards. */
+/**
+ * Builds a Teams RichText/Html payload for forwarding an existing message with attachments and
+ * cards.
+ */
 export function buildForwardedMessageHtml(options: {
   readonly originalAuthor: string;
   readonly sourceTitle: string;
@@ -444,7 +447,10 @@ export function parseConsumptionHorizonMs(horizon: string | null | undefined): n
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
-/** Parses the second `readAt` segment of a Teams `consumptionhorizon` string (`originalArrival;readAt;lastMsgId`). */
+/**
+ * Parses the second `readAt` segment of a Teams `consumptionhorizon` string
+ * (`originalArrival;readAt;lastMsgId`).
+ */
 export function parseConsumptionHorizonReadAtMs(horizon: string | null | undefined): number | null {
   if (!horizon) return null;
   const secondSegment = horizon.split(";")[1]?.trim() ?? "";

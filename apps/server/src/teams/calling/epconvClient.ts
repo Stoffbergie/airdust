@@ -139,7 +139,7 @@ export function buildTrouterCallbackLinks(
 }
 
 /** Rewrites a direct Teams backend controller URL to route through Enterprise Flightproxy. */
-export function toFlightproxyUrl(url: string, conversationServiceUrl?: string): string {
+function toFlightproxyUrl(url: string, conversationServiceUrl?: string): string {
   if (!url.startsWith("https://")) return url;
   if (/^https:\/\/api(?:-[a-z]+)?\.flightproxy\.teams\.microsoft\.com\//.test(url)) return url;
   return `${flightproxyPrefixFor(conversationServiceUrl)}${url.slice("https://".length)}`;
@@ -196,7 +196,7 @@ function buildClientContentForMediaController(links: TrouterCallbackLinks): Reco
 }
 
 /** Builds the epconv POST body for joining a scheduled or channel Teams meeting over WebRTC. */
-export function buildMeetingJoinPayload(options: {
+function buildMeetingJoinPayload(options: {
   readonly locator: ParsedMeetingLocator;
   readonly localParticipant: LocalParticipantIdentity;
   readonly participantId: string;
@@ -260,7 +260,7 @@ export function buildMeetingJoinPayload(options: {
 }
 
 /** Builds the epconv POST body for starting an outgoing 1:1 Teams call. */
-export function buildOneToOneCallPayload(options: {
+function buildOneToOneCallPayload(options: {
   readonly peerMri: string;
   readonly peerDisplayName?: string;
   readonly threadId?: string;
@@ -464,7 +464,10 @@ export async function startOneToOneCall(
   });
 }
 
-/** Sends a JSON control action (ack, renegotiation offer/answer) to a Teams call link and throws on non-2xx. */
+/**
+ * Sends a JSON control action (ack, renegotiation offer/answer) to a Teams call link and throws on
+ * non-2xx.
+ */
 export async function postCallControlLink(options: {
   readonly skypeToken: string;
   readonly url: string;

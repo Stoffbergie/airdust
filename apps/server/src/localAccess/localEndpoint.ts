@@ -1,3 +1,8 @@
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as Layer from "effect/Layer";
+
 import {
   LOCAL_CALL_PATH,
   LOCAL_MCP_GROUPS_HEADER,
@@ -5,15 +10,11 @@ import {
   LocalAccessError,
   type LocalConnection,
 } from "@teamdust/contracts";
-import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as ServerConfig from "../config.ts";
 import { ServerActivity } from "../serverActivity.ts";
-import { LocalConnections } from "./LocalConnections.ts";
 import { removeEndpointFileIfOwned, writeEndpointFile } from "./endpointHandover.ts";
+import { LocalConnections } from "./LocalConnections.ts";
 import { executeLocalOperation, handleMcpMessage } from "./localMcp.ts";
 
 const BEARER_PREFIX = "Bearer ";

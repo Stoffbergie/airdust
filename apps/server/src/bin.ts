@@ -4,11 +4,12 @@ import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import { ServerBootstrap, type LocalEndpointOwner } from "@teamdust/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+
+import { ServerBootstrap, type LocalEndpointOwner } from "@teamdust/contracts";
 
 import {
   LOOPBACK_HOST,

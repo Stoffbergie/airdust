@@ -1,5 +1,6 @@
-import type { DesktopLaunchAtLogin } from "@teamdust/contracts";
 import * as Electron from "electron";
+
+import type { DesktopLaunchAtLogin } from "@teamdust/contracts";
 
 import { GET_LAUNCH_AT_LOGIN_CHANNEL, SET_LAUNCH_AT_LOGIN_CHANNEL } from "../ipc/channels.ts";
 

@@ -2,6 +2,13 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+
 import {
   ThemeRefusedError,
   type SelectThemeInput,
@@ -11,12 +18,6 @@ import {
   type ThemeState,
 } from "@teamdust/contracts";
 import { BUILT_IN_THEMES, DEFAULT_THEME_ID } from "@teamdust/shared/builtInThemes";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as PubSub from "effect/PubSub";
-import * as Ref from "effect/Ref";
-import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../config.ts";
 

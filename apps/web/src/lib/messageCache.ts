@@ -1,6 +1,6 @@
 import type { Message } from "@teamdust/contracts";
 
-export const DEFAULT_MESSAGE_CACHE_CAPACITY = 50;
+const DEFAULT_MESSAGE_CACHE_CAPACITY = 50;
 
 export function conversationCacheKey(tenantId: string, conversationId: string): string {
   return `${tenantId}:${conversationId}`;

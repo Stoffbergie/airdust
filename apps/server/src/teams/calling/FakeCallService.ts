@@ -1,11 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalDateInEffect:off effectFnOpportunity:off -- Deterministic fake CallService for local UI development and testing.
 import * as NodeCrypto from "node:crypto";
 
-import { InvalidInputError, type CallSignalEvent, type CallSnapshot } from "@teamdust/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+
+import { InvalidInputError, type CallSignalEvent, type CallSnapshot } from "@teamdust/contracts";
 
 import {
   applyLocalState,

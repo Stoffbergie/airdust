@@ -3,8 +3,9 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import type { DesktopUpdateState } from "@teamdust/contracts";
 import * as Electron from "electron";
+
+import type { DesktopUpdateState } from "@teamdust/contracts";
 
 import {
   APP_UPDATE_STATE_CHANNEL,
@@ -66,7 +67,7 @@ interface ExecResult {
   readonly stderr: string;
 }
 
-export function appBundlePathFromExecutable(executablePath: string): string | null {
+function appBundlePathFromExecutable(executablePath: string): string | null {
   let current = executablePath;
   while (true) {
     if (current.endsWith(".app")) return current;
@@ -76,7 +77,7 @@ export function appBundlePathFromExecutable(executablePath: string): string | nu
   }
 }
 
-export function isDeveloperIdCodesignOutput(output: string): boolean {
+function isDeveloperIdCodesignOutput(output: string): boolean {
   return /^Authority=Developer ID Application:/m.test(output);
 }
 
@@ -305,9 +306,9 @@ function writeJsonSynced(filePath: string, value: unknown): void {
   }
 }
 
-function readJsonSafe<T>(filePath: string): T | null {
+function readJsonSafe(filePath: string): unknown {
   try {
-    return JSON.parse(rawFs.readFileSync(filePath, "utf8")) as T;
+    return JSON.parse(rawFs.readFileSync(filePath, "utf8")) as unknown;
   } catch {
     return null;
   }
@@ -369,7 +370,7 @@ export function handleAppUpdates(options: {
 
   function reconcilePreviousHandoff(appPath: string): void {
     const { stagedAppPath, backupAppPath } = siblingBundlePaths(appPath);
-    const rolledBack = readJsonSafe<UpdateHandoff>(rollbackMarkerPath);
+    const rolledBack = readJsonSafe(rollbackMarkerPath) as UpdateHandoff | null;
     if (rolledBack !== null && rolledBack.fromVersion === currentVersion) {
       logger?.warn(`Update to v${rolledBack.toVersion} rolled back; skipping that version`);
       skippedVersion = rolledBack.toVersion;
@@ -381,7 +382,7 @@ export function handleAppUpdates(options: {
       removePathQuietly(backupAppPath);
       removePathQuietly(stagedAppPath);
     } else {
-      const handoff = readJsonSafe<UpdateHandoff>(handoffPath);
+      const handoff = readJsonSafe(handoffPath) as UpdateHandoff | null;
       if (handoff !== null) {
         if (handoff.toVersion === currentVersion) {
           logger?.info(`Update to v${currentVersion} confirmed healthy`);
@@ -396,7 +397,7 @@ export function handleAppUpdates(options: {
       removePathQuietly(backupAppPath);
     }
     if (skippedVersion === null) {
-      const savedSkip = readJsonSafe<{ readonly skippedVersion?: unknown }>(skippedPath);
+      const savedSkip = readJsonSafe(skippedPath) as { readonly skippedVersion?: unknown } | null;
       if (typeof savedSkip?.skippedVersion === "string") {
         skippedVersion = savedSkip.skippedVersion;
       }
@@ -590,7 +591,6 @@ export function handleAppUpdates(options: {
         return setState(onUpdateDownloaded(state, staged.version));
       } catch (error: unknown) {
         if (disposed) return state;
-        console.error("[updates]", error);
         logger?.error(error);
         return setState(onUpdateError(state, shortErrorMessage(error)));
       } finally {
@@ -612,7 +612,6 @@ export function handleAppUpdates(options: {
       launchSwapper(false);
     } catch (error: unknown) {
       installStarted = false;
-      console.error("[updates] install on quit failed:", error);
       logger?.error(error);
     }
   };
@@ -679,7 +678,6 @@ export function handleAppUpdates(options: {
       return true;
     } catch (error: unknown) {
       installStarted = false;
-      console.error("[updates] quitAndInstall failed:", error);
       logger?.error(error);
       setState(onUpdateError(state, shortErrorMessage(error)));
       return false;

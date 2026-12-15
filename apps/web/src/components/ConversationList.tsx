@@ -1,6 +1,4 @@
 import { LegendList } from "@legendapp/list/react";
-import type { BookmarkedMessage, Conversation, PresenceInfo } from "@teamdust/contracts";
-import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
 import {
   BellOffIcon,
   BookmarkIcon,
@@ -11,6 +9,9 @@ import {
   XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+
+import type { BookmarkedMessage, Conversation, PresenceInfo } from "@teamdust/contracts";
+import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
 
 import { useNowMillis } from "../lib/useNow.ts";
 import { SenderAvatar, SpaceAvatar } from "./SenderAvatar.tsx";
@@ -122,7 +123,7 @@ function ConversationRow({
         onClick={() => onSelect(item.id)}
         onPointerEnter={() => onPrefetch(item.tenantId, item.id)}
         onFocus={() => onPrefetch(item.tenantId, item.id)}
-        className={`focus-inset flex h-row w-full items-center gap-3 rounded-row px-3 text-left transition-colors duration-120 ease-(--ease-out-quick) ${
+        className={`flex h-row w-full items-center gap-3 rounded-row px-3 text-left focus-inset transition-colors duration-120 ease-(--ease-out-quick) ${
           selected ? "bg-open" : "hover:bg-faint"
         }`}
       >
@@ -171,7 +172,7 @@ function ConversationRow({
               <ClockIcon {...MARKER_ICON} aria-label="Snoozed" className="shrink-0 text-muted" />
             ) : null}
             <span
-              className={`tabular shrink-0 pl-0.5 text-meta ${unread ? "text-fg-read" : "text-muted"}`}
+              className={`shrink-0 pl-0.5 text-meta tabular ${unread ? "text-fg-read" : "text-muted"}`}
             >
               {timestamp}
             </span>
@@ -183,7 +184,7 @@ function ConversationRow({
             {item.unreadCount > 1 ? (
               <span
                 aria-label={`${item.unreadCount} unread`}
-                className="tabular shrink-0 text-meta font-semibold text-fg"
+                className="shrink-0 text-meta font-semibold text-fg tabular"
               >
                 {item.unreadCount}
               </span>
@@ -282,7 +283,7 @@ export function ConversationList({
                 onFocus={() =>
                   schedulePrefetch(entry.message.tenantId, entry.message.conversationId)
                 }
-                className="focus-inset flex min-w-0 flex-1 items-start gap-2.5 rounded-clip text-left"
+                className="flex min-w-0 flex-1 items-start gap-2.5 rounded-clip text-left focus-inset"
               >
                 <SenderAvatar
                   label={entry.message.fromDisplayName}
@@ -296,7 +297,7 @@ export function ConversationList({
                     <span className="truncate text-ui font-medium text-fg">
                       {entry.message.fromDisplayName}
                     </span>
-                    <span className="tabular shrink-0 text-meta text-muted">
+                    <span className="shrink-0 text-meta text-muted tabular">
                       {formatCompactTimestamp(entry.message.createdAt, nowMillis)}
                     </span>
                   </div>
@@ -364,7 +365,7 @@ export function ConversationList({
       aria-label={heading}
       className="flex h-full w-list shrink-0 flex-col border-r border-hairline max-[1100px]:w-list-narrow"
     >
-      <header className="app-drag flex h-topline shrink-0 items-center gap-0.5 pr-3 pl-2 pt-topline-pad">
+      <header className="flex h-topline shrink-0 items-center gap-0.5 pt-topline-pad pr-3 pl-2 app-drag">
         {sidebarCollapsed ? (
           <div className="pl-2.5">
             <WindowLead onShowSidebar={onToggleSidebar} />
@@ -388,7 +389,7 @@ export function ConversationList({
                 closeSearch();
               }
             }}
-            className="app-no-drag h-8 min-w-0 flex-1 select-text bg-transparent pl-3 text-title text-fg outline-none [&::-webkit-search-cancel-button]:hidden"
+            className="h-8 min-w-0 flex-1 bg-transparent pl-3 text-title text-fg outline-none select-text app-no-drag [&::-webkit-search-cancel-button]:hidden"
           />
         ) : (
           <h1 className="min-w-0 flex-1 truncate pl-3 text-title text-fg">{heading}</h1>
@@ -423,7 +424,7 @@ export function ConversationList({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onKindFilterChange(tab.id)}
-                className={`focus-inset flex h-7 shrink-0 items-center rounded-button px-3 text-label transition-colors duration-120 ease-(--ease-out-quick) ${
+                className={`flex h-7 shrink-0 items-center rounded-button px-3 text-label focus-inset transition-colors duration-120 ease-(--ease-out-quick) ${
                   active ? "font-semibold text-fg" : "text-secondary hover:text-fg"
                 }`}
               >
@@ -454,7 +455,7 @@ export function ConversationList({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSavedTabChange(tab.id)}
-                className={`focus-inset flex h-7 shrink-0 items-center rounded-button px-3 text-label transition-colors duration-120 ease-(--ease-out-quick) ${
+                className={`flex h-7 shrink-0 items-center rounded-button px-3 text-label focus-inset transition-colors duration-120 ease-(--ease-out-quick) ${
                   active ? "font-semibold text-fg" : "text-secondary hover:text-fg"
                 }`}
               >

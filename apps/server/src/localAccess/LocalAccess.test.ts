@@ -3,7 +3,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import type { LocalAccessError } from "@teamdust/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -12,13 +11,15 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { LocalAccessError } from "@teamdust/contracts";
+
 import { LOOPBACK_HOST, ServerConfig } from "../config.ts";
 import { CacheDb, openCacheDb } from "../store/CacheDb.ts";
 import * as FakeTeamsService from "../teams/FakeTeamsService.ts";
 import * as LocalActivity from "./LocalActivity.ts";
 import * as LocalConnections from "./LocalConnections.ts";
-import * as LocalUndos from "./LocalUndos.ts";
 import { executeLocalOperation, handleMcpMessage } from "./localMcp.ts";
+import * as LocalUndos from "./LocalUndos.ts";
 
 function makeTestLayer(dataDir: string) {
   const configLayer = Layer.succeed(ServerConfig, {

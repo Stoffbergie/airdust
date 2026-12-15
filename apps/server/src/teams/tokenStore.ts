@@ -284,7 +284,7 @@ function extractTokensWithKey(
 }
 
 /** Extracts active JWT tokens from the local macOS Microsoft Teams 2 Cookies SQLite store. */
-export async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
+async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
   if (process.platform !== "darwin") {
     throw new Error(
       "Live Teams 2 session extraction requires macOS with Microsoft Teams 2 signed in. Use --fake mode on Linux.",

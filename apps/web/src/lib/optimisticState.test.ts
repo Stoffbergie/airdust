@@ -1,5 +1,6 @@
-import type { Conversation, Message } from "@teamdust/contracts";
 import { describe, expect, it } from "vite-plus/test";
+
+import type { Conversation, Message } from "@teamdust/contracts";
 
 import {
   applyConfirmedSendPreview,

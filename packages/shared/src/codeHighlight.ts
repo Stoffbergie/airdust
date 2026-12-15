@@ -452,8 +452,8 @@ function tokenizeLine(line: string, lang: string, state: LineScanState): Readonl
 }
 
 /**
- * Single-pass linear tokenizer for syntax highlighting fenced code blocks and git diffs
- * without external dependencies or backtracking regexes.
+ * Single-pass linear tokenizer for syntax highlighting fenced code blocks and git diffs without
+ * external dependencies or backtracking regexes.
  */
 export function tokenizeCode(
   code: string,

@@ -1,6 +1,7 @@
-import type { PresenceInfo, UserProfile } from "@teamdust/contracts";
 import { CheckIcon, CopyIcon, MailIcon, MapPinIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+
+import type { PresenceInfo, UserProfile } from "@teamdust/contracts";
 
 import { presenceLabel } from "../lib/presence.ts";
 import { useDismiss } from "../lib/useDismiss.ts";
@@ -144,7 +145,7 @@ export function SenderCardPopover({
           {email ? (
             <div className="flex items-center gap-1.5 text-meta text-secondary">
               <MailIcon size={12} strokeWidth={2.2} className="shrink-0 text-icon" />
-              <span className="select-text truncate">{email}</span>
+              <span className="truncate select-text">{email}</span>
             </div>
           ) : null}
         </div>

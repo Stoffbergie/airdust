@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+
 import {
   ConversationNotFoundError,
   EventNotFoundError,
@@ -7,7 +9,6 @@ import {
   type CalendarEvent,
   type Conversation,
 } from "@teamdust/contracts";
-import * as Effect from "effect/Effect";
 
 import type { CacheDbHandle } from "../store/CacheDb.ts";
 
@@ -47,7 +48,10 @@ export function resolveWriteTenantFromAccounts(
   return Effect.succeed(matched.tenantId);
 }
 
-/** Looks up a conversation in the target tenant, failing with TenantMismatchError if owned by another tenant. */
+/**
+ * Looks up a conversation in the target tenant, failing with TenantMismatchError if owned by
+ * another tenant.
+ */
 export function findConversationForWrite(
   db: CacheDbHandle,
   tenantId: string,
@@ -71,7 +75,10 @@ export function findConversationForWrite(
   return Effect.succeed(null);
 }
 
-/** Verifies a conversation exists in the target tenant, failing with TenantMismatchError if owned by another tenant. */
+/**
+ * Verifies a conversation exists in the target tenant, failing with TenantMismatchError if owned by
+ * another tenant.
+ */
 export function requireConversationInTenant(
   db: CacheDbHandle,
   tenantId: string,
@@ -85,7 +92,10 @@ export function requireConversationInTenant(
   );
 }
 
-/** Verifies a calendar event exists in the target tenant, failing with TenantMismatchError if owned by another tenant. */
+/**
+ * Verifies a calendar event exists in the target tenant, failing with TenantMismatchError if owned
+ * by another tenant.
+ */
 export function requireCalendarEventInTenant(
   db: CacheDbHandle,
   tenantId: string,

@@ -1,11 +1,3 @@
-import type { Account, ConversationMember, Message, MessageMention } from "@teamdust/contracts";
-import { parseTabularPayload } from "@teamdust/shared/developerPayloads";
-import {
-  formatFileSize,
-  injectTeamsMentionMarkup,
-  MAX_ATTACHMENT_BYTES,
-} from "@teamdust/shared/messageFormat";
-import { sanitizeExternalUrl } from "@teamdust/shared/richMessage";
 import Link from "@tiptap/extension-link";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -25,6 +17,15 @@ import {
   XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+
+import type { Account, ConversationMember, Message, MessageMention } from "@teamdust/contracts";
+import { parseTabularPayload } from "@teamdust/shared/developerPayloads";
+import {
+  formatFileSize,
+  injectTeamsMentionMarkup,
+  MAX_ATTACHMENT_BYTES,
+} from "@teamdust/shared/messageFormat";
+import { sanitizeExternalUrl } from "@teamdust/shared/richMessage";
 
 import { clearComposerDraft, loadComposerDraft, saveComposerDraft } from "../lib/drafts.ts";
 import { Button } from "./ui/button.tsx";
@@ -694,7 +695,7 @@ export function MessageComposer({
               onChange={(event) => handleSubjectChange(event.target.value)}
               placeholder="Add a subject"
               aria-label="Post subject"
-              className="min-w-0 flex-1 select-text bg-transparent text-ui font-semibold text-fg outline-none placeholder:font-normal placeholder:text-secondary"
+              className="min-w-0 flex-1 bg-transparent text-ui font-semibold text-fg outline-none select-text placeholder:font-normal placeholder:text-secondary"
             />
             <IconButton
               label="Remove subject"
@@ -730,9 +731,9 @@ export function MessageComposer({
                     <FileIcon size={15} strokeWidth={2.2} />
                   </span>
                 )}
-                <div className="min-w-0 max-w-44">
+                <div className="max-w-44 min-w-0">
                   <div className="truncate text-label font-medium text-fg">{att.fileName}</div>
-                  <div className="tabular text-meta text-secondary">
+                  <div className="text-meta text-secondary tabular">
                     {formatFileSize(att.sizeBytes)}
                   </div>
                 </div>

@@ -1,0 +1,14 @@
+{
+  "rootDir": "apps/web",
+  "noScore": true,
+  "supplyChain": {
+    "enabled": false
+  },
+  "ignore": {
+    "rules": [
+      "react-hooks-js/todo",
+      "react-doctor/media-has-caption",
+      "react-doctor/no-autoplay-without-muted"
+    ]
+  }
+}

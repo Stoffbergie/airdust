@@ -1,11 +1,3 @@
-import type { Message, MessageAttachment, ReadReceiptReader } from "@teamdust/contracts";
-import { formatFileSize } from "@teamdust/shared/messageFormat";
-import { QUICK_REACTIONS, reactionKeyToEmoji } from "@teamdust/shared/reactions";
-import {
-  sanitizeExternalUrl,
-  sanitizeImageUrl,
-  urlMatchesHost,
-} from "@teamdust/shared/richMessage";
 import {
   AlertTriangleIcon,
   BookmarkIcon,
@@ -23,6 +15,15 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+
+import type { Message, MessageAttachment, ReadReceiptReader } from "@teamdust/contracts";
+import { formatFileSize } from "@teamdust/shared/messageFormat";
+import { QUICK_REACTIONS, reactionKeyToEmoji } from "@teamdust/shared/reactions";
+import {
+  sanitizeExternalUrl,
+  sanitizeImageUrl,
+  urlMatchesHost,
+} from "@teamdust/shared/richMessage";
 
 import { formatClock, formatExact, formatShortClock } from "../lib/dayWords.ts";
 import { openExternalLink } from "../lib/external.ts";
@@ -160,7 +161,7 @@ export function AttachmentList({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label font-medium text-fg">{att.name}</span>
                   {metaParts.length > 0 ? (
-                    <span className="tabular block truncate text-meta text-secondary">
+                    <span className="block truncate text-meta text-secondary tabular">
                       {metaParts.join(" · ")}
                     </span>
                   ) : null}
@@ -388,7 +389,7 @@ function InlineMessageEditor({
             void commit();
           }
         }}
-        className="block w-full resize-none select-text rounded-field border border-hairline-strong bg-field px-3 py-2 text-body text-fg outline-none transition-colors duration-120 focus:border-muted"
+        className="block w-full resize-none rounded-field border border-hairline-strong bg-field px-3 py-2 text-body text-fg transition-colors duration-120 outline-none select-text focus:border-muted"
       />
       <div className="mt-2 flex items-center gap-1.5">
         <Button
@@ -530,19 +531,19 @@ export function MessageRow({
           <button
             type="button"
             onClick={triggerSenderCard}
-            className="select-text truncate rounded-clip text-left text-ui font-semibold text-fg transition-colors hover:underline"
+            className="truncate rounded-clip text-left text-ui font-semibold text-fg transition-colors select-text hover:underline"
           >
             {item.fromDisplayName}
           </button>
         ) : (
-          <span className="select-text truncate text-ui font-semibold text-fg">
+          <span className="truncate text-ui font-semibold text-fg select-text">
             {item.fromDisplayName}
           </span>
         )}
         <time
           dateTime={item.createdAt}
           title={formatExact(item.createdAt)}
-          className="tabular shrink-0 text-meta text-secondary"
+          className="shrink-0 text-meta text-secondary tabular"
         >
           {formatClock(item.createdAt)}
         </time>
@@ -573,7 +574,7 @@ export function MessageRow({
     messageBody = (
       <div className="max-w-[72ch]">
         {item.subject ? (
-          <h3 className="mt-0.5 select-text text-ui font-semibold text-fg">{item.subject}</h3>
+          <h3 className="mt-0.5 text-ui font-semibold text-fg select-text">{item.subject}</h3>
         ) : null}
         {hideRedundantFilenameBody ? null : (
           <RichMessageBody
@@ -617,7 +618,7 @@ export function MessageRow({
       <time
         dateTime={item.createdAt}
         title={formatExact(item.createdAt)}
-        className="tabular absolute inset-x-0 top-1 whitespace-nowrap text-center text-meta text-muted opacity-0 transition-opacity duration-120 group-hover:opacity-100"
+        className="absolute inset-x-0 top-1 text-center text-meta whitespace-nowrap text-muted tabular opacity-0 transition-opacity duration-120 group-hover:opacity-100"
       >
         {formatShortClock(item.createdAt)}
       </time>
@@ -743,7 +744,7 @@ export function MessageRow({
                       }
                       className={`inline-flex h-chip items-center gap-1.5 rounded-full pr-2.5 pl-2 text-label transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
                         reaction.selfReacted
-                          ? "bg-chip font-medium text-fg ring-1 ring-inset ring-hairline-strong"
+                          ? "bg-chip font-medium text-fg ring-1 ring-hairline-strong ring-inset"
                           : "bg-soft text-fg-read hover:text-fg"
                       }`}
                     >

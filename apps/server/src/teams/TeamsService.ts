@@ -1,3 +1,7 @@
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+import type * as Stream from "effect/Stream";
+
 import type {
   Account,
   ActivityItem,
@@ -52,9 +56,6 @@ import type {
   TenantMismatchError,
   UserProfile,
 } from "@teamdust/contracts";
-import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
-import type * as Stream from "effect/Stream";
 
 export type TeamsServiceError =
   | TeamsAuthUnavailableError

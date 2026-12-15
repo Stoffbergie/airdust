@@ -300,8 +300,8 @@ function trimChildren(nodes: ReadonlyArray<RichNode>): ReadonlyArray<RichNode> {
 }
 
 /**
- * Parses incoming Teams HTML into a strictly allowlisted AST via `htmlparser2`.
- * Strips scripts, iframes, SVGs, event handlers, unsafe URLs, and Skype reply blockquotes.
+ * Parses incoming Teams HTML into a strictly allowlisted AST via `htmlparser2`. Strips scripts,
+ * iframes, SVGs, event handlers, unsafe URLs, and Skype reply blockquotes.
  */
 export function parseRichMessageHtml(
   html: string,
@@ -1134,9 +1134,7 @@ export function parseMessageCards(
       try {
         const parsed = JSON.parse(source) as unknown;
         if (Array.isArray(parsed)) candidates.push(...parsed);
-      } catch {
-        return;
-      }
+      } catch {}
     } else if (Array.isArray(source)) {
       candidates.push(...source);
     }
@@ -1191,8 +1189,8 @@ const GITHUB_RESERVED_OWNERS = new Set([
 ]);
 
 /**
- * Extracts a concise provider/resource label for bare URLs (GitHub PRs/issues, Linear, Jira,
- * Figma, Notion, SharePoint, Google Docs, Loom) using parsed URL hostnames.
+ * Extracts a concise provider/resource label for bare URLs (GitHub PRs/issues, Linear, Jira, Figma,
+ * Notion, SharePoint, Google Docs, Loom) using parsed URL hostnames.
  */
 export function describeSmartLink(rawUrl: string): SmartLinkInfo | null {
   const safe = sanitizeExternalUrl(rawUrl);

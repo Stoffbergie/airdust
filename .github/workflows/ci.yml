@@ -45,7 +45,7 @@ jobs:
       - name: Format, lint, typecheck, tests & Rust
         run: |
           set -uo pipefail
-          (pnpm fmt:check && pnpm lint) >"$RUNNER_TEMP/lint.log" 2>&1 &
+          (pnpm style:check) >"$RUNNER_TEMP/lint.log" 2>&1 &
           lint_pid=$!
 
           pnpm typecheck >"$RUNNER_TEMP/typecheck.log" 2>&1 &

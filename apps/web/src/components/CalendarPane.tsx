@@ -1,5 +1,6 @@
-import type { CalendarEvent, MeetingRsvpAction } from "@teamdust/contracts";
 import { ArrowUpRightIcon, MessageSquareIcon, VideoIcon } from "lucide-react";
+
+import type { CalendarEvent, MeetingRsvpAction } from "@teamdust/contracts";
 
 import {
   dayKey,
@@ -91,13 +92,13 @@ function AgendaRow({
       className="flex flex-wrap items-center gap-x-5 gap-y-2.5 border-b border-hairline py-3.5"
     >
       <div className="flex w-22 shrink-0 flex-col">
-        <span className={`tabular text-ui font-medium ${declined ? "text-muted" : "text-fg"}`}>
+        <span className={`text-ui font-medium tabular ${declined ? "text-muted" : "text-fg"}`}>
           {event.isAllDay ? "All day" : formatClock(event.startAt)}
         </span>
         {startsSoon !== null ? (
-          <span className="tabular text-meta font-medium text-fg">{startsSoon}</span>
+          <span className="text-meta font-medium text-fg tabular">{startsSoon}</span>
         ) : (
-          <span className="tabular text-meta text-secondary">
+          <span className="text-meta text-secondary tabular">
             {event.isAllDay ? "" : formatDuration(event.startAt, event.endAt)}
           </span>
         )}
@@ -105,7 +106,7 @@ function AgendaRow({
 
       <div className="flex min-w-56 flex-1 flex-col">
         <h3
-          className={`select-text truncate text-ui font-semibold ${
+          className={`truncate text-ui font-semibold select-text ${
             declined ? "text-muted line-through" : "text-fg"
           }`}
         >
@@ -121,7 +122,7 @@ function AgendaRow({
           <div
             role="group"
             aria-label={`Respond to ${event.subject}`}
-            className="flex items-center rounded-button p-0.5 ring-1 ring-inset ring-hairline-strong"
+            className="flex items-center rounded-button p-0.5 ring-1 ring-hairline-strong ring-inset"
           >
             {RSVP_OPTIONS.map((option) => {
               const chosen = event.responseStatus === option.match;
@@ -131,7 +132,7 @@ function AgendaRow({
                   type="button"
                   aria-pressed={chosen}
                   onClick={() => void onRsvp(event.id, option.action)}
-                  className={`focus-inset flex h-6 items-center rounded-segment px-2.5 text-label transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
+                  className={`flex h-6 items-center rounded-segment px-2.5 text-label focus-inset transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
                     chosen ? "bg-chip font-medium text-fg" : "text-secondary hover:text-fg"
                   }`}
                 >

@@ -1,5 +1,6 @@
-import { EMOJI_CATEGORIES, searchEmojiCatalog } from "@teamdust/shared/reactions";
 import { useEffect, useMemo, useRef, useState } from "react";
+
+import { EMOJI_CATEGORIES, searchEmojiCatalog } from "@teamdust/shared/reactions";
 
 interface EmojiPickerPopoverProps {
   readonly open: boolean;
@@ -70,7 +71,7 @@ export function EmojiPickerPopover({
               }}
               className={`flex size-8 items-center justify-center rounded-button text-ui transition-colors ${
                 active
-                  ? "bg-popover-chosen ring-1 ring-inset ring-hairline-strong"
+                  ? "bg-popover-chosen ring-1 ring-hairline-strong ring-inset"
                   : "hover:bg-soft"
               }`}
             >
@@ -101,7 +102,7 @@ export function EmojiPickerPopover({
                     }}
                     className={`flex size-8 items-center justify-center rounded-button text-ui transition-colors ${
                       active
-                        ? "bg-popover-chosen ring-1 ring-inset ring-hairline-strong"
+                        ? "bg-popover-chosen ring-1 ring-hairline-strong ring-inset"
                         : "hover:bg-soft"
                     }`}
                   >
@@ -122,7 +123,7 @@ export function EmojiPickerPopover({
       role="dialog"
       aria-label="Emoji reaction picker"
       data-emoji-picker=""
-      className="absolute right-0 top-full z-40 mt-1.5 flex w-72 animate-popover-in flex-col overflow-hidden rounded-popover border border-popover-border bg-popover shadow-popover"
+      className="absolute top-full right-0 z-40 mt-1.5 flex w-72 animate-popover-in flex-col overflow-hidden rounded-popover border border-popover-border bg-popover shadow-popover"
     >
       <div className="border-b border-hairline p-2">
         <input
@@ -132,7 +133,7 @@ export function EmojiPickerPopover({
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search emoji"
           aria-label="Search emoji"
-          className="h-8 w-full select-text rounded-button border border-hairline-strong bg-field px-2.5 text-label text-fg outline-none placeholder:text-secondary focus:border-fg"
+          className="h-8 w-full rounded-button border border-hairline-strong bg-field px-2.5 text-label text-fg outline-none select-text placeholder:text-secondary focus:border-fg"
         />
       </div>
 

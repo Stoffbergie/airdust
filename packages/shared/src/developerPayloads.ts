@@ -99,7 +99,7 @@ export function analyzeJsonPayload(
   if (Array.isArray(parsed)) {
     summary = parsed.length === 1 ? "1 item" : `${parsed.length} items`;
   } else {
-    const count = Object.keys(parsed as Record<string, unknown>).length;
+    const count = Object.keys(parsed).length;
     summary = count === 1 ? "1 key" : `${count} keys`;
   }
   const singleLine = !trimmed.includes("\n");
@@ -182,7 +182,7 @@ function parseDelimitedRecords(source: string, sep: string): Array<Array<string>
 /** Parses CSV or TSV text into headers and rows with strict consistency bounds. */
 export function parseTabularPayload(
   rawText: string,
-  language?: string | null | undefined,
+  language?: string | null,
   options?: { readonly strictAutoDetect?: boolean },
 ): TabularPayload | null {
   const normalized = rawText.replaceAll("\r\n", "\n").replaceAll("\r", "\n").trim();
@@ -746,7 +746,10 @@ function parseSequence(lines: ReadonlyArray<string>): MermaidSequenceDiagram | n
   };
 }
 
-/** Parses common Mermaid flowcharts, state diagrams, and sequence diagrams into deterministic SVG layout data. */
+/**
+ * Parses common Mermaid flowcharts, state diagrams, and sequence diagrams into deterministic SVG
+ * layout data.
+ */
 export function parseMermaidDiagram(code: string): MermaidDiagram | null {
   const lines = code.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
   const firstIdx = lines.findIndex((line) => {

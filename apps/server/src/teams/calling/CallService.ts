@@ -1,3 +1,9 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+
 import type {
   CallDirection,
   CallMediaConfig,
@@ -18,11 +24,6 @@ import type {
   TeamsApiError,
   UpdateCallLocalStateInput,
 } from "@teamdust/contracts";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
-import * as PubSub from "effect/PubSub";
-import * as Ref from "effect/Ref";
-import * as Stream from "effect/Stream";
 
 export interface CallServiceShape {
   readonly getState: Effect.Effect<CallSnapshot | null>;

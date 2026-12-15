@@ -1,6 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalDateInEffect:off effectFnOpportunity:off -- Live CallService coordinating Teams WebRTC signaling over Trouter v4, TRAP, and Flightproxy epconv.
 import * as NodeCrypto from "node:crypto";
 
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
+
 import {
   InvalidInputError,
   ReadOnlyModeError,
@@ -10,10 +15,6 @@ import {
   type CallSnapshot,
 } from "@teamdust/contracts";
 import { displayNameFromUpn } from "@teamdust/shared/avatarMri";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as PubSub from "effect/PubSub";
-import * as Ref from "effect/Ref";
 
 import { ServerConfig } from "../../config.ts";
 import {
@@ -196,7 +197,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
     const isReadOnly = config.mode === "readonly";
-    const services = yield* Effect.context<never>();
+    const services = yield* Effect.context();
     const runSync = Effect.runSyncWith(services);
     const stateRef = yield* Ref.make<CallSnapshot | null>(null);
     const eventsHub = yield* PubSub.unbounded<CallSignalEvent>();

@@ -1,4 +1,4 @@
-import * as Electron from "electron";
+import type * as Electron from "electron";
 
 function isPlainPasteShortcut(input: Electron.Input): boolean {
   if (input.type !== "keyDown" || input.alt) return false;

@@ -4,7 +4,7 @@ export interface ToNgcSdpOptions {
 }
 
 interface SdpSection {
-  readonly kind: "session" | string;
+  readonly kind: string;
   readonly lines: Array<string>;
 }
 

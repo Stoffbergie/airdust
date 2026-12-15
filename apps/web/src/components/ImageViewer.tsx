@@ -1,4 +1,3 @@
-import { sanitizeImageUrl } from "@teamdust/shared/richMessage";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -9,6 +8,8 @@ import {
   ZoomOutIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+
+import { sanitizeImageUrl } from "@teamdust/shared/richMessage";
 
 import { openExternalLink } from "../lib/external.ts";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -96,7 +97,7 @@ export function ImageViewer({ gallery, onStep, onClose }: ImageViewerProps) {
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="app-no-drag fixed top-5 right-5 z-50 flex items-center gap-1 rounded-popover border border-popover-border bg-popover/95 px-2.5 py-1.5 shadow-popover"
+        className="fixed top-5 right-5 z-50 flex items-center gap-1 rounded-popover border border-popover-border bg-popover/95 px-2.5 py-1.5 shadow-popover app-no-drag"
       >
         <span className="max-w-52 truncate px-1.5 text-label text-fg-read">{label}</span>
         {hasMultiple ? (
@@ -113,7 +114,7 @@ export function ImageViewer({ gallery, onStep, onClose }: ImageViewerProps) {
             </IconButton>
             <span
               data-gallery-counter=""
-              className="tabular px-1 text-meta text-secondary select-none"
+              className="px-1 text-meta text-secondary tabular select-none"
             >
               {gallery.index + 1} of {total}
             </span>
