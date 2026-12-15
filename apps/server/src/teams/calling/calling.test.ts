@@ -168,6 +168,53 @@ describe("sdpNgc", () => {
     expect(browserSdp).toContain("a=mid:1");
     expect(browserSdp).toContain("a=inactive");
   });
+  it("drops mDNS .local candidates in toNgcSdp and normalizes backslash extmap URIs/IDs in fromNgcSdp", () => {
+    const offerWithMdnsAndExtmaps = [
+      "v=0",
+      "o=- 1 2 IN IP4 127.0.0.1",
+      "s=-",
+      "t=0 0",
+      "a=group:BUNDLE 0",
+      "m=audio 9 UDP/TLS/RTP/SAVPF 111",
+      "c=IN IP4 0.0.0.0",
+      "a=mid:0",
+      "a=sendrecv",
+      "a=extmap:3 http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time",
+      "a=extmap:5 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01",
+      "a=rtpmap:111 opus/48000/2",
+      "a=candidate:1 1 udp 2122260223 1234abcd-5678-90ef-1234-567890abcdef.local 55000 typ host",
+      "a=candidate:2 1 udp 1686052607 198.51.100.10 51234 typ srflx raddr 0.0.0.0 rport 0",
+    ].join("\r\n");
+
+    const ngcOffer = toNgcSdp({ sdp: offerWithMdnsAndExtmaps });
+    expect(ngcOffer).not.toContain(".local");
+    expect(ngcOffer).toContain("198.51.100.10 51234 typ srflx");
+
+    const sfuAnswer = [
+      "v=0",
+      "o=- 0 0 IN IP4 52.114.1.1",
+      "s=session",
+      "t=0 0",
+      "a=group:BUNDLE 0",
+      "m=audio 3478 RTP/SAVP 111",
+      "a=mid:0",
+      "a=fingerprint:sha-256 AA:BB",
+      String.raw`a=extmap:2 http:\\www.webrtc.org\experiments\rtp-hdrext\abs-send-time`,
+      String.raw`a=extmap:3 http:\\www.ietf.org\id\draft-holmer-rmcat-transport-wide-cc-extensions-01`,
+      "a=extmap:9 urn:ietf:params:rtp-hdrext:unoffered",
+      "a=rtpmap:111 OPUS/48000/2",
+    ].join("\r\n");
+
+    const browserAnswer = fromNgcSdp(sfuAnswer, offerWithMdnsAndExtmaps);
+    expect(browserAnswer).toContain(
+      "a=extmap:3 http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time",
+    );
+    expect(browserAnswer).toContain(
+      "a=extmap:5 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01",
+    );
+    expect(browserAnswer).not.toContain("\\");
+    expect(browserAnswer).not.toContain("unoffered");
+  });
 });
 
 describe("trapRelay", () => {

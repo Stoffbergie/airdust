@@ -169,6 +169,44 @@ function extractLabel(lines: ReadonlyArray<string>): string | null {
   return null;
 }
 
+function isMdnsCandidate(line: string): boolean {
+  const match = /^a=candidate:\S+\s+\d+\s+\S+\s+\d+\s+(\S+)\s+\d+\s+typ\s+\S+/.exec(line);
+  const addr = match?.[1]?.toLowerCase() ?? "";
+  return addr.endsWith(".local") || addr.endsWith(".encrypted");
+}
+
+function normalizeExtmapUri(uri: string): string {
+  return uri.replace(/\\/g, "/");
+}
+
+function extractOfferExtmaps(lines: ReadonlyArray<string>): Map<string, string> {
+  const uriToId = new Map<string, string>();
+  for (const line of lines) {
+    const match = /^a=extmap:(\d+)(?:\/\S+)?\s+(\S+)/.exec(line);
+    if (match?.[1] && match[2]) {
+      uriToId.set(normalizeExtmapUri(match[2]).toLowerCase(), match[1]);
+    }
+  }
+  return uriToId;
+}
+
+function rewriteAnswerExtmap(
+  line: string,
+  offerExtmaps: ReadonlyMap<string, string> | null,
+): string | null {
+  const match = /^a=extmap:(\d+)(\/\S+)?\s+(\S+)(.*)$/.exec(line);
+  if (!match?.[1] || !match[3]) return line;
+  const dir = match[2] ?? "";
+  const normalizedUri = normalizeExtmapUri(match[3]);
+  const rest = match[4] ?? "";
+  if (offerExtmaps !== null) {
+    const offeredId = offerExtmaps.get(normalizedUri.toLowerCase());
+    if (offeredId === undefined) return null;
+    return `a=extmap:${offeredId}${dir} ${normalizedUri}${rest}`;
+  }
+  return `a=extmap:${match[1]}${dir} ${normalizedUri}${rest}`;
+}
+
 function parseCandidateLine(line: string): ParsedCandidate | null {
   const match = /^a=candidate:\S+\s+\d+\s+\S+\s+\d+\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/.exec(line);
   if (!match?.[1] || !match[2] || !match[3]) return null;
@@ -349,14 +387,20 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
     const targetIp = candidate?.ip ?? null;
     setMediaPortAndProtocol(section, targetPort, "RTP/SAVP", targetIp);
 
+    const filteredLines: Array<string> = [section.lines[0] ?? ""];
     for (let i = 1; i < section.lines.length; i += 1) {
       const line = section.lines[i] ?? "";
       if (line.startsWith("a=candidate:")) {
-        section.lines[i] = rewriteCandidateToMsSdp(line);
+        if (isMdnsCandidate(line)) continue;
+        filteredLines.push(rewriteCandidateToMsSdp(line));
       } else if (line.startsWith("a=rtcp:")) {
-        section.lines[i] = `a=rtcp:${targetPort}`;
+        filteredLines.push(`a=rtcp:${targetPort}`);
+      } else {
+        filteredLines.push(line);
       }
     }
+    section.lines.length = 0;
+    section.lines.push(...filteredLines);
 
     if (
       sessionFingerprint !== null &&
@@ -397,12 +441,12 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
 export function fromNgcSdp(ngcSdp: string, offerSdp?: string): string {
   const sections = splitSections(ngcSdp);
   const rejectedMids = new Set<string>();
-  const offerMids =
+  const offerMediaSections =
     offerSdp !== undefined
-      ? splitSections(offerSdp)
-          .filter((section) => section.kind !== "session")
-          .map((section) => extractMid(section.lines))
+      ? splitSections(offerSdp).filter((section) => section.kind !== "session")
       : [];
+  const offerMids = offerMediaSections.map((section) => extractMid(section.lines));
+  const offerExtmapsList = offerMediaSections.map((section) => extractOfferExtmaps(section.lines));
 
   const sessionSection = sections[0];
   if (sessionSection && sessionSection.kind === "session") {
@@ -415,6 +459,8 @@ export function fromNgcSdp(ngcSdp: string, offerSdp?: string): string {
   for (const section of sections) {
     if (section.kind === "session") continue;
 
+    const offerExtmaps =
+      offerSdp !== undefined ? (offerExtmapsList[mediaIndex] ?? new Map<string, string>()) : null;
     let mid: string | null = null;
     let label: string | null = null;
     let ssrcMin: number | null = null;
@@ -452,6 +498,11 @@ export function fromNgcSdp(ngcSdp: string, offerSdp?: string): string {
       if (line.startsWith("a=label:")) {
         label = line.slice(8).trim();
         cleaned.push(line);
+        continue;
+      }
+      if (line.startsWith("a=extmap:")) {
+        const normalized = rewriteAnswerExtmap(line, offerExtmaps);
+        if (normalized !== null) cleaned.push(normalized);
         continue;
       }
       if (line.startsWith("a=candidate:")) {
