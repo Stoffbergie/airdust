@@ -39,12 +39,13 @@ export function SenderAvatar({
   readonly size: AvatarSize;
   readonly own?: boolean;
   readonly availability?: Availability | undefined;
-  readonly ringSurface?: "ground" | "open" | "soft" | "faint";
+  readonly ringSurface?: "ground" | "sidebar" | "open" | "soft" | "faint";
   readonly className?: string;
 }) {
   const dot = availability ? presenceTone(availability) : null;
   let ringBg = "ring-ground";
-  if (ringSurface === "open") ringBg = "ring-open";
+  if (ringSurface === "sidebar") ringBg = "ring-sidebar";
+  else if (ringSurface === "open") ringBg = "ring-open";
   else if (ringSurface === "soft") ringBg = "ring-soft";
   else if (ringSurface === "faint") ringBg = "ring-faint";
 

@@ -10,6 +10,7 @@ function resolveAppearance(mode: ThemeState["choice"]["appearance"]): ThemeAppea
 
 const DERIVED_PROPS = [
   "--ground",
+  "--sidebar",
   "--fg",
   "--fg-read",
   "--fg-body",
@@ -18,6 +19,7 @@ const DERIVED_PROPS = [
   "--muted",
   "--sender-read",
   "--row-quiet",
+  "--accent",
   "--faint",
   "--soft",
   "--open",
@@ -65,7 +67,14 @@ export function applyThemeState(state: ThemeState): void {
   const lift = resolved === "dark" ? "#ffffff" : "#000000";
 
   root.style.setProperty("--ground", canvas);
+  root.style.setProperty(
+    "--sidebar",
+    resolved === "dark"
+      ? `color-mix(in oklch, ${canvas} 92%, #000000)`
+      : `color-mix(in oklch, ${canvas} 96%, #000000)`,
+  );
   root.style.setProperty("--fg", ink);
+  root.style.setProperty("--accent", palette.accent ?? ink);
   root.style.setProperty("--fg-body", `color-mix(in oklch, ${ink} 88%, ${canvas})`);
   root.style.setProperty("--fg-read", `color-mix(in oklch, ${ink} 76%, ${canvas})`);
   root.style.setProperty("--icon", `color-mix(in oklch, ${ink} 68%, ${canvas})`);

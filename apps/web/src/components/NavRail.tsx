@@ -5,9 +5,10 @@ import type {
   SettableAvailability,
   Team,
 } from "@teamdust/contracts";
-import { ChevronDown, ChevronRight, Hash } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsUpDown, Hash } from "lucide-react";
 import { useState } from "react";
 
+import { SenderAvatar } from "./SenderAvatar.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 import { SidebarToggleGlyph } from "./ui/icons.tsx";
 
@@ -38,13 +39,6 @@ const AVAILABILITY_OPTIONS: ReadonlyArray<{
   { value: "BeRightBack", label: "Be right back", dot: "bg-presence-away" },
   { value: "Away", label: "Away", dot: "bg-presence-away" },
 ];
-
-function dotForAvailability(availability: Availability): string {
-  if (availability === "Available") return "bg-presence-available";
-  if (availability === "Busy" || availability === "DoNotDisturb") return "bg-presence-busy";
-  if (availability === "Away" || availability === "BeRightBack") return "bg-presence-away";
-  return "bg-muted";
-}
 
 function labelForAvailability(availability: Availability): string {
   if (availability === "DoNotDisturb") return "Do not disturb";
@@ -129,7 +123,7 @@ export function NavRail({
   return (
     <aside
       aria-label="Sidebar"
-      className="flex h-full w-sidebar shrink-0 flex-col border-r border-hairline px-3.5 pb-4"
+      className="flex h-full w-sidebar shrink-0 flex-col border-r border-hairline bg-sidebar px-3.5 pb-4"
     >
       <div className="app-drag flex h-topline shrink-0 items-center pt-topline-pad pl-1">
         {isDesktop ? <span className="h-3 w-window-buttons shrink-0" aria-hidden="true" /> : null}
@@ -148,15 +142,21 @@ export function NavRail({
               type="button"
               aria-current={active ? "page" : undefined}
               onClick={() => onSelectPlace(item.id)}
-              className={`flex h-place w-full shrink-0 items-center gap-2 rounded-row px-3 text-left text-ui transition-colors duration-120 ease-(--ease-out-quick) ${
+              className={`relative flex h-place w-full shrink-0 items-center gap-2 rounded-row px-3 text-left text-ui transition-colors duration-120 ease-(--ease-out-quick) ${
                 active ? "bg-soft font-medium text-fg" : "text-icon hover:bg-faint"
               }`}
             >
+              {active ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-accent"
+                />
+              ) : null}
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.count > 0 ? (
                 <span
                   className={`tabular shrink-0 font-normal ${
-                    item.countIsUnread ? "text-fg" : "text-muted"
+                    item.countIsUnread ? "text-accent" : "text-muted"
                   }`}
                 >
                   {item.count.toLocaleString()}
@@ -207,7 +207,7 @@ export function NavRail({
                             <Hash className="size-3.5 shrink-0 text-muted" strokeWidth={2.2} />
                             <span className="min-w-0 flex-1 truncate">{channel.name}</span>
                             {channel.unreadCount > 0 ? (
-                              <span className="tabular shrink-0 font-normal text-fg">
+                              <span className="tabular shrink-0 font-normal text-accent">
                                 {channel.unreadCount}
                               </span>
                             ) : null}
@@ -248,7 +248,7 @@ export function NavRail({
       </div>
 
       {activeAccount !== null ? (
-        <div className="relative shrink-0 pt-3">
+        <div className="relative mt-2 shrink-0 border-t border-hairline pt-3">
           {statusMenuOpen ? (
             <div className="absolute right-0 bottom-full left-0 z-30 mb-1.5 rounded-popover border border-popover-border bg-popover p-1.5 shadow-popover">
               {AVAILABILITY_OPTIONS.map((opt) => (
@@ -271,14 +271,29 @@ export function NavRail({
             type="button"
             aria-expanded={statusMenuOpen}
             onClick={() => setStatusMenuOpen((open) => !open)}
-            className="flex h-account w-full items-center gap-2.5 rounded-row px-3 text-left text-label text-secondary transition-colors hover:bg-faint hover:text-fg"
+            className="group flex w-full items-center gap-2.5 rounded-row px-2 py-1.5 text-left transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
           >
-            <span
-              className={`size-2 shrink-0 rounded-full ${dotForAvailability(selfAvailability)}`}
+            <SenderAvatar
+              label={activeAccount.displayName}
+              seed={activeAccount.skypeId}
+              own
+              size={28}
+              availability={selfAvailability}
+              ringSurface="sidebar"
             />
-            <span className="min-w-0 flex-1 truncate">
-              {labelForAvailability(selfAvailability)}
-            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-row font-medium text-fg">
+                {activeAccount.displayName}
+              </div>
+              <div className="truncate text-row-meta text-secondary">
+                {labelForAvailability(selfAvailability)}
+              </div>
+            </div>
+            <ChevronsUpDown
+              size={14}
+              strokeWidth={2}
+              className="shrink-0 text-muted opacity-0 transition-opacity group-hover:opacity-100"
+            />
           </button>
         </div>
       ) : null}
