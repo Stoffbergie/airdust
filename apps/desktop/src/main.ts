@@ -36,6 +36,9 @@ if (process.platform === "darwin") {
 registerAppSchemePrivileges();
 
 const isOnlyCopy = Electron.app.requestSingleInstanceLock();
+const BACKGROUND_ARGUMENT = "--background";
+const startedInBackground = process.argv.includes(BACKGROUND_ARGUMENT);
+
 if (!isOnlyCopy) {
   Electron.app.quit();
 }
@@ -85,6 +88,15 @@ function createMainWindow(): Electron.BrowserWindow {
 
   void win.loadURL(appUrl);
   return win;
+}
+
+function presentMainWindow(): void {
+  if (mainWindow === null || mainWindow.isDestroyed()) {
+    mainWindow = createMainWindow();
+  } else {
+    mainWindow.show();
+    mainWindow.focus();
+  }
 }
 
 Electron.ipcMain.on(GET_SERVER_CONNECTION_CHANNEL, (event) => {
@@ -143,20 +155,14 @@ Electron.app.on("before-quit", () => {
   isQuitting = true;
 });
 
-Electron.app.on("second-instance", () => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.show();
-    mainWindow.focus();
+Electron.app.on("second-instance", (_event, argv) => {
+  if (!argv.includes(BACKGROUND_ARGUMENT)) {
+    presentMainWindow();
   }
 });
 
 Electron.app.on("activate", () => {
-  if (mainWindow === null || mainWindow.isDestroyed()) {
-    mainWindow = createMainWindow();
-  } else {
-    mainWindow.show();
-    mainWindow.focus();
-  }
+  presentMainWindow();
 });
 
 const backendLayer = DesktopBackend.layer({
@@ -180,7 +186,9 @@ const startDesktop = Effect.gen(function* () {
     ),
     (dispose) => Effect.sync(dispose),
   );
-  mainWindow = createMainWindow();
+  if (!startedInBackground) {
+    mainWindow = createMainWindow();
+  }
   yield* Effect.callback<void>((resume) => {
     Electron.app.once("will-quit", () => resume(Effect.void));
   });
