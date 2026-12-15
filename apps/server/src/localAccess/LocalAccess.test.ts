@@ -280,4 +280,51 @@ describe("LocalAccess & MCP", () => {
       NodeFS.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("blocks running a previously saved undo after removing its tenant from allowedTenants", async () => {
+    const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-undo-tenants-"));
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const connections = yield* LocalConnections.LocalConnections;
+          const agent = yield* connections.create({
+            name: "Multi Tenant Agent",
+            allowedTenants: ["tenant-acme", "tenant-studio"],
+          });
+          const observer = yield* connections.create({
+            name: "Observer",
+            groups: ["read"],
+          });
+
+          const triageRes = (yield* executeLocalOperation(agent.connection, "triage", {
+            tenantId: "tenant-acme",
+            conversationId: "19:maya_dirk@unq.gbl.spaces",
+            action: "unsave",
+          })) as { conversation: { saved: boolean }; undoId: string };
+          expect(triageRes.conversation.saved).toBe(false);
+
+          const restricted = yield* connections.update({
+            id: agent.connection.id,
+            allowedTenants: ["tenant-studio"],
+          });
+          expect(restricted.allowedTenants).toEqual(["tenant-studio"]);
+
+          const blockedUndo = yield* Effect.exit(
+            executeLocalOperation(restricted, "undo", { undoId: triageRes.undoId }),
+          );
+          expect(localErrorCode(blockedUndo)).toBe("notPermitted");
+
+          const savedInAcme = (yield* executeLocalOperation(observer.connection, "conversations", {
+            tenantId: "tenant-acme",
+            filter: "saved",
+          })) as { conversations: ReadonlyArray<{ id: string }> };
+          expect(
+            savedInAcme.conversations.some((c) => c.id === "19:maya_dirk@unq.gbl.spaces"),
+          ).toBe(false);
+        }).pipe(Effect.provide(makeTestLayer(tmpDir))),
+      );
+    } finally {
+      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

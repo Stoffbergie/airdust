@@ -429,6 +429,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
               tenantId: targetTenantId,
             }),
           ),
+          targetTenantId,
         );
         return { conversation: updated, undoId };
       }
@@ -447,6 +448,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
               tenantId: targetTenantId,
             }),
           ),
+          targetTenantId,
         );
         return { conversation: updated, undoId };
       }
@@ -465,6 +467,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
               tenantId: targetTenantId,
             }),
           ),
+          targetTenantId,
         );
         return { conversation: updated, undoId };
       }
@@ -486,13 +489,14 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
             tenantId: targetTenantId,
           }),
         ),
+        targetTenantId,
       );
       return { conversation: updated, undoId };
     }
 
     case "undo": {
       const undoId = yield* requireString(payload, "undoId");
-      return yield* undos.run(connection.id, undoId);
+      return yield* undos.run(connection, undoId);
     }
 
     case "send": {
@@ -604,6 +608,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
             tenantId: targetTenantId,
           }),
         ),
+        targetTenantId,
       );
       return { message, undoId };
     }

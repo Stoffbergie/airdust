@@ -147,11 +147,7 @@ export const layer = Layer.effect(
 
     const resolveConversationForSend = Effect.fn("LiveTeamsService.resolveConversationForSend")(
       function* (tenantId: string, conversationId: string) {
-        const conversation = yield* findConversationForWrite(db, tenantId, conversationId);
-        if (conversation === null && db.hasTenantData(tenantId)) {
-          return yield* new ConversationNotFoundError({ conversationId });
-        }
-        return conversation;
+        return yield* findConversationForWrite(db, tenantId, conversationId);
       },
     );
 
