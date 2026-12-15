@@ -188,7 +188,6 @@ export type PendingMessageStatus = "sending" | "uncertain" | "failed";
 export interface DisplayMessage extends Message {
   readonly pendingStatus?: PendingMessageStatus | undefined;
   readonly pendingError?: string | null | undefined;
-  readonly clientMessageId?: string | undefined;
 }
 
 export function PendingMessageBanner({
@@ -215,6 +214,7 @@ export function PendingMessageBanner({
 
   if (
     item.clientMessageId === undefined ||
+    item.clientMessageId === null ||
     (item.pendingStatus !== "uncertain" && item.pendingStatus !== "failed")
   ) {
     return null;

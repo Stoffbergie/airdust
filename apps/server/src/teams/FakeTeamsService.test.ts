@@ -46,12 +46,14 @@ describe("FakeTeamsService", () => {
           conversationId: dm.id,
           content: "Teamdust architecture verification message @Maya Lin",
           subject: "Weekly Sync",
+          clientMessageId: "client-uuid-fake-1",
           mentions: [
             { mri: "8:orgid:11111111-1111-1111-1111-111111111111", displayName: "Maya Lin" },
           ],
         });
         expect(sent.plainText).toBe("Teamdust architecture verification message @Maya Lin");
         expect(sent.subject).toBe("Weekly Sync");
+        expect(sent.clientMessageId).toBe("client-uuid-fake-1");
         expect(sent.contentHtml).toContain(
           `<span itemtype="http://schema.skype.com/Mention" itemid="0">@Maya Lin</span>`,
         );
