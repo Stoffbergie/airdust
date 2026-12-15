@@ -1,6 +1,6 @@
 {
   "fileLines": {
-    "apps/desktop/src/main.ts": 430,
+    "apps/desktop/src/main.ts": 386,
     "apps/desktop/src/updates/appUpdates.ts": 648,
     "apps/desktop/src/updates/updatePack.ts": 927,
     "apps/server/src/localAccess/localHandlers.ts": 703,
@@ -17,7 +17,7 @@
     "apps/server/src/teams/calling/trouterClient.ts": 648,
     "apps/server/src/teams/realtimeEventApplier.ts": 317,
     "apps/server/src/teams/teamsMessageParser.ts": 559,
-    "apps/server/src/teams/tokenStore.ts": 420,
+    "apps/server/src/teams/tokenStore.ts": 370,
     "apps/web/src/App.tsx": 4489,
     "apps/web/src/calling/WebRtcCallEngine.ts": 1140,
     "apps/web/src/components/ActivityPane.tsx": 474,
@@ -177,7 +177,6 @@
   "functionComplexity": {
     "apps/cli/src/bin.ts::parseArgs": 15,
     "apps/desktop/src/main.ts::Electron.ipcMain.on": 17,
-    "apps/desktop/src/main.ts::parseCallTrayState": 14,
     "apps/desktop/src/updates/resilientDownload.ts::downloadFileResilient": 39,
     "apps/desktop/src/updates/updatePack.ts::applyUpdatePack": 34,
     "apps/desktop/src/updates/updatePack.ts::assertSymlinkResolvesInsideRoot": 23,
@@ -226,7 +225,6 @@
     "apps/server/src/teams/teamsMessageParser.ts::parseSingleTeamsEvent": 27,
     "apps/server/src/teams/teamsMessageParser.ts::parseSocketIoFrame": 13,
     "apps/server/src/teams/teamsMessageParser.ts::parseTeamsMessage": 26,
-    "apps/server/src/teams/tokenStore.ts::extractTokensWithKey": 17,
     "apps/web/src/App.tsx::App": 78,
     "apps/web/src/App.tsx::App>handleConfirmJoinCall": 14,
     "apps/web/src/App.tsx::App>paletteActions": 16,
@@ -307,7 +305,6 @@
     "apps/server/src/teams/LiveTeamsService.ts::layer>pollSecondaryTenants": 6,
     "apps/server/src/teams/calling/sdpNgc.ts::fromNgcSdp": 6,
     "apps/server/src/teams/realtimeEventApplier.ts::applyRealtimeEvent": 5,
-    "apps/server/src/teams/tokenStore.ts::scanLocalTeamsPresence": 5,
     "apps/web/src/App.tsx::App>useEffect>subscribe>Effect.gen": 5,
     "apps/web/src/components/MessageComposer.tsx::MessageComposer>handleSubmit": 5,
     "apps/web/src/lib/drafts.ts::migrateLegacyOutboxToDrafts": 5,

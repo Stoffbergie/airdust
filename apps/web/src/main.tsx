@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
+import { SetupGate } from "./components/SetupGate.tsx";
 
 import "./index.css";
 import { AppAtomRegistryProvider } from "./rpc/atomRegistry.ts";
@@ -12,7 +13,9 @@ if (rootElement !== null) {
   createRoot(rootElement).render(
     <StrictMode>
       <AppAtomRegistryProvider>
-        <App />
+        <SetupGate>
+          <App />
+        </SetupGate>
       </AppAtomRegistryProvider>
     </StrictMode>,
   );

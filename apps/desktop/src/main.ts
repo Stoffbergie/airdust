@@ -9,7 +9,7 @@ import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Electron from "electron";
 
-import type { DesktopCallTrayState, DesktopServerConnection } from "@teamdust/contracts";
+import type { DesktopServerConnection } from "@teamdust/contracts";
 
 import * as DesktopBackend from "./backend/DesktopBackend.ts";
 import {
@@ -18,10 +18,10 @@ import {
   registerAppSchemePrivileges,
   serverOriginOf,
 } from "./electron/appProtocol.ts";
-import { createCallTrayController } from "./electron/callTray.ts";
-import { handleCommandLineTool } from "./electron/commandLineTool.ts";
+import { createCallTrayController, parseCallTrayState } from "./electron/callTray.ts";
+import { registerDesktopServices } from "./electron/desktopServices.ts";
 import { openExternalUrl } from "./electron/externalUrl.ts";
-import { handleLaunchAtLogin, wasOpenedAtLogin } from "./electron/launchAtLogin.ts";
+import { wasOpenedAtLogin } from "./electron/launchAtLogin.ts";
 import { attachPasteAndMatchStyle } from "./electron/pasteAndMatchStyle.ts";
 import { attachTextContextMenu } from "./electron/textContextMenu.ts";
 import { restoreWindowState, trackWindowState } from "./electron/windowState.ts";
@@ -304,50 +304,6 @@ Electron.ipcMain.on(
   },
 );
 
-function parseCallTrayState(raw: unknown): DesktopCallTrayState | null {
-  if (raw === null || typeof raw !== "object") return null;
-  const candidate = raw as Record<string, unknown>;
-
-  let activeCall: DesktopCallTrayState["activeCall"] = null;
-  if (candidate.activeCall !== null) {
-    if (typeof candidate.activeCall !== "object") return null;
-    const rawCall = candidate.activeCall as Record<string, unknown>;
-    if (
-      typeof rawCall.title !== "string" ||
-      typeof rawCall.muted !== "boolean" ||
-      typeof rawCall.phase !== "string"
-    ) {
-      return null;
-    }
-    activeCall = {
-      title: rawCall.title,
-      muted: rawCall.muted,
-      phase: rawCall.phase,
-    };
-  }
-
-  let nextMeeting: DesktopCallTrayState["nextMeeting"] = null;
-  if (candidate.nextMeeting !== null) {
-    if (typeof candidate.nextMeeting !== "object") return null;
-    const rawMeeting = candidate.nextMeeting as Record<string, unknown>;
-    if (
-      typeof rawMeeting.title !== "string" ||
-      typeof rawMeeting.joinUrl !== "string" ||
-      typeof rawMeeting.startsInMinutes !== "number" ||
-      !Number.isFinite(rawMeeting.startsInMinutes)
-    ) {
-      return null;
-    }
-    nextMeeting = {
-      title: rawMeeting.title,
-      joinUrl: rawMeeting.joinUrl,
-      startsInMinutes: rawMeeting.startsInMinutes,
-    };
-  }
-
-  return { activeCall, nextMeeting };
-}
-
 const callTrayController = createCallTrayController({
   onAction: (action) => {
     const needsFocus = action.kind === "expandCall" || action.kind === "joinMeeting";
@@ -426,11 +382,7 @@ const startDesktop = Effect.gen(function* () {
   const allowedOrigin = devServerUrl ? new URL(devServerUrl).origin : new URL(APP_URL).origin;
   configureMediaPermissions(allowedOrigin);
   yield* Effect.acquireRelease(
-    Effect.sync(() => handleLaunchAtLogin(isFromAppMainFrame)),
-    (dispose) => Effect.sync(dispose),
-  );
-  yield* Effect.acquireRelease(
-    Effect.sync(() => handleCommandLineTool(isFromAppMainFrame)),
+    Effect.sync(() => registerDesktopServices(isFromAppMainFrame, () => serverConnection)),
     (dispose) => Effect.sync(dispose),
   );
   yield* Effect.acquireRelease(

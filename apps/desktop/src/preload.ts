@@ -5,32 +5,43 @@ import type {
   DesktopCallTrayAction,
   DesktopCallTrayState,
   DesktopCommandLineTool,
+  DesktopKeychainUnlockResult,
   DesktopLaunchAtLogin,
   DesktopNotificationReply,
   DesktopNotificationTarget,
   DesktopServerConnection,
+  DesktopSettingsPane,
+  DesktopSetupStatus,
   DesktopUpdateState,
 } from "@teamdust/contracts";
 
 import {
+  ALLOW_NOTIFICATIONS_CHANNEL,
   APP_UPDATE_STATE_CHANNEL,
   CALL_TRAY_ACTION_CHANNEL,
   CHECK_FOR_APP_UPDATES_CHANNEL,
+  COMPLETE_SETUP_CHANNEL,
   GET_APP_UPDATE_STATE_CHANNEL,
   GET_COMMAND_LINE_TOOL_CHANNEL,
   GET_LAUNCH_AT_LOGIN_CHANNEL,
   GET_SERVER_CONNECTION_CHANNEL,
+  GET_SETUP_STATUS_CHANNEL,
   INSTALL_APP_UPDATE_CHANNEL,
   LINK_COMMAND_LINE_TOOL_CHANNEL,
   NOTIFICATION_CLICK_CHANNEL,
   NOTIFICATION_MARK_READ_CHANNEL,
   NOTIFICATION_REPLY_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
+  OPEN_SYSTEM_SETTINGS_CHANNEL,
+  OPEN_TEAMS_APP_CHANNEL,
+  RELAUNCH_APP_CHANNEL,
+  REQUEST_MEDIA_ACCESS_CHANNEL,
   SET_BADGE_COUNT_CHANNEL,
   SET_LAUNCH_AT_LOGIN_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
   SYNC_CALL_TRAY_CHANNEL,
   SYSTEM_RESUME_CHANNEL,
+  UNLOCK_TEAMS_KEYCHAIN_CHANNEL,
 } from "./ipc/channels.ts";
 
 const notificationListeners = new Set<(target: DesktopNotificationTarget) => void>();
@@ -144,6 +155,18 @@ const bridge: DesktopBridge = {
       callTrayActionListeners.delete(listener);
     };
   },
+  getSetupStatus: () => ipcRenderer.invoke(GET_SETUP_STATUS_CHANNEL) as Promise<DesktopSetupStatus>,
+  openSystemSettings: (pane: DesktopSettingsPane) =>
+    ipcRenderer.invoke(OPEN_SYSTEM_SETTINGS_CHANNEL, pane) as Promise<boolean>,
+  openTeamsApp: () => ipcRenderer.invoke(OPEN_TEAMS_APP_CHANNEL) as Promise<boolean>,
+  unlockTeamsKeychain: () =>
+    ipcRenderer.invoke(UNLOCK_TEAMS_KEYCHAIN_CHANNEL) as Promise<DesktopKeychainUnlockResult>,
+  allowNotifications: () =>
+    ipcRenderer.invoke(ALLOW_NOTIFICATIONS_CHANNEL) as Promise<DesktopSetupStatus>,
+  requestMediaAccess: (kind: "microphone" | "camera") =>
+    ipcRenderer.invoke(REQUEST_MEDIA_ACCESS_CHANNEL, kind) as Promise<DesktopSetupStatus>,
+  completeSetup: () => ipcRenderer.invoke(COMPLETE_SETUP_CHANNEL) as Promise<DesktopSetupStatus>,
+  relaunchApp: () => ipcRenderer.send(RELAUNCH_APP_CHANNEL),
 };
 
 contextBridge.exposeInMainWorld("teamdustDesktop", bridge);

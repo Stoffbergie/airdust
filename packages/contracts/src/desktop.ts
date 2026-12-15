@@ -90,6 +90,48 @@ export type DesktopCallTrayAction =
   | { readonly kind: "expandCall" }
   | { readonly kind: "leaveCall" }
   | { readonly kind: "joinMeeting"; readonly joinUrl: string; readonly title: string };
+
+/** Whether Teamdust can read Microsoft Teams 2's local session data on this Mac. */
+export type DesktopTeamsDataAccess =
+  | "readable"
+  | "fullDiskAccessRequired"
+  | "teamsNotFound"
+  | "unreadable";
+
+/** MacOS Notification Center allowance for an app bundle. */
+export type DesktopNotificationAllowance = "allowed" | "notAsked" | "denied" | "unknown";
+
+/** MacOS privacy permission status for microphone or camera capture. */
+export type DesktopMediaAccess = "granted" | "not-determined" | "denied" | "restricted" | "unknown";
+
+/** MacOS System Settings panes Teamdust setup can open directly. */
+export type DesktopSettingsPane =
+  | "fullDiskAccess"
+  | "teamdustNotifications"
+  | "teamsNotifications"
+  | "microphone"
+  | "camera";
+
+/** Snapshot of macOS permissions and one-time onboarding state from the desktop shell. */
+export interface DesktopSetupStatus {
+  readonly platform: "darwin" | "other";
+  readonly completed: boolean;
+  readonly teamsData: DesktopTeamsDataAccess;
+  readonly keychainCached: boolean;
+  readonly notifications: {
+    readonly app: DesktopNotificationAllowance;
+    readonly teams: DesktopNotificationAllowance;
+  };
+  readonly microphone: DesktopMediaAccess;
+  readonly camera: DesktopMediaAccess;
+}
+
+/** Result of unlocking the Microsoft Teams Safe Storage entry in macOS Keychain. */
+export interface DesktopKeychainUnlockResult {
+  readonly ok: boolean;
+  readonly error: string | null;
+}
+
 /** Exposed to the renderer as `window.teamdustDesktop` by the desktop preload. */
 export interface DesktopBridge {
   readonly getServerConnection: () => DesktopServerConnection | null;
@@ -126,4 +168,12 @@ export interface DesktopBridge {
   readonly onCallTrayAction: (
     listener: (action: DesktopCallTrayAction) => void,
   ) => DesktopUnsubscribe;
+  readonly getSetupStatus: () => Promise<DesktopSetupStatus>;
+  readonly openSystemSettings: (pane: DesktopSettingsPane) => Promise<boolean>;
+  readonly openTeamsApp: () => Promise<boolean>;
+  readonly unlockTeamsKeychain: () => Promise<DesktopKeychainUnlockResult>;
+  readonly allowNotifications: () => Promise<DesktopSetupStatus>;
+  readonly requestMediaAccess: (kind: "microphone" | "camera") => Promise<DesktopSetupStatus>;
+  readonly completeSetup: () => Promise<DesktopSetupStatus>;
+  readonly relaunchApp: () => void;
 }
