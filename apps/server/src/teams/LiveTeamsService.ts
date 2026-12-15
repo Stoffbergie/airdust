@@ -2,6 +2,7 @@
 import {
   ConversationNotFoundError,
   EventNotFoundError,
+  InvalidInputError,
   MessageNotFoundError,
   ReadOnlyModeError,
   TeamsApiError,
@@ -15,7 +16,14 @@ import {
   type TeamsChange,
 } from "@teamdust/contracts";
 import { displayNameFromUpn } from "@teamdust/shared/avatarMri";
-import { escapeHtml, htmlToPlainText, normalizePreviewText } from "@teamdust/shared/messageFormat";
+import {
+  buildForwardedMessageHtml,
+  escapeHtml,
+  htmlToPlainText,
+  injectTeamsMentionMarkup,
+  MAX_ATTACHMENT_BYTES,
+  normalizePreviewText,
+} from "@teamdust/shared/messageFormat";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -685,6 +693,7 @@ export const layer = Layer.effect(
               content: input.content,
               format: input.format ?? "text",
               displayName: displayNameFromUpn(session.upn),
+              subject: input.subject,
               rootMessageId: input.rootMessageId,
               quote:
                 quotedSource === null
@@ -700,23 +709,30 @@ export const layer = Layer.effect(
         });
         const plainText =
           (input.format ?? "text") === "html" ? htmlToPlainText(input.content) : input.content;
+        const baseHtml =
+          (input.format ?? "text") === "html" ? input.content : `<p>${escapeHtml(plainText)}</p>`;
+        const mentionResult = injectTeamsMentionMarkup(baseHtml, input.mentions ?? []);
+        const normalizedSubject = input.subject?.trim() || null;
         const message: Message = {
           id: sent.id,
           conversationId: input.conversationId,
           tenantId,
           rootMessageId: input.rootMessageId ?? null,
+          subject: normalizedSubject,
           fromMri: session.selfMri,
           fromDisplayName: displayNameFromUpn(session.upn),
-          contentHtml:
-            (input.format ?? "text") === "html" ? input.content : `<p>${escapeHtml(plainText)}</p>`,
+          contentHtml: mentionResult.html,
           plainText,
           messageType: "RichText/Html",
           createdAt: sent.createdAt,
           editedAt: null,
           deleted: false,
           isSelf: true,
+          pinned: false,
+          bookmarked: false,
           reactions: [],
           attachments: [],
+          cards: [],
           quote:
             quotedSource === null
               ? null
@@ -726,7 +742,7 @@ export const layer = Layer.effect(
                   content: normalizePreviewText(quotedSource.plainText, 240),
                   timestamp: quotedSource.createdAt,
                 },
-          mentions: input.mentions ?? [],
+          mentions: mentionResult.activeMentions,
           replyCount: 0,
           readByCount: 1,
         };
@@ -741,6 +757,12 @@ export const layer = Layer.effect(
 
       sendAttachment: Effect.fn("TeamsService.sendAttachment")(function* (input) {
         yield* requireWritable("messages.sendAttachment");
+        const bytes = Buffer.from(input.dataBase64, "base64");
+        if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
+          return yield* new InvalidInputError({
+            reason: "Attachment exceeds the 25 MB upload limit.",
+          });
+        }
         const tenantId = yield* resolveTenant(input.tenantId);
         const client = getClient(tenantId);
         const session = yield* Effect.tryPromise({
@@ -752,7 +774,6 @@ export const layer = Layer.effect(
           conversation && conversation.members.length > 0
             ? conversation.members.map((m) => m.mri)
             : [session.selfMri];
-        const bytes = Buffer.from(input.dataBase64, "base64");
         const sent = yield* Effect.tryPromise({
           try: () =>
             client.sendAttachment({
@@ -762,34 +783,41 @@ export const layer = Layer.effect(
               bytes,
               displayName: displayNameFromUpn(session.upn),
               participantIds: participants,
+              caption: input.caption,
+              rootMessageId: input.rootMessageId,
             }),
           catch: (cause) => toApiError("messages.sendAttachment", cause),
         });
+        const caption = input.caption?.trim() || "";
         const message: Message = {
           id: sent.id,
           conversationId: input.conversationId,
           tenantId,
-          rootMessageId: null,
+          rootMessageId: input.rootMessageId ?? null,
+          subject: null,
           fromMri: session.selfMri,
           fromDisplayName: displayNameFromUpn(session.upn),
-          contentHtml: `<p>${escapeHtml(input.fileName)}</p>`,
-          plainText: input.caption?.trim() || input.fileName,
+          contentHtml: caption.length > 0 ? `<p>${escapeHtml(caption)}</p>` : "",
+          plainText: caption || input.fileName,
           messageType: "RichText/Html",
           createdAt: sent.createdAt,
           editedAt: null,
           deleted: false,
           isSelf: true,
+          pinned: false,
+          bookmarked: false,
           reactions: [],
           attachments: [
             {
               id: sent.id,
               name: input.fileName,
               contentType: input.mimeType,
-              url: "",
+              url: sent.url,
               isImage: input.mimeType.startsWith("image/"),
               sizeBytes: bytes.byteLength,
             },
           ],
+          cards: [],
           quote: null,
           mentions: [],
           replyCount: 0,
@@ -800,6 +828,72 @@ export const layer = Layer.effect(
           _tag: "MessagesUpdated",
           tenantId,
           conversationId: input.conversationId,
+        });
+        return message;
+      }),
+
+      forwardMessage: Effect.fn("TeamsService.forwardMessage")(function* (input) {
+        yield* requireWritable("messages.forward");
+        const tenantId = yield* resolveTenant(input.tenantId);
+        const sourceMessage = db.getMessage(tenantId, input.sourceConversationId, input.messageId);
+        if (sourceMessage === null) {
+          return yield* new MessageNotFoundError({
+            conversationId: input.sourceConversationId,
+            messageId: input.messageId,
+          });
+        }
+        const sourceConversation = db.getConversation(tenantId, input.sourceConversationId);
+        const client = getClient(tenantId);
+        const session = yield* Effect.tryPromise({
+          try: () => client.ensureSession(),
+          catch: (cause) => toApiError("auth.session", cause),
+        });
+        const forwardedHtml = buildForwardedMessageHtml({
+          originalAuthor: sourceMessage.fromDisplayName,
+          sourceTitle: sourceConversation?.title ?? "Teams",
+          originalText: sourceMessage.plainText,
+          comment: input.comment,
+        });
+        const sent = yield* Effect.tryPromise({
+          try: () =>
+            client.sendMessage({
+              conversationId: input.targetConversationId,
+              content: forwardedHtml,
+              format: "html",
+              displayName: displayNameFromUpn(session.upn),
+            }),
+          catch: (cause) => toApiError("messages.forward", cause),
+        });
+        const message: Message = {
+          id: sent.id,
+          conversationId: input.targetConversationId,
+          tenantId,
+          rootMessageId: null,
+          subject: null,
+          fromMri: session.selfMri,
+          fromDisplayName: displayNameFromUpn(session.upn),
+          contentHtml: forwardedHtml,
+          plainText: htmlToPlainText(forwardedHtml),
+          messageType: "RichText/Html",
+          createdAt: sent.createdAt,
+          editedAt: null,
+          deleted: false,
+          isSelf: true,
+          pinned: false,
+          bookmarked: false,
+          reactions: [],
+          attachments: [],
+          cards: [],
+          quote: null,
+          mentions: [],
+          replyCount: 0,
+          readByCount: 1,
+        };
+        db.upsertMessages([message]);
+        yield* PubSub.publish(changesHub, {
+          _tag: "MessagesUpdated",
+          tenantId,
+          conversationId: input.targetConversationId,
         });
         return message;
       }),
@@ -913,6 +1007,55 @@ export const layer = Layer.effect(
           conversationId: input.conversationId,
         });
         return updated;
+      }),
+
+      pinMessage: Effect.fn("TeamsService.pinMessage")(function* (input) {
+        yield* requireWritable("messages.pin");
+        const tenantId = yield* resolveTenant(input.tenantId);
+        const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
+        if (existing === null) {
+          return yield* new MessageNotFoundError({
+            conversationId: input.conversationId,
+            messageId: input.messageId,
+          });
+        }
+        const client = getClient(tenantId);
+        yield* Effect.tryPromise({
+          try: () => client.setPinnedMessage(input.conversationId, input.messageId, input.pinned),
+          catch: (cause) => toApiError("messages.pin", cause),
+        });
+        db.setMessagePinned(tenantId, input.conversationId, input.messageId, input.pinned);
+        const updated: Message = { ...existing, pinned: input.pinned };
+        yield* PubSub.publish(changesHub, {
+          _tag: "MessagesUpdated",
+          tenantId,
+          conversationId: input.conversationId,
+        });
+        return updated;
+      }),
+
+      bookmarkMessage: Effect.fn("TeamsService.bookmarkMessage")(function* (input) {
+        const tenantId = yield* resolveTenant(input.tenantId);
+        const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
+        if (existing === null) {
+          return yield* new MessageNotFoundError({
+            conversationId: input.conversationId,
+            messageId: input.messageId,
+          });
+        }
+        db.setMessageBookmarked(tenantId, input.conversationId, input.messageId, input.bookmarked);
+        const updated: Message = { ...existing, bookmarked: input.bookmarked };
+        yield* PubSub.publish(changesHub, {
+          _tag: "MessagesUpdated",
+          tenantId,
+          conversationId: input.conversationId,
+        });
+        return updated;
+      }),
+
+      listBookmarkedMessages: Effect.fn("TeamsService.listBookmarkedMessages")(function* (input) {
+        const tenantId = yield* resolveTenant(input.tenantId);
+        return db.listBookmarkedMessages(tenantId, input.limit);
       }),
 
       searchMessages: Effect.fn("TeamsService.searchMessages")(function* (input) {

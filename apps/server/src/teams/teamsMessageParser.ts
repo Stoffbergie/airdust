@@ -14,6 +14,7 @@ import {
   normalizePreviewText,
   parseConsumptionHorizonMs,
 } from "@teamdust/shared/messageFormat";
+import { parseMessageCards } from "@teamdust/shared/richMessage";
 
 import type { ReadReceiptInput } from "../store/CacheDb.ts";
 
@@ -100,10 +101,14 @@ export function parseAttachments(rawFiles: unknown): ReadonlyArray<MessageAttach
   return files
     .map((item, index): MessageAttachment | null => {
       const file = asRecord(item);
-      const url = asString(file.objectUrl || file.fileUrl || file.url).trim();
+      const fileInfo = asRecord(file.fileInfo);
+      const url = asString(
+        file.objectUrl || file.fileUrl || file.shareUrl || fileInfo.fileUrl || file.url,
+      ).trim();
       const name = asString(file.fileName || file.title || file.name).trim();
       if (url.length === 0 && name.length === 0) return null;
-      const ext = asString(file.fileType).toLowerCase();
+      const extFromName = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
+      const ext = (asString(file.fileType) || extFromName).toLowerCase();
       const isImage = ["png", "jpg", "jpeg", "gif", "webp", "avif"].includes(ext);
       return {
         id: asString(file.id || file.itemid) || `att-${index}`,
@@ -154,6 +159,9 @@ export function parseTeamsMessage(options: {
     props.isdeleted === true ||
     props.isdeleted === "true";
   const rootMessageId = asString(raw.rootMessageId || props.rootMessageId).trim() || null;
+  const subject = asString(props.subject).trim() || null;
+  const pinned = props.pinned === true || asString(props.pinned) === "true";
+  const cards = deleted ? [] : parseMessageCards(props.cards, raw.attachments);
   const isSelf = fromMri === selfMri;
   const createdAt =
     asString(raw.originalarrivaltime || raw.composetime).trim() || new Date().toISOString();
@@ -163,6 +171,7 @@ export function parseTeamsMessage(options: {
     conversationId,
     tenantId,
     rootMessageId: rootMessageId === id ? null : rootMessageId,
+    subject: deleted ? null : subject,
     fromMri,
     fromDisplayName: asString(raw.imdisplayname).trim() || fromMri,
     contentHtml: deleted ? "" : rawHtml,
@@ -172,8 +181,11 @@ export function parseTeamsMessage(options: {
     editedAt: asString(props.edittime).trim() || null,
     deleted,
     isSelf,
+    pinned: deleted ? false : pinned,
+    bookmarked: false,
     reactions: parseReactions(props.emotions, selfMri),
     attachments: parseAttachments(props.files),
+    cards,
     quote,
     mentions: parseMentions(props.mentions),
     replyCount: 0,

@@ -37,6 +37,7 @@ describe("CacheDb", () => {
           conversationId: "19:conv-1@unq.gbl.spaces",
           tenantId: "tenant-a",
           rootMessageId: null,
+          subject: "Release Plan",
           fromMri: "8:orgid:maya",
           fromDisplayName: "Maya Lin",
           contentHtml: "<p>SQLite FTS5 indexing is blazing fast</p>",
@@ -46,8 +47,11 @@ describe("CacheDb", () => {
           editedAt: null,
           deleted: false,
           isSelf: false,
+          pinned: false,
+          bookmarked: false,
           reactions: [],
           attachments: [],
+          cards: [],
           quote: null,
           mentions: [],
           replyCount: 0,
@@ -60,9 +64,15 @@ describe("CacheDb", () => {
       expect(hits[0]?.messageId).toBe("msg-1");
       expect(hits[0]?.conversationTitle).toBe("Maya Lin");
 
+      db.setMessagePinned("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1", true);
+      db.setMessageBookmarked("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1", true);
+      expect(db.getMessage("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1")?.pinned).toBe(true);
+      expect(db.listBookmarkedMessages("tenant-a")).toHaveLength(1);
+
       db.markMessageDeleted("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1");
       const afterDelete = db.searchMessages({ tenantId: "tenant-a", query: "blazing" });
       expect(afterDelete).toHaveLength(0);
+      expect(db.listBookmarkedMessages("tenant-a")).toHaveLength(0);
 
       const counts = db.getCounts(
         "tenant-a",
@@ -131,8 +141,12 @@ describe("CacheDb", () => {
           editedAt: null,
           deleted: false,
           isSelf: num % 2 === 0,
+          subject: null,
+          pinned: false,
+          bookmarked: false,
           reactions: [],
           attachments: [],
+          cards: [],
           quote: null,
           mentions: [],
           replyCount: 0,
