@@ -6,3 +6,7 @@ export const GET_APP_UPDATE_STATE_CHANNEL = "teamdust:get-app-update-state";
 export const APP_UPDATE_STATE_CHANNEL = "teamdust:app-update-state";
 export const CHECK_FOR_APP_UPDATES_CHANNEL = "teamdust:check-for-app-updates";
 export const INSTALL_APP_UPDATE_CHANNEL = "teamdust:install-app-update";
+export const GET_LAUNCH_AT_LOGIN_CHANNEL = "teamdust:get-launch-at-login";
+export const SET_LAUNCH_AT_LOGIN_CHANNEL = "teamdust:set-launch-at-login";
+export const GET_COMMAND_LINE_TOOL_CHANNEL = "teamdust:get-command-line-tool";
+export const LINK_COMMAND_LINE_TOOL_CHANNEL = "teamdust:link-command-line-tool";

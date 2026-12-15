@@ -35,6 +35,20 @@ export interface DesktopUpdateState {
   readonly message: string | null;
 }
 
+/** Whether Teamdust starts automatically when the user logs in on macOS. */
+export interface DesktopLaunchAtLogin {
+  readonly enabled: boolean;
+  readonly needsApproval: boolean;
+  readonly canChange: boolean;
+}
+
+/** The `teamdust` command line tool bundled inside the packaged app. */
+export interface DesktopCommandLineTool {
+  readonly path: string | null;
+  readonly linkedAt: string | null;
+  readonly problem: string | null;
+}
+
 /** Exposed to the renderer as `window.teamdustDesktop` by the desktop preload. */
 export interface DesktopBridge {
   readonly getServerConnection: () => DesktopServerConnection | null;
@@ -49,4 +63,8 @@ export interface DesktopBridge {
   readonly onAppUpdateState: (listener: (state: DesktopUpdateState) => void) => DesktopUnsubscribe;
   readonly checkForAppUpdates: () => Promise<DesktopUpdateState>;
   readonly installAppUpdate: () => Promise<boolean>;
+  readonly getLaunchAtLogin: () => Promise<DesktopLaunchAtLogin>;
+  readonly setLaunchAtLogin: (enabled: boolean) => Promise<DesktopLaunchAtLogin>;
+  readonly getCommandLineTool: () => Promise<DesktopCommandLineTool>;
+  readonly linkCommandLineTool: () => Promise<DesktopCommandLineTool>;
 }

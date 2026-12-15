@@ -17,6 +17,12 @@ import {
   registerAppSchemePrivileges,
   serverOriginOf,
 } from "./electron/appProtocol.ts";
+import { handleCommandLineTool } from "./electron/commandLineTool.ts";
+import { openExternalUrl } from "./electron/externalUrl.ts";
+import { handleLaunchAtLogin, wasOpenedAtLogin } from "./electron/launchAtLogin.ts";
+import { attachPasteAndMatchStyle } from "./electron/pasteAndMatchStyle.ts";
+import { attachTextContextMenu } from "./electron/textContextMenu.ts";
+import { restoreWindowState, trackWindowState } from "./electron/windowState.ts";
 import {
   GET_SERVER_CONNECTION_CHANNEL,
   NOTIFICATION_CLICK_CHANNEL,
@@ -24,6 +30,11 @@ import {
   SHOW_NOTIFICATION_CHANNEL,
 } from "./ipc/channels.ts";
 import { handleAppUpdates } from "./updates/appUpdates.ts";
+
+const DEFAULT_WINDOW_WIDTH = 1320;
+const DEFAULT_WINDOW_HEIGHT = 880;
+const MIN_WINDOW_WIDTH = 960;
+const MIN_WINDOW_HEIGHT = 620;
 
 Electron.app.setName("Teamdust");
 if (process.platform === "darwin") {
@@ -60,19 +71,20 @@ let mainWindow: Electron.BrowserWindow | null = null;
 let isQuitting = false;
 let serverConnection: DesktopServerConnection | null = null;
 let desktopReady = false;
-let pendingWindowOpen = !startedInBackground;
+let pendingWindowOpen = false;
 
 function isFromAppMainFrame(event: Electron.IpcMainInvokeEvent): boolean {
   if (mainWindow === null || mainWindow.isDestroyed()) return false;
   return event.senderFrame !== null && event.senderFrame === mainWindow.webContents.mainFrame;
 }
 
-function createMainWindow(): Electron.BrowserWindow {
+function createMainWindow(show = true): Electron.BrowserWindow {
+  const restored = restoreWindowState({ width: MIN_WINDOW_WIDTH, height: MIN_WINDOW_HEIGHT });
   const win = new Electron.BrowserWindow({
-    width: 1320,
-    height: 880,
-    minWidth: 960,
-    minHeight: 620,
+    ...(restored.bounds ?? { width: DEFAULT_WINDOW_WIDTH, height: DEFAULT_WINDOW_HEIGHT }),
+    minWidth: MIN_WINDOW_WIDTH,
+    minHeight: MIN_WINDOW_HEIGHT,
+    show,
     title: "Teamdust",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     webPreferences: {
@@ -81,6 +93,21 @@ function createMainWindow(): Electron.BrowserWindow {
       nodeIntegration: false,
     },
   });
+
+  if (restored.isMaximized) {
+    if (show) {
+      win.maximize();
+    } else {
+      win.once("show", () => {
+        if (!win.isDestroyed()) win.maximize();
+      });
+    }
+  }
+  trackWindowState(win, { initiallyShown: show });
+  attachTextContextMenu(win, (url) => {
+    void openExternalUrl(url);
+  });
+  attachPasteAndMatchStyle(win);
 
   win.on("close", (event) => {
     if (isQuitting || process.platform !== "darwin") return;
@@ -98,7 +125,7 @@ function presentMainWindow(): void {
     return;
   }
   if (mainWindow === null || mainWindow.isDestroyed()) {
-    mainWindow = createMainWindow();
+    mainWindow = createMainWindow(true);
   } else {
     mainWindow.show();
     mainWindow.focus();
@@ -111,20 +138,7 @@ Electron.ipcMain.on(GET_SERVER_CONNECTION_CHANNEL, (event) => {
 
 Electron.ipcMain.handle(OPEN_EXTERNAL_CHANNEL, async (_event, rawUrl: unknown) => {
   if (typeof rawUrl !== "string") return false;
-  try {
-    const parsed = new URL(rawUrl);
-    if (
-      parsed.protocol !== "https:" &&
-      parsed.protocol !== "http:" &&
-      parsed.protocol !== "mailto:"
-    ) {
-      return false;
-    }
-    await Electron.shell.openExternal(parsed.toString());
-    return true;
-  } catch {
-    return false;
-  }
+  return openExternalUrl(rawUrl);
 });
 
 const activeNotifications = new Set<Electron.Notification>();
@@ -184,6 +198,14 @@ const startDesktop = Effect.gen(function* () {
     handleAppProtocol(webDirectory, serverOriginOf(backend.connection.socketUrl));
   }
   yield* Effect.acquireRelease(
+    Effect.sync(() => handleLaunchAtLogin(isFromAppMainFrame)),
+    (dispose) => Effect.sync(dispose),
+  );
+  yield* Effect.acquireRelease(
+    Effect.sync(() => handleCommandLineTool(isFromAppMainFrame)),
+    (dispose) => Effect.sync(dispose),
+  );
+  yield* Effect.acquireRelease(
     Effect.sync(() =>
       handleAppUpdates({
         isTrustedSender: isFromAppMainFrame,
@@ -193,9 +215,15 @@ const startDesktop = Effect.gen(function* () {
     (dispose) => Effect.sync(dispose),
   );
   desktopReady = true;
+  const openedAtLogin = wasOpenedAtLogin();
+  if (!startedInBackground && !openedAtLogin) {
+    pendingWindowOpen = true;
+  }
   if (pendingWindowOpen) {
     pendingWindowOpen = false;
     presentMainWindow();
+  } else if (openedAtLogin && !startedInBackground) {
+    mainWindow = createMainWindow(false);
   }
   yield* Effect.callback<void>((resume) => {
     Electron.app.once("will-quit", () => resume(Effect.void));

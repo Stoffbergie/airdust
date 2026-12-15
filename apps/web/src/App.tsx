@@ -4,6 +4,8 @@ import type {
   BookmarkedMessage,
   CalendarEvent,
   Conversation,
+  DesktopCommandLineTool,
+  DesktopLaunchAtLogin,
   DesktopUpdateState,
   EngineStatus,
   LocalConnection,
@@ -92,6 +94,30 @@ function describeAppUpdateState(state: DesktopUpdateState | null): string | unde
     case "error":
       return `v${state.currentVersion}`;
   }
+}
+
+function describeLaunchAtLogin(
+  state: DesktopLaunchAtLogin | null,
+  error: string | null,
+): string | undefined {
+  if (error !== null) return error;
+  if (state === null) return undefined;
+  if (!state.canChange) return "Installed macOS app only";
+  if (state.needsApproval) return "Approve in System Settings";
+  return state.enabled ? "On" : "Off";
+}
+
+function describeCommandLineTool(
+  tool: DesktopCommandLineTool | null,
+  error: string | null,
+): string | undefined {
+  if (error !== null) return error;
+  if (tool === null) return undefined;
+  if (tool.path === null) return "Installed app only";
+  if (tool.problem !== null) return tool.problem;
+  return tool.linkedAt !== null
+    ? "Linked in ~/.local/bin (ensure it is in PATH)"
+    : "Link into ~/.local/bin";
 }
 
 const EMPTY_COUNTS: ScopeCounts = {
@@ -221,6 +247,10 @@ export function App() {
   const [themeState, setThemeState] = useState<ThemeState | null>(null);
   const [localConnections, setLocalConnections] = useState<ReadonlyArray<LocalConnection>>([]);
   const [appUpdate, setAppUpdate] = useState<DesktopUpdateState | null>(null);
+  const [launchAtLogin, setLaunchAtLogin] = useState<DesktopLaunchAtLogin | null>(null);
+  const [launchAtLoginError, setLaunchAtLoginError] = useState<string | null>(null);
+  const [cliTool, setCliTool] = useState<DesktopCommandLineTool | null>(null);
+  const [cliToolError, setCliToolError] = useState<string | null>(null);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [place, setPlace] = useState<Place>("chats");
@@ -277,6 +307,29 @@ export function App() {
     loadingOlderTarget.tenantId === selected.tenantId &&
     loadingOlderTarget.conversationId === selected.conversationId;
 
+  const refreshDesktopSettings = useCallback(() => {
+    const desktop = window.teamdustDesktop;
+    if (desktop === undefined) return;
+    void desktop
+      .getLaunchAtLogin()
+      .then((next) => {
+        if (next) {
+          setLaunchAtLogin(next);
+          setLaunchAtLoginError(null);
+        }
+      })
+      .catch(() => undefined);
+    void desktop
+      .getCommandLineTool()
+      .then((next) => {
+        if (next) {
+          setCliTool(next);
+          setCliToolError(null);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     const desktop = window.teamdustDesktop;
     if (desktop === undefined) return;
@@ -290,11 +343,21 @@ export function App() {
         if (active && next) setAppUpdate(next);
       })
       .catch(() => undefined);
+    refreshDesktopSettings();
+    const onFocus = () => refreshDesktopSettings();
+    window.addEventListener("focus", onFocus);
     return () => {
       active = false;
+      window.removeEventListener("focus", onFocus);
       stop();
     };
-  }, []);
+  }, [refreshDesktopSettings]);
+
+  useEffect(() => {
+    if (paletteOpen) {
+      refreshDesktopSettings();
+    }
+  }, [paletteOpen, refreshDesktopSettings]);
 
   useEffect(() => {
     selectedRef.current = selected;
@@ -1305,7 +1368,9 @@ export function App() {
 
   const paletteActions = useMemo<ReadonlyArray<PaletteAction>>(() => {
     const updateDetail = describeAppUpdateState(appUpdate);
-    const updateActions: ReadonlyArray<PaletteAction> =
+    const launchAtLoginDetail = describeLaunchAtLogin(launchAtLogin, launchAtLoginError);
+    const cliToolDetail = describeCommandLineTool(cliTool, cliToolError);
+    const desktopActions: ReadonlyArray<PaletteAction> =
       typeof window !== "undefined" && window.teamdustDesktop !== undefined
         ? [
             {
@@ -1325,6 +1390,56 @@ export function App() {
                     if (next !== null) setAppUpdate(next);
                   });
                 }
+              },
+            },
+            {
+              id: "toggle-launch-at-login",
+              label: launchAtLogin?.enabled ? "Disable launch at login" : "Launch at login",
+              ...(launchAtLoginDetail !== undefined ? { detail: launchAtLoginDetail } : {}),
+              group: "App",
+              keywords: "startup login autostart macos",
+              run: () => {
+                const desktop = window.teamdustDesktop;
+                if (desktop === undefined) return;
+                void desktop
+                  .getLaunchAtLogin()
+                  .then((current) => {
+                    if (current === null) return null;
+                    setLaunchAtLogin(current);
+                    if (!current.canChange) return current;
+                    return desktop.setLaunchAtLogin(!current.enabled);
+                  })
+                  .then((next) => {
+                    if (next !== null) {
+                      setLaunchAtLogin(next);
+                      setLaunchAtLoginError(null);
+                    }
+                  })
+                  .catch(() => {
+                    setLaunchAtLoginError("Could not update login setting");
+                  });
+              },
+            },
+            {
+              id: "link-cli-tool",
+              label: "Install teamdust CLI",
+              ...(cliToolDetail !== undefined ? { detail: cliToolDetail } : {}),
+              group: "App",
+              keywords: "cli path symlink terminal mcp",
+              run: () => {
+                const desktop = window.teamdustDesktop;
+                if (desktop === undefined) return;
+                void desktop
+                  .linkCommandLineTool()
+                  .then((next) => {
+                    if (next !== null) {
+                      setCliTool(next);
+                      setCliToolError(null);
+                    }
+                  })
+                  .catch(() => {
+                    setCliToolError("Could not link CLI");
+                  });
               },
             },
           ]
@@ -1390,7 +1505,7 @@ export function App() {
           setSidebarCollapsed((prev) => !prev);
         },
       },
-      ...updateActions,
+      ...desktopActions,
       ...(activeConversation !== null
         ? [
             {
@@ -1464,6 +1579,10 @@ export function App() {
     accounts,
     activeConversation,
     appUpdate,
+    cliTool,
+    cliToolError,
+    launchAtLogin,
+    launchAtLoginError,
     handleSetAvailability,
     handleSwitchAccount,
     place,
