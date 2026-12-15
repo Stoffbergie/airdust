@@ -1,5 +1,7 @@
 import type { CallIceServer, CallQualityPreset } from "@teamdust/contracts";
 
+import { createMicLevelMonitor } from "./callDevices.ts";
+
 export interface CallMediaStats {
   readonly audioCodec: string | null;
   readonly videoCodec: string | null;
@@ -74,6 +76,9 @@ export interface WebRtcEngineCallbacks {
   readonly onRenegotiationOffer?: (sdpOffer: string, audioOnly: boolean) => Promise<boolean>;
   readonly onHardwareMuteToggle?: () => void;
   readonly onIceRestart?: () => void;
+  readonly onSpeakingWhileMutedChange?: (speaking: boolean) => void;
+  readonly onAudioInputFallback?: () => void;
+  readonly onVideoInputFallback?: () => void;
 }
 
 const ICE_GATHER_TIMEOUT_MS = 2_500;
@@ -239,13 +244,22 @@ export class WebRtcCallEngine {
   private readonly callbacks: WebRtcEngineCallbacks;
   private pc: RTCPeerConnection | null = null;
   private audioTrack: MediaStreamTrack | null = null;
+  private pendingAudioTrack: MediaStreamTrack | null = null;
   private cameraTrack: MediaStreamTrack | null = null;
   private screenTrack: MediaStreamTrack | null = null;
+  private audioSender: RTCRtpSender | null = null;
   private videoSender: RTCRtpSender | null = null;
   private videoTransceiver: RTCRtpTransceiver | null = null;
   private sessionGeneration = 0;
+  private audioDeviceRequestGeneration = 0;
   private cameraRequestGeneration = 0;
   private screenRequestGeneration = 0;
+  private isMuted = false;
+  private selectedVideoDeviceId: string | undefined;
+  private mutedMonitorTrack: MediaStreamTrack | null = null;
+  private stopMutedMonitor: (() => void) | null = null;
+  private mutedSpeechClearTimer: number | null = null;
+  private speakingWhileMuted = false;
   private remoteTracks = new Map<string, RemoteMediaTrack>();
   private statsTimer: number | null = null;
   private lastBytesSent = 0;
@@ -360,15 +374,99 @@ export class WebRtcCallEngine {
     this.callbacks.onRemoteTracksChange([...this.remoteTracks.values()]);
   }
 
+  private emitSpeakingWhileMuted(speaking: boolean): void {
+    if (this.speakingWhileMuted === speaking) return;
+    this.speakingWhileMuted = speaking;
+    this.callbacks.onSpeakingWhileMutedChange?.(speaking);
+  }
+
+  private stopMutedSpeechMonitor(): void {
+    if (this.mutedSpeechClearTimer !== null) {
+      window.clearTimeout(this.mutedSpeechClearTimer);
+      this.mutedSpeechClearTimer = null;
+    }
+    if (this.stopMutedMonitor !== null) {
+      this.stopMutedMonitor();
+      this.stopMutedMonitor = null;
+    }
+    if (this.mutedMonitorTrack !== null) {
+      this.mutedMonitorTrack.stop();
+      this.mutedMonitorTrack = null;
+    }
+    this.emitSpeakingWhileMuted(false);
+  }
+
+  private startMutedSpeechMonitor(): void {
+    this.stopMutedSpeechMonitor();
+    if (!this.isMuted || this.audioTrack === null || this.audioTrack.readyState !== "live") {
+      return;
+    }
+    let clone: MediaStreamTrack;
+    try {
+      clone = this.audioTrack.clone();
+    } catch {
+      return;
+    }
+    clone.enabled = true;
+    this.mutedMonitorTrack = clone;
+    const gen = this.sessionGeneration;
+    let hotCount = 0;
+    this.stopMutedMonitor = createMicLevelMonitor(
+      new MediaStream([clone]),
+      (level) => {
+        if (gen !== this.sessionGeneration || !this.isMuted) return;
+        if (level >= 0.22) {
+          hotCount += 1;
+          if (hotCount >= 3) {
+            if (this.mutedSpeechClearTimer !== null) {
+              window.clearTimeout(this.mutedSpeechClearTimer);
+            }
+            this.emitSpeakingWhileMuted(true);
+            this.mutedSpeechClearTimer = window.setTimeout(() => {
+              this.mutedSpeechClearTimer = null;
+              if (gen === this.sessionGeneration) {
+                this.emitSpeakingWhileMuted(false);
+              }
+            }, 2_200);
+          }
+        } else {
+          hotCount = 0;
+        }
+      },
+      140,
+    );
+  }
+
+  private bindAudioTrackEnded(track: MediaStreamTrack): void {
+    track.addEventListener("ended", () => {
+      if (this.audioTrack !== track || this.pc === null) return;
+      void this.switchAudioInput(undefined).then((result) => {
+        if (result.ok) this.callbacks.onAudioInputFallback?.();
+      });
+    });
+  }
+
+  private bindCameraTrackEnded(track: MediaStreamTrack): void {
+    track.addEventListener("ended", () => {
+      if (this.cameraTrack !== track || this.pc === null) return;
+      void this.switchVideoInput(undefined).then((result) => {
+        if (result.ok) this.callbacks.onVideoInputFallback?.();
+      });
+    });
+  }
+
   async createOfferSession(options: {
     readonly iceServers: ReadonlyArray<CallIceServer>;
     readonly audioOnly: boolean;
     readonly qualityPreset: CallQualityPreset;
+    readonly initialMuted?: boolean;
     readonly audioDeviceId?: string;
     readonly videoDeviceId?: string;
   }): Promise<string> {
     this.dispose();
     const gen = this.sessionGeneration;
+    this.isMuted = options.initialMuted ?? false;
+    this.selectedVideoDeviceId = options.videoDeviceId;
     this.currentPreset = options.audioOnly ? "audio" : options.qualityPreset;
     const spec = CALL_QUALITY_PRESETS[this.currentPreset];
 
@@ -410,18 +508,24 @@ export class WebRtcCallEngine {
     });
 
     if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-      const audioConstraints: MediaTrackConstraints = {
+      const baseAudioConstraints: MediaTrackConstraints = {
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: true,
+      };
+      const audioConstraints: MediaTrackConstraints = {
+        ...baseAudioConstraints,
         ...(options.audioDeviceId ? { deviceId: { exact: options.audioDeviceId } } : {}),
+      };
+      const baseVideoConstraints: MediaTrackConstraints = {
+        width: { ideal: spec.width, max: spec.width },
+        height: { ideal: spec.height, max: spec.height },
+        frameRate: { ideal: spec.maxFramerate, max: spec.maxFramerate },
       };
       const videoConstraints: boolean | MediaTrackConstraints = spec.audioOnly
         ? false
         : {
-            width: { ideal: spec.width, max: spec.width },
-            height: { ideal: spec.height, max: spec.height },
-            frameRate: { ideal: spec.maxFramerate, max: spec.maxFramerate },
+            ...baseVideoConstraints,
             ...(options.videoDeviceId ? { deviceId: { exact: options.videoDeviceId } } : {}),
           };
       let stream: MediaStream | null = null;
@@ -431,9 +535,17 @@ export class WebRtcCallEngine {
           video: videoConstraints,
         });
       } catch {
-        if (!spec.audioOnly) {
+        if (options.audioDeviceId || options.videoDeviceId) {
           stream = await navigator.mediaDevices
-            .getUserMedia({ audio: audioConstraints, video: false })
+            .getUserMedia({
+              audio: baseAudioConstraints,
+              video: spec.audioOnly ? false : baseVideoConstraints,
+            })
+            .catch(() => null);
+        }
+        if (stream === null && !spec.audioOnly) {
+          stream = await navigator.mediaDevices
+            .getUserMedia({ audio: baseAudioConstraints, video: false })
             .catch(() => null);
         }
       }
@@ -445,14 +557,21 @@ export class WebRtcCallEngine {
       this.cameraTrack = stream?.getVideoTracks()[0] ?? null;
       if (this.cameraTrack !== null) {
         setTrackContentHint(this.cameraTrack, "motion");
+        this.bindCameraTrackEnded(this.cameraTrack);
       }
     }
 
     if (this.audioTrack !== null) {
+      this.audioTrack.enabled = !this.isMuted;
+      this.bindAudioTrackEnded(this.audioTrack);
       const audioSender = pc.addTrack(this.audioTrack, new MediaStream([this.audioTrack]));
+      this.audioSender = audioSender;
       await applyAudioSenderPriority(audioSender);
       if (gen !== this.sessionGeneration) return "";
-      syncMediaSessionMicrophoneActive(this.audioTrack.enabled);
+      syncMediaSessionMicrophoneActive(!this.isMuted);
+      if (this.isMuted) {
+        this.startMutedSpeechMonitor();
+      }
     } else {
       pc.addTransceiver("audio", { direction: "recvonly" });
     }
@@ -497,10 +616,111 @@ export class WebRtcCallEngine {
   }
 
   setMuted(muted: boolean): void {
+    this.isMuted = muted;
     if (this.audioTrack !== null) {
       this.audioTrack.enabled = !muted;
     }
+    if (this.pendingAudioTrack !== null) {
+      this.pendingAudioTrack.enabled = !muted;
+    }
     syncMediaSessionMicrophoneActive(!muted);
+    if (muted) {
+      this.startMutedSpeechMonitor();
+    } else {
+      this.stopMutedSpeechMonitor();
+    }
+  }
+
+  async switchAudioInput(
+    deviceId?: string,
+  ): Promise<{ readonly ok: boolean; readonly activeDeviceId: string | null }> {
+    const req = ++this.audioDeviceRequestGeneration;
+    const gen = this.sessionGeneration;
+    if (
+      this.pc === null ||
+      this.audioSender === null ||
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      return { ok: false, activeDeviceId: null };
+    }
+    const baseConstraints: MediaTrackConstraints = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    };
+    let stream: MediaStream | null = null;
+    let usedFallback = false;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...baseConstraints,
+          ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+        },
+        video: false,
+      });
+    } catch {
+      if (deviceId) {
+        usedFallback = true;
+        stream = await navigator.mediaDevices
+          .getUserMedia({ audio: baseConstraints, video: false })
+          .catch(() => null);
+      }
+    }
+    if (stream === null) return { ok: false, activeDeviceId: null };
+    if (gen !== this.sessionGeneration || req !== this.audioDeviceRequestGeneration) {
+      stopMediaStream(stream);
+      return { ok: false, activeDeviceId: null };
+    }
+    const newTrack = stream.getAudioTracks()[0] ?? null;
+    if (newTrack === null) {
+      stopMediaStream(stream);
+      return { ok: false, activeDeviceId: null };
+    }
+    this.pendingAudioTrack = newTrack;
+    newTrack.enabled = !this.isMuted;
+    this.bindAudioTrackEnded(newTrack);
+    const replaced =
+      this.audioSender !== null &&
+      (await this.audioSender.replaceTrack(newTrack).then(
+        () => true,
+        () => false,
+      ));
+    if (this.pendingAudioTrack === newTrack) {
+      this.pendingAudioTrack = null;
+    }
+    if (!replaced || gen !== this.sessionGeneration || req !== this.audioDeviceRequestGeneration) {
+      newTrack.stop();
+      return { ok: false, activeDeviceId: null };
+    }
+    newTrack.enabled = !this.isMuted;
+    this.stopMutedSpeechMonitor();
+    if (this.audioTrack !== null && this.audioTrack !== newTrack) {
+      this.audioTrack.stop();
+    }
+    this.audioTrack = newTrack;
+    if (this.isMuted) {
+      this.startMutedSpeechMonitor();
+    }
+    return { ok: true, activeDeviceId: usedFallback ? null : (deviceId ?? null) };
+  }
+
+  async switchVideoInput(
+    deviceId?: string,
+  ): Promise<{ readonly ok: boolean; readonly activeDeviceId: string | null }> {
+    const previousDeviceId = this.selectedVideoDeviceId;
+    this.selectedVideoDeviceId = deviceId;
+    if (this.cameraTrack === null) {
+      return { ok: true, activeDeviceId: deviceId ?? null };
+    }
+    const ok = await this.setCameraEnabled(true, deviceId);
+    if (!ok) {
+      if (this.selectedVideoDeviceId === deviceId) {
+        this.selectedVideoDeviceId = previousDeviceId;
+      }
+      return { ok: false, activeDeviceId: previousDeviceId ?? null };
+    }
+    return { ok: true, activeDeviceId: this.selectedVideoDeviceId ?? null };
   }
 
   private async renegotiateOutbound(audioOnly: boolean, iceRestart = false): Promise<boolean> {
@@ -621,24 +841,45 @@ export class WebRtcCallEngine {
     }
 
     const gen = this.sessionGeneration;
+    if (videoDeviceId !== undefined) {
+      this.selectedVideoDeviceId = videoDeviceId;
+    }
+    const targetDeviceId = videoDeviceId ?? this.selectedVideoDeviceId;
     const spec =
       this.currentPreset === "audio"
         ? CALL_QUALITY_PRESETS.balanced
         : CALL_QUALITY_PRESETS[this.currentPreset];
+    const baseVideoConstraints: MediaTrackConstraints = {
+      width: { ideal: spec.width, max: spec.width },
+      height: { ideal: spec.height, max: spec.height },
+      frameRate: { ideal: spec.maxFramerate, max: spec.maxFramerate },
+    };
     let capturedTrack: MediaStreamTrack | null = null;
+    let usedFallback = false;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          width: { ideal: spec.width, max: spec.width },
-          height: { ideal: spec.height, max: spec.height },
-          frameRate: { ideal: spec.maxFramerate, max: spec.maxFramerate },
-          ...(videoDeviceId ? { deviceId: { exact: videoDeviceId } } : {}),
-        },
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            ...baseVideoConstraints,
+            ...(targetDeviceId ? { deviceId: { exact: targetDeviceId } } : {}),
+          },
+        });
+      } catch {
+        if (!targetDeviceId) throw new Error("Camera capture failed.");
+        usedFallback = true;
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: baseVideoConstraints,
+        });
+      }
       if (gen !== this.sessionGeneration || cameraReq !== this.cameraRequestGeneration) {
         stopMediaStream(stream);
         return false;
+      }
+      if (usedFallback) {
+        this.selectedVideoDeviceId = undefined;
       }
       const track = stream.getVideoTracks()[0] ?? null;
       if (track === null) {
@@ -646,6 +887,7 @@ export class WebRtcCallEngine {
         return false;
       }
       setTrackContentHint(track, "motion");
+      this.bindCameraTrackEnded(track);
       capturedTrack = track;
       if (this.cameraTrack !== null && this.cameraTrack !== track) {
         this.cameraTrack.stop();
@@ -909,9 +1151,13 @@ export class WebRtcCallEngine {
 
   dispose(): void {
     this.sessionGeneration += 1;
+    this.audioDeviceRequestGeneration += 1;
     this.cameraRequestGeneration += 1;
     this.screenRequestGeneration += 1;
     this.clearIceRestartTimer();
+    this.stopMutedSpeechMonitor();
+    this.isMuted = false;
+    this.selectedVideoDeviceId = undefined;
     this.lastIceRestartAt = 0;
     this.iceRestartInFlight = false;
     setMediaSessionToggleMicrophone(null);
@@ -929,6 +1175,7 @@ export class WebRtcCallEngine {
       window.removeEventListener("online", this.handleNetworkOnline);
       this.onlineBound = false;
     }
+    this.pendingAudioTrack = null;
     if (this.audioTrack !== null) {
       this.audioTrack.stop();
       this.audioTrack = null;
@@ -941,6 +1188,7 @@ export class WebRtcCallEngine {
       this.screenTrack.stop();
       this.screenTrack = null;
     }
+    this.audioSender = null;
     this.videoSender = null;
     this.videoTransceiver = null;
     for (const remote of this.remoteTracks.values()) {

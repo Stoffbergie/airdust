@@ -333,6 +333,15 @@ const SHORTCUT_GROUPS: ReadonlyArray<{
       { keys: ["↑"], action: "Edit your latest message" },
     ],
   },
+  {
+    title: "Calls",
+    items: [
+      { keys: ["M"], action: "Mute or unmute" },
+      { keys: ["Space"], action: "Hold for push-to-talk while muted" },
+      { keys: ["V"], action: "Turn camera on or off" },
+      { keys: ["S"], action: "Share or stop sharing screen" },
+    ],
+  },
 ];
 
 export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
