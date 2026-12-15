@@ -274,11 +274,14 @@ export function App() {
       if (target === null || callJoining) return;
       setCallJoining(true);
       setCallJoinError(null);
+      const activeTenantId = status?.activeTenantId ?? undefined;
       try {
         const prepResult = await runTeamdust(
           Effect.gen(function* () {
             const rpc = yield* TeamdustClient;
-            return yield* rpc["calls.prepareMedia"]({});
+            return yield* rpc["calls.prepareMedia"](
+              activeTenantId ? { tenantId: activeTenantId } : {},
+            );
           }),
         );
         if (Exit.isFailure(prepResult)) {
@@ -296,6 +299,7 @@ export function App() {
             const rpc = yield* TeamdustClient;
             if (target.kind === "meeting" && target.joinUrl) {
               return yield* rpc["calls.joinMeeting"]({
+                ...(activeTenantId ? { tenantId: activeTenantId } : {}),
                 joinUrl: target.joinUrl,
                 title: target.title,
                 ...(target.conversationId ? { conversationId: target.conversationId } : {}),
@@ -305,6 +309,7 @@ export function App() {
               });
             }
             return yield* rpc["calls.startOneToOne"]({
+              ...(activeTenantId ? { tenantId: activeTenantId } : {}),
               peerMri: target.peerMri ?? "",
               peerDisplayName: target.peerDisplayName ?? target.title,
               ...(target.conversationId ? { conversationId: target.conversationId } : {}),
@@ -329,7 +334,7 @@ export function App() {
         setCallJoining(false);
       }
     },
-    [callJoining, callLaunchTarget, getCallEngine],
+    [callJoining, callLaunchTarget, getCallEngine, status?.activeTenantId],
   );
 
   const handleToggleCallMute = useCallback(() => {
@@ -390,7 +395,7 @@ export function App() {
       if (current === null) return;
       void getCallEngine()
         .applyQualityParameters(preset)
-        .then(() =>
+        .then((cameraActive) =>
           runTeamdust(
             Effect.gen(function* () {
               const rpc = yield* TeamdustClient;
@@ -398,7 +403,7 @@ export function App() {
                 callId: current.callId,
                 qualityPreset: preset,
                 audioOnly: preset === "audio",
-                ...(preset === "audio" ? { cameraOn: false } : {}),
+                cameraOn: cameraActive,
               });
             }),
           ),

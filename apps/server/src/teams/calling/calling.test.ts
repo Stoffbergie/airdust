@@ -200,15 +200,18 @@ describe("sdpNgc", () => {
       "a=mid:0",
       "a=fingerprint:sha-256 AA:BB",
       String.raw`a=extmap:2 http:\\www.webrtc.org\experiments\rtp-hdrext\abs-send-time`,
+      "a=extmap:4 http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time",
       String.raw`a=extmap:3 http:\\www.ietf.org\id\draft-holmer-rmcat-transport-wide-cc-extensions-01`,
       "a=extmap:9 urn:ietf:params:rtp-hdrext:unoffered",
       "a=rtpmap:111 OPUS/48000/2",
     ].join("\r\n");
 
     const browserAnswer = fromNgcSdp(sfuAnswer, offerWithMdnsAndExtmaps);
-    expect(browserAnswer).toContain(
-      "a=extmap:3 http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time",
-    );
+    expect(
+      browserAnswer.match(
+        /a=extmap:3 http:\/\/www\.webrtc\.org\/experiments\/rtp-hdrext\/abs-send-time/g,
+      )?.length,
+    ).toBe(1);
     expect(browserAnswer).toContain(
       "a=extmap:5 http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01",
     );

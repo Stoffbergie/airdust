@@ -473,6 +473,9 @@ export async function postCallControlLink(options: {
   readonly conversationServiceUrl?: string;
   readonly fetchImpl?: typeof fetch;
 }): Promise<{ readonly status: number; readonly body: Record<string, unknown> }> {
+  if (!options.url.startsWith("https://")) {
+    throw new Error("Refusing to send Teams call credentials to a non-HTTPS URL.");
+  }
   const fetchFn = options.fetchImpl ?? fetch;
   const response = await fetchFn(toFlightproxyUrl(options.url, options.conversationServiceUrl), {
     method: "POST",

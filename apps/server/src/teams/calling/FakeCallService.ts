@@ -38,6 +38,12 @@ export const layer = Layer.effect(
 
       joinMeeting: (input) =>
         Effect.gen(function* () {
+          const existing = yield* Ref.get(stateRef);
+          if (existing !== null) {
+            return yield* new InvalidInputError({
+              reason: "A call is already active. Leave the current call before joining another.",
+            });
+          }
           const snapshot = buildInitialSnapshot({
             callId: NodeCrypto.randomUUID(),
             phase: "connected",
@@ -79,6 +85,12 @@ export const layer = Layer.effect(
 
       startOneToOne: (input) =>
         Effect.gen(function* () {
+          const existing = yield* Ref.get(stateRef);
+          if (existing !== null) {
+            return yield* new InvalidInputError({
+              reason: "A call is already active. Leave the current call before starting another.",
+            });
+          }
           const snapshot = buildInitialSnapshot({
             callId: NodeCrypto.randomUUID(),
             phase: "connected",
@@ -126,6 +138,12 @@ export const layer = Layer.effect(
       leave: (input) =>
         Effect.gen(function* () {
           const existing = yield* Ref.get(stateRef);
+          if (
+            input.callId !== undefined &&
+            (existing === null || existing.callId !== input.callId)
+          ) {
+            return { left: true } as const;
+          }
           const callId = input.callId ?? existing?.callId ?? "none";
           yield* setSnapshot(null);
           yield* PubSub.publish(eventsHub, {

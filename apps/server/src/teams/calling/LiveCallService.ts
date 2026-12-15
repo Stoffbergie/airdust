@@ -1,6 +1,9 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalDateInEffect:off effectFnOpportunity:off -- Live CallService coordinating Teams WebRTC signaling over Trouter v4, TRAP, and Flightproxy epconv.
+import * as NodeCrypto from "node:crypto";
+
 import {
   InvalidInputError,
+  ReadOnlyModeError,
   TeamsApiError,
   type CallParticipant,
   type CallSignalEvent,
@@ -13,10 +16,12 @@ import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
-import { TeamsApiClient, type TeamsAuthSession } from "../TeamsApi.ts";
+import { ServerConfig } from "../../config.ts";
+import { getSharedTeamsApiClient, type TeamsAuthSession } from "../TeamsApi.ts";
 import { applyLocalState, buildInitialSnapshot, CallService } from "./CallService.ts";
 import {
   buildAcceptanceAckPayload,
+  buildTrouterCallbackLinks,
   joinTeamsMeeting,
   leaveTeamsCall,
   postCallControlLink,
@@ -35,11 +40,12 @@ interface ActiveLiveCallContext {
   readonly mediaLegId: string;
   readonly localParticipant: LocalParticipantIdentity;
   readonly links: TrouterCallbackLinks;
-  readonly offerSdp: string;
   readonly session: TeamsAuthSession;
+  offerSdp: string;
   leaveUrl: string | null;
   endUrl: string | null;
   renegotiationUrl: string | null;
+  pendingMediaAnswerUrl: string | null;
   renegCounter: number;
 }
 
@@ -122,23 +128,15 @@ function parseRosterParticipants(
 export const layer = Layer.effect(
   CallService,
   Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const isReadOnly = config.mode === "readonly";
     const services = yield* Effect.context<never>();
     const runSync = Effect.runSyncWith(services);
     const stateRef = yield* Ref.make<CallSnapshot | null>(null);
     const eventsHub = yield* PubSub.unbounded<CallSignalEvent>();
 
-    const apiClients = new Map<string, TeamsApiClient>();
     let activeTrouter: TrouterClient | null = null;
     let activeCall: ActiveLiveCallContext | null = null;
-
-    const getApiClient = (tenantId?: string): TeamsApiClient => {
-      const key = tenantId ?? "__default__";
-      const existing = apiClients.get(key);
-      if (existing !== undefined) return existing;
-      const created = new TeamsApiClient(tenantId);
-      apiClients.set(key, created);
-      return created;
-    };
 
     const publishEvent = (event: CallSignalEvent): void => {
       runSync(PubSub.publish(eventsHub, event));
@@ -219,7 +217,8 @@ export const layer = Layer.effect(
         const links = asRecord(negotiation.links);
         const mediaAnswerUrl = asString(links.mediaAnswer).trim();
         const mediaLegId = asString(mediaContent.mediaLegId).trim() || call.mediaLegId;
-        if (blob.length > 0 && mediaAnswerUrl.length > 0) {
+        if (blob.length > 0 && mediaAnswerUrl.startsWith("https://")) {
+          call.pendingMediaAnswerUrl = mediaAnswerUrl;
           const browserSdp = fromNgcSdp(blob, call.offerSdp);
           publishEvent({
             _tag: "RemoteOffer",
@@ -277,7 +276,7 @@ export const layer = Layer.effect(
     };
 
     const ensureTrouterConnected = async (session: TeamsAuthSession): Promise<TrouterClient> => {
-      if (activeTrouter !== null && activeTrouter.currentAllocation !== null) {
+      if (activeTrouter !== null && activeTrouter.isConnected) {
         return activeTrouter;
       }
       stopTrouter();
@@ -289,6 +288,11 @@ export const layer = Layer.effect(
         registrarUrl: session.regionGtms.callingRegistrarUrl,
         register: false,
         onEvent: handleTrouterSignal,
+        onStateChange: (state) => {
+          if (state === "closed" && activeTrouter === client) {
+            activeTrouter = null;
+          }
+        },
       });
       await client.connect();
       activeTrouter = client;
@@ -310,32 +314,45 @@ export const layer = Layer.effect(
       ),
 
       prepareMedia: (input) =>
-        Effect.tryPromise({
-          try: async () => {
-            const api = getApiClient(input.tenantId);
-            const session = await api.ensureSession();
-            const [trap] = await Promise.all([
-              fetchTrapIceServers({
-                skypeToken: session.skypeToken,
+        Effect.gen(function* () {
+          if (isReadOnly) {
+            return yield* new ReadOnlyModeError({ operation: "calls.prepareMedia" });
+          }
+          return yield* Effect.tryPromise({
+            try: async () => {
+              const api = getSharedTeamsApiClient(input.tenantId);
+              const session = await api.ensureSession();
+              const [trap] = await Promise.all([
+                fetchTrapIceServers({
+                  skypeToken: session.skypeToken,
+                  region: session.region,
+                }),
+                ensureTrouterConnected(session),
+              ]);
+              return {
+                iceServers: trap.iceServers.map((server) => ({
+                  urls: [...server.urls],
+                  ...(server.username !== undefined ? { username: server.username } : {}),
+                  ...(server.credential !== undefined ? { credential: server.credential } : {}),
+                })),
                 region: session.region,
-              }),
-              ensureTrouterConnected(session),
-            ]);
-            return {
-              iceServers: trap.iceServers.map((server) => ({
-                urls: [...server.urls],
-                ...(server.username !== undefined ? { username: server.username } : {}),
-                ...(server.credential !== undefined ? { credential: server.credential } : {}),
-              })),
-              region: session.region,
-              mode: "live" as const,
-            };
-          },
-          catch: (cause) => toCallError("calls.prepareMedia", cause),
+                mode: "live" as const,
+              };
+            },
+            catch: (cause) => toCallError("calls.prepareMedia", cause),
+          });
         }),
 
       joinMeeting: (input) =>
         Effect.gen(function* () {
+          if (isReadOnly) {
+            return yield* new ReadOnlyModeError({ operation: "calls.joinMeeting" });
+          }
+          if (activeCall !== null) {
+            return yield* new InvalidInputError({
+              reason: "A call is already active. Leave the current call before joining another.",
+            });
+          }
           const locator = parseTeamsMeetingLink(input.joinUrl);
           if (locator === null) {
             return yield* new InvalidInputError({
@@ -345,7 +362,7 @@ export const layer = Layer.effect(
 
           return yield* Effect.tryPromise({
             try: async () => {
-              const api = getApiClient(input.tenantId);
+              const api = getSharedTeamsApiClient(input.tenantId);
               const session = await api.ensureSession();
               const trouter = await ensureTrouterConnected(session);
               const allocation = trouter.currentAllocation;
@@ -353,42 +370,45 @@ export const layer = Layer.effect(
                 throw new Error("Trouter allocation unavailable.");
               }
 
+              const callId = NodeCrypto.randomUUID();
+              const participantId = NodeCrypto.randomUUID();
+              const mediaLegId = NodeCrypto.randomBytes(8).toString("hex").toUpperCase();
+              const callHash = NodeCrypto.createHash("sha256")
+                .update(callId)
+                .digest("hex")
+                .slice(0, 8);
               const localParticipant: LocalParticipantIdentity = {
                 mri: session.selfMri,
                 displayName: displayNameFromUpn(session.upn),
                 endpointId: trouter.endpointId,
+                participantId,
               };
+              const links = buildTrouterCallbackLinks(
+                allocation.surl,
+                localParticipant.endpointId,
+                callHash,
+              );
               const ngcOffer = toNgcSdp({
                 sdp: input.sdpOffer,
                 audioOnly: input.audioOnly,
               });
-              const result = await joinTeamsMeeting({
-                skypeToken: session.skypeToken,
-                locator,
-                localParticipant,
-                trouterSurl: allocation.surl,
-                sdpOffer: ngcOffer,
-                modalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
-                conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
-              });
 
               const call: ActiveLiveCallContext = {
-                callId: result.callId,
-                participantId: result.participantId,
-                mediaLegId: result.mediaLegId,
+                callId,
+                participantId,
+                mediaLegId,
                 localParticipant,
-                links: result.links,
+                links,
                 offerSdp: input.sdpOffer,
                 session,
-                leaveUrl: result.leaveUrl,
+                leaveUrl: null,
                 endUrl: null,
                 renegotiationUrl: null,
+                pendingMediaAnswerUrl: null,
                 renegCounter: 0,
               };
-              activeCall = call;
-
               const snapshot = buildInitialSnapshot({
-                callId: result.callId,
+                callId,
                 phase: "joining",
                 direction: "meeting",
                 title: input.title || "Teams Meeting",
@@ -402,8 +422,31 @@ export const layer = Layer.effect(
                 selfDisplayName: localParticipant.displayName,
                 dominantSpeakerMri: null,
               });
+              activeCall = call;
               setSnapshotSync(snapshot);
 
+              let result;
+              try {
+                result = await joinTeamsMeeting({
+                  skypeToken: session.skypeToken,
+                  locator,
+                  localParticipant,
+                  trouterSurl: allocation.surl,
+                  sdpOffer: ngcOffer,
+                  callId,
+                  mediaLegId,
+                  modalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
+                  conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+                });
+              } catch (err) {
+                if (activeCall?.callId === callId) {
+                  activeCall = null;
+                  setSnapshotSync(null);
+                }
+                throw err;
+              }
+
+              call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
               if (result.callAcceptance !== null) {
                 handleCallAcceptance(call, result.callAcceptance);
               } else if (result.sdpAnswer !== null) {
@@ -419,85 +462,122 @@ export const layer = Layer.effect(
         }),
 
       startOneToOne: (input) =>
-        Effect.tryPromise({
-          try: async () => {
-            const api = getApiClient(input.tenantId);
-            const session = await api.ensureSession();
-            const trouter = await ensureTrouterConnected(session);
-            const allocation = trouter.currentAllocation;
-            if (allocation === null) {
-              throw new Error("Trouter allocation unavailable.");
-            }
-
-            const localParticipant: LocalParticipantIdentity = {
-              mri: session.selfMri,
-              displayName: displayNameFromUpn(session.upn),
-              endpointId: trouter.endpointId,
-            };
-            const ngcOffer = toNgcSdp({
-              sdp: input.sdpOffer,
-              audioOnly: input.audioOnly,
+        Effect.gen(function* () {
+          if (isReadOnly) {
+            return yield* new ReadOnlyModeError({ operation: "calls.startOneToOne" });
+          }
+          if (activeCall !== null) {
+            return yield* new InvalidInputError({
+              reason: "A call is already active. Leave the current call before starting another.",
             });
-            const result = await startOneToOneCall({
-              skypeToken: session.skypeToken,
-              peerMri: input.peerMri,
-              peerDisplayName: input.peerDisplayName,
-              ...(input.conversationId !== undefined ? { threadId: input.conversationId } : {}),
-              localParticipant,
-              trouterSurl: allocation.surl,
-              sdpOffer: ngcOffer,
-              modalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
-              conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
-            });
+          }
+          return yield* Effect.tryPromise({
+            try: async () => {
+              const api = getSharedTeamsApiClient(input.tenantId);
+              const session = await api.ensureSession();
+              const trouter = await ensureTrouterConnected(session);
+              const allocation = trouter.currentAllocation;
+              if (allocation === null) {
+                throw new Error("Trouter allocation unavailable.");
+              }
 
-            const call: ActiveLiveCallContext = {
-              callId: result.callId,
-              participantId: result.participantId,
-              mediaLegId: result.mediaLegId,
-              localParticipant,
-              links: result.links,
-              offerSdp: input.sdpOffer,
-              session,
-              leaveUrl: result.leaveUrl,
-              endUrl: null,
-              renegotiationUrl: null,
-              renegCounter: 0,
-            };
-            activeCall = call;
+              const callId = NodeCrypto.randomUUID();
+              const participantId = NodeCrypto.randomUUID();
+              const mediaLegId = NodeCrypto.randomBytes(8).toString("hex").toUpperCase();
+              const callHash = NodeCrypto.createHash("sha256")
+                .update(callId)
+                .digest("hex")
+                .slice(0, 8);
+              const localParticipant: LocalParticipantIdentity = {
+                mri: session.selfMri,
+                displayName: displayNameFromUpn(session.upn),
+                endpointId: trouter.endpointId,
+                participantId,
+              };
+              const links = buildTrouterCallbackLinks(
+                allocation.surl,
+                localParticipant.endpointId,
+                callHash,
+              );
+              const ngcOffer = toNgcSdp({
+                sdp: input.sdpOffer,
+                audioOnly: input.audioOnly,
+              });
 
-            const snapshot = buildInitialSnapshot({
-              callId: result.callId,
-              phase: "ringing",
-              direction: "outgoing",
-              title: input.peerDisplayName || "Call",
-              conversationId: input.conversationId ?? null,
-              joinUrl: null,
-              nowIso: new Date().toISOString(),
-              connected: false,
-              audioOnly: input.audioOnly,
-              qualityPreset: input.qualityPreset,
-              selfMri: session.selfMri,
-              selfDisplayName: localParticipant.displayName,
-              dominantSpeakerMri: null,
-              remoteParticipants: [
-                {
-                  mri: input.peerMri,
-                  displayName: input.peerDisplayName,
-                  isSelf: false,
-                  muted: false,
-                  videoEnabled: false,
-                  screenSharing: false,
-                  isSpeaking: false,
-                },
-              ],
-            });
-            setSnapshotSync(snapshot);
-            if (result.callAcceptance !== null) {
-              handleCallAcceptance(call, result.callAcceptance);
-            }
-            return getSnapshotSync() ?? snapshot;
-          },
-          catch: (cause) => toCallError("calls.startOneToOne", cause),
+              const call: ActiveLiveCallContext = {
+                callId,
+                participantId,
+                mediaLegId,
+                localParticipant,
+                links,
+                offerSdp: input.sdpOffer,
+                session,
+                leaveUrl: null,
+                endUrl: null,
+                renegotiationUrl: null,
+                pendingMediaAnswerUrl: null,
+                renegCounter: 0,
+              };
+              const snapshot = buildInitialSnapshot({
+                callId,
+                phase: "ringing",
+                direction: "outgoing",
+                title: input.peerDisplayName || "Call",
+                conversationId: input.conversationId ?? null,
+                joinUrl: null,
+                nowIso: new Date().toISOString(),
+                connected: false,
+                audioOnly: input.audioOnly,
+                qualityPreset: input.qualityPreset,
+                selfMri: session.selfMri,
+                selfDisplayName: localParticipant.displayName,
+                dominantSpeakerMri: null,
+                remoteParticipants: [
+                  {
+                    mri: input.peerMri,
+                    displayName: input.peerDisplayName,
+                    isSelf: false,
+                    muted: false,
+                    videoEnabled: false,
+                    screenSharing: false,
+                    isSpeaking: false,
+                  },
+                ],
+              });
+              activeCall = call;
+              setSnapshotSync(snapshot);
+
+              let result;
+              try {
+                result = await startOneToOneCall({
+                  skypeToken: session.skypeToken,
+                  peerMri: input.peerMri,
+                  peerDisplayName: input.peerDisplayName,
+                  ...(input.conversationId !== undefined ? { threadId: input.conversationId } : {}),
+                  localParticipant,
+                  trouterSurl: allocation.surl,
+                  sdpOffer: ngcOffer,
+                  callId,
+                  mediaLegId,
+                  modalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
+                  conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+                });
+              } catch (err) {
+                if (activeCall?.callId === callId) {
+                  activeCall = null;
+                  setSnapshotSync(null);
+                }
+                throw err;
+              }
+
+              call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
+              if (result.callAcceptance !== null) {
+                handleCallAcceptance(call, result.callAcceptance);
+              }
+              return getSnapshotSync() ?? snapshot;
+            },
+            catch: (cause) => toCallError("calls.startOneToOne", cause),
+          });
         }),
 
       sendRenegotiationAnswer: (input) =>
@@ -507,10 +587,15 @@ export const layer = Layer.effect(
             if (call === null || call.callId !== input.callId) {
               throw new Error("No active call matches renegotiation answer.");
             }
+            const targetUrl = call.pendingMediaAnswerUrl;
+            if (targetUrl === null || targetUrl !== input.mediaAnswerUrl) {
+              throw new Error("No matching server-issued media answer URL for this call.");
+            }
+            call.pendingMediaAnswerUrl = null;
             const ngcAnswer = toNgcSdp({ sdp: input.sdpAnswer });
             await postCallControlLink({
               skypeToken: call.session.skypeToken,
-              url: input.mediaAnswerUrl,
+              url: targetUrl,
               body: {
                 mediaAnswer: {
                   sender: {
@@ -542,6 +627,7 @@ export const layer = Layer.effect(
               throw new Error("Media renegotiation link is not available for this call.");
             }
             call.renegCounter += 1;
+            call.offerSdp = input.sdpOffer;
             const ngcOffer = toNgcSdp({
               sdp: input.sdpOffer,
               audioOnly: input.audioOnly,
@@ -592,6 +678,9 @@ export const layer = Layer.effect(
         Effect.tryPromise({
           try: async () => {
             const call = activeCall;
+            if (input.callId !== undefined && (call === null || call.callId !== input.callId)) {
+              return { left: true } as const;
+            }
             const callId = input.callId ?? call?.callId ?? "none";
             if (call !== null) {
               const targetUrl = call.leaveUrl ?? call.endUrl;
@@ -606,10 +695,12 @@ export const layer = Layer.effect(
                 }).catch(() => {});
               }
             }
-            activeCall = null;
-            stopTrouter();
-            setSnapshotSync(null);
-            publishEvent({ _tag: "CallEnded", callId, reason: "Ended by user" });
+            if (activeCall === call) {
+              activeCall = null;
+              stopTrouter();
+              setSnapshotSync(null);
+              publishEvent({ _tag: "CallEnded", callId, reason: "Ended by user" });
+            }
             return { left: true } as const;
           },
           catch: (cause) => toCallError("calls.leave", cause),

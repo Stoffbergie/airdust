@@ -91,21 +91,8 @@ function configureMediaPermissions(allowedOrigin: string): void {
   });
 
   defaultSession.setDisplayMediaRequestHandler(
-    async (_request, callback) => {
-      try {
-        const sources = await Electron.desktopCapturer.getSources({
-          types: ["screen", "window"],
-          thumbnailSize: { width: 1, height: 1 },
-        });
-        const primary = sources[0];
-        if (primary === undefined) {
-          callback({});
-          return;
-        }
-        callback({ video: primary });
-      } catch {
-        callback({});
-      }
+    (_request, callback) => {
+      callback({});
     },
     { useSystemPicker: process.platform === "darwin" },
   );

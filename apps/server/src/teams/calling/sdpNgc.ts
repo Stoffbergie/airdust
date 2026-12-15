@@ -466,7 +466,10 @@ export function fromNgcSdp(ngcSdp: string, offerSdp?: string): string {
     if (section.kind === "session") continue;
 
     const offerExtmaps =
-      offerSdp !== undefined ? (offerExtmapsList[mediaIndex] ?? new Map<string, string>()) : null;
+      offerSdp !== undefined && mediaIndex < offerExtmapsList.length
+        ? (offerExtmapsList[mediaIndex] ?? null)
+        : null;
+    const emittedExtmapIds = new Set<string>();
     let mid: string | null = null;
     let label: string | null = null;
     let ssrcMin: number | null = null;
@@ -508,7 +511,14 @@ export function fromNgcSdp(ngcSdp: string, offerSdp?: string): string {
       }
       if (line.startsWith("a=extmap:")) {
         const normalized = rewriteAnswerExtmap(line, offerExtmaps);
-        if (normalized !== null) cleaned.push(normalized);
+        if (normalized !== null) {
+          const idMatch = /^a=extmap:(\d+)/.exec(normalized);
+          const id = idMatch?.[1];
+          if (id === undefined || !emittedExtmapIds.has(id)) {
+            if (id !== undefined) emittedExtmapIds.add(id);
+            cleaned.push(normalized);
+          }
+        }
         continue;
       }
       if (line.startsWith("a=candidate:")) {

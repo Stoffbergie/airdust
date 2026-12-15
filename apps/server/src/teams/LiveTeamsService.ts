@@ -27,7 +27,7 @@ import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../config.ts";
 import { CacheDb } from "../store/CacheDb.ts";
-import { normalizeAvailability, TeamsApiClient } from "./TeamsApi.ts";
+import { getSharedTeamsApiClient, normalizeAvailability, type TeamsApiClient } from "./TeamsApi.ts";
 import { TeamsService } from "./TeamsService.ts";
 import { discoverTeamsAccounts, scanLocalTeamsPresence } from "./tokenStore.ts";
 
@@ -53,8 +53,6 @@ export const layer = Layer.effect(
     });
     const statusHub = yield* PubSub.unbounded<EngineStatus>();
     const changesHub = yield* PubSub.unbounded<TeamsChange>();
-    const clients = new Map<string, TeamsApiClient>();
-
     const updateStatus = Effect.fn("LiveTeamsService.updateStatus")(function* (
       patch: Partial<EngineStatus>,
     ) {
@@ -63,13 +61,7 @@ export const layer = Layer.effect(
       return next;
     });
 
-    const getClient = (tenantId: string): TeamsApiClient => {
-      const existing = clients.get(tenantId);
-      if (existing !== undefined) return existing;
-      const created = new TeamsApiClient(tenantId);
-      clients.set(tenantId, created);
-      return created;
-    };
+    const getClient = (tenantId: string): TeamsApiClient => getSharedTeamsApiClient(tenantId);
 
     const listAccountsEffect = Effect.try({
       try: () => discoverTeamsAccounts(),

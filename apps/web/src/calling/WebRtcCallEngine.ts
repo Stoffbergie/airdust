@@ -161,6 +161,8 @@ export class WebRtcCallEngine {
   private cameraTrack: MediaStreamTrack | null = null;
   private screenTrack: MediaStreamTrack | null = null;
   private videoSender: RTCRtpSender | null = null;
+  private videoTransceiver: RTCRtpTransceiver | null = null;
+  private sessionGeneration = 0;
   private remoteTracks = new Map<string, RemoteMediaTrack>();
   private statsTimer: number | null = null;
   private lastBytesSent = 0;
@@ -205,6 +207,7 @@ export class WebRtcCallEngine {
     readonly videoDeviceId?: string;
   }): Promise<string> {
     this.dispose();
+    const gen = this.sessionGeneration;
     this.currentPreset = options.audioOnly ? "audio" : options.qualityPreset;
     const spec = CALL_QUALITY_PRESETS[this.currentPreset];
 
@@ -237,31 +240,39 @@ export class WebRtcCallEngine {
     });
 
     if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      const audioConstraints: MediaTrackConstraints = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        ...(options.audioDeviceId ? { deviceId: { exact: options.audioDeviceId } } : {}),
+      };
+      const videoConstraints: boolean | MediaTrackConstraints = spec.audioOnly
+        ? false
+        : {
+            width: { ideal: spec.width, max: spec.width },
+            height: { ideal: spec.height, max: spec.height },
+            frameRate: { ideal: spec.maxFramerate, max: spec.maxFramerate },
+            ...(options.videoDeviceId ? { deviceId: { exact: options.videoDeviceId } } : {}),
+          };
+      let stream: MediaStream | null = null;
       try {
-        const audioConstraints: MediaTrackConstraints = {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          ...(options.audioDeviceId ? { deviceId: { exact: options.audioDeviceId } } : {}),
-        };
-        const videoConstraints: boolean | MediaTrackConstraints = spec.audioOnly
-          ? false
-          : {
-              width: { ideal: spec.width, max: spec.width },
-              height: { ideal: spec.height, max: spec.height },
-              frameRate: { ideal: spec.maxFramerate, max: spec.maxFramerate },
-              ...(options.videoDeviceId ? { deviceId: { exact: options.videoDeviceId } } : {}),
-            };
-        const stream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           audio: audioConstraints,
           video: videoConstraints,
         });
-        this.audioTrack = stream.getAudioTracks()[0] ?? null;
-        this.cameraTrack = stream.getVideoTracks()[0] ?? null;
       } catch {
-        this.audioTrack = null;
-        this.cameraTrack = null;
+        if (!spec.audioOnly) {
+          stream = await navigator.mediaDevices
+            .getUserMedia({ audio: audioConstraints, video: false })
+            .catch(() => null);
+        }
       }
+      if (gen !== this.sessionGeneration) {
+        if (stream !== null) stopMediaStream(stream);
+        return "";
+      }
+      this.audioTrack = stream?.getAudioTracks()[0] ?? null;
+      this.cameraTrack = stream?.getVideoTracks()[0] ?? null;
     }
 
     if (this.audioTrack !== null) {
@@ -272,9 +283,12 @@ export class WebRtcCallEngine {
 
     if (this.cameraTrack !== null) {
       this.videoSender = pc.addTrack(this.cameraTrack, new MediaStream([this.cameraTrack]));
+      this.videoTransceiver =
+        pc.getTransceivers().find((t) => t.sender === this.videoSender) ?? null;
       await this.applyQualityParameters(this.currentPreset);
     } else if (!spec.audioOnly) {
       const transceiver = pc.addTransceiver("video", { direction: "recvonly" });
+      this.videoTransceiver = transceiver;
       this.videoSender = transceiver.sender;
     }
 
@@ -310,7 +324,13 @@ export class WebRtcCallEngine {
   }
 
   private async renegotiateOutbound(audioOnly: boolean): Promise<boolean> {
-    if (this.pc === null || !this.callbacks.onRenegotiationOffer) return false;
+    if (
+      this.pc === null ||
+      this.pc.signalingState !== "stable" ||
+      !this.callbacks.onRenegotiationOffer
+    ) {
+      return false;
+    }
     pinHardwareCodecs(this.pc);
     const offer = await this.pc.createOffer();
     await this.pc.setLocalDescription(offer);
@@ -325,6 +345,47 @@ export class WebRtcCallEngine {
       await this.pc.setLocalDescription({ type: "rollback" }).catch(() => {});
       return false;
     }
+    return true;
+  }
+
+  private async attachOutboundVideoTrack(track: MediaStreamTrack): Promise<boolean> {
+    if (this.pc === null) return true;
+    const tx = this.videoTransceiver;
+    const canSendWithoutRenegotiation =
+      tx !== null &&
+      (tx.currentDirection === "sendrecv" ||
+        tx.currentDirection === "sendonly" ||
+        (tx.currentDirection === null &&
+          (tx.direction === "sendrecv" || tx.direction === "sendonly")));
+    if (this.videoSender !== null && canSendWithoutRenegotiation) {
+      await this.videoSender.replaceTrack(track);
+      return true;
+    }
+    if (this.pc.signalingState !== "stable") {
+      return false;
+    }
+    if (this.videoSender !== null && tx !== null && tx.currentDirection !== "stopped") {
+      const previousDirection = tx.direction;
+      const previousTrack = this.videoSender.track;
+      await this.videoSender.replaceTrack(track);
+      tx.direction = "sendrecv";
+      const ok = await this.renegotiateOutbound(false);
+      if (!ok) {
+        tx.direction = previousDirection;
+        await this.videoSender.replaceTrack(previousTrack).catch(() => {});
+        return false;
+      }
+      return true;
+    }
+    const addedSender = this.pc.addTrack(track, new MediaStream([track]));
+    const addedTx = this.pc.getTransceivers().find((t) => t.sender === addedSender) ?? null;
+    const ok = await this.renegotiateOutbound(false);
+    if (!ok) {
+      this.pc.removeTrack(addedSender);
+      return false;
+    }
+    this.videoSender = addedSender;
+    this.videoTransceiver = addedTx;
     return true;
   }
 
@@ -345,6 +406,7 @@ export class WebRtcCallEngine {
       return false;
     }
 
+    const gen = this.sessionGeneration;
     const spec =
       this.currentPreset === "audio"
         ? CALL_QUALITY_PRESETS.balanced
@@ -359,23 +421,20 @@ export class WebRtcCallEngine {
           ...(videoDeviceId ? { deviceId: { exact: videoDeviceId } } : {}),
         },
       });
+      if (gen !== this.sessionGeneration) {
+        stopMediaStream(stream);
+        return false;
+      }
       const track = stream.getVideoTracks()[0] ?? null;
       if (track === null) return false;
       this.cameraTrack = track;
       if (this.screenTrack === null) {
-        if (this.videoSender !== null) {
-          await this.videoSender.replaceTrack(track);
-        } else if (this.pc !== null) {
-          const addedSender = this.pc.addTrack(track, new MediaStream([track]));
-          const ok = await this.renegotiateOutbound(false);
-          if (!ok) {
-            this.pc.removeTrack(addedSender);
-            track.stop();
-            this.cameraTrack = null;
-            this.emitLocalPreview();
-            return false;
-          }
-          this.videoSender = addedSender;
+        const ok = await this.attachOutboundVideoTrack(track);
+        if (!ok || gen !== this.sessionGeneration) {
+          track.stop();
+          if (this.cameraTrack === track) this.cameraTrack = null;
+          this.emitLocalPreview();
+          return false;
         }
         await this.applyQualityParameters(
           this.currentPreset === "audio" ? "balanced" : this.currentPreset,
@@ -405,14 +464,20 @@ export class WebRtcCallEngine {
       return false;
     }
 
+    const gen = this.sessionGeneration;
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: 15, max: 15 } },
         audio: false,
       });
+      if (gen !== this.sessionGeneration) {
+        stopMediaStream(stream);
+        return false;
+      }
       const track = stream.getVideoTracks()[0] ?? null;
       if (track === null) return false;
       track.addEventListener("ended", () => {
+        if (this.screenTrack !== track) return;
         this.screenTrack = null;
         if (this.videoSender !== null) {
           void this.videoSender.replaceTrack(this.cameraTrack).catch(() => {});
@@ -421,19 +486,12 @@ export class WebRtcCallEngine {
         this.callbacks.onScreenShareStopped();
       });
       this.screenTrack = track;
-      if (this.videoSender !== null) {
-        await this.videoSender.replaceTrack(track);
-      } else if (this.pc !== null) {
-        const addedSender = this.pc.addTrack(track, new MediaStream([track]));
-        const ok = await this.renegotiateOutbound(false);
-        if (!ok) {
-          this.pc.removeTrack(addedSender);
-          track.stop();
-          this.screenTrack = null;
-          this.emitLocalPreview();
-          return false;
-        }
-        this.videoSender = addedSender;
+      const ok = await this.attachOutboundVideoTrack(track);
+      if (!ok || gen !== this.sessionGeneration) {
+        track.stop();
+        if (this.screenTrack === track) this.screenTrack = null;
+        this.emitLocalPreview();
+        return false;
       }
       if (this.videoSender !== null) {
         const params = this.videoSender.getParameters();
@@ -448,26 +506,42 @@ export class WebRtcCallEngine {
     }
   }
 
-  async applyQualityParameters(preset: CallQualityPreset): Promise<void> {
+  async applyQualityParameters(preset: CallQualityPreset): Promise<boolean> {
+    const previousPreset = this.currentPreset;
     this.currentPreset = preset;
     const spec = CALL_QUALITY_PRESETS[preset];
     if (spec.audioOnly) {
       await this.setCameraEnabled(false);
-      return;
+      return false;
     }
-    if (this.videoSender === null) return;
-    try {
-      const params = this.videoSender.getParameters();
-      const first = params.encodings[0] ?? {};
-      params.encodings = [
-        {
-          ...first,
-          maxBitrate: spec.maxBitrateBps,
-          maxFramerate: spec.maxFramerate,
-        },
-      ];
-      await this.videoSender.setParameters(params);
-    } catch {}
+    if (previousPreset === "audio" && this.cameraTrack === null && this.screenTrack === null) {
+      const enabled = await this.setCameraEnabled(true);
+      if (!enabled) return false;
+    }
+    if (this.cameraTrack !== null) {
+      await this.cameraTrack
+        .applyConstraints({
+          width: { ideal: spec.width, max: spec.width },
+          height: { ideal: spec.height, max: spec.height },
+          frameRate: { ideal: spec.maxFramerate, max: spec.maxFramerate },
+        })
+        .catch(() => {});
+    }
+    if (this.videoSender !== null) {
+      try {
+        const params = this.videoSender.getParameters();
+        const first = params.encodings[0] ?? {};
+        params.encodings = [
+          {
+            ...first,
+            maxBitrate: spec.maxBitrateBps,
+            maxFramerate: spec.maxFramerate,
+          },
+        ];
+        await this.videoSender.setParameters(params);
+      } catch {}
+    }
+    return this.cameraTrack !== null;
   }
 
   private startMonitoring(): void {
@@ -568,6 +642,7 @@ export class WebRtcCallEngine {
   }
 
   dispose(): void {
+    this.sessionGeneration += 1;
     if (this.statsTimer !== null) {
       window.clearInterval(this.statsTimer);
       this.statsTimer = null;
@@ -589,6 +664,7 @@ export class WebRtcCallEngine {
       this.screenTrack = null;
     }
     this.videoSender = null;
+    this.videoTransceiver = null;
     for (const remote of this.remoteTracks.values()) {
       stopMediaStream(remote.stream);
     }

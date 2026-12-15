@@ -846,3 +846,15 @@ export class TeamsApiClient {
     this.pollEndpointUrl = null;
   }
 }
+
+const sharedTeamsApiClients = new Map<string, TeamsApiClient>();
+
+/** Returns a process-shared TeamsApiClient per tenant so messaging and calling reuse one authz session. */
+export function getSharedTeamsApiClient(tenantId?: string): TeamsApiClient {
+  const key = tenantId ?? "__default__";
+  const existing = sharedTeamsApiClients.get(key);
+  if (existing !== undefined) return existing;
+  const created = new TeamsApiClient(tenantId);
+  sharedTeamsApiClients.set(key, created);
+  return created;
+}

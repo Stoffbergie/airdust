@@ -10,6 +10,7 @@ import type {
   JoinMeetingCallInput,
   LeaveCallInput,
   PrepareCallMediaInput,
+  ReadOnlyModeError,
   SendRenegotiationAnswerInput,
   SendRenegotiationOfferInput,
   StartOneToOneCallInput,
@@ -25,13 +26,13 @@ export interface CallServiceShape {
   readonly subscribe: Stream.Stream<CallSignalEvent>;
   readonly prepareMedia: (
     input: PrepareCallMediaInput,
-  ) => Effect.Effect<CallMediaConfig, TeamsApiError>;
+  ) => Effect.Effect<CallMediaConfig, TeamsApiError | ReadOnlyModeError>;
   readonly joinMeeting: (
     input: JoinMeetingCallInput,
-  ) => Effect.Effect<CallSnapshot, TeamsApiError | InvalidInputError>;
+  ) => Effect.Effect<CallSnapshot, TeamsApiError | InvalidInputError | ReadOnlyModeError>;
   readonly startOneToOne: (
     input: StartOneToOneCallInput,
-  ) => Effect.Effect<CallSnapshot, TeamsApiError>;
+  ) => Effect.Effect<CallSnapshot, TeamsApiError | InvalidInputError | ReadOnlyModeError>;
   readonly sendRenegotiationAnswer: (
     input: SendRenegotiationAnswerInput,
   ) => Effect.Effect<{ readonly ok: true }, TeamsApiError>;

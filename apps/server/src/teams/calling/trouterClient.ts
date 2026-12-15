@@ -76,6 +76,7 @@ export type TrouterSignalEvent =
     };
 
 export interface TrouterSocketLike {
+  readonly readyState?: number;
   send(data: string): void;
   close(): void;
   addEventListener(type: "open", listener: () => void): void;
@@ -380,6 +381,11 @@ export class TrouterClient {
     return this.allocation;
   }
 
+  get isConnected(): boolean {
+    if (this.socket === null || this.allocation === null) return false;
+    return this.socket.readyState === undefined || this.socket.readyState === 1;
+  }
+
   /** Allocates a Trouter v4 endpoint and surl without opening the WebSocket yet. */
   async allocate(): Promise<TrouterAllocation> {
     const baseUrl = this.region === "eu" ? EU_TROUTER_URL : GLOBAL_TROUTER_URL;
@@ -499,6 +505,10 @@ export class TrouterClient {
       });
       socket.addEventListener("close", () => {
         this.clearTimers();
+        if (this.socket === socket) {
+          this.socket = null;
+          this.allocation = null;
+        }
         if (!settled) {
           settled = true;
           reject(new Error("Trouter WebSocket closed before open."));
@@ -690,6 +700,7 @@ export class TrouterClient {
   /** Closes the Trouter WebSocket and stops heartbeat and registration timers. */
   stop(): void {
     this.clearTimers();
+    this.allocation = null;
     if (this.socket !== null) {
       try {
         this.socket.close();
