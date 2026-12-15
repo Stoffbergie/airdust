@@ -3,6 +3,7 @@ import type {
   ActivityItem,
   CalendarEvent,
   Conversation,
+  DesktopUpdateState,
   EngineStatus,
   LocalConnection,
   MeetingRsvpAction,
@@ -40,6 +41,31 @@ function isEditableElement(target: EventTarget | null): boolean {
   if (target.isContentEditable) return true;
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+
+function describeAppUpdateState(state: DesktopUpdateState | null): string | undefined {
+  if (state === null) return undefined;
+  switch (state.status) {
+    case "downloaded":
+      return state.downloadedVersion === null
+        ? "Restart to install"
+        : `Restart for v${state.downloadedVersion}`;
+    case "downloading":
+      return `Downloading ${state.progressPercent ?? 0}%`;
+    case "available":
+      return state.availableVersion === null
+        ? "Downloading update"
+        : `Downloading v${state.availableVersion}`;
+    case "checking":
+      return "Checking…";
+    case "upToDate":
+      return `Up to date (v${state.currentVersion})`;
+    case "disabled":
+      return state.message ?? undefined;
+    case "idle":
+    case "error":
+      return `v${state.currentVersion}`;
+  }
 }
 
 const EMPTY_COUNTS: ScopeCounts = {
@@ -117,6 +143,7 @@ export function App() {
   const [presenceList, setPresenceList] = useState<ReadonlyArray<PresenceInfo>>([]);
   const [themeState, setThemeState] = useState<ThemeState | null>(null);
   const [localConnections, setLocalConnections] = useState<ReadonlyArray<LocalConnection>>([]);
+  const [appUpdate, setAppUpdate] = useState<DesktopUpdateState | null>(null);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [place, setPlace] = useState<Place>("chats");
@@ -240,6 +267,25 @@ export function App() {
       cancelled = true;
     };
   }, [applySnapshot]);
+
+  useEffect(() => {
+    const desktop = window.teamdustDesktop;
+    if (desktop === undefined) return;
+    let active = true;
+    const stop = desktop.onAppUpdateState((next) => {
+      if (active) setAppUpdate(next);
+    });
+    void desktop
+      .getAppUpdateState()
+      .then((next) => {
+        if (active && next) setAppUpdate(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      stop();
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -770,8 +816,33 @@ export function App() {
     void refreshSnapshot();
   };
 
-  const paletteActions = useMemo<ReadonlyArray<PaletteAction>>(
-    () => [
+  const paletteActions = useMemo<ReadonlyArray<PaletteAction>>(() => {
+    const updateDetail = describeAppUpdateState(appUpdate);
+    const updateActions: ReadonlyArray<PaletteAction> =
+      typeof window !== "undefined" && window.teamdustDesktop !== undefined
+        ? [
+            {
+              id: "check-for-updates",
+              label: appUpdate?.status === "downloaded" ? "Restart to update" : "Check for updates",
+              ...(updateDetail !== undefined ? { detail: updateDetail } : {}),
+              group: "App",
+              keywords: "update upgrade version release",
+              run: () => {
+                setPaletteOpen(false);
+                const desktop = window.teamdustDesktop;
+                if (desktop === undefined) return;
+                if (appUpdate?.status === "downloaded") {
+                  void desktop.installAppUpdate();
+                } else {
+                  void desktop.checkForAppUpdates().then((next) => {
+                    if (next !== null) setAppUpdate(next);
+                  });
+                }
+              },
+            },
+          ]
+        : [];
+    return [
       {
         id: "new-chat",
         label: "New chat",
@@ -818,6 +889,7 @@ export function App() {
           setSidebarCollapsed((prev) => !prev);
         },
       },
+      ...updateActions,
       ...(activeConversation !== null
         ? [
             {
@@ -862,17 +934,17 @@ export function App() {
             },
           ]
         : []),
-    ],
-    [
-      activeConversation,
-      place,
-      refreshSnapshot,
-      sidebarCollapsed,
-      toggleFavorite,
-      toggleRead,
-      toggleSaved,
-    ],
-  );
+    ];
+  }, [
+    activeConversation,
+    appUpdate,
+    place,
+    refreshSnapshot,
+    sidebarCollapsed,
+    toggleFavorite,
+    toggleRead,
+    toggleSaved,
+  ]);
 
   if (error !== null && status === null) {
     return (
@@ -990,6 +1062,10 @@ export function App() {
             teams={teams}
             accounts={accounts}
             selfAvailability={selfAvailability}
+            appUpdate={appUpdate}
+            onInstallUpdate={() => {
+              void window.teamdustDesktop?.installAppUpdate();
+            }}
             onToggleSidebar={() => setSidebarCollapsed(true)}
             onSelectPlace={(nextPlace) => {
               setPlace(nextPlace);

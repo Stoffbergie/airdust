@@ -15,6 +15,7 @@
     "start:desktop": "vp run --filter @teamdust/desktop start",
     "build": "vp run --filter './apps/*' build",
     "generate:cli-manifest": "node scripts/generate-cli-manifest.ts",
+    "build:desktop": "node scripts/build-desktop-app.ts",
     "build:helper": "node scripts/build-helper-app.ts",
     "test:rust": "cargo test --manifest-path apps/mcp-pipe/Cargo.toml",
     "typecheck": "vp run -r --cache --concurrency-limit 4 typecheck",

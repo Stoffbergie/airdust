@@ -23,6 +23,7 @@ import {
   OPEN_EXTERNAL_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
 } from "./ipc/channels.ts";
+import { handleAppUpdates } from "./updates/appUpdates.ts";
 
 Electron.app.setName("Teamdust");
 if (process.platform === "darwin") {
@@ -55,6 +56,11 @@ const webDirectory = Electron.app.isPackaged ? resourcePath("web") : resourcePat
 let mainWindow: Electron.BrowserWindow | null = null;
 let isQuitting = false;
 let serverConnection: DesktopServerConnection | null = null;
+
+function isFromAppMainFrame(event: Electron.IpcMainInvokeEvent): boolean {
+  if (mainWindow === null || mainWindow.isDestroyed()) return false;
+  return event.senderFrame !== null && event.senderFrame === mainWindow.webContents.mainFrame;
+}
 
 function createMainWindow(): Electron.BrowserWindow {
   const win = new Electron.BrowserWindow({
@@ -165,11 +171,20 @@ const startDesktop = Effect.gen(function* () {
   if (devServerUrl === undefined) {
     handleAppProtocol(webDirectory, serverOriginOf(backend.connection.socketUrl));
   }
+  yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      handleAppUpdates({
+        isTrustedSender: isFromAppMainFrame,
+        getMainWindow: () => mainWindow,
+      }),
+    ),
+    (dispose) => Effect.sync(dispose),
+  );
   mainWindow = createMainWindow();
   yield* Effect.callback<void>((resume) => {
     Electron.app.once("will-quit", () => resume(Effect.void));
   });
-}).pipe(Effect.provide(backendLayer));
+}).pipe(Effect.scoped, Effect.provide(backendLayer));
 
 if (isOnlyCopy) {
   NodeRuntime.runMain(startDesktop);

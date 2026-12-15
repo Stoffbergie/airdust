@@ -1,11 +1,12 @@
 import type {
   Account,
   Availability,
+  DesktopUpdateState,
   ScopeCounts,
   SettableAvailability,
   Team,
 } from "@teamdust/contracts";
-import { ChevronDown, ChevronRight, ChevronsUpDown, Hash } from "lucide-react";
+import { ArrowUpCircle, ChevronDown, ChevronRight, ChevronsUpDown, Hash } from "lucide-react";
 import { useState } from "react";
 
 import { SenderAvatar } from "./SenderAvatar.tsx";
@@ -21,6 +22,8 @@ interface NavRailProps {
   readonly teams: ReadonlyArray<Team>;
   readonly accounts: ReadonlyArray<Account>;
   readonly selfAvailability: Availability;
+  readonly appUpdate: DesktopUpdateState | null;
+  readonly onInstallUpdate: () => void;
   readonly onToggleSidebar: () => void;
   readonly onSelectPlace: (place: Exclude<Place, "channel">) => void;
   readonly onSelectChannel: (channelId: string) => void;
@@ -54,6 +57,8 @@ export function NavRail({
   teams,
   accounts,
   selfAvailability,
+  appUpdate,
+  onInstallUpdate,
   onToggleSidebar,
   onSelectPlace,
   onSelectChannel,
@@ -246,6 +251,30 @@ export function NavRail({
           </nav>
         ) : null}
       </div>
+
+      {appUpdate?.status === "downloaded" ? (
+        <div className="shrink-0 pt-2">
+          <button
+            type="button"
+            onClick={onInstallUpdate}
+            title={
+              appUpdate.downloadedVersion
+                ? `Restart Teamdust to install v${appUpdate.downloadedVersion}`
+                : "Restart Teamdust to install the downloaded update"
+            }
+            className="flex h-place w-full shrink-0 items-center gap-2 rounded-row bg-soft px-3 text-left text-ui font-medium text-fg transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
+            data-update-ready=""
+          >
+            <ArrowUpCircle
+              size={15}
+              strokeWidth={2}
+              className="shrink-0 text-accent"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 flex-1 truncate">Restart to update</span>
+          </button>
+        </div>
+      ) : null}
 
       {activeAccount !== null ? (
         <div className="relative mt-2 shrink-0 border-t border-hairline pt-3">
