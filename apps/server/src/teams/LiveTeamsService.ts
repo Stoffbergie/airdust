@@ -714,12 +714,11 @@ export const layer = Layer.effect(
         const client = getClient(tenantId);
         let history = db.getConversationHistory(tenantId, input.conversationId);
 
-        const activeGapStopAt = (): string | undefined => {
-          if (input.rootMessageId !== undefined) return undefined;
-          if (history === null || history.gapBackwardLink === null || history.gapStopAt === null) {
-            return undefined;
-          }
-          return history.gapStopAt;
+        const openGap = () => {
+          if (input.rootMessageId !== undefined || history === null) return null;
+          const { gapBackwardLink, gapStopAt, gapCursorAt } = history;
+          if (gapBackwardLink === null || gapStopAt === null || gapCursorAt === null) return null;
+          return { backwardLink: gapBackwardLink, stopAt: gapStopAt, cursorAt: gapCursorAt };
         };
 
         const readCachedPage = (options?: { readonly ignoreGap?: boolean }) =>
@@ -728,7 +727,7 @@ export const layer = Layer.effect(
             conversationId: input.conversationId,
             rootMessageId: input.rootMessageId,
             before: input.before,
-            after: options?.ignoreGap ? undefined : activeGapStopAt(),
+            minCreatedAt: options?.ignoreGap ? undefined : openGap()?.cursorAt,
             limit,
           });
 
@@ -901,22 +900,16 @@ export const layer = Layer.effect(
         } else {
           page = readCachedPage();
           if (input.rootMessageId === undefined) {
-            if (
-              page.messages.length < limit &&
-              history !== null &&
-              history.gapBackwardLink !== null &&
-              history.gapStopAt !== null &&
-              history.gapCursorAt !== null
-            ) {
-              yield* bridgeOfflineGap(
-                history.gapStopAt,
-                history.gapCursorAt,
-                history.gapBackwardLink,
-              );
+            const gap = openGap();
+            if (page.messages.length < limit && gap !== null) {
+              yield* bridgeOfflineGap(gap.stopAt, gap.cursorAt, gap.backwardLink);
               page = readCachedPage();
             }
-            const gapStillOpen = history !== null && history.gapBackwardLink !== null;
-            if (!gapStillOpen && page.messages.length < limit && !(history?.exhausted ?? false)) {
+            if (
+              openGap() === null &&
+              page.messages.length < limit &&
+              !(history?.exhausted ?? false)
+            ) {
               if (history === null) {
                 const updated = yield* fetchRemote();
                 if (updated !== null) history = updated.history;
@@ -940,13 +933,11 @@ export const layer = Layer.effect(
           }
         }
 
-        const hasOpenGap =
-          history !== null && history.gapBackwardLink !== null && history.gapStopAt !== null;
         const hasMore =
           input.rootMessageId !== undefined
             ? page.hasMoreInCache
             : page.hasMoreInCache ||
-              hasOpenGap ||
+              openGap() !== null ||
               (history !== null && !history.exhausted && history.backwardLink !== null);
 
         return {

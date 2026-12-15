@@ -252,10 +252,13 @@ describe("CacheDb", () => {
       const boundedPage = db.listMessagesPage({
         tenantId: "tenant-a",
         conversationId: convId,
-        after: "2026-12-15T00:50:00.000Z",
+        minCreatedAt: "2026-12-15T00:50:00.000Z",
         limit: 50,
       });
-      expect(boundedPage.messages.every((m) => m.createdAt > "2026-12-15T00:50:00.000Z")).toBe(
+      expect(boundedPage.messages.every((m) => m.createdAt >= "2026-12-15T00:50:00.000Z")).toBe(
+        true,
+      );
+      expect(boundedPage.messages.some((m) => m.createdAt === "2026-12-15T00:50:00.000Z")).toBe(
         true,
       );
       expect(boundedPage.hasMoreInCache).toBe(false);

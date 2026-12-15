@@ -352,7 +352,7 @@ export interface CacheDbHandle {
     readonly conversationId: string;
     readonly rootMessageId?: string | undefined;
     readonly before?: string | undefined;
-    readonly after?: string | undefined;
+    readonly minCreatedAt?: string | undefined;
     readonly limit?: number | undefined;
   }) => CachedMessagesPage;
   readonly getConversationHistory: (
@@ -986,9 +986,9 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         }
       }
       const limit = Math.max(1, Math.min(options.limit ?? 50, 500));
-      if (options.after !== undefined && options.after.length > 0) {
-        clauses.push("created_at > ?");
-        params.push(options.after);
+      if (options.minCreatedAt !== undefined && options.minCreatedAt.length > 0) {
+        clauses.push("created_at >= ?");
+        params.push(options.minCreatedAt);
       }
       params.push(limit + 1);
 
