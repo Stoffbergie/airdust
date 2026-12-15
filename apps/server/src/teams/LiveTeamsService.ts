@@ -192,6 +192,22 @@ export const layer = Layer.effect(
       }).pipe(Effect.andThen(Queue.shutdown(trouterQueue))),
     );
 
+    const hasNewerLastMessage = (prev: Conversation | undefined, next: Conversation): boolean => {
+      if (next.lastMessageAt === null) return false;
+      if (prev === undefined || prev.lastMessageAt === null) return true;
+      const nextMs = Date.parse(next.lastMessageAt);
+      const prevMs = Date.parse(prev.lastMessageAt);
+      if (Number.isFinite(nextMs) && Number.isFinite(prevMs)) {
+        if (nextMs > prevMs) return true;
+        if (nextMs < prevMs) return false;
+        return next.lastMessageText !== prev.lastMessageText;
+      }
+      if (next.lastMessageAt > prev.lastMessageAt) return true;
+      return (
+        next.lastMessageAt === prev.lastMessageAt && next.lastMessageText !== prev.lastMessageText
+      );
+    };
+
     const syncConversationsAndTeams = Effect.fn("LiveTeamsService.syncConversationsAndTeams")(
       function* (tenantId: string) {
         const client = getClient(tenantId);
@@ -199,16 +215,30 @@ export const layer = Layer.effect(
           try: () => client.syncConversationsAndTeams(80),
           catch: (cause) => toApiError("conversations.list", cause),
         });
+        const previousById = new Map(
+          db.listConversations({ tenantId, limit: 200 }).map((conv) => [conv.id, conv] as const),
+        );
         db.upsertConversations(convSync.conversations);
+        const refreshedConversationIds = new Set<string>();
+        if (previousById.size > 0) {
+          for (const conv of convSync.conversations) {
+            if (hasNewerLastMessage(previousById.get(conv.id), conv)) {
+              refreshedConversationIds.add(conv.id);
+            }
+          }
+        }
         for (const [conversationId, receipts] of convSync.readReceiptsByConversation) {
           const readCountChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
           if (readCountChanged) {
-            yield* PubSub.publish(changesHub, {
-              _tag: "MessagesUpdated",
-              tenantId,
-              conversationId,
-            });
+            refreshedConversationIds.add(conversationId);
           }
+        }
+        for (const conversationId of refreshedConversationIds) {
+          yield* PubSub.publish(changesHub, {
+            _tag: "MessagesUpdated",
+            tenantId,
+            conversationId,
+          });
         }
         yield* PubSub.publish(changesHub, {
           _tag: "ConversationsUpdated",
@@ -437,7 +467,7 @@ export const layer = Layer.effect(
         if (signal.connected) {
           trouterConnectedTenants.add(signal.tenantId);
           if (trouterNeedsCatchupTenants.delete(signal.tenantId)) {
-            yield* syncTenant(signal.tenantId).pipe(Effect.ignore);
+            yield* Effect.forkIn(syncTenant(signal.tenantId).pipe(Effect.ignore), layerScope);
           }
         } else {
           trouterConnectedTenants.delete(signal.tenantId);
@@ -453,7 +483,7 @@ export const layer = Layer.effect(
       } else if (signal._tag === "Verified") {
         trouterVerifiedTenants.add(signal.tenantId);
       } else if (signal._tag === "MessageLoss") {
-        yield* syncTenant(signal.tenantId).pipe(Effect.ignore);
+        yield* Effect.forkIn(syncTenant(signal.tenantId).pipe(Effect.ignore), layerScope);
       } else {
         yield* processRealtimeEvents(signal.tenantId, signal.events).pipe(Effect.ignore);
       }
@@ -486,10 +516,6 @@ export const layer = Layer.effect(
       }
 
       ensureTrouterForTenant(tenantId);
-
-      if (backgroundTicks % 4 === 0) {
-        yield* pollSecondaryTenants(tenantId);
-      }
 
       if (trouterConnectedTenants.has(tenantId) && trouterVerifiedTenants.has(tenantId)) {
         if (backgroundTicks % 20 === 0) {
@@ -565,8 +591,20 @@ export const layer = Layer.effect(
       }
     });
 
+    const secondaryPollLoop = Effect.gen(function* () {
+      const status = yield* Ref.get(statusRef);
+      if (status.activeTenantId === null) return;
+      yield* pollSecondaryTenants(status.activeTenantId);
+    });
+
     yield* Effect.forkScoped(
       backgroundLoop.pipe(Effect.repeat(Schedule.spaced("15 seconds")), Effect.ignore),
+    );
+    yield* Effect.forkScoped(
+      Effect.sleep("60 seconds").pipe(
+        Effect.andThen(secondaryPollLoop.pipe(Effect.repeat(Schedule.spaced("60 seconds")))),
+        Effect.ignore,
+      ),
     );
     yield* Effect.forkScoped(
       snoozeWakeLoop.pipe(Effect.repeat(Schedule.spaced("15 seconds")), Effect.ignore),

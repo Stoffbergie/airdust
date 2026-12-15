@@ -591,6 +591,18 @@ export function App() {
     [],
   );
 
+  const reloadActiveConversation = useCallback(() => {
+    const current = selectedRef.current;
+    if (current === null) return;
+    void loadMessagesFor(current.tenantId, current.conversationId, {
+      preserveOlder: true,
+    });
+    const root = threadRootRef.current;
+    if (root !== null) {
+      void loadThreadReplies(current.tenantId, current.conversationId, root.id);
+    }
+  }, [loadMessagesFor, loadThreadReplies]);
+
   useEffect(() => {
     let cancelled = false;
     const seq = ++refreshSeqRef.current;
@@ -635,12 +647,7 @@ export function App() {
         const nextStatus = yield* rpc["engine.getStatus"]();
         setStatus(nextStatus);
         void refreshSnapshot();
-        const current = selectedRef.current;
-        if (current !== null) {
-          void loadMessagesFor(current.tenantId, current.conversationId, {
-            preserveOlder: true,
-          });
-        }
+        reloadActiveConversation();
       }
       hasSubscribed = true;
       yield* Stream.runForEach(rpc["changes.subscribe"](), (change) =>
@@ -764,16 +771,7 @@ export function App() {
               selectedRef.current?.tenantId === change.tenantId &&
               selectedRef.current?.conversationId === change.conversationId
             ) {
-              void loadMessagesFor(change.tenantId, change.conversationId, {
-                preserveOlder: true,
-              });
-              if (threadRootRef.current !== null) {
-                void loadThreadReplies(
-                  change.tenantId,
-                  change.conversationId,
-                  threadRootRef.current.id,
-                );
-              }
+              reloadActiveConversation();
             }
           }
 
@@ -789,7 +787,7 @@ export function App() {
     return () => {
       controller.abort();
     };
-  }, [loadMessagesFor, refreshSnapshot]);
+  }, [refreshSnapshot, reloadActiveConversation]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -822,12 +820,7 @@ export function App() {
           setStatus(result.value);
         }
         void refreshSnapshot();
-        const current = selectedRef.current;
-        if (current !== null) {
-          void loadMessagesFor(current.tenantId, current.conversationId, {
-            preserveOlder: true,
-          });
-        }
+        reloadActiveConversation();
       });
     };
     const unsubscribeResume = window.teamdustDesktop?.onSystemResume(reconnect);
@@ -836,7 +829,7 @@ export function App() {
       unsubscribeResume?.();
       window.removeEventListener("online", reconnect);
     };
-  }, [loadMessagesFor, refreshSnapshot]);
+  }, [refreshSnapshot, reloadActiveConversation]);
 
   useEffect(() => {
     if (themeState === null || themeState.choice.appearance !== "system") return;
