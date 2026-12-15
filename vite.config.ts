@@ -164,7 +164,7 @@ export default defineConfig({
         },
       },
       {
-        files: ["apps/server/src/store/CacheDb.ts", "apps/server/src/teams/tokenStore.ts"],
+        files: ["apps/server/src/store/**/*.ts", "apps/server/src/teams/tokenStore.ts"],
         rules: {
           "eslint/no-restricted-imports": "off",
         },

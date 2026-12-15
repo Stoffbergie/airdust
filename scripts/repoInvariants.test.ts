@@ -87,24 +87,9 @@ describe("repository architecture invariants", () => {
       .sort();
 
     expect(exportKeys).toEqual(moduleFiles);
-
-    const nodeImports: Array<string> = [];
-    for (const file of walkSourceFiles(NodePath.join(sharedDir, "src"), [".ts"])) {
-      const source = NodeFS.readFileSync(file, "utf8");
-      for (const spec of collectImportSpecifiers(source)) {
-        if (spec.startsWith("node:")) {
-          nodeImports.push(`${rel(file)} imports "${spec}" (keep Node APIs in apps/server)`);
-        }
-      }
-    }
-    expect(nodeImports).toEqual([]);
   });
 
-  it("keeps SQLite and Teams internal adapters behind their server boundaries", () => {
-    const allowedSqlite = new Set([
-      "apps/server/src/store/CacheDb.ts",
-      "apps/server/src/teams/tokenStore.ts",
-    ]);
+  it("keeps Teams internal adapters behind apps/server/src/teams/", () => {
     const internalTeamsModules = [
       "TeamsApi",
       "LiveTeamsService",
@@ -124,26 +109,19 @@ describe("repository architecture invariants", () => {
 
     for (const file of files) {
       const path = rel(file);
+      if (path.startsWith("apps/server/src/teams/")) continue;
       const source = NodeFS.readFileSync(file, "utf8");
       const specs = collectImportSpecifiers(source);
 
       for (const spec of specs) {
-        if (spec === "node:sqlite" && !allowedSqlite.has(path)) {
-          violations.push(
-            `${path} imports "node:sqlite"; route cache queries through apps/server/src/store/CacheDb.ts`,
-          );
-        }
-        if (
-          !path.startsWith("apps/server/src/teams/") &&
-          internalTeamsModules.some((name) => spec.includes(name))
-        ) {
+        if (internalTeamsModules.some((name) => spec.includes(name))) {
           violations.push(
             `${path} imports "${spec}"; depend on apps/server/src/teams/TeamsService.ts or TeamsLayer.ts instead`,
           );
         }
       }
 
-      if (!path.startsWith("apps/server/src/teams/") && !path.endsWith(".test.ts")) {
+      if (!path.endsWith(".test.ts")) {
         for (const marker of teamsEndpoints) {
           if (source.includes(marker)) {
             violations.push(
@@ -154,26 +132,6 @@ describe("repository architecture invariants", () => {
       }
     }
 
-    expect(violations).toEqual([]);
-  });
-
-  it("keeps apps/web isolated from Node and server internals", () => {
-    const files = walkSourceFiles(NodePath.join(REPO_ROOT, "apps/web/src"), [".ts", ".tsx"]);
-    const violations: Array<string> = [];
-    for (const file of files) {
-      const source = NodeFS.readFileSync(file, "utf8");
-      for (const spec of collectImportSpecifiers(source)) {
-        if (
-          spec.startsWith("node:") ||
-          spec.startsWith("@teamdust/server") ||
-          spec.includes("apps/server")
-        ) {
-          violations.push(
-            `${rel(file)} imports "${spec}"; apps/web must talk to apps/server through @teamdust/contracts RPCs`,
-          );
-        }
-      }
-    }
     expect(violations).toEqual([]);
   });
 

@@ -238,9 +238,10 @@ describe("Teamdust design system invariants", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps Lucide icon strokeWidth consistent at 2.2", () => {
+  it("keeps Lucide icon strokeWidth consistent at 2.2 and uses MARKER_ICON for 13px glyphs", () => {
     const files = walkTsxFiles(NodePath.join(WEB_SRC, "components"));
     const iconTagPattern = /<[A-Z][A-Za-z0-9]*Icon\b[^>]*strokeWidth=\{([^}]+)\}/g;
+    const bareMarkerSizePattern = /<[A-Z][A-Za-z0-9]*Icon\b[^>]*size=\{13\}/g;
     const violations: Array<string> = [];
 
     for (const file of files) {
@@ -253,6 +254,39 @@ describe("Teamdust design system invariants", () => {
             `${path} uses strokeWidth={${value}} on a Lucide icon; use 2.2 or ICON/SMALL_ICON/MARKER_ICON from apps/web/src/components/ui/icons.tsx`,
           );
         }
+      }
+      for (const _match of source.matchAll(bareMarkerSizePattern)) {
+        violations.push(
+          `${path} hard-codes size={13} on a Lucide icon; spread {...MARKER_ICON} from apps/web/src/components/ui/icons.tsx`,
+        );
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids native checkbox controls and scroll-container key remounts in UI components", () => {
+    const files = [
+      NodePath.join(WEB_SRC, "App.tsx"),
+      ...walkTsxFiles(NodePath.join(WEB_SRC, "components")),
+    ];
+    const nativeCheckbox = /<input\b[^>]*type=["']checkbox["']/;
+    const scrollKeyRemount =
+      /<[a-zA-Z]+\b[^>]*\bkey=\{[^}]+\}[^>]*overflow-y-auto|<[a-zA-Z]+\b[^>]*overflow-y-auto[^>]*\bkey=\{[^}]+\}/;
+    const violations: Array<string> = [];
+
+    for (const file of files) {
+      const path = rel(file);
+      const source = NodeFS.readFileSync(file, "utf8");
+      if (nativeCheckbox.test(source)) {
+        violations.push(
+          `${path} renders a native <input type="checkbox">; use flat toggle buttons with aria-pressed instead of browser checkbox chrome`,
+        );
+      }
+      if (scrollKeyRemount.test(source)) {
+        violations.push(
+          `${path} puts a dynamic key on an overflow-y-auto container; keep scroll containers mounted so filter changes do not reset scroll state`,
+        );
       }
     }
 

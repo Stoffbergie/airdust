@@ -27,7 +27,7 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState 
 import { clearComposerDraft, loadComposerDraft, saveComposerDraft } from "../lib/drafts.ts";
 import { Button } from "./ui/button.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
-import { ICON } from "./ui/icons.tsx";
+import { ICON, MARKER_ICON } from "./ui/icons.tsx";
 
 interface StagedAttachment {
   readonly id: string;
@@ -594,7 +594,7 @@ export function MessageComposer({
                   size="small"
                   onClick={() => removeStagedFile(att.id)}
                 >
-                  <XIcon size={13} strokeWidth={2.2} />
+                  <XIcon {...MARKER_ICON} />
                 </IconButton>
               </div>
             ))}
