@@ -17,6 +17,7 @@ import type {
   ThemeMode,
   ThemeState,
 } from "@teamdust/contracts";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Stream from "effect/Stream";
@@ -76,6 +77,47 @@ const EMPTY_COUNTS: ScopeCounts = {
   snoozedCount: 0,
   upcomingMeetingsToday: 0,
 };
+
+const MESSAGE_PAGE_SIZE = 50;
+
+interface TypingEntry {
+  readonly userMri: string;
+  readonly displayName: string;
+  readonly expiresAtMs: number;
+}
+
+function mergeMessages(
+  existing: ReadonlyArray<Message>,
+  incoming: ReadonlyArray<Message>,
+): ReadonlyArray<Message> {
+  if (incoming.length === 0) return existing;
+  const byId = new Map<string, Message>();
+  for (const item of existing) byId.set(item.id, item);
+  for (const item of incoming) byId.set(item.id, item);
+  return [...byId.values()].sort((a, b) => {
+    const byTime = a.createdAt.localeCompare(b.createdAt);
+    return byTime !== 0 ? byTime : a.id.localeCompare(b.id);
+  });
+}
+
+function fetchMessagesPage(options: {
+  readonly conversationId: string;
+  readonly rootMessageId?: string | undefined;
+  readonly before?: string | undefined;
+  readonly limit?: number | undefined;
+}) {
+  return runTeamdust(
+    Effect.gen(function* () {
+      const rpc = yield* TeamdustClient;
+      return yield* rpc["messages.list"]({
+        conversationId: options.conversationId,
+        ...(options.rootMessageId ? { rootMessageId: options.rootMessageId } : {}),
+        ...(options.before ? { before: options.before } : {}),
+        limit: options.limit ?? MESSAGE_PAGE_SIZE,
+      });
+    }),
+  );
+}
 
 function fetchCoreSnapshot() {
   return runTeamdust(
@@ -155,6 +197,15 @@ export function App() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ReadonlyArray<Message>>([]);
+  const [pagination, setPagination] = useState<{
+    readonly conversationId: string | null;
+    readonly hasMore: boolean;
+    readonly nextBefore: string | null;
+  }>({ conversationId: null, hasMore: false, nextBefore: null });
+  const [loadingOlderConversationId, setLoadingOlderConversationId] = useState<string | null>(null);
+  const [typingByConversation, setTypingByConversation] = useState<
+    Readonly<Record<string, ReadonlyArray<TypingEntry>>>
+  >({});
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [threadRoot, setThreadRoot] = useState<Message | null>(null);
   const [threadReplies, setThreadReplies] = useState<ReadonlyArray<Message>>([]);
@@ -167,10 +218,18 @@ export function App() {
 
   const selectedIdRef = useRef<string | null>(null);
   const threadRootRef = useRef<Message | null>(null);
+  const conversationsRef = useRef<ReadonlyArray<Conversation>>([]);
+  const paginationRef = useRef(pagination);
+  const loadingOlderRef = useRef(false);
+  const messagesLoadSeqRef = useRef(0);
+  const notifiedMessageIdsRef = useRef<Set<string>>(new Set());
   const refreshInFlightRef = useRef(false);
   const refreshPendingRef = useRef(false);
   const refreshSeqRef = useRef(0);
   const latestAppliedSeqRef = useRef(0);
+
+  const hasMoreMessages = pagination.conversationId === selectedId && pagination.hasMore;
+  const loadingOlderMessages = loadingOlderConversationId === selectedId && selectedId !== null;
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
@@ -179,6 +238,14 @@ export function App() {
   useEffect(() => {
     threadRootRef.current = threadRoot;
   }, [threadRoot]);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
+
+  useEffect(() => {
+    paginationRef.current = pagination;
+  }, [pagination]);
 
   const applySnapshot = useCallback(
     (result: Awaited<ReturnType<typeof fetchCoreSnapshot>>, seq: number) => {
@@ -233,27 +300,94 @@ export function App() {
     return latest;
   }, [applySnapshot]);
 
-  const loadMessagesFor = useCallback(async (conversationId: string) => {
-    const result = await runTeamdust(
-      Effect.gen(function* () {
-        const rpc = yield* TeamdustClient;
-        return yield* rpc["messages.list"]({ conversationId });
-      }),
-    );
-    if (Exit.isSuccess(result) && selectedIdRef.current === conversationId) {
-      setMessages(result.value);
+  const applyMessagesPage = useCallback(
+    (
+      conversationId: string,
+      page: {
+        readonly messages: ReadonlyArray<Message>;
+        readonly hasMore: boolean;
+        readonly nextBefore: string | null;
+      },
+      preserveOlder: boolean,
+    ) => {
+      if (preserveOlder && paginationRef.current.conversationId === conversationId) {
+        setMessages((prev) => mergeMessages(prev, page.messages));
+        return;
+      }
+      setMessages(page.messages);
+      setPagination({
+        conversationId,
+        hasMore: page.hasMore,
+        nextBefore: page.nextBefore,
+      });
+      setLoadingOlderConversationId(null);
+    },
+    [],
+  );
+
+  const loadMessagesFor = useCallback(
+    async (conversationId: string, options?: { readonly preserveOlder?: boolean }) => {
+      const preserveOlder = options?.preserveOlder ?? false;
+      const seq = ++messagesLoadSeqRef.current;
+      if (!preserveOlder) {
+        loadingOlderRef.current = false;
+      }
+      const result = await fetchMessagesPage({ conversationId, limit: MESSAGE_PAGE_SIZE });
+      if (
+        Exit.isSuccess(result) &&
+        selectedIdRef.current === conversationId &&
+        seq === messagesLoadSeqRef.current
+      ) {
+        applyMessagesPage(conversationId, result.value, preserveOlder);
+      }
+    },
+    [applyMessagesPage],
+  );
+
+  const loadOlderMessages = useCallback(async () => {
+    const conversationId = selectedIdRef.current;
+    const currentPagination = paginationRef.current;
+    if (
+      conversationId === null ||
+      loadingOlderRef.current ||
+      currentPagination.conversationId !== conversationId ||
+      !currentPagination.hasMore ||
+      currentPagination.nextBefore === null
+    ) {
+      return;
+    }
+    const cursor = currentPagination.nextBefore;
+    loadingOlderRef.current = true;
+    setLoadingOlderConversationId(conversationId);
+    try {
+      const result = await fetchMessagesPage({
+        conversationId,
+        before: cursor,
+        limit: MESSAGE_PAGE_SIZE,
+      });
+      if (Exit.isSuccess(result) && selectedIdRef.current === conversationId) {
+        const page = result.value;
+        setMessages((prev) => mergeMessages(prev, page.messages));
+        setPagination({
+          conversationId,
+          hasMore: page.hasMore,
+          nextBefore: page.nextBefore,
+        });
+      }
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlderConversationId((prev) => (prev === conversationId ? null : prev));
     }
   }, []);
 
   const loadThreadReplies = useCallback(async (conversationId: string, rootId: string) => {
-    const result = await runTeamdust(
-      Effect.gen(function* () {
-        const rpc = yield* TeamdustClient;
-        return yield* rpc["messages.list"]({ conversationId, rootMessageId: rootId });
-      }),
-    );
+    const result = await fetchMessagesPage({
+      conversationId,
+      rootMessageId: rootId,
+      limit: 100,
+    });
     if (Exit.isSuccess(result) && threadRootRef.current?.id === rootId) {
-      setThreadReplies(result.value);
+      setThreadReplies(result.value.messages);
     }
   }, []);
 
@@ -288,37 +422,126 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const allEntries = Object.values(typingByConversation).flat();
+    if (allEntries.length === 0) return;
+    const now = Date.now();
+    const earliestExpiry = Math.min(...allEntries.map((entry) => entry.expiresAtMs));
+    const waitMs = Math.max(50, earliestExpiry - now + 20);
+    const timer = window.setTimeout(() => {
+      const cutoff = Date.now();
+      setTypingByConversation((prev) => {
+        let changed = false;
+        const next: Record<string, ReadonlyArray<TypingEntry>> = {};
+        for (const [convId, list] of Object.entries(prev)) {
+          const active = list.filter((entry) => entry.expiresAtMs > cutoff);
+          if (active.length !== list.length) changed = true;
+          if (active.length > 0) next[convId] = active;
+        }
+        return changed ? next : prev;
+      });
+    }, waitMs);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [typingByConversation]);
+
+  useEffect(() => {
     const controller = new AbortController();
     void runTeamdust(
       Effect.gen(function* () {
         const rpc = yield* TeamdustClient;
         yield* Stream.runForEach(rpc["changes.subscribe"](), (change) =>
-          Effect.sync(() => {
-            void refreshSnapshot().then((data) => {
-              if (
-                change._tag === "MessagesUpdated" &&
-                data !== null &&
-                (document.hidden || !document.hasFocus())
-              ) {
-                const conv = data.conversations.find((c) => c.id === change.conversationId);
-                if (conv && !conv.muted) {
-                  window.teamdustDesktop?.showNotification({
-                    title: conv.title,
-                    body: conv.lastMessageText || "New message",
-                    conversationId: conv.id,
-                  });
+          Effect.gen(function* () {
+            const nowMs = yield* Clock.currentTimeMillis;
+            if (change._tag === "TypingIndicator") {
+              const parsedExpiry = Date.parse(change.expiresAt);
+              const expiresAtMs = Number.isFinite(parsedExpiry) ? parsedExpiry : nowMs + 6_000;
+              setTypingByConversation((prev) => {
+                const current = prev[change.conversationId] ?? [];
+                const withoutUser = current.filter((entry) => entry.userMri !== change.userMri);
+                const updated = change.isTyping
+                  ? [
+                      ...withoutUser,
+                      {
+                        userMri: change.userMri,
+                        displayName: change.displayName,
+                        expiresAtMs,
+                      },
+                    ]
+                  : withoutUser;
+                if (updated.length === 0) {
+                  if (!(change.conversationId in prev)) return prev;
+                  const copy = { ...prev };
+                  delete copy[change.conversationId];
+                  return copy;
+                }
+                return { ...prev, [change.conversationId]: updated };
+              });
+              return;
+            }
+
+            if (change._tag === "MessagesUpdated") {
+              const incoming = change.incoming;
+              if (incoming !== undefined) {
+                setTypingByConversation((prev) => {
+                  if (!(change.conversationId in prev)) return prev;
+                  const copy = { ...prev };
+                  delete copy[change.conversationId];
+                  return copy;
+                });
+
+                const isUnfocused = document.hidden || !document.hasFocus();
+                if (
+                  !incoming.isSelf &&
+                  isUnfocused &&
+                  !notifiedMessageIdsRef.current.has(incoming.messageId)
+                ) {
+                  const notifyWithConversation = (conv: Conversation | undefined) => {
+                    if (conv?.muted) return;
+                    const seen = notifiedMessageIdsRef.current;
+                    if (seen.has(incoming.messageId)) return;
+                    seen.add(incoming.messageId);
+                    if (seen.size > 200) {
+                      const oldest = seen.values().next().value;
+                      if (oldest !== undefined) seen.delete(oldest);
+                    }
+                    const title = conv?.title ?? incoming.fromDisplayName;
+                    const body =
+                      conv && conv.kind !== "dm"
+                        ? `${incoming.fromDisplayName}: ${incoming.preview}`
+                        : incoming.preview;
+                    window.teamdustDesktop?.showNotification({
+                      title,
+                      body: body || "New message",
+                      conversationId: change.conversationId,
+                    });
+                  };
+
+                  const cachedConv = conversationsRef.current.find(
+                    (c) => c.id === change.conversationId,
+                  );
+                  if (cachedConv !== undefined) {
+                    notifyWithConversation(cachedConv);
+                  } else {
+                    void refreshSnapshot().then((data) => {
+                      const fetched = data?.conversations.find(
+                        (c) => c.id === change.conversationId,
+                      );
+                      notifyWithConversation(fetched);
+                    });
+                  }
                 }
               }
-            });
-            if (
-              change._tag === "MessagesUpdated" &&
-              selectedIdRef.current === change.conversationId
-            ) {
-              void loadMessagesFor(change.conversationId);
-              if (threadRootRef.current !== null) {
-                void loadThreadReplies(change.conversationId, threadRootRef.current.id);
+
+              if (selectedIdRef.current === change.conversationId) {
+                void loadMessagesFor(change.conversationId, { preserveOlder: true });
+                if (threadRootRef.current !== null) {
+                  void loadThreadReplies(change.conversationId, threadRootRef.current.id);
+                }
               }
             }
+
+            void refreshSnapshot();
           }),
         );
       }),
@@ -357,8 +580,21 @@ export function App() {
 
   useEffect(() => {
     if (selectedId === null) return;
-    void loadMessagesFor(selectedId);
-  }, [loadMessagesFor, selectedId]);
+    let cancelled = false;
+    const seq = ++messagesLoadSeqRef.current;
+    loadingOlderRef.current = false;
+    void fetchMessagesPage({ conversationId: selectedId, limit: MESSAGE_PAGE_SIZE }).then(
+      (result) => {
+        if (cancelled || seq !== messagesLoadSeqRef.current) return;
+        if (Exit.isSuccess(result)) {
+          applyMessagesPage(selectedId, result.value, false);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [applyMessagesPage, selectedId]);
 
   useEffect(() => {
     if (selectedId === null || threadRoot === null) return;
@@ -620,7 +856,7 @@ export function App() {
       }),
     );
     if (Exit.isFailure(result)) return false;
-    void loadMessagesFor(convId);
+    void loadMessagesFor(convId, { preserveOlder: true });
     if (payload.rootMessageId) {
       void loadThreadReplies(convId, payload.rootMessageId);
     }
@@ -647,7 +883,7 @@ export function App() {
       }),
     );
     if (Exit.isFailure(result)) return false;
-    void loadMessagesFor(convId);
+    void loadMessagesFor(convId, { preserveOlder: true });
     void refreshSnapshot();
     return true;
   };
@@ -666,7 +902,7 @@ export function App() {
       }),
     );
     if (Exit.isFailure(result)) return false;
-    void loadMessagesFor(convId);
+    void loadMessagesFor(convId, { preserveOlder: true });
     return true;
   };
 
@@ -679,7 +915,7 @@ export function App() {
         yield* rpc["messages.delete"]({ conversationId: convId, messageId });
       }),
     );
-    void loadMessagesFor(convId);
+    void loadMessagesFor(convId, { preserveOlder: true });
   };
 
   const handleToggleReaction = async (
@@ -700,7 +936,7 @@ export function App() {
         });
       }),
     );
-    void loadMessagesFor(convId);
+    void loadMessagesFor(convId, { preserveOlder: true });
   };
 
   const handleSwitchAccount = async (tenantId: string) => {
@@ -1003,6 +1239,9 @@ export function App() {
       <ThreadPane
         conversation={activeConversation}
         messages={messages}
+        hasMoreMessages={hasMoreMessages}
+        loadingOlderMessages={loadingOlderMessages}
+        typingUsers={activeConversation ? (typingByConversation[activeConversation.id] ?? []) : []}
         threadRoot={threadRoot}
         threadReplies={threadReplies}
         presenceByMri={presenceByMri}
@@ -1010,6 +1249,7 @@ export function App() {
         showSidebarToggle={sidebarCollapsed && !showListPane}
         onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
         onOpenPalette={() => setPaletteOpen(true)}
+        onLoadOlderMessages={() => void loadOlderMessages()}
         onSetReplyTo={setReplyTo}
         onOpenThread={setThreadRoot}
         onSendMessage={handleSendMessage}
@@ -1097,6 +1337,7 @@ export function App() {
             conversations={visibleConversations}
             selectedId={selectedId}
             presenceByMri={presenceByMri}
+            typingByConversation={typingByConversation}
             sidebarCollapsed={sidebarCollapsed}
             showKindFilter={place === "chats"}
             kindFilter={kindFilter}

@@ -20,11 +20,17 @@ import { ICON, MARKER_ICON, SidebarToggleGlyph } from "./ui/icons.tsx";
 
 export type ChatKindFilter = "all" | "oneOnOne" | "group" | "meeting";
 
+interface TypingUser {
+  readonly userMri: string;
+  readonly displayName: string;
+}
+
 interface ConversationListProps {
   readonly heading: string;
   readonly conversations: ReadonlyArray<Conversation>;
   readonly selectedId: string | null;
   readonly presenceByMri: Readonly<Record<string, PresenceInfo>>;
+  readonly typingByConversation?: Readonly<Record<string, ReadonlyArray<TypingUser>>>;
   readonly sidebarCollapsed: boolean;
   readonly showKindFilter: boolean;
   readonly kindFilter: ChatKindFilter;
@@ -50,6 +56,7 @@ export function ConversationList({
   conversations,
   selectedId,
   presenceByMri,
+  typingByConversation = {},
   sidebarCollapsed,
   showKindFilter,
   kindFilter,
@@ -176,12 +183,23 @@ export function ConversationList({
             data={listData}
             keyExtractor={(item) => item.id}
             estimatedItemSize={54}
-            extraData={{ selectedId, nowMillis, presenceByMri }}
+            extraData={{ selectedId, nowMillis, presenceByMri, typingByConversation }}
             style={{ height: "100%" }}
             renderItem={({ item }) => {
               const selected = item.id === selectedId;
               const unread = item.isUnread || item.unreadCount > 0;
               const presence = item.otherMri ? presenceByMri[item.otherMri] : undefined;
+              const typers = typingByConversation[item.id] ?? [];
+              let typingPreview: string | null = null;
+              if (typers.length === 1) {
+                const firstName =
+                  typers[0]?.displayName.trim().split(/\s+/)[0] ||
+                  typers[0]?.displayName ||
+                  "Someone";
+                typingPreview = `${firstName} is typing…`;
+              } else if (typers.length > 1) {
+                typingPreview = `${typers.length} people are typing…`;
+              }
               const snoozed =
                 item.snoozedUntil !== null && Date.parse(item.snoozedUntil) > nowMillis;
               const timestamp = item.lastMessageAt
@@ -213,6 +231,10 @@ export function ConversationList({
                 );
               }
 
+              let previewClass = unread ? "text-icon" : "text-row-quiet";
+              if (typingPreview !== null) {
+                previewClass = "italic text-secondary";
+              }
               return (
                 <div className="h-row-slot pb-0.5">
                   <button
@@ -262,10 +284,8 @@ export function ConversationList({
                           {timestamp}
                         </span>
                       </div>
-                      <p
-                        className={`truncate text-label ${unread ? "text-icon" : "text-row-quiet"}`}
-                      >
-                        {item.lastMessageText || "No messages yet"}
+                      <p className={`truncate text-label ${previewClass}`}>
+                        {typingPreview ?? (item.lastMessageText || "No messages yet")}
                       </p>
                     </div>
                   </button>

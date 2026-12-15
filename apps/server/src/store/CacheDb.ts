@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off -- SQLite cache uses Node 26's built-in node:sqlite synchronously.
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off globalDate:off -- SQLite cache uses Node 26's built-in node:sqlite synchronously.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -169,6 +169,22 @@ CREATE TABLE IF NOT EXISTS activity_items (
 
 CREATE INDEX IF NOT EXISTS idx_activity_tenant_time
   ON activity_items (tenant_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS read_receipts (
+  tenant_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  user_mri TEXT NOT NULL,
+  read_up_to_ms INTEGER NOT NULL,
+  PRIMARY KEY (tenant_id, conversation_id, user_mri)
+);
+
+CREATE TABLE IF NOT EXISTS conversation_history (
+  tenant_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  backward_link TEXT,
+  exhausted INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, conversation_id)
+);
 `;
 
 function buildFtsQuery(raw: string): string {
@@ -188,6 +204,35 @@ function parseJson<T>(raw: unknown, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function parseMessageCursor(cursor: string): {
+  readonly createdAt: string;
+  readonly id: string | null;
+} {
+  const separator = cursor.indexOf("|");
+  if (separator <= 0) {
+    return { createdAt: cursor, id: null };
+  }
+  const createdAt = cursor.slice(0, separator);
+  const id = cursor.slice(separator + 1);
+  return { createdAt, id: id.length > 0 ? id : null };
+}
+
+export interface CachedMessagesPage {
+  readonly messages: ReadonlyArray<Message>;
+  readonly nextBefore: string | null;
+  readonly hasMoreInCache: boolean;
+}
+
+export interface ConversationHistoryState {
+  readonly backwardLink: string | null;
+  readonly exhausted: boolean;
+}
+
+export interface ReadReceiptInput {
+  readonly userMri: string;
+  readonly readUpToMs: number;
 }
 
 function rowToConversation(row: Record<string, unknown>): Conversation {
@@ -272,13 +317,27 @@ export interface CacheDbHandle {
   }) => ReadonlyArray<Conversation>;
   readonly getConversation: (tenantId: string, conversationId: string) => Conversation | null;
   readonly upsertMessages: (items: ReadonlyArray<Message>) => void;
-  readonly listMessages: (options: {
+  readonly listMessagesPage: (options: {
     readonly tenantId: string;
     readonly conversationId: string;
     readonly rootMessageId?: string | undefined;
     readonly before?: string | undefined;
     readonly limit?: number | undefined;
-  }) => ReadonlyArray<Message>;
+  }) => CachedMessagesPage;
+  readonly getConversationHistory: (
+    tenantId: string,
+    conversationId: string,
+  ) => ConversationHistoryState | null;
+  readonly setConversationHistory: (
+    tenantId: string,
+    conversationId: string,
+    state: ConversationHistoryState,
+  ) => void;
+  readonly upsertReadReceipts: (
+    tenantId: string,
+    conversationId: string,
+    receipts: ReadonlyArray<ReadReceiptInput>,
+  ) => boolean;
   readonly getMessage: (
     tenantId: string,
     conversationId: string,
@@ -321,6 +380,8 @@ export interface CacheDbHandle {
     readonly unreadOnly?: boolean | undefined;
     readonly limit?: number | undefined;
   }) => ReadonlyArray<ActivityItem>;
+  readonly markActivityReadForConversation: (tenantId: string, conversationId: string) => number;
+  readonly markActivityReadBefore: (tenantId: string, horizonMs: number) => number;
   readonly getCounts: (
     tenantId: string,
     nowIso: string,
@@ -403,8 +464,8 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       attachments_json = excluded.attachments_json,
       quote_json = excluded.quote_json,
       mentions_json = excluded.mentions_json,
-      reply_count = excluded.reply_count,
-      read_by_count = excluded.read_by_count
+      reply_count = MAX(messages.reply_count, excluded.reply_count),
+      read_by_count = MAX(messages.read_by_count, excluded.read_by_count)
   `);
 
   const deleteFtsStmt = db.prepare(
@@ -494,8 +555,70 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       actor_name = excluded.actor_name,
       preview = excluded.preview,
       created_at = excluded.created_at,
-      is_unread = excluded.is_unread
+      is_unread = MIN(activity_items.is_unread, excluded.is_unread)
   `);
+
+  const upsertReadReceiptStmt = db.prepare(`
+    INSERT INTO read_receipts (tenant_id, conversation_id, user_mri, read_up_to_ms)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(tenant_id, conversation_id, user_mri) DO UPDATE SET
+      read_up_to_ms = MAX(read_receipts.read_up_to_ms, excluded.read_up_to_ms)
+  `);
+
+  const upsertHistoryStmt = db.prepare(`
+    INSERT INTO conversation_history (tenant_id, conversation_id, backward_link, exhausted)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(tenant_id, conversation_id) DO UPDATE SET
+      backward_link = excluded.backward_link,
+      exhausted = excluded.exhausted
+  `);
+
+  const updateMessageReadCountStmt = db.prepare(`
+    UPDATE messages
+    SET read_by_count = ?
+    WHERE tenant_id = ? AND conversation_id = ? AND id = ?
+  `);
+
+  const listReadReceiptsStmt = db.prepare(`
+    SELECT user_mri, read_up_to_ms
+    FROM read_receipts
+    WHERE tenant_id = ? AND conversation_id = ?
+  `);
+
+  const recalculateSelfReadCounts = (tenantId: string, conversationId: string): boolean => {
+    const receiptRows = listReadReceiptsStmt.all(tenantId, conversationId) as Array<
+      Record<string, unknown>
+    >;
+    if (receiptRows.length === 0) return false;
+    const horizons = receiptRows
+      .map((row) => Number(row.read_up_to_ms ?? 0))
+      .filter((ms) => Number.isFinite(ms) && ms > 0);
+    if (horizons.length === 0) return false;
+
+    const selfRows = db
+      .prepare(
+        `SELECT id, created_at, read_by_count
+         FROM messages
+         WHERE tenant_id = ? AND conversation_id = ? AND is_self = 1 AND deleted = 0`,
+      )
+      .all(tenantId, conversationId) as Array<Record<string, unknown>>;
+
+    let changed = false;
+    for (const row of selfRows) {
+      const msgMs = Date.parse(String(row.created_at));
+      if (!Number.isFinite(msgMs)) continue;
+      let readers = 1;
+      for (const readUpToMs of horizons) {
+        if (readUpToMs >= msgMs) readers += 1;
+      }
+      const current = Number(row.read_by_count ?? 0);
+      if (readers > current) {
+        updateMessageReadCountStmt.run(readers, tenantId, conversationId, String(row.id));
+        changed = true;
+      }
+    }
+    return changed;
+  };
 
   const runTransaction = (fn: () => void) => {
     db.exec("BEGIN");
@@ -614,6 +737,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
 
     upsertMessages: (items) => {
       if (items.length === 0) return;
+      const touchedConversations = new Set<string>();
       runTransaction(() => {
         for (const item of items) {
           upsertMessageStmt.run(
@@ -637,6 +761,9 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             item.replyCount,
             item.readByCount,
           );
+          if (item.isSelf && !item.deleted) {
+            touchedConversations.add(`${item.tenantId}\x1f${item.conversationId}`);
+          }
           deleteFtsStmt.run(item.tenantId, item.conversationId, item.id);
           if (!item.deleted && item.plainText.trim().length > 0) {
             insertFtsStmt.run(
@@ -648,10 +775,16 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             );
           }
         }
+        for (const key of touchedConversations) {
+          const [tenantId, conversationId] = key.split("\x1f");
+          if (tenantId && conversationId) {
+            recalculateSelfReadCounts(tenantId, conversationId);
+          }
+        }
       });
     },
 
-    listMessages: (options) => {
+    listMessagesPage: (options) => {
       const clauses = ["tenant_id = ?", "conversation_id = ?"];
       const params: Array<string | number> = [options.tenantId, options.conversationId];
       if (options.rootMessageId !== undefined) {
@@ -661,20 +794,70 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         clauses.push("root_message_id IS NULL");
       }
       if (options.before !== undefined) {
-        clauses.push("created_at < ?");
-        params.push(options.before);
+        const cursor = parseMessageCursor(options.before);
+        if (cursor.id !== null) {
+          clauses.push("(created_at < ? OR (created_at = ? AND id < ?))");
+          params.push(cursor.createdAt, cursor.createdAt, cursor.id);
+        } else {
+          clauses.push("created_at < ?");
+          params.push(cursor.createdAt);
+        }
       }
-      const limit = Math.max(1, Math.min(options.limit ?? 100, 500));
-      params.push(limit);
+      const limit = Math.max(1, Math.min(options.limit ?? 50, 500));
+      params.push(limit + 1);
 
       const sql = `
         SELECT * FROM messages
         WHERE ${clauses.join(" AND ")}
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id DESC
         LIMIT ?
       `;
       const rows = db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
-      return rows.map(rowToMessage).reverse();
+      const hasMoreInCache = rows.length > limit;
+      const messages = rows.slice(0, limit).map(rowToMessage).reverse();
+      const oldest = messages[0];
+      return {
+        messages,
+        nextBefore: oldest !== undefined ? `${oldest.createdAt}|${oldest.id}` : null,
+        hasMoreInCache,
+      };
+    },
+
+    getConversationHistory: (tenantId, conversationId) => {
+      const row = db
+        .prepare(
+          "SELECT backward_link, exhausted FROM conversation_history WHERE tenant_id = ? AND conversation_id = ?",
+        )
+        .get(tenantId, conversationId) as Record<string, unknown> | undefined;
+      if (row === undefined) return null;
+      return {
+        backwardLink: row.backward_link === null ? null : String(row.backward_link),
+        exhausted: Number(row.exhausted ?? 0) === 1,
+      };
+    },
+
+    setConversationHistory: (tenantId, conversationId, state) => {
+      upsertHistoryStmt.run(tenantId, conversationId, state.backwardLink, state.exhausted ? 1 : 0);
+    },
+
+    upsertReadReceipts: (tenantId, conversationId, receipts) => {
+      if (receipts.length === 0) return false;
+      let changed = false;
+      runTransaction(() => {
+        for (const receipt of receipts) {
+          if (receipt.userMri.trim().length === 0 || !Number.isFinite(receipt.readUpToMs)) {
+            continue;
+          }
+          upsertReadReceiptStmt.run(
+            tenantId,
+            conversationId,
+            receipt.userMri,
+            Math.floor(receipt.readUpToMs),
+          );
+        }
+        changed = recalculateSelfReadCounts(tenantId, conversationId);
+      });
+      return changed;
     },
 
     getMessage: (tenantId, conversationId, messageId) => {
@@ -1002,6 +1185,26 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         createdAt: String(row.created_at),
         isUnread: Number(row.is_unread ?? 0) === 1,
       }));
+    },
+
+    markActivityReadForConversation: (tenantId, conversationId) => {
+      const result = db
+        .prepare(
+          "UPDATE activity_items SET is_unread = 0 WHERE tenant_id = ? AND conversation_id = ? AND is_unread = 1",
+        )
+        .run(tenantId, conversationId);
+      return Number(result.changes ?? 0);
+    },
+
+    markActivityReadBefore: (tenantId, horizonMs) => {
+      if (!Number.isFinite(horizonMs) || horizonMs <= 0) return 0;
+      const horizonIso = new Date(horizonMs).toISOString();
+      const result = db
+        .prepare(
+          "UPDATE activity_items SET is_unread = 0 WHERE tenant_id = ? AND is_unread = 1 AND created_at <= ?",
+        )
+        .run(tenantId, horizonIso);
+      return Number(result.changes ?? 0);
     },
 
     getCounts: (tenantId, nowIso, todayStartIso, todayEndIso) => {

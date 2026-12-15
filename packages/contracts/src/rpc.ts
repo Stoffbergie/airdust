@@ -29,6 +29,7 @@ import {
   ListTeamsInput,
   MarkConversationReadInput,
   Message,
+  MessagePage,
   PresenceInfo,
   ReactMessageInput,
   RsvpMeetingInput,
@@ -170,7 +171,7 @@ export class TeamdustRpcGroup extends RpcGroup.make(
   }),
   Rpc.make(TEAMDUST_METHODS.messagesList, {
     payload: ListMessagesInput,
-    success: Schema.Array(Message),
+    success: MessagePage,
     error: teamsDomainErrors,
   }),
   Rpc.make(TEAMDUST_METHODS.messagesSend, {

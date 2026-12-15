@@ -53,6 +53,49 @@ function isoOffset(nowMs: number, minutesDelta: number): string {
   return new Date(nowMs + minutesDelta * 60_000).toISOString();
 }
 
+function buildArchivedMayaMessages(
+  nowMs: number,
+  conversationId: string,
+  mayaMri: string,
+): ReadonlyArray<Message> {
+  const archived: Array<Message> = [];
+  const topics = [
+    "SQLite WAL checkpoint latency stayed under 0.4 ms across the batch.",
+    "Synced the sidebar spacing tokens against the quiet monochrome baseline.",
+    "Verified keyboard jump navigation across unread chats and channels.",
+    "Trimmed redundant RPC snapshots during active typing bursts.",
+    "Checked Trouter reconnect jitter after simulated network sleep.",
+    "Confirmed attachment previews stay crisp on Retina displays.",
+  ];
+  for (let index = 1; index <= 120; index += 1) {
+    const minutesAgo = 60 + (121 - index) * 18;
+    const isSelf = index % 2 === 0;
+    const body = `History note #${index}: ${topics[index % topics.length]}`;
+    archived.push({
+      id: `m-maya-hist-${String(index).padStart(3, "0")}`,
+      conversationId,
+      tenantId: TENANT_ACME,
+      rootMessageId: null,
+      fromMri: isSelf ? SELF_MRI_ACME : mayaMri,
+      fromDisplayName: isSelf ? "Dirk Beukes" : "Maya Lin",
+      contentHtml: `<p>${body}</p>`,
+      plainText: body,
+      messageType: "RichText/Html",
+      createdAt: isoOffset(nowMs, -minutesAgo),
+      editedAt: null,
+      deleted: false,
+      isSelf,
+      reactions: [],
+      attachments: [],
+      quote: null,
+      mentions: [],
+      replyCount: 0,
+      readByCount: 2,
+    });
+  }
+  return archived;
+}
+
 function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
   const mayaMri = "8:orgid:11111111-1111-1111-1111-111111111111";
   const liamMri = "8:orgid:22222222-2222-2222-2222-222222222222";
@@ -400,6 +443,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
       },
     ],
     messages: [
+      ...buildArchivedMayaMessages(nowMs, dmMayaId, mayaMri),
       {
         id: "m-maya-1",
         conversationId: dmMayaId,
@@ -1102,6 +1146,15 @@ export const layer = Layer.effect(
           unreadCount: input.read ? 0 : Math.max(1, existing.unreadCount),
         };
         db.upsertConversations([updated]);
+        if (input.read) {
+          const clearedActivity = db.markActivityReadForConversation(
+            tenantId,
+            input.conversationId,
+          );
+          if (clearedActivity > 0) {
+            yield* publishChange({ _tag: "ActivityUpdated", tenantId });
+          }
+        }
         yield* publishChange({
           _tag: "ConversationsUpdated",
           tenantId,
@@ -1160,13 +1213,18 @@ export const layer = Layer.effect(
 
       listMessages: Effect.fn("TeamsService.listMessages")(function* (input) {
         const tenantId = yield* resolveTenant(input.tenantId);
-        return db.listMessages({
+        const page = db.listMessagesPage({
           tenantId,
           conversationId: input.conversationId,
           rootMessageId: input.rootMessageId,
           before: input.before,
-          limit: input.limit,
+          limit: input.limit ?? 50,
         });
+        return {
+          messages: page.messages,
+          nextBefore: page.hasMoreInCache ? page.nextBefore : null,
+          hasMore: page.hasMoreInCache,
+        };
       }),
 
       sendMessage: Effect.fn("TeamsService.sendMessage")(function* (input) {

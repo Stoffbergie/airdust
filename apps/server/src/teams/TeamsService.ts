@@ -20,6 +20,7 @@ import type {
   MarkConversationReadInput,
   Message,
   MessageNotFoundError,
+  MessagePage,
   PresenceInfo,
   ReactMessageInput,
   ReadOnlyModeError,
@@ -85,7 +86,7 @@ export class TeamsService extends Context.Service<
     ) => Effect.Effect<Conversation, TeamsServiceError>;
     readonly listMessages: (
       input: ListMessagesInput,
-    ) => Effect.Effect<ReadonlyArray<Message>, TeamsServiceError>;
+    ) => Effect.Effect<MessagePage, TeamsServiceError>;
     readonly sendMessage: (input: SendMessageInput) => Effect.Effect<Message, TeamsServiceError>;
     readonly sendAttachment: (
       input: SendAttachmentInput,
