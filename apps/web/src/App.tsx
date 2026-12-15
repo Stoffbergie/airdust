@@ -934,6 +934,7 @@ export function App() {
   const activityScopeEpochRef = useRef(0);
   const pendingNotificationTargetRef = useRef<PendingNavigationTarget | null>(null);
   const outOfListConversationRef = useRef<Conversation | null>(null);
+  const navigationSeqRef = useRef(0);
   const threadRootRef = useRef<Message | null>(null);
   const conversationsRef = useRef<ReadonlyArray<Conversation>>([]);
   const bookmarkedMessagesRef = useRef<ReadonlyArray<BookmarkedMessage>>([]);
@@ -1045,29 +1046,35 @@ export function App() {
     }
   }, []);
 
-  const applySelectionWithCache = useCallback((next: SelectedConversation) => {
-    const current = selectedRef.current;
-    if (
-      current !== null &&
-      current.tenantId === next.tenantId &&
-      current.conversationId === next.conversationId
-    ) {
-      return;
-    }
-    const key = conversationCacheKey(next.tenantId, next.conversationId);
-    const cached = messageCacheRef.current.get(key);
-    selectedRef.current = next;
-    threadRootRef.current = null;
-    loadingOlderRef.current = false;
-    setSelected(next);
-    setMessages(cached ?? []);
-    paginationRef.current = EMPTY_MESSAGE_PAGINATION;
-    setPagination(EMPTY_MESSAGE_PAGINATION);
-    setLoadingOlderTarget(null);
-    setReplyTo(null);
-    setThreadRoot(null);
-    setThreadReplies([]);
-  }, []);
+  const applySelectionWithCache = useCallback(
+    (next: SelectedConversation, options?: { readonly supersedesPendingNavigation?: boolean }) => {
+      if (options?.supersedesPendingNavigation !== false) {
+        navigationSeqRef.current += 1;
+      }
+      const current = selectedRef.current;
+      if (
+        current !== null &&
+        current.tenantId === next.tenantId &&
+        current.conversationId === next.conversationId
+      ) {
+        return;
+      }
+      const key = conversationCacheKey(next.tenantId, next.conversationId);
+      const cached = messageCacheRef.current.get(key);
+      selectedRef.current = next;
+      threadRootRef.current = null;
+      loadingOlderRef.current = false;
+      setSelected(next);
+      setMessages(cached ?? []);
+      paginationRef.current = EMPTY_MESSAGE_PAGINATION;
+      setPagination(EMPTY_MESSAGE_PAGINATION);
+      setLoadingOlderTarget(null);
+      setReplyTo(null);
+      setThreadRoot(null);
+      setThreadReplies([]);
+    },
+    [],
+  );
 
   const mergeOutOfListConversation = useCallback(
     (nextConversations: ReadonlyArray<Conversation>): ReadonlyArray<Conversation> => {
@@ -1086,7 +1093,12 @@ export function App() {
         outOfListConversationRef.current = null;
         return nextConversations;
       }
-      return [...nextConversations, pinned];
+      const latest =
+        conversationsRef.current.find(
+          (c) => c.tenantId === pinned.tenantId && c.id === pinned.id,
+        ) ?? pinned;
+      outOfListConversationRef.current = latest;
+      return [...nextConversations, latest];
     },
     [],
   );
@@ -1146,10 +1158,13 @@ export function App() {
         setThreadReplies([]);
         return;
       }
-      applySelectionWithCache({
-        tenantId: fallback.tenantId,
-        conversationId: fallback.id,
-      });
+      applySelectionWithCache(
+        {
+          tenantId: fallback.tenantId,
+          conversationId: fallback.id,
+        },
+        { supersedesPendingNavigation: false },
+      );
     },
     [applySelectionWithCache],
   );
@@ -1157,6 +1172,7 @@ export function App() {
   const fetchAndSelectConversation = useCallback(
     (target: PendingNavigationTarget) => {
       const epoch = accountEpochRef.current;
+      const navSeq = ++navigationSeqRef.current;
       void runTeamdust(
         Effect.gen(function* () {
           const rpc = yield* TeamdustClient;
@@ -1166,7 +1182,7 @@ export function App() {
           });
         }),
       ).then((result) => {
-        if (accountEpochRef.current !== epoch) return;
+        if (accountEpochRef.current !== epoch || navigationSeqRef.current !== navSeq) return;
         if (Exit.isFailure(result)) {
           if (selectedRef.current === null) {
             selectFallbackConversation(conversationsRef.current);
