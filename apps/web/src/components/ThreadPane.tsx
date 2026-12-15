@@ -737,6 +737,7 @@ export function ThreadPane({
           accountMismatch={accountMismatch}
           onClearReplyTo={() => onSetReplyTo(null)}
           {...(onTyping ? { onTyping } : {})}
+          onRestoreReplyTo={onSetReplyTo}
           onSend={(payload) => onSendMessage(payload)}
           onDismissPending={onDismissPendingMessage}
           onSendAttachment={onSendAttachment}

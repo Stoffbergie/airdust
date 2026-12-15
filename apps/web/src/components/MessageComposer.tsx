@@ -60,6 +60,7 @@ interface MessageComposerProps {
   readonly allowSubject?: boolean;
   readonly onClearReplyTo: () => void;
   readonly onTyping?: () => void;
+  readonly onRestoreReplyTo?: ((message: Message) => void) | undefined;
   readonly onSend: (payload: {
     readonly html: string;
     readonly plainText: string;
@@ -130,6 +131,7 @@ export function MessageComposer({
   allowSubject = false,
   onClearReplyTo,
   onTyping,
+  onRestoreReplyTo,
   onSend,
   onDismissPending,
   onSendAttachment,
@@ -158,6 +160,7 @@ export function MessageComposer({
   const subjectRef = useRef(subject);
   const stagedFilesRef = useRef<ReadonlyArray<StagedAttachment>>(stagedFiles);
   const draftKeyRef = useRef(draftKey);
+  const replyToRef = useRef<Message | null>(replyTo);
   const mountedRef = useRef(true);
   const mentionPickerRef = useRef({
     open: false,
@@ -193,6 +196,10 @@ export function MessageComposer({
   useEffect(() => {
     draftKeyRef.current = draftKey;
   }, [draftKey]);
+
+  useEffect(() => {
+    replyToRef.current = replyTo;
+  }, [replyTo]);
 
   useEffect(() => {
     return () => {
@@ -432,6 +439,7 @@ export function MessageComposer({
       readonly plainText: string;
       readonly mentions: ReadonlyArray<MessageMention>;
       readonly subject: string;
+      readonly replyTo: Message | null;
     } | null = null;
     if (hasText) {
       const originalDraftKey = draftKey;
@@ -439,12 +447,14 @@ export function MessageComposer({
       const currentMentions = mentions;
       const mentionProcessed = injectTeamsMentionMarkup(rawHtml, currentMentions);
       const currentSubject = allowSubject && subjectVisible ? subject.trim() : "";
+      const currentReplyTo = replyTo;
       sentDraft = {
         draftKey: originalDraftKey,
         rawHtml,
         plainText,
         mentions: currentMentions,
         subject: currentSubject,
+        replyTo: currentReplyTo,
       };
       editor.commands.clearContent();
       setIsEmpty(true);
@@ -519,6 +529,12 @@ export function MessageComposer({
           if (sentDraft.subject.length > 0) {
             setSubject(sentDraft.subject);
             setSubjectVisible(true);
+          }
+          if (
+            sentDraft.replyTo !== null &&
+            (replyToRef.current === null || replyToRef.current.id === sentDraft.replyTo.id)
+          ) {
+            onRestoreReplyTo?.(sentDraft.replyTo);
           }
           saveComposerDraft(sentDraft.draftKey, {
             html: sentDraft.rawHtml,

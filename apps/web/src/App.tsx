@@ -87,13 +87,19 @@ const DETERMINISTIC_SEND_ERROR_TAGS = new Set([
   "ConversationNotFoundError",
 ]);
 
+function compareMessages(a: Message, b: Message): number {
+  const byTime = a.createdAt.localeCompare(b.createdAt);
+  return byTime !== 0 ? byTime : a.id.localeCompare(b.id);
+}
+
 function mergeConfirmedMessage(
   list: ReadonlyArray<Message>,
   incoming: Message,
 ): ReadonlyArray<Message> {
   const idx = list.findIndex((item) => item.id === incoming.id);
-  if (idx === -1) return [...list, incoming];
-  return list.map((item, i) => (i === idx ? incoming : item));
+  const next =
+    idx === -1 ? [...list, incoming] : list.map((item, i) => (i === idx ? incoming : item));
+  return next.sort(compareMessages);
 }
 
 function pendingToDisplayMessage(pending: PendingMessage): DisplayMessage {
@@ -344,10 +350,7 @@ function mergeMessages(
   const byId = new Map<string, Message>();
   for (const item of existing) byId.set(item.id, item);
   for (const item of incoming) byId.set(item.id, item);
-  return [...byId.values()].sort((a, b) => {
-    const byTime = a.createdAt.localeCompare(b.createdAt);
-    return byTime !== 0 ? byTime : a.id.localeCompare(b.id);
-  });
+  return [...byId.values()].sort(compareMessages);
 }
 
 function fetchMessagesPage(options: {
@@ -1566,6 +1569,7 @@ export function App() {
 
   const toggleRead = useCallback(async () => {
     if (activeConversation === null) return;
+    const epoch = accountEpochRef.current;
     const previous = activeConversation;
     const nextRead = previous.isUnread || previous.unreadCount > 0;
     const nextManualUnread = nextRead ? null : selected;
@@ -1597,6 +1601,7 @@ export function App() {
         });
       }),
     );
+    if (accountEpochRef.current !== epoch) return;
     if (Exit.isSuccess(result)) {
       setConversations((prev) =>
         prev.map((c) =>
@@ -1620,6 +1625,7 @@ export function App() {
 
   const toggleFavorite = useCallback(async () => {
     if (activeConversation === null) return;
+    const epoch = accountEpochRef.current;
     const previous = activeConversation;
     const nextFavorite = !previous.favorite;
     const optimistic: Conversation = { ...previous, favorite: nextFavorite };
@@ -1637,6 +1643,7 @@ export function App() {
         });
       }),
     );
+    if (accountEpochRef.current !== epoch) return;
     if (Exit.isSuccess(result)) {
       setConversations((prev) =>
         prev.map((c) =>
@@ -1686,6 +1693,7 @@ export function App() {
 
   const toggleSaved = useCallback(async () => {
     if (activeConversation === null) return;
+    const epoch = accountEpochRef.current;
     const previous = activeConversation;
     const nextSaved = !previous.saved;
     const optimistic: Conversation = { ...previous, saved: nextSaved };
@@ -1707,6 +1715,7 @@ export function App() {
         });
       }),
     );
+    if (accountEpochRef.current !== epoch) return;
     if (Exit.isSuccess(result)) {
       setConversations((prev) =>
         prev.map((c) =>
@@ -1726,6 +1735,7 @@ export function App() {
   const snoozeActive = useCallback(
     async (until: string | null) => {
       if (activeConversation === null) return;
+      const epoch = accountEpochRef.current;
       const previous = activeConversation;
       const optimistic: Conversation = { ...previous, snoozedUntil: until };
       const wasSnoozed =
@@ -1756,6 +1766,7 @@ export function App() {
           });
         }),
       );
+      if (accountEpochRef.current !== epoch) return;
       if (Exit.isSuccess(result)) {
         setConversations((prev) =>
           prev.map((c) =>
