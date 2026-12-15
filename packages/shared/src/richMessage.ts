@@ -49,6 +49,20 @@ export type RichNode =
       }>;
     };
 
+export interface SmartLinkInfo {
+  readonly provider: string;
+  readonly label: string;
+  readonly detail: string | null;
+  readonly host: string;
+}
+
+export type CardInlineNode =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "bold"; readonly text: string }
+  | { readonly kind: "italic"; readonly text: string }
+  | { readonly kind: "code"; readonly text: string }
+  | { readonly kind: "link"; readonly label: string; readonly href: string };
+
 const DROP_SUBTREE_TAGS = new Set([
   "script",
   "style",
@@ -1136,4 +1150,250 @@ export function parseMessageCards(
     if (parsed !== null) cards.push(parsed);
   }
   return cards;
+}
+
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+const GITHUB_RESERVED_OWNERS = new Set([
+  "about",
+  "apps",
+  "codespaces",
+  "collections",
+  "customer-stories",
+  "enterprise",
+  "events",
+  "explore",
+  "features",
+  "issues",
+  "login",
+  "marketplace",
+  "new",
+  "notifications",
+  "organizations",
+  "orgs",
+  "pricing",
+  "pulls",
+  "readme",
+  "search",
+  "security",
+  "settings",
+  "signup",
+  "site",
+  "sponsors",
+  "team",
+  "topics",
+]);
+
+/**
+ * Extracts a concise provider/resource label for bare URLs (GitHub PRs/issues, Linear, Jira,
+ * Figma, Notion, SharePoint, Google Docs, Loom) using parsed URL hostnames.
+ */
+export function describeSmartLink(rawUrl: string): SmartLinkInfo | null {
+  const safe = sanitizeExternalUrl(rawUrl);
+  if (safe === null) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(safe);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  const segments = parsed.pathname
+    .split("/")
+    .filter((s) => s.length > 0)
+    .map(safeDecodeSegment);
+
+  if (
+    (host === "github.com" || host === "www.github.com") &&
+    segments.length >= 2 &&
+    !GITHUB_RESERVED_OWNERS.has(segments[0]!.toLowerCase())
+  ) {
+    const owner = segments[0]!;
+    const repo = segments[1]!;
+    const kind = segments[2];
+    const id = segments[3];
+    if (kind === "pull" && id && /^\d+$/.test(id)) {
+      return { provider: "GitHub", label: `${owner}/${repo} #${id}`, detail: "PR", host };
+    }
+    if (kind === "issues" && id && /^\d+$/.test(id)) {
+      return { provider: "GitHub", label: `${owner}/${repo} #${id}`, detail: "Issue", host };
+    }
+    if (kind === "commit" && id && /^[0-9a-f]{7,40}$/i.test(id)) {
+      return {
+        provider: "GitHub",
+        label: `${owner}/${repo}@${id.slice(0, 7)}`,
+        detail: "Commit",
+        host,
+      };
+    }
+    if (kind === "actions") {
+      return { provider: "GitHub", label: `${owner}/${repo}`, detail: "Actions", host };
+    }
+    if (kind === "releases") {
+      return { provider: "GitHub", label: `${owner}/${repo}`, detail: "Releases", host };
+    }
+    return { provider: "GitHub", label: `${owner}/${repo}`, detail: null, host };
+  }
+
+  if (urlMatchesHost(safe, "linear.app")) {
+    const issueIdx = segments.indexOf("issue");
+    const issueKey = issueIdx >= 0 ? segments[issueIdx + 1] : undefined;
+    if (issueKey && /^[A-Z][A-Z0-9]+-\d+$/i.test(issueKey)) {
+      return { provider: "Linear", label: issueKey.toUpperCase(), detail: "Issue", host };
+    }
+  }
+
+  if (urlMatchesHost(safe, "atlassian.net")) {
+    const browseIdx = segments.indexOf("browse");
+    const issueKey = browseIdx >= 0 ? segments[browseIdx + 1] : undefined;
+    if (issueKey && /^[A-Z][A-Z0-9]+-\d+$/i.test(issueKey)) {
+      return { provider: "Jira", label: issueKey.toUpperCase(), detail: "Issue", host };
+    }
+  }
+
+  if (urlMatchesHost(safe, "figma.com") && segments.length >= 2) {
+    const mode = segments[0];
+    if (mode === "file" || mode === "design" || mode === "proto" || mode === "board") {
+      const rawTitle = segments[2] ?? "Design file";
+      const label = rawTitle.replaceAll("-", " ").trim() || "Design file";
+      return { provider: "Figma", label, detail: mode === "board" ? "FigJam" : "Design", host };
+    }
+  }
+
+  if (urlMatchesHost(safe, "sharepoint.com") && segments.length >= 1) {
+    const fileName = segments[segments.length - 1]!;
+    if (fileName.includes(".")) {
+      return { provider: "SharePoint", label: fileName, detail: null, host };
+    }
+  }
+
+  if (urlMatchesHost(safe, "docs.google.com") && segments.length >= 1) {
+    if (segments[0] === "document") {
+      return { provider: "Google Docs", label: "Document", detail: null, host };
+    }
+    if (segments[0] === "spreadsheets") {
+      return { provider: "Google Sheets", label: "Spreadsheet", detail: null, host };
+    }
+    if (segments[0] === "presentation") {
+      return { provider: "Google Slides", label: "Presentation", detail: null, host };
+    }
+  }
+
+  if (urlMatchesHost(safe, "loom.com") && segments[0] === "share") {
+    return { provider: "Loom", label: "Video recording", detail: null, host };
+  }
+
+  if (urlMatchesHost(safe, "notion.so") && segments.length >= 1) {
+    const slug = segments[segments.length - 1]!.replace(/-[0-9a-f]{32}$/i, "")
+      .replaceAll("-", " ")
+      .trim();
+    if (slug.length > 0) {
+      return { provider: "Notion", label: slug, detail: null, host };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Single-pass linear parser for inline CommonMark syntax inside Adaptive Card TextBlocks
+ * (`**bold**`, `*italic*`, `` `code` ``, `[label](https://...)`).
+ */
+export function parseInlineCardMarkdown(text: string): ReadonlyArray<CardInlineNode> {
+  if (text.length === 0) return [];
+  const nodes: Array<CardInlineNode> = [];
+  const len = text.length;
+  let i = 0;
+  let plainStart = 0;
+
+  const flushPlain = (end: number) => {
+    if (end > plainStart) {
+      nodes.push({ kind: "text", text: text.slice(plainStart, end) });
+    }
+  };
+
+  while (i < len) {
+    if (text[i] === "`") {
+      const close = text.indexOf("`", i + 1);
+      if (close > i + 1) {
+        flushPlain(i);
+        nodes.push({ kind: "code", text: text.slice(i + 1, close) });
+        i = close + 1;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    if (
+      text[i] === "*" &&
+      text[i + 1] === "*" &&
+      i + 2 < len &&
+      text[i + 2] !== " " &&
+      text[i + 2] !== "\t"
+    ) {
+      const close = text.indexOf("**", i + 2);
+      if (close > i + 2 && text[close - 1] !== " " && text[close - 1] !== "\t") {
+        flushPlain(i);
+        nodes.push({ kind: "bold", text: text.slice(i + 2, close) });
+        i = close + 2;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    if (
+      text[i] === "*" &&
+      text[i + 1] !== "*" &&
+      i + 1 < len &&
+      text[i + 1] !== " " &&
+      text[i + 1] !== "\t"
+    ) {
+      const close = text.indexOf("*", i + 1);
+      if (close > i + 1 && text[close - 1] !== " " && text[close - 1] !== "\t") {
+        flushPlain(i);
+        nodes.push({ kind: "italic", text: text.slice(i + 1, close) });
+        i = close + 1;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    if (text[i] === "[") {
+      const closeBracket = text.indexOf("]", i + 1);
+      if (closeBracket > i + 1 && text[closeBracket + 1] === "(") {
+        let depth = 1;
+        let scan = closeBracket + 2;
+        while (scan < len && depth > 0) {
+          if (text[scan] === "(") depth += 1;
+          else if (text[scan] === ")") depth -= 1;
+          if (depth > 0) scan += 1;
+        }
+        if (depth === 0 && scan > closeBracket + 2) {
+          const label = text.slice(i + 1, closeBracket);
+          const rawUrl = text.slice(closeBracket + 2, scan);
+          const safeHref = sanitizeExternalUrl(rawUrl);
+          flushPlain(i);
+          if (safeHref !== null) {
+            nodes.push({ kind: "link", label, href: safeHref });
+          } else {
+            nodes.push({ kind: "text", text: label });
+          }
+          i = scan + 1;
+          plainStart = i;
+          continue;
+        }
+      }
+    }
+
+    i += 1;
+  }
+
+  flushPlain(len);
+  return nodes;
 }

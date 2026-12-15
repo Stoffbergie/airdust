@@ -428,7 +428,12 @@ export function ForwardMessageModal({
           <div className="border-l border-hairline-strong pl-3 text-label">
             <div className="font-medium text-fg">{message.fromDisplayName}</div>
             <p className="mt-0.5 line-clamp-2 text-secondary">
-              {message.subject ? `${message.subject} · ${message.plainText}` : message.plainText}
+              {message.subject
+                ? `${message.subject} · ${message.plainText}`
+                : message.plainText ||
+                  message.cards[0]?.title ||
+                  message.attachments[0]?.name ||
+                  "Forwarded message"}
             </p>
           </div>
 

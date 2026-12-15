@@ -1,6 +1,12 @@
 import * as HtmlParser from "htmlparser2";
 
-import type { ConversationKind, MessageMention, MessageQuote } from "@teamdust/contracts";
+import type {
+  ConversationKind,
+  MessageAttachment,
+  MessageCard,
+  MessageMention,
+  MessageQuote,
+} from "@teamdust/contracts";
 
 const BLOCK_TAGS = new Set(["p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const IGNORED_TAGS = new Set(["script", "style", "iframe", "object", "embed", "svg", "noscript"]);
@@ -364,22 +370,70 @@ export function injectTeamsMentionMarkup(
   return { html: output, activeMentions };
 }
 
-/** Builds a Teams RichText/Html payload for forwarding an existing message with an optional note. */
+function safeForwardHref(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Builds a Teams RichText/Html payload for forwarding an existing message with attachments and cards. */
 export function buildForwardedMessageHtml(options: {
   readonly originalAuthor: string;
   readonly sourceTitle: string;
   readonly originalText: string;
+  readonly originalSubject?: string | null | undefined;
+  readonly attachments?: ReadonlyArray<MessageAttachment> | undefined;
+  readonly cards?: ReadonlyArray<MessageCard> | undefined;
   readonly comment?: string | undefined;
 }): string {
   const safeAuthor = escapeHtml(options.originalAuthor);
   const safeSource = escapeHtml(options.sourceTitle);
-  const safeBody = escapeHtml(options.originalText.trim()).replaceAll("\n", "<br/>");
+  const subjectTrimmed = options.originalSubject?.trim() ?? "";
+  const bodyTrimmed = options.originalText.trim();
   const commentTrimmed = options.comment?.trim() ?? "";
   const commentHtml =
     commentTrimmed.length > 0
       ? `<p>${escapeHtml(commentTrimmed).replaceAll("\n", "<br/>")}</p>`
       : "";
-  return `${commentHtml}<blockquote><p><strong>Forwarded from ${safeAuthor}</strong> · ${safeSource}</p><p>${safeBody}</p></blockquote>`;
+
+  const parts: Array<string> = [
+    `<p><strong>Forwarded from ${safeAuthor}</strong> · ${safeSource}</p>`,
+  ];
+  if (subjectTrimmed.length > 0) {
+    parts.push(`<p><strong>${escapeHtml(subjectTrimmed)}</strong></p>`);
+  }
+  if (bodyTrimmed.length > 0) {
+    parts.push(`<p>${escapeHtml(bodyTrimmed).replaceAll("\n", "<br/>")}</p>`);
+  }
+  for (const card of options.cards ?? []) {
+    const label = card.title || card.summary;
+    const prefix = card.provider ? `${card.provider}: ` : "";
+    const firstActionUrl = card.actions.length > 0 ? safeForwardHref(card.actions[0]!.url) : null;
+    if (label && firstActionUrl !== null) {
+      parts.push(
+        `<p>${escapeHtml(prefix)}<a href="${escapeHtml(firstActionUrl)}">${escapeHtml(label)}</a></p>`,
+      );
+    } else if (label) {
+      parts.push(`<p>${escapeHtml(`${prefix}${label}`)}</p>`);
+    }
+  }
+  for (const att of options.attachments ?? []) {
+    const safeUrl = safeForwardHref(att.url);
+    if (safeUrl !== null) {
+      parts.push(`<p>Attachment: <a href="${escapeHtml(safeUrl)}">${escapeHtml(att.name)}</a></p>`);
+    } else {
+      parts.push(`<p>Attachment: ${escapeHtml(att.name)}</p>`);
+    }
+  }
+  return `${commentHtml}<blockquote>${parts.join("")}</blockquote>`;
 }
 
 /** Parses a Teams `consumptionhorizon` string (`originalArrival;readAt;lastMsgId`) into ms epoch. */

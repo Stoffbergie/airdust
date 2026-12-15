@@ -11,6 +11,10 @@
       "types": "./src/builtInThemes.ts",
       "import": "./src/builtInThemes.ts"
     },
+    "./codeHighlight": {
+      "types": "./src/codeHighlight.ts",
+      "import": "./src/codeHighlight.ts"
+    },
     "./connectionUrl": {
       "types": "./src/connectionUrl.ts",
       "import": "./src/connectionUrl.ts"

@@ -96,9 +96,37 @@ describe("messageFormat", () => {
       sourceTitle: "Platform Core",
       originalText: "Benchmarks dropped to 1.8 ms",
       comment: "FYI for the release notes",
+      attachments: [
+        {
+          id: "att-1",
+          name: "report.pdf",
+          contentType: "application/pdf",
+          url: "https://acme.sharepoint.com/report.pdf",
+          sizeBytes: 1024,
+          isImage: false,
+        },
+      ],
+      cards: [
+        {
+          id: "c-1",
+          provider: "Linear",
+          title: "ENG-412",
+          subtitle: null,
+          summary: "Linear ENG-412",
+          accent: "accent",
+          blocks: [],
+          actions: [
+            { title: "Open", url: "https://linear.app/acme/issue/ENG-412", style: "default" },
+          ],
+        },
+      ],
     });
     expect(forwarded).toContain("FYI for the release notes");
     expect(forwarded).toContain("Forwarded from Maya Lin");
     expect(forwarded).toContain("Platform Core");
+    expect(forwarded).toContain("report.pdf");
+    expect(forwarded).toContain("https://acme.sharepoint.com/report.pdf");
+    expect(forwarded).toContain("ENG-412");
+    expect(forwarded).toContain("https://linear.app/acme/issue/ENG-412");
   });
 });

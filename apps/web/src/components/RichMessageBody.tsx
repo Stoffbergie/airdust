@@ -1,10 +1,17 @@
 import type { MessageMention } from "@teamdust/contracts";
-import { parseRichMessageHtml, type RichNode } from "@teamdust/shared/richMessage";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { type CodeTokenKind, tokenizeCode } from "@teamdust/shared/codeHighlight";
+import {
+  describeSmartLink,
+  parseRichMessageHtml,
+  type RichNode,
+} from "@teamdust/shared/richMessage";
+import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 
 import { openExternalLink } from "../lib/external.ts";
 import type { EnlargedImage } from "./ImageViewer.tsx";
+
+const COLLAPSE_LINE_THRESHOLD = 18;
 
 interface RichMessageBodyProps {
   readonly contentHtml: string;
@@ -13,6 +20,26 @@ interface RichMessageBodyProps {
   readonly selfMri?: string | null | undefined;
   readonly compact?: boolean | undefined;
   readonly onOpenImage: (image: EnlargedImage) => void;
+  readonly onHoverLink?: ((href: string | null) => void) | undefined;
+}
+
+function tokenColorClass(kind: CodeTokenKind): string {
+  switch (kind) {
+    case "keyword":
+      return "text-code-keyword font-medium";
+    case "string":
+      return "text-code-string";
+    case "number":
+      return "text-code-number";
+    case "type":
+      return "text-code-type";
+    case "property":
+      return "text-code-property";
+    case "comment":
+      return "text-code-comment italic";
+    case "plain":
+      return "text-fg-body";
+  }
 }
 
 function CodeBlock({
@@ -23,6 +50,12 @@ function CodeBlock({
   readonly language: string | null;
 }) {
   const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const lines = useMemo(() => tokenizeCode(code, language), [code, language]);
+  const isLong = lines.length > COLLAPSE_LINE_THRESHOLD;
+  const visibleLines = isLong && !expanded ? lines.slice(0, COLLAPSE_LINE_THRESHOLD) : lines;
+  const showGutter = lines.length >= 3 && !lines.some((line) => line.lineKind !== "normal");
 
   const handleCopy = () => {
     void navigator.clipboard?.writeText(code).then(() => {
@@ -31,10 +64,56 @@ function CodeBlock({
     });
   };
 
+  let lineNo = 0;
+  const renderedLines: Array<React.ReactNode> = [];
+  for (const line of visibleLines) {
+    lineNo += 1;
+    const lineKey = `ln-${lineNo}`;
+    let rowBg = "";
+    if (line.lineKind === "add") rowBg = "bg-diff-add";
+    else if (line.lineKind === "del") rowBg = "bg-diff-del";
+    else if (line.lineKind === "hunk") rowBg = "bg-diff-hunk";
+
+    let tokSeq = 0;
+    const renderedTokens: Array<React.ReactNode> = [];
+    for (const token of line.tokens) {
+      tokSeq += 1;
+      renderedTokens.push(
+        <span key={`${lineKey}-t-${tokSeq}`} className={tokenColorClass(token.kind)}>
+          {token.text}
+        </span>,
+      );
+    }
+
+    renderedLines.push(
+      <div key={lineKey} className={`flex px-3.5 ${rowBg}`}>
+        {showGutter ? (
+          <span
+            aria-hidden="true"
+            className="tabular mr-4 w-6 shrink-0 select-none text-right text-muted"
+          >
+            {lineNo}
+          </span>
+        ) : null}
+        <span className="min-w-0 flex-1 whitespace-pre">
+          {renderedTokens.length > 0 ? renderedTokens : " "}
+        </span>
+      </div>,
+    );
+  }
+
   return (
-    <div className="my-2 overflow-hidden rounded-row border border-hairline-strong bg-field">
+    <div
+      data-code-block={language ?? "code"}
+      className="my-2 overflow-hidden rounded-row border border-hairline-strong bg-field"
+    >
       <div className="flex items-center justify-between border-b border-hairline px-3 py-1.5 text-meta text-secondary">
-        <span className="font-mono uppercase">{language ?? "code"}</span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono uppercase">{language ?? "code"}</span>
+          {lines.length > 1 ? (
+            <span className="tabular text-muted">{lines.length} lines</span>
+          ) : null}
+        </div>
         <button
           type="button"
           onClick={handleCopy}
@@ -49,11 +128,33 @@ function CodeBlock({
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="select-text overflow-x-auto px-3.5 py-2.5 font-mono text-code text-fg-body">
-        <code>{code}</code>
+      <pre className="select-text overflow-x-auto py-2.5 font-mono text-code">
+        <code>{renderedLines}</code>
       </pre>
+      {isLong ? (
+        <div className="border-t border-hairline px-3 py-1.5">
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="text-meta text-secondary transition-colors hover:text-fg"
+          >
+            {expanded
+              ? "Collapse code"
+              : `Show all ${lines.length} lines (${lines.length - COLLAPSE_LINE_THRESHOLD} more)`}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
+}
+
+function isBareUrlLink(href: string, children: ReadonlyArray<RichNode>): boolean {
+  if (children.length !== 1) return false;
+  const only = children[0];
+  if (only?.kind !== "text") return false;
+  const text = only.text.trim().replace(/\/+$/, "");
+  const normalizedHref = href.trim().replace(/\/+$/, "");
+  return text === normalizedHref || text.startsWith("http://") || text.startsWith("https://");
 }
 
 function renderNodes(
@@ -62,6 +163,7 @@ function renderNodes(
     readonly selfMri: string | null;
     readonly textClass: string;
     readonly onOpenImage: (image: EnlargedImage) => void;
+    readonly onHoverLink?: ((href: string | null) => void) | undefined;
   },
   keyPrefix: string,
 ): React.ReactNode {
@@ -121,12 +223,46 @@ function renderNodes(
       case "codeBlock":
         elements.push(<CodeBlock key={key} code={node.code} language={node.language} />);
         break;
-      case "link":
+      case "link": {
+        const smart = isBareUrlLink(node.href, node.children) ? describeSmartLink(node.href) : null;
+        if (smart !== null) {
+          elements.push(
+            <a
+              key={key}
+              href={node.href}
+              data-smart-link={smart.provider}
+              rel="noopener noreferrer"
+              onMouseEnter={() => context.onHoverLink?.(node.href)}
+              onMouseLeave={() => context.onHoverLink?.(null)}
+              onFocus={() => context.onHoverLink?.(node.href)}
+              onBlur={() => context.onHoverLink?.(null)}
+              onClick={(event) => {
+                event.preventDefault();
+                void openExternalLink(node.href);
+              }}
+              className="mx-0.5 inline-flex max-w-full items-center gap-1.5 rounded-clip border border-hairline-strong bg-soft px-2 py-px align-baseline text-label font-medium text-fg no-underline transition-colors hover:border-muted hover:bg-open"
+            >
+              <span className="shrink-0 text-meta font-medium text-secondary">
+                {smart.provider}
+              </span>
+              <span className="truncate">{smart.label}</span>
+              {smart.detail ? (
+                <span className="shrink-0 text-meta text-secondary">{smart.detail}</span>
+              ) : null}
+              <ExternalLinkIcon size={12} strokeWidth={2.2} className="shrink-0 text-icon" />
+            </a>,
+          );
+          break;
+        }
         elements.push(
           <a
             key={key}
             href={node.href}
             rel="noopener noreferrer"
+            onMouseEnter={() => context.onHoverLink?.(node.href)}
+            onMouseLeave={() => context.onHoverLink?.(null)}
+            onFocus={() => context.onHoverLink?.(node.href)}
+            onBlur={() => context.onHoverLink?.(null)}
             onClick={(event) => {
               event.preventDefault();
               void openExternalLink(node.href);
@@ -137,6 +273,7 @@ function renderNodes(
           </a>,
         );
         break;
+      }
       case "mention": {
         const mentionsSelf = context.selfMri !== null && node.mri === context.selfMri;
         elements.push(
@@ -183,7 +320,7 @@ function renderNodes(
         elements.push(
           <p
             key={key}
-            className={`mt-1.5 first:mt-1 break-words ${context.textClass} text-fg-body`}
+            className={`mt-1.5 first:mt-1 break-words text-pretty ${context.textClass} text-fg-body`}
           >
             {renderNodes(node.children, context, key)}
           </p>,
@@ -286,6 +423,7 @@ export function RichMessageBody({
   selfMri = null,
   compact = false,
   onOpenImage,
+  onHoverLink,
 }: RichMessageBodyProps) {
   const nodes = useMemo(
     () => parseRichMessageHtml(contentHtml, { mentions, stripReplyQuote: true }),
@@ -296,7 +434,9 @@ export function RichMessageBody({
   if (nodes.length === 0) {
     if (plainText.trim().length === 0) return null;
     return (
-      <p className={`mt-1 select-text whitespace-pre-wrap break-words ${textClass} text-fg-body`}>
+      <p
+        className={`mt-1 select-text whitespace-pre-wrap break-words text-pretty ${textClass} text-fg-body`}
+      >
         {plainText}
       </p>
     );
@@ -304,7 +444,7 @@ export function RichMessageBody({
 
   return (
     <div className="select-text">
-      {renderNodes(nodes, { selfMri, textClass, onOpenImage }, "root")}
+      {renderNodes(nodes, { selfMri, textClass, onOpenImage, onHoverLink }, "root")}
     </div>
   );
 }

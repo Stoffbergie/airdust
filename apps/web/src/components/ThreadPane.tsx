@@ -7,6 +7,11 @@ import type {
   PresenceInfo,
 } from "@teamdust/contracts";
 import {
+  parseRichMessageHtml,
+  type RichNode,
+  sanitizeImageUrl,
+} from "@teamdust/shared/richMessage";
+import {
   BookmarkIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -25,7 +30,7 @@ import { buildDraftKey } from "../lib/drafts.ts";
 import { presenceLabel } from "../lib/presence.ts";
 import { useNowMillis } from "../lib/useNow.ts";
 import { AdaptiveCardView } from "./AdaptiveCardView.tsx";
-import { type EnlargedImage, ImageViewer } from "./ImageViewer.tsx";
+import { type EnlargedImage, type ImageGalleryState, ImageViewer } from "./ImageViewer.tsx";
 import { MessageComposer, type MessageComposerHandle } from "./MessageComposer.tsx";
 import { AttachmentList, MessageRow } from "./MessageRow.tsx";
 import { RichMessageBody } from "./RichMessageBody.tsx";
@@ -121,7 +126,13 @@ function buildTranscript(
       Date.parse(message.createdAt) - Date.parse(previous.createdAt) < GROUP_WINDOW_MILLIS;
     const previousHasThread = previous !== undefined && previous.replyCount > 0;
     const continuesGroup =
-      !newDay && sameSender && closeInTime && !previousHasThread && message.replyCount === 0;
+      !newDay &&
+      sameSender &&
+      closeInTime &&
+      !previousHasThread &&
+      message.replyCount === 0 &&
+      message.subject === null &&
+      message.quote === null;
     return {
       message,
       startsGroup: !continuesGroup,
@@ -148,16 +159,58 @@ function subtitleFor(conversation: Conversation, presence: PresenceInfo | undefi
   return members;
 }
 
+function collectConversationImages(
+  messages: ReadonlyArray<Message>,
+  threadReplies: ReadonlyArray<Message>,
+): ReadonlyArray<EnlargedImage> {
+  const images: Array<EnlargedImage> = [];
+  const seen = new Set<string>();
+  const push = (rawSrc: string, alt: string, name?: string) => {
+    const safeSrc = sanitizeImageUrl(rawSrc);
+    if (safeSrc === null || seen.has(safeSrc)) return;
+    seen.add(safeSrc);
+    images.push({ src: safeSrc, alt, name });
+  };
+  const visitNodes = (nodes: ReadonlyArray<RichNode>) => {
+    for (const node of nodes) {
+      if (node.kind === "image") {
+        push(node.src, node.alt, node.alt || "Inline image");
+      } else if ("children" in node) {
+        visitNodes(node.children);
+      } else if (node.kind === "list") {
+        for (const item of node.items) visitNodes(item);
+      }
+    }
+  };
+  for (const msg of [...messages, ...threadReplies]) {
+    if (msg.deleted) continue;
+    if (msg.contentHtml.includes("<img")) {
+      visitNodes(parseRichMessageHtml(msg.contentHtml, { stripReplyQuote: true }));
+    }
+    for (const att of msg.attachments) {
+      if (att.isImage) push(att.url, att.name, att.name);
+    }
+    for (const card of msg.cards) {
+      for (const blk of card.blocks) {
+        if (blk._tag === "Image") push(blk.url, blk.alt, blk.alt || card.title || "Card image");
+      }
+    }
+  }
+  return images;
+}
+
 function ThreadReply({
   reply,
   last,
   selfMri,
   onOpenImage,
+  onHoverLink,
 }: {
   readonly reply: Message;
   readonly last: boolean;
   readonly selfMri: string | null;
   readonly onOpenImage: (image: EnlargedImage) => void;
+  readonly onHoverLink?: ((href: string | null) => void) | undefined;
 }) {
   return (
     <div className="flex gap-3">
@@ -198,9 +251,18 @@ function ThreadReply({
               selfMri={selfMri}
               compact
               onOpenImage={onOpenImage}
+              onHoverLink={onHoverLink}
             />
-            <AdaptiveCardView cards={reply.cards} onOpenImage={onOpenImage} />
-            <AttachmentList attachments={reply.attachments} onOpenImage={onOpenImage} />
+            <AdaptiveCardView
+              cards={reply.cards}
+              onOpenImage={onOpenImage}
+              onHoverLink={onHoverLink}
+            />
+            <AttachmentList
+              attachments={reply.attachments}
+              onOpenImage={onOpenImage}
+              onHoverLink={onHoverLink}
+            />
           </>
         )}
       </div>
@@ -242,13 +304,57 @@ export function ThreadPane({
 }: ThreadPaneProps) {
   const [membersOpen, setMembersOpen] = useState(false);
   const [pinnedOpen, setPinnedOpen] = useState(false);
-  const [enlargedImage, setEnlargedImage] = useState<EnlargedImage | null>(null);
+  const [gallery, setGallery] = useState<ImageGalleryState | null>(null);
+  const [hoveredLinkState, setHoveredLinkState] = useState<{
+    readonly conversationId: string;
+    readonly threadRootId: string | null;
+    readonly href: string;
+  } | null>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const dragDepthRef = useRef(0);
   const composerRef = useRef<MessageComposerHandle>(null);
 
   const nowMillis = useNowMillis();
   const transcript = useMemo(() => buildTranscript(messages, nowMillis), [messages, nowMillis]);
+  const conversationImages = useMemo(
+    () => collectConversationImages(messages, threadReplies),
+    [messages, threadReplies],
+  );
+  const openImage = (target: EnlargedImage) => {
+    const idx = conversationImages.findIndex((entry) => entry.src === target.src);
+    if (idx >= 0) {
+      setGallery({ images: conversationImages, index: idx });
+      return;
+    }
+    setGallery({ images: [target], index: 0 });
+  };
+  const stepGallery = (delta: number) => {
+    setGallery((prev) => {
+      if (prev === null || prev.images.length <= 1) return prev;
+      const nextIndex = (prev.index + delta + prev.images.length) % prev.images.length;
+      return { ...prev, index: nextIndex };
+    });
+  };
+  const activeConversationKey =
+    conversation === null ? null : `${conversation.tenantId}:${conversation.id}`;
+  const activeThreadRootId = threadRoot?.id ?? null;
+  const setHoveredLink = (href: string | null) => {
+    if (href === null || activeConversationKey === null) {
+      setHoveredLinkState(null);
+      return;
+    }
+    setHoveredLinkState({
+      conversationId: activeConversationKey,
+      threadRootId: activeThreadRootId,
+      href,
+    });
+  };
+  const hoveredLink =
+    activeConversationKey !== null &&
+    hoveredLinkState?.conversationId === activeConversationKey &&
+    hoveredLinkState.threadRootId === activeThreadRootId
+      ? hoveredLinkState.href
+      : null;
   const latestSelfMessageId = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const candidate = messages[index];
@@ -468,7 +574,7 @@ export function ThreadPane({
           </div>
         ) : null}
 
-        <div className="min-h-0 flex-1 px-5">
+        <div className="min-h-0 flex-1 px-5" onScrollCapture={() => setHoveredLinkState(null)}>
           {transcript.length === 0 ? (
             <div className="flex h-full items-end px-2 pb-3 text-ui text-secondary">
               {isChannel ? "No posts in this channel yet." : "No messages yet."}
@@ -519,7 +625,8 @@ export function ThreadPane({
                   showSeenState={
                     row.message.id === latestSelfMessageId && row.message.readByCount > 1
                   }
-                  onOpenImage={setEnlargedImage}
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
                   onSetReplyTo={onSetReplyTo}
                   onOpenThread={onOpenThread}
                   onOpenForward={onOpenForward}
@@ -533,6 +640,15 @@ export function ThreadPane({
             />
           )}
         </div>
+
+        {hoveredLink !== null ? (
+          <div
+            data-link-status=""
+            className="pointer-events-none absolute bottom-2 left-3 z-30 max-w-lg truncate rounded-clip border border-popover-border bg-popover/95 px-2.5 py-1 text-meta text-secondary shadow-popover"
+          >
+            {hoveredLink}
+          </div>
+        ) : null}
 
         {typingLabel !== null ? (
           <div
@@ -575,7 +691,10 @@ export function ThreadPane({
             </IconButton>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-2">
+          <div
+            className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-2"
+            onScrollCapture={() => setHoveredLinkState(null)}
+          >
             <div className="flex gap-3">
               <div className="flex w-7 shrink-0 flex-col items-center">
                 <SenderAvatar
@@ -611,12 +730,18 @@ export function ThreadPane({
                   plainText={threadRoot.plainText}
                   mentions={threadRoot.mentions}
                   selfMri={selfMri}
-                  onOpenImage={setEnlargedImage}
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
                 />
-                <AdaptiveCardView cards={threadRoot.cards} onOpenImage={setEnlargedImage} />
+                <AdaptiveCardView
+                  cards={threadRoot.cards}
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
+                />
                 <AttachmentList
                   attachments={threadRoot.attachments}
-                  onOpenImage={setEnlargedImage}
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
                 />
               </div>
             </div>
@@ -630,7 +755,8 @@ export function ThreadPane({
                   reply={reply}
                   last={index === replies.length - 1}
                   selfMri={selfMri}
-                  onOpenImage={setEnlargedImage}
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
                 />
               ))
             )}
@@ -691,7 +817,9 @@ export function ThreadPane({
         </aside>
       ) : null}
 
-      <ImageViewer image={enlargedImage} onClose={() => setEnlargedImage(null)} />
+      {gallery !== null ? (
+        <ImageViewer gallery={gallery} onStep={stepGallery} onClose={() => setGallery(null)} />
+      ) : null}
     </main>
   );
 }
