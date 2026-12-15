@@ -184,6 +184,7 @@ export const Message = Schema.Struct({
   mentions: Schema.Array(MessageMention),
   replyCount: Schema.Int,
   readByCount: Schema.Int,
+  clientMessageId: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type Message = typeof Message.Type;
 

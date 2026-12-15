@@ -711,9 +711,61 @@ describe("CacheDb", () => {
 
       migrated.markMessageDeleted("tenant-a", "19:conv-legacy@unq.gbl.spaces", "m-legacy-1");
       expect(migrated.searchMessages({ tenantId: "tenant-a", query: "Migrated" })).toHaveLength(0);
+
+      migrated.upsertMessages([
+        makeMessage({
+          id: "m-legacy-with-client-id",
+          conversationId: "19:conv-legacy@unq.gbl.spaces",
+          clientMessageId: "client-uuid-migrated",
+        }),
+      ]);
+      expect(
+        migrated.getMessage("tenant-a", "19:conv-legacy@unq.gbl.spaces", "m-legacy-with-client-id")
+          ?.clientMessageId,
+      ).toBe("client-uuid-migrated");
     } finally {
       migrated.close();
       NodeFS.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("round-trips clientMessageId, diffs it on upsert, and preserves it when omitted on later updates", () => {
+    const db = openCacheDb(":memory:");
+    try {
+      const convId = "19:conv-1@unq.gbl.spaces";
+      const withoutClientId = makeMessage({ id: "msg-cid-1", conversationId: convId });
+      expect(db.upsertMessages([withoutClientId])).toEqual({ changed: true, changedCount: 1 });
+      expect(db.getMessage("tenant-a", convId, "msg-cid-1")?.clientMessageId).toBeNull();
+
+      const withClientId = makeMessage({
+        id: "msg-cid-1",
+        conversationId: convId,
+        clientMessageId: "client-uuid-1",
+      });
+      expect(db.upsertMessages([withClientId])).toEqual({ changed: true, changedCount: 1 });
+      expect(db.upsertMessages([withClientId])).toEqual({ changed: false, changedCount: 0 });
+      expect(db.getMessage("tenant-a", convId, "msg-cid-1")?.clientMessageId).toBe("client-uuid-1");
+
+      const page = db.listMessagesPage({ tenantId: "tenant-a", conversationId: convId, limit: 10 });
+      expect(page.messages[0]?.clientMessageId).toBe("client-uuid-1");
+
+      expect(db.upsertMessages([withoutClientId])).toEqual({ changed: false, changedCount: 0 });
+      expect(db.getMessage("tenant-a", convId, "msg-cid-1")?.clientMessageId).toBe("client-uuid-1");
+
+      const editedWithoutClientId = makeMessage({
+        id: "msg-cid-1",
+        conversationId: convId,
+        plainText: "Edited body",
+        contentHtml: "<p>Edited body</p>",
+        editedAt: "2026-12-15T10:02:00.000Z",
+      });
+      expect(db.upsertMessages([editedWithoutClientId])).toEqual({
+        changed: true,
+        changedCount: 1,
+      });
+      expect(db.getMessage("tenant-a", convId, "msg-cid-1")?.clientMessageId).toBe("client-uuid-1");
+    } finally {
+      db.close();
     }
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { assertSessionTokenIdentity, parseRetryAfterMs, TeamsApiClient } from "./TeamsApi.ts";
+import { parseTeamsMessage } from "./teamsMessageParser.ts";
 import { extractTokenOid, getAuthTokenForTenant, type ExtractedToken } from "./tokenStore.ts";
 
 function makeFakeJwt(payload: Record<string, unknown>): string {
@@ -265,5 +266,39 @@ describe("TeamsApiClient resilience and coalescing", () => {
     expect(invalidateCalls).toBe(1);
     expect(messageCalls).toBe(2);
     expect(sentClientMessageId).toBe("client-uuid-42");
+  });
+
+  it("extracts clientMessageId from parsed Teams messages and normalizes blank values to null", () => {
+    const withId = parseTeamsMessage({
+      raw: {
+        id: "1700000000500",
+        clientmessageid: "  client-uuid-99  ",
+        messagetype: "RichText/Html",
+        content: "<p>Hello</p>",
+        from: "8:orgid:11111111-1111-1111-1111-111111111111",
+        imdisplayname: "Dirk",
+        originalarrivaltime: "2026-12-15T10:00:00.000Z",
+      },
+      conversationId: "19:conv-1@unq.gbl.spaces",
+      tenantId: "tenant-acme",
+      selfMri: "8:orgid:11111111-1111-1111-1111-111111111111",
+    });
+    expect(withId?.clientMessageId).toBe("client-uuid-99");
+
+    const withoutId = parseTeamsMessage({
+      raw: {
+        id: "1700000000501",
+        clientmessageid: "   ",
+        messagetype: "RichText/Html",
+        content: "<p>Hi</p>",
+        from: "8:orgid:22222222-2222-2222-2222-222222222222",
+        imdisplayname: "Maya",
+        originalarrivaltime: "2026-12-15T10:01:00.000Z",
+      },
+      conversationId: "19:conv-1@unq.gbl.spaces",
+      tenantId: "tenant-acme",
+      selfMri: "8:orgid:11111111-1111-1111-1111-111111111111",
+    });
+    expect(withoutId?.clientMessageId).toBeNull();
   });
 });
