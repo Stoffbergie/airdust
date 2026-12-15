@@ -13,6 +13,9 @@ const GENERATED_AND_OUTPUT = [
 ];
 
 export default defineConfig({
+  test: {
+    isolate: false,
+  },
   run: {
     cache: { scripts: false },
   },

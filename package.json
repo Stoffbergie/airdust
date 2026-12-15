@@ -22,6 +22,9 @@
     "lint": "vp lint --report-unused-disable-directives",
     "fmt": "vp fmt",
     "fmt:check": "vp fmt --check",
+    "perf:check": "node scripts/perf/check.ts",
+    "perf:update": "node scripts/perf/check.ts --update-baseline",
+    "verify:all": "node scripts/perf/check.ts --full",
     "test": "vp test run"
   },
   "devDependencies": {

@@ -1,3 +1,9 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Uses a temporary SQLite file to verify legacy FTS5 rowid migration.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
 import { describe, expect, it } from "vite-plus/test";
 
 import { openCacheDb } from "./CacheDb.ts";
@@ -219,6 +225,66 @@ describe("CacheDb", () => {
       });
     } finally {
       db.close();
+    }
+  });
+
+  it("rebuilds legacy FTS5 index aligned with messages.rowid on upgrade to user_version 2", () => {
+    const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-cachedb-mig-"));
+    const dbPath = NodePath.join(tmpDir, "cache.db");
+    try {
+      const seeded = openCacheDb(dbPath);
+      seeded.upsertMessages([
+        {
+          id: "msg-legacy",
+          conversationId: "19:legacy@unq.gbl.spaces",
+          tenantId: "tenant-a",
+          rootMessageId: null,
+          subject: "Migration",
+          fromMri: "8:orgid:maya",
+          fromDisplayName: "Maya Lin",
+          contentHtml: "<p>Legacy searchable content</p>",
+          plainText: "Legacy searchable content",
+          messageType: "RichText/Html",
+          createdAt: "2026-12-15T10:00:00.000Z",
+          editedAt: null,
+          deleted: false,
+          isSelf: false,
+          pinned: false,
+          bookmarked: false,
+          reactions: [],
+          attachments: [],
+          cards: [],
+          quote: null,
+          mentions: [],
+          replyCount: 0,
+          readByCount: 1,
+        },
+      ]);
+      seeded.close();
+
+      const raw = new DatabaseSync(dbPath);
+      raw.exec("DELETE FROM messages_fts");
+      raw.exec(
+        "INSERT INTO messages_fts (rowid, message_id, conversation_id, tenant_id, from_display_name, plain_text) VALUES (9999, 'msg-legacy', '19:legacy@unq.gbl.spaces', 'tenant-a', 'Maya Lin', 'Legacy searchable content')",
+      );
+      raw.exec("PRAGMA user_version = 0");
+      raw.close();
+
+      const migrated = openCacheDb(dbPath);
+      try {
+        const hits = migrated.searchMessages({ tenantId: "tenant-a", query: "searchable" });
+        expect(hits).toHaveLength(1);
+        expect(hits[0]?.messageId).toBe("msg-legacy");
+
+        migrated.markMessageDeleted("tenant-a", "19:legacy@unq.gbl.spaces", "msg-legacy");
+        expect(migrated.searchMessages({ tenantId: "tenant-a", query: "searchable" })).toHaveLength(
+          0,
+        );
+      } finally {
+        migrated.close();
+      }
+    } finally {
+      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

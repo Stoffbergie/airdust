@@ -7,4 +7,7 @@ coverage/
 .DS_Store
 apps/mcp-pipe/target/
 .claude/
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/verify-teamdust/

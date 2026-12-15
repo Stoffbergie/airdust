@@ -1,0 +1,137 @@
+{
+  "updatedAt": "2026-12-15",
+  "metrics": {
+    "tests.jsSuiteMs": {
+      "baseline": 2298,
+      "max": 6000,
+      "unit": "ms",
+      "description": "Full Vitest suite wall time via pnpm exec vp test run; catches worker-spawn or heavy-fixture regressions."
+    },
+    "tests.jsSlowestFileMs": {
+      "baseline": 99.8,
+      "max": 350,
+      "unit": "ms",
+      "description": "Slowest single JS test file execution time; catches slow sleeps, heavy compression, or bloated setups."
+    },
+    "tests.jsSlowestTestMs": {
+      "baseline": 60.3,
+      "max": 200,
+      "unit": "ms",
+      "description": "Slowest individual JS test case; prevents single tests from hiding wall-clock waits."
+    },
+    "bundles.webInitialJsKb": {
+      "baseline": 1203.9,
+      "max": 1380,
+      "unit": "KB",
+      "description": "Initial web JS bundle size; catches accidental heavy dependencies."
+    },
+    "bundles.webInitialCssKb": {
+      "baseline": 44.3,
+      "max": 65,
+      "unit": "KB",
+      "description": "Initial web CSS bundle size."
+    },
+    "bundles.serverEntryKb": {
+      "baseline": 625.9,
+      "max": 750,
+      "unit": "KB",
+      "description": "Server entry bundle size."
+    },
+    "bundles.desktopMainKb": {
+      "baseline": 242.5,
+      "max": 320,
+      "unit": "KB",
+      "description": "Electron main-process bundle size."
+    },
+    "bundles.desktopPreloadKb": {
+      "baseline": 0.9,
+      "max": 10,
+      "unit": "KB",
+      "description": "Electron preload script size."
+    },
+    "bundles.cliEntryKb": {
+      "baseline": 99.2,
+      "max": 140,
+      "unit": "KB",
+      "description": "Node CLI bundle size."
+    },
+    "store.listConversationsMs": {
+      "baseline": 0.88,
+      "max": 10,
+      "unit": "ms",
+      "description": "List top 100 conversations sorted by favorite and activity across 200 conversations."
+    },
+    "store.listMessagesPage50Ms": {
+      "baseline": 0.69,
+      "max": 10,
+      "unit": "ms",
+      "description": "Load a 50-message page with composite cursor over a 50,000-message store."
+    },
+    "store.ftsSearchMs": {
+      "baseline": 0.69,
+      "max": 15,
+      "unit": "ms",
+      "description": "FTS5 full-text search across 50,000 indexed messages."
+    },
+    "store.getCountsMs": {
+      "baseline": 0.38,
+      "max": 5,
+      "unit": "ms",
+      "description": "Sidebar badge counts across 50,000 messages; guards partial index on bookmarked messages."
+    },
+    "store.batchUpsert100Ms": {
+      "baseline": 6.35,
+      "max": 30,
+      "unit": "ms",
+      "description": "Upsert 100 messages with FTS5 indexing into a 50,000-message DB; catches O(N^2) FTS scans."
+    },
+    "store.richMessageParseMs": {
+      "baseline": 3.43,
+      "max": 20,
+      "unit": "ms",
+      "description": "Parse and sanitize 25 rich HTML messages and Adaptive Cards."
+    },
+    "nav.firstRenderMs": {
+      "baseline": 689,
+      "max": 2500,
+      "unit": "ms",
+      "description": "Cold first render to hydrated conversation list and message transcript in headless Chrome."
+    },
+    "nav.navP95RafMs": {
+      "baseline": 33.4,
+      "max": 80,
+      "unit": "ms",
+      "description": "p95 main-thread frame time during j/k conversation navigation."
+    },
+    "nav.navFramesOver100Ms": {
+      "baseline": 0,
+      "max": 2,
+      "unit": "count",
+      "description": "Main-thread stalls over 100 ms during conversation navigation."
+    },
+    "nav.navWsSends": {
+      "baseline": 6,
+      "max": 20,
+      "unit": "count",
+      "description": "WebSocket RPC messages sent during 6 j/k navigation steps; catches refetch storms."
+    },
+    "nav.searchUiMs": {
+      "baseline": 163.2,
+      "max": 600,
+      "unit": "ms",
+      "description": "End-to-end UI search latency from '/' keypress to rendered FTS5 hits."
+    },
+    "nav.localOverviewMs": {
+      "baseline": 10.8,
+      "max": 50,
+      "unit": "ms",
+      "description": "Authenticated POST /local/call overview median round-trip latency."
+    },
+    "nav.serverIdleCpu2sMs": {
+      "baseline": 0,
+      "max": 50,
+      "unit": "ms",
+      "description": "Server CPU consumed over a 2 s quiet idle window; catches polling/timer regressions."
+    }
+  }
+}
