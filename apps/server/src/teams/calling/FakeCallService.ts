@@ -15,6 +15,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const stateRef = yield* Ref.make<CallSnapshot | null>(null);
     const eventsHub = yield* PubSub.unbounded<CallSignalEvent>();
+    let subscriberCount = 0;
 
     const setSnapshot = (snapshot: CallSnapshot | null) =>
       Effect.gen(function* () {
@@ -24,9 +25,34 @@ export const layer = Layer.effect(
 
     return CallService.of({
       getState: Ref.get(stateRef),
-      subscribe: Stream.fromEffect(Ref.get(stateRef)).pipe(
-        Stream.map((snapshot): CallSignalEvent => ({ _tag: "StateChanged", snapshot })),
-        Stream.concat(Stream.fromPubSub(eventsHub)),
+      subscribe: Stream.unwrap(
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            subscriberCount += 1;
+          }),
+          () =>
+            Effect.gen(function* () {
+              subscriberCount = Math.max(0, subscriberCount - 1);
+              if (subscriberCount === 0) {
+                const current = yield* Ref.get(stateRef);
+                if (current !== null) {
+                  yield* setSnapshot(null);
+                  yield* PubSub.publish(eventsHub, {
+                    _tag: "CallEnded",
+                    callId: current.callId,
+                    reason: "Client disconnected",
+                  });
+                }
+              }
+            }),
+        ).pipe(
+          Effect.as(
+            Stream.fromEffect(Ref.get(stateRef)).pipe(
+              Stream.map((snapshot): CallSignalEvent => ({ _tag: "StateChanged", snapshot })),
+              Stream.concat(Stream.fromPubSub(eventsHub)),
+            ),
+          ),
+        ),
       ),
 
       prepareMedia: () =>

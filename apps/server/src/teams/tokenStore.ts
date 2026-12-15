@@ -207,40 +207,27 @@ export function extractTokenOid(payload: Record<string, unknown> | null): string
 }
 
 function readCookieRows(dbPath: string): ReadonlyArray<CookieRow> {
-  const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-cookies-"));
-  const tmpDbPath = NodePath.join(tmpDir, "Cookies");
+  const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
-    NodeFS.copyFileSync(dbPath, tmpDbPath);
-    for (const suffix of ["-wal", "-shm"]) {
-      const sidecar = `${dbPath}${suffix}`;
-      if (NodeFS.existsSync(sidecar)) {
-        NodeFS.copyFileSync(sidecar, `${tmpDbPath}${suffix}`);
-      }
-    }
-    const db = new DatabaseSync(tmpDbPath, { readOnly: true });
-    try {
-      const rows = db
-        .prepare(
-          `SELECT host_key, name, encrypted_value
-           FROM cookies
-           WHERE (host_key LIKE '%teams%' OR host_key LIKE '%skype%')
-             AND (name = 'authtoken' OR name = 'skypetoken_asm')
-           ORDER BY expires_utc DESC`,
-        )
-        .all() as Array<Record<string, unknown>>;
-      return rows.map((row) => ({
-        host_key: String(row.host_key ?? ""),
-        name: String(row.name ?? ""),
-        encrypted_value:
-          row.encrypted_value instanceof Uint8Array
-            ? new Uint8Array(row.encrypted_value)
-            : new Uint8Array(),
-      }));
-    } finally {
-      db.close();
-    }
+    const rows = db
+      .prepare(
+        `SELECT host_key, name, encrypted_value
+         FROM cookies
+         WHERE (host_key LIKE '%teams%' OR host_key LIKE '%skype%')
+           AND (name = 'authtoken' OR name = 'skypetoken_asm')
+         ORDER BY expires_utc DESC`,
+      )
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      host_key: String(row.host_key ?? ""),
+      name: String(row.name ?? ""),
+      encrypted_value:
+        row.encrypted_value instanceof Uint8Array
+          ? new Uint8Array(row.encrypted_value)
+          : new Uint8Array(),
+    }));
   } finally {
-    NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+    db.close();
   }
 }
 

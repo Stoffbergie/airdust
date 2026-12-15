@@ -177,6 +177,10 @@ export class WebRtcCallEngine {
     this.callbacks = callbacks;
   }
 
+  hasActiveSession(): boolean {
+    return this.pc !== null && this.pc.signalingState !== "closed";
+  }
+
   private readonly handleVisibilityChange = (): void => {
     const hidden = document.hidden;
     for (const entry of this.remoteTracks.values()) {

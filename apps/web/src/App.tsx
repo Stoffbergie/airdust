@@ -523,6 +523,7 @@ export function App() {
 
   const callEngineRef = useRef<WebRtcCallEngine | null>(null);
   const activeCallRef = useRef<CallSnapshot | null>(null);
+  const callJoiningRef = useRef(false);
 
   useEffect(() => {
     activeCallRef.current = activeCall;
@@ -568,7 +569,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const onBeforeUnload = () => {
+      callEngineRef.current?.dispose();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
       callEngineRef.current?.dispose();
       callEngineRef.current = null;
     };
@@ -582,6 +588,22 @@ export function App() {
         yield* Stream.runForEach(rpc["calls.subscribe"](), (event) =>
           Effect.sync(() => {
             if (event._tag === "StateChanged") {
+              if (
+                event.snapshot !== null &&
+                !callJoiningRef.current &&
+                !(callEngineRef.current?.hasActiveSession() ?? false)
+              ) {
+                const orphanedCallId = event.snapshot.callId;
+                setActiveCall(null);
+                setCallMinimized(false);
+                void runTeamdust(
+                  Effect.gen(function* () {
+                    const client = yield* TeamdustClient;
+                    yield* client["calls.leave"]({ callId: orphanedCallId });
+                  }),
+                );
+                return;
+              }
               setActiveCall(event.snapshot);
               if (event.snapshot === null) {
                 callEngineRef.current?.dispose();
@@ -632,6 +654,7 @@ export function App() {
         setCallJoinError("Already in an active call. Leave the current call first.");
         return;
       }
+      callJoiningRef.current = true;
       setCallJoining(true);
       setCallJoinError(null);
       const activeTenantId = status?.activeTenantId ?? undefined;
@@ -695,6 +718,7 @@ export function App() {
         callEngineRef.current?.dispose();
         setCallJoinError(err instanceof Error ? err.message : String(err));
       } finally {
+        callJoiningRef.current = false;
         setCallJoining(false);
       }
     },

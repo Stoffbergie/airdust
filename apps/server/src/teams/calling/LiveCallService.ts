@@ -197,8 +197,10 @@ export const layer = Layer.effect(
     const eventsHub = yield* PubSub.unbounded<CallSignalEvent>();
 
     let activeTrouter: TrouterClient | null = null;
+    let activeTrouterTenantId: string | null = null;
     let activeCall: ActiveLiveCallContext | null = null;
     let startingCall = false;
+    let subscriberCount = 0;
 
     const publishEvent = (event: CallSignalEvent): void => {
       runSync(PubSub.publish(eventsHub, event));
@@ -215,6 +217,37 @@ export const layer = Layer.effect(
       if (activeTrouter !== null) {
         activeTrouter.stop();
         activeTrouter = null;
+      }
+      activeTrouterTenantId = null;
+    };
+
+    const leaveCallInternal = async (
+      callIdFilter?: string,
+      reason = "Ended by user",
+    ): Promise<void> => {
+      const call = activeCall;
+      if (callIdFilter !== undefined && (call === null || call.callId !== callIdFilter)) {
+        return;
+      }
+      const callId = callIdFilter ?? call?.callId ?? "none";
+      if (call !== null) {
+        const targetUrl = call.leaveUrl ?? call.endUrl;
+        if (targetUrl !== null) {
+          await leaveTeamsCall({
+            skypeToken: call.session.skypeToken,
+            leaveUrl: targetUrl,
+            localParticipant: call.localParticipant,
+            participantId: call.participantId,
+            chainId: call.callId,
+            conversationServiceUrl: call.session.regionGtms.callingConversationServiceUrl,
+          }).catch(() => {});
+        }
+      }
+      if (activeCall === call) {
+        activeCall = null;
+        stopTrouter();
+        setSnapshotSync(null);
+        publishEvent({ _tag: "CallEnded", callId, reason });
       }
     };
 
@@ -338,7 +371,11 @@ export const layer = Layer.effect(
     };
 
     const ensureTrouterConnected = async (session: TeamsAuthSession): Promise<TrouterClient> => {
-      if (activeTrouter !== null && activeTrouter.isConnected) {
+      if (
+        activeTrouter !== null &&
+        activeTrouter.isConnected &&
+        activeTrouterTenantId === session.tenantId
+      ) {
         return activeTrouter;
       }
       stopTrouter();
@@ -353,11 +390,16 @@ export const layer = Layer.effect(
         onStateChange: (state) => {
           if (state === "closed" && activeTrouter === client) {
             activeTrouter = null;
+            activeTrouterTenantId = null;
           }
         },
       });
       await client.connect();
+      if (activeTrouter !== null && activeTrouter !== client) {
+        activeTrouter.stop();
+      }
       activeTrouter = client;
+      activeTrouterTenantId = session.tenantId;
       return client;
     };
 
@@ -370,9 +412,26 @@ export const layer = Layer.effect(
 
     return CallService.of({
       getState: Ref.get(stateRef),
-      subscribe: Stream.fromEffect(Ref.get(stateRef)).pipe(
-        Stream.map((snapshot): CallSignalEvent => ({ _tag: "StateChanged", snapshot })),
-        Stream.concat(Stream.fromPubSub(eventsHub)),
+      subscribe: Stream.unwrap(
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            subscriberCount += 1;
+          }),
+          () =>
+            Effect.sync(() => {
+              subscriberCount = Math.max(0, subscriberCount - 1);
+              if (subscriberCount === 0 && activeCall !== null) {
+                void leaveCallInternal(activeCall.callId, "Client disconnected");
+              }
+            }),
+        ).pipe(
+          Effect.as(
+            Stream.fromEffect(Ref.get(stateRef)).pipe(
+              Stream.map((snapshot): CallSignalEvent => ({ _tag: "StateChanged", snapshot })),
+              Stream.concat(Stream.fromPubSub(eventsHub)),
+            ),
+          ),
+        ),
       ),
 
       prepareMedia: (input) =>
@@ -426,9 +485,13 @@ export const layer = Layer.effect(
           return yield* Effect.tryPromise({
             try: async () => {
               try {
+                const startedWithSubscriber = subscriberCount > 0;
                 const api = await resolveTeamsApiClient(input.tenantId);
                 const session = await api.ensureSession();
                 const trouter = await ensureTrouterConnected(session);
+                if (startedWithSubscriber && subscriberCount === 0) {
+                  throw new Error("Client disconnected before join completed.");
+                }
                 const allocation = trouter.currentAllocation;
                 if (allocation === null) {
                   throw new Error("Trouter allocation unavailable.");
@@ -510,8 +573,11 @@ export const layer = Layer.effect(
                   throw err;
                 }
 
-                if (activeCall !== call) {
-                  if (result.leaveUrl !== null) {
+                if (activeCall !== call || (startedWithSubscriber && subscriberCount === 0)) {
+                  call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
+                  if (activeCall === call) {
+                    await leaveCallInternal(callId, "Client disconnected");
+                  } else if (result.leaveUrl !== null) {
                     await leaveTeamsCall({
                       skypeToken: session.skypeToken,
                       leaveUrl: result.leaveUrl,
@@ -556,9 +622,13 @@ export const layer = Layer.effect(
           return yield* Effect.tryPromise({
             try: async () => {
               try {
+                const startedWithSubscriber = subscriberCount > 0;
                 const api = await resolveTeamsApiClient(input.tenantId);
                 const session = await api.ensureSession();
                 const trouter = await ensureTrouterConnected(session);
+                if (startedWithSubscriber && subscriberCount === 0) {
+                  throw new Error("Client disconnected before join completed.");
+                }
                 const allocation = trouter.currentAllocation;
                 if (allocation === null) {
                   throw new Error("Trouter allocation unavailable.");
@@ -655,8 +725,11 @@ export const layer = Layer.effect(
                   throw err;
                 }
 
-                if (activeCall !== call) {
-                  if (result.leaveUrl !== null) {
+                if (activeCall !== call || (startedWithSubscriber && subscriberCount === 0)) {
+                  call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
+                  if (activeCall === call) {
+                    await leaveCallInternal(callId, "Client disconnected");
+                  } else if (result.leaveUrl !== null) {
                     await leaveTeamsCall({
                       skypeToken: session.skypeToken,
                       leaveUrl: result.leaveUrl,
@@ -788,30 +861,7 @@ export const layer = Layer.effect(
       leave: (input) =>
         Effect.tryPromise({
           try: async () => {
-            const call = activeCall;
-            if (input.callId !== undefined && (call === null || call.callId !== input.callId)) {
-              return { left: true } as const;
-            }
-            const callId = input.callId ?? call?.callId ?? "none";
-            if (call !== null) {
-              const targetUrl = call.leaveUrl ?? call.endUrl;
-              if (targetUrl !== null) {
-                await leaveTeamsCall({
-                  skypeToken: call.session.skypeToken,
-                  leaveUrl: targetUrl,
-                  localParticipant: call.localParticipant,
-                  participantId: call.participantId,
-                  chainId: call.callId,
-                  conversationServiceUrl: call.session.regionGtms.callingConversationServiceUrl,
-                }).catch(() => {});
-              }
-            }
-            if (activeCall === call) {
-              activeCall = null;
-              stopTrouter();
-              setSnapshotSync(null);
-              publishEvent({ _tag: "CallEnded", callId, reason: "Ended by user" });
-            }
+            await leaveCallInternal(input.callId, "Ended by user");
             return { left: true } as const;
           },
           catch: (cause) => toCallError("calls.leave", cause),
