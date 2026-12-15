@@ -92,5 +92,7 @@ jobs:
             exit 1
           fi
 
-      - name: Build apps
-        run: pnpm build
+      - name: Build apps & site
+        run: |
+          pnpm build
+          pnpm --filter @teamdust/site build

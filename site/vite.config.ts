@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { Parser } from "htmlparser2";
 import { defineConfig, type Plugin } from "vite-plus";
 
 const HEADERS_TEMPLATE_PATH = resolve(import.meta.dirname, "_headers");
@@ -13,6 +14,57 @@ function sha256Hash(source: string): string {
 
 function toUtf8(source: string | Uint8Array): string {
   return typeof source === "string" ? source : Buffer.from(source).toString("utf8");
+}
+
+interface TextReplacement {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
+
+function applyReplacements(source: string, replacements: ReadonlyArray<TextReplacement>): string {
+  const ordered = [...replacements].sort((a, b) => b.start - a.start);
+  let output = source;
+  for (const item of ordered) {
+    output = output.slice(0, item.start) + item.text + output.slice(item.end);
+  }
+  return output;
+}
+
+function collectInlineScriptHashes(html: string): ReadonlyArray<string> {
+  const hashes: Array<string> = [];
+  let inInlineScript = false;
+  let scriptBuffer = "";
+
+  const parser = new Parser({
+    onopentag(name, attribs) {
+      if (name !== "script") {
+        return;
+      }
+      const type = (attribs.type ?? "").toLowerCase();
+      if (type === "application/ld+json" || "src" in attribs) {
+        return;
+      }
+      inInlineScript = true;
+      scriptBuffer = "";
+    },
+    ontext(text) {
+      if (inInlineScript) {
+        scriptBuffer += text;
+      }
+    },
+    onclosetag(name) {
+      if (name === "script" && inInlineScript) {
+        hashes.push(sha256Hash(scriptBuffer));
+        inInlineScript = false;
+        scriptBuffer = "";
+      }
+    },
+  });
+
+  parser.write(html);
+  parser.end();
+  return hashes;
 }
 
 function inlineAssetsAndCsp(): Plugin {
@@ -27,39 +79,61 @@ function inlineAssetsAndCsp(): Plugin {
         if (item.type !== "asset" || !item.fileName.endsWith(".html")) {
           continue;
         }
-        let html = toUtf8(item.source);
+        const sourceHtml = toUtf8(item.source);
+        const replacements: Array<TextReplacement> = [];
+        let pendingModuleScript: { readonly start: number; readonly fileName: string } | null =
+          null;
 
-        html = html.replace(
-          /<link\s+rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/g,
-          (tag, fileName: string) => {
-            const asset = bundle[fileName];
-            if (!asset || asset.type !== "asset") {
-              return tag;
+        const parser = new Parser({
+          onopentag(name, attribs) {
+            if (name === "link" && attribs.rel === "stylesheet" && attribs.href?.startsWith("/")) {
+              const fileName = attribs.href.slice(1);
+              const asset = bundle[fileName];
+              if (asset?.type === "asset" && fileName.endsWith(".css")) {
+                inlinedFiles.add(fileName);
+                replacements.push({
+                  start: parser.startIndex,
+                  end: parser.endIndex + 1,
+                  text: `<style>${toUtf8(asset.source).trim()}</style>`,
+                });
+              }
+              return;
             }
-            inlinedFiles.add(fileName);
-            return `<style>${toUtf8(asset.source).trim()}</style>`;
-          },
-        );
-
-        html = html.replace(
-          /<script\s+type="module"[^>]*src="\/([^"]+\.js)"[^>]*><\/script>/g,
-          (tag, fileName: string) => {
-            const chunk = bundle[fileName];
-            if (!chunk || chunk.type !== "chunk") {
-              return tag;
+            if (
+              name === "script" &&
+              attribs.type === "module" &&
+              attribs.src?.startsWith("/") &&
+              attribs.src.endsWith(".js")
+            ) {
+              const fileName = attribs.src.slice(1);
+              const chunk = bundle[fileName];
+              if (chunk?.type === "chunk") {
+                pendingModuleScript = { start: parser.startIndex, fileName };
+              }
             }
-            inlinedFiles.add(fileName);
-            return `<script type="module">${chunk.code.trim()}</script>`;
           },
-        );
+          onclosetag(name) {
+            if (name === "script" && pendingModuleScript) {
+              const chunk = bundle[pendingModuleScript.fileName];
+              if (chunk?.type === "chunk") {
+                inlinedFiles.add(pendingModuleScript.fileName);
+                replacements.push({
+                  start: pendingModuleScript.start,
+                  end: parser.endIndex + 1,
+                  text: `<script type="module">${chunk.code.trim()}</script>`,
+                });
+              }
+              pendingModuleScript = null;
+            }
+          },
+        });
 
-        for (const match of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
-          const attrs = match[1] ?? "";
-          const body = match[2] ?? "";
-          if (attrs.includes("application/ld+json") || attrs.includes("src=")) {
-            continue;
-          }
-          scriptHashes.add(sha256Hash(body));
+        parser.write(sourceHtml);
+        parser.end();
+
+        const html = applyReplacements(sourceHtml, replacements);
+        for (const hash of collectInlineScriptHashes(html)) {
+          scriptHashes.add(hash);
         }
 
         item.source = html;

@@ -3,7 +3,7 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/site.yml"]
+    paths: ["site/**", ".github/workflows/site.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml"]
   workflow_dispatch:
 
 permissions:
