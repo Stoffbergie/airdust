@@ -152,7 +152,7 @@ export const layer = Layer.effect(
       }).pipe(Effect.andThen(Queue.shutdown(trouterQueue))),
     );
 
-    const refreshConversationsAndTeams = Effect.fn("LiveTeamsService.refreshConversationsAndTeams")(
+    const syncConversationsAndTeams = Effect.fn("LiveTeamsService.syncConversationsAndTeams")(
       function* (tenantId: string) {
         const client = getClient(tenantId);
         const convSync = yield* Effect.tryPromise({
@@ -179,6 +179,12 @@ export const layer = Layer.effect(
           db.upsertTeams(convSync.teams);
           yield* PubSub.publish(changesHub, { _tag: "TeamsUpdated", tenantId });
         }
+      },
+    );
+
+    const refreshConversationsAndTeams = Effect.fn("LiveTeamsService.refreshConversationsAndTeams")(
+      function* (tenantId: string) {
+        yield* syncConversationsAndTeams(tenantId);
         const nowIso = DateTime.formatIso(yield* DateTime.now);
         return yield* updateStatus({
           lastSyncAt: nowIso,
@@ -188,32 +194,9 @@ export const layer = Layer.effect(
 
     const syncTenant = Effect.fn("LiveTeamsService.syncTenant")(function* (tenantId: string) {
       yield* updateStatus({ state: "syncing", activeTenantId: tenantId, detail: null });
-      const client = getClient(tenantId);
-      const convSync = yield* Effect.tryPromise({
-        try: () => client.syncConversationsAndTeams(80),
-        catch: (cause) => toApiError("conversations.list", cause),
-      });
-      db.upsertConversations(convSync.conversations);
-      for (const [conversationId, receipts] of convSync.readReceiptsByConversation) {
-        const readCountChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
-        if (readCountChanged) {
-          yield* PubSub.publish(changesHub, {
-            _tag: "MessagesUpdated",
-            tenantId,
-            conversationId,
-          });
-        }
-      }
-      yield* PubSub.publish(changesHub, {
-        _tag: "ConversationsUpdated",
-        tenantId,
-        conversationIds: convSync.conversations.map((c) => c.id),
-      });
-      if (convSync.teams.length > 0) {
-        db.upsertTeams(convSync.teams);
-        yield* PubSub.publish(changesHub, { _tag: "TeamsUpdated", tenantId });
-      }
+      yield* syncConversationsAndTeams(tenantId);
 
+      const client = getClient(tenantId);
       const now = yield* DateTime.now;
       const startIso = DateTime.formatIso(DateTime.subtract(now, { days: 1 }));
       const endIso = DateTime.formatIso(DateTime.add(now, { days: 7 }));
@@ -285,32 +268,7 @@ export const layer = Layer.effect(
       }
 
       if (needsConversationRefresh) {
-        const refreshed = yield* Effect.tryPromise({
-          try: () => client.syncConversationsAndTeams(80),
-          catch: (cause) => toApiError("conversations.list", cause),
-        }).pipe(Effect.result);
-        if (refreshed._tag === "Success") {
-          db.upsertConversations(refreshed.success.conversations);
-          for (const [conversationId, receipts] of refreshed.success.readReceiptsByConversation) {
-            const readCountChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
-            if (readCountChanged) {
-              yield* PubSub.publish(changesHub, {
-                _tag: "MessagesUpdated",
-                tenantId,
-                conversationId,
-              });
-            }
-          }
-          yield* PubSub.publish(changesHub, {
-            _tag: "ConversationsUpdated",
-            tenantId,
-            conversationIds: refreshed.success.conversations.map((c) => c.id),
-          });
-          if (refreshed.success.teams.length > 0) {
-            db.upsertTeams(refreshed.success.teams);
-            yield* PubSub.publish(changesHub, { _tag: "TeamsUpdated", tenantId });
-          }
-        }
+        yield* syncConversationsAndTeams(tenantId).pipe(Effect.ignore);
       }
     });
 
@@ -395,25 +353,26 @@ export const layer = Layer.effect(
       }
 
       const client = getClient(tenantId);
-      if (client.isLongPollUnsupported) {
-        const ticks = (fallbackPollTicks.get(tenantId) ?? 0) + 1;
-        if (ticks >= 2) {
-          fallbackPollTicks.set(tenantId, 0);
-          yield* refreshConversationsAndTeams(tenantId).pipe(Effect.ignore);
-        } else {
-          fallbackPollTicks.set(tenantId, ticks);
-        }
-        return;
-      }
       const eventsResult = yield* Effect.tryPromise({
         try: () => client.pollEvents(),
         catch: (cause) => toApiError("realtime.poll", cause),
       }).pipe(Effect.result);
       if (eventsResult._tag === "Success") {
         if (!eventsResult.success.supported) {
-          fallbackPollTicks.set(tenantId, 0);
-          if (!trouterConnectedTenants.has(tenantId)) {
-            yield* updateStatus({ realtimeConnected: false });
+          const previousTicks = fallbackPollTicks.get(tenantId);
+          if (previousTicks === undefined) {
+            fallbackPollTicks.set(tenantId, 0);
+            if (!trouterConnectedTenants.has(tenantId)) {
+              yield* updateStatus({ realtimeConnected: false });
+            }
+            return;
+          }
+          const ticks = previousTicks + 1;
+          if (ticks >= 2) {
+            fallbackPollTicks.set(tenantId, 0);
+            yield* refreshConversationsAndTeams(tenantId).pipe(Effect.ignore);
+          } else {
+            fallbackPollTicks.set(tenantId, ticks);
           }
           return;
         }

@@ -370,7 +370,7 @@ pub fn run_init(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn parse_endpoint_url(raw: &str) -> Option<(String, u16)> {
+pub(crate) fn parse_endpoint_url(raw: &str) -> Option<(String, u16)> {
     let trimmed = raw.trim().trim_start_matches("http://");
     let (host, port_str) = trimmed.split_once(':')?;
     if host.is_empty() {

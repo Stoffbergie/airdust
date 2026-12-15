@@ -432,10 +432,6 @@ export class TeamsApiClient {
     this.requestedTenantId = requestedTenantId;
   }
 
-  get isLongPollUnsupported(): boolean {
-    return this.longPollUnsupported;
-  }
-
   async ensureSession(): Promise<TeamsAuthSession> {
     if (this.session !== null && this.session.skypeExpiresAtMs - Date.now() > 60_000) {
       return this.session;
@@ -540,11 +536,6 @@ export class TeamsApiClient {
     const response = await this.skypeRequest(url);
     const data = asRecord(await response.json());
     return parseConversationsAndTeams(asArray(data.conversations), session);
-  }
-
-  async listConversations(pageSize = 80): Promise<ReadonlyArray<Conversation>> {
-    const result = await this.syncConversationsAndTeams(pageSize);
-    return result.conversations;
   }
 
   async listMessagesPage(
@@ -941,11 +932,6 @@ export class TeamsApiClient {
     const arrival =
       typeof body.OriginalArrivalTime === "number" ? body.OriginalArrivalTime : Date.now();
     return { id: String(arrival), createdAt: new Date(arrival).toISOString() };
-  }
-
-  async listTeamsAndChannels(pageSize = 80): Promise<ReadonlyArray<Team>> {
-    const result = await this.syncConversationsAndTeams(pageSize);
-    return result.teams;
   }
 
   async listCalendarEvents(
