@@ -169,10 +169,16 @@ function extractLabel(lines: ReadonlyArray<string>): string | null {
   return null;
 }
 
+const CANDIDATE_LINE_RE = /^a=candidate:\S+\s+\d+\s+\S+\s+\d+\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/;
+
+function isMdnsAddress(ip: string): boolean {
+  const lower = ip.toLowerCase();
+  return lower.endsWith(".local") || lower.endsWith(".encrypted");
+}
+
 function isMdnsCandidate(line: string): boolean {
-  const match = /^a=candidate:\S+\s+\d+\s+\S+\s+\d+\s+(\S+)\s+\d+\s+typ\s+\S+/.exec(line);
-  const addr = match?.[1]?.toLowerCase() ?? "";
-  return addr.endsWith(".local") || addr.endsWith(".encrypted");
+  const match = CANDIDATE_LINE_RE.exec(line);
+  return match?.[1] ? isMdnsAddress(match[1]) : false;
 }
 
 function normalizeExtmapUri(uri: string): string {
@@ -184,7 +190,7 @@ function extractOfferExtmaps(lines: ReadonlyArray<string>): Map<string, string> 
   for (const line of lines) {
     const match = /^a=extmap:(\d+)(?:\/\S+)?\s+(\S+)/.exec(line);
     if (match?.[1] && match[2]) {
-      uriToId.set(normalizeExtmapUri(match[2]).toLowerCase(), match[1]);
+      uriToId.set(normalizeExtmapUri(match[2]), match[1]);
     }
   }
   return uriToId;
@@ -200,7 +206,7 @@ function rewriteAnswerExtmap(
   const normalizedUri = normalizeExtmapUri(match[3]);
   const rest = match[4] ?? "";
   if (offerExtmaps !== null) {
-    const offeredId = offerExtmaps.get(normalizedUri.toLowerCase());
+    const offeredId = offerExtmaps.get(normalizedUri);
     if (offeredId === undefined) return null;
     return `a=extmap:${offeredId}${dir} ${normalizedUri}${rest}`;
   }
@@ -208,12 +214,12 @@ function rewriteAnswerExtmap(
 }
 
 function parseCandidateLine(line: string): ParsedCandidate | null {
-  const match = /^a=candidate:\S+\s+\d+\s+\S+\s+\d+\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/.exec(line);
+  const match = CANDIDATE_LINE_RE.exec(line);
   if (!match?.[1] || !match[2] || !match[3]) return null;
   const ip = match[1];
   const port = Number(match[2]);
   if (!Number.isSafeInteger(port) || port <= 0) return null;
-  if (ip.endsWith(".local") || ip.endsWith(".encrypted")) return null;
+  if (isMdnsAddress(ip)) return null;
   return { ip, port, type: match[3].toLowerCase() };
 }
 
