@@ -1371,7 +1371,6 @@ export function App() {
       preserveOlder: boolean,
     ) => {
       const key = conversationCacheKey(tenantId, conversationId);
-      prunePendingMessages(key, page.messages);
       const currentPagination = paginationRef.current;
       const sameConversation =
         currentPagination.tenantId === tenantId &&
@@ -1407,7 +1406,7 @@ export function App() {
       setPagination(nextPagination);
       setLoadingOlderTarget(null);
     },
-    [prunePendingMessages],
+    [],
   );
 
   const loadMessagesFor = useCallback(
@@ -1539,24 +1538,27 @@ export function App() {
   );
 
   const loadThreadReplies = useCallback(
-    async (tenantId: string, conversationId: string, rootId: string) => {
-      const result = await fetchMessagesPage({
+    (tenantId: string, conversationId: string, rootId: string) =>
+      fetchMessagesPage({
         tenantId,
         conversationId,
         rootMessageId: rootId,
         limit: 100,
-      });
-      if (Exit.isSuccess(result)) {
-        prunePendingMessages(conversationCacheKey(tenantId, conversationId), result.value.messages);
-        if (
-          selectedRef.current?.tenantId === tenantId &&
-          selectedRef.current?.conversationId === conversationId &&
-          threadRootRef.current?.id === rootId
-        ) {
-          setThreadReplies(result.value.messages);
+      }).then((result) => {
+        if (Exit.isSuccess(result)) {
+          prunePendingMessages(
+            conversationCacheKey(tenantId, conversationId),
+            result.value.messages,
+          );
+          if (
+            selectedRef.current?.tenantId === tenantId &&
+            selectedRef.current?.conversationId === conversationId &&
+            threadRootRef.current?.id === rootId
+          ) {
+            setThreadReplies(result.value.messages);
+          }
         }
-      }
-    },
+      }),
     [prunePendingMessages],
   );
 
@@ -1838,39 +1840,20 @@ export function App() {
     }).then((result) => {
       if (cancelled || seq !== messagesLoadSeqRef.current) return;
       if (Exit.isSuccess(result)) {
+        const key = conversationCacheKey(selected.tenantId, selected.conversationId);
+        prunePendingMessages(key, result.value.messages);
         applyMessagesPage(selected.tenantId, selected.conversationId, result.value, false);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [applyMessagesPage, selected]);
+  }, [applyMessagesPage, prunePendingMessages, selected]);
 
   useEffect(() => {
     if (selected === null || threadRoot === null) return;
-    let cancelled = false;
-    const { tenantId, conversationId } = selected;
-    const rootId = threadRoot.id;
-    void fetchMessagesPage({
-      tenantId,
-      conversationId,
-      rootMessageId: rootId,
-      limit: 100,
-    }).then((result) => {
-      if (cancelled || Exit.isFailure(result)) return;
-      prunePendingMessages(conversationCacheKey(tenantId, conversationId), result.value.messages);
-      if (
-        selectedRef.current?.tenantId === tenantId &&
-        selectedRef.current?.conversationId === conversationId &&
-        threadRootRef.current?.id === rootId
-      ) {
-        setThreadReplies(result.value.messages);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [prunePendingMessages, selected, threadRoot]);
+    void loadThreadReplies(selected.tenantId, selected.conversationId, threadRoot.id);
+  }, [loadThreadReplies, selected, threadRoot]);
 
   const selectConversationById = useCallback(
     (
@@ -2466,7 +2449,6 @@ export function App() {
       if (Exit.isSuccess(result)) {
         const confirmed = result.value;
         removePendingMessage(key, pending.clientMessageId);
-        prunePendingMessages(key, [confirmed]);
         if (pending.rootMessageId === null) {
           const existingCached = messageCacheRef.current.get(key) ?? [];
           const mergedCache = mergeConfirmedMessage(existingCached, confirmed);
@@ -2505,7 +2487,7 @@ export function App() {
       updatePendingStatus(key, pending.clientMessageId, "uncertain", failure.message);
       return null;
     },
-    [prunePendingMessages, removePendingMessage, updatePendingStatus],
+    [removePendingMessage, updatePendingStatus],
   );
 
   useEffect(() => {
@@ -2918,7 +2900,6 @@ export function App() {
     );
     if (Exit.isFailure(result)) return false;
     const key = conversationCacheKey(tenantId, convId);
-    prunePendingMessages(key, [result.value]);
     if (file.rootMessageId === undefined) {
       const existingCached = messageCacheRef.current.get(key) ?? [];
       messageCacheRef.current.set(key, mergeConfirmedMessage(existingCached, result.value));
