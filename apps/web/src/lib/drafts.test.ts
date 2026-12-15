@@ -4,7 +4,9 @@ import {
   buildDraftKey,
   loadComposerDraft,
   migrateLegacyOutboxToDrafts,
+  removeInFlightPendingDraft,
   saveComposerDraft,
+  saveInFlightPendingDraft,
 } from "./drafts.ts";
 
 interface FakeDraftWindow {
@@ -109,5 +111,35 @@ describe("migrateLegacyOutboxToDrafts", () => {
 
     expect(migrateLegacyOutboxToDrafts()).toBe(0);
     expect(store.get("teamdust.outbox.v1")).toBe(legacy);
+  });
+
+  it("recovers unconfirmed in-flight sends as drafts on reload and drops confirmed ones", () => {
+    const store = installFakeStorage();
+    saveInFlightPendingDraft({
+      id: "msg-1",
+      tenantId: "t1",
+      conversationId: "c1",
+      rootMessageId: null,
+      html: "<p>Sent offline</p>",
+      plainText: "Sent offline",
+      subject: null,
+      mentions: [],
+    });
+    saveInFlightPendingDraft({
+      id: "msg-2",
+      tenantId: "t1",
+      conversationId: "c2",
+      rootMessageId: null,
+      html: "<p>Confirmed</p>",
+      plainText: "Confirmed",
+      subject: null,
+      mentions: [],
+    });
+    removeInFlightPendingDraft("msg-2");
+
+    expect(migrateLegacyOutboxToDrafts()).toBe(1);
+    expect(store.has("teamdust:inflight:v1")).toBe(false);
+    expect(loadComposerDraft(buildDraftKey("t1", "c1"))?.text).toBe("Sent offline");
+    expect(loadComposerDraft(buildDraftKey("t1", "c2"))).toBeNull();
   });
 });

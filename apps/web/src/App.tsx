@@ -66,7 +66,12 @@ import {
   type SendRejection,
 } from "./components/ThreadPane.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { migrateLegacyOutboxToDrafts, useDraftConversationIds } from "./lib/drafts.ts";
+import {
+  migrateLegacyOutboxToDrafts,
+  removeInFlightPendingDraft,
+  saveInFlightPendingDraft,
+  useDraftConversationIds,
+} from "./lib/drafts.ts";
 import { conversationCacheKey, createMessageLruCache } from "./lib/messageCache.ts";
 import {
   applyConfirmedSendPreview,
@@ -1343,6 +1348,12 @@ export function App() {
         if (current === undefined || current.length === 0) return prev;
         const next = pruneConfirmedPendingMessages(current, confirmedMessages);
         if (next === current) return prev;
+        const remainingIds = new Set(next.map((item) => item.clientMessageId));
+        for (const item of current) {
+          if (!remainingIds.has(item.clientMessageId)) {
+            removeInFlightPendingDraft(item.clientMessageId);
+          }
+        }
         if (next.length === 0) {
           const rest = { ...prev };
           delete rest[key];
@@ -2423,6 +2434,7 @@ export function App() {
   ]);
 
   const removePendingMessage = useCallback((key: string, clientMessageId: string) => {
+    removeInFlightPendingDraft(clientMessageId);
     setPendingMessagesByKey((prev) => {
       const current = prev[key];
       if (current === undefined) return prev;
@@ -2579,6 +2591,17 @@ export function App() {
       errorMessage: null,
     };
 
+    saveInFlightPendingDraft({
+      id: clientMessageId,
+      tenantId,
+      conversationId: convId,
+      rootMessageId: payload.rootMessageId ?? null,
+      html: payload.html,
+      plainText: payload.plainText,
+      subject: trimmedSubject,
+      mentions: payload.mentions,
+    });
+
     setPendingMessagesByKey((prev) => ({
       ...prev,
       [key]: [...(prev[key] ?? []), pending],
@@ -2608,6 +2631,7 @@ export function App() {
   );
 
   const handleDismissPendingMessage = useCallback((clientMessageId: string) => {
+    removeInFlightPendingDraft(clientMessageId);
     setPendingMessagesByKey((prev) => {
       let changed = false;
       const next: Record<string, ReadonlyArray<PendingMessage>> = {};
