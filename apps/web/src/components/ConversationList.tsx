@@ -10,7 +10,7 @@ import {
   StarIcon,
   XIcon,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { useNowMillis } from "../lib/useNow.ts";
 import { SenderAvatar, SpaceAvatar } from "./SenderAvatar.tsx";
@@ -54,8 +54,11 @@ interface ConversationListProps {
   readonly onSearchActiveChange: (active: boolean) => void;
   readonly onSearchQueryChange: (query: string) => void;
   readonly onSelect: (conversationId: string) => void;
+  readonly onPrefetchConversation?: (tenantId: string, conversationId: string) => void;
   readonly onNewChat: () => void;
 }
+
+const PREFETCH_DEBOUNCE_MS = 80;
 
 const KIND_TABS: ReadonlyArray<{ readonly id: ChatKindFilter; readonly label: string }> = [
   { id: "all", label: "All" },
@@ -89,6 +92,7 @@ function ConversationRow({
   typers,
   nowMillis,
   onSelect,
+  onPrefetch,
 }: {
   readonly item: Conversation;
   readonly selected: boolean;
@@ -97,6 +101,7 @@ function ConversationRow({
   readonly typers: ReadonlyArray<TypingUser>;
   readonly nowMillis: number;
   readonly onSelect: (conversationId: string) => void;
+  readonly onPrefetch: (tenantId: string, conversationId: string) => void;
 }) {
   const unread = item.isUnread || item.unreadCount > 0;
   const snoozed = item.snoozedUntil !== null && Date.parse(item.snoozedUntil) > nowMillis;
@@ -115,6 +120,8 @@ function ConversationRow({
         data-conversation-row
         aria-current={selected ? "true" : undefined}
         onClick={() => onSelect(item.id)}
+        onPointerEnter={() => onPrefetch(item.tenantId, item.id)}
+        onFocus={() => onPrefetch(item.tenantId, item.id)}
         className={`focus-inset flex h-row w-full items-center gap-3 rounded-row px-3 text-left transition-colors duration-120 ease-(--ease-out-quick) ${
           selected ? "bg-open" : "hover:bg-faint"
         }`}
@@ -211,10 +218,36 @@ export function ConversationList({
   onSearchActiveChange,
   onSearchQueryChange,
   onSelect,
+  onPrefetchConversation,
   onNewChat,
 }: ConversationListProps) {
   const nowMillis = useNowMillis();
   const listData = useMemo(() => [...conversations], [conversations]);
+  const prefetchTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (prefetchTimerRef.current !== null) {
+        window.clearTimeout(prefetchTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const schedulePrefetch = useCallback(
+    (tenantId: string, conversationId: string) => {
+      if (onPrefetchConversation === undefined) return;
+      if (prefetchTimerRef.current !== null) {
+        window.clearTimeout(prefetchTimerRef.current);
+      }
+      prefetchTimerRef.current = window.setTimeout(() => {
+        prefetchTimerRef.current = null;
+        onPrefetchConversation(tenantId, conversationId);
+      }, PREFETCH_DEBOUNCE_MS);
+    },
+    [onPrefetchConversation],
+  );
+
   const showBookmarksList = showSavedTabs && savedTab === "messages" && !searchActive;
 
   const closeSearch = () => {
@@ -243,6 +276,12 @@ export function ConversationList({
               <button
                 type="button"
                 onClick={() => onSelect(entry.message.conversationId)}
+                onPointerEnter={() =>
+                  schedulePrefetch(entry.message.tenantId, entry.message.conversationId)
+                }
+                onFocus={() =>
+                  schedulePrefetch(entry.message.tenantId, entry.message.conversationId)
+                }
                 className="focus-inset flex min-w-0 flex-1 items-start gap-2.5 rounded-clip text-left"
               >
                 <SenderAvatar
@@ -313,6 +352,7 @@ export function ConversationList({
             typers={typingByConversation[item.id] ?? []}
             nowMillis={nowMillis}
             onSelect={onSelect}
+            onPrefetch={schedulePrefetch}
           />
         )}
       />

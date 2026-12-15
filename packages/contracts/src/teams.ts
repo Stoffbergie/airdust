@@ -392,6 +392,7 @@ export const SendMessageInput = Schema.Struct({
   rootMessageId: Schema.optional(MessageId),
   replyToMessageId: Schema.optional(MessageId),
   mentions: Schema.optional(Schema.Array(MessageMention)),
+  clientMessageId: Schema.optional(Schema.String),
 });
 export type SendMessageInput = typeof SendMessageInput.Type;
 

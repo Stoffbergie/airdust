@@ -43,13 +43,47 @@ const ENCRYPTED_PREFIX = Buffer.from("v10");
 const CDL_WORKER_PREFIX =
   "https://cdl-worker/cdl-worker-cache-manager/cdl-worker-aggregated-user-data/";
 const PRESENCE_CACHE_TTL_MS = 30_000;
+const TOKEN_CACHE_TTL_MS = 60_000;
 
 let cachedPresenceState: {
   expiresAt: number;
   entries: ReadonlyArray<CachedPresenceEntry>;
 } | null = null;
 
+let cachedTokenState: {
+  readonly dbPath: string;
+  readonly fingerprint: string;
+  readonly cachedAtMs: number;
+  readonly tokens: ReadonlyArray<ExtractedToken>;
+} | null = null;
+
 let inFlightKeyPromise: Promise<Buffer> | null = null;
+
+/** Clears the in-memory Teams token cache so the next read re-parses the local Cookies store. */
+export function invalidateTokenCache(): void {
+  cachedTokenState = null;
+}
+
+function filterActiveTokens(tokens: ReadonlyArray<ExtractedToken>): ReadonlyArray<ExtractedToken> {
+  const nowMs = Date.now();
+  return tokens.filter((token) => Date.parse(token.expiresAt) > nowMs);
+}
+
+function statSidecar(filePath: string): string {
+  try {
+    const stats = NodeFS.statSync(filePath);
+    return `${stats.mtimeMs}:${stats.size}`;
+  } catch {
+    return "missing";
+  }
+}
+
+function readCookiesFingerprint(dbPath: string): string {
+  const mainStats = NodeFS.statSync(dbPath);
+  const wal = statSidecar(`${dbPath}-wal`);
+  const journal = statSidecar(`${dbPath}-journal`);
+  return `${mainStats.mtimeMs}:${mainStats.size}|${wal}|${journal}`;
+}
 
 function cookiesDbPath(): string {
   return NodePath.join(
@@ -260,19 +294,45 @@ export async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken
   if (!NodeFS.existsSync(dbPath)) {
     throw new Error("Microsoft Teams 2 cookies database was not found on this Mac.");
   }
+  const nowMs = Date.now();
+  const fingerprint = readCookiesFingerprint(dbPath);
+  if (
+    cachedTokenState !== null &&
+    cachedTokenState.dbPath === dbPath &&
+    cachedTokenState.fingerprint === fingerprint &&
+    nowMs - cachedTokenState.cachedAtMs < TOKEN_CACHE_TTL_MS
+  ) {
+    const active = filterActiveTokens(cachedTokenState.tokens);
+    if (active.length > 0 && active.length === cachedTokenState.tokens.length) {
+      return active;
+    }
+  }
+
   const rows = readCookieRows(dbPath);
   const cachedKey = readCachedDecryptionKey();
   if (cachedKey !== null) {
     const outcome = extractTokensWithKey(rows, cachedKey);
     if (outcome.tokens.length > 0 || outcome.decryptFailures === 0) {
-      return outcome.tokens;
+      cachedTokenState = {
+        dbPath,
+        fingerprint,
+        cachedAtMs: nowMs,
+        tokens: outcome.tokens,
+      };
+      return filterActiveTokens(outcome.tokens);
     }
   }
   const safeStorageKey = await getSafeStorageKey();
   const decryptionKey = deriveDecryptionKey(safeStorageKey);
   const outcome = extractTokensWithKey(rows, decryptionKey);
   writeCachedDecryptionKey(decryptionKey);
-  return outcome.tokens;
+  cachedTokenState = {
+    dbPath,
+    fingerprint,
+    cachedAtMs: nowMs,
+    tokens: outcome.tokens,
+  };
+  return filterActiveTokens(outcome.tokens);
 }
 
 /** Discovers signed-in Teams accounts from local authtoken cookies. */

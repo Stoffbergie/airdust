@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off globalDate:off -- HTTP adapter boundary for Microsoft Teams internal endpoints.
+// @effect-diagnostics globalFetch:off globalDate:off globalTimers:off -- HTTP adapter boundary for Microsoft Teams internal endpoints.
 import type {
   ActivityItem,
   Availability,
@@ -39,6 +39,7 @@ import {
   decodeJwtPayload,
   extractTokenOid,
   getAuthTokenForTenant,
+  invalidateTokenCache,
   type ExtractedToken,
 } from "./tokenStore.ts";
 
@@ -52,6 +53,47 @@ const TEAMS_REFERER = "https://teams.microsoft.com/";
 const TEAMS_WEB_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const DM_THREAD_PATTERN = /^19:([a-f0-9-]+)_([a-f0-9-]+)@unq\.gbl\.spaces$/i;
+const MIN_RETRY_AFTER_MS = 1_000;
+const MAX_RETRY_AFTER_MS = 60_000;
+const MAX_INLINE_RETRY_WAIT_MS = 5_000;
+
+export interface TeamsApiClientOptions {
+  readonly fetch?: typeof fetch | undefined;
+  readonly getAuthToken?: ((tenantId: string) => Promise<ExtractedToken | null>) | undefined;
+  readonly invalidateTokenCache?: (() => void) | undefined;
+  readonly sleep?: ((ms: number) => Promise<void>) | undefined;
+  readonly now?: (() => number) | undefined;
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function createHttpError(message: string, status: number): Error & { readonly status: number } {
+  return Object.assign(new Error(message), { status });
+}
+
+function clampRetryAfterMs(ms: number): number {
+  if (!Number.isFinite(ms)) return MIN_RETRY_AFTER_MS;
+  return Math.max(MIN_RETRY_AFTER_MS, Math.min(MAX_RETRY_AFTER_MS, Math.round(ms)));
+}
+
+/** Parses an HTTP Retry-After header (numeric seconds or HTTP date), clamped to 1s..60s. */
+export function parseRetryAfterMs(headerValue: string | null, nowMs: number): number {
+  if (headerValue === null) return MIN_RETRY_AFTER_MS;
+  const trimmed = headerValue.trim();
+  if (trimmed.length === 0) return MIN_RETRY_AFTER_MS;
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return clampRetryAfterMs(Number(trimmed) * 1000);
+  }
+  const parsedDateMs = Date.parse(trimmed);
+  if (!Number.isNaN(parsedDateMs)) {
+    return clampRetryAfterMs(parsedDateMs - nowMs);
+  }
+  return MIN_RETRY_AFTER_MS;
+}
 
 interface RegionGtms {
   readonly chatService: string;
@@ -478,28 +520,37 @@ export function assertSessionTokenIdentity(
 /** HTTP client for Microsoft Teams internal Chat Service, Middle Tier, and Presence APIs. */
 export class TeamsApiClient {
   private readonly tenantId: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly getAuthTokenImpl: (tenantId: string) => Promise<ExtractedToken | null>;
+  private readonly invalidateTokenCacheImpl: () => void;
+  private readonly sleepImpl: (ms: number) => Promise<void>;
+  private readonly nowImpl: () => number;
   private session: TeamsAuthSession | null = null;
+  private inFlightSession: Promise<TeamsAuthSession> | null = null;
+  private rateLimitedUntilMs = 0;
   private pollEndpointUrl: string | null = null;
   private presenceUnavailable = false;
   private longPollUnsupported = false;
 
-  constructor(tenantId: string) {
+  constructor(tenantId: string, options?: TeamsApiClientOptions) {
     const trimmed = tenantId.trim();
     if (trimmed.length === 0) {
       throw new Error("TeamsApiClient requires a non-empty tenantId.");
     }
     this.tenantId = trimmed;
+    this.fetchImpl = options?.fetch ?? fetch;
+    this.getAuthTokenImpl = options?.getAuthToken ?? getAuthTokenForTenant;
+    this.invalidateTokenCacheImpl = options?.invalidateTokenCache ?? invalidateTokenCache;
+    this.sleepImpl = options?.sleep ?? defaultSleep;
+    this.nowImpl = options?.now ?? (() => Date.now());
   }
 
-  async ensureSession(): Promise<TeamsAuthSession> {
-    if (this.session !== null && this.session.skypeExpiresAtMs - Date.now() > 60_000) {
-      return this.session;
-    }
-    const authToken = await getAuthTokenForTenant(this.tenantId);
+  private async fetchSession(): Promise<TeamsAuthSession> {
+    const authToken = await this.getAuthTokenImpl(this.tenantId);
     if (authToken === null) {
       throw new Error(`No valid Teams authtoken found for tenant ${this.tenantId}.`);
     }
-    const response = await fetch(AUTHZ_URL, {
+    const response = await this.fetchImpl(AUTHZ_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${authToken.token}`,
@@ -510,7 +561,10 @@ export class TeamsApiClient {
     });
     if (!response.ok) {
       const body = await response.text().catch(() => "");
-      throw new Error(`Teams authz failed (${response.status}): ${body.slice(0, 200)}`);
+      throw createHttpError(
+        `Teams authz failed (${response.status}): ${body.slice(0, 200)}`,
+        response.status,
+      );
     }
     const payload = asRecord(await response.json());
     const tokens = asRecord(payload.tokens);
@@ -544,46 +598,107 @@ export class TeamsApiClient {
       selfMri,
       authToken,
       skypeToken,
-      skypeExpiresAtMs: Date.now() + expiresInSeconds * 1000,
+      skypeExpiresAtMs: this.nowImpl() + expiresInSeconds * 1000,
       regionGtms: { chatService, middleTier, presenceUPS, unifiedPresence, ams },
     };
     return this.session;
   }
 
-  private async skypeRequest(url: string, init?: RequestInit): Promise<Response> {
-    const session = await this.ensureSession();
-    const response = await fetch(url, {
-      ...init,
-      headers: {
-        Authentication: `skypetoken=${session.skypeToken}`,
-        "User-Agent": TEAMS_WEB_UA,
-        ...init?.headers,
-      },
-      signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(`Teams request failed (${response.status}): ${body.slice(0, 200)}`);
+  async ensureSession(): Promise<TeamsAuthSession> {
+    if (this.session !== null && this.session.skypeExpiresAtMs - this.nowImpl() > 60_000) {
+      return this.session;
     }
-    return response;
+    if (this.inFlightSession !== null) {
+      return this.inFlightSession;
+    }
+    const pending = this.fetchSession().finally(() => {
+      if (this.inFlightSession === pending) {
+        this.inFlightSession = null;
+      }
+    });
+    this.inFlightSession = pending;
+    return pending;
   }
 
-  private async bearerRequest(url: string, init?: RequestInit): Promise<Response> {
-    const session = await this.ensureSession();
-    const response = await fetch(url, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${session.authToken.token}`,
-        "User-Agent": TEAMS_WEB_UA,
-        ...init?.headers,
-      },
-      signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(`Teams bearer request failed (${response.status}): ${body.slice(0, 200)}`);
+  private async waitForRateLimitGate(label: string): Promise<void> {
+    while (this.nowImpl() < this.rateLimitedUntilMs) {
+      const remainingMs = this.rateLimitedUntilMs - this.nowImpl();
+      if (remainingMs <= 0) return;
+      if (remainingMs > MAX_INLINE_RETRY_WAIT_MS) {
+        throw createHttpError(
+          `${label} (429): rate limited for ${Math.ceil(remainingMs / 1000)}s`,
+          429,
+        );
+      }
+      await this.sleepImpl(remainingMs);
     }
-    return response;
+  }
+
+  private async authenticatedRequest(
+    authMode: "skype" | "bearer",
+    url: string,
+    init?: RequestInit,
+  ): Promise<Response> {
+    const label = authMode === "skype" ? "Teams request failed" : "Teams bearer request failed";
+    let retried401 = false;
+    let retried429 = false;
+
+    for (;;) {
+      await this.waitForRateLimitGate(label);
+
+      const session = await this.ensureSession();
+      const authHeaders: Record<string, string> =
+        authMode === "skype"
+          ? { Authentication: `skypetoken=${session.skypeToken}` }
+          : { Authorization: `Bearer ${session.authToken.token}` };
+      const response = await this.fetchImpl(url, {
+        ...init,
+        headers: {
+          ...authHeaders,
+          "User-Agent": TEAMS_WEB_UA,
+          ...init?.headers,
+        },
+        signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+
+      if (response.status === 429) {
+        const nowMs = this.nowImpl();
+        const retryAfterMs = parseRetryAfterMs(response.headers.get("retry-after"), nowMs);
+        this.rateLimitedUntilMs = Math.max(this.rateLimitedUntilMs, nowMs + retryAfterMs);
+        const body = await response.text().catch(() => "");
+        if (!retried429 && this.rateLimitedUntilMs - nowMs <= MAX_INLINE_RETRY_WAIT_MS) {
+          retried429 = true;
+          continue;
+        }
+        throw createHttpError(`${label} (429): ${body.slice(0, 200)}`, 429);
+      }
+
+      if (response.status === 401 && !retried401) {
+        retried401 = true;
+        await response.text().catch(() => "");
+        this.session = null;
+        this.invalidateTokenCacheImpl();
+        await this.ensureSession();
+        continue;
+      }
+
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        throw createHttpError(
+          `${label} (${response.status}): ${body.slice(0, 200)}`,
+          response.status,
+        );
+      }
+      return response;
+    }
+  }
+
+  private skypeRequest(url: string, init?: RequestInit): Promise<Response> {
+    return this.authenticatedRequest("skype", url, init);
+  }
+
+  private bearerRequest(url: string, init?: RequestInit): Promise<Response> {
+    return this.authenticatedRequest("bearer", url, init);
   }
 
   async syncConversationsAndTeams(pageSize = 80): Promise<ConversationsAndTeamsResult> {
@@ -679,7 +794,7 @@ export class TeamsApiClient {
   }): Promise<void> {
     const session = await this.ensureSession();
     const ttl = Math.max(300, Math.min(options.ttlSeconds ?? 86_400, 86_400));
-    const registrarRes = await fetch(DEFAULT_REGISTRAR_URL, {
+    const registrarRes = await this.fetchImpl(DEFAULT_REGISTRAR_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${session.authToken.token}`,
@@ -759,6 +874,7 @@ export class TeamsApiClient {
         }
       | undefined;
     readonly mentions?: ReadonlyArray<MessageMention> | undefined;
+    readonly clientMessageId?: string | undefined;
   }): Promise<{ readonly id: string; readonly createdAt: string }> {
     const session = await this.ensureSession();
     const targetConversation = options.rootMessageId
@@ -788,7 +904,7 @@ export class TeamsApiClient {
       finalContent = mentionResult.html;
     }
 
-    const clientMessageId = String(Date.now());
+    const clientMessageId = options.clientMessageId?.trim() || String(this.nowImpl());
     const mentionsPayload =
       activeMentions.length > 0 ? buildTeamsMentionsPayload(activeMentions) : [];
     const normalizedSubject = options.subject?.trim() || null;
@@ -980,7 +1096,7 @@ export class TeamsApiClient {
     const session = await this.ensureSession();
     const isImage = options.mimeType.startsWith("image/");
     const amsBase = session.regionGtms.ams || DEFAULT_AMS_URL;
-    const createResponse = await fetch(`${amsBase}/v1/objects`, {
+    const createResponse = await this.fetchImpl(`${amsBase}/v1/objects`, {
       method: "POST",
       headers: {
         Authorization: `skype_token ${session.skypeToken}`,
@@ -1001,7 +1117,7 @@ export class TeamsApiClient {
     if (objectId.length === 0) throw new Error("AMS create missing object id");
 
     const uploadPath = isImage ? "imgpsh" : "original";
-    const uploadResponse = await fetch(
+    const uploadResponse = await this.fetchImpl(
       `${amsBase}/v1/objects/${encodeURIComponent(objectId)}/content/${uploadPath}`,
       {
         method: "PUT",
@@ -1141,7 +1257,7 @@ export class TeamsApiClient {
       /\/+$/,
       "",
     );
-    return fetch(`${baseUrl}${path}`, {
+    return this.fetchImpl(`${baseUrl}${path}`, {
       ...init,
       headers: {
         Authorization: `Bearer ${session.authToken.token}`,
@@ -1210,16 +1326,19 @@ export class TeamsApiClient {
     }
     const session = await this.ensureSession();
     if (this.pollEndpointUrl === null) {
-      const endpointRes = await fetch(`${session.regionGtms.chatService}/v1/users/ME/endpoints`, {
-        method: "POST",
-        headers: {
-          Authentication: `skypetoken=${session.skypeToken}`,
-          "User-Agent": TEAMS_WEB_UA,
-          "Content-Type": "application/json",
+      const endpointRes = await this.fetchImpl(
+        `${session.regionGtms.chatService}/v1/users/ME/endpoints`,
+        {
+          method: "POST",
+          headers: {
+            Authentication: `skypetoken=${session.skypeToken}`,
+            "User-Agent": TEAMS_WEB_UA,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ endpointFeatures: "Agent" }),
+          signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
         },
-        body: JSON.stringify({ endpointFeatures: "Agent" }),
-        signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
-      });
+      );
       if (endpointRes.status === 410) {
         this.longPollUnsupported = true;
         this.pollEndpointUrl = null;
