@@ -618,15 +618,17 @@ export class TeamsApiClient {
   }
 
   private async waitForRateLimitGate(label: string): Promise<void> {
-    const remainingMs = this.rateLimitedUntilMs - this.nowImpl();
-    if (remainingMs <= 0) return;
-    if (remainingMs > MAX_INLINE_RETRY_WAIT_MS) {
-      throw createHttpError(
-        `${label} (429): rate limited for ${Math.ceil(remainingMs / 1000)}s`,
-        429,
-      );
+    while (this.nowImpl() < this.rateLimitedUntilMs) {
+      const remainingMs = this.rateLimitedUntilMs - this.nowImpl();
+      if (remainingMs <= 0) return;
+      if (remainingMs > MAX_INLINE_RETRY_WAIT_MS) {
+        throw createHttpError(
+          `${label} (429): rate limited for ${Math.ceil(remainingMs / 1000)}s`,
+          429,
+        );
+      }
+      await this.sleepImpl(remainingMs);
     }
-    await this.sleepImpl(remainingMs);
   }
 
   private async authenticatedRequest(
@@ -637,13 +639,9 @@ export class TeamsApiClient {
     const label = authMode === "skype" ? "Teams request failed" : "Teams bearer request failed";
     let retried401 = false;
     let retried429 = false;
-    let justSleptFor429 = false;
 
     for (;;) {
-      if (!justSleptFor429) {
-        await this.waitForRateLimitGate(label);
-      }
-      justSleptFor429 = false;
+      await this.waitForRateLimitGate(label);
 
       const session = await this.ensureSession();
       const authHeaders: Record<string, string> =
@@ -664,10 +662,8 @@ export class TeamsApiClient {
         const retryAfterMs = parseRetryAfterMs(response.headers.get("retry-after"), nowMs);
         this.rateLimitedUntilMs = Math.max(this.rateLimitedUntilMs, nowMs + retryAfterMs);
         const body = await response.text().catch(() => "");
-        if (!retried429 && retryAfterMs <= MAX_INLINE_RETRY_WAIT_MS) {
+        if (!retried429 && this.rateLimitedUntilMs - nowMs <= MAX_INLINE_RETRY_WAIT_MS) {
           retried429 = true;
-          justSleptFor429 = true;
-          await this.sleepImpl(retryAfterMs);
           continue;
         }
         throw createHttpError(`${label} (429): ${body.slice(0, 200)}`, 429);

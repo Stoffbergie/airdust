@@ -150,6 +150,7 @@ export function MessageComposer({
   const mentionsRef = useRef<ReadonlyArray<MessageMention>>(mentions);
   const subjectRef = useRef(subject);
   const stagedFilesRef = useRef<ReadonlyArray<StagedAttachment>>(stagedFiles);
+  const draftKeyRef = useRef(draftKey);
   const mountedRef = useRef(true);
   const mentionPickerRef = useRef({
     open: false,
@@ -181,6 +182,10 @@ export function MessageComposer({
   useEffect(() => {
     stagedFilesRef.current = stagedFiles;
   }, [stagedFiles]);
+
+  useEffect(() => {
+    draftKeyRef.current = draftKey;
+  }, [draftKey]);
 
   useEffect(() => {
     return () => {
@@ -415,34 +420,37 @@ export function MessageComposer({
     setSendError(null);
     let textSendPromise: Promise<string | null> | null = null;
     let sentDraft: {
+      readonly draftKey: string;
       readonly rawHtml: string;
       readonly plainText: string;
       readonly mentions: ReadonlyArray<MessageMention>;
       readonly subject: string;
     } | null = null;
     if (hasText) {
+      const originalDraftKey = draftKey;
       const rawHtml = editor.getHTML();
       const currentMentions = mentions;
       const mentionProcessed = injectTeamsMentionMarkup(rawHtml, currentMentions);
-      const trimmedSubject = allowSubject && subjectVisible ? subject.trim() : "";
+      const currentSubject = allowSubject && subjectVisible ? subject.trim() : "";
       sentDraft = {
+        draftKey: originalDraftKey,
         rawHtml,
         plainText,
         mentions: currentMentions,
-        subject: trimmedSubject,
+        subject: currentSubject,
       };
       editor.commands.clearContent();
       setIsEmpty(true);
       setSubject("");
       setSubjectVisible(false);
       setMentions([]);
-      clearComposerDraft(draftKey);
+      clearComposerDraft(originalDraftKey);
       onClearReplyTo();
       textSendPromise = onSend({
         html: mentionProcessed.html,
         plainText,
         mentions: mentionProcessed.activeMentions,
-        ...(trimmedSubject.length > 0 ? { subject: trimmedSubject } : {}),
+        ...(currentSubject.length > 0 ? { subject: currentSubject } : {}),
       });
     }
 
@@ -488,22 +496,43 @@ export function MessageComposer({
 
     if (textSendPromise !== null) {
       const rejectionError = await textSendPromise;
-      if (mountedRef.current && rejectionError !== null) {
-        setSendError(rejectionError);
-        if (sentDraft !== null && !editor.isDestroyed && editor.getText().trim().length === 0) {
-          editor.commands.setContent(sentDraft.rawHtml);
-          setMentions(sentDraft.mentions);
-          setIsEmpty(false);
-          if (sentDraft.subject.length > 0) {
-            setSubject(sentDraft.subject);
-            setSubjectVisible(true);
+      if (rejectionError !== null) {
+        const stillOnSameComposer =
+          mountedRef.current && sentDraft !== null && draftKeyRef.current === sentDraft.draftKey;
+        if (stillOnSameComposer) {
+          setSendError(rejectionError);
+        }
+        if (sentDraft !== null) {
+          const draftPayload = {
+            html: sentDraft.rawHtml,
+            text: sentDraft.plainText,
+            subject: sentDraft.subject,
+            mentions: sentDraft.mentions,
+            updatedAt: Date.now(),
+          };
+          if (
+            stillOnSameComposer &&
+            !editor.isDestroyed &&
+            editor.getText().trim().length === 0 &&
+            subjectRef.current.trim().length === 0
+          ) {
+            editor.commands.setContent(sentDraft.rawHtml);
+            setMentions(sentDraft.mentions);
+            setIsEmpty(false);
+            if (sentDraft.subject.length > 0) {
+              setSubject(sentDraft.subject);
+              setSubjectVisible(true);
+            }
+            saveComposerDraft(sentDraft.draftKey, draftPayload);
+          } else {
+            const existing = loadComposerDraft(sentDraft.draftKey);
+            const hasExistingDraft =
+              existing !== null &&
+              (existing.text.trim().length > 0 || existing.subject.trim().length > 0);
+            if (!hasExistingDraft) {
+              saveComposerDraft(sentDraft.draftKey, draftPayload);
+            }
           }
-          persistDraft(
-            sentDraft.rawHtml,
-            sentDraft.plainText,
-            sentDraft.subject,
-            sentDraft.mentions,
-          );
         }
       }
     }

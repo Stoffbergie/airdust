@@ -43,6 +43,7 @@ const ENCRYPTED_PREFIX = Buffer.from("v10");
 const CDL_WORKER_PREFIX =
   "https://cdl-worker/cdl-worker-cache-manager/cdl-worker-aggregated-user-data/";
 const PRESENCE_CACHE_TTL_MS = 30_000;
+const TOKEN_CACHE_TTL_MS = 60_000;
 
 let cachedPresenceState: {
   expiresAt: number;
@@ -51,8 +52,8 @@ let cachedPresenceState: {
 
 let cachedTokenState: {
   readonly dbPath: string;
-  readonly mtimeMs: number;
-  readonly size: number;
+  readonly fingerprint: string;
+  readonly cachedAtMs: number;
   readonly tokens: ReadonlyArray<ExtractedToken>;
 } | null = null;
 
@@ -66,6 +67,22 @@ export function invalidateTokenCache(): void {
 function filterActiveTokens(tokens: ReadonlyArray<ExtractedToken>): ReadonlyArray<ExtractedToken> {
   const nowMs = Date.now();
   return tokens.filter((token) => Date.parse(token.expiresAt) > nowMs);
+}
+
+function statSidecar(filePath: string): string {
+  try {
+    const stats = NodeFS.statSync(filePath);
+    return `${stats.mtimeMs}:${stats.size}`;
+  } catch {
+    return "missing";
+  }
+}
+
+function readCookiesFingerprint(dbPath: string): string {
+  const mainStats = NodeFS.statSync(dbPath);
+  const wal = statSidecar(`${dbPath}-wal`);
+  const journal = statSidecar(`${dbPath}-journal`);
+  return `${mainStats.mtimeMs}:${mainStats.size}|${wal}|${journal}`;
 }
 
 function cookiesDbPath(): string {
@@ -277,14 +294,18 @@ export async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken
   if (!NodeFS.existsSync(dbPath)) {
     throw new Error("Microsoft Teams 2 cookies database was not found on this Mac.");
   }
-  const stats = NodeFS.statSync(dbPath);
+  const nowMs = Date.now();
+  const fingerprint = readCookiesFingerprint(dbPath);
   if (
     cachedTokenState !== null &&
     cachedTokenState.dbPath === dbPath &&
-    cachedTokenState.mtimeMs === stats.mtimeMs &&
-    cachedTokenState.size === stats.size
+    cachedTokenState.fingerprint === fingerprint &&
+    nowMs - cachedTokenState.cachedAtMs < TOKEN_CACHE_TTL_MS
   ) {
-    return filterActiveTokens(cachedTokenState.tokens);
+    const active = filterActiveTokens(cachedTokenState.tokens);
+    if (active.length > 0 && active.length === cachedTokenState.tokens.length) {
+      return active;
+    }
   }
 
   const rows = readCookieRows(dbPath);
@@ -294,8 +315,8 @@ export async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken
     if (outcome.tokens.length > 0 || outcome.decryptFailures === 0) {
       cachedTokenState = {
         dbPath,
-        mtimeMs: stats.mtimeMs,
-        size: stats.size,
+        fingerprint,
+        cachedAtMs: nowMs,
         tokens: outcome.tokens,
       };
       return filterActiveTokens(outcome.tokens);
@@ -307,8 +328,8 @@ export async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken
   writeCachedDecryptionKey(decryptionKey);
   cachedTokenState = {
     dbPath,
-    mtimeMs: stats.mtimeMs,
-    size: stats.size,
+    fingerprint,
+    cachedAtMs: nowMs,
     tokens: outcome.tokens,
   };
   return filterActiveTokens(outcome.tokens);

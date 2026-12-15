@@ -442,7 +442,25 @@ export const layer = Layer.effect(
       }
 
       if (activityFeed.items.length > 0) {
-        db.upsertActivity(activityFeed.items);
+        const titleByConversationId = new Map<string, string>();
+        for (const conv of convSync.conversations) {
+          const trimmedTitle = conv.title.trim();
+          if (trimmedTitle.length > 0) {
+            titleByConversationId.set(conv.id, trimmedTitle);
+          }
+        }
+        const enrichedActivity = activityFeed.items.map((item) => {
+          const currentTitle = item.conversationTitle.trim();
+          if (currentTitle.length > 0 && currentTitle !== "Conversation") {
+            return item;
+          }
+          const resolvedTitle =
+            titleByConversationId.get(item.conversationId) ??
+            db.getConversation(tenantId, item.conversationId)?.title.trim() ??
+            "";
+          return resolvedTitle.length > 0 ? { ...item, conversationTitle: resolvedTitle } : item;
+        });
+        db.upsertActivity(enrichedActivity);
       }
       if (activityFeed.notificationsHorizonMs > 0) {
         db.markActivityReadBefore(tenantId, activityFeed.notificationsHorizonMs);
