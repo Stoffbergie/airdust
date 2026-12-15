@@ -21,7 +21,7 @@ body {
   background-image: url("/grain.svg");
   background-size: 256px 256px;
   color: var(--muted);
-  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
   text-align: center;
   -webkit-font-smoothing: antialiased;
 }
@@ -36,11 +36,11 @@ img {
 h1 {
   margin: 24px 0 0;
   color: var(--ink);
-  font-family: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, sans-serif;
   font-size: clamp(44px, 9vw, 72px);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.03em;
 }
 
 h1 em {

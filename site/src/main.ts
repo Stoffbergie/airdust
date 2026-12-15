@@ -6,6 +6,8 @@ const HOVER_DWELL_MS = 160;
 
 const CENTRED_RATIO = 0.75;
 
+const FIGURE_PLAY_RATIO = 0.35;
+
 function setupHeroVideo(video: HTMLVideoElement, playback: HTMLButtonElement) {
   let viewerChoice: "play" | "pause" | null = null;
   let inView = false;
@@ -160,6 +162,26 @@ function setupThemeFan(fan: HTMLElement) {
   }
 }
 
+function setupFigures(figures: ReadonlyArray<Element>) {
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.intersectionRatio >= FIGURE_PLAY_RATIO) {
+          entry.target.classList.add("in-view");
+          continue;
+        }
+        if (!entry.isIntersecting) {
+          entry.target.classList.remove("in-view");
+        }
+      }
+    },
+    { threshold: [0, FIGURE_PLAY_RATIO] },
+  );
+  for (const figure of figures) {
+    observer.observe(figure);
+  }
+}
+
 const heroVideo = document.getElementById("hero-video");
 const heroPlayback = document.getElementById("hero-playback");
 if (heroVideo instanceof HTMLVideoElement && heroPlayback instanceof HTMLButtonElement) {
@@ -170,3 +192,5 @@ const fan = document.getElementById("fan");
 if (fan) {
   setupThemeFan(fan);
 }
+
+setupFigures(Array.from(document.querySelectorAll("[data-fig]")));
