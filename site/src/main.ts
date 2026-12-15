@@ -7,7 +7,18 @@ const HOVER_DWELL_MS = 160;
 const CENTRED_RATIO = 0.75;
 
 function setupHeroVideo(video: HTMLVideoElement, playback: HTMLButtonElement) {
-  let pausedByViewer = false;
+  let viewerChoice: "play" | "pause" | null = null;
+  let inView = false;
+
+  function shouldPlay(): boolean {
+    if (viewerChoice === "pause") {
+      return false;
+    }
+    if (viewerChoice === "play") {
+      return true;
+    }
+    return !reduceMotion.matches;
+  }
 
   function syncPlayback() {
     const playing = !video.paused;
@@ -24,25 +35,34 @@ function setupHeroVideo(video: HTMLVideoElement, playback: HTMLButtonElement) {
 
   playback.addEventListener("click", () => {
     if (video.paused) {
-      pausedByViewer = false;
+      viewerChoice = "play";
       play();
       return;
     }
-    pausedByViewer = true;
+    viewerChoice = "pause";
     video.pause();
   });
 
-  if (reduceMotion.matches) {
-    pausedByViewer = true;
-  }
+  reduceMotion.addEventListener("change", () => {
+    if (reduceMotion.matches) {
+      if (viewerChoice !== "play") {
+        video.pause();
+      }
+      return;
+    }
+    if (inView && shouldPlay()) {
+      play();
+    }
+  });
 
   const observer = new IntersectionObserver(
     (entries) => {
       const latest = entries[entries.length - 1];
-      if (!latest || pausedByViewer) {
+      if (!latest) {
         return;
       }
-      if (latest.isIntersecting) {
+      inView = latest.isIntersecting;
+      if (inView && shouldPlay()) {
         play();
         return;
       }
