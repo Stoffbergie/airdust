@@ -47,3 +47,9 @@ jobs:
 
       - name: Build apps
         run: pnpm build
+
+      - name: Generate CLI manifest and test Rust CLI/MCP
+        run: |
+          pnpm run generate:cli-manifest
+          cargo test --manifest-path apps/mcp-pipe/Cargo.toml
+          cargo build --release --manifest-path apps/mcp-pipe/Cargo.toml

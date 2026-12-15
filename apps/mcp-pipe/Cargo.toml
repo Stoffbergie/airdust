@@ -1,0 +1,22 @@
+[package]
+name = "teamdust-mcp"
+version = "2.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "teamdust"
+path = "src/main.rs"
+
+[[bin]]
+name = "teamdust-helper"
+path = "src/helper.rs"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

@@ -235,6 +235,22 @@ importers:
         specifier: 1.9.0
         version: 1.9.0(@types/node@24.19.4)(@vitest/ui@5.1.2)(jiti@2.7.0)
 
+  apps/cli:
+    dependencies:
+      '@teamdust/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
+      vite-plus:
+        specifier: 1.9.0
+        version: 1.9.0(@types/node@24.19.4)(@vitest/ui@5.1.2)(jiti@2.7.0)
+
   apps/desktop:
     dependencies:
       '@effect/platform-node':
@@ -367,6 +383,10 @@ importers:
         version: 1.9.0(@types/node@24.19.4)(@vitest/ui@5.1.2)(jiti@2.7.0)
 
   scripts:
+    dependencies:
+      '@teamdust/cli':
+        specifier: workspace:*
+        version: link:../apps/cli
     devDependencies:
       '@types/node':
         specifier: 24.19.4

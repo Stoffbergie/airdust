@@ -59,3 +59,6 @@ export const MeetingResponseStatus = Schema.Literals([
   "organizer",
 ]);
 export type MeetingResponseStatus = typeof MeetingResponseStatus.Type;
+
+export const LocalEndpointOwner = Schema.Literals(["app", "helper"]);
+export type LocalEndpointOwner = typeof LocalEndpointOwner.Type;

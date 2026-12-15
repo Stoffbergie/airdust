@@ -1,0 +1,508 @@
+import type { LocalActionGroup } from "./localAccess.ts";
+
+export interface LocalToolProperty {
+  readonly type: "string" | "number" | "boolean" | "array";
+  readonly description: string;
+  readonly enum?: ReadonlyArray<string>;
+  readonly items?: { readonly type: "string" };
+}
+
+export interface LocalToolSchema {
+  readonly type: "object";
+  readonly properties: Readonly<Record<string, LocalToolProperty>>;
+  readonly required?: ReadonlyArray<string>;
+  readonly additionalProperties: false;
+}
+
+export interface LocalOperationSpec {
+  readonly name: string;
+  readonly command: string;
+  readonly group: LocalActionGroup;
+  readonly description: string;
+  readonly readOnly: boolean;
+  readonly destructive: boolean;
+  readonly idempotent: boolean;
+  readonly openWorld: boolean;
+  readonly primaryArg?: string;
+  readonly inputSchema: LocalToolSchema;
+}
+
+/** Single source of truth for Teamdust's CLI commands and MCP tools. */
+export const LOCAL_OPERATIONS: ReadonlyArray<LocalOperationSpec> = [
+  {
+    name: "overview",
+    command: "overview",
+    group: "read",
+    description:
+      "Start here: returns permissions, accounts, unread counts, mode, realtime sync state, and local time.",
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "accounts",
+    command: "accounts",
+    group: "read",
+    description: "List signed-in Teams accounts or switch the active tenant.",
+    readOnly: false,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        switchTenant: {
+          type: "string",
+          description: "Optional tenantId to switch active account.",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "conversations",
+    command: "conversations",
+    group: "read",
+    description: "List chats, group chats, meeting chats, and channels from local cache.",
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        filter: {
+          type: "string",
+          enum: ["all", "unread", "favorites", "saved", "snoozed"],
+          description: "Filter conversations by triage state.",
+        },
+        kind: {
+          type: "string",
+          enum: ["dm", "group", "meeting", "channel"],
+          description: "Filter to one conversation kind.",
+        },
+        query: { type: "string", description: "Optional substring filter on title or preview." },
+        limit: { type: "number", description: "Max conversations to return (default 40)." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "messages",
+    command: "messages",
+    group: "read",
+    description: "Read messages in a conversation or replies inside a channel thread.",
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    primaryArg: "conversationId",
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversationId: { type: "string", description: "Conversation or channel id." },
+        rootMessageId: {
+          type: "string",
+          description: "Optional root message id to fetch channel thread replies.",
+        },
+        before: {
+          type: "string",
+          description: "Optional ISO timestamp cursor for older messages.",
+        },
+        limit: { type: "number", description: "Max messages to return (default 40)." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["conversationId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search",
+    command: "search",
+    group: "read",
+    description: "Full-text FTS5 search across cached Teams messages in milliseconds.",
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    primaryArg: "query",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search keywords." },
+        conversationId: {
+          type: "string",
+          description: "Optional conversation id to narrow search.",
+        },
+        limit: { type: "number", description: "Max hits to return (default 30)." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "teams",
+    command: "teams",
+    group: "read",
+    description: "List joined Microsoft Teams and their Channels.",
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "activity",
+    command: "activity",
+    group: "read",
+    description: "List recent mentions, reactions, and replies from the Activity feed.",
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        unreadOnly: { type: "boolean", description: "Return only unread activity items." },
+        limit: { type: "number", description: "Max items to return (default 30)." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "people",
+    command: "people",
+    group: "read",
+    description: "Search colleagues by name, email, or title.",
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    primaryArg: "query",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Name, email, or title query." },
+        limit: { type: "number", description: "Max profiles to return (default 20)." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "presence",
+    command: "presence",
+    group: "read",
+    description: "Get availability and status messages for one or more user MRIs.",
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        mris: {
+          type: "array",
+          items: { type: "string" },
+          description: "User MRIs to query. Omit to return all cached presence entries.",
+        },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "calendar",
+    command: "calendar",
+    group: "read",
+    description: "List upcoming calendar meetings with join URLs, RSVP status, and attendees.",
+    readOnly: true,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    inputSchema: {
+      type: "object",
+      properties: {
+        startAt: { type: "string", description: "Optional ISO start range." },
+        endAt: { type: "string", description: "Optional ISO end range." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "triage",
+    command: "triage",
+    group: "organise",
+    description:
+      "Mark a conversation read/unread, favorite/unfavorite, save/unsave, or snooze/unsnooze. Supports dryRun and returns undoId.",
+    readOnly: false,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    primaryArg: "conversationId",
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversationId: { type: "string", description: "Target conversation id." },
+        action: {
+          type: "string",
+          enum: [
+            "read",
+            "unread",
+            "favorite",
+            "unfavorite",
+            "save",
+            "unsave",
+            "snooze",
+            "unsnooze",
+          ],
+          description: "Triage action to apply.",
+        },
+        until: {
+          type: "string",
+          description: "ISO timestamp required when action is snooze.",
+        },
+        dryRun: { type: "boolean", description: "Preview without mutating state." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["conversationId", "action"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "undo",
+    command: "undo",
+    group: "organise",
+    description: "Reverse a recent triage or reaction action by its undoId.",
+    readOnly: false,
+    destructive: false,
+    idempotent: true,
+    openWorld: false,
+    primaryArg: "undoId",
+    inputSchema: {
+      type: "object",
+      properties: {
+        undoId: { type: "string", description: "Undo id returned by triage or react." },
+      },
+      required: ["undoId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "send",
+    command: "send",
+    group: "send",
+    description:
+      "Send a message to a chat or channel, optionally replying to a thread or quoting a message. Supports dryRun.",
+    readOnly: false,
+    destructive: false,
+    idempotent: false,
+    openWorld: true,
+    primaryArg: "conversationId",
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversationId: { type: "string", description: "Target conversation or channel id." },
+        content: { type: "string", description: "Message text or HTML content." },
+        format: {
+          type: "string",
+          enum: ["text", "html"],
+          description: "Content format (default text).",
+        },
+        rootMessageId: {
+          type: "string",
+          description: "Optional channel root message id to reply in-thread.",
+        },
+        replyToMessageId: {
+          type: "string",
+          description: "Optional message id to quote-reply.",
+        },
+        dryRun: { type: "boolean", description: "Preview without sending." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["conversationId", "content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "edit",
+    command: "edit",
+    group: "send",
+    description: "Edit an existing message you sent. Supports dryRun.",
+    readOnly: false,
+    destructive: false,
+    idempotent: true,
+    openWorld: true,
+    primaryArg: "messageId",
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversationId: { type: "string", description: "Conversation id." },
+        messageId: { type: "string", description: "Message id to edit." },
+        content: { type: "string", description: "Updated message text or HTML." },
+        format: { type: "string", enum: ["text", "html"], description: "Format (default text)." },
+        dryRun: { type: "boolean", description: "Preview without editing." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["conversationId", "messageId", "content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "delete",
+    command: "delete",
+    group: "send",
+    description: "Soft-delete a message from a conversation. Supports dryRun.",
+    readOnly: false,
+    destructive: true,
+    idempotent: true,
+    openWorld: true,
+    primaryArg: "messageId",
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversationId: { type: "string", description: "Conversation id." },
+        messageId: { type: "string", description: "Message id to delete." },
+        dryRun: { type: "boolean", description: "Preview without deleting." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["conversationId", "messageId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "react",
+    command: "react",
+    group: "send",
+    description:
+      "Add or remove an emoji reaction on a message. Supports dryRun and returns undoId.",
+    readOnly: false,
+    destructive: false,
+    idempotent: true,
+    openWorld: true,
+    primaryArg: "messageId",
+    inputSchema: {
+      type: "object",
+      properties: {
+        conversationId: { type: "string", description: "Conversation id." },
+        messageId: { type: "string", description: "Target message id." },
+        reaction: {
+          type: "string",
+          description: "Teams reaction key such as like, heart, laugh, surprised, sad, angry.",
+        },
+        action: {
+          type: "string",
+          enum: ["add", "remove"],
+          description: "Whether to add or remove the reaction (default add).",
+        },
+        dryRun: { type: "boolean", description: "Preview without reacting." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["conversationId", "messageId", "reaction"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "createChat",
+    command: "create-chat",
+    group: "send",
+    description: "Start a new 1:1 DM or group chat with one or more user MRIs. Supports dryRun.",
+    readOnly: false,
+    destructive: false,
+    idempotent: false,
+    openWorld: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        memberMris: {
+          type: "array",
+          items: { type: "string" },
+          description: "Recipient user MRIs (at least one).",
+        },
+        topic: { type: "string", description: "Optional topic for a group chat." },
+        initialMessage: { type: "string", description: "Optional opening message." },
+        dryRun: { type: "boolean", description: "Preview without creating the chat." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["memberMris"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "rsvp",
+    command: "rsvp",
+    group: "calendar",
+    description:
+      "Accept, tentatively accept, or decline a calendar meeting invite. Supports dryRun.",
+    readOnly: false,
+    destructive: false,
+    idempotent: true,
+    openWorld: true,
+    primaryArg: "eventId",
+    inputSchema: {
+      type: "object",
+      properties: {
+        eventId: { type: "string", description: "Calendar event id." },
+        action: {
+          type: "string",
+          enum: ["accept", "tentative", "decline"],
+          description: "Meeting RSVP response.",
+        },
+        comment: { type: "string", description: "Optional note sent with the RSVP." },
+        dryRun: { type: "boolean", description: "Preview without sending the RSVP." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["eventId", "action"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "setPresence",
+    command: "set-presence",
+    group: "presence",
+    description: "Set your Teams availability status and optional status message. Supports dryRun.",
+    readOnly: false,
+    destructive: false,
+    idempotent: true,
+    openWorld: true,
+    primaryArg: "availability",
+    inputSchema: {
+      type: "object",
+      properties: {
+        availability: {
+          type: "string",
+          enum: ["Available", "Busy", "DoNotDisturb", "BeRightBack", "Away", "Offline"],
+          description: "Target availability state.",
+        },
+        statusMessage: { type: "string", description: "Optional status note." },
+        dryRun: { type: "boolean", description: "Preview without changing presence." },
+        tenantId: { type: "string", description: "Optional tenantId override." },
+      },
+      required: ["availability"],
+      additionalProperties: false,
+    },
+  },
+];
+
+export function findLocalOperation(nameOrCommand: string): LocalOperationSpec | undefined {
+  return LOCAL_OPERATIONS.find(
+    (spec) => spec.name === nameOrCommand || spec.command === nameOrCommand,
+  );
+}

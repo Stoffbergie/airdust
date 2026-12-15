@@ -1,0 +1,20 @@
+{
+  "name": "@teamdust/cli",
+  "private": true,
+  "bin": {
+    "teamdust": "./dist/bin.mjs"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "vp pack",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@teamdust/contracts": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

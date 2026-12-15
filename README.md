@@ -11,7 +11,27 @@ This project is independent and is not affiliated with, endorsed by, or supporte
 - `apps/server`: Effect 4 Node 26 server (local `node:sqlite` + FTS5 cache, Teams 2 cookie/Keychain/CDL reader, Teams API & real-time sync, fake sample mode, WebSocket RPC, local CLI/MCP API)
 - `apps/web`: React 19 + Vite+ + Tailwind 4 + TanStack Router + `@effect/atom-react` UI
 - `apps/desktop`: Electron shell bundling `apps/server` and `apps/web`
+- `apps/cli`: `teamdust` CLI manifest generator and Node fallback
+- `apps/mcp-pipe`: Native Rust `teamdust` CLI, stdio MCP bridge, and `teamdust-helper` launcher
 - `packages/contracts`, `packages/shared`: Effect Schema RPC contracts, message formatters, themes, and shared helpers
+
+## CLI and MCP
+
+Use `teamdust` alongside `Teamdust.app` or standalone via `Teamdust Helper.app`:
+
+```sh
+teamdust init --claude     # create scoped local token and register Claude Desktop MCP (also --claude-code, --cursor, --codex)
+teamdust doctor            # verify token permissions, endpoint, and server health
+teamdust overview          # accounts, unread counts, permissions, and sync state
+teamdust conversations --filter unread
+teamdust search "FTS5"
+teamdust send <conversationId> --content "Hello" --dry-run
+teamdust triage <conversationId> --action save
+teamdust undo <undoId>
+teamdust mcp               # stdio JSON-RPC 2.0 MCP server
+```
+
+Build the standalone helper bundle with `pnpm build:helper`.
 
 ## Development
 
