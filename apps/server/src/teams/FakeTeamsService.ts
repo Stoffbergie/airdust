@@ -59,7 +59,11 @@ interface FakeTenantSeed {
   readonly messages: ReadonlyArray<Message>;
   readonly readReceipts?: ReadonlyArray<{
     readonly conversationId: string;
-    readonly receipts: ReadonlyArray<{ readonly userMri: string; readonly readUpToMs: number }>;
+    readonly receipts: ReadonlyArray<{
+      readonly userMri: string;
+      readonly readUpToMs: number;
+      readonly readAtMs?: number | null;
+    }>;
   }>;
   readonly calendar: ReadonlyArray<CalendarEvent>;
   readonly activity: ReadonlyArray<ActivityItem>;
@@ -1059,21 +1063,47 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
     readReceipts: [
       {
         conversationId: dmMayaId,
-        receipts: [{ userMri: mayaMri, readUpToMs: nowMs - 2 * 60_000 }],
+        receipts: [
+          {
+            userMri: mayaMri,
+            readUpToMs: nowMs - 2 * 60_000,
+            readAtMs: nowMs - 2 * 60_000,
+          },
+        ],
       },
       {
         conversationId: groupPlatformId,
         receipts: [
-          { userMri: mayaMri, readUpToMs: nowMs - 4 * 60_000 },
-          { userMri: liamMri, readUpToMs: nowMs - 8 * 60_000 },
-          { userMri: tomasMri, readUpToMs: nowMs - 11 * 60_000 },
+          {
+            userMri: mayaMri,
+            readUpToMs: nowMs - 14 * 60_000,
+            readAtMs: nowMs - 4 * 60_000,
+          },
+          {
+            userMri: liamMri,
+            readUpToMs: nowMs - 14 * 60_000,
+            readAtMs: nowMs - 8 * 60_000,
+          },
+          {
+            userMri: tomasMri,
+            readUpToMs: nowMs - 14 * 60_000,
+            readAtMs: nowMs - 11 * 60_000,
+          },
         ],
       },
       {
         conversationId: chanEngGeneralId,
         receipts: [
-          { userMri: mayaMri, readUpToMs: nowMs - 5 * 60_000 },
-          { userMri: tomasMri, readUpToMs: nowMs - 9 * 60_000 },
+          {
+            userMri: mayaMri,
+            readUpToMs: nowMs - 12 * 60_000,
+            readAtMs: nowMs - 5 * 60_000,
+          },
+          {
+            userMri: tomasMri,
+            readUpToMs: nowMs - 12 * 60_000,
+            readAtMs: nowMs - 9 * 60_000,
+          },
         ],
       },
     ],

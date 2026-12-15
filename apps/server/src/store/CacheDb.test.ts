@@ -250,7 +250,11 @@ describe("CacheDb", () => {
         },
       ]);
       const changed = db.upsertReadReceipts("tenant-a", convId, [
-        { userMri: "8:orgid:maya", readUpToMs: Date.parse("2026-12-15T05:00:00.000Z") },
+        {
+          userMri: "8:orgid:maya",
+          readUpToMs: Date.parse("2026-12-15T05:00:00.000Z"),
+          readAtMs: Date.parse("2026-12-15T05:03:00.000Z"),
+        },
         { userMri: "8:orgid:tomas", readUpToMs: Date.parse("2026-12-15T04:00:00.000Z") },
       ]);
       expect(changed).toBe(true);
@@ -260,11 +264,13 @@ describe("CacheDb", () => {
           userMri: "8:orgid:maya",
           displayName: "Maya Lin",
           readUpToMs: Date.parse("2026-12-15T05:00:00.000Z"),
+          readAtMs: Date.parse("2026-12-15T05:03:00.000Z"),
         },
         {
           userMri: "8:orgid:tomas",
           displayName: "Teammate",
           readUpToMs: Date.parse("2026-12-15T04:00:00.000Z"),
+          readAtMs: null,
         },
       ]);
 

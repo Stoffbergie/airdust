@@ -27,6 +27,7 @@ import type {
   ThemeState,
   UserProfile,
 } from "@teamdust/contracts";
+import { escapeHtml } from "@teamdust/shared/messageFormat";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -522,6 +523,7 @@ export function App() {
   const jumpSeqRef = useRef(0);
   const profileCacheRef = useRef<Map<string, UserProfile | null>>(new Map());
   const activeAccountRef = useRef<Account | null>(null);
+  const accountsRef = useRef<ReadonlyArray<Account>>([]);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -1993,20 +1995,38 @@ export function App() {
                     conv && conv.kind !== "dm"
                       ? `${incoming.fromDisplayName}: ${incoming.preview}`
                       : incoming.preview;
-                  const canReply = statusRef.current?.mode !== "readonly";
+                  const isChannel =
+                    conv !== undefined
+                      ? conv.kind === "channel"
+                      : change.conversationId.toLowerCase().includes("@thread.tacv2");
+                  const hasRealMessageId = incoming.syntheticMessageId !== true;
+                  const canReply =
+                    statusRef.current?.mode !== "readonly" && (!isChannel || hasRealMessageId);
                   window.teamdustDesktop?.showNotification({
                     title,
                     body: body || "New message",
                     conversationId: change.conversationId,
                     tenantId: change.tenantId,
-                    messageId: incoming.messageId,
-                    ...(incoming.rootMessageId ? { rootMessageId: incoming.rootMessageId } : {}),
+                    ...(hasRealMessageId ? { messageId: incoming.messageId } : {}),
+                    ...(hasRealMessageId && incoming.rootMessageId
+                      ? { rootMessageId: incoming.rootMessageId }
+                      : {}),
                     allowReply: canReply,
                   });
                 };
 
                 if (isDifferentTenant) {
-                  notifyWithConversation(undefined);
+                  void runTeamdust(
+                    Effect.gen(function* () {
+                      const rpc = yield* TeamdustClient;
+                      return yield* rpc["conversations.get"]({
+                        tenantId: change.tenantId,
+                        conversationId: change.conversationId,
+                      });
+                    }),
+                  ).then((result) => {
+                    notifyWithConversation(Exit.isSuccess(result) ? result.value : undefined);
+                  });
                 } else {
                   const cachedConv = conversationsRef.current.find(
                     (c) => c.tenantId === change.tenantId && c.id === change.conversationId,
@@ -2792,7 +2812,9 @@ export function App() {
   );
 
   const deliverPendingMessage = useCallback(
-    async (pending: PendingMessage): Promise<SendRejection | null> => {
+    async (
+      pending: PendingMessage,
+    ): Promise<{ readonly delivered: boolean; readonly rejection: SendRejection | null }> => {
       const key = conversationCacheKey(pending.tenantId, pending.conversationId);
       const result = await runTeamdust(
         Effect.gen(function* () {
@@ -2840,19 +2862,22 @@ export function App() {
               : c,
           ),
         );
-        return null;
+        return { delivered: true, rejection: null };
       }
 
       const failure = classifySendFailure(result.cause);
       if (failure.deterministic) {
         updatePendingStatus(key, pending.clientMessageId, "failed", failure.message);
         return {
-          clientMessageId: pending.clientMessageId,
-          message: failure.message,
+          delivered: false,
+          rejection: {
+            clientMessageId: pending.clientMessageId,
+            message: failure.message,
+          },
         };
       }
       updatePendingStatus(key, pending.clientMessageId, "uncertain", failure.message);
-      return null;
+      return { delivered: false, rejection: null };
     },
     [removePendingMessage, updatePendingStatus],
   );
@@ -2864,6 +2889,32 @@ export function App() {
   useEffect(() => {
     activeAccountRef.current = activeAccount;
   }, [activeAccount]);
+
+  useEffect(() => {
+    accountsRef.current = accounts;
+  }, [accounts]);
+
+  const enqueueAndDeliverPending = useCallback(
+    (pending: PendingMessage) => {
+      const key = conversationCacheKey(pending.tenantId, pending.conversationId);
+      saveInFlightPendingDraft({
+        id: pending.clientMessageId,
+        tenantId: pending.tenantId,
+        conversationId: pending.conversationId,
+        rootMessageId: pending.rootMessageId,
+        html: pending.contentHtml,
+        plainText: pending.plainText,
+        subject: pending.subject,
+        mentions: pending.mentions,
+      });
+      setPendingMessagesByKey((prev) => ({
+        ...prev,
+        [key]: [...(prev[key] ?? []), pending],
+      }));
+      return deliverPendingMessage(pending);
+    },
+    [deliverPendingMessage],
+  );
 
   const handleSendMessage = async (payload: {
     readonly html: string;
@@ -2881,7 +2932,6 @@ export function App() {
     }
     const convId = activeConversation.id;
     const tenantId = activeConversation.tenantId;
-    const key = conversationCacheKey(tenantId, convId);
     const clientMessageId = crypto.randomUUID();
     const quoted = replyTo !== null && !payload.rootMessageId ? replyTo : null;
     const trimmedSubject = payload.subject?.trim() || null;
@@ -2911,23 +2961,8 @@ export function App() {
       errorMessage: null,
     };
 
-    saveInFlightPendingDraft({
-      id: clientMessageId,
-      tenantId,
-      conversationId: convId,
-      rootMessageId: payload.rootMessageId ?? null,
-      html: payload.html,
-      plainText: payload.plainText,
-      subject: trimmedSubject,
-      mentions: payload.mentions,
-    });
-
-    setPendingMessagesByKey((prev) => ({
-      ...prev,
-      [key]: [...(prev[key] ?? []), pending],
-    }));
-
-    return deliverPendingMessage(pending);
+    const outcome = await enqueueAndDeliverPending(pending);
+    return outcome.rejection;
   };
 
   const handleRetryPendingMessage = useCallback(
@@ -3418,40 +3453,64 @@ export function App() {
       if (statusRef.current?.mode === "readonly") return;
       const trimmed = payload.reply.trim();
       if (trimmed.length === 0) return;
-      const tenantId = payload.tenantId ?? activeTenantIdRef.current ?? undefined;
+      const tenantId = payload.tenantId ?? activeTenantIdRef.current;
+      if (tenantId === null) return;
       const conversation = conversationsRef.current.find(
-        (c) =>
-          c.id === payload.conversationId && (tenantId === undefined || c.tenantId === tenantId),
+        (c) => c.id === payload.conversationId && c.tenantId === tenantId,
       );
       const isChannel =
         conversation !== undefined
           ? conversation.kind === "channel"
           : payload.conversationId.toLowerCase().includes("@thread.tacv2");
       const threadRootId = isChannel ? (payload.rootMessageId ?? payload.messageId ?? null) : null;
-      void runTeamdust(
-        Effect.gen(function* () {
-          const rpc = yield* TeamdustClient;
-          yield* rpc["messages.send"]({
-            ...(tenantId !== undefined ? { tenantId } : {}),
+      if (isChannel && threadRootId === null) return;
+
+      const senderAccount =
+        accountsRef.current.find((acc) => acc.tenantId === tenantId) ?? activeAccountRef.current;
+      const clientMessageId = crypto.randomUUID();
+      const contentHtml = `<p>${escapeHtml(trimmed).replaceAll("\n", "<br/>")}</p>`;
+      const pending: PendingMessage = {
+        clientMessageId,
+        tenantId,
+        conversationId: payload.conversationId,
+        rootMessageId: threadRootId,
+        replyToMessageId: null,
+        subject: null,
+        contentHtml,
+        plainText: trimmed,
+        mentions: [],
+        quote: null,
+        fromMri: senderAccount?.skypeId ?? "",
+        fromDisplayName: senderAccount?.displayName ?? "You",
+        createdAt: new Date().toISOString(),
+        status: "sending",
+        errorMessage: null,
+      };
+
+      void enqueueAndDeliverPending(pending).then((outcome) => {
+        if (!outcome.delivered) {
+          desktop.showNotification({
+            title: "Couldn’t send reply",
+            body: outcome.rejection?.message ?? "Open Teamdust to retry your reply.",
             conversationId: payload.conversationId,
-            content: trimmed,
+            tenantId,
             ...(threadRootId !== null ? { rootMessageId: threadRootId } : {}),
+            allowReply: false,
           });
-          yield* rpc["conversations.markRead"]({
-            ...(tenantId !== undefined ? { tenantId } : {}),
-            conversationId: payload.conversationId,
-            read: true,
-          }).pipe(Effect.ignore);
-        }),
-      ).then((result) => {
-        if (Exit.isFailure(result)) return;
-        void refreshConversationsAndCounts(tenantId);
-        if (
-          selectedRef.current?.conversationId === payload.conversationId &&
-          (tenantId === undefined || selectedRef.current.tenantId === tenantId)
-        ) {
-          reloadActiveConversation();
+          return;
         }
+        void runTeamdust(
+          Effect.gen(function* () {
+            const rpc = yield* TeamdustClient;
+            yield* rpc["conversations.markRead"]({
+              tenantId,
+              conversationId: payload.conversationId,
+              read: true,
+            });
+          }),
+        ).then(() => {
+          void refreshConversationsAndCounts(tenantId);
+        });
       });
     });
 
@@ -3479,10 +3538,10 @@ export function App() {
       unsubscribeMarkRead();
     };
   }, [
+    enqueueAndDeliverPending,
     fetchAndSelectConversation,
     handleSwitchAccount,
     refreshConversationsAndCounts,
-    reloadActiveConversation,
     selectConversationAndJump,
   ]);
 

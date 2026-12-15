@@ -169,7 +169,8 @@ export function SeenByPopover({
               </div>
               <ul className="max-h-[192px] space-y-1.5 overflow-y-auto">
                 {readers.map((reader) => {
-                  const iso = new Date(reader.readUpToMs).toISOString();
+                  const readAtIso =
+                    reader.readAtMs !== null ? new Date(reader.readAtMs).toISOString() : null;
                   return (
                     <li
                       key={reader.userMri}
@@ -178,12 +179,14 @@ export function SeenByPopover({
                     >
                       <SenderAvatar label={reader.displayName} seed={reader.userMri} size={20} />
                       <span className="min-w-0 flex-1 truncate text-fg">{reader.displayName}</span>
-                      <span
-                        title={formatExact(iso)}
-                        className="shrink-0 tabular text-meta text-muted"
-                      >
-                        {formatSeenTime(reader.readUpToMs, nowMillis)}
-                      </span>
+                      {reader.readAtMs !== null && readAtIso !== null ? (
+                        <span
+                          title={formatExact(readAtIso)}
+                          className="shrink-0 tabular text-meta text-muted"
+                        >
+                          {formatSeenTime(reader.readAtMs, nowMillis)}
+                        </span>
+                      ) : null}
                     </li>
                   );
                 })}

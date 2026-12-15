@@ -168,7 +168,7 @@ describe("Trouter protocol & client", () => {
     expect(events[2]).toEqual({
       _tag: "ReadReceipt",
       conversationId: "19:maya_dirk@unq.gbl.spaces",
-      receipts: [{ userMri: "8:orgid:maya", readUpToMs: 1765800000000 }],
+      receipts: [{ userMri: "8:orgid:maya", readUpToMs: 1765800000000, readAtMs: 1765800001000 }],
       selfHorizon: null,
     });
 
