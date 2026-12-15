@@ -71,6 +71,7 @@ export interface WebRtcEngineCallbacks {
   readonly onRemoteTracksChange: (tracks: ReadonlyArray<RemoteMediaTrack>) => void;
   readonly onStatsChange: (stats: CallMediaStats) => void;
   readonly onScreenShareStopped: () => void;
+  readonly onRenegotiationOffer?: (sdpOffer: string, audioOnly: boolean) => Promise<boolean>;
 }
 
 const ICE_GATHER_TIMEOUT_MS = 2_500;
@@ -308,6 +309,25 @@ export class WebRtcCallEngine {
     }
   }
 
+  private async renegotiateOutbound(audioOnly: boolean): Promise<boolean> {
+    if (this.pc === null || !this.callbacks.onRenegotiationOffer) return false;
+    pinHardwareCodecs(this.pc);
+    const offer = await this.pc.createOffer();
+    await this.pc.setLocalDescription(offer);
+    await waitForIceGathering(this.pc);
+    const sdp = this.pc.localDescription?.sdp ?? offer.sdp ?? "";
+    if (sdp.length === 0) {
+      await this.pc.setLocalDescription({ type: "rollback" }).catch(() => {});
+      return false;
+    }
+    const ok = await this.callbacks.onRenegotiationOffer(sdp, audioOnly).catch(() => false);
+    if (!ok) {
+      await this.pc.setLocalDescription({ type: "rollback" }).catch(() => {});
+      return false;
+    }
+    return true;
+  }
+
   async setCameraEnabled(enabled: boolean, videoDeviceId?: string): Promise<boolean> {
     if (!enabled) {
       if (this.cameraTrack !== null) {
@@ -342,8 +362,21 @@ export class WebRtcCallEngine {
       const track = stream.getVideoTracks()[0] ?? null;
       if (track === null) return false;
       this.cameraTrack = track;
-      if (this.screenTrack === null && this.videoSender !== null) {
-        await this.videoSender.replaceTrack(track);
+      if (this.screenTrack === null) {
+        if (this.videoSender !== null) {
+          await this.videoSender.replaceTrack(track);
+        } else if (this.pc !== null) {
+          const addedSender = this.pc.addTrack(track, new MediaStream([track]));
+          const ok = await this.renegotiateOutbound(false);
+          if (!ok) {
+            this.pc.removeTrack(addedSender);
+            track.stop();
+            this.cameraTrack = null;
+            this.emitLocalPreview();
+            return false;
+          }
+          this.videoSender = addedSender;
+        }
         await this.applyQualityParameters(
           this.currentPreset === "audio" ? "balanced" : this.currentPreset,
         );
@@ -390,6 +423,19 @@ export class WebRtcCallEngine {
       this.screenTrack = track;
       if (this.videoSender !== null) {
         await this.videoSender.replaceTrack(track);
+      } else if (this.pc !== null) {
+        const addedSender = this.pc.addTrack(track, new MediaStream([track]));
+        const ok = await this.renegotiateOutbound(false);
+        if (!ok) {
+          this.pc.removeTrack(addedSender);
+          track.stop();
+          this.screenTrack = null;
+          this.emitLocalPreview();
+          return false;
+        }
+        this.videoSender = addedSender;
+      }
+      if (this.videoSender !== null) {
         const params = this.videoSender.getParameters();
         const encoding = params.encodings[0] ?? {};
         params.encodings = [{ ...encoding, maxFramerate: 15, maxBitrate: 1_500_000 }];

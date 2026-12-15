@@ -31,7 +31,7 @@ import {
 import { ActivityPane } from "./components/ActivityPane.tsx";
 import { CalendarPane } from "./components/CalendarPane.tsx";
 import { CallPreJoinModal, type CallLaunchTarget } from "./components/CallPreJoinModal.tsx";
-import { CallMiniBar, CallStage } from "./components/CallStage.tsx";
+import { CallAudioSinks, CallMiniBar, CallStage } from "./components/CallStage.tsx";
 import { CommandPalette, type PaletteAction } from "./components/CommandPalette.tsx";
 import { ConversationList, type ChatKindFilter } from "./components/ConversationList.tsx";
 import { NewChatModal, ShortcutsModal, SnoozeModal } from "./components/Modals.tsx";
@@ -190,6 +190,21 @@ export function App() {
             });
           }),
         );
+      },
+      onRenegotiationOffer: async (sdpOffer, audioOnly) => {
+        const current = activeCallRef.current;
+        if (current === null) return false;
+        const exit = await runTeamdust(
+          Effect.gen(function* () {
+            const rpc = yield* TeamdustClient;
+            return yield* rpc["calls.sendRenegotiationOffer"]({
+              callId: current.callId,
+              sdpOffer,
+              audioOnly,
+            });
+          }),
+        );
+        return Exit.isSuccess(exit);
       },
     });
     callEngineRef.current = engine;
@@ -1259,6 +1274,7 @@ export function App() {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-ground">
+      {activeCall !== null ? <CallAudioSinks remoteTracks={remoteCallTracks} /> : null}
       {activeCall !== null && callMinimized ? (
         <CallMiniBar
           call={activeCall}

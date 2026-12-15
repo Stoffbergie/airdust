@@ -66,8 +66,6 @@ const layerHandlers = TeamdustRpcGroup.toLayer(
       [TEAMDUST_METHODS.callsPrepareMedia]: (input) => calls.prepareMedia(input),
       [TEAMDUST_METHODS.callsJoinMeeting]: (input) => calls.joinMeeting(input),
       [TEAMDUST_METHODS.callsStartOneToOne]: (input) => calls.startOneToOne(input),
-      [TEAMDUST_METHODS.callsAcceptIncoming]: (input) => calls.acceptIncoming(input),
-      [TEAMDUST_METHODS.callsRejectIncoming]: (input) => calls.rejectIncoming(input),
       [TEAMDUST_METHODS.callsSendRenegotiationAnswer]: (input) =>
         calls.sendRenegotiationAnswer(input),
       [TEAMDUST_METHODS.callsSendRenegotiationOffer]: (input) =>

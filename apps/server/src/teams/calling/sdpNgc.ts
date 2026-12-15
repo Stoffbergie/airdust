@@ -1,18 +1,3 @@
-export interface NgcRemoteSource {
-  readonly mid: string | null;
-  readonly mediaKind: string;
-  readonly label: string | null;
-  readonly sourceStreamId: string | null;
-  readonly ssrcMin: number | null;
-  readonly ssrcMax: number | null;
-  readonly maxBitrateKbps: number | null;
-}
-
-export interface ParsedNgcSdp {
-  readonly browserSdp: string;
-  readonly remoteSources: ReadonlyArray<NgcRemoteSource>;
-}
-
 export interface ToNgcSdpOptions {
   readonly sdp: string;
   readonly audioOnly?: boolean;
@@ -126,6 +111,8 @@ function ensureH264Capabilities(section: SdpSection): void {
     const fmtpPrefix = `a=fmtp:${pt} `;
     const idx = section.lines.findIndex((line) => line.startsWith(fmtpPrefix));
     const defaults: ReadonlyArray<readonly [string, string]> = [
+      ["level-asymmetry-allowed", "1"],
+      ["packetization-mode", "1"],
       ["profile-level-id", "42C02A"],
       ["max-fs", "3600"],
       ["max-mbps", "108000"],
@@ -133,21 +120,27 @@ function ensureH264Capabilities(section: SdpSection): void {
       ["max-fps", "3000"],
     ];
     if (idx < 0) {
-      section.lines.push(
-        `${fmtpPrefix}level-asymmetry-allowed=1;packetization-mode=1;${defaults
-          .map(([k, v]) => `${k}=${v}`)
-          .join(";")}`,
-      );
+      section.lines.push(`${fmtpPrefix}${defaults.map(([k, v]) => `${k}=${v}`).join(";")}`);
       continue;
     }
     const existing = section.lines[idx] ?? "";
-    let config = existing.slice(fmtpPrefix.length);
-    for (const [key, value] of defaults) {
-      if (!new RegExp(`(?:^|;)${key}=`, "i").test(config)) {
-        config = config.length > 0 ? `${config};${key}=${value}` : `${key}=${value}`;
-      }
+    const parsed = new Map<string, string>();
+    for (const part of existing.slice(fmtpPrefix.length).split(";")) {
+      const trimmed = part.trim();
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim().toLowerCase();
+      const value = trimmed.slice(eq + 1).trim();
+      if (key === "sps-pps-idr-in-keyframe") continue;
+      parsed.set(key, value);
     }
-    section.lines[idx] = `${fmtpPrefix}${config}`;
+    parsed.set("profile-level-id", "42C02A");
+    for (const [key, value] of defaults) {
+      if (!parsed.has(key)) parsed.set(key, value);
+    }
+    section.lines[idx] = `${fmtpPrefix}${Array.from(parsed.entries())
+      .map(([k, v]) => `${k}=${v}`)
+      .join(";")}`;
   }
 }
 
@@ -354,8 +347,7 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
 
     const targetPort = candidate?.port ?? currentPort;
     const targetIp = candidate?.ip ?? null;
-    const targetProtocol = section.kind === "video" ? "RTP/SAVPF" : "RTP/SAVP";
-    setMediaPortAndProtocol(section, targetPort, targetProtocol, targetIp);
+    setMediaPortAndProtocol(section, targetPort, "RTP/SAVP", targetIp);
 
     for (let i = 1; i < section.lines.length; i += 1) {
       const line = section.lines[i] ?? "";
@@ -401,10 +393,9 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
   return joinSections(sections);
 }
 
-/** Translates incoming Teams application/sdp-ngc-1.0 into browser-safe SDP plus NGC metadata. */
-export function fromNgcSdp(ngcSdp: string, offerSdp?: string): ParsedNgcSdp {
+/** Translates incoming Teams application/sdp-ngc-1.0 into browser-safe SDP. */
+export function fromNgcSdp(ngcSdp: string, offerSdp?: string): string {
   const sections = splitSections(ngcSdp);
-  const remoteSources: Array<NgcRemoteSource> = [];
   const rejectedMids = new Set<string>();
   const offerMids =
     offerSdp !== undefined
@@ -426,10 +417,7 @@ export function fromNgcSdp(ngcSdp: string, offerSdp?: string): ParsedNgcSdp {
 
     let mid: string | null = null;
     let label: string | null = null;
-    let sourceStreamId: string | null = null;
     let ssrcMin: number | null = null;
-    let ssrcMax: number | null = null;
-    let maxBitrateKbps: number | null = null;
     let hasFingerprint = false;
     let hasSsrc = false;
     let hasDirection = false;
@@ -474,22 +462,13 @@ export function fromNgcSdp(ngcSdp: string, offerSdp?: string): ParsedNgcSdp {
         cleaned.push(rewriteCandidateFromMsSdp(`a=candidate:${line.slice(20)}`));
         continue;
       }
-      if (line.startsWith("a=x-source-streamid:")) {
-        sourceStreamId = line.slice(20).trim();
-        continue;
-      }
       const ssrcRangeMatch = /^a=x-ssrc-range:(\d+)-(\d+)/.exec(line);
-      if (ssrcRangeMatch?.[1] && ssrcRangeMatch[2]) {
+      if (ssrcRangeMatch?.[1]) {
         ssrcMin = Number(ssrcRangeMatch[1]);
-        ssrcMax = Number(ssrcRangeMatch[2]);
         continue;
       }
       if (line.startsWith("a=x-") || line.startsWith("a=cryptoscale:")) {
         continue;
-      }
-      const maxBrMatch = /max-br=(\d+)/.exec(line);
-      if (maxBrMatch?.[1]) {
-        maxBitrateKbps = Number(maxBrMatch[1]);
       }
       cleaned.push(line);
     }
@@ -525,16 +504,6 @@ export function fromNgcSdp(ngcSdp: string, offerSdp?: string): ParsedNgcSdp {
 
     section.lines.length = 0;
     section.lines.push(...cleaned);
-
-    remoteSources.push({
-      mid,
-      mediaKind: section.kind,
-      label,
-      sourceStreamId,
-      ssrcMin,
-      ssrcMax,
-      maxBitrateKbps,
-    });
     mediaIndex += 1;
   }
 
@@ -542,8 +511,5 @@ export function fromNgcSdp(ngcSdp: string, offerSdp?: string): ParsedNgcSdp {
     removeRejectedMidsFromBundle(sessionSection, rejectedMids);
   }
 
-  return {
-    browserSdp: joinSections(sections),
-    remoteSources,
-  };
+  return joinSections(sections);
 }

@@ -7,18 +7,10 @@ const NullableString = Schema.NullOr(Schema.String);
 export const CallQualityPreset = Schema.Literals(["audio", "eco", "balanced", "crisp"]);
 export type CallQualityPreset = typeof CallQualityPreset.Type;
 
-export const CallPhase = Schema.Literals([
-  "idle",
-  "ringing",
-  "joining",
-  "connected",
-  "reconnecting",
-  "ended",
-  "failed",
-]);
+export const CallPhase = Schema.Literals(["ringing", "joining", "connected", "ended"]);
 export type CallPhase = typeof CallPhase.Type;
 
-export const CallDirection = Schema.Literals(["incoming", "outgoing", "meeting"]);
+export const CallDirection = Schema.Literals(["outgoing", "meeting"]);
 export type CallDirection = typeof CallDirection.Type;
 
 export const CallIceServer = Schema.Struct({
@@ -39,13 +31,6 @@ export const CallParticipant = Schema.Struct({
 });
 export type CallParticipant = typeof CallParticipant.Type;
 
-export const IncomingCallerInfo = Schema.Struct({
-  mri: NonEmptyString,
-  displayName: Schema.String,
-  hasVideo: Schema.Boolean,
-});
-export type IncomingCallerInfo = typeof IncomingCallerInfo.Type;
-
 export const CallSnapshot = Schema.Struct({
   callId: NonEmptyString,
   phase: CallPhase,
@@ -62,8 +47,6 @@ export const CallSnapshot = Schema.Struct({
   qualityPreset: CallQualityPreset,
   dominantSpeakerMri: NullableString,
   participants: Schema.Array(CallParticipant),
-  error: NullableString,
-  incomingFrom: Schema.NullOr(IncomingCallerInfo),
 });
 export type CallSnapshot = typeof CallSnapshot.Type;
 
@@ -80,11 +63,11 @@ export const CallSignalEvent = Schema.Union([
   }),
   Schema.TaggedStruct("RemoteAnswer", {
     callId: NonEmptyString,
-    sdp: NonEmptyString,
+    sdp: Schema.String,
   }),
   Schema.TaggedStruct("RemoteOffer", {
     callId: NonEmptyString,
-    sdp: NonEmptyString,
+    sdp: Schema.String,
     mediaAnswerUrl: Schema.String,
     mediaLegId: Schema.String,
   }),
@@ -105,7 +88,7 @@ export const JoinMeetingCallInput = Schema.Struct({
   joinUrl: NonEmptyString,
   title: Schema.String,
   conversationId: Schema.optional(NonEmptyString),
-  sdpOffer: NonEmptyString,
+  sdpOffer: Schema.String,
   audioOnly: Schema.Boolean,
   qualityPreset: CallQualityPreset,
 });
@@ -116,28 +99,15 @@ export const StartOneToOneCallInput = Schema.Struct({
   peerMri: NonEmptyString,
   peerDisplayName: Schema.String,
   conversationId: Schema.optional(NonEmptyString),
-  sdpOffer: NonEmptyString,
+  sdpOffer: Schema.String,
   audioOnly: Schema.Boolean,
   qualityPreset: CallQualityPreset,
 });
 export type StartOneToOneCallInput = typeof StartOneToOneCallInput.Type;
 
-export const AcceptIncomingCallInput = Schema.Struct({
-  callId: NonEmptyString,
-  sdpAnswer: NonEmptyString,
-  audioOnly: Schema.Boolean,
-  qualityPreset: CallQualityPreset,
-});
-export type AcceptIncomingCallInput = typeof AcceptIncomingCallInput.Type;
-
-export const RejectIncomingCallInput = Schema.Struct({
-  callId: NonEmptyString,
-});
-export type RejectIncomingCallInput = typeof RejectIncomingCallInput.Type;
-
 export const SendRenegotiationAnswerInput = Schema.Struct({
   callId: NonEmptyString,
-  sdpAnswer: NonEmptyString,
+  sdpAnswer: Schema.String,
   mediaAnswerUrl: NonEmptyString,
   mediaLegId: Schema.optional(Schema.String),
 });
@@ -145,7 +115,7 @@ export type SendRenegotiationAnswerInput = typeof SendRenegotiationAnswerInput.T
 
 export const SendRenegotiationOfferInput = Schema.Struct({
   callId: NonEmptyString,
-  sdpOffer: NonEmptyString,
+  sdpOffer: Schema.String,
   audioOnly: Schema.Boolean,
 });
 export type SendRenegotiationOfferInput = typeof SendRenegotiationOfferInput.Type;

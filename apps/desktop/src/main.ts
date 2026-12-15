@@ -68,11 +68,17 @@ function configureMediaPermissions(allowedOrigin: string): void {
     }
   };
 
+  const allowedPermissions = new Set([
+    "media",
+    "display-capture",
+    "notifications",
+    "clipboard-sanitized-write",
+    "clipboard-read",
+  ]);
+
   defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
     if (!isAllowedOrigin(requestingOrigin)) return false;
-    return (
-      permission === "media" || permission === "display-capture" || permission === "notifications"
-    );
+    return allowedPermissions.has(permission);
   });
 
   defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
@@ -81,9 +87,7 @@ function configureMediaPermissions(allowedOrigin: string): void {
       callback(false);
       return;
     }
-    const allowed =
-      permission === "media" || permission === "display-capture" || permission === "notifications";
-    callback(allowed);
+    callback(allowedPermissions.has(permission));
   });
 
   defaultSession.setDisplayMediaRequestHandler(

@@ -67,6 +67,7 @@ export interface EpconvCallResponse {
   readonly conversationController: string | null;
   readonly leaveUrl: string | null;
   readonly sdpAnswer: string | null;
+  readonly callAcceptance: Record<string, unknown> | null;
   readonly rawBody: Record<string, unknown>;
 }
 
@@ -330,92 +331,6 @@ export function buildAcceptanceAckPayload(links: TrouterCallbackLinks): Record<s
   };
 }
 
-/** Builds the attach payload posted while an incoming 1:1 call is ringing. */
-export function buildIncomingAttachPayload(options: {
-  readonly localParticipant: LocalParticipantIdentity;
-  readonly participantId: string;
-  readonly conversationController: string;
-  readonly links: TrouterCallbackLinks;
-  readonly conversationServiceUrl?: string;
-}): Record<string, unknown> {
-  return {
-    attach: {
-      requireMediaContent: true,
-      links: { end: options.links.end },
-    },
-    capabilities: null,
-    endpointCapabilities: WEB_ENDPOINT_CAPABILITIES,
-    additionalActions: [
-      {
-        name: "join",
-        url: toFlightproxyUrl(options.conversationController, options.conversationServiceUrl),
-        waitForResponse: true,
-        input: {
-          capabilities: null,
-          endpointCapabilities: WEB_ENDPOINT_CAPABILITIES,
-          conversationRequest: {
-            roster: {
-              type: "Delta",
-              rosterUpdate: options.links.rosterUpdate,
-            },
-            links: {
-              conversationEnd: options.links.conversationEnd,
-              conversationUpdate: options.links.conversationUpdate,
-              localParticipantUpdate: options.links.localParticipantUpdate,
-              addParticipantSuccess: options.links.addParticipantSuccess,
-              addParticipantFailure: options.links.addParticipantFailure,
-            },
-          },
-          participants: {
-            from: {
-              id: options.localParticipant.mri,
-              displayName: options.localParticipant.displayName,
-              endpointId: options.localParticipant.endpointId,
-              participantId: options.participantId,
-              languageId: options.localParticipant.languageId ?? "en-US",
-            },
-          },
-        },
-      },
-    ],
-  };
-}
-
-/** Builds the callAcceptance payload containing our SDP answer for an incoming call. */
-export function buildIncomingAcceptPayload(options: {
-  readonly localParticipant: LocalParticipantIdentity;
-  readonly participantId: string;
-  readonly mediaLegId: string;
-  readonly sdpAnswer: string;
-  readonly links: TrouterCallbackLinks;
-  readonly modalities?: ReadonlyArray<"Audio" | "Video">;
-}): Record<string, unknown> {
-  return {
-    callAcceptance: {
-      acceptedBy: {
-        id: options.localParticipant.mri,
-        displayName: options.localParticipant.displayName,
-        endpointId: options.localParticipant.endpointId,
-        participantId: options.participantId,
-        languageId: options.localParticipant.languageId ?? "en-US",
-      },
-      acceptedCallModalities: options.modalities ?? ["Audio", "Video"],
-      capabilities: null,
-      endpointCapabilities: WEB_ENDPOINT_CAPABILITIES,
-      links: {
-        mediaRenegotiation: options.links.mediaRenegotiation,
-        controlVideoStreaming: options.links.controlVideoStreaming,
-        updateMediaDescriptions: options.links.updateMediaDescriptions,
-      },
-      clientContentForMediaController: buildClientContentForMediaController(options.links),
-      mediaContent: {
-        contentType: SDP_NGC_CONTENT_TYPE,
-        blob: options.sdpAnswer,
-      },
-    },
-  };
-}
-
 async function postEpconv(options: {
   readonly skypeToken: string;
   readonly callId: string;
@@ -446,8 +361,12 @@ async function postEpconv(options: {
 
   const conv = asRecord(rawBody.conversation);
   const convLinks = asRecord(conv.links ?? rawBody.links);
-  const callAcceptance = asRecord(rawBody.callAcceptance);
-  const mediaContent = asRecord(callAcceptance.mediaContent ?? rawBody.mediaContent);
+  const rawAcceptance = rawBody.callAcceptance;
+  const callAcceptance =
+    typeof rawAcceptance === "object" && rawAcceptance !== null
+      ? (rawAcceptance as Record<string, unknown>)
+      : null;
+  const mediaContent = asRecord(callAcceptance?.mediaContent ?? rawBody.mediaContent);
   const conversationController =
     asString(conv.conversationController || rawBody.conversationController).trim() || null;
   const leaveUrl =
@@ -464,6 +383,7 @@ async function postEpconv(options: {
     conversationController,
     leaveUrl,
     sdpAnswer,
+    callAcceptance,
     rawBody,
   };
 }
@@ -544,7 +464,7 @@ export async function startOneToOneCall(
   });
 }
 
-/** Sends a JSON control action (attach, progress, accept, reject, renegotiation answer, ack) to a Teams call link. */
+/** Sends a JSON control action (ack, renegotiation offer/answer) to a Teams call link and throws on non-2xx. */
 export async function postCallControlLink(options: {
   readonly skypeToken: string;
   readonly url: string;
@@ -563,6 +483,11 @@ export async function postCallControlLink(options: {
     body: JSON.stringify(options.body),
   });
   const body = asRecord(await response.json().catch(() => ({})));
+  if (!response.ok) {
+    throw new Error(
+      `Teams call control request failed (${response.status}): ${JSON.stringify(body).slice(0, 200)}`,
+    );
+  }
   return { status: response.status, body };
 }
 

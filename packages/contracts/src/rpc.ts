@@ -3,14 +3,12 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 
 import {
-  AcceptIncomingCallInput,
   CallMediaConfig,
   CallSignalEvent,
   CallSnapshot,
   JoinMeetingCallInput,
   LeaveCallInput,
   PrepareCallMediaInput,
-  RejectIncomingCallInput,
   SendRenegotiationAnswerInput,
   SendRenegotiationOfferInput,
   StartOneToOneCallInput,
@@ -115,8 +113,6 @@ export const TEAMDUST_METHODS = {
   callsPrepareMedia: "calls.prepareMedia",
   callsJoinMeeting: "calls.joinMeeting",
   callsStartOneToOne: "calls.startOneToOne",
-  callsAcceptIncoming: "calls.acceptIncoming",
-  callsRejectIncoming: "calls.rejectIncoming",
   callsSendRenegotiationAnswer: "calls.sendRenegotiationAnswer",
   callsSendRenegotiationOffer: "calls.sendRenegotiationOffer",
   callsUpdateLocalState: "calls.updateLocalState",
@@ -325,16 +321,6 @@ export class TeamdustRpcGroup extends RpcGroup.make(
   Rpc.make(TEAMDUST_METHODS.callsStartOneToOne, {
     payload: StartOneToOneCallInput,
     success: CallSnapshot,
-    error: teamsDomainErrors,
-  }),
-  Rpc.make(TEAMDUST_METHODS.callsAcceptIncoming, {
-    payload: AcceptIncomingCallInput,
-    success: CallSnapshot,
-    error: teamsDomainErrors,
-  }),
-  Rpc.make(TEAMDUST_METHODS.callsRejectIncoming, {
-    payload: RejectIncomingCallInput,
-    success: Schema.Struct({ rejected: Schema.Literal(true) }),
     error: teamsDomainErrors,
   }),
   Rpc.make(TEAMDUST_METHODS.callsSendRenegotiationAnswer, {

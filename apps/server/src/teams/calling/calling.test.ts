@@ -3,10 +3,9 @@ import * as NodeZlib from "node:zlib";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildAcceptanceAckPayload,
   buildCallControlHeaders,
   buildConversationLeaveUrl,
-  buildIncomingAcceptPayload,
-  buildIncomingAttachPayload,
   buildTrouterCallbackLinks,
   joinTeamsMeeting,
   leaveTeamsCall,
@@ -84,7 +83,9 @@ describe("sdpNgc", () => {
     expect(ngc).toContain("a=msid-semantic: WMS *");
     expect(ngc).toContain("m=audio 51234 RTP/SAVP 111 103");
     expect(ngc).toContain("c=IN IP4 198.51.100.10");
-    expect(ngc).toContain("m=video 51234 RTP/SAVPF 106 107 108 109 98 99 96 97");
+    expect(ngc).toContain("m=video 51234 RTP/SAVP 106 107 108 109 98 99 96 97");
+    expect(ngc).toContain("profile-level-id=42C02A");
+    expect(ngc).not.toContain("sps-pps-idr-in-keyframe");
     expect(ngc).toContain("a=label:main-audio");
     expect(ngc).toContain("a=label:main-video");
     expect(ngc).toContain("a=x-signaling-fb:* x-message app recv:dsh");
@@ -105,7 +106,7 @@ describe("sdpNgc", () => {
     expect(ngc).not.toContain("a=x-ssrc-range:2002002");
   });
 
-  it("converts incoming MS-SDP RTP/SAVP + fingerprint to UDP/TLS/RTP/SAVPF and extracts MSI", () => {
+  it("converts incoming MS-SDP RTP/SAVP + fingerprint to UDP/TLS/RTP/SAVPF", () => {
     const remoteNgc = [
       "v=0",
       "o=- 0 0 IN IP4 52.115.99.55",
@@ -121,23 +122,12 @@ describe("sdpNgc", () => {
       "a=fmtp:106 profile-level-id=42e01f;max-br=1500",
     ].join("\r\n");
 
-    const parsed = fromNgcSdp(remoteNgc);
-    expect(parsed.browserSdp).toContain("m=video 50000 UDP/TLS/RTP/SAVPF 106");
-    expect(parsed.browserSdp).toContain("a=ssrc:3000 cname:teams-main-video");
-    expect(parsed.browserSdp).not.toContain("a=x-source-streamid:");
-    expect(parsed.browserSdp).not.toContain("a=x-ssrc-range:");
-    expect(parsed.browserSdp).not.toContain("a=x-caps:");
-    expect(parsed.remoteSources).toEqual([
-      {
-        mid: "1",
-        mediaKind: "video",
-        label: "main-video",
-        sourceStreamId: "201",
-        ssrcMin: 3000,
-        ssrcMax: 3099,
-        maxBitrateKbps: 1500,
-      },
-    ]);
+    const browserSdp = fromNgcSdp(remoteNgc);
+    expect(browserSdp).toContain("m=video 50000 UDP/TLS/RTP/SAVPF 106");
+    expect(browserSdp).toContain("a=ssrc:3000 cname:teams-main-video");
+    expect(browserSdp).not.toContain("a=x-source-streamid:");
+    expect(browserSdp).not.toContain("a=x-ssrc-range:");
+    expect(browserSdp).not.toContain("a=x-caps:");
   });
 
   it("normalizes a live Microsoft Teams SFU answer with rejected video missing mid", () => {
@@ -169,14 +159,14 @@ describe("sdpNgc", () => {
       "a=label:main-video",
     ].join("\r\n");
 
-    const parsed = fromNgcSdp(liveSfuAnswer, SAMPLE_CHROMIUM_SDP);
-    expect(parsed.browserSdp).not.toContain("a=x-plaza-msi-range:");
-    expect(parsed.browserSdp).toContain("a=group:BUNDLE 0\r\n");
-    expect(parsed.browserSdp).toContain("m=audio 3478 UDP/TLS/RTP/SAVPF 111");
-    expect(parsed.browserSdp).toContain("a=ssrc:1000 cname:teams-main-audio");
-    expect(parsed.browserSdp).toContain("m=video 0 UDP/TLS/RTP/SAVPF 107 99");
-    expect(parsed.browserSdp).toContain("a=mid:1");
-    expect(parsed.browserSdp).toContain("a=inactive");
+    const browserSdp = fromNgcSdp(liveSfuAnswer, SAMPLE_CHROMIUM_SDP);
+    expect(browserSdp).not.toContain("a=x-plaza-msi-range:");
+    expect(browserSdp).toContain("a=group:BUNDLE 0\r\n");
+    expect(browserSdp).toContain("m=audio 3478 UDP/TLS/RTP/SAVPF 111");
+    expect(browserSdp).toContain("a=ssrc:1000 cname:teams-main-audio");
+    expect(browserSdp).toContain("m=video 0 UDP/TLS/RTP/SAVPF 107 99");
+    expect(browserSdp).toContain("a=mid:1");
+    expect(browserSdp).toContain("a=inactive");
   });
 });
 
@@ -476,22 +466,8 @@ describe("epconvClient", () => {
     expect(leaveStatus).toBe(204);
 
     const links = buildTrouterCallbackLinks("https://trouter/v4/f/x/", "epid-1", "deadbeef");
-    const attach = buildIncomingAttachPayload({
-      localParticipant: { mri: "8:orgid:me-1", displayName: "Dirk", endpointId: "epid-1" },
-      participantId: "part-1",
-      conversationController: "https://conv-eu.conv.skype.com/conv/123",
-      links,
-    });
-    expect(Array.isArray(attach.additionalActions)).toBe(true);
-
-    const accept = buildIncomingAcceptPayload({
-      localParticipant: { mri: "8:orgid:me-1", displayName: "Dirk", endpointId: "epid-1" },
-      participantId: "part-1",
-      mediaLegId: "LEG1",
-      sdpAnswer: "v=0\r\n",
-      links,
-    });
-    expect(accept.callAcceptance).toBeDefined();
+    const ack = buildAcceptanceAckPayload(links);
+    expect(ack.callAcceptanceAcknowledgement).toBeDefined();
     expect(buildConversationLeaveUrl("https://conv.skype.com/conv/1?a=2")).toBe(
       "https://api.flightproxy.teams.microsoft.com/api/v2/ep/conv.skype.com/conv/1/leave?a=2",
     );

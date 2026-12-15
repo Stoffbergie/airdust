@@ -57,6 +57,21 @@ function RemoteAudioSink({ track }: { readonly track: RemoteMediaTrack }) {
   return <audio ref={ref} autoPlay playsInline />;
 }
 
+export function CallAudioSinks({
+  remoteTracks,
+}: {
+  readonly remoteTracks: ReadonlyArray<RemoteMediaTrack>;
+}) {
+  const remoteAudios = remoteTracks.filter((track) => track.kind === "audio");
+  return (
+    <>
+      {remoteAudios.map((track) => (
+        <RemoteAudioSink key={track.id} track={track} />
+      ))}
+    </>
+  );
+}
+
 interface CallMiniBarProps {
   readonly call: CallSnapshot;
   readonly stats: CallMediaStats;
@@ -77,7 +92,7 @@ export function CallMiniBar({ call, stats, onExpand, onToggleMute, onLeave }: Ca
         onClick={onExpand}
         className="flex min-w-0 items-center gap-2.5 text-left"
       >
-        <span className="size-2 shrink-0 rounded-full bg-emerald-400" />
+        <span className="size-2 shrink-0 rounded-full bg-presence-available" />
         <span className="truncate text-label font-medium text-fg">{call.title}</span>
         <span className="tabular shrink-0 text-row-meta text-secondary">
           {call.phase === "connected" ? elapsed : call.phase}
@@ -104,14 +119,14 @@ export function CallMiniBar({ call, stats, onExpand, onToggleMute, onLeave }: Ca
         <IconButton label="Show call stage" size="header" onClick={onExpand}>
           <Maximize2Icon size={14} strokeWidth={2.2} />
         </IconButton>
-        <Button
-          tone="soft"
+        <button
+          type="button"
           onClick={onLeave}
-          className="h-7 bg-red-600/90 px-2.5 text-row-meta text-white hover:bg-red-600"
+          className="app-no-drag inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-button bg-danger px-2.5 text-row-meta font-medium text-white transition-opacity hover:opacity-90"
         >
           <PhoneOffIcon size={13} strokeWidth={2.2} />
           Leave
-        </Button>
+        </button>
       </div>
     </div>
   );
@@ -177,7 +192,6 @@ export function CallStage({
   }, [onToggleCamera, onToggleMute, onToggleScreenShare]);
 
   const remoteVideos = remoteTracks.filter((track) => track.kind === "video");
-  const remoteAudios = remoteTracks.filter((track) => track.kind === "audio");
   const elapsed = formatElapsed(call.connectedAt ?? call.startedAt, nowMillis);
   const totalKbps = stats.sendKbps + stats.recvKbps;
 
@@ -187,15 +201,11 @@ export function CallStage({
 
   return (
     <section className="reader-ground relative flex min-w-0 flex-1 flex-col overflow-hidden">
-      {remoteAudios.map((track) => (
-        <RemoteAudioSink key={track.id} track={track} />
-      ))}
-
       <header className="app-drag flex h-topline shrink-0 items-center justify-between gap-3 border-b border-hairline px-actions pt-topline-pad">
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             className={`size-2 shrink-0 rounded-full ${
-              call.phase === "connected" ? "bg-emerald-400" : "bg-amber-400"
+              call.phase === "connected" ? "bg-presence-available" : "bg-amber"
             }`}
           />
           <h1 className="truncate text-ui font-medium text-fg">{call.title}</h1>
@@ -245,7 +255,7 @@ export function CallStage({
                   key={participant.mri}
                   className={`flex flex-col items-center justify-center gap-2.5 rounded-row border bg-soft px-4 py-8 transition-colors ${
                     speaking
-                      ? "border-emerald-400/70 ring-1 ring-emerald-400/40"
+                      ? "border-presence-available ring-1 ring-presence-available/40"
                       : "border-hairline"
                   }`}
                 >
@@ -259,7 +269,9 @@ export function CallStage({
                   <div className="text-center">
                     <p className="text-ui font-medium text-fg">
                       {participant.displayName}
-                      {participant.isSelf ? " (You)" : ""}
+                      {participant.isSelf && participant.displayName.toLowerCase() !== "you"
+                        ? " (You)"
+                        : ""}
                     </p>
                     <p className="mt-0.5 text-row-meta text-secondary">{participantStatus}</p>
                   </div>
@@ -340,14 +352,14 @@ export function CallStage({
             <MonitorUpIcon size={15} strokeWidth={2.2} />
             {call.screenSharing ? "Stop share" : "Share"}
           </Button>
-          <Button
-            tone="soft"
+          <button
+            type="button"
             onClick={onLeave}
-            className="h-9 bg-red-600/90 px-4 text-label text-white hover:bg-red-600"
+            className="app-no-drag inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-button bg-danger px-4 text-label font-medium text-white transition-opacity hover:opacity-90"
           >
             <PhoneOffIcon size={15} strokeWidth={2.2} />
             Leave
-          </Button>
+          </button>
         </div>
       </footer>
     </section>

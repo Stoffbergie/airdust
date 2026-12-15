@@ -182,7 +182,9 @@ function CallPreJoinDialog({
         </div>
 
         {error !== null ? (
-          <p className="mt-3 rounded-row bg-soft px-3 py-2 text-label text-fg">{error}</p>
+          <p className="mt-3 max-h-24 overflow-y-auto break-words rounded-row bg-soft px-3 py-2 text-label text-fg">
+            {error}
+          </p>
         ) : null}
 
         <div className="mt-5 flex items-center justify-between gap-2">
