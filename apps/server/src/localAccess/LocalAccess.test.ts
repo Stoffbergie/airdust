@@ -206,6 +206,7 @@ describe("LocalAccess & MCP", () => {
           );
 
           const muteRes = (yield* executeLocalOperation(full.connection, "triage", {
+            tenantId: "tenant-acme",
             conversationId: "19:maya_dirk@unq.gbl.spaces",
             action: "mute",
           })) as { conversation: { muted: boolean }; undoId: string };

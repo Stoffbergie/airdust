@@ -457,7 +457,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       if (action === "mute" || action === "unmute") {
         const muted = action === "mute";
         const updated = yield* runTeams(
-          teams.setMuted({ conversationId, muted, ...(tenantId ? { tenantId } : {}) }),
+          teams.setMuted({ conversationId, muted, tenantId: targetTenantId }),
         );
         const undoId = yield* undos.register(
           connection.id,
@@ -466,9 +466,10 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
             teams.setMuted({
               conversationId,
               muted: before.muted,
-              ...(tenantId ? { tenantId } : {}),
+              tenantId: targetTenantId,
             }),
           ),
+          targetTenantId,
         );
         return { conversation: updated, undoId };
       }

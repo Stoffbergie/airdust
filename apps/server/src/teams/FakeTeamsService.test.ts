@@ -162,15 +162,27 @@ describe("FakeTeamsService", () => {
         const countsAfterRead = yield* teams.getCounts();
         expect(countsAfterRead.unreadActivity).toBeLessThan(countsBeforeRead.unreadActivity);
 
-        const muted = yield* teams.setMuted({ conversationId: dm.id, muted: true });
+        const muted = yield* teams.setMuted({
+          tenantId: dm.tenantId,
+          conversationId: dm.id,
+          muted: true,
+        });
         expect(muted.muted).toBe(true);
-        const unmuted = yield* teams.setMuted({ conversationId: dm.id, muted: false });
+        const unmuted = yield* teams.setMuted({
+          tenantId: dm.tenantId,
+          conversationId: dm.id,
+          muted: false,
+        });
         expect(unmuted.muted).toBe(false);
 
-        const typingRes = yield* teams.sendTyping({ conversationId: dm.id });
+        const typingRes = yield* teams.sendTyping({
+          tenantId: dm.tenantId,
+          conversationId: dm.id,
+        });
         expect(typingRes.sent).toBe(true);
 
         yield* teams.snoozeConversation({
+          tenantId: dm.tenantId,
           conversationId: dm.id,
           until: "2000-01-01T00:00:00.000Z",
         });

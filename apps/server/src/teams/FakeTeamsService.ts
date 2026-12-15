@@ -1377,11 +1377,8 @@ export const layer = Layer.effect(
       }),
 
       setMuted: Effect.fn("TeamsService.setMuted")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const updated: Conversation = { ...existing, muted: input.muted };
         db.upsertConversations([updated]);
         yield* publishChange({
@@ -1438,8 +1435,8 @@ export const layer = Layer.effect(
       }),
 
       sendTyping: Effect.fn("TeamsService.sendTyping")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* findConversationForWrite(db, tenantId, input.conversationId);
         return { sent: existing !== null };
       }),
 

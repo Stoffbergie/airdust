@@ -655,11 +655,8 @@ export const layer = Layer.effect(
 
       setMuted: Effect.fn("TeamsService.setMuted")(function* (input) {
         yield* requireWritable("conversations.setMuted");
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const client = getClient(tenantId);
         yield* Effect.tryPromise({
           try: () => client.setMuted(input.conversationId, input.muted),
@@ -921,7 +918,8 @@ export const layer = Layer.effect(
 
       sendTyping: Effect.fn("TeamsService.sendTyping")(function* (input) {
         if (isReadOnly) return { sent: false };
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* resolveConversationForSend(tenantId, input.conversationId);
         const client = getClient(tenantId);
         const outcome = yield* Effect.tryPromise({
           try: () => client.sendTyping(input.conversationId),
