@@ -21,3 +21,11 @@ updates:
       time: "08:30"
       timezone: Asia/Tbilisi
     open-pull-requests-limit: 3
+  - package-ecosystem: cargo
+    directory: /apps/mcp-pipe
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:30"
+      timezone: Asia/Tbilisi
+    open-pull-requests-limit: 3
