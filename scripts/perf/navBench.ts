@@ -430,23 +430,39 @@ export async function runNavSuite(repoRoot: string): Promise<SuiteOutput> {
   let cdp: CdpClient | undefined;
 
   try {
-    serverProc = NodeChildProcess.spawn(process.execPath, [serverEntry], {
-      cwd: repoRoot,
-      env: {
-        ...process.env,
-        HOME: tempHome,
-        TEAMDUST_MODE: "fake",
-        TEAMDUST_PORT: String(serverPort),
-        TEAMDUST_TOKEN: webToken,
-        TEAMDUST_DATA_DIR: dataDir,
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: true,
-    });
+    const serverLogPath = NodePath.join(tempHome, "server.log");
+    const serverLogFd = NodeFs.openSync(serverLogPath, "a");
+    try {
+      serverProc = NodeChildProcess.spawn(process.execPath, [serverEntry], {
+        cwd: repoRoot,
+        env: {
+          ...process.env,
+          HOME: tempHome,
+          TEAMDUST_MODE: "fake",
+          TEAMDUST_PORT: String(serverPort),
+          TEAMDUST_TOKEN: webToken,
+          TEAMDUST_DATA_DIR: dataDir,
+        },
+        stdio: ["ignore", serverLogFd, serverLogFd],
+        detached: true,
+      });
+    } finally {
+      NodeFs.closeSync(serverLogFd);
+    }
 
     webServer = await startStaticWebProxy(webDistDir, serverPort, webPort);
     const deadline = Date.now() + START_TIMEOUT_MS;
-    await waitForHttpOk(`http://127.0.0.1:${serverPort}/health`, deadline);
+    try {
+      await waitForHttpOk(`http://127.0.0.1:${serverPort}/health`, deadline);
+    } catch (error) {
+      const logTail = NodeFs.existsSync(serverLogPath)
+        ? NodeFs.readFileSync(serverLogPath, "utf8").trim().split("\n").slice(-20).join("\n")
+        : "";
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(logTail.length > 0 ? `${detail}\nServer log:\n${logTail}` : detail, {
+        cause: error,
+      });
+    }
 
     const chromeProfileDir = NodePath.join(tempHome, "chrome-profile");
     NodeFs.mkdirSync(chromeProfileDir, { recursive: true });
@@ -622,6 +638,24 @@ export async function runNavSuite(repoRoot: string): Promise<SuiteOutput> {
         },
       }),
     });
+    const originCallRes = await fetch(`http://127.0.0.1:${serverPort}/local/call`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ operation: "overview", arguments: {} }),
+    });
+    const originMcpRes = await fetch(`http://127.0.0.1:${serverPort}/local/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+    });
     const mcpRes = await fetch(`http://127.0.0.1:${serverPort}/local/mcp`, {
       method: "POST",
       headers: {
@@ -638,13 +672,15 @@ export async function runNavSuite(repoRoot: string): Promise<SuiteOutput> {
     const cpuBefore = serverPid !== undefined ? processCpuMillis(serverPid) : null;
     await new Promise((resolve) => setTimeout(resolve, IDLE_WINDOW_MS));
     const cpuAfter = serverPid !== undefined ? processCpuMillis(serverPid) : null;
-    const serverIdleCpu2sMs =
-      cpuBefore !== null && cpuAfter !== null ? Math.max(0, cpuAfter - cpuBefore) : 0;
+    const cpuMeasured = cpuBefore !== null && cpuAfter !== null;
+    const serverIdleCpu2sMs = cpuMeasured ? Math.max(0, cpuAfter - cpuBefore) : 0;
 
     const navP95RafMs = percentile(navStats.rafGaps, 0.95);
     const navFramesOver100Ms = navStats.rafGaps.filter((gap) => gap > 100).length;
     const localApiOk =
       unauthRes.status === 401 &&
+      originCallRes.status === 403 &&
+      originMcpRes.status === 403 &&
       overviewAccounts === 2 &&
       crossTenantRes.status === 403 &&
       mcpRes.ok &&
@@ -715,7 +751,15 @@ export async function runNavSuite(repoRoot: string): Promise<SuiteOutput> {
         id: "nav.localAuthAndGuards",
         group: "nav",
         passed: localApiOk,
-        detail: `unauth=${unauthRes.status}, accounts=${overviewAccounts}, crossTenant=${crossTenantRes.status}, mcp=${mcpBody.result?.serverInfo?.name ?? "missing"}`,
+        detail: `unauth=${unauthRes.status}, originCall=${originCallRes.status}, originMcp=${originMcpRes.status}, accounts=${overviewAccounts}, crossTenant=${crossTenantRes.status}, mcp=${mcpBody.result?.serverInfo?.name ?? "missing"}`,
+      },
+      {
+        id: "nav.serverCpuMeasured",
+        group: "nav",
+        passed: cpuMeasured,
+        detail: cpuMeasured
+          ? `Sampled server CPU over ${IDLE_WINDOW_MS}ms (${serverIdleCpu2sMs.toFixed(1)}ms)`
+          : "Failed to read server CPU usage before or after idle window",
       },
       {
         id: "nav.zeroPageErrors",
