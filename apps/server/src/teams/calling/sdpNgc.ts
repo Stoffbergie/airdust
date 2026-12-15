@@ -23,7 +23,23 @@ interface SdpSection {
   readonly lines: Array<string>;
 }
 
+interface ParsedCandidate {
+  readonly ip: string;
+  readonly port: number;
+  readonly type: string;
+}
+
 const HARDWARE_VIDEO_PRIORITY = ["H264", "H265", "HEVC", "AV1", "VP9", "VP8"];
+const TCP_JSEP_TO_MS: Readonly<Record<string, string>> = {
+  active: "tcp-act",
+  passive: "tcp-pass",
+  so: "tcp-so",
+};
+const TCP_MS_TO_JSEP: Readonly<Record<string, string>> = {
+  "tcp-act": "active",
+  "tcp-pass": "passive",
+  "tcp-so": "so",
+};
 
 function splitSections(sdp: string): Array<SdpSection> {
   const rawLines = sdp
@@ -103,6 +119,37 @@ function reorderVideoPayloads(section: SdpSection): void {
   section.lines[0] = [...prefix, ...sorted].join(" ");
 }
 
+function ensureH264Capabilities(section: SdpSection): void {
+  const codecs = extractRtpMap(section.lines);
+  for (const [pt, codec] of codecs) {
+    if (codec !== "H264") continue;
+    const fmtpPrefix = `a=fmtp:${pt} `;
+    const idx = section.lines.findIndex((line) => line.startsWith(fmtpPrefix));
+    const defaults: ReadonlyArray<readonly [string, string]> = [
+      ["profile-level-id", "42e01f"],
+      ["max-fs", "3600"],
+      ["max-mbps", "108000"],
+      ["max-fps", "3000"],
+    ];
+    if (idx < 0) {
+      section.lines.push(
+        `${fmtpPrefix}level-asymmetry-allowed=1;packetization-mode=1;${defaults
+          .map(([k, v]) => `${k}=${v}`)
+          .join(";")}`,
+      );
+      continue;
+    }
+    const existing = section.lines[idx] ?? "";
+    let config = existing.slice(fmtpPrefix.length);
+    for (const [key, value] of defaults) {
+      if (!new RegExp(`(?:^|;)${key}=`, "i").test(config)) {
+        config = config.length > 0 ? `${config};${key}=${value}` : `${key}=${value}`;
+      }
+    }
+    section.lines[idx] = `${fmtpPrefix}${config}`;
+  }
+}
+
 function extractPrimarySsrc(lines: ReadonlyArray<string>): number | null {
   for (const line of lines) {
     const match = /^a=ssrc:(\d+)\s+/.exec(line);
@@ -114,27 +161,107 @@ function extractPrimarySsrc(lines: ReadonlyArray<string>): number | null {
   return null;
 }
 
-function deactivateMediaSection(section: SdpSection): void {
-  const header = section.lines[0];
-  if (!header || !header.startsWith("m=")) return;
-  const parts = header.split(" ");
-  if (parts.length >= 2) {
-    parts[1] = "0";
-    section.lines[0] = parts.join(" ");
-  }
-  for (let i = 1; i < section.lines.length; i += 1) {
-    const line = section.lines[i];
-    if (line === "a=sendrecv" || line === "a=sendonly" || line === "a=recvonly") {
-      section.lines[i] = "a=inactive";
-    }
-  }
-}
-
 function extractMid(lines: ReadonlyArray<string>): string | null {
   for (const line of lines) {
     if (line.startsWith("a=mid:")) return line.slice(6).trim();
   }
   return null;
+}
+
+function extractLabel(lines: ReadonlyArray<string>): string | null {
+  for (const line of lines) {
+    if (line.startsWith("a=label:")) return line.slice(8).trim();
+  }
+  return null;
+}
+
+function parseCandidateLine(line: string): ParsedCandidate | null {
+  const match = /^a=candidate:\S+\s+\d+\s+\S+\s+\d+\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/.exec(line);
+  if (!match?.[1] || !match[2] || !match[3]) return null;
+  const ip = match[1];
+  const port = Number(match[2]);
+  if (!Number.isSafeInteger(port) || port <= 0) return null;
+  if (ip.endsWith(".local") || ip.endsWith(".encrypted")) return null;
+  return { ip, port, type: match[3].toLowerCase() };
+}
+
+function selectDefaultCandidate(lines: ReadonlyArray<string>): ParsedCandidate | null {
+  const candidates: Array<ParsedCandidate> = [];
+  for (const line of lines) {
+    if (!line.startsWith("a=candidate:")) continue;
+    const parsed = parseCandidateLine(line);
+    if (parsed !== null) candidates.push(parsed);
+  }
+  if (candidates.length === 0) return null;
+  const rank = (type: string): number => {
+    if (type === "relay") return 0;
+    if (type === "srflx") return 1;
+    if (type === "host") return 2;
+    return 3;
+  };
+  candidates.sort((a, b) => rank(a.type) - rank(b.type));
+  return candidates[0] ?? null;
+}
+
+function rewriteCandidateToMsSdp(line: string): string {
+  const cleaned = line
+    .replace(/\s+generation\s+\S+/g, "")
+    .replace(/\s+network-id\s+\S+/g, "")
+    .replace(/\s+network-cost\s+\S+/g, "");
+  const tcpMatch = /\s+tcptype\s+(active|passive|so)\b/i.exec(cleaned);
+  if (!tcpMatch?.[1]) return cleaned;
+  const msTransport = TCP_JSEP_TO_MS[tcpMatch[1].toLowerCase()];
+  if (!msTransport) return cleaned;
+  return cleaned
+    .replace(/\s+tcptype\s+(?:active|passive|so)\b/i, "")
+    .replace(/^a=candidate:(\S+\s+\d+\s+)tcp(\s+)/i, `a=candidate:$1${msTransport}$2`);
+}
+
+function rewriteCandidateFromMsSdp(line: string): string {
+  const match = /^a=candidate:(\S+\s+\d+\s+)(tcp-act|tcp-pass|tcp-so)(\s+.*)$/i.exec(line);
+  if (!match?.[1] || !match[2] || !match[3]) return line;
+  const jsepType = TCP_MS_TO_JSEP[match[2].toLowerCase()];
+  if (!jsepType) return line;
+  return `a=candidate:${match[1]}tcp${match[3]} tcptype ${jsepType}`;
+}
+
+function setMediaPortAndProtocol(
+  section: SdpSection,
+  port: number,
+  protocol: string,
+  ip: string | null,
+): void {
+  const header = section.lines[0];
+  if (!header || !header.startsWith("m=")) return;
+  const parts = header.split(" ");
+  if (parts.length >= 3) {
+    parts[1] = String(port);
+    parts[2] = protocol;
+    section.lines[0] = parts.join(" ");
+  }
+  if (ip !== null) {
+    const addrType = ip.includes(":") ? "IP6" : "IP4";
+    const cLine = `c=IN ${addrType} ${ip}`;
+    const cIdx = section.lines.findIndex((line) => line.startsWith("c="));
+    if (cIdx >= 0) {
+      section.lines[cIdx] = cLine;
+    } else {
+      section.lines.splice(1, 0, cLine);
+    }
+  }
+}
+
+function deactivateMediaSection(section: SdpSection, label: string | null): void {
+  const header = section.lines[0];
+  if (!header || !header.startsWith("m=")) return;
+  const mid = extractMid(section.lines);
+  const kind = section.kind;
+  const kept: Array<string> = [`m=${kind} 0 RTP/SAVP 34`];
+  if (mid !== null) kept.push(`a=mid:${mid}`);
+  if (label !== null) kept.push(`a=label:${label}`);
+  kept.push("a=inactive");
+  section.lines.length = 0;
+  section.lines.push(...kept);
 }
 
 function removeRejectedMidsFromBundle(
@@ -158,43 +285,105 @@ function removeRejectedMidsFromBundle(
   }
 }
 
-/** Adapts standard Chromium WebRTC SDP into Teams application/sdp-ngc-1.0 format. */
+/** Adapts standard Chromium WebRTC SDP into Microsoft Teams application/sdp-ngc-1.0 format. */
 export function toNgcSdp(options: ToNgcSdpOptions): string {
   const audioOnly = options.audioOnly ?? false;
   const sections = splitSections(options.sdp);
+  const sessionSection = sections[0];
   const rejectedMids = new Set<string>();
+
+  let sessionFingerprint: string | null = null;
+  if (sessionSection) {
+    const fpIdx = sessionSection.lines.findIndex((line) => line.startsWith("a=fingerprint:"));
+    if (fpIdx >= 0) {
+      sessionFingerprint = sessionSection.lines[fpIdx] ?? null;
+      sessionSection.lines.splice(fpIdx, 1);
+    }
+    if (!sessionSection.lines.some((line) => line.startsWith("a=msid-semantic:"))) {
+      sessionSection.lines.push("a=msid-semantic: WMS *");
+    }
+  }
+
+  let sharedCandidate: ParsedCandidate | null = null;
+  for (const section of sections) {
+    if (section.kind === "session") continue;
+    const candidate = selectDefaultCandidate(section.lines);
+    if (candidate !== null) {
+      sharedCandidate = candidate;
+      break;
+    }
+  }
 
   let videoIndex = 0;
   for (const section of sections) {
     if (section.kind === "session") continue;
+    if (section.kind === "application") continue;
+
+    let label = extractLabel(section.lines);
+    if (label === null) {
+      if (section.kind === "audio") {
+        label = "main-audio";
+      } else if (section.kind === "video") {
+        label = videoIndex === 0 ? "main-video" : "applicationsharing-video";
+      }
+    }
 
     if (section.kind === "video") {
       if (audioOnly) {
-        deactivateMediaSection(section);
         const mid = extractMid(section.lines);
         if (mid !== null) rejectedMids.add(mid);
-      } else {
-        reorderVideoPayloads(section);
-        if (!section.lines.some((line) => line.startsWith("a=label:"))) {
-          const label = videoIndex === 0 ? "main-video" : "applicationsharing-video";
-          section.lines.push(`a=label:${label}`);
-        }
+        deactivateMediaSection(section, label);
+        videoIndex += 1;
+        continue;
       }
+      reorderVideoPayloads(section);
+      ensureH264Capabilities(section);
       videoIndex += 1;
     }
 
+    const candidate = selectDefaultCandidate(section.lines) ?? sharedCandidate;
+    const headerParts = (section.lines[0] ?? "").split(" ");
+    const currentPort = Number(headerParts[1] ?? "0");
+    if (currentPort === 0) {
+      const mid = extractMid(section.lines);
+      if (mid !== null) rejectedMids.add(mid);
+      deactivateMediaSection(section, label);
+      continue;
+    }
+
+    const targetPort = candidate?.port ?? currentPort;
+    const targetIp = candidate?.ip ?? null;
+    setMediaPortAndProtocol(section, targetPort, "RTP/SAVP", targetIp);
+
+    for (let i = 1; i < section.lines.length; i += 1) {
+      const line = section.lines[i] ?? "";
+      if (line.startsWith("a=candidate:")) {
+        section.lines[i] = rewriteCandidateToMsSdp(line);
+      } else if (line.startsWith("a=rtcp:")) {
+        section.lines[i] = `a=rtcp:${targetPort}`;
+      }
+    }
+
     if (
-      (section.kind === "audio" || (section.kind === "video" && !audioOnly)) &&
-      !section.lines.some((line) => line.startsWith("a=x-ssrc-range:"))
+      sessionFingerprint !== null &&
+      !section.lines.some((line) => line.startsWith("a=fingerprint:"))
     ) {
+      section.lines.push(sessionFingerprint);
+    }
+
+    if (label !== null && !section.lines.some((line) => line.startsWith("a=label:"))) {
+      section.lines.push(`a=label:${label}`);
+    }
+
+    if (!section.lines.some((line) => line.startsWith("a=x-ssrc-range:"))) {
       const ssrc = extractPrimarySsrc(section.lines);
       if (ssrc !== null) {
-        section.lines.push(`a=x-ssrc-range:${ssrc}-${ssrc + 99}`);
+        const span = section.kind === "video" ? 99 : 0;
+        section.lines.push(`a=x-ssrc-range:${ssrc}-${ssrc + span}`);
       }
     }
   }
 
-  const sessionSection = sections[0];
   if (sessionSection) {
     removeRejectedMidsFromBundle(sessionSection, rejectedMids);
   }
@@ -216,9 +405,21 @@ export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
     let ssrcMin: number | null = null;
     let ssrcMax: number | null = null;
     let maxBitrateKbps: number | null = null;
+    let hasFingerprint = false;
+    let hasSsrc = false;
 
     const cleaned: Array<string> = [];
     for (const line of section.lines) {
+      if (line.startsWith("a=fingerprint:")) {
+        hasFingerprint = true;
+        cleaned.push(line);
+        continue;
+      }
+      if (line.startsWith("a=ssrc:")) {
+        hasSsrc = true;
+        cleaned.push(line);
+        continue;
+      }
       if (line.startsWith("a=mid:")) {
         mid = line.slice(6).trim();
         cleaned.push(line);
@@ -227,6 +428,14 @@ export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
       if (line.startsWith("a=label:")) {
         label = line.slice(8).trim();
         cleaned.push(line);
+        continue;
+      }
+      if (line.startsWith("a=candidate:")) {
+        cleaned.push(rewriteCandidateFromMsSdp(line));
+        continue;
+      }
+      if (line.startsWith("a=x-candidates-ipv6:")) {
+        cleaned.push(rewriteCandidateFromMsSdp(`a=candidate:${line.slice(20)}`));
         continue;
       }
       if (line.startsWith("a=x-source-streamid:")) {
@@ -245,7 +454,8 @@ export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
         line.startsWith("a=x-mediasettings:") ||
         line.startsWith("a=x-signaling-fb:") ||
         line.startsWith("a=x-multi-stream:") ||
-        line.startsWith("a=x-data-protocol:")
+        line.startsWith("a=x-data-protocol:") ||
+        line.startsWith("a=cryptoscale:")
       ) {
         continue;
       }
@@ -254,6 +464,24 @@ export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
         maxBitrateKbps = Number(maxBrMatch[1]);
       }
       cleaned.push(line);
+    }
+
+    const header = cleaned[0] ?? "";
+    const headerParts = header.split(" ");
+    const port = Number(headerParts[1] ?? "0");
+    if (
+      hasFingerprint &&
+      (section.kind === "audio" || section.kind === "video") &&
+      (headerParts[2] === "RTP/SAVP" || headerParts[2] === "RTP/SAVPF")
+    ) {
+      headerParts[2] = "UDP/TLS/RTP/SAVPF";
+      cleaned[0] = headerParts.join(" ");
+    }
+
+    if (port > 0 && !hasSsrc && ssrcMin !== null) {
+      const prefix = label ?? section.kind;
+      cleaned.push(`a=ssrc:${ssrcMin} cname:teams-${prefix}`);
+      cleaned.push(`a=ssrc:${ssrcMin} msid:${prefix}-${ssrcMin} ${prefix}-${ssrcMin}`);
     }
 
     section.lines.length = 0;

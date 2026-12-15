@@ -36,6 +36,7 @@ const SAMPLE_CHROMIUM_SDP = [
   "a=sendrecv",
   "a=rtpmap:111 opus/48000/2",
   "a=ssrc:1001001 cname:teamdust",
+  "a=candidate:1 1 UDP 2122260223 198.51.100.10 51234 typ host generation 0 network-id 1",
   "m=video 9 UDP/TLS/RTP/SAVPF 96 97 98 99 106 107 108 109",
   "c=IN IP4 0.0.0.0",
   "a=mid:1",
@@ -78,31 +79,37 @@ describe("parseTeamsMeetingLink", () => {
 });
 
 describe("sdpNgc", () => {
-  it("prioritizes VideoToolbox hardware H264/H265 codecs and attaches NGC labels + SSRC ranges", () => {
+  it("prioritizes VideoToolbox H264/H265, converts to MS-SDP RTP/SAVP, and binds candidate IP/port", () => {
     const ngc = toNgcSdp({ sdp: SAMPLE_CHROMIUM_SDP });
-    expect(ngc).toContain("m=video 9 UDP/TLS/RTP/SAVPF 106 107 108 109 98 99 96 97");
+    expect(ngc).toContain("a=msid-semantic: WMS *");
+    expect(ngc).toContain("m=audio 51234 RTP/SAVP 111 103");
+    expect(ngc).toContain("c=IN IP4 198.51.100.10");
+    expect(ngc).toContain("m=video 51234 RTP/SAVP 106 107 108 109 98 99 96 97");
+    expect(ngc).toContain("a=label:main-audio");
     expect(ngc).toContain("a=label:main-video");
-    expect(ngc).toContain("a=x-ssrc-range:1001001-1001100");
+    expect(ngc).toContain("max-fs=3600");
+    expect(ngc).toContain("a=x-ssrc-range:1001001-1001001");
     expect(ngc).toContain("a=x-ssrc-range:2002002-2002101");
+    expect(ngc).not.toContain("generation 0");
   });
 
   it("supports an audio-only fast path that deactivates video m-lines and updates BUNDLE", () => {
     const ngc = toNgcSdp({ sdp: SAMPLE_CHROMIUM_SDP, audioOnly: true });
     expect(ngc).toContain("a=group:BUNDLE 0\r\n");
     expect(ngc).not.toContain("a=group:BUNDLE 0 1");
-    expect(ngc).toContain("m=video 0 UDP/TLS/RTP/SAVPF");
-    expect(ngc).not.toContain("a=label:main-video");
-    expect(ngc).toContain("a=x-ssrc-range:1001001-1001100");
+    expect(ngc).toContain("m=video 0 RTP/SAVP 34");
+    expect(ngc).toContain("a=x-ssrc-range:1001001-1001001");
     expect(ngc).not.toContain("a=x-ssrc-range:2002002");
   });
 
-  it("strips non-standard NGC x-* attributes while extracting MSI and max-br metadata", () => {
+  it("converts incoming MS-SDP RTP/SAVP + fingerprint to UDP/TLS/RTP/SAVPF and extracts MSI", () => {
     const remoteNgc = [
       "v=0",
       "o=- 0 0 IN IP4 52.115.99.55",
       "s=session",
       "t=0 0",
-      "m=video 9 UDP/TLS/RTP/SAVPF 106",
+      "m=video 50000 RTP/SAVP 106",
+      "a=fingerprint:sha-256 AA:BB",
       "a=mid:1",
       "a=label:main-video",
       "a=x-source-streamid:201",
@@ -112,6 +119,8 @@ describe("sdpNgc", () => {
     ].join("\r\n");
 
     const parsed = fromNgcSdp(remoteNgc);
+    expect(parsed.browserSdp).toContain("m=video 50000 UDP/TLS/RTP/SAVPF 106");
+    expect(parsed.browserSdp).toContain("a=ssrc:3000 cname:teams-main-video");
     expect(parsed.browserSdp).not.toContain("a=x-source-streamid:");
     expect(parsed.browserSdp).not.toContain("a=x-ssrc-range:");
     expect(parsed.browserSdp).not.toContain("a=x-caps:");
