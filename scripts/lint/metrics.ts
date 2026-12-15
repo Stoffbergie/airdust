@@ -299,10 +299,7 @@ export function resolveFunctionName(node: AstNode, parentLabel: string | null): 
   return parentLabel ? `${parentLabel}>anonymous` : "anonymous";
 }
 
-/**
- * Returns whether an arrow/function only wraps a call containing another function (e.g. `() =>
- * Effect.gen(...)`).
- */
+/** Returns whether an arrow directly wraps a single-function call (e.g. `() => Effect.gen(...)`). */
 export function isThinEffectWrapper(node: AstNode): boolean {
   if (node.type !== "ArrowFunctionExpression") return false;
   const body = node.body;
@@ -310,7 +307,7 @@ export function isThinEffectWrapper(node: AstNode): boolean {
   const bodyNode = body as AstNode;
   if (bodyNode.type !== "CallExpression") return false;
   const args = bodyNode.arguments ?? [];
-  return args.some((arg) => isFunctionNode(arg));
+  return args.length === 1 && args[0] !== undefined && isFunctionNode(args[0]);
 }
 
 /** Returns whether a function label refers to a PascalCase React component in a TSX file. */
