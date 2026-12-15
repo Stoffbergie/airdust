@@ -242,8 +242,10 @@ export function buildActivityItemId(
   kind: ActivityKind,
   conversationId: string,
   messageId: string,
+  actorKey?: string,
 ): string {
-  return `${kind}:${conversationId}:${messageId}`;
+  const suffix = actorKey && actorKey.trim().length > 0 ? `:${actorKey.trim()}` : "";
+  return `${kind}:${conversationId}:${messageId}${suffix}`;
 }
 
 /** Parses a Teams `48:notifications` activity feed message into a normalized ActivityItem. */
@@ -273,17 +275,19 @@ export function parseActivityNotification(options: {
     "";
   if (sourceThreadId.length === 0) return null;
 
+  const replyChainId = asString(activity.sourceReplyChainId).trim();
   const messageId =
     asString(
-      activity.sourceMessageId ||
-        activity.sourceReplyChainId ||
-        activity.messageId ||
-        activity.activityId,
+      activity.sourceMessageId || replyChainId || activity.messageId || activity.activityId,
     ).trim() || id;
+  const rootMessageId = replyChainId.length > 0 && replyChainId !== messageId ? replyChainId : null;
 
   const activityType = asString(activity.activityType);
   const activitySubtype = asString(activity.activitySubtype);
   const kind = classifyActivityKind(activityType, activitySubtype);
+  const rawSourceUserId = asString(activity.sourceUserId).trim();
+  const reactionActorKey =
+    kind === "reaction" && rawSourceUserId.length > 0 ? canonicalMri(rawSourceUserId) : undefined;
 
   const actorName =
     asString(
@@ -322,12 +326,13 @@ export function parseActivityNotification(options: {
       createdMs > notificationsHorizonMs);
 
   return {
-    id: buildActivityItemId(kind, sourceThreadId, messageId),
+    id: buildActivityItemId(kind, sourceThreadId, messageId, reactionActorKey),
     tenantId,
     kind,
     conversationId: sourceThreadId,
     conversationTitle,
     messageId,
+    rootMessageId,
     actorName,
     preview,
     createdAt,

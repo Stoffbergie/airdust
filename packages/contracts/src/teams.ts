@@ -276,6 +276,7 @@ export const ActivityItem = Schema.Struct({
   conversationId: ConversationId,
   conversationTitle: Schema.String,
   messageId: MessageId,
+  rootMessageId: Schema.optional(Schema.NullOr(MessageId)),
   actorName: Schema.String,
   preview: Schema.String,
   createdAt: Schema.String,
@@ -553,10 +554,19 @@ export type SetAvailabilityInput = typeof SetAvailabilityInput.Type;
 
 export const ListActivityInput = Schema.Struct({
   tenantId: Schema.optional(TenantId),
+  allTenants: Schema.optional(Schema.Boolean),
   unreadOnly: Schema.optional(Schema.Boolean),
   limit: Schema.optional(Schema.Int),
 });
 export type ListActivityInput = typeof ListActivityInput.Type;
+
+export const MarkActivityReadInput = Schema.Struct({
+  tenantId: Schema.optional(TenantId),
+  itemIds: Schema.optional(Schema.Array(NonEmptyString)),
+  all: Schema.optional(Schema.Boolean),
+  allTenants: Schema.optional(Schema.Boolean),
+});
+export type MarkActivityReadInput = typeof MarkActivityReadInput.Type;
 
 export const SendAttachmentInput = Schema.Struct({
   conversationId: ConversationId,

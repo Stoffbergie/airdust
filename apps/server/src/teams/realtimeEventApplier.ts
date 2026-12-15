@@ -53,12 +53,13 @@ function deriveReactionActivityItems(options: {
       if (userMri === selfMri) continue;
       if (prevUsers?.has(userMri)) continue;
       items.push({
-        id: buildActivityItemId("reaction", next.conversationId, next.id),
+        id: buildActivityItemId("reaction", next.conversationId, next.id, userMri),
         tenantId,
         kind: "reaction",
         conversationId: next.conversationId,
         conversationTitle,
         messageId: next.id,
+        rootMessageId: next.rootMessageId,
         actorName: userMri,
         preview: normalizePreviewText(`Reacted ${reaction.key} to: ${next.plainText}`),
         createdAt: nowIso,
@@ -182,12 +183,15 @@ export function applyRealtimeEvent(options: {
     case "MessageUpdated": {
       const previous = db.getMessage(tenantId, event.conversationId, event.message.id);
       const conversation = db.getConversation(tenantId, event.conversationId);
+      const convTitle = conversation?.teamName
+        ? `${conversation.teamName} / ${conversation.title}`
+        : (conversation?.title ?? "Conversation");
       db.upsertMessages([event.message]);
 
       const reactionItems = deriveReactionActivityItems({
         tenantId,
         selfMri,
-        conversationTitle: conversation?.title ?? "Conversation",
+        conversationTitle: convTitle,
         previous,
         next: event.message,
         nowIso: new Date(nowMs).toISOString(),
@@ -197,6 +201,36 @@ export function applyRealtimeEvent(options: {
       }));
       if (reactionItems.length > 0) {
         db.upsertActivity(reactionItems);
+      }
+
+      const nowMentionsSelf =
+        !event.message.isSelf &&
+        !event.message.deleted &&
+        event.message.mentions.some((m) => m.mri === selfMri);
+      const previouslyMentionedSelf = previous?.mentions.some((m) => m.mri === selfMri) ?? false;
+      const addedMention = nowMentionsSelf && !previouslyMentionedSelf;
+      if (addedMention) {
+        db.upsertActivity(
+          [
+            {
+              id: buildActivityItemId("mention", event.conversationId, event.message.id),
+              tenantId,
+              kind: "mention",
+              conversationId: event.conversationId,
+              conversationTitle: convTitle,
+              messageId: event.message.id,
+              rootMessageId: event.message.rootMessageId,
+              actorName: event.message.fromDisplayName,
+              preview: normalizePreviewText(event.message.plainText || "Mentioned you"),
+              createdAt: new Date(nowMs).toISOString(),
+              isUnread: true,
+            },
+          ],
+          { reopenUnread: true },
+        );
+      }
+
+      if (reactionItems.length > 0 || addedMention) {
         changes.push({ _tag: "ActivityUpdated", tenantId });
       }
 
@@ -252,12 +286,10 @@ export function applyRealtimeEvent(options: {
           ? `${conversation.teamName} / ${conversation.title}`
           : (conversation?.title ?? "Conversation");
         const isMention = message.mentions.some((m) => m.mri === selfMri);
-        let isReplyToSelf = false;
-        if (message.rootMessageId !== null) {
-          const root = db.getMessage(tenantId, conversationId, message.rootMessageId);
-          isReplyToSelf = root?.isSelf === true;
-        }
-        if (isMention || isReplyToSelf) {
+        const isReplyToParticipatedThread =
+          message.rootMessageId !== null &&
+          db.hasSelfRepliedInThread(tenantId, conversationId, message.rootMessageId);
+        if (isMention || isReplyToParticipatedThread) {
           const kind = isMention ? "mention" : "reply";
           const activityItem: ActivityItem = {
             id: buildActivityItemId(kind, conversationId, message.id),
@@ -266,6 +298,7 @@ export function applyRealtimeEvent(options: {
             conversationId,
             conversationTitle: convTitle,
             messageId: message.id,
+            rootMessageId: message.rootMessageId,
             actorName: message.fromDisplayName,
             preview: normalizePreviewText(message.plainText || "New message"),
             createdAt: message.createdAt,

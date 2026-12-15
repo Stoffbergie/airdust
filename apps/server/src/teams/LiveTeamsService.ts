@@ -636,6 +636,28 @@ export const layer = Layer.effect(
             .map((conv) => [conv.id, conv] as const),
         );
         const pollResult = yield* syncConversationsAndTeams(account.tenantId).pipe(Effect.result);
+        const client = getClient(account.tenantId);
+        const activityFeed = yield* Effect.tryPromise({
+          try: () =>
+            client.listActivityFeed(
+              20,
+              (conversationId) =>
+                db.getConversation(account.tenantId, conversationId)?.title ?? null,
+            ),
+          catch: (cause) => toApiError("activity.list", cause),
+        }).pipe(Effect.orElseSucceed(() => ({ items: [], notificationsHorizonMs: 0 })));
+        if (activityFeed.items.length > 0) {
+          db.upsertActivity(activityFeed.items);
+        }
+        if (activityFeed.notificationsHorizonMs > 0) {
+          db.markActivityReadBefore(account.tenantId, activityFeed.notificationsHorizonMs);
+        }
+        if (activityFeed.items.length > 0 || activityFeed.notificationsHorizonMs > 0) {
+          yield* PubSub.publish(changesHub, {
+            _tag: "ActivityUpdated",
+            tenantId: account.tenantId,
+          });
+        }
         if (pollResult._tag === "Failure" || previousById.size === 0) continue;
         const updatedConversations = db.listConversations({
           tenantId: account.tenantId,
@@ -1874,12 +1896,73 @@ export const layer = Layer.effect(
       }),
 
       listActivity: Effect.fn("TeamsService.listActivity")(function* (input) {
+        if (input.allTenants) {
+          return db.listActivity({
+            allTenants: true,
+            unreadOnly: input.unreadOnly,
+            limit: input.limit,
+          });
+        }
         const tenantId = yield* resolveTenant(input.tenantId);
         return db.listActivity({
           tenantId,
           unreadOnly: input.unreadOnly,
           limit: input.limit,
         });
+      }),
+
+      markActivityRead: Effect.fn("TeamsService.markActivityRead")(function* (input) {
+        if (input.all) {
+          const nowMs = yield* Clock.currentTimeMillis;
+          if (input.allTenants) {
+            const updated = db.markAllActivityRead();
+            const accountsResult = yield* listAccountsEffect.pipe(Effect.result);
+            const tenantIds =
+              accountsResult._tag === "Success"
+                ? accountsResult.success.map((account) => account.tenantId)
+                : [];
+            if (!isReadOnly) {
+              for (const tid of tenantIds) {
+                yield* Effect.tryPromise({
+                  try: () => getClient(tid).markConversationRead("48:notifications", true, nowMs),
+                  catch: (cause) => toApiError("activity.markRead", cause),
+                }).pipe(Effect.ignore);
+              }
+            }
+            if (updated > 0) {
+              const activeTenantId = yield* resolveTenant(input.tenantId).pipe(
+                Effect.orElseSucceed(() => tenantIds[0] ?? ""),
+              );
+              if (activeTenantId.length > 0) {
+                yield* PubSub.publish(changesHub, {
+                  _tag: "ActivityUpdated",
+                  tenantId: activeTenantId,
+                });
+              }
+            }
+            return { updated };
+          }
+          const tenantId = yield* resolveTenant(input.tenantId);
+          const updated = db.markAllActivityRead(tenantId);
+          if (!isReadOnly) {
+            yield* Effect.tryPromise({
+              try: () => getClient(tenantId).markConversationRead("48:notifications", true, nowMs),
+              catch: (cause) => toApiError("activity.markRead", cause),
+            }).pipe(Effect.ignore);
+          }
+          if (updated > 0) {
+            yield* PubSub.publish(changesHub, { _tag: "ActivityUpdated", tenantId });
+          }
+          return { updated };
+        }
+
+        const tenantId = yield* resolveTenant(input.tenantId);
+        const itemIds = input.itemIds ?? [];
+        const updated = db.markActivityItemsRead(tenantId, itemIds);
+        if (updated > 0) {
+          yield* PubSub.publish(changesHub, { _tag: "ActivityUpdated", tenantId });
+        }
+        return { updated };
       }),
 
       searchPeople: Effect.fn("TeamsService.searchPeople")(function* (input) {

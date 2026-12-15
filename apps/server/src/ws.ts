@@ -55,6 +55,7 @@ const layerHandlers = TeamdustRpcGroup.toLayer(
       [TEAMDUST_METHODS.calendarList]: (input) => teams.listCalendar(input),
       [TEAMDUST_METHODS.calendarRsvp]: (input) => teams.rsvpMeeting(input),
       [TEAMDUST_METHODS.activityList]: (input) => teams.listActivity(input),
+      [TEAMDUST_METHODS.activityMarkRead]: (input) => teams.markActivityRead(input),
       [TEAMDUST_METHODS.peopleSearch]: (input) => teams.searchPeople(input),
       [TEAMDUST_METHODS.presenceGet]: (input) => teams.getPresence(input),
       [TEAMDUST_METHODS.presenceSet]: (input) => teams.setAvailability(input),

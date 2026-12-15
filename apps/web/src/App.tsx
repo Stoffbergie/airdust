@@ -39,7 +39,7 @@ import {
   type CallMediaStats,
   type RemoteMediaTrack,
 } from "./calling/WebRtcCallEngine.ts";
-import { ActivityPane } from "./components/ActivityPane.tsx";
+import { ActivityPane, type ActivityOpenTarget } from "./components/ActivityPane.tsx";
 import { CalendarPane } from "./components/CalendarPane.tsx";
 import { CallPreJoinModal, type CallLaunchTarget } from "./components/CallPreJoinModal.tsx";
 import { CallAudioSinks, CallMiniBar, CallStage } from "./components/CallStage.tsx";
@@ -86,6 +86,11 @@ import { applyThemeState } from "./lib/themeApply.ts";
 import { useNowMillis } from "./lib/useNow.ts";
 import { TeamdustClient } from "./rpc/client.ts";
 import { runTeamdust } from "./rpc/runtime.ts";
+
+interface PendingNavigationTarget extends DesktopNotificationTarget {
+  readonly messageId?: string | undefined;
+  readonly rootMessageId?: string | null | undefined;
+}
 
 interface PendingMessage {
   readonly clientMessageId: string;
@@ -230,7 +235,7 @@ function classifySendFailure(cause: Cause.Cause<unknown>): {
   return { deterministic: false, message: Cause.pretty(cause) };
 }
 
-function fetchAccountSlices() {
+function fetchAccountSlices(allActivityTenants = false) {
   return runTeamdust(
     Effect.gen(function* () {
       const rpc = yield* TeamdustClient;
@@ -261,7 +266,7 @@ function fetchAccountSlices() {
             rpc["conversations.list"]({}),
             rpc["teams.list"]({}),
             rpc["calendar.list"]({}),
-            rpc["activity.list"]({}),
+            rpc["activity.list"](allActivityTenants ? { allTenants: true, limit: 100 } : {}),
             rpc["presence.get"]({ mris: [] }),
             rpc["messages.listBookmarked"]({}),
           ],
@@ -515,6 +520,7 @@ export function App() {
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [showAllActivityAccounts, setShowAllActivityAccounts] = useState(false);
   const [manualUnreadSelection, setManualUnreadSelection] = useState<SelectedConversation | null>(
     null,
   );
@@ -915,7 +921,11 @@ export function App() {
 
   const selectedRef = useRef<SelectedConversation | null>(null);
   const activeTenantIdRef = useRef<string | null>(null);
-  const pendingNotificationTargetRef = useRef<DesktopNotificationTarget | null>(null);
+  const showAllActivityAccountsRef = useRef(false);
+  const activityScopeEpochRef = useRef(0);
+  const pendingNotificationTargetRef = useRef<PendingNavigationTarget | null>(null);
+  const outOfListConversationRef = useRef<Conversation | null>(null);
+  const navigationSeqRef = useRef(0);
   const threadRootRef = useRef<Message | null>(null);
   const conversationsRef = useRef<ReadonlyArray<Conversation>>([]);
   const bookmarkedMessagesRef = useRef<ReadonlyArray<BookmarkedMessage>>([]);
@@ -1027,56 +1037,102 @@ export function App() {
     }
   }, []);
 
-  const applySelectionWithCache = useCallback((next: SelectedConversation) => {
-    const current = selectedRef.current;
-    if (
-      current !== null &&
-      current.tenantId === next.tenantId &&
-      current.conversationId === next.conversationId
-    ) {
-      return;
-    }
-    const key = conversationCacheKey(next.tenantId, next.conversationId);
-    const cached = messageCacheRef.current.get(key);
-    selectedRef.current = next;
-    threadRootRef.current = null;
-    loadingOlderRef.current = false;
-    setSelected(next);
-    setMessages(cached ?? []);
-    paginationRef.current = EMPTY_MESSAGE_PAGINATION;
-    setPagination(EMPTY_MESSAGE_PAGINATION);
-    setLoadingOlderTarget(null);
-    setReplyTo(null);
-    setThreadRoot(null);
-    setThreadReplies([]);
-  }, []);
-
-  const syncSelectedToConversations = useCallback(
-    (nextConversations: ReadonlyArray<Conversation>) => {
-      const pending = pendingNotificationTargetRef.current;
-      if (pending !== null) {
-        const pendingMatch = nextConversations.find(
-          (c) =>
-            c.id === pending.conversationId &&
-            (pending.tenantId === undefined || c.tenantId === pending.tenantId),
-        );
-        if (pendingMatch !== undefined) {
-          pendingNotificationTargetRef.current = null;
-          setPlace(pendingMatch.kind === "channel" ? "channel" : "chats");
-          applySelectionWithCache({
-            tenantId: pendingMatch.tenantId,
-            conversationId: pendingMatch.id,
-          });
-          return;
-        }
+  const applySelectionWithCache = useCallback(
+    (next: SelectedConversation, options?: { readonly supersedesPendingNavigation?: boolean }) => {
+      if (options?.supersedesPendingNavigation !== false) {
+        navigationSeqRef.current += 1;
       }
-      const prev = selectedRef.current;
+      const current = selectedRef.current;
       if (
-        prev !== null &&
-        nextConversations.some((c) => c.tenantId === prev.tenantId && c.id === prev.conversationId)
+        current !== null &&
+        current.tenantId === next.tenantId &&
+        current.conversationId === next.conversationId
       ) {
         return;
       }
+      const key = conversationCacheKey(next.tenantId, next.conversationId);
+      const cached = messageCacheRef.current.get(key);
+      selectedRef.current = next;
+      threadRootRef.current = null;
+      loadingOlderRef.current = false;
+      setSelected(next);
+      setMessages(cached ?? []);
+      paginationRef.current = EMPTY_MESSAGE_PAGINATION;
+      setPagination(EMPTY_MESSAGE_PAGINATION);
+      setLoadingOlderTarget(null);
+      setReplyTo(null);
+      setThreadRoot(null);
+      setThreadReplies([]);
+    },
+    [],
+  );
+
+  const mergeOutOfListConversation = useCallback(
+    (nextConversations: ReadonlyArray<Conversation>): ReadonlyArray<Conversation> => {
+      const pinned = outOfListConversationRef.current;
+      if (pinned === null) return nextConversations;
+      const current = selectedRef.current;
+      const stillSelected =
+        current !== null &&
+        current.tenantId === pinned.tenantId &&
+        current.conversationId === pinned.id;
+      if (!stillSelected) {
+        outOfListConversationRef.current = null;
+        return nextConversations;
+      }
+      if (nextConversations.some((c) => c.tenantId === pinned.tenantId && c.id === pinned.id)) {
+        outOfListConversationRef.current = null;
+        return nextConversations;
+      }
+      const latest =
+        conversationsRef.current.find(
+          (c) => c.tenantId === pinned.tenantId && c.id === pinned.id,
+        ) ?? pinned;
+      outOfListConversationRef.current = latest;
+      return [...nextConversations, latest];
+    },
+    [],
+  );
+
+  const selectConversationAndJump = useCallback(
+    (
+      conv: Conversation,
+      options?: {
+        readonly messageId?: string | undefined;
+        readonly rootMessageId?: string | null | undefined;
+        readonly keepNonFullPanePlace?: boolean | undefined;
+        readonly currentPlace?: Place | undefined;
+      },
+    ) => {
+      setSearchActive(false);
+      setSearchQuery("");
+      if (conv.kind === "channel") {
+        setPlace("channel");
+      } else if (
+        !options?.keepNonFullPanePlace ||
+        options.currentPlace === "activity" ||
+        options.currentPlace === "calendar"
+      ) {
+        setPlace("chats");
+      }
+      applySelectionWithCache({ tenantId: conv.tenantId, conversationId: conv.id });
+      if (options?.messageId !== undefined) {
+        jumpSeqRef.current += 1;
+        setJumpRequest({
+          conversationId: conv.id,
+          messageId: options.messageId,
+          rootMessageId: options.rootMessageId ?? null,
+          seq: jumpSeqRef.current,
+        });
+      } else {
+        setJumpRequest(null);
+      }
+    },
+    [applySelectionWithCache],
+  );
+
+  const selectFallbackConversation = useCallback(
+    (nextConversations: ReadonlyArray<Conversation>) => {
       const fallback =
         nextConversations.find((c) => c.kind !== "channel") ?? nextConversations[0] ?? null;
       if (fallback === null) {
@@ -1093,12 +1149,89 @@ export function App() {
         setThreadReplies([]);
         return;
       }
-      applySelectionWithCache({
-        tenantId: fallback.tenantId,
-        conversationId: fallback.id,
-      });
+      applySelectionWithCache(
+        {
+          tenantId: fallback.tenantId,
+          conversationId: fallback.id,
+        },
+        { supersedesPendingNavigation: false },
+      );
     },
     [applySelectionWithCache],
+  );
+
+  const fetchAndSelectConversation = useCallback(
+    (target: PendingNavigationTarget) => {
+      const epoch = accountEpochRef.current;
+      const navSeq = ++navigationSeqRef.current;
+      void runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["conversations.get"]({
+            conversationId: target.conversationId,
+            ...(target.tenantId !== undefined ? { tenantId: target.tenantId } : {}),
+          });
+        }),
+      ).then((result) => {
+        if (accountEpochRef.current !== epoch || navigationSeqRef.current !== navSeq) return;
+        if (Exit.isFailure(result)) {
+          if (selectedRef.current === null) {
+            selectFallbackConversation(conversationsRef.current);
+          }
+          return;
+        }
+        const conv = result.value;
+        if (activeTenantIdRef.current !== null && conv.tenantId !== activeTenantIdRef.current) {
+          return;
+        }
+        outOfListConversationRef.current = conv;
+        setConversations((prev) =>
+          prev.some((c) => c.tenantId === conv.tenantId && c.id === conv.id)
+            ? prev
+            : [...prev, conv],
+        );
+        selectConversationAndJump(conv, {
+          messageId: target.messageId,
+          rootMessageId: target.rootMessageId,
+        });
+      });
+    },
+    [selectConversationAndJump, selectFallbackConversation],
+  );
+
+  const syncSelectedToConversations = useCallback(
+    (nextConversations: ReadonlyArray<Conversation>) => {
+      const pending = pendingNotificationTargetRef.current;
+      if (pending !== null) {
+        const pendingMatch = nextConversations.find(
+          (c) =>
+            c.id === pending.conversationId &&
+            (pending.tenantId === undefined || c.tenantId === pending.tenantId),
+        );
+        if (pendingMatch !== undefined) {
+          pendingNotificationTargetRef.current = null;
+          selectConversationAndJump(pendingMatch, {
+            messageId: pending.messageId,
+            rootMessageId: pending.rootMessageId,
+          });
+          return;
+        }
+        if (pending.tenantId === undefined || activeTenantIdRef.current === pending.tenantId) {
+          pendingNotificationTargetRef.current = null;
+          fetchAndSelectConversation(pending);
+          return;
+        }
+      }
+      const prev = selectedRef.current;
+      if (
+        prev !== null &&
+        nextConversations.some((c) => c.tenantId === prev.tenantId && c.id === prev.conversationId)
+      ) {
+        return;
+      }
+      selectFallbackConversation(nextConversations);
+    },
+    [fetchAndSelectConversation, selectConversationAndJump, selectFallbackConversation],
   );
 
   const applySnapshot = useCallback(
@@ -1116,7 +1249,8 @@ export function App() {
       setStatus(data.status);
       setAccounts(data.accounts);
       setCounts(data.counts);
-      setConversations(data.conversations);
+      const mergedConversations = mergeOutOfListConversation(data.conversations);
+      setConversations(mergedConversations);
       setTeams(data.teams);
       setCalendar(data.calendar);
       setActivity(data.activity);
@@ -1125,10 +1259,10 @@ export function App() {
       setThemeState(data.themeState);
       setLocalConnections(data.connections);
       applyThemeState(data.themeState);
-      syncSelectedToConversations(data.conversations);
+      syncSelectedToConversations(mergedConversations);
       return data;
     },
-    [syncActiveTenant, syncSelectedToConversations],
+    [mergeOutOfListConversation, syncActiveTenant, syncSelectedToConversations],
   );
 
   const retryCoreSnapshot = useCallback(async () => {
@@ -1166,12 +1300,13 @@ export function App() {
       ) {
         return null;
       }
-      setConversations(result.value.conversations);
+      const mergedConversations = mergeOutOfListConversation(result.value.conversations);
+      setConversations(mergedConversations);
       setCounts(result.value.counts);
-      syncSelectedToConversations(result.value.conversations);
-      return result.value.conversations;
+      syncSelectedToConversations(mergedConversations);
+      return mergedConversations;
     },
-    [syncSelectedToConversations],
+    [mergeOutOfListConversation, syncSelectedToConversations],
   );
 
   const refreshCounts = useCallback(
@@ -1267,20 +1402,34 @@ export function App() {
 
   const refreshActivityAndCounts = useCallback(async (tenantId?: string) => {
     const epoch = accountEpochRef.current;
+    const scopeEpoch = activityScopeEpochRef.current;
+    const allTenants = showAllActivityAccountsRef.current;
     const requestedTenant = tenantId ?? activeTenantIdRef.current;
     if (
+      !allTenants &&
       requestedTenant !== null &&
       activeTenantIdRef.current !== null &&
       activeTenantIdRef.current !== requestedTenant
     ) {
       return;
     }
-    const tenantInput = requestedTenant !== null ? { tenantId: requestedTenant } : {};
+    const activeTenant = activeTenantIdRef.current;
+    const countsInput = activeTenant !== null ? { tenantId: activeTenant } : {};
+    let activityInput: {
+      readonly allTenants?: boolean;
+      readonly limit?: number;
+      readonly tenantId?: string;
+    } = {};
+    if (allTenants) {
+      activityInput = { allTenants: true, limit: 100 };
+    } else if (requestedTenant !== null) {
+      activityInput = { tenantId: requestedTenant };
+    }
     const result = await runTeamdust(
       Effect.gen(function* () {
         const rpc = yield* TeamdustClient;
         const [nextActivity, nextCounts] = yield* Effect.all(
-          [rpc["activity.list"](tenantInput), rpc["counts.get"](tenantInput)],
+          [rpc["activity.list"](activityInput), rpc["counts.get"](countsInput)],
           { concurrency: "unbounded" },
         );
         return { activity: nextActivity, counts: nextCounts };
@@ -1289,7 +1438,8 @@ export function App() {
     if (
       Exit.isFailure(result) ||
       accountEpochRef.current !== epoch ||
-      (requestedTenant !== null && activeTenantIdRef.current !== requestedTenant)
+      activityScopeEpochRef.current !== scopeEpoch ||
+      (!allTenants && requestedTenant !== null && activeTenantIdRef.current !== requestedTenant)
     ) {
       return;
     }
@@ -1379,7 +1529,8 @@ export function App() {
         accountRefreshPendingRef.current = false;
         const seq = ++refreshSeqRef.current;
         const epoch = accountEpochRef.current;
-        const result = await fetchAccountSlices();
+        const scopeEpoch = activityScopeEpochRef.current;
+        const result = await fetchAccountSlices(showAllActivityAccountsRef.current);
         if (seq < latestAppliedSeqRef.current || accountEpochRef.current !== epoch) continue;
         latestAppliedSeqRef.current = seq;
         if (Exit.isFailure(result)) {
@@ -1394,18 +1545,21 @@ export function App() {
         setStatus(data.status);
         setAccounts(data.accounts);
         setCounts(data.counts);
-        setConversations(data.conversations);
+        const mergedConversations = mergeOutOfListConversation(data.conversations);
+        setConversations(mergedConversations);
         setTeams(data.teams);
         setCalendar(data.calendar);
-        setActivity(data.activity);
+        if (activityScopeEpochRef.current === scopeEpoch) {
+          setActivity(data.activity);
+        }
         setPresenceList(data.presence);
         setBookmarkedMessages(data.bookmarkedMessages);
-        syncSelectedToConversations(data.conversations);
+        syncSelectedToConversations(mergedConversations);
       } while (accountRefreshPendingRef.current);
     } finally {
       accountRefreshInFlightRef.current = false;
     }
-  }, [syncActiveTenant, syncSelectedToConversations]);
+  }, [mergeOutOfListConversation, syncActiveTenant, syncSelectedToConversations]);
 
   const refreshLocalConnections = useCallback(async () => {
     const result = await runTeamdust(
@@ -2135,28 +2289,23 @@ export function App() {
 
   const openConversation = useCallback(
     (conversationId: string, jumpMessageId?: string, threadRootId?: string | null) => {
-      const target = selectConversationById(conversationId);
-      if (target === null) return;
-      setSearchActive(false);
-      setSearchQuery("");
-      if (jumpMessageId !== undefined) {
-        jumpSeqRef.current += 1;
-        setJumpRequest({
-          conversationId: target.id,
-          messageId: jumpMessageId,
-          rootMessageId: threadRootId ?? null,
-          seq: jumpSeqRef.current,
+      const target = conversationsRef.current.find((c) => c.id === conversationId);
+      if (target === undefined) {
+        fetchAndSelectConversation({
+          conversationId,
+          ...(jumpMessageId !== undefined ? { messageId: jumpMessageId } : {}),
+          ...(threadRootId !== undefined ? { rootMessageId: threadRootId } : {}),
         });
-      } else {
-        setJumpRequest(null);
+        return;
       }
-      if (target.kind === "channel") {
-        setPlace("channel");
-      } else if (place === "activity" || place === "calendar") {
-        setPlace("chats");
-      }
+      selectConversationAndJump(target, {
+        messageId: jumpMessageId,
+        rootMessageId: threadRootId,
+        keepNonFullPanePlace: true,
+        currentPlace: place,
+      });
     },
-    [place, selectConversationById],
+    [fetchAndSelectConversation, place, selectConversationAndJump],
   );
 
   const toggleRead = useCallback(async () => {
@@ -2447,6 +2596,8 @@ export function App() {
       } else if (event.key === "c") {
         event.preventDefault();
         setNewChatOpen(true);
+      } else if (place === "activity") {
+        return;
       } else if (event.key === "j" || event.key === "k") {
         if (visibleConversations.length === 0 || searchActive) return;
         event.preventDefault();
@@ -3112,6 +3263,7 @@ export function App() {
     async (tenantId: string) => {
       accountEpochRef.current += 1;
       activeTenantIdRef.current = tenantId;
+      outOfListConversationRef.current = null;
       selectedRef.current = null;
       threadRootRef.current = null;
       loadingOlderRef.current = false;
@@ -3156,6 +3308,115 @@ export function App() {
       unsubscribe?.();
     };
   }, [handleSwitchAccount, selectConversationById]);
+
+  const handleToggleAllActivityAccounts = useCallback(() => {
+    const next = !showAllActivityAccountsRef.current;
+    showAllActivityAccountsRef.current = next;
+    activityScopeEpochRef.current += 1;
+    setShowAllActivityAccounts(next);
+    void refreshActivityAndCounts();
+  }, [refreshActivityAndCounts]);
+
+  const handleMarkActivityItemsRead = useCallback(
+    (tenantId: string, itemIds: ReadonlyArray<string>) => {
+      if (itemIds.length === 0) return;
+      const idSet = new Set(itemIds);
+      setActivity((prev) =>
+        prev.map((item) =>
+          item.tenantId === tenantId && idSet.has(item.id) ? { ...item, isUnread: false } : item,
+        ),
+      );
+      void runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["activity.markRead"]({
+            tenantId,
+            itemIds: [...itemIds],
+          });
+        }),
+      ).then(() => {
+        void refreshActivityAndCounts(tenantId);
+      });
+    },
+    [refreshActivityAndCounts],
+  );
+
+  const handleMarkAllActivityRead = useCallback(() => {
+    const allTenants = showAllActivityAccountsRef.current;
+    const activeTenant = activeTenantIdRef.current;
+    setActivity((prev) =>
+      prev.map((item) =>
+        allTenants || activeTenant === null || item.tenantId === activeTenant
+          ? { ...item, isUnread: false }
+          : item,
+      ),
+    );
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["activity.markRead"]({
+          all: true,
+          allTenants,
+          ...(!allTenants && activeTenant !== null ? { tenantId: activeTenant } : {}),
+        });
+      }),
+    ).then(() => {
+      void refreshActivityAndCounts();
+    });
+  }, [refreshActivityAndCounts]);
+
+  const handleOpenActivityItem = useCallback(
+    (target: ActivityOpenTarget) => {
+      handleMarkActivityItemsRead(target.tenantId, target.itemIds);
+      if (activeTenantIdRef.current !== null && target.tenantId !== activeTenantIdRef.current) {
+        pendingNotificationTargetRef.current = {
+          tenantId: target.tenantId,
+          conversationId: target.conversationId,
+          messageId: target.messageId,
+          rootMessageId: target.rootMessageId,
+        };
+        void handleSwitchAccount(target.tenantId);
+        return;
+      }
+      openConversation(target.conversationId, target.messageId, target.rootMessageId);
+    },
+    [handleMarkActivityItemsRead, handleSwitchAccount, openConversation],
+  );
+
+  const handleActivityQuickReply = useCallback(
+    async (input: {
+      readonly tenantId: string;
+      readonly conversationId: string;
+      readonly messageId: string;
+      readonly rootMessageId: string | null;
+      readonly text: string;
+      readonly itemIds: ReadonlyArray<string>;
+    }): Promise<boolean> => {
+      const conversation = conversationsRef.current.find(
+        (c) => c.tenantId === input.tenantId && c.id === input.conversationId,
+      );
+      const isChannel =
+        conversation !== undefined
+          ? conversation.kind === "channel"
+          : input.conversationId.toLowerCase().includes("@thread.tacv2");
+      const threadRootId = isChannel ? (input.rootMessageId ?? input.messageId) : null;
+      const result = await runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["messages.send"]({
+            tenantId: input.tenantId,
+            conversationId: input.conversationId,
+            content: input.text,
+            ...(threadRootId !== null ? { rootMessageId: threadRootId } : {}),
+          });
+        }),
+      );
+      if (Exit.isFailure(result)) return false;
+      handleMarkActivityItemsRead(input.tenantId, input.itemIds);
+      return true;
+    },
+    [handleMarkActivityItemsRead],
+  );
 
   const handleSetAvailability = useCallback(
     async (availability: SettableAvailability) => {
@@ -3614,9 +3875,20 @@ export function App() {
     mainPane = (
       <ActivityPane
         items={activity}
+        accounts={accounts}
+        activeTenantId={activeTenantId}
+        showAllAccounts={showAllActivityAccounts}
+        isReadOnly={status?.mode === "readonly"}
         sidebarCollapsed={sidebarCollapsed}
+        shortcutsDisabled={
+          paletteOpen || newChatOpen || forwardTarget !== null || snoozeOpen || shortcutsOpen
+        }
         onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
-        onOpenConversation={openConversation}
+        onToggleAllAccounts={handleToggleAllActivityAccounts}
+        onOpenItem={handleOpenActivityItem}
+        onMarkItemsRead={handleMarkActivityItemsRead}
+        onMarkAllRead={handleMarkAllActivityRead}
+        onQuickReply={handleActivityQuickReply}
       />
     );
   } else if (place === "calendar") {
