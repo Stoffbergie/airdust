@@ -12,12 +12,14 @@ import * as ServerConfig from "./config.ts";
 import { LocalActivity } from "./localAccess/LocalActivity.ts";
 import { LocalConnections } from "./localAccess/LocalConnections.ts";
 import { ServerActivity } from "./serverActivity.ts";
+import { CallService } from "./teams/calling/CallService.ts";
 import { TeamsService } from "./teams/TeamsService.ts";
 import { Themes } from "./themes/ThemesLive.ts";
 
 const layerHandlers = TeamdustRpcGroup.toLayer(
   Effect.gen(function* () {
     const teams = yield* TeamsService;
+    const calls = yield* CallService;
     const themes = yield* Themes;
     const localConnections = yield* LocalConnections;
     const localActivity = yield* LocalActivity;
@@ -59,6 +61,19 @@ const layerHandlers = TeamdustRpcGroup.toLayer(
       [TEAMDUST_METHODS.localAccessUpdate]: (input) => localConnections.update(input),
       [TEAMDUST_METHODS.localAccessRevoke]: (input) => localConnections.revoke(input),
       [TEAMDUST_METHODS.localAccessActivity]: () => localActivity.list,
+      [TEAMDUST_METHODS.callsGetState]: () => calls.getState,
+      [TEAMDUST_METHODS.callsSubscribe]: () => calls.subscribe,
+      [TEAMDUST_METHODS.callsPrepareMedia]: (input) => calls.prepareMedia(input),
+      [TEAMDUST_METHODS.callsJoinMeeting]: (input) => calls.joinMeeting(input),
+      [TEAMDUST_METHODS.callsStartOneToOne]: (input) => calls.startOneToOne(input),
+      [TEAMDUST_METHODS.callsAcceptIncoming]: (input) => calls.acceptIncoming(input),
+      [TEAMDUST_METHODS.callsRejectIncoming]: (input) => calls.rejectIncoming(input),
+      [TEAMDUST_METHODS.callsSendRenegotiationAnswer]: (input) =>
+        calls.sendRenegotiationAnswer(input),
+      [TEAMDUST_METHODS.callsSendRenegotiationOffer]: (input) =>
+        calls.sendRenegotiationOffer(input),
+      [TEAMDUST_METHODS.callsUpdateLocalState]: (input) => calls.updateLocalState(input),
+      [TEAMDUST_METHODS.callsLeave]: (input) => calls.leave(input),
     });
   }),
 );

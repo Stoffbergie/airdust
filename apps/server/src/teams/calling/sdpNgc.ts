@@ -126,9 +126,10 @@ function ensureH264Capabilities(section: SdpSection): void {
     const fmtpPrefix = `a=fmtp:${pt} `;
     const idx = section.lines.findIndex((line) => line.startsWith(fmtpPrefix));
     const defaults: ReadonlyArray<readonly [string, string]> = [
-      ["profile-level-id", "42e01f"],
+      ["profile-level-id", "42C02A"],
       ["max-fs", "3600"],
       ["max-mbps", "108000"],
+      ["max-br", "2000"],
       ["max-fps", "3000"],
     ];
     if (idx < 0) {
@@ -353,7 +354,8 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
 
     const targetPort = candidate?.port ?? currentPort;
     const targetIp = candidate?.ip ?? null;
-    setMediaPortAndProtocol(section, targetPort, "RTP/SAVP", targetIp);
+    const targetProtocol = section.kind === "video" ? "RTP/SAVPF" : "RTP/SAVP";
+    setMediaPortAndProtocol(section, targetPort, targetProtocol, targetIp);
 
     for (let i = 1; i < section.lines.length; i += 1) {
       const line = section.lines[i] ?? "";
@@ -375,6 +377,14 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
       section.lines.push(`a=label:${label}`);
     }
 
+    if (!section.lines.some((line) => line.startsWith("a=x-signaling-fb:"))) {
+      if (section.kind === "audio") {
+        section.lines.push("a=x-signaling-fb:* x-message app recv:dsh");
+      } else if (section.kind === "video") {
+        section.lines.push("a=x-signaling-fb:* x-message app send:src recv:src,vc");
+      }
+    }
+
     if (!section.lines.some((line) => line.startsWith("a=x-ssrc-range:"))) {
       const ssrc = extractPrimarySsrc(section.lines);
       if (ssrc !== null) {
@@ -392,10 +402,25 @@ export function toNgcSdp(options: ToNgcSdpOptions): string {
 }
 
 /** Translates incoming Teams application/sdp-ngc-1.0 into browser-safe SDP plus NGC metadata. */
-export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
+export function fromNgcSdp(ngcSdp: string, offerSdp?: string): ParsedNgcSdp {
   const sections = splitSections(ngcSdp);
   const remoteSources: Array<NgcRemoteSource> = [];
+  const rejectedMids = new Set<string>();
+  const offerMids =
+    offerSdp !== undefined
+      ? splitSections(offerSdp)
+          .filter((section) => section.kind !== "session")
+          .map((section) => extractMid(section.lines))
+      : [];
 
+  const sessionSection = sections[0];
+  if (sessionSection && sessionSection.kind === "session") {
+    const cleanedSession = sessionSection.lines.filter((line) => !line.startsWith("a=x-"));
+    sessionSection.lines.length = 0;
+    sessionSection.lines.push(...cleanedSession);
+  }
+
+  let mediaIndex = 0;
   for (const section of sections) {
     if (section.kind === "session") continue;
 
@@ -407,6 +432,7 @@ export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
     let maxBitrateKbps: number | null = null;
     let hasFingerprint = false;
     let hasSsrc = false;
+    let hasDirection = false;
 
     const cleaned: Array<string> = [];
     for (const line of section.lines) {
@@ -417,6 +443,16 @@ export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
       }
       if (line.startsWith("a=ssrc:")) {
         hasSsrc = true;
+        cleaned.push(line);
+        continue;
+      }
+      if (
+        line === "a=sendrecv" ||
+        line === "a=sendonly" ||
+        line === "a=recvonly" ||
+        line === "a=inactive"
+      ) {
+        hasDirection = true;
         cleaned.push(line);
         continue;
       }
@@ -448,15 +484,7 @@ export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
         ssrcMax = Number(ssrcRangeMatch[2]);
         continue;
       }
-      if (
-        line.startsWith("a=x-caps:") ||
-        line.startsWith("a=x-source:") ||
-        line.startsWith("a=x-mediasettings:") ||
-        line.startsWith("a=x-signaling-fb:") ||
-        line.startsWith("a=x-multi-stream:") ||
-        line.startsWith("a=x-data-protocol:") ||
-        line.startsWith("a=cryptoscale:")
-      ) {
+      if (line.startsWith("a=x-") || line.startsWith("a=cryptoscale:")) {
         continue;
       }
       const maxBrMatch = /max-br=(\d+)/.exec(line);
@@ -466,19 +494,30 @@ export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
       cleaned.push(line);
     }
 
+    if (mid === null) {
+      const fallbackMid = offerMids[mediaIndex] ?? String(mediaIndex);
+      mid = fallbackMid;
+      cleaned.push(`a=mid:${fallbackMid}`);
+    }
+
     const header = cleaned[0] ?? "";
     const headerParts = header.split(" ");
     const port = Number(headerParts[1] ?? "0");
     if (
-      hasFingerprint &&
       (section.kind === "audio" || section.kind === "video") &&
-      (headerParts[2] === "RTP/SAVP" || headerParts[2] === "RTP/SAVPF")
+      (hasFingerprint || port === 0) &&
+      (headerParts[2] === "RTP/SAVP" ||
+        headerParts[2] === "RTP/SAVPF" ||
+        headerParts[2] === "RTP/AVP")
     ) {
       headerParts[2] = "UDP/TLS/RTP/SAVPF";
       cleaned[0] = headerParts.join(" ");
     }
 
-    if (port > 0 && !hasSsrc && ssrcMin !== null) {
+    if (port === 0) {
+      rejectedMids.add(mid);
+      if (!hasDirection) cleaned.push("a=inactive");
+    } else if (!hasSsrc && ssrcMin !== null) {
       const prefix = label ?? section.kind;
       cleaned.push(`a=ssrc:${ssrcMin} cname:teams-${prefix}`);
       cleaned.push(`a=ssrc:${ssrcMin} msid:${prefix}-${ssrcMin} ${prefix}-${ssrcMin}`);
@@ -496,6 +535,11 @@ export function fromNgcSdp(ngcSdp: string): ParsedNgcSdp {
       ssrcMax,
       maxBitrateKbps,
     });
+    mediaIndex += 1;
+  }
+
+  if (sessionSection) {
+    removeRejectedMidsFromBundle(sessionSection, rejectedMids);
   }
 
   return {

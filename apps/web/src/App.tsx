@@ -2,6 +2,8 @@ import type {
   Account,
   ActivityItem,
   CalendarEvent,
+  CallQualityPreset,
+  CallSnapshot,
   Conversation,
   EngineStatus,
   LocalConnection,
@@ -21,8 +23,15 @@ import * as Exit from "effect/Exit";
 import * as Stream from "effect/Stream";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  WebRtcCallEngine,
+  type CallMediaStats,
+  type RemoteMediaTrack,
+} from "./calling/WebRtcCallEngine.ts";
 import { ActivityPane } from "./components/ActivityPane.tsx";
 import { CalendarPane } from "./components/CalendarPane.tsx";
+import { CallPreJoinModal, type CallLaunchTarget } from "./components/CallPreJoinModal.tsx";
+import { CallMiniBar, CallStage } from "./components/CallStage.tsx";
 import { CommandPalette, type PaletteAction } from "./components/CommandPalette.tsx";
 import { ConversationList, type ChatKindFilter } from "./components/ConversationList.tsx";
 import { NewChatModal, ShortcutsModal, SnoozeModal } from "./components/Modals.tsx";
@@ -137,6 +146,265 @@ export function App() {
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [callLaunchTarget, setCallLaunchTarget] = useState<CallLaunchTarget | null>(null);
+  const [callJoining, setCallJoining] = useState(false);
+  const [callJoinError, setCallJoinError] = useState<string | null>(null);
+  const [activeCall, setActiveCall] = useState<CallSnapshot | null>(null);
+  const [callMinimized, setCallMinimized] = useState(false);
+  const [localCallStream, setLocalCallStream] = useState<MediaStream | null>(null);
+  const [remoteCallTracks, setRemoteCallTracks] = useState<ReadonlyArray<RemoteMediaTrack>>([]);
+  const [callStats, setCallStats] = useState<CallMediaStats>({
+    audioCodec: null,
+    videoCodec: null,
+    rttMs: null,
+    sendKbps: 0,
+    recvKbps: 0,
+    packetLossPct: null,
+    resolution: null,
+    iceState: "idle",
+  });
+
+  const callEngineRef = useRef<WebRtcCallEngine | null>(null);
+  const activeCallRef = useRef<CallSnapshot | null>(null);
+
+  useEffect(() => {
+    activeCallRef.current = activeCall;
+  }, [activeCall]);
+
+  const getCallEngine = useCallback((): WebRtcCallEngine => {
+    if (callEngineRef.current !== null) return callEngineRef.current;
+    const engine = new WebRtcCallEngine({
+      onLocalStreamChange: (stream) => setLocalCallStream(stream),
+      onRemoteTracksChange: (tracks) => setRemoteCallTracks(tracks),
+      onStatsChange: (stats) => setCallStats(stats),
+      onScreenShareStopped: () => {
+        const current = activeCallRef.current;
+        if (current === null) return;
+        void runTeamdust(
+          Effect.gen(function* () {
+            const rpc = yield* TeamdustClient;
+            yield* rpc["calls.updateLocalState"]({
+              callId: current.callId,
+              screenSharing: false,
+            });
+          }),
+        );
+      },
+    });
+    callEngineRef.current = engine;
+    return engine;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      callEngineRef.current?.dispose();
+      callEngineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* Stream.runForEach(rpc["calls.subscribe"](), (event) =>
+          Effect.sync(() => {
+            if (event._tag === "StateChanged") {
+              setActiveCall(event.snapshot);
+              if (event.snapshot === null) {
+                callEngineRef.current?.dispose();
+                setCallMinimized(false);
+              }
+            } else if (event._tag === "RemoteAnswer") {
+              void getCallEngine()
+                .applyRemoteAnswer(event.sdp)
+                .catch(() => {});
+            } else if (event._tag === "RemoteOffer") {
+              void getCallEngine()
+                .handleRemoteOffer(event.sdp)
+                .then((sdpAnswer) => {
+                  if (sdpAnswer.length === 0) return;
+                  return runTeamdust(
+                    Effect.gen(function* () {
+                      const client = yield* TeamdustClient;
+                      yield* client["calls.sendRenegotiationAnswer"]({
+                        callId: event.callId,
+                        sdpAnswer,
+                        mediaAnswerUrl: event.mediaAnswerUrl,
+                        mediaLegId: event.mediaLegId,
+                      });
+                    }),
+                  );
+                })
+                .catch(() => {});
+            } else if (event._tag === "CallEnded") {
+              callEngineRef.current?.dispose();
+              setActiveCall(null);
+              setCallMinimized(false);
+            }
+          }),
+        );
+      }),
+      { signal: controller.signal },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  const handleConfirmJoinCall = useCallback(
+    async (options: { readonly audioOnly: boolean; readonly qualityPreset: CallQualityPreset }) => {
+      const target = callLaunchTarget;
+      if (target === null || callJoining) return;
+      setCallJoining(true);
+      setCallJoinError(null);
+      try {
+        const prepResult = await runTeamdust(
+          Effect.gen(function* () {
+            const rpc = yield* TeamdustClient;
+            return yield* rpc["calls.prepareMedia"]({});
+          }),
+        );
+        if (Exit.isFailure(prepResult)) {
+          setCallJoinError(String(prepResult.cause));
+          return;
+        }
+        const engine = getCallEngine();
+        const sdpOffer = await engine.createOfferSession({
+          iceServers: prepResult.value.iceServers,
+          audioOnly: options.audioOnly,
+          qualityPreset: options.qualityPreset,
+        });
+        const joinResult = await runTeamdust(
+          Effect.gen(function* () {
+            const rpc = yield* TeamdustClient;
+            if (target.kind === "meeting" && target.joinUrl) {
+              return yield* rpc["calls.joinMeeting"]({
+                joinUrl: target.joinUrl,
+                title: target.title,
+                ...(target.conversationId ? { conversationId: target.conversationId } : {}),
+                sdpOffer,
+                audioOnly: options.audioOnly,
+                qualityPreset: options.qualityPreset,
+              });
+            }
+            return yield* rpc["calls.startOneToOne"]({
+              peerMri: target.peerMri ?? "",
+              peerDisplayName: target.peerDisplayName ?? target.title,
+              ...(target.conversationId ? { conversationId: target.conversationId } : {}),
+              sdpOffer,
+              audioOnly: options.audioOnly,
+              qualityPreset: options.qualityPreset,
+            });
+          }),
+        );
+        if (Exit.isFailure(joinResult)) {
+          engine.dispose();
+          setCallJoinError(String(joinResult.cause));
+          return;
+        }
+        setActiveCall(joinResult.value);
+        setCallMinimized(false);
+        setCallLaunchTarget(null);
+      } catch (err) {
+        callEngineRef.current?.dispose();
+        setCallJoinError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setCallJoining(false);
+      }
+    },
+    [callJoining, callLaunchTarget, getCallEngine],
+  );
+
+  const handleToggleCallMute = useCallback(() => {
+    const current = activeCallRef.current;
+    if (current === null) return;
+    const nextMuted = !current.muted;
+    callEngineRef.current?.setMuted(nextMuted);
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["calls.updateLocalState"]({ callId: current.callId, muted: nextMuted });
+      }),
+    );
+  }, []);
+
+  const handleToggleCallCamera = useCallback(() => {
+    const current = activeCallRef.current;
+    if (current === null) return;
+    const nextCamera = !current.cameraOn;
+    void getCallEngine()
+      .setCameraEnabled(nextCamera)
+      .then((actual) =>
+        runTeamdust(
+          Effect.gen(function* () {
+            const rpc = yield* TeamdustClient;
+            yield* rpc["calls.updateLocalState"]({
+              callId: current.callId,
+              cameraOn: actual,
+              ...(actual ? { audioOnly: false } : {}),
+            });
+          }),
+        ),
+      );
+  }, [getCallEngine]);
+
+  const handleToggleCallScreenShare = useCallback(() => {
+    const current = activeCallRef.current;
+    if (current === null) return;
+    const nextShare = !current.screenSharing;
+    void getCallEngine()
+      .setScreenShareEnabled(nextShare)
+      .then((actual) =>
+        runTeamdust(
+          Effect.gen(function* () {
+            const rpc = yield* TeamdustClient;
+            yield* rpc["calls.updateLocalState"]({
+              callId: current.callId,
+              screenSharing: actual,
+            });
+          }),
+        ),
+      );
+  }, [getCallEngine]);
+
+  const handleSelectCallPreset = useCallback(
+    (preset: CallQualityPreset) => {
+      const current = activeCallRef.current;
+      if (current === null) return;
+      void getCallEngine()
+        .applyQualityParameters(preset)
+        .then(() =>
+          runTeamdust(
+            Effect.gen(function* () {
+              const rpc = yield* TeamdustClient;
+              yield* rpc["calls.updateLocalState"]({
+                callId: current.callId,
+                qualityPreset: preset,
+                audioOnly: preset === "audio",
+                ...(preset === "audio" ? { cameraOn: false } : {}),
+              });
+            }),
+          ),
+        );
+    },
+    [getCallEngine],
+  );
+
+  const handleLeaveCall = useCallback(() => {
+    const current = activeCallRef.current;
+    callEngineRef.current?.dispose();
+    setActiveCall(null);
+    setCallMinimized(false);
+    if (current === null) return;
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["calls.leave"]({ callId: current.callId });
+      }),
+    );
+  }, []);
 
   const selectedIdRef = useRef<string | null>(null);
   const threadRootRef = useRef<Message | null>(null);
@@ -896,7 +1164,22 @@ export function App() {
   const showFtsSearchPane = searchActive && searchQuery.trim().length > 0;
 
   let mainPane: React.ReactNode;
-  if (showFtsSearchPane) {
+  if (activeCall !== null && !callMinimized) {
+    mainPane = (
+      <CallStage
+        call={activeCall}
+        localStream={localCallStream}
+        remoteTracks={remoteCallTracks}
+        stats={callStats}
+        onMinimize={() => setCallMinimized(true)}
+        onToggleMute={handleToggleCallMute}
+        onToggleCamera={handleToggleCallCamera}
+        onToggleScreenShare={handleToggleCallScreenShare}
+        onSelectPreset={handleSelectCallPreset}
+        onLeave={handleLeaveCall}
+      />
+    );
+  } else if (showFtsSearchPane) {
     mainPane = (
       <SearchPane
         query={searchQuery}
@@ -924,6 +1207,16 @@ export function App() {
         onOpenPalette={() => setPaletteOpen(true)}
         onRsvp={handleRsvp}
         onOpenMeetingChat={openConversation}
+        onJoinMeeting={(event) => {
+          if (!event.joinUrl) return;
+          setCallJoinError(null);
+          setCallLaunchTarget({
+            kind: "meeting",
+            title: event.subject,
+            joinUrl: event.joinUrl,
+            ...(event.conversationId ? { conversationId: event.conversationId } : {}),
+          });
+        }}
       />
     );
   } else {
@@ -949,12 +1242,32 @@ export function App() {
         onToggleFavorite={() => void toggleFavorite()}
         onToggleSaved={() => void toggleSaved()}
         onOpenSnooze={() => setSnoozeOpen(true)}
+        onStartCall={({ peerMri, peerDisplayName, conversationId, audioOnly }) => {
+          setCallJoinError(null);
+          setCallLaunchTarget({
+            kind: "oneToOne",
+            title: peerDisplayName,
+            peerMri,
+            peerDisplayName,
+            conversationId,
+            defaultAudioOnly: audioOnly,
+          });
+        }}
       />
     );
   }
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-ground">
+      {activeCall !== null && callMinimized ? (
+        <CallMiniBar
+          call={activeCall}
+          stats={callStats}
+          onExpand={() => setCallMinimized(false)}
+          onToggleMute={handleToggleCallMute}
+          onLeave={handleLeaveCall}
+        />
+      ) : null}
       {error !== null ? (
         <div className="flex items-center justify-between border-b border-hairline bg-soft px-4 py-2 text-label text-danger">
           <span className="truncate">Sync refresh failed: {error}</span>
@@ -1075,6 +1388,16 @@ export function App() {
       />
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      <CallPreJoinModal
+        target={callLaunchTarget}
+        joining={callJoining}
+        error={callJoinError}
+        onClose={() => {
+          if (!callJoining) setCallLaunchTarget(null);
+        }}
+        onJoin={handleConfirmJoinCall}
+      />
     </div>
   );
 }

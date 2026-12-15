@@ -62,6 +62,7 @@ export interface EpconvCallResponse {
   readonly callId: string;
   readonly participantId: string;
   readonly mediaLegId: string;
+  readonly links: TrouterCallbackLinks;
   readonly status: number;
   readonly conversationController: string | null;
   readonly leaveUrl: string | null;
@@ -420,6 +421,7 @@ async function postEpconv(options: {
   readonly callId: string;
   readonly participantId: string;
   readonly mediaLegId: string;
+  readonly links: TrouterCallbackLinks;
   readonly payload: Record<string, unknown>;
   readonly conversationServiceUrl?: string;
   readonly fetchImpl?: typeof fetch;
@@ -443,7 +445,7 @@ async function postEpconv(options: {
   }
 
   const conv = asRecord(rawBody.conversation);
-  const convLinks = asRecord(conv.links);
+  const convLinks = asRecord(conv.links ?? rawBody.links);
   const callAcceptance = asRecord(rawBody.callAcceptance);
   const mediaContent = asRecord(callAcceptance.mediaContent ?? rawBody.mediaContent);
   const conversationController =
@@ -457,6 +459,7 @@ async function postEpconv(options: {
     callId: options.callId,
     participantId: options.participantId,
     mediaLegId: options.mediaLegId,
+    links: options.links,
     status: response.status,
     conversationController,
     leaveUrl,
@@ -492,6 +495,7 @@ export async function joinTeamsMeeting(options: JoinMeetingOptions): Promise<Epc
     callId,
     participantId,
     mediaLegId,
+    links,
     payload,
     ...(options.conversationServiceUrl !== undefined
       ? { conversationServiceUrl: options.conversationServiceUrl }
@@ -531,6 +535,7 @@ export async function startOneToOneCall(
     callId,
     participantId,
     mediaLegId,
+    links,
     payload,
     ...(options.conversationServiceUrl !== undefined
       ? { conversationServiceUrl: options.conversationServiceUrl }
@@ -565,11 +570,37 @@ export async function postCallControlLink(options: {
 export async function leaveTeamsCall(options: {
   readonly skypeToken: string;
   readonly leaveUrl: string;
+  readonly localParticipant?: LocalParticipantIdentity;
+  readonly participantId?: string;
   readonly chainId?: string;
   readonly conversationServiceUrl?: string;
   readonly fetchImpl?: typeof fetch;
 }): Promise<number> {
   const fetchFn = options.fetchImpl ?? fetch;
+  const payload =
+    options.localParticipant !== undefined
+      ? {
+          participants: {
+            from: {
+              id: options.localParticipant.mri,
+              displayName: options.localParticipant.displayName,
+              endpointId: options.localParticipant.endpointId,
+              participantId: options.participantId ?? options.localParticipant.participantId ?? "",
+              languageId: options.localParticipant.languageId ?? "en-US",
+            },
+          },
+          conversationTransactionEnd: {
+            reason: "noError",
+            code: 0,
+            phrase: "ConversationEnd",
+          },
+          callTransactionEnd: {
+            reason: "noError",
+            code: 0,
+            phrase: "CallEnd",
+          },
+        }
+      : {};
   const response = await fetchFn(
     toFlightproxyUrl(options.leaveUrl, options.conversationServiceUrl),
     {
@@ -578,7 +609,7 @@ export async function leaveTeamsCall(options: {
         skypeToken: options.skypeToken,
         ...(options.chainId !== undefined ? { chainId: options.chainId } : {}),
       }),
-      body: "{}",
+      body: JSON.stringify(payload),
     },
   );
   return response.status;

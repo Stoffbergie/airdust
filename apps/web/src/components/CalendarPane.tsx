@@ -1,6 +1,12 @@
 import type { CalendarEvent, MeetingRsvpAction } from "@teamdust/contracts";
 import { formatDayHeading, formatMeetingRange } from "@teamdust/shared/timeWords";
-import { CalendarIcon, CommandIcon, ExternalLinkIcon, MessageSquareIcon } from "lucide-react";
+import {
+  CalendarIcon,
+  CommandIcon,
+  ExternalLinkIcon,
+  MessageSquareIcon,
+  VideoIcon,
+} from "lucide-react";
 
 import { openExternalLink } from "../lib/external.ts";
 import { useNowMillis } from "../lib/useNow.ts";
@@ -15,6 +21,7 @@ interface CalendarPaneProps {
   readonly onOpenPalette: () => void;
   readonly onRsvp: (eventId: string, action: MeetingRsvpAction) => Promise<void>;
   readonly onOpenMeetingChat: (conversationId: string) => void;
+  readonly onJoinMeeting: (event: CalendarEvent) => void;
 }
 
 const RSVP_OPTIONS: ReadonlyArray<{
@@ -34,6 +41,7 @@ export function CalendarPane({
   onOpenPalette,
   onRsvp,
   onOpenMeetingChat,
+  onJoinMeeting,
 }: CalendarPaneProps) {
   const nowMillis = useNowMillis();
   const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
@@ -150,14 +158,23 @@ export function CalendarPane({
                               </Button>
                             ) : null}
                             {event.joinUrl ? (
-                              <Button
-                                tone="soft"
-                                onClick={() => void openExternalLink(event.joinUrl as string)}
-                                className="h-header-button px-3 text-label"
-                              >
-                                Join
-                                <ExternalLinkIcon size={13} strokeWidth={2.2} />
-                              </Button>
+                              <>
+                                <Button
+                                  tone="main"
+                                  onClick={() => onJoinMeeting(event)}
+                                  className="h-header-button px-3 text-label"
+                                >
+                                  <VideoIcon size={13} strokeWidth={2.2} />
+                                  Join
+                                </Button>
+                                <IconButton
+                                  label="Open meeting in browser"
+                                  size="header"
+                                  onClick={() => void openExternalLink(event.joinUrl as string)}
+                                >
+                                  <ExternalLinkIcon size={13} strokeWidth={2.2} />
+                                </IconButton>
+                              </>
                             ) : null}
                           </div>
                         </article>

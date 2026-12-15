@@ -9,10 +9,12 @@ import {
   MailOpenIcon,
   MessageSquareReplyIcon,
   PencilIcon,
+  PhoneIcon,
   ReplyIcon,
   StarIcon,
   Trash2Icon,
   UsersIcon,
+  VideoIcon,
   XIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -70,6 +72,12 @@ interface ThreadPaneProps {
   readonly onToggleFavorite: () => void;
   readonly onToggleSaved: () => void;
   readonly onOpenSnooze: () => void;
+  readonly onStartCall?: (options: {
+    readonly peerMri: string;
+    readonly peerDisplayName: string;
+    readonly conversationId: string;
+    readonly audioOnly: boolean;
+  }) => void;
 }
 
 interface MessageRowProps {
@@ -307,6 +315,7 @@ export function ThreadPane({
   onToggleFavorite,
   onToggleSaved,
   onOpenSnooze,
+  onStartCall,
 }: ThreadPaneProps) {
   const [membersOpen, setMembersOpen] = useState(false);
 
@@ -389,6 +398,37 @@ export function ThreadPane({
           </IconButton>
 
           <span className="flex-1" />
+
+          {conversation.kind === "dm" && conversation.otherMri && onStartCall ? (
+            <>
+              <IconButton
+                label="Audio call"
+                onClick={() =>
+                  onStartCall({
+                    peerMri: conversation.otherMri as string,
+                    peerDisplayName: conversation.title,
+                    conversationId: conversation.id,
+                    audioOnly: true,
+                  })
+                }
+              >
+                <PhoneIcon {...ICON} />
+              </IconButton>
+              <IconButton
+                label="Video call"
+                onClick={() =>
+                  onStartCall({
+                    peerMri: conversation.otherMri as string,
+                    peerDisplayName: conversation.title,
+                    conversationId: conversation.id,
+                    audioOnly: false,
+                  })
+                }
+              >
+                <VideoIcon {...ICON} />
+              </IconButton>
+            </>
+          ) : null}
 
           <IconButton label="Command palette (Cmd+K)" onClick={onOpenPalette}>
             <CommandIcon {...ICON} />

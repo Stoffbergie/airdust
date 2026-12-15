@@ -56,6 +56,57 @@ let mainWindow: Electron.BrowserWindow | null = null;
 let isQuitting = false;
 let serverConnection: DesktopServerConnection | null = null;
 
+function configureMediaPermissions(allowedOrigin: string): void {
+  const defaultSession = Electron.session.defaultSession;
+  const isAllowedOrigin = (rawUrl: string): boolean => {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === "teamdust:") return true;
+      return parsed.origin === allowedOrigin;
+    } catch {
+      return false;
+    }
+  };
+
+  defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    if (!isAllowedOrigin(requestingOrigin)) return false;
+    return (
+      permission === "media" || permission === "display-capture" || permission === "notifications"
+    );
+  });
+
+  defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const origin = webContents.getURL();
+    if (!isAllowedOrigin(origin)) {
+      callback(false);
+      return;
+    }
+    const allowed =
+      permission === "media" || permission === "display-capture" || permission === "notifications";
+    callback(allowed);
+  });
+
+  defaultSession.setDisplayMediaRequestHandler(
+    async (_request, callback) => {
+      try {
+        const sources = await Electron.desktopCapturer.getSources({
+          types: ["screen", "window"],
+          thumbnailSize: { width: 1, height: 1 },
+        });
+        const primary = sources[0];
+        if (primary === undefined) {
+          callback({});
+          return;
+        }
+        callback({ video: primary });
+      } catch {
+        callback({});
+      }
+    },
+    { useSystemPicker: process.platform === "darwin" },
+  );
+}
+
 function createMainWindow(): Electron.BrowserWindow {
   const win = new Electron.BrowserWindow({
     width: 1320,
@@ -165,6 +216,8 @@ const startDesktop = Effect.gen(function* () {
   if (devServerUrl === undefined) {
     handleAppProtocol(webDirectory, serverOriginOf(backend.connection.socketUrl));
   }
+  const allowedOrigin = devServerUrl ? new URL(devServerUrl).origin : new URL(APP_URL).origin;
+  configureMediaPermissions(allowedOrigin);
   mainWindow = createMainWindow();
   yield* Effect.callback<void>((resume) => {
     Electron.app.once("will-quit", () => resume(Effect.void));

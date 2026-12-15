@@ -84,10 +84,13 @@ describe("sdpNgc", () => {
     expect(ngc).toContain("a=msid-semantic: WMS *");
     expect(ngc).toContain("m=audio 51234 RTP/SAVP 111 103");
     expect(ngc).toContain("c=IN IP4 198.51.100.10");
-    expect(ngc).toContain("m=video 51234 RTP/SAVP 106 107 108 109 98 99 96 97");
+    expect(ngc).toContain("m=video 51234 RTP/SAVPF 106 107 108 109 98 99 96 97");
     expect(ngc).toContain("a=label:main-audio");
     expect(ngc).toContain("a=label:main-video");
+    expect(ngc).toContain("a=x-signaling-fb:* x-message app recv:dsh");
+    expect(ngc).toContain("a=x-signaling-fb:* x-message app send:src recv:src,vc");
     expect(ngc).toContain("max-fs=3600");
+    expect(ngc).toContain("max-br=2000");
     expect(ngc).toContain("a=x-ssrc-range:1001001-1001001");
     expect(ngc).toContain("a=x-ssrc-range:2002002-2002101");
     expect(ngc).not.toContain("generation 0");
@@ -135,6 +138,45 @@ describe("sdpNgc", () => {
         maxBitrateKbps: 1500,
       },
     ]);
+  });
+
+  it("normalizes a live Microsoft Teams SFU answer with rejected video missing mid", () => {
+    const liveSfuAnswer = [
+      "v=0",
+      "o=- 0 0 IN IP4 52.114.1.1",
+      "s=session",
+      "c=IN IP4 52.114.1.1",
+      "b=CT:10000000",
+      "t=0 0",
+      "a=group:BUNDLE 0 1",
+      "a=x-plaza-msi-range:1-100 101-200",
+      "m=audio 3478 RTP/SAVP 111",
+      "c=IN IP4 52.114.1.1",
+      "a=x-signaling-fb:* x-message app send:dsh",
+      "a=x-source-streamid:201",
+      "a=rtcp:3478",
+      "a=setup:passive",
+      "a=ice-ufrag:QXC9",
+      "a=ice-pwd:abcdef0123456789abcdef01",
+      "a=rtcp-mux",
+      "a=label:main-audio",
+      "a=mid:0",
+      "a=rtpmap:111 OPUS/48000/2",
+      "a=ptime:20",
+      "a=fingerprint:sha-256 AA:BB:CC",
+      "a=x-ssrc-range:1000-1000",
+      "m=video 0 RTP/AVP 107 99",
+      "a=label:main-video",
+    ].join("\r\n");
+
+    const parsed = fromNgcSdp(liveSfuAnswer, SAMPLE_CHROMIUM_SDP);
+    expect(parsed.browserSdp).not.toContain("a=x-plaza-msi-range:");
+    expect(parsed.browserSdp).toContain("a=group:BUNDLE 0\r\n");
+    expect(parsed.browserSdp).toContain("m=audio 3478 UDP/TLS/RTP/SAVPF 111");
+    expect(parsed.browserSdp).toContain("a=ssrc:1000 cname:teams-main-audio");
+    expect(parsed.browserSdp).toContain("m=video 0 UDP/TLS/RTP/SAVPF 107 99");
+    expect(parsed.browserSdp).toContain("a=mid:1");
+    expect(parsed.browserSdp).toContain("a=inactive");
   });
 });
 

@@ -1,7 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalConsole:off globalTimers:off globalDate:off -- Safe macOS diagnostic probe for Teams WebRTC calling prerequisites and solo epconv handshake.
 import * as NodeCrypto from "node:crypto";
 
-import { joinTeamsMeeting, leaveTeamsCall } from "../apps/server/src/teams/calling/epconvClient.ts";
+import {
+  buildAcceptanceAckPayload,
+  joinTeamsMeeting,
+  leaveTeamsCall,
+  postCallControlLink,
+  type LocalParticipantIdentity,
+  type TrouterCallbackLinks,
+} from "../apps/server/src/teams/calling/epconvClient.ts";
 import { parseTeamsMeetingLink } from "../apps/server/src/teams/calling/meetingLink.ts";
 import { toNgcSdp } from "../apps/server/src/teams/calling/sdpNgc.ts";
 import { fetchTrapIceServers } from "../apps/server/src/teams/calling/trapRelay.ts";
@@ -57,7 +64,7 @@ function buildProbeSdpOffer(): string {
       "a=fmtp:111 minptime=10;useinbandfec=1",
       "a=ssrc:1001001 cname:teamdust-probe",
       "a=candidate:1 1 UDP 2122260223 192.0.2.1 50000 typ host",
-      "m=video 9 UDP/TLS/RTP/SAVPF 106 107",
+      "m=video 9 UDP/TLS/RTP/SAVPF 107 99",
       "c=IN IP4 0.0.0.0",
       `a=ice-ufrag:${ufrag}`,
       `a=ice-pwd:${pwd}`,
@@ -66,14 +73,14 @@ function buildProbeSdpOffer(): string {
       "a=mid:1",
       "a=sendrecv",
       "a=rtcp-mux",
-      "a=rtpmap:106 H264/90000",
-      "a=fmtp:106 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f;sps-pps-idr-in-keyframe=1",
-      "a=rtcp-fb:106 nack",
-      "a=rtcp-fb:106 nack pli",
-      "a=rtcp-fb:106 ccm fir",
-      "a=rtcp-fb:106 transport-cc",
-      "a=rtpmap:107 rtx/90000",
-      "a=fmtp:107 apt=106",
+      "a=rtpmap:107 H264/90000",
+      "a=fmtp:107 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42C02A;sps-pps-idr-in-keyframe=1",
+      "a=rtcp-fb:107 nack",
+      "a=rtcp-fb:107 nack pli",
+      "a=rtcp-fb:107 ccm fir",
+      "a=rtcp-fb:107 transport-cc",
+      "a=rtpmap:99 rtx/90000",
+      "a=fmtp:99 apt=107",
       "a=ssrc:2002002 cname:teamdust-probe",
       "a=candidate:1 1 UDP 2122260223 192.0.2.1 50000 typ host",
     ].join("\r\n"),
@@ -108,6 +115,12 @@ async function main(): Promise<void> {
     readonly phrase?: string;
     readonly sdpLines?: ReadonlyArray<string>;
   }> = [];
+  let activeCallId: string | null = null;
+  let activeParticipantId: string | null = null;
+  let activeLocalParticipant: LocalParticipantIdentity | null = null;
+  let activeLinks: TrouterCallbackLinks | null = null;
+  let leaveUrl: string | null = null;
+
   const trouter = new TrouterClient({
     skypeToken: session.skypeToken,
     authToken: session.authToken.token,
@@ -125,6 +138,21 @@ async function main(): Promise<void> {
         payload) as Record<string, unknown>;
       const mc = (ca.mediaContent ?? {}) as Record<string, unknown>;
       const blob = typeof mc.blob === "string" ? mc.blob : "";
+      if (event.kind === "mediaAnswer" && activeLinks !== null) {
+        const caLinks = (ca.links ?? {}) as Record<string, unknown>;
+        const ackUrl = typeof caLinks.acknowledgement === "string" ? caLinks.acknowledgement : "";
+        if (ackUrl.length > 0) {
+          void postCallControlLink({
+            skypeToken: session.skypeToken,
+            url: ackUrl,
+            body: buildAcceptanceAckPayload(activeLinks),
+            ...(activeCallId !== null ? { chainId: activeCallId } : {}),
+            conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+          })
+            .then((res) => console.log("[--solo-join] acceptance ack status", res.status))
+            .catch(() => {});
+        }
+      }
       const safeSdpLines =
         blob.length > 0
           ? blob
@@ -153,7 +181,6 @@ async function main(): Promise<void> {
     },
   });
 
-  let leaveUrl: string | null = null;
   try {
     const allocation = await trouter.connect();
     console.log("[3/3] Trouter v4 connected (read-only)", {
@@ -182,18 +209,23 @@ async function main(): Promise<void> {
         organizerId: session.selfMri.replace(/^8:orgid:/, ""),
         meetingType: "scheduled" as const,
       };
+      const localParticipant: LocalParticipantIdentity = {
+        mri: session.selfMri,
+        displayName: "Teamdust Probe",
+        endpointId: trouter.endpointId,
+      };
+      activeLocalParticipant = localParticipant;
       const result = await joinTeamsMeeting({
         skypeToken: session.skypeToken,
         locator,
-        localParticipant: {
-          mri: session.selfMri,
-          displayName: "Teamdust Probe",
-          endpointId: trouter.endpointId,
-        },
+        localParticipant,
         trouterSurl: allocation.surl,
         sdpOffer: buildProbeSdpOffer(),
         conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
       });
+      activeCallId = result.callId;
+      activeParticipantId = result.participantId;
+      activeLinks = result.links;
       leaveUrl = result.leaveUrl;
       console.log("[--solo-join] epconv response", {
         status: result.status,
@@ -215,6 +247,9 @@ async function main(): Promise<void> {
       const leaveStatus = await leaveTeamsCall({
         skypeToken: session.skypeToken,
         leaveUrl,
+        ...(activeLocalParticipant !== null ? { localParticipant: activeLocalParticipant } : {}),
+        ...(activeParticipantId !== null ? { participantId: activeParticipantId } : {}),
+        ...(activeCallId !== null ? { chainId: activeCallId } : {}),
         conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
       });
       console.log("[cleanup] leaveTeamsCall status", leaveStatus);
