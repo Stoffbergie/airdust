@@ -32,7 +32,7 @@ function triggerBackgroundSync(): void {
 }
 
 /** Probes signed-in Microsoft Teams accounts through the local RPC server. */
-export function useSessionProbe(preview: DesktopSetupStatus | null) {
+export function useSessionProbe(preview: DesktopSetupStatus | null, onProbeError?: () => void) {
   const [session, setSession] = useState<SetupSessionProbe>(INITIAL_SESSION);
 
   const probeSession = useCallback(() => {
@@ -54,6 +54,7 @@ export function useSessionProbe(preview: DesktopSetupStatus | null) {
             accounts: [],
             error: failure instanceof Error ? failure.message : String(failure),
           });
+          onProbeError?.();
           return;
         }
         const accounts = exit.value;
@@ -70,8 +71,9 @@ export function useSessionProbe(preview: DesktopSetupStatus | null) {
           accounts: [],
           error: error instanceof Error ? error.message : String(error),
         });
+        onProbeError?.();
       });
-  }, [preview]);
+  }, [onProbeError, preview]);
 
   return { session, probeSession };
 }

@@ -196,7 +196,7 @@ export function useSetupController(): SetupController {
   const [preview] = useState<DesktopSetupStatus | null>(() => readSetupPreviewScenario());
   const { status, setStatus, loading, refreshStatus } = useSetupStatusSource(preview);
   const [seenSteps, setSeenSteps] = useState<ReadonlyArray<SetupStepId>>([]);
-  const { session, probeSession } = useSessionProbe(preview);
+  const { session, probeSession } = useSessionProbe(preview, refreshStatus);
   const keychain = useKeychainUnlock({ preview, setStatus, refreshStatus, probeSession });
   const permissions = usePermissionActions(preview, setStatus);
   const progression = useStepProgression({

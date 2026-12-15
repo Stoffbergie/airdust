@@ -44,6 +44,7 @@ let cachedTokenState: {
 } | null = null;
 
 let inFlightKeyPromise: Promise<Buffer> | null = null;
+let cachedKeyRejected = false;
 
 /** Clears the in-memory Teams token cache so the next read re-parses the local Cookies store. */
 export function invalidateTokenCache(): void {
@@ -108,6 +109,7 @@ function writeCachedDecryptionKey(key: Buffer): void {
   NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
   NodeFS.writeFileSync(target, key, { mode: 0o600 });
   NodeFS.chmodSync(target, 0o600);
+  cachedKeyRejected = false;
 }
 
 function isDesktopSetupCompleted(): boolean {
@@ -211,7 +213,7 @@ export function probeLocalTeamsAccess(): {
   }
   return {
     teamsData: probeCookiesAccess(cookiesDbPath()),
-    keychainCached: readCachedDecryptionKey() !== null,
+    keychainCached: !cachedKeyRejected && readCachedDecryptionKey() !== null,
   };
 }
 
@@ -282,6 +284,23 @@ function readCookieRows(dbPath: string): ReadonlyArray<CookieRow> {
   }
 }
 
+function getFreshCachedTokens(
+  dbPath: string,
+  fingerprint: string,
+  nowMs: number,
+): ReadonlyArray<ExtractedToken> | null {
+  if (
+    cachedTokenState === null ||
+    cachedTokenState.dbPath !== dbPath ||
+    cachedTokenState.fingerprint !== fingerprint ||
+    nowMs - cachedTokenState.cachedAtMs >= TOKEN_CACHE_TTL_MS
+  ) {
+    return null;
+  }
+  const active = filterActiveTokens(cachedTokenState.tokens);
+  return active.length > 0 && active.length === cachedTokenState.tokens.length ? active : null;
+}
+
 async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
   if (process.platform !== "darwin") {
     throw new Error(
@@ -292,26 +311,18 @@ async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
   assertCookiesReadable(dbPath);
   const nowMs = Date.now();
   const fingerprint = readCookiesFingerprint(dbPath);
-  if (
-    cachedTokenState !== null &&
-    cachedTokenState.dbPath === dbPath &&
-    cachedTokenState.fingerprint === fingerprint &&
-    nowMs - cachedTokenState.cachedAtMs < TOKEN_CACHE_TTL_MS
-  ) {
-    const active = filterActiveTokens(cachedTokenState.tokens);
-    if (active.length > 0 && active.length === cachedTokenState.tokens.length) {
-      return active;
-    }
-  }
+  const freshCached = getFreshCachedTokens(dbPath, fingerprint, nowMs);
+  if (freshCached !== null) return freshCached;
 
   const rows = readCookieRows(dbPath);
-  const cachedKey = readCachedDecryptionKey();
+  const cachedKey = cachedKeyRejected ? null : readCachedDecryptionKey();
   if (cachedKey !== null) {
     const outcome = extractTokensWithKey(rows, cachedKey);
     if (outcome.tokens.length > 0 || outcome.decryptFailures === 0) {
       cachedTokenState = { dbPath, fingerprint, cachedAtMs: nowMs, tokens: outcome.tokens };
       return filterActiveTokens(outcome.tokens);
     }
+    cachedKeyRejected = true;
   }
   if (shouldDeferKeychainPrompt()) {
     throw new Error("Allow macOS Keychain access in Teamdust setup to connect Microsoft Teams.");
@@ -388,11 +399,13 @@ export function scanLocalTeamsPresence(
 ): ReadonlyArray<CachedPresenceEntry> {
   if (process.platform !== "darwin") return [];
   const now = Date.now();
-  const entries =
-    cachedPresenceState !== null && cachedPresenceState.expiresAt > now
-      ? cachedPresenceState.entries
-      : loadPresenceEntriesFromDisk();
-  cachedPresenceState = { entries, expiresAt: now + PRESENCE_CACHE_TTL_MS };
+  let entries: ReadonlyArray<CachedPresenceEntry>;
+  if (cachedPresenceState !== null && cachedPresenceState.expiresAt > now) {
+    entries = cachedPresenceState.entries;
+  } else {
+    entries = loadPresenceEntriesFromDisk();
+    cachedPresenceState = { entries, expiresAt: now + PRESENCE_CACHE_TTL_MS };
+  }
 
   if (userMris.length === 0) return entries;
   const map = new Map(entries.map((entry) => [entry.mri.toLowerCase(), entry]));
