@@ -848,6 +848,7 @@ export function App() {
   const selectedRef = useRef<SelectedConversation | null>(null);
   const activeTenantIdRef = useRef<string | null>(null);
   const showAllActivityAccountsRef = useRef(false);
+  const activityScopeEpochRef = useRef(0);
   const pendingNotificationTargetRef = useRef<PendingNavigationTarget | null>(null);
   const threadRootRef = useRef<Message | null>(null);
   const conversationsRef = useRef<ReadonlyArray<Conversation>>([]);
@@ -1175,6 +1176,7 @@ export function App() {
 
   const refreshActivityAndCounts = useCallback(async (tenantId?: string) => {
     const epoch = accountEpochRef.current;
+    const scopeEpoch = activityScopeEpochRef.current;
     const allTenants = showAllActivityAccountsRef.current;
     const requestedTenant = tenantId ?? activeTenantIdRef.current;
     if (
@@ -1210,6 +1212,7 @@ export function App() {
     if (
       Exit.isFailure(result) ||
       accountEpochRef.current !== epoch ||
+      activityScopeEpochRef.current !== scopeEpoch ||
       (!allTenants && requestedTenant !== null && activeTenantIdRef.current !== requestedTenant)
     ) {
       return;
@@ -1300,6 +1303,7 @@ export function App() {
         accountRefreshPendingRef.current = false;
         const seq = ++refreshSeqRef.current;
         const epoch = accountEpochRef.current;
+        const scopeEpoch = activityScopeEpochRef.current;
         const result = await fetchAccountSlices(showAllActivityAccountsRef.current);
         if (seq < latestAppliedSeqRef.current || accountEpochRef.current !== epoch) continue;
         latestAppliedSeqRef.current = seq;
@@ -1318,7 +1322,9 @@ export function App() {
         setConversations(data.conversations);
         setTeams(data.teams);
         setCalendar(data.calendar);
-        setActivity(data.activity);
+        if (activityScopeEpochRef.current === scopeEpoch) {
+          setActivity(data.activity);
+        }
         setPresenceList(data.presence);
         setBookmarkedMessages(data.bookmarkedMessages);
         syncSelectedToConversations(data.conversations);
@@ -3208,6 +3214,7 @@ export function App() {
   const handleToggleAllActivityAccounts = useCallback(() => {
     const next = !showAllActivityAccountsRef.current;
     showAllActivityAccountsRef.current = next;
+    activityScopeEpochRef.current += 1;
     setShowAllActivityAccounts(next);
     void refreshActivityAndCounts();
   }, [refreshActivityAndCounts]);

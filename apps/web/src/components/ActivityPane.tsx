@@ -1,7 +1,7 @@
 import type { Account, ActivityItem } from "@teamdust/contracts";
 import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
 import { CheckIcon, CornerUpLeftIcon, SendHorizontalIcon, XIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type ActivityFilter,
@@ -71,6 +71,15 @@ function isEditableElement(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
 
+function isInteractiveControl(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.closest(
+      "button, a, input, textarea, select, [role='button'], [role='tab'], [contenteditable='true']",
+    ) !== null
+  );
+}
+
 function accountShortLabel(account: Account | undefined): string | null {
   if (account === undefined) return null;
   const domain = account.upn.split("@")[1]?.split(".")[0]?.trim();
@@ -100,6 +109,7 @@ export function ActivityPane({
   const [replyText, setReplyText] = useState("");
   const [replySending, setReplySending] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
+  const replySeqRef = useRef(0);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const grouped = useMemo(() => groupActivityItems(items), [items]);
@@ -137,6 +147,14 @@ export function ActivityPane({
   const activeRow: GroupedActivityRow | null =
     activeIndex >= 0 ? (visible[activeIndex] ?? null) : null;
 
+  const resetReplyComposer = useCallback((nextRowId: string | null) => {
+    replySeqRef.current += 1;
+    setReplyRowId(nextRowId);
+    setReplyText("");
+    setReplySending(false);
+    setReplyError(null);
+  }, []);
+
   useEffect(() => {
     if (shortcutsDisabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -150,7 +168,9 @@ export function ActivityPane({
         const nextRow = visible[nextIndex];
         if (nextRow !== undefined) {
           setActiveId(nextRow.id);
-          rowRefs.current.get(nextRow.id)?.scrollIntoView({ block: "nearest" });
+          const rowEl = rowRefs.current.get(nextRow.id);
+          rowEl?.scrollIntoView({ block: "nearest" });
+          rowEl?.querySelector("button")?.focus({ preventScroll: true });
         }
         return;
       }
@@ -162,12 +182,15 @@ export function ActivityPane({
         const nextRow = visible[nextIndex];
         if (nextRow !== undefined) {
           setActiveId(nextRow.id);
-          rowRefs.current.get(nextRow.id)?.scrollIntoView({ block: "nearest" });
+          const rowEl = rowRefs.current.get(nextRow.id);
+          rowEl?.scrollIntoView({ block: "nearest" });
+          rowEl?.querySelector("button")?.focus({ preventScroll: true });
         }
         return;
       }
 
       if (event.key === "Enter" && activeRow !== null) {
+        if (isInteractiveControl(event.target)) return;
         event.preventDefault();
         onOpenItem({
           tenantId: activeRow.tenantId,
@@ -193,9 +216,7 @@ export function ActivityPane({
 
       if (event.key === "r" && !event.shiftKey && activeRow !== null && !isReadOnly) {
         event.preventDefault();
-        setReplyRowId(activeRow.id);
-        setReplyText("");
-        setReplyError(null);
+        resetReplyComposer(activeRow.id);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -209,6 +230,7 @@ export function ActivityPane({
     onMarkAllRead,
     onMarkItemsRead,
     onOpenItem,
+    resetReplyComposer,
     shortcutsDisabled,
     unreadCount,
     visible,
@@ -217,6 +239,7 @@ export function ActivityPane({
   const submitQuickReply = async (row: GroupedActivityRow) => {
     const trimmed = replyText.trim();
     if (trimmed.length === 0 || replySending) return;
+    const seq = ++replySeqRef.current;
     setReplySending(true);
     setReplyError(null);
     const ok = await onQuickReply({
@@ -227,6 +250,7 @@ export function ActivityPane({
       text: trimmed,
       itemIds: row.itemIds,
     });
+    if (replySeqRef.current !== seq) return;
     setReplySending(false);
     if (!ok) {
       setReplyError("Couldn’t send reply. Check your connection and try again.");
@@ -402,9 +426,7 @@ export function ActivityPane({
                           size="small"
                           onClick={() => {
                             setActiveId(row.id);
-                            setReplyRowId(isReplying ? null : row.id);
-                            setReplyText("");
-                            setReplyError(null);
+                            resetReplyComposer(isReplying ? null : row.id);
                           }}
                         >
                           <CornerUpLeftIcon {...SMALL_ICON} aria-hidden="true" />
@@ -439,11 +461,11 @@ export function ActivityPane({
                           onKeyDown={(event) => {
                             if (event.key === "Escape") {
                               event.preventDefault();
-                              setReplyRowId(null);
-                              setReplyText("");
-                              setReplyError(null);
+                              resetReplyComposer(null);
                             }
                           }}
+                          readOnly={replySending}
+                          aria-busy={replySending}
                           placeholder={`Reply in ${row.conversationTitle}…`}
                           aria-label={`Reply in ${row.conversationTitle}`}
                           className="h-8 min-w-0 flex-1 select-text rounded-button border border-hairline-strong bg-field px-2.5 text-ui text-fg outline-none transition-colors duration-120 focus:border-muted"
@@ -459,11 +481,7 @@ export function ActivityPane({
                         <IconButton
                           label="Cancel reply"
                           size="small"
-                          onClick={() => {
-                            setReplyRowId(null);
-                            setReplyText("");
-                            setReplyError(null);
-                          }}
+                          onClick={() => resetReplyComposer(null)}
                         >
                           <XIcon {...MARKER_ICON} aria-hidden="true" />
                         </IconButton>
