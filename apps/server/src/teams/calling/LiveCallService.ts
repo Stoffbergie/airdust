@@ -137,6 +137,7 @@ export const layer = Layer.effect(
 
     let activeTrouter: TrouterClient | null = null;
     let activeCall: ActiveLiveCallContext | null = null;
+    let startingCall = false;
 
     const publishEvent = (event: CallSignalEvent): void => {
       runSync(PubSub.publish(eventsHub, event));
@@ -348,7 +349,7 @@ export const layer = Layer.effect(
           if (isReadOnly) {
             return yield* new ReadOnlyModeError({ operation: "calls.joinMeeting" });
           }
-          if (activeCall !== null) {
+          if (activeCall !== null || startingCall) {
             return yield* new InvalidInputError({
               reason: "A call is already active. Leave the current call before joining another.",
             });
@@ -360,102 +361,121 @@ export const layer = Layer.effect(
             });
           }
 
+          startingCall = true;
           return yield* Effect.tryPromise({
             try: async () => {
-              const api = getSharedTeamsApiClient(input.tenantId);
-              const session = await api.ensureSession();
-              const trouter = await ensureTrouterConnected(session);
-              const allocation = trouter.currentAllocation;
-              if (allocation === null) {
-                throw new Error("Trouter allocation unavailable.");
-              }
-
-              const callId = NodeCrypto.randomUUID();
-              const participantId = NodeCrypto.randomUUID();
-              const mediaLegId = NodeCrypto.randomBytes(8).toString("hex").toUpperCase();
-              const callHash = NodeCrypto.createHash("sha256")
-                .update(callId)
-                .digest("hex")
-                .slice(0, 8);
-              const localParticipant: LocalParticipantIdentity = {
-                mri: session.selfMri,
-                displayName: displayNameFromUpn(session.upn),
-                endpointId: trouter.endpointId,
-                participantId,
-              };
-              const links = buildTrouterCallbackLinks(
-                allocation.surl,
-                localParticipant.endpointId,
-                callHash,
-              );
-              const ngcOffer = toNgcSdp({
-                sdp: input.sdpOffer,
-                audioOnly: input.audioOnly,
-              });
-
-              const call: ActiveLiveCallContext = {
-                callId,
-                participantId,
-                mediaLegId,
-                localParticipant,
-                links,
-                offerSdp: input.sdpOffer,
-                session,
-                leaveUrl: null,
-                endUrl: null,
-                renegotiationUrl: null,
-                pendingMediaAnswerUrl: null,
-                renegCounter: 0,
-              };
-              const snapshot = buildInitialSnapshot({
-                callId,
-                phase: "joining",
-                direction: "meeting",
-                title: input.title || "Teams Meeting",
-                conversationId: input.conversationId ?? locator.threadId,
-                joinUrl: input.joinUrl,
-                nowIso: new Date().toISOString(),
-                connected: false,
-                audioOnly: input.audioOnly,
-                qualityPreset: input.qualityPreset,
-                selfMri: session.selfMri,
-                selfDisplayName: localParticipant.displayName,
-                dominantSpeakerMri: null,
-              });
-              activeCall = call;
-              setSnapshotSync(snapshot);
-
-              let result;
               try {
-                result = await joinTeamsMeeting({
-                  skypeToken: session.skypeToken,
-                  locator,
-                  localParticipant,
-                  trouterSurl: allocation.surl,
-                  sdpOffer: ngcOffer,
-                  callId,
-                  mediaLegId,
-                  modalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
-                  conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
-                });
-              } catch (err) {
-                if (activeCall?.callId === callId) {
-                  activeCall = null;
-                  setSnapshotSync(null);
+                const api = getSharedTeamsApiClient(input.tenantId);
+                const session = await api.ensureSession();
+                const trouter = await ensureTrouterConnected(session);
+                const allocation = trouter.currentAllocation;
+                if (allocation === null) {
+                  throw new Error("Trouter allocation unavailable.");
                 }
-                throw err;
-              }
 
-              call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
-              if (result.callAcceptance !== null) {
-                handleCallAcceptance(call, result.callAcceptance);
-              } else if (result.sdpAnswer !== null) {
-                handleCallAcceptance(call, {
-                  mediaContent: { blob: result.sdpAnswer },
+                const callId = NodeCrypto.randomUUID();
+                const participantId = NodeCrypto.randomUUID();
+                const mediaLegId = NodeCrypto.randomBytes(8).toString("hex").toUpperCase();
+                const callHash = NodeCrypto.createHash("sha256")
+                  .update(callId)
+                  .digest("hex")
+                  .slice(0, 8);
+                const localParticipant: LocalParticipantIdentity = {
+                  mri: session.selfMri,
+                  displayName: displayNameFromUpn(session.upn),
+                  endpointId: trouter.endpointId,
+                  participantId,
+                };
+                const links = buildTrouterCallbackLinks(
+                  allocation.surl,
+                  localParticipant.endpointId,
+                  callHash,
+                );
+                const ngcOffer = toNgcSdp({
+                  sdp: input.sdpOffer,
+                  audioOnly: input.audioOnly,
                 });
-              }
 
-              return getSnapshotSync() ?? snapshot;
+                const call: ActiveLiveCallContext = {
+                  callId,
+                  participantId,
+                  mediaLegId,
+                  localParticipant,
+                  links,
+                  offerSdp: input.sdpOffer,
+                  session,
+                  leaveUrl: null,
+                  endUrl: null,
+                  renegotiationUrl: null,
+                  pendingMediaAnswerUrl: null,
+                  renegCounter: 0,
+                };
+                const snapshot = buildInitialSnapshot({
+                  callId,
+                  phase: "joining",
+                  direction: "meeting",
+                  title: input.title || "Teams Meeting",
+                  conversationId: input.conversationId ?? locator.threadId,
+                  joinUrl: input.joinUrl,
+                  nowIso: new Date().toISOString(),
+                  connected: false,
+                  audioOnly: input.audioOnly,
+                  qualityPreset: input.qualityPreset,
+                  selfMri: session.selfMri,
+                  selfDisplayName: localParticipant.displayName,
+                  dominantSpeakerMri: null,
+                });
+                activeCall = call;
+                setSnapshotSync(snapshot);
+
+                let result;
+                try {
+                  result = await joinTeamsMeeting({
+                    skypeToken: session.skypeToken,
+                    locator,
+                    localParticipant,
+                    trouterSurl: allocation.surl,
+                    sdpOffer: ngcOffer,
+                    callId,
+                    mediaLegId,
+                    modalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
+                    conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+                  });
+                } catch (err) {
+                  if (activeCall?.callId === callId) {
+                    activeCall = null;
+                    setSnapshotSync(null);
+                  }
+                  throw err;
+                }
+
+                if (activeCall !== call) {
+                  if (result.leaveUrl !== null) {
+                    await leaveTeamsCall({
+                      skypeToken: session.skypeToken,
+                      leaveUrl: result.leaveUrl,
+                      localParticipant,
+                      participantId,
+                      chainId: callId,
+                      conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+                    }).catch(() => {});
+                  }
+                  throw new Error("Call ended before join completed.");
+                }
+
+                call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
+                if (result.callAcceptance !== null) {
+                  handleCallAcceptance(call, result.callAcceptance);
+                } else if (result.sdpAnswer !== null) {
+                  handleCallAcceptance(call, {
+                    mediaContent: { blob: result.sdpAnswer },
+                  });
+                }
+
+                return getSnapshotSync() ?? snapshot;
+              } finally {
+                startingCall = false;
+              }
             },
             catch: (cause) => toCallError("calls.joinMeeting", cause),
           });
@@ -466,115 +486,137 @@ export const layer = Layer.effect(
           if (isReadOnly) {
             return yield* new ReadOnlyModeError({ operation: "calls.startOneToOne" });
           }
-          if (activeCall !== null) {
+          if (activeCall !== null || startingCall) {
             return yield* new InvalidInputError({
               reason: "A call is already active. Leave the current call before starting another.",
             });
           }
+          startingCall = true;
           return yield* Effect.tryPromise({
             try: async () => {
-              const api = getSharedTeamsApiClient(input.tenantId);
-              const session = await api.ensureSession();
-              const trouter = await ensureTrouterConnected(session);
-              const allocation = trouter.currentAllocation;
-              if (allocation === null) {
-                throw new Error("Trouter allocation unavailable.");
-              }
-
-              const callId = NodeCrypto.randomUUID();
-              const participantId = NodeCrypto.randomUUID();
-              const mediaLegId = NodeCrypto.randomBytes(8).toString("hex").toUpperCase();
-              const callHash = NodeCrypto.createHash("sha256")
-                .update(callId)
-                .digest("hex")
-                .slice(0, 8);
-              const localParticipant: LocalParticipantIdentity = {
-                mri: session.selfMri,
-                displayName: displayNameFromUpn(session.upn),
-                endpointId: trouter.endpointId,
-                participantId,
-              };
-              const links = buildTrouterCallbackLinks(
-                allocation.surl,
-                localParticipant.endpointId,
-                callHash,
-              );
-              const ngcOffer = toNgcSdp({
-                sdp: input.sdpOffer,
-                audioOnly: input.audioOnly,
-              });
-
-              const call: ActiveLiveCallContext = {
-                callId,
-                participantId,
-                mediaLegId,
-                localParticipant,
-                links,
-                offerSdp: input.sdpOffer,
-                session,
-                leaveUrl: null,
-                endUrl: null,
-                renegotiationUrl: null,
-                pendingMediaAnswerUrl: null,
-                renegCounter: 0,
-              };
-              const snapshot = buildInitialSnapshot({
-                callId,
-                phase: "ringing",
-                direction: "outgoing",
-                title: input.peerDisplayName || "Call",
-                conversationId: input.conversationId ?? null,
-                joinUrl: null,
-                nowIso: new Date().toISOString(),
-                connected: false,
-                audioOnly: input.audioOnly,
-                qualityPreset: input.qualityPreset,
-                selfMri: session.selfMri,
-                selfDisplayName: localParticipant.displayName,
-                dominantSpeakerMri: null,
-                remoteParticipants: [
-                  {
-                    mri: input.peerMri,
-                    displayName: input.peerDisplayName,
-                    isSelf: false,
-                    muted: false,
-                    videoEnabled: false,
-                    screenSharing: false,
-                    isSpeaking: false,
-                  },
-                ],
-              });
-              activeCall = call;
-              setSnapshotSync(snapshot);
-
-              let result;
               try {
-                result = await startOneToOneCall({
-                  skypeToken: session.skypeToken,
-                  peerMri: input.peerMri,
-                  peerDisplayName: input.peerDisplayName,
-                  ...(input.conversationId !== undefined ? { threadId: input.conversationId } : {}),
-                  localParticipant,
-                  trouterSurl: allocation.surl,
-                  sdpOffer: ngcOffer,
-                  callId,
-                  mediaLegId,
-                  modalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
-                  conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
-                });
-              } catch (err) {
-                if (activeCall?.callId === callId) {
-                  activeCall = null;
-                  setSnapshotSync(null);
+                const api = getSharedTeamsApiClient(input.tenantId);
+                const session = await api.ensureSession();
+                const trouter = await ensureTrouterConnected(session);
+                const allocation = trouter.currentAllocation;
+                if (allocation === null) {
+                  throw new Error("Trouter allocation unavailable.");
                 }
-                throw err;
-              }
 
-              call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
-              if (result.callAcceptance !== null) {
-                handleCallAcceptance(call, result.callAcceptance);
+                const callId = NodeCrypto.randomUUID();
+                const participantId = NodeCrypto.randomUUID();
+                const mediaLegId = NodeCrypto.randomBytes(8).toString("hex").toUpperCase();
+                const callHash = NodeCrypto.createHash("sha256")
+                  .update(callId)
+                  .digest("hex")
+                  .slice(0, 8);
+                const localParticipant: LocalParticipantIdentity = {
+                  mri: session.selfMri,
+                  displayName: displayNameFromUpn(session.upn),
+                  endpointId: trouter.endpointId,
+                  participantId,
+                };
+                const links = buildTrouterCallbackLinks(
+                  allocation.surl,
+                  localParticipant.endpointId,
+                  callHash,
+                );
+                const ngcOffer = toNgcSdp({
+                  sdp: input.sdpOffer,
+                  audioOnly: input.audioOnly,
+                });
+
+                const call: ActiveLiveCallContext = {
+                  callId,
+                  participantId,
+                  mediaLegId,
+                  localParticipant,
+                  links,
+                  offerSdp: input.sdpOffer,
+                  session,
+                  leaveUrl: null,
+                  endUrl: null,
+                  renegotiationUrl: null,
+                  pendingMediaAnswerUrl: null,
+                  renegCounter: 0,
+                };
+                const snapshot = buildInitialSnapshot({
+                  callId,
+                  phase: "ringing",
+                  direction: "outgoing",
+                  title: input.peerDisplayName || "Call",
+                  conversationId: input.conversationId ?? null,
+                  joinUrl: null,
+                  nowIso: new Date().toISOString(),
+                  connected: false,
+                  audioOnly: input.audioOnly,
+                  qualityPreset: input.qualityPreset,
+                  selfMri: session.selfMri,
+                  selfDisplayName: localParticipant.displayName,
+                  dominantSpeakerMri: null,
+                  remoteParticipants: [
+                    {
+                      mri: input.peerMri,
+                      displayName: input.peerDisplayName,
+                      isSelf: false,
+                      muted: false,
+                      videoEnabled: false,
+                      screenSharing: false,
+                      isSpeaking: false,
+                    },
+                  ],
+                });
+                activeCall = call;
+                setSnapshotSync(snapshot);
+
+                let result;
+                try {
+                  result = await startOneToOneCall({
+                    skypeToken: session.skypeToken,
+                    peerMri: input.peerMri,
+                    peerDisplayName: input.peerDisplayName,
+                    ...(input.conversationId !== undefined
+                      ? { threadId: input.conversationId }
+                      : {}),
+                    localParticipant,
+                    trouterSurl: allocation.surl,
+                    sdpOffer: ngcOffer,
+                    callId,
+                    mediaLegId,
+                    modalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
+                    conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+                  });
+                } catch (err) {
+                  if (activeCall?.callId === callId) {
+                    activeCall = null;
+                    setSnapshotSync(null);
+                  }
+                  throw err;
+                }
+
+                if (activeCall !== call) {
+                  if (result.leaveUrl !== null) {
+                    await leaveTeamsCall({
+                      skypeToken: session.skypeToken,
+                      leaveUrl: result.leaveUrl,
+                      localParticipant,
+                      participantId,
+                      chainId: callId,
+                      conversationServiceUrl: session.regionGtms.callingConversationServiceUrl,
+                    }).catch(() => {});
+                  }
+                  throw new Error("Call ended before start completed.");
+                }
+
+                call.leaveUrl = result.leaveUrl ?? call.leaveUrl;
+                if (result.callAcceptance !== null) {
+                  handleCallAcceptance(call, result.callAcceptance);
+                }
+
+                return getSnapshotSync() ?? snapshot;
+              } finally {
+                startingCall = false;
               }
-              return getSnapshotSync() ?? snapshot;
             },
             catch: (cause) => toCallError("calls.startOneToOne", cause),
           });
@@ -627,37 +669,45 @@ export const layer = Layer.effect(
               throw new Error("Media renegotiation link is not available for this call.");
             }
             call.renegCounter += 1;
+            const previousOfferSdp = call.offerSdp;
             call.offerSdp = input.sdpOffer;
             const ngcOffer = toNgcSdp({
               sdp: input.sdpOffer,
               audioOnly: input.audioOnly,
             });
-            await postCallControlLink({
-              skypeToken: call.session.skypeToken,
-              url: call.renegotiationUrl,
-              body: {
-                mediaNegotiation: {
-                  callModalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
-                  negotiationTag: `${call.participantId};v_${call.renegCounter}`,
-                  sender: {
-                    id: call.localParticipant.mri,
-                    displayName: call.localParticipant.displayName,
-                    endpointId: call.localParticipant.endpointId,
-                    participantId: call.participantId,
-                    languageId: "en-US",
-                  },
-                  links: {
-                    mediaAnswer: call.links.mediaAnswer,
-                  },
-                  mediaContent: {
-                    contentType: "application/sdp-ngc-1.0",
-                    blob: ngcOffer,
+            try {
+              await postCallControlLink({
+                skypeToken: call.session.skypeToken,
+                url: call.renegotiationUrl,
+                body: {
+                  mediaNegotiation: {
+                    callModalities: input.audioOnly ? ["Audio"] : ["Audio", "Video"],
+                    negotiationTag: `${call.participantId};v_${call.renegCounter}`,
+                    sender: {
+                      id: call.localParticipant.mri,
+                      displayName: call.localParticipant.displayName,
+                      endpointId: call.localParticipant.endpointId,
+                      participantId: call.participantId,
+                      languageId: "en-US",
+                    },
+                    links: {
+                      mediaAnswer: call.links.mediaAnswer,
+                    },
+                    mediaContent: {
+                      contentType: "application/sdp-ngc-1.0",
+                      blob: ngcOffer,
+                    },
                   },
                 },
-              },
-              chainId: call.callId,
-              conversationServiceUrl: call.session.regionGtms.callingConversationServiceUrl,
-            });
+                chainId: call.callId,
+                conversationServiceUrl: call.session.regionGtms.callingConversationServiceUrl,
+              });
+            } catch (error) {
+              if (call.offerSdp === input.sdpOffer) {
+                call.offerSdp = previousOfferSdp;
+              }
+              throw error;
+            }
             return { ok: true } as const;
           },
           catch: (cause) => toCallError("calls.sendRenegotiationOffer", cause),

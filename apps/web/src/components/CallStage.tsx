@@ -216,6 +216,11 @@ export function CallStage({
   }, [onToggleCamera, onToggleMute, onToggleScreenShare, qualityMenuOpen]);
 
   const remoteVideos = remoteTracks.filter((track) => track.kind === "video");
+  const remotePeers = call.participants.filter((p) => !p.isSelf);
+  const singleRemotePeerLabel =
+    remoteVideos.length === 1 && remotePeers.length === 1
+      ? (remotePeers[0]?.displayName ?? null)
+      : null;
   const elapsed = formatElapsed(call.connectedAt ?? call.startedAt, nowMillis);
   const totalKbps = stats.sendKbps + stats.recvKbps;
 
@@ -276,9 +281,7 @@ export function CallStage({
               <RemoteVideoTile
                 key={track.id}
                 track={track}
-                label={
-                  call.participants.find((p) => !p.isSelf)?.displayName ?? `Participant ${idx + 1}`
-                }
+                label={singleRemotePeerLabel ?? `Participant ${idx + 1}`}
               />
             ))}
           </div>
