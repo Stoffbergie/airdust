@@ -5,6 +5,7 @@ import type {
   Message,
   MessageMention,
   PresenceInfo,
+  ReadReceiptReader,
   SearchResult,
   UserProfile,
 } from "@teamdust/contracts";
@@ -151,6 +152,7 @@ interface ThreadPaneProps {
   readonly activeAccount: Account | null;
   readonly showSendingAccount?: boolean | undefined;
   readonly messages: ReadonlyArray<DisplayMessage>;
+  readonly readReceipts?: ReadonlyArray<ReadReceiptReader> | undefined;
   readonly jumpRequest?: JumpToMessageRequest | null | undefined;
   readonly hasMoreMessages?: boolean;
   readonly loadingOlderMessages?: boolean;
@@ -421,6 +423,7 @@ export function ThreadPane({
   activeAccount,
   showSendingAccount = false,
   messages,
+  readReceipts = [],
   jumpRequest = null,
   hasMoreMessages = false,
   loadingOlderMessages = false,
@@ -1079,7 +1082,7 @@ export function ThreadPane({
       ? hoveredLinkState.href
       : null;
 
-  const latestSelfMessageId = useMemo(() => {
+  const latestSelfMessage = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const candidate = messages[index];
       if (
@@ -1088,11 +1091,22 @@ export function ThreadPane({
         !candidate.deleted &&
         candidate.pendingStatus === undefined
       ) {
-        return candidate.id;
+        return candidate;
       }
     }
     return null;
   }, [messages]);
+
+  const latestSelfMessageId = latestSelfMessage?.id ?? null;
+
+  const latestSelfReaders = useMemo(() => {
+    if (latestSelfMessage === null || readReceipts.length === 0) return [];
+    const createdMs = Date.parse(latestSelfMessage.createdAt);
+    if (!Number.isFinite(createdMs)) return [];
+    return readReceipts.filter(
+      (reader) => reader.userMri !== selfMri && reader.readUpToMs >= createdMs,
+    );
+  }, [latestSelfMessage, readReceipts, selfMri]);
 
   const pinnedMessages = useMemo(() => messages.filter((m) => m.pinned && !m.deleted), [messages]);
   const typingLabel = formatTypingLabel(typingUsers);
@@ -1528,6 +1542,7 @@ export function ThreadPane({
                 nowMillis,
                 selfMri,
                 latestSelfMessageId,
+                latestSelfReaders,
                 firstUnreadMessageId,
                 highlightedMessageId,
                 findQuery,
@@ -1574,8 +1589,13 @@ export function ThreadPane({
                   isChannel={isChannel}
                   isDirectChat={conversation.kind === "dm"}
                   showSeenState={
-                    row.message.id === latestSelfMessageId && row.message.readByCount > 1
+                    row.message.id === latestSelfMessageId &&
+                    (row.message.readByCount > 1 || latestSelfReaders.length > 0)
                   }
+                  seenByReaders={
+                    row.message.id === latestSelfMessageId ? latestSelfReaders : undefined
+                  }
+                  nowMillis={nowMillis}
                   onOpenImage={openImage}
                   onHoverLink={setHoveredLink}
                   onJumpToMessage={jumpToMessage}

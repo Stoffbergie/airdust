@@ -52,6 +52,16 @@ export interface DesktopCommandLineTool {
 export interface DesktopNotificationTarget {
   readonly conversationId: string;
   readonly tenantId?: string;
+  readonly messageId?: string;
+  readonly rootMessageId?: string;
+}
+
+export interface DesktopNotificationReply {
+  readonly conversationId: string;
+  readonly tenantId?: string;
+  readonly messageId?: string;
+  readonly rootMessageId?: string;
+  readonly reply: string;
 }
 
 /** Active call summary mirrored to the desktop menu bar tray. */
@@ -89,8 +99,17 @@ export interface DesktopBridge {
     readonly body: string;
     readonly conversationId?: string;
     readonly tenantId?: string;
+    readonly messageId?: string;
+    readonly rootMessageId?: string;
+    readonly allowReply?: boolean;
   }) => void;
   readonly onNotificationClick: (
+    listener: (target: DesktopNotificationTarget) => void,
+  ) => DesktopUnsubscribe;
+  readonly onNotificationReply: (
+    listener: (payload: DesktopNotificationReply) => void,
+  ) => DesktopUnsubscribe;
+  readonly onNotificationMarkRead: (
     listener: (target: DesktopNotificationTarget) => void,
   ) => DesktopUnsubscribe;
   readonly onSystemResume: (listener: () => void) => DesktopUnsubscribe;

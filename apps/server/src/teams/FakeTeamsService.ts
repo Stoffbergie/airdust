@@ -57,6 +57,14 @@ interface FakeTenantSeed {
   readonly teams: ReadonlyArray<Team>;
   readonly conversations: ReadonlyArray<Conversation>;
   readonly messages: ReadonlyArray<Message>;
+  readonly readReceipts?: ReadonlyArray<{
+    readonly conversationId: string;
+    readonly receipts: ReadonlyArray<{
+      readonly userMri: string;
+      readonly readUpToMs: number;
+      readonly readAtMs?: number | null;
+    }>;
+  }>;
   readonly calendar: ReadonlyArray<CalendarEvent>;
   readonly activity: ReadonlyArray<ActivityItem>;
 }
@@ -681,6 +689,31 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         readByCount: 3,
       },
       {
+        id: "m-plat-4",
+        conversationId: groupPlatformId,
+        tenantId: TENANT_ACME,
+        rootMessageId: null,
+        subject: null,
+        fromMri: SELF_MRI_ACME,
+        fromDisplayName: "Dirk Beukes",
+        contentHtml: "<p>Awesome, tagging v2.0.0-rc1 as soon as the soak test clears.</p>",
+        plainText: "Awesome, tagging v2.0.0-rc1 as soon as the soak test clears.",
+        messageType: "RichText/Html",
+        createdAt: isoOffset(nowMs, -14),
+        editedAt: null,
+        deleted: false,
+        isSelf: true,
+        pinned: false,
+        bookmarked: false,
+        reactions: [],
+        attachments: [],
+        cards: [],
+        quote: null,
+        mentions: [],
+        replyCount: 0,
+        readByCount: 4,
+      },
+      {
         id: "m-liam-1",
         conversationId: dmLiamId,
         tenantId: TENANT_ACME,
@@ -1027,6 +1060,53 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         isUnread: true,
       },
     ],
+    readReceipts: [
+      {
+        conversationId: dmMayaId,
+        receipts: [
+          {
+            userMri: mayaMri,
+            readUpToMs: nowMs - 2 * 60_000,
+            readAtMs: nowMs - 2 * 60_000,
+          },
+        ],
+      },
+      {
+        conversationId: groupPlatformId,
+        receipts: [
+          {
+            userMri: mayaMri,
+            readUpToMs: nowMs - 14 * 60_000,
+            readAtMs: nowMs - 4 * 60_000,
+          },
+          {
+            userMri: liamMri,
+            readUpToMs: nowMs - 14 * 60_000,
+            readAtMs: nowMs - 8 * 60_000,
+          },
+          {
+            userMri: tomasMri,
+            readUpToMs: nowMs - 14 * 60_000,
+            readAtMs: nowMs - 11 * 60_000,
+          },
+        ],
+      },
+      {
+        conversationId: chanEngGeneralId,
+        receipts: [
+          {
+            userMri: mayaMri,
+            readUpToMs: nowMs - 12 * 60_000,
+            readAtMs: nowMs - 5 * 60_000,
+          },
+          {
+            userMri: tomasMri,
+            readUpToMs: nowMs - 12 * 60_000,
+            readAtMs: nowMs - 9 * 60_000,
+          },
+        ],
+      },
+    ],
   };
 
   const studioSeed: FakeTenantSeed = {
@@ -1177,6 +1257,9 @@ function seedIfNeeded(db: CacheDbHandle, seeds: ReadonlyArray<FakeTenantSeed>): 
     db.upsertTeams(seed.teams);
     db.upsertConversations(seed.conversations);
     db.upsertMessages(seed.messages);
+    for (const group of seed.readReceipts ?? []) {
+      db.upsertReadReceipts(seed.account.tenantId, group.conversationId, group.receipts);
+    }
     db.upsertCalendarEvents(seed.calendar);
     db.upsertActivity(seed.activity);
   }
@@ -1499,6 +1582,9 @@ export const layer = Layer.effect(
           messages: page.messages,
           nextBefore: page.hasMoreInCache ? page.nextBefore : null,
           hasMore: page.hasMoreInCache,
+          ...(input.rootMessageId === undefined
+            ? { readReceipts: db.listReadReceipts(tenantId, input.conversationId) }
+            : {}),
         };
       }),
 

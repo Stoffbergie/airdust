@@ -12,6 +12,7 @@ import {
   injectTeamsMentionMarkup,
   normalizePreviewText,
   parseConsumptionHorizonMs,
+  parseConsumptionHorizonReadAtMs,
 } from "./messageFormat.ts";
 
 describe("messageFormat", () => {
@@ -154,5 +155,16 @@ describe("messageFormat", () => {
     });
     expect(actionOnlyForward).toContain("View build");
     expect(actionOnlyForward).toContain("https://github.com/Stoffbergie/teamdust/actions");
+  });
+
+  it("parses message arrival and readAt segments from consumptionhorizon", () => {
+    expect(parseConsumptionHorizonMs("1765792000000;1765792300000;1765792000000")).toBe(
+      1765792000000,
+    );
+    expect(parseConsumptionHorizonReadAtMs("1765792000000;1765792300000;1765792000000")).toBe(
+      1765792300000,
+    );
+    expect(parseConsumptionHorizonReadAtMs("1765792000000")).toBeNull();
+    expect(parseConsumptionHorizonReadAtMs("1765792000000;0;1765792000000")).toBeNull();
   });
 });

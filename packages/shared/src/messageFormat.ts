@@ -444,6 +444,15 @@ export function parseConsumptionHorizonMs(horizon: string | null | undefined): n
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
+/** Parses the second `readAt` segment of a Teams `consumptionhorizon` string (`originalArrival;readAt;lastMsgId`). */
+export function parseConsumptionHorizonReadAtMs(horizon: string | null | undefined): number | null {
+  if (!horizon) return null;
+  const secondSegment = horizon.split(";")[1]?.trim() ?? "";
+  if (secondSegment.length === 0) return null;
+  const parsed = Number(secondSegment);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 /** Determines conversation kind from Teams thread id and thread properties. */
 export function classifyConversationKind(options: {
   readonly id: string;

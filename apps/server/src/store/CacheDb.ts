@@ -12,6 +12,7 @@ import type {
   ConversationKind,
   Message,
   PresenceInfo,
+  ReadReceiptReader,
   ScopeCounts,
   SearchResult,
   Team,
@@ -189,6 +190,7 @@ CREATE TABLE IF NOT EXISTS read_receipts (
   conversation_id TEXT NOT NULL,
   user_mri TEXT NOT NULL,
   read_up_to_ms INTEGER NOT NULL,
+  read_at_ms INTEGER,
   PRIMARY KEY (tenant_id, conversation_id, user_mri)
 );
 
@@ -262,6 +264,7 @@ export interface ConversationHistoryState {
 export interface ReadReceiptInput {
   readonly userMri: string;
   readonly readUpToMs: number;
+  readonly readAtMs?: number | null | undefined;
 }
 
 function rowToConversation(row: Record<string, unknown>): Conversation {
@@ -393,6 +396,10 @@ export interface CacheDbHandle {
     conversationId: string,
     receipts: ReadonlyArray<ReadReceiptInput>,
   ) => boolean;
+  readonly listReadReceipts: (
+    tenantId: string,
+    conversationId: string,
+  ) => ReadonlyArray<ReadReceiptReader>;
   readonly getMessage: (
     tenantId: string,
     conversationId: string,
@@ -505,6 +512,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
   ensureColumn("messages", "cards_json", "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn("messages", "client_message_id", "TEXT");
   ensureColumn("activity_items", "root_message_id", "TEXT");
+  ensureColumn("read_receipts", "read_at_ms", "INTEGER");
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_messages_tenant_bookmarked
       ON messages (tenant_id, created_at DESC)
@@ -768,10 +776,21 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
   `);
 
   const upsertReadReceiptStmt = db.prepare(`
-    INSERT INTO read_receipts (tenant_id, conversation_id, user_mri, read_up_to_ms)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO read_receipts (tenant_id, conversation_id, user_mri, read_up_to_ms, read_at_ms)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(tenant_id, conversation_id, user_mri) DO UPDATE SET
-      read_up_to_ms = MAX(read_receipts.read_up_to_ms, excluded.read_up_to_ms)
+      read_up_to_ms = MAX(read_receipts.read_up_to_ms, excluded.read_up_to_ms),
+      read_at_ms = CASE
+        WHEN excluded.read_at_ms IS NOT NULL
+          AND (read_receipts.read_at_ms IS NULL OR excluded.read_at_ms > read_receipts.read_at_ms)
+          THEN excluded.read_at_ms
+        ELSE read_receipts.read_at_ms
+      END
+    WHERE excluded.read_up_to_ms > read_receipts.read_up_to_ms
+      OR (
+        excluded.read_at_ms IS NOT NULL
+        AND (read_receipts.read_at_ms IS NULL OR excluded.read_at_ms > read_receipts.read_at_ms)
+      )
   `);
 
   const upsertHistoryStmt = db.prepare(`
@@ -1214,22 +1233,82 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
 
     upsertReadReceipts: (tenantId, conversationId, receipts) => {
       if (receipts.length === 0) return false;
-      let changed = false;
+      let receiptChanged = false;
+      let countsChanged = false;
       runTransaction(() => {
         for (const receipt of receipts) {
           if (receipt.userMri.trim().length === 0 || !Number.isFinite(receipt.readUpToMs)) {
             continue;
           }
-          upsertReadReceiptStmt.run(
+          const readAtMs =
+            receipt.readAtMs !== null &&
+            receipt.readAtMs !== undefined &&
+            Number.isFinite(receipt.readAtMs) &&
+            receipt.readAtMs > 0
+              ? Math.floor(receipt.readAtMs)
+              : null;
+          const result = upsertReadReceiptStmt.run(
             tenantId,
             conversationId,
             receipt.userMri,
             Math.floor(receipt.readUpToMs),
+            readAtMs,
           );
+          if (Number(result.changes) > 0) {
+            receiptChanged = true;
+          }
         }
-        changed = recalculateSelfReadCounts(tenantId, conversationId);
+        countsChanged = recalculateSelfReadCounts(tenantId, conversationId);
       });
-      return changed;
+      return receiptChanged || countsChanged;
+    },
+
+    listReadReceipts: (tenantId, conversationId) => {
+      const rows = db
+        .prepare(
+          `SELECT r.user_mri, r.read_up_to_ms, r.read_at_ms, p.display_name AS profile_name
+           FROM read_receipts r
+           LEFT JOIN profiles p ON p.tenant_id = r.tenant_id AND p.mri = r.user_mri
+           WHERE r.tenant_id = ? AND r.conversation_id = ?
+           ORDER BY COALESCE(r.read_at_ms, r.read_up_to_ms) DESC`,
+        )
+        .all(tenantId, conversationId) as Array<Record<string, unknown>>;
+      if (rows.length === 0) return [];
+      const convRow = db
+        .prepare("SELECT members_json FROM conversations WHERE tenant_id = ? AND id = ?")
+        .get(tenantId, conversationId) as { members_json?: unknown } | undefined;
+      const members =
+        convRow !== undefined ? parseJson<Conversation["members"]>(convRow.members_json, []) : [];
+      const memberNames = new Map<string, string>();
+      for (const member of members) {
+        if (member.displayName.trim().length > 0) {
+          memberNames.set(member.mri, member.displayName.trim());
+        }
+      }
+      const readers: Array<ReadReceiptReader> = [];
+      for (const row of rows) {
+        const userMri = String(row.user_mri);
+        const readUpToMs = Number(row.read_up_to_ms ?? 0);
+        if (!Number.isFinite(readUpToMs) || readUpToMs <= 0) continue;
+        const parsedReadAt =
+          row.read_at_ms === null || row.read_at_ms === undefined ? null : Number(row.read_at_ms);
+        const readAtMs =
+          parsedReadAt !== null && Number.isFinite(parsedReadAt) && parsedReadAt > 0
+            ? parsedReadAt
+            : null;
+        const memberName = memberNames.get(userMri);
+        const profileName =
+          typeof row.profile_name === "string" && row.profile_name.trim().length > 0
+            ? row.profile_name.trim()
+            : undefined;
+        readers.push({
+          userMri,
+          displayName: memberName ?? profileName ?? "Teammate",
+          readUpToMs,
+          readAtMs,
+        });
+      }
+      return readers;
     },
 
     getMessage: (tenantId, conversationId, messageId) => {

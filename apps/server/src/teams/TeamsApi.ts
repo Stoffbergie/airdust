@@ -13,7 +13,12 @@ import type {
   Team,
   UserProfile,
 } from "@teamdust/contracts";
-import { canonicalMri, displayNameFromUpn, mriObjectId } from "@teamdust/shared/avatarMri";
+import {
+  canonicalMri,
+  canonicalUserMri,
+  displayNameFromUpn,
+  mriObjectId,
+} from "@teamdust/shared/avatarMri";
 import {
   buildQuoteReplyHtml,
   buildTeamsMentionsPayload,
@@ -594,11 +599,7 @@ export class TeamsApiClient {
         .trim()
         .toLowerCase() || "global";
     const { skypeId } = assertSessionTokenIdentity(this.tenantId, authToken, skypePayload);
-    let selfMri = "";
-    if (skypeId.length > 0) {
-      const prefixed = skypeId.startsWith("8:") ? skypeId : `8:${skypeId}`;
-      selfMri = canonicalMri(prefixed);
-    }
+    const selfMri = canonicalUserMri(skypeId);
 
     this.presenceUnavailable = false;
     this.session = {

@@ -13,6 +13,7 @@ import {
   htmlToPlainText,
   normalizePreviewText,
   parseConsumptionHorizonMs,
+  parseConsumptionHorizonReadAtMs,
 } from "@teamdust/shared/messageFormat";
 import { parseMessageCards } from "@teamdust/shared/richMessage";
 
@@ -217,7 +218,11 @@ export function parseConsumptionHorizons(
     const horizon = asString(entry.consumptionhorizon || entry.consumptionHorizon);
     const readUpToMs = parseConsumptionHorizonMs(horizon);
     if (readUpToMs > 0) {
-      receipts.push({ userMri, readUpToMs });
+      receipts.push({
+        userMri,
+        readUpToMs,
+        readAtMs: parseConsumptionHorizonReadAtMs(horizon),
+      });
     }
   }
   return receipts;

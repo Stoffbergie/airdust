@@ -236,14 +236,65 @@ describe("CacheDb", () => {
       expect(pages).toBe(3);
       expect(seenIds.size).toBe(115);
 
+      db.upsertProfiles("tenant-a", [
+        {
+          mri: "8:orgid:maya",
+          displayName: "Maya Lin",
+          email: "maya@acme.dev",
+          jobTitle: null,
+          department: null,
+          companyName: null,
+          tenantName: null,
+          location: null,
+          avatarUrl: null,
+        },
+      ]);
       const changed = db.upsertReadReceipts("tenant-a", convId, [
-        { userMri: "8:orgid:maya", readUpToMs: Date.parse("2026-12-15T05:00:00.000Z") },
+        {
+          userMri: "8:orgid:maya",
+          readUpToMs: Date.parse("2026-12-15T05:00:00.000Z"),
+          readAtMs: Date.parse("2026-12-15T05:03:00.000Z"),
+        },
+        { userMri: "8:orgid:tomas", readUpToMs: Date.parse("2026-12-15T04:00:00.000Z") },
       ]);
       expect(changed).toBe(true);
-      expect(db.getMessage("tenant-a", convId, "msg-114")?.readByCount).toBe(2);
+      expect(db.getMessage("tenant-a", convId, "msg-114")?.readByCount).toBe(3);
+      expect(db.listReadReceipts("tenant-a", convId)).toEqual([
+        {
+          userMri: "8:orgid:maya",
+          displayName: "Maya Lin",
+          readUpToMs: Date.parse("2026-12-15T05:00:00.000Z"),
+          readAtMs: Date.parse("2026-12-15T05:03:00.000Z"),
+        },
+        {
+          userMri: "8:orgid:tomas",
+          displayName: "Teammate",
+          readUpToMs: Date.parse("2026-12-15T04:00:00.000Z"),
+          readAtMs: null,
+        },
+      ]);
+
+      expect(
+        db.upsertReadReceipts("tenant-a", convId, [
+          {
+            userMri: "8:orgid:tomas",
+            readUpToMs: Date.parse("2026-12-15T04:00:00.000Z"),
+            readAtMs: Date.parse("2026-12-15T05:05:00.000Z"),
+          },
+        ]),
+      ).toBe(true);
+      expect(
+        db.upsertReadReceipts("tenant-a", convId, [
+          {
+            userMri: "8:orgid:tomas",
+            readUpToMs: Date.parse("2026-12-15T04:00:00.000Z"),
+            readAtMs: Date.parse("2026-12-15T05:05:00.000Z"),
+          },
+        ]),
+      ).toBe(false);
 
       db.upsertMessages([{ ...messages[113]!, readByCount: 0 }]);
-      expect(db.getMessage("tenant-a", convId, "msg-114")?.readByCount).toBe(2);
+      expect(db.getMessage("tenant-a", convId, "msg-114")?.readByCount).toBe(3);
 
       db.setConversationHistory("tenant-a", convId, {
         backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",

@@ -13,6 +13,13 @@ export function canonicalMri(raw: string): string {
   return trimmed;
 }
 
+/** Normalizes a Teams `skypeId` or user MRI (`orgid:...` or `8:orgid:...`) to its canonical `8:` MRI. */
+export function canonicalUserMri(raw: string): string {
+  const canon = canonicalMri(raw);
+  if (canon.length === 0) return "";
+  return canon.startsWith("8:") ? canon : `8:${canon}`;
+}
+
 /** Extracts the bare user id from an `8:orgid:...` or `8:live:...` MRI. */
 export function mriObjectId(raw: string): string | null {
   const canon = canonicalMri(raw);

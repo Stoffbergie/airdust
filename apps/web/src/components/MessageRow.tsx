@@ -1,4 +1,4 @@
-import type { Message, MessageAttachment } from "@teamdust/contracts";
+import type { Message, MessageAttachment, ReadReceiptReader } from "@teamdust/contracts";
 import { formatFileSize } from "@teamdust/shared/messageFormat";
 import { QUICK_REACTIONS, reactionKeyToEmoji } from "@teamdust/shared/reactions";
 import {
@@ -9,7 +9,6 @@ import {
 import {
   AlertTriangleIcon,
   BookmarkIcon,
-  CheckCheckIcon,
   CheckIcon,
   CopyIcon,
   DownloadIcon,
@@ -31,6 +30,7 @@ import { AdaptiveCardView } from "./AdaptiveCardView.tsx";
 import { EmojiPickerPopover } from "./EmojiPickerPopover.tsx";
 import type { EnlargedImage } from "./ImageViewer.tsx";
 import { RichMessageBody } from "./RichMessageBody.tsx";
+import { SeenByPopover } from "./SeenByPopover.tsx";
 import { SenderAvatar } from "./SenderAvatar.tsx";
 import { Button } from "./ui/button.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -312,6 +312,8 @@ export interface MessageRowProps {
   readonly isChannel: boolean;
   readonly isDirectChat: boolean;
   readonly showSeenState: boolean;
+  readonly seenByReaders?: ReadonlyArray<ReadReceiptReader> | undefined;
+  readonly nowMillis: number;
   readonly onOpenImage: (image: EnlargedImage) => void;
   readonly onHoverLink?: ((href: string | null) => void) | undefined;
   readonly onJumpToMessage?: ((messageId: string) => void) | undefined;
@@ -422,6 +424,8 @@ export function MessageRow({
   isChannel,
   isDirectChat,
   showSeenState,
+  seenByReaders,
+  nowMillis,
   onOpenImage,
   onHoverLink,
   onJumpToMessage,
@@ -760,10 +764,12 @@ export function MessageRow({
             ) : null}
 
             {showSeenState && !isPending ? (
-              <div className="mt-1 flex items-center gap-1 text-meta text-muted">
-                <CheckCheckIcon {...MARKER_ICON} aria-hidden="true" />
-                <span>{isDirectChat ? "Seen" : `Seen by ${item.readByCount - 1}`}</span>
-              </div>
+              <SeenByPopover
+                isDirectChat={isDirectChat}
+                readByCount={item.readByCount}
+                readers={seenByReaders ?? []}
+                nowMillis={nowMillis}
+              />
             ) : null}
           </div>
         </div>

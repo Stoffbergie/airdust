@@ -4,6 +4,7 @@ import type {
   DesktopCallTrayState,
   DesktopCommandLineTool,
   DesktopLaunchAtLogin,
+  DesktopNotificationReply,
   DesktopNotificationTarget,
   DesktopServerConnection,
   DesktopUpdateState,
@@ -21,6 +22,8 @@ import {
   INSTALL_APP_UPDATE_CHANNEL,
   LINK_COMMAND_LINE_TOOL_CHANNEL,
   NOTIFICATION_CLICK_CHANNEL,
+  NOTIFICATION_MARK_READ_CHANNEL,
+  NOTIFICATION_REPLY_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
   SET_BADGE_COUNT_CHANNEL,
   SET_LAUNCH_AT_LOGIN_CHANNEL,
@@ -35,6 +38,24 @@ ipcRenderer.on(
   NOTIFICATION_CLICK_CHANNEL,
   (_event: Electron.IpcRendererEvent, target: DesktopNotificationTarget) => {
     for (const listener of notificationListeners) listener(target);
+  },
+);
+
+const notificationReplyListeners = new Set<(payload: DesktopNotificationReply) => void>();
+
+ipcRenderer.on(
+  NOTIFICATION_REPLY_CHANNEL,
+  (_event: Electron.IpcRendererEvent, payload: DesktopNotificationReply) => {
+    for (const listener of notificationReplyListeners) listener(payload);
+  },
+);
+
+const notificationMarkReadListeners = new Set<(target: DesktopNotificationTarget) => void>();
+
+ipcRenderer.on(
+  NOTIFICATION_MARK_READ_CHANNEL,
+  (_event: Electron.IpcRendererEvent, target: DesktopNotificationTarget) => {
+    for (const listener of notificationMarkReadListeners) listener(target);
   },
 );
 
@@ -73,6 +94,18 @@ const bridge: DesktopBridge = {
     notificationListeners.add(listener);
     return () => {
       notificationListeners.delete(listener);
+    };
+  },
+  onNotificationReply: (listener) => {
+    notificationReplyListeners.add(listener);
+    return () => {
+      notificationReplyListeners.delete(listener);
+    };
+  },
+  onNotificationMarkRead: (listener) => {
+    notificationMarkReadListeners.add(listener);
+    return () => {
+      notificationMarkReadListeners.delete(listener);
     };
   },
   onSystemResume: (listener) => {

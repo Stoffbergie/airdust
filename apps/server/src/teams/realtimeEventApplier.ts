@@ -130,12 +130,12 @@ export function applyRealtimeEvent(options: {
       }
 
       if (event.receipts.length > 0) {
-        const readCountChanged = db.upsertReadReceipts(
+        const receiptsChanged = db.upsertReadReceipts(
           tenantId,
           event.conversationId,
           event.receipts,
         );
-        if (readCountChanged) {
+        if (receiptsChanged) {
           changes.push({
             _tag: "MessagesUpdated",
             tenantId,
@@ -281,11 +281,12 @@ export function applyRealtimeEvent(options: {
         }
       }
 
+      const isMention =
+        !message.isSelf && !message.deleted && message.mentions.some((m) => m.mri === selfMri);
       if (existingMessage === null && !message.isSelf && !message.deleted) {
         const convTitle = conversation?.teamName
           ? `${conversation.teamName} / ${conversation.title}`
           : (conversation?.title ?? "Conversation");
-        const isMention = message.mentions.some((m) => m.mri === selfMri);
         const isReplyToParticipatedThread =
           message.rootMessageId !== null &&
           db.hasSelfRepliedInThread(tenantId, conversationId, message.rootMessageId);
@@ -317,9 +318,11 @@ export function applyRealtimeEvent(options: {
           ? {
               incoming: {
                 messageId: message.id,
+                rootMessageId: message.rootMessageId,
                 fromDisplayName: message.fromDisplayName,
                 preview: normalizePreviewText(message.plainText || "New message"),
                 isSelf: message.isSelf,
+                mentionsSelf: isMention,
               },
             }
           : {}),

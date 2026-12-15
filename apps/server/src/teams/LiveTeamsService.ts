@@ -11,11 +11,12 @@ import {
   type CalendarEvent,
   type Conversation,
   type EngineStatus,
+  type IncomingMessageNotice,
   type Message,
   type PresenceInfo,
   type TeamsChange,
 } from "@teamdust/contracts";
-import { displayNameFromUpn } from "@teamdust/shared/avatarMri";
+import { canonicalUserMri, displayNameFromUpn } from "@teamdust/shared/avatarMri";
 import {
   buildForwardedMessageHtml,
   escapeHtml,
@@ -317,8 +318,8 @@ export const layer = Layer.effect(
         }
         db.upsertConversations(mergedConversations);
         for (const [conversationId, receipts] of convSync.readReceiptsByConversation) {
-          const readCountChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
-          if (readCountChanged) {
+          const receiptsChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
+          if (receiptsChanged) {
             refreshedConversationIds.add(conversationId);
           }
         }
@@ -659,10 +660,19 @@ export const layer = Layer.effect(
           });
         }
         if (pollResult._tag === "Failure" || previousById.size === 0) continue;
+        const sessionResult = yield* Effect.tryPromise({
+          try: () => client.ensureSession(),
+          catch: (cause) => toApiError("auth.session", cause),
+        }).pipe(Effect.result);
+        const selfMri =
+          sessionResult._tag === "Success"
+            ? sessionResult.success.selfMri
+            : canonicalUserMri(account.skypeId);
         const updatedConversations = db.listConversations({
           tenantId: account.tenantId,
           limit: 200,
         });
+        let detailFetches = 0;
         for (const conv of updatedConversations) {
           if (!conv.isUnread || conv.muted || conv.lastMessageAt === null) continue;
           const prev = previousById.get(conv.id);
@@ -673,17 +683,75 @@ export const layer = Layer.effect(
           ) {
             continue;
           }
-          yield* PubSub.publish(changesHub, {
-            _tag: "MessagesUpdated",
-            tenantId: account.tenantId,
-            conversationId: conv.id,
-            incoming: {
+          let resolvedMessage: Message | null = null;
+          if (detailFetches < 5) {
+            detailFetches += 1;
+            const latestPage = yield* Effect.tryPromise({
+              try: () => client.listMessagesPage(conv.id, { pageSize: 10 }),
+              catch: (cause) => toApiError("messages.list", cause),
+            }).pipe(Effect.result);
+            if (latestPage._tag === "Success") {
+              db.upsertMessages(latestPage.success.messages);
+              for (const msg of latestPage.success.messages) {
+                if (msg.isSelf || msg.deleted) continue;
+                if (prev?.lastMessageAt && msg.createdAt <= prev.lastMessageAt) continue;
+                if (resolvedMessage === null || msg.createdAt > resolvedMessage.createdAt) {
+                  resolvedMessage = msg;
+                }
+              }
+            }
+          }
+          const matchingMention = activityFeed.items.find(
+            (item) =>
+              item.conversationId === conv.id &&
+              item.kind === "mention" &&
+              item.isUnread &&
+              (prev?.lastMessageAt === null ||
+                prev?.lastMessageAt === undefined ||
+                item.createdAt > prev.lastMessageAt),
+          );
+          const conversationTitle = conv.teamName ? `${conv.teamName} / ${conv.title}` : conv.title;
+          let incoming: IncomingMessageNotice;
+          if (resolvedMessage !== null) {
+            incoming = {
+              messageId: resolvedMessage.id,
+              rootMessageId: resolvedMessage.rootMessageId,
+              fromDisplayName: resolvedMessage.fromDisplayName,
+              preview: normalizePreviewText(
+                resolvedMessage.plainText || conv.lastMessageText || "New message",
+              ),
+              isSelf: false,
+              mentionsSelf:
+                resolvedMessage.mentions.some((m) => m.mri === selfMri) ||
+                matchingMention !== undefined,
+              conversationTitle,
+            };
+          } else if (matchingMention !== undefined) {
+            incoming = {
+              messageId: matchingMention.messageId,
+              rootMessageId: matchingMention.rootMessageId ?? null,
+              fromDisplayName: matchingMention.actorName || (conv.lastMessageFrom ?? conv.title),
+              preview: matchingMention.preview || conv.lastMessageText || "New message",
+              isSelf: false,
+              mentionsSelf: true,
+              conversationTitle,
+            };
+          } else {
+            incoming = {
               messageId: `${conv.id}:${conv.lastMessageAt}`,
               fromDisplayName: conv.lastMessageFrom ?? conv.title,
               preview: conv.lastMessageText || "New message",
               isSelf: false,
-              conversationTitle: conv.teamName ? `${conv.teamName} / ${conv.title}` : conv.title,
-            },
+              mentionsSelf: false,
+              syntheticMessageId: true,
+              conversationTitle,
+            };
+          }
+          yield* PubSub.publish(changesHub, {
+            _tag: "MessagesUpdated",
+            tenantId: account.tenantId,
+            conversationId: conv.id,
+            incoming,
           });
         }
       }
@@ -1157,6 +1225,9 @@ export const layer = Layer.effect(
             messages: currentPage.messages,
             nextBefore: hasMore ? (currentPage.nextBefore ?? input.before ?? null) : null,
             hasMore,
+            ...(input.rootMessageId === undefined
+              ? { readReceipts: db.listReadReceipts(tenantId, input.conversationId) }
+              : {}),
           };
         };
 
