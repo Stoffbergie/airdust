@@ -49,14 +49,8 @@ fn read_token() -> Result<String, String> {
 
 fn read_endpoint() -> Option<Endpoint> {
     if let Ok(override_url) = env::var("TEAMDUST_URL") {
-        let trimmed = override_url.trim().trim_start_matches("http://");
-        if let Some((host, port_str)) = trimmed.split_once(':') {
-            if let Ok(port) = port_str.trim_end_matches('/').parse::<u16>() {
-                return Some(Endpoint {
-                    host: host.to_string(),
-                    port,
-                });
-            }
+        if let Some((host, port)) = init::parse_endpoint_url(&override_url) {
+            return Some(Endpoint { host, port });
         }
     }
     let cfg = init::config_dir().ok()?;

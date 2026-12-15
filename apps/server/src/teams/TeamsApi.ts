@@ -3,6 +3,7 @@ import type {
   ActivityItem,
   Availability,
   CalendarEvent,
+  Channel,
   Conversation,
   MeetingRsvpAction,
   Message,
@@ -12,7 +13,7 @@ import type {
   Team,
   UserProfile,
 } from "@teamdust/contracts";
-import { canonicalMri, displayNameFromUpn } from "@teamdust/shared/avatarMri";
+import { canonicalMri, displayNameFromUpn, mriObjectId } from "@teamdust/shared/avatarMri";
 import {
   buildQuoteReplyHtml,
   buildTeamsMentionsPayload,
@@ -34,20 +35,34 @@ import {
   parseConsumptionHorizons,
   parseTeamsMessage,
 } from "./teamsMessageParser.ts";
-import { getAuthTokenForTenant, type ExtractedToken } from "./tokenStore.ts";
+import { decodeJwtPayload, getAuthTokenForTenant, type ExtractedToken } from "./tokenStore.ts";
 
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_AMS_URL = "https://api.asm.skype.com";
 const DEFAULT_REGISTRAR_URL = "https://teams.microsoft.com/registrar/prod/V2/registrations";
+const TEAMS_ORIGIN = "https://teams.microsoft.com";
+const TEAMS_REFERER = "https://teams.microsoft.com/";
 const TEAMS_WEB_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const DM_THREAD_PATTERN = /^19:([a-f0-9-]+)_([a-f0-9-]+)@unq\.gbl\.spaces$/i;
 
 interface RegionGtms {
   readonly chatService: string;
   readonly middleTier: string;
+  readonly presenceUPS: string;
   readonly unifiedPresence: string;
   readonly ams: string;
-  readonly csa: string;
+}
+
+export interface PollEventsResult {
+  readonly supported: boolean;
+  readonly events: ReadonlyArray<Record<string, unknown>>;
+}
+
+export interface ConversationsAndTeamsResult {
+  readonly conversations: ReadonlyArray<Conversation>;
+  readonly teams: ReadonlyArray<Team>;
+  readonly readReceiptsByConversation: ReadonlyMap<string, ReadonlyArray<ReadReceiptInput>>;
 }
 
 export interface TeamsAuthSession {
@@ -59,11 +74,6 @@ export interface TeamsAuthSession {
   readonly skypeToken: string;
   readonly skypeExpiresAtMs: number;
   readonly regionGtms: RegionGtms;
-}
-
-export interface TeamsConversationSyncResult {
-  readonly conversations: ReadonlyArray<Conversation>;
-  readonly readReceiptsByConversation: ReadonlyMap<string, ReadonlyArray<ReadReceiptInput>>;
 }
 
 export interface TeamsMessagesPageResult {
@@ -101,11 +111,323 @@ export function normalizeAvailability(raw: string): Availability {
   }
 }
 
-/** HTTP client for Microsoft Teams internal CSA, Chat Service, Middle Tier, and Presence APIs. */
+/** Extracts the peer MRI from a 1:1 DM thread id when member details are absent. */
+export function extractDmOtherMri(conversationId: string, selfMri: string): string | null {
+  const match = DM_THREAD_PATTERN.exec(conversationId.trim());
+  if (match === null) return null;
+  const firstGuid = match[1]?.toLowerCase() ?? "";
+  const secondGuid = match[2]?.toLowerCase() ?? "";
+  if (firstGuid.length === 0 || secondGuid.length === 0) return null;
+  const selfGuid = mriObjectId(selfMri)?.toLowerCase() ?? null;
+  if (selfGuid === null) return null;
+  if (firstGuid === selfGuid) return `8:orgid:${secondGuid}`;
+  if (secondGuid === selfGuid) return `8:orgid:${firstGuid}`;
+  return null;
+}
+
+interface ParsedSpaceTopic {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+}
+
+function parseSpaceTopics(rawTopics: unknown): ReadonlyArray<ParsedSpaceTopic> {
+  let list: ReadonlyArray<unknown> = [];
+  if (typeof rawTopics === "string" && rawTopics.trim().startsWith("[")) {
+    try {
+      list = JSON.parse(rawTopics) as Array<unknown>;
+    } catch {
+      list = [];
+    }
+  } else if (Array.isArray(rawTopics)) {
+    list = rawTopics;
+  }
+  const topics: Array<ParsedSpaceTopic> = [];
+  for (const raw of list) {
+    const entry = asRecord(raw);
+    const isDeleted =
+      entry.isdeleted === true ||
+      entry.isDeleted === true ||
+      asString(entry.isdeleted).toLowerCase() === "true" ||
+      asString(entry.isDeleted).toLowerCase() === "true";
+    if (isDeleted) continue;
+    const id = asString(entry.id).trim();
+    if (id.length === 0) continue;
+    const name = asString(entry.name || entry.displayName).trim();
+    const description = asString(entry.description).trim() || null;
+    topics.push({ id, name, description });
+  }
+  return topics;
+}
+
+interface SpaceMetadata {
+  readonly id: string;
+  readonly groupId: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly rawTopics: unknown;
+}
+
+interface TopicMetadata {
+  readonly id: string;
+  readonly groupId: string;
+  readonly spaceThreadId: string;
+  readonly name: string;
+  readonly description: string | null;
+}
+
+/** Parses raw Chat Service conversation payloads into conversations and teams with channels. */
+export function parseConversationsAndTeams(
+  rawItems: ReadonlyArray<unknown>,
+  session: { readonly tenantId: string; readonly selfMri: string },
+): ConversationsAndTeamsResult {
+  const spaces: Array<SpaceMetadata> = [];
+  const spaceById = new Map<string, SpaceMetadata>();
+  const spaceByGroupId = new Map<string, SpaceMetadata>();
+  const topicThreads: Array<TopicMetadata> = [];
+
+  for (const rawItem of rawItems) {
+    const item = asRecord(rawItem);
+    const id = asString(item.id).trim();
+    if (id.length === 0 || isSystemNoiseConversation(id)) continue;
+    const threadProps = asRecord(item.threadProperties);
+    const threadType = asString(threadProps.threadType).trim().toLowerCase();
+    const groupId = asString(threadProps.groupId).trim();
+    const spaceThreadTopic = asString(threadProps.spaceThreadTopic).trim();
+    const topicThreadTopic = asString(threadProps.topicThreadTopic).trim();
+    const topic = asString(threadProps.topic).trim();
+    const description = asString(threadProps.description).trim() || null;
+
+    if (threadType === "space") {
+      const space: SpaceMetadata = {
+        id,
+        groupId,
+        name: spaceThreadTopic || topic || "Team",
+        description,
+        rawTopics: threadProps.topics,
+      };
+      spaces.push(space);
+      spaceById.set(id, space);
+      if (groupId.length > 0) {
+        spaceByGroupId.set(groupId, space);
+      }
+    } else if (threadType === "topic") {
+      topicThreads.push({
+        id,
+        groupId,
+        spaceThreadId: asString(threadProps.spaceThreadId).trim(),
+        name: topic || topicThreadTopic || "Channel",
+        description,
+      });
+    }
+  }
+
+  const conversations: Array<Conversation> = [];
+  const conversationById = new Map<string, Conversation>();
+  const readReceiptsByConversation = new Map<string, ReadonlyArray<ReadReceiptInput>>();
+
+  for (const rawItem of rawItems) {
+    const item = asRecord(rawItem);
+    const id = asString(item.id).trim();
+    if (id.length === 0 || isSystemNoiseConversation(id)) continue;
+    const threadProps = asRecord(item.threadProperties);
+    const props = asRecord(item.properties);
+    const lastMessage = asRecord(item.lastMessage);
+    const threadType = asString(threadProps.threadType).trim().toLowerCase();
+    const kind = classifyConversationKind({
+      id,
+      threadType,
+    });
+    const topic = asString(threadProps.topic).trim();
+    const topicThreadTopic = asString(threadProps.topicThreadTopic).trim();
+    const spaceThreadTopic = asString(threadProps.spaceThreadTopic).trim();
+    const spaceThreadId = asString(threadProps.spaceThreadId).trim();
+    const groupId = asString(threadProps.groupId).trim();
+
+    let matchedSpace: SpaceMetadata | undefined;
+    if (threadType === "space") {
+      matchedSpace = spaceById.get(id);
+    } else if (spaceThreadId.length > 0) {
+      matchedSpace = spaceById.get(spaceThreadId);
+    }
+    if (matchedSpace === undefined && groupId.length > 0) {
+      matchedSpace = spaceByGroupId.get(groupId);
+    }
+
+    const rawMembers = asArray(item.members).map((memberRaw) => {
+      const m = asRecord(memberRaw);
+      const mri = canonicalMri(asString(m.id));
+      const displayName =
+        asString(m.displayName || m.friendlyName || m.userPrincipalName).trim() || mri;
+      return {
+        mri,
+        displayName,
+        email: asString(m.userPrincipalName).trim() || null,
+        role: asString(m.role) || "User",
+      };
+    });
+    const otherMember = rawMembers.find((member) => member.mri !== session.selfMri) ?? null;
+    const resolvedTopic = topic || topicThreadTopic || spaceThreadTopic;
+    const title =
+      resolvedTopic ||
+      otherMember?.displayName ||
+      asString(lastMessage.imdisplayname).trim() ||
+      displayNameFromUpn(id);
+    const lastMessageAt =
+      asString(lastMessage.originalarrivaltime || lastMessage.composetime).trim() || null;
+    const horizon = asString(props.consumptionhorizon).trim() || null;
+    const lastMsgMs = lastMessageAt ? Date.parse(lastMessageAt) : 0;
+    const horizonMs = parseConsumptionHorizonMs(horizon);
+    const isUnread = lastMsgMs > 0 && horizonMs > 0 && lastMsgMs > horizonMs;
+
+    const receipts = [
+      ...parseConsumptionHorizons(props.consumptionhorizons, session.selfMri),
+      ...parseConsumptionHorizons(threadProps.consumptionhorizons, session.selfMri),
+    ];
+    if (receipts.length > 0) {
+      readReceiptsByConversation.set(id, receipts);
+    }
+
+    let otherMri: string | null = null;
+    if (kind === "dm") {
+      otherMri = otherMember?.mri ?? extractDmOtherMri(id, session.selfMri);
+    }
+
+    let channelName: string | null = null;
+    if (kind === "channel") {
+      if (topic.length > 0) {
+        channelName = topic;
+      } else if (topicThreadTopic.length > 0) {
+        channelName = topicThreadTopic;
+      } else if (threadType === "space") {
+        channelName = "General";
+      } else {
+        channelName = title;
+      }
+    }
+
+    const teamId = matchedSpace?.id ?? (spaceThreadId || groupId || null);
+    const teamName = spaceThreadTopic || matchedSpace?.name || null;
+
+    const conversation: Conversation = {
+      id,
+      tenantId: session.tenantId,
+      kind,
+      title,
+      teamId,
+      teamName,
+      channelName,
+      lastMessageText: normalizePreviewText(htmlToPlainText(asString(lastMessage.content))),
+      lastMessageAt,
+      lastMessageFrom: asString(lastMessage.imdisplayname).trim() || null,
+      unreadCount: isUnread ? 1 : 0,
+      isUnread,
+      favorite: asString(props.favorite) === "true" || props.favorite === true,
+      muted: asString(props.isMuted) === "true" || props.isMuted === true,
+      saved: false,
+      snoozedUntil: null,
+      memberCount: rawMembers.length || Number(threadProps.memberCount ?? 0),
+      members: rawMembers,
+      otherMri,
+      consumptionHorizon: horizon,
+    };
+    conversations.push(conversation);
+    conversationById.set(id, conversation);
+  }
+
+  const teams: Array<Team> = [];
+  for (const space of spaces) {
+    const channelsById = new Map<string, Channel>();
+    const spaceConv = conversationById.get(space.id);
+    channelsById.set(space.id, {
+      id: space.id,
+      teamId: space.id,
+      tenantId: session.tenantId,
+      name: "General",
+      description: space.description,
+      isGeneral: true,
+      isFavorite: spaceConv?.favorite ?? false,
+      unreadCount: spaceConv?.unreadCount ?? 0,
+      lastMessageAt: spaceConv?.lastMessageAt ?? null,
+    });
+
+    for (const topicEntry of parseSpaceTopics(space.rawTopics)) {
+      const existing = channelsById.get(topicEntry.id);
+      const conv = conversationById.get(topicEntry.id);
+      if (existing !== undefined) {
+        channelsById.set(topicEntry.id, {
+          ...existing,
+          description: existing.description ?? topicEntry.description,
+        });
+        continue;
+      }
+      const name = topicEntry.name || conv?.channelName || "Channel";
+      channelsById.set(topicEntry.id, {
+        id: topicEntry.id,
+        teamId: space.id,
+        tenantId: session.tenantId,
+        name,
+        description: topicEntry.description,
+        isGeneral: name === "General",
+        isFavorite: conv?.favorite ?? false,
+        unreadCount: conv?.unreadCount ?? 0,
+        lastMessageAt: conv?.lastMessageAt ?? null,
+      });
+    }
+
+    for (const topicThread of topicThreads) {
+      const matchesSpaceId = topicThread.spaceThreadId === space.id;
+      const matchesGroupId = space.groupId.length > 0 && topicThread.groupId === space.groupId;
+      if (!matchesSpaceId && !matchesGroupId) continue;
+      const conv = conversationById.get(topicThread.id);
+      const existing = channelsById.get(topicThread.id);
+      if (existing !== undefined) {
+        const resolvedName =
+          existing.name.length > 0 && existing.name !== "Channel"
+            ? existing.name
+            : topicThread.name;
+        channelsById.set(topicThread.id, {
+          ...existing,
+          name: resolvedName,
+          description: existing.description ?? topicThread.description,
+          isFavorite: conv?.favorite ?? existing.isFavorite,
+          unreadCount: conv?.unreadCount ?? existing.unreadCount,
+          lastMessageAt: conv?.lastMessageAt ?? existing.lastMessageAt,
+        });
+      } else {
+        channelsById.set(topicThread.id, {
+          id: topicThread.id,
+          teamId: space.id,
+          tenantId: session.tenantId,
+          name: topicThread.name,
+          description: topicThread.description,
+          isGeneral: topicThread.name === "General",
+          isFavorite: conv?.favorite ?? false,
+          unreadCount: conv?.unreadCount ?? 0,
+          lastMessageAt: conv?.lastMessageAt ?? null,
+        });
+      }
+    }
+
+    teams.push({
+      id: space.id,
+      tenantId: session.tenantId,
+      name: space.name,
+      description: space.description,
+      channels: [...channelsById.values()],
+    });
+  }
+
+  return { conversations, teams, readReceiptsByConversation };
+}
+
+/** HTTP client for Microsoft Teams internal Chat Service, Middle Tier, and Presence APIs. */
 export class TeamsApiClient {
   private readonly requestedTenantId: string | null | undefined;
   private session: TeamsAuthSession | null = null;
   private pollEndpointUrl: string | null = null;
+  private presenceUnavailable = false;
+  private longPollUnsupported = false;
 
   constructor(requestedTenantId?: string | null) {
     this.requestedTenantId = requestedTenantId;
@@ -115,7 +437,7 @@ export class TeamsApiClient {
     if (this.session !== null && this.session.skypeExpiresAtMs - Date.now() > 60_000) {
       return this.session;
     }
-    const authToken = getAuthTokenForTenant(this.requestedTenantId);
+    const authToken = await getAuthTokenForTenant(this.requestedTenantId);
     if (authToken === null) {
       throw new Error("No valid Teams authtoken found in local Teams 2 cookies.");
     }
@@ -142,14 +464,26 @@ export class TeamsApiClient {
     const chatService =
       asString(rawRegion.chatService) || "https://emea.ng.msg.teams.microsoft.com";
     const middleTier = asString(rawRegion.middleTier) || "https://teams.microsoft.com/api/mt/emea";
+    const presenceUPS = asString(rawRegion.presenceUPS).trim();
     const unifiedPresence =
-      asString(rawRegion.unifiedPresence) || "https://presence.teams.microsoft.com";
+      asString(rawRegion.unifiedPresence).trim() || "https://presence.teams.microsoft.com";
     const ams = asString(rawRegion.ams) || DEFAULT_AMS_URL;
-    const csa =
-      asString(rawRegion.teamsAndChannelsProvisioningService) || "https://teams.microsoft.com";
-    const skypeId = authToken.skypeId ?? "";
-    const selfMri = canonicalMri(skypeId.startsWith("8:") ? skypeId : `8:${skypeId}`);
 
+    let skypeId = authToken.skypeId?.trim() ?? "";
+    if (skypeId.length === 0) {
+      const skypePayload = decodeJwtPayload(skypeToken);
+      const claimedSkypeId = asString(skypePayload?.skypeid).trim();
+      if (claimedSkypeId.length > 0) {
+        skypeId = claimedSkypeId;
+      }
+    }
+    let selfMri = "";
+    if (skypeId.length > 0) {
+      const prefixed = skypeId.startsWith("8:") ? skypeId : `8:${skypeId}`;
+      selfMri = canonicalMri(prefixed);
+    }
+
+    this.presenceUnavailable = false;
     this.session = {
       tenantId: authToken.tenantId ?? "default",
       upn: authToken.upn ?? "",
@@ -158,7 +492,7 @@ export class TeamsApiClient {
       authToken,
       skypeToken,
       skypeExpiresAtMs: Date.now() + expiresInSeconds * 1000,
-      regionGtms: { chatService, middleTier, unifiedPresence, ams, csa },
+      regionGtms: { chatService, middleTier, presenceUPS, unifiedPresence, ams },
     };
     return this.session;
   }
@@ -197,83 +531,12 @@ export class TeamsApiClient {
     return response;
   }
 
-  async listConversationsWithReceipts(pageSize = 80): Promise<TeamsConversationSyncResult> {
+  async syncConversationsAndTeams(pageSize = 80): Promise<ConversationsAndTeamsResult> {
     const session = await this.ensureSession();
     const url = `${session.regionGtms.chatService}/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=${pageSize}&startTime=0`;
     const response = await this.skypeRequest(url);
     const data = asRecord(await response.json());
-    const conversations: Array<Conversation> = [];
-    const readReceiptsByConversation = new Map<string, ReadonlyArray<ReadReceiptInput>>();
-
-    for (const rawItem of asArray(data.conversations)) {
-      const item = asRecord(rawItem);
-      const id = asString(item.id).trim();
-      if (id.length === 0 || isSystemNoiseConversation(id)) continue;
-      const threadProps = asRecord(item.threadProperties);
-      const props = asRecord(item.properties);
-      const lastMessage = asRecord(item.lastMessage);
-      const kind = classifyConversationKind({
-        id,
-        threadType: asString(threadProps.threadType),
-      });
-      const topic = asString(threadProps.topic).trim();
-      const rawMembers = asArray(item.members).map((memberRaw) => {
-        const m = asRecord(memberRaw);
-        const mri = canonicalMri(asString(m.id));
-        const displayName =
-          asString(m.displayName || m.friendlyName || m.userPrincipalName).trim() || mri;
-        return {
-          mri,
-          displayName,
-          email: asString(m.userPrincipalName).trim() || null,
-          role: asString(m.role) || "User",
-        };
-      });
-      const otherMember = rawMembers.find((member) => member.mri !== session.selfMri) ?? null;
-      const title =
-        topic ||
-        otherMember?.displayName ||
-        asString(lastMessage.imdisplayname).trim() ||
-        displayNameFromUpn(id);
-      const lastMessageAt =
-        asString(lastMessage.originalarrivaltime || lastMessage.composetime).trim() || null;
-      const horizon = asString(props.consumptionhorizon).trim() || null;
-      const lastMsgMs = lastMessageAt ? Date.parse(lastMessageAt) : 0;
-      const horizonMs = parseConsumptionHorizonMs(horizon);
-      const isUnread = lastMsgMs > 0 && horizonMs > 0 && lastMsgMs > horizonMs;
-
-      const receipts = [
-        ...parseConsumptionHorizons(props.consumptionhorizons, session.selfMri),
-        ...parseConsumptionHorizons(threadProps.consumptionhorizons, session.selfMri),
-      ];
-      if (receipts.length > 0) {
-        readReceiptsByConversation.set(id, receipts);
-      }
-
-      conversations.push({
-        id,
-        tenantId: session.tenantId,
-        kind,
-        title,
-        teamId: asString(threadProps.spaceThreadId || threadProps.groupId).trim() || null,
-        teamName: null,
-        channelName: kind === "channel" ? topic || title : null,
-        lastMessageText: normalizePreviewText(htmlToPlainText(asString(lastMessage.content))),
-        lastMessageAt,
-        lastMessageFrom: asString(lastMessage.imdisplayname).trim() || null,
-        unreadCount: isUnread ? 1 : 0,
-        isUnread,
-        favorite: asString(props.favorite) === "true" || props.favorite === true,
-        muted: asString(props.isMuted) === "true" || props.isMuted === true,
-        saved: false,
-        snoozedUntil: null,
-        memberCount: rawMembers.length || Number(threadProps.memberCount ?? 0),
-        members: rawMembers,
-        otherMri: kind === "dm" ? (otherMember?.mri ?? null) : null,
-        consumptionHorizon: horizon,
-      });
-    }
-    return { conversations, readReceiptsByConversation };
+    return parseConversationsAndTeams(asArray(data.conversations), session);
   }
 
   async listMessagesPage(
@@ -705,49 +968,6 @@ export class TeamsApiClient {
     return { id: String(arrival), createdAt: new Date(arrival).toISOString(), url: mediaUrl };
   }
 
-  async listTeamsAndChannels(): Promise<ReadonlyArray<Team>> {
-    const session = await this.ensureSession();
-    const url = `${session.regionGtms.csa}/api/csa/api/v1/teams/users/me?isPrefetch=false&enableMembershipSummary=true`;
-    const response = await this.bearerRequest(url, {
-      headers: {
-        "x-skypetoken": session.skypeToken,
-      },
-    });
-    const payload = asRecord(await response.json());
-    const teams: Array<Team> = [];
-    for (const rawTeam of asArray(payload.teams)) {
-      const team = asRecord(rawTeam);
-      const teamId = asString(team.id).trim();
-      if (teamId.length === 0) continue;
-      const channels = asArray(team.channels)
-        .map((rawChan) => {
-          const chan = asRecord(rawChan);
-          const id = asString(chan.id).trim();
-          if (id.length === 0) return null;
-          return {
-            id,
-            teamId,
-            tenantId: session.tenantId,
-            name: asString(chan.displayName).trim() || "General",
-            description: asString(chan.description).trim() || null,
-            isGeneral: Boolean(chan.isGeneral) || asString(chan.displayName) === "General",
-            isFavorite: Boolean(chan.isFavorite),
-            unreadCount: 0,
-            lastMessageAt: asString(chan.lastMessageTime).trim() || null,
-          };
-        })
-        .filter((chan): chan is NonNullable<typeof chan> => chan !== null);
-      teams.push({
-        id: teamId,
-        tenantId: session.tenantId,
-        name: asString(team.displayName).trim() || "Team",
-        description: asString(team.description).trim() || null,
-        channels,
-      });
-    }
-    return teams;
-  }
-
   async listCalendarEvents(
     startIso: string,
     endIso: string,
@@ -805,8 +1025,12 @@ export class TeamsApiClient {
     const url = `${session.regionGtms.middleTier}/beta/users/searchV2?includeDLs=false&includeBots=true&enableGuest=true&source=newChat&skypeTeamsInfo=true`;
     const response = await this.bearerRequest(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query }),
+      headers: {
+        "Content-Type": "text/plain;charset=UTF-8",
+        Origin: TEAMS_ORIGIN,
+        Referer: TEAMS_REFERER,
+      },
+      body: query,
     });
     const payload = asRecord(await response.json());
     const rows = asArray(payload.value ?? payload);
@@ -830,15 +1054,40 @@ export class TeamsApiClient {
       .filter((profile): profile is UserProfile => profile !== null);
   }
 
-  async getPresence(userMris: ReadonlyArray<string>): Promise<ReadonlyArray<PresenceInfo>> {
-    if (userMris.length === 0) return [];
+  private async presenceRequest(path: string, init: RequestInit): Promise<Response> {
     const session = await this.ensureSession();
-    const url = `${session.regionGtms.unifiedPresence}/v1/presence/getpresence`;
-    const response = await this.bearerRequest(url, {
+    const baseUrl = (session.regionGtms.presenceUPS || session.regionGtms.unifiedPresence).replace(
+      /\/+$/,
+      "",
+    );
+    return fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${session.authToken.token}`,
+        "x-skypetoken": session.skypeToken,
+        Origin: TEAMS_ORIGIN,
+        Referer: TEAMS_REFERER,
+        "User-Agent": TEAMS_WEB_UA,
+        "Content-Type": "application/json",
+        ...init.headers,
+      },
+    });
+  }
+
+  async getPresence(userMris: ReadonlyArray<string>): Promise<ReadonlyArray<PresenceInfo>> {
+    if (userMris.length === 0 || this.presenceUnavailable) return [];
+    const response = await this.presenceRequest("/v1/presence/getpresence", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(userMris.map((mri) => ({ mri }))),
     });
+    if (response.status === 401) {
+      this.presenceUnavailable = true;
+      return [];
+    }
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      throw new Error(`Teams presence request failed (${response.status}): ${body.slice(0, 200)}`);
+    }
     const rows = asArray(await response.json());
     return rows
       .map((raw): PresenceInfo | null => {
@@ -858,27 +1107,46 @@ export class TeamsApiClient {
   }
 
   async setAvailability(availability: SettableAvailability): Promise<void> {
-    const session = await this.ensureSession();
-    const url = `${session.regionGtms.unifiedPresence}/v1/me/forceavailability/`;
-    await this.bearerRequest(url, {
+    const response = await this.presenceRequest("/v1/me/forceavailability/", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ availability }),
     });
+    if (response.status === 401) {
+      this.presenceUnavailable = true;
+    }
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      throw new Error(
+        `Teams availability request failed (${response.status}): ${body.slice(0, 200)}`,
+      );
+    }
   }
 
   /** Opens or reuses a Teams Chat Service long-poll subscription endpoint and fetches the next event batch. */
-  async pollEvents(): Promise<ReadonlyArray<Record<string, unknown>>> {
+  async pollEvents(): Promise<PollEventsResult> {
+    if (this.longPollUnsupported) {
+      return { supported: false, events: [] };
+    }
     const session = await this.ensureSession();
     if (this.pollEndpointUrl === null) {
-      const endpointRes = await this.skypeRequest(
-        `${session.regionGtms.chatService}/v1/users/ME/endpoints`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpointFeatures: "Agent" }),
+      const endpointRes = await fetch(`${session.regionGtms.chatService}/v1/users/ME/endpoints`, {
+        method: "POST",
+        headers: {
+          Authentication: `skypetoken=${session.skypeToken}`,
+          "User-Agent": TEAMS_WEB_UA,
+          "Content-Type": "application/json",
         },
-      );
+        body: JSON.stringify({ endpointFeatures: "Agent" }),
+      });
+      if (endpointRes.status === 410) {
+        this.longPollUnsupported = true;
+        this.pollEndpointUrl = null;
+        return { supported: false, events: [] };
+      }
+      if (!endpointRes.ok) {
+        const body = await endpointRes.text().catch(() => "");
+        throw new Error(`Teams request failed (${endpointRes.status}): ${body.slice(0, 200)}`);
+      }
       const endpointLocation = endpointRes.headers.get("location");
       if (!endpointLocation) {
         throw new Error("Teams long-poll endpoint registration missing location header.");
@@ -904,7 +1172,10 @@ export class TeamsApiClient {
       body: "{}",
     });
     const payload = asRecord(await pollRes.json().catch(() => ({})));
-    return asArray(payload.eventMessages).map(asRecord);
+    return {
+      supported: true,
+      events: asArray(payload.eventMessages).map(asRecord),
+    };
   }
 
   resetPollEndpoint(): void {
