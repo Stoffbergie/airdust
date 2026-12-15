@@ -59,6 +59,8 @@ const webDirectory = Electron.app.isPackaged ? resourcePath("web") : resourcePat
 let mainWindow: Electron.BrowserWindow | null = null;
 let isQuitting = false;
 let serverConnection: DesktopServerConnection | null = null;
+let desktopReady = false;
+let pendingWindowOpen = !startedInBackground;
 
 function isFromAppMainFrame(event: Electron.IpcMainInvokeEvent): boolean {
   if (mainWindow === null || mainWindow.isDestroyed()) return false;
@@ -91,6 +93,10 @@ function createMainWindow(): Electron.BrowserWindow {
 }
 
 function presentMainWindow(): void {
+  if (!desktopReady) {
+    pendingWindowOpen = true;
+    return;
+  }
   if (mainWindow === null || mainWindow.isDestroyed()) {
     mainWindow = createMainWindow();
   } else {
@@ -186,8 +192,10 @@ const startDesktop = Effect.gen(function* () {
     ),
     (dispose) => Effect.sync(dispose),
   );
-  if (!startedInBackground) {
-    mainWindow = createMainWindow();
+  desktopReady = true;
+  if (pendingWindowOpen) {
+    pendingWindowOpen = false;
+    presentMainWindow();
   }
   yield* Effect.callback<void>((resume) => {
     Electron.app.once("will-quit", () => resume(Effect.void));
