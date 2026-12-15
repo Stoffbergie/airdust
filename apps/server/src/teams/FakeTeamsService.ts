@@ -981,6 +981,7 @@ export const layer = Layer.effect(
         const now = yield* DateTime.now;
         return db.getCounts(
           tenantId,
+          DateTime.formatIso(now),
           DateTime.formatIso(DateTime.startOf(now, "day")),
           DateTime.formatIso(DateTime.endOf(now, "day")),
         );

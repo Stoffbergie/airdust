@@ -18,6 +18,10 @@
     "./messageFormat": {
       "types": "./src/messageFormat.ts",
       "import": "./src/messageFormat.ts"
+    },
+    "./timeWords": {
+      "types": "./src/timeWords.ts",
+      "import": "./src/timeWords.ts"
     }
   },
   "scripts": {

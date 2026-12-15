@@ -118,6 +118,8 @@ export const layer = Layer.effect(
     const requireWritable = (operation: string) =>
       isReadOnly ? Effect.fail(new ReadOnlyModeError({ operation })) : Effect.void;
 
+    const syncedTenants = new Set<string>();
+
     const syncTenant = Effect.fn("LiveTeamsService.syncTenant")(function* (tenantId: string) {
       yield* updateStatus({ state: "syncing", activeTenantId: tenantId, detail: null });
       const client = getClient(tenantId);
@@ -153,6 +155,7 @@ export const layer = Layer.effect(
         yield* PubSub.publish(changesHub, { _tag: "CalendarUpdated", tenantId });
       }
 
+      syncedTenants.add(tenantId);
       const nowIso = DateTime.formatIso(yield* DateTime.now);
       return yield* updateStatus({
         state: "ready",
@@ -173,14 +176,16 @@ export const layer = Layer.effect(
         return;
       }
       const tenantId = tenantResult.success;
-      const syncResult = yield* syncTenant(tenantId).pipe(Effect.result);
-      if (syncResult._tag === "Failure") {
-        yield* updateStatus({
-          state: "error",
-          realtimeConnected: false,
-          detail: syncResult.failure.message,
-        });
-        return;
+      if (!syncedTenants.has(tenantId)) {
+        const syncResult = yield* syncTenant(tenantId).pipe(Effect.result);
+        if (syncResult._tag === "Failure") {
+          yield* updateStatus({
+            state: "error",
+            realtimeConnected: false,
+            detail: syncResult.failure.message,
+          });
+          return;
+        }
       }
       const client = getClient(tenantId);
       const eventsResult = yield* Effect.tryPromise({
@@ -194,6 +199,7 @@ export const layer = Layer.effect(
         }
       } else {
         client.resetPollEndpoint();
+        syncedTenants.delete(tenantId);
         yield* updateStatus({ realtimeConnected: false });
       }
     });
@@ -221,6 +227,7 @@ export const layer = Layer.effect(
         const now = yield* DateTime.now;
         return db.getCounts(
           tenantId,
+          DateTime.formatIso(now),
           DateTime.formatIso(DateTime.startOf(now, "day")),
           DateTime.formatIso(DateTime.endOf(now, "day")),
         );

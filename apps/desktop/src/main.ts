@@ -17,7 +17,12 @@ import {
   registerAppSchemePrivileges,
   serverOriginOf,
 } from "./electron/appProtocol.ts";
-import { GET_SERVER_CONNECTION_CHANNEL } from "./ipc/channels.ts";
+import {
+  GET_SERVER_CONNECTION_CHANNEL,
+  NOTIFICATION_CLICK_CHANNEL,
+  OPEN_EXTERNAL_CHANNEL,
+  SHOW_NOTIFICATION_CHANNEL,
+} from "./ipc/channels.ts";
 
 Electron.app.setName("Teamdust");
 if (process.platform === "darwin") {
@@ -79,6 +84,54 @@ function createMainWindow(): Electron.BrowserWindow {
 Electron.ipcMain.on(GET_SERVER_CONNECTION_CHANNEL, (event) => {
   event.returnValue = serverConnection;
 });
+
+Electron.ipcMain.handle(OPEN_EXTERNAL_CHANNEL, async (_event, rawUrl: unknown) => {
+  if (typeof rawUrl !== "string") return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (
+      parsed.protocol !== "https:" &&
+      parsed.protocol !== "http:" &&
+      parsed.protocol !== "mailto:"
+    ) {
+      return false;
+    }
+    await Electron.shell.openExternal(parsed.toString());
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+const activeNotifications = new Set<Electron.Notification>();
+
+Electron.ipcMain.on(
+  SHOW_NOTIFICATION_CHANNEL,
+  (_event, options: { title?: string; body?: string; conversationId?: string } | null) => {
+    if (!Electron.Notification.isSupported()) return;
+    if (options === null || typeof options !== "object") return;
+    const title = typeof options.title === "string" ? options.title : "Teamdust";
+    const body = typeof options.body === "string" ? options.body : "";
+    const conversationId =
+      typeof options.conversationId === "string" ? options.conversationId : undefined;
+    const notification = new Electron.Notification({ title, body });
+    activeNotifications.add(notification);
+    notification.on("click", () => {
+      activeNotifications.delete(notification);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        mainWindow.focus();
+        if (conversationId) {
+          mainWindow.webContents.send(NOTIFICATION_CLICK_CHANNEL, conversationId);
+        }
+      }
+    });
+    notification.on("close", () => {
+      activeNotifications.delete(notification);
+    });
+    notification.show();
+  },
+);
 
 Electron.app.on("before-quit", () => {
   isQuitting = true;
