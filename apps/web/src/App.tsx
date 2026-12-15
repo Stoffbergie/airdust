@@ -43,6 +43,7 @@ import { SearchPane } from "./components/SearchPane.tsx";
 import { ThreadPane } from "./components/ThreadPane.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { useDraftConversationIds } from "./lib/drafts.ts";
+import { SETTABLE_AVAILABILITY } from "./lib/presence.ts";
 import { applyThemeState } from "./lib/themeApply.ts";
 import { useNowMillis } from "./lib/useNow.ts";
 import { TeamdustClient } from "./rpc/client.ts";
@@ -53,6 +54,17 @@ function isEditableElement(target: EventTarget | null): boolean {
   if (target.isContentEditable) return true;
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+
+const KIND_EMPTY_TEXT: Record<ChatKindFilter, string> = {
+  all: "No chats yet.",
+  dm: "No direct chats.",
+  group: "No group chats.",
+  meeting: "No meeting chats.",
+};
+
+function conversationNoun(conversation: Conversation): string {
+  return conversation.kind === "channel" ? "channel" : "chat";
 }
 
 function describeAppUpdateState(state: DesktopUpdateState | null): string | undefined {
@@ -253,6 +265,25 @@ export function App() {
   const loadingOlderMessages = loadingOlderConversationId === selectedId && selectedId !== null;
 
   useEffect(() => {
+    const desktop = window.teamdustDesktop;
+    if (desktop === undefined) return;
+    let active = true;
+    const stop = desktop.onAppUpdateState((next) => {
+      if (active) setAppUpdate(next);
+    });
+    void desktop
+      .getAppUpdateState()
+      .then((next) => {
+        if (active && next) setAppUpdate(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      stop();
+    };
+  }, []);
+
+  useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
 
@@ -423,25 +454,6 @@ export function App() {
       cancelled = true;
     };
   }, [applySnapshot]);
-
-  useEffect(() => {
-    const desktop = window.teamdustDesktop;
-    if (desktop === undefined) return;
-    let active = true;
-    const stop = desktop.onAppUpdateState((next) => {
-      if (active) setAppUpdate(next);
-    });
-    void desktop
-      .getAppUpdateState()
-      .then((next) => {
-        if (active && next) setAppUpdate(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-      stop();
-    };
-  }, []);
 
   useEffect(() => {
     const allEntries = Object.values(typingByConversation).flat();
@@ -795,8 +807,9 @@ export function App() {
         else if (replyTo !== null) setReplyTo(null);
         return;
       }
-      if (paletteOpen || newChatOpen || forwardTarget !== null || snoozeOpen || shortcutsOpen)
+      if (paletteOpen || newChatOpen || forwardTarget !== null || snoozeOpen || shortcutsOpen) {
         return;
+      }
       if (isEditableElement(event.target)) return;
 
       if (event.key === "/") {
@@ -944,7 +957,7 @@ export function App() {
     );
     if (Exit.isFailure(result)) return false;
     if (selectedIdRef.current === payload.targetConversationId) {
-      void loadMessagesFor(payload.targetConversationId);
+      void loadMessagesFor(payload.targetConversationId, { preserveOlder: true });
     }
     void refreshSnapshot();
     return true;
@@ -959,7 +972,7 @@ export function App() {
         yield* rpc["messages.pin"]({ conversationId: convId, messageId, pinned });
       }),
     );
-    void loadMessagesFor(convId);
+    void loadMessagesFor(convId, { preserveOlder: true });
   };
 
   const handleToggleBookmark = async (
@@ -974,7 +987,7 @@ export function App() {
       }),
     );
     if (selectedIdRef.current === conversationId) {
-      void loadMessagesFor(conversationId);
+      void loadMessagesFor(conversationId, { preserveOlder: true });
     }
     void refreshSnapshot();
   };
@@ -1030,28 +1043,38 @@ export function App() {
     void loadMessagesFor(convId, { preserveOlder: true });
   };
 
-  const handleSwitchAccount = async (tenantId: string) => {
-    await runTeamdust(
-      Effect.gen(function* () {
-        const rpc = yield* TeamdustClient;
-        yield* rpc["accounts.switch"]({ tenantId });
-      }),
-    );
-    setSelectedId(null);
-    setThreadRoot(null);
-    setReplyTo(null);
-    void refreshSnapshot();
-  };
+  const handleSwitchAccount = useCallback(
+    async (tenantId: string) => {
+      await runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          yield* rpc["accounts.switch"]({ tenantId });
+        }),
+      );
+      setSelectedId(null);
+      setMessages([]);
+      setPagination({ conversationId: null, hasMore: false, nextBefore: null });
+      setLoadingOlderConversationId(null);
+      setTypingByConversation({});
+      setThreadRoot(null);
+      setReplyTo(null);
+      void refreshSnapshot();
+    },
+    [refreshSnapshot],
+  );
 
-  const handleSetAvailability = async (availability: SettableAvailability) => {
-    await runTeamdust(
-      Effect.gen(function* () {
-        const rpc = yield* TeamdustClient;
-        yield* rpc["presence.set"]({ availability });
-      }),
-    );
-    void refreshSnapshot();
-  };
+  const handleSetAvailability = useCallback(
+    async (availability: SettableAvailability) => {
+      await runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          yield* rpc["presence.set"]({ availability });
+        }),
+      );
+      void refreshSnapshot();
+    },
+    [refreshSnapshot],
+  );
 
   const handleRsvp = async (eventId: string, action: MeetingRsvpAction) => {
     await runTeamdust(
@@ -1184,7 +1207,7 @@ export function App() {
         id: "search-messages",
         label: "Search messages",
         group: "Actions",
-        keywords: "find fts5 query",
+        keywords: "find query",
         run: () => {
           setPaletteOpen(false);
           if (place === "activity" || place === "calendar" || place === "channel") {
@@ -1208,7 +1231,8 @@ export function App() {
       },
       {
         id: "sync-now",
-        label: "Sync workspace now",
+        label: "Sync now",
+        keywords: "refresh reload",
         group: "Actions",
         run: () => {
           setPaletteOpen(false);
@@ -1234,10 +1258,11 @@ export function App() {
         ? [
             {
               id: "toggle-read",
-              label: activeConversation.isUnread
-                ? "Mark conversation read"
-                : "Mark conversation unread",
-              group: "Current chat",
+              label:
+                activeConversation.isUnread || activeConversation.unreadCount > 0
+                  ? "Mark read"
+                  : "Mark unread",
+              group: `This ${conversationNoun(activeConversation)}`,
               run: () => {
                 setPaletteOpen(false);
                 void toggleRead();
@@ -1245,10 +1270,8 @@ export function App() {
             },
             {
               id: "toggle-favorite",
-              label: activeConversation.favorite
-                ? "Unfavorite conversation"
-                : "Favorite conversation",
-              group: "Current chat",
+              label: activeConversation.favorite ? "Remove favorite" : "Favorite",
+              group: `This ${conversationNoun(activeConversation)}`,
               run: () => {
                 setPaletteOpen(false);
                 void toggleFavorite();
@@ -1256,8 +1279,8 @@ export function App() {
             },
             {
               id: "toggle-saved",
-              label: activeConversation.saved ? "Remove from Saved" : "Save conversation",
-              group: "Current chat",
+              label: activeConversation.saved ? "Remove from Saved" : "Save",
+              group: `This ${conversationNoun(activeConversation)}`,
               run: () => {
                 setPaletteOpen(false);
                 void toggleSaved();
@@ -1265,8 +1288,8 @@ export function App() {
             },
             {
               id: "snooze",
-              label: "Snooze conversation",
-              group: "Current chat",
+              label: activeConversation.snoozedUntil ? "Change snooze" : "Snooze",
+              group: `This ${conversationNoun(activeConversation)}`,
               run: () => {
                 setPaletteOpen(false);
                 setSnoozeOpen(true);
@@ -1274,12 +1297,41 @@ export function App() {
             },
           ]
         : []),
+      ...SETTABLE_AVAILABILITY.filter((option) => option.value !== selfAvailability).map(
+        (option) => ({
+          id: `status:${option.value}`,
+          label: `Set status to ${option.label}`,
+          group: "Status",
+          keywords: "presence availability",
+          run: () => {
+            setPaletteOpen(false);
+            void handleSetAvailability(option.value);
+          },
+        }),
+      ),
+      ...accounts
+        .filter((account) => !account.active)
+        .map((account) => ({
+          id: `account:${account.tenantId}`,
+          label: `Switch to ${account.tenantName ?? account.displayName}`,
+          detail: account.upn,
+          group: "Accounts",
+          keywords: "tenant workspace organisation",
+          run: () => {
+            setPaletteOpen(false);
+            void handleSwitchAccount(account.tenantId);
+          },
+        })),
     ];
   }, [
+    accounts,
     activeConversation,
     appUpdate,
+    handleSetAvailability,
+    handleSwitchAccount,
     place,
     refreshSnapshot,
+    selfAvailability,
     sidebarCollapsed,
     toggleFavorite,
     toggleRead,
@@ -1288,22 +1340,49 @@ export function App() {
 
   if (error !== null && status === null) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 bg-ground p-8 text-center">
-        <p className="text-title text-fg">Unable to reach Teamdust</p>
-        <p className="max-w-md text-ui text-secondary">{error}</p>
-        <Button tone="soft" onClick={() => void refreshSnapshot()}>
-          Retry
+      <div className="flex h-full flex-col items-start justify-center gap-1 bg-ground px-reader pb-24">
+        <h1 className="text-title text-fg">Can’t reach Teamdust</h1>
+        <p className="max-w-[60ch] text-ui text-secondary">
+          The local Teamdust server isn’t answering. Try again, or quit and reopen the app.
+        </p>
+        <p className="line-clamp-2 max-w-[60ch] select-text text-meta text-muted">{error}</p>
+        <Button tone="soft" className="mt-3" onClick={() => void refreshSnapshot()}>
+          Try again
         </Button>
       </div>
     );
   }
 
+  if (status === null) {
+    return <div className="app-drag h-full w-full bg-ground" />;
+  }
+
+  const isDesktop = window.teamdustDesktop !== undefined;
+  const engineNeedsUser = status.state === "needsTeams" || status.state === "error";
+  let notice: string | null = null;
+  if (engineNeedsUser) {
+    notice = status.detail ?? "Sign in to Microsoft Teams on this Mac, then try again.";
+  } else if (error !== null) {
+    notice = "Couldn’t refresh from Teams. What you see may be out of date.";
+  }
+
   const showListPane =
     place === "chats" || place === "unread" || place === "saved" || place === "snoozed";
   let listHeading = "Chats";
-  if (place === "unread") listHeading = "Unread";
-  else if (place === "saved") listHeading = "Saved";
-  else if (place === "snoozed") listHeading = "Snoozed";
+  let listEmptyText = KIND_EMPTY_TEXT[kindFilter];
+  if (place === "unread") {
+    listHeading = "Unread";
+    listEmptyText = "Nothing unread.";
+  } else if (place === "saved") {
+    listHeading = "Saved";
+    listEmptyText = "Nothing saved.";
+  } else if (place === "snoozed") {
+    listHeading = "Snoozed";
+    listEmptyText = "Nothing snoozed.";
+  }
+  if (searchActive && searchQuery.trim().length > 0) {
+    listEmptyText = `No chats match “${searchQuery.trim()}”.`;
+  }
 
   const showFtsSearchPane = searchActive && searchQuery.trim().length > 0;
 
@@ -1323,7 +1402,6 @@ export function App() {
         items={activity}
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
-        onOpenPalette={() => setPaletteOpen(true)}
         onOpenConversation={openConversation}
       />
     );
@@ -1333,7 +1411,6 @@ export function App() {
         events={calendar}
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
-        onOpenPalette={() => setPaletteOpen(true)}
         onRsvp={handleRsvp}
         onOpenMeetingChat={openConversation}
       />
@@ -1354,7 +1431,6 @@ export function App() {
         replyTo={replyTo}
         showSidebarToggle={sidebarCollapsed && !showListPane}
         onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
-        onOpenPalette={() => setPaletteOpen(true)}
         onLoadOlderMessages={() => void loadOlderMessages()}
         onSetReplyTo={setReplyTo}
         onOpenThread={setThreadRoot}
@@ -1380,28 +1456,18 @@ export function App() {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-ground">
-      {error !== null ? (
-        <div className="flex items-center justify-between border-b border-hairline bg-soft px-4 py-2 text-label text-danger">
-          <span className="truncate">Sync refresh failed: {error}</span>
-          <Button
-            tone="plain"
-            onClick={() => void refreshSnapshot()}
-            className="h-header-button px-2.5 text-label"
-          >
-            Retry
-          </Button>
-        </div>
-      ) : null}
-
-      {status !== null && (status.state === "needsTeams" || status.state === "error") ? (
-        <div className="flex items-center justify-between border-b border-hairline bg-soft px-4 py-2 text-label text-fg">
-          <span>{status.detail ?? "Microsoft Teams 2 needs to be signed in on this Mac."}</span>
-          <Button
-            tone="plain"
-            onClick={() => void refreshSnapshot()}
-            className="h-header-button px-2.5 text-label"
-          >
-            Retry
+      {notice !== null ? (
+        <div
+          role="status"
+          className={`app-drag flex h-10 shrink-0 items-center gap-3 border-b border-hairline pr-3 text-label text-fg-read ${
+            isDesktop ? "pl-22" : "pl-5"
+          }`}
+        >
+          <span className="min-w-0 flex-1 truncate" title={error ?? undefined}>
+            {notice}
+          </span>
+          <Button tone="plain" size="small" onClick={() => void refreshSnapshot()}>
+            Try again
           </Button>
         </div>
       ) : null}
@@ -1447,6 +1513,7 @@ export function App() {
         {showListPane ? (
           <ConversationList
             heading={listHeading}
+            emptyText={listEmptyText}
             conversations={visibleConversations}
             bookmarkedMessages={bookmarkedMessages}
             draftConversationIds={draftConversationIds}
@@ -1503,12 +1570,15 @@ export function App() {
         />
       ) : null}
 
-      <ForwardMessageModal
-        message={forwardTarget}
-        conversations={conversations}
-        onClose={() => setForwardTarget(null)}
-        onForward={handleForwardMessage}
-      />
+      {forwardTarget !== null ? (
+        <ForwardMessageModal
+          key={forwardTarget.id}
+          message={forwardTarget}
+          conversations={conversations}
+          onClose={() => setForwardTarget(null)}
+          onForward={handleForwardMessage}
+        />
+      ) : null}
 
       <SnoozeModal
         open={snoozeOpen}

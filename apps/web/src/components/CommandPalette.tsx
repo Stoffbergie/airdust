@@ -5,13 +5,14 @@ import type {
   ThemeMode,
   ThemeState,
 } from "@teamdust/contracts";
-import { CheckIcon, CopyIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, CopyIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Place } from "./NavRail.tsx";
 import { Button } from "./ui/button.tsx";
+import { Dialog } from "./ui/dialog.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
-import { ICON } from "./ui/icons.tsx";
+import { ICON, SMALL_ICON } from "./ui/icons.tsx";
 
 export interface PaletteAction {
   readonly id: string;
@@ -39,6 +40,26 @@ interface CommandPaletteProps {
 
 type PaletteView = "root" | "themes" | "connections";
 
+const APPEARANCE_WORDS: Record<ThemeMode, string> = {
+  system: "Match system",
+  light: "Light",
+  dark: "Dark",
+};
+
+const FIELD =
+  "h-icon-button min-w-0 select-text rounded-button border border-hairline-strong bg-field px-3 text-ui text-fg outline-none transition-colors duration-120 focus:border-muted";
+
+function SubviewHeader({ title, onBack }: { readonly title: string; readonly onBack: () => void }) {
+  return (
+    <div className="flex h-field shrink-0 items-center gap-2 border-b border-panel-divider pr-5 pl-3">
+      <IconButton label="Back to commands" onClick={onBack}>
+        <ArrowLeftIcon {...ICON} />
+      </IconButton>
+      <h2 className="text-heading text-fg">{title}</h2>
+    </div>
+  );
+}
+
 export function CommandPalette({
   onClose,
   conversations,
@@ -59,7 +80,10 @@ export function CommandPalette({
   const [newConnName, setNewConnName] = useState("");
   const [createdToken, setCreatedToken] = useState<CreatedLocalConnection | null>(null);
   const [copied, setCopied] = useState(false);
+  const [revokeArmedId, setRevokeArmedId] = useState<string | null>(null);
+  const [refocusRevokeId, setRefocusRevokeId] = useState<string | null>(null);
   const listboxRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const keyboardNavRef = useRef(false);
 
   const items = useMemo(() => {
@@ -68,16 +92,16 @@ export function CommandPalette({
       ...actions,
       {
         id: "open-themes",
-        label: "Themes & appearance",
-        detail: themeState?.choice.appearance ?? "system",
+        label: "Change theme and appearance",
+        detail: APPEARANCE_WORDS[themeState?.choice.appearance ?? "system"],
         group: "Preferences",
-        keywords: "dark light theme color grove ocean ember iris",
+        keywords: "dark light theme color grove ocean ember iris mode",
         run: () => setView("themes"),
       },
       {
         id: "open-connections",
         label: "Connect an agent",
-        detail: "CLI & MCP",
+        detail: "CLI and MCP",
         group: "Preferences",
         keywords: "cli mcp token agent api",
         run: () => setView("connections"),
@@ -107,6 +131,24 @@ export function CommandPalette({
         group: "Go to",
         run: () => {
           onSelectPlace("unread");
+          onClose();
+        },
+      },
+      {
+        id: "go-saved",
+        label: "Saved",
+        group: "Go to",
+        run: () => {
+          onSelectPlace("saved");
+          onClose();
+        },
+      },
+      {
+        id: "go-snoozed",
+        label: "Snoozed",
+        group: "Go to",
+        run: () => {
+          onSelectPlace("snoozed");
           onClose();
         },
       },
@@ -144,8 +186,8 @@ export function CommandPalette({
     const matchingConversations = conversations
       .map((conv): PaletteAction => ({
         id: `conv:${conv.id}`,
-        label: conv.teamName ? `${conv.teamName} / #${conv.title}` : conv.title,
-        group: conv.kind === "channel" ? "Channels" : "Conversations",
+        label: conv.teamName ? `${conv.teamName} / ${conv.title}` : conv.title,
+        group: conv.kind === "channel" ? "Channels" : "Chats",
         keywords: conv.lastMessageText,
         run: () => {
           onSelectConversation(conv.id);
@@ -188,6 +230,11 @@ export function CommandPalette({
       ?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, activeItemId, view]);
 
+  useEffect(() => {
+    if (view === "root") return;
+    bodyRef.current?.querySelector<HTMLElement>("[data-autofocus], input")?.focus();
+  }, [view]);
+
   const handleCreateToken = async (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = newConnName.trim();
@@ -204,27 +251,41 @@ export function CommandPalette({
     setCopied(true);
   };
 
+  const disarmRevoke = (refocusId: string | null) => {
+    setRefocusRevokeId(refocusId);
+    setRevokeArmedId(null);
+  };
+
+  const backToRoot = () => {
+    setView("root");
+    disarmRevoke(null);
+  };
+
   let content: React.ReactNode;
   if (view === "root") {
     content = (
       <div className="flex min-h-0 flex-col">
-        <div className="flex h-field shrink-0 items-center gap-3 border-b border-composer-divider px-5">
+        <div className="flex h-field shrink-0 items-center gap-3 border-b border-panel-divider px-5">
           <SearchIcon {...ICON} className="shrink-0 text-icon" aria-hidden="true" />
           <input
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-results"
+            aria-activedescendant={activeItemId === null ? undefined : `palette-${activeItemId}`}
             autoFocus
+            autoComplete="off"
+            spellCheck={false}
             value={query}
-            aria-label="Find a command, chat, or channel"
-            placeholder="Find a command, chat, or channel"
+            aria-label="Find a command, chat or channel"
+            placeholder="Find a command, chat or channel"
             onChange={(event) => {
               keyboardNavRef.current = true;
               setQuery(event.target.value);
               setHighlight(0);
             }}
             onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                onClose();
-              } else if (event.key === "ArrowDown") {
+              if (event.key === "ArrowDown") {
                 event.preventDefault();
                 keyboardNavRef.current = true;
                 setHighlight((prev) => Math.min(items.length - 1, prev + 1));
@@ -237,17 +298,19 @@ export function CommandPalette({
                 items[activeIndex].run();
               }
             }}
-            className="h-full min-w-0 flex-1 select-text bg-transparent text-ui text-fg outline-none placeholder:text-secondary"
+            className="h-full min-w-0 flex-1 select-text bg-transparent text-ui text-fg outline-none"
           />
         </div>
 
         <div
           ref={listboxRef}
+          id="palette-results"
           role="listbox"
+          aria-label="Results"
           className="min-h-0 flex-1 scroll-pb-6 overflow-y-auto overscroll-contain p-1.5"
         >
           {items.length === 0 ? (
-            <p className="flex h-option items-center px-4 text-secondary">
+            <p className="flex h-option items-center px-3.5 text-ui text-secondary">
               Nothing matches “{query.trim()}”.
             </p>
           ) : (
@@ -258,9 +321,7 @@ export function CommandPalette({
                 <div key={item.id}>
                   {showSection ? (
                     <div
-                      className={`px-4 pb-1 text-label text-secondary ${
-                        index === 0 ? "pt-2" : "pt-3.5"
-                      }`}
+                      className={`px-3.5 pb-1 text-meta text-muted ${index === 0 ? "pt-2" : "pt-3.5"}`}
                     >
                       {item.group}
                     </div>
@@ -268,6 +329,8 @@ export function CommandPalette({
                   <button
                     type="button"
                     role="option"
+                    id={`palette-${item.id}`}
+                    tabIndex={-1}
                     aria-selected={index === activeIndex}
                     data-palette-item={item.id}
                     onPointerMove={() => {
@@ -275,13 +338,15 @@ export function CommandPalette({
                       if (index !== activeIndex) setHighlight(index);
                     }}
                     onClick={item.run}
-                    className={`flex h-option w-full items-center gap-2 rounded-row px-4 text-left text-ui ${
+                    className={`flex h-option w-full items-center gap-3 rounded-row px-3.5 text-left text-ui ${
                       index === activeIndex ? "bg-popover-chosen" : ""
                     }`}
                   >
                     <span className="min-w-0 flex-1 truncate text-fg">{item.label}</span>
                     {item.detail ? (
-                      <span className="max-w-[45%] shrink-0 truncate text-icon">{item.detail}</span>
+                      <span className="max-w-[45%] shrink-0 truncate text-label text-secondary">
+                        {item.detail}
+                      </span>
                     ) : null}
                   </button>
                 </div>
@@ -293,54 +358,48 @@ export function CommandPalette({
     );
   } else if (view === "themes") {
     content = (
-      <div className="p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-ui font-semibold text-fg">Themes & appearance</h2>
-          <Button
-            tone="plain"
-            onClick={() => setView("root")}
-            className="h-header-button px-2.5 text-label"
+      <div className="flex min-h-0 flex-col">
+        <SubviewHeader title="Theme and appearance" onBack={backToRoot} />
+        <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+          <div className="px-3.5 pt-2 pb-1.5 text-meta text-muted">Appearance</div>
+          <div
+            role="group"
+            aria-label="Appearance"
+            className="mx-3.5 mb-2 flex rounded-button p-0.5 ring-1 ring-inset ring-hairline-strong"
           >
-            Back
-          </Button>
-        </div>
+            {(["system", "light", "dark"] as const).map((mode) => {
+              const chosen = themeState?.choice.appearance === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={chosen}
+                  data-autofocus={chosen ? "" : undefined}
+                  onClick={() => onSetAppearance(mode)}
+                  className={`focus-inset flex h-7 flex-1 items-center justify-center rounded-segment px-3 text-label transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
+                    chosen ? "bg-chip font-medium text-fg" : "text-secondary hover:text-fg"
+                  }`}
+                >
+                  {APPEARANCE_WORDS[mode]}
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="mb-5 flex gap-1.5">
-          {(["system", "light", "dark"] as const).map((mode) => {
-            const active = themeState?.choice.appearance === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onSetAppearance(mode)}
-                className={`flex h-chip flex-1 items-center justify-center rounded-full px-3 text-label capitalize transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
-                  active
-                    ? "bg-popover-chosen font-medium text-fg ring-1 ring-inset ring-pill-border"
-                    : "bg-soft text-fg-read hover:text-fg"
-                }`}
-              >
-                {mode}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="space-y-0.5">
+          <div className="px-3.5 pt-2.5 pb-1 text-meta text-muted">Theme</div>
           {(themeState?.themes ?? []).map((theme) => {
-            const active =
+            const chosen =
               themeState?.choice.dark === theme.id || themeState?.choice.light === theme.id;
             return (
               <button
                 key={theme.id}
                 type="button"
+                aria-pressed={chosen}
                 onClick={() => onSelectTheme(theme.id)}
-                className={`flex h-option w-full items-center justify-between rounded-row px-3.5 text-left text-ui ${
-                  active ? "bg-popover-chosen font-medium text-fg" : "text-fg-read hover:bg-faint"
-                }`}
+                className="focus-inset flex h-option w-full items-center justify-between rounded-row px-3.5 text-left text-ui text-fg hover:bg-popover-chosen"
               >
                 <span>{theme.file.name}</span>
-                {active ? <CheckIcon {...ICON} className="text-fg" /> : null}
+                {chosen ? <CheckIcon {...ICON} aria-hidden="true" /> : null}
               </button>
             );
           })}
@@ -349,79 +408,115 @@ export function CommandPalette({
     );
   } else {
     content = (
-      <div className="p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-ui font-semibold text-fg">Agent connections (CLI & MCP)</h2>
-          <Button
-            tone="plain"
-            onClick={() => setView("root")}
-            className="h-header-button px-2.5 text-label"
-          >
-            Back
-          </Button>
-        </div>
+      <div className="flex min-h-0 flex-col">
+        <SubviewHeader title="Connect an agent" onBack={backToRoot} />
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-5">
+          <p className="max-w-[60ch] text-label text-secondary">
+            A token lets the Teamdust CLI or an MCP client on this Mac read and act in Teams as you.
+          </p>
 
-        <form onSubmit={(event) => void handleCreateToken(event)} className="mb-4 flex gap-2">
-          <input
-            type="text"
-            autoFocus
-            value={newConnName}
-            onChange={(event) => setNewConnName(event.target.value)}
-            placeholder="Name the agent, like Claude Code"
-            className="min-w-0 flex-1 select-text rounded-button border border-composer-border bg-ground px-3 py-1.5 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
-          />
-          <Button tone="main" type="submit" className="h-auto px-3.5 text-label">
-            Create
-          </Button>
-        </form>
+          <form onSubmit={(event) => void handleCreateToken(event)} className="mt-3 flex gap-2">
+            <input
+              type="text"
+              autoFocus
+              autoComplete="off"
+              aria-label="Name for the new token"
+              value={newConnName}
+              onChange={(event) => setNewConnName(event.target.value)}
+              placeholder="Name it after the agent, like Claude Code"
+              className={`${FIELD} flex-1`}
+            />
+            <Button tone="main" type="submit" disabled={newConnName.trim().length === 0}>
+              Create token
+            </Button>
+          </form>
 
-        {createdToken !== null ? (
-          <div className="mb-4 rounded-row bg-soft p-3.5 text-label">
-            <div className="font-medium text-fg">
-              Token created for {createdToken.connection.name} (shown once)
+          {createdToken !== null ? (
+            <div className="mt-4">
+              <p className="text-label text-fg">
+                Token for {createdToken.connection.name}. Copy it now; it won’t be shown again.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <code className="flex h-icon-button min-w-0 flex-1 select-all items-center truncate rounded-button bg-soft px-3 font-mono text-code text-fg">
+                  {createdToken.token}
+                </code>
+                <Button
+                  tone="soft"
+                  className="w-24"
+                  onClick={() => void copyToken(createdToken.token)}
+                >
+                  {copied ? <CheckIcon {...SMALL_ICON} /> : <CopyIcon {...SMALL_ICON} />}
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              </div>
             </div>
-            <div className="mt-2 flex items-center gap-2">
-              <code className="min-w-0 flex-1 select-all truncate rounded-button bg-ground px-2.5 py-1.5 font-mono text-code text-fg">
-                {createdToken.token}
-              </code>
-              <Button
-                tone="soft"
-                onClick={() => void copyToken(createdToken.token)}
-                className="h-header-button px-3 text-label"
-              >
-                <CopyIcon size={13} strokeWidth={2.2} />
-                {copied ? "Copied" : "Copy"}
-              </Button>
-            </div>
-          </div>
-        ) : null}
+          ) : null}
 
-        <div className="max-h-60 space-y-1 overflow-y-auto">
+          <h3 className="mt-5 border-b border-panel-divider pb-1.5 text-meta font-normal text-muted">
+            Tokens
+          </h3>
           {localConnections.length === 0 ? (
-            <p className="py-4 text-label text-secondary">
-              No local tokens yet. Create one above or run `teamdust init` in your terminal.
+            <p className="pt-3 text-label text-secondary">
+              None yet. Create one above, or run{" "}
+              <code className="rounded-clip bg-soft px-1.5 py-px font-mono text-code text-fg-read">
+                teamdust init
+              </code>{" "}
+              in a terminal.
             </p>
           ) : (
-            localConnections.map((conn) => (
-              <div
-                key={conn.id}
-                className="flex items-center justify-between rounded-row bg-faint px-3.5 py-2.5"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-ui font-medium text-fg">{conn.name}</div>
-                  <div className="truncate text-row-meta text-secondary">
-                    {conn.groups.join(", ")}
-                  </div>
-                </div>
-                <IconButton
-                  label={`Revoke ${conn.name}`}
-                  size="header"
-                  onClick={() => void onRevokeConnection(conn.id)}
+            <ul>
+              {localConnections.map((conn) => (
+                <li
+                  key={conn.id}
+                  className="flex h-12 items-center gap-3 border-b border-panel-divider"
                 >
-                  <Trash2Icon size={15} strokeWidth={2.2} />
-                </IconButton>
-              </div>
-            ))
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-ui text-fg">{conn.name}</div>
+                    <div className="truncate text-meta text-secondary">
+                      {conn.groups.join(", ")}
+                    </div>
+                  </div>
+                  {revokeArmedId === conn.id ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        tone="plain"
+                        size="small"
+                        className="text-danger hover:text-danger"
+                        onClick={() => {
+                          disarmRevoke(null);
+                          bodyRef.current?.querySelector<HTMLElement>("input")?.focus();
+                          void onRevokeConnection(conn.id);
+                        }}
+                      >
+                        Revoke
+                      </Button>
+                      <Button
+                        tone="plain"
+                        size="small"
+                        autoFocus
+                        onClick={() => disarmRevoke(conn.id)}
+                      >
+                        Keep
+                      </Button>
+                    </div>
+                  ) : (
+                    <IconButton
+                      label={`Revoke ${conn.name}`}
+                      autoFocus={refocusRevokeId === conn.id}
+                      onBlur={() => {
+                        if (refocusRevokeId === conn.id) setRefocusRevokeId(null);
+                      }}
+                      onClick={() => {
+                        setRefocusRevokeId(null);
+                        setRevokeArmedId(conn.id);
+                      }}
+                    >
+                      <Trash2Icon {...ICON} />
+                    </IconButton>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>
@@ -429,19 +524,29 @@ export function CommandPalette({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Command palette"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-scrim"
+    <Dialog
+      label="Command palette"
+      onClose={onClose}
+      placement="top"
+      instant
+      className="max-h-[min(30rem,72vh)] w-[min(560px,calc(100vw-32px))]"
     >
       <div
-        onClick={(event) => event.stopPropagation()}
-        className="app-no-drag fixed inset-x-0 top-composer-top z-50 mx-auto flex max-h-[min(30rem,72vh)] w-[min(560px,calc(100vw-32px))] flex-col overflow-clip rounded-composer border border-composer-border bg-composer text-fg shadow-composer outline-none"
+        ref={bodyRef}
+        className="flex min-h-0 flex-1 flex-col"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && view !== "root") {
+            event.stopPropagation();
+            if (revokeArmedId !== null) {
+              disarmRevoke(revokeArmedId);
+            } else {
+              backToRoot();
+            }
+          }
+        }}
       >
         {content}
       </div>
-    </div>
+    </Dialog>
   );
 }

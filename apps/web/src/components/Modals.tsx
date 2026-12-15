@@ -1,11 +1,15 @@
 import type { Conversation, Message, UserProfile } from "@teamdust/contracts";
-import { CheckIcon, HashIcon, XIcon } from "lucide-react";
+import { CheckIcon, SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { SenderAvatar } from "./SenderAvatar.tsx";
+import { useNowMillis } from "../lib/useNow.ts";
+import { SenderAvatar, SpaceAvatar } from "./SenderAvatar.tsx";
 import { Button } from "./ui/button.tsx";
-import { IconButton } from "./ui/icon-button.tsx";
-import { ICON } from "./ui/icons.tsx";
+import { Dialog } from "./ui/dialog.tsx";
+import { ICON, MARKER_ICON } from "./ui/icons.tsx";
+
+const FIELD =
+  "h-icon-button w-full min-w-0 select-text rounded-button border border-hairline-strong bg-field px-3 text-ui text-fg outline-none transition-colors duration-120 focus:border-muted";
 
 interface NewChatModalProps {
   readonly onClose: () => void;
@@ -57,116 +61,134 @@ export function NewChatModal({ onClose, onSearchPeople, onCreateChat }: NewChatM
     });
     setSubmitting(false);
     if (!ok) {
-      setCreateError("Could not start chat. Please try again.");
+      setCreateError("Couldn’t start the chat. Check the connection and try again.");
       return;
     }
     onClose();
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="New chat"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-scrim"
+    <Dialog
+      label="New chat"
+      onClose={onClose}
+      placement="top"
+      className="max-h-[min(36rem,calc(100vh-128px))] w-[min(480px,calc(100vw-32px))]"
     >
-      <form
-        onClick={(event) => event.stopPropagation()}
-        onSubmit={(event) => void handleSubmit(event)}
-        className="app-no-drag fixed inset-x-0 top-composer-top z-50 mx-auto flex w-[min(480px,calc(100vw-32px))] flex-col overflow-clip rounded-composer border border-composer-border bg-composer p-5 text-fg shadow-composer outline-none"
-      >
-        <div className="mb-3.5 flex items-center justify-between">
-          <h2 className="text-ui font-semibold text-fg">New chat</h2>
-          <IconButton label="Close" size="header" onClick={onClose}>
-            <XIcon {...ICON} />
-          </IconButton>
-        </div>
-
-        {createError !== null ? (
-          <div className="mb-3 rounded-row bg-soft px-3 py-2 text-label text-danger">
-            {createError}
-          </div>
-        ) : null}
-
-        <input
-          type="text"
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search people by name or email"
-          className="mb-3 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
-        />
-
-        {selected.length > 0 ? (
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {selected.map((person) => (
-              <button
-                key={person.mri}
-                type="button"
-                onClick={() => toggleMember(person)}
-                className="inline-flex h-chip items-center gap-1.5 rounded-full bg-popover-chosen px-3 text-label text-fg ring-1 ring-inset ring-pill-border"
-              >
-                {person.displayName}
-                <XIcon size={12} strokeWidth={2.2} className="text-secondary" />
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        <div className="mb-3 max-h-48 space-y-0.5 overflow-y-auto">
-          {results.map((person) => {
-            const picked = selected.some((p) => p.mri === person.mri);
-            return (
-              <button
-                key={person.mri}
-                type="button"
-                onClick={() => toggleMember(person)}
-                className={`flex w-full items-center gap-2.5 rounded-row px-2.5 py-2 text-left transition-colors ${
-                  picked ? "bg-popover-chosen" : "hover:bg-faint"
-                }`}
-              >
-                <SenderAvatar label={person.displayName} seed={person.mri} size={28} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-row font-medium text-fg">{person.displayName}</div>
-                  <div className="truncate text-row-meta text-secondary">
-                    {person.jobTitle ?? person.email ?? ""}
-                  </div>
-                </div>
-                {picked ? <CheckIcon {...ICON} className="shrink-0 text-fg" /> : null}
-              </button>
-            );
-          })}
-        </div>
-
-        {selected.length > 1 ? (
+      <form onSubmit={(event) => void handleSubmit(event)} className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-field shrink-0 flex-wrap items-center gap-1.5 border-b border-panel-divider px-5 py-2.5">
+          {selected.length === 0 ? (
+            <SearchIcon {...ICON} className="mr-1.5 shrink-0 text-icon" aria-hidden="true" />
+          ) : null}
+          {selected.map((person) => (
+            <button
+              key={person.mri}
+              type="button"
+              aria-label={`Remove ${person.displayName}`}
+              onClick={() => toggleMember(person)}
+              className="inline-flex h-chip shrink-0 items-center gap-1.5 rounded-full bg-chip pr-2 pl-1 text-label text-fg transition-[scale] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)]"
+            >
+              <SenderAvatar label={person.displayName} seed={person.mri} size={20} />
+              {person.displayName}
+              <XIcon {...MARKER_ICON} className="text-secondary" aria-hidden="true" />
+            </button>
+          ))}
           <input
             type="text"
-            value={topic}
-            onChange={(event) => setTopic(event.target.value)}
-            placeholder="Group name (optional)"
-            className="mb-2.5 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            aria-label="Search people by name or email"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              const lastPicked = selected[selected.length - 1];
+              if (event.key === "Backspace" && query.length === 0 && lastPicked !== undefined) {
+                toggleMember(lastPicked);
+              }
+            }}
+            placeholder={selected.length === 0 ? "Search people by name or email" : "Add someone"}
+            className="h-7 min-w-32 flex-1 select-text bg-transparent text-ui text-fg outline-none"
           />
-        ) : null}
+        </div>
 
-        <input
-          type="text"
-          value={initialMessage}
-          onChange={(event) => setInitialMessage(event.target.value)}
-          placeholder="First message (optional)"
-          className="mb-4 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
-        />
+        <ul
+          aria-label="People"
+          className="min-h-24 flex-1 overflow-y-auto overscroll-contain p-1.5"
+        >
+          {results.length === 0 ? (
+            <li className="flex h-option items-center px-3.5 text-ui text-secondary">
+              No one matches “{query.trim()}”.
+            </li>
+          ) : (
+            results.map((person) => {
+              const picked = selected.some((p) => p.mri === person.mri);
+              const detail = person.jobTitle ?? person.email ?? "";
+              return (
+                <li key={person.mri}>
+                  <button
+                    type="button"
+                    aria-pressed={picked}
+                    onClick={() => toggleMember(person)}
+                    className={`focus-inset flex h-12 w-full items-center gap-3 rounded-row px-3.5 text-left ${
+                      picked ? "bg-popover-chosen" : "hover:bg-popover-chosen"
+                    }`}
+                  >
+                    <SenderAvatar label={person.displayName} seed={person.mri} size={28} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-ui text-fg">{person.displayName}</div>
+                      {detail.length > 0 ? (
+                        <div className="truncate text-meta text-secondary">{detail}</div>
+                      ) : null}
+                    </div>
+                    {picked ? (
+                      <CheckIcon {...ICON} className="shrink-0 text-fg" aria-hidden="true" />
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })
+          )}
+        </ul>
 
-        <div className="flex justify-end gap-2">
-          <Button tone="plain" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button tone="main" type="submit" disabled={selected.length === 0 || submitting}>
-            Start chat
-          </Button>
+        <div className="flex shrink-0 flex-col gap-2 border-t border-panel-divider px-5 pt-3.5 pb-4">
+          {selected.length > 1 ? (
+            <input
+              type="text"
+              autoComplete="off"
+              value={topic}
+              aria-label="Group name, optional"
+              onChange={(event) => setTopic(event.target.value)}
+              placeholder="Group name (optional)"
+              className={FIELD}
+            />
+          ) : null}
+          <input
+            type="text"
+            autoComplete="off"
+            value={initialMessage}
+            aria-label="First message, optional"
+            onChange={(event) => setInitialMessage(event.target.value)}
+            placeholder="First message (optional)"
+            className={FIELD}
+          />
+          <div className="flex items-center gap-2 pt-1.5">
+            {createError !== null ? (
+              <p role="alert" className="min-w-0 flex-1 text-label text-danger">
+                {createError}
+              </p>
+            ) : (
+              <span className="flex-1" />
+            )}
+            <Button tone="plain" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button tone="main" type="submit" disabled={selected.length === 0 || submitting}>
+              {selected.length > 1 ? "Start group chat" : "Start chat"}
+            </Button>
+          </div>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }
 
@@ -177,67 +199,81 @@ interface SnoozeModalProps {
   readonly onSelectUntil: (until: string | null) => void;
 }
 
+const SNOOZE_CLOCK_FMT = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+const SNOOZE_DAY_FMT = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+const MORNING_HOUR = 8;
+
+function morningAfter(nowMillis: number, daysAhead: number): number {
+  const target = new Date(nowMillis);
+  target.setDate(target.getDate() + daysAhead);
+  target.setHours(MORNING_HOUR, 0, 0, 0);
+  return target.getTime();
+}
+
+function daysUntilNextMonday(nowMillis: number): number {
+  const weekday = new Date(nowMillis).getDay();
+  const days = (8 - weekday) % 7;
+  return days <= 1 ? days + 7 : days;
+}
+
 export function SnoozeModal({ open, currentlySnoozed, onClose, onSelectUntil }: SnoozeModalProps) {
+  const nowMillis = useNowMillis();
   if (!open) return null;
 
-  const chooseOffset = (minutes: number) => {
-    const target = new Date(Date.now() + minutes * 60_000).toISOString();
-    onSelectUntil(target);
+  const options: ReadonlyArray<{
+    readonly label: string;
+    readonly untilMillis: number;
+    readonly format: Intl.DateTimeFormat;
+  }> = [
+    { label: "In 1 hour", untilMillis: nowMillis + 60 * 60_000, format: SNOOZE_CLOCK_FMT },
+    { label: "In 3 hours", untilMillis: nowMillis + 180 * 60_000, format: SNOOZE_CLOCK_FMT },
+    { label: "Tomorrow", untilMillis: morningAfter(nowMillis, 1), format: SNOOZE_DAY_FMT },
+    {
+      label: "Next week",
+      untilMillis: morningAfter(nowMillis, daysUntilNextMonday(nowMillis)),
+      format: SNOOZE_DAY_FMT,
+    },
+  ];
+
+  const choose = (until: string | null) => {
+    onSelectUntil(until);
     onClose();
   };
 
-  const options: ReadonlyArray<{ readonly label: string; readonly minutes: number }> = [
-    { label: "In 1 hour", minutes: 60 },
-    { label: "In 3 hours", minutes: 180 },
-    { label: "Tomorrow morning", minutes: 24 * 60 },
-    { label: "Next week", minutes: 7 * 24 * 60 },
-  ];
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Snooze conversation"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-scrim"
-    >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="app-no-drag fixed inset-0 z-50 m-auto flex h-fit w-[min(360px,calc(100vw-32px))] flex-col rounded-composer border border-composer-border bg-composer p-5 text-fg shadow-composer outline-none"
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-ui font-semibold text-fg">Snooze until</h2>
-          <IconButton label="Close" size="header" onClick={onClose}>
-            <XIcon {...ICON} />
-          </IconButton>
-        </div>
-
-        <div className="space-y-0.5">
-          {options.map((opt) => (
-            <button
-              key={opt.label}
-              type="button"
-              onClick={() => chooseOffset(opt.minutes)}
-              className="flex h-option w-full items-center rounded-row px-3.5 text-left text-ui text-fg hover:bg-popover-chosen"
-            >
-              {opt.label}
-            </button>
-          ))}
-          {currentlySnoozed ? (
-            <button
-              type="button"
-              onClick={() => {
-                onSelectUntil(null);
-                onClose();
-              }}
-              className="flex h-option w-full items-center rounded-row px-3.5 text-left text-ui text-danger hover:bg-popover-chosen"
-            >
-              Clear snooze
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </div>
+    <Dialog label="Snooze" onClose={onClose} className="w-[min(320px,calc(100vw-32px))] p-1.5">
+      <h2 className="px-3.5 pt-2.5 pb-2 text-heading text-fg">Snooze until</h2>
+      {options.map((option, index) => (
+        <button
+          key={option.label}
+          type="button"
+          data-autofocus={index === 0 ? "" : undefined}
+          onClick={() => choose(new Date(option.untilMillis).toISOString())}
+          className="focus-inset flex h-option w-full items-center justify-between gap-3 rounded-row px-3.5 text-left text-ui text-fg hover:bg-popover-chosen focus-visible:bg-popover-chosen"
+        >
+          <span>{option.label}</span>
+          <span className="tabular text-label text-secondary">
+            {option.format.format(option.untilMillis)}
+          </span>
+        </button>
+      ))}
+      {currentlySnoozed ? (
+        <>
+          <div className="mx-3.5 my-1.5 border-t border-panel-divider" />
+          <button
+            type="button"
+            onClick={() => choose(null)}
+            className="focus-inset flex h-option w-full items-center rounded-row px-3.5 text-left text-ui text-fg hover:bg-popover-chosen focus-visible:bg-popover-chosen"
+          >
+            Unsnooze
+          </button>
+        </>
+      ) : null}
+    </Dialog>
   );
 }
 
@@ -246,57 +282,81 @@ interface ShortcutsModalProps {
   readonly onClose: () => void;
 }
 
-const SHORTCUTS: ReadonlyArray<{ readonly keys: string; readonly desc: string }> = [
-  { keys: "⌘K / Ctrl+K", desc: "Open command palette" },
-  { keys: "⌘\\ / Ctrl+\\", desc: "Toggle sidebar" },
-  { keys: "/", desc: "Search conversations & messages" },
-  { keys: "c", desc: "Start a new chat" },
-  { keys: "j / k", desc: "Next / previous conversation" },
-  { keys: "u", desc: "Toggle read / unread" },
-  { keys: "f", desc: "Toggle favorite" },
-  { keys: "s", desc: "Toggle saved" },
-  { keys: "h", desc: "Snooze conversation" },
-  { keys: "r", desc: "Quote-reply latest message" },
-  { keys: "Esc", desc: "Close palette, search, or thread" },
+const SHORTCUT_GROUPS: ReadonlyArray<{
+  readonly title: string;
+  readonly items: ReadonlyArray<{
+    readonly keys: ReadonlyArray<string>;
+    readonly action: string;
+  }>;
+}> = [
+  {
+    title: "Anywhere",
+    items: [
+      { keys: ["⌘", "K"], action: "Open the command palette" },
+      { keys: ["⌘", "\\"], action: "Show or hide the sidebar" },
+      { keys: ["/"], action: "Search chats and messages" },
+      { keys: ["C"], action: "Start a new chat" },
+      { keys: ["Esc"], action: "Close what is open" },
+    ],
+  },
+  {
+    title: "Chats",
+    items: [
+      { keys: ["J"], action: "Next chat" },
+      { keys: ["K"], action: "Previous chat" },
+      { keys: ["U"], action: "Mark read or unread" },
+      { keys: ["F"], action: "Favorite" },
+      { keys: ["S"], action: "Save" },
+      { keys: ["H"], action: "Snooze" },
+      { keys: ["R"], action: "Quote the latest message in a reply" },
+    ],
+  },
+  {
+    title: "Writing",
+    items: [
+      { keys: ["Enter"], action: "Send" },
+      { keys: ["Shift", "Enter"], action: "New line" },
+    ],
+  },
 ];
 
 export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
   if (!open) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Keyboard shortcuts"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-scrim"
+    <Dialog
+      label="Keyboard shortcuts"
+      onClose={onClose}
+      className="max-h-[calc(100vh-64px)] w-[min(400px,calc(100vw-32px))]"
     >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="app-no-drag fixed inset-0 z-50 m-auto flex h-fit w-[min(420px,calc(100vw-32px))] flex-col rounded-composer border border-composer-border bg-composer p-5 text-fg shadow-composer outline-none"
-      >
-        <div className="mb-3.5 flex items-center justify-between">
-          <h2 className="text-ui font-semibold text-fg">Keyboard shortcuts</h2>
-          <IconButton label="Close" size="header" onClick={onClose}>
-            <XIcon {...ICON} />
-          </IconButton>
-        </div>
-
-        <div className="space-y-1.5">
-          {SHORTCUTS.map((item) => (
-            <div
-              key={item.keys}
-              className="flex items-center justify-between rounded-row px-2.5 py-1.5 text-label"
-            >
-              <span className="text-fg-body">{item.desc}</span>
-              <kbd className="rounded-clip border border-pill-border bg-soft px-2 py-0.5 font-mono text-row-meta text-fg">
-                {item.keys}
-              </kbd>
-            </div>
-          ))}
-        </div>
+      <h2 className="shrink-0 border-b border-panel-divider px-5 pt-4 pb-3 text-heading text-fg">
+        Keyboard shortcuts
+      </h2>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+        {SHORTCUT_GROUPS.map((group) => (
+          <section key={group.title} aria-label={group.title}>
+            <h3 className="pt-4 pb-1 text-meta font-normal text-muted">{group.title}</h3>
+            <dl>
+              {group.items.map((item) => (
+                <div key={item.action} className="flex h-8 items-center justify-between gap-4">
+                  <dt className="text-ui text-fg-body">{item.action}</dt>
+                  <dd className="flex shrink-0 items-center gap-1">
+                    {item.keys.map((key) => (
+                      <kbd
+                        key={key}
+                        className="flex h-[22px] min-w-[22px] items-center justify-center rounded-clip bg-soft px-1.5 font-sans text-meta font-medium text-fg-read ring-1 ring-inset ring-hairline-strong"
+                      >
+                        {key}
+                      </kbd>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
       </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -344,7 +404,7 @@ export function ForwardMessageModal({
     });
     setSubmitting(false);
     if (!ok) {
-      setForwardError("Could not forward message. Please try again.");
+      setForwardError("Couldn’t forward that message. Try again.");
       return;
     }
     setQuery("");
@@ -354,89 +414,91 @@ export function ForwardMessageModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Forward message"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-scrim"
+    <Dialog
+      label="Forward message"
+      onClose={onClose}
+      className="max-h-[calc(100vh-64px)] w-[min(440px,calc(100vw-32px))]"
     >
-      <form
-        onClick={(event) => event.stopPropagation()}
-        onSubmit={(event) => void handleSubmit(event)}
-        className="app-no-drag fixed inset-x-0 top-composer-top z-50 mx-auto flex w-[min(480px,calc(100vw-32px))] flex-col overflow-clip rounded-composer border border-composer-border bg-composer p-5 text-fg shadow-composer outline-none"
-      >
-        <div className="mb-3.5 flex items-center justify-between">
-          <h2 className="text-ui font-semibold text-fg">Forward message</h2>
-          <IconButton label="Close" size="header" onClick={onClose}>
-            <XIcon {...ICON} />
-          </IconButton>
+      <form onSubmit={(event) => void handleSubmit(event)} className="flex min-h-0 flex-col">
+        <div className="shrink-0 border-b border-panel-divider px-5 pt-4 pb-3">
+          <h2 className="text-heading text-fg">Forward message</h2>
         </div>
 
-        <div className="mb-3 rounded-row border-l-2 border-hairline-strong bg-faint px-3 py-2 text-label">
-          <div className="font-medium text-fg">{message.fromDisplayName}</div>
-          <p className="mt-0.5 line-clamp-2 text-secondary">
-            {message.subject ? `${message.subject} · ${message.plainText}` : message.plainText}
-          </p>
-        </div>
-
-        {forwardError !== null ? (
-          <div className="mb-3 rounded-row bg-soft px-3 py-2 text-label text-danger">
-            {forwardError}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          <div className="border-l border-hairline-strong pl-3 text-label">
+            <div className="font-medium text-fg">{message.fromDisplayName}</div>
+            <p className="mt-0.5 line-clamp-2 text-secondary">
+              {message.subject ? `${message.subject} · ${message.plainText}` : message.plainText}
+            </p>
           </div>
-        ) : null}
 
-        <input
-          type="text"
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search chat or channel"
-          className="mb-2.5 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
-        />
+          {forwardError !== null ? (
+            <p role="alert" className="text-label text-danger">
+              {forwardError}
+            </p>
+          ) : null}
 
-        <div className="mb-3 max-h-48 space-y-0.5 overflow-y-auto">
-          {filtered.map((conv) => {
-            const picked = selectedId === conv.id;
-            return (
-              <button
-                key={conv.id}
-                type="button"
-                onClick={() => setSelectedId(conv.id)}
-                className={`flex w-full items-center gap-2.5 rounded-row px-2.5 py-2 text-left transition-colors ${
-                  picked ? "bg-popover-chosen" : "hover:bg-faint"
-                }`}
-              >
-                {conv.kind === "channel" ? (
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-soft text-icon">
-                    <HashIcon size={14} strokeWidth={2.2} />
-                  </span>
-                ) : (
-                  <SenderAvatar label={conv.title} seed={conv.otherMri ?? conv.id} size={28} />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-row font-medium text-fg">
-                    {conv.teamName ? `${conv.teamName} / #${conv.title}` : conv.title}
+          <div className="relative flex items-center">
+            <SearchIcon
+              {...ICON}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 text-icon"
+            />
+            <input
+              type="text"
+              autoFocus
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search chat or channel"
+              aria-label="Search chat or channel"
+              className={`${FIELD} pl-9`}
+            />
+          </div>
+
+          <div className="max-h-48 space-y-0.5 overflow-y-auto">
+            {filtered.map((conv) => {
+              const picked = selectedId === conv.id;
+              return (
+                <button
+                  key={conv.id}
+                  type="button"
+                  onClick={() => setSelectedId(conv.id)}
+                  className={`focus-inset flex w-full items-center gap-2.5 rounded-row px-2.5 py-2 text-left transition-colors duration-120 ${
+                    picked ? "bg-popover-chosen" : "hover:bg-faint"
+                  }`}
+                >
+                  {conv.kind === "dm" ? (
+                    <SenderAvatar label={conv.title} seed={conv.otherMri ?? conv.id} size={28} />
+                  ) : (
+                    <SpaceAvatar kind={conv.kind} size={28} />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-ui font-medium text-fg">
+                      {conv.teamName ? `${conv.teamName} / ${conv.title}` : conv.title}
+                    </div>
+                    <div className="truncate text-meta text-secondary">
+                      {conv.kind === "channel" ? "Channel" : `${conv.memberCount} members`}
+                    </div>
                   </div>
-                  <div className="truncate text-row-meta text-secondary">
-                    {conv.kind === "channel" ? "Channel" : `${conv.memberCount} members`}
-                  </div>
-                </div>
-                {picked ? <CheckIcon {...ICON} className="shrink-0 text-fg" /> : null}
-              </button>
-            );
-          })}
+                  {picked ? (
+                    <CheckIcon {...ICON} className="shrink-0 text-fg" aria-hidden="true" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          <input
+            type="text"
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            placeholder="Add a note (optional)"
+            aria-label="Add a note"
+            className={FIELD}
+          />
         </div>
 
-        <input
-          type="text"
-          value={comment}
-          onChange={(event) => setComment(event.target.value)}
-          placeholder="Add a note (optional)"
-          className="mb-4 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
-        />
-
-        <div className="flex justify-end gap-2">
+        <div className="flex shrink-0 justify-end gap-2 border-t border-panel-divider px-5 py-3">
           <Button tone="plain" onClick={onClose}>
             Cancel
           </Button>
@@ -445,6 +507,6 @@ export function ForwardMessageModal({
           </Button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }

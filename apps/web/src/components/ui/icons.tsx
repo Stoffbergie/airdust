@@ -1,12 +1,15 @@
 import type { LucideProps } from "lucide-react";
 
-/** Standard action icon sizing and heavier Maildust stroke weight. */
+/** Action icons: 16px with the family's heavier stroke. */
 export const ICON: LucideProps = { size: 16, strokeWidth: 2.2, absoluteStrokeWidth: false };
 
-/** Compact row marker icons beside timestamps. */
+/** Icons inside small buttons and beside words. */
+export const SMALL_ICON: LucideProps = { size: 14, strokeWidth: 2.2 };
+
+/** Row markers beside a timestamp. */
 export const MARKER_ICON: LucideProps = { size: 13, strokeWidth: 2.2 };
 
-/** Maildust-style window with sidebar glyph. */
+/** Window with a sidebar, drawn to match the action icons. */
 export function SidebarToggleGlyph() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">

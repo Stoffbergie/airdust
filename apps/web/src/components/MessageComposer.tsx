@@ -481,27 +481,27 @@ export function MessageComposer({
           className="mb-2 flex items-center justify-between gap-2 rounded-row bg-soft px-3.5 py-2 text-label text-danger"
         >
           <span>{sendError}</span>
-          <IconButton label="Dismiss error" size="header" onClick={() => setSendError(null)}>
+          <IconButton label="Dismiss error" size="small" onClick={() => setSendError(null)}>
             <XIcon size={14} strokeWidth={2.2} />
           </IconButton>
         </div>
       ) : null}
 
-      <div className="relative rounded-composer border border-composer-border bg-composer shadow-popover">
+      <div className="relative rounded-field border border-hairline-strong bg-field transition-colors duration-120 focus-within:border-muted">
         {replyTo !== null ? (
-          <div className="flex items-center justify-between gap-2 border-b border-composer-divider px-4 py-2 text-label">
-            <div className="min-w-0 border-l-2 border-hairline-strong pl-2.5">
+          <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-2 text-label">
+            <div className="min-w-0 border-l border-hairline-strong pl-2.5">
               <span className="font-medium text-fg">Replying to {replyTo.fromDisplayName}</span>
               <p className="truncate text-secondary">{replyTo.plainText}</p>
             </div>
-            <IconButton label="Cancel quote reply" size="header" onClick={onClearReplyTo}>
+            <IconButton label="Cancel quote reply" size="small" onClick={onClearReplyTo}>
               <XIcon {...ICON} />
             </IconButton>
           </div>
         ) : null}
 
         {allowSubject && subjectVisible ? (
-          <div className="flex items-center gap-2 border-b border-composer-divider px-4 py-2">
+          <div className="flex items-center gap-2 border-b border-hairline px-4 py-2">
             <input
               type="text"
               value={subject}
@@ -512,7 +512,7 @@ export function MessageComposer({
             />
             <IconButton
               label="Remove subject"
-              size="header"
+              size="small"
               onClick={() => {
                 setSubjectVisible(false);
                 handleSubjectChange("");
@@ -526,12 +526,12 @@ export function MessageComposer({
         {stagedFiles.length > 0 ? (
           <div
             data-staged-attachments=""
-            className="flex flex-wrap gap-2 border-b border-composer-divider px-4 py-2.5"
+            className="flex flex-wrap gap-2 border-b border-hairline px-4 py-2.5"
           >
             {stagedFiles.map((att) => (
               <div
                 key={att.id}
-                className="flex items-center gap-2 rounded-row border border-composer-border bg-soft/75 pr-1.5 pl-2 py-1.5"
+                className="flex items-center gap-2 rounded-row border border-hairline-strong bg-soft/75 py-1.5 pr-1.5 pl-2"
               >
                 {att.previewUrl !== null ? (
                   <img
@@ -546,13 +546,13 @@ export function MessageComposer({
                 )}
                 <div className="min-w-0 max-w-44">
                   <div className="truncate text-label font-medium text-fg">{att.fileName}</div>
-                  <div className="tabular text-row-meta text-secondary">
+                  <div className="tabular text-meta text-secondary">
                     {formatFileSize(att.sizeBytes)}
                   </div>
                 </div>
                 <IconButton
                   label={`Remove ${att.fileName}`}
-                  size="header"
+                  size="small"
                   onClick={() => removeStagedFile(att.id)}
                 >
                   <XIcon size={13} strokeWidth={2.2} />
@@ -571,12 +571,12 @@ export function MessageComposer({
           <EditorContent editor={editor} />
         </div>
 
-        <div className="flex items-center justify-between border-t border-composer-divider px-2.5 py-2">
+        <div className="flex items-center justify-between border-t border-hairline px-2.5 py-2">
           <div className="flex items-center gap-0.5">
             {allowSubject ? (
               <IconButton
                 label={subjectVisible ? "Hide post subject" : "Add post subject"}
-                size="header"
+                size="small"
                 active={subjectVisible}
                 onClick={() => setSubjectVisible((visible) => !visible)}
               >
@@ -585,7 +585,7 @@ export function MessageComposer({
             ) : null}
             <IconButton
               label="Bold"
-              size="header"
+              size="small"
               active={editor?.isActive("bold") ?? false}
               onClick={() => editor?.chain().focus().toggleBold().run()}
             >
@@ -593,7 +593,7 @@ export function MessageComposer({
             </IconButton>
             <IconButton
               label="Italic"
-              size="header"
+              size="small"
               active={editor?.isActive("italic") ?? false}
               onClick={() => editor?.chain().focus().toggleItalic().run()}
             >
@@ -601,7 +601,7 @@ export function MessageComposer({
             </IconButton>
             <IconButton
               label="Strikethrough"
-              size="header"
+              size="small"
               active={editor?.isActive("strike") ?? false}
               onClick={() => editor?.chain().focus().toggleStrike().run()}
             >
@@ -609,7 +609,7 @@ export function MessageComposer({
             </IconButton>
             <IconButton
               label="Inline code"
-              size="header"
+              size="small"
               active={editor?.isActive("code") ?? false}
               onClick={() => editor?.chain().focus().toggleCode().run()}
             >
@@ -617,7 +617,7 @@ export function MessageComposer({
             </IconButton>
             <IconButton
               label="Code block"
-              size="header"
+              size="small"
               active={editor?.isActive("codeBlock") ?? false}
               onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
             >
@@ -625,7 +625,7 @@ export function MessageComposer({
             </IconButton>
             <IconButton
               label="Blockquote"
-              size="header"
+              size="small"
               active={editor?.isActive("blockquote") ?? false}
               onClick={() => editor?.chain().focus().toggleBlockquote().run()}
             >
@@ -633,7 +633,7 @@ export function MessageComposer({
             </IconButton>
             <IconButton
               label="Bullet list"
-              size="header"
+              size="small"
               active={editor?.isActive("bulletList") ?? false}
               onClick={() => editor?.chain().focus().toggleBulletList().run()}
             >
@@ -644,7 +644,7 @@ export function MessageComposer({
               <div className="relative">
                 <IconButton
                   label="Mention someone"
-                  size="header"
+                  size="small"
                   active={mentionPickerOpen}
                   onClick={() => {
                     setMentionQuery(null);
@@ -658,7 +658,7 @@ export function MessageComposer({
                     role="listbox"
                     aria-label="Mention suggestions"
                     data-mention-picker=""
-                    className="absolute bottom-full left-0 z-30 mb-1.5 w-60 rounded-popover border border-popover-border bg-popover p-1.5 shadow-popover"
+                    className="absolute bottom-full left-0 z-30 mb-1.5 w-60 animate-popover-in rounded-popover border border-popover-border bg-popover p-1.5 shadow-popover"
                   >
                     {filteredMembers.map((member, idx) => (
                       <button
@@ -673,9 +673,7 @@ export function MessageComposer({
                       >
                         <span className="truncate font-medium">{member.displayName}</span>
                         {member.email ? (
-                          <span className="truncate text-row-meta text-secondary">
-                            {member.email}
-                          </span>
+                          <span className="truncate text-meta text-secondary">{member.email}</span>
                         ) : null}
                       </button>
                     ))}
@@ -695,7 +693,7 @@ export function MessageComposer({
                 />
                 <IconButton
                   label="Attach file"
-                  size="header"
+                  size="small"
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <PaperclipIcon size={15} strokeWidth={2.2} />
@@ -706,9 +704,10 @@ export function MessageComposer({
 
           <Button
             tone="soft"
+            size="small"
             disabled={!canSend}
             onClick={() => void handleSubmit()}
-            className="h-header-button px-3.5 text-label"
+            className="px-3.5"
           >
             Send
           </Button>
