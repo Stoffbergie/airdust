@@ -21,6 +21,49 @@ export interface CallTrayController {
   readonly dispose: () => void;
 }
 
+function parseActiveCall(raw: unknown): DesktopCallTrayState["activeCall"] | undefined {
+  if (raw === null) return null;
+  if (typeof raw !== "object") return undefined;
+  const candidate = raw as Record<string, unknown>;
+  if (
+    typeof candidate.title !== "string" ||
+    typeof candidate.muted !== "boolean" ||
+    typeof candidate.phase !== "string"
+  ) {
+    return undefined;
+  }
+  return { title: candidate.title, muted: candidate.muted, phase: candidate.phase };
+}
+
+function parseNextMeeting(raw: unknown): DesktopCallTrayState["nextMeeting"] | undefined {
+  if (raw === null) return null;
+  if (typeof raw !== "object") return undefined;
+  const candidate = raw as Record<string, unknown>;
+  if (
+    typeof candidate.title !== "string" ||
+    typeof candidate.joinUrl !== "string" ||
+    typeof candidate.startsInMinutes !== "number" ||
+    !Number.isFinite(candidate.startsInMinutes)
+  ) {
+    return undefined;
+  }
+  return {
+    title: candidate.title,
+    joinUrl: candidate.joinUrl,
+    startsInMinutes: candidate.startsInMinutes,
+  };
+}
+
+/** Validates an untrusted IPC payload for the desktop call tray state. */
+export function parseCallTrayState(raw: unknown): DesktopCallTrayState | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const candidate = raw as Record<string, unknown>;
+  const activeCall = parseActiveCall(candidate.activeCall);
+  const nextMeeting = parseNextMeeting(candidate.nextMeeting);
+  if (activeCall === undefined || nextMeeting === undefined) return null;
+  return { activeCall, nextMeeting };
+}
+
 function createCallTrayIcon(): Electron.NativeImage {
   const image = Electron.nativeImage.createFromDataURL(CALL_TRAY_ICON_1X_DATA_URL);
   image.addRepresentation({

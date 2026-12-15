@@ -1,49 +1,35 @@
-// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off globalDate:off -- Adapter boundary reading macOS Teams 2 cookies, Keychain, and Service Worker cache.
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalJsonInEffect:off -- Adapter boundary reading macOS Teams 2 cookies, Keychain, and Service Worker cache.
 import * as NodeChildProcess from "node:child_process";
-import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-export interface ExtractedToken {
-  readonly host: string;
-  readonly name: string;
-  readonly token: string;
-  readonly audience?: string;
-  readonly upn?: string;
-  readonly displayName?: string;
-  readonly tenantId?: string;
-  readonly oid?: string;
-  readonly skypeId?: string;
-  readonly expiresAt: string;
-}
+import type { DesktopKeychainUnlockResult, DesktopTeamsDataAccess } from "@teamdust/contracts";
 
-export interface DiscoveredAccount {
-  readonly upn: string;
-  readonly displayName?: string;
-  readonly tenantId: string;
-  readonly skypeId: string;
-}
+import {
+  decodeJwtPayload,
+  deriveDecryptionKey,
+  extractTokenOid,
+  extractTokensWithKey,
+  parseCachedPresenceEntry,
+  type CachedPresenceEntry,
+  type CookieRow,
+  type DiscoveredAccount,
+  type ExtractedToken,
+} from "./tokenCrypto.ts";
 
-export interface CachedPresenceEntry {
-  readonly mri: string;
-  readonly availability: string;
-  readonly activity: string;
-}
+export { decodeJwtPayload, extractTokenOid };
+export type { CachedPresenceEntry, DiscoveredAccount, ExtractedToken };
 
-interface CookieRow {
-  readonly host_key: string;
-  readonly name: string;
-  readonly encrypted_value: Uint8Array;
-}
-
-const PBKDF2_SALT = Buffer.from("saltysalt");
-const ENCRYPTED_PREFIX = Buffer.from("v10");
-const CDL_WORKER_PREFIX =
-  "https://cdl-worker/cdl-worker-cache-manager/cdl-worker-aggregated-user-data/";
 const PRESENCE_CACHE_TTL_MS = 30_000;
 const TOKEN_CACHE_TTL_MS = 60_000;
+const SQLITE_BUSY_TIMEOUT_MS = 5_000;
+const COOKIES_SELECT_SQL = `SELECT host_key, name, encrypted_value
+  FROM cookies
+  WHERE (host_key LIKE '%teams%' OR host_key LIKE '%skype%')
+    AND (name = 'authtoken' OR name = 'skypetoken_asm')
+  ORDER BY expires_utc DESC`;
 
 let cachedPresenceState: {
   expiresAt: number;
@@ -124,6 +110,26 @@ function writeCachedDecryptionKey(key: Buffer): void {
   NodeFS.chmodSync(target, 0o600);
 }
 
+function isDesktopSetupCompleted(): boolean {
+  const setupPath = NodePath.join(
+    NodeOS.homedir(),
+    "Library",
+    "Application Support",
+    "Teamdust",
+    "setup.json",
+  );
+  try {
+    const parsed = JSON.parse(NodeFS.readFileSync(setupPath, "utf8")) as { completed?: unknown };
+    return parsed.completed === true;
+  } catch {
+    return false;
+  }
+}
+
+function shouldDeferKeychainPrompt(): boolean {
+  return process.env.TEAMDUST_DESKTOP_SETUP === "1" && !isDesktopSetupCompleted();
+}
+
 function readKeychainSafeStorageKey(): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
     NodeChildProcess.execFile(
@@ -159,65 +165,80 @@ function getSafeStorageKey(): Promise<Buffer> {
   return pending;
 }
 
-function deriveDecryptionKey(safeStorageKey: Buffer): Buffer {
-  return NodeCrypto.pbkdf2Sync(safeStorageKey, PBKDF2_SALT, 1003, 16, "sha1");
-}
-
-function decryptValue(encrypted: Buffer, key: Buffer): string {
-  if (encrypted.length === 0) return "";
-  if (encrypted.length < 3 || !encrypted.subarray(0, 3).equals(ENCRYPTED_PREFIX)) {
-    return encrypted.toString("utf8");
+function errorCodeOf(error: unknown): string | null {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === "string" ? code : null;
   }
-  const iv = Buffer.alloc(16, 0x20);
-  const decipher = NodeCrypto.createDecipheriv("aes-128-cbc", key, iv);
-  const decrypted = Buffer.concat([decipher.update(encrypted.subarray(3)), decipher.final()]);
-  return decrypted.toString("utf8");
+  return null;
 }
 
-function extractJwt(raw: string): string {
-  const jwtPart = "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+";
-  for (const pattern of [`Bearer%3D(${jwtPart})`, `Bearer%20(${jwtPart})`, `(${jwtPart})`]) {
-    const match = new RegExp(pattern).exec(raw);
-    if (match?.[1]) return match[1];
-  }
-  return "";
-}
-
-/** Decodes the JSON payload segment of a JWT without verifying its signature. */
-export function decodeJwtPayload(token: string): Record<string, unknown> | null {
-  const payload = token.split(".")[1];
-  if (!payload) return null;
+function probeCookiesAccess(dbPath: string): DesktopTeamsDataAccess {
+  if (process.platform !== "darwin") return "readable";
   try {
-    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<
-      string,
-      unknown
-    >;
+    const fd = NodeFS.openSync(dbPath, "r");
+    NodeFS.closeSync(fd);
+    return "readable";
+  } catch (error) {
+    const code = errorCodeOf(error);
+    if (code === "ENOENT") return "teamsNotFound";
+    if (code === "EPERM" || code === "EACCES") return "fullDiskAccessRequired";
+    return "unreadable";
+  }
+}
+
+function assertCookiesReadable(dbPath: string): void {
+  const access = probeCookiesAccess(dbPath);
+  if (access === "readable") return;
+  if (access === "teamsNotFound") {
+    throw new Error("Microsoft Teams 2 cookies database was not found on this Mac.");
+  }
+  if (access === "fullDiskAccessRequired") {
+    throw new Error(
+      "Allow Full Disk Access in System Settings so Teamdust can read Microsoft Teams.",
+    );
+  }
+  throw new Error("Microsoft Teams 2 cookies database could not be read on this Mac.");
+}
+
+/** Reports macOS Teams Cookies readability and whether the local Keychain key is already cached. */
+export function probeLocalTeamsAccess(): {
+  readonly teamsData: DesktopTeamsDataAccess;
+  readonly keychainCached: boolean;
+} {
+  if (process.platform !== "darwin") {
+    return { teamsData: "readable", keychainCached: true };
+  }
+  return {
+    teamsData: probeCookiesAccess(cookiesDbPath()),
+    keychainCached: readCachedDecryptionKey() !== null,
+  };
+}
+
+/** Prompts macOS Keychain for Microsoft Teams Safe Storage and caches the derived local key. */
+export async function unlockTeamsKeychain(): Promise<DesktopKeychainUnlockResult> {
+  if (process.platform !== "darwin") return { ok: true, error: null };
+  try {
+    const safeStorageKey = await getSafeStorageKey();
+    const decryptionKey = deriveDecryptionKey(safeStorageKey);
+    writeCachedDecryptionKey(decryptionKey);
+    invalidateTokenCache();
+    return { ok: true, error: null };
   } catch {
-    return null;
+    return {
+      ok: false,
+      error: "Keychain access wasn't granted. Click Allow or Always Allow when macOS prompts.",
+    };
   }
 }
 
-/** Extracts the Azure AD object identifier (oid) claim from a decoded JWT payload. */
-export function extractTokenOid(payload: Record<string, unknown> | null): string | undefined {
-  if (payload === null) return undefined;
-  const raw = payload.oid;
-  if (typeof raw !== "string") return undefined;
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function readCookieRows(dbPath: string): ReadonlyArray<CookieRow> {
-  const db = new DatabaseSync(dbPath, { readOnly: true });
+function queryCookiesDb(dbPath: string, readOnly: boolean): ReadonlyArray<CookieRow> {
+  const db = new DatabaseSync(dbPath, {
+    ...(readOnly ? { readOnly: true } : {}),
+    timeout: SQLITE_BUSY_TIMEOUT_MS,
+  });
   try {
-    const rows = db
-      .prepare(
-        `SELECT host_key, name, encrypted_value
-         FROM cookies
-         WHERE (host_key LIKE '%teams%' OR host_key LIKE '%skype%')
-           AND (name = 'authtoken' OR name = 'skypetoken_asm')
-         ORDER BY expires_utc DESC`,
-      )
-      .all() as Array<Record<string, unknown>>;
+    const rows = db.prepare(COOKIES_SELECT_SQL).all() as Array<Record<string, unknown>>;
     return rows.map((row) => ({
       host_key: String(row.host_key ?? ""),
       name: String(row.name ?? ""),
@@ -231,59 +252,36 @@ function readCookieRows(dbPath: string): ReadonlyArray<CookieRow> {
   }
 }
 
-function extractTokensWithKey(
-  rows: ReadonlyArray<CookieRow>,
-  key: Buffer,
-): { readonly tokens: ReadonlyArray<ExtractedToken>; readonly decryptFailures: number } {
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  const tokens: Array<ExtractedToken> = [];
-  let decryptFailures = 0;
-
-  for (const row of rows) {
-    let decrypted = "";
-    try {
-      decrypted = decryptValue(Buffer.from(row.encrypted_value), key);
-    } catch {
-      decryptFailures += 1;
-      continue;
-    }
-    const jwt = extractJwt(decrypted);
-    if (jwt.length === 0) continue;
-    const payload = decodeJwtPayload(jwt);
-    const exp = typeof payload?.exp === "number" ? payload.exp : 0;
-    if (exp < nowSeconds) continue;
-
-    const oid = extractTokenOid(payload);
-    let skypeId: string | undefined;
-    if (typeof payload?.skypeid === "string" && payload.skypeid.length > 0) {
-      skypeId = payload.skypeid;
-    } else if (oid !== undefined) {
-      skypeId = `orgid:${oid}`;
-    }
-    const displayName =
-      typeof payload?.name === "string" && payload.name.trim().length > 0
-        ? payload.name.trim()
-        : undefined;
-
-    tokens.push({
-      host: row.host_key,
-      name: row.name,
-      token: jwt,
-      ...(typeof payload?.aud === "string" ? { audience: payload.aud } : {}),
-      ...(typeof payload?.upn === "string" ? { upn: payload.upn } : {}),
-      ...(displayName !== undefined ? { displayName } : {}),
-      ...(typeof payload?.tid === "string" ? { tenantId: payload.tid } : {}),
-      ...(oid !== undefined ? { oid } : {}),
-      ...(skypeId !== undefined ? { skypeId } : {}),
-      expiresAt: new Date(exp * 1000).toISOString(),
-    });
+function copyIfExists(source: string, destination: string): void {
+  try {
+    NodeFS.copyFileSync(source, destination);
+  } catch (error) {
+    if (errorCodeOf(error) !== "ENOENT") throw error;
   }
-
-  tokens.sort((a, b) => b.expiresAt.localeCompare(a.expiresAt));
-  return { tokens, decryptFailures };
 }
 
-/** Extracts active JWT tokens from the local macOS Microsoft Teams 2 Cookies SQLite store. */
+function readCookieRowsViaSnapshot(dbPath: string): ReadonlyArray<CookieRow> {
+  const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-cookies-"));
+  try {
+    NodeFS.chmodSync(tempDir, 0o700);
+    const snapshotDb = NodePath.join(tempDir, "Cookies");
+    NodeFS.copyFileSync(dbPath, snapshotDb);
+    copyIfExists(`${dbPath}-wal`, `${snapshotDb}-wal`);
+    copyIfExists(`${dbPath}-journal`, `${snapshotDb}-journal`);
+    return queryCookiesDb(snapshotDb, false);
+  } finally {
+    NodeFS.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+function readCookieRows(dbPath: string): ReadonlyArray<CookieRow> {
+  try {
+    return queryCookiesDb(dbPath, true);
+  } catch {
+    return readCookieRowsViaSnapshot(dbPath);
+  }
+}
+
 async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
   if (process.platform !== "darwin") {
     throw new Error(
@@ -291,9 +289,7 @@ async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
     );
   }
   const dbPath = cookiesDbPath();
-  if (!NodeFS.existsSync(dbPath)) {
-    throw new Error("Microsoft Teams 2 cookies database was not found on this Mac.");
-  }
+  assertCookiesReadable(dbPath);
   const nowMs = Date.now();
   const fingerprint = readCookiesFingerprint(dbPath);
   if (
@@ -313,25 +309,18 @@ async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
   if (cachedKey !== null) {
     const outcome = extractTokensWithKey(rows, cachedKey);
     if (outcome.tokens.length > 0 || outcome.decryptFailures === 0) {
-      cachedTokenState = {
-        dbPath,
-        fingerprint,
-        cachedAtMs: nowMs,
-        tokens: outcome.tokens,
-      };
+      cachedTokenState = { dbPath, fingerprint, cachedAtMs: nowMs, tokens: outcome.tokens };
       return filterActiveTokens(outcome.tokens);
     }
+  }
+  if (shouldDeferKeychainPrompt()) {
+    throw new Error("Allow macOS Keychain access in Teamdust setup to connect Microsoft Teams.");
   }
   const safeStorageKey = await getSafeStorageKey();
   const decryptionKey = deriveDecryptionKey(safeStorageKey);
   const outcome = extractTokensWithKey(rows, decryptionKey);
   writeCachedDecryptionKey(decryptionKey);
-  cachedTokenState = {
-    dbPath,
-    fingerprint,
-    cachedAtMs: nowMs,
-    tokens: outcome.tokens,
-  };
+  cachedTokenState = { dbPath, fingerprint, cachedAtMs: nowMs, tokens: outcome.tokens };
   return filterActiveTokens(outcome.tokens);
 }
 
@@ -380,57 +369,17 @@ function collectFiles(dirPath: string): ReadonlyArray<string> {
   return found;
 }
 
-function extractJsonObject(bytes: Buffer, start: number): Buffer | null {
-  if (bytes[start] !== 123) return null;
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let index = start; index < bytes.length; index += 1) {
-    const byte = bytes[index];
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (byte === 92) {
-        escaped = true;
-      } else if (byte === 34) {
-        inString = false;
-      }
-      continue;
-    }
-    if (byte === 34) {
-      inString = true;
-    } else if (byte === 123) {
-      depth += 1;
-    } else if (byte === 125) {
-      depth -= 1;
-      if (depth === 0) return bytes.subarray(start, index + 1);
-    }
+function loadPresenceEntriesFromDisk(): ReadonlyArray<CachedPresenceEntry> {
+  const cachePath = serviceWorkerCachePath();
+  if (!NodeFS.existsSync(cachePath)) return [];
+  const byMri = new Map<string, CachedPresenceEntry>();
+  for (const filePath of collectFiles(cachePath)) {
+    try {
+      const entry = parseCachedPresenceEntry(NodeFS.readFileSync(filePath));
+      if (entry !== null) byMri.set(entry.mri.toLowerCase(), entry);
+    } catch {}
   }
-  return null;
-}
-
-function parseCachedPresenceEntry(bytes: Buffer): CachedPresenceEntry | null {
-  const markerIndex = bytes.indexOf(CDL_WORKER_PREFIX);
-  if (markerIndex < 0) return null;
-  const jsonStart = bytes.indexOf("{", markerIndex + CDL_WORKER_PREFIX.length);
-  if (jsonStart < 0) return null;
-  const jsonBytes = extractJsonObject(bytes, jsonStart);
-  if (jsonBytes === null) return null;
-  try {
-    const envelope = JSON.parse(jsonBytes.toString("utf8")) as {
-      presence?: {
-        mri?: string;
-        presence?: { availability?: string; activity?: string };
-      };
-    };
-    const mri = envelope.presence?.mri?.trim();
-    const availability = envelope.presence?.presence?.availability?.trim() ?? "PresenceUnknown";
-    const activity = envelope.presence?.presence?.activity?.trim() ?? availability;
-    if (!mri) return null;
-    return { mri, availability, activity };
-  } catch {
-    return null;
-  }
+  return [...byMri.values()];
 }
 
 /** Scans the local Teams 2 Service Worker CDL cache for recently seen user presence. */
@@ -439,25 +388,11 @@ export function scanLocalTeamsPresence(
 ): ReadonlyArray<CachedPresenceEntry> {
   if (process.platform !== "darwin") return [];
   const now = Date.now();
-  let entries: ReadonlyArray<CachedPresenceEntry>;
-  if (cachedPresenceState !== null && cachedPresenceState.expiresAt > now) {
-    entries = cachedPresenceState.entries;
-  } else {
-    const cachePath = serviceWorkerCachePath();
-    if (!NodeFS.existsSync(cachePath)) {
-      entries = [];
-    } else {
-      const byMri = new Map<string, CachedPresenceEntry>();
-      for (const filePath of collectFiles(cachePath)) {
-        try {
-          const entry = parseCachedPresenceEntry(NodeFS.readFileSync(filePath));
-          if (entry !== null) byMri.set(entry.mri.toLowerCase(), entry);
-        } catch {}
-      }
-      entries = [...byMri.values()];
-    }
-    cachedPresenceState = { entries, expiresAt: now + PRESENCE_CACHE_TTL_MS };
-  }
+  const entries =
+    cachedPresenceState !== null && cachedPresenceState.expiresAt > now
+      ? cachedPresenceState.entries
+      : loadPresenceEntriesFromDisk();
+  cachedPresenceState = { entries, expiresAt: now + PRESENCE_CACHE_TTL_MS };
 
   if (userMris.length === 0) return entries;
   const map = new Map(entries.map((entry) => [entry.mri.toLowerCase(), entry]));

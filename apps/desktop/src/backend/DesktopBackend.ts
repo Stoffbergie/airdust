@@ -75,7 +75,11 @@ const make = Effect.fn("DesktopBackend.make")(function* (options: {
     options.executablePath,
     [options.serverEntryPath, "--bootstrap-fd", "3", "--exit-on-stdin-close"],
     {
-      env: { ELECTRON_RUN_AS_NODE: "1", NODE_COMPILE_CACHE: compileCacheDir },
+      env: {
+        ELECTRON_RUN_AS_NODE: "1",
+        NODE_COMPILE_CACHE: compileCacheDir,
+        TEAMDUST_DESKTOP_SETUP: "1",
+      },
       extendEnv: true,
       stdin: { stream: Stream.never },
       stdout: "inherit",
