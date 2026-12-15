@@ -66,6 +66,7 @@ describe("CacheDb", () => {
 
       const counts = db.getCounts(
         "tenant-a",
+        "2026-12-15T12:00:00.000Z",
         "2026-12-15T00:00:00.000Z",
         "2026-12-15T23:59:59.000Z",
       );

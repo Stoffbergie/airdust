@@ -321,7 +321,12 @@ export interface CacheDbHandle {
     readonly unreadOnly?: boolean | undefined;
     readonly limit?: number | undefined;
   }) => ReadonlyArray<ActivityItem>;
-  readonly getCounts: (tenantId: string, todayStartIso: string, todayEndIso: string) => ScopeCounts;
+  readonly getCounts: (
+    tenantId: string,
+    nowIso: string,
+    todayStartIso: string,
+    todayEndIso: string,
+  ) => ScopeCounts;
   readonly hasTenantData: (tenantId: string) => boolean;
 }
 
@@ -999,7 +1004,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       }));
     },
 
-    getCounts: (tenantId, todayStartIso, todayEndIso) => {
+    getCounts: (tenantId, nowIso, todayStartIso, todayEndIso) => {
       const chatRow = db
         .prepare(
           `SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ? AND kind != 'channel' AND (is_unread = 1 OR unread_count > 0)`,
@@ -1022,7 +1027,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         .prepare(
           `SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ? AND snoozed_until IS NOT NULL AND snoozed_until > ?`,
         )
-        .get(tenantId, todayStartIso) as { count: number };
+        .get(tenantId, nowIso) as { count: number };
       const calendarRow = db
         .prepare(
           `SELECT COUNT(*) AS count FROM calendar_events WHERE tenant_id = ? AND end_at >= ? AND start_at <= ?`,

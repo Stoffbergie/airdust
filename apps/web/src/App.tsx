@@ -1,185 +1,989 @@
-import type { Conversation, EngineStatus, Message } from "@teamdust/contracts";
+import type {
+  Account,
+  ActivityItem,
+  CalendarEvent,
+  Conversation,
+  EngineStatus,
+  LocalConnection,
+  MeetingRsvpAction,
+  Message,
+  MessageMention,
+  PresenceInfo,
+  ScopeCounts,
+  SearchResult,
+  SettableAvailability,
+  Team,
+  ThemeMode,
+  ThemeState,
+} from "@teamdust/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { useCallback, useEffect, useState } from "react";
+import * as Stream from "effect/Stream";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ActivityPane } from "./components/ActivityPane.tsx";
+import { CalendarPane } from "./components/CalendarPane.tsx";
+import { CommandPalette, type PaletteAction } from "./components/CommandPalette.tsx";
+import { ConversationList, type ChatKindFilter } from "./components/ConversationList.tsx";
+import { NewChatModal, ShortcutsModal, SnoozeModal } from "./components/Modals.tsx";
+import { NavRail, type Place } from "./components/NavRail.tsx";
+import { SearchPane } from "./components/SearchPane.tsx";
+import { ThreadPane } from "./components/ThreadPane.tsx";
+import { applyThemeState } from "./lib/themeApply.ts";
+import { useNowMillis } from "./lib/useNow.ts";
 import { TeamdustClient } from "./rpc/client.ts";
 import { runTeamdust } from "./rpc/runtime.ts";
 
-function fetchWorkspace() {
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+
+const EMPTY_COUNTS: ScopeCounts = {
+  unreadChats: 0,
+  unreadChannels: 0,
+  unreadActivity: 0,
+  savedCount: 0,
+  snoozedCount: 0,
+  upcomingMeetingsToday: 0,
+};
+
+function fetchCoreSnapshot() {
   return runTeamdust(
     Effect.gen(function* () {
       const rpc = yield* TeamdustClient;
-      const engine = yield* rpc["engine.getStatus"]();
-      const items = yield* rpc["conversations.list"]({});
-      return { engine, items };
+      const [status, accounts, themeState, connections] = yield* Effect.all(
+        [
+          rpc["engine.getStatus"](),
+          rpc["accounts.list"]().pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<Account>)),
+          rpc["themes.list"](),
+          rpc["localAccess.list"](),
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (status.state === "needsTeams" || accounts.length === 0) {
+        return {
+          status,
+          accounts,
+          counts: EMPTY_COUNTS,
+          conversations: [] as ReadonlyArray<Conversation>,
+          teams: [] as ReadonlyArray<Team>,
+          calendar: [] as ReadonlyArray<CalendarEvent>,
+          activity: [] as ReadonlyArray<ActivityItem>,
+          presence: [] as ReadonlyArray<PresenceInfo>,
+          themeState,
+          connections,
+        };
+      }
+      const [counts, conversations, teams, calendar, activity, presence] = yield* Effect.all(
+        [
+          rpc["counts.get"](),
+          rpc["conversations.list"]({}),
+          rpc["teams.list"]({}),
+          rpc["calendar.list"]({}),
+          rpc["activity.list"]({}),
+          rpc["presence.get"]({ mris: [] }),
+        ],
+        { concurrency: "unbounded" },
+      );
+      return {
+        status,
+        accounts,
+        counts,
+        conversations,
+        teams,
+        calendar,
+        activity,
+        presence,
+        themeState,
+        connections,
+      };
     }),
   );
 }
 
 export function App() {
+  const nowMillis = useNowMillis();
   const [status, setStatus] = useState<EngineStatus | null>(null);
+  const [accounts, setAccounts] = useState<ReadonlyArray<Account>>([]);
+  const [counts, setCounts] = useState<ScopeCounts | null>(null);
   const [conversations, setConversations] = useState<ReadonlyArray<Conversation>>([]);
+  const [teams, setTeams] = useState<ReadonlyArray<Team>>([]);
+  const [calendar, setCalendar] = useState<ReadonlyArray<CalendarEvent>>([]);
+  const [activity, setActivity] = useState<ReadonlyArray<ActivityItem>>([]);
+  const [presenceList, setPresenceList] = useState<ReadonlyArray<PresenceInfo>>([]);
+  const [themeState, setThemeState] = useState<ThemeState | null>(null);
+  const [localConnections, setLocalConnections] = useState<ReadonlyArray<LocalConnection>>([]);
+
+  const [place, setPlace] = useState<Place>("chats");
+  const [kindFilter, setKindFilter] = useState<ChatKindFilter>("all");
+  const [listQuery, setListQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ReadonlyArray<Message>>([]);
-  const [draft, setDraft] = useState("");
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [threadRoot, setThreadRoot] = useState<Message | null>(null);
+  const [threadReplies, setThreadReplies] = useState<ReadonlyArray<Message>>([]);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<ReadonlyArray<SearchResult>>([]);
+  const [searching, setSearching] = useState(false);
+
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [snoozeOpen, setSnoozeOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const applyWorkspaceResult = useCallback((result: Awaited<ReturnType<typeof fetchWorkspace>>) => {
-    if (Exit.isFailure(result)) {
-      setError(String(result.cause));
-      return;
-    }
-    setError(null);
-    setStatus(result.value.engine);
-    setConversations(result.value.items);
-    setSelectedId((prev) => prev ?? result.value.items[0]?.id ?? null);
-  }, []);
-
-  const loadWorkspace = useCallback(async () => {
-    applyWorkspaceResult(await fetchWorkspace());
-  }, [applyWorkspaceResult]);
+  const selectedIdRef = useRef<string | null>(null);
+  const threadRootRef = useRef<Message | null>(null);
+  const refreshInFlightRef = useRef(false);
+  const refreshPendingRef = useRef(false);
+  const refreshSeqRef = useRef(0);
+  const latestAppliedSeqRef = useRef(0);
 
   useEffect(() => {
-    let cancelled = false;
-    void fetchWorkspace().then((result) => {
-      if (!cancelled) applyWorkspaceResult(result);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [applyWorkspaceResult]);
-
-  useEffect(() => {
-    if (selectedId === null) return;
-    let cancelled = false;
-    void runTeamdust(
-      Effect.gen(function* () {
-        const rpc = yield* TeamdustClient;
-        return yield* rpc["messages.list"]({ conversationId: selectedId });
-      }),
-    ).then((result) => {
-      if (cancelled || Exit.isFailure(result)) return;
-      setMessages(result.value);
-    });
-    return () => {
-      cancelled = true;
-    };
+    selectedIdRef.current = selectedId;
   }, [selectedId]);
 
-  const handleSend = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const content = draft.trim();
-    if (selectedId === null || content.length === 0) return;
-    setDraft("");
+  useEffect(() => {
+    threadRootRef.current = threadRoot;
+  }, [threadRoot]);
+
+  const applySnapshot = useCallback(
+    (result: Awaited<ReturnType<typeof fetchCoreSnapshot>>, seq: number) => {
+      if (seq < latestAppliedSeqRef.current) return null;
+      latestAppliedSeqRef.current = seq;
+      if (Exit.isFailure(result)) {
+        setError(String(result.cause));
+        return null;
+      }
+      const data = result.value;
+      setError(null);
+      setStatus(data.status);
+      setAccounts(data.accounts);
+      setCounts(data.counts);
+      setConversations(data.conversations);
+      setTeams(data.teams);
+      setCalendar(data.calendar);
+      setActivity(data.activity);
+      setPresenceList(data.presence);
+      setThemeState(data.themeState);
+      setLocalConnections(data.connections);
+      applyThemeState(data.themeState);
+      setSelectedId((prev) => {
+        if (prev !== null && data.conversations.some((c) => c.id === prev)) return prev;
+        return (
+          data.conversations.find((c) => c.kind !== "channel")?.id ??
+          data.conversations[0]?.id ??
+          null
+        );
+      });
+      return data;
+    },
+    [],
+  );
+
+  const refreshSnapshot = useCallback(async () => {
+    if (refreshInFlightRef.current) {
+      refreshPendingRef.current = true;
+      return null;
+    }
+    refreshInFlightRef.current = true;
+    let latest: ReturnType<typeof applySnapshot> = null;
+    try {
+      do {
+        refreshPendingRef.current = false;
+        const seq = ++refreshSeqRef.current;
+        latest = applySnapshot(await fetchCoreSnapshot(), seq);
+      } while (refreshPendingRef.current);
+    } finally {
+      refreshInFlightRef.current = false;
+    }
+    return latest;
+  }, [applySnapshot]);
+
+  const loadMessagesFor = useCallback(async (conversationId: string) => {
     const result = await runTeamdust(
       Effect.gen(function* () {
         const rpc = yield* TeamdustClient;
-        yield* rpc["messages.send"]({ conversationId: selectedId, content });
-        return yield* rpc["messages.list"]({ conversationId: selectedId });
+        return yield* rpc["messages.list"]({ conversationId });
+      }),
+    );
+    if (Exit.isSuccess(result) && selectedIdRef.current === conversationId) {
+      setMessages(result.value);
+    }
+  }, []);
+
+  const loadThreadReplies = useCallback(async (conversationId: string, rootId: string) => {
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["messages.list"]({ conversationId, rootMessageId: rootId });
+      }),
+    );
+    if (Exit.isSuccess(result) && threadRootRef.current?.id === rootId) {
+      setThreadReplies(result.value);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const seq = ++refreshSeqRef.current;
+    void fetchCoreSnapshot().then((result) => {
+      if (!cancelled) applySnapshot(result, seq);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applySnapshot]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* Stream.runForEach(rpc["changes.subscribe"](), (change) =>
+          Effect.sync(() => {
+            void refreshSnapshot().then((data) => {
+              if (
+                change._tag === "MessagesUpdated" &&
+                data !== null &&
+                (document.hidden || !document.hasFocus())
+              ) {
+                const conv = data.conversations.find((c) => c.id === change.conversationId);
+                if (conv && !conv.muted) {
+                  window.teamdustDesktop?.showNotification({
+                    title: conv.title,
+                    body: conv.lastMessageText || "New message",
+                    conversationId: conv.id,
+                  });
+                }
+              }
+            });
+            if (
+              change._tag === "MessagesUpdated" &&
+              selectedIdRef.current === change.conversationId
+            ) {
+              void loadMessagesFor(change.conversationId);
+              if (threadRootRef.current !== null) {
+                void loadThreadReplies(change.conversationId, threadRootRef.current.id);
+              }
+            }
+          }),
+        );
+      }),
+      { signal: controller.signal },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (themeState === null || themeState.choice.appearance !== "system") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyThemeState(themeState);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [themeState]);
+
+  useEffect(() => {
+    if (selectedId === null) return;
+    void loadMessagesFor(selectedId);
+  }, [loadMessagesFor, selectedId]);
+
+  useEffect(() => {
+    if (selectedId === null || threadRoot === null) return;
+    void loadThreadReplies(selectedId, threadRoot.id);
+  }, [loadThreadReplies, selectedId, threadRoot]);
+
+  useEffect(() => {
+    const unsubscribe = window.teamdustDesktop?.onNotificationClick((conversationId) => {
+      setPlace("chats");
+      setSelectedId(conversationId);
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length === 0) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      void runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["messages.search"]({ query: trimmed });
+        }),
+      ).then((result) => {
+        if (cancelled) return;
+        setSearching(false);
+        if (Exit.isSuccess(result)) setSearchResults(result.value);
+      });
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery]);
+
+  const presenceByMri = useMemo(() => {
+    const map: Record<string, PresenceInfo> = {};
+    for (const item of presenceList) map[item.mri] = item;
+    return map;
+  }, [presenceList]);
+
+  const activeAccount = accounts.find((acc) => acc.active) ?? accounts[0] ?? null;
+  const selfAvailability =
+    (activeAccount ? presenceByMri[activeAccount.skypeId]?.availability : undefined) ?? "Available";
+
+  const visibleConversations = useMemo(() => {
+    let list = conversations;
+    if (place === "chats") {
+      list = list.filter((c) => c.kind !== "channel");
+      if (kindFilter !== "all") list = list.filter((c) => c.kind === kindFilter);
+    } else if (place === "unread") {
+      list = list.filter((c) => c.isUnread || c.unreadCount > 0);
+    } else if (place === "saved") {
+      list = list.filter((c) => c.saved);
+    } else if (place === "snoozed") {
+      list = list.filter((c) => c.snoozedUntil !== null && Date.parse(c.snoozedUntil) > nowMillis);
+    }
+    const q = listQuery.trim().toLowerCase();
+    if (q.length > 0) {
+      list = list.filter(
+        (c) =>
+          c.title.toLowerCase().includes(q) ||
+          c.lastMessageText.toLowerCase().includes(q) ||
+          (c.teamName?.toLowerCase().includes(q) ?? false),
+      );
+    }
+    return list;
+  }, [conversations, kindFilter, listQuery, nowMillis, place]);
+
+  const activeConversation = conversations.find((c) => c.id === selectedId) ?? null;
+
+  const openConversation = useCallback(
+    (conversationId: string) => {
+      const target = conversations.find((c) => c.id === conversationId);
+      if (target?.kind === "channel") {
+        setPlace("channel");
+      } else if (place === "activity" || place === "calendar" || place === "search") {
+        setPlace("chats");
+      }
+      setSelectedId(conversationId);
+      setReplyTo(null);
+      setThreadRoot(null);
+    },
+    [conversations, place],
+  );
+
+  const toggleRead = useCallback(async () => {
+    if (activeConversation === null) return;
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["conversations.markRead"]({
+          conversationId: activeConversation.id,
+          read: activeConversation.isUnread || activeConversation.unreadCount > 0,
+        });
+      }),
+    );
+    void refreshSnapshot();
+  }, [activeConversation, refreshSnapshot]);
+
+  const toggleFavorite = useCallback(async () => {
+    if (activeConversation === null) return;
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["conversations.setFavorite"]({
+          conversationId: activeConversation.id,
+          favorite: !activeConversation.favorite,
+        });
+      }),
+    );
+    void refreshSnapshot();
+  }, [activeConversation, refreshSnapshot]);
+
+  const toggleSaved = useCallback(async () => {
+    if (activeConversation === null) return;
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["conversations.setSaved"]({
+          conversationId: activeConversation.id,
+          saved: !activeConversation.saved,
+        });
+      }),
+    );
+    void refreshSnapshot();
+  }, [activeConversation, refreshSnapshot]);
+
+  const snoozeActive = useCallback(
+    async (until: string | null) => {
+      if (activeConversation === null) return;
+      await runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          yield* rpc["conversations.snooze"]({
+            conversationId: activeConversation.id,
+            until,
+          });
+        }),
+      );
+      void refreshSnapshot();
+    },
+    [activeConversation, refreshSnapshot],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+        return;
+      }
+      if (event.key === "Escape") {
+        if (paletteOpen) setPaletteOpen(false);
+        else if (newChatOpen) setNewChatOpen(false);
+        else if (snoozeOpen) setSnoozeOpen(false);
+        else if (shortcutsOpen) setShortcutsOpen(false);
+        else if (threadRoot !== null) setThreadRoot(null);
+        else if (replyTo !== null) setReplyTo(null);
+        return;
+      }
+      if (paletteOpen || newChatOpen || snoozeOpen || shortcutsOpen) return;
+      if (isEditableElement(event.target)) return;
+
+      if (event.key === "/") {
+        event.preventDefault();
+        setPlace("search");
+      } else if (event.key === "c") {
+        event.preventDefault();
+        setNewChatOpen(true);
+      } else if (event.key === "j" || event.key === "k") {
+        if (visibleConversations.length === 0) return;
+        event.preventDefault();
+        const currentIdx = visibleConversations.findIndex((c) => c.id === selectedId);
+        const delta = event.key === "j" ? 1 : -1;
+        const nextIdx =
+          currentIdx === -1
+            ? 0
+            : Math.max(0, Math.min(visibleConversations.length - 1, currentIdx + delta));
+        const target = visibleConversations[nextIdx];
+        if (target) {
+          setSelectedId(target.id);
+          setReplyTo(null);
+          setThreadRoot(null);
+        }
+      } else if (event.key === "u") {
+        event.preventDefault();
+        void toggleRead();
+      } else if (event.key === "f") {
+        event.preventDefault();
+        void toggleFavorite();
+      } else if (event.key === "s") {
+        event.preventDefault();
+        void toggleSaved();
+      } else if (event.key === "h" && activeConversation !== null) {
+        event.preventDefault();
+        setSnoozeOpen(true);
+      } else if (event.key === "r" && messages.length > 0) {
+        event.preventDefault();
+        const latest = messages[messages.length - 1];
+        if (latest) setReplyTo(latest);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    activeConversation,
+    messages,
+    newChatOpen,
+    paletteOpen,
+    replyTo,
+    selectedId,
+    shortcutsOpen,
+    snoozeOpen,
+    threadRoot,
+    toggleFavorite,
+    toggleRead,
+    toggleSaved,
+    visibleConversations,
+  ]);
+
+  const handleSendMessage = async (payload: {
+    readonly html: string;
+    readonly mentions: ReadonlyArray<MessageMention>;
+    readonly rootMessageId?: string | undefined;
+  }): Promise<boolean> => {
+    if (selectedId === null) return false;
+    const convId = selectedId;
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["messages.send"]({
+          conversationId: convId,
+          content: payload.html,
+          format: "html",
+          ...(payload.rootMessageId ? { rootMessageId: payload.rootMessageId } : {}),
+          ...(replyTo !== null && !payload.rootMessageId ? { replyToMessageId: replyTo.id } : {}),
+          ...(payload.mentions.length > 0 ? { mentions: [...payload.mentions] } : {}),
+        });
+      }),
+    );
+    if (Exit.isFailure(result)) return false;
+    void loadMessagesFor(convId);
+    if (payload.rootMessageId) {
+      void loadThreadReplies(convId, payload.rootMessageId);
+    }
+    void refreshSnapshot();
+    return true;
+  };
+
+  const handleSendAttachment = async (file: {
+    readonly fileName: string;
+    readonly mimeType: string;
+    readonly dataBase64: string;
+  }): Promise<boolean> => {
+    if (selectedId === null) return false;
+    const convId = selectedId;
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["messages.sendAttachment"]({
+          conversationId: convId,
+          fileName: file.fileName,
+          mimeType: file.mimeType,
+          dataBase64: file.dataBase64,
+        });
+      }),
+    );
+    if (Exit.isFailure(result)) return false;
+    void loadMessagesFor(convId);
+    void refreshSnapshot();
+    return true;
+  };
+
+  const handleEditMessage = async (messageId: string, content: string): Promise<boolean> => {
+    if (selectedId === null) return false;
+    const convId = selectedId;
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["messages.edit"]({
+          conversationId: convId,
+          messageId,
+          content,
+        });
+      }),
+    );
+    if (Exit.isFailure(result)) return false;
+    void loadMessagesFor(convId);
+    return true;
+  };
+
+  const handleDeleteMessage = async (messageId: string): Promise<void> => {
+    if (selectedId === null) return;
+    const convId = selectedId;
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["messages.delete"]({ conversationId: convId, messageId });
+      }),
+    );
+    void loadMessagesFor(convId);
+  };
+
+  const handleToggleReaction = async (
+    messageId: string,
+    reactionKey: string,
+    currentlyReacted: boolean,
+  ): Promise<void> => {
+    if (selectedId === null) return;
+    const convId = selectedId;
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["messages.react"]({
+          conversationId: convId,
+          messageId,
+          reactionKey,
+          action: currentlyReacted ? "remove" : "add",
+        });
+      }),
+    );
+    void loadMessagesFor(convId);
+  };
+
+  const handleSwitchAccount = async (tenantId: string) => {
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["accounts.switch"]({ tenantId });
+      }),
+    );
+    setSelectedId(null);
+    setThreadRoot(null);
+    setReplyTo(null);
+    void refreshSnapshot();
+  };
+
+  const handleSetAvailability = async (availability: SettableAvailability) => {
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["presence.set"]({ availability });
+      }),
+    );
+    void refreshSnapshot();
+  };
+
+  const handleRsvp = async (eventId: string, action: MeetingRsvpAction) => {
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["calendar.rsvp"]({ eventId, action });
+      }),
+    );
+    void refreshSnapshot();
+  };
+
+  const handleSearchPeople = useCallback(async (query: string) => {
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["people.search"]({ query });
+      }),
+    );
+    return Exit.isSuccess(result) ? result.value : [];
+  }, []);
+
+  const handleCreateChat = async (payload: {
+    readonly memberMris: ReadonlyArray<string>;
+    readonly topic?: string | undefined;
+    readonly initialMessage?: string | undefined;
+  }): Promise<boolean> => {
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["conversations.create"]({
+          memberMris: [...payload.memberMris],
+          ...(payload.topic ? { topic: payload.topic } : {}),
+          ...(payload.initialMessage ? { initialMessage: payload.initialMessage } : {}),
+        });
+      }),
+    );
+    if (Exit.isFailure(result)) return false;
+    setPlace("chats");
+    setSelectedId(result.value.id);
+    void refreshSnapshot();
+    return true;
+  };
+
+  const handleSelectTheme = async (themeId: string) => {
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["themes.select"]({ themeId });
       }),
     );
     if (Exit.isSuccess(result)) {
-      setMessages(result.value);
-      void loadWorkspace();
+      setThemeState(result.value);
+      applyThemeState(result.value);
     }
   };
 
-  if (error !== null) {
+  const handleSetAppearance = async (appearance: ThemeMode) => {
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["themes.setAppearance"]({ appearance });
+      }),
+    );
+    if (Exit.isSuccess(result)) {
+      setThemeState(result.value);
+      applyThemeState(result.value);
+    }
+  };
+
+  const handleCreateConnection = async (name: string) => {
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["localAccess.create"]({ name });
+      }),
+    );
+    if (Exit.isFailure(result)) return null;
+    void refreshSnapshot();
+    return result.value;
+  };
+
+  const handleRevokeConnection = async (id: string) => {
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["localAccess.revoke"]({ id });
+      }),
+    );
+    void refreshSnapshot();
+  };
+
+  const paletteActions = useMemo<ReadonlyArray<PaletteAction>>(
+    () => [
+      {
+        id: "new-chat",
+        label: "New chat",
+        group: "Actions",
+        keywords: "compose dm message",
+        run: () => {
+          setPaletteOpen(false);
+          setNewChatOpen(true);
+        },
+      },
+      {
+        id: "sync-now",
+        label: "Sync workspace now",
+        group: "Actions",
+        run: () => {
+          setPaletteOpen(false);
+          void runTeamdust(
+            Effect.gen(function* () {
+              const rpc = yield* TeamdustClient;
+              yield* rpc["engine.syncNow"]();
+            }),
+          ).then(() => void refreshSnapshot());
+        },
+      },
+      ...(activeConversation !== null
+        ? [
+            {
+              id: "toggle-read",
+              label: activeConversation.isUnread
+                ? "Mark conversation read"
+                : "Mark conversation unread",
+              group: "Current chat",
+              run: () => {
+                setPaletteOpen(false);
+                void toggleRead();
+              },
+            },
+            {
+              id: "toggle-favorite",
+              label: activeConversation.favorite
+                ? "Unfavorite conversation"
+                : "Favorite conversation",
+              group: "Current chat",
+              run: () => {
+                setPaletteOpen(false);
+                void toggleFavorite();
+              },
+            },
+            {
+              id: "toggle-saved",
+              label: activeConversation.saved ? "Remove from Saved" : "Save conversation",
+              group: "Current chat",
+              run: () => {
+                setPaletteOpen(false);
+                void toggleSaved();
+              },
+            },
+            {
+              id: "snooze",
+              label: "Snooze conversation",
+              group: "Current chat",
+              run: () => {
+                setPaletteOpen(false);
+                setSnoozeOpen(true);
+              },
+            },
+          ]
+        : []),
+    ],
+    [activeConversation, refreshSnapshot, toggleFavorite, toggleRead, toggleSaved],
+  );
+
+  if (error !== null && status === null) {
     return (
-      <div className="flex h-full items-center justify-center p-8 text-sm text-[var(--td-text-muted)]">
-        {error}
+      <div className="flex h-full flex-col items-center justify-center gap-3 bg-[var(--ground)] p-8 text-center">
+        <p className="text-[15px] font-medium text-[var(--fg)]">Unable to reach Teamdust server</p>
+        <p className="max-w-md text-[13px] text-[var(--muted)]">{error}</p>
+        <button
+          type="button"
+          onClick={() => void refreshSnapshot()}
+          className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-white"
+        >
+          Retry
+        </button>
       </div>
     );
   }
 
-  const activeConversation = conversations.find((c) => c.id === selectedId) ?? null;
+  const showListPane =
+    place === "chats" || place === "unread" || place === "saved" || place === "snoozed";
+  let listHeading = "Chats";
+  if (place === "unread") listHeading = "Unread";
+  else if (place === "saved") listHeading = "Saved";
+  else if (place === "snoozed") listHeading = "Snoozed";
+
+  let mainPane: React.ReactNode;
+  if (place === "activity") {
+    mainPane = <ActivityPane items={activity} onOpenConversation={openConversation} />;
+  } else if (place === "calendar") {
+    mainPane = (
+      <CalendarPane events={calendar} onRsvp={handleRsvp} onOpenMeetingChat={openConversation} />
+    );
+  } else if (place === "search") {
+    mainPane = (
+      <SearchPane
+        query={searchQuery}
+        results={searchQuery.trim().length === 0 ? [] : searchResults}
+        searching={searchQuery.trim().length > 0 && searching}
+        onQueryChange={setSearchQuery}
+        onOpenConversation={openConversation}
+      />
+    );
+  } else {
+    mainPane = (
+      <ThreadPane
+        conversation={activeConversation}
+        messages={messages}
+        threadRoot={threadRoot}
+        threadReplies={threadReplies}
+        presenceByMri={presenceByMri}
+        replyTo={replyTo}
+        onSetReplyTo={setReplyTo}
+        onOpenThread={setThreadRoot}
+        onSendMessage={handleSendMessage}
+        onSendAttachment={handleSendAttachment}
+        onEditMessage={handleEditMessage}
+        onDeleteMessage={handleDeleteMessage}
+        onToggleReaction={handleToggleReaction}
+        onToggleRead={() => void toggleRead()}
+        onToggleFavorite={() => void toggleFavorite()}
+        onToggleSaved={() => void toggleSaved()}
+        onOpenSnooze={() => setSnoozeOpen(true)}
+      />
+    );
+  }
 
   return (
-    <div className="flex h-full w-full overflow-hidden">
-      <aside className="flex w-72 shrink-0 flex-col border-r border-[var(--td-border)] bg-[var(--td-surface)]">
-        <div className="flex items-center justify-between border-b border-[var(--td-border)] px-4 py-3">
-          <span className="text-sm font-semibold tracking-tight">Teamdust</span>
-          <span className="text-xs text-[var(--td-text-muted)]">
-            {status?.mode ?? "connecting"}
-          </span>
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--ground)]">
+      {error !== null ? (
+        <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--danger)]/10 px-4 py-2 text-[12.5px] text-[var(--danger)]">
+          <span className="truncate">Sync refresh failed: {error}</span>
+          <button
+            type="button"
+            onClick={() => void refreshSnapshot()}
+            className="ml-3 shrink-0 rounded px-2 py-0.5 text-[12px] font-medium underline"
+          >
+            Retry
+          </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-2">
-          {conversations.map((conv) => (
-            <button
-              key={conv.id}
-              type="button"
-              onClick={() => setSelectedId(conv.id)}
-              className={`mb-1 flex w-full flex-col rounded-lg px-3 py-2 text-left transition-colors ${
-                conv.id === selectedId
-                  ? "bg-[var(--td-surface-hover)] text-[var(--td-text)]"
-                  : "text-[var(--td-text-muted)] hover:bg-[var(--td-surface-hover)]"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium text-[var(--td-text)]">
-                  {conv.kind === "channel" ? `# ${conv.title}` : conv.title}
-                </span>
-                {conv.unreadCount > 0 ? (
-                  <span className="rounded-full bg-[var(--td-accent)] px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                    {conv.unreadCount}
-                  </span>
-                ) : null}
-              </div>
-              <span className="truncate text-xs text-[var(--td-text-muted)]">
-                {conv.lastMessageText}
-              </span>
-            </button>
-          ))}
+      ) : null}
+
+      {status !== null && (status.state === "needsTeams" || status.state === "error") ? (
+        <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--amber)]/12 px-4 py-2 text-[12.5px] text-[var(--fg)]">
+          <span>{status.detail ?? "Microsoft Teams 2 needs to be signed in on this Mac."}</span>
+          <button
+            type="button"
+            onClick={() => void refreshSnapshot()}
+            className="rounded px-2 py-0.5 text-[12px] font-medium underline"
+          >
+            Retry
+          </button>
         </div>
-      </aside>
+      ) : null}
 
-      <main className="flex flex-1 flex-col bg-[var(--td-canvas)]">
-        <header className="flex items-center justify-between border-b border-[var(--td-border)] px-6 py-3">
-          <h1 className="text-sm font-semibold">
-            {activeConversation ? activeConversation.title : "Select a conversation"}
-          </h1>
-          <span className="text-xs text-[var(--td-text-muted)]">
-            {activeConversation?.kind ?? ""}
-          </span>
-        </header>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <NavRail
+          place={place}
+          activeChannelId={place === "channel" ? selectedId : null}
+          counts={counts}
+          teams={teams}
+          accounts={accounts}
+          selfAvailability={selfAvailability}
+          onSelectPlace={(nextPlace) => {
+            setPlace(nextPlace);
+            setThreadRoot(null);
+            setReplyTo(null);
+            if (nextPlace === "chats" && activeConversation?.kind === "channel") {
+              const firstChat = conversations.find((c) => c.kind !== "channel");
+              if (firstChat) setSelectedId(firstChat.id);
+            }
+          }}
+          onSelectChannel={(channelId) => {
+            setPlace("channel");
+            setSelectedId(channelId);
+            setThreadRoot(null);
+            setReplyTo(null);
+          }}
+          onSwitchAccount={(tenantId) => void handleSwitchAccount(tenantId)}
+          onSetAvailability={(avail) => void handleSetAvailability(avail)}
+          onOpenPalette={() => setPaletteOpen(true)}
+        />
 
-        <div className="flex-1 space-y-3 overflow-y-auto px-6 py-4">
-          {messages.map((msg) => (
-            <div
-              key={msg.id}
-              className="rounded-lg border border-[var(--td-border)] bg-[var(--td-surface)] px-4 py-3"
-            >
-              <div className="mb-1 flex items-center justify-between text-xs text-[var(--td-text-muted)]">
-                <span className="font-medium text-[var(--td-text)]">{msg.fromDisplayName}</span>
-                <span>{msg.editedAt ? "edited" : ""}</span>
-              </div>
-              <p className="whitespace-pre-wrap text-sm">{msg.plainText}</p>
-            </div>
-          ))}
-        </div>
+        {showListPane ? (
+          <ConversationList
+            heading={listHeading}
+            conversations={visibleConversations}
+            selectedId={selectedId}
+            presenceByMri={presenceByMri}
+            showKindFilter={place === "chats"}
+            kindFilter={kindFilter}
+            query={listQuery}
+            onKindFilterChange={setKindFilter}
+            onQueryChange={setListQuery}
+            onSelect={(id) => {
+              setSelectedId(id);
+              setReplyTo(null);
+              setThreadRoot(null);
+            }}
+            onNewChat={() => setNewChatOpen(true)}
+          />
+        ) : null}
 
-        <form
-          onSubmit={(event) => void handleSend(event)}
-          className="border-t border-[var(--td-border)] p-4"
-        >
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Write a message..."
-              className="flex-1 rounded-lg border border-[var(--td-border)] bg-[var(--td-surface)] px-3 py-2 text-sm text-[var(--td-text)] outline-none focus:border-[var(--td-accent)]"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-[var(--td-accent)] px-4 py-2 text-sm font-medium text-white"
-            >
-              Send
-            </button>
-          </div>
-        </form>
-      </main>
+        {mainPane}
+      </div>
+
+      {paletteOpen ? (
+        <CommandPalette
+          onClose={() => setPaletteOpen(false)}
+          conversations={conversations}
+          themeState={themeState}
+          localConnections={localConnections}
+          actions={paletteActions}
+          onSelectPlace={setPlace}
+          onSelectConversation={openConversation}
+          onSelectTheme={(id) => void handleSelectTheme(id)}
+          onSetAppearance={(mode) => void handleSetAppearance(mode)}
+          onCreateConnection={handleCreateConnection}
+          onRevokeConnection={handleRevokeConnection}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+        />
+      ) : null}
+
+      <NewChatModal
+        open={newChatOpen}
+        onClose={() => setNewChatOpen(false)}
+        onSearchPeople={handleSearchPeople}
+        onCreateChat={handleCreateChat}
+      />
+
+      <SnoozeModal
+        open={snoozeOpen}
+        currentlySnoozed={Boolean(activeConversation?.snoozedUntil)}
+        onClose={() => setSnoozeOpen(false)}
+        onSelectUntil={(until) => void snoozeActive(until)}
+      />
+
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

@@ -13,7 +13,16 @@ export interface DesktopServerConnection {
   readonly socketUrl: string;
 }
 
+export type DesktopUnsubscribe = () => void;
+
 /** Exposed to the renderer as `window.teamdustDesktop` by the desktop preload. */
 export interface DesktopBridge {
   readonly getServerConnection: () => DesktopServerConnection | null;
+  readonly openExternal: (url: string) => Promise<boolean>;
+  readonly showNotification: (options: {
+    readonly title: string;
+    readonly body: string;
+    readonly conversationId?: string;
+  }) => void;
+  readonly onNotificationClick: (listener: (conversationId: string) => void) => DesktopUnsubscribe;
 }
