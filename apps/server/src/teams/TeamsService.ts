@@ -1,6 +1,8 @@
 import type {
   Account,
   ActivityItem,
+  BookmarkedMessage,
+  BookmarkMessageInput,
   CalendarEvent,
   Conversation,
   ConversationNotFoundError,
@@ -9,10 +11,13 @@ import type {
   EditMessageInput,
   EngineStatus,
   EventNotFoundError,
+  ForwardMessageInput,
   GetConversationInput,
+  GetCountsInput,
   GetPresenceInput,
   InvalidInputError,
   ListActivityInput,
+  ListBookmarkedMessagesInput,
   ListCalendarInput,
   ListConversationsInput,
   ListMessagesInput,
@@ -20,6 +25,8 @@ import type {
   MarkConversationReadInput,
   Message,
   MessageNotFoundError,
+  MessagePage,
+  PinMessageInput,
   PresenceInfo,
   ReactMessageInput,
   ReadOnlyModeError,
@@ -39,6 +46,7 @@ import type {
   TeamsApiError,
   TeamsAuthUnavailableError,
   TeamsChange,
+  TenantMismatchError,
   UserProfile,
 } from "@teamdust/contracts";
 import * as Context from "effect/Context";
@@ -52,7 +60,8 @@ export type TeamsServiceError =
   | MessageNotFoundError
   | EventNotFoundError
   | ReadOnlyModeError
-  | InvalidInputError;
+  | InvalidInputError
+  | TenantMismatchError;
 
 /** Unified service boundary implemented by both LiveTeamsService and FakeTeamsService. */
 export class TeamsService extends Context.Service<
@@ -65,7 +74,7 @@ export class TeamsService extends Context.Service<
     readonly switchAccount: (
       input: SwitchAccountInput,
     ) => Effect.Effect<EngineStatus, TeamsServiceError>;
-    readonly getCounts: Effect.Effect<ScopeCounts, TeamsServiceError>;
+    readonly getCounts: (input?: GetCountsInput) => Effect.Effect<ScopeCounts, TeamsServiceError>;
     readonly listConversations: (
       input: ListConversationsInput,
     ) => Effect.Effect<ReadonlyArray<Conversation>, TeamsServiceError>;
@@ -85,16 +94,26 @@ export class TeamsService extends Context.Service<
     ) => Effect.Effect<Conversation, TeamsServiceError>;
     readonly listMessages: (
       input: ListMessagesInput,
-    ) => Effect.Effect<ReadonlyArray<Message>, TeamsServiceError>;
+    ) => Effect.Effect<MessagePage, TeamsServiceError>;
     readonly sendMessage: (input: SendMessageInput) => Effect.Effect<Message, TeamsServiceError>;
     readonly sendAttachment: (
       input: SendAttachmentInput,
+    ) => Effect.Effect<Message, TeamsServiceError>;
+    readonly forwardMessage: (
+      input: ForwardMessageInput,
     ) => Effect.Effect<Message, TeamsServiceError>;
     readonly editMessage: (input: EditMessageInput) => Effect.Effect<Message, TeamsServiceError>;
     readonly deleteMessage: (
       input: DeleteMessageInput,
     ) => Effect.Effect<{ readonly deleted: true }, TeamsServiceError>;
     readonly reactMessage: (input: ReactMessageInput) => Effect.Effect<Message, TeamsServiceError>;
+    readonly pinMessage: (input: PinMessageInput) => Effect.Effect<Message, TeamsServiceError>;
+    readonly bookmarkMessage: (
+      input: BookmarkMessageInput,
+    ) => Effect.Effect<Message, TeamsServiceError>;
+    readonly listBookmarkedMessages: (
+      input: ListBookmarkedMessagesInput,
+    ) => Effect.Effect<ReadonlyArray<BookmarkedMessage>, TeamsServiceError>;
     readonly searchMessages: (
       input: SearchMessagesInput,
     ) => Effect.Effect<ReadonlyArray<SearchResult>, TeamsServiceError>;

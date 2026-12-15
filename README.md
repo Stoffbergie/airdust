@@ -6,6 +6,17 @@ A fast, keyboard-first Microsoft Teams desktop client, CLI, and MCP server for m
 
 This project is independent and is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Install
+
+On Apple Silicon macOS (Sonoma 14+):
+
+```sh
+brew install --cask stoffbergie/tap/teamdust       # Desktop app + `teamdust` CLI
+brew install --cask stoffbergie/tap/teamdust-cli   # Standalone CLI & MCP server (Teamdust Helper.app)
+```
+
+Signed and notarized `Teamdust-arm64.dmg` builds are also published on [GitHub Releases](https://github.com/Stoffbergie/teamdust/releases). Once installed, `Teamdust.app` checks for updates quietly in the background and shows a single **Restart to update** button in the sidebar when a new version is ready.
+
 ## Architecture
 
 - `apps/server`: Effect 4 Node 26 server (local `node:sqlite` + FTS5 cache, Teams 2 cookie/Keychain/CDL reader, Teams API & real-time sync, fake sample mode, WebSocket RPC, local CLI/MCP API)
@@ -31,7 +42,7 @@ teamdust undo <undoId>
 teamdust mcp               # stdio JSON-RPC 2.0 MCP server
 ```
 
-Build the standalone helper bundle with `pnpm build:helper`.
+Build the macOS desktop app with `pnpm build:desktop` (pass `-- --release` for auto-update archives) or the standalone helper bundle with `pnpm build:helper`.
 
 ## Development
 

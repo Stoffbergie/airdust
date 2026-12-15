@@ -1,9 +1,9 @@
 // @effect-diagnostics globalDate:off -- Seeds deterministic relative timestamps for fake sample data.
 import {
   ConversationNotFoundError,
-  EventNotFoundError,
   InvalidInputError,
   MessageNotFoundError,
+  TenantMismatchError,
   type Account,
   type ActivityItem,
   type CalendarEvent,
@@ -16,9 +16,12 @@ import {
   type UserProfile,
 } from "@teamdust/contracts";
 import {
+  buildForwardedMessageHtml,
   buildQuoteReplyHtml,
   escapeHtml,
   htmlToPlainText,
+  injectTeamsMentionMarkup,
+  MAX_ATTACHMENT_BYTES,
   normalizePreviewText,
 } from "@teamdust/shared/messageFormat";
 import * as Clock from "effect/Clock";
@@ -31,12 +34,20 @@ import * as Stream from "effect/Stream";
 
 import { CacheDb, type CacheDbHandle } from "../store/CacheDb.ts";
 import { TeamsService } from "./TeamsService.ts";
+import {
+  findConversationForWrite,
+  requireCalendarEventInTenant,
+  requireConversationInTenant,
+  resolveWriteTenantFromAccounts,
+} from "./tenantGuards.ts";
 
 const TENANT_ACME = "tenant-acme";
 const TENANT_STUDIO = "tenant-studio";
 
 const SELF_MRI_ACME = "8:orgid:00000000-0000-0000-0000-000000000001";
 const SELF_MRI_STUDIO = "8:orgid:00000000-0000-0000-0000-000000000002";
+const SAMPLE_CHART_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABgCAIAAAAVRe7OAAAB7ElEQVR4nO3Xy2kEMRAA0Q3CJ0fhTJ2B4/RxD4ZlmWE+LetbXVAnM41EvwXhx8fnl4F7DL+BNU1geALDExiewPAEhicwPIHhCQxPYHgCwxMYnsDwBIYnMDyB4QkMT2B4AsMTGJ7A8ASGJzA8geEJDE9geALDExiewPDWBv7++R1+h8kbAFxRZWngPpdfCXg/KPBlKYDn/B0IfD3YGripwZLAdy6dAbjpHkLNAlw2yAOuri5whcGyi5GBa21kdeAO/xcsBrz5TODLsgCXLU7gko2sBdzu7VgV+PKKSYDb7SGUwGfXGAJc1/i/wAUbQQJX3AMEuIAKCVx2Ihn4/UuBBT48UWCB7w4KPAB489kQ4PNBgccAFwxWB65oXAF4v5GcwNFBPnD0NaUCl12VDPz6WGCBD08UeBbgd85RwNHXVOAewCeD3YAvbyjwAODoIB94s5G0wKHBFMCh1xQMvB/MDvz3R4HnAn6pDAQOvaYCdwI+GuwJHHpNBe4EfHKiwKmBQ4MpgN83khl4P5gd+P5rygbeDAp8d30CdwU+QuoJfP81Fbgf8MmswKmBi6cEhgMXT6GAbfIEhicwPIHhCQxPYHgCwxMYnsDwBIYnMDyB4QkMT2B4AsMTGJ7A8ASGJzA8geEJDE9geALDExjeEzhFZ3VQU+YLAAAAAElFTkSuQmCC";
 
 interface FakeTenantSeed {
   readonly account: Account;
@@ -51,6 +62,53 @@ interface FakeTenantSeed {
 
 function isoOffset(nowMs: number, minutesDelta: number): string {
   return new Date(nowMs + minutesDelta * 60_000).toISOString();
+}
+
+function buildArchivedMayaMessages(
+  nowMs: number,
+  conversationId: string,
+  mayaMri: string,
+): ReadonlyArray<Message> {
+  const archived: Array<Message> = [];
+  const topics = [
+    "SQLite WAL checkpoint latency stayed under 0.4 ms across the batch.",
+    "Synced the sidebar spacing tokens against the quiet monochrome baseline.",
+    "Verified keyboard jump navigation across unread chats and channels.",
+    "Trimmed redundant RPC snapshots during active typing bursts.",
+    "Checked Trouter reconnect jitter after simulated network sleep.",
+    "Confirmed attachment previews stay crisp on Retina displays.",
+  ];
+  for (let index = 1; index <= 120; index += 1) {
+    const minutesAgo = 60 + (121 - index) * 18;
+    const isSelf = index % 2 === 0;
+    const body = `History note #${index}: ${topics[index % topics.length]}`;
+    archived.push({
+      id: `m-maya-hist-${String(index).padStart(3, "0")}`,
+      conversationId,
+      tenantId: TENANT_ACME,
+      rootMessageId: null,
+      subject: null,
+      fromMri: isSelf ? SELF_MRI_ACME : mayaMri,
+      fromDisplayName: isSelf ? "Dirk Beukes" : "Maya Lin",
+      contentHtml: `<p>${body}</p>`,
+      plainText: body,
+      messageType: "RichText/Html",
+      createdAt: isoOffset(nowMs, -minutesAgo),
+      editedAt: null,
+      deleted: false,
+      isSelf,
+      pinned: false,
+      bookmarked: false,
+      reactions: [],
+      attachments: [],
+      cards: [],
+      quote: null,
+      mentions: [],
+      replyCount: 0,
+      readByCount: 2,
+    });
+  }
+  return archived;
 }
 
 function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
@@ -400,23 +458,38 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
       },
     ],
     messages: [
+      ...buildArchivedMayaMessages(nowMs, dmMayaId, mayaMri),
       {
         id: "m-maya-1",
         conversationId: dmMayaId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: null,
         fromMri: mayaMri,
         fromDisplayName: "Maya Lin",
         contentHtml:
-          "<p>Morning Dirk! Did you get a chance to test the new Effect 4 server build?</p>",
-        plainText: "Morning Dirk! Did you get a chance to test the new Effect 4 server build?",
+          '<p>Morning Dirk! Did you get a chance to test the new <strong>Effect 4</strong> server build? See the <a href="https://github.com/Stoffbergie/teamdust">repo notes</a> for <em>schema details</em> and <s>legacy bridges</s>.</p>',
+        plainText:
+          "Morning Dirk! Did you get a chance to test the new Effect 4 server build? See the repo notes for schema details and legacy bridges.",
         messageType: "RichText/Html",
         createdAt: isoOffset(nowMs, -24),
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: true,
+        bookmarked: false,
         reactions: [{ key: "like", count: 1, userMris: [SELF_MRI_ACME], selfReacted: true }],
-        attachments: [],
+        attachments: [
+          {
+            id: "att-sharepoint-spec",
+            name: "Teamdust-v2-Architecture.pdf",
+            contentType: "application/pdf",
+            url: "https://acme.sharepoint.com/sites/engineering/Shared%20Documents/Teamdust-v2-Architecture.pdf",
+            isImage: false,
+            sizeBytes: 428_544,
+          },
+        ],
+        cards: [],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -427,17 +500,22 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: dmMayaId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: null,
         fromMri: SELF_MRI_ACME,
         fromDisplayName: "Dirk Beukes",
-        contentHtml: "<p>Yep, zero native C++ addons now thanks to Node 26 node:sqlite.</p>",
+        contentHtml:
+          "<p>Yep, zero native C++ addons now thanks to Node 26 <code>node:sqlite</code>.</p><pre><code class=\"language-sql\">PRAGMA journal_mode = WAL;\nSELECT * FROM messages_fts WHERE messages_fts MATCH 'sqlite*';</code></pre>",
         plainText: "Yep, zero native C++ addons now thanks to Node 26 node:sqlite.",
         messageType: "RichText/Html",
         createdAt: isoOffset(nowMs, -15),
         editedAt: isoOffset(nowMs, -14),
         deleted: false,
         isSelf: true,
+        pinned: false,
+        bookmarked: true,
         reactions: [{ key: "heart", count: 1, userMris: [mayaMri], selfReacted: false }],
         attachments: [],
+        cards: [],
         quote: {
           messageId: "m-maya-1",
           authorName: "Maya Lin",
@@ -453,19 +531,50 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: dmMayaId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: null,
         fromMri: mayaMri,
         fromDisplayName: "Maya Lin",
-        contentHtml: "<p>Benchmarks just dropped to 1.8 ms on the SQLite FTS5 index!</p>",
-        plainText: "Benchmarks just dropped to 1.8 ms on the SQLite FTS5 index!",
+        contentHtml: `<p><span itemtype="http://schema.skype.com/Mention" itemid="0">@Dirk Beukes</span> Benchmarks just dropped to <strong>1.8 ms</strong> on the SQLite FTS5 index! Tracked in https://github.com/Stoffbergie/teamdust/pull/52 and https://linear.app/acme/issue/ENG-412.</p><ul><li>Cold cache open: <code>3.2 ms</code></li><li>FTS5 prefix search: <code>1.8 ms</code></li></ul><p><img src="${SAMPLE_CHART_PNG}" alt="FTS5 Latency Benchmark" /></p>`,
+        plainText:
+          "@Dirk Beukes Benchmarks just dropped to 1.8 ms on the SQLite FTS5 index! Tracked in https://github.com/Stoffbergie/teamdust/pull/52 and https://linear.app/acme/issue/ENG-412. Cold cache open: 3.2 ms, FTS5 prefix search: 1.8 ms.",
         messageType: "RichText/Html",
         createdAt: isoOffset(nowMs, -4),
         editedAt: null,
         deleted: false,
         isSelf: false,
-        reactions: [],
+        pinned: false,
+        bookmarked: false,
+        reactions: [{ key: "1f525_fire", count: 1, userMris: [mayaMri], selfReacted: false }],
         attachments: [],
+        cards: [],
         quote: null,
         mentions: [{ mri: SELF_MRI_ACME, displayName: "Dirk Beukes" }],
+        replyCount: 0,
+        readByCount: 1,
+      },
+      {
+        id: "m-maya-4",
+        conversationId: dmMayaId,
+        tenantId: TENANT_ACME,
+        rootMessageId: null,
+        subject: null,
+        fromMri: mayaMri,
+        fromDisplayName: "Maya Lin",
+        contentHtml:
+          '<p>Here is the exact FTS5 query diff that cut the p99:</p><pre><code class="language-diff">@@ -18,2 +18,2 @@\n-SELECT * FROM messages WHERE plain_text LIKE ?;\n+SELECT * FROM messages_fts WHERE messages_fts MATCH ?;</code></pre>',
+        plainText: "Here is the exact FTS5 query diff that cut the p99:",
+        messageType: "RichText/Html",
+        createdAt: isoOffset(nowMs, -3),
+        editedAt: null,
+        deleted: false,
+        isSelf: false,
+        pinned: false,
+        bookmarked: false,
+        reactions: [],
+        attachments: [],
+        cards: [],
+        quote: null,
+        mentions: [],
         replyCount: 0,
         readByCount: 1,
       },
@@ -474,6 +583,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: groupPlatformId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: null,
         fromMri: tomasMri,
         fromDisplayName: "Tomas Novak",
         contentHtml: "<p>Pushed the Rust mcp-pipe binary benchmarks to the release tracker.</p>",
@@ -483,8 +593,37 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: false,
+        bookmarked: false,
         reactions: [{ key: "like", count: 2, userMris: [mayaMri, liamMri], selfReacted: false }],
         attachments: [],
+        cards: [
+          {
+            id: "card-linear-1",
+            provider: "Linear",
+            title: "ENG-412 · Native Rust mcp-pipe latency targets",
+            subtitle: "Moved to **Done** by *Tomas Novak* · `v2.0.0-rc1`",
+            summary: "Linear issue ENG-412 updated",
+            accent: "accent",
+            blocks: [
+              {
+                _tag: "Facts",
+                items: [
+                  { title: "Status", value: "Done" },
+                  { title: "Priority", value: "High" },
+                  { title: "Cold start", value: "2.1 ms" },
+                ],
+              },
+            ],
+            actions: [
+              {
+                title: "Open in Linear",
+                url: "https://linear.app/acme/issue/ENG-412",
+                style: "default",
+              },
+            ],
+          },
+        ],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -495,6 +634,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: groupPlatformId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: null,
         fromMri: liamMri,
         fromDisplayName: "Liam O'Connor",
         contentHtml: "<p>Confirmed: Rust CLI cold start is 2.1 ms and memory stays under 3 MB.</p>",
@@ -504,8 +644,11 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: false,
+        bookmarked: false,
         reactions: [],
         attachments: [],
+        cards: [],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -516,6 +659,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: dmLiamId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: null,
         fromMri: liamMri,
         fromDisplayName: "Liam O'Connor",
         contentHtml: "<p>Can we review the Q4 roadmap before Thursday's sync?</p>",
@@ -525,8 +669,11 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: false,
+        bookmarked: false,
         reactions: [],
         attachments: [],
+        cards: [],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -537,6 +684,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: meetingStandupId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: null,
         fromMri: priyaMri,
         fromDisplayName: "Priya Patel",
         contentHtml: "<p>Agenda posted: cutover checklist and helper daemon memory numbers.</p>",
@@ -546,10 +694,13 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: false,
+        bookmarked: false,
         reactions: [
           { key: "like", count: 3, userMris: [SELF_MRI_ACME, mayaMri, liamMri], selfReacted: true },
         ],
         attachments: [],
+        cards: [],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -560,17 +711,20 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: chanEngGeneralId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: "Teamdust v2 Architecture Rollout",
         fromMri: mayaMri,
         fromDisplayName: "Maya Lin",
         contentHtml:
-          "<p><strong>Teamdust v2 Architecture Rollout</strong><br/>Shipping Teamdust v2 architecture today with Effect 4 and local FTS5.</p>",
+          '<p><span itemtype="http://schema.skype.com/Mention" itemid="0">@Dirk Beukes</span> Shipping Teamdust v2 architecture today with <strong>Effect 4</strong> and local FTS5.</p><blockquote><p>Zero native SQLite addons, single-digit ms search, and full keyboard navigation.</p></blockquote>',
         plainText:
-          "Teamdust v2 Architecture Rollout\nShipping Teamdust v2 architecture today with Effect 4 and local FTS5.",
+          "@Dirk Beukes Shipping Teamdust v2 architecture today with Effect 4 and local FTS5. Zero native SQLite addons, single-digit ms search, and full keyboard navigation.",
         messageType: "RichText/Html",
         createdAt: isoOffset(nowMs, -45),
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: true,
+        bookmarked: false,
         reactions: [
           {
             key: "heart",
@@ -580,6 +734,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
           },
         ],
         attachments: [],
+        cards: [],
         quote: null,
         mentions: [{ mri: SELF_MRI_ACME, displayName: "Dirk Beukes" }],
         replyCount: 2,
@@ -590,6 +745,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: chanEngGeneralId,
         tenantId: TENANT_ACME,
         rootMessageId: "m-chan-root-1",
+        subject: null,
         fromMri: tomasMri,
         fromDisplayName: "Tomas Novak",
         contentHtml: "<p>CI checks ran in 42 seconds flat on Ubuntu!</p>",
@@ -599,10 +755,13 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: false,
+        bookmarked: false,
         reactions: [
           { key: "like", count: 2, userMris: [mayaMri, SELF_MRI_ACME], selfReacted: true },
         ],
         attachments: [],
+        cards: [],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -613,6 +772,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: chanEngGeneralId,
         tenantId: TENANT_ACME,
         rootMessageId: "m-chan-root-1",
+        subject: null,
         fromMri: SELF_MRI_ACME,
         fromDisplayName: "Dirk Beukes",
         contentHtml: "<p>Next up: native Rust CLI and MCP helper.</p>",
@@ -622,8 +782,11 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         editedAt: null,
         deleted: false,
         isSelf: true,
+        pinned: false,
+        bookmarked: false,
         reactions: [],
         attachments: [],
+        cards: [],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -634,6 +797,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: chanEngReleasesId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: "v2.0.0-rc1 Release Verification",
         fromMri: tomasMri,
         fromDisplayName: "Tomas Novak",
         contentHtml: "<p>v2.0.0-rc1 signed and notarized cleanly on Apple Silicon.</p>",
@@ -643,8 +807,42 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: false,
+        bookmarked: false,
         reactions: [{ key: "like", count: 2, userMris: [mayaMri, priyaMri], selfReacted: false }],
         attachments: [],
+        cards: [
+          {
+            id: "card-github-ci-1",
+            provider: "GitHub",
+            title: "CI Passed · Stoffbergie/teamdust #46",
+            subtitle: "main · Checks, tests & build succeeded in 42s",
+            summary: "GitHub Actions workflow passed",
+            accent: "good",
+            blocks: [
+              {
+                _tag: "Facts",
+                items: [
+                  { title: "Workflow", value: "Checks, tests & build" },
+                  { title: "Commit", value: "d7e778b" },
+                  { title: "Artifact", value: "Teamdust-2.0.0-rc1-arm64.dmg" },
+                ],
+              },
+            ],
+            actions: [
+              {
+                title: "View workflow run",
+                url: "https://github.com/Stoffbergie/teamdust/actions",
+                style: "positive",
+              },
+              {
+                title: "Release notes",
+                url: "https://github.com/Stoffbergie/teamdust/releases",
+                style: "default",
+              },
+            ],
+          },
+        ],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -655,6 +853,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: chanDesignCritId,
         tenantId: TENANT_ACME,
         rootMessageId: null,
+        subject: null,
         fromMri: priyaMri,
         fromDisplayName: "Priya Patel",
         contentHtml: "<p>Uploaded the updated light and dark theme tokens for Teamdust.</p>",
@@ -664,10 +863,13 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: false,
+        bookmarked: false,
         reactions: [
           { key: "heart", count: 2, userMris: [SELF_MRI_ACME, mayaMri], selfReacted: true },
         ],
         attachments: [],
+        cards: [],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -875,6 +1077,7 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         conversationId: studioDmElenaId,
         tenantId: TENANT_STUDIO,
         rootMessageId: null,
+        subject: null,
         fromMri: elenaMri,
         fromDisplayName: "Elena Vance",
         contentHtml: "<p>The new Teamdust icon looks razor-sharp on Retina.</p>",
@@ -884,8 +1087,11 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         editedAt: null,
         deleted: false,
         isSelf: false,
+        pinned: false,
+        bookmarked: false,
         reactions: [],
         attachments: [],
+        cards: [],
         quote: null,
         mentions: [],
         replyCount: 0,
@@ -942,6 +1148,9 @@ export const layer = Layer.effect(
     const resolveTenant = (requested?: string) =>
       requested !== undefined ? Effect.succeed(requested) : Ref.get(activeTenantRef);
 
+    const resolveWriteTenant = (requested?: string) =>
+      resolveWriteTenantFromAccounts(accounts, requested);
+
     const selfForTenant = (tenantId: string): Account =>
       accounts.find((account) => account.tenantId === tenantId) ?? accounts[0]!;
 
@@ -967,7 +1176,10 @@ export const layer = Layer.effect(
       switchAccount: Effect.fn("TeamsService.switchAccount")(function* (input) {
         const found = accounts.find((account) => account.tenantId === input.tenantId);
         if (found === undefined) {
-          return yield* new InvalidInputError({ reason: `Unknown tenant: ${input.tenantId}` });
+          return yield* new TenantMismatchError({
+            expectedTenantId: input.tenantId,
+            reason: `Tenant "${input.tenantId}" is not a signed-in Teams account.`,
+          });
         }
         yield* Ref.set(activeTenantRef, found.tenantId);
         const status = yield* currentStatus;
@@ -976,8 +1188,8 @@ export const layer = Layer.effect(
         return status;
       }),
 
-      getCounts: Effect.gen(function* () {
-        const tenantId = yield* Ref.get(activeTenantRef);
+      getCounts: Effect.fn("TeamsService.getCounts")(function* (input) {
+        const tenantId = yield* resolveTenant(input?.tenantId);
         const now = yield* DateTime.now;
         return db.getCounts(
           tenantId,
@@ -1010,7 +1222,7 @@ export const layer = Layer.effect(
       }),
 
       createChat: Effect.fn("TeamsService.createChat")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
         const self = selfForTenant(tenantId);
         const seq = yield* Ref.updateAndGet(nextIdRef, (n) => n + 1);
         const nowIso = DateTime.formatIso(yield* DateTime.now);
@@ -1068,6 +1280,7 @@ export const layer = Layer.effect(
               conversationId: id,
               tenantId,
               rootMessageId: null,
+              subject: null,
               fromMri: self.skypeId,
               fromDisplayName: self.displayName,
               contentHtml: `<p>${escapeHtml(input.initialMessage.trim())}</p>`,
@@ -1077,8 +1290,11 @@ export const layer = Layer.effect(
               editedAt: null,
               deleted: false,
               isSelf: true,
+              pinned: false,
+              bookmarked: false,
               reactions: [],
               attachments: [],
+              cards: [],
               quote: null,
               mentions: [],
               replyCount: 0,
@@ -1091,17 +1307,23 @@ export const layer = Layer.effect(
       }),
 
       markConversationRead: Effect.fn("TeamsService.markConversationRead")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const updated: Conversation = {
           ...existing,
           isUnread: !input.read,
           unreadCount: input.read ? 0 : Math.max(1, existing.unreadCount),
         };
         db.upsertConversations([updated]);
+        if (input.read) {
+          const clearedActivity = db.markActivityReadForConversation(
+            tenantId,
+            input.conversationId,
+          );
+          if (clearedActivity > 0) {
+            yield* publishChange({ _tag: "ActivityUpdated", tenantId });
+          }
+        }
         yield* publishChange({
           _tag: "ConversationsUpdated",
           tenantId,
@@ -1111,11 +1333,8 @@ export const layer = Layer.effect(
       }),
 
       setFavorite: Effect.fn("TeamsService.setFavorite")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const updated: Conversation = { ...existing, favorite: input.favorite };
         db.upsertConversations([updated]);
         yield* publishChange({
@@ -1127,11 +1346,8 @@ export const layer = Layer.effect(
       }),
 
       setSaved: Effect.fn("TeamsService.setSaved")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         db.setConversationSaved(tenantId, input.conversationId, input.saved);
         const updated: Conversation = { ...existing, saved: input.saved };
         yield* publishChange({
@@ -1143,11 +1359,8 @@ export const layer = Layer.effect(
       }),
 
       snoozeConversation: Effect.fn("TeamsService.snoozeConversation")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         db.setConversationSnoozed(tenantId, input.conversationId, input.until);
         const updated: Conversation = { ...existing, snoozedUntil: input.until };
         yield* publishChange({
@@ -1160,21 +1373,23 @@ export const layer = Layer.effect(
 
       listMessages: Effect.fn("TeamsService.listMessages")(function* (input) {
         const tenantId = yield* resolveTenant(input.tenantId);
-        return db.listMessages({
+        const page = db.listMessagesPage({
           tenantId,
           conversationId: input.conversationId,
           rootMessageId: input.rootMessageId,
           before: input.before,
-          limit: input.limit,
+          limit: input.limit ?? 50,
         });
+        return {
+          messages: page.messages,
+          nextBefore: page.hasMoreInCache ? page.nextBefore : null,
+          hasMore: page.hasMoreInCache,
+        };
       }),
 
       sendMessage: Effect.fn("TeamsService.sendMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const conversation = db.getConversation(tenantId, input.conversationId);
-        if (conversation === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const conversation = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const self = selfForTenant(tenantId);
         const seq = yield* Ref.updateAndGet(nextIdRef, (n) => n + 1);
         const nowIso = DateTime.formatIso(yield* DateTime.now);
@@ -1193,22 +1408,25 @@ export const layer = Layer.effect(
                 content: normalizePreviewText(quotedSource.plainText, 240),
                 timestamp: quotedSource.createdAt,
               };
-        const innerHtml = format === "html" ? input.content : escapeHtml(plainText);
+        const rawInnerHtml = format === "html" ? input.content : `<p>${escapeHtml(plainText)}</p>`;
+        const mentionResult = injectTeamsMentionMarkup(rawInnerHtml, input.mentions ?? []);
         const contentHtml =
           quote === null
-            ? `<p>${innerHtml}</p>`
+            ? mentionResult.html
             : buildQuoteReplyHtml({
                 quoteMessageId: quote.messageId ?? "",
                 quoteAuthorName: quote.authorName,
                 quoteText: quote.content,
-                replyHtml: innerHtml,
+                replyHtml: mentionResult.html,
               });
+        const normalizedSubject = input.subject?.trim() || null;
 
         const message: Message = {
           id: `m-fake-${seq}`,
           conversationId: input.conversationId,
           tenantId,
           rootMessageId: input.rootMessageId ?? null,
+          subject: normalizedSubject,
           fromMri: self.skypeId,
           fromDisplayName: self.displayName,
           contentHtml,
@@ -1218,10 +1436,13 @@ export const layer = Layer.effect(
           editedAt: null,
           deleted: false,
           isSelf: true,
+          pinned: false,
+          bookmarked: false,
           reactions: [],
           attachments: [],
+          cards: [],
           quote,
-          mentions: input.mentions ?? [],
+          mentions: mentionResult.activeMentions,
           replyCount: 0,
           readByCount: 1,
         };
@@ -1232,10 +1453,11 @@ export const layer = Layer.effect(
             db.upsertMessages([{ ...root, replyCount: root.replyCount + 1 }]);
           }
         }
+        const previewSource = normalizedSubject ? `${normalizedSubject}: ${plainText}` : plainText;
         db.upsertConversations([
           {
             ...conversation,
-            lastMessageText: normalizePreviewText(plainText),
+            lastMessageText: normalizePreviewText(previewSource),
             lastMessageAt: nowIso,
             lastMessageFrom: self.displayName,
             isUnread: false,
@@ -1256,52 +1478,65 @@ export const layer = Layer.effect(
       }),
 
       sendAttachment: Effect.fn("TeamsService.sendAttachment")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const conversation = db.getConversation(tenantId, input.conversationId);
-        if (conversation === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
+        const bytes = Buffer.from(input.dataBase64, "base64");
+        if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
+          return yield* new InvalidInputError({
+            reason: "Attachment exceeds the 25 MB upload limit.",
+          });
         }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const conversation = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const self = selfForTenant(tenantId);
         const seq = yield* Ref.updateAndGet(nextIdRef, (n) => n + 1);
         const nowIso = DateTime.formatIso(yield* DateTime.now);
-        const bytes = Buffer.from(input.dataBase64, "base64");
         const isImage = input.mimeType.startsWith("image/");
-        const caption = input.caption?.trim() || input.fileName;
+        const caption = input.caption?.trim() || "";
+        const dataUrl = `data:${input.mimeType};base64,${input.dataBase64}`;
         const message: Message = {
           id: `m-fake-${seq}`,
           conversationId: input.conversationId,
           tenantId,
-          rootMessageId: null,
+          rootMessageId: input.rootMessageId ?? null,
+          subject: null,
           fromMri: self.skypeId,
           fromDisplayName: self.displayName,
-          contentHtml: `<p>${escapeHtml(caption)}</p>`,
-          plainText: caption,
+          contentHtml: caption.length > 0 ? `<p>${escapeHtml(caption)}</p>` : "",
+          plainText: caption || input.fileName,
           messageType: "RichText/Html",
           createdAt: nowIso,
           editedAt: null,
           deleted: false,
           isSelf: true,
+          pinned: false,
+          bookmarked: false,
           reactions: [],
           attachments: [
             {
               id: `att-${seq}`,
               name: input.fileName,
               contentType: input.mimeType,
-              url: isImage ? `data:${input.mimeType};base64,${input.dataBase64}` : "",
+              url: dataUrl,
               isImage,
               sizeBytes: bytes.byteLength,
             },
           ],
+          cards: [],
           quote: null,
           mentions: [],
           replyCount: 0,
           readByCount: 1,
         };
         db.upsertMessages([message]);
+        if (input.rootMessageId !== undefined) {
+          const root = db.getMessage(tenantId, input.conversationId, input.rootMessageId);
+          if (root !== null) {
+            db.upsertMessages([{ ...root, replyCount: root.replyCount + 1 }]);
+          }
+        }
         db.upsertConversations([
           {
             ...conversation,
-            lastMessageText: `Attachment: ${input.fileName}`,
+            lastMessageText: caption || `Attachment: ${input.fileName}`,
             lastMessageAt: nowIso,
             lastMessageFrom: self.displayName,
           },
@@ -1311,11 +1546,96 @@ export const layer = Layer.effect(
           tenantId,
           conversationId: input.conversationId,
         });
+        yield* publishChange({
+          _tag: "ConversationsUpdated",
+          tenantId,
+          conversationIds: [input.conversationId],
+        });
+        return message;
+      }),
+
+      forwardMessage: Effect.fn("TeamsService.forwardMessage")(function* (input) {
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const sourceConversation = yield* requireConversationInTenant(
+          db,
+          tenantId,
+          input.sourceConversationId,
+        );
+        const targetConversation = yield* requireConversationInTenant(
+          db,
+          tenantId,
+          input.targetConversationId,
+        );
+        const sourceMessage = db.getMessage(tenantId, input.sourceConversationId, input.messageId);
+        if (sourceMessage === null) {
+          return yield* new MessageNotFoundError({
+            conversationId: input.sourceConversationId,
+            messageId: input.messageId,
+          });
+        }
+        const self = selfForTenant(tenantId);
+        const seq = yield* Ref.updateAndGet(nextIdRef, (n) => n + 1);
+        const nowIso = DateTime.formatIso(yield* DateTime.now);
+        const forwardedHtml = buildForwardedMessageHtml({
+          originalAuthor: sourceMessage.fromDisplayName,
+          sourceTitle: sourceConversation.title,
+          originalText: sourceMessage.plainText,
+          originalSubject: sourceMessage.subject,
+          attachments: sourceMessage.attachments,
+          cards: sourceMessage.cards,
+          comment: input.comment,
+        });
+        const plainText = htmlToPlainText(forwardedHtml);
+        const message: Message = {
+          id: `m-fake-${seq}`,
+          conversationId: input.targetConversationId,
+          tenantId,
+          rootMessageId: null,
+          subject: null,
+          fromMri: self.skypeId,
+          fromDisplayName: self.displayName,
+          contentHtml: forwardedHtml,
+          plainText,
+          messageType: "RichText/Html",
+          createdAt: nowIso,
+          editedAt: null,
+          deleted: false,
+          isSelf: true,
+          pinned: false,
+          bookmarked: false,
+          reactions: [],
+          attachments: [],
+          cards: [],
+          quote: null,
+          mentions: [],
+          replyCount: 0,
+          readByCount: 1,
+        };
+        db.upsertMessages([message]);
+        db.upsertConversations([
+          {
+            ...targetConversation,
+            lastMessageText: normalizePreviewText(plainText),
+            lastMessageAt: nowIso,
+            lastMessageFrom: self.displayName,
+          },
+        ]);
+        yield* publishChange({
+          _tag: "MessagesUpdated",
+          tenantId,
+          conversationId: input.targetConversationId,
+        });
+        yield* publishChange({
+          _tag: "ConversationsUpdated",
+          tenantId,
+          conversationIds: [input.targetConversationId],
+        });
         return message;
       }),
 
       editMessage: Effect.fn("TeamsService.editMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1343,7 +1663,8 @@ export const layer = Layer.effect(
       }),
 
       deleteMessage: Effect.fn("TeamsService.deleteMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1361,7 +1682,8 @@ export const layer = Layer.effect(
       }),
 
       reactMessage: Effect.fn("TeamsService.reactMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1400,6 +1722,51 @@ export const layer = Layer.effect(
         return updated;
       }),
 
+      pinMessage: Effect.fn("TeamsService.pinMessage")(function* (input) {
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
+        const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
+        if (existing === null) {
+          return yield* new MessageNotFoundError({
+            conversationId: input.conversationId,
+            messageId: input.messageId,
+          });
+        }
+        db.setMessagePinned(tenantId, input.conversationId, input.messageId, input.pinned);
+        const updated: Message = { ...existing, pinned: input.pinned };
+        yield* publishChange({
+          _tag: "MessagesUpdated",
+          tenantId,
+          conversationId: input.conversationId,
+        });
+        return updated;
+      }),
+
+      bookmarkMessage: Effect.fn("TeamsService.bookmarkMessage")(function* (input) {
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* findConversationForWrite(db, tenantId, input.conversationId);
+        const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
+        if (existing === null) {
+          return yield* new MessageNotFoundError({
+            conversationId: input.conversationId,
+            messageId: input.messageId,
+          });
+        }
+        db.setMessageBookmarked(tenantId, input.conversationId, input.messageId, input.bookmarked);
+        const updated: Message = { ...existing, bookmarked: input.bookmarked };
+        yield* publishChange({
+          _tag: "MessagesUpdated",
+          tenantId,
+          conversationId: input.conversationId,
+        });
+        return updated;
+      }),
+
+      listBookmarkedMessages: Effect.fn("TeamsService.listBookmarkedMessages")(function* (input) {
+        const tenantId = yield* resolveTenant(input.tenantId);
+        return db.listBookmarkedMessages(tenantId, input.limit);
+      }),
+
       searchMessages: Effect.fn("TeamsService.searchMessages")(function* (input) {
         const tenantId = yield* resolveTenant(input.tenantId);
         return db.searchMessages({
@@ -1425,11 +1792,8 @@ export const layer = Layer.effect(
       }),
 
       rsvpMeeting: Effect.fn("TeamsService.rsvpMeeting")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getCalendarEvent(tenantId, input.eventId);
-        if (existing === null) {
-          return yield* new EventNotFoundError({ eventId: input.eventId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireCalendarEventInTenant(db, tenantId, input.eventId);
         let responseStatus: CalendarEvent["responseStatus"] = "declined";
         if (input.action === "accept") {
           responseStatus = "accepted";
@@ -1462,7 +1826,7 @@ export const layer = Layer.effect(
       }),
 
       setAvailability: Effect.fn("TeamsService.setAvailability")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
         const self = selfForTenant(tenantId);
         const updated: PresenceInfo = {
           mri: self.skypeId,

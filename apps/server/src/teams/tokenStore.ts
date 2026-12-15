@@ -12,13 +12,16 @@ export interface ExtractedToken {
   readonly token: string;
   readonly audience?: string;
   readonly upn?: string;
+  readonly displayName?: string;
   readonly tenantId?: string;
+  readonly oid?: string;
   readonly skypeId?: string;
   readonly expiresAt: string;
 }
 
 export interface DiscoveredAccount {
   readonly upn: string;
+  readonly displayName?: string;
   readonly tenantId: string;
   readonly skypeId: string;
 }
@@ -45,6 +48,8 @@ let cachedPresenceState: {
   expiresAt: number;
   entries: ReadonlyArray<CachedPresenceEntry>;
 } | null = null;
+
+let inFlightKeyPromise: Promise<Buffer> | null = null;
 
 function cookiesDbPath(): string {
   return NodePath.join(
@@ -85,13 +90,39 @@ function writeCachedDecryptionKey(key: Buffer): void {
   NodeFS.chmodSync(target, 0o600);
 }
 
-function getSafeStorageKey(): Buffer {
-  const password = NodeChildProcess.execFileSync(
-    "security",
-    ["find-generic-password", "-w", "-s", "Microsoft Teams Safe Storage", "-a", "Microsoft Teams"],
-    { encoding: "utf8" },
-  ).trimEnd();
-  return Buffer.from(password, "utf8");
+function readKeychainSafeStorageKey(): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    NodeChildProcess.execFile(
+      "security",
+      [
+        "find-generic-password",
+        "-w",
+        "-s",
+        "Microsoft Teams Safe Storage",
+        "-a",
+        "Microsoft Teams",
+      ],
+      { encoding: "utf8" },
+      (error, stdout) => {
+        if (error !== null) {
+          reject(error);
+          return;
+        }
+        resolve(Buffer.from(stdout.trimEnd(), "utf8"));
+      },
+    );
+  });
+}
+
+function getSafeStorageKey(): Promise<Buffer> {
+  if (inFlightKeyPromise !== null) return inFlightKeyPromise;
+  const pending = readKeychainSafeStorageKey().finally(() => {
+    if (inFlightKeyPromise === pending) {
+      inFlightKeyPromise = null;
+    }
+  });
+  inFlightKeyPromise = pending;
+  return pending;
 }
 
 function deriveDecryptionKey(safeStorageKey: Buffer): Buffer {
@@ -130,6 +161,15 @@ export function decodeJwtPayload(token: string): Record<string, unknown> | null 
   } catch {
     return null;
   }
+}
+
+/** Extracts the Azure AD object identifier (oid) claim from a decoded JWT payload. */
+export function extractTokenOid(payload: Record<string, unknown> | null): string | undefined {
+  if (payload === null) return undefined;
+  const raw = payload.oid;
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 function readCookieRows(dbPath: string): ReadonlyArray<CookieRow> {
@@ -192,12 +232,17 @@ function extractTokensWithKey(
     const exp = typeof payload?.exp === "number" ? payload.exp : 0;
     if (exp < nowSeconds) continue;
 
+    const oid = extractTokenOid(payload);
     let skypeId: string | undefined;
     if (typeof payload?.skypeid === "string" && payload.skypeid.length > 0) {
       skypeId = payload.skypeid;
-    } else if (typeof payload?.oid === "string" && payload.oid.length > 0) {
-      skypeId = `orgid:${payload.oid}`;
+    } else if (oid !== undefined) {
+      skypeId = `orgid:${oid}`;
     }
+    const displayName =
+      typeof payload?.name === "string" && payload.name.trim().length > 0
+        ? payload.name.trim()
+        : undefined;
 
     tokens.push({
       host: row.host_key,
@@ -205,7 +250,9 @@ function extractTokensWithKey(
       token: jwt,
       ...(typeof payload?.aud === "string" ? { audience: payload.aud } : {}),
       ...(typeof payload?.upn === "string" ? { upn: payload.upn } : {}),
+      ...(displayName !== undefined ? { displayName } : {}),
       ...(typeof payload?.tid === "string" ? { tenantId: payload.tid } : {}),
+      ...(oid !== undefined ? { oid } : {}),
       ...(skypeId !== undefined ? { skypeId } : {}),
       expiresAt: new Date(exp * 1000).toISOString(),
     });
@@ -216,7 +263,7 @@ function extractTokensWithKey(
 }
 
 /** Extracts active JWT tokens from the local macOS Microsoft Teams 2 Cookies SQLite store. */
-export function extractTeamsTokens(): ReadonlyArray<ExtractedToken> {
+export async function extractTeamsTokens(): Promise<ReadonlyArray<ExtractedToken>> {
   if (process.platform !== "darwin") {
     throw new Error(
       "Live Teams 2 session extraction requires macOS with Microsoft Teams 2 signed in. Use --fake mode on Linux.",
@@ -234,7 +281,7 @@ export function extractTeamsTokens(): ReadonlyArray<ExtractedToken> {
       return outcome.tokens;
     }
   }
-  const safeStorageKey = getSafeStorageKey();
+  const safeStorageKey = await getSafeStorageKey();
   const decryptionKey = deriveDecryptionKey(safeStorageKey);
   const outcome = extractTokensWithKey(rows, decryptionKey);
   writeCachedDecryptionKey(decryptionKey);
@@ -242,10 +289,11 @@ export function extractTeamsTokens(): ReadonlyArray<ExtractedToken> {
 }
 
 /** Discovers signed-in Teams accounts from local authtoken cookies. */
-export function discoverTeamsAccounts(): ReadonlyArray<DiscoveredAccount> {
+export async function discoverTeamsAccounts(): Promise<ReadonlyArray<DiscoveredAccount>> {
   const seen = new Set<string>();
   const accounts: Array<DiscoveredAccount> = [];
-  for (const token of extractTeamsTokens()) {
+  const tokens = await extractTeamsTokens();
+  for (const token of tokens) {
     if (token.name !== "authtoken" || !token.tenantId) continue;
     const key = `${token.tenantId}\x1f${token.upn ?? ""}`;
     if (seen.has(key)) continue;
@@ -253,20 +301,22 @@ export function discoverTeamsAccounts(): ReadonlyArray<DiscoveredAccount> {
     accounts.push({
       tenantId: token.tenantId,
       upn: token.upn ?? token.tenantId,
+      ...(token.displayName !== undefined ? { displayName: token.displayName } : {}),
       skypeId: token.skypeId ?? "",
     });
   }
   return accounts;
 }
 
-/** Returns the freshest authtoken for a tenant (or the first available tenant). */
-export function getAuthTokenForTenant(tenantId?: string | null): ExtractedToken | null {
-  const tokens = extractTeamsTokens();
+/** Returns the freshest authtoken strictly matching the requested tenant id. */
+export async function getAuthTokenForTenant(tenantId: string): Promise<ExtractedToken | null> {
+  const targetTenantId = tenantId.trim();
+  if (targetTenantId.length === 0) {
+    throw new Error("getAuthTokenForTenant requires a non-empty tenantId.");
+  }
+  const tokens = await extractTeamsTokens();
   return (
-    tokens.find((token) => {
-      if (token.name !== "authtoken") return false;
-      return tenantId ? token.tenantId === tenantId : true;
-    }) ?? null
+    tokens.find((token) => token.name === "authtoken" && token.tenantId === targetTenantId) ?? null
   );
 }
 

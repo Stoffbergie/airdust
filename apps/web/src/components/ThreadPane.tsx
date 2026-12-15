@@ -1,65 +1,97 @@
 import { LegendList } from "@legendapp/list/react";
-import type { Conversation, Message, MessageMention, PresenceInfo } from "@teamdust/contracts";
-import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
+import type {
+  Account,
+  Conversation,
+  Message,
+  MessageMention,
+  PresenceInfo,
+} from "@teamdust/contracts";
+import {
+  parseRichMessageHtml,
+  type RichNode,
+  sanitizeImageUrl,
+} from "@teamdust/shared/richMessage";
 import {
   BookmarkIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   ClockIcon,
-  CommandIcon,
-  HashIcon,
-  MailOpenIcon,
-  MessageSquareReplyIcon,
-  PencilIcon,
+  MessageSquareDotIcon,
   PhoneIcon,
-  ReplyIcon,
+  PinIcon,
   StarIcon,
-  Trash2Icon,
+  UploadIcon,
   UsersIcon,
   VideoIcon,
   XIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
+import { dayKey, formatClock, formatDayLine, formatExact } from "../lib/dayWords.ts";
+import { buildDraftKey } from "../lib/drafts.ts";
+import { presenceLabel } from "../lib/presence.ts";
 import { useNowMillis } from "../lib/useNow.ts";
-import { MessageComposer } from "./MessageComposer.tsx";
-import { SenderAvatar } from "./SenderAvatar.tsx";
-import { Button } from "./ui/button.tsx";
+import { AdaptiveCardView } from "./AdaptiveCardView.tsx";
+import { type EnlargedImage, type ImageGalleryState, ImageViewer } from "./ImageViewer.tsx";
+import { MessageComposer, type MessageComposerHandle } from "./MessageComposer.tsx";
+import { AttachmentList, MessageRow } from "./MessageRow.tsx";
+import { RichMessageBody } from "./RichMessageBody.tsx";
+import { SenderAvatar, SpaceAvatar } from "./SenderAvatar.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
-import { ICON, SidebarToggleGlyph } from "./ui/icons.tsx";
+import { ICON, SMALL_ICON } from "./ui/icons.tsx";
+import { WindowLead } from "./ui/window-lead.tsx";
 
-const REACTION_CHOICES: ReadonlyArray<{ readonly key: string; readonly emoji: string }> = [
-  { key: "like", emoji: "👍" },
-  { key: "heart", emoji: "❤️" },
-  { key: "laugh", emoji: "😂" },
-  { key: "surprised", emoji: "😮" },
-  { key: "sad", emoji: "😢" },
-  { key: "angry", emoji: "😠" },
-];
+const GROUP_WINDOW_MILLIS = 5 * 60_000;
+const DRAWER = "flex shrink-0 flex-col border-l border-hairline bg-ground";
+const THREAD_DRAWER = `${DRAWER} w-thread @max-[820px]:absolute @max-[820px]:inset-0 @max-[820px]:z-20 @max-[820px]:w-full @max-[820px]:border-l-0`;
+const MEMBERS_DRAWER = `${DRAWER} w-members @max-[620px]:absolute @max-[620px]:inset-0 @max-[620px]:z-20 @max-[620px]:w-full @max-[620px]:border-l-0`;
 
-function reactionEmoji(key: string): string {
-  return REACTION_CHOICES.find((choice) => choice.key === key)?.emoji ?? key;
+interface TypingUser {
+  readonly userMri: string;
+  readonly displayName: string;
+}
+
+function formatTypingLabel(users: ReadonlyArray<TypingUser>): string | null {
+  if (users.length === 0) return null;
+  if (users.length === 1) return `${users[0]?.displayName ?? "Someone"} is typing…`;
+  if (users.length === 2) {
+    return `${users[0]?.displayName ?? "Someone"} and ${users[1]?.displayName ?? "someone"} are typing…`;
+  }
+  return `${users.length} people are typing…`;
 }
 
 interface ThreadPaneProps {
+  readonly tenantId: string | null;
+  readonly selfMri: string | null;
   readonly conversation: Conversation | null;
+  readonly activeAccount: Account | null;
+  readonly activeAccountColor?: string | undefined;
   readonly messages: ReadonlyArray<Message>;
+  readonly hasMoreMessages?: boolean;
+  readonly loadingOlderMessages?: boolean;
+  readonly typingUsers?: ReadonlyArray<TypingUser>;
   readonly threadRoot: Message | null;
   readonly threadReplies: ReadonlyArray<Message>;
   readonly presenceByMri: Readonly<Record<string, PresenceInfo>>;
   readonly replyTo: Message | null;
   readonly showSidebarToggle?: boolean;
   readonly onToggleSidebar?: () => void;
-  readonly onOpenPalette: () => void;
+  readonly onLoadOlderMessages?: () => void;
   readonly onSetReplyTo: (message: Message | null) => void;
   readonly onOpenThread: (message: Message | null) => void;
+  readonly onOpenForward: (message: Message) => void;
   readonly onSendMessage: (payload: {
     readonly html: string;
     readonly mentions: ReadonlyArray<MessageMention>;
+    readonly subject?: string | undefined;
     readonly rootMessageId?: string | undefined;
   }) => Promise<boolean>;
   readonly onSendAttachment: (file: {
     readonly fileName: string;
     readonly mimeType: string;
     readonly dataBase64: string;
+    readonly caption?: string | undefined;
+    readonly rootMessageId?: string | undefined;
   }) => Promise<boolean>;
   readonly onEditMessage: (messageId: string, content: string) => Promise<boolean>;
   readonly onDeleteMessage: (messageId: string) => Promise<void>;
@@ -68,6 +100,8 @@ interface ThreadPaneProps {
     reactionKey: string,
     currentlyReacted: boolean,
   ) => Promise<void>;
+  readonly onTogglePin: (messageId: string, pinned: boolean) => Promise<void>;
+  readonly onToggleBookmark: (messageId: string, bookmarked: boolean) => Promise<void>;
   readonly onToggleRead: () => void;
   readonly onToggleFavorite: () => void;
   readonly onToggleSaved: () => void;
@@ -80,237 +114,201 @@ interface ThreadPaneProps {
   }) => void;
 }
 
-interface MessageRowProps {
-  readonly item: Message;
-  readonly isChannel: boolean;
-  readonly nowMillis: number;
-  readonly onSetReplyTo: (message: Message) => void;
-  readonly onOpenThread: (message: Message) => void;
-  readonly onEditMessage: (messageId: string, content: string) => Promise<boolean>;
-  readonly onDeleteMessage: (messageId: string) => Promise<void>;
-  readonly onToggleReaction: (
-    messageId: string,
-    reactionKey: string,
-    currentlyReacted: boolean,
-  ) => Promise<void>;
+interface TranscriptRow {
+  readonly message: Message;
+  readonly startsGroup: boolean;
+  readonly dayLine: string | null;
 }
 
-function MessageRow({
-  item,
-  isChannel,
-  nowMillis,
-  onSetReplyTo,
-  onOpenThread,
-  onEditMessage,
-  onDeleteMessage,
-  onToggleReaction,
-}: MessageRowProps) {
-  const [editing, setEditing] = useState(false);
-  const [editDraft, setEditDraft] = useState("");
-  const [saving, setSaving] = useState(false);
+function buildTranscript(
+  messages: ReadonlyArray<Message>,
+  nowMillis: number,
+): Array<TranscriptRow> {
+  return messages.map((message, index) => {
+    const previous = messages[index - 1];
+    const newDay =
+      previous === undefined || dayKey(previous.createdAt) !== dayKey(message.createdAt);
+    const sameSender = previous !== undefined && previous.fromMri === message.fromMri;
+    const closeInTime =
+      previous !== undefined &&
+      Date.parse(message.createdAt) - Date.parse(previous.createdAt) < GROUP_WINDOW_MILLIS;
+    const previousHasThread = previous !== undefined && previous.replyCount > 0;
+    const continuesGroup =
+      !newDay &&
+      sameSender &&
+      closeInTime &&
+      !previousHasThread &&
+      message.replyCount === 0 &&
+      message.subject === null &&
+      message.quote === null;
+    return {
+      message,
+      startsGroup: !continuesGroup,
+      dayLine: newDay ? formatDayLine(message.createdAt, nowMillis) : null,
+    };
+  });
+}
 
-  const startEdit = () => {
-    setEditDraft(item.plainText);
-    setEditing(true);
+function memberCountWords(count: number): string {
+  return count === 1 ? "1 member" : `${count} members`;
+}
+
+function subtitleFor(conversation: Conversation, presence: PresenceInfo | undefined): string {
+  if (conversation.kind === "dm") {
+    if (presence === undefined) return "";
+    const words = presenceLabel(presence.availability);
+    return presence.statusMessage ? `${words} · ${presence.statusMessage}` : words;
+  }
+  const members = memberCountWords(conversation.memberCount);
+  if (conversation.kind === "channel" && conversation.teamName) {
+    return `${conversation.teamName} · ${members}`;
+  }
+  if (conversation.kind === "meeting") return `Meeting chat · ${members}`;
+  return members;
+}
+
+function collectConversationImages(
+  messages: ReadonlyArray<Message>,
+  threadReplies: ReadonlyArray<Message>,
+): ReadonlyArray<EnlargedImage> {
+  const images: Array<EnlargedImage> = [];
+  const seen = new Set<string>();
+  const push = (rawSrc: string, alt: string, name?: string) => {
+    const safeSrc = sanitizeImageUrl(rawSrc);
+    if (safeSrc === null || seen.has(safeSrc)) return;
+    seen.add(safeSrc);
+    images.push({ src: safeSrc, alt, name });
   };
-
-  const commitEdit = async () => {
-    const trimmed = editDraft.trim();
-    if (trimmed.length === 0 || saving) return;
-    setSaving(true);
-    const ok = await onEditMessage(item.id, trimmed);
-    setSaving(false);
-    if (ok) {
-      setEditing(false);
-      setEditDraft("");
+  const visitNodes = (nodes: ReadonlyArray<RichNode>) => {
+    for (const node of nodes) {
+      if (node.kind === "image") {
+        push(node.src, node.alt, node.alt || "Inline image");
+      } else if ("children" in node) {
+        visitNodes(node.children);
+      } else if (node.kind === "list") {
+        for (const item of node.items) visitNodes(item);
+      } else if (node.kind === "table") {
+        for (const row of node.rows) {
+          for (const cell of row.cells) visitNodes(cell);
+        }
+      }
     }
   };
-
-  const time = formatCompactTimestamp(item.createdAt, nowMillis);
-  let messageBody: React.ReactNode;
-  if (item.deleted) {
-    messageBody = <p className="mt-1 text-body italic text-secondary">This message was deleted.</p>;
-  } else if (editing) {
-    messageBody = (
-      <div className="mt-2 space-y-2.5">
-        <textarea
-          value={editDraft}
-          onChange={(event) => setEditDraft(event.target.value)}
-          rows={2}
-          className="w-full select-text rounded-row border border-composer-border bg-composer px-3.5 py-2.5 text-body text-fg outline-none focus:border-hairline-strong"
-        />
-        <div className="flex items-center gap-2">
-          <Button
-            tone="main"
-            disabled={saving}
-            onClick={() => void commitEdit()}
-            className="h-header-button px-3 text-label"
-          >
-            Save
-          </Button>
-          <Button
-            tone="plain"
-            onClick={() => setEditing(false)}
-            className="h-header-button px-3 text-label"
-          >
-            Cancel
-          </Button>
-        </div>
-      </div>
-    );
-  } else {
-    messageBody = (
-      <p className="mt-1 select-text whitespace-pre-wrap break-words text-body text-fg-body">
-        {item.plainText}
-      </p>
-    );
+  for (const msg of [...messages, ...threadReplies]) {
+    if (msg.deleted) continue;
+    if (/<img\b/i.test(msg.contentHtml)) {
+      visitNodes(parseRichMessageHtml(msg.contentHtml, { stripReplyQuote: true }));
+    }
+    for (const att of msg.attachments) {
+      if (att.isImage) push(att.url, att.name, att.name);
+    }
+    for (const card of msg.cards) {
+      for (const blk of card.blocks) {
+        if (blk._tag === "Image") push(blk.url, blk.alt, blk.alt || card.title || "Card image");
+      }
+    }
   }
+  return images;
+}
 
+function ThreadReply({
+  reply,
+  last,
+  selfMri,
+  onOpenImage,
+  onHoverLink,
+}: {
+  readonly reply: Message;
+  readonly last: boolean;
+  readonly selfMri: string | null;
+  readonly onOpenImage: (image: EnlargedImage) => void;
+  readonly onHoverLink?: ((href: string | null) => void) | undefined;
+}) {
   return (
-    <article className="group relative -mx-3 mb-1 rounded-row px-3 py-3 transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint/70">
-      <div className="flex items-start gap-3">
+    <div className="flex gap-3">
+      <div className="flex w-7 shrink-0 flex-col items-center">
+        <span className="h-2.5 w-px bg-hairline-strong" />
         <SenderAvatar
-          label={item.fromDisplayName}
-          seed={item.fromMri}
-          own={item.isSelf}
-          size={36}
-          className="mt-px"
+          label={reply.fromDisplayName}
+          seed={reply.fromMri}
+          own={reply.isSelf}
+          size={20}
         />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-3">
-            <div className="flex min-w-0 items-baseline gap-2">
-              <span className="select-text truncate text-ui font-medium text-fg">
-                {item.fromDisplayName}
-              </span>
-              {item.editedAt ? (
-                <span className="shrink-0 text-row-meta text-muted">edited</span>
-              ) : null}
-            </div>
-            <span className="tabular shrink-0 text-meta text-secondary">{time}</span>
-          </div>
-
-          {item.quote !== null ? (
-            <div className="my-2 border-l-2 border-hairline-strong pl-3 text-label">
-              <div className="font-medium text-fg-read">{item.quote.authorName}</div>
-              <div className="truncate text-secondary">{item.quote.content}</div>
-            </div>
-          ) : null}
-
-          {messageBody}
-
-          {item.attachments.length > 0 ? (
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {item.attachments.map((att) =>
-                att.isImage && att.url ? (
-                  <img
-                    key={att.id}
-                    src={att.url}
-                    alt={att.name}
-                    className="max-h-60 rounded-row border border-hairline-strong"
-                  />
-                ) : (
-                  <span
-                    key={att.id}
-                    className="inline-flex h-chip items-center gap-1.5 rounded-full bg-soft px-3 text-label text-fg-read"
-                  >
-                    {att.name}
-                  </span>
-                ),
-              )}
-            </div>
-          ) : null}
-
-          {item.reactions.length > 0 || isChannel ? (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {item.reactions.map((reaction) => (
-                <button
-                  key={reaction.key}
-                  type="button"
-                  onClick={() => void onToggleReaction(item.id, reaction.key, reaction.selfReacted)}
-                  className={`inline-flex h-chip items-center gap-1.5 rounded-full px-2.5 text-label transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
-                    reaction.selfReacted
-                      ? "bg-popover-chosen font-medium text-fg ring-1 ring-inset ring-pill-border"
-                      : "bg-soft text-fg-read hover:text-fg"
-                  }`}
-                >
-                  <span>{reactionEmoji(reaction.key)}</span>
-                  <span className="tabular">{reaction.count}</span>
-                </button>
-              ))}
-
-              {isChannel ? (
-                <button
-                  type="button"
-                  onClick={() => onOpenThread(item)}
-                  className="inline-flex h-chip items-center gap-1.5 rounded-full bg-soft px-3 text-label text-fg-read transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) hover:text-fg active:[scale:var(--motion-press-scale)]"
-                >
-                  <MessageSquareReplyIcon size={13} strokeWidth={2.2} />
-                  {item.replyCount > 0
-                    ? `${item.replyCount} ${item.replyCount === 1 ? "reply" : "replies"}`
-                    : "Reply in thread"}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        {last ? null : <span className="w-px flex-1 bg-hairline-strong" />}
       </div>
-
-      {!item.deleted && !editing ? (
-        <div className="pointer-events-none absolute top-2 right-2 flex items-center gap-0.5 rounded-popover border border-popover-border bg-popover p-0.5 opacity-0 shadow-popover transition-opacity duration-120 ease-(--ease-out-quick) group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
-          {REACTION_CHOICES.slice(0, 3).map((choice) => {
-            const reacted = item.reactions.some((r) => r.key === choice.key && r.selfReacted);
-            return (
-              <button
-                key={choice.key}
-                type="button"
-                aria-label={`React ${choice.key}`}
-                onClick={() => void onToggleReaction(item.id, choice.key, reacted)}
-                className="flex size-header-button items-center justify-center rounded-button text-ui transition-colors hover:bg-soft"
-              >
-                {choice.emoji}
-              </button>
-            );
-          })}
-          <IconButton label="Quote reply" size="header" onClick={() => onSetReplyTo(item)}>
-            <ReplyIcon size={15} strokeWidth={2.2} />
-          </IconButton>
-          {item.isSelf ? (
-            <>
-              <IconButton label="Edit message" size="header" onClick={startEdit}>
-                <PencilIcon size={14} strokeWidth={2.2} />
-              </IconButton>
-              <IconButton
-                label="Delete message"
-                size="header"
-                onClick={() => void onDeleteMessage(item.id)}
-              >
-                <Trash2Icon size={14} strokeWidth={2.2} />
-              </IconButton>
-            </>
-          ) : null}
+      <div className="min-w-0 flex-1 pt-2.5 pb-2">
+        <div className="flex items-baseline gap-2">
+          <span className="truncate text-label font-semibold text-fg">{reply.fromDisplayName}</span>
+          <time
+            dateTime={reply.createdAt}
+            title={formatExact(reply.createdAt)}
+            className="tabular shrink-0 text-meta text-secondary"
+          >
+            {formatClock(reply.createdAt)}
+          </time>
         </div>
-      ) : null}
-    </article>
+        {reply.deleted ? (
+          <p className="mt-0.5 text-ui text-muted">This message was deleted.</p>
+        ) : (
+          <>
+            {reply.subject ? (
+              <div className="mt-0.5 select-text text-ui font-semibold text-fg">
+                {reply.subject}
+              </div>
+            ) : null}
+            <RichMessageBody
+              contentHtml={reply.contentHtml}
+              plainText={reply.plainText}
+              mentions={reply.mentions}
+              selfMri={selfMri}
+              compact
+              onOpenImage={onOpenImage}
+              onHoverLink={onHoverLink}
+            />
+            <AdaptiveCardView
+              cards={reply.cards}
+              onOpenImage={onOpenImage}
+              onHoverLink={onHoverLink}
+            />
+            <AttachmentList
+              attachments={reply.attachments}
+              onOpenImage={onOpenImage}
+              onHoverLink={onHoverLink}
+            />
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
 export function ThreadPane({
+  tenantId: _tenantId,
+  selfMri,
   conversation,
+  activeAccount,
+  activeAccountColor,
   messages,
+  hasMoreMessages = false,
+  loadingOlderMessages = false,
+  typingUsers = [],
   threadRoot,
   threadReplies,
   presenceByMri,
   replyTo,
   showSidebarToggle = false,
   onToggleSidebar,
-  onOpenPalette,
+  onLoadOlderMessages,
   onSetReplyTo,
   onOpenThread,
+  onOpenForward,
   onSendMessage,
   onSendAttachment,
   onEditMessage,
   onDeleteMessage,
   onToggleReaction,
+  onTogglePin,
+  onToggleBookmark,
   onToggleRead,
   onToggleFavorite,
   onToggleSaved,
@@ -318,180 +316,412 @@ export function ThreadPane({
   onStartCall,
 }: ThreadPaneProps) {
   const [membersOpen, setMembersOpen] = useState(false);
+  const [pinnedOpen, setPinnedOpen] = useState(false);
+  const [gallery, setGallery] = useState<ImageGalleryState | null>(null);
+  const [hoveredLinkState, setHoveredLinkState] = useState<{
+    readonly conversationId: string;
+    readonly threadRootId: string | null;
+    readonly messagesRef: ReadonlyArray<Message>;
+    readonly repliesRef: ReadonlyArray<Message>;
+    readonly href: string;
+  } | null>(null);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragDepthRef = useRef(0);
+  const composerRef = useRef<MessageComposerHandle>(null);
 
   const nowMillis = useNowMillis();
-  const messageData = useMemo(() => [...messages], [messages]);
-  const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
+  const transcript = useMemo(() => buildTranscript(messages, nowMillis), [messages, nowMillis]);
+  const conversationImages = useMemo(
+    () => collectConversationImages(messages, threadReplies),
+    [messages, threadReplies],
+  );
+  const openImage = (target: EnlargedImage) => {
+    const idx = conversationImages.findIndex((entry) => entry.src === target.src);
+    if (idx >= 0) {
+      setGallery({ images: conversationImages, index: idx });
+      return;
+    }
+    setGallery({ images: [target], index: 0 });
+  };
+  const stepGallery = (delta: number) => {
+    setGallery((prev) => {
+      if (prev === null || prev.images.length <= 1) return prev;
+      const nextIndex = (prev.index + delta + prev.images.length) % prev.images.length;
+      return { ...prev, index: nextIndex };
+    });
+  };
+  const activeConversationKey =
+    conversation === null ? null : `${conversation.tenantId}:${conversation.id}`;
+  const activeThreadRootId = threadRoot?.id ?? null;
+  const setHoveredLink = (href: string | null) => {
+    if (href === null || activeConversationKey === null) {
+      setHoveredLinkState(null);
+      return;
+    }
+    setHoveredLinkState({
+      conversationId: activeConversationKey,
+      threadRootId: activeThreadRootId,
+      messagesRef: messages,
+      repliesRef: threadReplies,
+      href,
+    });
+  };
+  const hoveredLink =
+    activeConversationKey !== null &&
+    hoveredLinkState?.conversationId === activeConversationKey &&
+    hoveredLinkState.threadRootId === activeThreadRootId &&
+    hoveredLinkState.messagesRef === messages &&
+    hoveredLinkState.repliesRef === threadReplies
+      ? hoveredLinkState.href
+      : null;
+  const latestSelfMessageId = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const candidate = messages[index];
+      if (candidate && candidate.isSelf && !candidate.deleted) {
+        return candidate.id;
+      }
+    }
+    return null;
+  }, [messages]);
+  const pinnedMessages = useMemo(() => messages.filter((m) => m.pinned && !m.deleted), [messages]);
+  const typingLabel = formatTypingLabel(typingUsers);
+  const replies = threadReplies.filter((reply) => reply.id !== threadRoot?.id);
+  const lead =
+    showSidebarToggle && onToggleSidebar ? <WindowLead onShowSidebar={onToggleSidebar} /> : null;
 
   if (conversation === null) {
     return (
-      <main className="reader-ground relative flex min-w-0 flex-1 flex-col">
-        <div className="app-drag flex h-topline shrink-0 items-center justify-end px-actions pt-topline-pad">
-          <IconButton label="Command palette" onClick={onOpenPalette}>
-            <CommandIcon {...ICON} />
-          </IconButton>
+      <main className="relative flex min-w-0 flex-1 flex-col">
+        <div className="app-drag flex h-topline shrink-0 items-center px-reader pt-topline-pad">
+          {lead}
         </div>
-        <div className="flex flex-1 flex-col justify-center px-reader pb-16">
-          <h1 className="text-subject text-fg">All caught up</h1>
-          <p className="mt-1 text-body text-secondary">
-            Pick a conversation on the left, or press Cmd+K to jump anywhere.
+        <div className="flex flex-1 flex-col justify-center px-reader pb-24">
+          <h1 className="text-title text-fg">No chat open</h1>
+          <p className="mt-1 text-ui text-secondary">
+            Choose a chat from the list to read it here.
           </p>
         </div>
       </main>
     );
   }
 
+  const isChannel = conversation.kind === "channel";
   const otherPresence = conversation.otherMri ? presenceByMri[conversation.otherMri] : undefined;
-  let subtitleText = `${conversation.memberCount} members`;
-  if (otherPresence !== undefined) {
-    subtitleText = otherPresence.statusMessage
-      ? `${otherPresence.availability} · ${otherPresence.statusMessage}`
-      : otherPresence.availability;
-  }
+  const subtitle = subtitleFor(conversation, otherPresence);
+  const unread = conversation.isUnread || conversation.unreadCount > 0;
+
+  const accountMismatch =
+    activeAccount !== null && conversation.tenantId !== activeAccount.tenantId;
+
+  const handleDragEnter = (event: React.DragEvent) => {
+    if (accountMismatch || !event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDragOver = (event: React.DragEvent) => {
+    if (accountMismatch || !event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleDragLeave = (event: React.DragEvent) => {
+    if (accountMismatch || !event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFiles(false);
+    }
+  };
+
+  const handleDrop = (event: React.DragEvent) => {
+    if (accountMismatch || !event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length > 0) {
+      composerRef.current?.addFiles(files);
+    }
+  };
+
+  const mainDraftKey = buildDraftKey(conversation.tenantId, conversation.id);
 
   return (
-    <main className="reader-ground relative flex min-w-0 flex-1 overflow-hidden">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="app-drag flex h-topline shrink-0 items-center gap-0.5 px-actions pt-topline-pad">
-          {showSidebarToggle && onToggleSidebar ? (
-            <div className="mr-2 flex shrink-0 items-center gap-3.5">
-              {isDesktop ? (
-                <span className="h-3 w-window-buttons shrink-0" aria-hidden="true" />
-              ) : null}
-              <IconButton label="Show sidebar" onClick={onToggleSidebar}>
-                <SidebarToggleGlyph />
-              </IconButton>
-            </div>
-          ) : null}
-
-          <IconButton
-            label={conversation.isUnread ? "Mark read" : "Mark unread"}
-            onClick={onToggleRead}
-          >
-            <MailOpenIcon {...ICON} />
-          </IconButton>
-          <IconButton label="Snooze conversation" onClick={onOpenSnooze}>
-            <ClockIcon {...ICON} />
-          </IconButton>
-          <IconButton
-            label={conversation.favorite ? "Unfavorite" : "Favorite"}
-            onClick={onToggleFavorite}
-          >
-            <StarIcon
-              {...ICON}
-              className={conversation.favorite ? "fill-amber text-amber" : undefined}
-            />
-          </IconButton>
-          <IconButton
-            label={conversation.saved ? "Remove from saved" : "Save conversation"}
-            active={conversation.saved}
-            onClick={onToggleSaved}
-          >
-            <BookmarkIcon {...ICON} />
-          </IconButton>
-          <IconButton
-            label="Toggle members"
-            active={membersOpen}
-            onClick={() => setMembersOpen((open) => !open)}
-          >
-            <UsersIcon {...ICON} />
-          </IconButton>
-
-          <span className="flex-1" />
-
-          {conversation.kind === "dm" && conversation.otherMri && onStartCall ? (
-            <>
-              <IconButton
-                label="Audio call"
-                onClick={() =>
-                  onStartCall({
-                    peerMri: conversation.otherMri as string,
-                    peerDisplayName: conversation.title,
-                    conversationId: conversation.id,
-                    audioOnly: true,
-                  })
-                }
-              >
-                <PhoneIcon {...ICON} />
-              </IconButton>
-              <IconButton
-                label="Video call"
-                onClick={() =>
-                  onStartCall({
-                    peerMri: conversation.otherMri as string,
-                    peerDisplayName: conversation.title,
-                    conversationId: conversation.id,
-                    audioOnly: false,
-                  })
-                }
-              >
-                <VideoIcon {...ICON} />
-              </IconButton>
-            </>
-          ) : null}
-
-          <IconButton label="Command palette (Cmd+K)" onClick={onOpenPalette}>
-            <CommandIcon {...ICON} />
-          </IconButton>
+    <main
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="@container relative flex min-w-0 flex-1 overflow-hidden"
+    >
+      {isDraggingFiles ? (
+        <div
+          data-drop-overlay=""
+          className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-scrim p-8"
+        >
+          <div className="flex flex-col items-center gap-2 rounded-panel border border-dashed border-hairline-strong bg-panel px-10 py-8 text-center shadow-panel">
+            <span className="flex size-10 items-center justify-center rounded-full bg-soft text-fg">
+              <UploadIcon size={18} strokeWidth={2.2} />
+            </span>
+            <p className="text-ui font-medium text-fg">
+              Drop files to attach to {conversation.title}
+            </p>
+            <p className="text-label text-secondary">Images and documents up to 25 MB</p>
+          </div>
         </div>
+      ) : null}
 
-        <header className="shrink-0 px-reader pt-2 pb-4">
-          <div className="border-b border-hairline pb-4">
-            <div className="flex items-center gap-2">
-              {conversation.kind === "channel" ? (
-                <HashIcon size={18} strokeWidth={2.2} className="shrink-0 text-icon" />
-              ) : null}
-              <h1 className="select-text truncate text-subject text-fg">
-                {conversation.teamName
-                  ? `${conversation.teamName} / ${conversation.title}`
-                  : conversation.title}
-              </h1>
-            </div>
-            <p className="mt-0.5 truncate text-meta text-secondary">{subtitleText}</p>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="app-drag flex h-topline shrink-0 items-center gap-3 border-b border-hairline px-reader pt-topline-pad">
+          {lead}
+
+          {conversation.kind === "dm" ? (
+            <SenderAvatar
+              label={conversation.title}
+              seed={conversation.otherMri ?? conversation.id}
+              size={28}
+              availability={otherPresence?.availability}
+            />
+          ) : (
+            <SpaceAvatar kind={conversation.kind} size={28} />
+          )}
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h1 className="select-text truncate text-heading text-fg">{conversation.title}</h1>
+            {subtitle.length > 0 ? (
+              <p className="truncate text-meta text-secondary">{subtitle}</p>
+            ) : null}
+          </div>
+
+          <div className="-mr-1.5 flex shrink-0 items-center gap-0.5">
+            {conversation.kind === "dm" && conversation.otherMri && onStartCall ? (
+              <>
+                <IconButton
+                  label="Audio call"
+                  onClick={() =>
+                    onStartCall({
+                      peerMri: conversation.otherMri as string,
+                      peerDisplayName: conversation.title,
+                      conversationId: conversation.id,
+                      audioOnly: true,
+                    })
+                  }
+                >
+                  <PhoneIcon {...ICON} />
+                </IconButton>
+                <IconButton
+                  label="Video call"
+                  onClick={() =>
+                    onStartCall({
+                      peerMri: conversation.otherMri as string,
+                      peerDisplayName: conversation.title,
+                      conversationId: conversation.id,
+                      audioOnly: false,
+                    })
+                  }
+                >
+                  <VideoIcon {...ICON} />
+                </IconButton>
+              </>
+            ) : null}
+            <IconButton label={unread ? "Mark read" : "Mark unread"} onClick={onToggleRead}>
+              <MessageSquareDotIcon {...ICON} />
+            </IconButton>
+            <IconButton
+              label={conversation.snoozedUntil ? "Change snooze" : "Snooze"}
+              onClick={onOpenSnooze}
+            >
+              <ClockIcon {...ICON} />
+            </IconButton>
+            <IconButton
+              label={conversation.favorite ? "Remove favorite" : "Favorite"}
+              aria-pressed={conversation.favorite}
+              onClick={onToggleFavorite}
+            >
+              <StarIcon
+                {...ICON}
+                className={conversation.favorite ? "fill-amber text-amber" : undefined}
+              />
+            </IconButton>
+            <IconButton
+              label={conversation.saved ? "Remove from Saved" : "Save"}
+              aria-pressed={conversation.saved}
+              onClick={onToggleSaved}
+            >
+              <BookmarkIcon {...ICON} className={conversation.saved ? "fill-current" : undefined} />
+            </IconButton>
+            <IconButton
+              label="Members"
+              active={membersOpen && threadRoot === null}
+              aria-expanded={membersOpen && threadRoot === null}
+              onClick={() => {
+                if (threadRoot !== null) {
+                  onOpenThread(null);
+                  setMembersOpen(true);
+                } else {
+                  setMembersOpen((open) => !open);
+                }
+              }}
+            >
+              <UsersIcon {...ICON} />
+            </IconButton>
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 px-reader">
-          {messageData.length === 0 ? (
-            <div className="flex h-full items-center justify-center text-body text-secondary">
-              No messages yet. Start the conversation below.
+        {pinnedMessages.length > 0 ? (
+          <div
+            data-pinned-bar=""
+            className="shrink-0 border-b border-hairline bg-faint px-reader py-2"
+          >
+            <button
+              type="button"
+              aria-expanded={pinnedOpen}
+              onClick={() => setPinnedOpen((open) => !open)}
+              className="flex w-full items-center gap-2 text-left text-label"
+            >
+              <PinIcon size={13} strokeWidth={2.2} className="shrink-0 text-icon" />
+              <span className="shrink-0 font-medium text-fg">{pinnedMessages.length} pinned</span>
+              <span className="min-w-0 flex-1 truncate text-secondary">
+                {pinnedMessages[pinnedMessages.length - 1]?.subject ??
+                  pinnedMessages[pinnedMessages.length - 1]?.plainText}
+              </span>
+              {pinnedOpen ? (
+                <ChevronUpIcon {...SMALL_ICON} className="shrink-0 text-secondary" />
+              ) : (
+                <ChevronDownIcon {...SMALL_ICON} className="shrink-0 text-secondary" />
+              )}
+            </button>
+            {pinnedOpen ? (
+              <div className="mt-2 space-y-1.5 border-t border-hairline pt-2">
+                {pinnedMessages.map((pinned) => (
+                  <div
+                    key={pinned.id}
+                    className="flex items-start justify-between gap-2 text-label"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span className="font-medium text-fg">{pinned.fromDisplayName}</span>
+                      <span className="mx-1.5 text-muted">·</span>
+                      <span className="text-fg-read">
+                        {pinned.subject
+                          ? `${pinned.subject}: ${pinned.plainText}`
+                          : pinned.plainText}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void onTogglePin(pinned.id, false)}
+                      className="shrink-0 text-meta text-secondary hover:text-fg"
+                    >
+                      Unpin
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="min-h-0 flex-1 px-5" onScrollCapture={() => setHoveredLinkState(null)}>
+          {transcript.length === 0 ? (
+            <div className="flex h-full items-end px-2 pb-3 text-ui text-secondary">
+              {isChannel ? "No posts in this channel yet." : "No messages yet."}
             </div>
           ) : (
             <LegendList
-              key={conversation.id}
-              data={messageData}
-              keyExtractor={(item) => item.id}
-              estimatedItemSize={96}
-              extraData={nowMillis}
+              key={`${conversation.tenantId}:${conversation.id}`}
+              data={transcript}
+              keyExtractor={(row) => row.message.id}
+              estimatedItemSize={64}
+              extraData={{ nowMillis, selfMri, latestSelfMessageId }}
               initialScrollAtEnd
               alignItemsAtEnd
               maintainScrollAtEnd
+              maintainVisibleContentPosition
+              onStartReachedThreshold={0.25}
+              onStartReached={() => {
+                if (hasMoreMessages && !loadingOlderMessages) {
+                  onLoadOlderMessages?.();
+                }
+              }}
+              ListHeaderComponent={
+                hasMoreMessages || loadingOlderMessages ? (
+                  <div className="py-3 text-center">
+                    {loadingOlderMessages ? (
+                      <span className="text-meta text-muted">Loading earlier messages…</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onLoadOlderMessages?.()}
+                        className="rounded-clip px-2 py-0.5 text-meta text-secondary transition-colors duration-120 hover:text-fg"
+                      >
+                        Load earlier messages
+                      </button>
+                    )}
+                  </div>
+                ) : null
+              }
               style={{ height: "100%" }}
-              renderItem={({ item }) => (
+              renderItem={({ item: row }) => (
                 <MessageRow
-                  item={item}
-                  isChannel={conversation.kind === "channel"}
-                  nowMillis={nowMillis}
+                  item={row.message}
+                  selfMri={selfMri}
+                  startsGroup={row.startsGroup}
+                  dayLine={row.dayLine}
+                  isChannel={isChannel}
+                  isDirectChat={conversation.kind === "dm"}
+                  showSeenState={
+                    row.message.id === latestSelfMessageId && row.message.readByCount > 1
+                  }
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
                   onSetReplyTo={onSetReplyTo}
                   onOpenThread={onOpenThread}
+                  onOpenForward={onOpenForward}
                   onEditMessage={onEditMessage}
                   onDeleteMessage={onDeleteMessage}
                   onToggleReaction={onToggleReaction}
+                  onTogglePin={onTogglePin}
+                  onToggleBookmark={onToggleBookmark}
                 />
               )}
             />
           )}
         </div>
 
+        {hoveredLink !== null ? (
+          <div
+            data-link-status=""
+            className="pointer-events-none absolute bottom-2 left-3 z-30 max-w-lg truncate rounded-clip border border-popover-border bg-popover/95 px-2.5 py-1 text-meta text-secondary shadow-popover"
+          >
+            {hoveredLink}
+          </div>
+        ) : null}
+
+        {typingLabel !== null ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="shrink-0 px-reader pt-1 text-meta text-secondary"
+          >
+            {typingLabel}
+          </div>
+        ) : null}
+
         <MessageComposer
-          key={conversation.id}
+          ref={composerRef}
+          key={mainDraftKey}
+          draftKey={mainDraftKey}
+          allowSubject={isChannel}
           placeholder={
-            conversation.kind === "channel"
-              ? `Start a new post in #${conversation.title}...`
-              : `Message ${conversation.title}...`
+            isChannel ? `Post in ${conversation.title}` : `Message ${conversation.title}`
           }
           members={conversation.members}
           replyTo={replyTo}
+          sendingAccount={activeAccount}
+          sendingAccountColor={activeAccountColor}
+          accountMismatch={accountMismatch}
           onClearReplyTo={() => onSetReplyTo(null)}
           onSend={(payload) => onSendMessage(payload)}
           onSendAttachment={onSendAttachment}
@@ -499,68 +729,124 @@ export function ThreadPane({
       </div>
 
       {threadRoot !== null ? (
-        <aside className="flex w-96 shrink-0 flex-col border-l border-hairline bg-ground">
-          <div className="flex h-topline shrink-0 items-center justify-between px-5 pt-topline-pad">
-            <span className="text-ui font-medium text-fg">Thread</span>
-            <IconButton label="Close thread" size="header" onClick={() => onOpenThread(null)}>
+        <aside aria-label="Thread" className={THREAD_DRAWER}>
+          <div className="flex h-topline shrink-0 items-center justify-between border-b border-hairline pr-3 pl-5 pt-topline-pad">
+            <div className="flex min-w-0 flex-col">
+              <h2 className="text-heading text-fg">Thread</h2>
+              <p className="truncate text-meta text-secondary">{conversation.title}</p>
+            </div>
+            <IconButton label="Close thread" onClick={() => onOpenThread(null)}>
               <XIcon {...ICON} />
             </IconButton>
           </div>
-          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-3">
-            {threadReplies.map((reply) => (
-              <div key={reply.id} className="border-b border-hairline pb-4 last:border-b-0">
-                <div className="flex items-start gap-2.5">
-                  <SenderAvatar
-                    label={reply.fromDisplayName}
-                    seed={reply.fromMri}
-                    own={reply.isSelf}
-                    size={28}
-                    className="mt-0.5"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-ui font-medium text-fg">
-                        {reply.fromDisplayName}
-                      </span>
-                      <span className="tabular shrink-0 text-row-meta text-secondary">
-                        {formatCompactTimestamp(reply.createdAt, nowMillis)}
-                      </span>
-                    </div>
-                    <p className="mt-1 select-text whitespace-pre-wrap text-ui text-fg-body">
-                      {reply.plainText}
-                    </p>
-                  </div>
-                </div>
+
+          <div
+            className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-2"
+            onScrollCapture={() => setHoveredLinkState(null)}
+          >
+            <div className="flex gap-3">
+              <div className="flex w-7 shrink-0 flex-col items-center">
+                <SenderAvatar
+                  label={threadRoot.fromDisplayName}
+                  seed={threadRoot.fromMri}
+                  own={threadRoot.isSelf}
+                  size={28}
+                />
+                {replies.length > 0 ? (
+                  <span className="mt-1 w-px flex-1 bg-hairline-strong" />
+                ) : null}
               </div>
-            ))}
+              <div className="min-w-0 flex-1 pb-2">
+                <div className="flex items-baseline gap-2">
+                  <span className="truncate text-ui font-semibold text-fg">
+                    {threadRoot.fromDisplayName}
+                  </span>
+                  <time
+                    dateTime={threadRoot.createdAt}
+                    title={formatExact(threadRoot.createdAt)}
+                    className="tabular shrink-0 text-meta text-secondary"
+                  >
+                    {formatClock(threadRoot.createdAt)}
+                  </time>
+                </div>
+                {threadRoot.subject ? (
+                  <div className="mt-0.5 select-text text-ui font-semibold text-fg">
+                    {threadRoot.subject}
+                  </div>
+                ) : null}
+                <RichMessageBody
+                  contentHtml={threadRoot.contentHtml}
+                  plainText={threadRoot.plainText}
+                  mentions={threadRoot.mentions}
+                  selfMri={selfMri}
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
+                />
+                <AdaptiveCardView
+                  cards={threadRoot.cards}
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
+                />
+                <AttachmentList
+                  attachments={threadRoot.attachments}
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
+                />
+              </div>
+            </div>
+
+            {replies.length === 0 ? (
+              <p className="pt-3 pl-10 text-label text-secondary">No replies yet.</p>
+            ) : (
+              replies.map((reply, index) => (
+                <ThreadReply
+                  key={reply.id}
+                  reply={reply}
+                  last={index === replies.length - 1}
+                  selfMri={selfMri}
+                  onOpenImage={openImage}
+                  onHoverLink={setHoveredLink}
+                />
+              ))
+            )}
           </div>
+
           <MessageComposer
-            key={threadRoot.id}
+            key={buildDraftKey(conversation.tenantId, conversation.id, threadRoot.id)}
+            draftKey={buildDraftKey(conversation.tenantId, conversation.id, threadRoot.id)}
             compact
-            placeholder="Reply to thread..."
+            placeholder="Reply in thread"
             members={conversation.members}
             replyTo={null}
+            sendingAccount={activeAccount}
+            sendingAccountColor={activeAccountColor}
+            accountMismatch={accountMismatch}
             onClearReplyTo={() => {}}
             onSend={(payload) => onSendMessage({ ...payload, rootMessageId: threadRoot.id })}
+            onSendAttachment={(file) => onSendAttachment({ ...file, rootMessageId: threadRoot.id })}
           />
         </aside>
       ) : null}
 
       {membersOpen && threadRoot === null ? (
-        <aside className="flex w-64 shrink-0 flex-col border-l border-hairline bg-ground">
-          <div className="flex h-topline shrink-0 items-center justify-between px-5 pt-topline-pad">
-            <span className="text-ui font-medium text-fg">
-              Members ({conversation.members.length})
-            </span>
-            <IconButton label="Close members" size="header" onClick={() => setMembersOpen(false)}>
+        <aside aria-label="Members" className={MEMBERS_DRAWER}>
+          <div className="flex h-topline shrink-0 items-center justify-between border-b border-hairline pr-3 pl-5 pt-topline-pad">
+            <h2 className="flex items-baseline gap-2 text-heading text-fg">
+              Members
+              <span className="tabular text-meta font-normal text-muted">
+                {conversation.members.length}
+              </span>
+            </h2>
+            <IconButton label="Close members" onClick={() => setMembersOpen(false)}>
               <XIcon {...ICON} />
             </IconButton>
           </div>
-          <div className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
+          <ul className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
             {conversation.members.map((member) => {
               const info = presenceByMri[member.mri];
+              const detail = info ? presenceLabel(info.availability) : (member.email ?? "");
               return (
-                <div key={member.mri} className="flex items-center gap-2.5 rounded-row px-2.5 py-2">
+                <li key={member.mri} className="flex h-12 items-center gap-3 px-3">
                   <SenderAvatar
                     label={member.displayName}
                     seed={member.mri}
@@ -568,16 +854,20 @@ export function ThreadPane({
                     availability={info?.availability}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-row text-fg">{member.displayName}</div>
-                    <div className="truncate text-row-meta text-secondary">
-                      {info?.availability ?? member.email ?? "Offline"}
-                    </div>
+                    <div className="select-text truncate text-ui text-fg">{member.displayName}</div>
+                    {detail.length > 0 ? (
+                      <div className="truncate text-meta text-secondary">{detail}</div>
+                    ) : null}
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </aside>
+      ) : null}
+
+      {gallery !== null ? (
+        <ImageViewer gallery={gallery} onStep={stepGallery} onClose={() => setGallery(null)} />
       ) : null}
     </main>
   );

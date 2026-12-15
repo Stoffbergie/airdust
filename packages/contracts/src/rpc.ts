@@ -22,25 +22,33 @@ import {
   ReadOnlyModeError,
   TeamsApiError,
   TeamsAuthUnavailableError,
+  TenantMismatchError,
 } from "./errors.ts";
 import {
   Account,
   ActivityItem,
+  BookmarkedMessage,
+  BookmarkMessageInput,
   CalendarEvent,
   Conversation,
   CreateChatInput,
   DeleteMessageInput,
   EditMessageInput,
   EngineStatus,
+  ForwardMessageInput,
   GetConversationInput,
+  GetCountsInput,
   GetPresenceInput,
   ListActivityInput,
+  ListBookmarkedMessagesInput,
   ListCalendarInput,
   ListConversationsInput,
   ListMessagesInput,
   ListTeamsInput,
   MarkConversationReadInput,
   Message,
+  MessagePage,
+  PinMessageInput,
   PresenceInfo,
   ReactMessageInput,
   RsvpMeetingInput,
@@ -87,9 +95,13 @@ export const TEAMDUST_METHODS = {
   messagesList: "messages.list",
   messagesSend: "messages.send",
   messagesSendAttachment: "messages.sendAttachment",
+  messagesForward: "messages.forward",
   messagesEdit: "messages.edit",
   messagesDelete: "messages.delete",
   messagesReact: "messages.react",
+  messagesPin: "messages.pin",
+  messagesBookmark: "messages.bookmark",
+  messagesListBookmarked: "messages.listBookmarked",
   messagesSearch: "messages.search",
   teamsList: "teams.list",
   calendarList: "calendar.list",
@@ -127,6 +139,7 @@ const teamsDomainErrors = Schema.Union([
   EventNotFoundError,
   ReadOnlyModeError,
   InvalidInputError,
+  TenantMismatchError,
 ]);
 
 export class TeamdustRpcGroup extends RpcGroup.make(
@@ -151,6 +164,7 @@ export class TeamdustRpcGroup extends RpcGroup.make(
     error: teamsDomainErrors,
   }),
   Rpc.make(TEAMDUST_METHODS.countsGet, {
+    payload: GetCountsInput,
     success: ScopeCounts,
     error: teamsDomainErrors,
   }),
@@ -191,7 +205,7 @@ export class TeamdustRpcGroup extends RpcGroup.make(
   }),
   Rpc.make(TEAMDUST_METHODS.messagesList, {
     payload: ListMessagesInput,
-    success: Schema.Array(Message),
+    success: MessagePage,
     error: teamsDomainErrors,
   }),
   Rpc.make(TEAMDUST_METHODS.messagesSend, {
@@ -201,6 +215,11 @@ export class TeamdustRpcGroup extends RpcGroup.make(
   }),
   Rpc.make(TEAMDUST_METHODS.messagesSendAttachment, {
     payload: SendAttachmentInput,
+    success: Message,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.messagesForward, {
+    payload: ForwardMessageInput,
     success: Message,
     error: teamsDomainErrors,
   }),
@@ -217,6 +236,21 @@ export class TeamdustRpcGroup extends RpcGroup.make(
   Rpc.make(TEAMDUST_METHODS.messagesReact, {
     payload: ReactMessageInput,
     success: Message,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.messagesPin, {
+    payload: PinMessageInput,
+    success: Message,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.messagesBookmark, {
+    payload: BookmarkMessageInput,
+    success: Message,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.messagesListBookmarked, {
+    payload: ListBookmarkedMessagesInput,
+    success: Schema.Array(BookmarkedMessage),
     error: teamsDomainErrors,
   }),
   Rpc.make(TEAMDUST_METHODS.messagesSearch, {

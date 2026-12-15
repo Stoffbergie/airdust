@@ -1,8 +1,11 @@
 import type { SearchResult } from "@teamdust/contracts";
 import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
 
+import { formatExact } from "../lib/dayWords.ts";
+import { segmentByPhrases } from "../lib/textSegments.ts";
 import { useNowMillis } from "../lib/useNow.ts";
 import { SenderAvatar } from "./SenderAvatar.tsx";
+import { PaneHeader } from "./ui/pane-header.tsx";
 
 interface SearchPaneProps {
   readonly query: string;
@@ -11,67 +14,73 @@ interface SearchPaneProps {
   readonly onOpenConversation: (conversationId: string) => void;
 }
 
+function snippetWithMatches(snippet: string, query: string): ReadonlyArray<React.ReactNode> {
+  const words = query.split(/\s+/).map((word) => word.replace(/["*]/g, ""));
+  return segmentByPhrases(snippet, words, { ignoreCase: true }).map((segment) =>
+    segment.matched ? (
+      <mark key={segment.start} className="bg-transparent font-semibold text-fg">
+        {segment.text}
+      </mark>
+    ) : (
+      segment.text
+    ),
+  );
+}
+
 export function SearchPane({ query, results, searching, onOpenConversation }: SearchPaneProps) {
   const nowMillis = useNowMillis();
-
-  let body: React.ReactNode;
-  if (query.trim().length === 0) {
-    body = (
-      <p className="text-body text-secondary">
-        Type in the search field to query every cached message instantly.
-      </p>
-    );
-  } else if (results.length === 0 && !searching) {
-    body = (
-      <p className="text-body text-secondary">Nothing matches “{query.trim()}”. Try fewer words.</p>
-    );
-  } else {
-    body = (
-      <div className="space-y-0.5">
-        {results.map((hit) => (
-          <button
-            key={`${hit.conversationId}:${hit.messageId}`}
-            type="button"
-            onClick={() => onOpenConversation(hit.conversationId)}
-            className="-mx-3 flex w-[calc(100%+1.5rem)] items-start gap-3 rounded-row px-3 py-3 text-left transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
-          >
-            <SenderAvatar label={hit.fromDisplayName} size={28} className="mt-0.5" />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-row font-medium text-fg">
-                  {hit.fromDisplayName}{" "}
-                  <span className="font-normal text-secondary">in {hit.conversationTitle}</span>
-                </span>
-                <span className="tabular shrink-0 text-row-meta text-secondary">
-                  {formatCompactTimestamp(hit.createdAt, nowMillis)}
-                </span>
-              </div>
-              <p className="mt-0.5 line-clamp-2 text-label text-fg-body">{hit.snippet}</p>
-            </div>
-          </button>
-        ))}
-      </div>
-    );
-  }
+  const trimmed = query.trim();
+  const settled = !searching;
 
   return (
-    <main className="reader-ground relative flex min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="h-topline shrink-0" />
-      <div className="flex-1 overflow-y-auto px-reader pt-2 pb-10">
-        <div className="max-w-2xl">
-          <header className="pb-6">
-            <h1 className="text-subject text-fg">
-              {query.trim().length > 0 ? `Results for “${query.trim()}”` : "Search"}
-            </h1>
-            <p className="mt-0.5 tabular text-meta text-secondary">
-              {searching
-                ? "Searching local SQLite FTS5 index..."
-                : `${results.length} ${results.length === 1 ? "result" : "results"}`}
-            </p>
-          </header>
+    <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+      <PaneHeader title="Messages">
+        {settled && results.length > 0 ? (
+          <span className="tabular shrink-0 text-label text-secondary">
+            {results.length === 1 ? "1 result" : `${results.length} results`}
+          </span>
+        ) : null}
+      </PaneHeader>
 
-          {body}
-        </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-reader pt-3 pb-10">
+        {settled && results.length === 0 ? (
+          <p className="pt-2 text-ui text-secondary">
+            No messages match “{trimmed}”. Try fewer or different words.
+          </p>
+        ) : (
+          <ul className="-mx-3 flex max-w-[880px] flex-col gap-0.5">
+            {results.map((hit) => (
+              <li key={`${hit.conversationId}:${hit.messageId}`}>
+                <button
+                  type="button"
+                  data-search-hit
+                  onClick={() => onOpenConversation(hit.conversationId)}
+                  className="focus-inset flex w-full items-start gap-3 rounded-row px-3 py-2.5 text-left transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
+                >
+                  <SenderAvatar label={hit.fromDisplayName} size={32} className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2">
+                      <p className="min-w-0 flex-1 truncate text-ui text-secondary">
+                        <span className="font-semibold text-fg">{hit.fromDisplayName}</span> in{" "}
+                        <span className="text-fg-read">{hit.conversationTitle}</span>
+                      </p>
+                      <time
+                        dateTime={hit.createdAt}
+                        title={formatExact(hit.createdAt)}
+                        className="tabular shrink-0 text-meta text-muted"
+                      >
+                        {formatCompactTimestamp(hit.createdAt, nowMillis)}
+                      </time>
+                    </div>
+                    <p className="line-clamp-2 max-w-[72ch] text-label text-fg-read">
+                      {snippetWithMatches(hit.snippet, trimmed)}
+                    </p>
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </main>
   );

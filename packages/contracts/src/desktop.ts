@@ -15,6 +15,40 @@ export interface DesktopServerConnection {
 
 export type DesktopUnsubscribe = () => void;
 
+export type DesktopUpdateStatus =
+  | "disabled"
+  | "idle"
+  | "checking"
+  | "available"
+  | "downloading"
+  | "downloaded"
+  | "upToDate"
+  | "error";
+
+/** Current auto-update state exposed from the desktop shell to the renderer. */
+export interface DesktopUpdateState {
+  readonly status: DesktopUpdateStatus;
+  readonly currentVersion: string;
+  readonly availableVersion: string | null;
+  readonly downloadedVersion: string | null;
+  readonly progressPercent: number | null;
+  readonly message: string | null;
+}
+
+/** Whether Teamdust starts automatically when the user logs in on macOS. */
+export interface DesktopLaunchAtLogin {
+  readonly enabled: boolean;
+  readonly needsApproval: boolean;
+  readonly canChange: boolean;
+}
+
+/** The `teamdust` command line tool bundled inside the packaged app. */
+export interface DesktopCommandLineTool {
+  readonly path: string | null;
+  readonly linkedAt: string | null;
+  readonly problem: string | null;
+}
+
 /** Exposed to the renderer as `window.teamdustDesktop` by the desktop preload. */
 export interface DesktopBridge {
   readonly getServerConnection: () => DesktopServerConnection | null;
@@ -25,4 +59,12 @@ export interface DesktopBridge {
     readonly conversationId?: string;
   }) => void;
   readonly onNotificationClick: (listener: (conversationId: string) => void) => DesktopUnsubscribe;
+  readonly getAppUpdateState: () => Promise<DesktopUpdateState>;
+  readonly onAppUpdateState: (listener: (state: DesktopUpdateState) => void) => DesktopUnsubscribe;
+  readonly checkForAppUpdates: () => Promise<DesktopUpdateState>;
+  readonly installAppUpdate: () => Promise<boolean>;
+  readonly getLaunchAtLogin: () => Promise<DesktopLaunchAtLogin>;
+  readonly setLaunchAtLogin: (enabled: boolean) => Promise<DesktopLaunchAtLogin>;
+  readonly getCommandLineTool: () => Promise<DesktopCommandLineTool>;
+  readonly linkCommandLineTool: () => Promise<DesktopCommandLineTool>;
 }

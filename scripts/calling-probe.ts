@@ -14,6 +14,7 @@ import { toNgcSdp } from "../apps/server/src/teams/calling/sdpNgc.ts";
 import { fetchTrapIceServers } from "../apps/server/src/teams/calling/trapRelay.ts";
 import { TrouterClient } from "../apps/server/src/teams/calling/trouterClient.ts";
 import { TeamsApiClient } from "../apps/server/src/teams/TeamsApi.ts";
+import { discoverTeamsAccounts } from "../apps/server/src/teams/tokenStore.ts";
 
 function parseArgs(argv: ReadonlyArray<string>): {
   readonly region: "global" | "eu";
@@ -89,7 +90,12 @@ function buildProbeSdpOffer(): string {
 
 async function main(): Promise<void> {
   const { region, joinUrl, probeRegistrar, soloJoin } = parseArgs(process.argv.slice(2));
-  const api = new TeamsApiClient();
+  const accounts = await discoverTeamsAccounts();
+  const firstAccount = accounts[0];
+  if (firstAccount === undefined) {
+    throw new Error("No signed-in Microsoft Teams account found on this Mac.");
+  }
+  const api = new TeamsApiClient(firstAccount.tenantId);
   const session = await api.ensureSession();
   console.log("[1/3] authz OK", {
     region: session.region,
@@ -199,7 +205,7 @@ async function main(): Promise<void> {
     }
 
     if (soloJoin) {
-      const existing = await api.listConversations(20);
+      const { conversations: existing } = await api.syncConversationsAndTeams(20);
       const reusable = existing.find((c) => c.memberCount <= 1 && c.lastMessageAt === null);
       const threadId = reusable ? reusable.id : await api.createChat({ memberMris: [] });
       const locator = {

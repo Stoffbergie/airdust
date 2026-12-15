@@ -1,10 +1,24 @@
-import type { DesktopBridge, DesktopServerConnection } from "@teamdust/contracts";
+import type {
+  DesktopBridge,
+  DesktopCommandLineTool,
+  DesktopLaunchAtLogin,
+  DesktopServerConnection,
+  DesktopUpdateState,
+} from "@teamdust/contracts";
 import { contextBridge, ipcRenderer } from "electron";
 
 import {
+  APP_UPDATE_STATE_CHANNEL,
+  CHECK_FOR_APP_UPDATES_CHANNEL,
+  GET_APP_UPDATE_STATE_CHANNEL,
+  GET_COMMAND_LINE_TOOL_CHANNEL,
+  GET_LAUNCH_AT_LOGIN_CHANNEL,
   GET_SERVER_CONNECTION_CHANNEL,
+  INSTALL_APP_UPDATE_CHANNEL,
+  LINK_COMMAND_LINE_TOOL_CHANNEL,
   NOTIFICATION_CLICK_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
+  SET_LAUNCH_AT_LOGIN_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
 } from "./ipc/channels.ts";
 
@@ -14,6 +28,17 @@ ipcRenderer.on(
   NOTIFICATION_CLICK_CHANNEL,
   (_event: Electron.IpcRendererEvent, conversationId: string) => {
     for (const listener of notificationListeners) listener(conversationId);
+  },
+);
+
+let lastAppUpdateState: DesktopUpdateState | null = null;
+const appUpdateListeners = new Set<(state: DesktopUpdateState) => void>();
+
+ipcRenderer.on(
+  APP_UPDATE_STATE_CHANNEL,
+  (_event: Electron.IpcRendererEvent, updateState: DesktopUpdateState) => {
+    lastAppUpdateState = updateState;
+    for (const listener of appUpdateListeners) listener(updateState);
   },
 );
 
@@ -28,6 +53,26 @@ const bridge: DesktopBridge = {
       notificationListeners.delete(listener);
     };
   },
+  getAppUpdateState: () =>
+    ipcRenderer.invoke(GET_APP_UPDATE_STATE_CHANNEL) as Promise<DesktopUpdateState>,
+  onAppUpdateState: (listener) => {
+    appUpdateListeners.add(listener);
+    if (lastAppUpdateState !== null) listener(lastAppUpdateState);
+    return () => {
+      appUpdateListeners.delete(listener);
+    };
+  },
+  checkForAppUpdates: () =>
+    ipcRenderer.invoke(CHECK_FOR_APP_UPDATES_CHANNEL) as Promise<DesktopUpdateState>,
+  installAppUpdate: () => ipcRenderer.invoke(INSTALL_APP_UPDATE_CHANNEL) as Promise<boolean>,
+  getLaunchAtLogin: () =>
+    ipcRenderer.invoke(GET_LAUNCH_AT_LOGIN_CHANNEL) as Promise<DesktopLaunchAtLogin>,
+  setLaunchAtLogin: (enabled: boolean) =>
+    ipcRenderer.invoke(SET_LAUNCH_AT_LOGIN_CHANNEL, enabled) as Promise<DesktopLaunchAtLogin>,
+  getCommandLineTool: () =>
+    ipcRenderer.invoke(GET_COMMAND_LINE_TOOL_CHANNEL) as Promise<DesktopCommandLineTool>,
+  linkCommandLineTool: () =>
+    ipcRenderer.invoke(LINK_COMMAND_LINE_TOOL_CHANNEL) as Promise<DesktopCommandLineTool>,
 };
 
 contextBridge.exposeInMainWorld("teamdustDesktop", bridge);

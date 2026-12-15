@@ -17,6 +17,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import desktopPackage from "../../../desktop/package.json" with { type: "json" };
 import { LocalActivity } from "./LocalActivity.ts";
 import { runLocalOperation } from "./localHandlers.ts";
 
@@ -150,7 +151,7 @@ export const handleMcpMessage = Effect.fn("LocalMcp.handleMessage")(function* (
         },
         serverInfo: {
           name: "teamdust",
-          version: "2.0.0",
+          version: desktopPackage.version,
         },
         instructions: LOCAL_MCP_INSTRUCTIONS,
       },

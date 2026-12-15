@@ -1,16 +1,19 @@
 import type {
   Account,
   Availability,
+  DesktopUpdateState,
   ScopeCounts,
   SettableAvailability,
   Team,
 } from "@teamdust/contracts";
-import { ChevronDown, ChevronRight, ChevronsUpDown, Hash } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpCircleIcon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon } from "lucide-react";
+import { useRef, useState } from "react";
 
-import { SenderAvatar } from "./SenderAvatar.tsx";
+import { presenceDotClass, presenceLabel, SETTABLE_AVAILABILITY } from "../lib/presence.ts";
+import { useDismiss } from "../lib/useDismiss.ts";
+import { useTopLayer } from "../lib/useTopLayer.ts";
 import { IconButton } from "./ui/icon-button.tsx";
-import { SidebarToggleGlyph } from "./ui/icons.tsx";
+import { SidebarToggleGlyph, SMALL_ICON } from "./ui/icons.tsx";
 
 export type Place = "chats" | "unread" | "activity" | "saved" | "snoozed" | "calendar" | "channel";
 
@@ -21,6 +24,8 @@ interface NavRailProps {
   readonly teams: ReadonlyArray<Team>;
   readonly accounts: ReadonlyArray<Account>;
   readonly selfAvailability: Availability;
+  readonly appUpdate: DesktopUpdateState | null;
+  readonly onInstallUpdate: () => void;
   readonly onToggleSidebar: () => void;
   readonly onSelectPlace: (place: Exclude<Place, "channel">) => void;
   readonly onSelectChannel: (channelId: string) => void;
@@ -28,23 +33,125 @@ interface NavRailProps {
   readonly onSetAvailability: (availability: SettableAvailability) => void;
 }
 
-const AVAILABILITY_OPTIONS: ReadonlyArray<{
-  readonly value: SettableAvailability;
-  readonly label: string;
-  readonly dot: string;
-}> = [
-  { value: "Available", label: "Available", dot: "bg-presence-available" },
-  { value: "Busy", label: "Busy", dot: "bg-presence-busy" },
-  { value: "DoNotDisturb", label: "Do not disturb", dot: "bg-presence-busy" },
-  { value: "BeRightBack", label: "Be right back", dot: "bg-presence-away" },
-  { value: "Away", label: "Away", dot: "bg-presence-away" },
-];
+const ROW =
+  "focus-inset flex w-full shrink-0 items-center gap-2 rounded-row text-left text-ui transition-colors duration-120 ease-(--ease-out-quick)";
+const ROW_ACTIVE = "bg-soft font-medium text-fg";
+const ROW_IDLE = "text-icon hover:bg-faint hover:text-fg";
 
-function labelForAvailability(availability: Availability): string {
-  if (availability === "DoNotDisturb") return "Do not disturb";
-  if (availability === "BeRightBack") return "Be right back";
-  if (availability === "PresenceUnknown") return "Offline";
-  return availability;
+function accountLabel(account: Account): string {
+  return account.tenantName ?? account.displayName;
+}
+
+function WorkspaceSwitcher({
+  accounts,
+  selfAvailability,
+  onSwitchAccount,
+  onSetAvailability,
+}: Pick<NavRailProps, "accounts" | "selfAvailability" | "onSwitchAccount" | "onSetAvailability">) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const close = () => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+  useDismiss(containerRef, open, close);
+  useTopLayer(menuRef, open);
+
+  const activeAccount = accounts.find((account) => account.active) ?? accounts[0];
+  if (activeAccount === undefined) return null;
+
+  const statusDot =
+    selfAvailability === "Available" ? null : (presenceDotClass(selfAvailability) ?? "bg-muted");
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        data-workspace-trigger
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`${accountLabel(activeAccount)}, ${presenceLabel(selfAvailability)}. Switch account or status`}
+        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        className={`${ROW} h-place px-2.5 font-semibold text-fg [anchor-name:--workspace-menu] ${open ? "bg-soft" : "hover:bg-faint"}`}
+      >
+        <span className="min-w-0 truncate">{accountLabel(activeAccount)}</span>
+        {statusDot !== null ? (
+          <span
+            title={presenceLabel(selfAvailability)}
+            className={`size-2 shrink-0 rounded-full ${statusDot}`}
+          />
+        ) : null}
+        <span className="flex-1" />
+        <ChevronsUpDownIcon {...SMALL_ICON} className="shrink-0 text-muted" aria-hidden="true" />
+      </button>
+
+      {open ? (
+        <div
+          ref={menuRef}
+          popover="manual"
+          role="menu"
+          aria-label="Account and status"
+          className="fixed inset-auto top-[anchor(bottom)] left-[anchor(left)] m-0 mt-1 w-60 origin-top-left animate-popover-in rounded-popover border border-popover-border bg-popover p-1 text-fg shadow-popover [position-anchor:--workspace-menu]"
+        >
+          <div className="px-2.5 pt-1.5 pb-1 text-meta text-muted">Accounts</div>
+          {accounts.map((account) => (
+            <button
+              key={account.tenantId}
+              type="button"
+              role="menuitemradio"
+              aria-checked={account.active}
+              onClick={() => {
+                close();
+                if (!account.active) onSwitchAccount(account.tenantId);
+              }}
+              className="focus-inset flex w-full items-center gap-2 rounded-clip px-2.5 py-1.5 text-left hover:bg-popover-chosen"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-ui text-fg">{accountLabel(account)}</span>
+                <span className="block truncate text-meta text-secondary">{account.upn}</span>
+              </span>
+              {account.active ? (
+                <CheckIcon {...SMALL_ICON} className="shrink-0 text-fg" aria-hidden="true" />
+              ) : null}
+            </button>
+          ))}
+
+          <div className="mx-2.5 my-1 border-t border-hairline-strong" />
+
+          <div className="px-2.5 pt-1.5 pb-1 text-meta text-muted">Status</div>
+          {SETTABLE_AVAILABILITY.map((option) => {
+            const current = option.value === selfAvailability;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={current}
+                onClick={() => {
+                  close();
+                  if (!current) onSetAvailability(option.value);
+                }}
+                className="focus-inset flex h-8 w-full items-center gap-2.5 rounded-clip px-2.5 text-left text-ui text-fg hover:bg-popover-chosen"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`size-2 shrink-0 rounded-full ${presenceDotClass(option.value) ?? "bg-muted"}`}
+                />
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                {current ? (
+                  <CheckIcon {...SMALL_ICON} className="shrink-0 text-fg" aria-hidden="true" />
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function NavRail({
@@ -54,6 +161,8 @@ export function NavRail({
   teams,
   accounts,
   selfAvailability,
+  appUpdate,
+  onInstallUpdate,
   onToggleSidebar,
   onSelectPlace,
   onSelectChannel,
@@ -61,7 +170,6 @@ export function NavRail({
   onSetAvailability,
 }: NavRailProps) {
   const [collapsedTeams, setCollapsedTeams] = useState<ReadonlySet<string>>(new Set());
-  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
 
   const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
 
@@ -78,62 +186,52 @@ export function NavRail({
     readonly id: Exclude<Place, "channel">;
     readonly label: string;
     readonly count: number;
-    readonly countIsUnread: boolean;
+    readonly countNeedsYou: boolean;
   }> = [
-    {
-      id: "chats",
-      label: "Chats",
-      count: counts?.unreadChats ?? 0,
-      countIsUnread: true,
-    },
+    { id: "chats", label: "Chats", count: counts?.unreadChats ?? 0, countNeedsYou: true },
     {
       id: "unread",
       label: "Unread",
       count: (counts?.unreadChats ?? 0) + (counts?.unreadChannels ?? 0),
-      countIsUnread: true,
+      countNeedsYou: true,
     },
-    {
-      id: "activity",
-      label: "Activity",
-      count: counts?.unreadActivity ?? 0,
-      countIsUnread: true,
-    },
+    { id: "activity", label: "Activity", count: counts?.unreadActivity ?? 0, countNeedsYou: true },
     {
       id: "saved",
       label: "Saved",
-      count: counts?.savedCount ?? 0,
-      countIsUnread: false,
+      count: (counts?.savedCount ?? 0) + (counts?.bookmarkedCount ?? 0),
+      countNeedsYou: false,
     },
-    {
-      id: "snoozed",
-      label: "Snoozed",
-      count: counts?.snoozedCount ?? 0,
-      countIsUnread: false,
-    },
+    { id: "snoozed", label: "Snoozed", count: counts?.snoozedCount ?? 0, countNeedsYou: false },
     {
       id: "calendar",
       label: "Calendar",
       count: counts?.upcomingMeetingsToday ?? 0,
-      countIsUnread: false,
+      countNeedsYou: false,
     },
   ];
-
-  const activeAccount = accounts.find((acc) => acc.active) ?? accounts[0] ?? null;
 
   return (
     <aside
       aria-label="Sidebar"
-      className="flex h-full w-sidebar shrink-0 flex-col border-r border-hairline bg-sidebar px-3.5 pb-4"
+      className="flex h-full w-sidebar shrink-0 flex-col border-r border-hairline px-3 pb-3"
     >
-      <div className="app-drag flex h-topline shrink-0 items-center pt-topline-pad pl-1">
+      <div className="app-drag flex h-topline shrink-0 items-center pt-topline-pad">
         {isDesktop ? <span className="h-3 w-window-buttons shrink-0" aria-hidden="true" /> : null}
         <span className="flex-1" />
-        <IconButton label="Hide sidebar" onClick={onToggleSidebar} className="-mr-2">
+        <IconButton label="Hide sidebar" onClick={onToggleSidebar} className="-mr-1">
           <SidebarToggleGlyph />
         </IconButton>
       </div>
 
-      <nav aria-label="Places" className="flex shrink-0 flex-col gap-0.5 pt-6">
+      <WorkspaceSwitcher
+        accounts={accounts}
+        selfAvailability={selfAvailability}
+        onSwitchAccount={onSwitchAccount}
+        onSetAvailability={onSetAvailability}
+      />
+
+      <nav aria-label="Places" className="flex shrink-0 flex-col gap-px pt-3">
         {places.map((item) => {
           const active = place === item.id;
           return (
@@ -142,21 +240,13 @@ export function NavRail({
               type="button"
               aria-current={active ? "page" : undefined}
               onClick={() => onSelectPlace(item.id)}
-              className={`relative flex h-place w-full shrink-0 items-center gap-2 rounded-row px-3 text-left text-ui transition-colors duration-120 ease-(--ease-out-quick) ${
-                active ? "bg-soft font-medium text-fg" : "text-icon hover:bg-faint"
-              }`}
+              className={`${ROW} h-place px-2.5 ${active ? ROW_ACTIVE : ROW_IDLE}`}
             >
-              {active ? (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-accent"
-                />
-              ) : null}
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.count > 0 ? (
                 <span
-                  className={`tabular shrink-0 font-normal ${
-                    item.countIsUnread ? "text-accent" : "text-muted"
+                  className={`tabular shrink-0 text-label font-normal ${
+                    item.countNeedsYou ? "text-fg" : "text-muted"
                   }`}
                 >
                   {item.count.toLocaleString()}
@@ -167,133 +257,91 @@ export function NavRail({
         })}
       </nav>
 
-      <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-        {teams.length > 0 ? (
-          <nav aria-label="Teams" className="flex shrink-0 flex-col gap-0.5 pt-7">
-            <h2 className="shrink-0 pb-1.5 pl-3 text-label text-muted">Teams</h2>
-            {teams.map((team) => {
-              const collapsed = collapsedTeams.has(team.id);
-              return (
-                <div key={team.id} className="mb-1">
-                  <button
-                    type="button"
-                    aria-expanded={!collapsed}
-                    onClick={() => toggleTeam(team.id)}
-                    className="flex h-account w-full items-center gap-1.5 rounded-row px-3 text-left text-ui text-secondary transition-colors hover:bg-faint hover:text-fg"
-                  >
-                    {collapsed ? (
-                      <ChevronRight className="size-3.5 shrink-0 text-muted" strokeWidth={2.2} />
-                    ) : (
-                      <ChevronDown className="size-3.5 shrink-0 text-muted" strokeWidth={2.2} />
-                    )}
-                    <span className="min-w-0 flex-1 truncate">{team.name}</span>
-                  </button>
-                  {!collapsed ? (
-                    <div className="mt-0.5 space-y-0.5 pl-3">
-                      {team.channels.map((channel) => {
-                        const isActive = place === "channel" && activeChannelId === channel.id;
-                        return (
-                          <button
-                            key={channel.id}
-                            type="button"
-                            aria-current={isActive ? "page" : undefined}
-                            onClick={() => onSelectChannel(channel.id)}
-                            className={`flex h-account w-full items-center gap-2 rounded-row px-3 text-left text-ui transition-colors ${
-                              isActive
-                                ? "bg-soft font-medium text-fg"
-                                : "text-secondary hover:bg-faint hover:text-fg"
-                            }`}
-                          >
-                            <Hash className="size-3.5 shrink-0 text-muted" strokeWidth={2.2} />
-                            <span className="min-w-0 flex-1 truncate">{channel.name}</span>
-                            {channel.unreadCount > 0 ? (
-                              <span className="tabular shrink-0 font-normal text-accent">
-                                {channel.unreadCount}
-                              </span>
-                            ) : null}
-                          </button>
-                        );
-                      })}
-                    </div>
+      {teams.length > 0 ? (
+        <nav
+          aria-label="Teams"
+          className="no-scrollbar mt-6 flex min-h-0 flex-1 flex-col gap-px overflow-y-auto overscroll-contain"
+        >
+          <h2 className="shrink-0 px-2.5 pb-1.5 text-label font-normal text-muted">Teams</h2>
+          {teams.map((team) => {
+            const collapsed = collapsedTeams.has(team.id);
+            const hiddenUnread = collapsed
+              ? team.channels.reduce((sum, channel) => sum + channel.unreadCount, 0)
+              : 0;
+            return (
+              <div key={team.id} className="shrink-0 pb-1.5">
+                <button
+                  type="button"
+                  aria-expanded={!collapsed}
+                  onClick={() => toggleTeam(team.id)}
+                  className={`${ROW} h-place px-2.5 text-fg-read hover:bg-faint hover:text-fg`}
+                >
+                  <span className="min-w-0 flex-1 truncate">{team.name}</span>
+                  {hiddenUnread > 0 ? (
+                    <span className="tabular shrink-0 text-label text-fg">{hiddenUnread}</span>
                   ) : null}
-                </div>
-              );
-            })}
-          </nav>
-        ) : null}
-
-        {accounts.length > 1 ? (
-          <nav aria-label="Accounts" className="flex shrink-0 flex-col gap-0.5 pt-7">
-            <h2 className="shrink-0 pb-1.5 pl-3 text-label text-muted">Accounts</h2>
-            {accounts.map((account) => {
-              const label = account.tenantName ?? account.displayName;
-              return (
-                <button
-                  key={account.tenantId}
-                  type="button"
-                  aria-pressed={account.active}
-                  onClick={() => onSwitchAccount(account.tenantId)}
-                  className={`flex h-account w-full shrink-0 items-center gap-2 rounded-row px-3 text-left text-ui transition-colors ${
-                    account.active ? "bg-soft font-medium text-fg" : "text-secondary hover:bg-faint"
-                  }`}
-                >
-                  <span className="min-w-0 flex-1 truncate" title={account.upn}>
-                    {label}
-                  </span>
+                  <ChevronRightIcon
+                    {...SMALL_ICON}
+                    aria-hidden="true"
+                    className={`shrink-0 text-muted transition-transform duration-120 ease-(--ease-out-quick) ${
+                      collapsed ? "" : "rotate-90"
+                    }`}
+                  />
                 </button>
-              );
-            })}
-          </nav>
-        ) : null}
-      </div>
+                {collapsed ? null : (
+                  <div className="mt-px ml-2.5 flex flex-col gap-px border-l border-hairline-strong pl-1.5">
+                    {team.channels.map((channel) => {
+                      const active = place === "channel" && activeChannelId === channel.id;
+                      const unread = channel.unreadCount > 0;
+                      let tone = ROW_IDLE;
+                      if (active) tone = ROW_ACTIVE;
+                      else if (unread) tone = "font-medium text-fg hover:bg-faint";
+                      return (
+                        <button
+                          key={channel.id}
+                          type="button"
+                          data-channel
+                          aria-current={active ? "page" : undefined}
+                          onClick={() => onSelectChannel(channel.id)}
+                          className={`${ROW} h-place px-2.5 ${tone}`}
+                        >
+                          <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+                          {unread ? (
+                            <span className="tabular shrink-0 text-label font-normal text-fg">
+                              {channel.unreadCount}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+      ) : null}
 
-      {activeAccount !== null ? (
-        <div className="relative mt-2 shrink-0 border-t border-hairline pt-3">
-          {statusMenuOpen ? (
-            <div className="absolute right-0 bottom-full left-0 z-30 mb-1.5 rounded-popover border border-popover-border bg-popover p-1.5 shadow-popover">
-              {AVAILABILITY_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => {
-                    setStatusMenuOpen(false);
-                    onSetAvailability(opt.value);
-                  }}
-                  className="flex h-8 w-full items-center gap-2.5 rounded-row px-2.5 text-left text-label text-fg hover:bg-popover-chosen"
-                >
-                  <span className={`size-2 shrink-0 rounded-full ${opt.dot}`} />
-                  <span className="truncate">{opt.label}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+      {appUpdate?.status === "downloaded" ? (
+        <div className="shrink-0 pt-2">
           <button
             type="button"
-            aria-expanded={statusMenuOpen}
-            onClick={() => setStatusMenuOpen((open) => !open)}
-            className="group flex w-full items-center gap-2.5 rounded-row px-2 py-1.5 text-left transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
+            onClick={onInstallUpdate}
+            title={
+              appUpdate.downloadedVersion
+                ? `Restart Teamdust to install v${appUpdate.downloadedVersion}`
+                : "Restart Teamdust to install the downloaded update"
+            }
+            className={`${ROW} h-place bg-soft px-2.5 font-medium text-fg hover:bg-faint`}
+            data-update-ready=""
           >
-            <SenderAvatar
-              label={activeAccount.displayName}
-              seed={activeAccount.skypeId}
-              own
-              size={28}
-              availability={selfAvailability}
-              ringSurface="sidebar"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-row font-medium text-fg">
-                {activeAccount.displayName}
-              </div>
-              <div className="truncate text-row-meta text-secondary">
-                {labelForAvailability(selfAvailability)}
-              </div>
-            </div>
-            <ChevronsUpDown
-              size={14}
+            <ArrowUpCircleIcon
+              size={15}
               strokeWidth={2}
-              className="shrink-0 text-muted opacity-0 transition-opacity group-hover:opacity-100"
+              className="shrink-0 text-fg"
+              aria-hidden="true"
             />
+            <span className="min-w-0 flex-1 truncate">Restart to update</span>
           </button>
         </div>
       ) : null}

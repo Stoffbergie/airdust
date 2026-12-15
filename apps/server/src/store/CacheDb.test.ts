@@ -1,3 +1,9 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Uses a temporary SQLite file to verify legacy FTS5 rowid migration.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
 import { describe, expect, it } from "vite-plus/test";
 
 import { openCacheDb } from "./CacheDb.ts";
@@ -37,6 +43,7 @@ describe("CacheDb", () => {
           conversationId: "19:conv-1@unq.gbl.spaces",
           tenantId: "tenant-a",
           rootMessageId: null,
+          subject: "Release Plan",
           fromMri: "8:orgid:maya",
           fromDisplayName: "Maya Lin",
           contentHtml: "<p>SQLite FTS5 indexing is blazing fast</p>",
@@ -46,8 +53,11 @@ describe("CacheDb", () => {
           editedAt: null,
           deleted: false,
           isSelf: false,
+          pinned: false,
+          bookmarked: false,
           reactions: [],
           attachments: [],
+          cards: [],
           quote: null,
           mentions: [],
           replyCount: 0,
@@ -60,9 +70,15 @@ describe("CacheDb", () => {
       expect(hits[0]?.messageId).toBe("msg-1");
       expect(hits[0]?.conversationTitle).toBe("Maya Lin");
 
+      db.setMessagePinned("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1", true);
+      db.setMessageBookmarked("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1", true);
+      expect(db.getMessage("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1")?.pinned).toBe(true);
+      expect(db.listBookmarkedMessages("tenant-a")).toHaveLength(1);
+
       db.markMessageDeleted("tenant-a", "19:conv-1@unq.gbl.spaces", "msg-1");
       const afterDelete = db.searchMessages({ tenantId: "tenant-a", query: "blazing" });
       expect(afterDelete).toHaveLength(0);
+      expect(db.listBookmarkedMessages("tenant-a")).toHaveLength(0);
 
       const counts = db.getCounts(
         "tenant-a",
@@ -103,8 +119,172 @@ describe("CacheDb", () => {
       expect(preserved?.saved).toBe(true);
       expect(preserved?.snoozedUntil).toBe("2099-01-01T00:00:00.000Z");
       expect(preserved?.lastMessageText).toBe("Remote sync refreshed text");
+
+      db.upsertCalendarEvents([
+        {
+          id: "evt-1",
+          tenantId: "tenant-b",
+          subject: "Sync",
+          organizerName: "Elena Vance",
+          organizerEmail: "elena@stoff.dev",
+          startAt: "2026-12-15T12:00:00.000Z",
+          endAt: "2026-12-15T12:30:00.000Z",
+          isAllDay: false,
+          location: null,
+          joinUrl: null,
+          conversationId: null,
+          responseStatus: "accepted",
+          isOnlineMeeting: true,
+          attendees: [],
+        },
+      ]);
+
+      expect(db.findConversationTenants("19:conv-1@unq.gbl.spaces")).toEqual(["tenant-a"]);
+      expect(db.findConversationTenants("19:missing@unq.gbl.spaces")).toEqual([]);
+      expect(db.findCalendarEventTenants("evt-1")).toEqual(["tenant-b"]);
+      expect(db.findCalendarEventTenants("evt-missing")).toEqual([]);
     } finally {
       db.close();
+    }
+  });
+
+  it("paginates older messages with composite cursors and preserves monotonic read receipts", () => {
+    const db = openCacheDb(":memory:");
+    try {
+      const convId = "19:history@unq.gbl.spaces";
+      const messages = Array.from({ length: 115 }, (_, index) => {
+        const num = index + 1;
+        const minute = Math.floor(index / 2);
+        const hour = String(Math.floor(minute / 60)).padStart(2, "0");
+        const min = String(minute % 60).padStart(2, "0");
+        return {
+          id: `msg-${String(num).padStart(3, "0")}`,
+          conversationId: convId,
+          tenantId: "tenant-a",
+          rootMessageId: null,
+          fromMri: num % 2 === 0 ? "8:orgid:self" : "8:orgid:maya",
+          fromDisplayName: num % 2 === 0 ? "Dirk" : "Maya",
+          contentHtml: `<p>Message ${num}</p>`,
+          plainText: `Message ${num}`,
+          messageType: "RichText/Html",
+          createdAt: `2026-12-15T${hour}:${min}:00.000Z`,
+          editedAt: null,
+          deleted: false,
+          isSelf: num % 2 === 0,
+          subject: null,
+          pinned: false,
+          bookmarked: false,
+          reactions: [],
+          attachments: [],
+          cards: [],
+          quote: null,
+          mentions: [],
+          replyCount: 0,
+          readByCount: num % 2 === 0 ? 1 : 0,
+        };
+      });
+      db.upsertMessages(messages);
+
+      const seenIds = new Set<string>();
+      let cursor: string | undefined;
+      let pages = 0;
+      for (;;) {
+        const page = db.listMessagesPage({
+          tenantId: "tenant-a",
+          conversationId: convId,
+          before: cursor,
+          limit: 40,
+        });
+        pages += 1;
+        for (const msg of page.messages) {
+          expect(seenIds.has(msg.id)).toBe(false);
+          seenIds.add(msg.id);
+        }
+        if (!page.hasMoreInCache || page.nextBefore === null) break;
+        cursor = page.nextBefore;
+      }
+      expect(pages).toBe(3);
+      expect(seenIds.size).toBe(115);
+
+      const changed = db.upsertReadReceipts("tenant-a", convId, [
+        { userMri: "8:orgid:maya", readUpToMs: Date.parse("2026-12-15T05:00:00.000Z") },
+      ]);
+      expect(changed).toBe(true);
+      expect(db.getMessage("tenant-a", convId, "msg-114")?.readByCount).toBe(2);
+
+      db.upsertMessages([{ ...messages[113]!, readByCount: 0 }]);
+      expect(db.getMessage("tenant-a", convId, "msg-114")?.readByCount).toBe(2);
+
+      db.setConversationHistory("tenant-a", convId, {
+        backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",
+        exhausted: false,
+      });
+      expect(db.getConversationHistory("tenant-a", convId)).toEqual({
+        backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",
+        exhausted: false,
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("rebuilds legacy FTS5 index aligned with messages.rowid on upgrade to user_version 2", () => {
+    const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-cachedb-mig-"));
+    const dbPath = NodePath.join(tmpDir, "cache.db");
+    try {
+      const seeded = openCacheDb(dbPath);
+      seeded.upsertMessages([
+        {
+          id: "msg-legacy",
+          conversationId: "19:legacy@unq.gbl.spaces",
+          tenantId: "tenant-a",
+          rootMessageId: null,
+          subject: "Migration",
+          fromMri: "8:orgid:maya",
+          fromDisplayName: "Maya Lin",
+          contentHtml: "<p>Legacy searchable content</p>",
+          plainText: "Legacy searchable content",
+          messageType: "RichText/Html",
+          createdAt: "2026-12-15T10:00:00.000Z",
+          editedAt: null,
+          deleted: false,
+          isSelf: false,
+          pinned: false,
+          bookmarked: false,
+          reactions: [],
+          attachments: [],
+          cards: [],
+          quote: null,
+          mentions: [],
+          replyCount: 0,
+          readByCount: 1,
+        },
+      ]);
+      seeded.close();
+
+      const raw = new DatabaseSync(dbPath);
+      raw.exec("DELETE FROM messages_fts");
+      raw.exec(
+        "INSERT INTO messages_fts (rowid, message_id, conversation_id, tenant_id, from_display_name, plain_text) VALUES (9999, 'msg-legacy', '19:legacy@unq.gbl.spaces', 'tenant-a', 'Maya Lin', 'Legacy searchable content')",
+      );
+      raw.exec("PRAGMA user_version = 0");
+      raw.close();
+
+      const migrated = openCacheDb(dbPath);
+      try {
+        const hits = migrated.searchMessages({ tenantId: "tenant-a", query: "searchable" });
+        expect(hits).toHaveLength(1);
+        expect(hits[0]?.messageId).toBe("msg-legacy");
+
+        migrated.markMessageDeleted("tenant-a", "19:legacy@unq.gbl.spaces", "msg-legacy");
+        expect(migrated.searchMessages({ tenantId: "tenant-a", query: "searchable" })).toHaveLength(
+          0,
+        );
+      } finally {
+        migrated.close();
+      }
+    } finally {
+      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

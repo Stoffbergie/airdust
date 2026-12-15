@@ -6,3 +6,8 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 apps/mcp-pipe/target/
+.claude/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/verify-teamdust/

@@ -370,6 +370,16 @@ pub fn run_init(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn parse_endpoint_url(raw: &str) -> Option<(String, u16)> {
+    let trimmed = raw.trim().trim_start_matches("http://");
+    let (host, port_str) = trimmed.split_once(':')?;
+    if host.is_empty() {
+        return None;
+    }
+    let port = port_str.trim_end_matches('/').parse::<u16>().ok()?;
+    Some((host.to_string(), port))
+}
+
 pub fn run_doctor(json_out: bool) -> Result<(), String> {
     let is_fake = env::var("TEAMDUST_MODE").map(|v| v == "fake").unwrap_or(false);
     let cfg = config_dir()?;
@@ -387,30 +397,47 @@ pub fn run_doctor(json_out: bool) -> Result<(), String> {
         false
     };
 
-    let endpoint_value: Option<Value> = fs::read_to_string(&endpoint_path)
+    let env_endpoint = env::var("TEAMDUST_URL")
         .ok()
-        .and_then(|s| serde_json::from_str(&s).ok());
+        .and_then(|raw| parse_endpoint_url(&raw));
+
+    let (resolved_endpoint, endpoint_source) = if let Some(ep) = env_endpoint {
+        (Some(ep), "TEAMDUST_URL".to_string())
+    } else {
+        let from_file = fs::read_to_string(&endpoint_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|ep| {
+                let host = ep["host"].as_str()?.to_string();
+                let port = u16::try_from(ep["port"].as_u64()?).ok()?;
+                Some((host, port))
+            });
+        (from_file, endpoint_path.display().to_string())
+    };
+
+    let endpoint_url = resolved_endpoint
+        .as_ref()
+        .map(|(host, port)| format!("http://{host}:{port}"));
+
     let mut server_healthy = false;
     let mut owner = Value::Null;
     let mut mode = Value::Null;
 
-    if let Some(ep) = &endpoint_value {
-        if let (Some(host), Some(port)) = (ep["host"].as_str(), ep["port"].as_u64()) {
-            if let Ok(resp) = loopback_request(
-                host,
-                port as u16,
-                "GET",
-                "/health",
-                None,
-                None,
-                Duration::from_secs(2),
-            ) {
-                if resp.status == 200 {
-                    server_healthy = true;
-                    if let Ok(v) = serde_json::from_str::<Value>(&resp.body) {
-                        owner = v["owner"].clone();
-                        mode = v["mode"].clone();
-                    }
+    if let Some((host, port)) = &resolved_endpoint {
+        if let Ok(resp) = loopback_request(
+            host,
+            *port,
+            "GET",
+            "/health",
+            None,
+            None,
+            Duration::from_secs(2),
+        ) {
+            if resp.status == 200 {
+                server_healthy = true;
+                if let Ok(v) = serde_json::from_str::<Value>(&resp.body) {
+                    owner = v["owner"].clone();
+                    mode = v["mode"].clone();
                 }
             }
         }
@@ -421,6 +448,8 @@ pub fn run_doctor(json_out: bool) -> Result<(), String> {
         "tokenPath": token_path.display().to_string(),
         "tokenPermissionsOk": token_ok,
         "endpointPath": endpoint_path.display().to_string(),
+        "endpoint": endpoint_url,
+        "endpointSource": endpoint_source,
         "serverHealthy": server_healthy,
         "owner": owner,
         "mode": mode,
@@ -429,6 +458,10 @@ pub fn run_doctor(json_out: bool) -> Result<(), String> {
     if json_out {
         println!("{}", serde_json::to_string_pretty(&report).unwrap());
     } else {
+        let endpoint_label = match &endpoint_url {
+            Some(url) => format!("{url} via {endpoint_source}"),
+            None => endpoint_source,
+        };
         println!("Teamdust doctor:");
         println!(
             "  Token ({}) : {}",
@@ -437,7 +470,7 @@ pub fn run_doctor(json_out: bool) -> Result<(), String> {
         );
         println!(
             "  Server ({}) : {}",
-            endpoint_path.display(),
+            endpoint_label,
             if server_healthy { "healthy" } else { "not running" }
         );
     }
@@ -446,5 +479,24 @@ pub fn run_doctor(json_out: bool) -> Result<(), String> {
         Ok(())
     } else {
         Err("One or more doctor checks failed.".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_endpoint_url;
+
+    #[test]
+    fn parses_teamdust_url_override() {
+        assert_eq!(
+            parse_endpoint_url("http://127.0.0.1:4783/"),
+            Some(("127.0.0.1".to_string(), 4783))
+        );
+        assert_eq!(
+            parse_endpoint_url("127.0.0.1:5000"),
+            Some(("127.0.0.1".to_string(), 5000))
+        );
+        assert_eq!(parse_endpoint_url("http://:4783"), None);
+        assert_eq!(parse_endpoint_url("not-a-url"), None);
     }
 }

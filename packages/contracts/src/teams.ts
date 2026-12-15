@@ -104,11 +104,68 @@ export const MessageMention = Schema.Struct({
 });
 export type MessageMention = typeof MessageMention.Type;
 
+export const AdaptiveCardTone = Schema.Literals([
+  "default",
+  "accent",
+  "good",
+  "warning",
+  "attention",
+]);
+export type AdaptiveCardTone = typeof AdaptiveCardTone.Type;
+
+export const AdaptiveCardFact = Schema.Struct({
+  title: Schema.String,
+  value: Schema.String,
+});
+export type AdaptiveCardFact = typeof AdaptiveCardFact.Type;
+
+export const AdaptiveCardAction = Schema.Struct({
+  title: Schema.String,
+  url: Schema.String,
+  style: Schema.Literals(["default", "positive", "destructive"]),
+});
+export type AdaptiveCardAction = typeof AdaptiveCardAction.Type;
+
+export const AdaptiveCardBlock = Schema.Union([
+  Schema.TaggedStruct("Text", {
+    text: Schema.String,
+    weight: Schema.Literals(["default", "bolder", "lighter"]),
+    size: Schema.Literals(["small", "default", "medium", "large"]),
+    color: Schema.Literals(["default", "accent", "good", "warning", "attention", "subtle"]),
+    isSubtle: Schema.Boolean,
+  }),
+  Schema.TaggedStruct("Facts", {
+    items: Schema.Array(AdaptiveCardFact),
+  }),
+  Schema.TaggedStruct("Image", {
+    url: Schema.String,
+    alt: Schema.String,
+  }),
+  Schema.TaggedStruct("Code", {
+    code: Schema.String,
+    language: Schema.NullOr(Schema.String),
+  }),
+]);
+export type AdaptiveCardBlock = typeof AdaptiveCardBlock.Type;
+
+export const MessageCard = Schema.Struct({
+  id: Schema.String,
+  provider: Schema.NullOr(Schema.String),
+  title: Schema.NullOr(Schema.String),
+  subtitle: Schema.NullOr(Schema.String),
+  summary: Schema.NullOr(Schema.String),
+  accent: AdaptiveCardTone,
+  blocks: Schema.Array(AdaptiveCardBlock),
+  actions: Schema.Array(AdaptiveCardAction),
+});
+export type MessageCard = typeof MessageCard.Type;
+
 export const Message = Schema.Struct({
   id: MessageId,
   conversationId: ConversationId,
   tenantId: TenantId,
   rootMessageId: Schema.NullOr(MessageId),
+  subject: Schema.NullOr(Schema.String),
   fromMri: Schema.String,
   fromDisplayName: Schema.String,
   contentHtml: Schema.String,
@@ -118,14 +175,24 @@ export const Message = Schema.Struct({
   editedAt: Schema.NullOr(Schema.String),
   deleted: Schema.Boolean,
   isSelf: Schema.Boolean,
+  pinned: Schema.Boolean,
+  bookmarked: Schema.Boolean,
   reactions: Schema.Array(MessageReaction),
   attachments: Schema.Array(MessageAttachment),
+  cards: Schema.Array(MessageCard),
   quote: Schema.NullOr(MessageQuote),
   mentions: Schema.Array(MessageMention),
   replyCount: Schema.Int,
   readByCount: Schema.Int,
 });
 export type Message = typeof Message.Type;
+
+export const BookmarkedMessage = Schema.Struct({
+  message: Message,
+  conversationTitle: Schema.String,
+  conversationKind: ConversationKind,
+});
+export type BookmarkedMessage = typeof BookmarkedMessage.Type;
 
 export const Conversation = Schema.Struct({
   id: ConversationId,
@@ -226,6 +293,21 @@ export const SearchResult = Schema.Struct({
 });
 export type SearchResult = typeof SearchResult.Type;
 
+export const IncomingMessageNotice = Schema.Struct({
+  messageId: MessageId,
+  fromDisplayName: Schema.String,
+  preview: Schema.String,
+  isSelf: Schema.Boolean,
+});
+export type IncomingMessageNotice = typeof IncomingMessageNotice.Type;
+
+export const MessagePage = Schema.Struct({
+  messages: Schema.Array(Message),
+  nextBefore: Schema.NullOr(Schema.String),
+  hasMore: Schema.Boolean,
+});
+export type MessagePage = typeof MessagePage.Type;
+
 export const TeamsChange = Schema.Union([
   Schema.TaggedStruct("ConversationsUpdated", {
     tenantId: TenantId,
@@ -234,6 +316,18 @@ export const TeamsChange = Schema.Union([
   Schema.TaggedStruct("MessagesUpdated", {
     tenantId: TenantId,
     conversationId: ConversationId,
+    incoming: Schema.optional(IncomingMessageNotice),
+  }),
+  Schema.TaggedStruct("TypingIndicator", {
+    tenantId: TenantId,
+    conversationId: ConversationId,
+    userMri: UserMri,
+    displayName: Schema.String,
+    isTyping: Schema.Boolean,
+    expiresAt: Schema.String,
+  }),
+  Schema.TaggedStruct("ActivityUpdated", {
+    tenantId: TenantId,
   }),
   Schema.TaggedStruct("PresenceUpdated", {
     tenantId: TenantId,
@@ -253,6 +347,11 @@ export const SwitchAccountInput = Schema.Struct({
   tenantId: TenantId,
 });
 export type SwitchAccountInput = typeof SwitchAccountInput.Type;
+
+export const GetCountsInput = Schema.Struct({
+  tenantId: Schema.optional(TenantId),
+});
+export type GetCountsInput = typeof GetCountsInput.Type;
 
 export const ListConversationsInput = Schema.Struct({
   tenantId: Schema.optional(TenantId),
@@ -283,11 +382,43 @@ export const SendMessageInput = Schema.Struct({
   tenantId: Schema.optional(TenantId),
   content: NonEmptyString,
   format: Schema.optional(Schema.Literals(["text", "html"])),
+  subject: Schema.optional(Schema.String),
   rootMessageId: Schema.optional(MessageId),
   replyToMessageId: Schema.optional(MessageId),
   mentions: Schema.optional(Schema.Array(MessageMention)),
 });
 export type SendMessageInput = typeof SendMessageInput.Type;
+
+export const ForwardMessageInput = Schema.Struct({
+  sourceConversationId: ConversationId,
+  messageId: MessageId,
+  targetConversationId: ConversationId,
+  tenantId: Schema.optional(TenantId),
+  comment: Schema.optional(Schema.String),
+});
+export type ForwardMessageInput = typeof ForwardMessageInput.Type;
+
+export const PinMessageInput = Schema.Struct({
+  conversationId: ConversationId,
+  messageId: MessageId,
+  tenantId: Schema.optional(TenantId),
+  pinned: Schema.Boolean,
+});
+export type PinMessageInput = typeof PinMessageInput.Type;
+
+export const BookmarkMessageInput = Schema.Struct({
+  conversationId: ConversationId,
+  messageId: MessageId,
+  tenantId: Schema.optional(TenantId),
+  bookmarked: Schema.Boolean,
+});
+export type BookmarkMessageInput = typeof BookmarkMessageInput.Type;
+
+export const ListBookmarkedMessagesInput = Schema.Struct({
+  tenantId: Schema.optional(TenantId),
+  limit: Schema.optional(Schema.Int),
+});
+export type ListBookmarkedMessagesInput = typeof ListBookmarkedMessagesInput.Type;
 
 export const EditMessageInput = Schema.Struct({
   conversationId: ConversationId,
@@ -412,6 +543,7 @@ export const SendAttachmentInput = Schema.Struct({
   mimeType: NonEmptyString,
   dataBase64: NonEmptyString,
   caption: Schema.optional(Schema.String),
+  rootMessageId: Schema.optional(MessageId),
 });
 export type SendAttachmentInput = typeof SendAttachmentInput.Type;
 
@@ -420,6 +552,7 @@ export const ScopeCounts = Schema.Struct({
   unreadChannels: Schema.Int,
   unreadActivity: Schema.Int,
   savedCount: Schema.Int,
+  bookmarkedCount: Schema.Int,
   snoozedCount: Schema.Int,
   upcomingMeetingsToday: Schema.Int,
 });

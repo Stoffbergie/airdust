@@ -17,7 +17,12 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../../config.ts";
-import { getSharedTeamsApiClient, type TeamsAuthSession } from "../TeamsApi.ts";
+import {
+  getSharedTeamsApiClient,
+  type TeamsApiClient,
+  type TeamsAuthSession,
+} from "../TeamsApi.ts";
+import { discoverTeamsAccounts } from "../tokenStore.ts";
 import { applyLocalState, buildInitialSnapshot, CallService } from "./CallService.ts";
 import {
   buildAcceptanceAckPayload,
@@ -55,6 +60,18 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+async function resolveTeamsApiClient(tenantId?: string): Promise<TeamsApiClient> {
+  if (tenantId !== undefined && tenantId.trim().length > 0) {
+    return getSharedTeamsApiClient(tenantId.trim());
+  }
+  const accounts = await discoverTeamsAccounts();
+  const first = accounts[0];
+  if (first === undefined) {
+    throw new Error("No signed-in Microsoft Teams account found.");
+  }
+  return getSharedTeamsApiClient(first.tenantId);
 }
 
 function toCallError(operation: string, cause: unknown): TeamsApiError {
@@ -321,7 +338,7 @@ export const layer = Layer.effect(
           }
           return yield* Effect.tryPromise({
             try: async () => {
-              const api = getSharedTeamsApiClient(input.tenantId);
+              const api = await resolveTeamsApiClient(input.tenantId);
               const session = await api.ensureSession();
               const [trap] = await Promise.all([
                 fetchTrapIceServers({
@@ -365,7 +382,7 @@ export const layer = Layer.effect(
           return yield* Effect.tryPromise({
             try: async () => {
               try {
-                const api = getSharedTeamsApiClient(input.tenantId);
+                const api = await resolveTeamsApiClient(input.tenantId);
                 const session = await api.ensureSession();
                 const trouter = await ensureTrouterConnected(session);
                 const allocation = trouter.currentAllocation;
@@ -495,7 +512,7 @@ export const layer = Layer.effect(
           return yield* Effect.tryPromise({
             try: async () => {
               try {
-                const api = getSharedTeamsApiClient(input.tenantId);
+                const api = await resolveTeamsApiClient(input.tenantId);
                 const session = await api.ensureSession();
                 const trouter = await ensureTrouterConnected(session);
                 const allocation = trouter.currentAllocation;

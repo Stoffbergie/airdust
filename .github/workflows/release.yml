@@ -1,0 +1,260 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build macOS app
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the tag matches the app version
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          desktop_version="$(node -p "require('./apps/desktop/package.json').version")"
+          cargo_version="$(sed -n 's/^version = "\(.*\)"/\1/p' apps/mcp-pipe/Cargo.toml | head -1)"
+          test "$tag_version" = "$desktop_version"
+          test "$tag_version" = "$cargo_version"
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.14.0"
+          cache: pnpm
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/mcp-pipe
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Import Apple Developer ID signing certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          has_sign=0
+          for value in "$APPLE_CERTIFICATE" "$APPLE_CERTIFICATE_PASSWORD" "$APPLE_SIGNING_IDENTITY"; do
+            if [ -n "$value" ]; then has_sign=$((has_sign + 1)); fi
+          done
+          if [ "$has_sign" -gt 0 ] && [ "$has_sign" -lt 3 ]; then
+            echo "Incomplete Apple signing secrets: set APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, and APPLE_SIGNING_IDENTITY together." >&2
+            exit 1
+          fi
+          if [ "$has_sign" -eq 0 ]; then
+            echo "No Apple Developer ID secrets configured; building unsigned (ad hoc) artifacts."
+            exit 0
+          fi
+
+          CERT_PATH="$RUNNER_TEMP/certificate.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 12)"
+
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$CERT_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security default-keychain -s "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          rm -f "$CERT_PATH"
+
+          echo "Verifying signing identity:"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+
+      - name: Build desktop app and auto-update archive
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: pnpm run build:desktop -- --release
+
+      - name: Verify update pack reconstruction and code signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PACK_FILE="$(ls release/Teamdust-*-arm64.pack.zst | head -n 1)"
+          node scripts/verify-update-pack.ts \
+            --pack "$PACK_FILE" \
+            --installed release/mac-arm64/Teamdust.app \
+            --expected release/mac-arm64/Teamdust.app \
+            --verify-codesign
+
+          PREV_TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')"
+          if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$GITHUB_REF_NAME" ]; then
+            PREV_DIR="$RUNNER_TEMP/prev-release"
+            mkdir -p "$PREV_DIR"
+            if gh release download "$PREV_TAG" --repo "$GITHUB_REPOSITORY" --pattern "Teamdust-*-arm64.zip" --dir "$PREV_DIR"; then
+              PREV_ZIP="$(ls "$PREV_DIR"/Teamdust-*-arm64.zip | head -n 1)"
+              ditto -x -k "$PREV_ZIP" "$PREV_DIR/unpacked"
+              PREV_ELECTRON="$(plutil -extract CFBundleVersion raw "$PREV_DIR/unpacked/Teamdust.app/Contents/Frameworks/Electron Framework.framework/Resources/Info.plist" 2>/dev/null || true)"
+              NEW_ELECTRON="$(plutil -extract CFBundleVersion raw "release/mac-arm64/Teamdust.app/Contents/Frameworks/Electron Framework.framework/Resources/Info.plist" 2>/dev/null || true)"
+              if [ -n "$PREV_ELECTRON" ] && [ "$PREV_ELECTRON" = "$NEW_ELECTRON" ]; then
+                echo "Verifying cross-version update pack from $PREV_TAG (Electron $PREV_ELECTRON)..."
+                node scripts/verify-update-pack.ts \
+                  --pack "$PACK_FILE" \
+                  --installed "$PREV_DIR/unpacked/Teamdust.app" \
+                  --expected release/mac-arm64/Teamdust.app \
+                  --verify-codesign
+              else
+                echo "Skipping cross-version pack check: Electron changed ($PREV_ELECTRON -> $NEW_ELECTRON)."
+              fi
+            fi
+            rm -rf "$PREV_DIR"
+          fi
+
+      - name: Build standalone helper bundle
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: pnpm run build:helper -- --skip-build
+
+      - name: Pack disk image and notarize DMG + Helper in parallel
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          mkdir dmg
+          ditto release/mac-arm64/Teamdust.app dmg/Teamdust.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Teamdust -srcfolder dmg -fs APFS -format ULFO Teamdust-arm64.dmg
+          hdiutil verify Teamdust-arm64.dmg
+          if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" Teamdust-arm64.dmg
+            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+              HELPER_APP="release/mac-arm64/Teamdust Helper.app"
+              HELPER_ZIP="$RUNNER_TEMP/Teamdust-Helper.zip"
+              ditto -c -k --keepParent "$HELPER_APP" "$HELPER_ZIP"
+
+              submit_notary() {
+                xcrun notarytool submit "$1" \
+                  --apple-id "$APPLE_ID" \
+                  --password "$APPLE_PASSWORD" \
+                  --team-id "$APPLE_TEAM_ID" \
+                  --output-format json \
+                | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (!d.id) process.exit(1); console.log(d.id);'
+              }
+
+              wait_notary() {
+                local label="$1"
+                local id="$2"
+                local out
+                out="$(xcrun notarytool wait "$id" \
+                  --apple-id "$APPLE_ID" \
+                  --password "$APPLE_PASSWORD" \
+                  --team-id "$APPLE_TEAM_ID" \
+                  --output-format json)"
+                echo "[$label] $out"
+                printf '%s' "$out" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (d.status !== "Accepted") process.exit(1);'
+              }
+
+              DMG_ID="$(submit_notary Teamdust-arm64.dmg)"
+              HELPER_ID="$(submit_notary "$HELPER_ZIP")"
+              rm -f "$HELPER_ZIP"
+
+              wait_notary dmg "$DMG_ID" &
+              PID_DMG=$!
+              wait_notary helper "$HELPER_ID" &
+              PID_HELPER=$!
+              wait "$PID_DMG"
+              wait "$PID_HELPER"
+
+              xcrun stapler staple Teamdust-arm64.dmg
+              xcrun stapler validate Teamdust-arm64.dmg
+              xcrun stapler staple "$HELPER_APP"
+              xcrun stapler validate "$HELPER_APP"
+            fi
+          fi
+
+      - name: Pack the standalone CLI and MCP helper archive
+        run: |
+          set -euo pipefail
+          mkdir cli-bundle
+          ditto "release/mac-arm64/Teamdust Helper.app" "cli-bundle/Teamdust Helper.app"
+          cp release/mac-arm64/install-helper.sh cli-bundle/install.sh
+          chmod 755 cli-bundle/install.sh
+          COPYFILE_DISABLE=1 tar -czf teamdust-cli-arm64.tar.gz -C cli-bundle "Teamdust Helper.app" install.sh
+
+      - name: Collect release artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp Teamdust-arm64.dmg teamdust-cli-arm64.tar.gz release/latest-mac.yml release/update-arm64.json release-assets/
+          cp release/Teamdust-*.zip release/Teamdust-*.zip.blockmap release/Teamdust-*.pack.zst release-assets/
+          ls -la release-assets/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Teamdust-arm64
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: [build]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Teamdust-arm64
+          path: release-assets
+
+      - run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum Teamdust-arm64.dmg Teamdust-*.zip Teamdust-*.pack.zst teamdust-cli-arm64.tar.gz > SHA256SUMS
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+
+      - name: Update Homebrew casks
+        if: env.GH_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          dmg_sha="$(awk '$2 == "Teamdust-arm64.dmg" { print $1 }' release-assets/SHA256SUMS)"
+          cli_sha="$(awk '$2 == "teamdust-cli-arm64.tar.gz" { print $1 }' release-assets/SHA256SUMS)"
+          test -n "$dmg_sha"
+          test -n "$cli_sha"
+          jq -n \
+            --arg version "$version" \
+            --arg dmg_sha "$dmg_sha" \
+            --arg cli_sha "$cli_sha" \
+            '{event_type: "update-teamdust-casks", client_payload: {version: $version, dmg_sha: $dmg_sha, cli_sha: $cli_sha}}' \
+            | gh api --method POST repos/Stoffbergie/homebrew-tap/dispatches --input -
