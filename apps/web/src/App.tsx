@@ -282,6 +282,9 @@ export function App() {
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [manualUnreadSelection, setManualUnreadSelection] = useState<SelectedConversation | null>(
+    null,
+  );
   const [windowFocused, setWindowFocused] = useState<boolean>(
     () => typeof document !== "undefined" && !document.hidden && document.hasFocus(),
   );
@@ -294,7 +297,6 @@ export function App() {
   const loadingOlderRef = useRef(false);
   const messagesLoadSeqRef = useRef(0);
   const notifiedMessageIdsRef = useRef<Set<string>>(new Set());
-  const manuallyMarkedUnreadRef = useRef<Set<string>>(new Set());
   const lastTypingSentAtRef = useRef<Map<string, number>>(new Map());
   const refreshInFlightRef = useRef(false);
   const refreshPendingRef = useRef(false);
@@ -651,7 +653,13 @@ export function App() {
             if (change._tag === "MessagesUpdated") {
               const incoming = change.incoming;
               if (incoming !== undefined) {
-                manuallyMarkedUnreadRef.current.delete(change.conversationId);
+                setManualUnreadSelection((prev) =>
+                  prev !== null &&
+                  prev.tenantId === change.tenantId &&
+                  prev.conversationId === change.conversationId
+                    ? null
+                    : prev,
+                );
                 setTypingByConversation((prev) => {
                   if (!(change.conversationId in prev)) return prev;
                   const copy = { ...prev };
@@ -899,22 +907,28 @@ export function App() {
   const activeConversationUnread =
     activeConversation !== null &&
     (activeConversation.isUnread || activeConversation.unreadCount > 0);
+  const activeMessagesLoaded =
+    activeConversationTenantId !== null &&
+    activeConversationId !== null &&
+    pagination.tenantId === activeConversationTenantId &&
+    pagination.conversationId === activeConversationId;
+  const activeManuallyUnread = selected !== null && manualUnreadSelection === selected;
 
   useEffect(() => {
     if (
       activeConversationTenantId === null ||
       activeConversationId === null ||
+      !activeMessagesLoaded ||
       !threadVisible ||
       !windowFocused ||
       status?.mode === "readonly" ||
       !activeConversationUnread ||
-      manuallyMarkedUnreadRef.current.has(`${activeConversationTenantId}:${activeConversationId}`)
+      activeManuallyUnread
     ) {
       return;
     }
     const tenantId = activeConversationTenantId;
     const convId = activeConversationId;
-    const convKey = `${tenantId}:${convId}`;
     const timer = window.setTimeout(() => {
       if (
         selectedRef.current?.tenantId !== tenantId ||
@@ -923,7 +937,6 @@ export function App() {
         return;
       }
       if (document.hidden || !document.hasFocus()) return;
-      if (manuallyMarkedUnreadRef.current.has(convKey)) return;
       void runTeamdust(
         Effect.gen(function* () {
           const rpc = yield* TeamdustClient;
@@ -944,6 +957,8 @@ export function App() {
     activeConversationId,
     activeConversationTenantId,
     activeConversationUnread,
+    activeManuallyUnread,
+    activeMessagesLoaded,
     refreshSnapshot,
     status?.mode,
     threadVisible,
@@ -952,15 +967,8 @@ export function App() {
 
   const openConversation = useCallback(
     (conversationId: string) => {
-      const previous = selectedRef.current;
       const target = selectConversationById(conversationId);
       if (target === null) return;
-      if (
-        previous !== null &&
-        (previous.tenantId !== target.tenantId || previous.conversationId !== target.id)
-      ) {
-        manuallyMarkedUnreadRef.current.delete(`${previous.tenantId}:${previous.conversationId}`);
-      }
       setSearchActive(false);
       setSearchQuery("");
       if (target.kind === "channel") {
@@ -975,12 +983,7 @@ export function App() {
   const toggleRead = useCallback(async () => {
     if (activeConversation === null) return;
     const nextRead = activeConversation.isUnread || activeConversation.unreadCount > 0;
-    const convKey = `${activeConversation.tenantId}:${activeConversation.id}`;
-    if (nextRead) {
-      manuallyMarkedUnreadRef.current.delete(convKey);
-    } else {
-      manuallyMarkedUnreadRef.current.add(convKey);
-    }
+    setManualUnreadSelection(nextRead ? null : selected);
     await runTeamdust(
       Effect.gen(function* () {
         const rpc = yield* TeamdustClient;
@@ -992,7 +995,7 @@ export function App() {
       }),
     );
     void refreshSnapshot();
-  }, [activeConversation, refreshSnapshot]);
+  }, [activeConversation, refreshSnapshot, selected]);
 
   const toggleFavorite = useCallback(async () => {
     if (activeConversation === null) return;
