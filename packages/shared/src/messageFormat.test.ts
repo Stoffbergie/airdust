@@ -128,5 +128,31 @@ describe("messageFormat", () => {
     expect(forwarded).toContain("https://acme.sharepoint.com/report.pdf");
     expect(forwarded).toContain("ENG-412");
     expect(forwarded).toContain("https://linear.app/acme/issue/ENG-412");
+
+    const actionOnlyForward = buildForwardedMessageHtml({
+      originalAuthor: "CI Bot",
+      sourceTitle: "Releases",
+      originalText: "",
+      cards: [
+        {
+          id: "c-2",
+          provider: "GitHub",
+          title: null,
+          subtitle: null,
+          summary: null,
+          accent: "good",
+          blocks: [],
+          actions: [
+            {
+              title: "View build",
+              url: "https://github.com/Stoffbergie/teamdust/actions",
+              style: "default",
+            },
+          ],
+        },
+      ],
+    });
+    expect(actionOnlyForward).toContain("View build");
+    expect(actionOnlyForward).toContain("https://github.com/Stoffbergie/teamdust/actions");
   });
 });

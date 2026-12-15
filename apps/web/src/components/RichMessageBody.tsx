@@ -154,7 +154,7 @@ function isBareUrlLink(href: string, children: ReadonlyArray<RichNode>): boolean
   if (only?.kind !== "text") return false;
   const text = only.text.trim().replace(/\/+$/, "");
   const normalizedHref = href.trim().replace(/\/+$/, "");
-  return text === normalizedHref || text.startsWith("http://") || text.startsWith("https://");
+  return text === normalizedHref;
 }
 
 function renderNodes(

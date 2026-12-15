@@ -44,4 +44,20 @@ describe("codeHighlight", () => {
     const py = tokenizeCode("result = a // b", "python");
     expect(py[0]?.tokens.some((t) => t.kind === "comment")).toBe(false);
   });
+
+  it("carries multiline block comments and multiline strings across lines", () => {
+    const blockComment = tokenizeCode("/*\nconst secret = 1;\n*/\nconst ok = 2;", "ts");
+    expect(blockComment[0]?.tokens).toEqual([{ kind: "comment", text: "/*" }]);
+    expect(blockComment[1]?.tokens).toEqual([{ kind: "comment", text: "const secret = 1;" }]);
+    expect(blockComment[2]?.tokens).toEqual([{ kind: "comment", text: "*/" }]);
+    expect(blockComment[3]?.tokens.some((t) => t.kind === "keyword" && t.text === "const")).toBe(
+      true,
+    );
+
+    const templateStr = tokenizeCode("const s = `hello\nconst fake = 1\n`;", "ts");
+    expect(templateStr[1]?.tokens).toEqual([{ kind: "string", text: "const fake = 1" }]);
+
+    const pyTriple = tokenizeCode('"""\ndef not_a_func():\n"""', "python");
+    expect(pyTriple[1]?.tokens).toEqual([{ kind: "string", text: "def not_a_func():" }]);
+  });
 });

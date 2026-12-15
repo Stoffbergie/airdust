@@ -151,5 +151,9 @@ describe("richMessage", () => {
 
     const globs = parseInlineCardMarkdown("*.ts, *.tsx and 5 * 3 * 2");
     expect(globs.some((n) => n.kind === "italic")).toBe(false);
+
+    const manyBrackets = "[".repeat(20_000) + " [ok](https://github.com/Stoffbergie/teamdust)";
+    const parsedMany = parseInlineCardMarkdown(manyBrackets);
+    expect(parsedMany.some((n) => n.kind === "link" && n.label === "ok")).toBe(true);
   });
 });

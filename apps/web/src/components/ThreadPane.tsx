@@ -179,12 +179,16 @@ function collectConversationImages(
         visitNodes(node.children);
       } else if (node.kind === "list") {
         for (const item of node.items) visitNodes(item);
+      } else if (node.kind === "table") {
+        for (const row of node.rows) {
+          for (const cell of row.cells) visitNodes(cell);
+        }
       }
     }
   };
   for (const msg of [...messages, ...threadReplies]) {
     if (msg.deleted) continue;
-    if (msg.contentHtml.includes("<img")) {
+    if (/<img\b/i.test(msg.contentHtml)) {
       visitNodes(parseRichMessageHtml(msg.contentHtml, { stripReplyQuote: true }));
     }
     for (const att of msg.attachments) {
@@ -308,6 +312,8 @@ export function ThreadPane({
   const [hoveredLinkState, setHoveredLinkState] = useState<{
     readonly conversationId: string;
     readonly threadRootId: string | null;
+    readonly messagesRef: ReadonlyArray<Message>;
+    readonly repliesRef: ReadonlyArray<Message>;
     readonly href: string;
   } | null>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
@@ -346,13 +352,17 @@ export function ThreadPane({
     setHoveredLinkState({
       conversationId: activeConversationKey,
       threadRootId: activeThreadRootId,
+      messagesRef: messages,
+      repliesRef: threadReplies,
       href,
     });
   };
   const hoveredLink =
     activeConversationKey !== null &&
     hoveredLinkState?.conversationId === activeConversationKey &&
-    hoveredLinkState.threadRootId === activeThreadRootId
+    hoveredLinkState.threadRootId === activeThreadRootId &&
+    hoveredLinkState.messagesRef === messages &&
+    hoveredLinkState.repliesRef === threadReplies
       ? hoveredLinkState.href
       : null;
   const latestSelfMessageId = useMemo(() => {

@@ -414,7 +414,7 @@ export function buildForwardedMessageHtml(options: {
     parts.push(`<p>${escapeHtml(bodyTrimmed).replaceAll("\n", "<br/>")}</p>`);
   }
   for (const card of options.cards ?? []) {
-    const label = card.title || card.summary;
+    const label = card.title || card.summary || card.actions[0]?.title;
     const prefix = card.provider ? `${card.provider}: ` : "";
     const firstActionUrl = card.actions.length > 0 ? safeForwardHref(card.actions[0]!.url) : null;
     if (label && firstActionUrl !== null) {

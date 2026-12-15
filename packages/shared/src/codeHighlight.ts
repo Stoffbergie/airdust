@@ -244,12 +244,60 @@ function pushToken(tokens: Array<CodeToken>, kind: CodeTokenKind, text: string):
   tokens.push({ kind, text });
 }
 
-function tokenizeLine(line: string, lang: string): ReadonlyArray<CodeToken> {
+type MultilineQuote = "`" | '"""' | "'''" | null;
+
+interface LineScanState {
+  inBlockComment: boolean;
+  multilineQuote: MultilineQuote;
+}
+
+function scanMultilineQuote(
+  line: string,
+  start: number,
+  quote: Exclude<MultilineQuote, null>,
+): { readonly end: number; readonly closed: boolean } {
+  const len = line.length;
+  let j = start;
+  while (j < len) {
+    if (line[j] === "\\" && j + 1 < len) {
+      j += 2;
+      continue;
+    }
+    if (quote.length === 1) {
+      if (line[j] === quote) return { end: j + 1, closed: true };
+    } else if (line.startsWith(quote, j)) {
+      return { end: j + quote.length, closed: true };
+    }
+    j += 1;
+  }
+  return { end: len, closed: false };
+}
+
+function tokenizeLine(line: string, lang: string, state: LineScanState): ReadonlyArray<CodeToken> {
   const tokens: Array<CodeToken> = [];
   const len = line.length;
   let i = 0;
 
-  if (lang === "yaml") {
+  if (state.inBlockComment) {
+    const end = line.indexOf("*/");
+    if (end < 0) {
+      return [{ kind: "comment", text: line }];
+    }
+    pushToken(tokens, "comment", line.slice(0, end + 2));
+    state.inBlockComment = false;
+    i = end + 2;
+  } else if (state.multilineQuote !== null) {
+    const activeQuote = state.multilineQuote;
+    const scanned = scanMultilineQuote(line, 0, activeQuote);
+    pushToken(tokens, "string", line.slice(0, scanned.end));
+    if (!scanned.closed) {
+      return tokens;
+    }
+    state.multilineQuote = null;
+    i = scanned.end;
+  }
+
+  if (i === 0 && lang === "yaml") {
     const trimmed = line.trimStart();
     const indent = len - trimmed.length;
     if (trimmed.startsWith("#")) {
@@ -282,13 +330,40 @@ function tokenizeLine(line: string, lang: string): ReadonlyArray<CodeToken> {
 
     if (allowSlashComments && ch === "/" && next === "*") {
       const end = line.indexOf("*/", i + 2);
-      const stop = end >= 0 ? end + 2 : len;
-      pushToken(tokens, "comment", line.slice(i, stop));
-      i = stop;
+      if (end < 0) {
+        pushToken(tokens, "comment", line.slice(i));
+        state.inBlockComment = true;
+        break;
+      }
+      pushToken(tokens, "comment", line.slice(i, end + 2));
+      i = end + 2;
       continue;
     }
 
-    if (ch === '"' || ch === "'" || (ch === "`" && lang !== "sql")) {
+    if (lang === "python" && (line.startsWith('"""', i) || line.startsWith("'''", i))) {
+      const triple: '"""' | "'''" = line.startsWith('"""', i) ? '"""' : "'''";
+      const scanned = scanMultilineQuote(line, i + 3, triple);
+      pushToken(tokens, "string", line.slice(i, scanned.end));
+      if (!scanned.closed) {
+        state.multilineQuote = triple;
+        break;
+      }
+      i = scanned.end;
+      continue;
+    }
+
+    if (ch === "`" && lang !== "sql") {
+      const scanned = scanMultilineQuote(line, i + 1, "`");
+      pushToken(tokens, "string", line.slice(i, scanned.end));
+      if (!scanned.closed) {
+        state.multilineQuote = "`";
+        break;
+      }
+      i = scanned.end;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'") {
       const quote = ch;
       let j = i + 1;
       while (j < len) {
@@ -388,6 +463,8 @@ export function tokenizeCode(
   const normalized = normalizeLanguage(language);
   const isDiff = normalized === "diff" || (normalized === "" && looksLikeDiff(lines));
 
+  const state: LineScanState = { inBlockComment: false, multilineQuote: null };
+
   return lines.map((line): HighlightedCodeLine => {
     if (isDiff) {
       if (line.startsWith("@@")) {
@@ -403,7 +480,7 @@ export function tokenizeCode(
     }
     return {
       lineKind: "normal",
-      tokens: tokenizeLine(line, normalized),
+      tokens: tokenizeLine(line, normalized, state),
     };
   });
 }

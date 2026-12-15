@@ -1311,6 +1311,13 @@ export function parseInlineCardMarkdown(text: string): ReadonlyArray<CardInlineN
   const len = text.length;
   let i = 0;
   let plainStart = 0;
+  let nextBacktick = -2;
+  let nextDoubleStar = -2;
+  let nextSingleStar = -2;
+  let nextOpenBracket = -2;
+  let nextCloseBracket = -2;
+  let lastCheckedParenOpen = -1;
+  let lastCloseParen = -2;
 
   const flushPlain = (end: number) => {
     if (end > plainStart) {
@@ -1320,11 +1327,13 @@ export function parseInlineCardMarkdown(text: string): ReadonlyArray<CardInlineN
 
   while (i < len) {
     if (text[i] === "`") {
-      const close = text.indexOf("`", i + 1);
-      if (close > i + 1) {
+      if (nextBacktick !== -1 && nextBacktick <= i) {
+        nextBacktick = text.indexOf("`", i + 1);
+      }
+      if (nextBacktick > i + 1) {
         flushPlain(i);
-        nodes.push({ kind: "code", text: text.slice(i + 1, close) });
-        i = close + 1;
+        nodes.push({ kind: "code", text: text.slice(i + 1, nextBacktick) });
+        i = nextBacktick + 1;
         plainStart = i;
         continue;
       }
@@ -1337,11 +1346,17 @@ export function parseInlineCardMarkdown(text: string): ReadonlyArray<CardInlineN
       text[i + 2] !== " " &&
       text[i + 2] !== "\t"
     ) {
-      const close = text.indexOf("**", i + 2);
-      if (close > i + 2 && text[close - 1] !== " " && text[close - 1] !== "\t") {
+      if (nextDoubleStar !== -1 && nextDoubleStar <= i + 1) {
+        nextDoubleStar = text.indexOf("**", i + 2);
+      }
+      if (
+        nextDoubleStar > i + 2 &&
+        text[nextDoubleStar - 1] !== " " &&
+        text[nextDoubleStar - 1] !== "\t"
+      ) {
         flushPlain(i);
-        nodes.push({ kind: "bold", text: text.slice(i + 2, close) });
-        i = close + 2;
+        nodes.push({ kind: "bold", text: text.slice(i + 2, nextDoubleStar) });
+        i = nextDoubleStar + 2;
         plainStart = i;
         continue;
       }
@@ -1354,39 +1369,59 @@ export function parseInlineCardMarkdown(text: string): ReadonlyArray<CardInlineN
       text[i + 1] !== " " &&
       text[i + 1] !== "\t"
     ) {
-      const close = text.indexOf("*", i + 1);
-      if (close > i + 1 && text[close - 1] !== " " && text[close - 1] !== "\t") {
+      if (nextSingleStar !== -1 && nextSingleStar <= i) {
+        nextSingleStar = text.indexOf("*", i + 1);
+      }
+      if (
+        nextSingleStar > i + 1 &&
+        text[nextSingleStar - 1] !== " " &&
+        text[nextSingleStar - 1] !== "\t"
+      ) {
         flushPlain(i);
-        nodes.push({ kind: "italic", text: text.slice(i + 1, close) });
-        i = close + 1;
+        nodes.push({ kind: "italic", text: text.slice(i + 1, nextSingleStar) });
+        i = nextSingleStar + 1;
         plainStart = i;
         continue;
       }
     }
 
     if (text[i] === "[") {
-      const closeBracket = text.indexOf("]", i + 1);
-      if (closeBracket > i + 1 && text[closeBracket + 1] === "(") {
-        let depth = 1;
-        let scan = closeBracket + 2;
-        while (scan < len && depth > 0) {
-          if (text[scan] === "(") depth += 1;
-          else if (text[scan] === ")") depth -= 1;
-          if (depth > 0) scan += 1;
+      if (nextCloseBracket !== -1 && nextCloseBracket <= i) {
+        nextCloseBracket = text.indexOf("]", i + 1);
+      }
+      if (nextOpenBracket !== -1 && nextOpenBracket <= i) {
+        nextOpenBracket = text.indexOf("[", i + 1);
+      }
+      const hasInnerOpenBracket = nextOpenBracket !== -1 && nextOpenBracket < nextCloseBracket;
+      if (!hasInnerOpenBracket && nextCloseBracket > i + 1 && text[nextCloseBracket + 1] === "(") {
+        if (lastCloseParen === -2) {
+          lastCloseParen = text.lastIndexOf(")");
         }
-        if (depth === 0 && scan > closeBracket + 2) {
-          const label = text.slice(i + 1, closeBracket);
-          const rawUrl = text.slice(closeBracket + 2, scan);
-          const safeHref = sanitizeExternalUrl(rawUrl);
-          flushPlain(i);
-          if (safeHref !== null) {
-            nodes.push({ kind: "link", label, href: safeHref });
-          } else {
-            nodes.push({ kind: "text", text: label });
+        const parenStart = nextCloseBracket + 2;
+        if (parenStart <= lastCloseParen && parenStart !== lastCheckedParenOpen) {
+          lastCheckedParenOpen = parenStart;
+          const scanLimit = Math.min(lastCloseParen, parenStart + 2048);
+          let depth = 1;
+          let scan = parenStart;
+          while (scan <= scanLimit && depth > 0) {
+            if (text[scan] === "(") depth += 1;
+            else if (text[scan] === ")") depth -= 1;
+            if (depth > 0) scan += 1;
           }
-          i = scan + 1;
-          plainStart = i;
-          continue;
+          if (depth === 0 && scan > parenStart) {
+            const label = text.slice(i + 1, nextCloseBracket);
+            const rawUrl = text.slice(parenStart, scan);
+            const safeHref = sanitizeExternalUrl(rawUrl);
+            flushPlain(i);
+            if (safeHref !== null) {
+              nodes.push({ kind: "link", label, href: safeHref });
+            } else {
+              nodes.push({ kind: "text", text: label });
+            }
+            i = scan + 1;
+            plainStart = i;
+            continue;
+          }
         }
       }
     }
