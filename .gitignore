@@ -5,3 +5,4 @@ release/
 coverage/
 *.tsbuildinfo
 .DS_Store
+apps/mcp-pipe/target/

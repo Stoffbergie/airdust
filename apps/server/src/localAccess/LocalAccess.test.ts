@@ -1,0 +1,136 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Uses temp directory for local-connections test isolation.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import { describe, expect, it } from "vite-plus/test";
+
+import { LOOPBACK_HOST, ServerConfig } from "../config.ts";
+import { CacheDb, openCacheDb } from "../store/CacheDb.ts";
+import * as FakeTeamsService from "../teams/FakeTeamsService.ts";
+import * as LocalActivity from "./LocalActivity.ts";
+import * as LocalConnections from "./LocalConnections.ts";
+import * as LocalUndos from "./LocalUndos.ts";
+import { executeLocalOperation, handleMcpMessage } from "./localMcp.ts";
+
+function makeTestLayer(dataDir: string) {
+  const configLayer = Layer.succeed(ServerConfig, {
+    host: LOOPBACK_HOST,
+    port: 4783,
+    token: Redacted.make("test-token"),
+    mode: "fake",
+    owner: "app",
+    idleExitSeconds: 0,
+    dataDir,
+  });
+  const dbLayer = Layer.effect(
+    CacheDb,
+    Effect.acquireRelease(
+      Effect.sync(() => openCacheDb(":memory:")),
+      (handle) => Effect.sync(() => handle.close()),
+    ),
+  );
+  return Layer.mergeAll(
+    FakeTeamsService.layer,
+    LocalConnections.layer,
+    LocalActivity.layer,
+    LocalUndos.layer,
+  ).pipe(Layer.provideMerge(dbLayer), Layer.provideMerge(configLayer));
+}
+
+describe("LocalAccess & MCP", () => {
+  it("enforces scoped groups, supports dryRun + undo, and serves MCP JSON-RPC 2.0", async () => {
+    const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-local-"));
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const connections = yield* LocalConnections.LocalConnections;
+          const readOnly = yield* connections.create({
+            name: "Read Only Agent",
+            groups: ["read"],
+          });
+          const full = yield* connections.create({
+            name: "Full Agent",
+          });
+
+          const authed = yield* connections.authenticate(readOnly.token);
+          expect(authed?.id).toBe(readOnly.connection.id);
+
+          const mcpInit = yield* handleMcpMessage(full.connection, {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+          });
+          expect(mcpInit).toMatchObject({
+            jsonrpc: "2.0",
+            id: 1,
+            result: { serverInfo: { name: "teamdust" } },
+          });
+
+          const readTools = (yield* handleMcpMessage(readOnly.connection, {
+            jsonrpc: "2.0",
+            id: 2,
+            method: "tools/list",
+          })) as { result: { tools: ReadonlyArray<{ name: string }> } };
+          expect(readTools.result.tools.some((t) => t.name === "overview")).toBe(true);
+          expect(readTools.result.tools.some((t) => t.name === "send")).toBe(false);
+
+          const denied = yield* Effect.exit(
+            executeLocalOperation(readOnly.connection, "send", {
+              conversationId: "19:maya_dirk@unq.gbl.spaces",
+              content: "blocked",
+            }),
+          );
+          expect(Exit.isFailure(denied)).toBe(true);
+
+          const dryPreview = (yield* executeLocalOperation(full.connection, "send", {
+            conversationId: "19:maya_dirk@unq.gbl.spaces",
+            content: "Dry run preview text",
+            dryRun: true,
+          })) as { dryRun: boolean; preview: string };
+          expect(dryPreview.dryRun).toBe(true);
+          expect(dryPreview.preview).toBe("Dry run preview text");
+
+          const triageRes = (yield* executeLocalOperation(full.connection, "triage", {
+            conversationId: "19:maya_dirk@unq.gbl.spaces",
+            action: "unsave",
+          })) as { conversation: { saved: boolean }; undoId: string };
+          expect(triageRes.conversation.saved).toBe(false);
+          expect(triageRes.undoId).toMatch(/^u_/);
+
+          const organiser = yield* connections.create({
+            name: "Other Organiser",
+            groups: ["read", "organise"],
+          });
+          const crossUndo = yield* Effect.exit(
+            executeLocalOperation(organiser.connection, "undo", { undoId: triageRes.undoId }),
+          );
+          expect(Exit.isFailure(crossUndo)).toBe(true);
+
+          const bogusDryRun = yield* Effect.exit(
+            executeLocalOperation(full.connection, "triage", {
+              conversationId: "19:maya_dirk@unq.gbl.spaces",
+              action: "bogus",
+              dryRun: true,
+            }),
+          );
+          expect(Exit.isFailure(bogusDryRun)).toBe(true);
+
+          yield* executeLocalOperation(full.connection, "undo", { undoId: triageRes.undoId });
+          const afterUndo = (yield* executeLocalOperation(full.connection, "conversations", {
+            filter: "saved",
+          })) as { conversations: ReadonlyArray<{ id: string }> };
+          expect(afterUndo.conversations.some((c) => c.id === "19:maya_dirk@unq.gbl.spaces")).toBe(
+            true,
+          );
+        }).pipe(Effect.provide(makeTestLayer(tmpDir))),
+      );
+    } finally {
+      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

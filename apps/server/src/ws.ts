@@ -9,6 +9,9 @@ import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { hasLaunchToken } from "./auth/launchToken.ts";
 import * as ServerConfig from "./config.ts";
+import { LocalActivity } from "./localAccess/LocalActivity.ts";
+import { LocalConnections } from "./localAccess/LocalConnections.ts";
+import { ServerActivity } from "./serverActivity.ts";
 import { TeamsService } from "./teams/TeamsService.ts";
 import { Themes } from "./themes/ThemesLive.ts";
 
@@ -16,6 +19,8 @@ const layerHandlers = TeamdustRpcGroup.toLayer(
   Effect.gen(function* () {
     const teams = yield* TeamsService;
     const themes = yield* Themes;
+    const localConnections = yield* LocalConnections;
+    const localActivity = yield* LocalActivity;
     return TeamdustRpcGroup.of({
       [TEAMDUST_METHODS.engineGetStatus]: () => teams.getStatus,
       [TEAMDUST_METHODS.engineSubscribeStatus]: () => teams.statusChanges,
@@ -49,6 +54,11 @@ const layerHandlers = TeamdustRpcGroup.toLayer(
       [TEAMDUST_METHODS.themesSelect]: (input) => themes.select(input),
       [TEAMDUST_METHODS.themesSetAppearance]: (input) => themes.setAppearance(input),
       [TEAMDUST_METHODS.themesSubscribe]: () => themes.changes,
+      [TEAMDUST_METHODS.localAccessList]: () => localConnections.list,
+      [TEAMDUST_METHODS.localAccessCreate]: (input) => localConnections.create(input),
+      [TEAMDUST_METHODS.localAccessUpdate]: (input) => localConnections.update(input),
+      [TEAMDUST_METHODS.localAccessRevoke]: (input) => localConnections.revoke(input),
+      [TEAMDUST_METHODS.localAccessActivity]: () => localActivity.list,
     });
   }),
 );
@@ -62,6 +72,7 @@ const RPC_SERVER_OPTIONS = {
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
+    const serverActivity = yield* ServerActivity;
     const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
     yield* RpcServer.make(TeamdustRpcGroup, RPC_SERVER_OPTIONS).pipe(
       Effect.provideService(RpcServer.Protocol, protocol),
@@ -70,14 +81,16 @@ export const layer = Layer.unwrap(
     return HttpRouter.add(
       "GET",
       SOCKET_PATH,
-      Effect.gen(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const url = HttpServerRequest.toURL(request);
-        if (Option.isNone(url) || !hasLaunchToken(url.value, Redacted.value(config.token))) {
-          return HttpServerResponse.empty({ status: 401 });
-        }
-        return yield* httpEffect;
-      }),
+      serverActivity.track(
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          const url = HttpServerRequest.toURL(request);
+          if (Option.isNone(url) || !hasLaunchToken(url.value, Redacted.value(config.token))) {
+            return HttpServerResponse.empty({ status: 401 });
+          }
+          return yield* httpEffect;
+        }),
+      ),
     );
   }),
 ).pipe(Layer.provide(layerHandlers), Layer.provide(RpcSerialization.layerJson));

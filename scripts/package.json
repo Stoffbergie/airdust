@@ -5,6 +5,9 @@
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
+  "dependencies": {
+    "@teamdust/cli": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "catalog:",
     "vite-plus": "catalog:"

@@ -47,6 +47,15 @@ import {
   TeamsChange,
   UserProfile,
 } from "./teams.ts";
+import {
+  CreatedLocalConnection,
+  CreateLocalConnectionInput,
+  LocalAccessError,
+  LocalActivityEntry,
+  LocalConnection,
+  RevokeLocalConnectionInput,
+  UpdateLocalConnectionInput,
+} from "./localAccess.ts";
 import { SelectThemeInput, SetThemeModeInput, ThemeRefusedError, ThemeState } from "./theme.ts";
 
 export const TEAMDUST_METHODS = {
@@ -82,6 +91,11 @@ export const TEAMDUST_METHODS = {
   themesSelect: "themes.select",
   themesSetAppearance: "themes.setAppearance",
   themesSubscribe: "themes.subscribe",
+  localAccessList: "localAccess.list",
+  localAccessCreate: "localAccess.create",
+  localAccessUpdate: "localAccess.update",
+  localAccessRevoke: "localAccess.revoke",
+  localAccessActivity: "localAccess.activity",
 } as const;
 
 const teamsDomainErrors = Schema.Union([
@@ -244,5 +258,26 @@ export class TeamdustRpcGroup extends RpcGroup.make(
   Rpc.make(TEAMDUST_METHODS.themesSubscribe, {
     success: ThemeState,
     stream: true,
+  }),
+  Rpc.make(TEAMDUST_METHODS.localAccessList, {
+    success: Schema.Array(LocalConnection),
+  }),
+  Rpc.make(TEAMDUST_METHODS.localAccessCreate, {
+    payload: CreateLocalConnectionInput,
+    success: CreatedLocalConnection,
+    error: LocalAccessError,
+  }),
+  Rpc.make(TEAMDUST_METHODS.localAccessUpdate, {
+    payload: UpdateLocalConnectionInput,
+    success: LocalConnection,
+    error: LocalAccessError,
+  }),
+  Rpc.make(TEAMDUST_METHODS.localAccessRevoke, {
+    payload: RevokeLocalConnectionInput,
+    success: Schema.Struct({ revoked: Schema.Literal(true) }),
+    error: LocalAccessError,
+  }),
+  Rpc.make(TEAMDUST_METHODS.localAccessActivity, {
+    success: Schema.Array(LocalActivityEntry),
   }),
 ) {}
