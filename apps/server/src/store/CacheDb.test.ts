@@ -218,6 +218,7 @@ describe("CacheDb", () => {
       db.setConversationHistory("tenant-a", convId, {
         backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",
         exhausted: false,
+        syncedUpToAt: "2026-12-15T00:57:00.000Z",
         gapBackwardLink: null,
         gapStopAt: null,
         gapCursorAt: null,
@@ -225,6 +226,7 @@ describe("CacheDb", () => {
       expect(db.getConversationHistory("tenant-a", convId)).toEqual({
         backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",
         exhausted: false,
+        syncedUpToAt: "2026-12-15T00:57:00.000Z",
         gapBackwardLink: null,
         gapStopAt: null,
         gapCursorAt: null,
@@ -233,6 +235,7 @@ describe("CacheDb", () => {
       db.setConversationHistory("tenant-a", convId, {
         backwardLink: null,
         exhausted: true,
+        syncedUpToAt: "2026-12-15T00:57:00.000Z",
         gapBackwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/gap-page-3",
         gapStopAt: "2026-12-15T00:10:00.000Z",
         gapCursorAt: "2026-12-15T00:40:00.000Z",
@@ -240,6 +243,7 @@ describe("CacheDb", () => {
       expect(db.getConversationHistory("tenant-a", convId)).toEqual({
         backwardLink: null,
         exhausted: true,
+        syncedUpToAt: "2026-12-15T00:57:00.000Z",
         gapBackwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/gap-page-3",
         gapStopAt: "2026-12-15T00:10:00.000Z",
         gapCursorAt: "2026-12-15T00:40:00.000Z",

@@ -740,6 +740,38 @@ export const layer = Layer.effect(
           return oldest;
         };
 
+        const newestCreatedAt = (items: ReadonlyArray<Message>): string | null => {
+          let newest: string | null = null;
+          for (const item of items) {
+            if (newest === null || item.createdAt > newest) newest = item.createdAt;
+          }
+          return newest;
+        };
+
+        const headHistoryAfterFetch = (
+          messages: ReadonlyArray<Message>,
+          nextBackward: string | null,
+        ): ConversationHistoryState | null => {
+          const fetchedNewestAt = newestCreatedAt(messages);
+          if (history === null) {
+            return {
+              backwardLink: nextBackward,
+              exhausted: nextBackward === null,
+              syncedUpToAt: fetchedNewestAt,
+              gapBackwardLink: null,
+              gapStopAt: null,
+              gapCursorAt: null,
+            };
+          }
+          if (
+            fetchedNewestAt !== null &&
+            (history.syncedUpToAt === null || fetchedNewestAt > history.syncedUpToAt)
+          ) {
+            return { ...history, syncedUpToAt: fetchedNewestAt };
+          }
+          return null;
+        };
+
         const fetchRemote = (options?: {
           readonly backwardLink?: string;
           readonly persistHistory?: boolean;
@@ -763,27 +795,25 @@ export const layer = Layer.effect(
               const nextBackward = remote.success.backwardLink;
               let nextHistory = history;
               if (persistHistory) {
+                let updated: ConversationHistoryState | null;
                 if (backwardLink !== undefined) {
                   const exhausted =
                     nextBackward === null ||
                     nextBackward === backwardLink ||
                     remote.success.messages.length === 0;
-                  nextHistory = {
+                  updated = {
                     backwardLink: exhausted ? null : nextBackward,
                     exhausted,
+                    syncedUpToAt: history?.syncedUpToAt ?? null,
                     gapBackwardLink: null,
                     gapStopAt: null,
                     gapCursorAt: null,
                   };
-                  db.setConversationHistory(tenantId, input.conversationId, nextHistory);
-                } else if (history === null) {
-                  nextHistory = {
-                    backwardLink: nextBackward,
-                    exhausted: nextBackward === null,
-                    gapBackwardLink: null,
-                    gapStopAt: null,
-                    gapCursorAt: null,
-                  };
+                } else {
+                  updated = headHistoryAfterFetch(remote.success.messages, nextBackward);
+                }
+                if (updated !== null) {
+                  nextHistory = updated;
                   db.setConversationHistory(tenantId, input.conversationId, nextHistory);
                 }
               }
@@ -831,6 +861,7 @@ export const layer = Layer.effect(
           const nextHistory: ConversationHistoryState = {
             backwardLink: history?.backwardLink ?? null,
             exhausted: history?.exhausted ?? false,
+            syncedUpToAt: history?.syncedUpToAt ?? null,
             gapBackwardLink: hasRemainingGap ? bridgeLink : null,
             gapStopAt: hasRemainingGap ? stopAt : null,
             gapCursorAt: hasRemainingGap ? oldestFetchedAt : null,
@@ -842,25 +873,27 @@ export const layer = Layer.effect(
         let page: CachedMessagesPage;
 
         if (input.before === undefined) {
-          const previousNewestAt =
+          const previousSyncedAt =
             input.rootMessageId === undefined
-              ? (readCachedPage({ ignoreGap: true }).messages.at(-1)?.createdAt ?? null)
+              ? (history?.syncedUpToAt ??
+                readCachedPage({ ignoreGap: true }).messages.at(-1)?.createdAt ??
+                null)
               : null;
-          const initial = yield* fetchRemote();
+          const initial = yield* fetchRemote({ persistHistory: input.rootMessageId === undefined });
           if (initial !== null) {
             history = initial.history;
             const initialOldestAt = oldestCreatedAt(initial.messages);
             if (
               input.rootMessageId === undefined &&
-              previousNewestAt !== null &&
+              previousSyncedAt !== null &&
               initialOldestAt !== null &&
-              initialOldestAt > previousNewestAt
+              initialOldestAt > previousSyncedAt
             ) {
               const existingGapStop = history !== null ? history.gapStopAt : null;
               const stopAt =
-                existingGapStop !== null && existingGapStop < previousNewestAt
+                existingGapStop !== null && existingGapStop < previousSyncedAt
                   ? existingGapStop
-                  : previousNewestAt;
+                  : previousSyncedAt;
               yield* bridgeOfflineGap(stopAt, initialOldestAt, initial.backwardLink);
             }
           }

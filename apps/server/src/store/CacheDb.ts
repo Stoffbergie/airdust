@@ -191,6 +191,7 @@ CREATE TABLE IF NOT EXISTS conversation_history (
   conversation_id TEXT NOT NULL,
   backward_link TEXT,
   exhausted INTEGER NOT NULL DEFAULT 0,
+  synced_up_to_at TEXT,
   gap_backward_link TEXT,
   gap_stop_at TEXT,
   gap_cursor_at TEXT,
@@ -246,6 +247,7 @@ export interface CachedMessagesPage {
 export interface ConversationHistoryState {
   readonly backwardLink: string | null;
   readonly exhausted: boolean;
+  readonly syncedUpToAt: string | null;
   readonly gapBackwardLink: string | null;
   readonly gapStopAt: string | null;
   readonly gapCursorAt: string | null;
@@ -457,6 +459,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     }
   };
   ensureColumn("conversations", "snooze_woken", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("conversation_history", "synced_up_to_at", "TEXT");
   ensureColumn("conversation_history", "gap_backward_link", "TEXT");
   ensureColumn("conversation_history", "gap_stop_at", "TEXT");
   ensureColumn("conversation_history", "gap_cursor_at", "TEXT");
@@ -685,12 +688,13 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
   const upsertHistoryStmt = db.prepare(`
     INSERT INTO conversation_history (
       tenant_id, conversation_id, backward_link, exhausted,
-      gap_backward_link, gap_stop_at, gap_cursor_at
+      synced_up_to_at, gap_backward_link, gap_stop_at, gap_cursor_at
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(tenant_id, conversation_id) DO UPDATE SET
       backward_link = excluded.backward_link,
       exhausted = excluded.exhausted,
+      synced_up_to_at = excluded.synced_up_to_at,
       gap_backward_link = excluded.gap_backward_link,
       gap_stop_at = excluded.gap_stop_at,
       gap_cursor_at = excluded.gap_cursor_at
@@ -1008,7 +1012,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     getConversationHistory: (tenantId, conversationId) => {
       const row = db
         .prepare(
-          `SELECT backward_link, exhausted, gap_backward_link, gap_stop_at, gap_cursor_at
+          `SELECT backward_link, exhausted, synced_up_to_at, gap_backward_link, gap_stop_at, gap_cursor_at
            FROM conversation_history
            WHERE tenant_id = ? AND conversation_id = ?`,
         )
@@ -1017,6 +1021,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       return {
         backwardLink: row.backward_link === null ? null : String(row.backward_link),
         exhausted: Number(row.exhausted ?? 0) === 1,
+        syncedUpToAt: row.synced_up_to_at === null ? null : String(row.synced_up_to_at),
         gapBackwardLink: row.gap_backward_link === null ? null : String(row.gap_backward_link),
         gapStopAt: row.gap_stop_at === null ? null : String(row.gap_stop_at),
         gapCursorAt: row.gap_cursor_at === null ? null : String(row.gap_cursor_at),
@@ -1029,6 +1034,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         conversationId,
         state.backwardLink,
         state.exhausted ? 1 : 0,
+        state.syncedUpToAt,
         state.gapBackwardLink,
         state.gapStopAt,
         state.gapCursorAt,
