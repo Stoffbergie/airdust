@@ -4,6 +4,8 @@ import type {
   BookmarkedMessage,
   CalendarEvent,
   Conversation,
+  DesktopCommandLineTool,
+  DesktopLaunchAtLogin,
   DesktopUpdateState,
   EngineStatus,
   LocalConnection,
@@ -92,6 +94,20 @@ function describeAppUpdateState(state: DesktopUpdateState | null): string | unde
     case "error":
       return `v${state.currentVersion}`;
   }
+}
+
+function describeLaunchAtLogin(state: DesktopLaunchAtLogin | null): string | undefined {
+  if (state === null) return undefined;
+  if (!state.canChange) return "Installed macOS app only";
+  if (state.needsApproval) return "Approve in System Settings";
+  return state.enabled ? "On" : "Off";
+}
+
+function describeCommandLineTool(tool: DesktopCommandLineTool | null): string | undefined {
+  if (tool === null) return undefined;
+  if (tool.path === null) return "Installed app only";
+  if (tool.problem !== null) return tool.problem;
+  return tool.linkedAt !== null ? "Linked in ~/.local/bin" : "Link into ~/.local/bin";
 }
 
 const EMPTY_COUNTS: ScopeCounts = {
@@ -221,6 +237,8 @@ export function App() {
   const [themeState, setThemeState] = useState<ThemeState | null>(null);
   const [localConnections, setLocalConnections] = useState<ReadonlyArray<LocalConnection>>([]);
   const [appUpdate, setAppUpdate] = useState<DesktopUpdateState | null>(null);
+  const [launchAtLogin, setLaunchAtLogin] = useState<DesktopLaunchAtLogin | null>(null);
+  const [cliTool, setCliTool] = useState<DesktopCommandLineTool | null>(null);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [place, setPlace] = useState<Place>("chats");
@@ -288,6 +306,18 @@ export function App() {
       .getAppUpdateState()
       .then((next) => {
         if (active && next) setAppUpdate(next);
+      })
+      .catch(() => undefined);
+    void desktop
+      .getLaunchAtLogin()
+      .then((next) => {
+        if (active && next) setLaunchAtLogin(next);
+      })
+      .catch(() => undefined);
+    void desktop
+      .getCommandLineTool()
+      .then((next) => {
+        if (active && next) setCliTool(next);
       })
       .catch(() => undefined);
     return () => {
@@ -1305,7 +1335,9 @@ export function App() {
 
   const paletteActions = useMemo<ReadonlyArray<PaletteAction>>(() => {
     const updateDetail = describeAppUpdateState(appUpdate);
-    const updateActions: ReadonlyArray<PaletteAction> =
+    const launchAtLoginDetail = describeLaunchAtLogin(launchAtLogin);
+    const cliToolDetail = describeCommandLineTool(cliTool);
+    const desktopActions: ReadonlyArray<PaletteAction> =
       typeof window !== "undefined" && window.teamdustDesktop !== undefined
         ? [
             {
@@ -1325,6 +1357,36 @@ export function App() {
                     if (next !== null) setAppUpdate(next);
                   });
                 }
+              },
+            },
+            {
+              id: "toggle-launch-at-login",
+              label: launchAtLogin?.enabled ? "Disable launch at login" : "Launch at login",
+              ...(launchAtLoginDetail !== undefined ? { detail: launchAtLoginDetail } : {}),
+              group: "App",
+              keywords: "startup login autostart macos",
+              run: () => {
+                setPaletteOpen(false);
+                const desktop = window.teamdustDesktop;
+                if (desktop === undefined || !launchAtLogin?.canChange) return;
+                void desktop.setLaunchAtLogin(!launchAtLogin.enabled).then((next) => {
+                  if (next !== null) setLaunchAtLogin(next);
+                });
+              },
+            },
+            {
+              id: "link-cli-tool",
+              label: "Install teamdust CLI",
+              ...(cliToolDetail !== undefined ? { detail: cliToolDetail } : {}),
+              group: "App",
+              keywords: "cli path symlink terminal mcp",
+              run: () => {
+                setPaletteOpen(false);
+                const desktop = window.teamdustDesktop;
+                if (desktop === undefined) return;
+                void desktop.linkCommandLineTool().then((next) => {
+                  if (next !== null) setCliTool(next);
+                });
               },
             },
           ]
@@ -1390,7 +1452,7 @@ export function App() {
           setSidebarCollapsed((prev) => !prev);
         },
       },
-      ...updateActions,
+      ...desktopActions,
       ...(activeConversation !== null
         ? [
             {
@@ -1464,6 +1526,8 @@ export function App() {
     accounts,
     activeConversation,
     appUpdate,
+    cliTool,
+    launchAtLogin,
     handleSetAvailability,
     handleSwitchAccount,
     place,
