@@ -130,12 +130,12 @@ export function applyRealtimeEvent(options: {
       }
 
       if (event.receipts.length > 0) {
-        const readCountChanged = db.upsertReadReceipts(
+        const receiptsChanged = db.upsertReadReceipts(
           tenantId,
           event.conversationId,
           event.receipts,
         );
-        if (readCountChanged) {
+        if (receiptsChanged) {
           changes.push({
             _tag: "MessagesUpdated",
             tenantId,

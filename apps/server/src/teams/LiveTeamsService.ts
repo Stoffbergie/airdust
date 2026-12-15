@@ -318,8 +318,8 @@ export const layer = Layer.effect(
         }
         db.upsertConversations(mergedConversations);
         for (const [conversationId, receipts] of convSync.readReceiptsByConversation) {
-          const readCountChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
-          if (readCountChanged) {
+          const receiptsChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
+          if (receiptsChanged) {
             refreshedConversationIds.add(conversationId);
           }
         }

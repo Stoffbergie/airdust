@@ -274,6 +274,25 @@ describe("CacheDb", () => {
         },
       ]);
 
+      expect(
+        db.upsertReadReceipts("tenant-a", convId, [
+          {
+            userMri: "8:orgid:tomas",
+            readUpToMs: Date.parse("2026-12-15T04:00:00.000Z"),
+            readAtMs: Date.parse("2026-12-15T05:05:00.000Z"),
+          },
+        ]),
+      ).toBe(true);
+      expect(
+        db.upsertReadReceipts("tenant-a", convId, [
+          {
+            userMri: "8:orgid:tomas",
+            readUpToMs: Date.parse("2026-12-15T04:00:00.000Z"),
+            readAtMs: Date.parse("2026-12-15T05:05:00.000Z"),
+          },
+        ]),
+      ).toBe(false);
+
       db.upsertMessages([{ ...messages[113]!, readByCount: 0 }]);
       expect(db.getMessage("tenant-a", convId, "msg-114")?.readByCount).toBe(3);
 

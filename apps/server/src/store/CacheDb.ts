@@ -786,6 +786,11 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
           THEN excluded.read_at_ms
         ELSE read_receipts.read_at_ms
       END
+    WHERE excluded.read_up_to_ms > read_receipts.read_up_to_ms
+      OR (
+        excluded.read_at_ms IS NOT NULL
+        AND (read_receipts.read_at_ms IS NULL OR excluded.read_at_ms > read_receipts.read_at_ms)
+      )
   `);
 
   const upsertHistoryStmt = db.prepare(`
@@ -1228,7 +1233,8 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
 
     upsertReadReceipts: (tenantId, conversationId, receipts) => {
       if (receipts.length === 0) return false;
-      let changed = false;
+      let receiptChanged = false;
+      let countsChanged = false;
       runTransaction(() => {
         for (const receipt of receipts) {
           if (receipt.userMri.trim().length === 0 || !Number.isFinite(receipt.readUpToMs)) {
@@ -1241,17 +1247,20 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             receipt.readAtMs > 0
               ? Math.floor(receipt.readAtMs)
               : null;
-          upsertReadReceiptStmt.run(
+          const result = upsertReadReceiptStmt.run(
             tenantId,
             conversationId,
             receipt.userMri,
             Math.floor(receipt.readUpToMs),
             readAtMs,
           );
+          if (Number(result.changes) > 0) {
+            receiptChanged = true;
+          }
         }
-        changed = recalculateSelfReadCounts(tenantId, conversationId);
+        countsChanged = recalculateSelfReadCounts(tenantId, conversationId);
       });
-      return changed;
+      return receiptChanged || countsChanged;
     },
 
     listReadReceipts: (tenantId, conversationId) => {
