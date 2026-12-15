@@ -1,7 +1,6 @@
 // @effect-diagnostics globalDate:off -- Seeds deterministic relative timestamps for fake sample data.
 import {
   ConversationNotFoundError,
-  EventNotFoundError,
   InvalidInputError,
   MessageNotFoundError,
   type Account,
@@ -34,6 +33,12 @@ import * as Stream from "effect/Stream";
 
 import { CacheDb, type CacheDbHandle } from "../store/CacheDb.ts";
 import { TeamsService } from "./TeamsService.ts";
+import {
+  assertConversationNotInOtherTenant,
+  requireCalendarEventInTenant,
+  requireConversationInTenant,
+  resolveWriteTenantFromAccounts,
+} from "./tenantGuards.ts";
 
 const TENANT_ACME = "tenant-acme";
 const TENANT_STUDIO = "tenant-studio";
@@ -1116,6 +1121,9 @@ export const layer = Layer.effect(
     const resolveTenant = (requested?: string) =>
       requested !== undefined ? Effect.succeed(requested) : Ref.get(activeTenantRef);
 
+    const resolveWriteTenant = (requested?: string) =>
+      resolveWriteTenantFromAccounts(accounts, requested);
+
     const selfForTenant = (tenantId: string): Account =>
       accounts.find((account) => account.tenantId === tenantId) ?? accounts[0]!;
 
@@ -1184,7 +1192,7 @@ export const layer = Layer.effect(
       }),
 
       createChat: Effect.fn("TeamsService.createChat")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
         const self = selfForTenant(tenantId);
         const seq = yield* Ref.updateAndGet(nextIdRef, (n) => n + 1);
         const nowIso = DateTime.formatIso(yield* DateTime.now);
@@ -1269,11 +1277,8 @@ export const layer = Layer.effect(
       }),
 
       markConversationRead: Effect.fn("TeamsService.markConversationRead")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const updated: Conversation = {
           ...existing,
           isUnread: !input.read,
@@ -1298,11 +1303,8 @@ export const layer = Layer.effect(
       }),
 
       setFavorite: Effect.fn("TeamsService.setFavorite")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const updated: Conversation = { ...existing, favorite: input.favorite };
         db.upsertConversations([updated]);
         yield* publishChange({
@@ -1314,11 +1316,8 @@ export const layer = Layer.effect(
       }),
 
       setSaved: Effect.fn("TeamsService.setSaved")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         db.setConversationSaved(tenantId, input.conversationId, input.saved);
         const updated: Conversation = { ...existing, saved: input.saved };
         yield* publishChange({
@@ -1330,11 +1329,8 @@ export const layer = Layer.effect(
       }),
 
       snoozeConversation: Effect.fn("TeamsService.snoozeConversation")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getConversation(tenantId, input.conversationId);
-        if (existing === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         db.setConversationSnoozed(tenantId, input.conversationId, input.until);
         const updated: Conversation = { ...existing, snoozedUntil: input.until };
         yield* publishChange({
@@ -1362,11 +1358,8 @@ export const layer = Layer.effect(
       }),
 
       sendMessage: Effect.fn("TeamsService.sendMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const conversation = db.getConversation(tenantId, input.conversationId);
-        if (conversation === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const conversation = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const self = selfForTenant(tenantId);
         const seq = yield* Ref.updateAndGet(nextIdRef, (n) => n + 1);
         const nowIso = DateTime.formatIso(yield* DateTime.now);
@@ -1461,11 +1454,8 @@ export const layer = Layer.effect(
             reason: "Attachment exceeds the 25 MB upload limit.",
           });
         }
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const conversation = db.getConversation(tenantId, input.conversationId);
-        if (conversation === null) {
-          return yield* new ConversationNotFoundError({ conversationId: input.conversationId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const conversation = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         const self = selfForTenant(tenantId);
         const seq = yield* Ref.updateAndGet(nextIdRef, (n) => n + 1);
         const nowIso = DateTime.formatIso(yield* DateTime.now);
@@ -1608,7 +1598,8 @@ export const layer = Layer.effect(
       }),
 
       editMessage: Effect.fn("TeamsService.editMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* assertConversationNotInOtherTenant(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1636,7 +1627,8 @@ export const layer = Layer.effect(
       }),
 
       deleteMessage: Effect.fn("TeamsService.deleteMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* assertConversationNotInOtherTenant(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1654,7 +1646,8 @@ export const layer = Layer.effect(
       }),
 
       reactMessage: Effect.fn("TeamsService.reactMessage")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        yield* assertConversationNotInOtherTenant(db, tenantId, input.conversationId);
         const existing = db.getMessage(tenantId, input.conversationId, input.messageId);
         if (existing === null) {
           return yield* new MessageNotFoundError({
@@ -1761,11 +1754,8 @@ export const layer = Layer.effect(
       }),
 
       rsvpMeeting: Effect.fn("TeamsService.rsvpMeeting")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
-        const existing = db.getCalendarEvent(tenantId, input.eventId);
-        if (existing === null) {
-          return yield* new EventNotFoundError({ eventId: input.eventId });
-        }
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
+        const existing = yield* requireCalendarEventInTenant(db, tenantId, input.eventId);
         let responseStatus: CalendarEvent["responseStatus"] = "declined";
         if (input.action === "accept") {
           responseStatus = "accepted";
@@ -1798,7 +1788,7 @@ export const layer = Layer.effect(
       }),
 
       setAvailability: Effect.fn("TeamsService.setAvailability")(function* (input) {
-        const tenantId = yield* resolveTenant(input.tenantId);
+        const tenantId = yield* resolveWriteTenant(input.tenantId);
         const self = selfForTenant(tenantId);
         const updated: PresenceInfo = {
           mri: self.skypeId,

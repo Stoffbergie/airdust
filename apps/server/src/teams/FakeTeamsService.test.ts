@@ -1,5 +1,8 @@
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
 import { CacheDb, openCacheDb } from "../store/CacheDb.ts";
@@ -15,6 +18,12 @@ function makeTestLayer() {
     ),
   );
   return FakeTeamsService.layer.pipe(Layer.provide(dbLayer));
+}
+
+function failureTag(exit: Exit.Exit<unknown, { readonly _tag: string }>): string | null {
+  if (Exit.isSuccess(exit)) return null;
+  const err = Cause.findErrorOption(exit.cause);
+  return Option.isSome(err) ? err.value._tag : null;
 }
 
 describe("FakeTeamsService", () => {
@@ -33,6 +42,7 @@ describe("FakeTeamsService", () => {
         if (!dm) return;
 
         const sent = yield* teams.sendMessage({
+          tenantId: dm.tenantId,
           conversationId: dm.id,
           content: "Teamdust architecture verification message @Maya Lin",
           subject: "Weekly Sync",
@@ -76,6 +86,7 @@ describe("FakeTeamsService", () => {
         }
 
         const reacted = yield* teams.reactMessage({
+          tenantId: dm.tenantId,
           conversationId: dm.id,
           messageId: sent.id,
           reactionKey: "heart",
@@ -84,6 +95,7 @@ describe("FakeTeamsService", () => {
         expect(reacted.reactions.some((r) => r.key === "heart" && r.selfReacted)).toBe(true);
 
         const edited = yield* teams.editMessage({
+          tenantId: dm.tenantId,
           conversationId: dm.id,
           messageId: sent.id,
           content: "Teamdust updated verification message",
@@ -95,6 +107,7 @@ describe("FakeTeamsService", () => {
         expect(hits.some((hit) => hit.messageId === sent.id)).toBe(true);
 
         const deleted = yield* teams.deleteMessage({
+          tenantId: dm.tenantId,
           conversationId: dm.id,
           messageId: sent.id,
         });
@@ -108,6 +121,7 @@ describe("FakeTeamsService", () => {
         const firstEvent = events[0];
         if (firstEvent) {
           const rsvped = yield* teams.rsvpMeeting({
+            tenantId: firstEvent.tenantId,
             eventId: firstEvent.id,
             action: "tentative",
           });
@@ -140,6 +154,82 @@ describe("FakeTeamsService", () => {
         yield* teams.markConversationRead({ conversationId: dm.id, read: true });
         const countsAfterRead = yield* teams.getCounts;
         expect(countsAfterRead.unreadActivity).toBeLessThan(countsBeforeRead.unreadActivity);
+      }).pipe(Effect.provide(makeTestLayer())),
+    );
+  });
+
+  it("blocks ambiguous and cross-tenant writes with TenantMismatchError", async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const teams = yield* TeamsService;
+
+        const omittedSend = yield* Effect.exit(
+          teams.sendMessage({
+            conversationId: "19:maya_dirk@unq.gbl.spaces",
+            content: "ambiguous tenant send",
+          }),
+        );
+        expect(failureTag(omittedSend)).toBe("TenantMismatchError");
+
+        const omittedPresence = yield* Effect.exit(
+          teams.setAvailability({
+            availability: "Busy",
+          }),
+        );
+        expect(failureTag(omittedPresence)).toBe("TenantMismatchError");
+
+        const unknownTenant = yield* Effect.exit(
+          teams.sendMessage({
+            tenantId: "tenant-unknown",
+            conversationId: "19:maya_dirk@unq.gbl.spaces",
+            content: "unknown tenant",
+          }),
+        );
+        expect(failureTag(unknownTenant)).toBe("TenantMismatchError");
+
+        const crossTenantSend = yield* Effect.exit(
+          teams.sendMessage({
+            tenantId: "tenant-acme",
+            conversationId: "19:elena_dirk@unq.gbl.spaces",
+            content: "wrong tenant",
+          }),
+        );
+        expect(failureTag(crossTenantSend)).toBe("TenantMismatchError");
+        if (Exit.isFailure(crossTenantSend)) {
+          const err = Cause.findErrorOption(crossTenantSend.cause);
+          expect(Option.isSome(err)).toBe(true);
+          if (Option.isSome(err) && err.value._tag === "TenantMismatchError") {
+            expect(err.value.expectedTenantId).toBe("tenant-acme");
+            expect(err.value.actualTenantId).toBe("tenant-studio");
+          }
+        }
+
+        const crossTenantFavorite = yield* Effect.exit(
+          teams.setFavorite({
+            tenantId: "tenant-studio",
+            conversationId: "19:maya_dirk@unq.gbl.spaces",
+            favorite: false,
+          }),
+        );
+        expect(failureTag(crossTenantFavorite)).toBe("TenantMismatchError");
+
+        const crossTenantDelete = yield* Effect.exit(
+          teams.deleteMessage({
+            tenantId: "tenant-acme",
+            conversationId: "19:elena_dirk@unq.gbl.spaces",
+            messageId: "m-studio-1",
+          }),
+        );
+        expect(failureTag(crossTenantDelete)).toBe("TenantMismatchError");
+
+        const crossTenantRsvp = yield* Effect.exit(
+          teams.rsvpMeeting({
+            tenantId: "tenant-studio",
+            eventId: "evt-arch-sync",
+            action: "decline",
+          }),
+        );
+        expect(failureTag(crossTenantRsvp)).toBe("TenantMismatchError");
       }).pipe(Effect.provide(makeTestLayer())),
     );
   });

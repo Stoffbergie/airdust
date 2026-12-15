@@ -60,6 +60,7 @@ export const LocalConnection = Schema.Struct({
   id: NonEmptyString,
   name: NonEmptyString,
   groups: Schema.Array(LocalActionGroup),
+  allowedTenants: Schema.optional(Schema.Array(Schema.String)),
   createdAt: NonEmptyString,
   lastUsedAt: Schema.NullOr(Schema.String),
 });
@@ -74,6 +75,7 @@ export type CreatedLocalConnection = typeof CreatedLocalConnection.Type;
 export const CreateLocalConnectionInput = Schema.Struct({
   name: NonEmptyString,
   groups: Schema.optional(Schema.Array(LocalActionGroup)),
+  allowedTenants: Schema.optional(Schema.Array(Schema.String)),
 });
 export type CreateLocalConnectionInput = typeof CreateLocalConnectionInput.Type;
 
@@ -81,6 +83,7 @@ export const UpdateLocalConnectionInput = Schema.Struct({
   id: NonEmptyString,
   name: Schema.optional(NonEmptyString),
   groups: Schema.optional(Schema.Array(LocalActionGroup)),
+  allowedTenants: Schema.optional(Schema.Array(Schema.String)),
 });
 export type UpdateLocalConnectionInput = typeof UpdateLocalConnectionInput.Type;
 

@@ -271,7 +271,7 @@ export function ConversationList({
     listContent = (
       <LegendList
         data={listData}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => `${item.tenantId}:${item.id}`}
         estimatedItemSize={58}
         extraData={{
           selectedId,

@@ -113,6 +113,30 @@ describe("CacheDb", () => {
       expect(preserved?.saved).toBe(true);
       expect(preserved?.snoozedUntil).toBe("2099-01-01T00:00:00.000Z");
       expect(preserved?.lastMessageText).toBe("Remote sync refreshed text");
+
+      db.upsertCalendarEvents([
+        {
+          id: "evt-1",
+          tenantId: "tenant-b",
+          subject: "Sync",
+          organizerName: "Elena Vance",
+          organizerEmail: "elena@stoff.dev",
+          startAt: "2026-12-15T12:00:00.000Z",
+          endAt: "2026-12-15T12:30:00.000Z",
+          isAllDay: false,
+          location: null,
+          joinUrl: null,
+          conversationId: null,
+          responseStatus: "accepted",
+          isOnlineMeeting: true,
+          attendees: [],
+        },
+      ]);
+
+      expect(db.findConversationTenants("19:conv-1@unq.gbl.spaces")).toEqual(["tenant-a"]);
+      expect(db.findConversationTenants("19:missing@unq.gbl.spaces")).toEqual([]);
+      expect(db.findCalendarEventTenants("evt-1")).toEqual(["tenant-b"]);
+      expect(db.findCalendarEventTenants("evt-missing")).toEqual([]);
     } finally {
       db.close();
     }

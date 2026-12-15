@@ -1,4 +1,4 @@
-import type { ConversationMember, Message, MessageMention } from "@teamdust/contracts";
+import type { Account, ConversationMember, Message, MessageMention } from "@teamdust/contracts";
 import {
   formatFileSize,
   injectTeamsMentionMarkup,
@@ -8,6 +8,7 @@ import Link from "@tiptap/extension-link";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
+  AlertTriangleIcon,
   AtSignIcon,
   BoldIcon,
   CodeIcon,
@@ -47,6 +48,9 @@ interface MessageComposerProps {
   readonly placeholder: string;
   readonly members: ReadonlyArray<ConversationMember>;
   readonly replyTo: Message | null;
+  readonly sendingAccount?: Account | null | undefined;
+  readonly sendingAccountColor?: string | undefined;
+  readonly accountMismatch?: boolean | undefined;
   readonly compact?: boolean;
   readonly allowSubject?: boolean;
   readonly onClearReplyTo: () => void;
@@ -111,6 +115,9 @@ export function MessageComposer({
   placeholder,
   members,
   replyTo,
+  sendingAccount,
+  sendingAccountColor,
+  accountMismatch = false,
   compact = false,
   allowSubject = false,
   onClearReplyTo,
@@ -279,7 +286,7 @@ export function MessageComposer({
         "aria-label": placeholder,
       },
       handlePaste: (_view, event) => {
-        if (!onSendAttachment) return false;
+        if (!onSendAttachment || accountMismatch) return false;
         const clipboard = event.clipboardData;
         if (!clipboard) return false;
         const imageFiles: Array<File> = [];
@@ -381,7 +388,7 @@ export function MessageComposer({
   }, [filteredMembers, insertMention, mentionHighlight, mentionPickerOpen]);
 
   const handleSubmit = async () => {
-    if (editor === null || sending) return;
+    if (editor === null || sending || accountMismatch) return;
     const text = editor.getText().trim();
     const hasText = text.length > 0;
     const hasFiles = stagedFiles.length > 0;
@@ -460,7 +467,7 @@ export function MessageComposer({
   const handleFilePick = (event: React.ChangeEvent<HTMLInputElement>) => {
     const picked = event.target.files ? Array.from(event.target.files) : [];
     event.target.value = "";
-    if (picked.length === 0 || !onSendAttachment) return;
+    if (picked.length === 0 || !onSendAttachment || accountMismatch) return;
     stageIncomingFiles(picked);
   };
 
@@ -471,10 +478,23 @@ export function MessageComposer({
     }
   };
 
-  const canSend = !sending && (!isEmpty || stagedFiles.length > 0);
+  const canSend = !sending && !accountMismatch && (!isEmpty || stagedFiles.length > 0);
 
   return (
     <div className={compact ? "px-4 pt-2 pb-4" : "px-reader pt-2 pb-5"}>
+      {accountMismatch ? (
+        <div
+          role="alert"
+          className="mb-2 flex items-center gap-2 rounded-row border border-danger/30 bg-danger/10 px-3.5 py-2 text-label text-danger"
+        >
+          <AlertTriangleIcon size={14} strokeWidth={2.2} className="shrink-0" />
+          <span>
+            Account mismatch: this conversation belongs to a different account than the active
+            session. Sending is disabled.
+          </span>
+        </div>
+      ) : null}
+
       {sendError !== null ? (
         <div
           role="alert"
@@ -488,6 +508,25 @@ export function MessageComposer({
       ) : null}
 
       <div className="relative rounded-field border border-hairline-strong bg-field transition-colors duration-120 focus-within:border-muted">
+        {sendingAccount !== null && sendingAccount !== undefined ? (
+          <div className="flex items-center gap-1.5 border-b border-hairline px-4 py-2">
+            <span
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-hairline-strong bg-chip px-2.5 py-0.5 text-meta text-fg-read"
+              title={`Sending as ${sendingAccount.displayName} (${sendingAccount.upn})`}
+            >
+              <span
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: sendingAccountColor ?? "var(--fg)" }}
+              />
+              <span className="truncate">
+                Sending as{" "}
+                <strong className="font-medium text-fg">{sendingAccount.displayName}</strong> (
+                {sendingAccount.upn})
+              </span>
+            </span>
+          </div>
+        ) : null}
+
         {replyTo !== null ? (
           <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-2 text-label">
             <div className="min-w-0 border-l border-hairline-strong pl-2.5">
@@ -694,6 +733,7 @@ export function MessageComposer({
                 <IconButton
                   label="Attach file"
                   size="small"
+                  disabled={sending || accountMismatch}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <PaperclipIcon size={15} strokeWidth={2.2} />

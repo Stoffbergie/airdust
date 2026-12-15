@@ -45,6 +45,7 @@ import type {
   TeamsApiError,
   TeamsAuthUnavailableError,
   TeamsChange,
+  TenantMismatchError,
   UserProfile,
 } from "@teamdust/contracts";
 import * as Context from "effect/Context";
@@ -58,7 +59,8 @@ export type TeamsServiceError =
   | MessageNotFoundError
   | EventNotFoundError
   | ReadOnlyModeError
-  | InvalidInputError;
+  | InvalidInputError
+  | TenantMismatchError;
 
 /** Unified service boundary implemented by both LiveTeamsService and FakeTeamsService. */
 export class TeamsService extends Context.Service<

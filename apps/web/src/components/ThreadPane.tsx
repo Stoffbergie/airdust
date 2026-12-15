@@ -1,5 +1,11 @@
 import { LegendList } from "@legendapp/list/react";
-import type { Conversation, Message, MessageMention, PresenceInfo } from "@teamdust/contracts";
+import type {
+  Account,
+  Conversation,
+  Message,
+  MessageMention,
+  PresenceInfo,
+} from "@teamdust/contracts";
 import {
   BookmarkIcon,
   ChevronDownIcon,
@@ -51,6 +57,8 @@ interface ThreadPaneProps {
   readonly tenantId: string | null;
   readonly selfMri: string | null;
   readonly conversation: Conversation | null;
+  readonly activeAccount: Account | null;
+  readonly activeAccountColor?: string | undefined;
   readonly messages: ReadonlyArray<Message>;
   readonly hasMoreMessages?: boolean;
   readonly loadingOlderMessages?: boolean;
@@ -201,9 +209,11 @@ function ThreadReply({
 }
 
 export function ThreadPane({
-  tenantId,
+  tenantId: _tenantId,
   selfMri,
   conversation,
+  activeAccount,
+  activeAccountColor,
   messages,
   hasMoreMessages = false,
   loadingOlderMessages = false,
@@ -275,21 +285,24 @@ export function ThreadPane({
   const subtitle = subtitleFor(conversation, otherPresence);
   const unread = conversation.isUnread || conversation.unreadCount > 0;
 
+  const accountMismatch =
+    activeAccount !== null && conversation.tenantId !== activeAccount.tenantId;
+
   const handleDragEnter = (event: React.DragEvent) => {
-    if (!event.dataTransfer.types.includes("Files")) return;
+    if (accountMismatch || !event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
     dragDepthRef.current += 1;
     setIsDraggingFiles(true);
   };
 
   const handleDragOver = (event: React.DragEvent) => {
-    if (!event.dataTransfer.types.includes("Files")) return;
+    if (accountMismatch || !event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
   };
 
   const handleDragLeave = (event: React.DragEvent) => {
-    if (!event.dataTransfer.types.includes("Files")) return;
+    if (accountMismatch || !event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
     if (dragDepthRef.current === 0) {
@@ -298,7 +311,7 @@ export function ThreadPane({
   };
 
   const handleDrop = (event: React.DragEvent) => {
-    if (!event.dataTransfer.types.includes("Files")) return;
+    if (accountMismatch || !event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
     dragDepthRef.current = 0;
     setIsDraggingFiles(false);
@@ -308,7 +321,7 @@ export function ThreadPane({
     }
   };
 
-  const mainDraftKey = buildDraftKey(tenantId ?? "default", conversation.id);
+  const mainDraftKey = buildDraftKey(conversation.tenantId, conversation.id);
 
   return (
     <main
@@ -462,7 +475,7 @@ export function ThreadPane({
             </div>
           ) : (
             <LegendList
-              key={conversation.id}
+              key={`${conversation.tenantId}:${conversation.id}`}
               data={transcript}
               keyExtractor={(row) => row.message.id}
               estimatedItemSize={64}
@@ -541,6 +554,9 @@ export function ThreadPane({
           }
           members={conversation.members}
           replyTo={replyTo}
+          sendingAccount={activeAccount}
+          sendingAccountColor={activeAccountColor}
+          accountMismatch={accountMismatch}
           onClearReplyTo={() => onSetReplyTo(null)}
           onSend={(payload) => onSendMessage(payload)}
           onSendAttachment={onSendAttachment}
@@ -621,12 +637,15 @@ export function ThreadPane({
           </div>
 
           <MessageComposer
-            key={buildDraftKey(tenantId ?? "default", conversation.id, threadRoot.id)}
-            draftKey={buildDraftKey(tenantId ?? "default", conversation.id, threadRoot.id)}
+            key={buildDraftKey(conversation.tenantId, conversation.id, threadRoot.id)}
+            draftKey={buildDraftKey(conversation.tenantId, conversation.id, threadRoot.id)}
             compact
             placeholder="Reply in thread"
             members={conversation.members}
             replyTo={null}
+            sendingAccount={activeAccount}
+            sendingAccountColor={activeAccountColor}
+            accountMismatch={accountMismatch}
             onClearReplyTo={() => {}}
             onSend={(payload) => onSendMessage({ ...payload, rootMessageId: threadRoot.id })}
             onSendAttachment={(file) => onSendAttachment({ ...file, rootMessageId: threadRoot.id })}

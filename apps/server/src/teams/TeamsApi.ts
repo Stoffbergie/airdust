@@ -35,7 +35,12 @@ import {
   parseConsumptionHorizons,
   parseTeamsMessage,
 } from "./teamsMessageParser.ts";
-import { decodeJwtPayload, getAuthTokenForTenant, type ExtractedToken } from "./tokenStore.ts";
+import {
+  decodeJwtPayload,
+  extractTokenOid,
+  getAuthTokenForTenant,
+  type ExtractedToken,
+} from "./tokenStore.ts";
 
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_AMS_URL = "https://api.asm.skype.com";
@@ -421,25 +426,81 @@ export function parseConversationsAndTeams(
   return { conversations, teams, readReceiptsByConversation };
 }
 
+/** Verifies that an authtoken and exchanged skypeToken belong to the expected tenant and identity. */
+export function assertSessionTokenIdentity(
+  expectedTenantId: string,
+  authToken: ExtractedToken,
+  skypePayload: Record<string, unknown> | null,
+): { readonly skypeId: string } {
+  const targetTenant = expectedTenantId.trim();
+  if (targetTenant.length === 0) {
+    throw new Error("Expected a non-empty tenantId for Teams session verification.");
+  }
+  if (authToken.tenantId !== targetTenant) {
+    throw new Error(
+      `Teams authtoken tenant mismatch: expected ${targetTenant}, got ${authToken.tenantId ?? "none"}.`,
+    );
+  }
+  if (typeof skypePayload?.tid === "string") {
+    const skypeTenant = skypePayload.tid.trim();
+    if (skypeTenant.length > 0 && skypeTenant !== targetTenant) {
+      throw new Error(
+        `Teams skypeToken tenant mismatch: expected ${targetTenant}, got ${skypeTenant}.`,
+      );
+    }
+  }
+  const authSkypeId = authToken.skypeId?.trim() ?? "";
+  const claimedSkypeId = asString(skypePayload?.skypeid).trim();
+  if (
+    authSkypeId.length > 0 &&
+    claimedSkypeId.length > 0 &&
+    authSkypeId.toLowerCase() !== claimedSkypeId.toLowerCase()
+  ) {
+    throw new Error(
+      `Teams skypeToken identity mismatch: authtoken has ${authSkypeId}, skypeToken has ${claimedSkypeId}.`,
+    );
+  }
+  const skypeOid = extractTokenOid(skypePayload);
+  if (
+    authToken.oid !== undefined &&
+    skypeOid !== undefined &&
+    authToken.oid.toLowerCase() !== skypeOid.toLowerCase()
+  ) {
+    throw new Error(
+      `Teams skypeToken oid mismatch: authtoken has ${authToken.oid}, skypeToken has ${skypeOid}.`,
+    );
+  }
+  return { skypeId: authSkypeId || claimedSkypeId };
+}
+
 /** HTTP client for Microsoft Teams internal Chat Service, Middle Tier, and Presence APIs. */
 export class TeamsApiClient {
-  private readonly requestedTenantId: string | null | undefined;
+  private readonly tenantId: string;
   private session: TeamsAuthSession | null = null;
   private pollEndpointUrl: string | null = null;
   private presenceUnavailable = false;
   private longPollUnsupported = false;
 
-  constructor(requestedTenantId?: string | null) {
-    this.requestedTenantId = requestedTenantId;
+  constructor(tenantId: string) {
+    const trimmed = tenantId.trim();
+    if (trimmed.length === 0) {
+      throw new Error("TeamsApiClient requires a non-empty tenantId.");
+    }
+    this.tenantId = trimmed;
   }
 
   async ensureSession(): Promise<TeamsAuthSession> {
     if (this.session !== null && this.session.skypeExpiresAtMs - Date.now() > 60_000) {
       return this.session;
     }
-    const authToken = await getAuthTokenForTenant(this.requestedTenantId);
+    const authToken = await getAuthTokenForTenant(this.tenantId);
     if (authToken === null) {
-      throw new Error("No valid Teams authtoken found in local Teams 2 cookies.");
+      throw new Error(`No valid Teams authtoken found for tenant ${this.tenantId}.`);
+    }
+    if (authToken.tenantId !== this.tenantId) {
+      throw new Error(
+        `Teams authtoken tenant mismatch: expected ${this.tenantId}, got ${authToken.tenantId ?? "none"}.`,
+      );
     }
     const response = await fetch(AUTHZ_URL, {
       method: "POST",
@@ -469,14 +530,8 @@ export class TeamsApiClient {
       asString(rawRegion.unifiedPresence).trim() || "https://presence.teams.microsoft.com";
     const ams = asString(rawRegion.ams) || DEFAULT_AMS_URL;
 
-    let skypeId = authToken.skypeId?.trim() ?? "";
-    if (skypeId.length === 0) {
-      const skypePayload = decodeJwtPayload(skypeToken);
-      const claimedSkypeId = asString(skypePayload?.skypeid).trim();
-      if (claimedSkypeId.length > 0) {
-        skypeId = claimedSkypeId;
-      }
-    }
+    const skypePayload = decodeJwtPayload(skypeToken);
+    const { skypeId } = assertSessionTokenIdentity(this.tenantId, authToken, skypePayload);
     let selfMri = "";
     if (skypeId.length > 0) {
       const prefixed = skypeId.startsWith("8:") ? skypeId : `8:${skypeId}`;
@@ -485,7 +540,7 @@ export class TeamsApiClient {
 
     this.presenceUnavailable = false;
     this.session = {
-      tenantId: authToken.tenantId ?? "default",
+      tenantId: this.tenantId,
       upn: authToken.upn ?? "",
       skypeId,
       selfMri,

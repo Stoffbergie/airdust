@@ -325,6 +325,7 @@ export interface CacheDbHandle {
     readonly nowIso?: string | undefined;
   }) => ReadonlyArray<Conversation>;
   readonly getConversation: (tenantId: string, conversationId: string) => Conversation | null;
+  readonly findConversationTenants: (conversationId: string) => ReadonlyArray<string>;
   readonly upsertMessages: (items: ReadonlyArray<Message>) => void;
   readonly listMessagesPage: (options: {
     readonly tenantId: string;
@@ -388,6 +389,7 @@ export interface CacheDbHandle {
     readonly endAt?: string | undefined;
   }) => ReadonlyArray<CalendarEvent>;
   readonly getCalendarEvent: (tenantId: string, eventId: string) => CalendarEvent | null;
+  readonly findCalendarEventTenants: (eventId: string) => ReadonlyArray<string>;
   readonly upsertProfiles: (tenantId: string, items: ReadonlyArray<UserProfile>) => void;
   readonly searchPeople: (
     tenantId: string,
@@ -774,6 +776,13 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       return row === undefined ? null : rowToConversation(row);
     },
 
+    findConversationTenants: (conversationId) => {
+      const rows = db
+        .prepare("SELECT DISTINCT tenant_id FROM conversations WHERE id = ? ORDER BY tenant_id ASC")
+        .all(conversationId) as Array<{ tenant_id: string }>;
+      return rows.map((row) => String(row.tenant_id));
+    },
+
     upsertMessages: (items) => {
       if (items.length === 0) return;
       const touchedConversations = new Set<string>();
@@ -1140,6 +1149,15 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         isOnlineMeeting: Number(row.is_online_meeting ?? 0) === 1,
         attendees: parseJson(row.attendees_json, []),
       };
+    },
+
+    findCalendarEventTenants: (eventId) => {
+      const rows = db
+        .prepare(
+          "SELECT DISTINCT tenant_id FROM calendar_events WHERE id = ? ORDER BY tenant_id ASC",
+        )
+        .all(eventId) as Array<{ tenant_id: string }>;
+      return rows.map((row) => String(row.tenant_id));
     },
 
     upsertProfiles: (tenantId, items) => {

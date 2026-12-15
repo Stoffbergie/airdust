@@ -1,8 +1,10 @@
 import {
   LocalAccessError,
+  type Account,
   type ConversationKind,
   type LocalConnection,
   type MeetingRsvpAction,
+  type ScopeCounts,
   type SettableAvailability,
 } from "@teamdust/contracts";
 import * as DateTime from "effect/DateTime";
@@ -27,6 +29,12 @@ function mapTeamsError(error: TeamsServiceError): LocalAccessError {
         code: "notPermitted",
         detail: error.message,
         next: "Restart Teamdust without --readonly to allow writes.",
+      });
+    case "TenantMismatchError":
+      return new LocalAccessError({
+        code: "notPermitted",
+        detail: error.message,
+        next: "Specify the matching --tenant / tenantId for the target account.",
       });
     case "TeamsAuthUnavailableError":
       return new LocalAccessError({
@@ -109,23 +117,173 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
   const dryRun = optionalBoolean(payload, "dryRun") === true;
   const tenantId = optionalString(payload, "tenantId");
 
+  const allowedTenants =
+    connection.allowedTenants !== undefined && connection.allowedTenants.length > 0
+      ? connection.allowedTenants
+      : null;
+
+  const isTenantAllowed = (id: string): boolean =>
+    allowedTenants === null || allowedTenants.includes(id);
+
+  const filterAccounts = (accounts: ReadonlyArray<Account>): ReadonlyArray<Account> =>
+    allowedTenants === null
+      ? accounts
+      : accounts.filter((account) => allowedTenants.includes(account.tenantId));
+
+  const assertTenantAllowed = (id: string): Effect.Effect<void, LocalAccessError> =>
+    isTenantAllowed(id)
+      ? Effect.void
+      : Effect.fail(
+          new LocalAccessError({
+            code: "notPermitted",
+            detail: `Connection "${connection.name}" is not permitted to access tenant "${id}".`,
+            next: "Use one of this connection's allowed tenants or update its allowedTenants.",
+          }),
+        );
+
   const runTeams = <A>(effect: Effect.Effect<A, TeamsServiceError>) =>
     effect.pipe(Effect.mapError(mapTeamsError));
+
+  const resolveReadTenant = Effect.fn("LocalHandlers.resolveReadTenant")(function* (
+    requested?: string,
+  ) {
+    if (requested !== undefined) {
+      yield* assertTenantAllowed(requested);
+      return requested;
+    }
+    if (allowedTenants === null) {
+      return undefined;
+    }
+    const status = yield* teams.getStatus;
+    if (status.activeTenantId !== null && isTenantAllowed(status.activeTenantId)) {
+      return status.activeTenantId;
+    }
+    const allowedAccounts = filterAccounts(yield* runTeams(teams.listAccounts));
+    const firstAllowed = allowedAccounts[0];
+    if (firstAllowed !== undefined) {
+      return firstAllowed.tenantId;
+    }
+    return yield* new LocalAccessError({
+      code: "notPermitted",
+      detail: "None of this connection's allowed tenants are currently signed in.",
+      next: "Sign in to an allowed Teams account or update this connection's allowedTenants.",
+    });
+  });
+
+  const resolveWriteAccount = Effect.fn("LocalHandlers.resolveWriteAccount")(function* (
+    requested?: string,
+  ) {
+    const allAccounts = yield* runTeams(teams.listAccounts);
+    const permittedAccounts = filterAccounts(allAccounts);
+    if (requested !== undefined) {
+      yield* assertTenantAllowed(requested);
+      const matched = allAccounts.find((account) => account.tenantId === requested);
+      if (matched === undefined) {
+        return yield* new LocalAccessError({
+          code: "notPermitted",
+          detail: `Tenant "${requested}" is not a signed-in Teams account.`,
+          next: "Specify the matching --tenant / tenantId for the target account.",
+        });
+      }
+      return matched;
+    }
+    if (permittedAccounts.length === 1) {
+      return permittedAccounts[0]!;
+    }
+    if (permittedAccounts.length === 0) {
+      return yield* new LocalAccessError({
+        code: "notPermitted",
+        detail:
+          allowedTenants !== null
+            ? "None of this connection's allowed tenants are currently signed in."
+            : "No signed-in Teams accounts are available.",
+        next: "Open Microsoft Teams 2 and sign in, or update this connection's allowedTenants.",
+      });
+    }
+    return yield* new LocalAccessError({
+      code: "notPermitted",
+      detail:
+        "Multiple Teams accounts are signed in. Provide tenantId explicitly for write operations.",
+      next: "Specify the matching --tenant / tenantId for the target account.",
+    });
+  });
+
+  const computeTenantCounts = Effect.fn("LocalHandlers.computeTenantCounts")(function* (
+    targetTenantId: string,
+    now: DateTime.Utc,
+  ): Effect.fn.Return<ScopeCounts, LocalAccessError> {
+    const nowIso = DateTime.formatIso(now);
+    const todayStartIso = DateTime.formatIso(DateTime.startOf(now, "day"));
+    const todayEndIso = DateTime.formatIso(DateTime.endOf(now, "day"));
+    const [conversations, unreadActivity, meetings] = yield* Effect.all([
+      runTeams(teams.listConversations({ tenantId: targetTenantId, limit: 500 })),
+      runTeams(teams.listActivity({ tenantId: targetTenantId, unreadOnly: true, limit: 200 })),
+      runTeams(
+        teams.listCalendar({
+          tenantId: targetTenantId,
+          startAt: todayStartIso,
+          endAt: todayEndIso,
+        }),
+      ),
+    ]);
+    let unreadChats = 0;
+    let unreadChannels = 0;
+    let savedCount = 0;
+    let snoozedCount = 0;
+    for (const conv of conversations) {
+      const unread = conv.isUnread || conv.unreadCount > 0;
+      if (unread) {
+        if (conv.kind === "channel") unreadChannels += 1;
+        else unreadChats += 1;
+      }
+      if (conv.saved) savedCount += 1;
+      if (conv.snoozedUntil !== null && conv.snoozedUntil > nowIso) snoozedCount += 1;
+    }
+    return {
+      unreadChats,
+      unreadChannels,
+      unreadActivity: unreadActivity.length,
+      savedCount,
+      snoozedCount,
+      upcomingMeetingsToday: meetings.length,
+    };
+  });
 
   switch (operationName) {
     case "overview": {
       const status = yield* teams.getStatus;
-      const accounts = yield* runTeams(teams.listAccounts);
-      const counts = yield* runTeams(teams.getCounts);
-      const nowIso = DateTime.formatIso(yield* DateTime.now);
+      const allAccounts = yield* runTeams(teams.listAccounts);
+      const accounts = filterAccounts(allAccounts);
+      const now = yield* DateTime.now;
+      const nowIso = DateTime.formatIso(now);
+      const effectiveActiveTenantId =
+        status.activeTenantId !== null && isTenantAllowed(status.activeTenantId)
+          ? status.activeTenantId
+          : (accounts[0]?.tenantId ?? null);
+      let counts: ScopeCounts;
+      if (effectiveActiveTenantId === null) {
+        counts = {
+          unreadChats: 0,
+          unreadChannels: 0,
+          unreadActivity: 0,
+          savedCount: 0,
+          snoozedCount: 0,
+          upcomingMeetingsToday: 0,
+        };
+      } else if (effectiveActiveTenantId === status.activeTenantId) {
+        counts = yield* runTeams(teams.getCounts);
+      } else {
+        counts = yield* computeTenantCounts(effectiveActiveTenantId, now);
+      }
       return {
         connection: connection.name,
         groups: connection.groups,
+        ...(allowedTenants !== null ? { allowedTenants } : {}),
         owner: config.owner,
         mode: status.mode,
         state: status.state,
         realtimeConnected: status.realtimeConnected,
-        activeTenantId: status.activeTenantId,
+        activeTenantId: effectiveActiveTenantId,
         accounts,
         counts,
         now: nowIso,
@@ -135,14 +293,23 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
     case "accounts": {
       const switchTenant = optionalString(payload, "switchTenant");
       if (switchTenant !== undefined) {
+        if (!connection.groups.includes("organise")) {
+          return yield* new LocalAccessError({
+            code: "notPermitted",
+            detail: `Connection "${connection.name}" is not allowed to switch the active Teams account (missing "organise" group).`,
+            next: 'Grant the "organise" group or pass --tenant / tenantId on individual operations.',
+          });
+        }
+        yield* assertTenantAllowed(switchTenant);
         const status = yield* runTeams(teams.switchAccount({ tenantId: switchTenant }));
-        const accounts = yield* runTeams(teams.listAccounts);
+        const accounts = filterAccounts(yield* runTeams(teams.listAccounts));
         return { switchedTo: switchTenant, status, accounts };
       }
-      return { accounts: yield* runTeams(teams.listAccounts) };
+      return { accounts: filterAccounts(yield* runTeams(teams.listAccounts)) };
     }
 
     case "conversations": {
+      const resolvedTenantId = yield* resolveReadTenant(tenantId);
       const filter = optionalString(payload, "filter") as
         | "all"
         | "unread"
@@ -155,7 +322,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       const limit = optionalNumber(payload, "limit") ?? 40;
       const conversations = yield* runTeams(
         teams.listConversations({
-          ...(tenantId ? { tenantId } : {}),
+          ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
           ...(filter ? { filter } : {}),
           ...(kind ? { kinds: [kind] } : {}),
           ...(query ? { query } : {}),
@@ -166,6 +333,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
     }
 
     case "messages": {
+      const resolvedTenantId = yield* resolveReadTenant(tenantId);
       const conversationId = yield* requireString(payload, "conversationId");
       const rootMessageId = optionalString(payload, "rootMessageId");
       const before = optionalString(payload, "before");
@@ -173,7 +341,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       const page = yield* runTeams(
         teams.listMessages({
           conversationId,
-          ...(tenantId ? { tenantId } : {}),
+          ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
           ...(rootMessageId ? { rootMessageId } : {}),
           ...(before ? { before } : {}),
           limit,
@@ -188,13 +356,14 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
     }
 
     case "search": {
+      const resolvedTenantId = yield* resolveReadTenant(tenantId);
       const query = yield* requireString(payload, "query");
       const conversationId = optionalString(payload, "conversationId");
       const limit = optionalNumber(payload, "limit") ?? 30;
       const results = yield* runTeams(
         teams.searchMessages({
           query,
-          ...(tenantId ? { tenantId } : {}),
+          ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
           ...(conversationId ? { conversationId } : {}),
           limit,
         }),
@@ -203,16 +372,20 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
     }
 
     case "teams": {
-      const list = yield* runTeams(teams.listTeams(tenantId ? { tenantId } : {}));
+      const resolvedTenantId = yield* resolveReadTenant(tenantId);
+      const list = yield* runTeams(
+        teams.listTeams(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
+      );
       return { teams: list };
     }
 
     case "activity": {
+      const resolvedTenantId = yield* resolveReadTenant(tenantId);
       const unreadOnly = optionalBoolean(payload, "unreadOnly");
       const limit = optionalNumber(payload, "limit") ?? 30;
       const items = yield* runTeams(
         teams.listActivity({
-          ...(tenantId ? { tenantId } : {}),
+          ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
           ...(unreadOnly !== undefined ? { unreadOnly } : {}),
           limit,
         }),
@@ -221,28 +394,35 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
     }
 
     case "people": {
+      const resolvedTenantId = yield* resolveReadTenant(tenantId);
       const query = yield* requireString(payload, "query");
       const limit = optionalNumber(payload, "limit") ?? 20;
       const people = yield* runTeams(
-        teams.searchPeople({ query, ...(tenantId ? { tenantId } : {}), limit }),
+        teams.searchPeople({
+          query,
+          ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
+          limit,
+        }),
       );
       return { people };
     }
 
     case "presence": {
+      const resolvedTenantId = yield* resolveReadTenant(tenantId);
       const mris = optionalStringArray(payload, "mris") ?? [];
       const entries = yield* runTeams(
-        teams.getPresence({ mris, ...(tenantId ? { tenantId } : {}) }),
+        teams.getPresence({ mris, ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}) }),
       );
       return { presence: entries };
     }
 
     case "calendar": {
+      const resolvedTenantId = yield* resolveReadTenant(tenantId);
       const startAt = optionalString(payload, "startAt");
       const endAt = optionalString(payload, "endAt");
       const events = yield* runTeams(
         teams.listCalendar({
-          ...(tenantId ? { tenantId } : {}),
+          ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
           ...(startAt ? { startAt } : {}),
           ...(endAt ? { endAt } : {}),
         }),
@@ -251,6 +431,8 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
     }
 
     case "triage": {
+      const account = yield* resolveWriteAccount(tenantId);
+      const targetTenantId = account.tenantId;
       const conversationId = yield* requireString(payload, "conversationId");
       const action = yield* requireString(payload, "action");
       const validActions = [
@@ -279,7 +461,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
         });
       }
       const before = yield* runTeams(
-        teams.getConversation({ conversationId, ...(tenantId ? { tenantId } : {}) }),
+        teams.getConversation({ conversationId, tenantId: targetTenantId }),
       );
       if (dryRun) {
         return {
@@ -293,7 +475,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       if (action === "read" || action === "unread") {
         const read = action === "read";
         const updated = yield* runTeams(
-          teams.markConversationRead({ conversationId, read, ...(tenantId ? { tenantId } : {}) }),
+          teams.markConversationRead({ conversationId, read, tenantId: targetTenantId }),
         );
         const undoId = yield* undos.register(
           connection.id,
@@ -302,7 +484,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
             teams.markConversationRead({
               conversationId,
               read: !before.isUnread,
-              ...(tenantId ? { tenantId } : {}),
+              tenantId: targetTenantId,
             }),
           ),
         );
@@ -311,7 +493,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       if (action === "favorite" || action === "unfavorite") {
         const favorite = action === "favorite";
         const updated = yield* runTeams(
-          teams.setFavorite({ conversationId, favorite, ...(tenantId ? { tenantId } : {}) }),
+          teams.setFavorite({ conversationId, favorite, tenantId: targetTenantId }),
         );
         const undoId = yield* undos.register(
           connection.id,
@@ -320,7 +502,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
             teams.setFavorite({
               conversationId,
               favorite: before.favorite,
-              ...(tenantId ? { tenantId } : {}),
+              tenantId: targetTenantId,
             }),
           ),
         );
@@ -329,7 +511,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       if (action === "save" || action === "unsave") {
         const saved = action === "save";
         const updated = yield* runTeams(
-          teams.setSaved({ conversationId, saved, ...(tenantId ? { tenantId } : {}) }),
+          teams.setSaved({ conversationId, saved, tenantId: targetTenantId }),
         );
         const undoId = yield* undos.register(
           connection.id,
@@ -338,7 +520,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
             teams.setSaved({
               conversationId,
               saved: before.saved,
-              ...(tenantId ? { tenantId } : {}),
+              tenantId: targetTenantId,
             }),
           ),
         );
@@ -349,7 +531,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
         teams.snoozeConversation({
           conversationId,
           until: nextUntil,
-          ...(tenantId ? { tenantId } : {}),
+          tenantId: targetTenantId,
         }),
       );
       const undoId = yield* undos.register(
@@ -359,7 +541,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
           teams.snoozeConversation({
             conversationId,
             until: before.snoozedUntil,
-            ...(tenantId ? { tenantId } : {}),
+            tenantId: targetTenantId,
           }),
         ),
       );
@@ -372,17 +554,21 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
     }
 
     case "send": {
+      const account = yield* resolveWriteAccount(tenantId);
+      const targetTenantId = account.tenantId;
+      const sentAs = { tenantId: account.tenantId, upn: account.upn };
       const conversationId = yield* requireString(payload, "conversationId");
       const content = yield* requireString(payload, "content");
       const format = optionalString(payload, "format") === "html" ? "html" : "text";
       const rootMessageId = optionalString(payload, "rootMessageId");
       const replyToMessageId = optionalString(payload, "replyToMessageId");
-      const conversation = yield* runTeams(
-        teams.getConversation({ conversationId, ...(tenantId ? { tenantId } : {}) }),
-      );
       if (dryRun) {
+        const conversation = yield* runTeams(
+          teams.getConversation({ conversationId, tenantId: targetTenantId }),
+        );
         return {
           dryRun: true,
+          sentAs,
           conversationId,
           title: conversation.title,
           format,
@@ -396,15 +582,17 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
           conversationId,
           content,
           format,
-          ...(tenantId ? { tenantId } : {}),
+          tenantId: targetTenantId,
           ...(rootMessageId ? { rootMessageId } : {}),
           ...(replyToMessageId ? { replyToMessageId } : {}),
         }),
       );
-      return { message };
+      return { message, sentAs };
     }
 
     case "edit": {
+      const account = yield* resolveWriteAccount(tenantId);
+      const targetTenantId = account.tenantId;
       const conversationId = yield* requireString(payload, "conversationId");
       const messageId = yield* requireString(payload, "messageId");
       const content = yield* requireString(payload, "content");
@@ -418,13 +606,15 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
           messageId,
           content,
           format,
-          ...(tenantId ? { tenantId } : {}),
+          tenantId: targetTenantId,
         }),
       );
       return { message };
     }
 
     case "delete": {
+      const account = yield* resolveWriteAccount(tenantId);
+      const targetTenantId = account.tenantId;
       const conversationId = yield* requireString(payload, "conversationId");
       const messageId = yield* requireString(payload, "messageId");
       if (dryRun) {
@@ -434,13 +624,15 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
         teams.deleteMessage({
           conversationId,
           messageId,
-          ...(tenantId ? { tenantId } : {}),
+          tenantId: targetTenantId,
         }),
       );
       return result;
     }
 
     case "react": {
+      const account = yield* resolveWriteAccount(tenantId);
+      const targetTenantId = account.tenantId;
       const conversationId = yield* requireString(payload, "conversationId");
       const messageId = yield* requireString(payload, "messageId");
       const reactionKey = yield* requireString(payload, "reaction");
@@ -454,7 +646,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
           messageId,
           reactionKey,
           action,
-          ...(tenantId ? { tenantId } : {}),
+          tenantId: targetTenantId,
         }),
       );
       const reverseAction = action === "add" ? "remove" : "add";
@@ -467,7 +659,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
             messageId,
             reactionKey,
             action: reverseAction,
-            ...(tenantId ? { tenantId } : {}),
+            tenantId: targetTenantId,
           }),
         ),
       );
@@ -475,6 +667,9 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
     }
 
     case "createChat": {
+      const account = yield* resolveWriteAccount(tenantId);
+      const targetTenantId = account.tenantId;
+      const sentAs = { tenantId: account.tenantId, upn: account.upn };
       const memberMris = optionalStringArray(payload, "memberMris") ?? [];
       if (memberMris.length === 0) {
         return yield* new LocalAccessError({
@@ -488,6 +683,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       if (dryRun) {
         return {
           dryRun: true,
+          sentAs,
           memberMris,
           topic: topic ?? null,
           initialMessage: initialMessage ?? null,
@@ -496,15 +692,17 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       const conversation = yield* runTeams(
         teams.createChat({
           memberMris,
-          ...(tenantId ? { tenantId } : {}),
+          tenantId: targetTenantId,
           ...(topic ? { topic } : {}),
           ...(initialMessage ? { initialMessage } : {}),
         }),
       );
-      return { conversation };
+      return { conversation, sentAs };
     }
 
     case "rsvp": {
+      const account = yield* resolveWriteAccount(tenantId);
+      const targetTenantId = account.tenantId;
       const eventId = yield* requireString(payload, "eventId");
       const rawAction = yield* requireString(payload, "action");
       if (rawAction !== "accept" && rawAction !== "tentative" && rawAction !== "decline") {
@@ -523,7 +721,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
         teams.rsvpMeeting({
           eventId,
           action,
-          ...(tenantId ? { tenantId } : {}),
+          tenantId: targetTenantId,
           ...(comment ? { comment } : {}),
         }),
       );
@@ -531,6 +729,8 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
     }
 
     case "setPresence": {
+      const account = yield* resolveWriteAccount(tenantId);
+      const targetTenantId = account.tenantId;
       const rawAvailability = yield* requireString(payload, "availability");
       const allowed: ReadonlyArray<SettableAvailability> = [
         "Available",
@@ -555,7 +755,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
       const presence = yield* runTeams(
         teams.setAvailability({
           availability,
-          ...(tenantId ? { tenantId } : {}),
+          tenantId: targetTenantId,
           ...(statusMessage !== undefined ? { statusMessage } : {}),
         }),
       );
