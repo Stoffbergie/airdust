@@ -152,8 +152,8 @@ function parseDelimitedRecords(source: string, sep: string): Array<Array<string>
       continue;
     }
     if (ch === "\n") {
-      row.push(current.trim());
-      if (row.some((cell) => cell.length > 0)) {
+      if (row.length > 0 || fieldStarted || current.trim().length > 0) {
+        row.push(current.trim());
         records.push(row);
         if (records.length > MAX_TABLE_ROWS) return null;
       }
@@ -171,12 +171,10 @@ function parseDelimitedRecords(source: string, sep: string): Array<Array<string>
   }
 
   if (inQuotes) return null;
-  if (row.length > 0 || current.trim().length > 0) {
+  if (row.length > 0 || fieldStarted || current.trim().length > 0) {
     row.push(current.trim());
-    if (row.some((cell) => cell.length > 0)) {
-      records.push(row);
-      if (records.length > MAX_TABLE_ROWS) return null;
-    }
+    records.push(row);
+    if (records.length > MAX_TABLE_ROWS) return null;
   }
   return records;
 }

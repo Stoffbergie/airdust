@@ -47,6 +47,15 @@ describe("developerPayloads", () => {
       headers: ["A", "B"],
       rows: [["x", "hello\nworld,friend"]],
     });
+    expect(parseTabularPayload("A,B\n1,2\n,\n3,4", "csv")).toEqual({
+      delimiter: "csv",
+      headers: ["A", "B"],
+      rows: [
+        ["1", "2"],
+        ["", ""],
+        ["3", "4"],
+      ],
+    });
     expect(parseTabularPayload('A,B\nx,"unclosed', "csv")).toBeNull();
   });
 
