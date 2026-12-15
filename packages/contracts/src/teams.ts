@@ -298,6 +298,7 @@ export const IncomingMessageNotice = Schema.Struct({
   fromDisplayName: Schema.String,
   preview: Schema.String,
   isSelf: Schema.Boolean,
+  conversationTitle: Schema.optional(Schema.String),
 });
 export type IncomingMessageNotice = typeof IncomingMessageNotice.Type;
 

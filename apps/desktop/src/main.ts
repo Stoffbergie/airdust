@@ -29,6 +29,7 @@ import {
   OPEN_EXTERNAL_CHANNEL,
   SET_BADGE_COUNT_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
+  SYSTEM_RESUME_CHANNEL,
 } from "./ipc/channels.ts";
 import { handleAppUpdates } from "./updates/appUpdates.ts";
 
@@ -188,13 +189,17 @@ const activeNotifications = new Set<Electron.Notification>();
 
 Electron.ipcMain.on(
   SHOW_NOTIFICATION_CHANNEL,
-  (_event, options: { title?: string; body?: string; conversationId?: string } | null) => {
+  (
+    _event,
+    options: { title?: string; body?: string; conversationId?: string; tenantId?: string } | null,
+  ) => {
     if (!Electron.Notification.isSupported()) return;
     if (options === null || typeof options !== "object") return;
     const title = typeof options.title === "string" ? options.title : "Teamdust";
     const body = typeof options.body === "string" ? options.body : "";
     const conversationId =
       typeof options.conversationId === "string" ? options.conversationId : undefined;
+    const tenantId = typeof options.tenantId === "string" ? options.tenantId : undefined;
     const notification = new Electron.Notification({ title, body });
     activeNotifications.add(notification);
     notification.on("click", () => {
@@ -203,7 +208,10 @@ Electron.ipcMain.on(
         mainWindow.show();
         mainWindow.focus();
         if (conversationId) {
-          mainWindow.webContents.send(NOTIFICATION_CLICK_CHANNEL, conversationId);
+          mainWindow.webContents.send(NOTIFICATION_CLICK_CHANNEL, {
+            conversationId,
+            ...(tenantId ? { tenantId } : {}),
+          });
         }
       }
     });
@@ -264,6 +272,20 @@ const startDesktop = Effect.gen(function* () {
         getMainWindow: () => mainWindow,
       }),
     ),
+    (dispose) => Effect.sync(dispose),
+  );
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      const onResume = () => {
+        if (mainWindow !== null && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(SYSTEM_RESUME_CHANNEL);
+        }
+      };
+      Electron.powerMonitor.on("resume", onResume);
+      return () => {
+        Electron.powerMonitor.removeListener("resume", onResume);
+      };
+    }),
     (dispose) => Effect.sync(dispose),
   );
   desktopReady = true;

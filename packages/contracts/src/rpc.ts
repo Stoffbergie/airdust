@@ -85,6 +85,7 @@ export const TEAMDUST_METHODS = {
   engineGetStatus: "engine.getStatus",
   engineSubscribeStatus: "engine.subscribeStatus",
   engineSyncNow: "engine.syncNow",
+  engineReconnect: "engine.reconnect",
   accountsList: "accounts.list",
   accountsSwitch: "accounts.switch",
   countsGet: "counts.get",
@@ -156,6 +157,10 @@ export class TeamdustRpcGroup extends RpcGroup.make(
     stream: true,
   }),
   Rpc.make(TEAMDUST_METHODS.engineSyncNow, {
+    success: EngineStatus,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.engineReconnect, {
     success: EngineStatus,
     error: teamsDomainErrors,
   }),

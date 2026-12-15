@@ -46,6 +46,8 @@ import {
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_AMS_URL = "https://api.asm.skype.com";
 const DEFAULT_REGISTRAR_URL = "https://teams.microsoft.com/registrar/prod/V2/registrations";
+const REQUEST_TIMEOUT_MS = 30_000;
+const POLL_TIMEOUT_MS = 45_000;
 const TEAMS_ORIGIN = "https://teams.microsoft.com";
 const TEAMS_REFERER = "https://teams.microsoft.com/";
 const TEAMS_WEB_UA =
@@ -557,6 +559,7 @@ export class TeamsApiClient {
         "ms-teams-authz-type": "TokenRefresh",
         "User-Agent": TEAMS_WEB_UA,
       },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!response.ok) {
       const body = await response.text().catch(() => "");
@@ -674,6 +677,7 @@ export class TeamsApiClient {
           "User-Agent": TEAMS_WEB_UA,
           ...init?.headers,
         },
+        signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
 
       if (response.status === 429) {
@@ -1351,6 +1355,7 @@ export class TeamsApiClient {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ endpointFeatures: "Agent" }),
+          signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
         },
       );
       if (endpointRes.status === 410) {
@@ -1377,6 +1382,7 @@ export class TeamsApiClient {
             "/v1/threads/ALL",
           ],
         }),
+        signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
       });
       this.pollEndpointUrl = `${endpointLocation}/subscriptions/0/poll`;
     }
@@ -1385,6 +1391,7 @@ export class TeamsApiClient {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
+      signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
     });
     const payload = asRecord(await pollRes.json().catch(() => ({})));
     return {

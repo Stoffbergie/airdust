@@ -1159,23 +1159,24 @@ export const layer = Layer.effect(
       PubSub.publish(changesHub, change).pipe(Effect.asVoid);
 
     const wakeExpiredSnoozes = Effect.gen(function* () {
-      const tenantId = yield* Ref.get(activeTenantRef);
       const nowIso = DateTime.formatIso(yield* DateTime.now);
-      const woken = db.wakeExpiredSnoozes(tenantId, nowIso);
-      if (woken.length === 0) return;
-      for (const conv of woken) {
+      for (const account of accounts) {
+        const woken = db.wakeExpiredSnoozes(account.tenantId, nowIso);
+        if (woken.length === 0) continue;
+        for (const conv of woken) {
+          yield* publishChange({
+            _tag: "SnoozeExpired",
+            tenantId: account.tenantId,
+            conversationId: conv.id,
+            title: conv.title,
+          });
+        }
         yield* publishChange({
-          _tag: "SnoozeExpired",
-          tenantId,
-          conversationId: conv.id,
-          title: conv.title,
+          _tag: "ConversationsUpdated",
+          tenantId: account.tenantId,
+          conversationIds: woken.map((c) => c.id),
         });
       }
-      yield* publishChange({
-        _tag: "ConversationsUpdated",
-        tenantId,
-        conversationIds: woken.map((c) => c.id),
-      });
     });
 
     yield* Effect.forkScoped(
@@ -1188,6 +1189,10 @@ export const layer = Layer.effect(
         Stream.concat(Stream.fromPubSub(statusHub)),
       ),
       syncNow: wakeExpiredSnoozes.pipe(
+        Effect.andThen(currentStatus),
+        Effect.tap((status) => PubSub.publish(statusHub, status)),
+      ),
+      reconnectRealtime: wakeExpiredSnoozes.pipe(
         Effect.andThen(currentStatus),
         Effect.tap((status) => PubSub.publish(statusHub, status)),
       ),

@@ -49,6 +49,11 @@ export interface DesktopCommandLineTool {
   readonly problem: string | null;
 }
 
+export interface DesktopNotificationTarget {
+  readonly conversationId: string;
+  readonly tenantId?: string;
+}
+
 /** Exposed to the renderer as `window.teamdustDesktop` by the desktop preload. */
 export interface DesktopBridge {
   readonly getServerConnection: () => DesktopServerConnection | null;
@@ -57,8 +62,12 @@ export interface DesktopBridge {
     readonly title: string;
     readonly body: string;
     readonly conversationId?: string;
+    readonly tenantId?: string;
   }) => void;
-  readonly onNotificationClick: (listener: (conversationId: string) => void) => DesktopUnsubscribe;
+  readonly onNotificationClick: (
+    listener: (target: DesktopNotificationTarget) => void,
+  ) => DesktopUnsubscribe;
+  readonly onSystemResume: (listener: () => void) => DesktopUnsubscribe;
   readonly setBadgeCount: (count: number) => void;
   readonly getAppUpdateState: () => Promise<DesktopUpdateState>;
   readonly onAppUpdateState: (listener: (state: DesktopUpdateState) => void) => DesktopUnsubscribe;

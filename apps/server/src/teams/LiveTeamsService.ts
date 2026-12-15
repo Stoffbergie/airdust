@@ -23,6 +23,7 @@ import {
   injectTeamsMentionMarkup,
   MAX_ATTACHMENT_BYTES,
   normalizePreviewText,
+  parseConsumptionHorizonMs,
 } from "@teamdust/shared/messageFormat";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -193,6 +194,7 @@ export const layer = Layer.effect(
     const syncedTenants = new Set<string>();
     const trouterConnectedTenants = new Set<string>();
     const trouterVerifiedTenants = new Set<string>();
+    const trouterNeedsCatchupTenants = new Set<string>();
     const preWarmedTenants = new Set<string>();
     const fallbackPollTicks = new Map<string, number>();
     type TrouterSignal =
@@ -232,18 +234,100 @@ export const layer = Layer.effect(
       }).pipe(Effect.andThen(Queue.shutdown(trouterQueue))),
     );
 
+    const compareIsoTimestamps = (a: string, b: string): number => {
+      const aMs = Date.parse(a);
+      const bMs = Date.parse(b);
+      if (Number.isFinite(aMs) && Number.isFinite(bMs)) {
+        return aMs - bMs;
+      }
+      if (a > b) return 1;
+      if (a < b) return -1;
+      return 0;
+    };
+
+    const hasNewerLastMessage = (prev: Conversation | undefined, next: Conversation): boolean => {
+      if (next.lastMessageAt === null) return false;
+      if (prev === undefined || prev.lastMessageAt === null) return true;
+      const cmp = compareIsoTimestamps(next.lastMessageAt, prev.lastMessageAt);
+      if (cmp > 0) return true;
+      if (cmp < 0) return false;
+      return next.lastMessageText !== prev.lastMessageText;
+    };
+
+    const mergeSyncedConversation = (
+      prev: Conversation | undefined,
+      incoming: Conversation,
+    ): Conversation => {
+      if (prev === undefined) return incoming;
+      const keepPrevMessage =
+        prev.lastMessageAt !== null &&
+        (incoming.lastMessageAt === null ||
+          compareIsoTimestamps(prev.lastMessageAt, incoming.lastMessageAt) > 0);
+      const prevHorizonMs = parseConsumptionHorizonMs(prev.consumptionHorizon);
+      const incomingHorizonMs = parseConsumptionHorizonMs(incoming.consumptionHorizon);
+      const keepPrevHorizon = prevHorizonMs > incomingHorizonMs;
+      if (!keepPrevMessage && !keepPrevHorizon) return incoming;
+
+      let keepPrevUnread = false;
+      if (keepPrevMessage && prev.lastMessageAt !== null) {
+        const prevLastMs = Date.parse(prev.lastMessageAt);
+        const incomingHorizonCoversPrevMessage =
+          incomingHorizonMs > prevHorizonMs &&
+          Number.isFinite(prevLastMs) &&
+          incomingHorizonMs >= prevLastMs;
+        keepPrevUnread = !incomingHorizonCoversPrevMessage;
+      } else if (keepPrevHorizon) {
+        const incomingLastMs =
+          incoming.lastMessageAt !== null ? Date.parse(incoming.lastMessageAt) : 0;
+        const incomingMessageCoveredByPrevHorizon =
+          !Number.isFinite(incomingLastMs) || incomingLastMs <= prevHorizonMs;
+        keepPrevUnread = incomingMessageCoveredByPrevHorizon;
+      }
+
+      return {
+        ...incoming,
+        lastMessageText: keepPrevMessage ? prev.lastMessageText : incoming.lastMessageText,
+        lastMessageAt: keepPrevMessage ? prev.lastMessageAt : incoming.lastMessageAt,
+        lastMessageFrom: keepPrevMessage ? prev.lastMessageFrom : incoming.lastMessageFrom,
+        consumptionHorizon: keepPrevHorizon ? prev.consumptionHorizon : incoming.consumptionHorizon,
+        unreadCount: keepPrevUnread ? prev.unreadCount : incoming.unreadCount,
+        isUnread: keepPrevUnread ? prev.isUnread : incoming.isUnread,
+      };
+    };
+
     const applyConversationsAndTeams = Effect.fn("LiveTeamsService.applyConversationsAndTeams")(
       function* (tenantId: string, convSync: ConversationsAndTeamsResult) {
-        db.upsertConversations(convSync.conversations);
+        const previousById = new Map(
+          db.listConversations({ tenantId, limit: 200 }).map((conv) => [conv.id, conv] as const),
+        );
+        const isInitialSync = previousById.size === 0;
+        const mergedConversations: Array<Conversation> = [];
+        const refreshedConversationIds = new Set<string>();
+        for (const incoming of convSync.conversations) {
+          const prev = isInitialSync
+            ? undefined
+            : (previousById.get(incoming.id) ??
+              db.getConversation(tenantId, incoming.id) ??
+              undefined);
+          const merged = mergeSyncedConversation(prev, incoming);
+          mergedConversations.push(merged);
+          if (!isInitialSync && hasNewerLastMessage(prev, merged)) {
+            refreshedConversationIds.add(merged.id);
+          }
+        }
+        db.upsertConversations(mergedConversations);
         for (const [conversationId, receipts] of convSync.readReceiptsByConversation) {
           const readCountChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
           if (readCountChanged) {
-            yield* PubSub.publish(changesHub, {
-              _tag: "MessagesUpdated",
-              tenantId,
-              conversationId,
-            });
+            refreshedConversationIds.add(conversationId);
           }
+        }
+        for (const conversationId of refreshedConversationIds) {
+          yield* PubSub.publish(changesHub, {
+            _tag: "MessagesUpdated",
+            tenantId,
+            conversationId,
+          });
         }
         yield* PubSub.publish(changesHub, {
           _tag: "ConversationsUpdated",
@@ -539,6 +623,50 @@ export const layer = Layer.effect(
       }
     });
 
+    const pollSecondaryTenants = Effect.fn("LiveTeamsService.pollSecondaryTenants")(function* (
+      activeTenantId: string,
+    ) {
+      const accountsResult = yield* listAccountsEffect.pipe(Effect.result);
+      if (accountsResult._tag === "Failure") return;
+      for (const account of accountsResult.success) {
+        if (account.tenantId === activeTenantId) continue;
+        const previousById = new Map(
+          db
+            .listConversations({ tenantId: account.tenantId, limit: 200 })
+            .map((conv) => [conv.id, conv] as const),
+        );
+        const pollResult = yield* syncConversationsAndTeams(account.tenantId).pipe(Effect.result);
+        if (pollResult._tag === "Failure" || previousById.size === 0) continue;
+        const updatedConversations = db.listConversations({
+          tenantId: account.tenantId,
+          limit: 200,
+        });
+        for (const conv of updatedConversations) {
+          if (!conv.isUnread || conv.muted || conv.lastMessageAt === null) continue;
+          const prev = previousById.get(conv.id);
+          if (
+            prev !== undefined &&
+            prev.lastMessageAt !== null &&
+            conv.lastMessageAt <= prev.lastMessageAt
+          ) {
+            continue;
+          }
+          yield* PubSub.publish(changesHub, {
+            _tag: "MessagesUpdated",
+            tenantId: account.tenantId,
+            conversationId: conv.id,
+            incoming: {
+              messageId: `${conv.id}:${conv.lastMessageAt}`,
+              fromDisplayName: conv.lastMessageFrom ?? conv.title,
+              preview: conv.lastMessageText || "New message",
+              isSelf: false,
+              conversationTitle: conv.teamName ? `${conv.teamName} / ${conv.title}` : conv.title,
+            },
+          });
+        }
+      }
+    });
+
     const wakeSnoozesForTenant = Effect.fn("LiveTeamsService.wakeSnoozes")(function* (
       tenantId: string,
     ) {
@@ -595,9 +723,15 @@ export const layer = Layer.effect(
       if (signal._tag === "Connection") {
         if (signal.connected) {
           trouterConnectedTenants.add(signal.tenantId);
+          if (trouterNeedsCatchupTenants.delete(signal.tenantId)) {
+            yield* Effect.forkIn(syncTenant(signal.tenantId).pipe(Effect.ignore), layerScope);
+          }
         } else {
           trouterConnectedTenants.delete(signal.tenantId);
           trouterVerifiedTenants.delete(signal.tenantId);
+          if (syncedTenants.has(signal.tenantId)) {
+            trouterNeedsCatchupTenants.add(signal.tenantId);
+          }
         }
         const status = yield* Ref.get(statusRef);
         if (status.activeTenantId === signal.tenantId) {
@@ -606,7 +740,7 @@ export const layer = Layer.effect(
       } else if (signal._tag === "Verified") {
         trouterVerifiedTenants.add(signal.tenantId);
       } else if (signal._tag === "MessageLoss") {
-        yield* syncTenant(signal.tenantId).pipe(Effect.ignore);
+        yield* Effect.forkIn(syncTenant(signal.tenantId).pipe(Effect.ignore), layerScope);
       } else {
         yield* processRealtimeEvents(signal.tenantId, signal.events).pipe(Effect.ignore);
       }
@@ -704,14 +838,33 @@ export const layer = Layer.effect(
     });
 
     const snoozeWakeLoop = Effect.gen(function* () {
+      const accountsResult = yield* listAccountsEffect.pipe(Effect.result);
+      if (accountsResult._tag === "Success" && accountsResult.success.length > 0) {
+        for (const account of accountsResult.success) {
+          yield* wakeSnoozesForTenant(account.tenantId);
+        }
+        return;
+      }
       const tenantResult = yield* resolveTenant().pipe(Effect.result);
       if (tenantResult._tag === "Success") {
         yield* wakeSnoozesForTenant(tenantResult.success);
       }
     });
 
+    const secondaryPollLoop = Effect.gen(function* () {
+      const status = yield* Ref.get(statusRef);
+      if (status.activeTenantId === null) return;
+      yield* pollSecondaryTenants(status.activeTenantId);
+    });
+
     yield* Effect.forkScoped(
       backgroundLoop.pipe(Effect.repeat(Schedule.spaced("15 seconds")), Effect.ignore),
+    );
+    yield* Effect.forkScoped(
+      Effect.sleep("60 seconds").pipe(
+        Effect.andThen(secondaryPollLoop.pipe(Effect.repeat(Schedule.spaced("60 seconds")))),
+        Effect.ignore,
+      ),
     );
     yield* Effect.forkScoped(
       snoozeWakeLoop.pipe(Effect.repeat(Schedule.spaced("15 seconds")), Effect.ignore),
@@ -723,6 +876,19 @@ export const layer = Layer.effect(
         Stream.concat(Stream.fromPubSub(statusHub)),
       ),
       syncNow: resolveTenant().pipe(Effect.flatMap(syncTenant)),
+      reconnectRealtime: resolveTenant().pipe(
+        Effect.flatMap((tenantId) =>
+          Effect.gen(function* () {
+            getClient(tenantId).resetPollEndpoint();
+            if (activeTrouter?.tenantId === tenantId) {
+              activeTrouter.client.reconnectNow();
+            } else {
+              ensureTrouterForTenant(tenantId);
+            }
+            return yield* syncTenant(tenantId);
+          }),
+        ),
+      ),
       listAccounts: listAccountsEffect,
 
       switchAccount: Effect.fn("TeamsService.switchAccount")(function* (input) {

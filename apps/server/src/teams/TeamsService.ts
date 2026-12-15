@@ -72,6 +72,7 @@ export class TeamsService extends Context.Service<
     readonly getStatus: Effect.Effect<EngineStatus>;
     readonly statusChanges: Stream.Stream<EngineStatus>;
     readonly syncNow: Effect.Effect<EngineStatus, TeamsServiceError>;
+    readonly reconnectRealtime: Effect.Effect<EngineStatus, TeamsServiceError>;
     readonly listAccounts: Effect.Effect<ReadonlyArray<Account>, TeamsServiceError>;
     readonly switchAccount: (
       input: SwitchAccountInput,
