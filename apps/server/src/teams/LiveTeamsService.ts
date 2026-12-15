@@ -60,6 +60,8 @@ import { TrouterClient } from "./TrouterClient.ts";
 
 const SWR_COOLDOWN_MS = 10_000;
 const PRESENCE_BATCH_DM_LIMIT = 30;
+const PRESENCE_BATCH_COOLDOWN_MS = 60_000;
+const PRESENCE_CACHE_FRESH_MS = 30_000;
 const PREWARM_CONVERSATION_LIMIT = 6;
 const PREWARM_CONCURRENCY = 2;
 
@@ -93,6 +95,10 @@ function oldestCreatedAt(items: ReadonlyArray<Message>): string | null {
     if (oldest === null || item.createdAt < oldest) oldest = item.createdAt;
   }
   return oldest;
+}
+
+function presenceCacheKey(tenantId: string, mri: string): string {
+  return `${tenantId}\x1f${mri}`;
 }
 
 export const layer = Layer.effect(
@@ -222,6 +228,9 @@ export const layer = Layer.effect(
     const inFlightSyncs = new Map<string, Deferred.Deferred<EngineStatus, TeamsServiceError>>();
     const lastSwrRefreshAt = new Map<string, number>();
     const inFlightMessageRefreshes = new Set<string>();
+    const presenceBatchFetchedAt = new Map<string, number>();
+    const presenceBatchCachedAt = new Map<string, number>();
+    const presenceMriCachedAt = new Map<string, number>();
 
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
@@ -281,6 +290,12 @@ export const layer = Layer.effect(
       tenantId: string,
       conversations: ReadonlyArray<Conversation>,
     ) {
+      const startedAt = yield* Clock.currentTimeMillis;
+      const lastFetchedAt = presenceBatchFetchedAt.get(tenantId);
+      if (lastFetchedAt !== undefined && startedAt - lastFetchedAt < PRESENCE_BATCH_COOLDOWN_MS) {
+        return;
+      }
+      presenceBatchFetchedAt.set(tenantId, startedAt);
       const client = getClient(tenantId);
       const dmMris: Array<string> = [];
       const seen = new Set<string>();
@@ -298,13 +313,25 @@ export const layer = Layer.effect(
       if (session !== null && session.selfMri.length > 0 && !seen.has(session.selfMri)) {
         dmMris.push(session.selfMri);
       }
-      if (dmMris.length === 0) return;
+      if (dmMris.length === 0) {
+        if (presenceBatchFetchedAt.get(tenantId) === startedAt) {
+          if (lastFetchedAt === undefined) presenceBatchFetchedAt.delete(tenantId);
+          else presenceBatchFetchedAt.set(tenantId, lastFetchedAt);
+        }
+        return;
+      }
       const entries = yield* Effect.tryPromise({
         try: () => client.getPresence(dmMris),
         catch: (cause) => toApiError("presence.get", cause),
       }).pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<PresenceInfo>));
       if (entries.length > 0) {
         db.upsertPresence(tenantId, entries);
+        const cachedAt = yield* Clock.currentTimeMillis;
+        presenceBatchFetchedAt.set(tenantId, cachedAt);
+        presenceBatchCachedAt.set(tenantId, cachedAt);
+        for (const entry of entries) {
+          presenceMriCachedAt.set(presenceCacheKey(tenantId, entry.mri), cachedAt);
+        }
         yield* PubSub.publish(changesHub, {
           _tag: "PresenceUpdated",
           tenantId,
@@ -344,7 +371,7 @@ export const layer = Layer.effect(
                 catch: (cause) => toApiError("messages.list", cause),
               }).pipe(Effect.result);
               if (fetchedResult._tag === "Failure") return;
-              const upsertResult = db.upsertMessages(fetchedResult.success.messages);
+              db.upsertMessages(fetchedResult.success.messages);
               if (db.getConversationHistory(tenantId, conv.id) === null) {
                 db.setConversationHistory(tenantId, conv.id, {
                   backwardLink: fetchedResult.success.backwardLink,
@@ -358,13 +385,6 @@ export const layer = Layer.effect(
               const syncedAt = DateTime.formatIso(yield* DateTime.now);
               db.markConversationMessagesSynced(tenantId, conv.id, syncedAt);
               lastSwrRefreshAt.set(key, yield* Clock.currentTimeMillis);
-              if (upsertResult.changed) {
-                yield* PubSub.publish(changesHub, {
-                  _tag: "MessagesUpdated",
-                  tenantId,
-                  conversationId: conv.id,
-                });
-              }
             }).pipe(
               Effect.ensuring(
                 Effect.sync(() => {
@@ -967,11 +987,11 @@ export const layer = Layer.effect(
           return null;
         };
 
-        const fetchRemote = (options?: {
-          readonly backwardLink?: string;
-          readonly persistHistory?: boolean;
-        }) =>
-          Effect.gen(function* () {
+        const fetchRemote = Effect.fn("LiveTeamsService.listMessages.fetchRemote")(
+          function* (options?: {
+            readonly backwardLink?: string;
+            readonly persistHistory?: boolean;
+          }) {
             const backwardLink = options?.backwardLink;
             const persistHistory = options?.persistHistory ?? true;
             const remote = yield* Effect.tryPromise({
@@ -1031,7 +1051,8 @@ export const layer = Layer.effect(
               backwardLink: nextBackward,
               changed: upsertResult.changed,
             };
-          });
+          },
+        );
 
         const bridgeOfflineGap = Effect.fn("LiveTeamsService.bridgeOfflineGap")(function* (
           stopAt: string,
@@ -1109,7 +1130,8 @@ export const layer = Layer.effect(
                   initialOldestAt !== null &&
                   initialOldestAt > previousSyncedAt
                 ) {
-                  const existingGapStop = outcome.history !== null ? outcome.history.gapStopAt : null;
+                  const existingGapStop =
+                    outcome.history !== null ? outcome.history.gapStopAt : null;
                   const stopAt =
                     existingGapStop !== null && existingGapStop < previousSyncedAt
                       ? existingGapStop
@@ -1697,6 +1719,24 @@ export const layer = Layer.effect(
 
       getPresence: Effect.fn("TeamsService.getPresence")(function* (input) {
         const tenantId = yield* resolveTenant(input.tenantId);
+        const nowMs = yield* Clock.currentTimeMillis;
+        if (input.mris.length === 0) {
+          const lastBatchAt = presenceBatchCachedAt.get(tenantId);
+          if (lastBatchAt !== undefined && nowMs - lastBatchAt < PRESENCE_CACHE_FRESH_MS) {
+            const cached = db.getPresence(tenantId, []);
+            if (cached.length > 0) {
+              return cached;
+            }
+          }
+        } else {
+          const allFresh = input.mris.every((mri) => {
+            const cachedAt = presenceMriCachedAt.get(presenceCacheKey(tenantId, mri));
+            return cachedAt !== undefined && nowMs - cachedAt < PRESENCE_CACHE_FRESH_MS;
+          });
+          if (allFresh) {
+            return db.getPresence(tenantId, input.mris);
+          }
+        }
         const client = getClient(tenantId);
         const remote = yield* Effect.tryPromise({
           try: () => client.getPresence(input.mris),
@@ -1704,6 +1744,10 @@ export const layer = Layer.effect(
         }).pipe(Effect.orElseSucceed(() => []));
         if (remote.length > 0) {
           db.upsertPresence(tenantId, remote);
+          const cachedAt = yield* Clock.currentTimeMillis;
+          for (const entry of remote) {
+            presenceMriCachedAt.set(presenceCacheKey(tenantId, entry.mri), cachedAt);
+          }
           return remote;
         }
         const localCdl = scanLocalTeamsPresence(input.mris).map((entry): PresenceInfo => ({
@@ -1738,6 +1782,10 @@ export const layer = Layer.effect(
           statusMessage: input.statusMessage ?? null,
         };
         db.upsertPresence(tenantId, [updated]);
+        presenceMriCachedAt.set(
+          presenceCacheKey(tenantId, session.selfMri),
+          yield* Clock.currentTimeMillis,
+        );
         yield* PubSub.publish(changesHub, {
           _tag: "PresenceUpdated",
           tenantId,

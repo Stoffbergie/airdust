@@ -763,35 +763,37 @@ export function App() {
     }
   }, []);
 
-  const refreshPresence = useCallback(async () => {
-    const mriSet = new Set<string>();
-    const currentAccounts = accountsRef.current;
-    const currentActive = currentAccounts.find((acc) => acc.active) ?? currentAccounts[0] ?? null;
-    if (currentActive !== null && currentActive.skypeId.length > 0) {
-      mriSet.add(currentActive.skypeId);
-    }
-    for (const conv of conversationsRef.current) {
-      if (conv.kind === "dm" && conv.otherMri !== null) {
-        mriSet.add(conv.otherMri);
+  const refreshPresence = useCallback(
+    async (tenantId: string, updatedMris: ReadonlyArray<string>) => {
+      const currentAccounts = accountsRef.current;
+      const currentActive = currentAccounts.find((acc) => acc.active) ?? currentAccounts[0] ?? null;
+      if (currentActive !== null && currentActive.tenantId !== tenantId) {
+        return;
       }
-    }
-    const mris = [...mriSet];
-    const result = await runTeamdust(
-      Effect.gen(function* () {
-        const rpc = yield* TeamdustClient;
-        return yield* rpc["presence.get"]({ mris });
-      }),
-    );
-    if (Exit.isSuccess(result)) {
-      setPresenceList((prev) => {
-        if (mris.length === 0) return result.value;
-        const merged = new Map<string, PresenceInfo>();
-        for (const item of prev) merged.set(item.mri, item);
-        for (const item of result.value) merged.set(item.mri, item);
-        return [...merged.values()];
-      });
-    }
-  }, []);
+      const mris = [...new Set(updatedMris.filter((mri) => mri.length > 0))];
+      const result = await runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["presence.get"]({ tenantId, mris });
+        }),
+      );
+      if (Exit.isSuccess(result)) {
+        const activeAfter =
+          accountsRef.current.find((acc) => acc.active) ?? accountsRef.current[0] ?? null;
+        if (activeAfter !== null && activeAfter.tenantId !== tenantId) {
+          return;
+        }
+        setPresenceList((prev) => {
+          if (mris.length === 0) return result.value;
+          const merged = new Map<string, PresenceInfo>();
+          for (const item of prev) merged.set(item.mri, item);
+          for (const item of result.value) merged.set(item.mri, item);
+          return [...merged.values()];
+        });
+      }
+    },
+    [],
+  );
 
   const refreshAccountSlices = useCallback(async () => {
     if (accountRefreshInFlightRef.current) {
@@ -860,7 +862,9 @@ export function App() {
         const existingCached = messageCacheRef.current.get(key);
         messageCacheRef.current.set(
           key,
-          existingCached !== undefined ? mergeMessages(existingCached, page.messages) : page.messages,
+          existingCached !== undefined
+            ? mergeMessages(existingCached, page.messages)
+            : page.messages,
         );
         setMessages((prev) => mergeMessages(prev, page.messages));
         return;
@@ -1185,7 +1189,7 @@ export function App() {
             } else if (change._tag === "ActivityUpdated") {
               void refreshActivityAndCounts();
             } else if (change._tag === "PresenceUpdated") {
-              void refreshPresence();
+              void refreshPresence(change.tenantId, change.mris);
             } else if (change._tag === "AccountsUpdated") {
               void refreshAccountSlices();
             }
@@ -1197,16 +1201,7 @@ export function App() {
     return () => {
       controller.abort();
     };
-  }, [
-    loadMessagesFor,
-    loadThreadReplies,
-    refreshAccountSlices,
-    refreshActivityAndCounts,
-    refreshCalendarAndCounts,
-    refreshConversationsAndCounts,
-    refreshPresence,
-    refreshTeams,
-  ]);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -2161,7 +2156,14 @@ export function App() {
     const markDeleted = (list: ReadonlyArray<Message>) =>
       list.map((m) =>
         m.id === messageId
-          ? { ...m, deleted: true, pinned: false, bookmarked: false, contentHtml: "", plainText: "" }
+          ? {
+              ...m,
+              deleted: true,
+              pinned: false,
+              bookmarked: false,
+              contentHtml: "",
+              plainText: "",
+            }
           : m,
       );
     const existingCached = messageCacheRef.current.get(key);

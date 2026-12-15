@@ -413,12 +413,24 @@ export function MessageComposer({
     if (!hasText && !hasFiles) return;
 
     setSendError(null);
-
     let textSendPromise: Promise<string | null> | null = null;
+    let sentDraft: {
+      readonly rawHtml: string;
+      readonly plainText: string;
+      readonly mentions: ReadonlyArray<MessageMention>;
+      readonly subject: string;
+    } | null = null;
     if (hasText) {
       const rawHtml = editor.getHTML();
-      const mentionProcessed = injectTeamsMentionMarkup(rawHtml, mentions);
+      const currentMentions = mentions;
+      const mentionProcessed = injectTeamsMentionMarkup(rawHtml, currentMentions);
       const trimmedSubject = allowSubject && subjectVisible ? subject.trim() : "";
+      sentDraft = {
+        rawHtml,
+        plainText,
+        mentions: currentMentions,
+        subject: trimmedSubject,
+      };
       editor.commands.clearContent();
       setIsEmpty(true);
       setSubject("");
@@ -478,6 +490,21 @@ export function MessageComposer({
       const rejectionError = await textSendPromise;
       if (mountedRef.current && rejectionError !== null) {
         setSendError(rejectionError);
+        if (sentDraft !== null && !editor.isDestroyed && editor.getText().trim().length === 0) {
+          editor.commands.setContent(sentDraft.rawHtml);
+          setMentions(sentDraft.mentions);
+          setIsEmpty(false);
+          if (sentDraft.subject.length > 0) {
+            setSubject(sentDraft.subject);
+            setSubjectVisible(true);
+          }
+          persistDraft(
+            sentDraft.rawHtml,
+            sentDraft.plainText,
+            sentDraft.subject,
+            sentDraft.mentions,
+          );
+        }
       }
     }
   };

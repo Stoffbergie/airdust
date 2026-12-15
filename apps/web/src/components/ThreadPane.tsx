@@ -419,7 +419,12 @@ export function ThreadPane({
   const latestSelfMessageId = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const candidate = messages[index];
-      if (candidate && candidate.isSelf && !candidate.deleted && candidate.pendingStatus === undefined) {
+      if (
+        candidate &&
+        candidate.isSelf &&
+        !candidate.deleted &&
+        candidate.pendingStatus === undefined
+      ) {
         return candidate.id;
       }
     }
