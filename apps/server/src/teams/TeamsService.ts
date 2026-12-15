@@ -22,6 +22,7 @@ import type {
   ListConversationsInput,
   ListMessagesInput,
   ListTeamsInput,
+  MarkActivityReadInput,
   MarkConversationReadInput,
   Message,
   MessageNotFoundError,
@@ -136,6 +137,9 @@ export class TeamsService extends Context.Service<
     readonly listActivity: (
       input: ListActivityInput,
     ) => Effect.Effect<ReadonlyArray<ActivityItem>, TeamsServiceError>;
+    readonly markActivityRead: (
+      input: MarkActivityReadInput,
+    ) => Effect.Effect<{ readonly updated: number }, TeamsServiceError>;
     readonly searchPeople: (
       input: SearchPeopleInput,
     ) => Effect.Effect<ReadonlyArray<UserProfile>, TeamsServiceError>;

@@ -1001,6 +1001,31 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
         createdAt: isoOffset(nowMs, -14),
         isUnread: false,
       },
+      {
+        id: "act-4",
+        tenantId: TENANT_ACME,
+        kind: "reaction",
+        conversationId: dmMayaId,
+        conversationTitle: "Maya Lin",
+        messageId: "m-maya-2",
+        actorName: "Liam O'Connor",
+        preview: "Reacted like to: Yep, zero native C++ addons now thanks to Node 26 node:sqlite.",
+        createdAt: isoOffset(nowMs, -12),
+        isUnread: true,
+      },
+      {
+        id: "act-5",
+        tenantId: TENANT_ACME,
+        kind: "reply",
+        conversationId: chanEngGeneralId,
+        conversationTitle: "Engineering / General",
+        messageId: "m-chan-reply-1",
+        rootMessageId: "m-chan-root-1",
+        actorName: "Tomas Novak",
+        preview: "CI checks ran in 42 seconds flat on Ubuntu!",
+        createdAt: isoOffset(nowMs, -30),
+        isUnread: true,
+      },
     ],
   };
 
@@ -1125,7 +1150,20 @@ function buildSeeds(nowMs: number): ReadonlyArray<FakeTenantSeed> {
       },
     ],
     calendar: [],
-    activity: [],
+    activity: [
+      {
+        id: "act-studio-1",
+        tenantId: TENANT_STUDIO,
+        kind: "mention",
+        conversationId: studioDmElenaId,
+        conversationTitle: "Elena Vance",
+        messageId: "m-studio-1",
+        actorName: "Elena Vance",
+        preview: "The new Teamdust icon looks razor-sharp on Retina.",
+        createdAt: isoOffset(nowMs, -35),
+        isUnread: true,
+      },
+    ],
   };
 
   return [acmeSeed, studioSeed];
@@ -1891,12 +1929,44 @@ export const layer = Layer.effect(
       }),
 
       listActivity: Effect.fn("TeamsService.listActivity")(function* (input) {
+        if (input.allTenants) {
+          return db.listActivity({
+            allTenants: true,
+            unreadOnly: input.unreadOnly,
+            limit: input.limit,
+          });
+        }
         const tenantId = yield* resolveTenant(input.tenantId);
         return db.listActivity({
           tenantId,
           unreadOnly: input.unreadOnly,
           limit: input.limit,
         });
+      }),
+
+      markActivityRead: Effect.fn("TeamsService.markActivityRead")(function* (input) {
+        if (input.all) {
+          if (input.allTenants) {
+            const updated = db.markAllActivityRead();
+            if (updated > 0) {
+              const tenantId = yield* resolveTenant(input.tenantId);
+              yield* PubSub.publish(changesHub, { _tag: "ActivityUpdated", tenantId });
+            }
+            return { updated };
+          }
+          const tenantId = yield* resolveTenant(input.tenantId);
+          const updated = db.markAllActivityRead(tenantId);
+          if (updated > 0) {
+            yield* PubSub.publish(changesHub, { _tag: "ActivityUpdated", tenantId });
+          }
+          return { updated };
+        }
+        const tenantId = yield* resolveTenant(input.tenantId);
+        const updated = db.markActivityItemsRead(tenantId, input.itemIds ?? []);
+        if (updated > 0) {
+          yield* PubSub.publish(changesHub, { _tag: "ActivityUpdated", tenantId });
+        }
+        return { updated };
       }),
 
       searchPeople: Effect.fn("TeamsService.searchPeople")(function* (input) {

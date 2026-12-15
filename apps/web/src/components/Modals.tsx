@@ -315,6 +315,17 @@ const SHORTCUT_GROUPS: ReadonlyArray<{
     ],
   },
   {
+    title: "Activity",
+    items: [
+      { keys: ["J"], action: "Next activity item" },
+      { keys: ["K"], action: "Previous activity item" },
+      { keys: ["Enter"], action: "Jump to message or thread" },
+      { keys: ["E"], action: "Mark activity item read" },
+      { keys: ["Shift", "E"], action: "Mark all activity read" },
+      { keys: ["R"], action: "Reply inline" },
+    ],
+  },
+  {
     title: "Writing",
     items: [
       { keys: ["Enter"], action: "Send" },

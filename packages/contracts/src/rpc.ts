@@ -46,6 +46,7 @@ import {
   ListConversationsInput,
   ListMessagesInput,
   ListTeamsInput,
+  MarkActivityReadInput,
   MarkConversationReadInput,
   Message,
   MessagePage,
@@ -113,6 +114,7 @@ export const TEAMDUST_METHODS = {
   calendarList: "calendar.list",
   calendarRsvp: "calendar.rsvp",
   activityList: "activity.list",
+  activityMarkRead: "activity.markRead",
   peopleSearch: "people.search",
   presenceGet: "presence.get",
   presenceSet: "presence.set",
@@ -296,6 +298,11 @@ export class TeamdustRpcGroup extends RpcGroup.make(
   Rpc.make(TEAMDUST_METHODS.activityList, {
     payload: ListActivityInput,
     success: Schema.Array(ActivityItem),
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.activityMarkRead, {
+    payload: MarkActivityReadInput,
+    success: Schema.Struct({ updated: Schema.Int }),
     error: teamsDomainErrors,
   }),
   Rpc.make(TEAMDUST_METHODS.peopleSearch, {

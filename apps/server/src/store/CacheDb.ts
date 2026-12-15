@@ -169,6 +169,7 @@ CREATE TABLE IF NOT EXISTS activity_items (
   conversation_id TEXT NOT NULL,
   conversation_title TEXT NOT NULL,
   message_id TEXT NOT NULL,
+  root_message_id TEXT,
   actor_name TEXT NOT NULL,
   preview TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -178,6 +179,9 @@ CREATE TABLE IF NOT EXISTS activity_items (
 
 CREATE INDEX IF NOT EXISTS idx_activity_tenant_time
   ON activity_items (tenant_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_activity_time
+  ON activity_items (created_at DESC);
 
 CREATE TABLE IF NOT EXISTS read_receipts (
   tenant_id TEXT NOT NULL,
@@ -439,12 +443,20 @@ export interface CacheDbHandle {
   ) => ReadonlyArray<PresenceInfo>;
   readonly upsertActivity: (items: ReadonlyArray<ActivityItem>) => void;
   readonly listActivity: (options: {
-    readonly tenantId: string;
+    readonly tenantId?: string | undefined;
+    readonly allTenants?: boolean | undefined;
     readonly unreadOnly?: boolean | undefined;
     readonly limit?: number | undefined;
   }) => ReadonlyArray<ActivityItem>;
+  readonly markActivityItemsRead: (tenantId: string, itemIds: ReadonlyArray<string>) => number;
+  readonly markAllActivityRead: (tenantId?: string) => number;
   readonly markActivityReadForConversation: (tenantId: string, conversationId: string) => number;
   readonly markActivityReadBefore: (tenantId: string, horizonMs: number) => number;
+  readonly hasSelfRepliedInThread: (
+    tenantId: string,
+    conversationId: string,
+    rootMessageId: string,
+  ) => boolean;
   readonly getCounts: (
     tenantId: string,
     nowIso: string,
@@ -483,6 +495,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
   ensureColumn("messages", "pinned", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("messages", "bookmarked", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("messages", "cards_json", "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn("activity_items", "root_message_id", "TEXT");
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_messages_tenant_bookmarked
       ON messages (tenant_id, created_at DESC)
@@ -712,13 +725,14 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
   const upsertActivityStmt = db.prepare(`
     INSERT INTO activity_items (
       id, tenant_id, kind, conversation_id, conversation_title,
-      message_id, actor_name, preview, created_at, is_unread
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      message_id, root_message_id, actor_name, preview, created_at, is_unread
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(tenant_id, id) DO UPDATE SET
       kind = excluded.kind,
       conversation_id = excluded.conversation_id,
       conversation_title = excluded.conversation_title,
       message_id = excluded.message_id,
+      root_message_id = COALESCE(excluded.root_message_id, activity_items.root_message_id),
       actor_name = excluded.actor_name,
       preview = excluded.preview,
       created_at = excluded.created_at,
@@ -1519,6 +1533,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             item.conversationId,
             item.conversationTitle,
             item.messageId,
+            item.rootMessageId ?? null,
             item.actorName,
             item.preview,
             item.createdAt,
@@ -1529,17 +1544,20 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     },
 
     listActivity: (options) => {
-      const clauses = ["tenant_id = ?"];
-      const params: Array<string | number> = [options.tenantId];
+      const clauses: Array<string> = [];
+      const params: Array<string | number> = [];
+      if (!options.allTenants && options.tenantId !== undefined) {
+        clauses.push("tenant_id = ?");
+        params.push(options.tenantId);
+      }
       if (options.unreadOnly) {
         clauses.push("is_unread = 1");
       }
       const limit = Math.max(1, Math.min(options.limit ?? 50, 200));
       params.push(limit);
+      const whereClause = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
       const rows = db
-        .prepare(
-          `SELECT * FROM activity_items WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC LIMIT ?`,
-        )
+        .prepare(`SELECT * FROM activity_items ${whereClause} ORDER BY created_at DESC LIMIT ?`)
         .all(...params) as Array<Record<string, unknown>>;
       return rows.map((row) => ({
         id: String(row.id),
@@ -1548,11 +1566,38 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         conversationId: String(row.conversation_id),
         conversationTitle: String(row.conversation_title),
         messageId: String(row.message_id),
+        rootMessageId:
+          row.root_message_id === null || row.root_message_id === undefined
+            ? null
+            : String(row.root_message_id),
         actorName: String(row.actor_name),
         preview: String(row.preview),
         createdAt: String(row.created_at),
         isUnread: Number(row.is_unread ?? 0) === 1,
       }));
+    },
+
+    markActivityItemsRead: (tenantId, itemIds) => {
+      if (itemIds.length === 0) return 0;
+      const placeholders = itemIds.map(() => "?").join(", ");
+      const result = db
+        .prepare(
+          `UPDATE activity_items SET is_unread = 0 WHERE tenant_id = ? AND id IN (${placeholders}) AND is_unread = 1`,
+        )
+        .run(tenantId, ...itemIds);
+      return Number(result.changes ?? 0);
+    },
+
+    markAllActivityRead: (tenantId) => {
+      const result =
+        tenantId !== undefined
+          ? db
+              .prepare(
+                "UPDATE activity_items SET is_unread = 0 WHERE tenant_id = ? AND is_unread = 1",
+              )
+              .run(tenantId)
+          : db.prepare("UPDATE activity_items SET is_unread = 0 WHERE is_unread = 1").run();
+      return Number(result.changes ?? 0);
     },
 
     markActivityReadForConversation: (tenantId, conversationId) => {
@@ -1573,6 +1618,24 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         )
         .run(tenantId, horizonIso);
       return Number(result.changes ?? 0);
+    },
+
+    hasSelfRepliedInThread: (tenantId, conversationId, rootMessageId) => {
+      const row = db
+        .prepare(
+          `SELECT 1 AS found
+           FROM messages
+           WHERE tenant_id = ?
+             AND conversation_id = ?
+             AND deleted = 0
+             AND is_self = 1
+             AND (id = ? OR root_message_id = ?)
+           LIMIT 1`,
+        )
+        .get(tenantId, conversationId, rootMessageId, rootMessageId) as
+        | { found: number }
+        | undefined;
+      return row !== undefined;
     },
 
     getCounts: (tenantId, nowIso, todayStartIso, todayEndIso) => {

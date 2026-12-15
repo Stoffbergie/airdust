@@ -40,7 +40,7 @@ import {
   type CallMediaStats,
   type RemoteMediaTrack,
 } from "./calling/WebRtcCallEngine.ts";
-import { ActivityPane } from "./components/ActivityPane.tsx";
+import { ActivityPane, type ActivityOpenTarget } from "./components/ActivityPane.tsx";
 import { CalendarPane } from "./components/CalendarPane.tsx";
 import { CallPreJoinModal, type CallLaunchTarget } from "./components/CallPreJoinModal.tsx";
 import { CallAudioSinks, CallMiniBar, CallStage } from "./components/CallStage.tsx";
@@ -85,6 +85,11 @@ import { applyThemeState } from "./lib/themeApply.ts";
 import { useNowMillis } from "./lib/useNow.ts";
 import { TeamdustClient } from "./rpc/client.ts";
 import { runTeamdust } from "./rpc/runtime.ts";
+
+interface PendingNavigationTarget extends DesktopNotificationTarget {
+  readonly messageId?: string | undefined;
+  readonly rootMessageId?: string | null | undefined;
+}
 
 interface PendingMessage {
   readonly clientMessageId: string;
@@ -229,7 +234,7 @@ function classifySendFailure(cause: Cause.Cause<unknown>): {
   return { deterministic: false, message: Cause.pretty(cause) };
 }
 
-function fetchAccountSlices() {
+function fetchAccountSlices(allActivityTenants = false) {
   return runTeamdust(
     Effect.gen(function* () {
       const rpc = yield* TeamdustClient;
@@ -260,7 +265,7 @@ function fetchAccountSlices() {
             rpc["conversations.list"]({}),
             rpc["teams.list"]({}),
             rpc["calendar.list"]({}),
-            rpc["activity.list"]({}),
+            rpc["activity.list"](allActivityTenants ? { allTenants: true, limit: 100 } : {}),
             rpc["presence.get"]({ mris: [] }),
             rpc["messages.listBookmarked"]({}),
           ],
@@ -521,6 +526,7 @@ export function App() {
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [showAllActivityAccounts, setShowAllActivityAccounts] = useState(false);
   const [manualUnreadSelection, setManualUnreadSelection] = useState<SelectedConversation | null>(
     null,
   );
@@ -841,7 +847,8 @@ export function App() {
 
   const selectedRef = useRef<SelectedConversation | null>(null);
   const activeTenantIdRef = useRef<string | null>(null);
-  const pendingNotificationTargetRef = useRef<DesktopNotificationTarget | null>(null);
+  const showAllActivityAccountsRef = useRef(false);
+  const pendingNotificationTargetRef = useRef<PendingNavigationTarget | null>(null);
   const threadRootRef = useRef<Message | null>(null);
   const conversationsRef = useRef<ReadonlyArray<Conversation>>([]);
   const bookmarkedMessagesRef = useRef<ReadonlyArray<BookmarkedMessage>>([]);
@@ -992,6 +999,15 @@ export function App() {
             tenantId: pendingMatch.tenantId,
             conversationId: pendingMatch.id,
           });
+          if (pending.messageId !== undefined) {
+            jumpSeqRef.current += 1;
+            setJumpRequest({
+              conversationId: pendingMatch.id,
+              messageId: pending.messageId,
+              rootMessageId: pending.rootMessageId ?? null,
+              seq: jumpSeqRef.current,
+            });
+          }
           return;
         }
       }
@@ -1159,20 +1175,33 @@ export function App() {
 
   const refreshActivityAndCounts = useCallback(async (tenantId?: string) => {
     const epoch = accountEpochRef.current;
+    const allTenants = showAllActivityAccountsRef.current;
     const requestedTenant = tenantId ?? activeTenantIdRef.current;
     if (
+      !allTenants &&
       requestedTenant !== null &&
       activeTenantIdRef.current !== null &&
       activeTenantIdRef.current !== requestedTenant
     ) {
       return;
     }
-    const tenantInput = requestedTenant !== null ? { tenantId: requestedTenant } : {};
+    const activeTenant = activeTenantIdRef.current;
+    const countsInput = activeTenant !== null ? { tenantId: activeTenant } : {};
+    let activityInput: {
+      readonly allTenants?: boolean;
+      readonly limit?: number;
+      readonly tenantId?: string;
+    } = {};
+    if (allTenants) {
+      activityInput = { allTenants: true, limit: 100 };
+    } else if (requestedTenant !== null) {
+      activityInput = { tenantId: requestedTenant };
+    }
     const result = await runTeamdust(
       Effect.gen(function* () {
         const rpc = yield* TeamdustClient;
         const [nextActivity, nextCounts] = yield* Effect.all(
-          [rpc["activity.list"](tenantInput), rpc["counts.get"](tenantInput)],
+          [rpc["activity.list"](activityInput), rpc["counts.get"](countsInput)],
           { concurrency: "unbounded" },
         );
         return { activity: nextActivity, counts: nextCounts };
@@ -1181,7 +1210,7 @@ export function App() {
     if (
       Exit.isFailure(result) ||
       accountEpochRef.current !== epoch ||
-      (requestedTenant !== null && activeTenantIdRef.current !== requestedTenant)
+      (!allTenants && requestedTenant !== null && activeTenantIdRef.current !== requestedTenant)
     ) {
       return;
     }
@@ -1271,7 +1300,7 @@ export function App() {
         accountRefreshPendingRef.current = false;
         const seq = ++refreshSeqRef.current;
         const epoch = accountEpochRef.current;
-        const result = await fetchAccountSlices();
+        const result = await fetchAccountSlices(showAllActivityAccountsRef.current);
         if (seq < latestAppliedSeqRef.current || accountEpochRef.current !== epoch) continue;
         latestAppliedSeqRef.current = seq;
         if (Exit.isFailure(result)) {
@@ -2269,6 +2298,8 @@ export function App() {
       } else if (event.key === "c") {
         event.preventDefault();
         setNewChatOpen(true);
+      } else if (place === "activity") {
+        return;
       } else if (event.key === "j" || event.key === "k") {
         if (visibleConversations.length === 0 || searchActive) return;
         event.preventDefault();
@@ -3174,6 +3205,114 @@ export function App() {
     };
   }, [handleSwitchAccount, selectConversationById]);
 
+  const handleToggleAllActivityAccounts = useCallback(() => {
+    const next = !showAllActivityAccountsRef.current;
+    showAllActivityAccountsRef.current = next;
+    setShowAllActivityAccounts(next);
+    void refreshActivityAndCounts();
+  }, [refreshActivityAndCounts]);
+
+  const handleMarkActivityItemsRead = useCallback(
+    (tenantId: string, itemIds: ReadonlyArray<string>) => {
+      if (itemIds.length === 0) return;
+      const idSet = new Set(itemIds);
+      setActivity((prev) =>
+        prev.map((item) =>
+          item.tenantId === tenantId && idSet.has(item.id) ? { ...item, isUnread: false } : item,
+        ),
+      );
+      void runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["activity.markRead"]({
+            tenantId,
+            itemIds: [...itemIds],
+          });
+        }),
+      ).then(() => {
+        void refreshActivityAndCounts(tenantId);
+      });
+    },
+    [refreshActivityAndCounts],
+  );
+
+  const handleMarkAllActivityRead = useCallback(() => {
+    const allTenants = showAllActivityAccountsRef.current;
+    const activeTenant = activeTenantIdRef.current;
+    setActivity((prev) =>
+      prev.map((item) =>
+        allTenants || activeTenant === null || item.tenantId === activeTenant
+          ? { ...item, isUnread: false }
+          : item,
+      ),
+    );
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["activity.markRead"]({
+          all: true,
+          allTenants,
+          ...(!allTenants && activeTenant !== null ? { tenantId: activeTenant } : {}),
+        });
+      }),
+    ).then(() => {
+      void refreshActivityAndCounts();
+    });
+  }, [refreshActivityAndCounts]);
+
+  const handleOpenActivityItem = useCallback(
+    (target: ActivityOpenTarget) => {
+      handleMarkActivityItemsRead(target.tenantId, target.itemIds);
+      if (activeTenantIdRef.current !== null && target.tenantId !== activeTenantIdRef.current) {
+        pendingNotificationTargetRef.current = {
+          tenantId: target.tenantId,
+          conversationId: target.conversationId,
+          messageId: target.messageId,
+          rootMessageId: target.rootMessageId,
+        };
+        void handleSwitchAccount(target.tenantId);
+        return;
+      }
+      openConversation(target.conversationId, target.messageId, target.rootMessageId);
+    },
+    [handleMarkActivityItemsRead, handleSwitchAccount, openConversation],
+  );
+
+  const handleActivityQuickReply = useCallback(
+    async (input: {
+      readonly tenantId: string;
+      readonly conversationId: string;
+      readonly messageId: string;
+      readonly rootMessageId: string | null;
+      readonly text: string;
+      readonly itemIds: ReadonlyArray<string>;
+    }): Promise<boolean> => {
+      const conversation = conversationsRef.current.find(
+        (c) => c.tenantId === input.tenantId && c.id === input.conversationId,
+      );
+      const isChannel =
+        conversation !== undefined
+          ? conversation.kind === "channel"
+          : input.conversationId.toLowerCase().includes("@thread.tacv2");
+      const threadRootId = isChannel ? (input.rootMessageId ?? input.messageId) : null;
+      const result = await runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["messages.send"]({
+            tenantId: input.tenantId,
+            conversationId: input.conversationId,
+            content: input.text,
+            ...(threadRootId !== null ? { rootMessageId: threadRootId } : {}),
+          });
+        }),
+      );
+      if (Exit.isFailure(result)) return false;
+      handleMarkActivityItemsRead(input.tenantId, input.itemIds);
+      return true;
+    },
+    [handleMarkActivityItemsRead],
+  );
+
   const handleSetAvailability = useCallback(
     async (availability: SettableAvailability) => {
       if (activeAccount === null) return;
@@ -3631,9 +3770,20 @@ export function App() {
     mainPane = (
       <ActivityPane
         items={activity}
+        accounts={accounts}
+        activeTenantId={activeTenantId}
+        showAllAccounts={showAllActivityAccounts}
+        isReadOnly={status?.mode === "readonly"}
         sidebarCollapsed={sidebarCollapsed}
+        shortcutsDisabled={
+          paletteOpen || newChatOpen || forwardTarget !== null || snoozeOpen || shortcutsOpen
+        }
         onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
-        onOpenConversation={openConversation}
+        onToggleAllAccounts={handleToggleAllActivityAccounts}
+        onOpenItem={handleOpenActivityItem}
+        onMarkItemsRead={handleMarkActivityItemsRead}
+        onMarkAllRead={handleMarkAllActivityRead}
+        onQuickReply={handleActivityQuickReply}
       />
     );
   } else if (place === "calendar") {
