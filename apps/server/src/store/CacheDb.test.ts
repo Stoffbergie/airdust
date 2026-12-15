@@ -287,4 +287,63 @@ describe("CacheDb", () => {
       NodeFS.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("blocks cross-tenant search hits even when an FTS rowid points at another tenant's message", () => {
+    const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "teamdust-cachedb-tenant-"));
+    const dbPath = NodePath.join(tmpDir, "cache.db");
+    try {
+      const seeded = openCacheDb(dbPath);
+      seeded.upsertMessages([
+        {
+          id: "msg-tenant-b",
+          conversationId: "19:secret@unq.gbl.spaces",
+          tenantId: "tenant-b",
+          rootMessageId: null,
+          subject: null,
+          fromMri: "8:orgid:elena",
+          fromDisplayName: "Elena Vance",
+          contentHtml: "<p>Confidential tenant-b secret</p>",
+          plainText: "Confidential tenant-b secret",
+          messageType: "RichText/Html",
+          createdAt: "2026-12-15T10:00:00.000Z",
+          editedAt: null,
+          deleted: false,
+          isSelf: false,
+          pinned: false,
+          bookmarked: false,
+          reactions: [],
+          attachments: [],
+          cards: [],
+          quote: null,
+          mentions: [],
+          replyCount: 0,
+          readByCount: 1,
+        },
+      ]);
+      seeded.close();
+
+      const raw = new DatabaseSync(dbPath);
+      const row = raw
+        .prepare("SELECT rowid FROM messages WHERE tenant_id = 'tenant-b' AND id = 'msg-tenant-b'")
+        .get() as { rowid: number | bigint };
+      raw.exec("DELETE FROM messages_fts");
+      raw
+        .prepare(
+          "INSERT INTO messages_fts (rowid, message_id, conversation_id, tenant_id, from_display_name, plain_text) VALUES (?, 'msg-tenant-b', '19:secret@unq.gbl.spaces', 'tenant-a', 'Elena Vance', 'Confidential tenant-b secret')",
+        )
+        .run(row.rowid);
+      raw.close();
+
+      const reopened = openCacheDb(dbPath);
+      try {
+        expect(
+          reopened.searchMessages({ tenantId: "tenant-a", query: "Confidential" }),
+        ).toHaveLength(0);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
