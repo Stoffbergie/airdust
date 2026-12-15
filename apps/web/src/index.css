@@ -437,6 +437,29 @@
   border-radius: 4px;
 }
 
+.tiptap-editor .ProseMirror pre {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  background: var(--faint);
+  border: 1px solid var(--composer-divider);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 4px 0;
+  overflow-x: auto;
+}
+
+.tiptap-editor .ProseMirror pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.tiptap-editor .ProseMirror blockquote {
+  border-left: 2px solid var(--hairline-strong);
+  padding-left: 10px;
+  margin: 4px 0;
+  color: var(--fg-read);
+}
+
 .tiptap-editor .ProseMirror ul,
 .tiptap-editor .ProseMirror ol {
   padding-left: 1.4em;

@@ -1,6 +1,6 @@
-import type { UserProfile } from "@teamdust/contracts";
-import { CheckIcon, XIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import type { Conversation, Message, UserProfile } from "@teamdust/contracts";
+import { CheckIcon, HashIcon, XIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { SenderAvatar } from "./SenderAvatar.tsx";
 import { Button } from "./ui/button.tsx";
@@ -296,6 +296,155 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+interface ForwardMessageModalProps {
+  readonly message: Message | null;
+  readonly conversations: ReadonlyArray<Conversation>;
+  readonly onClose: () => void;
+  readonly onForward: (payload: {
+    readonly targetConversationId: string;
+    readonly comment?: string | undefined;
+  }) => Promise<boolean>;
+}
+
+export function ForwardMessageModal({
+  message,
+  conversations,
+  onClose,
+  onForward,
+}: ForwardMessageModalProps) {
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [forwardError, setForwardError] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length === 0) return conversations;
+    return conversations.filter(
+      (conv) =>
+        conv.title.toLowerCase().includes(q) || (conv.teamName?.toLowerCase().includes(q) ?? false),
+    );
+  }, [conversations, query]);
+
+  if (message === null) return null;
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (selectedId === null || submitting) return;
+    setSubmitting(true);
+    setForwardError(null);
+    const ok = await onForward({
+      targetConversationId: selectedId,
+      comment: comment.trim() || undefined,
+    });
+    setSubmitting(false);
+    if (!ok) {
+      setForwardError("Could not forward message. Please try again.");
+      return;
+    }
+    setQuery("");
+    setSelectedId(null);
+    setComment("");
+    onClose();
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Forward message"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-scrim"
+    >
+      <form
+        onClick={(event) => event.stopPropagation()}
+        onSubmit={(event) => void handleSubmit(event)}
+        className="app-no-drag fixed inset-x-0 top-composer-top z-50 mx-auto flex w-[min(480px,calc(100vw-32px))] flex-col overflow-clip rounded-composer border border-composer-border bg-composer p-5 text-fg shadow-composer outline-none"
+      >
+        <div className="mb-3.5 flex items-center justify-between">
+          <h2 className="text-ui font-semibold text-fg">Forward message</h2>
+          <IconButton label="Close" size="header" onClick={onClose}>
+            <XIcon {...ICON} />
+          </IconButton>
+        </div>
+
+        <div className="mb-3 rounded-row border-l-2 border-hairline-strong bg-faint px-3 py-2 text-label">
+          <div className="font-medium text-fg">{message.fromDisplayName}</div>
+          <p className="mt-0.5 line-clamp-2 text-secondary">
+            {message.subject ? `${message.subject} · ${message.plainText}` : message.plainText}
+          </p>
+        </div>
+
+        {forwardError !== null ? (
+          <div className="mb-3 rounded-row bg-soft px-3 py-2 text-label text-danger">
+            {forwardError}
+          </div>
+        ) : null}
+
+        <input
+          type="text"
+          autoFocus
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search chat or channel"
+          className="mb-2.5 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
+        />
+
+        <div className="mb-3 max-h-48 space-y-0.5 overflow-y-auto">
+          {filtered.map((conv) => {
+            const picked = selectedId === conv.id;
+            return (
+              <button
+                key={conv.id}
+                type="button"
+                onClick={() => setSelectedId(conv.id)}
+                className={`flex w-full items-center gap-2.5 rounded-row px-2.5 py-2 text-left transition-colors ${
+                  picked ? "bg-popover-chosen" : "hover:bg-faint"
+                }`}
+              >
+                {conv.kind === "channel" ? (
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-soft text-icon">
+                    <HashIcon size={14} strokeWidth={2.2} />
+                  </span>
+                ) : (
+                  <SenderAvatar label={conv.title} seed={conv.otherMri ?? conv.id} size={28} />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-row font-medium text-fg">
+                    {conv.teamName ? `${conv.teamName} / #${conv.title}` : conv.title}
+                  </div>
+                  <div className="truncate text-row-meta text-secondary">
+                    {conv.kind === "channel" ? "Channel" : `${conv.memberCount} members`}
+                  </div>
+                </div>
+                {picked ? <CheckIcon {...ICON} className="shrink-0 text-fg" /> : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <input
+          type="text"
+          value={comment}
+          onChange={(event) => setComment(event.target.value)}
+          placeholder="Add a note (optional)"
+          className="mb-4 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
+        />
+
+        <div className="flex justify-end gap-2">
+          <Button tone="plain" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button tone="main" type="submit" disabled={selectedId === null || submitting}>
+            Forward
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

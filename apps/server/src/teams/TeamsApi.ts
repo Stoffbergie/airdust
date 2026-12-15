@@ -19,6 +19,7 @@ import {
   classifyConversationKind,
   escapeHtml,
   htmlToPlainText,
+  injectTeamsMentionMarkup,
   isSystemNoiseConversation,
   normalizePreviewText,
   parseConsumptionHorizonMs,
@@ -430,6 +431,7 @@ export class TeamsApiClient {
     readonly content: string;
     readonly format: "text" | "html";
     readonly displayName: string;
+    readonly subject?: string | undefined;
     readonly rootMessageId?: string | undefined;
     readonly quote?:
       | {
@@ -447,23 +449,31 @@ export class TeamsApiClient {
     const encodedId = encodeURIComponent(targetConversation);
     const url = `${session.regionGtms.chatService}/v1/users/ME/conversations/${encodedId}/messages`;
 
-    const isHtml = options.format === "html" || options.quote !== undefined;
-    const innerHtml = options.format === "html" ? options.content : escapeHtml(options.content);
-    const finalContent =
-      options.quote !== undefined
-        ? buildQuoteReplyHtml({
-            quoteMessageId: options.quote.messageId,
-            quoteAuthorName: options.quote.authorName,
-            quoteText: options.quote.text,
-            replyHtml: innerHtml,
-          })
-        : options.content;
+    const rawInnerHtml =
+      options.format === "html" ? options.content : `<p>${escapeHtml(options.content)}</p>`;
+    const mentionResult = injectTeamsMentionMarkup(rawInnerHtml, options.mentions ?? []);
+    const activeMentions = mentionResult.activeMentions;
+    const isHtml =
+      options.format === "html" ||
+      options.quote !== undefined ||
+      activeMentions.length > 0 ||
+      Boolean(options.subject?.trim());
+    let finalContent = options.content;
+    if (options.quote !== undefined) {
+      finalContent = buildQuoteReplyHtml({
+        quoteMessageId: options.quote.messageId,
+        quoteAuthorName: options.quote.authorName,
+        quoteText: options.quote.text,
+        replyHtml: mentionResult.html,
+      });
+    } else if (isHtml) {
+      finalContent = mentionResult.html;
+    }
 
     const clientMessageId = String(Date.now());
     const mentionsPayload =
-      options.mentions && options.mentions.length > 0
-        ? buildTeamsMentionsPayload(options.mentions)
-        : [];
+      activeMentions.length > 0 ? buildTeamsMentionsPayload(activeMentions) : [];
+    const normalizedSubject = options.subject?.trim() || null;
 
     const response = await this.skypeRequest(url, {
       method: "POST",
@@ -477,7 +487,7 @@ export class TeamsApiClient {
         imdisplayname: options.displayName,
         properties: {
           importance: "",
-          subject: null,
+          subject: normalizedSubject,
           ...(mentionsPayload.length > 0 ? { mentions: mentionsPayload } : {}),
           ...(isHtml ? { formatVariant: "RichText/Html" } : {}),
         },
@@ -543,6 +553,22 @@ export class TeamsApiClient {
     });
   }
 
+  async setPinnedMessage(
+    conversationId: string,
+    messageId: string,
+    pinned: boolean,
+  ): Promise<void> {
+    const session = await this.ensureSession();
+    const encodedConv = encodeURIComponent(conversationId);
+    const encodedMsg = encodeURIComponent(messageId);
+    const url = `${session.regionGtms.chatService}/v1/users/ME/conversations/${encodedConv}/messages/${encodedMsg}/properties?name=pinned`;
+    await this.skypeRequest(url, {
+      method: pinned ? "PUT" : "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pinned }),
+    });
+  }
+
   async markConversationRead(
     conversationId: string,
     read: boolean,
@@ -604,7 +630,9 @@ export class TeamsApiClient {
     readonly bytes: Uint8Array;
     readonly displayName: string;
     readonly participantIds: ReadonlyArray<string>;
-  }): Promise<{ readonly id: string; readonly createdAt: string }> {
+    readonly caption?: string | undefined;
+    readonly rootMessageId?: string | undefined;
+  }): Promise<{ readonly id: string; readonly createdAt: string; readonly url: string }> {
     const session = await this.ensureSession();
     const isImage = options.mimeType.startsWith("image/");
     const amsBase = session.regionGtms.ams || DEFAULT_AMS_URL;
@@ -644,11 +672,17 @@ export class TeamsApiClient {
       throw new Error(`AMS upload failed (${uploadResponse.status})`);
     }
 
-    const encodedConv = encodeURIComponent(options.conversationId);
+    const targetConversation = options.rootMessageId
+      ? `${options.conversationId};messageid=${options.rootMessageId}`
+      : options.conversationId;
+    const encodedConv = encodeURIComponent(targetConversation);
     const objectUrl = `${amsBase}/v1/objects/${encodeURIComponent(objectId)}`;
+    const mediaUrl = isImage ? `${objectUrl}/views/imgpsh_fullsize_anim` : objectUrl;
+    const captionTrimmed = options.caption?.trim() ?? "";
+    const captionHtml = captionTrimmed.length > 0 ? `<p>${escapeHtml(captionTrimmed)}</p>` : "";
     const content = isImage
-      ? `<p><img src="${objectUrl}/views/imgpsh_fullsize_anim" alt="${escapeHtml(options.fileName)}" /></p>`
-      : `<p><a href="${objectUrl}">${escapeHtml(options.fileName)}</a></p>`;
+      ? `${captionHtml}<p><img src="${mediaUrl}" alt="${escapeHtml(options.fileName)}" /></p>`
+      : `${captionHtml}<p><a href="${mediaUrl}">${escapeHtml(options.fileName)}</a></p>`;
 
     const response = await this.skypeRequest(
       `${session.regionGtms.chatService}/v1/users/ME/conversations/${encodedConv}/messages`,
@@ -668,7 +702,7 @@ export class TeamsApiClient {
     const body = asRecord(await response.json().catch(() => ({})));
     const arrival =
       typeof body.OriginalArrivalTime === "number" ? body.OriginalArrivalTime : Date.now();
-    return { id: String(arrival), createdAt: new Date(arrival).toISOString() };
+    return { id: String(arrival), createdAt: new Date(arrival).toISOString(), url: mediaUrl };
   }
 
   async listTeamsAndChannels(): Promise<ReadonlyArray<Team>> {

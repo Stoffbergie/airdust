@@ -34,9 +34,46 @@ describe("FakeTeamsService", () => {
 
         const sent = yield* teams.sendMessage({
           conversationId: dm.id,
-          content: "Teamdust architecture verification message",
+          content: "Teamdust architecture verification message @Maya Lin",
+          subject: "Weekly Sync",
+          mentions: [
+            { mri: "8:orgid:11111111-1111-1111-1111-111111111111", displayName: "Maya Lin" },
+          ],
         });
-        expect(sent.plainText).toBe("Teamdust architecture verification message");
+        expect(sent.plainText).toBe("Teamdust architecture verification message @Maya Lin");
+        expect(sent.subject).toBe("Weekly Sync");
+        expect(sent.contentHtml).toContain(
+          `<span itemtype="http://schema.skype.com/Mention" itemid="0">@Maya Lin</span>`,
+        );
+
+        const pinned = yield* teams.pinMessage({
+          conversationId: dm.id,
+          messageId: sent.id,
+          pinned: true,
+        });
+        expect(pinned.pinned).toBe(true);
+
+        const bookmarked = yield* teams.bookmarkMessage({
+          conversationId: dm.id,
+          messageId: sent.id,
+          bookmarked: true,
+        });
+        expect(bookmarked.bookmarked).toBe(true);
+        const bookmarks = yield* teams.listBookmarkedMessages({});
+        expect(bookmarks.some((entry) => entry.message.id === sent.id)).toBe(true);
+
+        const otherConv = conversations.find((c) => c.id !== dm.id);
+        if (otherConv) {
+          const forwarded = yield* teams.forwardMessage({
+            sourceConversationId: dm.id,
+            messageId: sent.id,
+            targetConversationId: otherConv.id,
+            comment: "Sharing with the team",
+          });
+          expect(forwarded.conversationId).toBe(otherConv.id);
+          expect(forwarded.contentHtml).toContain("Sharing with the team");
+          expect(forwarded.contentHtml).toContain("Forwarded from");
+        }
 
         const reacted = yield* teams.reactMessage({
           conversationId: dm.id,

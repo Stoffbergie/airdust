@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import type {
   ActivityItem,
+  BookmarkedMessage,
   CalendarEvent,
   Channel,
   Conversation,
@@ -55,6 +56,7 @@ CREATE TABLE IF NOT EXISTS messages (
   conversation_id TEXT NOT NULL,
   tenant_id TEXT NOT NULL,
   root_message_id TEXT,
+  subject TEXT,
   from_mri TEXT NOT NULL,
   from_display_name TEXT NOT NULL,
   content_html TEXT NOT NULL,
@@ -64,8 +66,11 @@ CREATE TABLE IF NOT EXISTS messages (
   edited_at TEXT,
   deleted INTEGER NOT NULL DEFAULT 0,
   is_self INTEGER NOT NULL DEFAULT 0,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  bookmarked INTEGER NOT NULL DEFAULT 0,
   reactions_json TEXT NOT NULL DEFAULT '[]',
   attachments_json TEXT NOT NULL DEFAULT '[]',
+  cards_json TEXT NOT NULL DEFAULT '[]',
   quote_json TEXT,
   mentions_json TEXT NOT NULL DEFAULT '[]',
   reply_count INTEGER NOT NULL DEFAULT 0,
@@ -266,6 +271,7 @@ function rowToMessage(row: Record<string, unknown>): Message {
     conversationId: String(row.conversation_id),
     tenantId: String(row.tenant_id),
     rootMessageId: row.root_message_id === null ? null : String(row.root_message_id),
+    subject: row.subject === null || row.subject === undefined ? null : String(row.subject),
     fromMri: String(row.from_mri),
     fromDisplayName: String(row.from_display_name),
     contentHtml: String(row.content_html),
@@ -275,8 +281,11 @@ function rowToMessage(row: Record<string, unknown>): Message {
     editedAt: row.edited_at === null ? null : String(row.edited_at),
     deleted: Number(row.deleted ?? 0) === 1,
     isSelf: Number(row.is_self ?? 0) === 1,
+    pinned: Number(row.pinned ?? 0) === 1,
+    bookmarked: Number(row.bookmarked ?? 0) === 1,
     reactions: parseJson(row.reactions_json, []),
     attachments: parseJson(row.attachments_json, []),
+    cards: parseJson(row.cards_json, []),
     quote: parseJson(row.quote_json, null),
     mentions: parseJson(row.mentions_json, []),
     replyCount: Number(row.reply_count ?? 0),
@@ -348,6 +357,22 @@ export interface CacheDbHandle {
     conversationId: string,
     messageId: string,
   ) => void;
+  readonly setMessagePinned: (
+    tenantId: string,
+    conversationId: string,
+    messageId: string,
+    pinned: boolean,
+  ) => void;
+  readonly setMessageBookmarked: (
+    tenantId: string,
+    conversationId: string,
+    messageId: string,
+    bookmarked: boolean,
+  ) => void;
+  readonly listBookmarkedMessages: (
+    tenantId: string,
+    limit?: number,
+  ) => ReadonlyArray<BookmarkedMessage>;
   readonly searchMessages: (options: {
     readonly tenantId: string;
     readonly query: string;
@@ -404,6 +429,17 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec(SCHEMA_SQL);
 
+  const ensureColumn = (table: string, column: string, definition: string) => {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!columns.some((col) => col.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  };
+  ensureColumn("messages", "subject", "TEXT");
+  ensureColumn("messages", "pinned", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("messages", "bookmarked", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("messages", "cards_json", "TEXT NOT NULL DEFAULT '[]'");
+
   const upsertConversationStmt = db.prepare(`
     INSERT INTO conversations (
       id, tenant_id, kind, title, team_id, team_name, channel_name,
@@ -437,20 +473,21 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
 
   const upsertMessageStmt = db.prepare(`
     INSERT INTO messages (
-      id, conversation_id, tenant_id, root_message_id,
+      id, conversation_id, tenant_id, root_message_id, subject,
       from_mri, from_display_name, content_html, plain_text, message_type,
-      created_at, edited_at, deleted, is_self,
-      reactions_json, attachments_json, quote_json, mentions_json,
+      created_at, edited_at, deleted, is_self, pinned, bookmarked,
+      reactions_json, attachments_json, cards_json, quote_json, mentions_json,
       reply_count, read_by_count
     ) VALUES (
-      ?, ?, ?, ?,
       ?, ?, ?, ?, ?,
-      ?, ?, ?, ?,
-      ?, ?, ?, ?,
+      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?, ?,
       ?, ?
     )
     ON CONFLICT(tenant_id, conversation_id, id) DO UPDATE SET
       root_message_id = excluded.root_message_id,
+      subject = excluded.subject,
       from_mri = excluded.from_mri,
       from_display_name = excluded.from_display_name,
       content_html = excluded.content_html,
@@ -460,8 +497,10 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       edited_at = excluded.edited_at,
       deleted = excluded.deleted,
       is_self = excluded.is_self,
+      pinned = excluded.pinned,
       reactions_json = excluded.reactions_json,
       attachments_json = excluded.attachments_json,
+      cards_json = excluded.cards_json,
       quote_json = excluded.quote_json,
       mentions_json = excluded.mentions_json,
       reply_count = MAX(messages.reply_count, excluded.reply_count),
@@ -745,6 +784,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             item.conversationId,
             item.tenantId,
             item.rootMessageId,
+            item.subject,
             item.fromMri,
             item.fromDisplayName,
             item.contentHtml,
@@ -754,8 +794,11 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             item.editedAt,
             item.deleted ? 1 : 0,
             item.isSelf ? 1 : 0,
+            item.pinned ? 1 : 0,
+            item.bookmarked ? 1 : 0,
             JSON.stringify(item.reactions),
             JSON.stringify(item.attachments),
+            JSON.stringify(item.cards),
             item.quote === null ? null : JSON.stringify(item.quote),
             JSON.stringify(item.mentions),
             item.replyCount,
@@ -765,13 +808,14 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             touchedConversations.add(`${item.tenantId}\x1f${item.conversationId}`);
           }
           deleteFtsStmt.run(item.tenantId, item.conversationId, item.id);
-          if (!item.deleted && item.plainText.trim().length > 0) {
+          const searchableText = [item.subject ?? "", item.plainText].join(" ").trim();
+          if (!item.deleted && searchableText.length > 0) {
             insertFtsStmt.run(
               item.id,
               item.conversationId,
               item.tenantId,
               item.fromDisplayName,
-              item.plainText,
+              searchableText,
             );
           }
         }
@@ -870,10 +914,43 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     markMessageDeleted: (tenantId, conversationId, messageId) => {
       runTransaction(() => {
         db.prepare(
-          `UPDATE messages SET deleted = 1, content_html = '', plain_text = '' WHERE tenant_id = ? AND conversation_id = ? AND id = ?`,
+          `UPDATE messages SET deleted = 1, pinned = 0, bookmarked = 0, content_html = '', plain_text = '' WHERE tenant_id = ? AND conversation_id = ? AND id = ?`,
         ).run(tenantId, conversationId, messageId);
         deleteFtsStmt.run(tenantId, conversationId, messageId);
       });
+    },
+
+    setMessagePinned: (tenantId, conversationId, messageId, pinned) => {
+      db.prepare(
+        `UPDATE messages SET pinned = ? WHERE tenant_id = ? AND conversation_id = ? AND id = ?`,
+      ).run(pinned ? 1 : 0, tenantId, conversationId, messageId);
+    },
+
+    setMessageBookmarked: (tenantId, conversationId, messageId, bookmarked) => {
+      db.prepare(
+        `UPDATE messages SET bookmarked = ? WHERE tenant_id = ? AND conversation_id = ? AND id = ?`,
+      ).run(bookmarked ? 1 : 0, tenantId, conversationId, messageId);
+    },
+
+    listBookmarkedMessages: (tenantId, limit = 100) => {
+      const clamped = Math.max(1, Math.min(limit, 300));
+      const rows = db
+        .prepare(
+          `SELECT m.*, COALESCE(c.title, m.conversation_id) AS conversation_title, COALESCE(c.kind, 'group') AS conversation_kind
+           FROM messages m
+           LEFT JOIN conversations c
+             ON c.tenant_id = m.tenant_id
+            AND c.id = m.conversation_id
+           WHERE m.tenant_id = ? AND m.bookmarked = 1 AND m.deleted = 0
+           ORDER BY m.created_at DESC
+           LIMIT ?`,
+        )
+        .all(tenantId, clamped) as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        message: rowToMessage(row),
+        conversationTitle: String(row.conversation_title),
+        conversationKind: row.conversation_kind as ConversationKind,
+      }));
     },
 
     searchMessages: (options) => {
@@ -1226,6 +1303,11 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       const savedRow = db
         .prepare(`SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ? AND saved = 1`)
         .get(tenantId) as { count: number };
+      const bookmarkedRow = db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM messages WHERE tenant_id = ? AND bookmarked = 1 AND deleted = 0`,
+        )
+        .get(tenantId) as { count: number };
       const snoozedRow = db
         .prepare(
           `SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ? AND snoozed_until IS NOT NULL AND snoozed_until > ?`,
@@ -1241,6 +1323,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         unreadChannels: Number(channelRow.count ?? 0),
         unreadActivity: Number(activityRow.count ?? 0),
         savedCount: Number(savedRow.count ?? 0),
+        bookmarkedCount: Number(bookmarkedRow.count ?? 0),
         snoozedCount: Number(snoozedRow.count ?? 0),
         upcomingMeetingsToday: Number(calendarRow.count ?? 0),
       };

@@ -2,10 +2,14 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildForwardedMessageHtml,
   buildQuoteReplyHtml,
+  buildTeamsMentionsPayload,
   classifyConversationKind,
   extractQuoteAndBody,
+  formatFileSize,
   htmlToPlainText,
+  injectTeamsMentionMarkup,
   normalizePreviewText,
   parseConsumptionHorizonMs,
 } from "./messageFormat.ts";
@@ -55,5 +59,46 @@ describe("messageFormat", () => {
         expect(preview.length).toBeLessThanOrEqual(max);
       }),
     );
+  });
+
+  it("injects Teams mention markup with matching itemids and skips code tags", () => {
+    const mentions = [
+      { mri: "8:orgid:maya", displayName: "Maya Lin" },
+      { mri: "8:orgid:liam", displayName: "Liam O'Connor" },
+      { mri: "8:orgid:unused", displayName: "Unused Person" },
+    ];
+    const input = `<p>Hey @Liam O'Connor and @Maya Lin, ignore <code>@Maya Lin</code></p>`;
+    const result = injectTeamsMentionMarkup(input, mentions);
+    expect(result.activeMentions).toEqual([
+      { mri: "8:orgid:liam", displayName: "Liam O'Connor" },
+      { mri: "8:orgid:maya", displayName: "Maya Lin" },
+    ]);
+    expect(result.html).toContain(
+      `<span itemtype="http://schema.skype.com/Mention" itemid="0">@Liam O&#39;Connor</span>`,
+    );
+    expect(result.html).toContain(
+      `<span itemtype="http://schema.skype.com/Mention" itemid="1">@Maya Lin</span>`,
+    );
+    expect(result.html).toContain(`<code>@Maya Lin</code>`);
+    const payload = buildTeamsMentionsPayload(result.activeMentions);
+    expect(payload[0]?.itemid).toBe("0");
+    expect(payload[0]?.mri).toBe("8:orgid:liam");
+    expect(payload[1]?.itemid).toBe("1");
+    expect(payload[1]?.mri).toBe("8:orgid:maya");
+  });
+
+  it("formats file sizes and builds forwarded message HTML cleanly", () => {
+    expect(formatFileSize(512)).toBe("512 B");
+    expect(formatFileSize(1536)).toBe("1.5 KB");
+    expect(formatFileSize(2.5 * 1024 * 1024)).toBe("2.5 MB");
+    const forwarded = buildForwardedMessageHtml({
+      originalAuthor: "Maya Lin",
+      sourceTitle: "Platform Core",
+      originalText: "Benchmarks dropped to 1.8 ms",
+      comment: "FYI for the release notes",
+    });
+    expect(forwarded).toContain("FYI for the release notes");
+    expect(forwarded).toContain("Forwarded from Maya Lin");
+    expect(forwarded).toContain("Platform Core");
   });
 });

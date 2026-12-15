@@ -1,6 +1,8 @@
 import type {
   Account,
   ActivityItem,
+  BookmarkedMessage,
+  BookmarkMessageInput,
   CalendarEvent,
   Conversation,
   ConversationNotFoundError,
@@ -9,10 +11,12 @@ import type {
   EditMessageInput,
   EngineStatus,
   EventNotFoundError,
+  ForwardMessageInput,
   GetConversationInput,
   GetPresenceInput,
   InvalidInputError,
   ListActivityInput,
+  ListBookmarkedMessagesInput,
   ListCalendarInput,
   ListConversationsInput,
   ListMessagesInput,
@@ -21,6 +25,7 @@ import type {
   Message,
   MessageNotFoundError,
   MessagePage,
+  PinMessageInput,
   PresenceInfo,
   ReactMessageInput,
   ReadOnlyModeError,
@@ -91,11 +96,21 @@ export class TeamsService extends Context.Service<
     readonly sendAttachment: (
       input: SendAttachmentInput,
     ) => Effect.Effect<Message, TeamsServiceError>;
+    readonly forwardMessage: (
+      input: ForwardMessageInput,
+    ) => Effect.Effect<Message, TeamsServiceError>;
     readonly editMessage: (input: EditMessageInput) => Effect.Effect<Message, TeamsServiceError>;
     readonly deleteMessage: (
       input: DeleteMessageInput,
     ) => Effect.Effect<{ readonly deleted: true }, TeamsServiceError>;
     readonly reactMessage: (input: ReactMessageInput) => Effect.Effect<Message, TeamsServiceError>;
+    readonly pinMessage: (input: PinMessageInput) => Effect.Effect<Message, TeamsServiceError>;
+    readonly bookmarkMessage: (
+      input: BookmarkMessageInput,
+    ) => Effect.Effect<Message, TeamsServiceError>;
+    readonly listBookmarkedMessages: (
+      input: ListBookmarkedMessagesInput,
+    ) => Effect.Effect<ReadonlyArray<BookmarkedMessage>, TeamsServiceError>;
     readonly searchMessages: (
       input: SearchMessagesInput,
     ) => Effect.Effect<ReadonlyArray<SearchResult>, TeamsServiceError>;

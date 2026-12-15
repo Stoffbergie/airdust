@@ -1,6 +1,7 @@
 import type {
   Account,
   ActivityItem,
+  BookmarkedMessage,
   CalendarEvent,
   Conversation,
   DesktopUpdateState,
@@ -26,12 +27,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityPane } from "./components/ActivityPane.tsx";
 import { CalendarPane } from "./components/CalendarPane.tsx";
 import { CommandPalette, type PaletteAction } from "./components/CommandPalette.tsx";
-import { ConversationList, type ChatKindFilter } from "./components/ConversationList.tsx";
-import { NewChatModal, ShortcutsModal, SnoozeModal } from "./components/Modals.tsx";
+import {
+  ConversationList,
+  type ChatKindFilter,
+  type SavedTab,
+} from "./components/ConversationList.tsx";
+import {
+  ForwardMessageModal,
+  NewChatModal,
+  ShortcutsModal,
+  SnoozeModal,
+} from "./components/Modals.tsx";
 import { NavRail, type Place } from "./components/NavRail.tsx";
 import { SearchPane } from "./components/SearchPane.tsx";
 import { ThreadPane } from "./components/ThreadPane.tsx";
 import { Button } from "./components/ui/button.tsx";
+import { useDraftConversationIds } from "./lib/drafts.ts";
 import { applyThemeState } from "./lib/themeApply.ts";
 import { useNowMillis } from "./lib/useNow.ts";
 import { TeamdustClient } from "./rpc/client.ts";
@@ -74,6 +85,7 @@ const EMPTY_COUNTS: ScopeCounts = {
   unreadChannels: 0,
   unreadActivity: 0,
   savedCount: 0,
+  bookmarkedCount: 0,
   snoozedCount: 0,
   upcomingMeetingsToday: 0,
 };
@@ -142,21 +154,24 @@ function fetchCoreSnapshot() {
           calendar: [] as ReadonlyArray<CalendarEvent>,
           activity: [] as ReadonlyArray<ActivityItem>,
           presence: [] as ReadonlyArray<PresenceInfo>,
+          bookmarkedMessages: [] as ReadonlyArray<BookmarkedMessage>,
           themeState,
           connections,
         };
       }
-      const [counts, conversations, teams, calendar, activity, presence] = yield* Effect.all(
-        [
-          rpc["counts.get"](),
-          rpc["conversations.list"]({}),
-          rpc["teams.list"]({}),
-          rpc["calendar.list"]({}),
-          rpc["activity.list"]({}),
-          rpc["presence.get"]({ mris: [] }),
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [counts, conversations, teams, calendar, activity, presence, bookmarkedMessages] =
+        yield* Effect.all(
+          [
+            rpc["counts.get"](),
+            rpc["conversations.list"]({}),
+            rpc["teams.list"]({}),
+            rpc["calendar.list"]({}),
+            rpc["activity.list"]({}),
+            rpc["presence.get"]({ mris: [] }),
+            rpc["messages.listBookmarked"]({}),
+          ],
+          { concurrency: "unbounded" },
+        );
       return {
         status,
         accounts,
@@ -166,6 +181,7 @@ function fetchCoreSnapshot() {
         calendar,
         activity,
         presence,
+        bookmarkedMessages,
         themeState,
         connections,
       };
@@ -183,6 +199,9 @@ export function App() {
   const [calendar, setCalendar] = useState<ReadonlyArray<CalendarEvent>>([]);
   const [activity, setActivity] = useState<ReadonlyArray<ActivityItem>>([]);
   const [presenceList, setPresenceList] = useState<ReadonlyArray<PresenceInfo>>([]);
+  const [bookmarkedMessages, setBookmarkedMessages] = useState<ReadonlyArray<BookmarkedMessage>>(
+    [],
+  );
   const [themeState, setThemeState] = useState<ThemeState | null>(null);
   const [localConnections, setLocalConnections] = useState<ReadonlyArray<LocalConnection>>([]);
   const [appUpdate, setAppUpdate] = useState<DesktopUpdateState | null>(null);
@@ -190,6 +209,7 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [place, setPlace] = useState<Place>("chats");
   const [kindFilter, setKindFilter] = useState<ChatKindFilter>("all");
+  const [savedTab, setSavedTab] = useState<SavedTab>("chats");
   const [searchActive, setSearchActive] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<ReadonlyArray<SearchResult>>([]);
@@ -209,6 +229,7 @@ export function App() {
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [threadRoot, setThreadRoot] = useState<Message | null>(null);
   const [threadReplies, setThreadReplies] = useState<ReadonlyArray<Message>>([]);
+  const [forwardTarget, setForwardTarget] = useState<Message | null>(null);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -265,6 +286,7 @@ export function App() {
       setCalendar(data.calendar);
       setActivity(data.activity);
       setPresenceList(data.presence);
+      setBookmarkedMessages(data.bookmarkedMessages);
       setThemeState(data.themeState);
       setLocalConnections(data.connections);
       applyThemeState(data.themeState);
@@ -641,6 +663,8 @@ export function App() {
   }, [presenceList]);
 
   const activeAccount = accounts.find((acc) => acc.active) ?? accounts[0] ?? null;
+  const activeTenantId = status?.activeTenantId ?? activeAccount?.tenantId ?? null;
+  const draftConversationIds = useDraftConversationIds(activeTenantId);
   const selfAvailability =
     (activeAccount ? presenceByMri[activeAccount.skypeId]?.availability : undefined) ?? "Available";
 
@@ -761,6 +785,7 @@ export function App() {
       if (event.key === "Escape") {
         if (paletteOpen) setPaletteOpen(false);
         else if (newChatOpen) setNewChatOpen(false);
+        else if (forwardTarget !== null) setForwardTarget(null);
         else if (snoozeOpen) setSnoozeOpen(false);
         else if (shortcutsOpen) setShortcutsOpen(false);
         else if (searchActive) {
@@ -770,7 +795,8 @@ export function App() {
         else if (replyTo !== null) setReplyTo(null);
         return;
       }
-      if (paletteOpen || newChatOpen || snoozeOpen || shortcutsOpen) return;
+      if (paletteOpen || newChatOpen || forwardTarget !== null || snoozeOpen || shortcutsOpen)
+        return;
       if (isEditableElement(event.target)) return;
 
       if (event.key === "/") {
@@ -819,6 +845,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     activeConversation,
+    forwardTarget,
     messages,
     newChatOpen,
     paletteOpen,
@@ -838,6 +865,7 @@ export function App() {
   const handleSendMessage = async (payload: {
     readonly html: string;
     readonly mentions: ReadonlyArray<MessageMention>;
+    readonly subject?: string | undefined;
     readonly rootMessageId?: string | undefined;
   }): Promise<boolean> => {
     if (selectedId === null) return false;
@@ -849,6 +877,7 @@ export function App() {
           conversationId: convId,
           content: payload.html,
           format: "html",
+          ...(payload.subject ? { subject: payload.subject } : {}),
           ...(payload.rootMessageId ? { rootMessageId: payload.rootMessageId } : {}),
           ...(replyTo !== null && !payload.rootMessageId ? { replyToMessageId: replyTo.id } : {}),
           ...(payload.mentions.length > 0 ? { mentions: [...payload.mentions] } : {}),
@@ -868,6 +897,8 @@ export function App() {
     readonly fileName: string;
     readonly mimeType: string;
     readonly dataBase64: string;
+    readonly caption?: string | undefined;
+    readonly rootMessageId?: string | undefined;
   }): Promise<boolean> => {
     if (selectedId === null) return false;
     const convId = selectedId;
@@ -879,13 +910,73 @@ export function App() {
           fileName: file.fileName,
           mimeType: file.mimeType,
           dataBase64: file.dataBase64,
+          ...(file.caption ? { caption: file.caption } : {}),
+          ...(file.rootMessageId ? { rootMessageId: file.rootMessageId } : {}),
         });
       }),
     );
     if (Exit.isFailure(result)) return false;
     void loadMessagesFor(convId, { preserveOlder: true });
+    if (file.rootMessageId) {
+      void loadThreadReplies(convId, file.rootMessageId);
+    }
     void refreshSnapshot();
     return true;
+  };
+
+  const handleForwardMessage = async (payload: {
+    readonly targetConversationId: string;
+    readonly comment?: string | undefined;
+  }): Promise<boolean> => {
+    if (forwardTarget === null) return false;
+    const sourceConvId = forwardTarget.conversationId;
+    const msgId = forwardTarget.id;
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["messages.forward"]({
+          sourceConversationId: sourceConvId,
+          messageId: msgId,
+          targetConversationId: payload.targetConversationId,
+          ...(payload.comment ? { comment: payload.comment } : {}),
+        });
+      }),
+    );
+    if (Exit.isFailure(result)) return false;
+    if (selectedIdRef.current === payload.targetConversationId) {
+      void loadMessagesFor(payload.targetConversationId);
+    }
+    void refreshSnapshot();
+    return true;
+  };
+
+  const handleTogglePin = async (messageId: string, pinned: boolean): Promise<void> => {
+    if (selectedId === null) return;
+    const convId = selectedId;
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["messages.pin"]({ conversationId: convId, messageId, pinned });
+      }),
+    );
+    void loadMessagesFor(convId);
+  };
+
+  const handleToggleBookmark = async (
+    conversationId: string,
+    messageId: string,
+    bookmarked: boolean,
+  ): Promise<void> => {
+    await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* rpc["messages.bookmark"]({ conversationId, messageId, bookmarked });
+      }),
+    );
+    if (selectedIdRef.current === conversationId) {
+      void loadMessagesFor(conversationId);
+    }
+    void refreshSnapshot();
   };
 
   const handleEditMessage = async (messageId: string, content: string): Promise<boolean> => {
@@ -1103,6 +1194,19 @@ export function App() {
         },
       },
       {
+        id: "bookmarked-messages",
+        label: "View bookmarked messages",
+        group: "Actions",
+        keywords: "bookmarks saved messages",
+        run: () => {
+          setPaletteOpen(false);
+          setPlace("saved");
+          setSavedTab("messages");
+          setSearchActive(false);
+          setSearchQuery("");
+        },
+      },
+      {
         id: "sync-now",
         label: "Sync workspace now",
         group: "Actions",
@@ -1237,6 +1341,8 @@ export function App() {
   } else {
     mainPane = (
       <ThreadPane
+        tenantId={activeTenantId}
+        selfMri={activeAccount?.skypeId ?? null}
         conversation={activeConversation}
         messages={messages}
         hasMoreMessages={hasMoreMessages}
@@ -1252,11 +1358,18 @@ export function App() {
         onLoadOlderMessages={() => void loadOlderMessages()}
         onSetReplyTo={setReplyTo}
         onOpenThread={setThreadRoot}
+        onOpenForward={setForwardTarget}
         onSendMessage={handleSendMessage}
         onSendAttachment={handleSendAttachment}
         onEditMessage={handleEditMessage}
         onDeleteMessage={handleDeleteMessage}
         onToggleReaction={handleToggleReaction}
+        onTogglePin={handleTogglePin}
+        onToggleBookmark={(messageId, bookmarked) =>
+          selectedId !== null
+            ? handleToggleBookmark(selectedId, messageId, bookmarked)
+            : Promise.resolve()
+        }
         onToggleRead={() => void toggleRead()}
         onToggleFavorite={() => void toggleFavorite()}
         onToggleSaved={() => void toggleSaved()}
@@ -1335,12 +1448,18 @@ export function App() {
           <ConversationList
             heading={listHeading}
             conversations={visibleConversations}
+            bookmarkedMessages={bookmarkedMessages}
+            draftConversationIds={draftConversationIds}
             selectedId={selectedId}
             presenceByMri={presenceByMri}
             typingByConversation={typingByConversation}
             sidebarCollapsed={sidebarCollapsed}
             showKindFilter={place === "chats"}
             kindFilter={kindFilter}
+            showSavedTabs={place === "saved"}
+            savedTab={savedTab}
+            onSavedTabChange={setSavedTab}
+            onRemoveBookmark={(convId, msgId) => void handleToggleBookmark(convId, msgId, false)}
             searchActive={searchActive}
             searchQuery={searchQuery}
             onToggleSidebar={() => setSidebarCollapsed(false)}
@@ -1383,6 +1502,13 @@ export function App() {
           onCreateChat={handleCreateChat}
         />
       ) : null}
+
+      <ForwardMessageModal
+        message={forwardTarget}
+        conversations={conversations}
+        onClose={() => setForwardTarget(null)}
+        onForward={handleForwardMessage}
+      />
 
       <SnoozeModal
         open={snoozeOpen}

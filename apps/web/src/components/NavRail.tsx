@@ -106,7 +106,7 @@ export function NavRail({
     {
       id: "saved",
       label: "Saved",
-      count: counts?.savedCount ?? 0,
+      count: (counts?.savedCount ?? 0) + (counts?.bookmarkedCount ?? 0),
       countIsUnread: false,
     },
     {

@@ -19,6 +19,14 @@
       "types": "./src/messageFormat.ts",
       "import": "./src/messageFormat.ts"
     },
+    "./reactions": {
+      "types": "./src/reactions.ts",
+      "import": "./src/reactions.ts"
+    },
+    "./richMessage": {
+      "types": "./src/richMessage.ts",
+      "import": "./src/richMessage.ts"
+    },
     "./timeWords": {
       "types": "./src/timeWords.ts",
       "import": "./src/timeWords.ts"

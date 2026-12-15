@@ -1,5 +1,5 @@
 import { LegendList } from "@legendapp/list/react";
-import type { Conversation, PresenceInfo } from "@teamdust/contracts";
+import type { BookmarkedMessage, Conversation, PresenceInfo } from "@teamdust/contracts";
 import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
 import {
   BookmarkIcon,
@@ -19,6 +19,7 @@ import { IconButton } from "./ui/icon-button.tsx";
 import { ICON, MARKER_ICON, SidebarToggleGlyph } from "./ui/icons.tsx";
 
 export type ChatKindFilter = "all" | "oneOnOne" | "group" | "meeting";
+export type SavedTab = "chats" | "messages";
 
 interface TypingUser {
   readonly userMri: string;
@@ -28,12 +29,18 @@ interface TypingUser {
 interface ConversationListProps {
   readonly heading: string;
   readonly conversations: ReadonlyArray<Conversation>;
+  readonly bookmarkedMessages?: ReadonlyArray<BookmarkedMessage>;
+  readonly draftConversationIds: ReadonlySet<string>;
   readonly selectedId: string | null;
   readonly presenceByMri: Readonly<Record<string, PresenceInfo>>;
   readonly typingByConversation?: Readonly<Record<string, ReadonlyArray<TypingUser>>>;
   readonly sidebarCollapsed: boolean;
   readonly showKindFilter: boolean;
   readonly kindFilter: ChatKindFilter;
+  readonly showSavedTabs?: boolean;
+  readonly savedTab?: SavedTab;
+  readonly onSavedTabChange?: (tab: SavedTab) => void;
+  readonly onRemoveBookmark?: (conversationId: string, messageId: string) => void;
   readonly searchActive: boolean;
   readonly searchQuery: string;
   readonly onToggleSidebar: () => void;
@@ -54,12 +61,18 @@ const KIND_CHIPS: ReadonlyArray<{ readonly id: ChatKindFilter; readonly label: s
 export function ConversationList({
   heading,
   conversations,
+  bookmarkedMessages = [],
+  draftConversationIds,
   selectedId,
   presenceByMri,
   typingByConversation = {},
   sidebarCollapsed,
   showKindFilter,
   kindFilter,
+  showSavedTabs = false,
+  savedTab = "chats",
+  onSavedTabChange,
+  onRemoveBookmark,
   searchActive,
   searchQuery,
   onToggleSidebar,
@@ -72,6 +85,212 @@ export function ConversationList({
   const nowMillis = useNowMillis();
   const listData = useMemo(() => [...conversations], [conversations]);
   const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
+  const showBookmarksList = showSavedTabs && savedTab === "messages" && !searchActive;
+
+  let listContent: React.ReactNode;
+  if (showBookmarksList && bookmarkedMessages.length === 0) {
+    listContent = (
+      <div className="flex h-40 flex-col items-center justify-center px-6 text-center">
+        <p className="text-ui text-secondary">No bookmarked messages yet.</p>
+      </div>
+    );
+  } else if (showBookmarksList) {
+    listContent = (
+      <div className="h-full space-y-1 overflow-y-auto">
+        {bookmarkedMessages.map((entry) => {
+          const selected = entry.message.conversationId === selectedId;
+          return (
+            <div
+              key={`${entry.message.conversationId}-${entry.message.id}`}
+              className={`group flex items-start gap-2.5 rounded-row px-3 py-2.5 transition-colors duration-120 ease-(--ease-out-quick) ${
+                selected ? "bg-open" : "hover:bg-faint"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => onSelect(entry.message.conversationId)}
+                className="flex min-w-0 flex-1 items-start gap-2.5 text-left outline-none"
+              >
+                <SenderAvatar
+                  label={entry.message.fromDisplayName}
+                  seed={entry.message.fromMri}
+                  own={entry.message.isSelf}
+                  size={28}
+                  className="mt-0.5"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-row font-medium text-fg">
+                      {entry.message.fromDisplayName}
+                    </span>
+                    <span className="tabular shrink-0 text-row-meta text-row-quiet">
+                      {formatCompactTimestamp(entry.message.createdAt, nowMillis)}
+                    </span>
+                  </div>
+                  <div className="truncate text-row-meta text-secondary">
+                    {entry.conversationTitle}
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-label text-fg-read">
+                    {entry.message.subject
+                      ? `${entry.message.subject} · ${entry.message.plainText}`
+                      : entry.message.plainText}
+                  </p>
+                </div>
+              </button>
+              {onRemoveBookmark ? (
+                <IconButton
+                  label="Remove bookmark"
+                  size="header"
+                  onClick={() => onRemoveBookmark(entry.message.conversationId, entry.message.id)}
+                  className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                >
+                  <XIcon size={14} strokeWidth={2.2} />
+                </IconButton>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    );
+  } else if (listData.length === 0) {
+    listContent = (
+      <div className="flex h-40 flex-col items-center justify-center px-6 text-center">
+        <p className="text-ui text-secondary">
+          {searchActive ? "No conversations match." : "Nothing here yet."}
+        </p>
+      </div>
+    );
+  } else {
+    listContent = (
+      <LegendList
+        data={listData}
+        keyExtractor={(item) => item.id}
+        estimatedItemSize={54}
+        extraData={{
+          selectedId,
+          nowMillis,
+          presenceByMri,
+          draftConversationIds,
+          typingByConversation,
+        }}
+        style={{ height: "100%" }}
+        renderItem={({ item }) => {
+          const selected = item.id === selectedId;
+          const unread = item.isUnread || item.unreadCount > 0;
+          const hasDraft = draftConversationIds.has(item.id);
+          const presence = item.otherMri ? presenceByMri[item.otherMri] : undefined;
+          const typers = typingByConversation[item.id] ?? [];
+          let typingPreview: string | null = null;
+          if (typers.length === 1) {
+            const firstName =
+              typers[0]?.displayName.trim().split(/\s+/)[0] || typers[0]?.displayName || "Someone";
+            typingPreview = `${firstName} is typing…`;
+          } else if (typers.length > 1) {
+            typingPreview = `${typers.length} people are typing…`;
+          }
+          const snoozed = item.snoozedUntil !== null && Date.parse(item.snoozedUntil) > nowMillis;
+          const timestamp = item.lastMessageAt
+            ? formatCompactTimestamp(item.lastMessageAt, nowMillis)
+            : "";
+
+          let avatar: React.ReactNode;
+          if (item.kind === "meeting") {
+            avatar = (
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-soft text-icon">
+                <VideoIcon size={14} strokeWidth={2.1} />
+              </span>
+            );
+          } else if (item.kind === "group") {
+            avatar = (
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-soft text-icon">
+                <UsersIcon size={14} strokeWidth={2.1} />
+              </span>
+            );
+          } else {
+            avatar = (
+              <SenderAvatar
+                label={item.title}
+                seed={item.otherMri ?? item.id}
+                size={28}
+                availability={presence?.availability}
+                ringSurface={selected ? "open" : "ground"}
+              />
+            );
+          }
+
+          let previewClass = unread ? "text-icon" : "text-row-quiet";
+          if (typingPreview !== null) {
+            previewClass = "italic text-secondary";
+          }
+
+          return (
+            <div className="h-row-slot pb-0.5">
+              <button
+                type="button"
+                aria-current={selected ? "true" : undefined}
+                onClick={() => onSelect(item.id)}
+                className={`flex h-row w-full items-center gap-2.5 rounded-row px-3.5 text-left outline-none transition-colors duration-120 ease-(--ease-out-quick) ${
+                  selected ? "bg-open" : "hover:bg-faint"
+                }`}
+              >
+                {avatar}
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <div className="flex h-5 items-center gap-2">
+                    <span
+                      className={`min-w-0 flex-1 truncate text-row ${
+                        unread ? "font-semibold text-fg" : "text-sender-read"
+                      }`}
+                    >
+                      {item.teamName ? `${item.teamName} / #${item.title}` : item.title}
+                    </span>
+                    {hasDraft ? (
+                      <SquarePenIcon
+                        {...MARKER_ICON}
+                        aria-label="Draft"
+                        data-draft-marker={item.id}
+                        className="shrink-0 text-secondary"
+                      />
+                    ) : null}
+                    {item.favorite ? (
+                      <StarIcon
+                        {...MARKER_ICON}
+                        aria-label="Favorite"
+                        className="shrink-0 fill-amber text-amber"
+                      />
+                    ) : null}
+                    {item.saved ? (
+                      <BookmarkIcon
+                        {...MARKER_ICON}
+                        aria-label="Saved"
+                        className="shrink-0 text-secondary"
+                      />
+                    ) : null}
+                    {snoozed ? (
+                      <ClockIcon
+                        {...MARKER_ICON}
+                        aria-label="Snoozed"
+                        className="shrink-0 text-secondary"
+                      />
+                    ) : null}
+                    <span
+                      className={`tabular shrink-0 text-row-meta ${
+                        unread ? "text-icon" : "text-row-quiet"
+                      }`}
+                    >
+                      {timestamp}
+                    </span>
+                  </div>
+                  <p className={`truncate text-label ${previewClass}`}>
+                    {typingPreview ?? (item.lastMessageText || "No messages yet")}
+                  </p>
+                </div>
+              </button>
+            </div>
+          );
+        }}
+      />
+    );
+  }
 
   return (
     <section
@@ -171,130 +390,40 @@ export function ConversationList({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 px-2.5 pt-1 pb-3">
-        {listData.length === 0 ? (
-          <div className="flex h-40 flex-col items-center justify-center px-6 text-center">
-            <p className="text-ui text-secondary">
-              {searchActive ? "No conversations match." : "Nothing here yet."}
-            </p>
-          </div>
-        ) : (
-          <LegendList
-            data={listData}
-            keyExtractor={(item) => item.id}
-            estimatedItemSize={54}
-            extraData={{ selectedId, nowMillis, presenceByMri, typingByConversation }}
-            style={{ height: "100%" }}
-            renderItem={({ item }) => {
-              const selected = item.id === selectedId;
-              const unread = item.isUnread || item.unreadCount > 0;
-              const presence = item.otherMri ? presenceByMri[item.otherMri] : undefined;
-              const typers = typingByConversation[item.id] ?? [];
-              let typingPreview: string | null = null;
-              if (typers.length === 1) {
-                const firstName =
-                  typers[0]?.displayName.trim().split(/\s+/)[0] ||
-                  typers[0]?.displayName ||
-                  "Someone";
-                typingPreview = `${firstName} is typing…`;
-              } else if (typers.length > 1) {
-                typingPreview = `${typers.length} people are typing…`;
-              }
-              const snoozed =
-                item.snoozedUntil !== null && Date.parse(item.snoozedUntil) > nowMillis;
-              const timestamp = item.lastMessageAt
-                ? formatCompactTimestamp(item.lastMessageAt, nowMillis)
-                : "";
+      {showSavedTabs && !searchActive && onSavedTabChange ? (
+        <div
+          role="tablist"
+          aria-label="Saved items"
+          className="flex shrink-0 items-center gap-1.5 px-6 pt-1 pb-2"
+        >
+          {(
+            [
+              { id: "chats", label: `Chats (${conversations.length})` },
+              { id: "messages", label: `Bookmarks (${bookmarkedMessages.length})` },
+            ] as const
+          ).map((tab) => {
+            const active = savedTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onSavedTabChange(tab.id)}
+                className={`flex h-chip shrink-0 items-center rounded-full px-3 text-ui transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
+                  active
+                    ? "bg-popover-chosen text-fg ring-1 ring-inset ring-pill-border"
+                    : "bg-soft text-fg-read hover:text-fg"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
-              let avatar: React.ReactNode;
-              if (item.kind === "meeting") {
-                avatar = (
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-soft text-icon">
-                    <VideoIcon size={14} strokeWidth={2.1} />
-                  </span>
-                );
-              } else if (item.kind === "group") {
-                avatar = (
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-soft text-icon">
-                    <UsersIcon size={14} strokeWidth={2.1} />
-                  </span>
-                );
-              } else {
-                avatar = (
-                  <SenderAvatar
-                    label={item.title}
-                    seed={item.otherMri ?? item.id}
-                    size={28}
-                    availability={presence?.availability}
-                    ringSurface={selected ? "open" : "ground"}
-                  />
-                );
-              }
-
-              let previewClass = unread ? "text-icon" : "text-row-quiet";
-              if (typingPreview !== null) {
-                previewClass = "italic text-secondary";
-              }
-              return (
-                <div className="h-row-slot pb-0.5">
-                  <button
-                    type="button"
-                    aria-current={selected ? "true" : undefined}
-                    onClick={() => onSelect(item.id)}
-                    className={`flex h-row w-full items-center gap-2.5 rounded-row px-3.5 text-left outline-none transition-colors duration-120 ease-(--ease-out-quick) ${
-                      selected ? "bg-open" : "hover:bg-faint"
-                    }`}
-                  >
-                    {avatar}
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <div className="flex h-5 items-center gap-2">
-                        <span
-                          className={`min-w-0 flex-1 truncate text-row ${
-                            unread ? "font-semibold text-fg" : "text-sender-read"
-                          }`}
-                        >
-                          {item.teamName ? `${item.teamName} / #${item.title}` : item.title}
-                        </span>
-                        {item.favorite ? (
-                          <StarIcon
-                            {...MARKER_ICON}
-                            aria-label="Favorite"
-                            className="shrink-0 fill-amber text-amber"
-                          />
-                        ) : null}
-                        {item.saved ? (
-                          <BookmarkIcon
-                            {...MARKER_ICON}
-                            aria-label="Saved"
-                            className="shrink-0 text-secondary"
-                          />
-                        ) : null}
-                        {snoozed ? (
-                          <ClockIcon
-                            {...MARKER_ICON}
-                            aria-label="Snoozed"
-                            className="shrink-0 text-secondary"
-                          />
-                        ) : null}
-                        <span
-                          className={`tabular shrink-0 text-row-meta ${
-                            unread ? "text-icon" : "text-row-quiet"
-                          }`}
-                        >
-                          {timestamp}
-                        </span>
-                      </div>
-                      <p className={`truncate text-label ${previewClass}`}>
-                        {typingPreview ?? (item.lastMessageText || "No messages yet")}
-                      </p>
-                    </div>
-                  </button>
-                </div>
-              );
-            }}
-          />
-        )}
-      </div>
+      <div className="min-h-0 flex-1 px-2.5 pt-1 pb-3">{listContent}</div>
     </section>
   );
 }
