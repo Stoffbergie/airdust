@@ -580,7 +580,7 @@ export function MessageComposer({
                   />
                 ) : (
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-clip bg-chip text-icon">
-                    <FileIcon size={15} strokeWidth={2.1} />
+                    <FileIcon size={15} strokeWidth={2.2} />
                   </span>
                 )}
                 <div className="min-w-0 max-w-44">
