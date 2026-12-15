@@ -43,14 +43,14 @@
       rel="preload"
       as="font"
       type="font/woff2"
-      href="/src/assets/fonts/instrument-sans-latin.woff2"
+      href="/src/assets/fonts/bricolage-grotesque-latin.woff2"
       crossorigin
     />
     <link
       rel="preload"
       as="font"
       type="font/woff2"
-      href="/src/assets/fonts/plus-jakarta-sans-latin.woff2"
+      href="/src/assets/fonts/hanken-grotesk-latin.woff2"
       crossorigin
     />
     <link rel="stylesheet" href="/src/styles/site.css" />
@@ -174,51 +174,65 @@
           fill="currentColor"
         />
       </symbol>
-      <symbol id="i-direct" viewBox="0 0 24 24">
-        <path
-          d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </symbol>
-      <symbol id="i-check" viewBox="0 0 24 24">
-        <g
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <circle cx="12" cy="12" r="9.5" />
-          <path d="m8.5 12.2 2.4 2.4 4.6-4.9" />
-        </g>
-      </symbol>
       <symbol id="i-laptop" viewBox="0 0 24 24">
         <path
           d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
         />
       </symbol>
-      <symbol id="i-shield" viewBox="0 0 24 24">
-        <g
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path
-            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
-          />
-          <path d="m9 12 2 2 4-4" />
-        </g>
+      <symbol id="i-chat" viewBox="0 0 24 24">
+        <path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" />
+        <path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" />
+      </symbol>
+      <symbol id="i-server" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="8" rx="2" />
+        <rect x="2" y="13" width="20" height="8" rx="2" />
+        <path d="M6 7h.01M6 17h.01" />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M18 6 6 18M6 6l12 12" />
+      </symbol>
+      <symbol id="i-tick" viewBox="0 0 24 24">
+        <path d="M20 6 9 17l-5-5" />
+      </symbol>
+      <symbol id="i-key" viewBox="0 0 24 24">
+        <path
+          d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"
+        />
+        <path d="M16.5 7.5h.01" />
+      </symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24">
+        <rect x="3" y="11" width="18" height="11" rx="2" />
+        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+      </symbol>
+      <symbol id="i-db" viewBox="0 0 24 24">
+        <ellipse cx="12" cy="5" rx="9" ry="3" />
+        <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+        <path d="M3 12a9 3 0 0 0 18 0" />
+      </symbol>
+      <symbol id="i-cloud-off" viewBox="0 0 24 24">
+        <path d="m2 2 20 20" />
+        <path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193" />
+        <path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07" />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
+      </symbol>
+      <symbol id="i-video" viewBox="0 0 24 24">
+        <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+        <rect x="2" y="6" width="14" height="12" rx="2" />
+      </symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24">
+        <path
+          d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"
+        />
+      </symbol>
+      <symbol id="i-out" viewBox="0 0 24 24">
+        <path d="M7 7h10v10M7 17 17 7" />
+      </symbol>
+      <symbol id="i-window" viewBox="0 0 24 24">
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="M2 9h20M6 6.5h.01M9.5 6.5h.01" />
       </symbol>
     </svg>
 
@@ -387,10 +401,7 @@
           <div class="themes-inner">
             <div class="themes-panel">
               <div class="themes-top">
-                <div>
-                  <span class="chip label">Themes</span>
-                  <h2 class="display" id="themes-title">Make Teams look completely different.</h2>
-                </div>
+                <h2 class="display" id="themes-title">Make Teams look completely different.</h2>
                 <p>
                   A theme restyles the whole app: colours, type, spacing, all of it. Here are five
                   custom themes. Start from a built-in one, or write your own.
@@ -489,33 +500,136 @@
               <div class="dust-ground"></div>
             </div>
             <div class="light-head">
-              <div>
-                <span class="chip chip--ink label">Lightweight</span>
-                <h2 class="display" id="light-title">Lightweight by design.</h2>
-              </div>
+              <h2 class="display" id="light-title">Lightweight by design.</h2>
               <p>Teams the way it was meant to feel: lean, quick and out of your way.</p>
             </div>
             <ul class="light-list">
               <li>
                 <h3>Opens on your day</h3>
-                <p>
-                  Chats and calendar load from a cache on your Mac first, then catch up with Teams
-                  in the background.
-                </p>
+                <p>Chats and calendar load from your Mac first, then sync in the background.</p>
+                <div
+                  class="fig fig--dark fig--open"
+                  data-fig
+                  role="img"
+                  aria-label="Chats and calendar appear straight from the cache.db file on your Mac and are ready at once, while Teams syncs quietly in the background."
+                >
+                  <div class="open-src">
+                    <span class="mini fx-rise">
+                      <svg><use href="#i-db" /></svg>
+                      <span class="mono">cache.db</span>
+                    </span>
+                    <span class="wire wire--v wire--dashed"></span>
+                    <span class="mini mini--quiet fx-rise">
+                      <svg><use href="#i-chat" /></svg>
+                      Teams
+                    </span>
+                  </div>
+                  <span class="wire open-feed"><span class="packet"></span></span>
+                  <div class="open-screen fx-rise">
+                    <span class="badge badge--ok fx-pop">
+                      <svg><use href="#i-tick" /></svg>
+                      Ready
+                    </span>
+                    <span class="open-row fx-light">
+                      <span class="dot"></span>
+                      <span class="bars"><span></span><span></span></span>
+                    </span>
+                    <span class="open-row fx-light">
+                      <span class="dot"></span>
+                      <span class="bars"><span></span><span></span></span>
+                    </span>
+                    <span class="open-row open-row--cal fx-light">
+                      <span class="dot"></span>
+                      <span class="bars"><span></span><span></span></span>
+                      <span class="join"></span>
+                    </span>
+                  </div>
+                  <span class="fig-note open-sync fx-fade">
+                    <span class="pulse"></span>
+                    Syncing in background
+                  </span>
+                </div>
               </li>
               <li>
                 <h3>Meetings built in</h3>
                 <p>
-                  Join calls right inside Teamdust, or hand one to official Microsoft Teams in one
-                  click when you need your company’s recording or DLP rules.
+                  Join calls inside Teamdust, or hand one to official Microsoft Teams in one click.
                 </p>
+                <div
+                  class="fig fig--dark fig--call"
+                  data-fig
+                  role="img"
+                  aria-label="A call running inside Teamdust with mute, camera and leave controls, and a one-click hand off to official Microsoft Teams for company recording and DLP rules."
+                >
+                  <div class="call-tile fx-rise">
+                    <div class="call-who">
+                      <span class="dot"></span>
+                      <span class="call-name">
+                        <b>Weekly sync</b>
+                        <small>In Teamdust</small>
+                      </span>
+                      <span class="wave">
+                        <span></span><span></span><span></span><span></span><span></span
+                        ><span></span><span></span>
+                      </span>
+                    </div>
+                    <div class="call-ctl">
+                      <span class="ctl"
+                        ><svg><use href="#i-mic" /></svg
+                      ></span>
+                      <span class="ctl"
+                        ><svg><use href="#i-video" /></svg
+                      ></span>
+                      <span class="ctl ctl--leave"
+                        ><svg><use href="#i-phone" /></svg
+                      ></span>
+                    </div>
+                  </div>
+                  <div class="call-off">
+                    <span class="handoff fx-pop">
+                      <svg><use href="#i-out" /></svg>
+                      Hand off
+                    </span>
+                    <span class="wire"><span class="packet"></span></span>
+                    <span class="mini mini--stack fx-rise">
+                      <b>Official Teams</b>
+                      <small>recording · DLP</small>
+                    </span>
+                  </div>
+                </div>
               </li>
               <li>
                 <h3>Easy on your Mac</h3>
-                <p>
-                  A lean interface over a small local database, built to stay light on memory and
-                  CPU all day.
-                </p>
+                <p>A lean interface over one small local database, built to stay light all day.</p>
+                <div
+                  class="fig fig--dark fig--lean"
+                  data-fig
+                  role="img"
+                  aria-label="One lean interface over one small local SQLite file, with a calm, steady activity trace."
+                >
+                  <div class="lean-stack">
+                    <span class="mini fx-rise">
+                      <svg><use href="#i-window" /></svg>
+                      Interface
+                    </span>
+                    <span class="wire"><span class="packet"></span></span>
+                    <span class="mini fx-rise">
+                      <svg><use href="#i-db" /></svg>
+                      <span class="mono">cache.db</span>
+                      <small>SQLite</small>
+                    </span>
+                  </div>
+                  <div class="lean-trace fx-rise">
+                    <span class="lean-head">
+                      Activity
+                      <span class="steady"><span class="pulse"></span>Steady</span>
+                    </span>
+                    <span class="lean-plot">
+                      <span class="lean-line"></span>
+                      <span class="lean-sweep"></span>
+                    </span>
+                  </div>
+                </div>
               </li>
             </ul>
           </div>
@@ -534,40 +648,178 @@
 
           <ul class="safety">
             <li class="safe">
-              <svg aria-hidden="true"><use href="#i-direct" /></svg>
+              <div
+                class="fig fig--direct"
+                data-fig
+                role="img"
+                aria-label="Your Mac connects straight to Microsoft Teams. No Teamdust server sits in between. GitHub Releases is only checked for app updates."
+              >
+                <div class="direct-flow">
+                  <div class="direct-main">
+                    <span class="mini fx-rise">
+                      <svg><use href="#i-laptop" /></svg>
+                      Your Mac
+                    </span>
+                    <span class="wire"><span class="packet"></span></span>
+                    <span class="mini fx-rise">
+                      <svg><use href="#i-chat" /></svg>
+                      Microsoft Teams
+                    </span>
+                  </div>
+                  <div class="direct-dead">
+                    <span class="elbow fx-reveal-down"></span>
+                    <span class="mark mark--no fx-pop"
+                      ><svg><use href="#i-x" /></svg
+                    ></span>
+                    <span class="mini mini--ghost fx-fade">
+                      <svg><use href="#i-server" /></svg>
+                      <s>Teamdust server</s>
+                    </span>
+                  </div>
+                  <span class="fig-note fx-fade">
+                    <svg class="solid"><use href="#i-github" /></svg>
+                    GitHub Releases · updates
+                  </span>
+                </div>
+              </div>
               <h3>Direct to Microsoft Teams</h3>
               <p>
-                Teamdust talks straight from your Mac to Microsoft Teams, using the session you’re
-                already signed in to. No Teamdust servers, no relay, no analytics. The only other
-                thing it checks is GitHub Releases, for app updates.
+                Straight from your Mac to Microsoft Teams, on the session you’re already signed in
+                to. No Teamdust servers, no relay, no analytics.
               </p>
             </li>
             <li class="safe">
-              <svg aria-hidden="true"><use href="#i-check" /></svg>
+              <div
+                class="fig fig--config"
+                data-fig
+                role="img"
+                aria-label="Teamdust picks up the Teams sign-in already on your Mac and is ready. No account, no app registration and no admin consent are needed."
+              >
+                <div class="config-flow">
+                  <span class="mini fx-rise">
+                    <svg><use href="#i-key" /></svg>
+                    Teams sign-in
+                  </span>
+                  <span class="wire wire--v"><span class="packet"></span></span>
+                  <span class="mini fx-rise">
+                    <img src="/icon-192.png" alt="" width="16" height="16" loading="lazy" />
+                    Teamdust
+                    <span class="badge badge--ok fx-pop">
+                      <svg><use href="#i-tick" /></svg>
+                      Ready
+                    </span>
+                  </span>
+                </div>
+                <div class="config-skip">
+                  <span class="fx-slide"><span class="mark mark--skip"></span>No account</span>
+                  <span class="fx-slide"><span class="mark mark--skip"></span>No app reg</span>
+                  <span class="fx-slide">
+                    <span class="mark mark--skip"></span>No admin consent
+                  </span>
+                </div>
+              </div>
               <h3>Nothing to configure at work</h3>
-              <p>
-                No new account, no app registration, no admin approval flow. Install it on your Mac
-                and start working.
-              </p>
+              <p>It uses the Teams sign-in already on your Mac. Install it and start working.</p>
             </li>
             <li class="safe">
-              <svg aria-hidden="true"><use href="#i-laptop" /></svg>
+              <div
+                class="fig fig--local"
+                data-fig
+                role="img"
+                aria-label="One local file, cache.db, holds your chats, calendar and search index inside ~/Library/Application Support/Teamdust on your Mac, locked by FileVault. There is no cloud copy."
+              >
+                <div class="frame">
+                  <div class="frame-bar">
+                    <span class="mac-dots"><span></span><span></span><span></span></span>
+                    <span class="mac-path mono">
+                      <span>~/Library/Application Support</span>
+                      <b>/Teamdust</b>
+                    </span>
+                  </div>
+                  <div class="mac-file fx-rise">
+                    <span class="mac-name">
+                      <svg><use href="#i-db" /></svg>
+                      <span class="mono">cache.db</span>
+                    </span>
+                    <span class="mac-tags">
+                      <span class="fx-pop">Chats</span>
+                      <span class="fx-pop">Calendar</span>
+                      <span class="fx-pop">Search index</span>
+                    </span>
+                  </div>
+                  <div class="mac-foot">
+                    <span class="fig-note fx-fade">
+                      <svg><use href="#i-cloud-off" /></svg>
+                      No cloud copy
+                    </span>
+                    <span class="badge badge--lock fx-slide">
+                      <svg class="fx-spin"><use href="#i-lock" /></svg>
+                      FileVault
+                    </span>
+                  </div>
+                </div>
+              </div>
               <h3>Stays on your Mac</h3>
               <p>
-                Your local cache and search index live in
-                <code>~/Library/Application Support/Teamdust</code>, protected by FileVault when
+                Your cache and search index stay in one local folder, protected by FileVault when
                 it’s switched on.
               </p>
             </li>
             <li class="safe">
-              <svg aria-hidden="true"><use href="#i-shield" /></svg>
+              <div
+                class="fig fig--trust"
+                data-fig
+                role="img"
+                aria-label="Every release passes four checks in order: MIT source on GitHub, signed with an Apple Developer ID, notarized by Apple, and published with SHA-256 checksums."
+              >
+                <div class="frame frame--release">
+                  <div class="frame-bar">
+                    <svg class="solid"><use href="#i-github" /></svg>
+                    Each release
+                    <span class="badge badge--ok fx-pop">
+                      <svg><use href="#i-tick" /></svg>
+                      Verified
+                    </span>
+                  </div>
+                  <div class="steps">
+                    <div class="rail"><span class="packet"></span></div>
+                    <span class="step">
+                      <span class="node"
+                        ><span class="mark mark--ok fx-pop"
+                          ><svg><use href="#i-tick" /></svg></span
+                      ></span>
+                      <span class="fx-ink">MIT source</span>
+                    </span>
+                    <span class="step">
+                      <span class="node"
+                        ><span class="mark mark--ok fx-pop"
+                          ><svg><use href="#i-tick" /></svg></span
+                      ></span>
+                      <span class="fx-ink">Apple Developer ID</span>
+                    </span>
+                    <span class="step">
+                      <span class="node"
+                        ><span class="mark mark--ok fx-pop"
+                          ><svg><use href="#i-tick" /></svg></span
+                      ></span>
+                      <span class="fx-ink">Notarized</span>
+                    </span>
+                    <span class="step">
+                      <span class="node"
+                        ><span class="mark mark--ok fx-pop"
+                          ><svg><use href="#i-tick" /></svg></span
+                      ></span>
+                      <span class="fx-ink mono">SHA-256</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
               <h3>Open source and Apple notarized</h3>
               <p>
                 Every line is MIT licensed on
                 <a href="https://github.com/Stoffbergie/teamdust">GitHub</a>. Each release is signed
-                with an Apple Developer ID, notarized by Apple and published with SHA-256 checksums.
-                There’s a read-only mode too (<code>TEAMDUST_MODE=readonly</code>), if you’d rather
-                look before you touch.
+                with an Apple Developer ID, notarized by Apple and published with
+                <span class="nobr">SHA-256</span> checksums.
               </p>
             </li>
           </ul>
