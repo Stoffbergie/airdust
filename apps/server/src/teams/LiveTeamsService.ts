@@ -36,7 +36,11 @@ import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../config.ts";
-import { CacheDb } from "../store/CacheDb.ts";
+import {
+  CacheDb,
+  type CachedMessagesPage,
+  type ConversationHistoryState,
+} from "../store/CacheDb.ts";
 import { applyRealtimeEvent } from "./realtimeEventApplier.ts";
 import { normalizeAvailability, TeamsApiClient } from "./TeamsApi.ts";
 import { parseTeamsEventPayload, type TrouterDomainEvent } from "./teamsMessageParser.ts";
@@ -417,11 +421,11 @@ export const layer = Layer.effect(
         return;
       }
       const tenantId = tenantResult.success;
-      yield* wakeSnoozesForTenant(tenantId);
 
       if (!syncedTenants.has(tenantId)) {
         const syncResult = yield* syncTenant(tenantId).pipe(Effect.result);
         if (syncResult._tag === "Failure") {
+          yield* wakeSnoozesForTenant(tenantId);
           yield* updateStatus({
             state: "error",
             realtimeConnected: false,
@@ -430,6 +434,8 @@ export const layer = Layer.effect(
           return;
         }
       }
+
+      yield* wakeSnoozesForTenant(tenantId);
 
       ensureTrouterForTenant(tenantId);
 
@@ -607,6 +613,9 @@ export const layer = Layer.effect(
           isUnread: !input.read,
           unreadCount: input.read ? 0 : Math.max(1, existing.unreadCount),
         };
+        if (input.read) {
+          db.clearConversationSnoozeWoken(tenantId, input.conversationId);
+        }
         db.upsertConversations([updated]);
         if (input.read) {
           const clearedActivity = db.markActivityReadForConversation(
@@ -683,7 +692,10 @@ export const layer = Layer.effect(
         const tenantId = yield* resolveWriteTenant(input.tenantId);
         const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         db.setConversationSnoozed(tenantId, input.conversationId, input.until);
-        const updated: Conversation = { ...existing, snoozedUntil: input.until };
+        const updated = db.getConversation(tenantId, input.conversationId) ?? {
+          ...existing,
+          snoozedUntil: input.until,
+        };
         yield* PubSub.publish(changesHub, {
           _tag: "ConversationsUpdated",
           tenantId,
@@ -698,12 +710,21 @@ export const layer = Layer.effect(
         const client = getClient(tenantId);
         let history = db.getConversationHistory(tenantId, input.conversationId);
 
-        const readCachedPage = () =>
+        const activeGapStopAt = (): string | undefined => {
+          if (input.rootMessageId !== undefined) return undefined;
+          if (history === null || history.gapBackwardLink === null || history.gapStopAt === null) {
+            return undefined;
+          }
+          return history.gapStopAt;
+        };
+
+        const readCachedPage = (options?: { readonly ignoreGap?: boolean }) =>
           db.listMessagesPage({
             tenantId,
             conversationId: input.conversationId,
             rootMessageId: input.rootMessageId,
             before: input.before,
+            after: options?.ignoreGap ? undefined : activeGapStopAt(),
             limit,
           });
 
@@ -743,12 +764,21 @@ export const layer = Layer.effect(
                     nextBackward === null ||
                     nextBackward === backwardLink ||
                     remote.success.messages.length === 0;
-                  nextHistory = { backwardLink: exhausted ? null : nextBackward, exhausted };
+                  nextHistory = {
+                    backwardLink: exhausted ? null : nextBackward,
+                    exhausted,
+                    gapBackwardLink: null,
+                    gapStopAt: null,
+                    gapCursorAt: null,
+                  };
                   db.setConversationHistory(tenantId, input.conversationId, nextHistory);
                 } else if (history === null) {
                   nextHistory = {
                     backwardLink: nextBackward,
                     exhausted: nextBackward === null,
+                    gapBackwardLink: null,
+                    gapStopAt: null,
+                    gapCursorAt: null,
                   };
                   db.setConversationHistory(tenantId, input.conversationId, nextHistory);
                 }
@@ -763,16 +793,16 @@ export const layer = Layer.effect(
         };
 
         const bridgeOfflineGap = Effect.fn("LiveTeamsService.bridgeOfflineGap")(function* (
-          previousNewestAt: string,
-          initialMessages: ReadonlyArray<Message>,
+          stopAt: string,
+          initialOldestAt: string | null,
           initialBackwardLink: string | null,
         ) {
           let bridgeLink = initialBackwardLink;
-          let oldestFetchedAt = oldestCreatedAt(initialMessages);
+          let oldestFetchedAt = initialOldestAt;
           let bridgeFetches = 0;
           while (
             oldestFetchedAt !== null &&
-            oldestFetchedAt > previousNewestAt &&
+            oldestFetchedAt > stopAt &&
             bridgeLink !== null &&
             bridgeFetches < 2
           ) {
@@ -781,57 +811,105 @@ export const layer = Layer.effect(
               backwardLink: bridgeLink,
               persistHistory: false,
             });
-            if (gapPage === null || gapPage.messages.length === 0) break;
+            if (gapPage === null) break;
             const pageOldest = oldestCreatedAt(gapPage.messages);
             if (pageOldest !== null && pageOldest < oldestFetchedAt) {
               oldestFetchedAt = pageOldest;
             }
-            bridgeLink = gapPage.backwardLink === bridgeLink ? null : gapPage.backwardLink;
+            bridgeLink =
+              gapPage.backwardLink === null || gapPage.backwardLink === bridgeLink
+                ? null
+                : gapPage.backwardLink;
           }
+
+          const hasRemainingGap =
+            oldestFetchedAt !== null && oldestFetchedAt > stopAt && bridgeLink !== null;
+          const nextHistory: ConversationHistoryState = {
+            backwardLink: history?.backwardLink ?? null,
+            exhausted: history?.exhausted ?? false,
+            gapBackwardLink: hasRemainingGap ? bridgeLink : null,
+            gapStopAt: hasRemainingGap ? stopAt : null,
+            gapCursorAt: hasRemainingGap ? oldestFetchedAt : null,
+          };
+          history = nextHistory;
+          db.setConversationHistory(tenantId, input.conversationId, nextHistory);
         });
 
-        let page = readCachedPage();
+        let page: CachedMessagesPage;
 
         if (input.before === undefined) {
-          const previousNewestAt = page.messages[page.messages.length - 1]?.createdAt ?? null;
+          const previousNewestAt =
+            input.rootMessageId === undefined
+              ? (readCachedPage({ ignoreGap: true }).messages.at(-1)?.createdAt ?? null)
+              : null;
           const initial = yield* fetchRemote();
           if (initial !== null) {
             history = initial.history;
-            if (previousNewestAt !== null) {
-              yield* bridgeOfflineGap(previousNewestAt, initial.messages, initial.backwardLink);
+            const initialOldestAt = oldestCreatedAt(initial.messages);
+            if (
+              input.rootMessageId === undefined &&
+              previousNewestAt !== null &&
+              initialOldestAt !== null &&
+              initialOldestAt > previousNewestAt
+            ) {
+              const existingGapStop = history !== null ? history.gapStopAt : null;
+              const stopAt =
+                existingGapStop !== null && existingGapStop < previousNewestAt
+                  ? existingGapStop
+                  : previousNewestAt;
+              yield* bridgeOfflineGap(stopAt, initialOldestAt, initial.backwardLink);
             }
           }
           page = readCachedPage();
-        } else if (
-          input.rootMessageId === undefined &&
-          page.messages.length < limit &&
-          !(history?.exhausted ?? false)
-        ) {
-          if (history === null) {
-            const updated = yield* fetchRemote();
-            if (updated !== null) history = updated.history;
-            page = readCachedPage();
-          }
-          let fetches = 0;
-          while (
-            fetches < 2 &&
-            page.messages.length < limit &&
-            history !== null &&
-            !history.exhausted &&
-            history.backwardLink !== null
-          ) {
-            fetches += 1;
-            const updated = yield* fetchRemote({ backwardLink: history.backwardLink });
-            if (updated === null) break;
-            history = updated.history;
-            page = readCachedPage();
+        } else {
+          page = readCachedPage();
+          if (input.rootMessageId === undefined) {
+            if (
+              page.messages.length < limit &&
+              history !== null &&
+              history.gapBackwardLink !== null &&
+              history.gapStopAt !== null &&
+              history.gapCursorAt !== null
+            ) {
+              yield* bridgeOfflineGap(
+                history.gapStopAt,
+                history.gapCursorAt,
+                history.gapBackwardLink,
+              );
+              page = readCachedPage();
+            }
+            const gapStillOpen = history !== null && history.gapBackwardLink !== null;
+            if (!gapStillOpen && page.messages.length < limit && !(history?.exhausted ?? false)) {
+              if (history === null) {
+                const updated = yield* fetchRemote();
+                if (updated !== null) history = updated.history;
+                page = readCachedPage();
+              }
+              let fetches = 0;
+              while (
+                fetches < 2 &&
+                page.messages.length < limit &&
+                history !== null &&
+                !history.exhausted &&
+                history.backwardLink !== null
+              ) {
+                fetches += 1;
+                const updated = yield* fetchRemote({ backwardLink: history.backwardLink });
+                if (updated === null) break;
+                history = updated.history;
+                page = readCachedPage();
+              }
+            }
           }
         }
 
+        const hasOpenGap =
+          history !== null && history.gapBackwardLink !== null && history.gapStopAt !== null;
         const hasMore =
           input.rootMessageId !== undefined
             ? page.hasMoreInCache
             : page.hasMoreInCache ||
+              hasOpenGap ||
               (history !== null && !history.exhausted && history.backwardLink !== null);
 
         return {
@@ -926,6 +1004,7 @@ export const layer = Layer.effect(
           readByCount: 1,
         };
         db.upsertMessages([message]);
+        db.clearConversationSnoozeWoken(tenantId, input.conversationId);
         yield* PubSub.publish(changesHub, {
           _tag: "MessagesUpdated",
           tenantId,
@@ -1003,6 +1082,7 @@ export const layer = Layer.effect(
           readByCount: 1,
         };
         db.upsertMessages([message]);
+        db.clearConversationSnoozeWoken(tenantId, input.conversationId);
         yield* PubSub.publish(changesHub, {
           _tag: "MessagesUpdated",
           tenantId,

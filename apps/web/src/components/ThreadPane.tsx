@@ -798,6 +798,7 @@ export function ThreadPane({
             sendingAccountColor={activeAccountColor}
             accountMismatch={accountMismatch}
             onClearReplyTo={() => {}}
+            {...(onTyping ? { onTyping } : {})}
             onSend={(payload) => onSendMessage({ ...payload, rootMessageId: threadRoot.id })}
             onSendAttachment={(file) => onSendAttachment({ ...file, rootMessageId: threadRoot.id })}
           />

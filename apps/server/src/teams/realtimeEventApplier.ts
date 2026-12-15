@@ -147,9 +147,13 @@ export function applyRealtimeEvent(options: {
         const existing = db.getConversation(tenantId, event.conversationId);
         if (existing !== null) {
           const horizonMs = parseConsumptionHorizonMs(event.selfHorizon);
+          const previousHorizonMs = parseConsumptionHorizonMs(existing.consumptionHorizon);
           const lastMsgMs = existing.lastMessageAt ? Date.parse(existing.lastMessageAt) : 0;
           const isUnread =
             lastMsgMs > 0 && horizonMs > 0 ? lastMsgMs > horizonMs : existing.isUnread;
+          if (!isUnread && horizonMs > previousHorizonMs) {
+            db.clearConversationSnoozeWoken(tenantId, event.conversationId);
+          }
           db.upsertConversations([
             {
               ...existing,

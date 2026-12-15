@@ -1342,6 +1342,9 @@ export const layer = Layer.effect(
           isUnread: !input.read,
           unreadCount: input.read ? 0 : Math.max(1, existing.unreadCount),
         };
+        if (input.read) {
+          db.clearConversationSnoozeWoken(tenantId, input.conversationId);
+        }
         db.upsertConversations([updated]);
         if (input.read) {
           const clearedActivity = db.markActivityReadForConversation(
@@ -1406,7 +1409,10 @@ export const layer = Layer.effect(
         const tenantId = yield* resolveWriteTenant(input.tenantId);
         const existing = yield* requireConversationInTenant(db, tenantId, input.conversationId);
         db.setConversationSnoozed(tenantId, input.conversationId, input.until);
-        const updated: Conversation = { ...existing, snoozedUntil: input.until };
+        const updated = db.getConversation(tenantId, input.conversationId) ?? {
+          ...existing,
+          snoozedUntil: input.until,
+        };
         yield* publishChange({
           _tag: "ConversationsUpdated",
           tenantId,
@@ -1504,6 +1510,7 @@ export const layer = Layer.effect(
           }
         }
         const previewSource = normalizedSubject ? `${normalizedSubject}: ${plainText}` : plainText;
+        db.clearConversationSnoozeWoken(tenantId, input.conversationId);
         db.upsertConversations([
           {
             ...conversation,

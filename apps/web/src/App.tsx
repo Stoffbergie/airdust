@@ -885,27 +885,35 @@ export function App() {
     return list;
   }, [conversations, kindFilter, nowMillis, place, searchActive, searchQuery]);
 
+  const showFtsSearchPane = searchActive && searchQuery.trim().length > 0;
+  const threadVisible = !showFtsSearchPane && place !== "activity" && place !== "calendar";
+
   const activeConversation =
     selected === null
       ? null
       : (conversations.find(
           (c) => c.tenantId === selected.tenantId && c.id === selected.conversationId,
         ) ?? null);
+  const activeConversationTenantId = activeConversation?.tenantId ?? null;
+  const activeConversationId = activeConversation?.id ?? null;
+  const activeConversationUnread =
+    activeConversation !== null &&
+    (activeConversation.isUnread || activeConversation.unreadCount > 0);
 
   useEffect(() => {
     if (
-      activeConversation === null ||
+      activeConversationTenantId === null ||
+      activeConversationId === null ||
+      !threadVisible ||
       !windowFocused ||
       status?.mode === "readonly" ||
-      !(activeConversation.isUnread || activeConversation.unreadCount > 0) ||
-      manuallyMarkedUnreadRef.current.has(
-        `${activeConversation.tenantId}:${activeConversation.id}`,
-      )
+      !activeConversationUnread ||
+      manuallyMarkedUnreadRef.current.has(`${activeConversationTenantId}:${activeConversationId}`)
     ) {
       return;
     }
-    const tenantId = activeConversation.tenantId;
-    const convId = activeConversation.id;
+    const tenantId = activeConversationTenantId;
+    const convId = activeConversationId;
     const convKey = `${tenantId}:${convId}`;
     const timer = window.setTimeout(() => {
       if (
@@ -932,7 +940,15 @@ export function App() {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [activeConversation, refreshSnapshot, status?.mode, windowFocused]);
+  }, [
+    activeConversationId,
+    activeConversationTenantId,
+    activeConversationUnread,
+    refreshSnapshot,
+    status?.mode,
+    threadVisible,
+    windowFocused,
+  ]);
 
   const openConversation = useCallback(
     (conversationId: string) => {
@@ -1779,8 +1795,6 @@ export function App() {
   if (searchActive && searchQuery.trim().length > 0) {
     listEmptyText = `No chats match “${searchQuery.trim()}”.`;
   }
-
-  const showFtsSearchPane = searchActive && searchQuery.trim().length > 0;
 
   let mainPane: React.ReactNode;
   if (showFtsSearchPane) {
