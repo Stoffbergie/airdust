@@ -12,3 +12,5 @@ export const GET_LAUNCH_AT_LOGIN_CHANNEL = "teamdust:get-launch-at-login";
 export const SET_LAUNCH_AT_LOGIN_CHANNEL = "teamdust:set-launch-at-login";
 export const GET_COMMAND_LINE_TOOL_CHANNEL = "teamdust:get-command-line-tool";
 export const LINK_COMMAND_LINE_TOOL_CHANNEL = "teamdust:link-command-line-tool";
+export const SYNC_CALL_TRAY_CHANNEL = "teamdust:sync-call-tray";
+export const CALL_TRAY_ACTION_CHANNEL = "teamdust:call-tray-action";

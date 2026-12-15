@@ -1488,6 +1488,7 @@ export const layer = Layer.effect(
           (input.format ?? "text") === "html" ? input.content : `<p>${escapeHtml(plainText)}</p>`;
         const mentionResult = injectTeamsMentionMarkup(baseHtml, input.mentions ?? []);
         const normalizedSubject = input.subject?.trim() || null;
+        const normalizedClientMessageId = input.clientMessageId?.trim() || null;
         const message: Message = {
           id: sent.id,
           conversationId: input.conversationId,
@@ -1520,6 +1521,7 @@ export const layer = Layer.effect(
           mentions: mentionResult.activeMentions,
           replyCount: 0,
           readByCount: 1,
+          clientMessageId: normalizedClientMessageId,
         };
         db.upsertMessages([message]);
         db.clearConversationSnoozeWoken(tenantId, input.conversationId);

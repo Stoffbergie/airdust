@@ -70,6 +70,14 @@ import { Button } from "./components/ui/button.tsx";
 import { useDraftConversationIds } from "./lib/drafts.ts";
 import { conversationCacheKey, createMessageLruCache } from "./lib/messageCache.ts";
 import {
+  applyConfirmedSendPreview,
+  EMPTY_MESSAGE_PAGINATION,
+  type MessagePaginationState,
+  patchConversation,
+  pruneConfirmedPendingMessages,
+  resolveFirstPagePagination,
+} from "./lib/optimisticState.ts";
+import {
   enqueueOutboxItem,
   getAllOutboxItems,
   OUTBOX_TAB_ID,
@@ -501,12 +509,7 @@ export function App() {
   const [pendingMessagesByKey, setPendingMessagesByKey] = useState<
     Readonly<Record<string, ReadonlyArray<PendingMessage>>>
   >({});
-  const [pagination, setPagination] = useState<{
-    readonly tenantId: string | null;
-    readonly conversationId: string | null;
-    readonly hasMore: boolean;
-    readonly nextBefore: string | null;
-  }>({ tenantId: null, conversationId: null, hasMore: false, nextBefore: null });
+  const [pagination, setPagination] = useState<MessagePaginationState>(EMPTY_MESSAGE_PAGINATION);
   const [loadingOlderTarget, setLoadingOlderTarget] = useState<SelectedConversation | null>(null);
   const [typingByConversation, setTypingByConversation] = useState<
     Readonly<Record<string, ReadonlyArray<TypingEntry>>>
@@ -552,10 +555,11 @@ export function App() {
     resolution: null,
     iceState: "idle",
   });
-
   const callEngineRef = useRef<WebRtcCallEngine | null>(null);
   const activeCallRef = useRef<CallSnapshot | null>(null);
   const ownedCallIdRef = useRef<string | null>(null);
+  const handleToggleCallMuteRef = useRef<() => void>(() => {});
+  const handleLeaveCallRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     activeCallRef.current = activeCall;
@@ -567,6 +571,9 @@ export function App() {
       onLocalStreamChange: (stream) => setLocalCallStream(stream),
       onRemoteTracksChange: (tracks) => setRemoteCallTracks(tracks),
       onStatsChange: (stats) => setCallStats(stats),
+      onHardwareMuteToggle: () => {
+        handleToggleCallMuteRef.current();
+      },
       onScreenShareStopped: () => {
         const current = activeCallRef.current;
         if (current === null) return;
@@ -610,6 +617,77 @@ export function App() {
       callEngineRef.current?.dispose();
       callEngineRef.current = null;
     };
+  }, []);
+
+  useEffect(() => {
+    if (callLaunchTarget === null || activeCallRef.current !== null) return;
+    const activeTenantId = status?.activeTenantId ?? undefined;
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["calls.prepareMedia"](activeTenantId ? { tenantId: activeTenantId } : {});
+      }),
+    );
+  }, [callLaunchTarget, status?.activeTenantId]);
+
+  useEffect(() => {
+    const desktop = window.teamdustDesktop;
+    if (!desktop) return;
+    let nextMeeting: {
+      readonly title: string;
+      readonly joinUrl: string;
+      readonly startsInMinutes: number;
+    } | null = null;
+    if (activeCall === null) {
+      let bestStartMs = Number.POSITIVE_INFINITY;
+      for (const event of calendar) {
+        if (!event.joinUrl || event.responseStatus === "declined") continue;
+        const startMs = Date.parse(event.startAt);
+        const endMs = Date.parse(event.endAt);
+        if (!Number.isFinite(startMs)) continue;
+        const minutesUntil = Math.round((startMs - nowMillis) / 60_000);
+        const ongoing = Number.isFinite(endMs) && nowMillis >= startMs && nowMillis <= endMs;
+        if ((minutesUntil <= 15 && minutesUntil >= -5) || ongoing) {
+          if (startMs < bestStartMs) {
+            bestStartMs = startMs;
+            nextMeeting = {
+              title: event.subject,
+              joinUrl: event.joinUrl,
+              startsInMinutes: Math.max(0, minutesUntil),
+            };
+          }
+        }
+      }
+    }
+    desktop.syncCallTrayState({
+      activeCall:
+        activeCall !== null
+          ? { title: activeCall.title, muted: activeCall.muted, phase: activeCall.phase }
+          : null,
+      nextMeeting,
+    });
+  }, [activeCall, calendar, nowMillis]);
+
+  useEffect(() => {
+    const desktop = window.teamdustDesktop;
+    if (!desktop) return;
+    return desktop.onCallTrayAction((action) => {
+      if (action.kind === "toggleMute") {
+        handleToggleCallMuteRef.current();
+      } else if (action.kind === "expandCall") {
+        setCallMinimized(false);
+      } else if (action.kind === "leaveCall") {
+        handleLeaveCallRef.current();
+      } else if (action.kind === "joinMeeting") {
+        if (activeCallRef.current !== null) return;
+        setCallJoinError(null);
+        setCallLaunchTarget({
+          kind: "meeting",
+          title: action.title,
+          joinUrl: action.joinUrl,
+        });
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -845,6 +923,11 @@ export function App() {
     );
   }, []);
 
+  useEffect(() => {
+    handleToggleCallMuteRef.current = handleToggleCallMute;
+    handleLeaveCallRef.current = handleLeaveCall;
+  }, [handleLeaveCall, handleToggleCallMute]);
+
   const selectedRef = useRef<SelectedConversation | null>(null);
   const activeTenantIdRef = useRef<string | null>(null);
   const showAllActivityAccountsRef = useRef(false);
@@ -977,7 +1060,8 @@ export function App() {
     loadingOlderRef.current = false;
     setSelected(next);
     setMessages(cached ?? []);
-    setPagination({ tenantId: null, conversationId: null, hasMore: false, nextBefore: null });
+    paginationRef.current = EMPTY_MESSAGE_PAGINATION;
+    setPagination(EMPTY_MESSAGE_PAGINATION);
     setLoadingOlderTarget(null);
     setReplyTo(null);
     setThreadRoot(null);
@@ -1027,7 +1111,8 @@ export function App() {
         loadingOlderRef.current = false;
         setSelected(null);
         setMessages([]);
-        setPagination({ tenantId: null, conversationId: null, hasMore: false, nextBefore: null });
+        paginationRef.current = EMPTY_MESSAGE_PAGINATION;
+        setPagination(EMPTY_MESSAGE_PAGINATION);
         setLoadingOlderTarget(null);
         setReplyTo(null);
         setThreadRoot(null);
@@ -1113,6 +1198,38 @@ export function App() {
       return result.value.conversations;
     },
     [syncSelectedToConversations],
+  );
+
+  const refreshCounts = useCallback(
+    async (tenantId: string, expectedEpoch?: number): Promise<boolean> => {
+      const epoch = expectedEpoch ?? accountEpochRef.current;
+      if (
+        accountEpochRef.current !== epoch ||
+        (activeTenantIdRef.current !== null && activeTenantIdRef.current !== tenantId)
+      ) {
+        return false;
+      }
+      try {
+        const result = await runTeamdust(
+          Effect.gen(function* () {
+            const rpc = yield* TeamdustClient;
+            return yield* rpc["counts.get"]({ tenantId });
+          }),
+        );
+        if (
+          Exit.isFailure(result) ||
+          accountEpochRef.current !== epoch ||
+          (activeTenantIdRef.current !== null && activeTenantIdRef.current !== tenantId)
+        ) {
+          return false;
+        }
+        setCounts(result.value);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [],
   );
 
   const refreshTeams = useCallback(async (tenantId?: string) => {
@@ -1346,6 +1463,25 @@ export function App() {
     }
   }, []);
 
+  const prunePendingMessages = useCallback(
+    (key: string, confirmedMessages: ReadonlyArray<Message>) => {
+      if (confirmedMessages.length === 0) return;
+      setPendingMessagesByKey((prev) => {
+        const current = prev[key];
+        if (current === undefined || current.length === 0) return prev;
+        const next = pruneConfirmedPendingMessages(current, confirmedMessages);
+        if (next === current) return prev;
+        if (next.length === 0) {
+          const rest = { ...prev };
+          delete rest[key];
+          return rest;
+        }
+        return { ...prev, [key]: next };
+      });
+    },
+    [],
+  );
+
   const applyMessagesPage = useCallback(
     (
       tenantId: string,
@@ -1358,11 +1494,21 @@ export function App() {
       preserveOlder: boolean,
     ) => {
       const key = conversationCacheKey(tenantId, conversationId);
-      if (
-        preserveOlder &&
-        paginationRef.current.tenantId === tenantId &&
-        paginationRef.current.conversationId === conversationId
-      ) {
+      const currentPagination = paginationRef.current;
+      const sameConversation =
+        currentPagination.tenantId === tenantId &&
+        currentPagination.conversationId === conversationId;
+      const nextPagination = resolveFirstPagePagination(
+        currentPagination,
+        {
+          tenantId,
+          conversationId,
+          hasMore: page.hasMore,
+          nextBefore: page.nextBefore,
+        },
+        preserveOlder,
+      );
+      if (preserveOlder && sameConversation) {
         const existingCached = messageCacheRef.current.get(key);
         messageCacheRef.current.set(
           key,
@@ -1371,16 +1517,16 @@ export function App() {
             : page.messages,
         );
         setMessages((prev) => mergeMessages(prev, page.messages));
+        if (nextPagination !== currentPagination) {
+          paginationRef.current = nextPagination;
+          setPagination(nextPagination);
+        }
         return;
       }
       messageCacheRef.current.set(key, page.messages);
       setMessages(page.messages);
-      setPagination({
-        tenantId,
-        conversationId,
-        hasMore: page.hasMore,
-        nextBefore: page.nextBefore,
-      });
+      paginationRef.current = nextPagination;
+      setPagination(nextPagination);
       setLoadingOlderTarget(null);
     },
     [],
@@ -1404,6 +1550,7 @@ export function App() {
       });
       if (Exit.isSuccess(result)) {
         const key = conversationCacheKey(tenantId, conversationId);
+        prunePendingMessages(key, result.value.messages);
         const existingCached = messageCacheRef.current.get(key);
         messageCacheRef.current.set(
           key,
@@ -1420,7 +1567,7 @@ export function App() {
         }
       }
     },
-    [applyMessagesPage],
+    [applyMessagesPage, prunePendingMessages],
   );
 
   const loadOlderMessages = useCallback(async () => {
@@ -1454,17 +1601,21 @@ export function App() {
       ) {
         const page = result.value;
         const key = conversationCacheKey(tenantId, conversationId);
+        prunePendingMessages(key, page.messages);
         const existingCached = messageCacheRef.current.get(key);
         if (existingCached !== undefined) {
           messageCacheRef.current.set(key, mergeMessages(existingCached, page.messages));
         }
         setMessages((prev) => mergeMessages(prev, page.messages));
-        setPagination({
+        const nextPagination: MessagePaginationState = {
           tenantId,
           conversationId,
           hasMore: page.hasMore,
           nextBefore: page.nextBefore,
-        });
+          loadedOlderPages: true,
+        };
+        paginationRef.current = nextPagination;
+        setPagination(nextPagination);
       }
     } finally {
       loadingOlderRef.current = false;
@@ -1474,7 +1625,7 @@ export function App() {
           : prev,
       );
     }
-  }, []);
+  }, [prunePendingMessages]);
 
   const handlePrefetchConversation = useCallback(
     (tenantId: string, conversationId: string) => {
@@ -1490,14 +1641,21 @@ export function App() {
       })
         .then((result) => {
           if (Exit.isSuccess(result)) {
-            messageCacheRef.current.set(key, result.value.messages);
-            if (
+            const isSelected =
               selectedRef.current?.tenantId === tenantId &&
-              selectedRef.current?.conversationId === conversationId &&
-              (paginationRef.current.tenantId !== tenantId ||
-                paginationRef.current.conversationId !== conversationId)
-            ) {
-              applyMessagesPage(tenantId, conversationId, result.value, false);
+              selectedRef.current?.conversationId === conversationId;
+            if (isSelected) {
+              if (
+                paginationRef.current.tenantId !== tenantId ||
+                paginationRef.current.conversationId !== conversationId
+              ) {
+                prunePendingMessages(key, result.value.messages);
+                applyMessagesPage(tenantId, conversationId, result.value, false);
+              }
+              return;
+            }
+            if (!messageCacheRef.current.has(key)) {
+              messageCacheRef.current.set(key, result.value.messages);
             }
           }
         })
@@ -1505,27 +1663,32 @@ export function App() {
           prefetchInFlightRef.current.delete(key);
         });
     },
-    [applyMessagesPage],
+    [applyMessagesPage, prunePendingMessages],
   );
 
   const loadThreadReplies = useCallback(
-    async (tenantId: string, conversationId: string, rootId: string) => {
-      const result = await fetchMessagesPage({
+    (tenantId: string, conversationId: string, rootId: string) =>
+      fetchMessagesPage({
         tenantId,
         conversationId,
         rootMessageId: rootId,
         limit: 100,
-      });
-      if (
-        Exit.isSuccess(result) &&
-        selectedRef.current?.tenantId === tenantId &&
-        selectedRef.current?.conversationId === conversationId &&
-        threadRootRef.current?.id === rootId
-      ) {
-        setThreadReplies(result.value.messages);
-      }
-    },
-    [],
+      }).then((result) => {
+        if (Exit.isSuccess(result)) {
+          prunePendingMessages(
+            conversationCacheKey(tenantId, conversationId),
+            result.value.messages,
+          );
+          if (
+            selectedRef.current?.tenantId === tenantId &&
+            selectedRef.current?.conversationId === conversationId &&
+            threadRootRef.current?.id === rootId
+          ) {
+            setThreadReplies(result.value.messages);
+          }
+        }
+      }),
+    [prunePendingMessages],
   );
 
   const reloadActiveConversation = useCallback(() => {
@@ -1806,13 +1969,15 @@ export function App() {
     }).then((result) => {
       if (cancelled || seq !== messagesLoadSeqRef.current) return;
       if (Exit.isSuccess(result)) {
+        const key = conversationCacheKey(selected.tenantId, selected.conversationId);
+        prunePendingMessages(key, result.value.messages);
         applyMessagesPage(selected.tenantId, selected.conversationId, result.value, false);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [applyMessagesPage, selected]);
+  }, [applyMessagesPage, prunePendingMessages, selected]);
 
   useEffect(() => {
     if (selected === null || threadRoot === null) return;
@@ -2040,14 +2205,12 @@ export function App() {
     const nextRead = previous.isUnread || previous.unreadCount > 0;
     const nextManualUnread = nextRead ? null : selected;
     setManualUnreadSelection(nextManualUnread);
-    const optimistic: Conversation = {
-      ...previous,
-      isUnread: !nextRead,
-      unreadCount: nextRead ? 0 : Math.max(1, previous.unreadCount),
-    };
     const countDelta = nextRead ? -1 : 1;
     setConversations((prev) =>
-      prev.map((c) => (c.tenantId === previous.tenantId && c.id === previous.id ? optimistic : c)),
+      patchConversation(prev, previous.tenantId, previous.id, {
+        isUnread: !nextRead,
+        unreadCount: nextRead ? 0 : Math.max(1, previous.unreadCount),
+      }),
     );
     setCounts((prev) => {
       if (prev === null) return prev;
@@ -2070,33 +2233,43 @@ export function App() {
     if (accountEpochRef.current !== epoch) return;
     if (Exit.isSuccess(result)) {
       setConversations((prev) =>
-        prev.map((c) =>
-          c.tenantId === previous.tenantId && c.id === previous.id ? result.value : c,
-        ),
+        patchConversation(prev, previous.tenantId, previous.id, {
+          isUnread: result.value.isUnread,
+          unreadCount: result.value.unreadCount,
+        }),
       );
       return;
     }
     setManualUnreadSelection((prev) => (prev === nextManualUnread ? null : prev));
     setConversations((prev) =>
-      prev.map((c) => (c.tenantId === previous.tenantId && c.id === previous.id ? previous : c)),
+      patchConversation(prev, previous.tenantId, previous.id, {
+        isUnread: previous.isUnread,
+        unreadCount: previous.unreadCount,
+      }),
     );
-    setCounts((prev) => {
-      if (prev === null) return prev;
-      if (previous.kind === "channel") {
-        return { ...prev, unreadChannels: Math.max(0, prev.unreadChannels - countDelta) };
-      }
-      return { ...prev, unreadChats: Math.max(0, prev.unreadChats - countDelta) };
-    });
-  }, [activeConversation, selected]);
+    const refreshed = await refreshCounts(previous.tenantId, epoch);
+    if (
+      !refreshed &&
+      accountEpochRef.current === epoch &&
+      (activeTenantIdRef.current === null || activeTenantIdRef.current === previous.tenantId)
+    ) {
+      setCounts((prev) => {
+        if (prev === null) return prev;
+        if (previous.kind === "channel") {
+          return { ...prev, unreadChannels: Math.max(0, prev.unreadChannels - countDelta) };
+        }
+        return { ...prev, unreadChats: Math.max(0, prev.unreadChats - countDelta) };
+      });
+    }
+  }, [activeConversation, refreshCounts, selected]);
 
   const toggleFavorite = useCallback(async () => {
     if (activeConversation === null) return;
     const epoch = accountEpochRef.current;
     const previous = activeConversation;
     const nextFavorite = !previous.favorite;
-    const optimistic: Conversation = { ...previous, favorite: nextFavorite };
     setConversations((prev) =>
-      prev.map((c) => (c.tenantId === previous.tenantId && c.id === previous.id ? optimistic : c)),
+      patchConversation(prev, previous.tenantId, previous.id, { favorite: nextFavorite }),
     );
 
     const result = await runTeamdust(
@@ -2112,14 +2285,14 @@ export function App() {
     if (accountEpochRef.current !== epoch) return;
     if (Exit.isSuccess(result)) {
       setConversations((prev) =>
-        prev.map((c) =>
-          c.tenantId === previous.tenantId && c.id === previous.id ? result.value : c,
-        ),
+        patchConversation(prev, previous.tenantId, previous.id, {
+          favorite: result.value.favorite,
+        }),
       );
       return;
     }
     setConversations((prev) =>
-      prev.map((c) => (c.tenantId === previous.tenantId && c.id === previous.id ? previous : c)),
+      patchConversation(prev, previous.tenantId, previous.id, { favorite: previous.favorite }),
     );
   }, [activeConversation]);
 
@@ -2162,10 +2335,9 @@ export function App() {
     const epoch = accountEpochRef.current;
     const previous = activeConversation;
     const nextSaved = !previous.saved;
-    const optimistic: Conversation = { ...previous, saved: nextSaved };
     const countDelta = nextSaved ? 1 : -1;
     setConversations((prev) =>
-      prev.map((c) => (c.tenantId === previous.tenantId && c.id === previous.id ? optimistic : c)),
+      patchConversation(prev, previous.tenantId, previous.id, { saved: nextSaved }),
     );
     setCounts((prev) =>
       prev === null ? prev : { ...prev, savedCount: Math.max(0, prev.savedCount + countDelta) },
@@ -2184,35 +2356,37 @@ export function App() {
     if (accountEpochRef.current !== epoch) return;
     if (Exit.isSuccess(result)) {
       setConversations((prev) =>
-        prev.map((c) =>
-          c.tenantId === previous.tenantId && c.id === previous.id ? result.value : c,
-        ),
+        patchConversation(prev, previous.tenantId, previous.id, { saved: result.value.saved }),
       );
       return;
     }
     setConversations((prev) =>
-      prev.map((c) => (c.tenantId === previous.tenantId && c.id === previous.id ? previous : c)),
+      patchConversation(prev, previous.tenantId, previous.id, { saved: previous.saved }),
     );
-    setCounts((prev) =>
-      prev === null ? prev : { ...prev, savedCount: Math.max(0, prev.savedCount - countDelta) },
-    );
-  }, [activeConversation]);
+    const refreshed = await refreshCounts(previous.tenantId, epoch);
+    if (
+      !refreshed &&
+      accountEpochRef.current === epoch &&
+      (activeTenantIdRef.current === null || activeTenantIdRef.current === previous.tenantId)
+    ) {
+      setCounts((prev) =>
+        prev === null ? prev : { ...prev, savedCount: Math.max(0, prev.savedCount - countDelta) },
+      );
+    }
+  }, [activeConversation, refreshCounts]);
 
   const snoozeActive = useCallback(
     async (until: string | null) => {
       if (activeConversation === null) return;
       const epoch = accountEpochRef.current;
       const previous = activeConversation;
-      const optimistic: Conversation = { ...previous, snoozedUntil: until };
       const wasSnoozed =
         previous.snoozedUntil !== null && Date.parse(previous.snoozedUntil) > Date.now();
       const willBeSnoozed = until !== null && Date.parse(until) > Date.now();
       const countDelta = (willBeSnoozed ? 1 : 0) - (wasSnoozed ? 1 : 0);
 
       setConversations((prev) =>
-        prev.map((c) =>
-          c.tenantId === previous.tenantId && c.id === previous.id ? optimistic : c,
-        ),
+        patchConversation(prev, previous.tenantId, previous.id, { snoozedUntil: until }),
       );
       if (countDelta !== 0) {
         setCounts((prev) =>
@@ -2235,16 +2409,24 @@ export function App() {
       if (accountEpochRef.current !== epoch) return;
       if (Exit.isSuccess(result)) {
         setConversations((prev) =>
-          prev.map((c) =>
-            c.tenantId === previous.tenantId && c.id === previous.id ? result.value : c,
-          ),
+          patchConversation(prev, previous.tenantId, previous.id, {
+            snoozedUntil: result.value.snoozedUntil,
+          }),
         );
         return;
       }
       setConversations((prev) =>
-        prev.map((c) => (c.tenantId === previous.tenantId && c.id === previous.id ? previous : c)),
+        patchConversation(prev, previous.tenantId, previous.id, {
+          snoozedUntil: previous.snoozedUntil,
+        }),
       );
-      if (countDelta !== 0) {
+      const refreshed = await refreshCounts(previous.tenantId, epoch);
+      if (
+        !refreshed &&
+        countDelta !== 0 &&
+        accountEpochRef.current === epoch &&
+        (activeTenantIdRef.current === null || activeTenantIdRef.current === previous.tenantId)
+      ) {
         setCounts((prev) =>
           prev === null
             ? prev
@@ -2252,7 +2434,7 @@ export function App() {
         );
       }
     },
-    [activeConversation],
+    [activeConversation, refreshCounts],
   );
 
   useEffect(() => {
@@ -2452,14 +2634,7 @@ export function App() {
         setConversations((prev) =>
           prev.map((c) =>
             c.tenantId === pending.tenantId && c.id === pending.conversationId
-              ? {
-                  ...c,
-                  lastMessageText: confirmed.plainText,
-                  lastMessageAt: confirmed.createdAt,
-                  lastMessageFrom: confirmed.fromDisplayName,
-                  isUnread: false,
-                  unreadCount: 0,
-                }
+              ? applyConfirmedSendPreview(c, confirmed)
               : c,
           ),
         );
@@ -3172,7 +3347,8 @@ export function App() {
       loadingOlderRef.current = false;
       setSelected(null);
       setMessages([]);
-      setPagination({ tenantId: null, conversationId: null, hasMore: false, nextBefore: null });
+      paginationRef.current = EMPTY_MESSAGE_PAGINATION;
+      setPagination(EMPTY_MESSAGE_PAGINATION);
       setLoadingOlderTarget(null);
       setTypingByConversation({});
       setThreadRoot(null);

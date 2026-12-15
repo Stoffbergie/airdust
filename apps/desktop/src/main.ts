@@ -4,7 +4,7 @@ import * as NodePath from "node:path";
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { DesktopServerConnection } from "@teamdust/contracts";
+import type { DesktopCallTrayState, DesktopServerConnection } from "@teamdust/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { FetchHttpClient } from "effect/http";
@@ -17,6 +17,7 @@ import {
   registerAppSchemePrivileges,
   serverOriginOf,
 } from "./electron/appProtocol.ts";
+import { createCallTrayController } from "./electron/callTray.ts";
 import { handleCommandLineTool } from "./electron/commandLineTool.ts";
 import { openExternalUrl } from "./electron/externalUrl.ts";
 import { handleLaunchAtLogin, wasOpenedAtLogin } from "./electron/launchAtLogin.ts";
@@ -24,11 +25,13 @@ import { attachPasteAndMatchStyle } from "./electron/pasteAndMatchStyle.ts";
 import { attachTextContextMenu } from "./electron/textContextMenu.ts";
 import { restoreWindowState, trackWindowState } from "./electron/windowState.ts";
 import {
+  CALL_TRAY_ACTION_CHANNEL,
   GET_SERVER_CONNECTION_CHANNEL,
   NOTIFICATION_CLICK_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
   SET_BADGE_COUNT_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
+  SYNC_CALL_TRAY_CHANNEL,
   SYSTEM_RESUME_CHANNEL,
 } from "./ipc/channels.ts";
 import { handleAppUpdates } from "./updates/appUpdates.ts";
@@ -37,6 +40,28 @@ const DEFAULT_WINDOW_WIDTH = 1320;
 const DEFAULT_WINDOW_HEIGHT = 880;
 const MIN_WINDOW_WIDTH = 960;
 const MIN_WINDOW_HEIGHT = 620;
+const DARWIN_MEDIA_FEATURES = ["ChromeWideEchoCancellation"] as const;
+
+function appendEnabledFeatures(features: ReadonlyArray<string>): void {
+  const existingRaw = Electron.app.commandLine.getSwitchValue("enable-features");
+  const merged = new Set(
+    existingRaw
+      .split(",")
+      .map((feature) => feature.trim())
+      .filter((feature) => feature.length > 0),
+  );
+  for (const feature of features) {
+    merged.add(feature);
+  }
+  Electron.app.commandLine.appendSwitch("enable-features", Array.from(merged).join(","));
+}
+
+function configureMediaCommandLineSwitches(): void {
+  Electron.app.commandLine.appendSwitch("enable-webrtc-dscp");
+  if (process.platform === "darwin") {
+    appendEnabledFeatures(DARWIN_MEDIA_FEATURES);
+  }
+}
 
 Electron.app.setName("Teamdust");
 if (process.platform === "darwin") {
@@ -46,6 +71,7 @@ if (process.platform === "darwin") {
   );
 }
 
+configureMediaCommandLineSwitches();
 registerAppSchemePrivileges();
 
 const isOnlyCopy = Electron.app.requestSingleInstanceLock();
@@ -159,6 +185,14 @@ function createMainWindow(show = true): Electron.BrowserWindow {
     win.hide();
   });
 
+  win.on("closed", () => {
+    callTrayController.update({ activeCall: null, nextMeeting: null });
+  });
+
+  win.webContents.on("render-process-gone", () => {
+    callTrayController.update({ activeCall: null, nextMeeting: null });
+  });
+
   void win.loadURL(appUrl);
   return win;
 }
@@ -222,6 +256,81 @@ Electron.ipcMain.on(
   },
 );
 
+function parseCallTrayState(raw: unknown): DesktopCallTrayState | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const candidate = raw as Record<string, unknown>;
+
+  let activeCall: DesktopCallTrayState["activeCall"] = null;
+  if (candidate.activeCall !== null) {
+    if (typeof candidate.activeCall !== "object") return null;
+    const rawCall = candidate.activeCall as Record<string, unknown>;
+    if (
+      typeof rawCall.title !== "string" ||
+      typeof rawCall.muted !== "boolean" ||
+      typeof rawCall.phase !== "string"
+    ) {
+      return null;
+    }
+    activeCall = {
+      title: rawCall.title,
+      muted: rawCall.muted,
+      phase: rawCall.phase,
+    };
+  }
+
+  let nextMeeting: DesktopCallTrayState["nextMeeting"] = null;
+  if (candidate.nextMeeting !== null) {
+    if (typeof candidate.nextMeeting !== "object") return null;
+    const rawMeeting = candidate.nextMeeting as Record<string, unknown>;
+    if (
+      typeof rawMeeting.title !== "string" ||
+      typeof rawMeeting.joinUrl !== "string" ||
+      typeof rawMeeting.startsInMinutes !== "number" ||
+      !Number.isFinite(rawMeeting.startsInMinutes)
+    ) {
+      return null;
+    }
+    nextMeeting = {
+      title: rawMeeting.title,
+      joinUrl: rawMeeting.joinUrl,
+      startsInMinutes: rawMeeting.startsInMinutes,
+    };
+  }
+
+  return { activeCall, nextMeeting };
+}
+
+const callTrayController = createCallTrayController({
+  onAction: (action) => {
+    const needsFocus = action.kind === "expandCall" || action.kind === "joinMeeting";
+    const dispatch = (win: Electron.BrowserWindow) => {
+      if (win.isDestroyed()) return;
+      if (win.webContents.isLoadingMainFrame()) {
+        win.webContents.once("did-finish-load", () => {
+          if (!win.isDestroyed()) {
+            win.webContents.send(CALL_TRAY_ACTION_CHANNEL, action);
+          }
+        });
+        return;
+      }
+      win.webContents.send(CALL_TRAY_ACTION_CHANNEL, action);
+    };
+
+    if (needsFocus) {
+      if (mainWindow !== null && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      } else {
+        presentMainWindow();
+      }
+    }
+    if (mainWindow !== null && !mainWindow.isDestroyed()) {
+      dispatch(mainWindow);
+    }
+  },
+});
+
 Electron.ipcMain.on(SET_BADGE_COUNT_CHANNEL, (event, rawCount: unknown) => {
   if (!isFromAppMainFrame(event)) return;
   const count =
@@ -229,8 +338,19 @@ Electron.ipcMain.on(SET_BADGE_COUNT_CHANNEL, (event, rawCount: unknown) => {
   Electron.app.setBadgeCount(Math.max(0, count));
 });
 
+Electron.ipcMain.on(SYNC_CALL_TRAY_CHANNEL, (event, rawState: unknown) => {
+  if (!isFromAppMainFrame(event)) return;
+  const parsed = parseCallTrayState(rawState);
+  if (parsed === null) return;
+  callTrayController.update(parsed);
+});
+
 Electron.app.on("before-quit", () => {
   isQuitting = true;
+});
+
+Electron.app.on("will-quit", () => {
+  callTrayController.dispose();
 });
 
 Electron.app.on("second-instance", (_event, argv) => {

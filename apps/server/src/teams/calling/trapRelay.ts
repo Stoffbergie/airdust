@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off -- HTTP adapter for Teams TRAP TURN/STUN relay credentials.
+// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalDate:off -- HTTP adapter for Teams TRAP TURN/STUN relay credentials.
 import * as NodeCrypto from "node:crypto";
 
 export interface IceServerConfig {
@@ -17,12 +17,36 @@ export interface FetchTrapOptions {
   readonly skypeToken: string;
   readonly region?: string;
   readonly tokenUrl?: string;
+  readonly cacheKey?: string;
   readonly fetchImpl?: typeof fetch;
+}
+
+interface CachedTrapRelayEntry {
+  readonly result: TrapRelayResult;
+  readonly expiresAtMs: number;
+  readonly tokenHash: string;
 }
 
 const DEFAULT_TRAP_TOKEN_URL = "https://teams.microsoft.com/trap/tokens";
 const GLOBAL_RELAY_HOST = "worldaz.relay.teams.microsoft.com";
 const EU_RELAY_HOST = "euaz.relay.teams.microsoft.com";
+const TRAP_CACHE_SAFETY_MARGIN_MS = 300_000;
+
+const trapIceCache = new Map<string, CachedTrapRelayEntry>();
+
+function hashSkypeToken(token: string): string {
+  return NodeCrypto.createHash("sha256").update(token).digest("hex");
+}
+
+function buildTrapCacheId(cacheKey: string, region: string | undefined): string {
+  const normalizedRegion = (region ?? "").trim().toLowerCase() || "global";
+  return `${cacheKey.trim()}::${normalizedRegion}`;
+}
+
+/** Clears the in-memory TRAP ICE relay cache. */
+export function clearTrapIceCache(): void {
+  trapIceCache.clear();
+}
 
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
@@ -81,6 +105,26 @@ export function parseTrapTokenPayload(payload: unknown, region?: string): TrapRe
 
 /** Fetches TURN/STUN relay credentials from Microsoft Teams TRAP using a Skype token. */
 export async function fetchTrapIceServers(options: FetchTrapOptions): Promise<TrapRelayResult> {
+  const trimmedCacheKey = options.cacheKey?.trim();
+  const cacheId =
+    trimmedCacheKey !== undefined && trimmedCacheKey.length > 0
+      ? buildTrapCacheId(trimmedCacheKey, options.region)
+      : null;
+
+  const tokenHash = cacheId !== null ? hashSkypeToken(options.skypeToken) : null;
+
+  if (cacheId !== null && tokenHash !== null) {
+    const cached = trapIceCache.get(cacheId);
+    if (
+      cached !== undefined &&
+      cached.tokenHash === tokenHash &&
+      cached.expiresAtMs - Date.now() > TRAP_CACHE_SAFETY_MARGIN_MS
+    ) {
+      return cached.result;
+    }
+    trapIceCache.delete(cacheId);
+  }
+
   const fetchFn = options.fetchImpl ?? fetch;
   const tokenUrl = options.tokenUrl ?? DEFAULT_TRAP_TOKEN_URL;
 
@@ -100,5 +144,20 @@ export async function fetchTrapIceServers(options: FetchTrapOptions): Promise<Tr
   }
 
   const payload = await response.json();
-  return parseTrapTokenPayload(payload, options.region);
+  const result = parseTrapTokenPayload(payload, options.region);
+
+  if (
+    cacheId !== null &&
+    tokenHash !== null &&
+    result.expiresInSeconds !== null &&
+    result.expiresInSeconds > 0
+  ) {
+    const nowMs = Date.now();
+    const expiresAtMs = nowMs + result.expiresInSeconds * 1000;
+    if (expiresAtMs - nowMs > TRAP_CACHE_SAFETY_MARGIN_MS) {
+      trapIceCache.set(cacheId, { result, expiresAtMs, tokenHash });
+    }
+  }
+
+  return result;
 }

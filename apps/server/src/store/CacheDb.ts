@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS messages (
   mentions_json TEXT NOT NULL DEFAULT '[]',
   reply_count INTEGER NOT NULL DEFAULT 0,
   read_by_count INTEGER NOT NULL DEFAULT 0,
+  client_message_id TEXT,
   PRIMARY KEY (tenant_id, conversation_id, id)
 );
 
@@ -313,6 +314,10 @@ function rowToMessage(row: Record<string, unknown>): Message {
     mentions: parseJson(row.mentions_json, []),
     replyCount: Number(row.reply_count ?? 0),
     readByCount: Number(row.read_by_count ?? 0),
+    clientMessageId:
+      row.client_message_id === null || row.client_message_id === undefined
+        ? null
+        : String(row.client_message_id),
   };
 }
 
@@ -495,6 +500,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
   ensureColumn("messages", "pinned", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("messages", "bookmarked", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("messages", "cards_json", "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn("messages", "client_message_id", "TEXT");
   ensureColumn("activity_items", "root_message_id", "TEXT");
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_messages_tenant_bookmarked
@@ -585,13 +591,13 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       from_mri, from_display_name, content_html, plain_text, message_type,
       created_at, edited_at, deleted, is_self, pinned, bookmarked,
       reactions_json, attachments_json, cards_json, quote_json, mentions_json,
-      reply_count, read_by_count
+      reply_count, read_by_count, client_message_id
     ) VALUES (
       ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?,
-      ?, ?
+      ?, ?, ?
     )
     ON CONFLICT(tenant_id, conversation_id, id) DO UPDATE SET
       root_message_id = excluded.root_message_id,
@@ -612,7 +618,8 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       quote_json = excluded.quote_json,
       mentions_json = excluded.mentions_json,
       reply_count = MAX(messages.reply_count, excluded.reply_count),
-      read_by_count = MAX(messages.read_by_count, excluded.read_by_count)
+      read_by_count = MAX(messages.read_by_count, excluded.read_by_count),
+      client_message_id = COALESCE(excluded.client_message_id, messages.client_message_id)
     RETURNING rowid
   `);
 
@@ -636,7 +643,8 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       quote_json,
       mentions_json,
       reply_count,
-      read_by_count
+      read_by_count,
+      client_message_id
     FROM messages
     WHERE tenant_id = ? AND conversation_id = ? AND id = ?
   `);
@@ -1011,6 +1019,14 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             existing !== undefined
               ? Math.max(Number(existing.read_by_count), item.readByCount)
               : item.readByCount;
+          const incomingClientMessageId = item.clientMessageId ?? null;
+          const existingClientMessageId =
+            existing !== undefined &&
+            existing.client_message_id !== null &&
+            existing.client_message_id !== undefined
+              ? String(existing.client_message_id)
+              : null;
+          const effectiveClientMessageId = incomingClientMessageId ?? existingClientMessageId;
 
           if (
             existing !== undefined &&
@@ -1032,7 +1048,8 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             existing.quote_json === quoteJson &&
             existing.mentions_json === mentionsJson &&
             Number(existing.reply_count) === effectiveReplyCount &&
-            Number(existing.read_by_count) === effectiveReadByCount
+            Number(existing.read_by_count) === effectiveReadByCount &&
+            existingClientMessageId === effectiveClientMessageId
           ) {
             continue;
           }
@@ -1062,6 +1079,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             mentionsJson,
             item.replyCount,
             item.readByCount,
+            incomingClientMessageId,
           ) as { rowid: number | bigint } | undefined;
           if (item.isSelf && !item.deleted) {
             touchedConversations.add(`${item.tenantId}\x1f${item.conversationId}`);

@@ -145,6 +145,7 @@ export function parseTeamsMessage(options: {
 }): Message | null {
   const { raw, conversationId, tenantId, selfMri } = options;
   const id = asString(raw.id || raw.sequenceId || raw.clientmessageid).trim();
+  const clientMessageId = asString(raw.clientmessageid).trim() || null;
   const messageType = asString(raw.messagetype);
   if (id.length === 0) return null;
   if (messageType.startsWith("Control/") || messageType.startsWith("ThreadActivity/")) {
@@ -190,6 +191,7 @@ export function parseTeamsMessage(options: {
     mentions: parseMentions(props.mentions),
     replyCount: 0,
     readByCount: isSelf ? 1 : 0,
+    clientMessageId,
   };
 }
 

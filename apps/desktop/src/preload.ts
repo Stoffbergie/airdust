@@ -1,5 +1,7 @@
 import type {
   DesktopBridge,
+  DesktopCallTrayAction,
+  DesktopCallTrayState,
   DesktopCommandLineTool,
   DesktopLaunchAtLogin,
   DesktopNotificationTarget,
@@ -10,6 +12,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 import {
   APP_UPDATE_STATE_CHANNEL,
+  CALL_TRAY_ACTION_CHANNEL,
   CHECK_FOR_APP_UPDATES_CHANNEL,
   GET_APP_UPDATE_STATE_CHANNEL,
   GET_COMMAND_LINE_TOOL_CHANNEL,
@@ -22,6 +25,7 @@ import {
   SET_BADGE_COUNT_CHANNEL,
   SET_LAUNCH_AT_LOGIN_CHANNEL,
   SHOW_NOTIFICATION_CHANNEL,
+  SYNC_CALL_TRAY_CHANNEL,
   SYSTEM_RESUME_CHANNEL,
 } from "./ipc/channels.ts";
 
@@ -48,6 +52,15 @@ ipcRenderer.on(
   (_event: Electron.IpcRendererEvent, updateState: DesktopUpdateState) => {
     lastAppUpdateState = updateState;
     for (const listener of appUpdateListeners) listener(updateState);
+  },
+);
+
+const callTrayActionListeners = new Set<(action: DesktopCallTrayAction) => void>();
+
+ipcRenderer.on(
+  CALL_TRAY_ACTION_CHANNEL,
+  (_event: Electron.IpcRendererEvent, action: DesktopCallTrayAction) => {
+    for (const listener of callTrayActionListeners) listener(action);
   },
 );
 
@@ -89,6 +102,14 @@ const bridge: DesktopBridge = {
     ipcRenderer.invoke(GET_COMMAND_LINE_TOOL_CHANNEL) as Promise<DesktopCommandLineTool>,
   linkCommandLineTool: () =>
     ipcRenderer.invoke(LINK_COMMAND_LINE_TOOL_CHANNEL) as Promise<DesktopCommandLineTool>,
+  syncCallTrayState: (state: DesktopCallTrayState) =>
+    ipcRenderer.send(SYNC_CALL_TRAY_CHANNEL, state),
+  onCallTrayAction: (listener) => {
+    callTrayActionListeners.add(listener);
+    return () => {
+      callTrayActionListeners.delete(listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld("teamdustDesktop", bridge);

@@ -1541,6 +1541,7 @@ export const layer = Layer.effect(
                 replyHtml: mentionResult.html,
               });
         const normalizedSubject = input.subject?.trim() || null;
+        const normalizedClientMessageId = input.clientMessageId?.trim() || null;
 
         const message: Message = {
           id: `m-fake-${seq}`,
@@ -1566,6 +1567,7 @@ export const layer = Layer.effect(
           mentions: mentionResult.activeMentions,
           replyCount: 0,
           readByCount: 1,
+          clientMessageId: normalizedClientMessageId,
         };
         db.upsertMessages([message]);
         if (input.rootMessageId !== undefined) {
