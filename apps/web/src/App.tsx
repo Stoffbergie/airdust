@@ -82,7 +82,6 @@ import {
   resolveFirstPagePagination,
 } from "./lib/optimisticState.ts";
 import { SETTABLE_AVAILABILITY } from "./lib/presence.ts";
-import { tenantAccentColor } from "./lib/tenantColor.ts";
 import { applyThemeState } from "./lib/themeApply.ts";
 import { useNowMillis } from "./lib/useNow.ts";
 import { TeamdustClient } from "./rpc/client.ts";
@@ -2022,7 +2021,6 @@ export function App() {
 
   const activeAccount = accounts.find((acc) => acc.active) ?? accounts[0] ?? null;
   const activeAccountTenantId = activeAccount?.tenantId ?? null;
-  const activeAccountColor = activeAccount ? tenantAccentColor(activeAccount.tenantId) : undefined;
   const activeTenantId = status?.activeTenantId ?? activeAccount?.tenantId ?? null;
   useEffect(() => {
     syncActiveTenant(activeAccountTenantId);
@@ -3648,7 +3646,6 @@ export function App() {
         selfMri={activeAccount?.skypeId ?? null}
         conversation={activeConversation}
         activeAccount={activeAccount}
-        activeAccountColor={activeAccountColor}
         showSendingAccount={accounts.length > 1}
         messages={displayMessages}
         jumpRequest={jumpRequest}
