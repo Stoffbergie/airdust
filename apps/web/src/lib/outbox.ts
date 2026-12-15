@@ -36,7 +36,8 @@ export const OUTBOX_TAB_ID = `tab-${Date.now()}-${Math.random().toString(36).sli
 
 const listeners = new Set<() => void>();
 let cachedItems: ReadonlyArray<OutboxItem> | null = null;
-const memoryOnlyItems = new Map<string, OutboxItem>();
+const memoryOnlyCreated = new Map<string, OutboxItem>();
+const memoryOnlyUpdates = new Map<string, OutboxItem>();
 const memoryOnlyRemovedIds = new Set<string>();
 const recoveredSnapshots = new Map<string, RecoveredSnapshot>();
 let storageListenerAttached = false;
@@ -152,22 +153,32 @@ function mergeWithMemoryState(
   persistedItems: ReadonlyArray<OutboxItem> | null,
 ): ReadonlyArray<OutboxItem> {
   if (persistedItems === null) {
-    return cachedItems ?? Array.from(memoryOnlyItems.values());
+    return cachedItems ?? Array.from(memoryOnlyCreated.values());
   }
   const merged: Array<OutboxItem> = [];
-  const mergedIds = new Set<string>();
+  const persistedIds = new Set<string>();
   for (const item of persistedItems) {
+    persistedIds.add(item.id);
     if (memoryOnlyRemovedIds.has(item.id)) continue;
-    const override = memoryOnlyItems.get(item.id);
+    const override = memoryOnlyUpdates.get(item.id);
     if (override !== undefined) {
       merged.push(override);
     } else {
       merged.push(item);
     }
-    mergedIds.add(item.id);
   }
-  for (const [id, item] of memoryOnlyItems) {
-    if (!mergedIds.has(id) && !memoryOnlyRemovedIds.has(id)) {
+  for (const id of memoryOnlyUpdates.keys()) {
+    if (!persistedIds.has(id)) {
+      memoryOnlyUpdates.delete(id);
+    }
+  }
+  for (const id of memoryOnlyRemovedIds) {
+    if (!persistedIds.has(id)) {
+      memoryOnlyRemovedIds.delete(id);
+    }
+  }
+  for (const [id, item] of memoryOnlyCreated) {
+    if (!persistedIds.has(id) && !memoryOnlyRemovedIds.has(id)) {
       merged.push(item);
     }
   }
@@ -178,11 +189,12 @@ function readMergedItems(normalizeInitial: boolean): ReadonlyArray<OutboxItem> {
   return mergeWithMemoryState(readPersistedStorage(normalizeInitial));
 }
 
-function writeStorage(
-  items: ReadonlyArray<OutboxItem>,
-  changedItem?: OutboxItem,
-  removedId?: string,
-): void {
+type OutboxWriteChange =
+  | { readonly kind: "create"; readonly item: OutboxItem }
+  | { readonly kind: "update"; readonly item: OutboxItem }
+  | { readonly kind: "remove"; readonly id: string };
+
+function writeStorage(items: ReadonlyArray<OutboxItem>, change: OutboxWriteChange): void {
   let persisted = true;
   if (typeof window !== "undefined") {
     try {
@@ -193,23 +205,31 @@ function writeStorage(
     }
   }
   if (persisted) {
-    memoryOnlyItems.clear();
+    memoryOnlyCreated.clear();
+    memoryOnlyUpdates.clear();
     memoryOnlyRemovedIds.clear();
     cachedItems = items.map((item) => (item.persisted ? item : { ...item, persisted: true }));
   } else {
-    if (changedItem !== undefined) {
-      memoryOnlyRemovedIds.delete(changedItem.id);
-      memoryOnlyItems.set(changedItem.id, { ...changedItem, persisted: false });
-    }
-    if (removedId !== undefined) {
-      memoryOnlyItems.delete(removedId);
-      memoryOnlyRemovedIds.add(removedId);
+    if (change.kind === "create") {
+      memoryOnlyRemovedIds.delete(change.item.id);
+      memoryOnlyCreated.set(change.item.id, { ...change.item, persisted: false });
+    } else if (change.kind === "update") {
+      const unpersisted: OutboxItem = { ...change.item, persisted: false };
+      if (memoryOnlyCreated.has(change.item.id)) {
+        memoryOnlyCreated.set(change.item.id, unpersisted);
+      } else {
+        memoryOnlyUpdates.set(change.item.id, unpersisted);
+      }
+    } else {
+      memoryOnlyCreated.delete(change.id);
+      memoryOnlyUpdates.delete(change.id);
+      memoryOnlyRemovedIds.add(change.id);
     }
     cachedItems = items.map((item) => {
-      if (changedItem !== undefined && item.id === changedItem.id) {
+      if (memoryOnlyCreated.has(item.id) || memoryOnlyUpdates.has(item.id)) {
         return { ...item, persisted: false };
       }
-      return memoryOnlyItems.has(item.id) ? { ...item, persisted: false } : item;
+      return item;
     });
   }
   notify();
@@ -274,7 +294,7 @@ export function enqueueOutboxItem(input: {
     persisted: true,
     error: null,
   };
-  writeStorage([...existing, item], item);
+  writeStorage([...existing, item], { kind: "create", item });
   return cachedItems?.find((entry) => entry.id === item.id) ?? item;
 }
 
@@ -316,7 +336,7 @@ export function updateOutboxItem(
   });
   if (updatedItem !== undefined) {
     recoveredSnapshots.delete(id);
-    writeStorage(next, updatedItem);
+    writeStorage(next, { kind: "update", item: updatedItem });
   }
 }
 
@@ -328,8 +348,7 @@ export function removeOutboxItem(id: string): OutboxItem | null {
   recoveredSnapshots.delete(id);
   writeStorage(
     current.filter((item) => item.id !== id),
-    undefined,
-    id,
+    { kind: "remove", id },
   );
   return removed;
 }
@@ -337,7 +356,8 @@ export function removeOutboxItem(id: string): OutboxItem | null {
 /** Resets in-memory outbox cache for isolated unit tests. */
 export function resetOutboxMemoryCache(): void {
   cachedItems = null;
-  memoryOnlyItems.clear();
+  memoryOnlyCreated.clear();
+  memoryOnlyUpdates.clear();
   memoryOnlyRemovedIds.clear();
   recoveredSnapshots.clear();
   storageListenerAttached = false;

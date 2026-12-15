@@ -134,4 +134,25 @@ describe("outbox", () => {
     env.emitStorage("teamdust.outbox.v1");
     expect(getAllOutboxItems()).toHaveLength(0);
   });
+
+  it("drops unpersisted local updates when another tab removes the stored item", () => {
+    const env = installFakeWindow();
+    const queued = enqueueOutboxItem({
+      tenantId: "t1",
+      conversationId: "c1",
+      html: "<p>sync me</p>",
+      plainText: "sync me",
+      mentions: [],
+    });
+    expect(queued.persisted).toBe(true);
+
+    env.setFailWrites(true);
+    updateOutboxItem(queued.id, { status: "failed", error: "Temporary failure" });
+    expect(refreshOutboxFromStorage()[0]?.status).toBe("failed");
+
+    env.store.delete("teamdust.outbox.v1");
+    env.emitStorage("teamdust.outbox.v1");
+    expect(getAllOutboxItems()).toHaveLength(0);
+    expect(refreshOutboxFromStorage()).toHaveLength(0);
+  });
 });
