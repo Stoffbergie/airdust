@@ -2473,7 +2473,9 @@ export function App() {
     (item: OutboxItem) => {
       const prevTimer = outboxTimersRef.current.get(item.id);
       if (prevTimer !== undefined) window.clearTimeout(prevTimer);
-      const delay = Math.max(0, item.sendAfterMs - Date.now());
+      const ownedByThisTab = item.ownerTabId === null || item.ownerTabId === OUTBOX_TAB_ID;
+      const graceMs = ownedByThisTab ? 0 : 1_500;
+      const delay = Math.max(0, item.sendAfterMs + graceMs - Date.now());
       const timer = window.setTimeout(() => {
         outboxTimersRef.current.delete(item.id);
         void dispatchOutboxItem(item.id);
@@ -2484,27 +2486,26 @@ export function App() {
   );
 
   useEffect(() => {
-    const pendingOwnedIds = new Set<string>();
+    const pendingIds = new Set<string>();
     for (const item of outboxItems) {
-      if (item.status === "pending" && item.ownerTabId === OUTBOX_TAB_ID) {
-        pendingOwnedIds.add(item.id);
+      if (item.status === "pending") {
+        pendingIds.add(item.id);
+        if (!outboxTimersRef.current.has(item.id)) {
+          scheduleOutboxItem(item);
+        }
       }
     }
     for (const [id, timer] of outboxTimersRef.current) {
-      if (!pendingOwnedIds.has(id)) {
+      if (!pendingIds.has(id)) {
         window.clearTimeout(timer);
         outboxTimersRef.current.delete(id);
       }
     }
-  }, [outboxItems]);
+  }, [outboxItems, scheduleOutboxItem]);
 
   useEffect(() => {
     for (const item of getAllOutboxItems()) {
-      if (
-        item.status === "pending" &&
-        item.ownerTabId === OUTBOX_TAB_ID &&
-        !outboxTimersRef.current.has(item.id)
-      ) {
+      if (item.status === "pending" && !outboxTimersRef.current.has(item.id)) {
         scheduleOutboxItem(item);
       }
     }

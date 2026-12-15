@@ -31,8 +31,23 @@ interface RecoveredSnapshot {
 }
 
 const STORAGE_KEY = "teamdust.outbox.v1";
+const TAB_ID_SESSION_KEY = "teamdust.outbox.tabId";
 export const UNDO_SEND_WINDOW_MS = 5_000;
-export const OUTBOX_TAB_ID = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+function resolveOutboxTabId(): string {
+  const generated = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  if (typeof window === "undefined") return generated;
+  try {
+    const existing = window.sessionStorage?.getItem(TAB_ID_SESSION_KEY);
+    if (existing && existing.length > 0) return existing;
+    window.sessionStorage?.setItem(TAB_ID_SESSION_KEY, generated);
+    return generated;
+  } catch {
+    return generated;
+  }
+}
+
+export const OUTBOX_TAB_ID = resolveOutboxTabId();
 
 const listeners = new Set<() => void>();
 let cachedItems: ReadonlyArray<OutboxItem> | null = null;

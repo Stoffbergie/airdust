@@ -107,44 +107,78 @@ export function analyzeJsonPayload(
   return { formatted, isMinified, summary };
 }
 
-function splitDelimitedLine(line: string, sep: string): Array<string> {
-  const cells: Array<string> = [];
+function parseDelimitedRecords(source: string, sep: string): Array<Array<string>> | null {
+  const records: Array<Array<string>> = [];
+  let row: Array<string> = [];
   let current = "";
   let inQuotes = false;
+  let fieldStarted = false;
   let i = 0;
-  while (i < line.length) {
-    const ch = line[i]!;
+
+  while (i < source.length) {
+    const ch = source[i]!;
     if (inQuotes) {
       if (ch === '"') {
-        if (line[i + 1] === '"') {
+        if (source[i + 1] === '"') {
           current += '"';
           i += 2;
           continue;
         }
         inQuotes = false;
         i += 1;
+        while (i < source.length && source[i] === " ") i += 1;
+        if (i < source.length && source[i] !== sep && source[i] !== "\n") {
+          return null;
+        }
         continue;
       }
       current += ch;
       i += 1;
       continue;
     }
-    if (ch === '"' && current.length === 0) {
+
+    if (ch === '"' && !fieldStarted && current.trim().length === 0) {
       inQuotes = true;
-      i += 1;
-      continue;
-    }
-    if (ch === sep) {
-      cells.push(current.trim());
+      fieldStarted = true;
       current = "";
       i += 1;
       continue;
     }
+    if (ch === sep) {
+      row.push(current.trim());
+      current = "";
+      fieldStarted = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "\n") {
+      row.push(current.trim());
+      if (row.some((cell) => cell.length > 0)) {
+        records.push(row);
+        if (records.length > MAX_TABLE_ROWS) return null;
+      }
+      row = [];
+      current = "";
+      fieldStarted = false;
+      i += 1;
+      continue;
+    }
+    if (ch !== " " || fieldStarted) {
+      fieldStarted = true;
+    }
     current += ch;
     i += 1;
   }
-  cells.push(current.trim());
-  return cells;
+
+  if (inQuotes) return null;
+  if (row.length > 0 || current.trim().length > 0) {
+    row.push(current.trim());
+    if (row.some((cell) => cell.length > 0)) {
+      records.push(row);
+      if (records.length > MAX_TABLE_ROWS) return null;
+    }
+  }
+  return records;
 }
 
 /** Parses CSV or TSV text into headers and rows with strict consistency bounds. */
@@ -155,29 +189,29 @@ export function parseTabularPayload(
 ): TabularPayload | null {
   const normalized = rawText.replaceAll("\r\n", "\n").replaceAll("\r", "\n").trim();
   if (normalized.length === 0) return null;
-  const lines = normalized.split("\n").filter((line) => line.trim().length > 0);
-  if (lines.length < 2 || lines.length > MAX_TABLE_ROWS) return null;
 
   const lowerLang = (language ?? "").trim().toLowerCase();
   const strict = options?.strictAutoDetect ?? false;
+  const firstBreak = normalized.indexOf("\n");
+  const firstLine = firstBreak >= 0 ? normalized.slice(0, firstBreak) : normalized;
 
   let delimiter: "tsv" | "csv" | null = null;
   if (lowerLang === "tsv" || lowerLang === "tab") delimiter = "tsv";
   else if (lowerLang === "csv") delimiter = "csv";
-  else if (lines[0]!.includes("\t")) delimiter = "tsv";
-  else if (!strict && lines[0]!.includes(",")) delimiter = "csv";
-  else if (strict && lines[0]!.includes(",")) {
-    const firstCommaCount = splitDelimitedLine(lines[0]!, ",").length;
-    if (firstCommaCount >= 3) {
-      delimiter = "csv";
-    }
-  }
+  else if (firstLine.includes("\t")) delimiter = "tsv";
+  else if (firstLine.includes(",")) delimiter = "csv";
   if (delimiter === null) return null;
 
   const sep = delimiter === "tsv" ? "\t" : ",";
-  const parsedRows = lines.map((line) => splitDelimitedLine(line, sep));
+  const parsedRows = parseDelimitedRecords(normalized, sep);
+  if (parsedRows === null || parsedRows.length < 2 || parsedRows.length > MAX_TABLE_ROWS) {
+    return null;
+  }
   const colCount = parsedRows[0]!.length;
   if (colCount < 2 || colCount > MAX_TABLE_COLS) return null;
+  if (strict && delimiter === "csv" && lowerLang !== "csv" && colCount < 3) {
+    return null;
+  }
 
   for (const row of parsedRows) {
     if (row.length !== colCount) return null;

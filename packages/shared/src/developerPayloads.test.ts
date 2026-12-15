@@ -42,6 +42,12 @@ describe("developerPayloads", () => {
         strictAutoDetect: true,
       }),
     ).toBeNull();
+    expect(parseTabularPayload('A,B\nx,"hello\nworld,friend"', "csv")).toEqual({
+      delimiter: "csv",
+      headers: ["A", "B"],
+      rows: [["x", "hello\nworld,friend"]],
+    });
+    expect(parseTabularPayload('A,B\nx,"unclosed', "csv")).toBeNull();
   });
 
   it("parses Mermaid flowcharts, state transitions, chained edges, and sequence diagrams", () => {
