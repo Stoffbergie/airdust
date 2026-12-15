@@ -10,6 +10,7 @@ import {
   ReadOnlyModeError,
   TeamsApiError,
   TeamsAuthUnavailableError,
+  TenantMismatchError,
 } from "./errors.ts";
 import {
   Account,
@@ -24,6 +25,7 @@ import {
   EngineStatus,
   ForwardMessageInput,
   GetConversationInput,
+  GetCountsInput,
   GetPresenceInput,
   ListActivityInput,
   ListBookmarkedMessagesInput,
@@ -116,6 +118,7 @@ const teamsDomainErrors = Schema.Union([
   EventNotFoundError,
   ReadOnlyModeError,
   InvalidInputError,
+  TenantMismatchError,
 ]);
 
 export class TeamdustRpcGroup extends RpcGroup.make(
@@ -140,6 +143,7 @@ export class TeamdustRpcGroup extends RpcGroup.make(
     error: teamsDomainErrors,
   }),
   Rpc.make(TEAMDUST_METHODS.countsGet, {
+    payload: GetCountsInput,
     success: ScopeCounts,
     error: teamsDomainErrors,
   }),

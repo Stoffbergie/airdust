@@ -348,6 +348,11 @@ export const SwitchAccountInput = Schema.Struct({
 });
 export type SwitchAccountInput = typeof SwitchAccountInput.Type;
 
+export const GetCountsInput = Schema.Struct({
+  tenantId: Schema.optional(TenantId),
+});
+export type GetCountsInput = typeof GetCountsInput.Type;
+
 export const ListConversationsInput = Schema.Struct({
   tenantId: Schema.optional(TenantId),
   filter: Schema.optional(Schema.Literals(["all", "unread", "favorites", "saved", "snoozed"])),

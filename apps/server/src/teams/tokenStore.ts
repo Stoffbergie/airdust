@@ -14,6 +14,7 @@ export interface ExtractedToken {
   readonly upn?: string;
   readonly displayName?: string;
   readonly tenantId?: string;
+  readonly oid?: string;
   readonly skypeId?: string;
   readonly expiresAt: string;
 }
@@ -162,6 +163,15 @@ export function decodeJwtPayload(token: string): Record<string, unknown> | null 
   }
 }
 
+/** Extracts the Azure AD object identifier (oid) claim from a decoded JWT payload. */
+export function extractTokenOid(payload: Record<string, unknown> | null): string | undefined {
+  if (payload === null) return undefined;
+  const raw = payload.oid;
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 function readCookieRows(dbPath: string): ReadonlyArray<CookieRow> {
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
@@ -209,11 +219,12 @@ function extractTokensWithKey(
     const exp = typeof payload?.exp === "number" ? payload.exp : 0;
     if (exp < nowSeconds) continue;
 
+    const oid = extractTokenOid(payload);
     let skypeId: string | undefined;
     if (typeof payload?.skypeid === "string" && payload.skypeid.length > 0) {
       skypeId = payload.skypeid;
-    } else if (typeof payload?.oid === "string" && payload.oid.length > 0) {
-      skypeId = `orgid:${payload.oid}`;
+    } else if (oid !== undefined) {
+      skypeId = `orgid:${oid}`;
     }
     const displayName =
       typeof payload?.name === "string" && payload.name.trim().length > 0
@@ -228,6 +239,7 @@ function extractTokensWithKey(
       ...(typeof payload?.upn === "string" ? { upn: payload.upn } : {}),
       ...(displayName !== undefined ? { displayName } : {}),
       ...(typeof payload?.tid === "string" ? { tenantId: payload.tid } : {}),
+      ...(oid !== undefined ? { oid } : {}),
       ...(skypeId !== undefined ? { skypeId } : {}),
       expiresAt: new Date(exp * 1000).toISOString(),
     });
@@ -283,16 +295,15 @@ export async function discoverTeamsAccounts(): Promise<ReadonlyArray<DiscoveredA
   return accounts;
 }
 
-/** Returns the freshest authtoken for a tenant (or the first available tenant). */
-export async function getAuthTokenForTenant(
-  tenantId?: string | null,
-): Promise<ExtractedToken | null> {
+/** Returns the freshest authtoken strictly matching the requested tenant id. */
+export async function getAuthTokenForTenant(tenantId: string): Promise<ExtractedToken | null> {
+  const targetTenantId = tenantId.trim();
+  if (targetTenantId.length === 0) {
+    throw new Error("getAuthTokenForTenant requires a non-empty tenantId.");
+  }
   const tokens = await extractTeamsTokens();
   return (
-    tokens.find((token) => {
-      if (token.name !== "authtoken") return false;
-      return tenantId ? token.tenantId === tenantId : true;
-    }) ?? null
+    tokens.find((token) => token.name === "authtoken" && token.tenantId === targetTenantId) ?? null
   );
 }
 

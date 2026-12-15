@@ -13,6 +13,7 @@ import type {
   EventNotFoundError,
   ForwardMessageInput,
   GetConversationInput,
+  GetCountsInput,
   GetPresenceInput,
   InvalidInputError,
   ListActivityInput,
@@ -45,6 +46,7 @@ import type {
   TeamsApiError,
   TeamsAuthUnavailableError,
   TeamsChange,
+  TenantMismatchError,
   UserProfile,
 } from "@teamdust/contracts";
 import * as Context from "effect/Context";
@@ -58,7 +60,8 @@ export type TeamsServiceError =
   | MessageNotFoundError
   | EventNotFoundError
   | ReadOnlyModeError
-  | InvalidInputError;
+  | InvalidInputError
+  | TenantMismatchError;
 
 /** Unified service boundary implemented by both LiveTeamsService and FakeTeamsService. */
 export class TeamsService extends Context.Service<
@@ -71,7 +74,7 @@ export class TeamsService extends Context.Service<
     readonly switchAccount: (
       input: SwitchAccountInput,
     ) => Effect.Effect<EngineStatus, TeamsServiceError>;
-    readonly getCounts: Effect.Effect<ScopeCounts, TeamsServiceError>;
+    readonly getCounts: (input?: GetCountsInput) => Effect.Effect<ScopeCounts, TeamsServiceError>;
     readonly listConversations: (
       input: ListConversationsInput,
     ) => Effect.Effect<ReadonlyArray<Conversation>, TeamsServiceError>;

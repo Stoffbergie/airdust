@@ -28,6 +28,7 @@ interface StoredConnectionRecord {
   readonly name: string;
   readonly tokenHash: string;
   readonly groups: ReadonlyArray<LocalActionGroup>;
+  readonly allowedTenants?: ReadonlyArray<string>;
   readonly createdAt: string;
   readonly lastUsedAt: string | null;
 }
@@ -41,11 +42,28 @@ function timingSafeHexEqual(left: string, right: string): boolean {
   return NodeCrypto.timingSafeEqual(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"));
 }
 
+function normalizeAllowedTenants(
+  tenants?: ReadonlyArray<string>,
+): ReadonlyArray<string> | undefined {
+  if (tenants === undefined) return undefined;
+  const unique: Array<string> = [];
+  const seen = new Set<string>();
+  for (const tenant of tenants) {
+    const trimmed = tenant.trim();
+    if (trimmed.length === 0 || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    unique.push(trimmed);
+  }
+  return unique.length > 0 ? unique : undefined;
+}
+
 function toPublicConnection(record: StoredConnectionRecord): LocalConnection {
+  const allowedTenants = normalizeAllowedTenants(record.allowedTenants);
   return {
     id: record.id,
     name: record.name,
     groups: [...record.groups],
+    ...(allowedTenants !== undefined ? { allowedTenants: [...allowedTenants] } : {}),
     createdAt: record.createdAt,
     lastUsedAt: record.lastUsedAt,
   };
@@ -111,11 +129,13 @@ export const layer = Layer.effect(
         const nowIso = DateTime.formatIso(yield* DateTime.now);
         const token = `${TOKEN_PREFIX}${NodeCrypto.randomBytes(24).toString("base64url")}`;
         const id = `conn_${NodeCrypto.randomBytes(8).toString("hex")}`;
+        const allowedTenants = normalizeAllowedTenants(input.allowedTenants);
         const record: StoredConnectionRecord = {
           id,
           name: input.name.trim(),
           tokenHash: sha256Hex(token),
           groups: dedupeGroups(input.groups),
+          ...(allowedTenants !== undefined ? { allowedTenants } : {}),
           createdAt: nowIso,
           lastUsedAt: null,
         };
@@ -136,10 +156,18 @@ export const layer = Layer.effect(
           });
         }
         const existing = records[index]!;
+        const nextAllowedTenants =
+          input.allowedTenants !== undefined
+            ? normalizeAllowedTenants(input.allowedTenants)
+            : normalizeAllowedTenants(existing.allowedTenants);
         const updated: StoredConnectionRecord = {
-          ...existing,
+          id: existing.id,
           name: input.name?.trim() || existing.name,
+          tokenHash: existing.tokenHash,
           groups: input.groups !== undefined ? dedupeGroups(input.groups) : existing.groups,
+          ...(nextAllowedTenants !== undefined ? { allowedTenants: nextAllowedTenants } : {}),
+          createdAt: existing.createdAt,
+          lastUsedAt: existing.lastUsedAt,
         };
         records[index] = updated;
         writeRecords(filePath, records);

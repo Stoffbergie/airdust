@@ -78,3 +78,16 @@ export class InvalidInputError extends Schema.TaggedError<InvalidInputError>()(
     return this.reason;
   }
 }
+
+export class TenantMismatchError extends Schema.TaggedError<TenantMismatchError>()(
+  "TenantMismatchError",
+  {
+    expectedTenantId: Schema.optional(Schema.String),
+    actualTenantId: Schema.optional(Schema.String),
+    reason: Schema.String,
+  },
+) {
+  override get message(): string {
+    return this.reason;
+  }
+}
