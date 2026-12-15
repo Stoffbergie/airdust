@@ -446,7 +446,10 @@ export interface CacheDbHandle {
     tenantId: string,
     mris: ReadonlyArray<string>,
   ) => ReadonlyArray<PresenceInfo>;
-  readonly upsertActivity: (items: ReadonlyArray<ActivityItem>) => void;
+  readonly upsertActivity: (
+    items: ReadonlyArray<ActivityItem>,
+    options?: { readonly reopenUnread?: boolean },
+  ) => void;
   readonly listActivity: (options: {
     readonly tenantId?: string | undefined;
     readonly allTenants?: boolean | undefined;
@@ -745,6 +748,23 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       preview = excluded.preview,
       created_at = excluded.created_at,
       is_unread = MIN(activity_items.is_unread, excluded.is_unread)
+  `);
+
+  const reopenActivityStmt = db.prepare(`
+    INSERT INTO activity_items (
+      id, tenant_id, kind, conversation_id, conversation_title,
+      message_id, root_message_id, actor_name, preview, created_at, is_unread
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tenant_id, id) DO UPDATE SET
+      kind = excluded.kind,
+      conversation_id = excluded.conversation_id,
+      conversation_title = excluded.conversation_title,
+      message_id = excluded.message_id,
+      root_message_id = COALESCE(excluded.root_message_id, activity_items.root_message_id),
+      actor_name = excluded.actor_name,
+      preview = excluded.preview,
+      created_at = excluded.created_at,
+      is_unread = excluded.is_unread
   `);
 
   const upsertReadReceiptStmt = db.prepare(`
@@ -1540,11 +1560,12 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       }));
     },
 
-    upsertActivity: (items) => {
+    upsertActivity: (items, options) => {
       if (items.length === 0) return;
+      const stmt = options?.reopenUnread ? reopenActivityStmt : upsertActivityStmt;
       runTransaction(() => {
         for (const item of items) {
-          upsertActivityStmt.run(
+          stmt.run(
             item.id,
             item.tenantId,
             item.kind,

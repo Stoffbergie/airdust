@@ -188,7 +188,7 @@ export function applyRealtimeEvent(options: {
         : (conversation?.title ?? "Conversation");
       db.upsertMessages([event.message]);
 
-      const activityItems: Array<ActivityItem> = deriveReactionActivityItems({
+      const reactionItems = deriveReactionActivityItems({
         tenantId,
         selfMri,
         conversationTitle: convTitle,
@@ -199,30 +199,38 @@ export function applyRealtimeEvent(options: {
         ...item,
         actorName: resolveDisplayName(db, tenantId, event.conversationId, item.actorName, ""),
       }));
+      if (reactionItems.length > 0) {
+        db.upsertActivity(reactionItems);
+      }
 
       const nowMentionsSelf =
         !event.message.isSelf &&
         !event.message.deleted &&
         event.message.mentions.some((m) => m.mri === selfMri);
       const previouslyMentionedSelf = previous?.mentions.some((m) => m.mri === selfMri) ?? false;
-      if (nowMentionsSelf && !previouslyMentionedSelf) {
-        activityItems.push({
-          id: buildActivityItemId("mention", event.conversationId, event.message.id),
-          tenantId,
-          kind: "mention",
-          conversationId: event.conversationId,
-          conversationTitle: convTitle,
-          messageId: event.message.id,
-          rootMessageId: event.message.rootMessageId,
-          actorName: event.message.fromDisplayName,
-          preview: normalizePreviewText(event.message.plainText || "Mentioned you"),
-          createdAt: event.message.editedAt ?? event.message.createdAt,
-          isUnread: true,
-        });
+      const addedMention = nowMentionsSelf && !previouslyMentionedSelf;
+      if (addedMention) {
+        db.upsertActivity(
+          [
+            {
+              id: buildActivityItemId("mention", event.conversationId, event.message.id),
+              tenantId,
+              kind: "mention",
+              conversationId: event.conversationId,
+              conversationTitle: convTitle,
+              messageId: event.message.id,
+              rootMessageId: event.message.rootMessageId,
+              actorName: event.message.fromDisplayName,
+              preview: normalizePreviewText(event.message.plainText || "Mentioned you"),
+              createdAt: new Date(nowMs).toISOString(),
+              isUnread: true,
+            },
+          ],
+          { reopenUnread: true },
+        );
       }
 
-      if (activityItems.length > 0) {
-        db.upsertActivity(activityItems);
+      if (reactionItems.length > 0 || addedMention) {
         changes.push({ _tag: "ActivityUpdated", tenantId });
       }
 
