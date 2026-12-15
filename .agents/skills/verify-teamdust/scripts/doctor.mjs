@@ -79,6 +79,19 @@ async function main() {
       if (res.status !== 401) throw new Error(`Expected 401, got ${res.status}`);
       return "HTTP 401";
     }),
+    check("origin-guard", async () => {
+      const res = await fetch(`http://127.0.0.1:${state.serverPort}/local/call`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://evil.example",
+          Authorization: `Bearer ${state.accessToken}`,
+        },
+        body: JSON.stringify({ operation: "overview", arguments: {} }),
+      });
+      if (res.status !== 403) throw new Error(`Expected 403, got ${res.status}`);
+      return "HTTP 403";
+    }),
     check("local-mcp", async () => {
       const res = await fetch(`http://127.0.0.1:${state.serverPort}/local/mcp`, {
         method: "POST",

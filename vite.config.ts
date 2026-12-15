@@ -94,5 +94,81 @@ export default defineConfig({
       "typescript/restrict-template-expressions": "off",
       "typescript/unbound-method": "off",
     },
+    overrides: [
+      {
+        files: ["packages/contracts/src/**/*.ts"],
+        rules: {
+          "eslint/no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  group: ["node:*", "effect/Effect", "@teamdust/*"],
+                  message:
+                    "packages/contracts holds wire schemas and RPC definitions only; put runtime logic in packages/shared or apps/server.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["packages/shared/src/**/*.ts"],
+        rules: {
+          "eslint/no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  group: ["node:*"],
+                  message:
+                    "packages/shared must stay runtime-pure for both server and browser; keep Node APIs in apps/server.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["apps/web/src/**/*.ts", "apps/web/src/**/*.tsx"],
+        rules: {
+          "eslint/no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  group: ["node:*", "@teamdust/server", "**/server/**", "**/apps/server/**"],
+                  message:
+                    "apps/web is a dumb renderer; talk to apps/server through RPC contracts in @teamdust/contracts.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["apps/server/src/**/*.ts"],
+        rules: {
+          "eslint/no-restricted-imports": [
+            "error",
+            {
+              paths: [
+                {
+                  name: "node:sqlite",
+                  message:
+                    "Keep app cache SQLite access inside apps/server/src/store/CacheDb.ts (only tokenStore.ts may read Teams 2 Cookies DB).",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        files: ["apps/server/src/store/**/*.ts", "apps/server/src/teams/tokenStore.ts"],
+        rules: {
+          "eslint/no-restricted-imports": "off",
+        },
+      },
+    ],
   },
 });

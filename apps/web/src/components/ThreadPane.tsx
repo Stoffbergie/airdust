@@ -12,6 +12,8 @@ import {
   sanitizeImageUrl,
 } from "@teamdust/shared/richMessage";
 import {
+  BellIcon,
+  BellOffIcon,
   BookmarkIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -38,7 +40,7 @@ import { AttachmentList, MessageRow } from "./MessageRow.tsx";
 import { RichMessageBody } from "./RichMessageBody.tsx";
 import { SenderAvatar, SpaceAvatar } from "./SenderAvatar.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
-import { ICON, SMALL_ICON } from "./ui/icons.tsx";
+import { ICON, MARKER_ICON, SMALL_ICON } from "./ui/icons.tsx";
 import { WindowLead } from "./ui/window-lead.tsx";
 
 const GROUP_WINDOW_MILLIS = 5 * 60_000;
@@ -104,6 +106,7 @@ interface ThreadPaneProps {
   readonly onToggleBookmark: (messageId: string, bookmarked: boolean) => Promise<void>;
   readonly onToggleRead: () => void;
   readonly onToggleFavorite: () => void;
+  readonly onToggleMuted: () => void;
   readonly onToggleSaved: () => void;
   readonly onOpenSnooze: () => void;
   readonly onStartCall?: (options: {
@@ -112,6 +115,7 @@ interface ThreadPaneProps {
     readonly conversationId: string;
     readonly audioOnly: boolean;
   }) => void;
+  readonly onTyping?: () => void;
 }
 
 interface TranscriptRow {
@@ -311,9 +315,11 @@ export function ThreadPane({
   onToggleBookmark,
   onToggleRead,
   onToggleFavorite,
+  onToggleMuted,
   onToggleSaved,
   onOpenSnooze,
   onStartCall,
+  onTyping,
 }: ThreadPaneProps) {
   const [membersOpen, setMembersOpen] = useState(false);
   const [pinnedOpen, setPinnedOpen] = useState(false);
@@ -546,6 +552,14 @@ export function ThreadPane({
               />
             </IconButton>
             <IconButton
+              label={conversation.muted ? "Unmute" : "Mute"}
+              aria-pressed={conversation.muted}
+              active={conversation.muted}
+              onClick={onToggleMuted}
+            >
+              {conversation.muted ? <BellOffIcon {...ICON} /> : <BellIcon {...ICON} />}
+            </IconButton>
+            <IconButton
               label={conversation.saved ? "Remove from Saved" : "Save"}
               aria-pressed={conversation.saved}
               onClick={onToggleSaved}
@@ -581,7 +595,7 @@ export function ThreadPane({
               onClick={() => setPinnedOpen((open) => !open)}
               className="flex w-full items-center gap-2 text-left text-label"
             >
-              <PinIcon size={13} strokeWidth={2.2} className="shrink-0 text-icon" />
+              <PinIcon {...MARKER_ICON} className="shrink-0 text-icon" />
               <span className="shrink-0 font-medium text-fg">{pinnedMessages.length} pinned</span>
               <span className="min-w-0 flex-1 truncate text-secondary">
                 {pinnedMessages[pinnedMessages.length - 1]?.subject ??
@@ -723,6 +737,7 @@ export function ThreadPane({
           sendingAccountColor={activeAccountColor}
           accountMismatch={accountMismatch}
           onClearReplyTo={() => onSetReplyTo(null)}
+          {...(onTyping ? { onTyping } : {})}
           onSend={(payload) => onSendMessage(payload)}
           onSendAttachment={onSendAttachment}
         />
@@ -822,6 +837,7 @@ export function ThreadPane({
             sendingAccountColor={activeAccountColor}
             accountMismatch={accountMismatch}
             onClearReplyTo={() => {}}
+            {...(onTyping ? { onTyping } : {})}
             onSend={(payload) => onSendMessage({ ...payload, rootMessageId: threadRoot.id })}
             onSendAttachment={(file) => onSendAttachment({ ...file, rootMessageId: threadRoot.id })}
           />

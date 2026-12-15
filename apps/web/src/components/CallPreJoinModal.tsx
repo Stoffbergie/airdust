@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { CALL_QUALITY_PRESETS } from "../calling/WebRtcCallEngine.ts";
 import { openExternalLink } from "../lib/external.ts";
+import { MARKER_ICON, SMALL_ICON } from "./ui/icons.tsx";
 
 export interface CallLaunchTarget {
   readonly kind: "meeting" | "oneToOne";
@@ -106,31 +107,33 @@ function CallPreJoinDialog({
       role="dialog"
       aria-modal="true"
       aria-label={`Join ${target.title}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stage-backdrop p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-3xl border border-white/10 bg-[#17191e] p-5 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55)]"
+        className="w-full max-w-lg overflow-hidden rounded-3xl border border-stage-border bg-stage-surface p-5 text-stage-ink shadow-panel"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-white/50">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-stage-ink-subtle">
               {target.kind === "meeting" ? "Teams Meeting" : "Direct Call"}
             </p>
-            <h2 className="mt-0.5 truncate text-base font-semibold text-white">{target.title}</h2>
+            <h2 className="mt-0.5 truncate text-base font-semibold text-stage-ink">
+              {target.title}
+            </h2>
           </div>
           <button
             type="button"
             aria-label="Cancel"
             onClick={onClose}
-            className="inline-flex size-8 items-center justify-center rounded-full bg-white/[0.08] text-white/75 transition-colors hover:bg-white/[0.15] hover:text-white"
+            className="inline-flex size-8 items-center justify-center rounded-full bg-stage-control text-stage-ink-muted transition-colors hover:bg-stage-control-hover hover:text-stage-ink"
           >
             <XIcon size={15} strokeWidth={2.2} />
           </button>
         </div>
 
-        <div className="relative mt-4 overflow-hidden rounded-2xl bg-[#0e1013] ring-1 ring-white/[0.08]">
+        <div className="relative mt-4 overflow-hidden rounded-2xl bg-stage-well ring-1 ring-stage-border-soft">
           {!audioOnly && previewStream !== null ? (
             <video
               ref={videoRef}
@@ -140,18 +143,18 @@ function CallPreJoinDialog({
               className="aspect-video w-full scale-x-[-1] object-cover"
             />
           ) : (
-            <div className="flex aspect-video w-full flex-col items-center justify-center gap-2.5 text-white/65">
+            <div className="flex aspect-video w-full flex-col items-center justify-center gap-2.5 text-stage-ink-muted">
               {audioOnly ? (
                 <>
-                  <span className="flex size-12 items-center justify-center rounded-full bg-white/[0.08]">
-                    <MicIcon size={20} strokeWidth={1.9} className="text-white/85" />
+                  <span className="flex size-12 items-center justify-center rounded-full bg-stage-control">
+                    <MicIcon size={20} strokeWidth={2.2} className="text-stage-ink" />
                   </span>
                   <span className="text-xs">Audio-only mode (~40 kbps, zero camera)</span>
                 </>
               ) : (
                 <>
-                  <span className="flex size-12 items-center justify-center rounded-full bg-white/[0.08]">
-                    <VideoOffIcon size={20} strokeWidth={1.9} className="text-white/75" />
+                  <span className="flex size-12 items-center justify-center rounded-full bg-stage-control">
+                    <VideoOffIcon size={20} strokeWidth={2.2} className="text-stage-ink-muted" />
                   </span>
                   <span className="text-xs">Camera preview unavailable</span>
                 </>
@@ -159,16 +162,16 @@ function CallPreJoinDialog({
             </div>
           )}
 
-          <div className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-lg bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white/90 backdrop-blur-md">
+          <div className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-lg bg-stage-scrim px-2.5 py-1 text-[11px] font-medium text-stage-ink backdrop-blur-md">
             <span className="size-1.5 rounded-full bg-presence-available" />
             <span>{CALL_QUALITY_PRESETS[preset].shortLabel}</span>
-            <span className="text-white/45">·</span>
-            <span className="text-white/75">H.264/HEVC</span>
+            <span className="text-stage-ink-faint">·</span>
+            <span className="text-stage-ink-muted">H.264/HEVC</span>
           </div>
         </div>
 
         <div className="mt-4">
-          <div className="grid grid-cols-4 gap-1.5 rounded-full bg-white/[0.06] p-1">
+          <div className="grid grid-cols-4 gap-1.5 rounded-full bg-stage-pill p-1">
             {PRESET_ORDER.map((choice) => {
               const selected = preset === choice;
               return (
@@ -179,8 +182,8 @@ function CallPreJoinDialog({
                   onClick={() => setPreset(choice)}
                   className={`flex h-8 items-center justify-center rounded-full px-2 text-xs font-medium transition-colors ${
                     selected
-                      ? "bg-white text-[#111316] shadow-sm"
-                      : "text-white/70 hover:text-white"
+                      ? "bg-stage-cta-bg text-stage-accent-fg"
+                      : "text-stage-ink-muted hover:text-stage-ink"
                   }`}
                 >
                   {CALL_QUALITY_PRESETS[choice].shortLabel}
@@ -188,13 +191,13 @@ function CallPreJoinDialog({
               );
             })}
           </div>
-          <p className="mt-2 text-center text-[11px] text-white/55">
+          <p className="mt-2 text-center text-[11px] text-stage-ink-subtle">
             {CALL_QUALITY_PRESETS[preset].label}
           </p>
         </div>
 
         {error !== null ? (
-          <p className="mt-3 max-h-24 overflow-y-auto break-words rounded-xl bg-[#ea4335]/15 px-3 py-2 text-xs text-[#f28b82] ring-1 ring-[#ea4335]/30">
+          <p className="mt-3 max-h-24 overflow-y-auto break-words rounded-xl bg-stage-muted-bg px-3 py-2 text-xs text-stage-muted-fg ring-1 ring-stage-muted-ring">
             {error}
           </p>
         ) : null}
@@ -207,10 +210,10 @@ function CallPreJoinDialog({
                 void openExternalLink(target.joinUrl as string);
                 onClose();
               }}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-white/65 transition-colors hover:bg-white/[0.08] hover:text-white"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-stage-ink-muted transition-colors hover:bg-stage-control hover:text-stage-ink"
             >
               Browser
-              <ExternalLinkIcon size={13} strokeWidth={2.2} />
+              <ExternalLinkIcon {...MARKER_ICON} />
             </button>
           ) : (
             <span />
@@ -220,7 +223,7 @@ function CallPreJoinDialog({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-10 items-center justify-center rounded-full bg-white/[0.08] px-4 text-xs font-medium text-white/85 transition-colors hover:bg-white/[0.14]"
+              className="inline-flex h-10 items-center justify-center rounded-full bg-stage-control px-4 text-xs font-medium text-stage-ink transition-colors hover:bg-stage-control-hover"
             >
               Cancel
             </button>
@@ -228,13 +231,9 @@ function CallPreJoinDialog({
               type="button"
               disabled={joining}
               onClick={() => void stopPreviewAndJoin()}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-white px-5 text-xs font-semibold text-[#111316] transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-stage-cta-bg px-5 text-xs font-semibold text-stage-accent-fg transition-opacity hover:opacity-90 disabled:opacity-50"
             >
-              {audioOnly ? (
-                <PhoneIcon size={14} strokeWidth={2.2} />
-              ) : (
-                <VideoIcon size={14} strokeWidth={2.2} />
-              )}
+              {audioOnly ? <PhoneIcon {...SMALL_ICON} /> : <VideoIcon {...SMALL_ICON} />}
               {joining ? "Connecting..." : "Join call"}
             </button>
           </div>

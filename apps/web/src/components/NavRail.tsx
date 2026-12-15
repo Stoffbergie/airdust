@@ -337,7 +337,7 @@ export function NavRail({
           >
             <ArrowUpCircleIcon
               size={15}
-              strokeWidth={2}
+              strokeWidth={2.2}
               className="shrink-0 text-fg"
               aria-hidden="true"
             />

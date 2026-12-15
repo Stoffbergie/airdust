@@ -44,6 +44,13 @@ function errorStatus(code: LocalAccessError["code"]): number {
 
 const authenticateRequest = Effect.fn("LocalEndpoint.authenticate")(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
+  if (request.headers.origin !== undefined) {
+    return yield* new LocalAccessError({
+      code: "notPermitted",
+      detail: "Browser Origin headers are not permitted on local endpoints.",
+      next: "Call Teamdust's local API from a CLI or local MCP process without an Origin header.",
+    });
+  }
   const connections = yield* LocalConnections;
   const token = extractBearerToken(request.headers.authorization);
   if (token === null) {
