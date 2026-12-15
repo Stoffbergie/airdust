@@ -1,72 +1,49 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
-    branches:
-      - main
+    branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Verify
-    runs-on: macos-latest
+  checks:
+    name: Checks, tests & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Setup Node
-        uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
         with:
           node-version: "26.14.0"
+          cache: pnpm
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.10
+      - run: pnpm install --frozen-lockfile
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Format
+        run: pnpm fmt:check
+
+      - name: Lint
+        run: pnpm lint
 
       - name: Typecheck
-        run: bun run typecheck
+        run: pnpm typecheck
 
-      - name: Check
-        run: bun run check
+      - name: Unit tests
+        run: pnpm test
 
-      - name: React Doctor
-        run: bun run doctor
-
-      - name: Unit tests with coverage
-        run: bun run test:coverage
-
-      - name: Package app
-        run: bun run package
-
-      - name: Packaged smoke test
-        run: bun run test:e2e
-
-      - name: Upload packaged app
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: better-teams-package-${{ github.run_id }}
-          path: out/
-          if-no-files-found: ignore
-
-      - name: Upload coverage
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: better-teams-coverage-${{ github.run_id }}
-          path: coverage/
-          if-no-files-found: ignore
+      - name: Build apps
+        run: pnpm build

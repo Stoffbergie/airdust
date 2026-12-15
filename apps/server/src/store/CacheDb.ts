@@ -1,0 +1,1064 @@
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off -- SQLite cache uses Node 26's built-in node:sqlite synchronously.
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import type {
+  ActivityItem,
+  CalendarEvent,
+  Channel,
+  Conversation,
+  ConversationKind,
+  Message,
+  PresenceInfo,
+  ScopeCounts,
+  SearchResult,
+  Team,
+  UserProfile,
+} from "@teamdust/contracts";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { ServerConfig } from "../config.ts";
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  team_id TEXT,
+  team_name TEXT,
+  channel_name TEXT,
+  last_message_text TEXT NOT NULL DEFAULT '',
+  last_message_at TEXT,
+  last_message_from TEXT,
+  unread_count INTEGER NOT NULL DEFAULT 0,
+  is_unread INTEGER NOT NULL DEFAULT 0,
+  favorite INTEGER NOT NULL DEFAULT 0,
+  muted INTEGER NOT NULL DEFAULT 0,
+  saved INTEGER NOT NULL DEFAULT 0,
+  snoozed_until TEXT,
+  member_count INTEGER NOT NULL DEFAULT 0,
+  members_json TEXT NOT NULL DEFAULT '[]',
+  other_mri TEXT,
+  consumption_horizon TEXT,
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_conversations_tenant_activity
+  ON conversations (tenant_id, favorite DESC, last_message_at DESC);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  root_message_id TEXT,
+  from_mri TEXT NOT NULL,
+  from_display_name TEXT NOT NULL,
+  content_html TEXT NOT NULL,
+  plain_text TEXT NOT NULL,
+  message_type TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  edited_at TEXT,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  is_self INTEGER NOT NULL DEFAULT 0,
+  reactions_json TEXT NOT NULL DEFAULT '[]',
+  attachments_json TEXT NOT NULL DEFAULT '[]',
+  quote_json TEXT,
+  mentions_json TEXT NOT NULL DEFAULT '[]',
+  reply_count INTEGER NOT NULL DEFAULT 0,
+  read_by_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, conversation_id, id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_messages_conversation_time
+  ON messages (tenant_id, conversation_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_messages_root
+  ON messages (tenant_id, conversation_id, root_message_id, created_at ASC);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+  message_id UNINDEXED,
+  conversation_id UNINDEXED,
+  tenant_id UNINDEXED,
+  from_display_name,
+  plain_text,
+  tokenize = 'unicode61'
+);
+
+CREATE TABLE IF NOT EXISTS teams (
+  id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS channels (
+  id TEXT NOT NULL,
+  team_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  is_general INTEGER NOT NULL DEFAULT 0,
+  is_favorite INTEGER NOT NULL DEFAULT 0,
+  unread_count INTEGER NOT NULL DEFAULT 0,
+  last_message_at TEXT,
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS calendar_events (
+  id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  organizer_name TEXT NOT NULL,
+  organizer_email TEXT,
+  start_at TEXT NOT NULL,
+  end_at TEXT NOT NULL,
+  is_all_day INTEGER NOT NULL DEFAULT 0,
+  location TEXT,
+  join_url TEXT,
+  conversation_id TEXT,
+  response_status TEXT NOT NULL,
+  is_online_meeting INTEGER NOT NULL DEFAULT 0,
+  attendees_json TEXT NOT NULL DEFAULT '[]',
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_calendar_tenant_start
+  ON calendar_events (tenant_id, start_at ASC);
+
+CREATE TABLE IF NOT EXISTS profiles (
+  mri TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  email TEXT,
+  job_title TEXT,
+  department TEXT,
+  company_name TEXT,
+  tenant_name TEXT,
+  location TEXT,
+  avatar_url TEXT,
+  PRIMARY KEY (tenant_id, mri)
+);
+
+CREATE TABLE IF NOT EXISTS presence (
+  mri TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  availability TEXT NOT NULL,
+  activity TEXT NOT NULL,
+  status_message TEXT,
+  PRIMARY KEY (tenant_id, mri)
+);
+
+CREATE TABLE IF NOT EXISTS activity_items (
+  id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  conversation_title TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  preview TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  is_unread INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_tenant_time
+  ON activity_items (tenant_id, created_at DESC);
+`;
+
+function buildFtsQuery(raw: string): string {
+  const tokens = raw
+    .trim()
+    .split(/\s+/)
+    .map((token) => token.replace(/["'()*^:]/g, "").trim())
+    .filter((token) => token.length > 0);
+  if (tokens.length === 0) return "";
+  return tokens.map((token) => `"${token}"*`).join(" AND ");
+}
+
+function parseJson<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== "string" || raw.length === 0) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function rowToConversation(row: Record<string, unknown>): Conversation {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    kind: row.kind as ConversationKind,
+    title: String(row.title),
+    teamId: row.team_id === null ? null : String(row.team_id),
+    teamName: row.team_name === null ? null : String(row.team_name),
+    channelName: row.channel_name === null ? null : String(row.channel_name),
+    lastMessageText: String(row.last_message_text ?? ""),
+    lastMessageAt: row.last_message_at === null ? null : String(row.last_message_at),
+    lastMessageFrom: row.last_message_from === null ? null : String(row.last_message_from),
+    unreadCount: Number(row.unread_count ?? 0),
+    isUnread: Number(row.is_unread ?? 0) === 1,
+    favorite: Number(row.favorite ?? 0) === 1,
+    muted: Number(row.muted ?? 0) === 1,
+    saved: Number(row.saved ?? 0) === 1,
+    snoozedUntil: row.snoozed_until === null ? null : String(row.snoozed_until),
+    memberCount: Number(row.member_count ?? 0),
+    members: parseJson(row.members_json, []),
+    otherMri: row.other_mri === null ? null : String(row.other_mri),
+    consumptionHorizon: row.consumption_horizon === null ? null : String(row.consumption_horizon),
+  };
+}
+
+function rowToMessage(row: Record<string, unknown>): Message {
+  return {
+    id: String(row.id),
+    conversationId: String(row.conversation_id),
+    tenantId: String(row.tenant_id),
+    rootMessageId: row.root_message_id === null ? null : String(row.root_message_id),
+    fromMri: String(row.from_mri),
+    fromDisplayName: String(row.from_display_name),
+    contentHtml: String(row.content_html),
+    plainText: String(row.plain_text),
+    messageType: String(row.message_type),
+    createdAt: String(row.created_at),
+    editedAt: row.edited_at === null ? null : String(row.edited_at),
+    deleted: Number(row.deleted ?? 0) === 1,
+    isSelf: Number(row.is_self ?? 0) === 1,
+    reactions: parseJson(row.reactions_json, []),
+    attachments: parseJson(row.attachments_json, []),
+    quote: parseJson(row.quote_json, null),
+    mentions: parseJson(row.mentions_json, []),
+    replyCount: Number(row.reply_count ?? 0),
+    readByCount: Number(row.read_by_count ?? 0),
+  };
+}
+
+function rowToProfile(row: Record<string, unknown>): UserProfile {
+  return {
+    mri: String(row.mri),
+    displayName: String(row.display_name),
+    email: row.email === null ? null : String(row.email),
+    jobTitle: row.job_title === null ? null : String(row.job_title),
+    department: row.department === null ? null : String(row.department),
+    companyName: row.company_name === null ? null : String(row.company_name),
+    tenantName: row.tenant_name === null ? null : String(row.tenant_name),
+    location: row.location === null ? null : String(row.location),
+    avatarUrl: row.avatar_url === null ? null : String(row.avatar_url),
+  };
+}
+
+export interface CacheDbHandle {
+  readonly close: () => void;
+  readonly upsertConversations: (items: ReadonlyArray<Conversation>) => void;
+  readonly setConversationSaved: (tenantId: string, conversationId: string, saved: boolean) => void;
+  readonly setConversationSnoozed: (
+    tenantId: string,
+    conversationId: string,
+    until: string | null,
+  ) => void;
+  readonly listConversations: (options: {
+    readonly tenantId: string;
+    readonly filter?: "all" | "unread" | "favorites" | "saved" | "snoozed" | undefined;
+    readonly kinds?: ReadonlyArray<ConversationKind> | undefined;
+    readonly query?: string | undefined;
+    readonly limit?: number | undefined;
+    readonly nowIso?: string | undefined;
+  }) => ReadonlyArray<Conversation>;
+  readonly getConversation: (tenantId: string, conversationId: string) => Conversation | null;
+  readonly upsertMessages: (items: ReadonlyArray<Message>) => void;
+  readonly listMessages: (options: {
+    readonly tenantId: string;
+    readonly conversationId: string;
+    readonly rootMessageId?: string | undefined;
+    readonly before?: string | undefined;
+    readonly limit?: number | undefined;
+  }) => ReadonlyArray<Message>;
+  readonly getMessage: (
+    tenantId: string,
+    conversationId: string,
+    messageId: string,
+  ) => Message | null;
+  readonly markMessageDeleted: (
+    tenantId: string,
+    conversationId: string,
+    messageId: string,
+  ) => void;
+  readonly searchMessages: (options: {
+    readonly tenantId: string;
+    readonly query: string;
+    readonly conversationId?: string | undefined;
+    readonly limit?: number | undefined;
+  }) => ReadonlyArray<SearchResult>;
+  readonly upsertTeams: (items: ReadonlyArray<Team>) => void;
+  readonly listTeams: (tenantId: string) => ReadonlyArray<Team>;
+  readonly upsertCalendarEvents: (items: ReadonlyArray<CalendarEvent>) => void;
+  readonly listCalendarEvents: (options: {
+    readonly tenantId: string;
+    readonly startAt?: string | undefined;
+    readonly endAt?: string | undefined;
+  }) => ReadonlyArray<CalendarEvent>;
+  readonly getCalendarEvent: (tenantId: string, eventId: string) => CalendarEvent | null;
+  readonly upsertProfiles: (tenantId: string, items: ReadonlyArray<UserProfile>) => void;
+  readonly searchPeople: (
+    tenantId: string,
+    query: string,
+    limit?: number,
+  ) => ReadonlyArray<UserProfile>;
+  readonly upsertPresence: (tenantId: string, items: ReadonlyArray<PresenceInfo>) => void;
+  readonly getPresence: (
+    tenantId: string,
+    mris: ReadonlyArray<string>,
+  ) => ReadonlyArray<PresenceInfo>;
+  readonly upsertActivity: (items: ReadonlyArray<ActivityItem>) => void;
+  readonly listActivity: (options: {
+    readonly tenantId: string;
+    readonly unreadOnly?: boolean | undefined;
+    readonly limit?: number | undefined;
+  }) => ReadonlyArray<ActivityItem>;
+  readonly getCounts: (tenantId: string, todayStartIso: string, todayEndIso: string) => ScopeCounts;
+  readonly hasTenantData: (tenantId: string) => boolean;
+}
+
+/** Opens and initializes a WAL-mode local SQLite + FTS5 cache database. */
+export function openCacheDb(dbPath: string): CacheDbHandle {
+  if (dbPath !== ":memory:") {
+    NodeFS.mkdirSync(NodePath.dirname(dbPath), { recursive: true });
+  }
+  const db = new DatabaseSync(dbPath);
+  if (dbPath !== ":memory:") {
+    db.exec("PRAGMA journal_mode = WAL;");
+    db.exec("PRAGMA synchronous = NORMAL;");
+  }
+  db.exec("PRAGMA busy_timeout = 5000;");
+  db.exec(SCHEMA_SQL);
+
+  const upsertConversationStmt = db.prepare(`
+    INSERT INTO conversations (
+      id, tenant_id, kind, title, team_id, team_name, channel_name,
+      last_message_text, last_message_at, last_message_from,
+      unread_count, is_unread, favorite, muted, saved, snoozed_until,
+      member_count, members_json, other_mri, consumption_horizon
+    ) VALUES (
+      ?, ?, ?, ?, ?, ?, ?,
+      ?, ?, ?,
+      ?, ?, ?, ?, ?, ?,
+      ?, ?, ?, ?
+    )
+    ON CONFLICT(tenant_id, id) DO UPDATE SET
+      kind = excluded.kind,
+      title = excluded.title,
+      team_id = excluded.team_id,
+      team_name = excluded.team_name,
+      channel_name = excluded.channel_name,
+      last_message_text = excluded.last_message_text,
+      last_message_at = excluded.last_message_at,
+      last_message_from = excluded.last_message_from,
+      unread_count = excluded.unread_count,
+      is_unread = excluded.is_unread,
+      favorite = excluded.favorite,
+      muted = excluded.muted,
+      member_count = excluded.member_count,
+      members_json = excluded.members_json,
+      other_mri = excluded.other_mri,
+      consumption_horizon = excluded.consumption_horizon
+  `);
+
+  const upsertMessageStmt = db.prepare(`
+    INSERT INTO messages (
+      id, conversation_id, tenant_id, root_message_id,
+      from_mri, from_display_name, content_html, plain_text, message_type,
+      created_at, edited_at, deleted, is_self,
+      reactions_json, attachments_json, quote_json, mentions_json,
+      reply_count, read_by_count
+    ) VALUES (
+      ?, ?, ?, ?,
+      ?, ?, ?, ?, ?,
+      ?, ?, ?, ?,
+      ?, ?, ?, ?,
+      ?, ?
+    )
+    ON CONFLICT(tenant_id, conversation_id, id) DO UPDATE SET
+      root_message_id = excluded.root_message_id,
+      from_mri = excluded.from_mri,
+      from_display_name = excluded.from_display_name,
+      content_html = excluded.content_html,
+      plain_text = excluded.plain_text,
+      message_type = excluded.message_type,
+      created_at = excluded.created_at,
+      edited_at = excluded.edited_at,
+      deleted = excluded.deleted,
+      is_self = excluded.is_self,
+      reactions_json = excluded.reactions_json,
+      attachments_json = excluded.attachments_json,
+      quote_json = excluded.quote_json,
+      mentions_json = excluded.mentions_json,
+      reply_count = excluded.reply_count,
+      read_by_count = excluded.read_by_count
+  `);
+
+  const deleteFtsStmt = db.prepare(
+    `DELETE FROM messages_fts WHERE tenant_id = ? AND conversation_id = ? AND message_id = ?`,
+  );
+  const insertFtsStmt = db.prepare(
+    `INSERT INTO messages_fts (message_id, conversation_id, tenant_id, from_display_name, plain_text) VALUES (?, ?, ?, ?, ?)`,
+  );
+
+  const upsertTeamStmt = db.prepare(`
+    INSERT INTO teams (id, tenant_id, name, description)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(tenant_id, id) DO UPDATE SET
+      name = excluded.name,
+      description = excluded.description
+  `);
+
+  const upsertChannelStmt = db.prepare(`
+    INSERT INTO channels (id, team_id, tenant_id, name, description, is_general, is_favorite, unread_count, last_message_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tenant_id, id) DO UPDATE SET
+      team_id = excluded.team_id,
+      name = excluded.name,
+      description = excluded.description,
+      is_general = excluded.is_general,
+      is_favorite = excluded.is_favorite,
+      unread_count = excluded.unread_count,
+      last_message_at = excluded.last_message_at
+  `);
+
+  const upsertCalendarStmt = db.prepare(`
+    INSERT INTO calendar_events (
+      id, tenant_id, subject, organizer_name, organizer_email,
+      start_at, end_at, is_all_day, location, join_url,
+      conversation_id, response_status, is_online_meeting, attendees_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tenant_id, id) DO UPDATE SET
+      subject = excluded.subject,
+      organizer_name = excluded.organizer_name,
+      organizer_email = excluded.organizer_email,
+      start_at = excluded.start_at,
+      end_at = excluded.end_at,
+      is_all_day = excluded.is_all_day,
+      location = excluded.location,
+      join_url = excluded.join_url,
+      conversation_id = excluded.conversation_id,
+      response_status = excluded.response_status,
+      is_online_meeting = excluded.is_online_meeting,
+      attendees_json = excluded.attendees_json
+  `);
+
+  const upsertProfileStmt = db.prepare(`
+    INSERT INTO profiles (
+      mri, tenant_id, display_name, email, job_title,
+      department, company_name, tenant_name, location, avatar_url
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tenant_id, mri) DO UPDATE SET
+      display_name = excluded.display_name,
+      email = excluded.email,
+      job_title = excluded.job_title,
+      department = excluded.department,
+      company_name = excluded.company_name,
+      tenant_name = excluded.tenant_name,
+      location = excluded.location,
+      avatar_url = excluded.avatar_url
+  `);
+
+  const upsertPresenceStmt = db.prepare(`
+    INSERT INTO presence (mri, tenant_id, availability, activity, status_message)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(tenant_id, mri) DO UPDATE SET
+      availability = excluded.availability,
+      activity = excluded.activity,
+      status_message = excluded.status_message
+  `);
+
+  const upsertActivityStmt = db.prepare(`
+    INSERT INTO activity_items (
+      id, tenant_id, kind, conversation_id, conversation_title,
+      message_id, actor_name, preview, created_at, is_unread
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tenant_id, id) DO UPDATE SET
+      kind = excluded.kind,
+      conversation_id = excluded.conversation_id,
+      conversation_title = excluded.conversation_title,
+      message_id = excluded.message_id,
+      actor_name = excluded.actor_name,
+      preview = excluded.preview,
+      created_at = excluded.created_at,
+      is_unread = excluded.is_unread
+  `);
+
+  const runTransaction = (fn: () => void) => {
+    db.exec("BEGIN");
+    try {
+      fn();
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  };
+
+  return {
+    close: () => {
+      db.close();
+    },
+
+    upsertConversations: (items) => {
+      if (items.length === 0) return;
+      runTransaction(() => {
+        for (const item of items) {
+          upsertConversationStmt.run(
+            item.id,
+            item.tenantId,
+            item.kind,
+            item.title,
+            item.teamId,
+            item.teamName,
+            item.channelName,
+            item.lastMessageText,
+            item.lastMessageAt,
+            item.lastMessageFrom,
+            item.unreadCount,
+            item.isUnread ? 1 : 0,
+            item.favorite ? 1 : 0,
+            item.muted ? 1 : 0,
+            item.saved ? 1 : 0,
+            item.snoozedUntil,
+            item.memberCount,
+            JSON.stringify(item.members),
+            item.otherMri,
+            item.consumptionHorizon,
+          );
+        }
+      });
+    },
+
+    setConversationSaved: (tenantId, conversationId, saved) => {
+      db.prepare("UPDATE conversations SET saved = ? WHERE tenant_id = ? AND id = ?").run(
+        saved ? 1 : 0,
+        tenantId,
+        conversationId,
+      );
+    },
+
+    setConversationSnoozed: (tenantId, conversationId, until) => {
+      db.prepare("UPDATE conversations SET snoozed_until = ? WHERE tenant_id = ? AND id = ?").run(
+        until,
+        tenantId,
+        conversationId,
+      );
+    },
+
+    listConversations: (options) => {
+      const clauses = ["tenant_id = ?"];
+      const params: Array<string | number> = [options.tenantId];
+      const filter = options.filter ?? "all";
+      if (filter === "unread") {
+        clauses.push("(is_unread = 1 OR unread_count > 0)");
+      } else if (filter === "favorites") {
+        clauses.push("favorite = 1");
+      } else if (filter === "saved") {
+        clauses.push("saved = 1");
+      } else if (filter === "snoozed") {
+        clauses.push("snoozed_until IS NOT NULL");
+        if (options.nowIso) {
+          clauses.push("snoozed_until > ?");
+          params.push(options.nowIso);
+        }
+      }
+
+      if (options.kinds !== undefined && options.kinds.length > 0) {
+        const placeholders = options.kinds.map(() => "?").join(", ");
+        clauses.push(`kind IN (${placeholders})`);
+        for (const kind of options.kinds) params.push(kind);
+      }
+
+      const trimmedQuery = options.query?.trim() ?? "";
+      if (trimmedQuery.length > 0) {
+        const like = `%${trimmedQuery.toLowerCase()}%`;
+        clauses.push(
+          "(LOWER(title) LIKE ? OR LOWER(last_message_text) LIKE ? OR LOWER(COALESCE(team_name, '')) LIKE ?)",
+        );
+        params.push(like, like, like);
+      }
+
+      const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
+      params.push(limit);
+
+      const sql = `
+        SELECT * FROM conversations
+        WHERE ${clauses.join(" AND ")}
+        ORDER BY favorite DESC, COALESCE(last_message_at, '') DESC, title ASC
+        LIMIT ?
+      `;
+      const rows = db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
+      return rows.map(rowToConversation);
+    },
+
+    getConversation: (tenantId, conversationId) => {
+      const row = db
+        .prepare("SELECT * FROM conversations WHERE tenant_id = ? AND id = ?")
+        .get(tenantId, conversationId) as Record<string, unknown> | undefined;
+      return row === undefined ? null : rowToConversation(row);
+    },
+
+    upsertMessages: (items) => {
+      if (items.length === 0) return;
+      runTransaction(() => {
+        for (const item of items) {
+          upsertMessageStmt.run(
+            item.id,
+            item.conversationId,
+            item.tenantId,
+            item.rootMessageId,
+            item.fromMri,
+            item.fromDisplayName,
+            item.contentHtml,
+            item.plainText,
+            item.messageType,
+            item.createdAt,
+            item.editedAt,
+            item.deleted ? 1 : 0,
+            item.isSelf ? 1 : 0,
+            JSON.stringify(item.reactions),
+            JSON.stringify(item.attachments),
+            item.quote === null ? null : JSON.stringify(item.quote),
+            JSON.stringify(item.mentions),
+            item.replyCount,
+            item.readByCount,
+          );
+          deleteFtsStmt.run(item.tenantId, item.conversationId, item.id);
+          if (!item.deleted && item.plainText.trim().length > 0) {
+            insertFtsStmt.run(
+              item.id,
+              item.conversationId,
+              item.tenantId,
+              item.fromDisplayName,
+              item.plainText,
+            );
+          }
+        }
+      });
+    },
+
+    listMessages: (options) => {
+      const clauses = ["tenant_id = ?", "conversation_id = ?"];
+      const params: Array<string | number> = [options.tenantId, options.conversationId];
+      if (options.rootMessageId !== undefined) {
+        clauses.push("(id = ? OR root_message_id = ?)");
+        params.push(options.rootMessageId, options.rootMessageId);
+      } else {
+        clauses.push("root_message_id IS NULL");
+      }
+      if (options.before !== undefined) {
+        clauses.push("created_at < ?");
+        params.push(options.before);
+      }
+      const limit = Math.max(1, Math.min(options.limit ?? 100, 500));
+      params.push(limit);
+
+      const sql = `
+        SELECT * FROM messages
+        WHERE ${clauses.join(" AND ")}
+        ORDER BY created_at DESC
+        LIMIT ?
+      `;
+      const rows = db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
+      return rows.map(rowToMessage).reverse();
+    },
+
+    getMessage: (tenantId, conversationId, messageId) => {
+      const row = db
+        .prepare("SELECT * FROM messages WHERE tenant_id = ? AND conversation_id = ? AND id = ?")
+        .get(tenantId, conversationId, messageId) as Record<string, unknown> | undefined;
+      return row === undefined ? null : rowToMessage(row);
+    },
+
+    markMessageDeleted: (tenantId, conversationId, messageId) => {
+      runTransaction(() => {
+        db.prepare(
+          `UPDATE messages SET deleted = 1, content_html = '', plain_text = '' WHERE tenant_id = ? AND conversation_id = ? AND id = ?`,
+        ).run(tenantId, conversationId, messageId);
+        deleteFtsStmt.run(tenantId, conversationId, messageId);
+      });
+    },
+
+    searchMessages: (options) => {
+      const ftsQuery = buildFtsQuery(options.query);
+      if (ftsQuery.length === 0) return [];
+      const limit = Math.max(1, Math.min(options.limit ?? 50, 200));
+      const clauses = ["messages_fts MATCH ?", "messages_fts.tenant_id = ?"];
+      const params: Array<string | number> = [ftsQuery, options.tenantId];
+      if (options.conversationId !== undefined) {
+        clauses.push("messages_fts.conversation_id = ?");
+        params.push(options.conversationId);
+      }
+      params.push(limit);
+
+      const sql = `
+        SELECT
+          m.id AS message_id,
+          m.conversation_id AS conversation_id,
+          COALESCE(c.title, m.conversation_id) AS conversation_title,
+          COALESCE(c.kind, 'group') AS conversation_kind,
+          m.from_display_name AS from_display_name,
+          m.plain_text AS plain_text,
+          m.created_at AS created_at
+        FROM messages_fts
+        JOIN messages m
+          ON m.tenant_id = messages_fts.tenant_id
+         AND m.conversation_id = messages_fts.conversation_id
+         AND m.id = messages_fts.message_id
+        LEFT JOIN conversations c
+          ON c.tenant_id = m.tenant_id
+         AND c.id = m.conversation_id
+        WHERE ${clauses.join(" AND ")}
+          AND m.deleted = 0
+        ORDER BY bm25(messages_fts), m.created_at DESC
+        LIMIT ?
+      `;
+      const rows = db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        messageId: String(row.message_id),
+        conversationId: String(row.conversation_id),
+        conversationTitle: String(row.conversation_title),
+        conversationKind: row.conversation_kind as ConversationKind,
+        fromDisplayName: String(row.from_display_name),
+        snippet: String(row.plain_text).slice(0, 180),
+        createdAt: String(row.created_at),
+      }));
+    },
+
+    upsertTeams: (items) => {
+      if (items.length === 0) return;
+      runTransaction(() => {
+        for (const team of items) {
+          upsertTeamStmt.run(team.id, team.tenantId, team.name, team.description);
+          for (const channel of team.channels) {
+            upsertChannelStmt.run(
+              channel.id,
+              team.id,
+              channel.tenantId,
+              channel.name,
+              channel.description,
+              channel.isGeneral ? 1 : 0,
+              channel.isFavorite ? 1 : 0,
+              channel.unreadCount,
+              channel.lastMessageAt,
+            );
+          }
+        }
+      });
+    },
+
+    listTeams: (tenantId) => {
+      const teamRows = db
+        .prepare("SELECT * FROM teams WHERE tenant_id = ? ORDER BY name ASC")
+        .all(tenantId) as Array<Record<string, unknown>>;
+      const channelRows = db
+        .prepare(
+          "SELECT * FROM channels WHERE tenant_id = ? ORDER BY is_general DESC, is_favorite DESC, name ASC",
+        )
+        .all(tenantId) as Array<Record<string, unknown>>;
+
+      const channelsByTeam = new Map<string, Array<Channel>>();
+      for (const row of channelRows) {
+        const teamId = String(row.team_id);
+        const list = channelsByTeam.get(teamId) ?? [];
+        list.push({
+          id: String(row.id),
+          teamId,
+          tenantId: String(row.tenant_id),
+          name: String(row.name),
+          description: row.description === null ? null : String(row.description),
+          isGeneral: Number(row.is_general ?? 0) === 1,
+          isFavorite: Number(row.is_favorite ?? 0) === 1,
+          unreadCount: Number(row.unread_count ?? 0),
+          lastMessageAt: row.last_message_at === null ? null : String(row.last_message_at),
+        });
+        channelsByTeam.set(teamId, list);
+      }
+
+      return teamRows.map((row) => {
+        const id = String(row.id);
+        return {
+          id,
+          tenantId: String(row.tenant_id),
+          name: String(row.name),
+          description: row.description === null ? null : String(row.description),
+          channels: channelsByTeam.get(id) ?? [],
+        };
+      });
+    },
+
+    upsertCalendarEvents: (items) => {
+      if (items.length === 0) return;
+      runTransaction(() => {
+        for (const event of items) {
+          upsertCalendarStmt.run(
+            event.id,
+            event.tenantId,
+            event.subject,
+            event.organizerName,
+            event.organizerEmail,
+            event.startAt,
+            event.endAt,
+            event.isAllDay ? 1 : 0,
+            event.location,
+            event.joinUrl,
+            event.conversationId,
+            event.responseStatus,
+            event.isOnlineMeeting ? 1 : 0,
+            JSON.stringify(event.attendees),
+          );
+        }
+      });
+    },
+
+    listCalendarEvents: (options) => {
+      const clauses = ["tenant_id = ?"];
+      const params: Array<string> = [options.tenantId];
+      if (options.startAt !== undefined) {
+        clauses.push("end_at >= ?");
+        params.push(options.startAt);
+      }
+      if (options.endAt !== undefined) {
+        clauses.push("start_at <= ?");
+        params.push(options.endAt);
+      }
+      const rows = db
+        .prepare(
+          `SELECT * FROM calendar_events WHERE ${clauses.join(" AND ")} ORDER BY start_at ASC`,
+        )
+        .all(...params) as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        id: String(row.id),
+        tenantId: String(row.tenant_id),
+        subject: String(row.subject),
+        organizerName: String(row.organizer_name),
+        organizerEmail: row.organizer_email === null ? null : String(row.organizer_email),
+        startAt: String(row.start_at),
+        endAt: String(row.end_at),
+        isAllDay: Number(row.is_all_day ?? 0) === 1,
+        location: row.location === null ? null : String(row.location),
+        joinUrl: row.join_url === null ? null : String(row.join_url),
+        conversationId: row.conversation_id === null ? null : String(row.conversation_id),
+        responseStatus: row.response_status as CalendarEvent["responseStatus"],
+        isOnlineMeeting: Number(row.is_online_meeting ?? 0) === 1,
+        attendees: parseJson(row.attendees_json, []),
+      }));
+    },
+
+    getCalendarEvent: (tenantId, eventId) => {
+      const row = db
+        .prepare("SELECT * FROM calendar_events WHERE tenant_id = ? AND id = ?")
+        .get(tenantId, eventId) as Record<string, unknown> | undefined;
+      if (row === undefined) return null;
+      return {
+        id: String(row.id),
+        tenantId: String(row.tenant_id),
+        subject: String(row.subject),
+        organizerName: String(row.organizer_name),
+        organizerEmail: row.organizer_email === null ? null : String(row.organizer_email),
+        startAt: String(row.start_at),
+        endAt: String(row.end_at),
+        isAllDay: Number(row.is_all_day ?? 0) === 1,
+        location: row.location === null ? null : String(row.location),
+        joinUrl: row.join_url === null ? null : String(row.join_url),
+        conversationId: row.conversation_id === null ? null : String(row.conversation_id),
+        responseStatus: row.response_status as CalendarEvent["responseStatus"],
+        isOnlineMeeting: Number(row.is_online_meeting ?? 0) === 1,
+        attendees: parseJson(row.attendees_json, []),
+      };
+    },
+
+    upsertProfiles: (tenantId, items) => {
+      if (items.length === 0) return;
+      runTransaction(() => {
+        for (const profile of items) {
+          upsertProfileStmt.run(
+            profile.mri,
+            tenantId,
+            profile.displayName,
+            profile.email,
+            profile.jobTitle,
+            profile.department,
+            profile.companyName,
+            profile.tenantName,
+            profile.location,
+            profile.avatarUrl,
+          );
+        }
+      });
+    },
+
+    searchPeople: (tenantId, query, limit = 25) => {
+      const like = `%${query.trim().toLowerCase()}%`;
+      const rows = db
+        .prepare(
+          `SELECT * FROM profiles
+           WHERE tenant_id = ?
+             AND (LOWER(display_name) LIKE ? OR LOWER(COALESCE(email, '')) LIKE ? OR LOWER(COALESCE(job_title, '')) LIKE ?)
+           ORDER BY display_name ASC
+           LIMIT ?`,
+        )
+        .all(tenantId, like, like, like, Math.max(1, Math.min(limit, 100))) as Array<
+        Record<string, unknown>
+      >;
+      return rows.map(rowToProfile);
+    },
+
+    upsertPresence: (tenantId, items) => {
+      if (items.length === 0) return;
+      runTransaction(() => {
+        for (const entry of items) {
+          upsertPresenceStmt.run(
+            entry.mri,
+            tenantId,
+            entry.availability,
+            entry.activity,
+            entry.statusMessage,
+          );
+        }
+      });
+    },
+
+    getPresence: (tenantId, mris) => {
+      if (mris.length === 0) {
+        const rows = db
+          .prepare("SELECT * FROM presence WHERE tenant_id = ?")
+          .all(tenantId) as Array<Record<string, unknown>>;
+        return rows.map((row) => ({
+          mri: String(row.mri),
+          availability: row.availability as PresenceInfo["availability"],
+          activity: String(row.activity),
+          statusMessage: row.status_message === null ? null : String(row.status_message),
+        }));
+      }
+      const placeholders = mris.map(() => "?").join(", ");
+      const rows = db
+        .prepare(`SELECT * FROM presence WHERE tenant_id = ? AND mri IN (${placeholders})`)
+        .all(tenantId, ...mris) as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        mri: String(row.mri),
+        availability: row.availability as PresenceInfo["availability"],
+        activity: String(row.activity),
+        statusMessage: row.status_message === null ? null : String(row.status_message),
+      }));
+    },
+
+    upsertActivity: (items) => {
+      if (items.length === 0) return;
+      runTransaction(() => {
+        for (const item of items) {
+          upsertActivityStmt.run(
+            item.id,
+            item.tenantId,
+            item.kind,
+            item.conversationId,
+            item.conversationTitle,
+            item.messageId,
+            item.actorName,
+            item.preview,
+            item.createdAt,
+            item.isUnread ? 1 : 0,
+          );
+        }
+      });
+    },
+
+    listActivity: (options) => {
+      const clauses = ["tenant_id = ?"];
+      const params: Array<string | number> = [options.tenantId];
+      if (options.unreadOnly) {
+        clauses.push("is_unread = 1");
+      }
+      const limit = Math.max(1, Math.min(options.limit ?? 50, 200));
+      params.push(limit);
+      const rows = db
+        .prepare(
+          `SELECT * FROM activity_items WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC LIMIT ?`,
+        )
+        .all(...params) as Array<Record<string, unknown>>;
+      return rows.map((row) => ({
+        id: String(row.id),
+        tenantId: String(row.tenant_id),
+        kind: row.kind as ActivityItem["kind"],
+        conversationId: String(row.conversation_id),
+        conversationTitle: String(row.conversation_title),
+        messageId: String(row.message_id),
+        actorName: String(row.actor_name),
+        preview: String(row.preview),
+        createdAt: String(row.created_at),
+        isUnread: Number(row.is_unread ?? 0) === 1,
+      }));
+    },
+
+    getCounts: (tenantId, todayStartIso, todayEndIso) => {
+      const chatRow = db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ? AND kind != 'channel' AND (is_unread = 1 OR unread_count > 0)`,
+        )
+        .get(tenantId) as { count: number };
+      const channelRow = db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ? AND kind = 'channel' AND (is_unread = 1 OR unread_count > 0)`,
+        )
+        .get(tenantId) as { count: number };
+      const activityRow = db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM activity_items WHERE tenant_id = ? AND is_unread = 1`,
+        )
+        .get(tenantId) as { count: number };
+      const savedRow = db
+        .prepare(`SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ? AND saved = 1`)
+        .get(tenantId) as { count: number };
+      const snoozedRow = db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ? AND snoozed_until IS NOT NULL AND snoozed_until > ?`,
+        )
+        .get(tenantId, todayStartIso) as { count: number };
+      const calendarRow = db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM calendar_events WHERE tenant_id = ? AND end_at >= ? AND start_at <= ?`,
+        )
+        .get(tenantId, todayStartIso, todayEndIso) as { count: number };
+      return {
+        unreadChats: Number(chatRow.count ?? 0),
+        unreadChannels: Number(channelRow.count ?? 0),
+        unreadActivity: Number(activityRow.count ?? 0),
+        savedCount: Number(savedRow.count ?? 0),
+        snoozedCount: Number(snoozedRow.count ?? 0),
+        upcomingMeetingsToday: Number(calendarRow.count ?? 0),
+      };
+    },
+
+    hasTenantData: (tenantId) => {
+      const row = db
+        .prepare("SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ?")
+        .get(tenantId) as { count: number };
+      return Number(row.count ?? 0) > 0;
+    },
+  };
+}
+
+export class CacheDb extends Context.Service<CacheDb, CacheDbHandle>()(
+  "@teamdust/server/store/CacheDb",
+) {}
+
+export const layer = Layer.effect(
+  CacheDb,
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const dbPath = NodePath.join(config.dataDir, "cache.db");
+    return yield* Effect.acquireRelease(
+      Effect.sync(() => openCacheDb(dbPath)),
+      (handle) => Effect.sync(() => handle.close()),
+    );
+  }),
+);

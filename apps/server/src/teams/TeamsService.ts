@@ -1,0 +1,124 @@
+import type {
+  Account,
+  ActivityItem,
+  CalendarEvent,
+  Conversation,
+  ConversationNotFoundError,
+  CreateChatInput,
+  DeleteMessageInput,
+  EditMessageInput,
+  EngineStatus,
+  EventNotFoundError,
+  GetConversationInput,
+  GetPresenceInput,
+  InvalidInputError,
+  ListActivityInput,
+  ListCalendarInput,
+  ListConversationsInput,
+  ListMessagesInput,
+  ListTeamsInput,
+  MarkConversationReadInput,
+  Message,
+  MessageNotFoundError,
+  PresenceInfo,
+  ReactMessageInput,
+  ReadOnlyModeError,
+  RsvpMeetingInput,
+  ScopeCounts,
+  SearchMessagesInput,
+  SearchPeopleInput,
+  SearchResult,
+  SendAttachmentInput,
+  SendMessageInput,
+  SetAvailabilityInput,
+  SetFavoriteInput,
+  SetSavedInput,
+  SnoozeConversationInput,
+  SwitchAccountInput,
+  Team,
+  TeamsApiError,
+  TeamsAuthUnavailableError,
+  TeamsChange,
+  UserProfile,
+} from "@teamdust/contracts";
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+import type * as Stream from "effect/Stream";
+
+export type TeamsServiceError =
+  | TeamsAuthUnavailableError
+  | TeamsApiError
+  | ConversationNotFoundError
+  | MessageNotFoundError
+  | EventNotFoundError
+  | ReadOnlyModeError
+  | InvalidInputError;
+
+/** Unified service boundary implemented by both LiveTeamsService and FakeTeamsService. */
+export class TeamsService extends Context.Service<
+  TeamsService,
+  {
+    readonly getStatus: Effect.Effect<EngineStatus>;
+    readonly statusChanges: Stream.Stream<EngineStatus>;
+    readonly syncNow: Effect.Effect<EngineStatus, TeamsServiceError>;
+    readonly listAccounts: Effect.Effect<ReadonlyArray<Account>, TeamsServiceError>;
+    readonly switchAccount: (
+      input: SwitchAccountInput,
+    ) => Effect.Effect<EngineStatus, TeamsServiceError>;
+    readonly getCounts: Effect.Effect<ScopeCounts, TeamsServiceError>;
+    readonly listConversations: (
+      input: ListConversationsInput,
+    ) => Effect.Effect<ReadonlyArray<Conversation>, TeamsServiceError>;
+    readonly getConversation: (
+      input: GetConversationInput,
+    ) => Effect.Effect<Conversation, TeamsServiceError>;
+    readonly createChat: (input: CreateChatInput) => Effect.Effect<Conversation, TeamsServiceError>;
+    readonly markConversationRead: (
+      input: MarkConversationReadInput,
+    ) => Effect.Effect<Conversation, TeamsServiceError>;
+    readonly setFavorite: (
+      input: SetFavoriteInput,
+    ) => Effect.Effect<Conversation, TeamsServiceError>;
+    readonly setSaved: (input: SetSavedInput) => Effect.Effect<Conversation, TeamsServiceError>;
+    readonly snoozeConversation: (
+      input: SnoozeConversationInput,
+    ) => Effect.Effect<Conversation, TeamsServiceError>;
+    readonly listMessages: (
+      input: ListMessagesInput,
+    ) => Effect.Effect<ReadonlyArray<Message>, TeamsServiceError>;
+    readonly sendMessage: (input: SendMessageInput) => Effect.Effect<Message, TeamsServiceError>;
+    readonly sendAttachment: (
+      input: SendAttachmentInput,
+    ) => Effect.Effect<Message, TeamsServiceError>;
+    readonly editMessage: (input: EditMessageInput) => Effect.Effect<Message, TeamsServiceError>;
+    readonly deleteMessage: (
+      input: DeleteMessageInput,
+    ) => Effect.Effect<{ readonly deleted: true }, TeamsServiceError>;
+    readonly reactMessage: (input: ReactMessageInput) => Effect.Effect<Message, TeamsServiceError>;
+    readonly searchMessages: (
+      input: SearchMessagesInput,
+    ) => Effect.Effect<ReadonlyArray<SearchResult>, TeamsServiceError>;
+    readonly listTeams: (
+      input: ListTeamsInput,
+    ) => Effect.Effect<ReadonlyArray<Team>, TeamsServiceError>;
+    readonly listCalendar: (
+      input: ListCalendarInput,
+    ) => Effect.Effect<ReadonlyArray<CalendarEvent>, TeamsServiceError>;
+    readonly rsvpMeeting: (
+      input: RsvpMeetingInput,
+    ) => Effect.Effect<CalendarEvent, TeamsServiceError>;
+    readonly listActivity: (
+      input: ListActivityInput,
+    ) => Effect.Effect<ReadonlyArray<ActivityItem>, TeamsServiceError>;
+    readonly searchPeople: (
+      input: SearchPeopleInput,
+    ) => Effect.Effect<ReadonlyArray<UserProfile>, TeamsServiceError>;
+    readonly getPresence: (
+      input: GetPresenceInput,
+    ) => Effect.Effect<ReadonlyArray<PresenceInfo>, TeamsServiceError>;
+    readonly setAvailability: (
+      input: SetAvailabilityInput,
+    ) => Effect.Effect<PresenceInfo, TeamsServiceError>;
+    readonly changes: Stream.Stream<TeamsChange>;
+  }
+>()("@teamdust/server/teams/TeamsService") {}

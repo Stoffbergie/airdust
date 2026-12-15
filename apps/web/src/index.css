@@ -1,0 +1,37 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/geist";
+
+:root {
+  color-scheme: light dark;
+  --td-canvas: #0f1115;
+  --td-surface: #161920;
+  --td-surface-hover: #1e232d;
+  --td-border: rgba(255, 255, 255, 0.08);
+  --td-text: #f3f4f6;
+  --td-text-muted: #9ca3af;
+  --td-accent: #6366f1;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --td-canvas: #f8f9fb;
+    --td-surface: #ffffff;
+    --td-surface-hover: #f1f3f6;
+    --td-border: rgba(15, 23, 42, 0.09);
+    --td-text: #111827;
+    --td-text-muted: #6b7280;
+    --td-accent: #4f46e5;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--td-canvas);
+  color: var(--td-text);
+  font-family: "Inter Variable", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
