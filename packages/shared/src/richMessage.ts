@@ -1301,6 +1301,20 @@ export function describeSmartLink(rawUrl: string): SmartLinkInfo | null {
   return null;
 }
 
+function buildMatchingCloseParens(text: string): ReadonlyMap<number, number> {
+  const map = new Map<number, number>();
+  const stack: Array<number> = [];
+  for (let idx = 0; idx < text.length; idx += 1) {
+    const ch = text[idx];
+    if (ch === "(") {
+      stack.push(idx);
+    } else if (ch === ")" && stack.length > 0) {
+      map.set(stack.pop()!, idx);
+    }
+  }
+  return map;
+}
+
 /**
  * Single-pass linear parser for inline CommonMark syntax inside Adaptive Card TextBlocks
  * (`**bold**`, `*italic*`, `` `code` ``, `[label](https://...)`).
@@ -1316,8 +1330,7 @@ export function parseInlineCardMarkdown(text: string): ReadonlyArray<CardInlineN
   let nextSingleStar = -2;
   let nextOpenBracket = -2;
   let nextCloseBracket = -2;
-  let lastCheckedParenOpen = -1;
-  let lastCloseParen = -2;
+  let matchingCloseParens: ReadonlyMap<number, number> | null = null;
 
   const flushPlain = (end: number) => {
     if (end > plainStart) {
@@ -1394,34 +1407,24 @@ export function parseInlineCardMarkdown(text: string): ReadonlyArray<CardInlineN
       }
       const hasInnerOpenBracket = nextOpenBracket !== -1 && nextOpenBracket < nextCloseBracket;
       if (!hasInnerOpenBracket && nextCloseBracket > i + 1 && text[nextCloseBracket + 1] === "(") {
-        if (lastCloseParen === -2) {
-          lastCloseParen = text.lastIndexOf(")");
+        if (matchingCloseParens === null) {
+          matchingCloseParens = buildMatchingCloseParens(text);
         }
-        const parenStart = nextCloseBracket + 2;
-        if (parenStart <= lastCloseParen && parenStart !== lastCheckedParenOpen) {
-          lastCheckedParenOpen = parenStart;
-          const scanLimit = Math.min(lastCloseParen, parenStart + 2048);
-          let depth = 1;
-          let scan = parenStart;
-          while (scan <= scanLimit && depth > 0) {
-            if (text[scan] === "(") depth += 1;
-            else if (text[scan] === ")") depth -= 1;
-            if (depth > 0) scan += 1;
+        const openParen = nextCloseBracket + 1;
+        const closeParen = matchingCloseParens.get(openParen);
+        if (closeParen !== undefined && closeParen > openParen + 1) {
+          const label = text.slice(i + 1, nextCloseBracket);
+          const rawUrl = text.slice(openParen + 1, closeParen);
+          const safeHref = sanitizeExternalUrl(rawUrl);
+          flushPlain(i);
+          if (safeHref !== null) {
+            nodes.push({ kind: "link", label, href: safeHref });
+          } else {
+            nodes.push({ kind: "text", text: label });
           }
-          if (depth === 0 && scan > parenStart) {
-            const label = text.slice(i + 1, nextCloseBracket);
-            const rawUrl = text.slice(parenStart, scan);
-            const safeHref = sanitizeExternalUrl(rawUrl);
-            flushPlain(i);
-            if (safeHref !== null) {
-              nodes.push({ kind: "link", label, href: safeHref });
-            } else {
-              nodes.push({ kind: "text", text: label });
-            }
-            i = scan + 1;
-            plainStart = i;
-            continue;
-          }
+          i = closeParen + 1;
+          plainStart = i;
+          continue;
         }
       }
     }

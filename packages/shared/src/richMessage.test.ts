@@ -155,5 +155,13 @@ describe("richMessage", () => {
     const manyBrackets = "[".repeat(20_000) + " [ok](https://github.com/Stoffbergie/teamdust)";
     const parsedMany = parseInlineCardMarkdown(manyBrackets);
     expect(parsedMany.some((n) => n.kind === "link" && n.label === "ok")).toBe(true);
+
+    const longSignedUrl = `https://acme.sharepoint.com/download?sig=${"a".repeat(3000)}`;
+    const parsedLong = parseInlineCardMarkdown(`[Download](${longSignedUrl})`);
+    expect(
+      parsedLong.some(
+        (n) => n.kind === "link" && n.label === "Download" && n.href === longSignedUrl,
+      ),
+    ).toBe(true);
   });
 });
