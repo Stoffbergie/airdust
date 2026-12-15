@@ -3,22 +3,26 @@ import Link from "@tiptap/extension-link";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
-  AtSign,
-  Bold,
-  Code,
-  Italic,
-  List,
-  Paperclip,
-  SendHorizontal,
-  Strikethrough,
-  X,
+  AtSignIcon,
+  BoldIcon,
+  CodeIcon,
+  ItalicIcon,
+  ListIcon,
+  PaperclipIcon,
+  StrikethroughIcon,
+  XIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+
+import { Button } from "./ui/button.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
+import { ICON } from "./ui/icons.tsx";
 
 interface MessageComposerProps {
   readonly placeholder: string;
   readonly members: ReadonlyArray<ConversationMember>;
   readonly replyTo: Message | null;
+  readonly compact?: boolean;
   readonly onClearReplyTo: () => void;
   readonly onSend: (payload: {
     readonly html: string;
@@ -48,6 +52,7 @@ export function MessageComposer({
   placeholder,
   members,
   replyTo,
+  compact = false,
   onClearReplyTo,
   onSend,
   onSendAttachment,
@@ -98,6 +103,7 @@ export function MessageComposer({
     setSending(false);
     if (ok) {
       editor.commands.clearContent();
+      setIsEmpty(true);
       setMentions([]);
       onClearReplyTo();
     } else {
@@ -122,7 +128,7 @@ export function MessageComposer({
     setMentionPickerOpen(false);
   };
 
-  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFilePick = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || !onSendAttachment) return;
@@ -135,131 +141,107 @@ export function MessageComposer({
         mimeType: file.type || "application/octet-stream",
         dataBase64,
       });
-      if (!ok) setSendError("Attachment failed to upload.");
+      if (!ok) setSendError(`Could not upload ${file.name}.`);
     } catch {
-      setSendError("Could not read selected file.");
+      setSendError(`Could not read ${file.name}.`);
     } finally {
       setSending(false);
     }
   };
 
   return (
-    <div className="border-t border-[var(--hairline)] bg-[var(--ground)] px-5 py-3">
-      {replyTo !== null ? (
-        <div className="mb-2 flex items-center justify-between gap-2 rounded-md border-l-2 border-[var(--accent)] bg-[var(--faint)] px-3 py-1.5 text-[12.5px]">
-          <div className="min-w-0">
-            <span className="font-medium text-[var(--fg)]">
-              Replying to {replyTo.fromDisplayName}
-            </span>
-            <p className="truncate text-[var(--muted)]">{replyTo.plainText}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClearReplyTo}
-            aria-label="Cancel quote reply"
-            className="rounded p-1 text-[var(--icon)] hover:bg-[var(--soft)]"
-          >
-            <X className="size-3.5" />
-          </button>
-        </div>
-      ) : null}
-
+    <div className={compact ? "px-4 pt-2 pb-4" : "px-reader pt-2 pb-5"}>
       {sendError !== null ? (
-        <div className="mb-2 rounded-md bg-[var(--danger)]/10 px-3 py-1.5 text-[12.5px] text-[var(--danger)]">
+        <div className="mb-2 rounded-row bg-soft px-3.5 py-2 text-label text-danger">
           {sendError}
         </div>
       ) : null}
 
-      <div className="relative rounded-lg border border-[var(--composer-border)] bg-[var(--composer)] px-3 pt-2.5 pb-2 focus-within:border-[var(--accent)]">
-        <div className="tiptap-editor relative">
+      <div className="relative rounded-composer border border-composer-border bg-composer shadow-popover">
+        {replyTo !== null ? (
+          <div className="flex items-center justify-between gap-2 border-b border-composer-divider px-4 py-2 text-label">
+            <div className="min-w-0 border-l-2 border-hairline-strong pl-2.5">
+              <span className="font-medium text-fg">Replying to {replyTo.fromDisplayName}</span>
+              <p className="truncate text-secondary">{replyTo.plainText}</p>
+            </div>
+            <IconButton label="Cancel quote reply" size="header" onClick={onClearReplyTo}>
+              <XIcon {...ICON} />
+            </IconButton>
+          </div>
+        ) : null}
+
+        <div className="tiptap-editor relative px-4 pt-3.5 pb-2.5">
           {isEmpty ? (
-            <span className="pointer-events-none absolute top-0 left-0 text-[14px] leading-[1.48] text-[var(--muted)]">
+            <span className="pointer-events-none absolute top-3.5 left-4 text-body text-secondary">
               {placeholder}
             </span>
           ) : null}
           <EditorContent editor={editor} />
         </div>
 
-        <div className="mt-2 flex items-center justify-between border-t border-[var(--hairline)] pt-1.5">
+        <div className="flex items-center justify-between border-t border-composer-divider px-2.5 py-2">
           <div className="flex items-center gap-0.5">
-            <button
-              type="button"
+            <IconButton
+              label="Bold"
+              size="header"
+              active={editor?.isActive("bold") ?? false}
               onClick={() => editor?.chain().focus().toggleBold().run()}
-              aria-label="Bold"
-              className={`rounded p-1.5 text-[var(--icon)] hover:bg-[var(--soft)] ${
-                editor?.isActive("bold") ? "bg-[var(--soft)] text-[var(--fg)]" : ""
-              }`}
             >
-              <Bold className="size-3.5" />
-            </button>
-            <button
-              type="button"
+              <BoldIcon size={15} strokeWidth={2.2} />
+            </IconButton>
+            <IconButton
+              label="Italic"
+              size="header"
+              active={editor?.isActive("italic") ?? false}
               onClick={() => editor?.chain().focus().toggleItalic().run()}
-              aria-label="Italic"
-              className={`rounded p-1.5 text-[var(--icon)] hover:bg-[var(--soft)] ${
-                editor?.isActive("italic") ? "bg-[var(--soft)] text-[var(--fg)]" : ""
-              }`}
             >
-              <Italic className="size-3.5" />
-            </button>
-            <button
-              type="button"
+              <ItalicIcon size={15} strokeWidth={2.2} />
+            </IconButton>
+            <IconButton
+              label="Strikethrough"
+              size="header"
+              active={editor?.isActive("strike") ?? false}
               onClick={() => editor?.chain().focus().toggleStrike().run()}
-              aria-label="Strikethrough"
-              className={`rounded p-1.5 text-[var(--icon)] hover:bg-[var(--soft)] ${
-                editor?.isActive("strike") ? "bg-[var(--soft)] text-[var(--fg)]" : ""
-              }`}
             >
-              <Strikethrough className="size-3.5" />
-            </button>
-            <button
-              type="button"
+              <StrikethroughIcon size={15} strokeWidth={2.2} />
+            </IconButton>
+            <IconButton
+              label="Inline code"
+              size="header"
+              active={editor?.isActive("code") ?? false}
               onClick={() => editor?.chain().focus().toggleCode().run()}
-              aria-label="Inline code"
-              className={`rounded p-1.5 text-[var(--icon)] hover:bg-[var(--soft)] ${
-                editor?.isActive("code") ? "bg-[var(--soft)] text-[var(--fg)]" : ""
-              }`}
             >
-              <Code className="size-3.5" />
-            </button>
-            <button
-              type="button"
+              <CodeIcon size={15} strokeWidth={2.2} />
+            </IconButton>
+            <IconButton
+              label="Bullet list"
+              size="header"
+              active={editor?.isActive("bulletList") ?? false}
               onClick={() => editor?.chain().focus().toggleBulletList().run()}
-              aria-label="Bullet list"
-              className={`rounded p-1.5 text-[var(--icon)] hover:bg-[var(--soft)] ${
-                editor?.isActive("bulletList") ? "bg-[var(--soft)] text-[var(--fg)]" : ""
-              }`}
             >
-              <List className="size-3.5" />
-            </button>
+              <ListIcon size={15} strokeWidth={2.2} />
+            </IconButton>
 
             {members.length > 0 ? (
               <div className="relative">
-                <button
-                  type="button"
+                <IconButton
+                  label="Mention someone"
+                  size="header"
+                  active={mentionPickerOpen}
                   onClick={() => setMentionPickerOpen((open) => !open)}
-                  aria-label="Mention someone"
-                  className="rounded p-1.5 text-[var(--icon)] hover:bg-[var(--soft)] hover:text-[var(--fg)]"
                 >
-                  <AtSign className="size-3.5" />
-                </button>
+                  <AtSignIcon size={15} strokeWidth={2.2} />
+                </IconButton>
                 {mentionPickerOpen ? (
-                  <div className="absolute bottom-9 left-0 z-30 w-52 rounded-lg border border-[var(--popover-border)] bg-[var(--popover)] p-1 shadow-[var(--shadow-popover)]">
+                  <div className="absolute bottom-full left-0 z-30 mb-1.5 w-56 rounded-popover border border-popover-border bg-popover p-1.5 shadow-popover">
                     {members.map((member) => (
                       <button
                         key={member.mri}
                         type="button"
                         onClick={() => insertMention(member)}
-                        className="flex w-full flex-col rounded px-2.5 py-1.5 text-left hover:bg-[var(--soft)]"
+                        className="flex h-8 w-full items-center truncate rounded-row px-2.5 text-left text-label text-fg hover:bg-popover-chosen"
                       >
-                        <span className="text-[12.5px] font-medium text-[var(--fg)]">
-                          {member.displayName}
-                        </span>
-                        {member.email ? (
-                          <span className="truncate text-[11px] text-[var(--muted)]">
-                            {member.email}
-                          </span>
-                        ) : null}
+                        {member.displayName}
                       </button>
                     ))}
                   </div>
@@ -273,30 +255,27 @@ export function MessageComposer({
                   ref={fileInputRef}
                   type="file"
                   className="hidden"
-                  onChange={(event) => void handleFileChange(event)}
+                  onChange={(event) => void handleFilePick(event)}
                 />
-                <button
-                  type="button"
+                <IconButton
+                  label="Attach file"
+                  size="header"
                   onClick={() => fileInputRef.current?.click()}
-                  aria-label="Attach file"
-                  className="rounded p-1.5 text-[var(--icon)] hover:bg-[var(--soft)] hover:text-[var(--fg)]"
                 >
-                  <Paperclip className="size-3.5" />
-                </button>
+                  <PaperclipIcon size={15} strokeWidth={2.2} />
+                </IconButton>
               </>
             ) : null}
           </div>
 
-          <button
-            type="button"
-            disabled={sending}
+          <Button
+            tone="soft"
+            disabled={sending || isEmpty}
             onClick={() => void handleSubmit()}
-            aria-label="Send message"
-            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 py-1 text-[12.5px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="h-header-button px-3.5 text-label"
           >
-            <SendHorizontal className="size-3.5" />
             Send
-          </button>
+          </Button>
         </div>
       </div>
     </div>

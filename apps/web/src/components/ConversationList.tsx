@@ -1,179 +1,272 @@
 import { LegendList } from "@legendapp/list/react";
-import type { Conversation, ConversationKind, PresenceInfo } from "@teamdust/contracts";
-import { initialsFromLabel } from "@teamdust/shared/avatarMri";
+import type { Conversation, PresenceInfo } from "@teamdust/contracts";
 import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
-import { Bookmark, Clock, Hash, Plus, Star, Users, Video } from "lucide-react";
+import {
+  BookmarkIcon,
+  ClockIcon,
+  SearchIcon,
+  SquarePenIcon,
+  StarIcon,
+  UsersIcon,
+  VideoIcon,
+  XIcon,
+} from "lucide-react";
 import { useMemo } from "react";
 
 import { useNowMillis } from "../lib/useNow.ts";
+import { SenderAvatar } from "./SenderAvatar.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
+import { ICON, MARKER_ICON, SidebarToggleGlyph } from "./ui/icons.tsx";
 
-export type ChatKindFilter = "all" | "dm" | "group" | "meeting";
+export type ChatKindFilter = "all" | "oneOnOne" | "group" | "meeting";
 
 interface ConversationListProps {
   readonly heading: string;
   readonly conversations: ReadonlyArray<Conversation>;
   readonly selectedId: string | null;
   readonly presenceByMri: Readonly<Record<string, PresenceInfo>>;
+  readonly sidebarCollapsed: boolean;
   readonly showKindFilter: boolean;
   readonly kindFilter: ChatKindFilter;
-  readonly query: string;
-  readonly onKindFilterChange: (filter: ChatKindFilter) => void;
-  readonly onQueryChange: (query: string) => void;
+  readonly searchActive: boolean;
+  readonly searchQuery: string;
+  readonly onToggleSidebar: () => void;
+  readonly onKindFilterChange: (kind: ChatKindFilter) => void;
+  readonly onSearchActiveChange: (active: boolean) => void;
+  readonly onSearchQueryChange: (query: string) => void;
   readonly onSelect: (conversationId: string) => void;
   readonly onNewChat: () => void;
 }
 
-const PRESENCE_DOT: Readonly<Record<string, string>> = {
-  Available: "bg-emerald-500",
-  Busy: "bg-rose-500",
-  DoNotDisturb: "bg-rose-600",
-  BeRightBack: "bg-amber-500",
-  Away: "bg-amber-400",
-};
-
-function kindIcon(kind: ConversationKind) {
-  if (kind === "channel") return <Hash className="size-3.5 text-[var(--icon)]" />;
-  if (kind === "meeting") return <Video className="size-3.5 text-[var(--icon)]" />;
-  if (kind === "group") return <Users className="size-3.5 text-[var(--icon)]" />;
-  return null;
-}
+const KIND_CHIPS: ReadonlyArray<{ readonly id: ChatKindFilter; readonly label: string }> = [
+  { id: "all", label: "All" },
+  { id: "oneOnOne", label: "Direct" },
+  { id: "group", label: "Groups" },
+  { id: "meeting", label: "Meetings" },
+];
 
 export function ConversationList({
   heading,
   conversations,
   selectedId,
   presenceByMri,
+  sidebarCollapsed,
   showKindFilter,
   kindFilter,
-  query,
+  searchActive,
+  searchQuery,
+  onToggleSidebar,
   onKindFilterChange,
-  onQueryChange,
+  onSearchActiveChange,
+  onSearchQueryChange,
   onSelect,
   onNewChat,
 }: ConversationListProps) {
   const nowMillis = useNowMillis();
   const listData = useMemo(() => [...conversations], [conversations]);
+  const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
 
   return (
     <section
       aria-label={heading}
-      className="flex h-full w-80 shrink-0 flex-col border-r border-[var(--hairline)] bg-[var(--ground)]"
+      className="flex h-full w-list shrink-0 flex-col border-r border-hairline"
     >
-      <div className="flex items-center justify-between px-4 pt-4 pb-2">
-        <h2 className="text-[16px] font-semibold tracking-tight text-[var(--fg)]">{heading}</h2>
-        <button
-          type="button"
-          onClick={onNewChat}
-          aria-label="New chat"
-          className="rounded-md p-1.5 text-[var(--icon)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--fg)]"
-        >
-          <Plus className="size-4" />
-        </button>
-      </div>
+      <header className="app-drag flex h-list-header shrink-0 items-center gap-0.5 px-3.5 pt-3 pb-1">
+        {sidebarCollapsed ? (
+          <div className="flex shrink-0 items-center gap-3.5">
+            {isDesktop ? (
+              <span className="h-3 w-window-buttons shrink-0" aria-hidden="true" />
+            ) : null}
+            <IconButton label="Show sidebar" size="header" onClick={onToggleSidebar}>
+              <SidebarToggleGlyph />
+            </IconButton>
+          </div>
+        ) : null}
 
-      <div className="space-y-2 px-3 pb-2.5">
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          placeholder="Filter conversations..."
-          className="w-full rounded-md border border-[var(--hairline-strong)] bg-[var(--faint)] px-2.5 py-1.5 text-[13px] text-[var(--fg)] placeholder:text-[var(--muted)] outline-none focus:border-[var(--accent)]"
-        />
-        {showKindFilter ? (
-          <div className="flex gap-1">
-            {(
-              [
-                { id: "all", label: "All" },
-                { id: "dm", label: "Direct" },
-                { id: "group", label: "Groups" },
-                { id: "meeting", label: "Meetings" },
-              ] as const
-            ).map((chip) => (
+        {searchActive ? (
+          <input
+            autoFocus
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Search"
+            aria-label="Search messages and chats"
+            value={searchQuery}
+            onChange={(event) => onSearchQueryChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                onSearchQueryChange("");
+                onSearchActiveChange(false);
+              }
+            }}
+            className={`app-no-drag h-7 min-w-0 flex-1 select-text bg-transparent text-title text-fg outline-none placeholder:text-secondary [&::-webkit-search-cancel-button]:hidden ${
+              sidebarCollapsed ? "pl-2" : "pl-2.5"
+            }`}
+          />
+        ) : (
+          <h1
+            className={`min-w-0 flex-1 truncate text-title text-fg ${
+              sidebarCollapsed ? "pl-2" : "pl-2.5"
+            }`}
+          >
+            {heading}
+          </h1>
+        )}
+
+        {searchActive ? (
+          <IconButton
+            label="Close search"
+            size="header"
+            onClick={() => {
+              onSearchQueryChange("");
+              onSearchActiveChange(false);
+            }}
+          >
+            <XIcon {...ICON} />
+          </IconButton>
+        ) : (
+          <IconButton label="Search" size="header" onClick={() => onSearchActiveChange(true)}>
+            <SearchIcon {...ICON} />
+          </IconButton>
+        )}
+
+        <IconButton label="New chat" size="header" primary onClick={onNewChat}>
+          <SquarePenIcon {...ICON} />
+        </IconButton>
+      </header>
+
+      {showKindFilter && !searchActive ? (
+        <div
+          role="group"
+          aria-label="Filter conversations"
+          className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto px-6 pt-1 pb-2"
+        >
+          {KIND_CHIPS.map((chip) => {
+            const active = kindFilter === chip.id;
+            return (
               <button
                 key={chip.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onKindFilterChange(chip.id)}
-                className={`rounded-md px-2 py-0.5 text-[12px] transition-colors ${
-                  kindFilter === chip.id
-                    ? "bg-[var(--open)] font-medium text-[var(--fg)]"
-                    : "text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--fg)]"
+                className={`flex h-chip shrink-0 items-center rounded-full px-3 text-ui transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
+                  active
+                    ? "bg-popover-chosen text-fg ring-1 ring-inset ring-pill-border"
+                    : "bg-soft text-fg-read hover:text-fg"
                 }`}
               >
                 {chip.label}
               </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
+            );
+          })}
+        </div>
+      ) : null}
 
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 px-2.5 pt-1 pb-3">
         {listData.length === 0 ? (
-          <div className="px-4 py-10 text-center text-[13px] text-[var(--muted)]">
-            No conversations here.
+          <div className="flex h-40 flex-col items-center justify-center px-6 text-center">
+            <p className="text-ui text-secondary">
+              {searchActive ? "No conversations match." : "Nothing here yet."}
+            </p>
           </div>
         ) : (
           <LegendList
             data={listData}
             keyExtractor={(item) => item.id}
-            estimatedItemSize={66}
-            extraData={selectedId}
-            recycleItems
+            estimatedItemSize={54}
+            extraData={{ selectedId, nowMillis, presenceByMri }}
             style={{ height: "100%" }}
             renderItem={({ item }) => {
               const selected = item.id === selectedId;
+              const unread = item.isUnread || item.unreadCount > 0;
               const presence = item.otherMri ? presenceByMri[item.otherMri] : undefined;
-              const presenceDotClass = presence ? PRESENCE_DOT[presence.availability] : undefined;
-              const icon = kindIcon(item.kind);
+              const snoozed =
+                item.snoozedUntil !== null && Date.parse(item.snoozedUntil) > nowMillis;
               const timestamp = item.lastMessageAt
                 ? formatCompactTimestamp(item.lastMessageAt, nowMillis)
                 : "";
+
+              let avatar: React.ReactNode;
+              if (item.kind === "meeting") {
+                avatar = (
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-soft text-icon">
+                    <VideoIcon size={14} strokeWidth={2.1} />
+                  </span>
+                );
+              } else if (item.kind === "group") {
+                avatar = (
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-soft text-icon">
+                    <UsersIcon size={14} strokeWidth={2.1} />
+                  </span>
+                );
+              } else {
+                avatar = (
+                  <SenderAvatar
+                    label={item.title}
+                    seed={item.otherMri ?? item.id}
+                    size={28}
+                    availability={presence?.availability}
+                    ringSurface={selected ? "open" : "ground"}
+                  />
+                );
+              }
+
               return (
-                <div className="px-2 py-0.5">
+                <div className="h-row-slot pb-0.5">
                   <button
                     type="button"
+                    aria-current={selected ? "true" : undefined}
                     onClick={() => onSelect(item.id)}
-                    className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
-                      selected ? "bg-[var(--open)]" : "hover:bg-[var(--faint)]"
+                    className={`flex h-row w-full items-center gap-2.5 rounded-row px-3.5 text-left outline-none transition-colors duration-120 ease-(--ease-out-quick) ${
+                      selected ? "bg-open" : "hover:bg-faint"
                     }`}
                   >
-                    <div className="relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--soft)] text-[11px] font-semibold text-[var(--fg-read)]">
-                      {icon ?? initialsFromLabel(item.title)}
-                      {presenceDotClass ? (
+                    {avatar}
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <div className="flex h-5 items-center gap-2">
                         <span
-                          className={`absolute right-0 bottom-0 size-2.5 rounded-full ring-2 ring-[var(--ground)] ${presenceDotClass}`}
-                        />
-                      ) : null}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`truncate text-[13.5px] ${
-                            item.isUnread || item.unreadCount > 0
-                              ? "font-semibold text-[var(--fg)]"
-                              : "font-medium text-[var(--fg-read)]"
+                          className={`min-w-0 flex-1 truncate text-row ${
+                            unread ? "font-semibold text-fg" : "text-sender-read"
                           }`}
                         >
-                          {item.teamName ? `${item.teamName} / ${item.title}` : item.title}
+                          {item.teamName ? `${item.teamName} / #${item.title}` : item.title}
                         </span>
-                        <span className="shrink-0 text-[11px] tabular-nums text-[var(--muted)]">
+                        {item.favorite ? (
+                          <StarIcon
+                            {...MARKER_ICON}
+                            aria-label="Favorite"
+                            className="shrink-0 fill-amber text-amber"
+                          />
+                        ) : null}
+                        {item.saved ? (
+                          <BookmarkIcon
+                            {...MARKER_ICON}
+                            aria-label="Saved"
+                            className="shrink-0 text-secondary"
+                          />
+                        ) : null}
+                        {snoozed ? (
+                          <ClockIcon
+                            {...MARKER_ICON}
+                            aria-label="Snoozed"
+                            className="shrink-0 text-secondary"
+                          />
+                        ) : null}
+                        <span
+                          className={`tabular shrink-0 text-row-meta ${
+                            unread ? "text-icon" : "text-row-quiet"
+                          }`}
+                        >
                           {timestamp}
                         </span>
                       </div>
-                      <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <span className="truncate text-[12.5px] text-[var(--muted)]">
-                          {item.lastMessageText || "No messages yet"}
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1">
-                          {item.favorite ? <Star className="size-3 text-[var(--amber)]" /> : null}
-                          {item.saved ? <Bookmark className="size-3 text-[var(--accent)]" /> : null}
-                          {item.snoozedUntil ? (
-                            <Clock className="size-3 text-[var(--muted)]" />
-                          ) : null}
-                          {item.isUnread || item.unreadCount > 0 ? (
-                            <span className="size-2 rounded-full bg-[var(--accent)]" />
-                          ) : null}
-                        </span>
-                      </div>
+                      <p
+                        className={`truncate text-label ${unread ? "text-icon" : "text-row-quiet"}`}
+                      >
+                        {item.lastMessageText || "No messages yet"}
+                      </p>
                     </div>
                   </button>
                 </div>

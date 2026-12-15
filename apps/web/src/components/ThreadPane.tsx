@@ -1,25 +1,28 @@
 import { LegendList } from "@legendapp/list/react";
 import type { Conversation, Message, MessageMention, PresenceInfo } from "@teamdust/contracts";
-import { initialsFromLabel } from "@teamdust/shared/avatarMri";
 import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
 import {
-  Bookmark,
-  Check,
-  Clock,
-  Hash,
-  MailOpen,
-  MessageSquareReply,
-  Pencil,
-  Reply,
-  Star,
-  Trash2,
-  Users,
-  X,
+  BookmarkIcon,
+  ClockIcon,
+  CommandIcon,
+  HashIcon,
+  MailOpenIcon,
+  MessageSquareReplyIcon,
+  PencilIcon,
+  ReplyIcon,
+  StarIcon,
+  Trash2Icon,
+  UsersIcon,
+  XIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { useNowMillis } from "../lib/useNow.ts";
 import { MessageComposer } from "./MessageComposer.tsx";
+import { SenderAvatar } from "./SenderAvatar.tsx";
+import { Button } from "./ui/button.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
+import { ICON, SidebarToggleGlyph } from "./ui/icons.tsx";
 
 const REACTION_CHOICES: ReadonlyArray<{ readonly key: string; readonly emoji: string }> = [
   { key: "like", emoji: "👍" },
@@ -41,6 +44,9 @@ interface ThreadPaneProps {
   readonly threadReplies: ReadonlyArray<Message>;
   readonly presenceByMri: Readonly<Record<string, PresenceInfo>>;
   readonly replyTo: Message | null;
+  readonly showSidebarToggle?: boolean;
+  readonly onToggleSidebar?: () => void;
+  readonly onOpenPalette: () => void;
   readonly onSetReplyTo: (message: Message | null) => void;
   readonly onOpenThread: (message: Message | null) => void;
   readonly onSendMessage: (payload: {
@@ -115,86 +121,89 @@ function MessageRow({
   const time = formatCompactTimestamp(item.createdAt, nowMillis);
   let messageBody: React.ReactNode;
   if (item.deleted) {
-    messageBody = (
-      <p className="mt-1 text-[13.5px] italic text-[var(--muted)]">This message was deleted.</p>
-    );
+    messageBody = <p className="mt-1 text-body italic text-secondary">This message was deleted.</p>;
   } else if (editing) {
     messageBody = (
-      <div className="mt-1.5 space-y-2">
+      <div className="mt-2 space-y-2.5">
         <textarea
           value={editDraft}
           onChange={(event) => setEditDraft(event.target.value)}
           rows={2}
-          className="w-full rounded-md border border-[var(--accent)] bg-[var(--composer)] px-2.5 py-1.5 text-[13.5px] text-[var(--fg)] outline-none"
+          className="w-full select-text rounded-row border border-composer-border bg-composer px-3.5 py-2.5 text-body text-fg outline-none focus:border-hairline-strong"
         />
-        <div className="flex gap-1.5">
-          <button
-            type="button"
+        <div className="flex items-center gap-2">
+          <Button
+            tone="main"
             disabled={saving}
             onClick={() => void commitEdit()}
-            className="inline-flex items-center gap-1 rounded-md bg-[var(--accent)] px-2.5 py-1 text-[12px] font-medium text-white disabled:opacity-50"
+            className="h-header-button px-3 text-label"
           >
-            <Check className="size-3.5" />
             Save
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            tone="plain"
             onClick={() => setEditing(false)}
-            className="rounded-md px-2.5 py-1 text-[12px] text-[var(--muted)] hover:bg-[var(--soft)]"
+            className="h-header-button px-3 text-label"
           >
             Cancel
-          </button>
+          </Button>
         </div>
       </div>
     );
   } else {
     messageBody = (
-      <p className="mt-0.5 whitespace-pre-wrap break-words text-[14px] leading-[22px] text-[var(--fg-body)]">
+      <p className="mt-1 select-text whitespace-pre-wrap break-words text-body text-fg-body">
         {item.plainText}
       </p>
     );
   }
 
   return (
-    <article className="group relative mb-3 rounded-lg px-3 py-2 transition-colors hover:bg-[var(--faint)]">
+    <article className="group relative -mx-3 mb-1 rounded-row px-3 py-3 transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint/70">
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--soft)] text-[11px] font-semibold text-[var(--fg-read)]">
-          {initialsFromLabel(item.fromDisplayName)}
-        </div>
+        <SenderAvatar
+          label={item.fromDisplayName}
+          seed={item.fromMri}
+          own={item.isSelf}
+          size={36}
+          className="mt-px"
+        />
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <span className="text-[13.5px] font-semibold text-[var(--fg)]">
-              {item.fromDisplayName}
-            </span>
-            <span className="text-[11.5px] tabular-nums text-[var(--muted)]">{time}</span>
-            {item.editedAt ? (
-              <span className="text-[11px] text-[var(--muted)]">(edited)</span>
-            ) : null}
+          <div className="flex items-baseline justify-between gap-3">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <span className="select-text truncate text-ui font-medium text-fg">
+                {item.fromDisplayName}
+              </span>
+              {item.editedAt ? (
+                <span className="shrink-0 text-row-meta text-muted">edited</span>
+              ) : null}
+            </div>
+            <span className="tabular shrink-0 text-meta text-secondary">{time}</span>
           </div>
 
           {item.quote !== null ? (
-            <div className="mt-1.5 rounded border-l-2 border-[var(--hairline-strong)] bg-[var(--faint)] px-2.5 py-1 text-[12.5px]">
-              <div className="font-medium text-[var(--fg-read)]">{item.quote.authorName}</div>
-              <div className="truncate text-[var(--muted)]">{item.quote.content}</div>
+            <div className="my-2 border-l-2 border-hairline-strong pl-3 text-label">
+              <div className="font-medium text-fg-read">{item.quote.authorName}</div>
+              <div className="truncate text-secondary">{item.quote.content}</div>
             </div>
           ) : null}
 
           {messageBody}
 
           {item.attachments.length > 0 ? (
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="mt-2.5 flex flex-wrap gap-2">
               {item.attachments.map((att) =>
                 att.isImage && att.url ? (
                   <img
                     key={att.id}
                     src={att.url}
                     alt={att.name}
-                    className="max-h-56 rounded-lg border border-[var(--hairline)]"
+                    className="max-h-60 rounded-row border border-hairline-strong"
                   />
                 ) : (
                   <span
                     key={att.id}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--hairline-strong)] bg-[var(--faint)] px-2.5 py-1 text-[12px] text-[var(--fg-read)]"
+                    className="inline-flex h-chip items-center gap-1.5 rounded-full bg-soft px-3 text-label text-fg-read"
                   >
                     {att.name}
                   </span>
@@ -203,41 +212,43 @@ function MessageRow({
             </div>
           ) : null}
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {item.reactions.map((reaction) => (
-              <button
-                key={reaction.key}
-                type="button"
-                onClick={() => void onToggleReaction(item.id, reaction.key, reaction.selfReacted)}
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] transition-colors ${
-                  reaction.selfReacted
-                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg)]"
-                    : "border-[var(--hairline-strong)] bg-[var(--faint)] text-[var(--secondary)] hover:bg-[var(--soft)]"
-                }`}
-              >
-                <span>{reactionEmoji(reaction.key)}</span>
-                <span className="tabular-nums">{reaction.count}</span>
-              </button>
-            ))}
+          {item.reactions.length > 0 || isChannel ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              {item.reactions.map((reaction) => (
+                <button
+                  key={reaction.key}
+                  type="button"
+                  onClick={() => void onToggleReaction(item.id, reaction.key, reaction.selfReacted)}
+                  className={`inline-flex h-chip items-center gap-1.5 rounded-full px-2.5 text-label transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
+                    reaction.selfReacted
+                      ? "bg-popover-chosen font-medium text-fg ring-1 ring-inset ring-pill-border"
+                      : "bg-soft text-fg-read hover:text-fg"
+                  }`}
+                >
+                  <span>{reactionEmoji(reaction.key)}</span>
+                  <span className="tabular">{reaction.count}</span>
+                </button>
+              ))}
 
-            {isChannel ? (
-              <button
-                type="button"
-                onClick={() => onOpenThread(item)}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]"
-              >
-                <MessageSquareReply className="size-3.5" />
-                {item.replyCount > 0
-                  ? `${item.replyCount} ${item.replyCount === 1 ? "reply" : "replies"}`
-                  : "Reply in thread"}
-              </button>
-            ) : null}
-          </div>
+              {isChannel ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenThread(item)}
+                  className="inline-flex h-chip items-center gap-1.5 rounded-full bg-soft px-3 text-label text-fg-read transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) hover:text-fg active:[scale:var(--motion-press-scale)]"
+                >
+                  <MessageSquareReplyIcon size={13} strokeWidth={2.2} />
+                  {item.replyCount > 0
+                    ? `${item.replyCount} ${item.replyCount === 1 ? "reply" : "replies"}`
+                    : "Reply in thread"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
 
       {!item.deleted && !editing ? (
-        <div className="pointer-events-none absolute top-1.5 right-2 flex items-center gap-0.5 rounded-md border border-[var(--popover-border)] bg-[var(--popover)] p-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
+        <div className="pointer-events-none absolute top-2 right-2 flex items-center gap-0.5 rounded-popover border border-popover-border bg-popover p-0.5 opacity-0 shadow-popover transition-opacity duration-120 ease-(--ease-out-quick) group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
           {REACTION_CHOICES.slice(0, 3).map((choice) => {
             const reacted = item.reactions.some((r) => r.key === choice.key && r.selfReacted);
             return (
@@ -246,38 +257,27 @@ function MessageRow({
                 type="button"
                 aria-label={`React ${choice.key}`}
                 onClick={() => void onToggleReaction(item.id, choice.key, reacted)}
-                className="rounded px-1.5 py-0.5 text-[13px] hover:bg-[var(--soft)]"
+                className="flex size-header-button items-center justify-center rounded-button text-ui transition-colors hover:bg-soft"
               >
                 {choice.emoji}
               </button>
             );
           })}
-          <button
-            type="button"
-            aria-label="Quote reply"
-            onClick={() => onSetReplyTo(item)}
-            className="rounded p-1 text-[var(--icon)] hover:bg-[var(--soft)] hover:text-[var(--fg)]"
-          >
-            <Reply className="size-3.5" />
-          </button>
+          <IconButton label="Quote reply" size="header" onClick={() => onSetReplyTo(item)}>
+            <ReplyIcon size={15} strokeWidth={2.2} />
+          </IconButton>
           {item.isSelf ? (
             <>
-              <button
-                type="button"
-                aria-label="Edit message"
-                onClick={startEdit}
-                className="rounded p-1 text-[var(--icon)] hover:bg-[var(--soft)] hover:text-[var(--fg)]"
-              >
-                <Pencil className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label="Delete message"
+              <IconButton label="Edit message" size="header" onClick={startEdit}>
+                <PencilIcon size={14} strokeWidth={2.2} />
+              </IconButton>
+              <IconButton
+                label="Delete message"
+                size="header"
                 onClick={() => void onDeleteMessage(item.id)}
-                className="rounded p-1 text-[var(--icon)] hover:bg-[var(--soft)] hover:text-[var(--danger)]"
               >
-                <Trash2 className="size-3.5" />
-              </button>
+                <Trash2Icon size={14} strokeWidth={2.2} />
+              </IconButton>
             </>
           ) : null}
         </div>
@@ -293,6 +293,9 @@ export function ThreadPane({
   threadReplies,
   presenceByMri,
   replyTo,
+  showSidebarToggle = false,
+  onToggleSidebar,
+  onOpenPalette,
   onSetReplyTo,
   onOpenThread,
   onSendMessage,
@@ -309,15 +312,23 @@ export function ThreadPane({
 
   const nowMillis = useNowMillis();
   const messageData = useMemo(() => [...messages], [messages]);
+  const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
 
   if (conversation === null) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center bg-[var(--ground)] px-6 text-center">
-        <p className="text-[15px] font-medium text-[var(--fg)]">No conversation selected</p>
-        <p className="mt-1 text-[13px] text-[var(--muted)]">
-          Pick a chat or channel on the left, or press Cmd+K to jump anywhere.
-        </p>
-      </div>
+      <main className="reader-ground relative flex min-w-0 flex-1 flex-col">
+        <div className="app-drag flex h-topline shrink-0 items-center justify-end px-actions pt-topline-pad">
+          <IconButton label="Command palette" onClick={onOpenPalette}>
+            <CommandIcon {...ICON} />
+          </IconButton>
+        </div>
+        <div className="flex flex-1 flex-col justify-center px-reader pb-16">
+          <h1 className="text-subject text-fg">All caught up</h1>
+          <p className="mt-1 text-body text-secondary">
+            Pick a conversation on the left, or press Cmd+K to jump anywhere.
+          </p>
+        </div>
+      </main>
     );
   }
 
@@ -330,76 +341,79 @@ export function ThreadPane({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 overflow-hidden bg-[var(--ground)]">
+    <main className="reader-ground relative flex min-w-0 flex-1 overflow-hidden">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-4 border-b border-[var(--hairline)] px-5 py-3">
-          <div className="min-w-0">
+        <div className="app-drag flex h-topline shrink-0 items-center gap-0.5 px-actions pt-topline-pad">
+          {showSidebarToggle && onToggleSidebar ? (
+            <div className="mr-2 flex shrink-0 items-center gap-3.5">
+              {isDesktop ? (
+                <span className="h-3 w-window-buttons shrink-0" aria-hidden="true" />
+              ) : null}
+              <IconButton label="Show sidebar" onClick={onToggleSidebar}>
+                <SidebarToggleGlyph />
+              </IconButton>
+            </div>
+          ) : null}
+
+          <IconButton
+            label={conversation.isUnread ? "Mark read" : "Mark unread"}
+            onClick={onToggleRead}
+          >
+            <MailOpenIcon {...ICON} />
+          </IconButton>
+          <IconButton label="Snooze conversation" onClick={onOpenSnooze}>
+            <ClockIcon {...ICON} />
+          </IconButton>
+          <IconButton
+            label={conversation.favorite ? "Unfavorite" : "Favorite"}
+            onClick={onToggleFavorite}
+          >
+            <StarIcon
+              {...ICON}
+              className={conversation.favorite ? "fill-amber text-amber" : undefined}
+            />
+          </IconButton>
+          <IconButton
+            label={conversation.saved ? "Remove from saved" : "Save conversation"}
+            active={conversation.saved}
+            onClick={onToggleSaved}
+          >
+            <BookmarkIcon {...ICON} />
+          </IconButton>
+          <IconButton
+            label="Toggle members"
+            active={membersOpen}
+            onClick={() => setMembersOpen((open) => !open)}
+          >
+            <UsersIcon {...ICON} />
+          </IconButton>
+
+          <span className="flex-1" />
+
+          <IconButton label="Command palette (Cmd+K)" onClick={onOpenPalette}>
+            <CommandIcon {...ICON} />
+          </IconButton>
+        </div>
+
+        <header className="shrink-0 px-reader pt-2 pb-4">
+          <div className="border-b border-hairline pb-4">
             <div className="flex items-center gap-2">
               {conversation.kind === "channel" ? (
-                <Hash className="size-4 shrink-0 text-[var(--icon)]" />
+                <HashIcon size={18} strokeWidth={2.2} className="shrink-0 text-icon" />
               ) : null}
-              <h1 className="truncate text-[16px] font-semibold tracking-tight text-[var(--fg)]">
+              <h1 className="select-text truncate text-subject text-fg">
                 {conversation.teamName
                   ? `${conversation.teamName} / ${conversation.title}`
                   : conversation.title}
               </h1>
             </div>
-            <p className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{subtitleText}</p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={onToggleFavorite}
-              aria-label={conversation.favorite ? "Unfavorite" : "Favorite"}
-              className="rounded-md p-1.5 text-[var(--icon)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--fg)]"
-            >
-              <Star
-                className={`size-4 ${conversation.favorite ? "fill-[var(--amber)] text-[var(--amber)]" : ""}`}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleSaved}
-              aria-label={conversation.saved ? "Remove from saved" : "Save conversation"}
-              className="rounded-md p-1.5 text-[var(--icon)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--fg)]"
-            >
-              <Bookmark
-                className={`size-4 ${conversation.saved ? "fill-[var(--accent)] text-[var(--accent)]" : ""}`}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleRead}
-              aria-label={conversation.isUnread ? "Mark read" : "Mark unread"}
-              className="rounded-md p-1.5 text-[var(--icon)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--fg)]"
-            >
-              <MailOpen className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSnooze}
-              aria-label="Snooze conversation"
-              className="rounded-md p-1.5 text-[var(--icon)] transition-colors hover:bg-[var(--soft)] hover:text-[var(--fg)]"
-            >
-              <Clock className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setMembersOpen((open) => !open)}
-              aria-label="Toggle members"
-              className={`rounded-md p-1.5 transition-colors hover:bg-[var(--soft)] ${
-                membersOpen ? "bg-[var(--soft)] text-[var(--fg)]" : "text-[var(--icon)]"
-              }`}
-            >
-              <Users className="size-4" />
-            </button>
+            <p className="mt-0.5 truncate text-meta text-secondary">{subtitleText}</p>
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 px-5 py-3">
+        <div className="min-h-0 flex-1 px-reader">
           {messageData.length === 0 ? (
-            <div className="flex h-full items-center justify-center text-[13px] text-[var(--muted)]">
+            <div className="flex h-full items-center justify-center text-body text-secondary">
               No messages yet. Start the conversation below.
             </div>
           ) : (
@@ -407,7 +421,7 @@ export function ThreadPane({
               key={conversation.id}
               data={messageData}
               keyExtractor={(item) => item.id}
-              estimatedItemSize={88}
+              estimatedItemSize={96}
               extraData={nowMillis}
               initialScrollAtEnd
               alignItemsAtEnd
@@ -445,40 +459,44 @@ export function ThreadPane({
       </div>
 
       {threadRoot !== null ? (
-        <aside className="flex w-96 shrink-0 flex-col border-l border-[var(--hairline)] bg-[var(--faint)]">
-          <div className="flex items-center justify-between border-b border-[var(--hairline)] px-4 py-3">
-            <span className="text-[14px] font-semibold text-[var(--fg)]">Thread</span>
-            <button
-              type="button"
-              onClick={() => onOpenThread(null)}
-              aria-label="Close thread"
-              className="rounded p-1 text-[var(--icon)] hover:bg-[var(--soft)]"
-            >
-              <X className="size-4" />
-            </button>
+        <aside className="flex w-96 shrink-0 flex-col border-l border-hairline bg-ground">
+          <div className="flex h-topline shrink-0 items-center justify-between px-5 pt-topline-pad">
+            <span className="text-ui font-medium text-fg">Thread</span>
+            <IconButton label="Close thread" size="header" onClick={() => onOpenThread(null)}>
+              <XIcon {...ICON} />
+            </IconButton>
           </div>
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-3">
             {threadReplies.map((reply) => (
-              <div
-                key={reply.id}
-                className="rounded-lg border border-[var(--hairline)] bg-[var(--ground)] p-3"
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[13px] font-semibold text-[var(--fg)]">
-                    {reply.fromDisplayName}
-                  </span>
-                  <span className="text-[11px] text-[var(--muted)]">
-                    {formatCompactTimestamp(reply.createdAt, nowMillis)}
-                  </span>
+              <div key={reply.id} className="border-b border-hairline pb-4 last:border-b-0">
+                <div className="flex items-start gap-2.5">
+                  <SenderAvatar
+                    label={reply.fromDisplayName}
+                    seed={reply.fromMri}
+                    own={reply.isSelf}
+                    size={28}
+                    className="mt-0.5"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="truncate text-ui font-medium text-fg">
+                        {reply.fromDisplayName}
+                      </span>
+                      <span className="tabular shrink-0 text-row-meta text-secondary">
+                        {formatCompactTimestamp(reply.createdAt, nowMillis)}
+                      </span>
+                    </div>
+                    <p className="mt-1 select-text whitespace-pre-wrap text-ui text-fg-body">
+                      {reply.plainText}
+                    </p>
+                  </div>
                 </div>
-                <p className="mt-1 whitespace-pre-wrap text-[13.5px] text-[var(--fg-body)]">
-                  {reply.plainText}
-                </p>
               </div>
             ))}
           </div>
           <MessageComposer
             key={threadRoot.id}
+            compact
             placeholder="Reply to thread..."
             members={conversation.members}
             replyTo={null}
@@ -489,34 +507,30 @@ export function ThreadPane({
       ) : null}
 
       {membersOpen && threadRoot === null ? (
-        <aside className="flex w-64 shrink-0 flex-col border-l border-[var(--hairline)] bg-[var(--faint)]">
-          <div className="flex items-center justify-between border-b border-[var(--hairline)] px-4 py-3">
-            <span className="text-[13.5px] font-semibold text-[var(--fg)]">
+        <aside className="flex w-64 shrink-0 flex-col border-l border-hairline bg-ground">
+          <div className="flex h-topline shrink-0 items-center justify-between px-5 pt-topline-pad">
+            <span className="text-ui font-medium text-fg">
               Members ({conversation.members.length})
             </span>
-            <button
-              type="button"
-              onClick={() => setMembersOpen(false)}
-              aria-label="Close members"
-              className="rounded p-1 text-[var(--icon)] hover:bg-[var(--soft)]"
-            >
-              <X className="size-4" />
-            </button>
+            <IconButton label="Close members" size="header" onClick={() => setMembersOpen(false)}>
+              <XIcon {...ICON} />
+            </IconButton>
           </div>
-          <div className="flex-1 space-y-1 overflow-y-auto p-2.5">
+          <div className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
             {conversation.members.map((member) => {
-              const p = presenceByMri[member.mri];
+              const info = presenceByMri[member.mri];
               return (
-                <div key={member.mri} className="flex items-center gap-2.5 rounded-md px-2 py-1.5">
-                  <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--soft)] text-[10.5px] font-semibold text-[var(--fg-read)]">
-                    {initialsFromLabel(member.displayName)}
-                  </div>
+                <div key={member.mri} className="flex items-center gap-2.5 rounded-row px-2.5 py-2">
+                  <SenderAvatar
+                    label={member.displayName}
+                    seed={member.mri}
+                    size={28}
+                    availability={info?.availability}
+                  />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-medium text-[var(--fg)]">
-                      {member.displayName}
-                    </div>
-                    <div className="truncate text-[11px] text-[var(--muted)]">
-                      {p?.availability ?? member.email ?? member.role}
+                    <div className="truncate text-row text-fg">{member.displayName}</div>
+                    <div className="truncate text-row-meta text-secondary">
+                      {info?.availability ?? member.email ?? "Offline"}
                     </div>
                   </div>
                 </div>
@@ -525,6 +539,6 @@ export function ThreadPane({
           </div>
         </aside>
       ) : null}
-    </div>
+    </main>
   );
 }
