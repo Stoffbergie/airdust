@@ -35,8 +35,18 @@ import { presenceLabel } from "../lib/presence.ts";
 import { useNowMillis } from "../lib/useNow.ts";
 import { AdaptiveCardView } from "./AdaptiveCardView.tsx";
 import { type EnlargedImage, type ImageGalleryState, ImageViewer } from "./ImageViewer.tsx";
-import { MessageComposer, type MessageComposerHandle } from "./MessageComposer.tsx";
-import { AttachmentList, MessageRow } from "./MessageRow.tsx";
+import {
+  MessageComposer,
+  type MessageComposerHandle,
+  type SendRejection,
+} from "./MessageComposer.tsx";
+import {
+  AttachmentList,
+  type DisplayMessage,
+  MessageRow,
+  PendingMessageBanner,
+  type PendingMessageStatus,
+} from "./MessageRow.tsx";
 import { RichMessageBody } from "./RichMessageBody.tsx";
 import { SenderAvatar, SpaceAvatar } from "./SenderAvatar.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -62,18 +72,20 @@ function formatTypingLabel(users: ReadonlyArray<TypingUser>): string | null {
   return `${users.length} people are typing…`;
 }
 
+export type { DisplayMessage, PendingMessageStatus, SendRejection };
+
 interface ThreadPaneProps {
   readonly tenantId: string | null;
   readonly selfMri: string | null;
   readonly conversation: Conversation | null;
   readonly activeAccount: Account | null;
   readonly activeAccountColor?: string | undefined;
-  readonly messages: ReadonlyArray<Message>;
+  readonly messages: ReadonlyArray<DisplayMessage>;
   readonly hasMoreMessages?: boolean;
   readonly loadingOlderMessages?: boolean;
   readonly typingUsers?: ReadonlyArray<TypingUser>;
   readonly threadRoot: Message | null;
-  readonly threadReplies: ReadonlyArray<Message>;
+  readonly threadReplies: ReadonlyArray<DisplayMessage>;
   readonly presenceByMri: Readonly<Record<string, PresenceInfo>>;
   readonly replyTo: Message | null;
   readonly showSidebarToggle?: boolean;
@@ -84,10 +96,13 @@ interface ThreadPaneProps {
   readonly onOpenForward: (message: Message) => void;
   readonly onSendMessage: (payload: {
     readonly html: string;
+    readonly plainText: string;
     readonly mentions: ReadonlyArray<MessageMention>;
     readonly subject?: string | undefined;
     readonly rootMessageId?: string | undefined;
-  }) => Promise<boolean>;
+  }) => Promise<SendRejection | null>;
+  readonly onRetryPendingMessage: (clientMessageId: string) => void;
+  readonly onDismissPendingMessage: (clientMessageId: string) => void;
   readonly onSendAttachment: (file: {
     readonly fileName: string;
     readonly mimeType: string;
@@ -119,13 +134,13 @@ interface ThreadPaneProps {
 }
 
 interface TranscriptRow {
-  readonly message: Message;
+  readonly message: DisplayMessage;
   readonly startsGroup: boolean;
   readonly dayLine: string | null;
 }
 
 function buildTranscript(
-  messages: ReadonlyArray<Message>,
+  messages: ReadonlyArray<DisplayMessage>,
   nowMillis: number,
 ): Array<TranscriptRow> {
   return messages.map((message, index) => {
@@ -221,15 +236,19 @@ function ThreadReply({
   selfMri,
   onOpenImage,
   onHoverLink,
+  onRetryPendingMessage,
+  onDismissPendingMessage,
 }: {
-  readonly reply: Message;
+  readonly reply: DisplayMessage;
   readonly last: boolean;
   readonly selfMri: string | null;
   readonly onOpenImage: (image: EnlargedImage) => void;
   readonly onHoverLink?: ((href: string | null) => void) | undefined;
+  readonly onRetryPendingMessage: (clientMessageId: string) => void;
+  readonly onDismissPendingMessage: (clientMessageId: string) => void;
 }) {
   return (
-    <div className="flex gap-3">
+    <div className={`flex gap-3 ${reply.pendingStatus === "sending" ? "opacity-70" : ""}`}>
       <div className="flex w-7 shrink-0 flex-col items-center">
         <span className="h-2.5 w-px bg-hairline-strong" />
         <SenderAvatar
@@ -243,13 +262,17 @@ function ThreadReply({
       <div className="min-w-0 flex-1 pt-2.5 pb-2">
         <div className="flex items-baseline gap-2">
           <span className="truncate text-label font-semibold text-fg">{reply.fromDisplayName}</span>
-          <time
-            dateTime={reply.createdAt}
-            title={formatExact(reply.createdAt)}
-            className="tabular shrink-0 text-meta text-secondary"
-          >
-            {formatClock(reply.createdAt)}
-          </time>
+          {reply.pendingStatus === "sending" ? (
+            <span className="shrink-0 text-meta text-muted">Sending…</span>
+          ) : (
+            <time
+              dateTime={reply.createdAt}
+              title={formatExact(reply.createdAt)}
+              className="tabular shrink-0 text-meta text-secondary"
+            >
+              {formatClock(reply.createdAt)}
+            </time>
+          )}
         </div>
         {reply.deleted ? (
           <p className="mt-0.5 text-ui text-muted">This message was deleted.</p>
@@ -279,6 +302,12 @@ function ThreadReply({
               onOpenImage={onOpenImage}
               onHoverLink={onHoverLink}
             />
+            <PendingMessageBanner
+              item={reply}
+              compact
+              onRetry={onRetryPendingMessage}
+              onDismiss={onDismissPendingMessage}
+            />
           </>
         )}
       </div>
@@ -307,6 +336,8 @@ export function ThreadPane({
   onOpenThread,
   onOpenForward,
   onSendMessage,
+  onRetryPendingMessage,
+  onDismissPendingMessage,
   onSendAttachment,
   onEditMessage,
   onDeleteMessage,
@@ -383,7 +414,12 @@ export function ThreadPane({
   const latestSelfMessageId = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const candidate = messages[index];
-      if (candidate && candidate.isSelf && !candidate.deleted) {
+      if (
+        candidate &&
+        candidate.isSelf &&
+        !candidate.deleted &&
+        candidate.pendingStatus === undefined
+      ) {
         return candidate.id;
       }
     }
@@ -693,6 +729,8 @@ export function ThreadPane({
                   onSetReplyTo={onSetReplyTo}
                   onOpenThread={onOpenThread}
                   onOpenForward={onOpenForward}
+                  onRetryPendingMessage={onRetryPendingMessage}
+                  onDismissPendingMessage={onDismissPendingMessage}
                   onEditMessage={onEditMessage}
                   onDeleteMessage={onDeleteMessage}
                   onToggleReaction={onToggleReaction}
@@ -738,7 +776,9 @@ export function ThreadPane({
           accountMismatch={accountMismatch}
           onClearReplyTo={() => onSetReplyTo(null)}
           {...(onTyping ? { onTyping } : {})}
+          onRestoreReplyTo={onSetReplyTo}
           onSend={(payload) => onSendMessage(payload)}
+          onDismissPending={onDismissPendingMessage}
           onSendAttachment={onSendAttachment}
         />
       </div>
@@ -754,7 +794,6 @@ export function ThreadPane({
               <XIcon {...ICON} />
             </IconButton>
           </div>
-
           <div
             className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-2"
             onScrollCapture={() => setHoveredLinkState(null)}
@@ -821,6 +860,8 @@ export function ThreadPane({
                   selfMri={selfMri}
                   onOpenImage={openImage}
                   onHoverLink={setHoveredLink}
+                  onRetryPendingMessage={onRetryPendingMessage}
+                  onDismissPendingMessage={onDismissPendingMessage}
                 />
               ))
             )}
@@ -839,6 +880,7 @@ export function ThreadPane({
             onClearReplyTo={() => {}}
             {...(onTyping ? { onTyping } : {})}
             onSend={(payload) => onSendMessage({ ...payload, rootMessageId: threadRoot.id })}
+            onDismissPending={onDismissPendingMessage}
             onSendAttachment={(file) => onSendAttachment({ ...file, rootMessageId: threadRoot.id })}
           />
         </aside>

@@ -7,8 +7,11 @@ import {
   urlMatchesHost,
 } from "@teamdust/shared/richMessage";
 import {
+  AlertTriangleIcon,
   BookmarkIcon,
   CheckCheckIcon,
+  CheckIcon,
+  CopyIcon,
   DownloadIcon,
   ExternalLinkIcon,
   ForwardIcon,
@@ -16,10 +19,11 @@ import {
   PencilIcon,
   PinIcon,
   ReplyIcon,
+  RotateCcwIcon,
   SmilePlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { formatClock, formatExact, formatShortClock } from "../lib/dayWords.ts";
 import { openExternalLink } from "../lib/external.ts";
@@ -179,8 +183,125 @@ export function AttachmentList({
   );
 }
 
+export type PendingMessageStatus = "sending" | "uncertain" | "failed";
+
+export interface DisplayMessage extends Message {
+  readonly pendingStatus?: PendingMessageStatus | undefined;
+  readonly pendingError?: string | null | undefined;
+  readonly clientMessageId?: string | undefined;
+}
+
+export function PendingMessageBanner({
+  item,
+  compact = false,
+  onRetry,
+  onDismiss,
+}: {
+  readonly item: DisplayMessage;
+  readonly compact?: boolean;
+  readonly onRetry: (clientMessageId: string) => void;
+  readonly onDismiss: (clientMessageId: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  if (
+    item.clientMessageId === undefined ||
+    (item.pendingStatus !== "uncertain" && item.pendingStatus !== "failed")
+  ) {
+    return null;
+  }
+
+  const clientMessageId = item.clientMessageId;
+  const padding = compact ? "px-2.5 py-1.5" : "max-w-[72ch] px-3 py-1.5";
+  const buttonPadding = compact ? "px-1.5 py-0.5" : "px-2 py-0.5";
+
+  if (item.pendingStatus === "uncertain") {
+    return (
+      <div
+        className={`mt-2 flex flex-wrap items-center gap-2 rounded-row border border-amber/35 bg-amber/10 text-label text-fg ${padding}`}
+      >
+        <AlertTriangleIcon {...SMALL_ICON} className="shrink-0 text-amber" />
+        <span className="min-w-0 flex-1">
+          Delivery uncertain{item.pendingError ? `: ${item.pendingError}` : "."}
+        </span>
+        <button
+          type="button"
+          onClick={() => onRetry(clientMessageId)}
+          className={`inline-flex items-center gap-1 rounded-clip text-meta font-medium text-fg transition-colors hover:bg-soft ${buttonPadding}`}
+        >
+          <RotateCcwIcon size={12} strokeWidth={2.2} />
+          Retry
+        </button>
+        <button
+          type="button"
+          onClick={() => onDismiss(clientMessageId)}
+          className={`rounded-clip text-meta text-secondary transition-colors hover:bg-soft hover:text-fg ${buttonPadding}`}
+        >
+          Dismiss
+        </button>
+      </div>
+    );
+  }
+
+  const textToCopy = item.subject ? `${item.subject}\n${item.plainText}` : item.plainText;
+
+  return (
+    <div
+      role="alert"
+      className={`mt-2 flex flex-wrap items-center gap-2 rounded-row border border-danger/30 bg-danger/10 text-label text-fg ${padding}`}
+    >
+      <AlertTriangleIcon {...SMALL_ICON} className="shrink-0 text-danger" />
+      <span className="min-w-0 flex-1">
+        Not sent{item.pendingError ? `: ${item.pendingError}` : "."}
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          void navigator.clipboard?.writeText(textToCopy).then(
+            () => {
+              setCopied(true);
+              if (copyTimerRef.current !== null) {
+                window.clearTimeout(copyTimerRef.current);
+              }
+              copyTimerRef.current = window.setTimeout(() => {
+                copyTimerRef.current = null;
+                setCopied(false);
+              }, 1800);
+            },
+            () => undefined,
+          );
+        }}
+        className={`inline-flex items-center gap-1 rounded-clip text-meta font-medium text-fg transition-colors hover:bg-soft ${buttonPadding}`}
+      >
+        {copied ? (
+          <CheckIcon size={12} strokeWidth={2.2} />
+        ) : (
+          <CopyIcon size={12} strokeWidth={2.2} />
+        )}
+        {copied ? "Copied" : "Copy"}
+      </button>
+      <button
+        type="button"
+        onClick={() => onDismiss(clientMessageId)}
+        className={`rounded-clip text-meta text-secondary transition-colors hover:bg-soft hover:text-fg ${buttonPadding}`}
+      >
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
 export interface MessageRowProps {
-  readonly item: Message;
+  readonly item: DisplayMessage;
   readonly selfMri: string | null;
   readonly startsGroup: boolean;
   readonly dayLine: string | null;
@@ -192,6 +313,8 @@ export interface MessageRowProps {
   readonly onSetReplyTo: (message: Message) => void;
   readonly onOpenThread: (message: Message) => void;
   readonly onOpenForward: (message: Message) => void;
+  readonly onRetryPendingMessage: (clientMessageId: string) => void;
+  readonly onDismissPendingMessage: (clientMessageId: string) => void;
   readonly onEditMessage: (messageId: string, content: string) => Promise<boolean>;
   readonly onDeleteMessage: (messageId: string) => Promise<void>;
   readonly onToggleReaction: (
@@ -216,6 +339,8 @@ export function MessageRow({
   onSetReplyTo,
   onOpenThread,
   onOpenForward,
+  onRetryPendingMessage,
+  onDismissPendingMessage,
   onEditMessage,
   onDeleteMessage,
   onToggleReaction,
@@ -266,12 +391,16 @@ export function MessageRow({
     disarmDelete(false);
   };
 
-  const hasThread = isChannel && item.replyCount > 0;
+  const isPending = item.pendingStatus !== undefined;
+  const hasThread = isChannel && !isPending && item.replyCount > 0;
   const toolbarPinned = emojiPickerOpen || deleteArmed;
 
   const statusMarkers =
-    item.pinned || item.bookmarked ? (
+    item.pinned || item.bookmarked || item.pendingStatus === "sending" ? (
       <>
+        {item.pendingStatus === "sending" ? (
+          <span className="shrink-0 text-meta text-muted">Sending…</span>
+        ) : null}
         {item.pinned ? (
           <span
             data-pinned-badge={item.id}
@@ -407,7 +536,7 @@ export function MessageRow({
         onPointerLeave={settleToolbar}
         className={`group relative min-h-7 rounded-row px-2 transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint ${
           startsGroup ? "mt-1.5 pt-2 pb-1" : "py-0.5"
-        }`}
+        } ${item.pendingStatus === "sending" ? "opacity-70" : ""}`}
       >
         <div className="flex gap-3">
           <div className="relative flex w-9 shrink-0 flex-col items-center">
@@ -444,6 +573,12 @@ export function MessageRow({
             ) : null}
 
             {messageBody}
+
+            <PendingMessageBanner
+              item={item}
+              onRetry={onRetryPendingMessage}
+              onDismiss={onDismissPendingMessage}
+            />
 
             {item.editedAt && !item.deleted && !editing ? (
               <span className="text-meta text-muted" title={formatExact(item.editedAt)}>
@@ -494,7 +629,7 @@ export function MessageRow({
               </div>
             ) : null}
 
-            {showSeenState ? (
+            {showSeenState && !isPending ? (
               <div className="mt-1 flex items-center gap-1 text-meta text-muted">
                 <CheckCheckIcon {...MARKER_ICON} aria-hidden="true" />
                 <span>{isDirectChat ? "Seen" : `Seen by ${item.readByCount - 1}`}</span>
@@ -520,7 +655,7 @@ export function MessageRow({
           </div>
         ) : null}
 
-        {!item.deleted && !editing ? (
+        {!item.deleted && !editing && !isPending ? (
           <div
             onKeyDown={(event) => {
               if (deleteArmed && event.key === "Escape") {

@@ -42,6 +42,11 @@ export interface MessageComposerHandle {
   readonly addFiles: (files: ReadonlyArray<File>) => void;
 }
 
+export interface SendRejection {
+  readonly clientMessageId: string;
+  readonly message: string;
+}
+
 interface MessageComposerProps {
   readonly ref?: React.Ref<MessageComposerHandle>;
   readonly draftKey: string;
@@ -55,11 +60,14 @@ interface MessageComposerProps {
   readonly allowSubject?: boolean;
   readonly onClearReplyTo: () => void;
   readonly onTyping?: () => void;
+  readonly onRestoreReplyTo?: ((message: Message) => void) | undefined;
   readonly onSend: (payload: {
     readonly html: string;
+    readonly plainText: string;
     readonly mentions: ReadonlyArray<MessageMention>;
     readonly subject?: string | undefined;
-  }) => Promise<boolean>;
+  }) => Promise<SendRejection | null>;
+  readonly onDismissPending?: ((clientMessageId: string) => void) | undefined;
   readonly onSendAttachment?: (file: {
     readonly fileName: string;
     readonly mimeType: string;
@@ -123,12 +131,14 @@ export function MessageComposer({
   allowSubject = false,
   onClearReplyTo,
   onTyping,
+  onRestoreReplyTo,
   onSend,
+  onDismissPending,
   onSendAttachment,
 }: MessageComposerProps) {
   const initialDraft = useMemo(() => loadComposerDraft(draftKey), [draftKey]);
 
-  const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [isEmpty, setIsEmpty] = useState(() => (initialDraft?.text.trim().length ?? 0) === 0);
   const [subject, setSubject] = useState(() => initialDraft?.subject ?? "");
@@ -149,6 +159,9 @@ export function MessageComposer({
   const mentionsRef = useRef<ReadonlyArray<MessageMention>>(mentions);
   const subjectRef = useRef(subject);
   const stagedFilesRef = useRef<ReadonlyArray<StagedAttachment>>(stagedFiles);
+  const draftKeyRef = useRef(draftKey);
+  const replyToRef = useRef<Message | null>(replyTo);
+  const mountedRef = useRef(true);
   const mentionPickerRef = useRef({
     open: false,
     filtered: [] as ReadonlyArray<ConversationMember>,
@@ -162,6 +175,13 @@ export function MessageComposer({
   }, [onTyping]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     mentionsRef.current = mentions;
   }, [mentions]);
 
@@ -172,6 +192,14 @@ export function MessageComposer({
   useEffect(() => {
     stagedFilesRef.current = stagedFiles;
   }, [stagedFiles]);
+
+  useEffect(() => {
+    draftKeyRef.current = draftKey;
+  }, [draftKey]);
+
+  useEffect(() => {
+    replyToRef.current = replyTo;
+  }, [replyTo]);
 
   useEffect(() => {
     return () => {
@@ -397,38 +425,54 @@ export function MessageComposer({
   }, [filteredMembers, insertMention, mentionHighlight, mentionPickerOpen]);
 
   const handleSubmit = async () => {
-    if (editor === null || sending || accountMismatch) return;
-    const text = editor.getText().trim();
-    const hasText = text.length > 0;
+    if (editor === null || uploading || accountMismatch) return;
+    const plainText = editor.getText().trim();
+    const hasText = plainText.length > 0;
     const hasFiles = stagedFiles.length > 0;
     if (!hasText && !hasFiles) return;
 
-    setSending(true);
     setSendError(null);
-
+    let textSendPromise: Promise<SendRejection | null> | null = null;
+    let sentDraft: {
+      readonly draftKey: string;
+      readonly rawHtml: string;
+      readonly plainText: string;
+      readonly mentions: ReadonlyArray<MessageMention>;
+      readonly subject: string;
+      readonly replyTo: Message | null;
+    } | null = null;
     if (hasText) {
-      const mentionProcessed = injectTeamsMentionMarkup(editor.getHTML(), mentions);
-      const trimmedSubject = allowSubject && subjectVisible ? subject.trim() : "";
-      const textOk = await onSend({
-        html: mentionProcessed.html,
-        mentions: mentionProcessed.activeMentions,
-        ...(trimmedSubject.length > 0 ? { subject: trimmedSubject } : {}),
-      });
-      if (!textOk) {
-        setSending(false);
-        setSendError("Message failed to send. Your draft was kept.");
-        return;
-      }
+      const originalDraftKey = draftKey;
+      const rawHtml = editor.getHTML();
+      const currentMentions = mentions;
+      const mentionProcessed = injectTeamsMentionMarkup(rawHtml, currentMentions);
+      const currentSubject = allowSubject && subjectVisible ? subject.trim() : "";
+      const currentReplyTo = replyTo;
+      sentDraft = {
+        draftKey: originalDraftKey,
+        rawHtml,
+        plainText,
+        mentions: currentMentions,
+        subject: currentSubject,
+        replyTo: currentReplyTo,
+      };
       editor.commands.clearContent();
       setIsEmpty(true);
       setSubject("");
       setSubjectVisible(false);
       setMentions([]);
-      clearComposerDraft(draftKey);
+      clearComposerDraft(originalDraftKey);
       onClearReplyTo();
+      textSendPromise = onSend({
+        html: mentionProcessed.html,
+        plainText,
+        mentions: mentionProcessed.activeMentions,
+        ...(currentSubject.length > 0 ? { subject: currentSubject } : {}),
+      });
     }
 
     if (hasFiles && onSendAttachment) {
+      setUploading(true);
       let failedIndex = -1;
       for (let i = 0; i < stagedFiles.length; i += 1) {
         const item = stagedFiles[i]!;
@@ -448,23 +492,61 @@ export function MessageComposer({
           break;
         }
       }
-      if (failedIndex >= 0) {
-        const failed = stagedFiles[failedIndex]!;
-        for (const sent of stagedFiles.slice(0, failedIndex)) {
-          if (sent.previewUrl !== null) URL.revokeObjectURL(sent.previewUrl);
+      if (mountedRef.current) {
+        if (failedIndex >= 0) {
+          const failed = stagedFiles[failedIndex]!;
+          for (const sent of stagedFiles.slice(0, failedIndex)) {
+            if (sent.previewUrl !== null) URL.revokeObjectURL(sent.previewUrl);
+          }
+          setStagedFiles(stagedFiles.slice(failedIndex));
+          setUploading(false);
+          setSendError(`Could not upload ${failed.fileName}.`);
+        } else {
+          for (const item of stagedFiles) {
+            if (item.previewUrl !== null) URL.revokeObjectURL(item.previewUrl);
+          }
+          setStagedFiles([]);
+          setUploading(false);
         }
-        setStagedFiles(stagedFiles.slice(failedIndex));
-        setSending(false);
-        setSendError(`Could not upload ${failed.fileName}.`);
-        return;
       }
-      for (const item of stagedFiles) {
-        if (item.previewUrl !== null) URL.revokeObjectURL(item.previewUrl);
-      }
-      setStagedFiles([]);
     }
 
-    setSending(false);
+    if (textSendPromise !== null) {
+      const rejection = await textSendPromise;
+      if (rejection !== null && sentDraft !== null) {
+        const stillOnSameComposer =
+          mountedRef.current && draftKeyRef.current === sentDraft.draftKey;
+        if (
+          stillOnSameComposer &&
+          !editor.isDestroyed &&
+          editor.getText().trim().length === 0 &&
+          subjectRef.current.trim().length === 0
+        ) {
+          setSendError(rejection.message);
+          editor.commands.setContent(sentDraft.rawHtml);
+          setMentions(sentDraft.mentions);
+          setIsEmpty(false);
+          if (sentDraft.subject.length > 0) {
+            setSubject(sentDraft.subject);
+            setSubjectVisible(true);
+          }
+          if (
+            sentDraft.replyTo !== null &&
+            (replyToRef.current === null || replyToRef.current.id === sentDraft.replyTo.id)
+          ) {
+            onRestoreReplyTo?.(sentDraft.replyTo);
+          }
+          saveComposerDraft(sentDraft.draftKey, {
+            html: sentDraft.rawHtml,
+            text: sentDraft.plainText,
+            subject: sentDraft.subject,
+            mentions: sentDraft.mentions,
+            updatedAt: Date.now(),
+          });
+          onDismissPending?.(rejection.clientMessageId);
+        }
+      }
+    }
   };
 
   useEffect(() => {
@@ -487,7 +569,7 @@ export function MessageComposer({
     }
   };
 
-  const canSend = !sending && !accountMismatch && (!isEmpty || stagedFiles.length > 0);
+  const canSend = !uploading && !accountMismatch && (!isEmpty || stagedFiles.length > 0);
 
   return (
     <div className={compact ? "px-4 pt-2 pb-4" : "px-reader pt-2 pb-5"}>
@@ -742,7 +824,7 @@ export function MessageComposer({
                 <IconButton
                   label="Attach file"
                   size="small"
-                  disabled={sending || accountMismatch}
+                  disabled={uploading || accountMismatch}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <PaperclipIcon size={15} strokeWidth={2.2} />
