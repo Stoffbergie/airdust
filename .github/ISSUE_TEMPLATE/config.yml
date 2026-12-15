@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/Stoffbergie/better-teams/security/advisories/new
+    url: https://github.com/Stoffbergie/teamdust/security/advisories/new
     about: Report token, credential, IPC, cache, or private-data issues privately.

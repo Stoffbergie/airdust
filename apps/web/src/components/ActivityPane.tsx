@@ -1,89 +1,99 @@
 import type { ActivityItem } from "@teamdust/contracts";
 import { formatCompactTimestamp } from "@teamdust/shared/timeWords";
-import { AtSign, Bell, Heart, MessageSquareReply } from "lucide-react";
-import { useState } from "react";
+import { CommandIcon } from "lucide-react";
 
 import { useNowMillis } from "../lib/useNow.ts";
+import { SenderAvatar } from "./SenderAvatar.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
+import { ICON, SidebarToggleGlyph } from "./ui/icons.tsx";
 
 interface ActivityPaneProps {
   readonly items: ReadonlyArray<ActivityItem>;
+  readonly sidebarCollapsed: boolean;
+  readonly onToggleSidebar: () => void;
+  readonly onOpenPalette: () => void;
   readonly onOpenConversation: (conversationId: string) => void;
 }
 
-function activityIcon(kind: ActivityItem["kind"]) {
-  if (kind === "mention") return <AtSign className="size-4 text-[var(--accent)]" />;
-  if (kind === "reaction") return <Heart className="size-4 text-[var(--amber)]" />;
-  if (kind === "reply") return <MessageSquareReply className="size-4 text-[var(--icon)]" />;
-  return <Bell className="size-4 text-[var(--icon)]" />;
-}
-
-export function ActivityPane({ items, onOpenConversation }: ActivityPaneProps) {
-  const [unreadOnly, setUnreadOnly] = useState(false);
+export function ActivityPane({
+  items,
+  sidebarCollapsed,
+  onToggleSidebar,
+  onOpenPalette,
+  onOpenConversation,
+}: ActivityPaneProps) {
   const nowMillis = useNowMillis();
-  const visible = unreadOnly ? items.filter((item) => item.isUnread) : items;
+  const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
 
   return (
-    <section className="flex flex-1 flex-col bg-[var(--ground)]">
-      <header className="flex items-center justify-between border-b border-[var(--hairline)] px-6 py-4">
-        <h1 className="text-[18px] font-semibold tracking-tight text-[var(--fg)]">Activity</h1>
-        <div className="flex gap-1">
-          <button
-            type="button"
-            onClick={() => setUnreadOnly(false)}
-            className={`rounded-md px-2.5 py-1 text-[12.5px] ${
-              !unreadOnly ? "bg-[var(--open)] font-medium text-[var(--fg)]" : "text-[var(--muted)]"
-            }`}
-          >
-            All
-          </button>
-          <button
-            type="button"
-            onClick={() => setUnreadOnly(true)}
-            className={`rounded-md px-2.5 py-1 text-[12.5px] ${
-              unreadOnly ? "bg-[var(--open)] font-medium text-[var(--fg)]" : "text-[var(--muted)]"
-            }`}
-          >
-            Unread
-          </button>
+    <main className="reader-ground relative flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="app-drag flex h-topline shrink-0 items-center justify-between px-actions pt-topline-pad">
+        <div className="flex items-center gap-3.5">
+          {sidebarCollapsed ? (
+            <>
+              {isDesktop ? (
+                <span className="h-3 w-window-buttons shrink-0" aria-hidden="true" />
+              ) : null}
+              <IconButton label="Show sidebar" onClick={onToggleSidebar}>
+                <SidebarToggleGlyph />
+              </IconButton>
+            </>
+          ) : null}
         </div>
-      </header>
-
-      <div className="flex-1 overflow-y-auto px-6 py-4">
-        {visible.length === 0 ? (
-          <p className="py-12 text-center text-[13.5px] text-[var(--muted)]">
-            You are all caught up.
-          </p>
-        ) : (
-          <div className="mx-auto max-w-2xl space-y-2">
-            {visible.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onOpenConversation(item.conversationId)}
-                className="flex w-full items-start gap-3 rounded-lg border border-[var(--hairline)] bg-[var(--faint)] px-4 py-3 text-left transition-colors hover:bg-[var(--soft)]"
-              >
-                <span className="mt-0.5 shrink-0">{activityIcon(item.kind)}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[13.5px] font-medium text-[var(--fg)]">
-                      {item.actorName} · {item.conversationTitle}
-                    </span>
-                    <span className="shrink-0 text-[11.5px] text-[var(--muted)]">
-                      {formatCompactTimestamp(item.createdAt, nowMillis)}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 line-clamp-2 text-[13px] text-[var(--secondary)]">
-                    {item.preview}
-                  </p>
-                </div>
-                {item.isUnread ? (
-                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-[var(--accent)]" />
-                ) : null}
-              </button>
-            ))}
-          </div>
-        )}
+        <IconButton label="Command palette (Cmd+K)" onClick={onOpenPalette}>
+          <CommandIcon {...ICON} />
+        </IconButton>
       </div>
-    </section>
+
+      <div className="flex-1 overflow-y-auto px-reader pt-2 pb-10">
+        <div className="max-w-2xl">
+          <header className="pb-6">
+            <h1 className="text-subject text-fg">Activity</h1>
+            <p className="mt-0.5 text-meta text-secondary">Mentions, replies, and reactions</p>
+          </header>
+
+          {items.length === 0 ? (
+            <p className="text-body text-secondary">You are all caught up.</p>
+          ) : (
+            <div className="space-y-0.5">
+              {items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenConversation(item.conversationId)}
+                  className="-mx-3 flex w-[calc(100%+1.5rem)] items-start gap-3 rounded-row px-3 py-3 text-left transition-colors duration-120 ease-(--ease-out-quick) hover:bg-faint"
+                >
+                  <SenderAvatar label={item.actorName} size={28} className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span
+                        className={`truncate text-row ${
+                          item.isUnread ? "font-semibold text-fg" : "text-sender-read"
+                        }`}
+                      >
+                        {item.actorName}{" "}
+                        <span className="font-normal text-secondary">
+                          in {item.conversationTitle}
+                        </span>
+                      </span>
+                      <span className="tabular shrink-0 text-row-meta text-secondary">
+                        {formatCompactTimestamp(item.createdAt, nowMillis)}
+                      </span>
+                    </div>
+                    <p
+                      className={`mt-0.5 truncate text-label ${
+                        item.isUnread ? "text-icon" : "text-row-quiet"
+                      }`}
+                    >
+                      {item.preview}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
   );
 }

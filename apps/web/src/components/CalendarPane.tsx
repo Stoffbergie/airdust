@@ -1,143 +1,175 @@
 import type { CalendarEvent, MeetingRsvpAction } from "@teamdust/contracts";
 import { formatDayHeading, formatMeetingRange } from "@teamdust/shared/timeWords";
-import { ExternalLink, MessageSquare, Video } from "lucide-react";
+import { CalendarIcon, CommandIcon, ExternalLinkIcon, MessageSquareIcon } from "lucide-react";
 
 import { openExternalLink } from "../lib/external.ts";
 import { useNowMillis } from "../lib/useNow.ts";
+import { Button } from "./ui/button.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
+import { ICON, SidebarToggleGlyph } from "./ui/icons.tsx";
 
 interface CalendarPaneProps {
   readonly events: ReadonlyArray<CalendarEvent>;
+  readonly sidebarCollapsed: boolean;
+  readonly onToggleSidebar: () => void;
+  readonly onOpenPalette: () => void;
   readonly onRsvp: (eventId: string, action: MeetingRsvpAction) => Promise<void>;
   readonly onOpenMeetingChat: (conversationId: string) => void;
 }
 
-const RESPONSE_LABEL: Record<CalendarEvent["responseStatus"], string> = {
-  accepted: "Accepted",
-  tentative: "Maybe",
-  declined: "Declined",
-  notResponded: "Awaiting reply",
-  organizer: "Organiser",
-};
+const RSVP_OPTIONS: ReadonlyArray<{
+  readonly action: MeetingRsvpAction;
+  readonly label: string;
+  readonly match: CalendarEvent["responseStatus"];
+}> = [
+  { action: "accept", label: "Accept", match: "accepted" },
+  { action: "tentative", label: "Maybe", match: "tentative" },
+  { action: "decline", label: "Decline", match: "declined" },
+];
 
-export function CalendarPane({ events, onRsvp, onOpenMeetingChat }: CalendarPaneProps) {
+export function CalendarPane({
+  events,
+  sidebarCollapsed,
+  onToggleSidebar,
+  onOpenPalette,
+  onRsvp,
+  onOpenMeetingChat,
+}: CalendarPaneProps) {
   const nowMillis = useNowMillis();
-  const grouped = new Map<string, Array<CalendarEvent>>();
+  const isDesktop = typeof window !== "undefined" && window.teamdustDesktop !== undefined;
+  const groups = new Map<string, Array<CalendarEvent>>();
   for (const event of events) {
-    const day = formatDayHeading(event.startAt, nowMillis) || "Upcoming";
-    const bucket = grouped.get(day) ?? [];
-    bucket.push(event);
-    grouped.set(day, bucket);
+    const heading = formatDayHeading(event.startAt, nowMillis);
+    const list = groups.get(heading) ?? [];
+    list.push(event);
+    groups.set(heading, list);
   }
 
   return (
-    <section className="flex flex-1 flex-col bg-[var(--ground)]">
-      <header className="flex items-center justify-between border-b border-[var(--hairline)] px-6 py-4">
-        <h1 className="text-[18px] font-semibold tracking-tight text-[var(--fg)]">Calendar</h1>
-        <span className="text-[12.5px] text-[var(--muted)]">
-          {events.length} upcoming {events.length === 1 ? "meeting" : "meetings"}
-        </span>
-      </header>
-
-      <div className="flex-1 overflow-y-auto px-6 py-5">
-        {events.length === 0 ? (
-          <p className="py-12 text-center text-[13.5px] text-[var(--muted)]">
-            No upcoming meetings scheduled.
-          </p>
-        ) : (
-          <div className="mx-auto max-w-2xl space-y-6">
-            {[...grouped.entries()].map(([dayLabel, dayEvents]) => (
-              <div key={dayLabel}>
-                <h2 className="mb-2.5 text-[12px] font-semibold tracking-wider text-[var(--muted)] uppercase">
-                  {dayLabel}
-                </h2>
-                <div className="space-y-2.5">
-                  {dayEvents.map((event) => (
-                    <article
-                      key={event.id}
-                      className="rounded-lg border border-[var(--hairline-strong)] bg-[var(--faint)] p-4"
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <h3 className="text-[15px] font-semibold text-[var(--fg)]">
-                            {event.subject}
-                          </h3>
-                          <p className="mt-0.5 text-[13px] text-[var(--secondary)]">
-                            {formatMeetingRange(event.startAt, event.endAt)} · {event.organizerName}
-                          </p>
-                          {event.location ? (
-                            <p className="mt-0.5 text-[12px] text-[var(--muted)]">
-                              {event.location}
-                            </p>
-                          ) : null}
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-2">
-                          {event.conversationId ? (
-                            <button
-                              type="button"
-                              onClick={() => onOpenMeetingChat(event.conversationId!)}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--hairline-strong)] bg-[var(--ground)] px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--fg-read)] hover:bg-[var(--soft)]"
-                            >
-                              <MessageSquare className="size-3.5" />
-                              Chat
-                            </button>
-                          ) : null}
-                          {event.joinUrl ? (
-                            <button
-                              type="button"
-                              onClick={() => void openExternalLink(event.joinUrl!)}
-                              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 py-1.5 text-[12.5px] font-medium text-white hover:opacity-90"
-                            >
-                              <Video className="size-3.5" />
-                              Join
-                              <ExternalLink className="size-3" />
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hairline)] pt-2.5">
-                        <span className="text-[12px] text-[var(--muted)]">
-                          {RESPONSE_LABEL[event.responseStatus]}
-                          {event.attendees.length > 0 ? ` · ${event.attendees.length} invited` : ""}
-                        </span>
-
-                        {event.responseStatus !== "organizer" ? (
-                          <div className="flex items-center gap-1">
-                            {(
-                              [
-                                { action: "accept", label: "Accept", state: "accepted" },
-                                { action: "tentative", label: "Maybe", state: "tentative" },
-                                { action: "decline", label: "Decline", state: "declined" },
-                              ] as const
-                            ).map((choice) => {
-                              const active = event.responseStatus === choice.state;
-                              return (
-                                <button
-                                  key={choice.action}
-                                  type="button"
-                                  onClick={() => void onRsvp(event.id, choice.action)}
-                                  className={`rounded-md px-2.5 py-1 text-[12px] transition-colors ${
-                                    active
-                                      ? "bg-[var(--open)] font-medium text-[var(--fg)]"
-                                      : "text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--fg)]"
-                                  }`}
-                                >
-                                  {choice.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : null}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+    <main className="reader-ground relative flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="app-drag flex h-topline shrink-0 items-center justify-between px-actions pt-topline-pad">
+        <div className="flex items-center gap-3.5">
+          {sidebarCollapsed ? (
+            <>
+              {isDesktop ? (
+                <span className="h-3 w-window-buttons shrink-0" aria-hidden="true" />
+              ) : null}
+              <IconButton label="Show sidebar" onClick={onToggleSidebar}>
+                <SidebarToggleGlyph />
+              </IconButton>
+            </>
+          ) : null}
+        </div>
+        <IconButton label="Command palette (Cmd+K)" onClick={onOpenPalette}>
+          <CommandIcon {...ICON} />
+        </IconButton>
       </div>
-    </section>
+
+      <div className="flex-1 overflow-y-auto px-reader pt-2 pb-10">
+        <div className="max-w-2xl">
+          <header className="pb-6">
+            <h1 className="text-subject text-fg">Calendar</h1>
+            <p className="mt-0.5 tabular text-meta text-secondary">
+              {events.length} upcoming {events.length === 1 ? "meeting" : "meetings"}
+            </p>
+          </header>
+
+          {events.length === 0 ? (
+            <p className="text-body text-secondary">No upcoming meetings in the next 7 days.</p>
+          ) : (
+            <div className="space-y-7">
+              {Array.from(groups.entries()).map(([heading, dayEvents]) => (
+                <section key={heading}>
+                  <h2 className="mb-3 text-type-label uppercase text-muted">{heading}</h2>
+                  <div className="space-y-3">
+                    {dayEvents.map((event) => {
+                      let statusLabel = "Awaiting reply";
+                      if (event.responseStatus === "organizer") statusLabel = "Organiser";
+                      else if (event.responseStatus === "accepted") statusLabel = "Accepted";
+                      else if (event.responseStatus === "tentative") statusLabel = "Tentative";
+                      else if (event.responseStatus === "declined") statusLabel = "Declined";
+
+                      return (
+                        <article
+                          key={event.id}
+                          className="flex flex-wrap items-start gap-3 rounded-row bg-soft py-3.5 pr-3.5 pl-4"
+                        >
+                          <CalendarIcon
+                            {...ICON}
+                            className="mt-0.5 shrink-0 text-icon"
+                            aria-hidden="true"
+                          />
+                          <div className="flex min-w-48 flex-1 flex-col">
+                            <p className="select-text font-medium text-fg">{event.subject}</p>
+                            <p className="tabular mt-0.5 select-text text-ui text-fg-body">
+                              {formatMeetingRange(event.startAt, event.endAt)}
+                            </p>
+                            <p className="mt-0.5 text-label text-secondary">
+                              {event.organizerName}
+                              {event.location ? ` · ${event.location}` : ""} · {statusLabel} ·{" "}
+                              {event.attendees.length} invited
+                            </p>
+
+                            {event.responseStatus !== "organizer" ? (
+                              <div
+                                role="group"
+                                aria-label="Respond to meeting"
+                                className="mt-3 flex flex-wrap items-center gap-1.5"
+                              >
+                                {RSVP_OPTIONS.map((opt) => {
+                                  const selected = event.responseStatus === opt.match;
+                                  return (
+                                    <button
+                                      key={opt.action}
+                                      type="button"
+                                      aria-pressed={selected}
+                                      onClick={() => void onRsvp(event.id, opt.action)}
+                                      className={`flex h-chip items-center rounded-full px-3 text-label transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
+                                        selected
+                                          ? "bg-popover-chosen font-medium text-fg ring-1 ring-inset ring-pill-border"
+                                          : "bg-chip text-fg-read hover:text-fg"
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {event.conversationId ? (
+                              <Button
+                                tone="plain"
+                                onClick={() => onOpenMeetingChat(event.conversationId as string)}
+                                className="h-header-button px-3 text-label"
+                              >
+                                <MessageSquareIcon size={14} strokeWidth={2.2} />
+                                Chat
+                              </Button>
+                            ) : null}
+                            {event.joinUrl ? (
+                              <Button
+                                tone="soft"
+                                onClick={() => void openExternalLink(event.joinUrl as string)}
+                                className="h-header-button px-3 text-label"
+                              >
+                                Join
+                                <ExternalLinkIcon size={13} strokeWidth={2.2} />
+                              </Button>
+                            ) : null}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
   );
 }

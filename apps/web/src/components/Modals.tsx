@@ -1,10 +1,13 @@
 import type { UserProfile } from "@teamdust/contracts";
-import { initialsFromLabel } from "@teamdust/shared/avatarMri";
-import { Check, X } from "lucide-react";
+import { CheckIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { SenderAvatar } from "./SenderAvatar.tsx";
+import { Button } from "./ui/button.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
+import { ICON } from "./ui/icons.tsx";
+
 interface NewChatModalProps {
-  readonly open: boolean;
   readonly onClose: () => void;
   readonly onSearchPeople: (query: string) => Promise<ReadonlyArray<UserProfile>>;
   readonly onCreateChat: (payload: {
@@ -14,7 +17,7 @@ interface NewChatModalProps {
   }) => Promise<boolean>;
 }
 
-export function NewChatModal({ open, onClose, onSearchPeople, onCreateChat }: NewChatModalProps) {
+export function NewChatModal({ onClose, onSearchPeople, onCreateChat }: NewChatModalProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ReadonlyArray<UserProfile>>([]);
   const [selected, setSelected] = useState<ReadonlyArray<UserProfile>>([]);
@@ -24,7 +27,6 @@ export function NewChatModal({ open, onClose, onSearchPeople, onCreateChat }: Ne
   const [createError, setCreateError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     const trimmed = query.trim() || "a";
     void onSearchPeople(trimmed).then((list) => {
@@ -33,9 +35,7 @@ export function NewChatModal({ open, onClose, onSearchPeople, onCreateChat }: Ne
     return () => {
       cancelled = true;
     };
-  }, [onSearchPeople, open, query]);
-
-  if (!open) return null;
+  }, [onSearchPeople, query]);
 
   const toggleMember = (person: UserProfile) => {
     setSelected((prev) =>
@@ -60,10 +60,6 @@ export function NewChatModal({ open, onClose, onSearchPeople, onCreateChat }: Ne
       setCreateError("Could not start chat. Please try again.");
       return;
     }
-    setSelected([]);
-    setTopic("");
-    setInitialMessage("");
-    setQuery("");
     onClose();
   };
 
@@ -73,27 +69,22 @@ export function NewChatModal({ open, onClose, onSearchPeople, onCreateChat }: Ne
       aria-modal="true"
       aria-label="New chat"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--scrim)] px-4 pt-20"
+      className="fixed inset-0 z-50 bg-scrim"
     >
       <form
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => void handleSubmit(event)}
-        className="w-full max-w-md rounded-xl border border-[var(--popover-border)] bg-[var(--popover)] p-4 shadow-[var(--shadow-popover)]"
+        className="app-no-drag fixed inset-x-0 top-composer-top z-50 mx-auto flex w-[min(480px,calc(100vw-32px))] flex-col overflow-clip rounded-composer border border-composer-border bg-composer p-5 text-fg shadow-composer outline-none"
       >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold text-[var(--fg)]">New chat</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded p-1 text-[var(--icon)] hover:bg-[var(--soft)]"
-          >
-            <X className="size-4" />
-          </button>
+        <div className="mb-3.5 flex items-center justify-between">
+          <h2 className="text-ui font-semibold text-fg">New chat</h2>
+          <IconButton label="Close" size="header" onClick={onClose}>
+            <XIcon {...ICON} />
+          </IconButton>
         </div>
 
         {createError !== null ? (
-          <div className="mb-2.5 rounded-md bg-[var(--danger)]/10 px-3 py-1.5 text-[12.5px] text-[var(--danger)]">
+          <div className="mb-3 rounded-row bg-soft px-3 py-2 text-label text-danger">
             {createError}
           </div>
         ) : null}
@@ -103,27 +94,27 @@ export function NewChatModal({ open, onClose, onSearchPeople, onCreateChat }: Ne
           autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search people by name or email..."
-          className="mb-2.5 w-full rounded-md border border-[var(--hairline-strong)] bg-[var(--faint)] px-3 py-1.5 text-[13px] text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+          placeholder="Search people by name or email"
+          className="mb-3 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
         />
 
         {selected.length > 0 ? (
-          <div className="mb-2.5 flex flex-wrap gap-1.5">
+          <div className="mb-3 flex flex-wrap gap-1.5">
             {selected.map((person) => (
               <button
                 key={person.mri}
                 type="button"
                 onClick={() => toggleMember(person)}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--fg)]"
+                className="inline-flex h-chip items-center gap-1.5 rounded-full bg-popover-chosen px-3 text-label text-fg ring-1 ring-inset ring-pill-border"
               >
                 {person.displayName}
-                <X className="size-3" />
+                <XIcon size={12} strokeWidth={2.2} className="text-secondary" />
               </button>
             ))}
           </div>
         ) : null}
 
-        <div className="mb-3 max-h-44 space-y-1 overflow-y-auto rounded-md border border-[var(--hairline)] p-1">
+        <div className="mb-3 max-h-48 space-y-0.5 overflow-y-auto">
           {results.map((person) => {
             const picked = selected.some((p) => p.mri === person.mri);
             return (
@@ -131,20 +122,18 @@ export function NewChatModal({ open, onClose, onSearchPeople, onCreateChat }: Ne
                 key={person.mri}
                 type="button"
                 onClick={() => toggleMember(person)}
-                className="flex w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left hover:bg-[var(--soft)]"
+                className={`flex w-full items-center gap-2.5 rounded-row px-2.5 py-2 text-left transition-colors ${
+                  picked ? "bg-popover-chosen" : "hover:bg-faint"
+                }`}
               >
-                <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--soft)] text-[10.5px] font-semibold text-[var(--fg-read)]">
-                  {initialsFromLabel(person.displayName)}
-                </div>
+                <SenderAvatar label={person.displayName} seed={person.mri} size={28} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium text-[var(--fg)]">
-                    {person.displayName}
-                  </div>
-                  <div className="truncate text-[11px] text-[var(--muted)]">
+                  <div className="truncate text-row font-medium text-fg">{person.displayName}</div>
+                  <div className="truncate text-row-meta text-secondary">
                     {person.jobTitle ?? person.email ?? ""}
                   </div>
                 </div>
-                {picked ? <Check className="size-4 text-[var(--accent)]" /> : null}
+                {picked ? <CheckIcon {...ICON} className="shrink-0 text-fg" /> : null}
               </button>
             );
           })}
@@ -155,8 +144,8 @@ export function NewChatModal({ open, onClose, onSearchPeople, onCreateChat }: Ne
             type="text"
             value={topic}
             onChange={(event) => setTopic(event.target.value)}
-            placeholder="Optional group name"
-            className="mb-2.5 w-full rounded-md border border-[var(--hairline-strong)] bg-[var(--faint)] px-3 py-1.5 text-[13px] text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+            placeholder="Group name (optional)"
+            className="mb-2.5 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
           />
         ) : null}
 
@@ -164,25 +153,17 @@ export function NewChatModal({ open, onClose, onSearchPeople, onCreateChat }: Ne
           type="text"
           value={initialMessage}
           onChange={(event) => setInitialMessage(event.target.value)}
-          placeholder="Optional opening message..."
-          className="mb-3 w-full rounded-md border border-[var(--hairline-strong)] bg-[var(--faint)] px-3 py-1.5 text-[13px] text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+          placeholder="First message (optional)"
+          className="mb-4 w-full select-text rounded-button border border-composer-border bg-ground px-3 py-2 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
         />
 
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md px-3 py-1.5 text-[13px] text-[var(--muted)] hover:bg-[var(--soft)]"
-          >
+          <Button tone="plain" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={selected.length === 0 || submitting}
-            className="rounded-md bg-[var(--accent)] px-3.5 py-1.5 text-[13px] font-medium text-white disabled:opacity-50"
-          >
+          </Button>
+          <Button tone="main" type="submit" disabled={selected.length === 0 || submitting}>
             Start chat
-          </button>
+          </Button>
         </div>
       </form>
     </div>
@@ -199,26 +180,17 @@ interface SnoozeModalProps {
 export function SnoozeModal({ open, currentlySnoozed, onClose, onSelectUntil }: SnoozeModalProps) {
   if (!open) return null;
 
-  const pickOption = (kind: "later" | "tomorrow" | "nextWeek") => {
-    const now = Date.now();
-    if (kind === "later") {
-      onSelectUntil(new Date(now + 3 * 3600_000).toISOString());
-    } else if (kind === "tomorrow") {
-      const tomorrow = new Date(now + 24 * 3600_000);
-      tomorrow.setHours(9, 0, 0, 0);
-      onSelectUntil(tomorrow.toISOString());
-    } else {
-      const nextWeek = new Date(now + 7 * 24 * 3600_000);
-      nextWeek.setHours(9, 0, 0, 0);
-      onSelectUntil(nextWeek.toISOString());
-    }
+  const chooseOffset = (minutes: number) => {
+    const target = new Date(Date.now() + minutes * 60_000).toISOString();
+    onSelectUntil(target);
     onClose();
   };
 
-  const options = [
-    { label: "Later today (+3 hours)", kind: "later" as const },
-    { label: "Tomorrow at 9:00 AM", kind: "tomorrow" as const },
-    { label: "Next week", kind: "nextWeek" as const },
+  const options: ReadonlyArray<{ readonly label: string; readonly minutes: number }> = [
+    { label: "In 1 hour", minutes: 60 },
+    { label: "In 3 hours", minutes: 180 },
+    { label: "Tomorrow morning", minutes: 24 * 60 },
+    { label: "Next week", minutes: 7 * 24 * 60 },
   ];
 
   return (
@@ -227,22 +199,26 @@ export function SnoozeModal({ open, currentlySnoozed, onClose, onSelectUntil }: 
       aria-modal="true"
       aria-label="Snooze conversation"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--scrim)] px-4 pt-28"
+      className="fixed inset-0 z-50 bg-scrim"
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-xs rounded-xl border border-[var(--popover-border)] bg-[var(--popover)] p-3 shadow-[var(--shadow-popover)]"
+        className="app-no-drag fixed inset-0 z-50 m-auto flex h-fit w-[min(360px,calc(100vw-32px))] flex-col rounded-composer border border-composer-border bg-composer p-5 text-fg shadow-composer outline-none"
       >
-        <div className="mb-2 px-2 text-[13.5px] font-semibold text-[var(--fg)]">
-          Snooze conversation
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-ui font-semibold text-fg">Snooze until</h2>
+          <IconButton label="Close" size="header" onClick={onClose}>
+            <XIcon {...ICON} />
+          </IconButton>
         </div>
-        <div className="space-y-1">
+
+        <div className="space-y-0.5">
           {options.map((opt) => (
             <button
               key={opt.label}
               type="button"
-              onClick={() => pickOption(opt.kind)}
-              className="w-full rounded-md px-2.5 py-2 text-left text-[13px] text-[var(--fg)] hover:bg-[var(--soft)]"
+              onClick={() => chooseOffset(opt.minutes)}
+              className="flex h-option w-full items-center rounded-row px-3.5 text-left text-ui text-fg hover:bg-popover-chosen"
             >
               {opt.label}
             </button>
@@ -254,7 +230,7 @@ export function SnoozeModal({ open, currentlySnoozed, onClose, onSelectUntil }: 
                 onSelectUntil(null);
                 onClose();
               }}
-              className="w-full rounded-md px-2.5 py-2 text-left text-[13px] text-[var(--danger)] hover:bg-[var(--soft)]"
+              className="flex h-option w-full items-center rounded-row px-3.5 text-left text-ui text-danger hover:bg-popover-chosen"
             >
               Clear snooze
             </button>
@@ -270,50 +246,51 @@ interface ShortcutsModalProps {
   readonly onClose: () => void;
 }
 
-const SHORTCUT_ROWS: ReadonlyArray<readonly [string, string]> = [
-  ["Cmd+K / Ctrl+K", "Open command palette"],
-  ["j / k", "Next / previous conversation"],
-  ["/", "Open global FTS5 search"],
-  ["c", "Start new chat"],
-  ["u", "Toggle read / unread"],
-  ["f", "Toggle favorite"],
-  ["s", "Save / unsave conversation"],
-  ["h", "Snooze conversation"],
-  ["r", "Quote-reply to latest message"],
-  ["Esc", "Close drawer or modal"],
+const SHORTCUTS: ReadonlyArray<{ readonly keys: string; readonly desc: string }> = [
+  { keys: "⌘K / Ctrl+K", desc: "Open command palette" },
+  { keys: "⌘\\ / Ctrl+\\", desc: "Toggle sidebar" },
+  { keys: "/", desc: "Search conversations & messages" },
+  { keys: "c", desc: "Start a new chat" },
+  { keys: "j / k", desc: "Next / previous conversation" },
+  { keys: "u", desc: "Toggle read / unread" },
+  { keys: "f", desc: "Toggle favorite" },
+  { keys: "s", desc: "Toggle saved" },
+  { keys: "h", desc: "Snooze conversation" },
+  { keys: "r", desc: "Quote-reply latest message" },
+  { keys: "Esc", desc: "Close palette, search, or thread" },
 ];
 
 export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
   if (!open) return null;
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Keyboard shortcuts"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--scrim)] px-4 pt-20"
+      className="fixed inset-0 z-50 bg-scrim"
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-md rounded-xl border border-[var(--popover-border)] bg-[var(--popover)] p-4 shadow-[var(--shadow-popover)]"
+        className="app-no-drag fixed inset-0 z-50 m-auto flex h-fit w-[min(420px,calc(100vw-32px))] flex-col rounded-composer border border-composer-border bg-composer p-5 text-fg shadow-composer outline-none"
       >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold text-[var(--fg)]">Keyboard shortcuts</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded p-1 text-[var(--icon)] hover:bg-[var(--soft)]"
-          >
-            <X className="size-4" />
-          </button>
+        <div className="mb-3.5 flex items-center justify-between">
+          <h2 className="text-ui font-semibold text-fg">Keyboard shortcuts</h2>
+          <IconButton label="Close" size="header" onClick={onClose}>
+            <XIcon {...ICON} />
+          </IconButton>
         </div>
-        <div className="divide-y divide-[var(--hairline)]">
-          {SHORTCUT_ROWS.map(([keys, desc]) => (
-            <div key={keys} className="flex items-center justify-between py-2 text-[13px]">
-              <span className="text-[var(--fg-body)]">{desc}</span>
-              <kbd className="rounded bg-[var(--soft)] px-2 py-0.5 font-mono text-[11.5px] text-[var(--fg)]">
-                {keys}
+
+        <div className="space-y-1.5">
+          {SHORTCUTS.map((item) => (
+            <div
+              key={item.keys}
+              className="flex items-center justify-between rounded-row px-2.5 py-1.5 text-label"
+            >
+              <span className="text-fg-body">{item.desc}</span>
+              <kbd className="rounded-clip border border-pill-border bg-soft px-2 py-0.5 font-mono text-row-meta text-fg">
+                {item.keys}
               </kbd>
             </div>
           ))}

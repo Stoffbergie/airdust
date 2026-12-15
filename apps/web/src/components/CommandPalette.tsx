@@ -5,14 +5,18 @@ import type {
   ThemeMode,
   ThemeState,
 } from "@teamdust/contracts";
-import { Check, Copy, KeyRound, Keyboard, Palette, Plus, Search, Trash2, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CheckIcon, CopyIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Place } from "./NavRail.tsx";
+import { Button } from "./ui/button.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
+import { ICON } from "./ui/icons.tsx";
 
 export interface PaletteAction {
   readonly id: string;
   readonly label: string;
+  readonly detail?: string;
   readonly group: string;
   readonly keywords?: string;
   readonly run: () => void;
@@ -24,7 +28,7 @@ interface CommandPaletteProps {
   readonly themeState: ThemeState | null;
   readonly localConnections: ReadonlyArray<LocalConnection>;
   readonly actions: ReadonlyArray<PaletteAction>;
-  readonly onSelectPlace: (place: Place) => void;
+  readonly onSelectPlace: (place: Exclude<Place, "channel">) => void;
   readonly onSelectConversation: (conversationId: string) => void;
   readonly onSelectTheme: (themeId: string) => void;
   readonly onSetAppearance: (appearance: ThemeMode) => void;
@@ -50,10 +54,13 @@ export function CommandPalette({
   onOpenShortcuts,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
+  const [highlight, setHighlight] = useState(0);
   const [view, setView] = useState<PaletteView>("root");
   const [newConnName, setNewConnName] = useState("");
   const [createdToken, setCreatedToken] = useState<CreatedLocalConnection | null>(null);
   const [copied, setCopied] = useState(false);
+  const listboxRef = useRef<HTMLDivElement>(null);
+  const keyboardNavRef = useRef(false);
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -62,13 +69,15 @@ export function CommandPalette({
       {
         id: "open-themes",
         label: "Themes & appearance",
+        detail: themeState?.choice.appearance ?? "system",
         group: "Preferences",
         keywords: "dark light theme color grove ocean ember iris",
         run: () => setView("themes"),
       },
       {
         id: "open-connections",
-        label: "Connect an agent (CLI & MCP tokens)",
+        label: "Connect an agent",
+        detail: "CLI & MCP",
         group: "Preferences",
         keywords: "cli mcp token agent api",
         run: () => setView("connections"),
@@ -85,8 +94,8 @@ export function CommandPalette({
       },
       {
         id: "go-chats",
-        label: "Go to Chats",
-        group: "Navigate",
+        label: "Chats",
+        group: "Go to",
         run: () => {
           onSelectPlace("chats");
           onClose();
@@ -94,8 +103,8 @@ export function CommandPalette({
       },
       {
         id: "go-unread",
-        label: "Go to Unread",
-        group: "Navigate",
+        label: "Unread",
+        group: "Go to",
         run: () => {
           onSelectPlace("unread");
           onClose();
@@ -103,8 +112,8 @@ export function CommandPalette({
       },
       {
         id: "go-activity",
-        label: "Go to Activity",
-        group: "Navigate",
+        label: "Activity",
+        group: "Go to",
         run: () => {
           onSelectPlace("activity");
           onClose();
@@ -112,19 +121,10 @@ export function CommandPalette({
       },
       {
         id: "go-calendar",
-        label: "Go to Calendar",
-        group: "Navigate",
+        label: "Calendar",
+        group: "Go to",
         run: () => {
           onSelectPlace("calendar");
-          onClose();
-        },
-      },
-      {
-        id: "go-search",
-        label: "Go to Global Search",
-        group: "Navigate",
-        run: () => {
-          onSelectPlace("search");
           onClose();
         },
       },
@@ -137,11 +137,12 @@ export function CommandPalette({
             (item) =>
               item.label.toLowerCase().includes(q) ||
               item.group.toLowerCase().includes(q) ||
+              (item.detail?.toLowerCase().includes(q) ?? false) ||
               (item.keywords?.toLowerCase().includes(q) ?? false),
           );
 
     const matchingConversations = conversations
-      .map((conv) => ({
+      .map((conv): PaletteAction => ({
         id: `conv:${conv.id}`,
         label: conv.teamName ? `${conv.teamName} / #${conv.title}` : conv.title,
         group: conv.kind === "channel" ? "Channels" : "Conversations",
@@ -156,7 +157,7 @@ export function CommandPalette({
           q.length === 0 ||
           item.label.toLowerCase().includes(q) ||
           item.group.toLowerCase().includes(q) ||
-          item.keywords.toLowerCase().includes(q),
+          (item.keywords?.toLowerCase().includes(q) ?? false),
       )
       .slice(0, 30);
 
@@ -169,7 +170,23 @@ export function CommandPalette({
     onSelectConversation,
     onSelectPlace,
     query,
+    themeState,
   ]);
+
+  const activeIndex = Math.min(highlight, Math.max(0, items.length - 1));
+  const activeItemId = items[activeIndex]?.id ?? null;
+
+  useEffect(() => {
+    if (view !== "root" || activeItemId === null || !keyboardNavRef.current) return;
+    keyboardNavRef.current = false;
+    if (activeIndex === 0 && listboxRef.current !== null) {
+      listboxRef.current.scrollTop = 0;
+      return;
+    }
+    listboxRef.current
+      ?.querySelector<HTMLElement>(`[data-palette-item="${CSS.escape(activeItemId)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, activeItemId, view]);
 
   const handleCreateToken = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -190,91 +207,126 @@ export function CommandPalette({
   let content: React.ReactNode;
   if (view === "root") {
     content = (
-      <>
-        <div className="flex items-center gap-2.5 border-b border-[var(--hairline)] px-4 py-3">
-          <Search className="size-4 text-[var(--icon)]" />
+      <div className="flex min-h-0 flex-col">
+        <div className="flex h-field shrink-0 items-center gap-3 border-b border-composer-divider px-5">
+          <SearchIcon {...ICON} className="shrink-0 text-icon" aria-hidden="true" />
           <input
             type="text"
             autoFocus
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            aria-label="Find a command, chat, or channel"
+            placeholder="Find a command, chat, or channel"
+            onChange={(event) => {
+              keyboardNavRef.current = true;
+              setQuery(event.target.value);
+              setHighlight(0);
+            }}
             onKeyDown={(event) => {
-              if (event.key === "Escape") onClose();
-              if (event.key === "Enter" && items[0]) {
+              if (event.key === "Escape") {
+                onClose();
+              } else if (event.key === "ArrowDown") {
                 event.preventDefault();
-                items[0].run();
+                keyboardNavRef.current = true;
+                setHighlight((prev) => Math.min(items.length - 1, prev + 1));
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                keyboardNavRef.current = true;
+                setHighlight((prev) => Math.max(0, prev - 1));
+              } else if (event.key === "Enter" && items[activeIndex]) {
+                event.preventDefault();
+                items[activeIndex].run();
               }
             }}
-            placeholder="Type a command, chat, or channel..."
-            className="w-full bg-transparent text-[14px] text-[var(--fg)] placeholder:text-[var(--muted)] outline-none"
+            className="h-full min-w-0 flex-1 select-text bg-transparent text-ui text-fg outline-none placeholder:text-secondary"
           />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close palette"
-            className="rounded p-1 text-[var(--icon)] hover:bg-[var(--soft)]"
-          >
-            <X className="size-4" />
-          </button>
         </div>
-        <div className="max-h-96 overflow-y-auto p-2">
+
+        <div
+          ref={listboxRef}
+          role="listbox"
+          className="min-h-0 flex-1 scroll-pb-6 overflow-y-auto overscroll-contain p-1.5"
+        >
           {items.length === 0 ? (
-            <p className="py-8 text-center text-[13px] text-[var(--muted)]">
-              No matching commands.
+            <p className="flex h-option items-center px-4 text-secondary">
+              Nothing matches “{query.trim()}”.
             </p>
           ) : (
-            items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={item.run}
-                className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[13.5px] text-[var(--fg)] hover:bg-[var(--soft)]"
-              >
-                <span className="truncate">{item.label}</span>
-                <span className="ml-3 shrink-0 text-[11.5px] text-[var(--muted)]">
-                  {item.group}
-                </span>
-              </button>
-            ))
+            items.map((item, index) => {
+              const previous = items[index - 1];
+              const showSection = previous === undefined || previous.group !== item.group;
+              return (
+                <div key={item.id}>
+                  {showSection ? (
+                    <div
+                      className={`px-4 pb-1 text-label text-secondary ${
+                        index === 0 ? "pt-2" : "pt-3.5"
+                      }`}
+                    >
+                      {item.group}
+                    </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={index === activeIndex}
+                    data-palette-item={item.id}
+                    onPointerMove={() => {
+                      keyboardNavRef.current = false;
+                      if (index !== activeIndex) setHighlight(index);
+                    }}
+                    onClick={item.run}
+                    className={`flex h-option w-full items-center gap-2 rounded-row px-4 text-left text-ui ${
+                      index === activeIndex ? "bg-popover-chosen" : ""
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-fg">{item.label}</span>
+                    {item.detail ? (
+                      <span className="max-w-[45%] shrink-0 truncate text-icon">{item.detail}</span>
+                    ) : null}
+                  </button>
+                </div>
+              );
+            })
           )}
         </div>
-      </>
+      </div>
     );
   } else if (view === "themes") {
     content = (
-      <div className="p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--fg)]">
-            <Palette className="size-4 text-[var(--icon)]" />
-            Themes & appearance
-          </div>
-          <button
-            type="button"
+      <div className="p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-ui font-semibold text-fg">Themes & appearance</h2>
+          <Button
+            tone="plain"
             onClick={() => setView("root")}
-            className="rounded px-2 py-1 text-[12px] text-[var(--muted)] hover:bg-[var(--soft)]"
+            className="h-header-button px-2.5 text-label"
           >
             Back
-          </button>
+          </Button>
         </div>
 
-        <div className="mb-4 flex gap-1.5">
-          {(["system", "light", "dark"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => onSetAppearance(mode)}
-              className={`flex-1 rounded-md border px-3 py-1.5 text-[13px] capitalize ${
-                themeState?.choice.appearance === mode
-                  ? "border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--fg)]"
-                  : "border-[var(--hairline-strong)] text-[var(--secondary)] hover:bg-[var(--soft)]"
-              }`}
-            >
-              {mode}
-            </button>
-          ))}
+        <div className="mb-5 flex gap-1.5">
+          {(["system", "light", "dark"] as const).map((mode) => {
+            const active = themeState?.choice.appearance === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSetAppearance(mode)}
+                className={`flex h-chip flex-1 items-center justify-center rounded-full px-3 text-label capitalize transition-[scale,background-color,color] duration-120 ease-(--ease-out-quick) active:[scale:var(--motion-press-scale)] ${
+                  active
+                    ? "bg-popover-chosen font-medium text-fg ring-1 ring-inset ring-pill-border"
+                    : "bg-soft text-fg-read hover:text-fg"
+                }`}
+              >
+                {mode}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {(themeState?.themes ?? []).map((theme) => {
             const active =
               themeState?.choice.dark === theme.id || themeState?.choice.light === theme.id;
@@ -283,10 +335,12 @@ export function CommandPalette({
                 key={theme.id}
                 type="button"
                 onClick={() => onSelectTheme(theme.id)}
-                className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[13.5px] text-[var(--fg)] hover:bg-[var(--soft)]"
+                className={`flex h-option w-full items-center justify-between rounded-row px-3.5 text-left text-ui ${
+                  active ? "bg-popover-chosen font-medium text-fg" : "text-fg-read hover:bg-faint"
+                }`}
               >
                 <span>{theme.file.name}</span>
-                {active ? <Check className="size-4 text-[var(--accent)]" /> : null}
+                {active ? <CheckIcon {...ICON} className="text-fg" /> : null}
               </button>
             );
           })}
@@ -295,86 +349,77 @@ export function CommandPalette({
     );
   } else {
     content = (
-      <div className="p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--fg)]">
-            <KeyRound className="size-4 text-[var(--icon)]" />
-            CLI & MCP Connections
-          </div>
-          <button
-            type="button"
+      <div className="p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-ui font-semibold text-fg">Agent connections (CLI & MCP)</h2>
+          <Button
+            tone="plain"
             onClick={() => setView("root")}
-            className="rounded px-2 py-1 text-[12px] text-[var(--muted)] hover:bg-[var(--soft)]"
+            className="h-header-button px-2.5 text-label"
           >
             Back
-          </button>
+          </Button>
         </div>
 
-        <form onSubmit={(event) => void handleCreateToken(event)} className="mb-3 flex gap-2">
+        <form onSubmit={(event) => void handleCreateToken(event)} className="mb-4 flex gap-2">
           <input
             type="text"
+            autoFocus
             value={newConnName}
             onChange={(event) => setNewConnName(event.target.value)}
-            placeholder="Agent or tool name (e.g. Claude Desktop)"
-            className="flex-1 rounded-md border border-[var(--hairline-strong)] bg-[var(--faint)] px-3 py-1.5 text-[13px] text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+            placeholder="Name the agent, like Claude Code"
+            className="min-w-0 flex-1 select-text rounded-button border border-composer-border bg-ground px-3 py-1.5 text-ui text-fg outline-none placeholder:text-secondary focus:border-hairline-strong"
           />
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1 rounded-md bg-[var(--accent)] px-3 py-1.5 text-[12.5px] font-medium text-white"
-          >
-            <Plus className="size-3.5" />
+          <Button tone="main" type="submit" className="h-auto px-3.5 text-label">
             Create
-          </button>
+          </Button>
         </form>
 
         {createdToken !== null ? (
-          <div className="mb-3 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] p-3 text-[12.5px]">
-            <div className="font-medium text-[var(--fg)]">
-              Token for {createdToken.connection.name} (shown once)
+          <div className="mb-4 rounded-row bg-soft p-3.5 text-label">
+            <div className="font-medium text-fg">
+              Token created for {createdToken.connection.name} (shown once)
             </div>
-            <div className="mt-1.5 flex items-center gap-2">
-              <code className="flex-1 truncate rounded bg-[var(--ground)] px-2 py-1 font-mono text-[12px]">
+            <div className="mt-2 flex items-center gap-2">
+              <code className="min-w-0 flex-1 select-all truncate rounded-button bg-ground px-2.5 py-1.5 font-mono text-code text-fg">
                 {createdToken.token}
               </code>
-              <button
-                type="button"
+              <Button
+                tone="soft"
                 onClick={() => void copyToken(createdToken.token)}
-                className="inline-flex items-center gap-1 rounded bg-[var(--ground)] px-2 py-1 text-[12px]"
+                className="h-header-button px-3 text-label"
               >
-                <Copy className="size-3.5" />
+                <CopyIcon size={13} strokeWidth={2.2} />
                 {copied ? "Copied" : "Copy"}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
 
-        <div className="max-h-60 space-y-1.5 overflow-y-auto">
+        <div className="max-h-60 space-y-1 overflow-y-auto">
           {localConnections.length === 0 ? (
-            <p className="py-4 text-center text-[13px] text-[var(--muted)]">
-              No local tokens yet. Create one here or run `teamdust init` in your terminal.
+            <p className="py-4 text-label text-secondary">
+              No local tokens yet. Create one above or run `teamdust init` in your terminal.
             </p>
           ) : (
             localConnections.map((conn) => (
               <div
                 key={conn.id}
-                className="flex items-center justify-between rounded-md border border-[var(--hairline)] px-3 py-2"
+                className="flex items-center justify-between rounded-row bg-faint px-3.5 py-2.5"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium text-[var(--fg)]">
-                    {conn.name}
-                  </div>
-                  <div className="truncate text-[11.5px] text-[var(--muted)]">
+                  <div className="truncate text-ui font-medium text-fg">{conn.name}</div>
+                  <div className="truncate text-row-meta text-secondary">
                     {conn.groups.join(", ")}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Revoke ${conn.name}`}
+                <IconButton
+                  label={`Revoke ${conn.name}`}
+                  size="header"
                   onClick={() => void onRevokeConnection(conn.id)}
-                  className="rounded p-1.5 text-[var(--icon)] hover:bg-[var(--soft)] hover:text-[var(--danger)]"
                 >
-                  <Trash2 className="size-3.5" />
-                </button>
+                  <Trash2Icon size={15} strokeWidth={2.2} />
+                </IconButton>
               </div>
             ))
           )}
@@ -389,22 +434,13 @@ export function CommandPalette({
       aria-modal="true"
       aria-label="Command palette"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--scrim)] px-4 pt-20"
+      className="fixed inset-0 z-50 bg-scrim"
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-[var(--popover-border)] bg-[var(--popover)] shadow-[var(--shadow-popover)]"
+        className="app-no-drag fixed inset-x-0 top-composer-top z-50 mx-auto flex max-h-[min(30rem,72vh)] w-[min(560px,calc(100vw-32px))] flex-col overflow-clip rounded-composer border border-composer-border bg-composer text-fg shadow-composer outline-none"
       >
         {content}
-        {view === "root" ? (
-          <div className="flex items-center justify-between border-t border-[var(--hairline)] px-4 py-2 text-[11.5px] text-[var(--muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              <Keyboard className="size-3.5" />
-              Teamdust Command Palette
-            </span>
-            <span>Enter to run · Esc to close</span>
-          </div>
-        ) : null}
       </div>
     </div>
   );

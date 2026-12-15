@@ -1,3 +1,4 @@
+import "@fontsource-variable/hanken-grotesk";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 

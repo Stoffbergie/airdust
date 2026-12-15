@@ -29,6 +29,7 @@ import { NewChatModal, ShortcutsModal, SnoozeModal } from "./components/Modals.t
 import { NavRail, type Place } from "./components/NavRail.tsx";
 import { SearchPane } from "./components/SearchPane.tsx";
 import { ThreadPane } from "./components/ThreadPane.tsx";
+import { Button } from "./components/ui/button.tsx";
 import { applyThemeState } from "./lib/themeApply.ts";
 import { useNowMillis } from "./lib/useNow.ts";
 import { TeamdustClient } from "./rpc/client.ts";
@@ -117,18 +118,19 @@ export function App() {
   const [themeState, setThemeState] = useState<ThemeState | null>(null);
   const [localConnections, setLocalConnections] = useState<ReadonlyArray<LocalConnection>>([]);
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [place, setPlace] = useState<Place>("chats");
   const [kindFilter, setKindFilter] = useState<ChatKindFilter>("all");
-  const [listQuery, setListQuery] = useState("");
+  const [searchActive, setSearchActive] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<ReadonlyArray<SearchResult>>([]);
+  const [searching, setSearching] = useState(false);
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ReadonlyArray<Message>>([]);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [threadRoot, setThreadRoot] = useState<Message | null>(null);
   const [threadReplies, setThreadReplies] = useState<ReadonlyArray<Message>>([]);
-
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<ReadonlyArray<SearchResult>>([]);
-  const [searching, setSearching] = useState(false);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -282,6 +284,24 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+    void runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        yield* Stream.runForEach(rpc["engine.subscribeStatus"](), (nextStatus) =>
+          Effect.sync(() => {
+            setStatus(nextStatus);
+          }),
+        );
+      }),
+      { signal: controller.signal },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
     if (themeState === null || themeState.choice.appearance !== "system") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => applyThemeState(themeState);
@@ -311,7 +331,7 @@ export function App() {
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
-    if (trimmed.length === 0) return;
+    if (!searchActive || trimmed.length === 0) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setSearching(true);
@@ -330,7 +350,7 @@ export function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [searchQuery]);
+  }, [searchActive, searchQuery]);
 
   const presenceByMri = useMemo(() => {
     const map: Record<string, PresenceInfo> = {};
@@ -344,6 +364,15 @@ export function App() {
 
   const visibleConversations = useMemo(() => {
     let list = conversations;
+    if (searchActive && searchQuery.trim().length > 0) {
+      const q = searchQuery.trim().toLowerCase();
+      return list.filter(
+        (c) =>
+          c.title.toLowerCase().includes(q) ||
+          c.lastMessageText.toLowerCase().includes(q) ||
+          (c.teamName?.toLowerCase().includes(q) ?? false),
+      );
+    }
     if (place === "chats") {
       list = list.filter((c) => c.kind !== "channel");
       if (kindFilter !== "all") list = list.filter((c) => c.kind === kindFilter);
@@ -354,26 +383,19 @@ export function App() {
     } else if (place === "snoozed") {
       list = list.filter((c) => c.snoozedUntil !== null && Date.parse(c.snoozedUntil) > nowMillis);
     }
-    const q = listQuery.trim().toLowerCase();
-    if (q.length > 0) {
-      list = list.filter(
-        (c) =>
-          c.title.toLowerCase().includes(q) ||
-          c.lastMessageText.toLowerCase().includes(q) ||
-          (c.teamName?.toLowerCase().includes(q) ?? false),
-      );
-    }
     return list;
-  }, [conversations, kindFilter, listQuery, nowMillis, place]);
+  }, [conversations, kindFilter, nowMillis, place, searchActive, searchQuery]);
 
   const activeConversation = conversations.find((c) => c.id === selectedId) ?? null;
 
   const openConversation = useCallback(
     (conversationId: string) => {
       const target = conversations.find((c) => c.id === conversationId);
+      setSearchActive(false);
+      setSearchQuery("");
       if (target?.kind === "channel") {
         setPlace("channel");
-      } else if (place === "activity" || place === "calendar" || place === "search") {
+      } else if (place === "activity" || place === "calendar") {
         setPlace("chats");
       }
       setSelectedId(conversationId);
@@ -449,12 +471,20 @@ export function App() {
         setPaletteOpen((open) => !open);
         return;
       }
+      if ((event.metaKey || event.ctrlKey) && event.key === "\\") {
+        event.preventDefault();
+        setSidebarCollapsed((collapsed) => !collapsed);
+        return;
+      }
       if (event.key === "Escape") {
         if (paletteOpen) setPaletteOpen(false);
         else if (newChatOpen) setNewChatOpen(false);
         else if (snoozeOpen) setSnoozeOpen(false);
         else if (shortcutsOpen) setShortcutsOpen(false);
-        else if (threadRoot !== null) setThreadRoot(null);
+        else if (searchActive) {
+          setSearchActive(false);
+          setSearchQuery("");
+        } else if (threadRoot !== null) setThreadRoot(null);
         else if (replyTo !== null) setReplyTo(null);
         return;
       }
@@ -463,12 +493,15 @@ export function App() {
 
       if (event.key === "/") {
         event.preventDefault();
-        setPlace("search");
+        if (place === "activity" || place === "calendar" || place === "channel") {
+          setPlace("chats");
+        }
+        setSearchActive(true);
       } else if (event.key === "c") {
         event.preventDefault();
         setNewChatOpen(true);
       } else if (event.key === "j" || event.key === "k") {
-        if (visibleConversations.length === 0) return;
+        if (visibleConversations.length === 0 || searchActive) return;
         event.preventDefault();
         const currentIdx = visibleConversations.findIndex((c) => c.id === selectedId);
         const delta = event.key === "j" ? 1 : -1;
@@ -507,7 +540,9 @@ export function App() {
     messages,
     newChatOpen,
     paletteOpen,
+    place,
     replyTo,
+    searchActive,
     selectedId,
     shortcutsOpen,
     snoozeOpen,
@@ -748,6 +783,19 @@ export function App() {
         },
       },
       {
+        id: "search-messages",
+        label: "Search messages",
+        group: "Actions",
+        keywords: "find fts5 query",
+        run: () => {
+          setPaletteOpen(false);
+          if (place === "activity" || place === "calendar" || place === "channel") {
+            setPlace("chats");
+          }
+          setSearchActive(true);
+        },
+      },
+      {
         id: "sync-now",
         label: "Sync workspace now",
         group: "Actions",
@@ -759,6 +807,15 @@ export function App() {
               yield* rpc["engine.syncNow"]();
             }),
           ).then(() => void refreshSnapshot());
+        },
+      },
+      {
+        id: "toggle-sidebar",
+        label: sidebarCollapsed ? "Show sidebar" : "Hide sidebar",
+        group: "View",
+        run: () => {
+          setPaletteOpen(false);
+          setSidebarCollapsed((prev) => !prev);
         },
       },
       ...(activeConversation !== null
@@ -806,21 +863,25 @@ export function App() {
           ]
         : []),
     ],
-    [activeConversation, refreshSnapshot, toggleFavorite, toggleRead, toggleSaved],
+    [
+      activeConversation,
+      place,
+      refreshSnapshot,
+      sidebarCollapsed,
+      toggleFavorite,
+      toggleRead,
+      toggleSaved,
+    ],
   );
 
   if (error !== null && status === null) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 bg-[var(--ground)] p-8 text-center">
-        <p className="text-[15px] font-medium text-[var(--fg)]">Unable to reach Teamdust server</p>
-        <p className="max-w-md text-[13px] text-[var(--muted)]">{error}</p>
-        <button
-          type="button"
-          onClick={() => void refreshSnapshot()}
-          className="rounded-md bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-white"
-        >
+      <div className="flex h-full flex-col items-center justify-center gap-3 bg-ground p-8 text-center">
+        <p className="text-title text-fg">Unable to reach Teamdust</p>
+        <p className="max-w-md text-ui text-secondary">{error}</p>
+        <Button tone="soft" onClick={() => void refreshSnapshot()}>
           Retry
-        </button>
+        </Button>
       </div>
     );
   }
@@ -832,21 +893,37 @@ export function App() {
   else if (place === "saved") listHeading = "Saved";
   else if (place === "snoozed") listHeading = "Snoozed";
 
+  const showFtsSearchPane = searchActive && searchQuery.trim().length > 0;
+
   let mainPane: React.ReactNode;
-  if (place === "activity") {
-    mainPane = <ActivityPane items={activity} onOpenConversation={openConversation} />;
-  } else if (place === "calendar") {
-    mainPane = (
-      <CalendarPane events={calendar} onRsvp={handleRsvp} onOpenMeetingChat={openConversation} />
-    );
-  } else if (place === "search") {
+  if (showFtsSearchPane) {
     mainPane = (
       <SearchPane
         query={searchQuery}
-        results={searchQuery.trim().length === 0 ? [] : searchResults}
-        searching={searchQuery.trim().length > 0 && searching}
-        onQueryChange={setSearchQuery}
+        results={searchResults}
+        searching={searching}
         onOpenConversation={openConversation}
+      />
+    );
+  } else if (place === "activity") {
+    mainPane = (
+      <ActivityPane
+        items={activity}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
+        onOpenPalette={() => setPaletteOpen(true)}
+        onOpenConversation={openConversation}
+      />
+    );
+  } else if (place === "calendar") {
+    mainPane = (
+      <CalendarPane
+        events={calendar}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
+        onOpenPalette={() => setPaletteOpen(true)}
+        onRsvp={handleRsvp}
+        onOpenMeetingChat={openConversation}
       />
     );
   } else {
@@ -858,6 +935,9 @@ export function App() {
         threadReplies={threadReplies}
         presenceByMri={presenceByMri}
         replyTo={replyTo}
+        showSidebarToggle={sidebarCollapsed && !showListPane}
+        onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
+        onOpenPalette={() => setPaletteOpen(true)}
         onSetReplyTo={setReplyTo}
         onOpenThread={setThreadRoot}
         onSendMessage={handleSendMessage}
@@ -874,60 +954,66 @@ export function App() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--ground)]">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-ground">
       {error !== null ? (
-        <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--danger)]/10 px-4 py-2 text-[12.5px] text-[var(--danger)]">
+        <div className="flex items-center justify-between border-b border-hairline bg-soft px-4 py-2 text-label text-danger">
           <span className="truncate">Sync refresh failed: {error}</span>
-          <button
-            type="button"
+          <Button
+            tone="plain"
             onClick={() => void refreshSnapshot()}
-            className="ml-3 shrink-0 rounded px-2 py-0.5 text-[12px] font-medium underline"
+            className="h-header-button px-2.5 text-label"
           >
             Retry
-          </button>
+          </Button>
         </div>
       ) : null}
 
       {status !== null && (status.state === "needsTeams" || status.state === "error") ? (
-        <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--amber)]/12 px-4 py-2 text-[12.5px] text-[var(--fg)]">
+        <div className="flex items-center justify-between border-b border-hairline bg-soft px-4 py-2 text-label text-fg">
           <span>{status.detail ?? "Microsoft Teams 2 needs to be signed in on this Mac."}</span>
-          <button
-            type="button"
+          <Button
+            tone="plain"
             onClick={() => void refreshSnapshot()}
-            className="rounded px-2 py-0.5 text-[12px] font-medium underline"
+            className="h-header-button px-2.5 text-label"
           >
             Retry
-          </button>
+          </Button>
         </div>
       ) : null}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <NavRail
-          place={place}
-          activeChannelId={place === "channel" ? selectedId : null}
-          counts={counts}
-          teams={teams}
-          accounts={accounts}
-          selfAvailability={selfAvailability}
-          onSelectPlace={(nextPlace) => {
-            setPlace(nextPlace);
-            setThreadRoot(null);
-            setReplyTo(null);
-            if (nextPlace === "chats" && activeConversation?.kind === "channel") {
-              const firstChat = conversations.find((c) => c.kind !== "channel");
-              if (firstChat) setSelectedId(firstChat.id);
-            }
-          }}
-          onSelectChannel={(channelId) => {
-            setPlace("channel");
-            setSelectedId(channelId);
-            setThreadRoot(null);
-            setReplyTo(null);
-          }}
-          onSwitchAccount={(tenantId) => void handleSwitchAccount(tenantId)}
-          onSetAvailability={(avail) => void handleSetAvailability(avail)}
-          onOpenPalette={() => setPaletteOpen(true)}
-        />
+        {sidebarCollapsed ? null : (
+          <NavRail
+            place={place}
+            activeChannelId={place === "channel" ? selectedId : null}
+            counts={counts}
+            teams={teams}
+            accounts={accounts}
+            selfAvailability={selfAvailability}
+            onToggleSidebar={() => setSidebarCollapsed(true)}
+            onSelectPlace={(nextPlace) => {
+              setPlace(nextPlace);
+              setSearchActive(false);
+              setSearchQuery("");
+              setThreadRoot(null);
+              setReplyTo(null);
+              if (nextPlace === "chats" && activeConversation?.kind === "channel") {
+                const firstChat = conversations.find((c) => c.kind !== "channel");
+                if (firstChat) setSelectedId(firstChat.id);
+              }
+            }}
+            onSelectChannel={(channelId) => {
+              setPlace("channel");
+              setSearchActive(false);
+              setSearchQuery("");
+              setSelectedId(channelId);
+              setThreadRoot(null);
+              setReplyTo(null);
+            }}
+            onSwitchAccount={(tenantId) => void handleSwitchAccount(tenantId)}
+            onSetAvailability={(avail) => void handleSetAvailability(avail)}
+          />
+        )}
 
         {showListPane ? (
           <ConversationList
@@ -935,16 +1021,16 @@ export function App() {
             conversations={visibleConversations}
             selectedId={selectedId}
             presenceByMri={presenceByMri}
+            sidebarCollapsed={sidebarCollapsed}
             showKindFilter={place === "chats"}
             kindFilter={kindFilter}
-            query={listQuery}
+            searchActive={searchActive}
+            searchQuery={searchQuery}
+            onToggleSidebar={() => setSidebarCollapsed(false)}
             onKindFilterChange={setKindFilter}
-            onQueryChange={setListQuery}
-            onSelect={(id) => {
-              setSelectedId(id);
-              setReplyTo(null);
-              setThreadRoot(null);
-            }}
+            onSearchActiveChange={setSearchActive}
+            onSearchQueryChange={setSearchQuery}
+            onSelect={openConversation}
             onNewChat={() => setNewChatOpen(true)}
           />
         ) : null}
@@ -959,7 +1045,11 @@ export function App() {
           themeState={themeState}
           localConnections={localConnections}
           actions={paletteActions}
-          onSelectPlace={setPlace}
+          onSelectPlace={(nextPlace) => {
+            setPlace(nextPlace);
+            setSearchActive(false);
+            setSearchQuery("");
+          }}
           onSelectConversation={openConversation}
           onSelectTheme={(id) => void handleSelectTheme(id)}
           onSetAppearance={(mode) => void handleSetAppearance(mode)}
@@ -969,12 +1059,13 @@ export function App() {
         />
       ) : null}
 
-      <NewChatModal
-        open={newChatOpen}
-        onClose={() => setNewChatOpen(false)}
-        onSearchPeople={handleSearchPeople}
-        onCreateChat={handleCreateChat}
-      />
+      {newChatOpen ? (
+        <NewChatModal
+          onClose={() => setNewChatOpen(false)}
+          onSearchPeople={handleSearchPeople}
+          onCreateChat={handleCreateChat}
+        />
+      ) : null}
 
       <SnoozeModal
         open={snoozeOpen}
