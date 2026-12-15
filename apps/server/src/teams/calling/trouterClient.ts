@@ -135,12 +135,11 @@ function findHeaderIgnoreCase(
 
 /** Generates a Microsoft correlation vector base string for Trouter messages. */
 export function generateCorrelationVector(): string {
-  const bytes = NodeCrypto.randomBytes(22);
   let out = "";
   for (let i = 0; i < 21; i += 1) {
-    out += CV_ALPHABET[(bytes[i] ?? 0) % CV_ALPHABET.length];
+    out += CV_ALPHABET[NodeCrypto.randomInt(CV_ALPHABET.length)];
   }
-  out += CV_SUFFIX[(bytes[21] ?? 0) % CV_SUFFIX.length];
+  out += CV_SUFFIX[NodeCrypto.randomInt(CV_SUFFIX.length)];
   return out;
 }
 

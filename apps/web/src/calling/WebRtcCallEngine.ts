@@ -163,6 +163,8 @@ export class WebRtcCallEngine {
   private videoSender: RTCRtpSender | null = null;
   private videoTransceiver: RTCRtpTransceiver | null = null;
   private sessionGeneration = 0;
+  private cameraRequestGeneration = 0;
+  private screenRequestGeneration = 0;
   private remoteTracks = new Map<string, RemoteMediaTrack>();
   private statsTimer: number | null = null;
   private lastBytesSent = 0;
@@ -390,6 +392,7 @@ export class WebRtcCallEngine {
   }
 
   async setCameraEnabled(enabled: boolean, videoDeviceId?: string): Promise<boolean> {
+    const cameraReq = ++this.cameraRequestGeneration;
     if (!enabled) {
       if (this.cameraTrack !== null) {
         this.cameraTrack.stop();
@@ -421,24 +424,35 @@ export class WebRtcCallEngine {
           ...(videoDeviceId ? { deviceId: { exact: videoDeviceId } } : {}),
         },
       });
-      if (gen !== this.sessionGeneration) {
+      if (gen !== this.sessionGeneration || cameraReq !== this.cameraRequestGeneration) {
         stopMediaStream(stream);
         return false;
       }
       const track = stream.getVideoTracks()[0] ?? null;
-      if (track === null) return false;
+      if (track === null) {
+        stopMediaStream(stream);
+        return false;
+      }
+      if (this.cameraTrack !== null && this.cameraTrack !== track) {
+        this.cameraTrack.stop();
+      }
       this.cameraTrack = track;
       if (this.screenTrack === null) {
         const ok = await this.attachOutboundVideoTrack(track);
-        if (!ok || gen !== this.sessionGeneration) {
+        if (!ok || gen !== this.sessionGeneration || cameraReq !== this.cameraRequestGeneration) {
           track.stop();
           if (this.cameraTrack === track) this.cameraTrack = null;
+          if (this.videoSender?.track === track) {
+            await this.videoSender.replaceTrack(this.screenTrack ?? null).catch(() => {});
+          }
           this.emitLocalPreview();
           return false;
         }
-        await this.applyQualityParameters(
-          this.currentPreset === "audio" ? "balanced" : this.currentPreset,
-        );
+        if (this.videoSender?.track === track) {
+          await this.applyQualityParameters(
+            this.currentPreset === "audio" ? "balanced" : this.currentPreset,
+          );
+        }
       }
       this.emitLocalPreview();
       return true;
@@ -448,6 +462,7 @@ export class WebRtcCallEngine {
   }
 
   async setScreenShareEnabled(enabled: boolean): Promise<boolean> {
+    const screenReq = ++this.screenRequestGeneration;
     if (!enabled) {
       if (this.screenTrack !== null) {
         this.screenTrack.stop();
@@ -470,12 +485,18 @@ export class WebRtcCallEngine {
         video: { frameRate: { ideal: 15, max: 15 } },
         audio: false,
       });
-      if (gen !== this.sessionGeneration) {
+      if (gen !== this.sessionGeneration || screenReq !== this.screenRequestGeneration) {
         stopMediaStream(stream);
         return false;
       }
       const track = stream.getVideoTracks()[0] ?? null;
-      if (track === null) return false;
+      if (track === null) {
+        stopMediaStream(stream);
+        return false;
+      }
+      if (this.screenTrack !== null && this.screenTrack !== track) {
+        this.screenTrack.stop();
+      }
       track.addEventListener("ended", () => {
         if (this.screenTrack !== track) return;
         this.screenTrack = null;
@@ -487,13 +508,16 @@ export class WebRtcCallEngine {
       });
       this.screenTrack = track;
       const ok = await this.attachOutboundVideoTrack(track);
-      if (!ok || gen !== this.sessionGeneration) {
+      if (!ok || gen !== this.sessionGeneration || screenReq !== this.screenRequestGeneration) {
         track.stop();
         if (this.screenTrack === track) this.screenTrack = null;
+        if (this.videoSender?.track === track) {
+          await this.videoSender.replaceTrack(this.cameraTrack).catch(() => {});
+        }
         this.emitLocalPreview();
         return false;
       }
-      if (this.videoSender !== null) {
+      if (this.videoSender !== null && this.videoSender.track === track) {
         const params = this.videoSender.getParameters();
         const encoding = params.encodings[0] ?? {};
         params.encodings = [{ ...encoding, maxFramerate: 15, maxBitrate: 1_500_000 }];
@@ -643,6 +667,8 @@ export class WebRtcCallEngine {
 
   dispose(): void {
     this.sessionGeneration += 1;
+    this.cameraRequestGeneration += 1;
+    this.screenRequestGeneration += 1;
     if (this.statsTimer !== null) {
       window.clearInterval(this.statsTimer);
       this.statsTimer = null;

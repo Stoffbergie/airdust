@@ -87,6 +87,16 @@ function parseRosterParticipants(
   fallback: ReadonlyArray<CallParticipant>,
 ): ReadonlyArray<CallParticipant> {
   const roster = asRecord(payload.roster);
+  const rosterType = asString(roster.type || payload.type)
+    .trim()
+    .toLowerCase();
+  const previousByKey = new Map<string, CallParticipant>();
+  for (const participant of fallback) {
+    previousByKey.set(participant.mri.toLowerCase(), participant);
+  }
+  const merged = new Map<string, CallParticipant>(rosterType === "full" ? [] : previousByKey);
+  let mutated = false;
+
   const rawParticipants = roster.participants ?? payload.participants;
   const entries: Array<Record<string, unknown>> = [];
 
@@ -98,48 +108,82 @@ function parseRosterParticipants(
     }
   } else if (typeof rawParticipants === "object" && rawParticipants !== null) {
     for (const [key, value] of Object.entries(rawParticipants as Record<string, unknown>)) {
-      if (typeof value === "object" && value !== null) {
+      if (value === null) {
+        if (key.trim().length > 0) {
+          merged.delete(key.trim().toLowerCase());
+          mutated = true;
+        }
+      } else if (typeof value === "object") {
         entries.push({ id: key, ...(value as Record<string, unknown>) });
       }
     }
   }
 
-  if (entries.length === 0) return fallback;
-
-  const parsed: Array<CallParticipant> = [];
   for (const entry of entries) {
     const details = asRecord(entry.details ?? entry.participant ?? entry);
     const mri = asString(details.id || entry.id || entry.mri).trim();
     if (mri.length === 0) continue;
+    const key = mri.toLowerCase();
+
+    const endpointsObj =
+      typeof entry.endpoints === "object" && entry.endpoints !== null
+        ? (entry.endpoints as Record<string, unknown>)
+        : null;
+    if (endpointsObj !== null && Object.keys(endpointsObj).length === 0) {
+      merged.delete(key);
+      mutated = true;
+      continue;
+    }
+
+    const activeEndpoints =
+      endpointsObj !== null
+        ? Object.values(endpointsObj).filter(
+            (value): value is Record<string, unknown> =>
+              typeof value === "object" && value !== null,
+          )
+        : [];
+
+    const existing = merged.get(key) ?? previousByKey.get(key);
     const displayName =
       asString(details.displayName || entry.displayName).trim() ||
+      existing?.displayName ||
       displayNameFromUpn(mri.replace(/^8:orgid:/, ""));
-    const endpoints = asRecord(entry.endpoints);
-    const firstEndpoint = Object.values(endpoints)[0];
-    const epObj = asRecord(firstEndpoint);
-    const mediaStreams = Array.isArray(epObj.mediaStreams) ? epObj.mediaStreams : [];
-    const hasVideo = mediaStreams.some(
-      (stream) =>
-        asString(asRecord(stream).type).toLowerCase() === "video" &&
-        asString(asRecord(stream).direction).toLowerCase().includes("send"),
+    const hasMediaStreams = activeEndpoints.some((ep) => Array.isArray(ep.mediaStreams));
+    const mediaStreams = activeEndpoints.flatMap((ep) =>
+      Array.isArray(ep.mediaStreams) ? ep.mediaStreams : [],
     );
-    const hasShare = mediaStreams.some(
-      (stream) =>
-        asString(asRecord(stream).type).toLowerCase().includes("sharing") &&
-        asString(asRecord(stream).direction).toLowerCase().includes("send"),
-    );
-    parsed.push({
+    const hasVideo = hasMediaStreams
+      ? mediaStreams.some(
+          (stream) =>
+            asString(asRecord(stream).type).toLowerCase() === "video" &&
+            asString(asRecord(stream).direction).toLowerCase().includes("send"),
+        )
+      : (existing?.videoEnabled ?? false);
+    const hasShare = hasMediaStreams
+      ? mediaStreams.some(
+          (stream) =>
+            asString(asRecord(stream).type).toLowerCase().includes("sharing") &&
+            asString(asRecord(stream).direction).toLowerCase().includes("send"),
+        )
+      : (existing?.screenSharing ?? false);
+    const mutedRaw =
+      activeEndpoints.find((ep) => ep.isMuted !== undefined)?.isMuted ?? entry.isMuted;
+
+    merged.set(key, {
       mri,
       displayName,
-      isSelf: mri.toLowerCase() === selfMri.toLowerCase(),
-      muted: Boolean(epObj.isMuted ?? entry.isMuted ?? false),
+      isSelf: key === selfMri.toLowerCase(),
+      muted: mutedRaw !== undefined ? Boolean(mutedRaw) : (existing?.muted ?? false),
       videoEnabled: hasVideo,
       screenSharing: hasShare,
-      isSpeaking: false,
+      isSpeaking: existing?.isSpeaking ?? false,
     });
+    mutated = true;
   }
 
-  return parsed.length > 0 ? parsed : fallback;
+  if (!mutated) return fallback;
+  if (rosterType === "full" && merged.size === 0) return fallback;
+  return [...merged.values()];
 }
 
 export const layer = Layer.effect(
