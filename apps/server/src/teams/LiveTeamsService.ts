@@ -23,6 +23,7 @@ import {
   injectTeamsMentionMarkup,
   MAX_ATTACHMENT_BYTES,
   normalizePreviewText,
+  parseConsumptionHorizonMs,
 } from "@teamdust/shared/messageFormat";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -240,20 +241,65 @@ export const layer = Layer.effect(
       }).pipe(Effect.andThen(Queue.shutdown(trouterQueue))),
     );
 
+    const compareIsoTimestamps = (a: string, b: string): number => {
+      const aMs = Date.parse(a);
+      const bMs = Date.parse(b);
+      if (Number.isFinite(aMs) && Number.isFinite(bMs)) {
+        return aMs - bMs;
+      }
+      if (a > b) return 1;
+      if (a < b) return -1;
+      return 0;
+    };
+
     const hasNewerLastMessage = (prev: Conversation | undefined, next: Conversation): boolean => {
       if (next.lastMessageAt === null) return false;
       if (prev === undefined || prev.lastMessageAt === null) return true;
-      const nextMs = Date.parse(next.lastMessageAt);
-      const prevMs = Date.parse(prev.lastMessageAt);
-      if (Number.isFinite(nextMs) && Number.isFinite(prevMs)) {
-        if (nextMs > prevMs) return true;
-        if (nextMs < prevMs) return false;
-        return next.lastMessageText !== prev.lastMessageText;
+      const cmp = compareIsoTimestamps(next.lastMessageAt, prev.lastMessageAt);
+      if (cmp > 0) return true;
+      if (cmp < 0) return false;
+      return next.lastMessageText !== prev.lastMessageText;
+    };
+
+    const mergeSyncedConversation = (
+      prev: Conversation | undefined,
+      incoming: Conversation,
+    ): Conversation => {
+      if (prev === undefined) return incoming;
+      const keepPrevMessage =
+        prev.lastMessageAt !== null &&
+        (incoming.lastMessageAt === null ||
+          compareIsoTimestamps(prev.lastMessageAt, incoming.lastMessageAt) > 0);
+      const prevHorizonMs = parseConsumptionHorizonMs(prev.consumptionHorizon);
+      const incomingHorizonMs = parseConsumptionHorizonMs(incoming.consumptionHorizon);
+      const keepPrevHorizon = prevHorizonMs > incomingHorizonMs;
+      if (!keepPrevMessage && !keepPrevHorizon) return incoming;
+
+      let keepPrevUnread = false;
+      if (keepPrevMessage && prev.lastMessageAt !== null) {
+        const prevLastMs = Date.parse(prev.lastMessageAt);
+        const incomingHorizonCoversPrevMessage =
+          incomingHorizonMs > prevHorizonMs &&
+          Number.isFinite(prevLastMs) &&
+          incomingHorizonMs >= prevLastMs;
+        keepPrevUnread = !incomingHorizonCoversPrevMessage;
+      } else if (keepPrevHorizon) {
+        const incomingLastMs =
+          incoming.lastMessageAt !== null ? Date.parse(incoming.lastMessageAt) : 0;
+        const incomingMessageCoveredByPrevHorizon =
+          !Number.isFinite(incomingLastMs) || incomingLastMs <= prevHorizonMs;
+        keepPrevUnread = incomingMessageCoveredByPrevHorizon;
       }
-      if (next.lastMessageAt > prev.lastMessageAt) return true;
-      return (
-        next.lastMessageAt === prev.lastMessageAt && next.lastMessageText !== prev.lastMessageText
-      );
+
+      return {
+        ...incoming,
+        lastMessageText: keepPrevMessage ? prev.lastMessageText : incoming.lastMessageText,
+        lastMessageAt: keepPrevMessage ? prev.lastMessageAt : incoming.lastMessageAt,
+        lastMessageFrom: keepPrevMessage ? prev.lastMessageFrom : incoming.lastMessageFrom,
+        consumptionHorizon: keepPrevHorizon ? prev.consumptionHorizon : incoming.consumptionHorizon,
+        unreadCount: keepPrevUnread ? prev.unreadCount : incoming.unreadCount,
+        isUnread: keepPrevUnread ? prev.isUnread : incoming.isUnread,
+      };
     };
 
     const applyConversationsAndTeams = Effect.fn("LiveTeamsService.applyConversationsAndTeams")(
@@ -261,15 +307,22 @@ export const layer = Layer.effect(
         const previousById = new Map(
           db.listConversations({ tenantId, limit: 200 }).map((conv) => [conv.id, conv] as const),
         );
-        db.upsertConversations(convSync.conversations);
+        const isInitialSync = previousById.size === 0;
+        const mergedConversations: Array<Conversation> = [];
         const refreshedConversationIds = new Set<string>();
-        if (previousById.size > 0) {
-          for (const conv of convSync.conversations) {
-            if (hasNewerLastMessage(previousById.get(conv.id), conv)) {
-              refreshedConversationIds.add(conv.id);
-            }
+        for (const incoming of convSync.conversations) {
+          const prev = isInitialSync
+            ? undefined
+            : (previousById.get(incoming.id) ??
+              db.getConversation(tenantId, incoming.id) ??
+              undefined);
+          const merged = mergeSyncedConversation(prev, incoming);
+          mergedConversations.push(merged);
+          if (!isInitialSync && hasNewerLastMessage(prev, merged)) {
+            refreshedConversationIds.add(merged.id);
           }
         }
+        db.upsertConversations(mergedConversations);
         for (const [conversationId, receipts] of convSync.readReceiptsByConversation) {
           const readCountChanged = db.upsertReadReceipts(tenantId, conversationId, receipts);
           if (readCountChanged) {

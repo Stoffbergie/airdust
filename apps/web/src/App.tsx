@@ -1253,9 +1253,7 @@ export function App() {
               conversationId: change.conversationId,
               tenantId: change.tenantId,
             });
-            if (!isDifferentTenant) {
-              void refreshConversationsAndCounts(change.tenantId);
-            }
+            void refreshConversationsAndCounts(change.tenantId);
             return;
           }
 
@@ -1335,37 +1333,25 @@ export function App() {
             ) {
               reloadActiveConversation();
             }
-            if (!isDifferentTenant) {
-              const hasBookmarkedInConversation = bookmarkedMessagesRef.current.some(
-                (entry) =>
-                  entry.message.tenantId === change.tenantId &&
-                  entry.message.conversationId === change.conversationId,
-              );
-              if (hasBookmarkedInConversation) {
-                void refreshBookmarksAndCounts(change.tenantId);
-              }
-              void refreshConversationsAndCounts(change.tenantId);
+            const hasBookmarkedInConversation = bookmarkedMessagesRef.current.some(
+              (entry) =>
+                entry.message.tenantId === change.tenantId &&
+                entry.message.conversationId === change.conversationId,
+            );
+            if (hasBookmarkedInConversation) {
+              void refreshBookmarksAndCounts(change.tenantId);
             }
+            void refreshConversationsAndCounts(change.tenantId);
           } else if (change._tag === "ConversationsUpdated") {
-            if (!isDifferentTenant) {
-              void refreshConversationsAndCounts(change.tenantId);
-            }
+            void refreshConversationsAndCounts(change.tenantId);
           } else if (change._tag === "TeamsUpdated") {
-            if (!isDifferentTenant) {
-              void refreshTeams(change.tenantId);
-            }
+            void refreshTeams(change.tenantId);
           } else if (change._tag === "CalendarUpdated") {
-            if (!isDifferentTenant) {
-              void refreshCalendarAndCounts(change.tenantId);
-            }
+            void refreshCalendarAndCounts(change.tenantId);
           } else if (change._tag === "ActivityUpdated") {
-            if (!isDifferentTenant) {
-              void refreshActivityAndCounts(change.tenantId);
-            }
+            void refreshActivityAndCounts(change.tenantId);
           } else if (change._tag === "PresenceUpdated") {
-            if (!isDifferentTenant) {
-              void refreshPresence(change.tenantId, change.mris);
-            }
+            void refreshPresence(change.tenantId, change.mris);
           } else if (change._tag === "AccountsUpdated") {
             void refreshAccountSlices();
           }
