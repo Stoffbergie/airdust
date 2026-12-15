@@ -19,6 +19,12 @@
       "unit": "ms",
       "description": "Slowest individual JS test case; prevents single tests from hiding wall-clock waits."
     },
+    "tests.rustSuiteMs": {
+      "baseline": 70,
+      "max": 15000,
+      "unit": "ms",
+      "description": "Rust test suite wall time via cargo test --locked; catches slow Rust tests while allowing incremental builds."
+    },
     "bundles.webInitialJsKb": {
       "baseline": 1203.9,
       "max": 1380,

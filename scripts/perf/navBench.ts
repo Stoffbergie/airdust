@@ -17,6 +17,7 @@ import {
 } from "./types.ts";
 
 const START_TIMEOUT_MS = 20_000;
+const CDP_CALL_TIMEOUT_MS = 15_000;
 const IDLE_WINDOW_MS = 2_000;
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -219,20 +220,50 @@ interface CdpClient {
 async function connectCdp(chrome: NodeChildProcess.ChildProcess): Promise<CdpClient> {
   const wsUrl = await new Promise<string>((resolve, reject) => {
     let buffer = "";
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      chrome.stderr?.off("data", onData);
+      chrome.stdout?.off("data", onData);
+      chrome.off("exit", onExit);
+    };
+    const finishResolve = (url: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(url);
+    };
+    const finishReject = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
     const onData = (chunk: Buffer) => {
       buffer += chunk.toString();
       const match = /DevTools listening on (ws:\/\/\S+)/.exec(buffer);
-      if (match?.[1] !== undefined) resolve(match[1]);
+      if (match?.[1] !== undefined) finishResolve(match[1]);
     };
+    const onExit = (code: number | null) => {
+      finishReject(new Error(`Headless Chrome exited (${String(code)})`));
+    };
+    const timer = setTimeout(() => {
+      finishReject(
+        new Error(`Timed out after ${START_TIMEOUT_MS}ms waiting for Chrome DevTools URL`),
+      );
+    }, START_TIMEOUT_MS);
     chrome.stderr?.on("data", onData);
     chrome.stdout?.on("data", onData);
-    chrome.once("exit", (code) => reject(new Error(`Headless Chrome exited (${code})`)));
+    chrome.once("exit", onExit);
   });
 
   const listUrl = wsUrl
     .replace("ws://", "http://")
     .replace(/\/devtools\/browser\/.*/, "/json/list");
-  const targets = (await (await fetch(listUrl)).json()) as ReadonlyArray<{
+  const targetsResponse = await fetch(listUrl, {
+    signal: AbortSignal.timeout(CDP_CALL_TIMEOUT_MS),
+  });
+  const targets = (await targetsResponse.json()) as ReadonlyArray<{
     readonly type: string;
     readonly webSocketDebuggerUrl: string;
   }>;
@@ -241,21 +272,51 @@ async function connectCdp(chrome: NodeChildProcess.ChildProcess): Promise<CdpCli
 
   const socket = new WebSocket(pageTarget.webSocketDebuggerUrl);
   await new Promise<void>((resolve, reject) => {
-    socket.addEventListener("open", () => resolve(), { once: true });
-    socket.addEventListener("error", () => reject(new Error("CDP WebSocket failed")), {
-      once: true,
-    });
+    const timer = setTimeout(() => {
+      socket.close();
+      reject(new Error(`Timed out after ${START_TIMEOUT_MS}ms opening CDP WebSocket`));
+    }, START_TIMEOUT_MS);
+    socket.addEventListener(
+      "open",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+    socket.addEventListener(
+      "error",
+      () => {
+        clearTimeout(timer);
+        reject(new Error("CDP WebSocket failed"));
+      },
+      { once: true },
+    );
   });
 
   let nextId = 1;
+  let closed = false;
   const pageErrors: Array<string> = [];
   const pending = new Map<
     number,
     {
       readonly resolve: (value: Record<string, unknown>) => void;
       readonly reject: (error: Error) => void;
+      readonly timer: ReturnType<typeof setTimeout>;
     }
   >();
+
+  const rejectAllPending = (reason: string) => {
+    closed = true;
+    for (const [id, entry] of pending) {
+      clearTimeout(entry.timer);
+      pending.delete(id);
+      entry.reject(new Error(reason));
+    }
+  };
+
+  socket.addEventListener("close", () => rejectAllPending("CDP WebSocket closed"));
+  socket.addEventListener("error", () => rejectAllPending("CDP WebSocket error"));
 
   socket.addEventListener("message", (event) => {
     const payload = JSON.parse(String(event.data)) as {
@@ -272,6 +333,7 @@ async function connectCdp(chrome: NodeChildProcess.ChildProcess): Promise<CdpCli
     if (payload.id === undefined) return;
     const entry = pending.get(payload.id);
     if (entry === undefined) return;
+    clearTimeout(entry.timer);
     pending.delete(payload.id);
     if (payload.error !== undefined) entry.reject(new Error(payload.error.message));
     else entry.resolve(payload.result ?? {});
@@ -280,13 +342,24 @@ async function connectCdp(chrome: NodeChildProcess.ChildProcess): Promise<CdpCli
   return {
     send: (method, params = {}) =>
       new Promise((resolve, reject) => {
+        if (closed || socket.readyState !== WebSocket.OPEN) {
+          reject(new Error(`CDP socket is not open for ${method}`));
+          return;
+        }
         const id = nextId;
         nextId += 1;
-        pending.set(id, { resolve, reject });
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error(`CDP request ${method} timed out after ${CDP_CALL_TIMEOUT_MS}ms`));
+        }, CDP_CALL_TIMEOUT_MS);
+        pending.set(id, { resolve, reject, timer });
         socket.send(JSON.stringify({ id, method, params }));
       }),
     pageErrors,
-    close: () => socket.close(),
+    close: () => {
+      rejectAllPending("CDP client closed");
+      socket.close();
+    },
   };
 }
 
@@ -375,6 +448,8 @@ export async function runNavSuite(repoRoot: string): Promise<SuiteOutput> {
     const deadline = Date.now() + START_TIMEOUT_MS;
     await waitForHttpOk(`http://127.0.0.1:${serverPort}/health`, deadline);
 
+    const chromeProfileDir = NodePath.join(tempHome, "chrome-profile");
+    NodeFs.mkdirSync(chromeProfileDir, { recursive: true });
     chromeProc = NodeChildProcess.spawn(
       chromeBin,
       [
@@ -382,11 +457,16 @@ export async function runNavSuite(repoRoot: string): Promise<SuiteOutput> {
         "--disable-gpu",
         "--no-sandbox",
         "--disable-dev-shm-usage",
+        `--user-data-dir=${chromeProfileDir}`,
         "--window-size=1440,900",
         "--remote-debugging-port=0",
         "about:blank",
       ],
       {
+        env: {
+          ...process.env,
+          HOME: tempHome,
+        },
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
       },

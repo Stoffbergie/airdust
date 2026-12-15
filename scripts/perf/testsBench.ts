@@ -135,6 +135,13 @@ export function runTestsSuite(repoRoot: string): SuiteOutput {
       unit: "ms",
       detail: slowestTestLabel,
     },
+    {
+      id: "tests.rustSuiteMs",
+      group: "tests",
+      value: roundMetric(rustWallMs, "ms"),
+      unit: "ms",
+      detail: rustDetail,
+    },
   ];
 
   const checks: ReadonlyArray<MetricCheck> = [

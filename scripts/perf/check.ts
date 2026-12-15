@@ -34,12 +34,18 @@ function isSuiteName(value: string): value is SuiteName {
 function parseSuites(argv: ReadonlyArray<string>): ReadonlySet<SuiteName> {
   const onlyArg = argv.find((arg) => arg.startsWith("--only="));
   if (onlyArg !== undefined) {
-    const names = onlyArg
+    const rawNames = onlyArg
       .slice("--only=".length)
       .split(",")
       .map((name) => name.trim())
-      .filter(isSuiteName);
-    return new Set(names);
+      .filter((name) => name.length > 0);
+    const unknown = rawNames.filter((name) => !isSuiteName(name));
+    if (unknown.length > 0 || rawNames.length === 0) {
+      throw new Error(
+        `Invalid --only suite selection (${onlyArg}). Valid suites: ${ALL_SUITES.join(", ")}.`,
+      );
+    }
+    return new Set(rawNames.filter(isSuiteName));
   }
   const suites = new Set<SuiteName>(ALL_SUITES);
   if (argv.includes("--skip-browser")) suites.delete("nav");
