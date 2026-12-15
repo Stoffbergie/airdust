@@ -1,9 +1,11 @@
 import type { Account, ConversationMember, Message, MessageMention } from "@teamdust/contracts";
+import { parseTabularPayload } from "@teamdust/shared/developerPayloads";
 import {
   formatFileSize,
   injectTeamsMentionMarkup,
   MAX_ATTACHMENT_BYTES,
 } from "@teamdust/shared/messageFormat";
+import { sanitizeExternalUrl } from "@teamdust/shared/richMessage";
 import Link from "@tiptap/extension-link";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -40,6 +42,12 @@ interface StagedAttachment {
 
 export interface MessageComposerHandle {
   readonly addFiles: (files: ReadonlyArray<File>) => void;
+  readonly focus: () => void;
+  readonly restoreDraft: (draft: {
+    readonly html: string;
+    readonly subject?: string | null | undefined;
+    readonly mentions?: ReadonlyArray<MessageMention> | undefined;
+  }) => void;
 }
 
 export interface SendRejection {
@@ -61,11 +69,13 @@ interface MessageComposerProps {
   readonly onClearReplyTo: () => void;
   readonly onTyping?: () => void;
   readonly onRestoreReplyTo?: ((message: Message) => void) | undefined;
+  readonly onEditLastMessage?: (() => void) | undefined;
   readonly onSend: (payload: {
     readonly html: string;
     readonly plainText: string;
     readonly mentions: ReadonlyArray<MessageMention>;
     readonly subject?: string | undefined;
+    readonly immediate?: boolean | undefined;
   }) => Promise<SendRejection | null>;
   readonly onDismissPending?: ((clientMessageId: string) => void) | undefined;
   readonly onSendAttachment?: (file: {
@@ -132,6 +142,7 @@ export function MessageComposer({
   onClearReplyTo,
   onTyping,
   onRestoreReplyTo,
+  onEditLastMessage,
   onSend,
   onDismissPending,
   onSendAttachment,
@@ -158,10 +169,12 @@ export function MessageComposer({
   const onTypingRef = useRef<(() => void) | undefined>(onTyping);
   const mentionsRef = useRef<ReadonlyArray<MessageMention>>(mentions);
   const subjectRef = useRef(subject);
+  const subjectVisibleRef = useRef(subjectVisible);
   const stagedFilesRef = useRef<ReadonlyArray<StagedAttachment>>(stagedFiles);
   const draftKeyRef = useRef(draftKey);
   const replyToRef = useRef<Message | null>(replyTo);
   const mountedRef = useRef(true);
+  const editLastRef = useRef<(() => void) | undefined>(onEditLastMessage);
   const mentionPickerRef = useRef({
     open: false,
     filtered: [] as ReadonlyArray<ConversationMember>,
@@ -190,6 +203,10 @@ export function MessageComposer({
   }, [subject]);
 
   useEffect(() => {
+    subjectVisibleRef.current = subjectVisible;
+  }, [subjectVisible]);
+
+  useEffect(() => {
     stagedFilesRef.current = stagedFiles;
   }, [stagedFiles]);
 
@@ -200,6 +217,10 @@ export function MessageComposer({
   useEffect(() => {
     replyToRef.current = replyTo;
   }, [replyTo]);
+
+  useEffect(() => {
+    editLastRef.current = onEditLastMessage;
+  }, [onEditLastMessage]);
 
   useEffect(() => {
     return () => {
@@ -241,14 +262,6 @@ export function MessageComposer({
       setStagedFiles((prev) => [...prev, ...accepted]);
     }
   }, []);
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      addFiles: (files) => stageIncomingFiles(files),
-    }),
-    [stageIncomingFiles],
-  );
 
   const removeStagedFile = (id: string) => {
     setStagedFiles((prev) => {
@@ -294,6 +307,7 @@ export function MessageComposer({
       Link.configure({
         openOnClick: false,
         autolink: true,
+        linkOnPaste: false,
       }),
     ],
     content: initialDraft?.html ?? "",
@@ -322,30 +336,71 @@ export function MessageComposer({
       attributes: {
         "aria-label": placeholder,
       },
-      handlePaste: (_view, event) => {
-        if (!onSendAttachment || accountMismatch) return false;
+      handlePaste: (view, event) => {
         const clipboard = event.clipboardData;
         if (!clipboard) return false;
-        const imageFiles: Array<File> = [];
-        for (const item of Array.from(clipboard.items)) {
-          if (item.kind === "file" && item.type.startsWith("image/")) {
-            const file = item.getAsFile();
-            if (file) imageFiles.push(file);
+        if (onSendAttachment && !accountMismatch) {
+          const imageFiles: Array<File> = [];
+          for (const item of Array.from(clipboard.items)) {
+            if (item.kind === "file" && item.type.startsWith("image/")) {
+              const file = item.getAsFile();
+              if (file) imageFiles.push(file);
+            }
+          }
+          if (imageFiles.length === 0) {
+            for (const file of Array.from(clipboard.files)) {
+              if (file.type.startsWith("image/")) imageFiles.push(file);
+            }
+          }
+          if (imageFiles.length > 0) {
+            event.preventDefault();
+            stageIncomingFiles(imageFiles);
+            return true;
           }
         }
-        if (imageFiles.length === 0) {
-          for (const file of Array.from(clipboard.files)) {
-            if (file.type.startsWith("image/")) imageFiles.push(file);
+
+        const plain = clipboard.getData("text/plain");
+        if (plain.length === 0) return false;
+
+        const { selection } = view.state;
+        const inCodeBlock = selection.$from.parent.type.name === "codeBlock";
+        if (!inCodeBlock && !selection.empty) {
+          const trimmed = plain.trim();
+          if (!trimmed.includes("\n") && !trimmed.includes(" ")) {
+            const safeUrl = sanitizeExternalUrl(trimmed);
+            const linkMark = view.state.schema.marks.link;
+            if (safeUrl !== null && linkMark !== undefined) {
+              event.preventDefault();
+              view.dispatch(
+                view.state.tr.addMark(
+                  selection.from,
+                  selection.to,
+                  linkMark.create({ href: safeUrl }),
+                ),
+              );
+              return true;
+            }
           }
         }
-        if (imageFiles.length > 0) {
-          event.preventDefault();
-          stageIncomingFiles(imageFiles);
-          return true;
+
+        if (!inCodeBlock) {
+          const tabular = parseTabularPayload(plain, null, { strictAutoDetect: true });
+          const codeBlockType = view.state.schema.nodes.codeBlock;
+          if (tabular !== null && codeBlockType !== undefined) {
+            event.preventDefault();
+            const normalized = plain.replaceAll("\r\n", "\n").replaceAll("\r", "\n").trim();
+            const node = codeBlockType.create(
+              { language: tabular.delimiter },
+              view.state.schema.text(normalized),
+            );
+            view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView());
+            return true;
+          }
         }
+
         return false;
       },
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
         const picker = mentionPickerRef.current;
         if (picker.open && picker.filtered.length > 0) {
           if (event.key === "ArrowDown") {
@@ -372,6 +427,21 @@ export function MessageComposer({
             return true;
           }
         }
+        if (
+          event.key === "ArrowUp" &&
+          !event.shiftKey &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          view.state.doc.textContent.trim().length === 0 &&
+          !subjectVisibleRef.current &&
+          stagedFilesRef.current.length === 0 &&
+          editLastRef.current !== undefined
+        ) {
+          event.preventDefault();
+          editLastRef.current();
+          return true;
+        }
         if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
           event.preventDefault();
           submitRef.current();
@@ -381,6 +451,41 @@ export function MessageComposer({
       },
     },
   });
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      addFiles: (files) => stageIncomingFiles(files),
+      focus: () => {
+        editor?.commands.focus("end");
+      },
+      restoreDraft: (draft) => {
+        if (editor !== null) {
+          if (editor.isEmpty) {
+            editor.commands.setContent(draft.html);
+          } else {
+            editor.commands.insertContentAt(0, draft.html);
+          }
+          editor.commands.focus("end");
+          const restoredText = editor.getText();
+          setIsEmpty(restoredText.trim().length === 0);
+          const nextSubject =
+            subjectRef.current.trim().length > 0 ? subjectRef.current : (draft.subject ?? "");
+          const nextMentions = [
+            ...mentionsRef.current,
+            ...(draft.mentions ?? []).filter(
+              (m) => !mentionsRef.current.some((existing) => existing.mri === m.mri),
+            ),
+          ];
+          setSubject(nextSubject);
+          setSubjectVisible(nextSubject.trim().length > 0);
+          setMentions(nextMentions);
+          persistDraft(editor.getHTML(), restoredText, nextSubject, nextMentions);
+        }
+      },
+    }),
+    [editor, persistDraft, stageIncomingFiles],
+  );
 
   const insertMention = useCallback(
     (member: ConversationMember) => {
@@ -468,6 +573,7 @@ export function MessageComposer({
         plainText,
         mentions: mentionProcessed.activeMentions,
         ...(currentSubject.length > 0 ? { subject: currentSubject } : {}),
+        ...(hasFiles ? { immediate: true } : {}),
       });
     }
 

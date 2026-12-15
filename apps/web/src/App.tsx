@@ -23,7 +23,9 @@ import type {
   Team,
   ThemeMode,
   ThemeState,
+  UserProfile,
 } from "@teamdust/contracts";
+import { htmlToPlainText } from "@teamdust/shared/messageFormat";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -60,12 +62,23 @@ import { SearchPane } from "./components/SearchPane.tsx";
 import {
   ThreadPane,
   type DisplayMessage,
+  type JumpToMessageRequest,
   type PendingMessageStatus,
   type SendRejection,
 } from "./components/ThreadPane.tsx";
 import { Button } from "./components/ui/button.tsx";
 import { useDraftConversationIds } from "./lib/drafts.ts";
 import { conversationCacheKey, createMessageLruCache } from "./lib/messageCache.ts";
+import {
+  enqueueOutboxItem,
+  getAllOutboxItems,
+  OUTBOX_TAB_ID,
+  type OutboxItem,
+  refreshOutboxFromStorage,
+  removeOutboxItem,
+  updateOutboxItem,
+  useAllOutboxItems,
+} from "./lib/outbox.ts";
 import { SETTABLE_AVAILABILITY } from "./lib/presence.ts";
 import { tenantAccentColor } from "./lib/tenantColor.ts";
 import { applyThemeState } from "./lib/themeApply.ts";
@@ -497,6 +510,12 @@ export function App() {
   const [threadRoot, setThreadRoot] = useState<Message | null>(null);
   const [threadReplies, setThreadReplies] = useState<ReadonlyArray<Message>>([]);
   const [forwardTarget, setForwardTarget] = useState<Message | null>(null);
+  const [jumpRequest, setJumpRequest] = useState<JumpToMessageRequest | null>(null);
+  const jumpSeqRef = useRef(0);
+  const outboxTimersRef = useRef<Map<string, number>>(new Map());
+  const profileCacheRef = useRef<Map<string, UserProfile | null>>(new Map());
+  const activeAccountRef = useRef<Account | null>(null);
+  const outboxItems = useAllOutboxItems();
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -1945,12 +1964,31 @@ export function App() {
     windowFocused,
   ]);
 
+  const handleJumpRequestHandled = useCallback((seq: number) => {
+    setJumpRequest((prev) => (prev?.seq === seq ? null : prev));
+  }, []);
+
+  const handleLoadOlderMessages = useCallback(() => {
+    void loadOlderMessages();
+  }, [loadOlderMessages]);
+
   const openConversation = useCallback(
-    (conversationId: string) => {
+    (conversationId: string, jumpMessageId?: string, threadRootId?: string | null) => {
       const target = selectConversationById(conversationId);
       if (target === null) return;
       setSearchActive(false);
       setSearchQuery("");
+      if (jumpMessageId !== undefined) {
+        jumpSeqRef.current += 1;
+        setJumpRequest({
+          conversationId: target.id,
+          messageId: jumpMessageId,
+          rootMessageId: threadRootId ?? null,
+          seq: jumpSeqRef.current,
+        });
+      } else {
+        setJumpRequest(null);
+      }
       if (target.kind === "channel") {
         setPlace("channel");
       } else if (place === "activity" || place === "calendar") {
@@ -2194,6 +2232,16 @@ export function App() {
         setSidebarCollapsed((collapsed) => !collapsed);
         return;
       }
+      if (event.key === "Escape" && event.shiftKey) {
+        if (
+          activeConversation !== null &&
+          (activeConversation.isUnread || activeConversation.unreadCount > 0)
+        ) {
+          event.preventDefault();
+          void toggleRead();
+        }
+        return;
+      }
       if (event.key === "Escape") {
         if (paletteOpen) setPaletteOpen(false);
         else if (newChatOpen) setNewChatOpen(false);
@@ -2395,52 +2443,236 @@ export function App() {
     [removePendingMessage, updatePendingStatus],
   );
 
+  useEffect(() => {
+    activeAccountRef.current = activeAccount;
+  }, [activeAccount]);
+
+  const dispatchOutboxItem = useCallback(async (id: string) => {
+    const existingTimer = outboxTimersRef.current.get(id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      outboxTimersRef.current.delete(id);
+    }
+    const freshItems = refreshOutboxFromStorage();
+    const item = freshItems.find((entry) => entry.id === id);
+    if (!item || item.status === "sending") return;
+    const currentAccount = activeAccountRef.current;
+    if (currentAccount !== null && item.tenantId !== currentAccount.tenantId) {
+      updateOutboxItem(id, {
+        status: "failed",
+        autoRetry: false,
+        error: "Switch back to this workspace to send.",
+      });
+      return;
+    }
+    updateOutboxItem(id, { ownerTabId: OUTBOX_TAB_ID, status: "sending", error: null });
+    const result = await runTeamdust(
+      Effect.gen(function* () {
+        const rpc = yield* TeamdustClient;
+        return yield* rpc["messages.send"]({
+          tenantId: item.tenantId,
+          conversationId: item.conversationId,
+          content: item.html,
+          format: "html",
+          clientMessageId: item.id,
+          ...(item.subject ? { subject: item.subject } : {}),
+          ...(item.rootMessageId ? { rootMessageId: item.rootMessageId } : {}),
+          ...(item.replyTo?.messageId && !item.rootMessageId
+            ? { replyToMessageId: item.replyTo.messageId }
+            : {}),
+          ...(item.mentions.length > 0 ? { mentions: [...item.mentions] } : {}),
+        });
+      }),
+    );
+    if (Exit.isFailure(result)) {
+      const offline = typeof navigator !== "undefined" && !navigator.onLine;
+      const latest = getAllOutboxItems().find((entry) => entry.id === id);
+      const persisted = latest?.persisted ?? item.persisted;
+      let errorCopy = "Couldn’t send. Retry or discard.";
+      if (offline) {
+        errorCopy = persisted
+          ? "Offline. Saved locally and will retry when back online."
+          : "Offline. Will retry when back online while this tab stays open.";
+      } else if (!persisted) {
+        errorCopy = "Couldn’t send (local storage unavailable). Retry or discard.";
+      }
+      updateOutboxItem(id, {
+        status: "failed",
+        autoRetry: offline,
+        error: errorCopy,
+      });
+      return;
+    }
+    const confirmed = result.value;
+    removeOutboxItem(id);
+    const key = conversationCacheKey(item.tenantId, item.conversationId);
+    if (item.rootMessageId === null) {
+      const existingCached = messageCacheRef.current.get(key) ?? [];
+      messageCacheRef.current.set(key, mergeConfirmedMessage(existingCached, confirmed));
+      if (
+        selectedRef.current?.tenantId === item.tenantId &&
+        selectedRef.current?.conversationId === item.conversationId
+      ) {
+        setMessages((prev) => mergeConfirmedMessage(prev, confirmed));
+      }
+    } else if (
+      selectedRef.current?.tenantId === item.tenantId &&
+      selectedRef.current?.conversationId === item.conversationId &&
+      threadRootRef.current?.id === item.rootMessageId
+    ) {
+      setThreadReplies((prev) => mergeConfirmedMessage(prev, confirmed));
+    }
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.tenantId === item.tenantId && c.id === item.conversationId
+          ? {
+              ...c,
+              lastMessageText: confirmed.plainText,
+              lastMessageAt: confirmed.createdAt,
+              lastMessageFrom: confirmed.fromDisplayName,
+              isUnread: false,
+              unreadCount: 0,
+            }
+          : c,
+      ),
+    );
+  }, []);
+
+  const scheduleOutboxItem = useCallback(
+    (item: OutboxItem) => {
+      const prevTimer = outboxTimersRef.current.get(item.id);
+      if (prevTimer !== undefined) window.clearTimeout(prevTimer);
+      const ownedByThisTab = item.ownerTabId === null || item.ownerTabId === OUTBOX_TAB_ID;
+      const graceMs = ownedByThisTab ? 0 : 1_500;
+      const delay = Math.max(0, item.sendAfterMs + graceMs - Date.now());
+      const timer = window.setTimeout(() => {
+        outboxTimersRef.current.delete(item.id);
+        void dispatchOutboxItem(item.id);
+      }, delay);
+      outboxTimersRef.current.set(item.id, timer);
+    },
+    [dispatchOutboxItem],
+  );
+
+  useEffect(() => {
+    const pendingIds = new Set<string>();
+    for (const item of outboxItems) {
+      if (item.status === "pending") {
+        pendingIds.add(item.id);
+        if (!outboxTimersRef.current.has(item.id)) {
+          scheduleOutboxItem(item);
+        }
+      }
+    }
+    for (const [id, timer] of outboxTimersRef.current) {
+      if (!pendingIds.has(id)) {
+        window.clearTimeout(timer);
+        outboxTimersRef.current.delete(id);
+      }
+    }
+  }, [outboxItems, scheduleOutboxItem]);
+
+  useEffect(() => {
+    for (const item of getAllOutboxItems()) {
+      if (item.status === "pending" && !outboxTimersRef.current.has(item.id)) {
+        scheduleOutboxItem(item);
+      }
+    }
+    const handleOnline = () => {
+      const tenant = activeAccountRef.current?.tenantId;
+      for (const item of refreshOutboxFromStorage()) {
+        if (item.status === "failed" && item.autoRetry && (!tenant || item.tenantId === tenant)) {
+          void dispatchOutboxItem(item.id);
+        }
+      }
+    };
+    window.addEventListener("online", handleOnline);
+    const timers = outboxTimersRef.current;
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      for (const timer of timers.values()) {
+        window.clearTimeout(timer);
+      }
+      timers.clear();
+    };
+  }, [dispatchOutboxItem, scheduleOutboxItem]);
+
   const handleSendMessage = async (payload: {
     readonly html: string;
     readonly plainText: string;
     readonly mentions: ReadonlyArray<MessageMention>;
     readonly subject?: string | undefined;
     readonly rootMessageId?: string | undefined;
+    readonly immediate?: boolean | undefined;
   }): Promise<SendRejection | null> => {
     if (activeConversation === null) return null;
+    if (activeAccount !== null && activeConversation.tenantId !== activeAccount.tenantId) {
+      return {
+        clientMessageId: "",
+        message: "Switch back to this workspace to send.",
+      };
+    }
     const convId = activeConversation.id;
     const tenantId = activeConversation.tenantId;
-    const key = conversationCacheKey(tenantId, convId);
-    const clientMessageId = crypto.randomUUID();
     const quoted = replyTo !== null && !payload.rootMessageId ? replyTo : null;
     const trimmedSubject = payload.subject?.trim() || null;
-    const pending: PendingMessage = {
-      clientMessageId,
+
+    if (payload.immediate) {
+      const key = conversationCacheKey(tenantId, convId);
+      const clientMessageId = crypto.randomUUID();
+      const pending: PendingMessage = {
+        clientMessageId,
+        tenantId,
+        conversationId: convId,
+        rootMessageId: payload.rootMessageId ?? null,
+        replyToMessageId: quoted?.id ?? null,
+        subject: trimmedSubject,
+        contentHtml: payload.html,
+        plainText: payload.plainText,
+        mentions: payload.mentions,
+        quote:
+          quoted === null
+            ? null
+            : {
+                messageId: quoted.id,
+                authorName: quoted.fromDisplayName,
+                content: quoted.plainText.slice(0, 240),
+                timestamp: quoted.createdAt,
+              },
+        fromMri: activeAccount?.skypeId ?? "",
+        fromDisplayName: activeAccount?.displayName ?? "You",
+        createdAt: new Date().toISOString(),
+        status: "sending",
+        errorMessage: null,
+      };
+      setPendingMessagesByKey((prev) => ({
+        ...prev,
+        [key]: [...(prev[key] ?? []), pending],
+      }));
+      return deliverPendingMessage(pending);
+    }
+
+    const quoteSnapshot =
+      quoted !== null
+        ? {
+            messageId: quoted.id,
+            authorName: quoted.fromDisplayName,
+            content: quoted.plainText,
+            timestamp: quoted.createdAt,
+          }
+        : null;
+    const queued = enqueueOutboxItem({
       tenantId,
       conversationId: convId,
       rootMessageId: payload.rootMessageId ?? null,
-      replyToMessageId: quoted?.id ?? null,
-      subject: trimmedSubject,
-      contentHtml: payload.html,
-      plainText: payload.plainText,
+      html: payload.html,
+      plainText: payload.plainText.length > 0 ? payload.plainText : htmlToPlainText(payload.html),
       mentions: payload.mentions,
-      quote:
-        quoted === null
-          ? null
-          : {
-              messageId: quoted.id,
-              authorName: quoted.fromDisplayName,
-              content: quoted.plainText.slice(0, 240),
-              timestamp: quoted.createdAt,
-            },
-      fromMri: activeAccount?.skypeId ?? "",
-      fromDisplayName: activeAccount?.displayName ?? "You",
-      createdAt: new Date().toISOString(),
-      status: "sending",
-      errorMessage: null,
-    };
-
-    setPendingMessagesByKey((prev) => ({
-      ...prev,
-      [key]: [...(prev[key] ?? []), pending],
-    }));
-
-    return deliverPendingMessage(pending);
+      subject: trimmedSubject,
+      replyTo: quoteSnapshot,
+    });
+    scheduleOutboxItem(queued);
+    return null;
   };
 
   const handleRetryPendingMessage = useCallback(
@@ -2480,6 +2712,121 @@ export function App() {
     });
   }, []);
 
+  const handleUndoOutboxItem = useCallback(
+    (item: OutboxItem) => {
+      const timer = outboxTimersRef.current.get(item.id);
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        outboxTimersRef.current.delete(item.id);
+      }
+      removeOutboxItem(item.id);
+      if (item.replyTo?.messageId) {
+        const match = messages.find((m) => m.id === item.replyTo?.messageId);
+        if (match) setReplyTo(match);
+      }
+    },
+    [messages],
+  );
+
+  const handleSendNowOutboxItem = useCallback(
+    (id: string) => {
+      void dispatchOutboxItem(id);
+    },
+    [dispatchOutboxItem],
+  );
+
+  const handleDiscardOutboxItem = useCallback((id: string) => {
+    const timer = outboxTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      outboxTimersRef.current.delete(id);
+    }
+    removeOutboxItem(id);
+  }, []);
+
+  const handleSearchInConversation = useCallback(
+    async (tenantId: string, conversationId: string, query: string) => {
+      const result = await runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["messages.search"]({
+            tenantId,
+            conversationId,
+            query,
+            limit: 100,
+          });
+        }),
+      );
+      return Exit.isSuccess(result) ? result.value : [];
+    },
+    [],
+  );
+
+  const handleLookupProfile = useCallback(
+    async (target: {
+      readonly tenantId: string;
+      readonly mri: string;
+      readonly displayName: string;
+      readonly email: string | null;
+    }): Promise<UserProfile | null> => {
+      const activeTenant = activeAccountRef.current?.tenantId;
+      if (!activeTenant || target.tenantId !== activeTenant) return null;
+      const cacheKey = `${target.tenantId}:${target.mri}`;
+      if (profileCacheRef.current.has(cacheKey)) {
+        return profileCacheRef.current.get(cacheKey) ?? null;
+      }
+      const query = target.email?.trim() || target.displayName.trim();
+      if (query.length === 0) return null;
+      const result = await runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["people.search"]({ tenantId: target.tenantId, query, limit: 10 });
+        }),
+      );
+      const list = Exit.isSuccess(result) ? result.value : [];
+      const found =
+        list.find((p) => p.mri === target.mri) ??
+        (target.email
+          ? list.find((p) => p.email?.toLowerCase() === target.email?.toLowerCase())
+          : undefined) ??
+        null;
+      profileCacheRef.current.set(cacheKey, found);
+      return found;
+    },
+    [],
+  );
+
+  const handleStartDirectChat = useCallback(
+    async (tenantId: string, mri: string) => {
+      const activeTenant = activeAccountRef.current?.tenantId;
+      if (!activeTenant || tenantId !== activeTenant) return;
+      const existing = conversationsRef.current.find(
+        (c) => c.tenantId === tenantId && c.kind === "dm" && c.otherMri === mri,
+      );
+      if (existing !== undefined) {
+        openConversation(existing.id);
+        return;
+      }
+      const result = await runTeamdust(
+        Effect.gen(function* () {
+          const rpc = yield* TeamdustClient;
+          return yield* rpc["conversations.create"]({
+            tenantId,
+            memberMris: [mri],
+          });
+        }),
+      );
+      if (Exit.isSuccess(result)) {
+        const created = result.value;
+        setPlace("chats");
+        applySelectionWithCache({ tenantId: created.tenantId, conversationId: created.id });
+        setReplyTo(null);
+        setThreadRoot(null);
+        void refreshConversationsAndCounts(created.tenantId);
+      }
+    },
+    [applySelectionWithCache, openConversation, refreshConversationsAndCounts],
+  );
   const handleSendAttachment = async (file: {
     readonly fileName: string;
     readonly mimeType: string;
@@ -3318,6 +3665,8 @@ export function App() {
         activeAccount={activeAccount}
         activeAccountColor={activeAccountColor}
         messages={displayMessages}
+        outboxItems={outboxItems}
+        jumpRequest={jumpRequest}
         hasMoreMessages={hasMoreMessages}
         loadingOlderMessages={loadingOlderMessages}
         typingUsers={activeConversation ? (typingByConversation[activeConversation.id] ?? []) : []}
@@ -3327,7 +3676,15 @@ export function App() {
         replyTo={replyTo}
         showSidebarToggle={sidebarCollapsed && !showListPane}
         onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
-        onLoadOlderMessages={() => void loadOlderMessages()}
+        onLoadOlderMessages={handleLoadOlderMessages}
+        onJumpRequestHandled={handleJumpRequestHandled}
+        onSearchInConversation={handleSearchInConversation}
+        onLookupProfile={handleLookupProfile}
+        onStartDirectChat={handleStartDirectChat}
+        onUndoOutboxItem={handleUndoOutboxItem}
+        onSendNowOutboxItem={handleSendNowOutboxItem}
+        onRetryOutboxItem={handleSendNowOutboxItem}
+        onDiscardOutboxItem={handleDiscardOutboxItem}
         onSetReplyTo={setReplyTo}
         onOpenThread={setThreadRoot}
         onOpenForward={setForwardTarget}

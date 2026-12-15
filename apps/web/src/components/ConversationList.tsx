@@ -53,7 +53,7 @@ interface ConversationListProps {
   readonly onKindFilterChange: (kind: ChatKindFilter) => void;
   readonly onSearchActiveChange: (active: boolean) => void;
   readonly onSearchQueryChange: (query: string) => void;
-  readonly onSelect: (conversationId: string) => void;
+  readonly onSelect: (conversationId: string, jumpMessageId?: string) => void;
   readonly onPrefetchConversation?: (tenantId: string, conversationId: string) => void;
   readonly onNewChat: () => void;
 }
@@ -275,7 +275,7 @@ export function ConversationList({
             >
               <button
                 type="button"
-                onClick={() => onSelect(entry.message.conversationId)}
+                onClick={() => onSelect(entry.message.conversationId, entry.message.id)}
                 onPointerEnter={() =>
                   schedulePrefetch(entry.message.tenantId, entry.message.conversationId)
                 }

@@ -1247,6 +1247,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         SELECT
           m.id AS message_id,
           m.conversation_id AS conversation_id,
+          m.root_message_id AS root_message_id,
           COALESCE(c.title, m.conversation_id) AS conversation_title,
           COALESCE(c.kind, 'group') AS conversation_kind,
           m.from_display_name AS from_display_name,
@@ -1268,6 +1269,10 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       return rows.map((row) => ({
         messageId: String(row.message_id),
         conversationId: String(row.conversation_id),
+        rootMessageId:
+          typeof row.root_message_id === "string" && row.root_message_id.length > 0
+            ? row.root_message_id
+            : null,
         conversationTitle: String(row.conversation_title),
         conversationKind: row.conversation_kind as ConversationKind,
         fromDisplayName: String(row.from_display_name),

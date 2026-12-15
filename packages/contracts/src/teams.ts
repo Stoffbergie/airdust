@@ -285,6 +285,7 @@ export type ActivityItem = typeof ActivityItem.Type;
 export const SearchResult = Schema.Struct({
   messageId: MessageId,
   conversationId: ConversationId,
+  rootMessageId: Schema.NullOr(MessageId),
   conversationTitle: Schema.String,
   conversationKind: ConversationKind,
   fromDisplayName: Schema.String,
