@@ -91,7 +91,5 @@ jobs:
             exit 1
           fi
 
-      - name: Build apps & site
-        run: |
-          pnpm build
-          pnpm build:site
+      - name: Build apps
+        run: pnpm build

@@ -40,7 +40,7 @@ Every choice below is grounded in measured results from Maildust, Teamdust, and 
 | Code quality gates | Oxlint + `airdustPlugin` + structural ratchet + Knip + React Doctor | Prevents oversized files/functions, generic junk drawers, dead exports, inline comments, and architecture boundary leaks in CI. |
 | Static security    | CodeQL + Greptile (`requiredConfidenceScore: 5`)                    | Automated vulnerability scanning plus required Greptile review on `main`.                                                       |
 | CI runners         | GitHub Actions (`blacksmith-2vcpu-ubuntu-2404`)                     | Fast parallel lint, typecheck, test, Rust, and build checks.                                                                    |
-| Website hosting    | Cloudflare Workers (`site/wrangler.toml`)                           | Serves `airdust.stoff.dev` with inlined CSS/JS and build-generated SHA-256 CSP `_headers`.                                      |
+| Website hosting    | Cloudflare Workers (`apps/site/wrangler.toml`)                      | Serves `airdust.stoff.dev` with inlined CSS/JS and build-generated SHA-256 CSP `_headers`.                                      |
 
 ## Deliberately Rejected Alternatives
 

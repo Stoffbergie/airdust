@@ -11,4 +11,4 @@ apps/cli/target/
 .repos/
 .claude/skills/
 .agents/skills/
-site/.wrangler/
+apps/site/.wrangler/
