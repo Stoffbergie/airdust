@@ -3,7 +3,7 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/site.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml"]
+    paths: ["apps/site/**", ".github/workflows/site.yml", "pnpm-workspace.yaml", "pnpm-lock.yaml"]
   workflow_dispatch:
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @airdust/site
 
       - run: pnpm exec wrangler deploy
-        working-directory: site
+        working-directory: apps/site
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

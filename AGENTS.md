@@ -19,7 +19,7 @@ Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI
 - `apps/web`: Dumb React 19 + Vite+ + Tailwind 4 UI renderer. Talks to `apps/daemon` only through `@airdust/contracts` and `@airdust/client-runtime`. No `node:*`, no daemon imports.
 - `apps/desktop`: Thin Electron window host (with the `RunAsNode` fuse disabled). Exits completely when the window closes so idle Chromium RAM drops to zero while `airdustd` stays alive.
 - `apps/cli`: Thin Rust binary (`airdust`) providing sub-millisecond CLI and stdio MCP piping over the `0700` Unix domain socket.
-- `site`: Static landing page for `airdust.stoff.dev`, deployed to Cloudflare Workers via `site/wrangler.toml`.
+- `apps/site`: Static landing page for `airdust.stoff.dev`, deployed to Cloudflare Workers via `apps/site/wrangler.toml`.
 
 ## Non-negotiable invariants
 
@@ -34,7 +34,7 @@ Airdust is a fast, local-first macOS communication and calendar app, daemon, CLI
 
 ## Validation commands
 
-- Full quality gate: `pnpm style:check && pnpm typecheck && pnpm test && pnpm build && pnpm build:site && pnpm test:rust`
+- Full quality gate: `pnpm style:check && pnpm typecheck && pnpm test && pnpm build && pnpm test:rust`
 - `pnpm style:check` runs `fmt:check`, `lint`, `style:ratchet:check`, `deadcode` (Knip), and `react:doctor`.
 - When intentionally shrinking a ratcheted file or function, run `pnpm style:ratchet` to lower its ceiling permanently.
 - Keep local verification focused during iteration; run the full gate before opening or updating a PR.

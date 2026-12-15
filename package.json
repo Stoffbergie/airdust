@@ -4,7 +4,6 @@
   "type": "module",
   "scripts": {
     "build": "vp run --filter './apps/*' build",
-    "build:site": "pnpm --filter @airdust/site build",
     "test:rust": "cargo test --manifest-path apps/cli/Cargo.toml",
     "typecheck": "vp run -r --cache --concurrency-limit 4 typecheck",
     "lint": "vp lint --deny-warnings --report-unused-disable-directives",

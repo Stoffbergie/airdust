@@ -1,10 +1,10 @@
 packages:
   - apps/daemon
   - apps/desktop
+  - apps/site
   - apps/web
   - packages/*
   - scripts
-  - site
 
 allowBuilds:
   esbuild: true

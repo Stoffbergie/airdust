@@ -20,6 +20,5 @@ pnpm style:check
 pnpm typecheck
 pnpm test
 pnpm build
-pnpm build:site
 pnpm test:rust
 ```
