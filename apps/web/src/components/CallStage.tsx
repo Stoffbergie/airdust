@@ -455,15 +455,16 @@ export function CallStage({
 
   const handleSubmitChat = async (event: React.FormEvent) => {
     event.preventDefault();
-    const trimmed = chatDraft.trim();
+    const submitted = chatDraft;
+    const trimmed = submitted.trim();
     if (trimmed.length === 0 || chatSending) return;
     setChatSending(true);
     setChatError(null);
+    setChatDraft("");
     try {
       const errorMessage = await onSendChatMessage(trimmed);
-      if (errorMessage === null) {
-        setChatDraft("");
-      } else {
+      if (errorMessage !== null) {
+        setChatDraft((current) => (current.length === 0 ? submitted : current));
         setChatError(errorMessage);
       }
     } finally {
