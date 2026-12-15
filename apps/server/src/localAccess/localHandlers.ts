@@ -382,6 +382,8 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
         "unread",
         "favorite",
         "unfavorite",
+        "mute",
+        "unmute",
         "save",
         "unsave",
         "snooze",
@@ -391,7 +393,7 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
         return yield* new LocalAccessError({
           code: "invalid",
           detail: `Unsupported triage action: ${action}.`,
-          next: "Use read, unread, favorite, unfavorite, save, unsave, snooze, or unsnooze.",
+          next: "Use read, unread, favorite, unfavorite, mute, unmute, save, unsave, snooze, or unsnooze.",
         });
       }
       const until = optionalString(payload, "until");
@@ -445,6 +447,25 @@ export const runLocalOperation = Effect.fn("LocalHandlers.run")(function* (
             teams.setFavorite({
               conversationId,
               favorite: before.favorite,
+              tenantId: targetTenantId,
+            }),
+          ),
+          targetTenantId,
+        );
+        return { conversation: updated, undoId };
+      }
+      if (action === "mute" || action === "unmute") {
+        const muted = action === "mute";
+        const updated = yield* runTeams(
+          teams.setMuted({ conversationId, muted, tenantId: targetTenantId }),
+        );
+        const undoId = yield* undos.register(
+          connection.id,
+          `Revert ${action} on ${before.title}`,
+          runTeams(
+            teams.setMuted({
+              conversationId,
+              muted: before.muted,
               tenantId: targetTenantId,
             }),
           ),

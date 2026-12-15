@@ -204,6 +204,14 @@ describe("LocalAccess & MCP", () => {
           expect(afterUndo.conversations.some((c) => c.id === "19:maya_dirk@unq.gbl.spaces")).toBe(
             true,
           );
+
+          const muteRes = (yield* executeLocalOperation(full.connection, "triage", {
+            tenantId: "tenant-acme",
+            conversationId: "19:maya_dirk@unq.gbl.spaces",
+            action: "mute",
+          })) as { conversation: { muted: boolean }; undoId: string };
+          expect(muteRes.conversation.muted).toBe(true);
+          yield* executeLocalOperation(full.connection, "undo", { undoId: muteRes.undoId });
         }).pipe(Effect.provide(makeTestLayer(tmpDir))),
       );
     } finally {

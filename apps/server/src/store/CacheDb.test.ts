@@ -218,11 +218,155 @@ describe("CacheDb", () => {
       db.setConversationHistory("tenant-a", convId, {
         backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",
         exhausted: false,
+        syncedUpToAt: "2026-12-15T00:57:00.000Z",
+        gapBackwardLink: null,
+        gapStopAt: null,
+        gapCursorAt: null,
       });
       expect(db.getConversationHistory("tenant-a", convId)).toEqual({
         backwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/next",
         exhausted: false,
+        syncedUpToAt: "2026-12-15T00:57:00.000Z",
+        gapBackwardLink: null,
+        gapStopAt: null,
+        gapCursorAt: null,
       });
+
+      db.setConversationHistory("tenant-a", convId, {
+        backwardLink: null,
+        exhausted: true,
+        syncedUpToAt: "2026-12-15T00:57:00.000Z",
+        gapBackwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/gap-page-3",
+        gapStopAt: "2026-12-15T00:10:00.000Z",
+        gapCursorAt: "2026-12-15T00:40:00.000Z",
+      });
+      expect(db.getConversationHistory("tenant-a", convId)).toEqual({
+        backwardLink: null,
+        exhausted: true,
+        syncedUpToAt: "2026-12-15T00:57:00.000Z",
+        gapBackwardLink: "https://emea.ng.msg.teams.microsoft.com/v1/gap-page-3",
+        gapStopAt: "2026-12-15T00:10:00.000Z",
+        gapCursorAt: "2026-12-15T00:40:00.000Z",
+      });
+
+      const boundedPage = db.listMessagesPage({
+        tenantId: "tenant-a",
+        conversationId: convId,
+        minCreatedAt: "2026-12-15T00:50:00.000Z",
+        limit: 50,
+      });
+      expect(boundedPage.messages.every((m) => m.createdAt >= "2026-12-15T00:50:00.000Z")).toBe(
+        true,
+      );
+      expect(boundedPage.messages.some((m) => m.createdAt === "2026-12-15T00:50:00.000Z")).toBe(
+        true,
+      );
+      expect(boundedPage.hasMoreInCache).toBe(false);
+
+      db.upsertConversations([
+        {
+          id: "19:snooze-expired@unq.gbl.spaces",
+          tenantId: "tenant-a",
+          kind: "dm",
+          title: "Expired Snooze",
+          teamId: null,
+          teamName: null,
+          channelName: null,
+          lastMessageText: "Ping later",
+          lastMessageAt: "2026-12-15T06:00:00.000Z",
+          lastMessageFrom: "Maya",
+          unreadCount: 0,
+          isUnread: false,
+          favorite: false,
+          muted: false,
+          saved: false,
+          snoozedUntil: "2026-12-15T09:00:00+02:00",
+          memberCount: 2,
+          members: [],
+          otherMri: "8:orgid:maya",
+          consumptionHorizon: null,
+        },
+        {
+          id: "19:snooze-offset-future@unq.gbl.spaces",
+          tenantId: "tenant-a",
+          kind: "dm",
+          title: "Offset Future Snooze",
+          teamId: null,
+          teamName: null,
+          channelName: null,
+          lastMessageText: "Later today",
+          lastMessageAt: "2026-12-15T06:00:00.000Z",
+          lastMessageFrom: "Priya",
+          unreadCount: 0,
+          isUnread: false,
+          favorite: false,
+          muted: false,
+          saved: false,
+          snoozedUntil: "2026-12-15T06:00:00-02:00",
+          memberCount: 2,
+          members: [],
+          otherMri: "8:orgid:priya",
+          consumptionHorizon: null,
+        },
+        {
+          id: "19:snooze-future@unq.gbl.spaces",
+          tenantId: "tenant-a",
+          kind: "dm",
+          title: "Future Snooze",
+          teamId: null,
+          teamName: null,
+          channelName: null,
+          lastMessageText: "Tomorrow",
+          lastMessageAt: "2026-12-15T09:00:00.000Z",
+          lastMessageFrom: "Liam",
+          unreadCount: 0,
+          isUnread: false,
+          favorite: false,
+          muted: false,
+          saved: false,
+          snoozedUntil: "2099-01-01T00:00:00.000Z",
+          memberCount: 2,
+          members: [],
+          otherMri: "8:orgid:liam",
+          consumptionHorizon: null,
+        },
+      ]);
+      const woken = db.wakeExpiredSnoozes("tenant-a", "2026-12-15T07:05:00.000Z");
+      expect(woken.map((c) => c.id)).toEqual(["19:snooze-expired@unq.gbl.spaces"]);
+      const wokenRow = db.getConversation("tenant-a", "19:snooze-expired@unq.gbl.spaces");
+      expect(wokenRow?.snoozedUntil).toBeNull();
+      expect(wokenRow?.isUnread).toBe(true);
+      expect(
+        db.getConversation("tenant-a", "19:snooze-offset-future@unq.gbl.spaces")?.snoozedUntil,
+      ).toBe("2026-12-15T08:00:00.000Z");
+      expect(db.getConversation("tenant-a", "19:snooze-future@unq.gbl.spaces")?.snoozedUntil).toBe(
+        "2099-01-01T00:00:00.000Z",
+      );
+
+      db.upsertConversations([
+        {
+          ...wokenRow!,
+          isUnread: false,
+          unreadCount: 0,
+          lastMessageText: "Synced from Teams",
+        },
+      ]);
+      const afterRemoteSync = db.getConversation("tenant-a", "19:snooze-expired@unq.gbl.spaces");
+      expect(afterRemoteSync?.isUnread).toBe(true);
+      expect(afterRemoteSync?.unreadCount).toBe(1);
+      expect(afterRemoteSync?.lastMessageText).toBe("Synced from Teams");
+
+      db.clearConversationSnoozeWoken("tenant-a", "19:snooze-expired@unq.gbl.spaces");
+      db.upsertConversations([
+        {
+          ...afterRemoteSync!,
+          isUnread: false,
+          unreadCount: 0,
+        },
+      ]);
+      const afterExplicitRead = db.getConversation("tenant-a", "19:snooze-expired@unq.gbl.spaces");
+      expect(afterExplicitRead?.isUnread).toBe(false);
+      expect(afterExplicitRead?.unreadCount).toBe(0);
     } finally {
       db.close();
     }

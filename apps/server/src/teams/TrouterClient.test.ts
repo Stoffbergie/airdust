@@ -209,6 +209,7 @@ describe("Trouter protocol & client", () => {
     const registeredSurls: Array<string> = [];
     const receivedEvents: Array<TrouterDomainEvent> = [];
     const connectionStates: Array<boolean> = [];
+    let verifiedCount = 0;
     let messageLossCount = 0;
 
     let resolveSocketCreated: (ws: FakeWebSocket) => void = () => {};
@@ -268,6 +269,9 @@ describe("Trouter protocol & client", () => {
         connectionStates.push(isConnected);
         if (isConnected) resolveConnected();
       },
+      onVerified: () => {
+        verifiedCount += 1;
+      },
       onMessageLoss: () => {
         messageLossCount += 1;
       },
@@ -284,9 +288,11 @@ describe("Trouter protocol & client", () => {
       "https://trouter-test.trouter.teams.microsoft.com:443/v4/f/token-xyz/",
     ]);
     expect(connectionStates).toContain(true);
+    expect(verifiedCount).toBe(0);
 
     ws.receive("2::");
     expect(ws.sent).toContain("2::");
+    expect(verifiedCount).toBe(0);
 
     const pushedBody = JSON.stringify({
       eventMessages: [
@@ -306,6 +312,8 @@ describe("Trouter protocol & client", () => {
       ],
     });
     ws.receive(`3:::${JSON.stringify({ id: 99, method: "POST", body: pushedBody })}`);
+
+    expect(verifiedCount).toBe(1);
 
     expect(
       ws.sent.some((frame) => frame.includes('"id":99') && frame.includes('"status":200')),

@@ -329,6 +329,11 @@ export const TeamsChange = Schema.Union([
   Schema.TaggedStruct("ActivityUpdated", {
     tenantId: TenantId,
   }),
+  Schema.TaggedStruct("SnoozeExpired", {
+    tenantId: TenantId,
+    conversationId: ConversationId,
+    title: Schema.String,
+  }),
   Schema.TaggedStruct("PresenceUpdated", {
     tenantId: TenantId,
     mris: Schema.Array(UserMri),
@@ -465,6 +470,19 @@ export const SetSavedInput = Schema.Struct({
   saved: Schema.Boolean,
 });
 export type SetSavedInput = typeof SetSavedInput.Type;
+
+export const SetMutedInput = Schema.Struct({
+  conversationId: ConversationId,
+  tenantId: Schema.optional(TenantId),
+  muted: Schema.Boolean,
+});
+export type SetMutedInput = typeof SetMutedInput.Type;
+
+export const SendTypingInput = Schema.Struct({
+  conversationId: ConversationId,
+  tenantId: Schema.optional(TenantId),
+});
+export type SendTypingInput = typeof SendTypingInput.Type;
 
 export const SnoozeConversationInput = Schema.Struct({
   conversationId: ConversationId,

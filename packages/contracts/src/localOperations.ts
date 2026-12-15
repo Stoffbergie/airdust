@@ -251,7 +251,7 @@ export const LOCAL_OPERATIONS: ReadonlyArray<LocalOperationSpec> = [
     command: "triage",
     group: "organise",
     description:
-      "Mark a conversation read/unread, favorite/unfavorite, save/unsave, or snooze/unsnooze. Supports dryRun and returns undoId.",
+      "Mark a conversation read/unread, favorite/unfavorite, mute/unmute, save/unsave, or snooze/unsnooze. Supports dryRun and returns undoId.",
     readOnly: false,
     destructive: false,
     idempotent: true,
@@ -268,6 +268,8 @@ export const LOCAL_OPERATIONS: ReadonlyArray<LocalOperationSpec> = [
             "unread",
             "favorite",
             "unfavorite",
+            "mute",
+            "unmute",
             "save",
             "unsave",
             "snooze",

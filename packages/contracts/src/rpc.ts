@@ -46,8 +46,10 @@ import {
   SearchResult,
   SendAttachmentInput,
   SendMessageInput,
+  SendTypingInput,
   SetAvailabilityInput,
   SetFavoriteInput,
+  SetMutedInput,
   SetSavedInput,
   SnoozeConversationInput,
   SwitchAccountInput,
@@ -78,10 +80,12 @@ export const TEAMDUST_METHODS = {
   conversationsCreate: "conversations.create",
   conversationsMarkRead: "conversations.markRead",
   conversationsSetFavorite: "conversations.setFavorite",
+  conversationsSetMuted: "conversations.setMuted",
   conversationsSetSaved: "conversations.setSaved",
   conversationsSnooze: "conversations.snooze",
   messagesList: "messages.list",
   messagesSend: "messages.send",
+  messagesSendTyping: "messages.sendTyping",
   messagesSendAttachment: "messages.sendAttachment",
   messagesForward: "messages.forward",
   messagesEdit: "messages.edit",
@@ -172,6 +176,11 @@ export class TeamdustRpcGroup extends RpcGroup.make(
     success: Conversation,
     error: teamsDomainErrors,
   }),
+  Rpc.make(TEAMDUST_METHODS.conversationsSetMuted, {
+    payload: SetMutedInput,
+    success: Conversation,
+    error: teamsDomainErrors,
+  }),
   Rpc.make(TEAMDUST_METHODS.conversationsSetSaved, {
     payload: SetSavedInput,
     success: Conversation,
@@ -190,6 +199,11 @@ export class TeamdustRpcGroup extends RpcGroup.make(
   Rpc.make(TEAMDUST_METHODS.messagesSend, {
     payload: SendMessageInput,
     success: Message,
+    error: teamsDomainErrors,
+  }),
+  Rpc.make(TEAMDUST_METHODS.messagesSendTyping, {
+    payload: SendTypingInput,
+    success: Schema.Struct({ sent: Schema.Boolean }),
     error: teamsDomainErrors,
   }),
   Rpc.make(TEAMDUST_METHODS.messagesSendAttachment, {

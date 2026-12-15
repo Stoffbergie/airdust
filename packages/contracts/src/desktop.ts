@@ -59,6 +59,7 @@ export interface DesktopBridge {
     readonly conversationId?: string;
   }) => void;
   readonly onNotificationClick: (listener: (conversationId: string) => void) => DesktopUnsubscribe;
+  readonly setBadgeCount: (count: number) => void;
   readonly getAppUpdateState: () => Promise<DesktopUpdateState>;
   readonly onAppUpdateState: (listener: (state: DesktopUpdateState) => void) => DesktopUnsubscribe;
   readonly checkForAppUpdates: () => Promise<DesktopUpdateState>;

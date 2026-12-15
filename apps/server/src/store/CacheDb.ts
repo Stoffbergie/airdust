@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   muted INTEGER NOT NULL DEFAULT 0,
   saved INTEGER NOT NULL DEFAULT 0,
   snoozed_until TEXT,
+  snooze_woken INTEGER NOT NULL DEFAULT 0,
   member_count INTEGER NOT NULL DEFAULT 0,
   members_json TEXT NOT NULL DEFAULT '[]',
   other_mri TEXT,
@@ -190,6 +191,10 @@ CREATE TABLE IF NOT EXISTS conversation_history (
   conversation_id TEXT NOT NULL,
   backward_link TEXT,
   exhausted INTEGER NOT NULL DEFAULT 0,
+  synced_up_to_at TEXT,
+  gap_backward_link TEXT,
+  gap_stop_at TEXT,
+  gap_cursor_at TEXT,
   PRIMARY KEY (tenant_id, conversation_id)
 );
 `;
@@ -226,6 +231,13 @@ function parseMessageCursor(cursor: string): {
   return { createdAt, id: id.length > 0 ? id : null };
 }
 
+function normalizeIsoTimestamp(raw: string | null): string | null {
+  if (raw === null) return null;
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) return raw;
+  return new Date(parsed).toISOString();
+}
+
 export interface CachedMessagesPage {
   readonly messages: ReadonlyArray<Message>;
   readonly nextBefore: string | null;
@@ -235,6 +247,10 @@ export interface CachedMessagesPage {
 export interface ConversationHistoryState {
   readonly backwardLink: string | null;
   readonly exhausted: boolean;
+  readonly syncedUpToAt: string | null;
+  readonly gapBackwardLink: string | null;
+  readonly gapStopAt: string | null;
+  readonly gapCursorAt: string | null;
 }
 
 export interface ReadReceiptInput {
@@ -318,6 +334,8 @@ export interface CacheDbHandle {
     conversationId: string,
     until: string | null,
   ) => void;
+  readonly clearConversationSnoozeWoken: (tenantId: string, conversationId: string) => void;
+  readonly wakeExpiredSnoozes: (tenantId: string, nowIso: string) => ReadonlyArray<Conversation>;
   readonly listConversations: (options: {
     readonly tenantId: string;
     readonly filter?: "all" | "unread" | "favorites" | "saved" | "snoozed" | undefined;
@@ -334,6 +352,7 @@ export interface CacheDbHandle {
     readonly conversationId: string;
     readonly rootMessageId?: string | undefined;
     readonly before?: string | undefined;
+    readonly minCreatedAt?: string | undefined;
     readonly limit?: number | undefined;
   }) => CachedMessagesPage;
   readonly getConversationHistory: (
@@ -439,6 +458,11 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
     }
   };
+  ensureColumn("conversations", "snooze_woken", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("conversation_history", "synced_up_to_at", "TEXT");
+  ensureColumn("conversation_history", "gap_backward_link", "TEXT");
+  ensureColumn("conversation_history", "gap_stop_at", "TEXT");
+  ensureColumn("conversation_history", "gap_cursor_at", "TEXT");
   ensureColumn("messages", "subject", "TEXT");
   ensureColumn("messages", "pinned", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("messages", "bookmarked", "INTEGER NOT NULL DEFAULT 0");
@@ -470,6 +494,25 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     }
   }
 
+  const legacySnoozes = db
+    .prepare(
+      `SELECT tenant_id, id, snoozed_until
+       FROM conversations
+       WHERE snoozed_until IS NOT NULL AND snoozed_until NOT LIKE '%Z'`,
+    )
+    .all() as Array<{ tenant_id: string; id: string; snoozed_until: string }>;
+  if (legacySnoozes.length > 0) {
+    const fixSnoozeStmt = db.prepare(
+      "UPDATE conversations SET snoozed_until = ? WHERE tenant_id = ? AND id = ?",
+    );
+    for (const row of legacySnoozes) {
+      const normalized = normalizeIsoTimestamp(row.snoozed_until);
+      if (normalized !== row.snoozed_until) {
+        fixSnoozeStmt.run(normalized, row.tenant_id, row.id);
+      }
+    }
+  }
+
   const upsertConversationStmt = db.prepare(`
     INSERT INTO conversations (
       id, tenant_id, kind, title, team_id, team_name, channel_name,
@@ -491,8 +534,14 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
       last_message_text = excluded.last_message_text,
       last_message_at = excluded.last_message_at,
       last_message_from = excluded.last_message_from,
-      unread_count = excluded.unread_count,
-      is_unread = excluded.is_unread,
+      unread_count = CASE
+        WHEN conversations.snooze_woken = 1 THEN MAX(1, excluded.unread_count)
+        ELSE excluded.unread_count
+      END,
+      is_unread = CASE
+        WHEN conversations.snooze_woken = 1 THEN 1
+        ELSE excluded.is_unread
+      END,
       favorite = excluded.favorite,
       muted = excluded.muted,
       member_count = excluded.member_count,
@@ -637,11 +686,18 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
   `);
 
   const upsertHistoryStmt = db.prepare(`
-    INSERT INTO conversation_history (tenant_id, conversation_id, backward_link, exhausted)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO conversation_history (
+      tenant_id, conversation_id, backward_link, exhausted,
+      synced_up_to_at, gap_backward_link, gap_stop_at, gap_cursor_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(tenant_id, conversation_id) DO UPDATE SET
       backward_link = excluded.backward_link,
-      exhausted = excluded.exhausted
+      exhausted = excluded.exhausted,
+      synced_up_to_at = excluded.synced_up_to_at,
+      gap_backward_link = excluded.gap_backward_link,
+      gap_stop_at = excluded.gap_stop_at,
+      gap_cursor_at = excluded.gap_cursor_at
   `);
 
   const updateMessageReadCountStmt = db.prepare(`
@@ -727,7 +783,7 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
             item.favorite ? 1 : 0,
             item.muted ? 1 : 0,
             item.saved ? 1 : 0,
-            item.snoozedUntil,
+            normalizeIsoTimestamp(item.snoozedUntil),
             item.memberCount,
             JSON.stringify(item.members),
             item.otherMri,
@@ -746,11 +802,50 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     },
 
     setConversationSnoozed: (tenantId, conversationId, until) => {
-      db.prepare("UPDATE conversations SET snoozed_until = ? WHERE tenant_id = ? AND id = ?").run(
-        until,
+      db.prepare(
+        "UPDATE conversations SET snoozed_until = ?, snooze_woken = 0 WHERE tenant_id = ? AND id = ?",
+      ).run(normalizeIsoTimestamp(until), tenantId, conversationId);
+    },
+
+    clearConversationSnoozeWoken: (tenantId, conversationId) => {
+      db.prepare("UPDATE conversations SET snooze_woken = 0 WHERE tenant_id = ? AND id = ?").run(
         tenantId,
         conversationId,
       );
+    },
+
+    wakeExpiredSnoozes: (tenantId, nowIso) => {
+      const nowMs = Date.parse(nowIso);
+      if (!Number.isFinite(nowMs)) return [];
+      const rows = db
+        .prepare(
+          `SELECT * FROM conversations
+           WHERE tenant_id = ?
+             AND snoozed_until IS NOT NULL`,
+        )
+        .all(tenantId) as Array<Record<string, unknown>>;
+      const dueRows = rows.filter((row) => {
+        const snoozedMs = Date.parse(String(row.snoozed_until));
+        return Number.isFinite(snoozedMs) && snoozedMs <= nowMs;
+      });
+      if (dueRows.length === 0) return [];
+      const woken = dueRows.map(rowToConversation).map((conv): Conversation => ({
+        ...conv,
+        snoozedUntil: null,
+        isUnread: true,
+        unreadCount: Math.max(1, conv.unreadCount),
+      }));
+      runTransaction(() => {
+        const wakeStmt = db.prepare(
+          `UPDATE conversations
+           SET snoozed_until = NULL, snooze_woken = 1, is_unread = 1, unread_count = MAX(1, unread_count)
+           WHERE tenant_id = ? AND id = ?`,
+        );
+        for (const conv of woken) {
+          wakeStmt.run(tenantId, conv.id);
+        }
+      });
+      return woken;
     },
 
     listConversations: (options) => {
@@ -765,9 +860,10 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         clauses.push("saved = 1");
       } else if (filter === "snoozed") {
         clauses.push("snoozed_until IS NOT NULL");
-        if (options.nowIso) {
+        const normalizedNow = options.nowIso ? normalizeIsoTimestamp(options.nowIso) : null;
+        if (normalizedNow) {
           clauses.push("snoozed_until > ?");
-          params.push(options.nowIso);
+          params.push(normalizedNow);
         }
       }
 
@@ -890,6 +986,10 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
         }
       }
       const limit = Math.max(1, Math.min(options.limit ?? 50, 500));
+      if (options.minCreatedAt !== undefined && options.minCreatedAt.length > 0) {
+        clauses.push("created_at >= ?");
+        params.push(options.minCreatedAt);
+      }
       params.push(limit + 1);
 
       const sql = `
@@ -912,18 +1012,33 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
     getConversationHistory: (tenantId, conversationId) => {
       const row = db
         .prepare(
-          "SELECT backward_link, exhausted FROM conversation_history WHERE tenant_id = ? AND conversation_id = ?",
+          `SELECT backward_link, exhausted, synced_up_to_at, gap_backward_link, gap_stop_at, gap_cursor_at
+           FROM conversation_history
+           WHERE tenant_id = ? AND conversation_id = ?`,
         )
         .get(tenantId, conversationId) as Record<string, unknown> | undefined;
       if (row === undefined) return null;
       return {
         backwardLink: row.backward_link === null ? null : String(row.backward_link),
         exhausted: Number(row.exhausted ?? 0) === 1,
+        syncedUpToAt: row.synced_up_to_at === null ? null : String(row.synced_up_to_at),
+        gapBackwardLink: row.gap_backward_link === null ? null : String(row.gap_backward_link),
+        gapStopAt: row.gap_stop_at === null ? null : String(row.gap_stop_at),
+        gapCursorAt: row.gap_cursor_at === null ? null : String(row.gap_cursor_at),
       };
     },
 
     setConversationHistory: (tenantId, conversationId, state) => {
-      upsertHistoryStmt.run(tenantId, conversationId, state.backwardLink, state.exhausted ? 1 : 0);
+      upsertHistoryStmt.run(
+        tenantId,
+        conversationId,
+        state.backwardLink,
+        state.exhausted ? 1 : 0,
+        state.syncedUpToAt,
+        state.gapBackwardLink,
+        state.gapStopAt,
+        state.gapCursorAt,
+      );
     },
 
     upsertReadReceipts: (tenantId, conversationId, receipts) => {
@@ -1360,11 +1475,12 @@ export function openCacheDb(dbPath: string): CacheDbHandle {
           `SELECT COUNT(*) AS count FROM messages WHERE tenant_id = ? AND bookmarked = 1 AND deleted = 0`,
         )
         .get(tenantId) as { count: number };
+      const normalizedNowIso = normalizeIsoTimestamp(nowIso) ?? nowIso;
       const snoozedRow = db
         .prepare(
           `SELECT COUNT(*) AS count FROM conversations WHERE tenant_id = ? AND snoozed_until IS NOT NULL AND snoozed_until > ?`,
         )
-        .get(tenantId, nowIso) as { count: number };
+        .get(tenantId, normalizedNowIso) as { count: number };
       const calendarRow = db
         .prepare(
           `SELECT COUNT(*) AS count FROM calendar_events WHERE tenant_id = ? AND end_at >= ? AND start_at <= ?`,

@@ -54,6 +54,7 @@ interface MessageComposerProps {
   readonly compact?: boolean;
   readonly allowSubject?: boolean;
   readonly onClearReplyTo: () => void;
+  readonly onTyping?: () => void;
   readonly onSend: (payload: {
     readonly html: string;
     readonly mentions: ReadonlyArray<MessageMention>;
@@ -121,6 +122,7 @@ export function MessageComposer({
   compact = false,
   allowSubject = false,
   onClearReplyTo,
+  onTyping,
   onSend,
   onSendAttachment,
 }: MessageComposerProps) {
@@ -143,6 +145,7 @@ export function MessageComposer({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef<() => void>(() => {});
+  const onTypingRef = useRef<(() => void) | undefined>(onTyping);
   const mentionsRef = useRef<ReadonlyArray<MessageMention>>(mentions);
   const subjectRef = useRef(subject);
   const stagedFilesRef = useRef<ReadonlyArray<StagedAttachment>>(stagedFiles);
@@ -153,6 +156,10 @@ export function MessageComposer({
     insert: (_member: ConversationMember) => {},
     close: () => {},
   });
+
+  useEffect(() => {
+    onTypingRef.current = onTyping;
+  }, [onTyping]);
 
   useEffect(() => {
     mentionsRef.current = mentions;
@@ -264,7 +271,9 @@ export function MessageComposer({
     content: initialDraft?.html ?? "",
     onUpdate: ({ editor: current }) => {
       const text = current.getText();
-      setIsEmpty(text.trim().length === 0);
+      const empty = text.trim().length === 0;
+      setIsEmpty(empty);
+      if (!empty) onTypingRef.current?.();
       persistDraft(current.getHTML(), text, subjectRef.current, mentionsRef.current);
 
       if (members.length > 0) {
