@@ -6,7 +6,7 @@ routes = [{ pattern = "airdust.stoff.dev", custom_domain = true }]
 
 [build]
 command = "pnpm build"
-watch_dir = ["index.html", "404.html", "src", "_headers"]
+watch_dir = ["src", "public", "vite.config.ts"]
 
 [assets]
 directory = "dist"

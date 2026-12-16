@@ -5,6 +5,10 @@
     "type": true
   },
   "workspaces": {
+    "apps/site": {
+      "entry": ["src/entry-ssg.tsx"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
     "apps/web": {
       "entry": ["src/main.tsx"],
       "project": ["src/**/*.{ts,tsx,css}"]
