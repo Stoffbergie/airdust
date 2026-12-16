@@ -4,7 +4,7 @@ import { AccountSummary, SourceConfigMap, SourceStatusSummary } from "./accounts
 import { AgentConnectionView, AgentDraftDetailView } from "./agents.ts";
 import { CalendarEventView } from "./calendar.ts";
 import { ChatChannelView, DirectMessageView } from "./chat.ts";
-import { InboxItemView, RsvpStatus } from "./inbox.ts";
+import { InboxItemView, MailFolderSummary, RsvpStatus } from "./inbox.ts";
 import { ContactSuggestionView } from "./search.ts";
 
 /** Note item indexed from read-only Apple Notes `NoteStore.sqlite`. */
@@ -52,6 +52,14 @@ export const OutboxEntryView = Schema.Struct({
 });
 export type OutboxEntryView = typeof OutboxEntryView.Type;
 
+/** Real macOS permission and first-run onboarding state reported by `airdustd`. */
+export const SystemPermissionsState = Schema.Struct({
+  fullDiskAccess: Schema.Literals(["granted", "denied", "not_applicable"]),
+  calendar: Schema.Literals(["granted", "denied", "unknown", "not_applicable"]),
+  onboardingCompleted: Schema.Boolean,
+});
+export type SystemPermissionsState = typeof SystemPermissionsState.Type;
+
 /** Full initial workspace snapshot streamed from `airdustd` over RPC/WS. */
 export const WorkspaceSnapshot = Schema.Struct({
   daemonVersion: Schema.String,
@@ -60,7 +68,11 @@ export const WorkspaceSnapshot = Schema.Struct({
   totalIndexedItems: Schema.Number,
   nowMs: Schema.Number,
   todayDayOfMonth: Schema.Number,
+  permissions: SystemPermissionsState,
   accounts: Schema.Array(AccountSummary),
+  mailFolders: Schema.Array(MailFolderSummary),
+  snoozedCount: Schema.Number,
+  settledCount: Schema.Number,
   sources: Schema.Array(SourceStatusSummary),
   sourceConfigs: SourceConfigMap,
   inboxItems: Schema.Array(InboxItemView),

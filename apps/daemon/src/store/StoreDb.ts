@@ -14,10 +14,12 @@ import {
 } from "./connectionMac.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { CORE_SCHEMA_SQL, ensureAccountPartitions } from "./schema.ts";
+import { upsertAccountRecord } from "./storeAccountHelper.ts";
 import {
   deleteAccountFtsItem,
   indexAccountFtsItem,
   persistItemRow,
+  resetLastInsertRowid,
   type UpsertItemInput,
 } from "./StoreFtsHelpers.ts";
 
@@ -41,6 +43,7 @@ export interface UpsertAccountInput {
   readonly freshness: string;
   readonly enabled: boolean;
   readonly signatureText: string;
+  readonly metaJson?: string | undefined;
 }
 
 function computeHmac(secret: string, payload: string): string {
@@ -79,9 +82,19 @@ export class StoreDb {
       tightenSqliteFilePermissions(options.dbPath);
     }
     this.loadAccountSequences();
+    this.purgeUnsafeRowidItems();
     this.db
       .prepare(`UPDATE outbox SET state = 'uncertain', updated_at = ? WHERE state = 'dispatching'`)
       .run(Date.now());
+  }
+
+  private purgeUnsafeRowidItems(): void {
+    const stmt = this.db.prepare(`SELECT id FROM items WHERE rowid > ? OR rowid < 0`);
+    stmt.setReadBigInts(true);
+    const unsafeRows = stmt.all(Number.MAX_SAFE_INTEGER) as Array<{ readonly id: string }>;
+    for (const row of unsafeRows) {
+      this.deleteItem(row.id);
+    }
   }
 
   private loadAccountSequences(): void {
@@ -161,37 +174,7 @@ export class StoreDb {
   }
 
   upsertAccount(input: UpsertAccountInput): number {
-    this.db
-      .prepare(
-        `INSERT INTO accounts(id, source, display_name, label, address, is_personal, freshness, enabled, signature_text)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           display_name = excluded.display_name, address = excluded.address,
-           is_personal = CASE WHEN accounts.is_personal = 1 THEN 1 ELSE excluded.is_personal END,
-           freshness = excluded.freshness`,
-      )
-      .run(
-        input.id,
-        input.source,
-        input.displayName,
-        input.label,
-        input.address,
-        input.isPersonal ? 1 : 0,
-        input.freshness,
-        input.enabled ? 1 : 0,
-        input.signatureText,
-      );
-    const row = sqlGet<{ readonly seq: number }>(
-      this.db,
-      `SELECT seq FROM accounts WHERE id = ?`,
-      input.id,
-    );
-    if (row === undefined) {
-      throw new Error(`Account upsert failed for ${input.id}`);
-    }
-    this.seqByAccount.set(input.id, row.seq);
-    ensureAccountPartitions(this.db, row.seq);
-    return row.seq;
+    return upsertAccountRecord(this.db, this.seqByAccount, input);
   }
 
   upsertItem(input: UpsertItemInput): number {
@@ -222,11 +205,11 @@ export class StoreDb {
   /** Transactionally purges an item, its blobs, containers, attachments, and FTS5 entries. */
   deleteItem(itemId: string): boolean {
     return this.transaction(() => {
-      const existing = sqlGet<{ readonly rowid: number; readonly account_id: string }>(
-        this.db,
-        `SELECT rowid, account_id FROM items WHERE id = ?`,
-        itemId,
-      );
+      const lookup = this.db.prepare(`SELECT rowid, account_id FROM items WHERE id = ?`);
+      lookup.setReadBigInts(true);
+      const existing = lookup.get(itemId) as
+        | { readonly rowid: number | bigint; readonly account_id: string }
+        | undefined;
       if (existing === undefined) return false;
       const seq = this.seqByAccount.get(existing.account_id);
       if (seq !== undefined) deleteAccountFtsItem(this.db, seq, existing.rowid);
@@ -252,6 +235,7 @@ export class StoreDb {
     );
     stmt.setReadBigInts(true);
     stmt.run(kind, targetId);
+    resetLastInsertRowid(this.db);
   }
 
   indexEntityTrigram(options: {
@@ -263,18 +247,19 @@ export class StoreDb {
     readonly targetId: string;
   }): void {
     const seq = this.seqByAccount.get(options.accountId);
-    if (seq === undefined) {
-      return;
-    }
+    if (seq === undefined) return;
     const entTable = toPartitionTableName("ent", seq);
-    this.db
-      .prepare(`DELETE FROM ${entTable} WHERE kind = ? AND target_id = ? AND label = ?`)
-      .run(options.kind, options.targetId, options.label);
-    this.db
-      .prepare(
-        `INSERT INTO ${entTable}(label, sub, kind, target_section, target_id) VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(options.label, options.sub, options.kind, options.targetSection, options.targetId);
+    const del = this.db.prepare(
+      `DELETE FROM ${entTable} WHERE kind = ? AND target_id = ? AND label = ?`,
+    );
+    del.setReadBigInts(true);
+    del.run(options.kind, options.targetId, options.label);
+    const ins = this.db.prepare(
+      `INSERT INTO ${entTable}(label, sub, kind, target_section, target_id) VALUES (?, ?, ?, ?, ?)`,
+    );
+    ins.setReadBigInts(true);
+    ins.run(options.label, options.sub, options.kind, options.targetSection, options.targetId);
+    resetLastInsertRowid(this.db);
   }
 
   stageOutboxAction(options: {

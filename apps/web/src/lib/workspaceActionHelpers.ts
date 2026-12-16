@@ -141,6 +141,50 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
   };
 }
 
+function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
+  return {
+    saveSourceConfig: <K extends ConfiguredSourceId>(sourceId: K, patch: SourceConfigMap[K]) => {
+      void runRpcWithToast(ctx, {
+        method: "sources.saveConfig",
+        params: { sourceId, patch },
+        toastText: "Saved source settings",
+      });
+    },
+    updateAccount: (input: {
+      readonly accountId: string;
+      readonly enabled?: boolean | undefined;
+      readonly label?: string | undefined;
+      readonly isPersonal?: boolean | undefined;
+    }) => {
+      void runRpcWithToast(ctx, { method: "accounts.update", params: { ...input } });
+    },
+    recheckPermissions: async (): Promise<void> => {
+      try {
+        await callDaemonRpc("system.recheckPermissions", {});
+        await ctx.refreshSnapshot();
+      } catch (err) {
+        toastRpcError(err, "Failed to re-check permissions");
+      }
+    },
+    completeOnboarding: () => {
+      void runRpcWithToast(ctx, { method: "system.completeOnboarding", params: {} });
+    },
+    navigateTo: (targetSection: NavSection, targetId?: string, channelId?: string) => {
+      ctx.setSection(targetSection);
+      if (targetSection === "inbox") {
+        ctx.setAccountFilter(null);
+        if (targetId !== undefined) {
+          ctx.setSelectedInboxId(targetId);
+          ctx.setInspectedHistoryId(targetId);
+        }
+      } else if (targetSection === "calendar" && targetId !== undefined) {
+        ctx.openCalendarEvent(targetId);
+      }
+      if (channelId !== undefined) ctx.setActiveChannelId(channelId);
+    },
+  };
+}
+
 export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
   return {
     toggleAgentScope: (agentId: string, scopeId: string) =>
@@ -177,25 +221,6 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         }
       })();
     },
-    saveSourceConfig: <K extends ConfiguredSourceId>(sourceId: K, patch: SourceConfigMap[K]) => {
-      void runRpcWithToast(ctx, {
-        method: "sources.saveConfig",
-        params: { sourceId, patch },
-        toastText: "Saved source settings",
-      });
-    },
-    navigateTo: (targetSection: NavSection, targetId?: string, channelId?: string) => {
-      ctx.setSection(targetSection);
-      if (targetSection === "inbox") {
-        ctx.setAccountFilter(null);
-        if (targetId !== undefined) {
-          ctx.setSelectedInboxId(targetId);
-          ctx.setInspectedHistoryId(targetId);
-        }
-      } else if (targetSection === "calendar" && targetId !== undefined) {
-        ctx.openCalendarEvent(targetId);
-      }
-      if (channelId !== undefined) ctx.setActiveChannelId(channelId);
-    },
+    ...createSystemAndAccountActions(ctx),
   };
 }

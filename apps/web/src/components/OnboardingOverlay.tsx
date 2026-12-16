@@ -1,12 +1,20 @@
+import { useState } from "react";
+
 import type {
   AccountSummary,
+  ChatChannel,
   ConfiguredSourceId,
+  NoteSummaryView,
+  ReminderSummaryView,
   SetupOrigin,
   SourceConfigMap,
   SourceSetupId,
+  SourceStatusSummary,
+  SystemPermissionsState,
 } from "../lib/workspaceTypes.ts";
 import { ConnectAgentPanel } from "./ConnectAgentPanel.tsx";
 import { OnboardingChoosePanel } from "./OnboardingChoosePanel.tsx";
+import { OnboardingPermissionsPanel } from "./OnboardingPermissionsPanel.tsx";
 import { SourceCalendarPanel } from "./SourceCalendarPanel.tsx";
 import { SourceMailPanel } from "./SourceMailPanel.tsx";
 import { SourceNotesPanel } from "./SourceNotesPanel.tsx";
@@ -17,138 +25,219 @@ import { SourceTeamsPanel } from "./SourceTeamsPanel.tsx";
 interface OnboardingOverlayProps {
   readonly step: SourceSetupId;
   readonly origin: SetupOrigin;
+  readonly daemonMode: "live" | "local-fixtures";
+  readonly permissions: SystemPermissionsState;
   readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly sources: ReadonlyArray<SourceStatusSummary>;
+  readonly notes: ReadonlyArray<NoteSummaryView>;
+  readonly reminders: ReadonlyArray<ReminderSummaryView>;
+  readonly channels: ReadonlyArray<ChatChannel>;
   readonly sourceConfigs: SourceConfigMap;
   readonly onChangeStep: (step: SourceSetupId) => void;
   readonly onSaveSourceConfig: <K extends ConfiguredSourceId>(
     sourceId: K,
     config: SourceConfigMap[K],
   ) => void;
+  readonly onUpdateAccount: (patch: {
+    readonly accountId: string;
+    readonly enabled?: boolean | undefined;
+    readonly label?: string | undefined;
+    readonly isPersonal?: boolean | undefined;
+  }) => void;
+  readonly onRecheckPermissions: () => Promise<void>;
   readonly onConnectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>) => void;
   readonly onReturnToSettings: () => void;
   readonly onCloseToAgents: () => void;
   readonly onFinishOnboarding: () => void;
 }
 
-function AdditionalSourceStep({
-  step,
-  sourceConfigs,
-  onBack,
-  onSaveSourceConfig,
-  onReturnToSettings,
-}: {
+function AdditionalSourceStep(props: {
   readonly step: "notes" | "reminders" | "slack";
+  readonly daemonMode: "live" | "local-fixtures";
+  readonly permissions: SystemPermissionsState;
+  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly notes: ReadonlyArray<NoteSummaryView>;
+  readonly reminders: ReadonlyArray<ReminderSummaryView>;
+  readonly channels: ReadonlyArray<ChatChannel>;
   readonly sourceConfigs: SourceConfigMap;
   readonly onBack: () => void;
   readonly onSaveSourceConfig: OnboardingOverlayProps["onSaveSourceConfig"];
   readonly onReturnToSettings: () => void;
 }) {
-  if (step === "notes") {
+  if (props.step === "notes") {
     return (
       <SourceNotesPanel
-        initialConfig={sourceConfigs.notes}
-        onBack={onBack}
+        daemonMode={props.daemonMode}
+        permissions={props.permissions}
+        notes={props.notes}
+        initialConfig={props.sourceConfigs.notes}
+        onBack={props.onBack}
         onSave={(config) => {
-          onSaveSourceConfig("notes", config);
-          onReturnToSettings();
+          props.onSaveSourceConfig("notes", config);
+          props.onReturnToSettings();
         }}
       />
     );
   }
-  if (step === "reminders") {
+  if (props.step === "reminders") {
     return (
       <SourceRemindersPanel
-        initialConfig={sourceConfigs.reminders}
-        onBack={onBack}
+        daemonMode={props.daemonMode}
+        permissions={props.permissions}
+        reminders={props.reminders}
+        initialConfig={props.sourceConfigs.reminders}
+        onBack={props.onBack}
         onSave={(config) => {
-          onSaveSourceConfig("reminders", config);
-          onReturnToSettings();
+          props.onSaveSourceConfig("reminders", config);
+          props.onReturnToSettings();
         }}
       />
     );
   }
   return (
     <SourceSlackPanel
-      initialConfig={sourceConfigs.slack}
-      onBack={onBack}
+      daemonMode={props.daemonMode}
+      accounts={props.accounts}
+      channels={props.channels}
+      initialConfig={props.sourceConfigs.slack}
+      onBack={props.onBack}
       onSave={(config) => {
-        onSaveSourceConfig("slack", config);
-        onReturnToSettings();
+        props.onSaveSourceConfig("slack", config);
+        props.onReturnToSettings();
       }}
     />
   );
 }
 
-export function OnboardingOverlay({
-  step,
-  origin,
-  accounts,
-  sourceConfigs,
-  onChangeStep,
-  onSaveSourceConfig,
-  onConnectAgent,
-  onReturnToSettings,
-  onCloseToAgents,
-  onFinishOnboarding,
-}: OnboardingOverlayProps) {
-  const fromSettings = origin === "settings";
+function CoreSourceStep(
+  props: OnboardingOverlayProps & {
+    readonly step: "mail" | "calendar" | "teams";
+    readonly fromSettings: boolean;
+    readonly openedFromChoose: boolean;
+    readonly onBack: (previousStep: SourceSetupId) => void;
+    readonly onSaveAndReturn: () => void;
+    readonly onProceedStep: (next: SourceSetupId) => void;
+  },
+) {
+  if (props.step === "mail") {
+    return (
+      <SourceMailPanel
+        daemonMode={props.daemonMode}
+        permissions={props.permissions}
+        accounts={props.accounts}
+        initialConfig={props.sourceConfigs.mail}
+        fromSettings={props.fromSettings}
+        onBack={() => props.onBack("choose")}
+        onUpdateAccount={props.onUpdateAccount}
+        onSaveReturn={(config) => {
+          props.onSaveSourceConfig("mail", config);
+          props.onSaveAndReturn();
+        }}
+        onContinue={(config) => {
+          props.onSaveSourceConfig("mail", config);
+          props.onProceedStep("calendar");
+        }}
+      />
+    );
+  }
+  if (props.step === "calendar") {
+    return (
+      <SourceCalendarPanel
+        daemonMode={props.daemonMode}
+        permissions={props.permissions}
+        accounts={props.accounts}
+        initialConfig={props.sourceConfigs.calendar}
+        fromSettings={props.fromSettings}
+        onBack={() => props.onBack(props.openedFromChoose ? "choose" : "mail")}
+        onRecheckPermissions={props.onRecheckPermissions}
+        onUpdateAccount={props.onUpdateAccount}
+        onSaveReturn={(config) => {
+          props.onSaveSourceConfig("calendar", config);
+          props.onSaveAndReturn();
+        }}
+        onContinue={(config) => {
+          props.onSaveSourceConfig("calendar", config);
+          props.onProceedStep("teams");
+        }}
+        onSkip={() => props.onProceedStep("teams")}
+      />
+    );
+  }
+  return (
+    <SourceTeamsPanel
+      daemonMode={props.daemonMode}
+      accounts={props.accounts}
+      channels={props.channels}
+      initialConfig={props.sourceConfigs.teams}
+      fromSettings={props.fromSettings}
+      onBack={() => props.onBack(props.openedFromChoose ? "choose" : "calendar")}
+      onSaveReturn={(config) => {
+        props.onSaveSourceConfig("teams", config);
+        props.onSaveAndReturn();
+      }}
+      onContinue={(config) => {
+        props.onSaveSourceConfig("teams", config);
+        props.onProceedStep("agent");
+      }}
+    />
+  );
+}
+
+/** Coordinates macOS permissions, source configuration, and agent connection onboarding. */
+export function OnboardingOverlay(props: OnboardingOverlayProps) {
+  const [openedFromChoose, setOpenedFromChoose] = useState(false);
+  const fromSettings = props.origin === "settings";
   const handleBack = (previousStep: SourceSetupId) => {
-    if (origin === "settings") onReturnToSettings();
-    else if (origin === "agents") onCloseToAgents();
-    else onChangeStep(previousStep);
+    setOpenedFromChoose(false);
+    if (props.origin === "settings") props.onReturnToSettings();
+    else if (props.origin === "agents") props.onCloseToAgents();
+    else props.onChangeStep(previousStep);
+  };
+  const handleSaveReturn = () => {
+    setOpenedFromChoose(false);
+    if (props.origin === "settings") props.onReturnToSettings();
+    else props.onChangeStep("choose");
+  };
+  const handleProceedStep = (next: SourceSetupId) => {
+    setOpenedFromChoose(false);
+    props.onChangeStep(next);
   };
 
-  switch (step) {
-    case "choose":
-      return <OnboardingChoosePanel onSelectStep={onChangeStep} onSkip={onFinishOnboarding} />;
-    case "mail":
+  switch (props.step) {
+    case "permissions":
       return (
-        <SourceMailPanel
-          accounts={accounts}
-          initialConfig={sourceConfigs.mail}
+        <OnboardingPermissionsPanel
+          permissions={props.permissions}
           fromSettings={fromSettings}
-          onBack={() => handleBack("choose")}
-          onSaveReturn={(config) => {
-            onSaveSourceConfig("mail", config);
-            onReturnToSettings();
-          }}
-          onContinue={(config) => {
-            onSaveSourceConfig("mail", config);
-            onChangeStep("teams");
-          }}
+          onRecheckPermissions={props.onRecheckPermissions}
+          onContinue={() => handleProceedStep("choose")}
+          onSkip={fromSettings ? props.onReturnToSettings : props.onFinishOnboarding}
         />
       );
+    case "choose":
+      return (
+        <OnboardingChoosePanel
+          sources={props.sources}
+          permissions={props.permissions}
+          onSelectStep={(next) => {
+            setOpenedFromChoose(true);
+            props.onChangeStep(next);
+          }}
+          onSkip={props.onFinishOnboarding}
+        />
+      );
+    case "mail":
+    case "calendar":
     case "teams":
       return (
-        <SourceTeamsPanel
-          initialConfig={sourceConfigs.teams}
+        <CoreSourceStep
+          {...props}
+          step={props.step}
           fromSettings={fromSettings}
-          onBack={() => handleBack("mail")}
-          onSaveReturn={(config) => {
-            onSaveSourceConfig("teams", config);
-            onReturnToSettings();
-          }}
-          onContinue={(config) => {
-            onSaveSourceConfig("teams", config);
-            onChangeStep("calendar");
-          }}
-        />
-      );
-    case "calendar":
-      return (
-        <SourceCalendarPanel
-          initialConfig={sourceConfigs.calendar}
-          fromSettings={fromSettings}
-          onBack={() => handleBack("teams")}
-          onSaveReturn={(config) => {
-            onSaveSourceConfig("calendar", config);
-            onReturnToSettings();
-          }}
-          onContinue={(config) => {
-            onSaveSourceConfig("calendar", config);
-            onChangeStep("agent");
-          }}
-          onSkip={() => onChangeStep("agent")}
+          openedFromChoose={openedFromChoose}
+          onBack={handleBack}
+          onSaveAndReturn={handleSaveReturn}
+          onProceedStep={handleProceedStep}
         />
       );
     case "notes":
@@ -156,21 +245,27 @@ export function OnboardingOverlay({
     case "slack":
       return (
         <AdditionalSourceStep
-          step={step}
-          sourceConfigs={sourceConfigs}
+          step={props.step}
+          daemonMode={props.daemonMode}
+          permissions={props.permissions}
+          accounts={props.accounts}
+          notes={props.notes}
+          reminders={props.reminders}
+          channels={props.channels}
+          sourceConfigs={props.sourceConfigs}
           onBack={() => handleBack("choose")}
-          onSaveSourceConfig={onSaveSourceConfig}
-          onReturnToSettings={onReturnToSettings}
+          onSaveSourceConfig={props.onSaveSourceConfig}
+          onReturnToSettings={handleSaveReturn}
         />
       );
     case "agent":
       return (
         <ConnectAgentPanel
-          accounts={accounts}
-          showSteps={origin === "onboarding"}
-          onBack={() => handleBack("calendar")}
-          onSkip={origin === "agents" ? onCloseToAgents : onFinishOnboarding}
-          onApprove={onConnectAgent}
+          accounts={props.accounts}
+          showSteps={props.origin === "onboarding"}
+          onBack={() => handleBack(openedFromChoose ? "choose" : "teams")}
+          onSkip={props.origin === "agents" ? props.onCloseToAgents : props.onFinishOnboarding}
+          onApprove={props.onConnectAgent}
         />
       );
   }

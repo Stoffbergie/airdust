@@ -6,6 +6,7 @@ import {
   saveSourceConfig,
   setAgentRevoked,
   toggleAgentScope,
+  updateAccountSettings,
 } from "../store/AgentSourceMutations.ts";
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import {
@@ -31,14 +32,17 @@ import {
 } from "../store/InboxMutations.ts";
 import { queryHoverPeek, querySnoozeContext } from "../store/InboxPeekQuery.ts";
 import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
+import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import {
-  ALLOWED_SOURCE_IDS,
+  applyInboxUndo,
   buildCalendarMutation,
+  listMailFolderRpc,
   optStr,
+  parseSourceConfigPatch,
   resolveMailAccount,
   str,
 } from "./rpcHelpers.ts";
@@ -50,7 +54,9 @@ export interface DaemonRpcContext {
   readonly daemonVersion: string;
   readonly mode: "live" | "local-fixtures";
   readonly nowMs: () => number;
+  readonly lastEventKitStatus?: (() => "unknown" | "granted" | "denied") | undefined;
   readonly onSourcesChanged?: (() => void) | undefined;
+  readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
   readonly onMutate: () => void;
 }
 
@@ -70,6 +76,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       mode: ctx.mode,
       allowSend: ctx.store.allowSend,
       nowMs: now,
+      lastEventKitStatus: ctx.lastEventKitStatus?.(),
     });
   },
   "inbox.settle": (ctx, p) => {
@@ -84,6 +91,14 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     setInboxItemState(ctx.store, { id: str(p, "id"), state: "deleted" });
     return mutate(ctx);
   },
+  "inbox.markRead": (ctx, p) => {
+    markInboxItemRead(ctx.store, str(p, "id"));
+    return mutate(ctx);
+  },
+  "inbox.flag": (ctx, p) => {
+    toggleInboxItemFlag(ctx.store, str(p, "id"));
+    return mutate(ctx);
+  },
   "inbox.snooze": (ctx, p) => {
     setInboxItemState(ctx.store, {
       id: str(p, "id"),
@@ -94,28 +109,13 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     return mutate(ctx);
   },
   "inbox.undo": (ctx, p) => {
-    const id = str(p, "id");
-    setInboxItemState(ctx.store, { id, state: "open" });
-    const outboxId = optStr(p, "outboxId");
-    if (outboxId !== undefined) {
-      ctx.store.cancelOutboxEntry(outboxId);
-    }
-    ctx.store.db
-      .prepare(`UPDATE drafts SET state = 'pending_review', updated_at = ? WHERE inbox_id = ?`)
-      .run(ctx.nowMs(), id);
-    return mutate(ctx);
-  },
-  "inbox.markRead": (ctx, p) => {
-    markInboxItemRead(ctx.store, str(p, "id"));
-    return mutate(ctx);
-  },
-  "inbox.flag": (ctx, p) => {
-    toggleInboxItemFlag(ctx.store, str(p, "id"));
+    applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
     return mutate(ctx);
   },
   "inbox.hoverPeek": (ctx, p) => queryHoverPeek(ctx.store.db, str(p, "id"), ctx.nowMs()) ?? null,
   "inbox.snoozeContext": (ctx) => querySnoozeContext(ctx.store.db, ctx.nowMs()),
   "mail.getDetail": (ctx, p) => queryMailThreadDetail(ctx.store.db, str(p, "inboxId")) ?? null,
+  "mail.listFolder": (ctx, p) => listMailFolderRpc(ctx.store, ctx.mode, p),
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
     const acc = resolveMailAccount(ctx.store, p, inboxId);
@@ -253,20 +253,27 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     );
   },
   "sources.saveConfig": (ctx, p) => {
-    const sourceId = str(p, "sourceId");
-    if (!ALLOWED_SOURCE_IDS.has(sourceId)) {
-      throw new Error(`Invalid sourceId: ${sourceId}`);
-    }
-    const patch = p["patch"];
-    if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
-      throw new Error("Invalid source config patch");
-    }
+    const { sourceId, patch } = parseSourceConfigPatch(p);
     saveSourceConfig(
       ctx.store,
       sourceId as ConfiguredSourceId,
       patch as SourceConfigMap[ConfiguredSourceId],
+      ctx.mode,
     );
     ctx.onSourcesChanged?.();
+    return mutate(ctx);
+  },
+  "accounts.update": (ctx, p) => {
+    updateAccountSettings(ctx.store, {
+      accountId: str(p, "accountId"),
+      enabled: typeof p["enabled"] === "boolean" ? p["enabled"] : undefined,
+      label: optStr(p, "label"),
+      isPersonal: typeof p["isPersonal"] === "boolean" ? p["isPersonal"] : undefined,
+    });
+    return mutate(ctx);
+  },
+  "system.completeOnboarding": (ctx) => {
+    markOnboardingCompleted(ctx.store);
     return mutate(ctx);
   },
   "outbox.cancel": (ctx, p) =>
@@ -279,6 +286,10 @@ export async function dispatchDaemonRpc(
   method: string,
   params: Record<string, unknown>,
 ): Promise<unknown> {
+  if (method === "system.recheckPermissions") {
+    await ctx.onRecheckPermissions?.();
+    return { ok: true };
+  }
   if (method === "search.query") {
     const allowedAccounts = sqlAll<{ readonly id: string; readonly seq: number }>(
       ctx.store.db,

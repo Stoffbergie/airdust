@@ -43,7 +43,13 @@ const VIEW_OPTIONS: ReadonlyArray<{ readonly value: CalendarViewMode; readonly l
 function matchesVisibleCalendars(
   ev: CalendarEventItem,
   visibleCals: { readonly work: boolean; readonly personal: boolean; readonly teams: boolean },
+  hiddenAccountIds: ReadonlySet<string>,
+  useRealCalendars: boolean,
 ): boolean {
+  if (useRealCalendars) {
+    if (ev.owningAccounts.length === 0) return true;
+    return ev.owningAccounts.some((accId) => !hiddenAccountIds.has(accId));
+  }
   if (visibleCals[ev.calendarId]) return true;
   if (visibleCals.teams && ev.owningAccounts.some((acc) => acc.startsWith("teams:"))) return true;
   if (visibleCals.work && ev.owningAccounts.some((acc) => acc.includes("work"))) return true;
@@ -183,6 +189,23 @@ function CalendarHeaderBar(props: {
   );
 }
 
+function useCalendarVisibilityState() {
+  const [visibleCals, setVisibleCals] = useState({ work: true, personal: true, teams: true });
+  const [hiddenAccountIds, setHiddenAccountIds] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleCal = (key: "work" | "personal" | "teams") => {
+    setVisibleCals((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+  const toggleAccountCal = (accountId: string) => {
+    setHiddenAccountIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(accountId)) next.delete(accountId);
+      else next.add(accountId);
+      return next;
+    });
+  };
+  return { visibleCals, hiddenAccountIds, toggleCal, toggleAccountCal };
+}
+
 /** Multi-calendar Day/3-Day/Week view matching Doop `06` with filter-aware conflict layout. */
 export function CalendarAgendaView({
   nowMs,
@@ -197,16 +220,22 @@ export function CalendarAgendaView({
   onOpenEventModal,
   onOpenSearch,
 }: CalendarAgendaViewProps) {
-  const [visibleCals, setVisibleCals] = useState({ work: true, personal: true, teams: true });
+  const { visibleCals, hiddenAccountIds, toggleCal, toggleAccountCal } =
+    useCalendarVisibilityState();
   const [viewMode, setViewMode] = useState<CalendarViewMode>("day");
-
-  const toggleCal = (key: "work" | "personal" | "teams") => {
-    setVisibleCals((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
+  const useRealCalendars = (accounts ?? []).some(
+    (a) =>
+      a.source === "calendar" &&
+      a.enabled &&
+      a.id !== "calendar:work" &&
+      a.id !== "calendar:personal",
+  );
 
   const monthMeta = getCalendarMonthMeta(nowMs, useUtc);
   const selectedDateKey = formatDateKeyParts(monthMeta.year, monthMeta.monthIndex, selectedDay);
-  const filteredEvents = events.filter((ev) => matchesVisibleCalendars(ev, visibleCals));
+  const filteredEvents = events.filter((ev) =>
+    matchesVisibleCalendars(ev, visibleCals, hiddenAccountIds, useRealCalendars),
+  );
   const selectedDayEvents = filteredEvents.filter((ev) => ev.dateKey === selectedDateKey);
   const allDayEvents = selectedDayEvents.filter((ev) => ev.isAllDay);
   const timedEvents = recomputeVisibleOverlapColumns(
@@ -218,6 +247,7 @@ export function CalendarAgendaView({
     <>
       <CalendarSidebarPane
         nowMs={nowMs}
+        useUtc={useUtc}
         todayDayOfMonth={todayDayOfMonth}
         selectedDay={selectedDay}
         events={filteredEvents}
@@ -227,7 +257,9 @@ export function CalendarAgendaView({
           setViewMode("day");
         }}
         visibleCals={visibleCals}
+        hiddenAccountIds={hiddenAccountIds}
         onToggleCal={toggleCal}
+        onToggleAccountCal={toggleAccountCal}
       />
 
       <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">

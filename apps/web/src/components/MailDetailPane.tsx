@@ -1,100 +1,29 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { toast } from "@ui-sdk/react/toast";
-import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { Check, ChevronRight, Clock, Copy, Flag, FolderInput, Forward, Trash2 } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useRef } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
 
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
+import { MailActionHeader } from "./MailActionHeader.tsx";
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
+import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 interface MailDetailPaneProps {
   readonly item: InboxItem;
   readonly detail: MailThreadDetail | null;
   readonly allowSend: boolean;
+  readonly isSettledOrSnoozed?: boolean | undefined;
   readonly onSettle: (id: string) => void;
+  readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onArchive: (id: string) => void;
   readonly onDelete: (id: string) => void;
   readonly onToggleFlag: (id: string) => void;
   readonly onOpenSnooze: () => void;
   readonly onSendReply: (body: string, recipients?: string) => Promise<boolean>;
-}
-
-const TOOLBAR_BTN =
-  "airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink";
-
-function MailActionHeader(props: {
-  readonly item: InboxItem;
-  readonly onForward: () => void;
-  readonly onMoveToFolder: () => void;
-  readonly onDelete: () => void;
-  readonly onCopyRef: () => void;
-  readonly onSettle: () => void;
-  readonly onToggleFlag: () => void;
-  readonly onOpenSnooze: () => void;
-}) {
-  return (
-    <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
-      <Toolbar aria-label="Message actions" className="inline-flex items-center gap-1">
-        <IconTooltip label="Forward">
-          <ToolbarButton onClick={props.onForward} aria-label="Forward" className={TOOLBAR_BTN}>
-            <Forward size={16} strokeWidth={1.85} aria-hidden="true" />
-          </ToolbarButton>
-        </IconTooltip>
-        <IconTooltip label="Move to folder">
-          <ToolbarButton
-            onClick={props.onMoveToFolder}
-            aria-label="Move to folder"
-            className={TOOLBAR_BTN}
-          >
-            <FolderInput size={16} strokeWidth={1.85} aria-hidden="true" />
-          </ToolbarButton>
-        </IconTooltip>
-        <IconTooltip label="Delete">
-          <ToolbarButton onClick={props.onDelete} aria-label="Delete" className={TOOLBAR_BTN}>
-            <Trash2 size={16} strokeWidth={1.85} aria-hidden="true" />
-          </ToolbarButton>
-        </IconTooltip>
-        <span className="mx-1 h-4 w-px bg-hairline" aria-hidden="true" />
-        <IconTooltip label="Copy message ref">
-          <ToolbarButton
-            onClick={props.onCopyRef}
-            aria-label="Copy message ref"
-            className={TOOLBAR_BTN}
-          >
-            <Copy size={15.5} strokeWidth={1.85} aria-hidden="true" />
-          </ToolbarButton>
-        </IconTooltip>
-      </Toolbar>
-
-      <Toolbar aria-label="Triage actions" className="inline-flex items-center gap-1">
-        <IconTooltip label="Settle">
-          <ToolbarButton onClick={props.onSettle} aria-label="Settle" className={TOOLBAR_BTN}>
-            <Check size={16} strokeWidth={2} aria-hidden="true" />
-          </ToolbarButton>
-        </IconTooltip>
-        <IconTooltip label="Snooze">
-          <ToolbarButton onClick={props.onOpenSnooze} aria-label="Snooze" className={TOOLBAR_BTN}>
-            <Clock size={16} strokeWidth={1.85} aria-hidden="true" />
-          </ToolbarButton>
-        </IconTooltip>
-        <IconTooltip label="Flag">
-          <ToolbarButton onClick={props.onToggleFlag} aria-label="Flag" className={TOOLBAR_BTN}>
-            <Flag
-              size={15.5}
-              strokeWidth={1.9}
-              aria-hidden="true"
-              className={props.item.flagged ? "fill-flag text-flag" : ""}
-            />
-          </ToolbarButton>
-        </IconTooltip>
-      </Toolbar>
-    </header>
-  );
 }
 
 function PriorMessageRow({ message }: { readonly message: MailThreadMessage }) {
@@ -121,9 +50,18 @@ function PriorMessageRow({ message }: { readonly message: MailThreadMessage }) {
         <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">{message.time}</span>
       </CollapsibleTrigger>
       <CollapsiblePanel className="space-y-2 border-t border-hairline bg-surface-subtle px-4 py-3 text-[13.5px] leading-6 text-ink-secondary">
-        {message.bodyParagraphs.map((para, idx) => (
-          <p key={`${message.id}-p-${String(idx)}`}>{para}</p>
-        ))}
+        {message.bodyHtml !== undefined ? (
+          <MailHtmlFrame html={message.bodyHtml} />
+        ) : (
+          message.bodyParagraphs.map((para, idx) => (
+            <p
+              key={`${message.id}-p-${String(idx)}`}
+              className="[overflow-wrap:anywhere] break-words"
+            >
+              {para}
+            </p>
+          ))
+        )}
       </CollapsiblePanel>
     </Collapsible>
   );
@@ -134,9 +72,7 @@ function deriveReplyRecipients(
   fallbackSender: string,
   selfAccountAddress: string,
 ): Array<string> {
-  if (latest === undefined) {
-    return [fallbackSender];
-  }
+  if (latest === undefined) return [fallbackSender];
   const selfLower = selfAccountAddress.toLowerCase();
   const clean = (entry: string) => entry.split("<")[0]?.trim() || entry;
   const isSelfEntry = (entry: string) => entry.toLowerCase().includes(selfLower);
@@ -164,18 +100,7 @@ function StagedRepliesSection({
         <div key={reply.id} className="mt-6 border-t border-hairline pt-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <AvatarBadge
-                initials={
-                  reply.author
-                    .split(/\s+/)
-                    .map((w) => w[0] ?? "")
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase() || "ME"
-                }
-                tint="e"
-                size="sm"
-              />
+              <AvatarBadge initials="YO" tint="e" size="sm" />
               <span className="text-[13.5px] font-semibold text-ink">{reply.author}</span>
               <span className="text-[12px] text-ink-muted">
                 {reply.recipients !== undefined
@@ -223,22 +148,33 @@ function LatestMailMessage(props: {
         </span>
       </div>
 
-      <div className="mt-6 max-w-[62ch] space-y-3.5 text-[15px] leading-[1.6] tracking-[-0.006em] text-ink">
-        {paragraphs.map((paragraph, idx) => (
-          <p key={`${item.id}-body-${String(idx)}`}>{paragraph}</p>
-        ))}
-      </div>
+      {latest?.bodyHtml !== undefined ? (
+        <MailHtmlFrame html={latest.bodyHtml} />
+      ) : (
+        <div className="mt-6 max-w-[66ch] space-y-3.5 text-[15px] leading-[1.6] tracking-[-0.006em] text-ink">
+          {paragraphs.map((paragraph, idx) => (
+            <p
+              key={`${item.id}-body-${String(idx)}`}
+              className="[overflow-wrap:anywhere] break-words whitespace-pre-wrap"
+            >
+              {paragraph}
+            </p>
+          ))}
+        </div>
+      )}
       {latest !== undefined && <MailAttachmentsSection attachments={latest.attachments} />}
     </>
   );
 }
 
-/** Lazy `.emlx`-backed email detail canvas with collapsible thread history and inline reply. */
+/** Lazy `.emlx`-backed email detail canvas with sanitized HTML rendering and inline reply. */
 export function MailDetailPane({
   item,
   detail,
   allowSend,
+  isSettledOrSnoozed,
   onSettle,
+  onRestoreToInbox,
   onArchive,
   onDelete,
   onToggleFlag,
@@ -266,17 +202,22 @@ export function MailDetailPane({
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <MailActionHeader
         item={item}
+        isFolderRow={item.id.startsWith("folder-row-")}
+        isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={() => composerRef.current?.focus()}
         onMoveToFolder={() => onArchive(item.id)}
         onDelete={() => onDelete(item.id)}
         onCopyRef={() => void handleCopyRef()}
         onSettle={() => onSettle(item.id)}
+        onRestoreToInbox={
+          onRestoreToInbox !== undefined ? () => onRestoreToInbox(item.id) : undefined
+        }
         onToggleFlag={() => onToggleFlag(item.id)}
         onOpenSnooze={onOpenSnooze}
       />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[740px] px-10 pt-7 pb-8">
+        <div className="mx-auto w-full max-w-[760px] px-10 pt-7 pb-8">
           <h2 className="text-[26px] leading-8 font-[650] tracking-[-0.025em] text-ink">
             {detail?.subject ?? item.title}
           </h2>

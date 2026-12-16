@@ -1,6 +1,11 @@
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { useState, useSyncExternalStore } from "react";
 
+import {
+  setDesktopAppIcon,
+  setDesktopLaunchAtLogin,
+  setDesktopUnloadOnClose,
+} from "./desktopHost.ts";
 import type { ActiveModal, AppIconTheme, ResolvedThemeId, ThemeId } from "./workspaceTypes.ts";
 
 function readStoredString<T extends string>(
@@ -100,7 +105,7 @@ export function usePreferencesState(
     readStoredBool("airdust.unloadOnClose", true),
   );
   const [launchAtLogin, setLaunchState] = useState(() =>
-    readStoredBool("airdust.launchAtLogin", true),
+    readStoredBool("airdust.launchAtLogin", false),
   );
   const resolvedTheme = useResolvedTheme(theme);
   useGlobalShortcuts(shortcutsDisabled, onOpenModal);
@@ -116,16 +121,19 @@ export function usePreferencesState(
     setAppIcon: (next: AppIconTheme) => {
       setAppIconState(next);
       writeStored("airdust.appIcon", next);
+      void setDesktopAppIcon(next);
     },
     unloadOnClose,
     setUnloadOnClose: (next: boolean) => {
       setUnloadState(next);
       writeStored("airdust.unloadOnClose", String(next));
+      void setDesktopUnloadOnClose(next);
     },
     launchAtLogin,
     setLaunchAtLogin: (next: boolean) => {
       setLaunchState(next);
       writeStored("airdust.launchAtLogin", String(next));
+      void setDesktopLaunchAtLogin(next);
     },
   };
 }

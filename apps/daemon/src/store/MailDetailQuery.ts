@@ -8,9 +8,12 @@ import type {
   MailThreadMessage,
 } from "@airdust/contracts";
 
-import { readEmlxFile } from "../adapters/mail/emlxParser.ts";
-import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
-import { decodeLosslessBlob } from "./blobCodec.ts";
+import {
+  type FolderEnvelopeDetailRow,
+  readMailFolderEnvelopeById,
+} from "../adapters/mail/mailFolderEnvelope.ts";
+import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { hydrateMailBodyFromEmlx, hydrateStoredMailBody } from "./MailBodyHydrator.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 interface RawMailItemRow {
@@ -27,88 +30,6 @@ interface RawMailItemRow {
   readonly body_state: number;
   readonly body_ref: string | null;
   readonly flags_mask: number;
-}
-
-interface HydratedMailBody {
-  readonly paragraphs: Array<string>;
-  readonly toList: Array<string>;
-  readonly ccList: Array<string>;
-  readonly isPartial: boolean;
-  readonly quotedText: string | undefined;
-}
-
-function hydrateFromEmlx(
-  bodyRef: string,
-  fallbackSnippet: string,
-  fallbackTo: string,
-): HydratedMailBody {
-  const parsed = readEmlxFile(bodyRef);
-  if (parsed === undefined) {
-    return {
-      paragraphs: [fallbackSnippet],
-      toList: [fallbackTo],
-      ccList: [],
-      isPartial: false,
-      quotedText: undefined,
-    };
-  }
-  const rawText =
-    parsed.textBody.length > 0 ? parsed.textBody : htmlToParagraphs(parsed.htmlBody).join("\n\n");
-  const parts = rawText
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter((p) => p.length > 0);
-  const nonQuoted = parts.filter((p) => !p.startsWith(">"));
-  const quoted = parts.filter((p) => p.startsWith(">")).join("\n");
-  return {
-    paragraphs: nonQuoted.length > 0 ? nonQuoted : [fallbackSnippet],
-    toList: parsed.to.length > 0 ? [...parsed.to] : [fallbackTo],
-    ccList: [...parsed.cc],
-    isPartial: parsed.isPartial,
-    quotedText: quoted.length > 0 ? quoted : undefined,
-  };
-}
-
-function hydrateMailBody(
-  db: DatabaseSync,
-  row: RawMailItemRow,
-  fallbackTo: string,
-): HydratedMailBody {
-  if (row.body_state === 0 && row.body_ref !== null) {
-    return hydrateFromEmlx(row.body_ref, row.snippet, fallbackTo);
-  }
-  if (row.body_state === 1) {
-    const blob = sqlGet<{ readonly rich_codec: number; readonly rich_ir_blob: Uint8Array }>(
-      db,
-      `SELECT rich_codec, rich_ir_blob FROM item_blobs WHERE item_rowid = ?`,
-      row.rowid,
-    );
-    if (blob !== undefined) {
-      const decoded = decodeLosslessBlob(blob.rich_codec, blob.rich_ir_blob) as {
-        readonly paragraphs?: ReadonlyArray<string>;
-        readonly to?: ReadonlyArray<string>;
-        readonly cc?: ReadonlyArray<string>;
-        readonly quotedText?: string;
-      };
-      return {
-        paragraphs:
-          decoded.paragraphs !== undefined && decoded.paragraphs.length > 0
-            ? [...decoded.paragraphs]
-            : [row.snippet],
-        toList: decoded.to !== undefined && decoded.to.length > 0 ? [...decoded.to] : [fallbackTo],
-        ccList: decoded.cc !== undefined ? [...decoded.cc] : [],
-        isPartial: false,
-        quotedText: decoded.quotedText,
-      };
-    }
-  }
-  return {
-    paragraphs: [row.snippet],
-    toList: [fallbackTo],
-    ccList: [],
-    isPartial: false,
-    quotedText: undefined,
-  };
 }
 
 function queryItemAttachments(db: DatabaseSync, itemId: string): Array<AttachmentView> {
@@ -140,16 +61,20 @@ function queryItemAttachments(db: DatabaseSync, itemId: string): Array<Attachmen
   }));
 }
 
+function formatMessageTime(createdAt: number): string {
+  const d = new Date(createdAt);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 function mapMailMessage(
   db: DatabaseSync,
   row: RawMailItemRow,
   fallbackTo: string,
 ): MailThreadMessage {
-  const body = hydrateMailBody(db, row, fallbackTo);
-  const attachments = queryItemAttachments(db, row.id);
-  const d = new Date(row.created_at);
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  const body = hydrateStoredMailBody(db, row, fallbackTo);
+  const storedAttachments = queryItemAttachments(db, row.id);
+  const attachments =
+    storedAttachments.length > 0 ? storedAttachments : [...(body.parsedAttachments ?? [])];
   const allRecip = [...body.toList, ...body.ccList].map((r) => r.split("<")[0]?.trim() || r);
   return {
     id: row.id,
@@ -158,13 +83,14 @@ function mapMailMessage(
     recipientsSummary: `to ${allRecip.join(", ")}`,
     toList: body.toList,
     ccList: body.ccList,
-    time: `${hh}:${mm}`,
+    time: formatMessageTime(row.created_at),
     createdAt: row.created_at,
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,
     avatarUrl: row.sender_avatar_url ?? undefined,
     snippet: row.snippet,
     bodyParagraphs: body.paragraphs,
+    bodyHtml: body.bodyHtml,
     quotedText: body.quotedText,
     isSelf: (row.flags_mask & 8) !== 0,
     isPartial: body.isPartial,
@@ -201,11 +127,86 @@ function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
   });
 }
 
+function resolveFolderBody(env: FolderEnvelopeDetailRow, fallbackTo: string) {
+  if (env.emlxPath !== undefined) {
+    return hydrateMailBodyFromEmlx(env.emlxPath, env.summary, fallbackTo);
+  }
+  return {
+    paragraphs: [env.summary || "(message body not downloaded)"],
+    bodyHtml: undefined,
+    toList: [fallbackTo],
+    ccList: [],
+    isPartial: true,
+    quotedText: undefined,
+    parsedAttachments: [],
+  };
+}
+
+function queryFolderMessageDetail(
+  db: DatabaseSync,
+  inboxId: string,
+  rowId: number,
+): MailThreadDetail | undefined {
+  const env = readMailFolderEnvelopeById(rowId);
+  if (env === undefined) return undefined;
+  const account = sqlGet<{
+    readonly address: string;
+    readonly label: string;
+    readonly signature_text: string;
+    readonly enabled: number;
+  }>(
+    db,
+    `SELECT address, label, signature_text, enabled FROM accounts WHERE id = ?`,
+    env.accountId,
+  );
+  if (account === undefined || account.enabled !== 1) return undefined;
+  const fallbackTo = account.address || account.label || env.accountId;
+  const body = resolveFolderBody(env, fallbackTo);
+  const allRecip = [...body.toList, ...body.ccList].map((r) => r.split("<")[0]?.trim() || r);
+  const meta = personMeta(env.senderEmail, env.senderName, false);
+  return {
+    inboxId,
+    threadId: inboxId,
+    handle: `airdust:mail/${inboxId}`,
+    accountId: env.accountId,
+    accountAddress: fallbackTo,
+    accountSignature: account.signature_text,
+    subject: env.subject,
+    replyAllCount: Math.max(1, body.toList.length + body.ccList.length),
+    messages: [
+      {
+        id: inboxId,
+        senderName: env.senderName,
+        senderEmail: env.senderEmail,
+        recipientsSummary: `to ${allRecip.join(", ")}`,
+        toList: body.toList,
+        ccList: body.ccList,
+        time: formatMessageTime(env.dateReceivedMs),
+        createdAt: env.dateReceivedMs,
+        initials: meta.initials,
+        tint: meta.tint as AvatarTint,
+        snippet: env.summary,
+        bodyParagraphs: body.paragraphs,
+        bodyHtml: body.bodyHtml,
+        quotedText: body.quotedText,
+        isSelf: false,
+        isPartial: body.isPartial,
+        attachments: [...(body.parsedAttachments ?? [])],
+      },
+    ],
+    stagedReplies: queryStagedMailReplies(db, inboxId),
+  };
+}
+
 /** Lazily loads full email thread detail from `.emlx` files on disk or Zstd `item_blobs`. */
 export function queryMailThreadDetail(
   db: DatabaseSync,
   inboxId: string,
 ): MailThreadDetail | undefined {
+  const folderMatch = /^folder-row-(\d+)$/.exec(inboxId);
+  if (folderMatch?.[1] !== undefined) {
+    return queryFolderMessageDetail(db, inboxId, Number(folderMatch[1]));
+  }
   const inbox = sqlGet<{
     readonly id: string;
     readonly account_id: string;
@@ -217,14 +218,13 @@ export function queryMailThreadDetail(
     `SELECT id, account_id, account_label, thread_id, title FROM inbox_items WHERE id = ? AND kind = 'mail'`,
     inboxId,
   );
-  if (inbox === undefined) {
-    return undefined;
-  }
-  const account = sqlGet<{ readonly address: string; readonly signature_text: string }>(
-    db,
-    `SELECT address, signature_text FROM accounts WHERE id = ?`,
-    inbox.account_id,
-  );
+  if (inbox === undefined) return undefined;
+  const account = sqlGet<{
+    readonly address: string;
+    readonly signature_text: string;
+    readonly enabled: number;
+  }>(db, `SELECT address, signature_text, enabled FROM accounts WHERE id = ?`, inbox.account_id);
+  if (account !== undefined && account.enabled !== 1) return undefined;
   const fallbackTo = account?.address ?? inbox.account_label;
   const itemRows = sqlAll<RawMailItemRow>(
     db,

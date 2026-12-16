@@ -57,6 +57,32 @@ export const InboxItemView = Schema.Struct({
 });
 export type InboxItemView = typeof InboxItemView.Type;
 
+/** Standard mailbox view role or custom Apple Mail folder. */
+export const MailFolderKind = Schema.Literals([
+  "inbox",
+  "snoozed",
+  "settled",
+  "drafts",
+  "sent",
+  "archive",
+  "junk",
+  "trash",
+  "mailbox",
+]);
+export type MailFolderKind = typeof MailFolderKind.Type;
+
+/** One real Apple Mail folder discovered in the local Envelope Index. */
+export const MailFolderSummary = Schema.Struct({
+  id: Schema.String,
+  accountId: Schema.String,
+  name: Schema.String,
+  path: Schema.String,
+  role: MailFolderKind,
+  unreadCount: Schema.Number,
+  totalCount: Schema.Number,
+});
+export type MailFolderSummary = typeof MailFolderSummary.Type;
+
 /** One parsed message inside an email thread (lazy-loaded from `.emlx`). */
 export const MailThreadMessage = Schema.Struct({
   id: Schema.String,
@@ -72,6 +98,7 @@ export const MailThreadMessage = Schema.Struct({
   avatarUrl: Schema.optional(Schema.String),
   snippet: Schema.String,
   bodyParagraphs: Schema.Array(Schema.String),
+  bodyHtml: Schema.optional(Schema.String),
   quotedText: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
   isPartial: Schema.Boolean,

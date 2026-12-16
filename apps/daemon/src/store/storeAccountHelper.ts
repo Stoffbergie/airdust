@@ -1,0 +1,79 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import { sqlGet } from "./queryRows.ts";
+import { ensureAccountPartitions } from "./schema.ts";
+
+/** Input fields required to upsert an account row and its FTS5 partitions. */
+export interface UpsertAccountFields {
+  readonly id: string;
+  readonly source: string;
+  readonly displayName: string;
+  readonly label: string;
+  readonly address: string;
+  readonly isPersonal: boolean;
+  readonly freshness: string;
+  readonly enabled: boolean;
+  readonly signatureText: string;
+  readonly metaJson?: string | undefined;
+}
+
+/** Upserts an account row, upgrades stale UUID inbox labels, and provisions FTS5 partitions. */
+export function upsertAccountRecord(
+  db: DatabaseSync,
+  seqByAccount: Map<string, number>,
+  input: UpsertAccountFields,
+): number {
+  const prev = sqlGet<{ readonly label: string }>(
+    db,
+    `SELECT label FROM accounts WHERE id = ?`,
+    input.id,
+  );
+  db.prepare(
+    `INSERT INTO accounts(id, source, display_name, label, address, is_personal, freshness, enabled, signature_text, meta_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       display_name = excluded.display_name,
+       address = excluded.address,
+       label = CASE
+         WHEN accounts.label = '' OR accounts.label = accounts.address OR accounts.label = accounts.display_name
+         THEN excluded.label
+         ELSE accounts.label
+       END,
+       freshness = excluded.freshness,
+       signature_text = CASE
+         WHEN excluded.signature_text != '' THEN excluded.signature_text
+         ELSE accounts.signature_text
+       END,
+       meta_json = CASE
+         WHEN excluded.meta_json != '{}' THEN excluded.meta_json
+         ELSE accounts.meta_json
+       END`,
+  ).run(
+    input.id,
+    input.source,
+    input.displayName,
+    input.label,
+    input.address,
+    input.isPersonal ? 1 : 0,
+    input.freshness,
+    input.enabled ? 1 : 0,
+    input.signatureText,
+    input.metaJson ?? "{}",
+  );
+  const updated = sqlGet<{ readonly seq: number; readonly label: string }>(
+    db,
+    `SELECT seq, label FROM accounts WHERE id = ?`,
+    input.id,
+  );
+  if (updated === undefined) {
+    throw new Error(`Account upsert failed for ${input.id}`);
+  }
+  if (prev !== undefined && prev.label !== updated.label) {
+    db.prepare(
+      `UPDATE inbox_items SET account_label = ? WHERE account_id = ? AND account_label = ?`,
+    ).run(updated.label, input.id, prev.label);
+  }
+  seqByAccount.set(input.id, updated.seq);
+  ensureAccountPartitions(db, updated.seq);
+  return updated.seq;
+}

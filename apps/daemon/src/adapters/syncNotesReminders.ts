@@ -25,14 +25,7 @@ function isNoteFolderIncluded(folderName: string, cfg: SourceConfigMap["notes"])
   return cfg.folders.work;
 }
 
-function isReminderListIncluded(
-  listName: string,
-  cfg: SourceConfigMap["reminders"],
-  isFixture: boolean,
-): boolean {
-  if (!isFixture && !cfg.granted) {
-    return false;
-  }
+function isReminderListIncluded(listName: string, cfg: SourceConfigMap["reminders"]): boolean {
   const lower = listName.toLowerCase();
   if (lower.includes("personal") || lower.includes("private")) {
     return cfg.lists.personal;
@@ -211,7 +204,7 @@ export function syncRemindersFromDisk(
 ): number {
   const cfg = querySourceConfigs(store.db).reminders;
   const reminders = readReminddStores(remindersDir).filter((rem) =>
-    isReminderListIncluded(rem.listName, cfg, isFixture),
+    isReminderListIncluded(rem.listName, cfg),
   );
   store.transaction(() => {
     const activeIds = new Set(reminders.map((r) => r.id));

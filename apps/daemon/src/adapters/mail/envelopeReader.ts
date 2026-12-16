@@ -1,12 +1,23 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { sqlAll } from "../../store/queryRows.ts";
+import {
+  buildMailboxRelPath,
+  decodeUrlSegment,
+  EXCLUDED_MAILBOX_PATTERN,
+  findEnvelopeIndex,
+  resolveEmlxPath,
+} from "./mailPaths.ts";
 import type { SparseMailSnapshot } from "./mailSnapshotDiff.ts";
+import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 
+export {
+  decodeUrlSegment,
+  EXCLUDED_MAILBOX_PATTERN,
+  findEnvelopeIndex,
+  resolveEmlxPath,
+} from "./mailPaths.ts";
 export { diffSparseMailSnapshots, type SparseMailSnapshot } from "./mailSnapshotDiff.ts";
 
 /** One envelope metadata row projected read-only from Apple Mail's `Envelope Index`. */
@@ -29,82 +40,6 @@ export interface MailEnvelopeRecord {
   readonly labelMailboxIds: ReadonlyArray<number>;
   readonly emlxPath?: string | undefined;
   readonly attachments: ReadonlyArray<{ readonly attachmentId: string; readonly name: string }>;
-}
-
-export const EXCLUDED_MAILBOX_PATTERN =
-  /(?:^|\/)(?:\[gmail\]\/)?(?:trash|deleted(?:%20|\s)+messages|deleted(?:%20|\s)+items|junk|spam|bulk|drafts|archive|sent(?:%20|\s)+messages|sent(?:%20|\s)+mail|sent)(?:\.mbox)?$/i;
-
-export const GMAIL_ALL_MAIL_PATTERN = /(?:^|\/)\[gmail\]\/all(?:%20|\s)+mail(?:\.mbox)?$/i;
-
-export function decodeUrlSegment(segment: string): string {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-}
-
-function buildMailboxRelPath(accountSegment: string, rawMailboxPath: string): string {
-  const segments = rawMailboxPath
-    .split("/")
-    .filter((s) => s.length > 0)
-    .map((s) => {
-      const decoded = decodeUrlSegment(s);
-      return decoded.endsWith(".mbox") ? decoded : `${decoded}.mbox`;
-    });
-  return NodePath.join(decodeUrlSegment(accountSegment), ...segments);
-}
-
-/** Locates the highest `V<N>/MailData/Envelope Index` under a Mail root directory. */
-export function findEnvelopeIndex(
-  mailRoot = NodePath.join(NodeOS.homedir(), "Library", "Mail"),
-): { readonly versionRoot: string; readonly indexPath: string } | undefined {
-  if (!NodeFS.existsSync(mailRoot)) {
-    return undefined;
-  }
-  const versions = NodeFS.readdirSync(mailRoot)
-    .map((name) => {
-      const match = /^V(\d+)$/.exec(name);
-      return match !== null ? { name, num: Number(match[1]) } : undefined;
-    })
-    .filter(
-      (entry): entry is { readonly name: string; readonly num: number } => entry !== undefined,
-    )
-    .sort((a, b) => b.num - a.num);
-
-  for (const version of versions) {
-    const versionRoot = NodePath.join(mailRoot, version.name);
-    const indexPath = NodePath.join(versionRoot, "MailData", "Envelope Index");
-    if (NodeFS.existsSync(indexPath)) {
-      return { versionRoot, indexPath };
-    }
-  }
-  return undefined;
-}
-
-/** Computes Apple Mail's on-disk `.emlx` path using reversed thousands directory segments. */
-export function resolveEmlxPath(options: {
-  readonly versionRoot: string;
-  readonly mailboxRelPath: string;
-  readonly storeUuid: string;
-  readonly rowId: number;
-}): string | undefined {
-  const thousands = Math.floor(options.rowId / 1000);
-  const digits = thousands > 0 ? String(thousands).split("").reverse() : [];
-  const messagesDir = NodePath.join(
-    options.versionRoot,
-    options.mailboxRelPath,
-    options.storeUuid,
-    "Data",
-    ...digits,
-    "Messages",
-  );
-  const full = NodePath.join(messagesDir, `${String(options.rowId)}.emlx`);
-  if (NodeFS.existsSync(full)) {
-    return full;
-  }
-  const partial = NodePath.join(messagesDir, `${String(options.rowId)}.partial.emlx`);
-  return NodeFS.existsSync(partial) ? partial : undefined;
 }
 
 /** Captures a compact sparse sorted snapshot of `messages` and `labels` for exact periodic diffs. */
@@ -188,39 +123,35 @@ function readRowExtras(db: DatabaseSync, rowId: number, ctx: HydrateContext) {
   return { attachments, labelMailboxIds };
 }
 
+function parseActiveMailboxUrl(
+  url: string,
+): { readonly rawAccount: string; readonly rawPath: string; readonly decodedPath: string } | null {
+  const match = /^([a-z0-9+.-]+):\/\/([^/]+)\/(.+)$/i.exec(url);
+  if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) return null;
+  if (match[1].toLowerCase() === "local") return null;
+  const decodedPath = decodeUrlSegment(match[3]);
+  if (EXCLUDED_MAILBOX_PATTERN.test(decodedPath)) return null;
+  return { rawAccount: match[2], rawPath: match[3], decodedPath };
+}
+
 function hydrateEnvelopeRow(
   db: DatabaseSync,
   row: RawEnvelopeRow,
   ctx: HydrateContext,
 ): MailEnvelopeRecord | undefined {
-  const accountMatch = /^[a-z]+:\/\/([^/]+)\/(.+)$/.exec(row.mailboxUrl);
-  if (accountMatch === null || accountMatch[1] === undefined || accountMatch[2] === undefined) {
-    return undefined;
-  }
-  const accountSegment = decodeUrlSegment(accountMatch[1]);
-  const decodedMailbox = decodeUrlSegment(accountMatch[2]);
-  if (EXCLUDED_MAILBOX_PATTERN.test(decodedMailbox)) {
-    return undefined;
-  }
+  const parsed = parseActiveMailboxUrl(row.mailboxUrl);
+  if (parsed === null) return undefined;
   const { attachments, labelMailboxIds } = readRowExtras(db, row.rowId, ctx);
-  if (ctx.hasLabels && GMAIL_ALL_MAIL_PATTERN.test(decodedMailbox)) {
-    const inboxLabeled = db
-      .prepare(
-        `SELECT 1 FROM labels l JOIN mailboxes mb ON mb.ROWID = l.mailbox_id
-         WHERE l.message_id = ? AND lower(mb.url) LIKE '%/inbox%' LIMIT 1`,
-      )
-      .get(row.rowId);
-    if (inboxLabeled === undefined) {
-      return undefined;
-    }
-  }
+  const accountSegment = decodeUrlSegment(parsed.rawAccount);
   const emlxPath = resolveEmlxPath({
     versionRoot: ctx.versionRoot,
-    mailboxRelPath: buildMailboxRelPath(accountMatch[1], accountMatch[2]),
+    mailboxRelPath: buildMailboxRelPath(parsed.rawAccount, parsed.rawPath),
     storeUuid: ctx.storeUuid,
     rowId: row.rowId,
   });
-  const dateMs = row.dateReceived > 1e11 ? row.dateReceived : row.dateReceived * 1000;
+  const rawDateMs = row.dateReceived > 1e11 ? row.dateReceived : row.dateReceived * 1000;
+  const dateMs =
+    Number.isFinite(rawDateMs) && rawDateMs >= 0 && rawDateMs <= 4_102_444_800_000 ? rawDateMs : 0;
   const accountId = accountSegment.includes("@")
     ? `mail:${accountSegment.toLowerCase()}`
     : `mail:uuid:${accountSegment}`;
@@ -232,9 +163,9 @@ function hydrateEnvelopeRow(
     accountId,
     accountAddress: accountSegment,
     mailboxUrl: row.mailboxUrl,
-    senderName: row.senderName,
+    senderName: decodeMimeHeaderWord(row.senderName),
     senderEmail: row.senderEmail,
-    subject: row.subject,
+    subject: decodeMimeHeaderWord(row.subject),
     summary: row.summary,
     dateReceivedMs: dateMs,
     read: row.read === 1,
@@ -246,61 +177,124 @@ function hydrateEnvelopeRow(
   };
 }
 
-/** Reads recent email envelopes read-only from Apple Mail's `Envelope Index`. */
+const INBOX_MAILBOX_PATH_RE = /(?:^|\/)inbox(?:\.mbox)?$/i;
+const DEFAULT_PER_ACCOUNT_LIMIT = 400;
+
+const ENVELOPE_SELECT_COLUMNS = `
+  SELECT m.ROWID AS rowId, m.global_message_id AS globalId, m.conversation_id AS convId,
+         m.date_received AS dateReceived, m.read, m.flagged, m.deleted, mb.url AS mailboxUrl,
+         coalesce(a.address, '') AS senderEmail,
+         coalesce(nullif(trim(a.comment), ''), nullif(trim(a.address), ''), 'Unknown') AS senderName,
+         coalesce(s.subject, '') AS subject, coalesce(sum.summary, '') AS summary,
+         coalesce(mgd.message_id_header, '') AS rfcMessageId`;
+
+const ENVELOPE_OPTIONAL_JOINS = `
+  LEFT JOIN addresses a ON a.ROWID = m.sender
+  LEFT JOIN subjects s ON s.ROWID = m.subject
+  LEFT JOIN summaries sum ON sum.ROWID = m.summary
+  LEFT JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id`;
+
+function collectInboxMailboxIdsByAccount(db: DatabaseSync): Map<string, Array<number>> {
+  const byAccount = new Map<string, Array<number>>();
+  const rows = sqlAll<{ readonly id: number; readonly url: string }>(
+    db,
+    `SELECT ROWID AS id, url FROM mailboxes WHERE url IS NOT NULL`,
+  );
+  for (const row of rows) {
+    const parsed = parseActiveMailboxUrl(row.url);
+    if (parsed === null || !INBOX_MAILBOX_PATH_RE.test(parsed.decodedPath)) continue;
+    const list = byAccount.get(parsed.rawAccount) ?? [];
+    list.push(Math.trunc(row.id));
+    byAccount.set(parsed.rawAccount, list);
+  }
+  return byAccount;
+}
+
+function queryAccountInboxRows(
+  db: DatabaseSync,
+  inboxIds: ReadonlyArray<number>,
+  hasLabels: boolean,
+  perAccountLimit: number,
+): Array<RawEnvelopeRow> {
+  if (inboxIds.length === 0) return [];
+  const idList = inboxIds.map((id) => String(id)).join(",");
+  const seen = new Set<number>();
+  const merged: Array<RawEnvelopeRow> = [];
+  const collect = (rows: ReadonlyArray<RawEnvelopeRow>) => {
+    for (const row of rows) {
+      if (seen.has(row.rowId)) continue;
+      seen.add(row.rowId);
+      merged.push(row);
+    }
+  };
+  collect(
+    sqlAll<RawEnvelopeRow>(
+      db,
+      `${ENVELOPE_SELECT_COLUMNS}
+       FROM messages m
+       JOIN mailboxes mb ON mb.ROWID = m.mailbox
+       ${ENVELOPE_OPTIONAL_JOINS}
+       WHERE m.deleted = 0 AND m.mailbox IN (${idList})
+       ORDER BY m.date_received DESC
+       LIMIT ?`,
+      perAccountLimit,
+    ),
+  );
+  if (hasLabels) {
+    collect(
+      sqlAll<RawEnvelopeRow>(
+        db,
+        `${ENVELOPE_SELECT_COLUMNS}
+         FROM labels l
+         JOIN messages m ON m.ROWID = l.message_id
+         JOIN mailboxes mb ON mb.ROWID = m.mailbox
+         ${ENVELOPE_OPTIONAL_JOINS}
+         WHERE m.deleted = 0 AND l.mailbox_id IN (${idList})
+         ORDER BY m.date_received DESC
+         LIMIT ?`,
+        perAccountLimit,
+      ),
+    );
+  }
+  merged.sort((a, b) => b.dateReceived - a.dateReceived);
+  return merged.slice(0, perAccountLimit);
+}
+
+/** Reads recent Inbox envelopes per account read-only from Apple Mail's `Envelope Index`. */
 export function readMailEnvelopes(options: {
   readonly mailRoot?: string | undefined;
   readonly limit?: number | undefined;
 }): Array<MailEnvelopeRecord> {
   const found = findEnvelopeIndex(options.mailRoot);
-  if (found === undefined) {
-    return [];
-  }
+  if (found === undefined) return [];
   const db = new DatabaseSync(found.indexPath, { readOnly: true, timeout: 2000 });
   try {
     const uuidRow = db.prepare(`SELECT value FROM properties WHERE key = 'UUID'`).get() as
       | { readonly value: string }
       | undefined;
-    const rows = sqlAll<RawEnvelopeRow>(
-      db,
-      `SELECT m.ROWID AS rowId, m.global_message_id AS globalId, m.conversation_id AS convId,
-              m.date_received AS dateReceived, m.read, m.flagged, m.deleted, mb.url AS mailboxUrl,
-              coalesce(a.address, '') AS senderEmail, coalesce(a.comment, a.address, 'Unknown') AS senderName,
-              coalesce(s.subject, '') AS subject, coalesce(sum.summary, '') AS summary,
-              coalesce(mgd.message_id_header, '') AS rfcMessageId
-       FROM messages m
-       JOIN mailboxes mb ON mb.ROWID = m.mailbox
-       LEFT JOIN addresses a ON a.ROWID = m.sender
-       LEFT JOIN subjects s ON s.ROWID = m.subject
-       LEFT JOIN summaries sum ON sum.ROWID = m.summary
-       LEFT JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id
-       WHERE m.deleted = 0
-         AND lower(mb.url) NOT LIKE '%/trash%'
-         AND lower(mb.url) NOT LIKE '%/junk%'
-         AND lower(mb.url) NOT LIKE '%/spam%'
-         AND lower(mb.url) NOT LIKE '%/deleted%'
-         AND lower(mb.url) NOT LIKE '%/drafts%'
-         AND lower(mb.url) NOT LIKE '%/sent%'
-       ORDER BY m.date_received DESC
-       LIMIT ?`,
-      options.limit ?? 5000,
-    );
     const hasTable = (name: string) =>
       db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) !==
       undefined;
+    const hasLabels = hasTable("labels");
+    const inboxByAccount = collectInboxMailboxIdsByAccount(db);
+    const totalLimit = options.limit ?? 5000;
+    const perAccountLimit = Math.min(DEFAULT_PER_ACCOUNT_LIMIT, totalLimit);
     const ctx: HydrateContext = {
       versionRoot: found.versionRoot,
       storeUuid: uuidRow?.value ?? "STORE",
       hasAttachments: hasTable("attachments"),
-      hasLabels: hasTable("labels"),
+      hasLabels,
     };
     const out: Array<MailEnvelopeRecord> = [];
-    for (const row of rows) {
-      const hydrated = hydrateEnvelopeRow(db, row, ctx);
-      if (hydrated !== undefined) {
-        out.push(hydrated);
+    for (const inboxIds of inboxByAccount.values()) {
+      const rows = queryAccountInboxRows(db, inboxIds, hasLabels, perAccountLimit);
+      for (const row of rows) {
+        const hydrated = hydrateEnvelopeRow(db, row, ctx);
+        if (hydrated !== undefined) out.push(hydrated);
       }
     }
-    return out;
+    out.sort((a, b) => b.dateReceivedMs - a.dateReceivedMs);
+    return out.slice(0, totalLimit);
   } finally {
     db.close();
   }

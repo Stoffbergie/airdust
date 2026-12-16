@@ -107,26 +107,35 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
     readonly is_personal: number;
     readonly freshness: string;
     readonly enabled: number;
+    readonly meta_json: string;
     readonly cnt: number;
   }>(
     db,
     `SELECT a.seq, a.id, a.source, a.display_name, a.label, a.address, a.is_personal, a.freshness, a.enabled,
+            a.meta_json,
             (SELECT count(*) FROM items i WHERE i.account_id = a.id) AS cnt
      FROM accounts a
      ORDER BY a.seq ASC`,
   );
-  return rows.map((r) => ({
-    seq: r.seq,
-    id: r.id as AccountId,
-    source: r.source as SourceKind,
-    displayName: r.display_name,
-    label: r.label,
-    address: r.address,
-    isPersonal: r.is_personal === 1,
-    freshness: r.freshness as AdapterFreshness,
-    enabled: r.enabled === 1,
-    indexedCount: r.cnt,
-  }));
+  return rows.map((r) => {
+    const meta = parseJsonSafe<{ readonly color?: string }>(r.meta_json, {});
+    return {
+      seq: r.seq,
+      id: r.id as AccountId,
+      source: r.source as SourceKind,
+      displayName: r.display_name,
+      label: r.label,
+      address: r.address,
+      isPersonal: r.is_personal === 1,
+      freshness: r.freshness as AdapterFreshness,
+      enabled: r.enabled === 1,
+      indexedCount: r.cnt,
+      color:
+        r.source === "calendar" && typeof meta.color === "string" && meta.color.startsWith("#")
+          ? meta.color
+          : undefined,
+    };
+  });
 }
 
 function summarizeAgentStatus(

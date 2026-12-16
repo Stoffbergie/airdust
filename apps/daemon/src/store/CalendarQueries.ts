@@ -198,6 +198,7 @@ export function queryCalendarEvents(
     readonly nowMs: number;
     readonly useUtc?: boolean | undefined;
     readonly enabledTones?: ReadonlyArray<CalendarTone>;
+    readonly enabledAccountIds?: ReadonlySet<string> | undefined;
   },
 ): Array<CalendarEventView> {
   const useUtc = options.useUtc ?? true;
@@ -214,10 +215,12 @@ export function queryCalendarEvents(
   );
   const mapped = rows
     .map((row) => mapCalendarRow(row, options.nowMs, useUtc))
-    .filter(
-      (event) =>
-        options.enabledTones === undefined || options.enabledTones.includes(event.calendarId),
-    );
+    .filter((event) => {
+      if (options.enabledAccountIds !== undefined) {
+        return options.enabledAccountIds.has(event.accountId);
+      }
+      return options.enabledTones === undefined || options.enabledTones.includes(event.calendarId);
+    });
   const deduped = dedupeCalendarEvents(mapped);
   const byDay = new Map<string, Array<CalendarEventView>>();
   for (const ev of deduped) {

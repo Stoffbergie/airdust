@@ -119,8 +119,12 @@ function RelatedHitsGroup(props: {
                 avatarUrl={hit.avatarUrl}
                 channelId={hit.channelId}
               />
-              <span className="truncate font-semibold text-ink">{hit.title}</span>
-              <span className="truncate text-[12.5px] text-ink-muted">{hit.snippet}</span>
+              <span className="max-w-[55%] shrink-0 truncate font-semibold text-ink">
+                {hit.title}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted">
+                {hit.snippet}
+              </span>
             </span>
             <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">{hit.time}</span>
           </button>

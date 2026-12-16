@@ -1,3 +1,20 @@
 import * as Electron from "electron";
 
 Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP__", true);
+Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
+  openSystemSettings: (pane: "full-disk-access" | "calendars" | "reminders"): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:open-system-settings", pane),
+  relaunchApp: (): Promise<boolean> => Electron.ipcRenderer.invoke("airdust:relaunch-app"),
+  setAppIcon: (theme: "cobalt" | "carbon" | "stone"): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:set-app-icon", theme),
+  setLaunchAtLogin: (enabled: boolean): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:set-launch-at-login", enabled),
+  setUnloadOnClose: (enabled: boolean): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:set-unload-on-close", enabled),
+  checkForUpdates: (): Promise<{
+    readonly status: "up_to_date" | "update_available" | "error";
+    readonly currentVersion: string;
+    readonly latestVersion?: string | undefined;
+    readonly releaseUrl?: string | undefined;
+  }> => Electron.ipcRenderer.invoke("airdust:check-updates"),
+});

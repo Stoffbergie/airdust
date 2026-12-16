@@ -99,6 +99,21 @@ function buildNativeArtifacts(): {
   };
 }
 
+function buildExtraResources(artifacts: {
+  readonly daemonBin: string;
+  readonly cliBin: string;
+  readonly helperBin: string;
+}) {
+  return [
+    { from: artifacts.daemonBin, to: "daemon/airdustd" },
+    { from: artifacts.cliBin, to: "cli/airdust" },
+    { from: artifacts.helperBin, to: "calendar-helper/airdust-calendar-helper" },
+    { from: NodePath.join(repoRoot, "apps/web/dist"), to: "web", filter: ["**/*", "!**/*.map"] },
+    { from: NodePath.join(desktopDir, "resources"), to: "icons", filter: ["icon-*.png"] },
+    { from: NodePath.join(repoRoot, "LICENSE"), to: "LICENSE" },
+  ];
+}
+
 function buildElectronBuilderConfig(options: {
   readonly electronVersion: string;
   readonly packDir: string;
@@ -117,13 +132,7 @@ function buildElectronBuilderConfig(options: {
     electronDist: NodePath.join(electronDir, "dist"),
     directories: { output: options.packDir, buildResources: stageResources },
     files: ["dist-electron/**/*", "!dist-electron/**/*.map", "package.json"],
-    extraResources: [
-      { from: options.artifacts.daemonBin, to: "daemon/airdustd" },
-      { from: options.artifacts.cliBin, to: "cli/airdust" },
-      { from: options.artifacts.helperBin, to: "calendar-helper/airdust-calendar-helper" },
-      { from: NodePath.join(repoRoot, "apps/web/dist"), to: "web", filter: ["**/*", "!**/*.map"] },
-      { from: NodePath.join(repoRoot, "LICENSE"), to: "LICENSE" },
-    ],
+    extraResources: buildExtraResources(options.artifacts),
     asar: true,
     electronFuses: {
       runAsNode: false,

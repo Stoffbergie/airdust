@@ -2,6 +2,7 @@ import type {
   InboxItemView,
   NoteSummaryView,
   ReminderSummaryView,
+  SystemPermissionsState,
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
@@ -11,7 +12,15 @@ export type SelectedKnowledgeItem =
   | { readonly kind: "reminder"; readonly reminder: ReminderSummaryView }
   | null;
 
+const DEFAULT_PERMISSIONS: SystemPermissionsState = {
+  fullDiskAccess: "not_applicable",
+  calendar: "not_applicable",
+  onboardingCompleted: true,
+};
+
 const EMPTY_SNAPSHOT_SLICES = {
+  daemonMode: "local-fixtures" as WorkspaceSnapshot["mode"],
+  permissions: DEFAULT_PERMISSIONS,
   inboxItems: [] as WorkspaceSnapshot["inboxItems"],
   visibleInboxItems: [] as WorkspaceSnapshot["inboxItems"],
   selectedInboxItem: null as InboxItemView | null,
@@ -28,6 +37,9 @@ const EMPTY_SNAPSHOT_SLICES = {
   sources: [] as WorkspaceSnapshot["sources"],
   sourceConfigs: null as WorkspaceSnapshot["sourceConfigs"] | null,
   accounts: [] as WorkspaceSnapshot["accounts"],
+  mailFolders: [] as WorkspaceSnapshot["mailFolders"],
+  snoozedCount: 0,
+  settledCount: 0,
   notes: [] as WorkspaceSnapshot["notes"],
   reminders: [] as WorkspaceSnapshot["reminders"],
   contacts: [] as WorkspaceSnapshot["contacts"],
@@ -106,13 +118,18 @@ export function deriveSnapshotSlices(
   const visibleInboxItems =
     selection.accountFilter === null
       ? snapshot.inboxItems
-      : snapshot.inboxItems.filter((item) => item.account === selection.accountFilter);
+      : snapshot.inboxItems.filter(
+          (item) =>
+            item.accountId === selection.accountFilter || item.account === selection.accountFilter,
+        );
   const { selectedInboxItem, selectedKnowledgeItem } = resolveInboxSelection(
     snapshot,
     visibleInboxItems,
     selection,
   );
   return {
+    daemonMode: snapshot.mode,
+    permissions: snapshot.permissions,
     inboxItems: snapshot.inboxItems,
     visibleInboxItems,
     selectedInboxItem,
@@ -129,6 +146,9 @@ export function deriveSnapshotSlices(
     sources: snapshot.sources,
     sourceConfigs: snapshot.sourceConfigs,
     accounts: snapshot.accounts,
+    mailFolders: snapshot.mailFolders,
+    snoozedCount: snapshot.snoozedCount,
+    settledCount: snapshot.settledCount,
     notes: snapshot.notes,
     reminders: snapshot.reminders,
     contacts: snapshot.contacts,

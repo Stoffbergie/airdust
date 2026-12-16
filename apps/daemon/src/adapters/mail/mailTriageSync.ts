@@ -117,6 +117,11 @@ export function upsertMailInboxRow(
        VALUES (?, 'mail', ?, 'mail', ?, ?)`,
     )
     .run(`airdust:mail/${inboxId}`, newest.accountId, inboxId, nowMs);
+  const accountRow = sqlGet<{ readonly label: string }>(
+    store.db,
+    `SELECT label FROM accounts WHERE id = ?`,
+    newest.accountId,
+  );
   store.db
     .prepare(
       `INSERT OR REPLACE INTO inbox_items(
@@ -128,7 +133,7 @@ export function upsertMailInboxRow(
     .run(
       inboxId,
       newest.accountId,
-      newest.accountAddress,
+      accountRow?.label || newest.accountAddress,
       `mail-row-${String(newest.rowId)}`,
       threadId,
       newest.senderName,

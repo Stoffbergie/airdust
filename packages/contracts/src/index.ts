@@ -38,6 +38,8 @@ export {
   HoverPeekView,
   InboxItemKind,
   InboxItemView,
+  MailFolderKind,
+  MailFolderSummary,
   MailThreadDetail,
   MailThreadMessage,
   RsvpStatus,
@@ -51,5 +53,6 @@ export {
   NoteSummaryView,
   OutboxEntryView,
   ReminderSummaryView,
+  SystemPermissionsState,
   WorkspaceSnapshot,
 } from "./workspace.ts";

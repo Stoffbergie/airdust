@@ -10,11 +10,18 @@ import { syncLiveDesktopProviders } from "./syncLiveProviders.ts";
 import { syncMailFromDisk } from "./syncMailFromDisk.ts";
 import { syncNotesFromDisk, syncRemindersFromDisk } from "./syncNotesReminders.ts";
 
-function runSafely(task: () => void): void {
+const lastSyncErrorByLabel = new Map<string, string>();
+
+function runSafely(label: string, task: () => void): void {
   try {
     task();
-  } catch {
-    void 0;
+    lastSyncErrorByLabel.delete(label);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (lastSyncErrorByLabel.get(label) === message) return;
+    lastSyncErrorByLabel.set(label, message);
+    const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    process.stderr.write(`[airdustd] ${label} sync failed: ${detail}\n`);
   }
 }
 
@@ -25,6 +32,7 @@ export function runProviderSyncPass(
     readonly mode: "live" | "local-fixtures";
     readonly dataDir: string;
     readonly nowMs: number;
+    readonly forceMail?: boolean | undefined;
   },
 ): void {
   if (options.mode === "local-fixtures") {
@@ -32,22 +40,30 @@ export function runProviderSyncPass(
       NodePath.join(options.dataDir, "local-fixtures"),
       options.nowMs,
     );
-    runSafely(() =>
+    runSafely("fixture-mail", () =>
       syncMailFromDisk(store, {
         mailRoot: fixturePaths.mailRoot,
         nowMs: options.nowMs,
         isFixture: true,
       }),
     );
-    runSafely(() => syncNotesFromDisk(store, fixturePaths.notesDbPath, true));
-    runSafely(() => syncRemindersFromDisk(store, fixturePaths.remindersDir, true));
-    runSafely(() => syncChatData(store, options.nowMs));
-    runSafely(() => syncCalendarAndAgents(store, options.nowMs));
+    runSafely("fixture-notes", () => syncNotesFromDisk(store, fixturePaths.notesDbPath, true));
+    runSafely("fixture-reminders", () =>
+      syncRemindersFromDisk(store, fixturePaths.remindersDir, true),
+    );
+    runSafely("fixture-chat", () => syncChatData(store, options.nowMs));
+    runSafely("fixture-calendar", () => syncCalendarAndAgents(store, options.nowMs));
   } else {
-    runSafely(() => syncMailFromDisk(store, { nowMs: options.nowMs, isFixture: false }));
-    runSafely(() => syncNotesFromDisk(store, undefined, false));
-    runSafely(() => syncRemindersFromDisk(store, undefined, false));
-    runSafely(() => syncLiveDesktopProviders(store));
+    runSafely("mail", () =>
+      syncMailFromDisk(store, {
+        nowMs: options.nowMs,
+        isFixture: false,
+        force: options.forceMail,
+      }),
+    );
+    runSafely("notes", () => syncNotesFromDisk(store, undefined, false));
+    runSafely("reminders", () => syncRemindersFromDisk(store, undefined, false));
+    runSafely("desktop-providers", () => syncLiveDesktopProviders(store));
   }
-  runSafely(() => wakeDueSnoozedItems(store, options.nowMs));
+  runSafely("snooze-wake", () => wakeDueSnoozedItems(store, options.nowMs));
 }

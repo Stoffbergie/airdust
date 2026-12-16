@@ -1,11 +1,27 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalFetch:off
 import * as NodePath from "node:path";
 
 import * as Electron from "electron";
 
 import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./appProtocol.ts";
-import { ensureDaemonRunning } from "./daemonProcess.ts";
+import {
+  type DaemonEndpoint,
+  ensureDaemonRunning,
+  requestAuthenticatedDaemonShutdown,
+} from "./daemonProcess.ts";
 import { createMainWindow } from "./mainWindow.ts";
+import {
+  applyDesktopDockIcon,
+  type DesktopShellPrefs,
+  loadDesktopShellPrefs,
+  saveDesktopShellPrefs,
+} from "./shellPrefs.ts";
+
+const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
+  "full-disk-access": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+  calendars: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
+  reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
+};
 
 function resolveResource(...segments: ReadonlyArray<string>): string {
   if (Electron.app.isPackaged) {
@@ -14,20 +30,18 @@ function resolveResource(...segments: ReadonlyArray<string>): string {
   return NodePath.join(__dirname, "../..", ...segments);
 }
 
-function buildResourcePaths(): {
-  readonly webDir: string;
-  readonly daemonBinaryPath: string;
-  readonly calendarHelperPath: string;
-} {
+function buildResourcePaths() {
   if (Electron.app.isPackaged) {
     return {
       webDir: resolveResource("web"),
+      iconsDir: resolveResource("icons"),
       daemonBinaryPath: resolveResource("daemon", "airdustd"),
       calendarHelperPath: resolveResource("calendar-helper", "airdust-calendar-helper"),
     };
   }
   return {
     webDir: resolveResource("web", "dist"),
+    iconsDir: resolveResource("desktop", "resources"),
     daemonBinaryPath: resolveResource("daemon", "dist", "airdustd"),
     calendarHelperPath: resolveResource(
       "calendar-helper",
@@ -38,45 +52,175 @@ function buildResourcePaths(): {
   };
 }
 
+function compareSemver(a: string, b: string): number {
+  const pa = a
+    .replace(/^v/i, "")
+    .split(".")
+    .map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b
+    .replace(/^v/i, "")
+    .split(".")
+    .map((n) => Number.parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+async function checkLatestRelease(currentVersion: string) {
+  try {
+    const res = await fetch("https://api.github.com/repos/Stoffbergie/airdust/releases/latest", {
+      headers: {
+        accept: "application/vnd.github+json",
+        "user-agent": `Airdust/${currentVersion}`,
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return { status: "error" as const, currentVersion };
+    const data = (await res.json()) as {
+      readonly tag_name?: unknown;
+      readonly html_url?: unknown;
+    };
+    const tag = typeof data.tag_name === "string" ? data.tag_name.replace(/^v/i, "") : "";
+    if (tag.length === 0) return { status: "error" as const, currentVersion };
+    const releaseUrl = typeof data.html_url === "string" ? data.html_url : undefined;
+    if (compareSemver(tag, currentVersion) > 0) {
+      return {
+        status: "update_available" as const,
+        currentVersion,
+        latestVersion: tag,
+        releaseUrl,
+      };
+    }
+    return { status: "up_to_date" as const, currentVersion, latestVersion: tag, releaseUrl };
+  } catch {
+    return { status: "error" as const, currentVersion };
+  }
+}
+
+function registerSystemIpc(getDaemon: () => DaemonEndpoint | null): void {
+  Electron.ipcMain.handle("airdust:open-system-settings", async (_event, pane: unknown) => {
+    if (typeof pane !== "string" || !Object.hasOwn(SYSTEM_SETTINGS_URLS, pane)) return false;
+    const target = SYSTEM_SETTINGS_URLS[pane];
+    if (target === undefined) return false;
+    await Electron.shell.openExternal(target);
+    return true;
+  });
+
+  Electron.ipcMain.handle("airdust:relaunch-app", async () => {
+    const daemon = getDaemon();
+    if (daemon !== null) {
+      await requestAuthenticatedDaemonShutdown(daemon.dataDir, daemon.port, daemon.uiToken);
+    }
+    Electron.app.relaunch();
+    Electron.app.exit(0);
+    return true;
+  });
+
+  Electron.ipcMain.handle("airdust:check-updates", () =>
+    checkLatestRelease(Electron.app.getVersion()),
+  );
+}
+
+function registerDesktopIpcHandlers(args: {
+  readonly iconsDir: string;
+  readonly getDaemon: () => DaemonEndpoint | null;
+  readonly updatePrefs: (patch: Partial<DesktopShellPrefs>) => void;
+}): void {
+  registerSystemIpc(args.getDaemon);
+
+  Electron.ipcMain.handle("airdust:set-app-icon", (_event, theme: unknown) => {
+    if (theme !== "cobalt" && theme !== "carbon" && theme !== "stone") return false;
+    args.updatePrefs({ appIcon: theme });
+    return applyDesktopDockIcon(args.iconsDir, theme);
+  });
+
+  Electron.ipcMain.handle("airdust:set-launch-at-login", (_event, enabled: unknown) => {
+    if (typeof enabled !== "boolean") return false;
+    args.updatePrefs({ launchAtLogin: enabled });
+    try {
+      Electron.app.setLoginItemSettings({ openAtLogin: enabled });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  Electron.ipcMain.handle("airdust:set-unload-on-close", (_event, enabled: unknown) => {
+    if (typeof enabled !== "boolean") return false;
+    args.updatePrefs({ unloadOnClose: enabled });
+    return true;
+  });
+}
+
 registerAppSchemePrivileges();
 
 const isOnlyInstance = Electron.app.requestSingleInstanceLock();
 let mainWindow: Electron.BrowserWindow | null = null;
+let activeDaemon: DaemonEndpoint | null = null;
+let targetUrl: URL | null = null;
+let shellPrefs: DesktopShellPrefs = {
+  appIcon: "cobalt",
+  unloadOnClose: true,
+  launchAtLogin: false,
+};
+
+function openOrFocusMainWindow(): void {
+  if (mainWindow !== null && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+  if (targetUrl === null) return;
+  mainWindow = createMainWindow({
+    appUrl: targetUrl,
+    preloadPath: NodePath.join(__dirname, "preload.cjs"),
+  });
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+}
 
 if (!isOnlyInstance) {
   Electron.app.quit();
 } else {
-  Electron.app.on("second-instance", () => {
-    if (mainWindow === null || mainWindow.isDestroyed()) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+  const paths = buildResourcePaths();
+  registerDesktopIpcHandlers({
+    iconsDir: paths.iconsDir,
+    getDaemon: () => activeDaemon,
+    updatePrefs: (patch) => {
+      shellPrefs = { ...shellPrefs, ...patch };
+      saveDesktopShellPrefs(shellPrefs);
+    },
   });
 
+  Electron.app.on("second-instance", () => openOrFocusMainWindow());
+  Electron.app.on("activate", () => openOrFocusMainWindow());
   Electron.app.on("window-all-closed", () => {
-    Electron.app.quit();
+    if (process.platform !== "darwin" || shellPrefs.unloadOnClose) {
+      Electron.app.quit();
+    }
   });
 
   void Electron.app
     .whenReady()
     .then(async () => {
+      shellPrefs = loadDesktopShellPrefs();
+      applyDesktopDockIcon(paths.iconsDir, shellPrefs.appIcon);
       const devUrl = process.env["VITE_DEV_SERVER_URL"]?.trim();
-      const paths = buildResourcePaths();
       const daemon = await ensureDaemonRunning({
         daemonBinaryPath: paths.daemonBinaryPath,
         calendarHelperPath: paths.calendarHelperPath,
       });
+      activeDaemon = daemon;
       if (devUrl === undefined || devUrl.length === 0) {
         handleAppProtocol(paths.webDir, daemon);
       }
-      const targetUrl = new URL(devUrl && devUrl.length > 0 ? devUrl : APP_URL);
-      mainWindow = createMainWindow({
-        appUrl: targetUrl,
-        preloadPath: NodePath.join(__dirname, "preload.cjs"),
-      });
-      mainWindow.on("closed", () => {
-        mainWindow = null;
-      });
+      targetUrl = new URL(devUrl && devUrl.length > 0 ? devUrl : APP_URL);
+      openOrFocusMainWindow();
     })
     .catch((error: unknown) => {
       const detail = error instanceof Error ? error.message : String(error);

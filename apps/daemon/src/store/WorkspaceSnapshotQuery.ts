@@ -3,14 +3,14 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type {
   AccountSummary,
-  AdapterFreshness,
   RsvpStatus,
   SourceConfigMap,
-  SourceKind,
-  SourceStatusSummary,
+  SystemPermissionsState,
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
+import { discoverMailFolders } from "../adapters/mail/mailFolders.ts";
+import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/permissionsProbe.ts";
 import {
   queryAccounts,
   queryAgents,
@@ -19,122 +19,18 @@ import {
 } from "./AgentDraftQueries.ts";
 import { queryCalendarEvents } from "./CalendarQueries.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatQueries.ts";
-import { queryInboxItems } from "./InboxQueries.ts";
+import { queryInboxItems, queryMailBucketCounts } from "./InboxQueries.ts";
+import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { DAY_MS, sqlGet } from "./queryRows.ts";
 import { queryContactsAndOutbox, queryNotesAndReminders } from "./SnapshotExtrasQuery.ts";
-
-function countEnabled(flags: ReadonlyArray<boolean>): number {
-  return flags.filter(Boolean).length;
-}
-
-function plural(n: number, singular: string): string {
-  return `${String(n)} ${n === 1 ? singular : `${singular}s`}`;
-}
-
-function summarizeAppleSources(
-  configs: SourceConfigMap,
-  fresh: (src: SourceKind) => AdapterFreshness,
-): readonly [SourceStatusSummary, SourceStatusSummary, SourceStatusSummary, SourceStatusSummary] {
-  const mailN = countEnabled([configs.mail.workEnabled, configs.mail.personalEnabled]);
-  const calN = countEnabled([
-    configs.calendar.cals.work,
-    configs.calendar.cals.personal,
-    configs.calendar.cals.teams,
-  ]);
-  const noteN = countEnabled([
-    configs.notes.folders.work,
-    configs.notes.folders.meetings,
-    configs.notes.folders.personal,
-  ]);
-  const remN = countEnabled([
-    configs.reminders.lists.work,
-    configs.reminders.lists.followups,
-    configs.reminders.lists.personal,
-  ]);
-  return [
-    {
-      id: "mail",
-      name: "Apple Mail",
-      summary: `${plural(mailN, "account")} · ${configs.mail.silenceBanners ? "Quiet mode on" : "Alerts on"}`,
-      configured: mailN > 0,
-      freshness: fresh("mail"),
-    },
-    {
-      id: "calendar",
-      name: "Apple Calendar",
-      summary: plural(calN, "calendar"),
-      configured: configs.calendar.granted && calN > 0,
-      freshness: fresh("calendar"),
-    },
-    {
-      id: "notes",
-      name: "Apple Notes",
-      summary: noteN > 0 ? plural(noteN, "folder") : "Not configured",
-      configured: noteN > 0,
-      freshness: fresh("notes"),
-    },
-    {
-      id: "reminders",
-      name: "Apple Reminders",
-      summary: configs.reminders.granted && remN > 0 ? plural(remN, "list") : "Not configured",
-      configured: configs.reminders.granted && remN > 0,
-      freshness: fresh("reminders"),
-    },
-  ];
-}
-
-function summarizeSources(
-  configs: SourceConfigMap,
-  accounts: ReadonlyArray<AccountSummary>,
-  mode: "live" | "local-fixtures",
-): Array<SourceStatusSummary> {
-  const fresh = (src: SourceKind): AdapterFreshness =>
-    accounts.find((a) => a.source === src)?.freshness ?? (mode === "live" ? "unavailable" : "live");
-  const teamsAcc = accounts.find((a) => a.source === "teams");
-  const slackAcc = accounts.find((a) => a.source === "slack");
-  const teamsN = countEnabled(Object.values(configs.teams.channels));
-  const slackN = countEnabled(Object.values(configs.slack.channels));
-  const [mailSrc, calSrc, notesSrc, remSrc] = summarizeAppleSources(configs, fresh);
-  const teamsSummary =
-    mode === "live"
-      ? (teamsAcc?.displayName ?? "Not detected")
-      : `Tidewell · ${plural(teamsN, "channel")}`;
-  let slackSummary = "Not configured";
-  if (mode === "live") {
-    slackSummary = slackAcc?.displayName ?? "Not detected";
-  } else if (configs.slack.connected) {
-    slackSummary = `Acme Studio · ${plural(slackN, "channel")}`;
-  }
-  return [
-    mailSrc,
-    {
-      id: "teams",
-      name: "Microsoft Teams",
-      summary: teamsSummary,
-      configured: mode === "live" ? teamsAcc !== undefined : teamsN > 0,
-      freshness: fresh("teams"),
-    },
-    calSrc,
-    notesSrc,
-    remSrc,
-    {
-      id: "slack",
-      name: "Slack",
-      summary: slackSummary,
-      configured: mode === "live" ? slackAcc !== undefined : configs.slack.connected,
-      freshness: fresh("slack"),
-    },
-  ];
-}
+import { summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 
 function collectRsvpById(
   calendarEvents: ReadonlyArray<WorkspaceSnapshot["calendarEvents"][number]>,
 ): Record<string, RsvpStatus> {
   const rsvpById: Record<string, RsvpStatus> = {};
   for (const ev of calendarEvents) {
-    if (ev.inviteId !== undefined) {
-      rsvpById[ev.inviteId] = ev.rsvpStatus;
-    }
+    if (ev.inviteId !== undefined) rsvpById[ev.inviteId] = ev.rsvpStatus;
   }
   return rsvpById;
 }
@@ -156,6 +52,77 @@ function resolveSnapshotMonthWindow(nowMs: number, useUtc: boolean) {
   };
 }
 
+function queryVisibleCalendarEvents(
+  db: DatabaseSync,
+  args: {
+    readonly accounts: ReadonlyArray<AccountSummary>;
+    readonly sourceConfigs: SourceConfigMap;
+    readonly mode: "live" | "local-fixtures";
+    readonly nowMs: number;
+    readonly monthWindow: ReturnType<typeof resolveSnapshotMonthWindow>;
+  },
+) {
+  const { accounts, sourceConfigs, mode, nowMs, monthWindow } = args;
+  const enabledTones: Array<"work" | "personal" | "teams"> = [
+    ...(sourceConfigs.calendar.cals.work ? (["work"] as const) : []),
+    ...(sourceConfigs.calendar.cals.personal ? (["personal"] as const) : []),
+    ...(sourceConfigs.calendar.cals.teams ? (["teams"] as const) : []),
+  ];
+  const liveCalAccounts = accounts.filter((a) => a.source === "calendar");
+  const enabledCalAccountIds =
+    mode === "live" && liveCalAccounts.length > 0
+      ? new Set(liveCalAccounts.filter((a) => a.enabled).map((a) => a.id))
+      : undefined;
+  return queryCalendarEvents(db, {
+    rangeStartMs: monthWindow.rangeStartMs,
+    rangeEndMs: monthWindow.rangeEndMs,
+    nowMs,
+    useUtc: mode === "local-fixtures",
+    enabledTones,
+    enabledAccountIds: enabledCalAccountIds,
+  });
+}
+
+function buildPermissionsState(
+  db: DatabaseSync,
+  mode: "live" | "local-fixtures",
+  accounts: ReadonlyArray<AccountSummary>,
+  lastEventKitStatus?: "unknown" | "granted" | "denied",
+): SystemPermissionsState {
+  return {
+    fullDiskAccess: probeFullDiskAccess(mode),
+    calendar: resolveCalendarPermission(mode, accounts, lastEventKitStatus ?? "unknown"),
+    onboardingCompleted: queryOnboardingCompleted(db, mode),
+  };
+}
+
+function querySnapshotCollections(
+  db: DatabaseSync,
+  enabledAccounts: ReadonlyArray<string>,
+  calendarEvents: WorkspaceSnapshot["calendarEvents"],
+) {
+  const { notes, reminders } = queryNotesAndReminders(db);
+  const { contacts, outbox } = queryContactsAndOutbox(db);
+  const { snoozedCount, settledCount } = queryMailBucketCounts(db);
+  return {
+    notes,
+    reminders,
+    contacts,
+    outbox,
+    snoozedCount,
+    settledCount,
+    totalIndexedItems:
+      sqlGet<{ readonly c: number }>(db, `SELECT count(*) AS c FROM items`)?.c ?? 0,
+    inboxItems: queryInboxItems(db, { includeSettled: false, accountIds: enabledAccounts }),
+    allInboxItems: queryInboxItems(db, { includeSettled: true, accountIds: enabledAccounts }),
+    rsvpById: collectRsvpById(calendarEvents),
+    channels: queryChatChannels(db),
+    directMessages: queryDirectMessages(db),
+    agents: queryAgents(db),
+    drafts: queryDrafts(db),
+  };
+}
+
 /** Reads complete workspace snapshot served by `airdustd` to `apps/web`. */
 export function queryWorkspaceSnapshot(
   db: DatabaseSync,
@@ -164,52 +131,50 @@ export function queryWorkspaceSnapshot(
     readonly mode: "live" | "local-fixtures";
     readonly allowSend: boolean;
     readonly nowMs: number;
+    readonly lastEventKitStatus?: "unknown" | "granted" | "denied" | undefined;
   },
 ): WorkspaceSnapshot {
   const accounts = queryAccounts(db);
   const sourceConfigs = querySourceConfigs(db);
+  const permissions = buildPermissionsState(db, options.mode, accounts, options.lastEventKitStatus);
   const enabledAccounts = accounts.filter((a) => a.enabled).map((a) => a.id);
-  const useUtc = options.mode === "local-fixtures";
-  const monthWindow = resolveSnapshotMonthWindow(options.nowMs, useUtc);
-  const enabledTones: Array<"work" | "personal" | "teams"> = [
-    ...(sourceConfigs.calendar.cals.work ? (["work"] as const) : []),
-    ...(sourceConfigs.calendar.cals.personal ? (["personal"] as const) : []),
-    ...(sourceConfigs.calendar.cals.teams ? (["teams"] as const) : []),
-  ];
-  const calendarEvents = queryCalendarEvents(db, {
-    rangeStartMs: monthWindow.rangeStartMs,
-    rangeEndMs: monthWindow.rangeEndMs,
+  const monthWindow = resolveSnapshotMonthWindow(options.nowMs, options.mode === "local-fixtures");
+  const calendarEvents = queryVisibleCalendarEvents(db, {
+    accounts,
+    sourceConfigs,
+    mode: options.mode,
     nowMs: options.nowMs,
-    useUtc,
-    enabledTones,
+    monthWindow,
   });
-  const { notes, reminders } = queryNotesAndReminders(db);
-  const { contacts, outbox } = queryContactsAndOutbox(db);
-  const totalIndexedItems =
-    sqlGet<{ readonly c: number }>(db, `SELECT count(*) AS c FROM items`)?.c ?? 0;
+  const collections = querySnapshotCollections(db, enabledAccounts, calendarEvents);
+  const enabledMailIds = new Set(
+    accounts.filter((a) => a.source === "mail" && a.enabled).map((a) => a.id),
+  );
+  const mailFolders =
+    options.mode === "live" && permissions.fullDiskAccess !== "denied"
+      ? discoverMailFolders(undefined, enabledMailIds)
+      : [];
   const nextEv = calendarEvents.find((ev) => !ev.past && ev.rsvpStatus !== "declined");
   return {
     daemonVersion: options.daemonVersion,
     mode: options.mode,
     allowSend: options.allowSend,
-    totalIndexedItems,
     nowMs: options.nowMs,
     todayDayOfMonth: monthWindow.todayDayOfMonth,
+    permissions,
     accounts,
-    sources: summarizeSources(sourceConfigs, accounts, options.mode),
+    mailFolders,
+    sources: summarizeWorkspaceSources({
+      configs: sourceConfigs,
+      accounts,
+      mode: options.mode,
+      permissions,
+      liveNoteFolders: new Set(collections.notes.map((n) => n.folderName)).size,
+      liveReminderLists: new Set(collections.reminders.map((r) => r.listName)).size,
+    }),
     sourceConfigs,
-    inboxItems: queryInboxItems(db, { includeSettled: false, accountIds: enabledAccounts }),
-    allInboxItems: queryInboxItems(db, { includeSettled: true, accountIds: enabledAccounts }),
-    rsvpById: collectRsvpById(calendarEvents),
-    channels: queryChatChannels(db),
-    directMessages: queryDirectMessages(db),
     calendarEvents,
-    agents: queryAgents(db),
-    drafts: queryDrafts(db),
-    notes,
-    reminders,
-    contacts,
-    outbox,
+    ...collections,
     nextUpcomingEvent:
       nextEv !== undefined
         ? { title: nextEv.title, timeLabel: nextEv.timeRange.split("–")[0]?.trim() ?? "" }
