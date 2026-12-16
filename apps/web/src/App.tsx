@@ -25,6 +25,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         mailReplies={ws.mailReplies}
         draftEdits={ws.draftEdits}
         chatMessagesByKey={ws.chatMessagesByKey}
+        threadReplyCount={ws.threadReplies.length}
         onClearFilter={() => ws.setAccountFilter(null)}
         onSelectItem={ws.selectInboxItem}
         onSettle={ws.settleItem}

@@ -16,6 +16,7 @@ interface InboxWorkspaceViewProps {
   readonly mailReplies: Readonly<Record<string, ReadonlyArray<SentReply>>>;
   readonly draftEdits: Readonly<Record<string, DraftEditState>>;
   readonly chatMessagesByKey: Readonly<Record<string, ReadonlyArray<ChatEntry>>>;
+  readonly threadReplyCount: number;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onSelectItem: (id: string) => void;
   readonly onSettle: (id: string) => void;
@@ -47,6 +48,7 @@ export function InboxWorkspaceView({
   mailReplies,
   draftEdits,
   chatMessagesByKey,
+  threadReplyCount,
   onClearFilter,
   onSelectItem,
   onSettle,
@@ -102,6 +104,7 @@ export function InboxWorkspaceView({
         <InboxChatPane
           item={selectedItem}
           messages={chatMessagesByKey[selectedItem.sender] ?? []}
+          threadReplyCount={threadReplyCount}
           onSettle={onSettle}
           onOpenSnooze={onOpenSnooze}
           onOpenChannelStream={onOpenChannel}
