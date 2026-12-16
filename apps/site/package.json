@@ -8,9 +8,14 @@
     "preview": "vp preview",
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
+  "dependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
   "devDependencies": {
     "@types/node": "catalog:",
-    "htmlparser2": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "vite-plus": "catalog:",
     "wrangler": "4.170.0"
   }
