@@ -1,103 +1,94 @@
-import { Check, CalendarDays, Clock } from "lucide-react";
+import { Check, Clock } from "lucide-react";
 
-import { getInviteMetadata, type InviteMetadata } from "../lib/mockCalendarData.ts";
-import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
+import type { CalendarAttendeeView } from "@airdust/contracts";
+
+import type { InboxItem, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { RsvpHorizonStrip } from "./RsvpHorizonStrip.tsx";
-import { ActionButton } from "./ui/action-button.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 interface InviteRsvpPaneProps {
   readonly item: InboxItem;
+  readonly horizon: RsvpHorizonView | null;
   readonly rsvpStatus: RsvpStatus;
-  readonly onChangeRsvp: (status: RsvpStatus) => void;
+  readonly onChangeRsvp: (status: RsvpStatus, proposedSlotLabel?: string) => void;
   readonly onSettle: (id: string) => void;
   readonly onOpenSnooze: () => void;
   readonly onOpenCalendar: () => void;
 }
 
 const PILL_STYLES: Record<RsvpStatus, { readonly label: string; readonly cls: string }> = {
-  pending: { label: "Awaiting response", cls: "bg-surface-sunk text-ink-secondary" },
-  proposed: { label: "Proposed 10:00", cls: "bg-surface-sunk text-ink font-semibold" },
+  pending: { label: "Awaiting response", cls: "bg-surface-selected text-ink" },
+  proposed: { label: "Proposed new time", cls: "bg-surface-selected text-ink font-semibold" },
   accepted: { label: "Accepted", cls: "bg-ok-soft text-ok" },
-  maybe: { label: "Tentative", cls: "bg-surface-sunk text-ink-secondary" },
-  declined: { label: "Declined", cls: "bg-surface-selected text-ink-secondary" },
+  maybe: { label: "Tentative", cls: "bg-[var(--maybe-bg)] text-[var(--maybe-fg)]" },
+  declined: { label: "Declined", cls: "bg-danger-soft text-danger" },
 };
 
-const STATUS_COPY: Record<
-  Exclude<RsvpStatus, "pending">,
-  { readonly lead: string; readonly leadCls: string; readonly rest: string }
-> = {
-  proposed: {
-    lead: "Proposed 10:00 – 10:45",
-    leadCls: "text-ink",
-    rest: " to Joris Verhoeven. Dentist stays private.",
-  },
-  accepted: {
-    lead: "Accepted 10:30 – 11:15.",
-    leadCls: "text-ok",
-    rest: " Overlaps Dentist on Personal by 15 min.",
-  },
-  maybe: {
-    lead: "Marked as tentative.",
-    leadCls: "text-ink",
-    rest: " Joris sees you as Maybe while Dentist holds 11:00.",
-  },
-  declined: {
-    lead: "Declined Architecture sync.",
-    leadCls: "text-ink-secondary",
-    rest: " Dentist remains clear at 11:00.",
-  },
-};
+const TOOLBAR_BTN =
+  "airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink";
 
-function RsvpStatusBanner({
-  rsvpStatus,
-  onReset,
-}: {
-  readonly rsvpStatus: RsvpStatus;
-  readonly onReset: () => void;
+function InviteHeaderBar(props: {
+  readonly subtitle: string;
+  readonly isTeams: boolean;
+  readonly onSettle: () => void;
+  readonly onOpenSnooze: () => void;
 }) {
-  if (rsvpStatus === "pending") {
-    return (
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-[14px] leading-[22px] text-ink-secondary">
-        <OverlapCue label="Overlaps Dentist · 15 min" />
-        <span>(Dentist runs 11:00 – 11:45 on Personal). Everyone is open at 10:00.</span>
-      </div>
-    );
-  }
-  const copy = STATUS_COPY[rsvpStatus];
   return (
-    <div className="mt-4 text-[14px] leading-[22px] text-ink-secondary">
-      <span className={`font-semibold ${copy.leadCls}`}>{copy.lead}</span>
-      {copy.rest}{" "}
-      <button
-        type="button"
-        onClick={onReset}
-        className="ml-1 cursor-pointer font-semibold text-ink underline-offset-2 hover:underline"
-      >
-        Undo
-      </button>
-    </div>
+    <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
+      <span className="inline-flex items-center gap-2 text-[12.5px] text-ink-secondary">
+        <SourceBrandIcon kind={props.isTeams ? "teams" : "calendar"} size={15} />
+        <span>{props.subtitle}</span>
+      </span>
+      <div className="inline-flex items-center gap-1">
+        <IconTooltip label="Settle">
+          <button
+            type="button"
+            onClick={props.onSettle}
+            aria-label="Settle"
+            className={TOOLBAR_BTN}
+          >
+            <Check size={16} strokeWidth={2} />
+          </button>
+        </IconTooltip>
+        <IconTooltip label="Snooze">
+          <button
+            type="button"
+            onClick={props.onOpenSnooze}
+            aria-label="Snooze"
+            className={TOOLBAR_BTN}
+          >
+            <Clock size={16} strokeWidth={1.85} />
+          </button>
+        </IconTooltip>
+      </div>
+    </header>
   );
 }
 
-function AttendeeRows({
+function InviteAttendeeList({
   attendees,
+  userAccount,
   userLabel,
 }: {
-  readonly attendees: InviteMetadata["attendees"];
+  readonly attendees: ReadonlyArray<CalendarAttendeeView>;
+  readonly userAccount: string;
   readonly userLabel: string;
 }) {
+  const selfLower = userAccount.toLowerCase();
+  const hasSelf = attendees.some((a) => a.email.toLowerCase() === selfLower);
+  const totalCount = hasSelf ? attendees.length : attendees.length + 1;
   return (
     <div>
       <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
-        Attendees · {attendees.length + 1}
+        Attendees · {String(totalCount)}
       </div>
       {attendees.map((att) => (
         <div
-          key={att.name}
-          className="flex items-center justify-between border-b border-hairline py-2.5"
+          key={att.email}
+          className="flex h-[47px] items-center justify-between border-b border-hairline"
         >
           <div className="flex items-center gap-2.5">
             <AvatarBadge initials={att.initials} tint={att.tint} avatarUrl={att.avatarUrl} />
@@ -106,154 +97,177 @@ function AttendeeRows({
               <span className="text-[12px] text-ink-muted">{att.role}</span>
             )}
           </div>
-          <span className="text-[12.5px] text-ink-muted">Accepted</span>
+          <span className="text-[12.5px] text-ink-muted capitalize">{att.responseStatus}</span>
         </div>
       ))}
-      <div className="flex items-center justify-between py-2.5">
-        <div className="flex items-center gap-2.5">
-          <AvatarBadge initials="DB" tint="e" />
-          <span className="text-[13.5px] font-medium text-ink">Dirk Beukes</span>
-          <span className="text-[12px] text-ink-muted">You</span>
+      {!hasSelf && (
+        <div className="flex h-[47px] items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <AvatarBadge initials="YO" tint="e" />
+            <span className="text-[13.5px] font-medium text-ink">You</span>
+            {userAccount.length > 0 && (
+              <span className="text-[12px] text-ink-muted">{userAccount}</span>
+            )}
+          </div>
+          <span className="text-[12.5px] font-medium text-ink">{userLabel}</span>
         </div>
-        <span className="text-[12.5px] font-medium text-ink">{userLabel}</span>
+      )}
+    </div>
+  );
+}
+
+function InviteHeroBlock(props: {
+  readonly item: InboxItem;
+  readonly horizon: RsvpHorizonView | null;
+  readonly pill: { readonly label: string; readonly cls: string };
+}) {
+  const { item, horizon, pill } = props;
+  const dayLabel = horizon?.dayLabel ?? item.calendarDay ?? "Tue";
+  const dayNum = horizon?.dayNum ?? String(item.calendarDayNum ?? 15);
+  return (
+    <div className="flex items-start gap-4">
+      <div className="flex h-[52px] w-[48px] shrink-0 flex-col overflow-hidden rounded-[11px] border border-hairline-strong bg-[var(--sheet-canvas)]">
+        <span className="flex h-[17px] w-full items-center justify-center bg-[#ef4444] text-[9.5px] font-bold tracking-[0.06em] text-white uppercase">
+          {dayLabel}
+        </span>
+        <span className="flex flex-1 items-center justify-center text-[21px] leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">
+          {dayNum}
+        </span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-[26px] leading-8 font-[650] tracking-[-0.025em] text-ink">
+            {horizon?.title ?? item.sender}
+          </h2>
+          <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-medium ${pill.cls}`}>
+            {pill.label}
+          </span>
+        </div>
+        <div className="mt-1 text-[13.5px] text-ink-muted">{horizon?.subtitle ?? item.title}</div>
       </div>
     </div>
   );
 }
 
-function RsvpActionRow({
-  rsvpStatus,
-  hasOverlap,
-  onChangeRsvp,
-  onOpenCalendar,
-}: {
+function InviteActionRow(props: {
+  readonly suggestedLabel: string | undefined;
   readonly rsvpStatus: RsvpStatus;
-  readonly hasOverlap: boolean;
-  readonly onChangeRsvp: (status: RsvpStatus) => void;
+  readonly onChangeRsvp: (next: RsvpStatus, proposedSlotLabel?: string) => void;
   readonly onOpenCalendar: () => void;
 }) {
+  const labels = { accepted: "Accept", maybe: "Maybe", declined: "Decline" } as const;
+  const baseBtn =
+    "airdust-press inline-flex h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-[9px] px-3.5 text-[13px] whitespace-nowrap";
+
   return (
     <div className="mb-7 flex flex-wrap items-center gap-2">
-      {hasOverlap && rsvpStatus === "pending" && (
-        <ActionButton tone="primary" size="md" onClick={() => onChangeRsvp("proposed")}>
-          Propose 10:00 – 10:45
-        </ActionButton>
+      {props.suggestedLabel !== undefined && props.rsvpStatus === "pending" && (
+        <button
+          type="button"
+          onClick={() => props.onChangeRsvp("proposed", props.suggestedLabel)}
+          className={`${baseBtn} bg-accent font-semibold text-accent-fg hover:opacity-92`}
+        >
+          Propose {props.suggestedLabel}
+        </button>
       )}
-      {rsvpStatus !== "pending" && (
-        <ActionButton tone="secondary" size="md" onClick={onOpenCalendar}>
+      {props.rsvpStatus !== "pending" && (
+        <button
+          type="button"
+          onClick={props.onOpenCalendar}
+          className={`${baseBtn} border border-hairline-strong bg-[var(--sheet-canvas)] font-medium text-ink hover:bg-surface-hover`}
+        >
           View in Calendar
-        </ActionButton>
+        </button>
       )}
       {(["accepted", "maybe", "declined"] as const).map((choice) => {
-        const labelMap = { accepted: "Accept", maybe: "Maybe", declined: "Decline" };
+        const selected = props.rsvpStatus === choice;
         return (
-          <ActionButton
+          <button
             key={choice}
-            tone={rsvpStatus === choice ? "primary" : "secondary"}
-            size="md"
-            onClick={() => onChangeRsvp(choice)}
+            type="button"
+            onClick={() => props.onChangeRsvp(choice)}
+            className={`${baseBtn} ${
+              selected
+                ? "border border-accent bg-surface-selected font-semibold text-ink"
+                : "border border-hairline-strong bg-[var(--sheet-canvas)] font-medium text-ink hover:bg-surface-hover"
+            }`}
           >
-            {labelMap[choice]}
-          </ActionButton>
+            {labels[choice]}
+          </button>
         );
       })}
     </div>
   );
 }
 
+/** Live Calendar Invite RSVP canvas backed by `calendar.getHorizon` cross-calendar overlap data. */
 export function InviteRsvpPane({
   item,
+  horizon,
   rsvpStatus,
   onChangeRsvp,
   onSettle,
   onOpenSnooze,
   onOpenCalendar,
 }: InviteRsvpPaneProps) {
-  const pill = PILL_STYLES[rsvpStatus];
-  const meta = getInviteMetadata(item, rsvpStatus);
+  const basePill = PILL_STYLES[rsvpStatus];
+  const pill =
+    rsvpStatus === "proposed" && horizon?.proposedSlotLabel !== undefined
+      ? { label: `Proposed · ${horizon.proposedSlotLabel}`, cls: basePill.cls }
+      : basePill;
+  const isTeams = horizon?.rsvpCapability === "teams_native";
 
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
-      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
-        <span className="text-[12.5px] text-ink-secondary">Work calendar · Tidewell Teams</span>
-        <div className="inline-flex items-center gap-1">
-          <IconTooltip label="Settle">
-            <button
-              type="button"
-              onClick={() => onSettle(item.id)}
-              aria-label="Settle"
-              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
-            >
-              <Check size={16} strokeWidth={2} />
-            </button>
-          </IconTooltip>
-          <IconTooltip label="Snooze">
-            <button
-              type="button"
-              onClick={onOpenSnooze}
-              aria-label="Snooze"
-              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
-            >
-              <Clock size={16} strokeWidth={1.85} />
-            </button>
-          </IconTooltip>
-          <IconTooltip label="Open Calendar">
-            <button
-              type="button"
-              onClick={onOpenCalendar}
-              aria-label="Open Calendar"
-              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
-            >
-              <CalendarDays size={16} strokeWidth={1.85} />
-            </button>
-          </IconTooltip>
-        </div>
-      </header>
-
+      <InviteHeaderBar
+        subtitle={item.account}
+        isTeams={isTeams}
+        onSettle={() => onSettle(item.id)}
+        onOpenSnooze={onOpenSnooze}
+      />
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[740px] flex-col px-10 py-8">
-          <div className="flex items-start gap-4">
-            <div className="flex h-[52px] w-[48px] shrink-0 flex-col items-center justify-center rounded-[11px] border border-hairline-strong bg-surface-subtle">
-              <span className="text-[10px] font-semibold tracking-[0.06em] text-danger uppercase">
-                {meta.dayLabel}
-              </span>
-              <span className="text-[21px] leading-tight font-bold tracking-[-0.03em] text-ink tabular-nums">
-                {meta.dayNum}
-              </span>
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-[26px] leading-8 font-semibold tracking-[-0.025em] text-ink">
-                  {meta.title}
-                </h2>
-                <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-medium ${pill.cls}`}>
-                  {pill.label}
-                </span>
-              </div>
-              <div className="mt-1 text-[13.5px] text-ink-muted">{meta.subtitle}</div>
-            </div>
-          </div>
+        <div className="mx-auto flex w-full max-w-[740px] flex-col px-10 pt-[30px] pb-8">
+          <InviteHeroBlock item={item} horizon={horizon} pill={pill} />
 
-          {meta.hasOverlap ? (
-            <>
-              <RsvpStatusBanner rsvpStatus={rsvpStatus} onReset={() => onChangeRsvp("pending")} />
-              <RsvpHorizonStrip rsvpStatus={rsvpStatus} />
-            </>
+          {horizon?.overlapBannerTitle !== undefined && (
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-[14px] leading-[22px] text-ink-secondary">
+              <OverlapCue label={horizon.overlapBannerTitle} />
+              {horizon.overlapBannerDetail !== undefined && (
+                <span>{horizon.overlapBannerDetail}</span>
+              )}
+              {rsvpStatus !== "pending" && (
+                <button
+                  type="button"
+                  onClick={() => onChangeRsvp("pending")}
+                  className="ml-1 cursor-pointer font-semibold text-ink underline-offset-2 hover:underline"
+                >
+                  Undo
+                </button>
+              )}
+            </div>
+          )}
+
+          {horizon !== null ? (
+            <RsvpHorizonStrip horizon={horizon} rsvpStatus={rsvpStatus} />
           ) : (
             <div className="my-5 border-t border-hairline" />
           )}
 
-          <RsvpActionRow
+          <InviteActionRow
+            suggestedLabel={horizon?.suggestedSlot?.label}
             rsvpStatus={rsvpStatus}
-            hasOverlap={meta.hasOverlap}
             onChangeRsvp={onChangeRsvp}
             onOpenCalendar={onOpenCalendar}
           />
 
           <p className="mb-7 max-w-[60ch] text-[14.5px] leading-[23px] text-ink-secondary">
-            {meta.description}
+            {horizon?.description ?? item.snippet}
           </p>
-          <AttendeeRows attendees={meta.attendees} userLabel={pill.label} />
+          <InviteAttendeeList
+            attendees={horizon?.attendees ?? []}
+            userAccount={item.account}
+            userLabel={pill.label}
+          />
         </div>
       </div>
     </main>

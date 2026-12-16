@@ -118,7 +118,12 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
     files: [
       "apps/daemon/src/store/**/*.ts",
       "apps/daemon/src/adapters/mail/envelopeReader.ts",
+      "apps/daemon/src/adapters/mail/mailMetadata.ts",
       "apps/daemon/src/adapters/teams/tokenStore.ts",
+      "apps/daemon/src/adapters/slack/slackSessionReader.ts",
+      "apps/daemon/src/adapters/notes/noteStoreReader.ts",
+      "apps/daemon/src/adapters/reminders/reminddReader.ts",
+      "apps/daemon/src/adapters/devFixtures/**/*.ts",
     ],
     rules: { "eslint/no-restricted-imports": "off" },
   },

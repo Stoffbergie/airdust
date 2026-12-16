@@ -1,0 +1,129 @@
+import Foundation
+#if canImport(EventKit)
+import EventKit
+
+struct ExportedAttendee: Encodable {
+    let name: String
+    let email: String
+    let role: String
+    let responseStatus: String
+}
+
+struct ExportedEvent: Encodable {
+    let accountId: String
+    let sourceTitle: String
+    let sourceType: String
+    let calendarId: String
+    let calendarTitle: String
+    let providerEventId: String
+    let occurrenceKey: String
+    let icalUid: String
+    let title: String
+    let notes: String
+    let startMs: Int64
+    let endMs: Int64
+    let isAllDay: Bool
+    let organizerName: String
+    let organizerEmail: String
+    let rsvpStatus: String
+    let location: String?
+    let url: String?
+    let attendees: [ExportedAttendee]
+}
+
+func mapSourceType(_ sourceType: EKSourceType) -> String {
+    switch sourceType {
+    case .local: return "local"
+    case .exchange: return "exchange"
+    case .calDAV: return "caldav"
+    case .mobileMe: return "mobileme"
+    case .subscribed: return "subscribed"
+    case .birthdays: return "birthdays"
+    @unknown default: return "unknown"
+    }
+}
+
+func mapStatus(_ status: EKParticipantStatus) -> String {
+    switch status {
+    case .accepted: return "accepted"
+    case .declined: return "declined"
+    case .tentative: return "maybe"
+    case .pending: return "pending"
+    default: return "pending"
+    }
+}
+
+func runSnapshot(daysBack: Int, daysAhead: Int) {
+    let store = EKEventStore()
+    let semaphore = DispatchSemaphore(value: 0)
+    var granted = false
+    store.requestFullAccessToEvents { ok, _ in
+        granted = ok
+        semaphore.signal()
+    }
+    semaphore.wait()
+    guard granted else {
+        print("{\"error\":\"calendar_permission_denied\"}")
+        return
+    }
+    let now = Date()
+    let start = Calendar.current.date(byAdding: .day, value: -daysBack, to: now) ?? now
+    let end = Calendar.current.date(byAdding: .day, value: daysAhead, to: now) ?? now
+    var cursor = start
+    var exported: [ExportedEvent] = []
+    let maxChunkSeconds: TimeInterval = 365 * 3 * 86400
+
+    while cursor < end {
+        let chunkEnd = min(end, cursor.addingTimeInterval(maxChunkSeconds))
+        let predicate = store.predicateForEvents(withStart: cursor, end: chunkEnd, calendars: nil)
+        for ev in store.events(matching: predicate) {
+            let startMs = Int64(ev.startDate.timeIntervalSince1970 * 1000)
+            let endMs = Int64(ev.endDate.timeIntervalSince1970 * 1000)
+            let occDate = ev.occurrenceDate ?? ev.startDate
+            let occKey = "orig:\(Int64(occDate.timeIntervalSince1970 * 1000))"
+            let attendees = (ev.attendees ?? []).map { att in
+                let rawUrl = att.url.absoluteString.replacingOccurrences(of: "mailto:", with: "")
+                return ExportedAttendee(
+                    name: att.name ?? rawUrl,
+                    email: rawUrl,
+                    role: att.isCurrentUser ? "You" : "Attendee",
+                    responseStatus: mapStatus(att.participantStatus)
+                )
+            }
+            let selfAtt = (ev.attendees ?? []).first(where: { $0.isCurrentUser })
+            let orgEmail = ev.organizer?.url.absoluteString.replacingOccurrences(of: "mailto:", with: "") ?? ""
+            exported.append(ExportedEvent(
+                accountId: "calendar:\(ev.calendar.source.sourceIdentifier)",
+                sourceTitle: ev.calendar.source.title,
+                sourceType: mapSourceType(ev.calendar.source.sourceType),
+                calendarId: ev.calendar.calendarIdentifier,
+                calendarTitle: ev.calendar.title,
+                providerEventId: ev.eventIdentifier ?? UUID().uuidString,
+                occurrenceKey: occKey,
+                icalUid: ev.calendarItemExternalIdentifier ?? ev.eventIdentifier ?? UUID().uuidString,
+                title: ev.title ?? "Untitled",
+                notes: ev.notes ?? "",
+                startMs: startMs,
+                endMs: endMs,
+                isAllDay: ev.isAllDay,
+                organizerName: ev.organizer?.name ?? orgEmail,
+                organizerEmail: orgEmail,
+                rsvpStatus: selfAtt.map { mapStatus($0.participantStatus) } ?? "accepted",
+                location: ev.location,
+                url: ev.url?.absoluteString,
+                attendees: attendees
+            ))
+        }
+        cursor = chunkEnd
+    }
+
+    let encoder = JSONEncoder()
+    if let data = try? encoder.encode(exported), let text = String(data: data, encoding: .utf8) {
+        print(text)
+    }
+}
+
+runSnapshot(daysBack: 30, daysAhead: 90)
+#else
+print("[]")
+#endif

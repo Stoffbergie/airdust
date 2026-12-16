@@ -1,104 +1,70 @@
 # Airdust Architecture
 
-Airdust combines the battle-tested macOS local piggybacking, sub-millisecond SQLite performance, and visual craft of Maildust and Teamdust with the clean package boundaries and Effect-TS discipline of T3 Code.
+Airdust combines zero-sign-in, zero-consent local macOS piggybacking, sub-millisecond SQLite performance, and visual craft with strict Effect-TS package boundaries and account-scoped local access control.
 
 ## 1. Core Principles
 
-1. **Zero-auth local piggybacking.** Reuse the signed-in macOS sessions already on disk: Apple Mail (`~/Library/Mail` read-only Envelope Index + lazy `.emlx` reads + invisible `osascript` redirect writes), Microsoft Teams 2 (read-only token store + Trouter push), and Apple Calendar (native EventKit).
-2. **Sub-millisecond local reads, cache by default.** One synchronous `node:sqlite` WAL + FTS5 database serves unified inbox, search, and account-scoped queries in single-digit milliseconds without touching upstream servers on clicks.
-3. **Hard per-account scoping, no synthetic workspace layer.** Real accounts (`mail:<addr>`, `teams:<tenant>`, `calendar:<account>`) are the atomic scope unit. Minting a CLI or MCP token selects exact accounts and permission groups in one approval step.
-4. **Notifications as Unified Inbox.** Every incoming notification (new email, DM, channel message/mention, new calendar invite, agent approval draft) flows into one settleable `inbox_items` feed. Selecting any row renders its native right pane (Mail reader, Chat transcript, Invite RSVP card, or Draft approval).
-5. **Opinionated archetypes, not third-party UI plugins.** Four first-party layout archetypes (Unified Inbox / Triage, Chat Stream, Calendar Agenda, Global Search & Agent Activity) sit over a typed `SourceAdapter` contract. Headless adapters (Safari, Notes, Reminders) expose CLI/MCP and command-palette actions without adding UI chrome.
+1. **Zero sign-in, zero consent.** Airdust never asks for OAuth logins, never registers third-party cloud apps, and never requires IT admin consent. Every integration piggybacks directly on the signed-in macOS apps and OS stores already on disk: Apple Mail (`Envelope Index` + lazy `.emlx` + persistent JXA writes), Microsoft Teams 2 (`WV2Profile_tfw/Cookies` + Trouter v4), Slack Desktop (`Local Storage/leveldb` + `Cookies` + `wss-primary.slack.com`), Apple Calendar & Reminders (bundled Swift `EventKit` helper + read-only `remindd` overlay), and Apple Notes (`NoteStore.sqlite` + `Media/`).
+2. **Single-file FULL WAL store with 3-lane concurrency.** One owner-only `store.sqlite` (`journal_mode = WAL`, `synchronous = FULL`, `mmap_size = 0`, `temp_store = MEMORY`) holds both durable intent (`outbox`, `drafts`, `connections`, `snoozes`, `local_triage_intent`, `sync_cursors`) and rebuildable projections in one ACID file. The main thread serves bounded sub-millisecond interactive reads, a Writer Worker serializes batched `BEGIN IMMEDIATE` writes, and a Search Worker runs isolated FTS5 queries with `SharedArrayBuffer` `Atomics` latest-wins cancellation.
+3. **Hard per-account scoping with zero cross-account leakage.** Real principals (`mail:<addr>`, `teams:<tenant_id>:<subject_oid>`, `slack:<org_id>:<workspace_id>:<user_id>`, `calendar:<account>`, `notes:<account>`, `reminders:<account>`) are the atomic scope unit. Search indexes are strictly partitioned per account (`fts_body_<seq>`, `fts_head_<seq>`, `fts_ent_<seq>`) so hidden accounts can never leak visibility or BM25 document-frequency rankings.
+4. **3-layer lossless data format.** Layer 1 stores external lazy references (`.emlx`, Notes `Media/`) or Zstd level-1 compressed raw provider bytes (`>= 512 B` with `< 0.95x` guard). Layer 2 stores versioned semantic Rich IR blocks with explicit unsupported-block placeholders. Layer 3 projects narrow hot rows (`items`, M:N `item_containers`, `inbox_items`, `attachments`, `calendar_events`) for instant UI reads.
+5. **Opinionated first-party archetypes.** Four hardcoded layout archetypes (Unified Inbox / Triage, Chat Stream, Calendar Agenda, Global Search & Agent Activity) sit over a typed `SourceAdapter` contract with dynamic capabilities, coverage, freshness, revisions, and retention semantics.
 
 ## 2. Process & Lifecycle Model
 
 ```
-┌──────────────────┐   Unix socket (0700)   ┌──────────────────────────────────┐
-│  airdust (Rust)  │◄──────────────────────►│     airdustd (Node 26 + Effect)  │
-│  CLI + stdio MCP │                        │  Signed Node SEA under           │
-└──────────────────┘                        │  SMAppService LaunchAgent        │
-                                            │                                  │
-┌──────────────────┐   Unix socket / WS     │  • ScopeGuard + Keychain MAC     │
-│ Airdust.app (UI) │◄──────────────────────►│  • Single WAL store.sqlite       │
-│ Electron shell   │                        │  • Adapter runtime (Mail, Teams, │
-│ RunAsNode = OFF  │                        │    Calendar, future Slack/WA)    │
-└──────────────────┘                        │  • Outbox / Undo / Activity Log  │
-  (quits completely                         └──────────────────────────────────┘
-   when window closed)                        (~50 MB RSS; sleeps or backs off
-                                               idle polling per adapter budget)
+┌──────────────────┐  0700 UDS (d.sock)  ┌─────────────────────────────────────────┐
+│  airdust (Rust)  │◄───────────────────►│        airdustd (Node 26 + Effect)      │
+│  CLI + stdio MCP │                     │  Lane 1: Main Thread (RO fast reads)    │
+└──────────────────┘                     │  Lane 2: Search Worker (FTS5 + Atomics) │
+                                         │  Lane 3: Writer Worker (FULL WAL batch) │
+┌──────────────────┐  UDS / loopback WS  │  • ScopeGuard + Keychain MAC + ScopedDb │
+│ Airdust.app (UI) │◄───────────────────►│  • Single store.sqlite (WAL · FULL)     │
+│ Electron shell   │                     │  • Zero-auth adapters (Mail, Teams,     │
+│ RunAsNode = OFF  │                     │    Slack, Calendar, Notes, Reminders)   │
+└──────────────────┘                     │  • Crash-safe Outbox / Undo / Audit Log │
+  (quits completely                      └─────────────────────────────────────────┘
+   when window closed)
 ```
 
 ### Key lifecycle choices
 
-- **Decoupled daemon and UI.** Closing the desktop window exits Electron/Chromium completely (`0 MB` GPU/renderer RAM, `0%` battery), while `airdustd` stays available for CLI, MCP, scheduled sends, and push adapters.
-- **No `ELECTRON_RUN_AS_NODE=1`.** `Airdust.app` explicitly flips the Electron `RunAsNode` fuse off so no local process can spawn the app bundle as Node and inherit its macOS Full Disk Access or Automation TCC grants. `airdustd` ships as a signed standalone Node single-executable registered through `SMAppService`.
-- **Single socket owner.** `SMAppService` + a `0700` Unix domain socket (`~/Library/Application Support/Airdust/airdust.sock`) replaces loopback TCP port files and SIGTERM handover races. A version handshake on connect triggers clean upgrades.
-- **Per-adapter idle budgets.** Mail stays at `0 ms` idle CPU (FS event watcher only). Teams adapts polling intervals downward when no UI window is open. When only on-demand adapters are enabled, `airdustd` exits cleanly after an idle timeout and restarts on demand via `airdust`.
+- **Decoupled daemon and UI.** Closing the desktop window exits Electron/Chromium completely (`0 MB` GPU/renderer RAM), while `airdustd` stays alive for CLI, MCP, snooze wakeups, and push adapters.
+- **No `ELECTRON_RUN_AS_NODE=1`.** `Airdust.app` disables the Electron `RunAsNode` fuse so no local process can spawn the app bundle as Node and inherit its TCC grants.
+- **Short socket path.** `~/Library/Application Support/Airdust/d.sock` stays well below Darwin's 104-byte `sun_path` limit even on long usernames.
+- **No-send safety mode.** During development and read-only verification (`AIRDUST_ALLOW_SEND=0`), all outbound actions stage cleanly in the durable `outbox` without transmitting over any network or invoking AppleScript `send`.
 
 ## 3. Single WAL SQLite Store (`store.sqlite`)
 
-Physical layout under `~/Library/Application Support/Airdust/`:
+### Per-account isolated search (`detail=full` + event-time-packed `rowid`)
 
-| Artifact       | Permissions | Purpose                                                                                                                                                              |
-| -------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `store.sqlite` | WAL, `0600` | Single local database for accounts, unified inbox, canonical items, FTS5, identities, calendar events, handles, MAC'd connections, outbox, snoozes, and activity log |
-| `airdust.sock` | `0700` dir  | Owner-only Unix domain socket for CLI, MCP, and desktop UI                                                                                                           |
+Each account gets a collision-free monotonic integer `seq` and dedicated FTS5 tables (`fts_body_<seq>`, `fts_head_<seq>` with `content=''`, `contentless_delete=1`, `detail=full`, `tokenize='unicode61 remove_diacritics 2'`, plus `fts_ent_<seq>` with `tokenize='trigram'` for attachment filenames, channels, and endpoints). All contentless-delete statements enable `setReadBigInts(true)`.
 
-### Fast account-scoped FTS5 without post-filtering
-
-A naive `UNINDEXED account_id` column in FTS5 forces SQLite to scan matches across every account and post-filter afterwards, making a small client account pay the scan cost of a 116k-message personal archive. Instead, `items_fts` indexes a deterministic single-token alphanumeric `account_key` column (`acc<8-hex>` from `@airdust/shared/accountKey`, with no underscore so `unicode61` keeps it as one token). Scoped searches run:
-
-```sql
-SELECT rowid FROM items_fts
-WHERE items_fts MATCH 'account_key:(acc1a2b3c4d OR acc9f8e7d6c) AND (<query>)'
-```
-
-SQLite intersects the inverted index directly inside FTS5 before touching row payloads.
+`items.rowid` packs event time directly (`(created_at_sec << 20) | tie20`), so selective queries (`<= 500` hits) run exact `bm25()` and broad queries (`> 500` hits) early-stop via `ORDER BY rowid DESC LIMIT 200` with exact chronological recency even after arbitrary historical backfill. Multi-account queries run per authorized partition and merge via Reciprocal Rank Fusion with an authoritative relational `account_id` predicate.
 
 ### Canonical tables
 
-- `accounts (id PRIMARY KEY, source, account_key, display_name, address, status, meta_json)`
-- `inbox_items (id PRIMARY KEY, account_id, source, kind, thread_id, item_id, event_id, title, preview, actor_name, arrived_at, state, flagged, snoozed_until)`
-- `threads (id, account_id, source, archetype, external_id, title, last_activity_at, unread_count, state, snippet, participants_json)`
-- `items (id, thread_id, account_id, source, external_id, global_id, parent_id, sender_identity_id, created_at, edited_at, subject, plain_text, has_attachments, meta_json)`
-- `items_fts (account_key, subject, sender_name, plain_text)` — rowid-aligned with `items`
-- `identities (id, email, phone, handle, display_name, avatar_key, sources_json)`
-- `calendar_events (account_id, source, source_event_id, ical_uid, recurrence_id, title, start_at, end_at, is_all_day, organizer_email, response_status, join_url, linked_thread_id, attendees_json, PRIMARY KEY (account_id, source, source_event_id, recurrence_id))`
-- `handles (handle PRIMARY KEY, kind, account_id, source, target_json, updated_at)`
-- `connections (id PRIMARY KEY, name, token_hash, account_ids_json, groups_json, send_policy, mac, created_at, last_used_at)`
-- `activity_log`, `outbox`, `snoozes`, `reminders`
+- `accounts (seq INTEGER PRIMARY KEY AUTOINCREMENT, id UNIQUE, source, display_name, label, address, is_personal, status, config_json, meta_json)`
+- `containers (id PRIMARY KEY, account_id, source, kind, parent_id, external_id, name, color_hex, emblem_key, unread_count, is_included, meta_json)`
+- `threads (id PRIMARY KEY, account_id, source, archetype, container_id, external_id, title, snippet, last_activity_at, unread_count, reply_count, state, is_muted, is_favorite, participants_json, source_version)`
+- `items (rowid INTEGER PRIMARY KEY, id UNIQUE, account_id, source, kind, thread_id, parent_item_id, external_id, global_key, sender_endpoint_id, sender_name, created_at, edited_at, subject, snippet, flags_mask, reply_count, reaction_summary_json, body_state, body_ref)`
+- `item_containers (item_id, container_id, PRIMARY KEY (item_id, container_id))` — lossless M:N membership for Gmail labels
+- `item_blobs (item_rowid INTEGER PRIMARY KEY, codec, rich_ir_blob, source_raw_blob, raw_hash, provider_rev, decoder_ver)`
+- `inbox_items` (materialized hot feed with true covering index `idx_inbox_feed_covering` recomputed deterministically from provider facts + `local_triage_intent`)
+- `attachments (id PRIMARY KEY, account_id, source, item_id, thread_id, container_id, filename, mime_type, size_bytes, is_inline, cid, is_downloaded, storage_ref, created_at)`
+- `calendar_events` keyed by 4-part provider identity `(account_id, calendar_id, provider_event_id, occurrence_key NOT NULL)` with Two-Tier partial B-Tree indexes (`is_long = 0` `<= 24h` and `is_long = 1` `> 24h`) covering all years (`1900–2100+`) with zero float rounding; `busy_mirror_map` tracks one-way busy blocks by ownership UUID.
+- `identity_endpoints (account_id, source, subject_id, kind, value_norm, display_name, avatar_key, tint, role_flags, meta_json)` — strictly account-scoped; `person_links` provides human-only visual linking above it.
+- `drafts`, `draft_citations`, `handles`, `connections` (HMAC-signed), `pending_scope_requests`, `activity_log`, `outbox`, `snoozes`, `local_triage_intent`, `sync_cursors`.
 
-Source-specific lossless data (Teams reactions/adaptive cards/channel hierarchy, Mail mailbox mappings) lives in `<source>_*` extension tables inside the same database.
+### Provider reconciliation & crash boundaries
 
-### Apple Mail hybrid (live flags + lazy `.emlx` + rebuildable FTS projection)
-
-- **Never duplicate `.emlx` files** into `store.sqlite` (mailboxes easily exceed 20 GB); parse `.emlx` lazily on demand (`<1 ms`).
-- **Never treat mirrored Mail flags as truth** (`Envelope Index` has no changelog, flag toggles do not bump `ROWID`, and `ROWID` changes on move). Project a narrow, rebuildable search/inbox index keyed on RFC `Message-ID` into `store.sqlite`, while reading live flags from `Envelope Index` for Mail triage and refreshing flags on search hits.
-
-### Calendar unification (Swift EventKit helper + Teams profiles)
-
-- **Native EventKit helper (`airdust-calendar-helper`).** A tiny Swift binary bundled inside `Airdust.app` reads/writes Apple Calendar via `EKEventStore` and streams `EKEventStoreChanged` events to `airdustd`. This gives reliable recurrence expansion, time zones, and iCloud/Exchange/CalDAV sync without reverse-engineering CoreData SQLite tables.
-- **No cross-account storage deduplication.** Storing one merged row per `ical_uid` would leak attendees and notes across accounts when two accounts attend the same meeting. Store one row per `(account_id, source, source_event_id, recurrence_id)` and collapse identical `ical_uid`s only in the human's UI view.
-- **RSVP & busy blocking.** Route Accept / Maybe / Decline to the owning account. Cross-calendar blocking uses optional one-way busy-block mirroring rather than bidirectional event mutation.
+- **Apple Mail:** Never `ATTACH` `Envelope Index` into `store.sqlite` and never duplicate `.emlx` files. Reconcile using sparse sorted typed arrays (`Uint32Array` + `Uint16Array`), fast counter acceleration, live-flag refresh on visible rows, and a periodic exact sorted diff over both `messages` and `labels` running on the Writer Worker regardless of fingerprints. Gmail defaults to non-destructive **"Settle in Airdust"** (never destructive 2-move Trash bounce).
+- **Teams & Slack:** Strictly principal-scoped (`teams:<tenant_id>:<subject_oid>`, `slack:<org_id>:<workspace_id>:<user_id>`), push-first over bounded Trouter / `wss-primary.slack.com` sockets, lazy channel hydration with gap-bridging cursors, unified 401/429 rate budgets, and honest session-expiry notices when the host desktop app is closed.
+- **Calendar & Reminders:** EventKit Swift helper chunks queries `<= 4 years`, coalesces `EKEventStoreChanged` visible-window-first, and routes RSVPs strictly to verified native targets (Teams Middle Tier / verified RFC 6047 iMIP / `Calendar.app` handoff). Reminders EventKit baseline is optionally enriched read-only from `remindd` SQLite without resurrecting completed tasks.
+- **Outbox:** Every send/mutation commits `state = 'dispatching'` under `BEGIN IMMEDIATE` (`synchronous = FULL`) before calling a provider; restart recovery transitions any `dispatching` row to `uncertain` and never blindly retries.
 
 ## 4. Security & Account-Scoped Access Boundary
 
-> **Honest boundary:** A bearer token cannot stop an unsandboxed process running as the same macOS user with full shell access. Token scoping enforces an airtight boundary for MCP/tool-only agents, sandboxed agents, and remote agents (for example over an SSH/Tailscale tunnel) while preventing accidental cross-account leaks and prompt-injection exfiltration.
-
-1. **Daemon-only token minting + Keychain MAC.** `airdust init` requests a connection from `airdustd`, which requires a GUI or Touch ID approval sheet where the user picks exact accounts (email, Teams, calendar), action groups, and send policy. Connection rows are HMAC-signed with a key stored in macOS Keychain bound to `airdustd`'s code signature.
-2. **Fail-closed defaults everywhere.** Empty `accountIds` = deny all. Omitted `groups` = `["read"]`. Omitted `sendPolicy` = `"known-only"`. Ambiguous multi-account write targets fail closed.
-3. **Type-level `ScopedDb`.** `apps/daemon/src/localAccess/` handlers never receive an unscoped database handle (enforced by Oxlint). Every handle lookup checks `account_id IN allowedAccountIds` and returns generic `notFound` on mismatch with zero existence leakage.
-4. **Anti-exfiltration controls across every adapter.**
-   - `sendPolicy: "known-only"` restricts sends to existing correspondents and threads; new recipients require human approval.
-   - Agent-authored drafts **never auto-load remote images** on preview, blocking pixel-beacon exfiltration prior to send.
-   - Timed outbox undo window, `dryRun`, and structured `activity_log` with peer PID and code signature.
-
-## 5. Module Contract (`SourceAdapter`)
-
-Every integration implements one Effect service contract without injecting custom UI bundles:
-
-- `kind`: `"mail" | "teams" | "calendar" | "slack" | "whatsapp" | "safari"`
-- `archetype`: `"triage" | "chat" | "calendar" | "headless"`
-- `capabilities`: set of supported actions (`read`, `search`, `reply`, `react`, `thread`, `rsvp`, `presence`, `draft`, `send`)
-- `idlePolicy`: `{ maxCpuMsPer2s, keepsDaemonAlive }`
-- `listAccounts`, `startSync(sink)`, `readDetail(ref)`, `execute(command, scopedContext)`
+1. **Daemon-only token minting + Keychain MAC.** Connection rows are HMAC-signed with a Keychain-backed secret and carry an `auth_generation` bumped immediately on revocation or scope reduction.
+2. **Fail-closed defaults everywhere.** Empty `accountIds` = deny all. Omitted `groups` = `["read"]`. Omitted `sendPolicy` = `"known-only"`. Accounts labeled `Personal` default to private/excluded for agents.
+3. **Type-level `ScopedDb`.** `apps/daemon/src/localAccess/` never imports `StoreDb` or `node:sqlite` (enforced by Oxlint). Every handle lookup, hover peek, identity projection, and search query filters strictly by authorized `accountIds` and returns generic `notFound` on mismatch.

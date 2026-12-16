@@ -1,20 +1,19 @@
 import { toast } from "@ui-sdk/react/toast";
-import { Check, Copy, Fingerprint } from "lucide-react";
+import { Check, Copy, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface ConnectAgentPanelProps {
+  readonly accounts: ReadonlyArray<AccountSummary>;
   readonly showSteps?: boolean | undefined;
   readonly onBack: () => void;
   readonly onSkip: () => void;
-  readonly onApprove: (
-    clientLabel: string,
-    scopes: { readonly mail: boolean; readonly teams: boolean; readonly calendar: boolean },
-  ) => void;
+  readonly onApprove: (clientLabel: string, accountIds: ReadonlyArray<string>) => void;
 }
 
 type AgentClientId = "claude" | "codex" | "other";
@@ -23,12 +22,6 @@ const CLIENT_TABS: ReadonlyArray<{ readonly value: AgentClientId; readonly label
   { value: "claude", label: "Claude Desktop" },
   { value: "codex", label: "Codex" },
   { value: "other", label: "Another assistant" },
-];
-
-const AGENT_ROWS = [
-  { id: "mail" as const, primary: "dirk@tidewell.co", kind: "Work mail", access: "Read & draft" },
-  { id: "teams" as const, primary: "Tidewell", kind: "Teams", access: "Read only" },
-  { id: "calendar" as const, primary: "Work", kind: "Calendar", access: "Read only" },
 ];
 
 const CLIENT_CONFIG: Record<
@@ -109,29 +102,112 @@ function ClientConnectionCard({ client }: { readonly client: AgentClientId }) {
   );
 }
 
+function ConnectAccountListCard(props: {
+  readonly workAccounts: ReadonlyArray<AccountSummary>;
+  readonly personalAccounts: ReadonlyArray<AccountSummary>;
+  readonly selectedIds: ReadonlySet<string>;
+  readonly onToggle: (id: string) => void;
+}) {
+  if (props.workAccounts.length === 0 && props.personalAccounts.length === 0) {
+    return (
+      <div className="overflow-hidden rounded-[12px] border border-hairline bg-surface-subtle px-4 py-4 text-[13px] text-ink-muted">
+        No enabled accounts configured yet. Connecting now grants zero account access until you
+        enable scopes in Agents.
+      </div>
+    );
+  }
+  return (
+    <div className="overflow-hidden rounded-[12px] border border-hairline bg-surface-subtle">
+      {props.workAccounts.map((acc) => {
+        const checked = props.selectedIds.has(acc.id);
+        const accessLabel = acc.source === "mail" ? "Read & draft" : "Read only";
+        return (
+          <div
+            key={acc.id}
+            className="flex items-center justify-between border-b border-hairline px-4 py-3 last:border-b-0"
+          >
+            <span className="inline-flex min-w-0 items-baseline gap-2">
+              <span className="truncate text-[14px] font-semibold text-ink">
+                {acc.address || acc.displayName}
+              </span>
+              <span className="shrink-0 text-[12.5px] text-ink-muted">{acc.displayName}</span>
+            </span>
+            <div className="inline-flex shrink-0 items-center gap-3">
+              <span
+                className={`text-[12px] font-medium ${
+                  checked && acc.source === "mail" ? "text-ink" : "text-ink-muted"
+                }`}
+              >
+                {checked ? accessLabel : "Off"}
+              </span>
+              <ToggleSwitch
+                checked={checked}
+                onChange={() => props.onToggle(acc.id)}
+                label={acc.address || acc.displayName}
+              />
+            </div>
+          </div>
+        );
+      })}
+      {props.personalAccounts.map((acc) => (
+        <div
+          key={acc.id}
+          className="flex items-center justify-between border-t border-hairline bg-surface-sunk/60 px-4 py-3"
+        >
+          <div className="min-w-0">
+            <span className="inline-flex items-baseline gap-2">
+              <span className="truncate text-[14px] font-medium text-ink-muted">
+                {acc.address || acc.displayName}
+              </span>
+              <span className="shrink-0 text-[12.5px] text-ink-muted">Personal</span>
+            </span>
+            <div className="text-[11.5px] text-ink-muted">
+              Excluded automatically because it&apos;s labeled Personal
+            </div>
+          </div>
+          <span className="shrink-0 text-[12px] font-medium text-ink-muted">Off by default</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ConnectAgentPanel({
+  accounts,
   showSteps = true,
   onBack,
   onSkip,
   onApprove,
 }: ConnectAgentPanelProps) {
   const [client, setClient] = useState<AgentClientId>("claude");
-  const [scopes, setScopes] = useState({ mail: true, teams: true, calendar: true });
+  const enabledAccounts = accounts.filter((a) => a.enabled);
+  const workAccounts = enabledAccounts.filter((a) => !a.isPersonal);
+  const personalAccounts = enabledAccounts.filter((a) => a.isPersonal);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
 
-  const toggle = (key: keyof typeof scopes) => {
-    setScopes((prev) => ({ ...prev, [key]: !prev[key] }));
+  const toggleAccount = (accountId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(accountId)) next.delete(accountId);
+      else next.add(accountId);
+      return next;
+    });
+  };
+
+  const handleApprove = () => {
+    const accountIds = workAccounts.filter((a) => selectedIds.has(a.id)).map((a) => a.id);
+    onApprove(CLIENT_CONFIG[client].label, accountIds);
   };
 
   return (
     <SourceSetupShell stepIndex={showSteps ? 4 : undefined}>
-      <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.025em] text-ink">
+      <h1 className="text-[24px] leading-[30px] font-[650] tracking-[-0.025em] text-ink">
         Connect an agent (optional)
       </h1>
       <p className="mt-1.5 mb-4 text-[13.5px] leading-5 text-ink-secondary">
         Airdust has no built-in AI. Plug in Claude Desktop, Codex, or another local assistant and
         choose which accounts it can touch.
       </p>
-
       <div className="mb-3.5">
         <SegmentedTabs
           value={client}
@@ -140,50 +216,14 @@ export function ConnectAgentPanel({
           ariaLabel="Assistant client"
         />
       </div>
-
       <ClientConnectionCard client={client} />
-
-      <div className="overflow-hidden rounded-[12px] border border-hairline bg-surface-subtle">
-        {AGENT_ROWS.map((row) => (
-          <div
-            key={row.id}
-            className="flex items-center justify-between border-b border-hairline px-4 py-3"
-          >
-            <span className="inline-flex items-baseline gap-2">
-              <span className="text-[14px] font-semibold text-ink">{row.primary}</span>
-              <span className="text-[12.5px] text-ink-muted">{row.kind}</span>
-            </span>
-            <div className="inline-flex items-center gap-3">
-              <span
-                className={`text-[12px] font-medium ${
-                  scopes[row.id] && row.id === "mail" ? "text-ink" : "text-ink-muted"
-                }`}
-              >
-                {scopes[row.id] ? row.access : "Off"}
-              </span>
-              <ToggleSwitch
-                checked={scopes[row.id]}
-                onChange={() => toggle(row.id)}
-                label={row.primary}
-              />
-            </div>
-          </div>
-        ))}
-        <div className="flex items-center justify-between bg-surface-sunk/60 px-4 py-3">
-          <div>
-            <span className="inline-flex items-baseline gap-2">
-              <span className="text-[14px] font-medium text-ink-muted">dirk@stoffberg.dev</span>
-              <span className="text-[12.5px] text-ink-muted">Personal mail</span>
-            </span>
-            <div className="text-[11.5px] text-ink-muted">
-              Excluded automatically because it's labeled Personal
-            </div>
-          </div>
-          <span className="text-[12px] font-medium text-ink-muted">Off by default</span>
-        </div>
-      </div>
-
-      <div className="mt-auto flex items-center justify-between pt-6">
+      <ConnectAccountListCard
+        workAccounts={workAccounts}
+        personalAccounts={personalAccounts}
+        selectedIds={selectedIds}
+        onToggle={toggleAccount}
+      />
+      <div className="mt-6 flex items-center justify-between">
         <div className="inline-flex items-center gap-3.5">
           <ActionButton tone="secondary" size="lg" onClick={onBack}>
             Back
@@ -192,13 +232,9 @@ export function ConnectAgentPanel({
             Skip for now
           </ActionButton>
         </div>
-        <ActionButton
-          tone="primary"
-          size="lg"
-          onClick={() => onApprove(CLIENT_CONFIG[client].label, scopes)}
-        >
-          <Fingerprint size={15} strokeWidth={2} />
-          <span>Approve with Touch ID</span>
+        <ActionButton tone="primary" size="lg" onClick={handleApprove}>
+          <ShieldCheck size={15} strokeWidth={2} />
+          <span>Connect agent</span>
         </ActionButton>
       </div>
     </SourceSetupShell>

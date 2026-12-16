@@ -28,7 +28,7 @@ export function SourceSetupShell({ stepIndex, totalSteps = 5, children }: Source
           <span className="h-3 w-3 rounded-full bg-[var(--tl-green)] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
         </span>
 
-        <main className="airdust-popover-enter flex h-[704px] max-h-[calc(100vh-48px)] w-[580px] max-w-full flex-col overflow-y-auto rounded-[18px] border border-hairline bg-[var(--sheet-canvas)] px-[52px] pt-[34px] pb-[30px] shadow-[var(--shadow-modal)]">
+        <main className="airdust-popover-enter flex max-h-[calc(100vh-48px)] w-[580px] max-w-full flex-col overflow-y-auto rounded-[18px] border border-hairline bg-[var(--sheet-canvas)] px-[52px] pt-[34px] pb-[30px] shadow-[var(--shadow-modal)]">
           {stepIndex !== undefined && (
             <div
               className="mb-4 flex gap-1.5"

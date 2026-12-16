@@ -1,0 +1,178 @@
+import * as Schema from "effect/Schema";
+
+import { SourceKind } from "./accounts.ts";
+
+/** Visual avatar tint key bound to a person identity. */
+export const AvatarTint = Schema.Literals(["a", "b", "c", "d", "e", "f", "g"]);
+export type AvatarTint = typeof AvatarTint.Type;
+
+/** Polymorphic inbox row archetype rendered in the Unified Inbox feed. */
+export const InboxItemKind = Schema.Literals(["mail", "channel", "calendar", "agent", "reminder"]);
+export type InboxItemKind = typeof InboxItemKind.Type;
+
+/** RSVP response state for an invitation. */
+export const RsvpStatus = Schema.Literals(["pending", "proposed", "accepted", "maybe", "declined"]);
+export type RsvpStatus = typeof RsvpStatus.Type;
+
+/** Attachment chip descriptor shared across mail, chat, and drafts. */
+export const AttachmentView = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  mimeType: Schema.String,
+  sizeBytes: Schema.Number,
+  sizeLabel: Schema.String,
+  isInline: Schema.Boolean,
+  isDownloaded: Schema.Boolean,
+  previewPages: Schema.optional(Schema.Number),
+  previewTitle: Schema.optional(Schema.String),
+});
+export type AttachmentView = typeof AttachmentView.Type;
+
+/** Narrow hot row projected into the Unified Inbox list. */
+export const InboxItemView = Schema.Struct({
+  id: Schema.String,
+  kind: InboxItemKind,
+  source: SourceKind,
+  accountId: Schema.String,
+  account: Schema.String,
+  group: Schema.String,
+  sender: Schema.String,
+  title: Schema.String,
+  snippet: Schema.String,
+  time: Schema.String,
+  arrivedAt: Schema.Number,
+  eventStartAt: Schema.optional(Schema.Number),
+  initials: Schema.optional(Schema.String),
+  tint: Schema.optional(AvatarTint),
+  avatarUrl: Schema.optional(Schema.String),
+  channelId: Schema.optional(Schema.String),
+  calendarDay: Schema.optional(Schema.String),
+  calendarDayNum: Schema.optional(Schema.Number),
+  draftRef: Schema.optional(Schema.String),
+  agentClient: Schema.optional(Schema.String),
+  unread: Schema.Boolean,
+  flagged: Schema.Boolean,
+  cue: Schema.optional(Schema.String),
+  rev: Schema.Number,
+});
+export type InboxItemView = typeof InboxItemView.Type;
+
+/** One parsed message inside an email thread (lazy-loaded from `.emlx`). */
+export const MailThreadMessage = Schema.Struct({
+  id: Schema.String,
+  senderName: Schema.String,
+  senderEmail: Schema.String,
+  recipientsSummary: Schema.String,
+  toList: Schema.Array(Schema.String),
+  ccList: Schema.Array(Schema.String),
+  time: Schema.String,
+  createdAt: Schema.Number,
+  initials: Schema.String,
+  tint: AvatarTint,
+  avatarUrl: Schema.optional(Schema.String),
+  snippet: Schema.String,
+  bodyParagraphs: Schema.Array(Schema.String),
+  quotedText: Schema.optional(Schema.String),
+  isSelf: Schema.Boolean,
+  isPartial: Schema.Boolean,
+  attachments: Schema.Array(AttachmentView),
+});
+export type MailThreadMessage = typeof MailThreadMessage.Type;
+
+/** Full thread payload rendered by the Mail detail pane. */
+export const MailThreadDetail = Schema.Struct({
+  inboxId: Schema.String,
+  threadId: Schema.String,
+  handle: Schema.String,
+  accountId: Schema.String,
+  accountAddress: Schema.String,
+  accountSignature: Schema.String,
+  subject: Schema.String,
+  replyAllCount: Schema.Number,
+  messages: Schema.Array(MailThreadMessage),
+  stagedReplies: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      author: Schema.String,
+      time: Schema.String,
+      body: Schema.String,
+      account: Schema.String,
+      recipients: Schema.optional(Schema.String),
+      stagedNoSend: Schema.Boolean,
+    }),
+  ),
+});
+export type MailThreadDetail = typeof MailThreadDetail.Type;
+
+/** Live principal-bound hover peek card payload for all four inbox row types. */
+export const HoverPeekView = Schema.Struct({
+  inboxId: Schema.String,
+  kind: InboxItemKind,
+  rev: Schema.Number,
+  headerLabel: Schema.String,
+  timeLabel: Schema.String,
+  title: Schema.String,
+  subtitle: Schema.optional(Schema.String),
+  senderName: Schema.optional(Schema.String),
+  senderAvatar: Schema.optional(Schema.String),
+  senderInitials: Schema.optional(Schema.String),
+  senderTint: Schema.optional(AvatarTint),
+  snippet: Schema.optional(Schema.String),
+  attachmentSummary: Schema.optional(Schema.String),
+  unreadBadge: Schema.optional(Schema.String),
+  chatPreviewLines: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        author: Schema.String,
+        avatarUrl: Schema.optional(Schema.String),
+        initials: Schema.String,
+        tint: AvatarTint,
+        body: Schema.String,
+        highlighted: Schema.Boolean,
+      }),
+    ),
+  ),
+  footerMeta: Schema.optional(Schema.String),
+  draftRef: Schema.optional(Schema.String),
+  overlapLabel: Schema.optional(Schema.String),
+  openSlotLabel: Schema.optional(Schema.String),
+  horizonBlocks: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        title: Schema.String,
+        startHour: Schema.Number,
+        durationMinutes: Schema.Number,
+        lane: Schema.Literals(["primary", "conflict", "open"]),
+        calendarTone: Schema.Literals(["work", "personal", "teams"]),
+      }),
+    ),
+  ),
+});
+export type HoverPeekView = typeof HoverPeekView.Type;
+
+/** One calendar-aware snooze preset generated from the user's live schedule. */
+export const SnoozePresetView = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  detail: Schema.String,
+  wakeAt: Schema.Number,
+  eventRef: Schema.optional(Schema.String),
+});
+export type SnoozePresetView = typeof SnoozePresetView.Type;
+
+/** Live day availability bar and event-anchored presets for the Snooze popover. */
+export const SnoozeContextView = Schema.Struct({
+  nextFreeLabel: Schema.String,
+  windowStartHour: Schema.Number,
+  windowEndHour: Schema.Number,
+  busyBlocks: Schema.Array(
+    Schema.Struct({
+      title: Schema.String,
+      startHour: Schema.Number,
+      durationMinutes: Schema.Number,
+      calendarTone: Schema.Literals(["work", "personal", "teams"]),
+    }),
+  ),
+  presets: Schema.Array(SnoozePresetView),
+});
+export type SnoozeContextView = typeof SnoozeContextView.Type;

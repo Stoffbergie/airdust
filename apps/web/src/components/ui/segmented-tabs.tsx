@@ -26,8 +26,8 @@ export function SegmentedTabs<T extends string>({
 }: SegmentedTabsProps<T>) {
   const itemClass =
     size === "sm"
-      ? "relative z-[1] h-[24px] cursor-pointer rounded-[6px] px-2.5 text-[12px] font-medium text-ink-muted transition-colors data-[checked]:font-semibold data-[checked]:text-ink"
-      : "relative z-[1] h-[26px] cursor-pointer rounded-[6px] px-3 text-[12.5px] font-medium text-ink-muted transition-colors data-[checked]:font-semibold data-[checked]:text-ink";
+      ? "relative z-[1] h-[22px] shrink-0 whitespace-nowrap cursor-pointer rounded-[6px] px-2.5 text-[12px] font-medium text-ink-muted transition-colors data-[checked]:font-semibold data-[checked]:text-ink"
+      : "relative z-[1] h-[26px] shrink-0 whitespace-nowrap cursor-pointer rounded-[6px] px-3 text-[12.5px] font-medium text-ink-muted transition-colors data-[checked]:font-semibold data-[checked]:text-ink";
 
   return (
     <SegmentedControl
@@ -38,7 +38,7 @@ export function SegmentedTabs<T extends string>({
         }
       }}
       aria-label={ariaLabel}
-      className="relative inline-flex items-center gap-0.5 rounded-[8px] bg-surface-sunk p-0.5"
+      className="relative inline-flex shrink-0 items-center gap-0.5 rounded-[8px] bg-[var(--composer-seg-track)] p-0.5"
     >
       <SegmentedControlIndicator className="airdust-segmented-indicator" />
       {options.map((option) => (

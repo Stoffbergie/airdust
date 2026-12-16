@@ -4,9 +4,11 @@ import * as Schema from "effect/Schema";
 import { AccountId, ActionGroup, SendPolicy, SourceKind } from "@airdust/contracts";
 import { toAccountIndexKey } from "@airdust/shared/accountKey";
 
+import { DaemonServer } from "./server/DaemonServer.ts";
+
 const decodeAccountId = Schema.decodeSync(AccountId);
 
-/** Scaffold entrypoint for `airdustd`; daemon services land in Phase 1. */
+/** Describes daemon protocol capabilities and canonical key format. */
 export function describeDaemonScaffold(): {
   readonly sources: ReadonlyArray<string>;
   readonly groups: ReadonlyArray<string>;
@@ -21,6 +23,54 @@ export function describeDaemonScaffold(): {
   };
 }
 
+function parseDaemonMode(raw: string | undefined): "live" | "local-fixtures" | undefined {
+  if (raw === undefined || raw === "") {
+    return undefined;
+  }
+  if (raw === "live" || raw === "local-fixtures") {
+    return raw;
+  }
+  if (raw === "fake") {
+    return "local-fixtures";
+  }
+  console.error(
+    `Invalid AIRDUST_MODE="${raw}". Expected "live", "local-fixtures", or "fake". Refusing to start.`,
+  );
+  process.exit(1);
+}
+
+async function runDaemonCli(): Promise<void> {
+  if (process.argv.includes("--scaffold")) {
+    console.log(JSON.stringify(describeDaemonScaffold()));
+    return;
+  }
+  const mode = parseDaemonMode(process.env["AIRDUST_MODE"]);
+  const server = new DaemonServer({
+    dataDir: process.env["AIRDUST_DATA_DIR"],
+    port: process.env["AIRDUST_PORT"] !== undefined ? Number(process.env["AIRDUST_PORT"]) : 4318,
+    mode,
+    allowSend: process.env["AIRDUST_ALLOW_SEND"] === "1",
+    uiToken: process.env["AIRDUST_UI_TOKEN"],
+  });
+  const bound = await server.start();
+  console.log(
+    JSON.stringify({
+      event: "airdustd.ready",
+      port: bound.port,
+      socketPath: bound.socketPath,
+      mode: server.runtime.mode,
+      allowSend: server.runtime.store.allowSend,
+    }),
+  );
+  const shutdown = (): void => {
+    void server.stop().finally(() => {
+      process.exit(0);
+    });
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}
+
 if (import.meta.main) {
-  console.log(JSON.stringify(describeDaemonScaffold()));
+  void runDaemonCli();
 }

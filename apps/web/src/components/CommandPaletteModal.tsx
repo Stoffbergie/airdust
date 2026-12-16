@@ -1,176 +1,161 @@
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandGroupLabel,
-  CommandInput,
-  CommandItem,
-  CommandItemText,
-  CommandList,
-} from "@ui-sdk/react/command";
-import { CalendarDays, Reply, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
-import { TIDEWELL_CHANNELS } from "../lib/mockChatData.ts";
-import type { InboxItem, NavSection } from "../lib/workspaceTypes.ts";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { ChannelEmblem } from "./ui/channel-emblem.tsx";
+import { buildFlatPaletteActions } from "../lib/paletteActions.ts";
+import type {
+  ChatChannel,
+  GlobalSearchResponse,
+  InboxItem,
+  NavSection,
+} from "../lib/workspaceTypes.ts";
+import { CommandPaletteDefaults } from "./CommandPaletteDefaults.tsx";
+import { CommandPaletteHits } from "./CommandPaletteHits.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 
 interface CommandPaletteModalProps {
   readonly allInboxItems: ReadonlyArray<InboxItem>;
+  readonly channels: ReadonlyArray<ChatChannel>;
+  readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
-  readonly onJumpTo: (section: NavSection, inboxId?: string) => void;
+  readonly onJumpTo: (section: NavSection, inboxId?: string, channelId?: string) => void;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCompose: () => void;
 }
 
-const ITEM_CLASS =
-  "mx-2.5 flex h-[42px] w-[calc(100%-20px)] cursor-pointer items-center justify-between gap-3 rounded-[9px] px-2.5 text-left text-[13.5px] outline-none data-[highlighted]:bg-surface-selected";
+function useDebouncedPaletteSearch(
+  trimmed: string,
+  onSearch: (query: string) => Promise<GlobalSearchResponse>,
+) {
+  const [searchState, setSearchState] = useState<{
+    readonly query: string;
+    readonly result: GlobalSearchResponse | null;
+    readonly error: boolean;
+  }>({ query: "", result: null, error: false });
+  const [activeIndex, setActiveIndex] = useState(0);
 
-function PaletteResultsList({
-  allInboxItems,
-}: {
-  readonly allInboxItems: ReadonlyArray<InboxItem>;
-}) {
-  return (
-    <CommandList className="max-h-[420px] overflow-y-auto pb-2">
-      <CommandGroup>
-        <CommandGroupLabel className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">
-          Messages &amp; invites
-        </CommandGroupLabel>
-        {allInboxItems.map((item) => (
-          <CommandItem
-            key={item.id}
-            value={`item:${item.id}`}
-            keywords={[item.sender, item.title, item.account, item.kind]}
-            className={ITEM_CLASS}
-          >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <AvatarBadge
-                kind={item.kind}
-                initials={item.initials}
-                tint={item.tint}
-                avatarUrl={item.avatarUrl}
-                channelId={item.channelId}
-                size="sm"
-              />
-              <CommandItemText className="shrink-0 font-semibold text-ink">
-                {item.sender}
-              </CommandItemText>
-              <span className="truncate text-ink-muted">{item.title}</span>
-            </span>
-            <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">{item.time}</span>
-          </CommandItem>
-        ))}
-      </CommandGroup>
+  useEffect(() => {
+    if (trimmed.length === 0) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void onSearch(trimmed)
+        .then((res) => {
+          if (!cancelled) {
+            setSearchState({ query: trimmed, result: res, error: false });
+            setActiveIndex(0);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSearchState({ query: trimmed, result: null, error: true });
+            setActiveIndex(0);
+          }
+        });
+    }, 65);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [trimmed, onSearch]);
 
-      <CommandGroup>
-        <CommandGroupLabel className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">
-          Channels &amp; actions
-        </CommandGroupLabel>
-        {TIDEWELL_CHANNELS.map((ch) => (
-          <CommandItem
-            key={ch.id}
-            value={`ch:${ch.id}`}
-            keywords={[ch.name, ch.topic, "teams", "channel"]}
-            className={ITEM_CLASS}
-          >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <ChannelEmblem channelId={ch.id} size="sm" />
-              <CommandItemText className="shrink-0 font-semibold text-ink">
-                {ch.name}
-              </CommandItemText>
-              <span className="truncate text-ink-muted">{ch.topic}</span>
-            </span>
-            <span className="shrink-0 text-[12px] text-ink-muted">Tidewell</span>
-          </CommandItem>
-        ))}
-        <CommandItem
-          value="act-cal"
-          keywords={["calendar", "schedule", "dentist"]}
-          className={ITEM_CLASS}
-        >
-          <span className="inline-flex items-center gap-2.5 text-ink">
-            <CalendarDays size={15} className="text-ink-secondary" />
-            <span>Open Calendar</span>
-          </span>
-          <span className="text-[12px] text-ink-muted">Today</span>
-        </CommandItem>
-        <CommandItem
-          value="act-compose"
-          keywords={["new", "compose", "reply", "write"]}
-          className={ITEM_CLASS}
-        >
-          <span className="inline-flex items-center gap-2.5 text-ink">
-            <Reply size={15} className="text-ink-secondary" />
-            <span>New message</span>
-          </span>
-          <span className="text-[12px] text-ink-muted">⌘N</span>
-        </CommandItem>
-      </CommandGroup>
-    </CommandList>
-  );
+  return { searchState, activeIndex, setActiveIndex };
 }
 
+/**
+ * Global `⌘K` search palette (`09`) querying `airdustd` live with keyboard navigation, debounced
+ * queries, and Doop shortcut footer.
+ */
 export function CommandPaletteModal({
   allInboxItems,
+  channels,
+  onSearch,
   onClose,
   onJumpTo,
   onOpenChannel,
   onOpenCompose,
 }: CommandPaletteModalProps) {
-  const handleAction = (value: string) => {
-    if (value.startsWith("item:")) {
-      onJumpTo("inbox", value.slice(5));
-      onClose();
-    } else if (value.startsWith("ch:")) {
-      onOpenChannel(value.slice(3));
-      onClose();
-    } else if (value === "act-cal") {
-      onJumpTo("calendar");
-      onClose();
-    } else if (value === "act-compose") {
-      onClose();
-      onOpenCompose();
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const trimmed = query.trim();
+  const { searchState, activeIndex, setActiveIndex } = useDebouncedPaletteSearch(trimmed, onSearch);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const callbacks = { onJumpTo, onOpenChannel, onOpenCompose, onClose };
+  const isLoading = trimmed.length > 0 && searchState.query !== trimmed;
+  const activeResult =
+    trimmed.length > 0 && searchState.query === trimmed ? searchState.result : null;
+  const flatActions =
+    trimmed.length > 0 && activeResult !== null
+      ? buildFlatPaletteActions(activeResult, callbacks)
+      : [];
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (flatActions.length === 0) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % flatActions.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + flatActions.length) % flatActions.length);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      flatActions[activeIndex]?.run();
     }
   };
 
   return (
     <OverlayShell onClose={onClose} title="Search Airdust" align="top" widthClass="w-[640px]">
-      <Command onAction={handleAction}>
-        <header className="flex h-[54px] items-center gap-3 border-b border-hairline px-5">
-          <Search
-            size={16}
-            strokeWidth={2}
-            className="shrink-0 text-ink-muted"
-            aria-hidden="true"
+      <header className="flex h-[50px] shrink-0 items-center gap-3 border-b border-hairline px-5">
+        <Search size={16} strokeWidth={2} className="shrink-0 text-ink-muted" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={handleKeyDown}
+          aria-label="Search mail, chats, calendar, notes, and reminders"
+          placeholder="Search mail, chats, calendar, notes..."
+          className="min-w-0 flex-1 border-0 bg-transparent text-[15px] font-medium text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
+        />
+        <button
+          type="button"
+          onClick={onClose}
+          className="cursor-pointer rounded-[5px] border border-hairline-strong bg-surface-subtle px-1.5 py-0.5 text-[11px] text-ink-muted"
+        >
+          Esc
+        </button>
+      </header>
+      <div className="max-h-[380px] overflow-y-auto pb-2">
+        {trimmed.length > 0 ? (
+          <CommandPaletteHits
+            query={trimmed}
+            loading={isLoading}
+            error={searchState.query === trimmed && searchState.error}
+            result={activeResult}
+            activeIndex={activeIndex}
+            onHoverIndex={setActiveIndex}
+            flatActions={flatActions}
           />
-          <CommandInput
-            aria-label="Search mail, chats, and calendar"
-            placeholder="Search mail, chats, and calendar..."
-            autoFocus
-            className="min-w-0 flex-1 border-0 bg-transparent text-[15.5px] font-medium text-ink outline-none placeholder:text-ink-muted"
+        ) : (
+          <CommandPaletteDefaults
+            allInboxItems={allInboxItems}
+            channels={channels}
+            onJumpTo={onJumpTo}
+            onOpenChannel={onOpenChannel}
+            onOpenCompose={onOpenCompose}
+            onClose={onClose}
           />
-          <button
-            type="button"
-            onClick={onClose}
-            className="cursor-pointer rounded-[5px] border border-hairline-strong bg-surface-subtle px-1.5 py-0.5 text-[11px] text-ink-muted"
-          >
-            Esc
-          </button>
-        </header>
-
-        <CommandEmpty className="px-5 py-8 text-center text-[13.5px] text-ink-muted empty:hidden">
-          No local matches found
-        </CommandEmpty>
-
-        <PaletteResultsList allInboxItems={allInboxItems} />
-
-        <footer className="flex h-10 items-center justify-between border-t border-hairline bg-surface-subtle px-5 text-[12px] text-ink-muted">
-          <span>3 local sources · 12 ms</span>
-          <span>↑↓ navigate · ↵ open</span>
-        </footer>
-      </Command>
+        )}
+      </div>
+      <footer className="flex h-9 shrink-0 items-center justify-between border-t border-hairline bg-surface-subtle px-5 text-[11.5px] text-ink-muted">
+        <div className="inline-flex items-center gap-3">
+          <span>↑↓ Navigate</span>
+          <span>↩ Open</span>
+        </div>
+        <span>Esc Close</span>
+      </footer>
     </OverlayShell>
   );
 }

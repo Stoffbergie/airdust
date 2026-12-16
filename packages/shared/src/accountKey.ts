@@ -2,6 +2,8 @@ import type { AccountId } from "@airdust/contracts";
 
 const FNV_OFFSET_BASIS = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
+const TIE_BITS_MULTIPLIER = 1_048_576;
+const TIE_MASK = 0xfffff;
 
 function fnv1aHex(input: string): string {
   let hash = FNV_OFFSET_BASIS;
@@ -13,9 +15,26 @@ function fnv1aHex(input: string): string {
 }
 
 /**
- * Produces a single lowercase alphanumeric FTS5 token for an account id so scoped queries intersect
- * the FTS5 inverted index directly without tokenizer splitting or post-filtering.
+ * Produces a deterministic single-token alphanumeric key for an account identifier. For FTS5 table
+ * isolation, prefer `toPartitionTableName` keyed on monotonic integer `accounts.seq`.
  */
 export function toAccountIndexKey(accountId: AccountId): string {
   return `acc${fnv1aHex(accountId)}`;
+}
+
+/** Builds a validated, collision-free per-account FTS5 table identifier from `accounts.seq`. */
+export function toPartitionTableName(kind: "body" | "head" | "ent", seq: number): string {
+  if (!Number.isInteger(seq) || seq <= 0 || seq > 1_000_000) {
+    throw new RangeError(`Invalid account partition sequence: ${String(seq)}`);
+  }
+  return `fts_${kind}_${String(seq)}`;
+}
+
+/**
+ * Packs event timestamp seconds and a 20-bit tie-breaker into a safe monotonic SQLite rowid so
+ * `ORDER BY rowid DESC` preserves chronological recency even after out-of-order backfill.
+ */
+export function packEventRowid(createdAtMs: number, tie: number): number {
+  const sec = Math.max(0, Math.floor(createdAtMs / 1000));
+  return sec * TIE_BITS_MULTIPLIER + (tie & TIE_MASK);
 }

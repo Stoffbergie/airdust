@@ -1,264 +1,298 @@
-import { MessageSquare, Search } from "lucide-react";
+import { Info, MessageSquare, Search } from "lucide-react";
 import { useState } from "react";
 
-import { DIRECT_MESSAGES, TIDEWELL_CHANNELS } from "../lib/mockChatData.ts";
-import type { ChatEntry, DirectMessageThread } from "../lib/workspaceTypes.ts";
+import { resolveThreadParent } from "../lib/useWorkspaceLoaders.ts";
+import type {
+  ChannelDetailsView,
+  ChatChannel,
+  ChatEntry,
+  DirectMessageThread,
+} from "../lib/workspaceTypes.ts";
+import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatListPane } from "./ChatListPane.tsx";
+import { ChatMessageRow } from "./ChatMessageRow.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
-import { AttachmentChip } from "./ui/attachment-chip.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 interface ChatStreamViewProps {
+  readonly channels: ReadonlyArray<ChatChannel>;
+  readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly activeChannelId: string;
-  readonly chatMessagesByKey: Readonly<Record<string, ReadonlyArray<ChatEntry>>>;
+  readonly activeThreadParentId: string | null;
+  readonly messages: ReadonlyArray<ChatEntry>;
   readonly threadReplies: ReadonlyArray<ChatEntry>;
+  readonly channelDetails: ChannelDetailsView | null;
+  readonly allowSend: boolean;
   readonly onSelectChannel: (id: string) => void;
-  readonly onSendChatMessage: (conversationKey: string, body: string) => void;
-  readonly onAddThreadReply: (body: string) => void;
+  readonly onSelectThreadParent: (parentId: string | null) => void;
+  readonly onSendChatMessage: (conversationKey: string, body: string) => Promise<boolean>;
+  readonly onAddThreadReply: (
+    channelId: string,
+    parentId: string,
+    body: string,
+  ) => Promise<boolean>;
+  readonly onToggleReaction: (channelId: string, itemId: string, emoji: string) => void;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
 }
 
-function dmToMessages(
-  dm: DirectMessageThread,
-  extra: ReadonlyArray<ChatEntry>,
-): ReadonlyArray<ChatEntry> {
-  return [
-    {
-      id: `${dm.id}-latest`,
-      author: dm.name,
-      initials: dm.initials,
-      tint: dm.tint,
-      avatarUrl: dm.avatarUrl,
-      time: dm.time,
-      body: dm.preview,
-    },
-    ...extra,
-  ];
-}
-
-function ChatMessageFeed({
-  messages,
-  threadReplyCount,
-  emptyLabel,
-  onOpenThread,
-}: {
-  readonly messages: ReadonlyArray<ChatEntry>;
-  readonly threadReplyCount: number;
-  readonly emptyLabel: string;
-  readonly onOpenThread: () => void;
+function ChatHeaderTitle(props: {
+  readonly activeDm: DirectMessageThread | null;
+  readonly channelId: string;
+  readonly channelName: string;
+  readonly subtitle: string;
 }) {
-  if (messages.length === 0) {
+  if (props.activeDm !== null) {
     return (
-      <div className="mx-auto w-full max-w-[720px] px-9 py-10 text-[13.5px] text-ink-muted">
-        {emptyLabel}
-      </div>
+      <>
+        <AvatarBadge
+          initials={props.activeDm.initials}
+          tint={props.activeDm.tint}
+          avatarUrl={props.activeDm.avatarUrl}
+          size="sm"
+        />
+        <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap text-ink">
+          {props.activeDm.name}
+        </span>
+        <span className="truncate text-[12.5px] text-ink-muted">· Direct message</span>
+      </>
     );
   }
-  return (
-    <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col justify-end space-y-4 px-9 py-7">
-      <div className="text-[12px] font-medium text-ink-muted">Today</div>
-      {messages.map((msg) => (
-        <div
-          key={msg.id}
-          className={`rounded-[10px] p-3 transition-colors ${msg.highlighted ? "bg-surface-selected" : ""}`}
-        >
-          <div className="flex items-start gap-3">
-            <AvatarBadge
-              initials={msg.initials}
-              tint={msg.tint}
-              avatarUrl={msg.avatarUrl}
-              size="lg"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2">
-                <span className="text-[14px] font-semibold text-ink">{msg.author}</span>
-                <span className="text-[12px] text-ink-muted tabular-nums">{msg.time}</span>
-              </div>
-              <p className="mt-1 text-[14.5px] leading-[1.55] text-ink">{msg.body}</p>
-              {msg.attachments !== undefined && msg.attachments.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  {msg.attachments.map((file) => (
-                    <AttachmentChip key={file.id} name={file.name} size={file.size} />
-                  ))}
-                </div>
-              )}
-              {msg.replyCount !== undefined && (
-                <button
-                  type="button"
-                  onClick={onOpenThread}
-                  className="mt-2.5 inline-flex cursor-pointer items-center border-l border-hairline-strong pl-2.5 text-[12.5px] font-medium text-ink-secondary hover:text-ink"
-                >
-                  {String(threadReplyCount)} replies
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+  if (props.channelId.length > 0) {
+    return (
+      <>
+        <ChannelEmblem channelId={props.channelId} size="sm" />
+        <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap text-ink">
+          {props.channelName}
+        </span>
+        {props.subtitle.length > 0 && (
+          <span className="truncate text-[12.5px] text-ink-muted">· {props.subtitle}</span>
+        )}
+      </>
+    );
+  }
+  return <span className="text-[15px] font-semibold text-ink">Chats</span>;
 }
 
-function ChatHeaderBar({
-  activeDm,
-  activeChannelId,
-  activeChannelName,
-  activeChannelTopic,
-  hasThread,
-  showThread,
-  onOpenSearch,
-  onToggleThread,
-}: {
+function ChatHeaderBar(props: {
   readonly activeDm: DirectMessageThread | null;
-  readonly activeChannelId: string;
-  readonly activeChannelName: string;
-  readonly activeChannelTopic: string;
-  readonly hasThread: boolean;
-  readonly showThread: boolean;
+  readonly channelId: string;
+  readonly channelName: string;
+  readonly subtitle: string;
+  readonly rightPane: "none" | "thread" | "details";
   readonly onOpenSearch: () => void;
-  readonly onToggleThread: () => void;
+  readonly onToggleRightPane: (pane: "thread" | "details") => void;
 }) {
+  const btnCls = (active: boolean) =>
+    `airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] ${
+      active
+        ? "bg-surface-selected text-ink"
+        : "text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+    }`;
   return (
-    <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
+    <header className="flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-hairline px-6">
       <div className="inline-flex min-w-0 items-center gap-2.5">
-        {activeDm !== null ? (
-          <>
-            <AvatarBadge
-              initials={activeDm.initials}
-              tint={activeDm.tint}
-              avatarUrl={activeDm.avatarUrl}
-              size="sm"
-            />
-            <span className="text-[15px] font-semibold text-ink">{activeDm.name}</span>
-            <span className="truncate text-[12.5px] text-ink-muted">· Direct message</span>
-          </>
-        ) : (
-          <>
-            <ChannelEmblem channelId={activeChannelId} size="sm" />
-            <span className="text-[15px] font-semibold text-ink">{activeChannelName}</span>
-            <span className="truncate text-[12.5px] text-ink-muted">· {activeChannelTopic}</span>
-          </>
-        )}
+        <ChatHeaderTitle
+          activeDm={props.activeDm}
+          channelId={props.channelId}
+          channelName={props.channelName}
+          subtitle={props.subtitle}
+        />
       </div>
-      <div className="inline-flex shrink-0 items-center gap-1">
-        <IconTooltip label="Search channel" shortcut="⌘K">
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            aria-label="Search channel"
-            className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
-          >
-            <Search size={15.5} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
-        {hasThread && (
+      {props.channelId.length > 0 && (
+        <div className="inline-flex shrink-0 items-center gap-1">
+          <IconTooltip label="Search channel" shortcut="⌘K">
+            <button
+              type="button"
+              onClick={props.onOpenSearch}
+              aria-label="Search channel"
+              className={btnCls(false)}
+            >
+              <Search size={15.5} strokeWidth={1.85} />
+            </button>
+          </IconTooltip>
           <IconTooltip label="Toggle thread">
             <button
               type="button"
-              onClick={onToggleThread}
+              onClick={() => props.onToggleRightPane("thread")}
               aria-label="Toggle thread"
-              className={`airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] ${
-                showThread
-                  ? "bg-surface-selected text-ink"
-                  : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
-              }`}
+              className={btnCls(props.rightPane === "thread")}
             >
               <MessageSquare size={15.5} strokeWidth={1.85} />
             </button>
           </IconTooltip>
-        )}
-      </div>
+          {props.activeDm === null && (
+            <IconTooltip label="Channel details">
+              <button
+                type="button"
+                onClick={() => props.onToggleRightPane("details")}
+                aria-label="Channel details"
+                className={btnCls(props.rightPane === "details")}
+              >
+                <Info size={15.5} strokeWidth={1.85} />
+              </button>
+            </IconTooltip>
+          )}
+        </div>
+      )}
     </header>
   );
 }
 
-export function ChatStreamView({
-  activeChannelId,
-  chatMessagesByKey,
-  threadReplies,
-  onSelectChannel,
-  onSendChatMessage,
-  onAddThreadReply,
-  onOpenSearch,
-  onOpenCompose,
-}: ChatStreamViewProps) {
-  const [activeDmId, setActiveDmId] = useState<string | null>(null);
-  const [threadOpen, setThreadOpen] = useState(false);
+function ChatMessagesTimeline(props: {
+  readonly channelId: string;
+  readonly channelName: string;
+  readonly messages: ReadonlyArray<ChatEntry>;
+  readonly onOpenThread: (parentId: string) => void;
+  readonly onToggleReaction: (itemId: string, emoji: string) => void;
+}) {
+  if (props.channelId.length === 0) {
+    return (
+      <div className="flex flex-1 items-center justify-center px-8 text-center text-[13.5px] text-ink-muted">
+        Connect Microsoft Teams or Slack in Settings to read channels here.
+      </div>
+    );
+  }
+  if (props.messages.length === 0) {
+    return (
+      <div className="flex-1 overflow-y-auto">
+        <div className="px-7 py-10 text-[13.5px] text-ink-muted">
+          No messages in {props.channelName} yet.
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <div className="flex min-h-full w-full flex-col justify-end gap-0.5 px-7 py-5">
+        {props.messages.map((msg, idx) => (
+          <div key={msg.id}>
+            {(idx === 0 || props.messages[idx - 1]?.dayLabel !== msg.dayLabel) && (
+              <div className="my-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
+                <span className="h-px flex-1 bg-hairline" />
+                <span>{msg.dayLabel}</span>
+                <span className="h-px flex-1 bg-hairline" />
+              </div>
+            )}
+            <ChatMessageRow
+              msg={msg}
+              onOpenThread={() => props.onOpenThread(msg.id)}
+              onToggleReaction={(emoji) => props.onToggleReaction(msg.id, emoji)}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
+function resolveActiveChatMeta(props: ChatStreamViewProps) {
+  const activeDm = props.directMessages.find((dm) => dm.id === props.activeChannelId) ?? null;
   const activeChannel =
-    TIDEWELL_CHANNELS.find((ch) => ch.id === activeChannelId) ?? TIDEWELL_CHANNELS[0];
-  const channelId = activeChannel?.id ?? "product-launch";
-  const channelName = activeChannel?.name ?? "product-launch";
-  const activeDm = DIRECT_MESSAGES.find((dm) => dm.id === activeDmId) ?? null;
-  const hasThread = activeDm === null && channelId === "product-launch";
-  const showThread = hasThread && threadOpen;
-  const conversationKey = activeDm !== null ? activeDm.id : channelId;
-  const messages =
-    activeDm !== null
-      ? dmToMessages(activeDm, chatMessagesByKey[activeDm.id] ?? [])
-      : (chatMessagesByKey[channelId] ?? []);
-  const placeholder =
-    activeDm !== null ? `Message ${activeDm.name}...` : `Message ${channelName}...`;
+    props.channels.find((ch) => ch.id === props.activeChannelId) ?? props.channels[0];
+  const detailsSubtitle =
+    props.channelDetails !== null
+      ? `${props.channelDetails.sourceLabel} · ${String(props.channelDetails.memberCount)} members`
+      : (activeChannel?.workspaceName ?? "");
+  return {
+    activeDm,
+    channelId: activeDm?.id ?? activeChannel?.id ?? "",
+    channelName: activeDm?.name ?? activeChannel?.name ?? "Chats",
+    subtitle: detailsSubtitle,
+    lockedWorkspace: activeDm !== null ? "Direct message" : (activeChannel?.workspaceName ?? ""),
+  };
+}
+
+/**
+ * Live Teams & Slack chat workspace matching Doop `05` / `05b` (shared header above details
+ * inspector, full-height 392px thread drawer, centered date rules).
+ */
+export function ChatStreamView(props: ChatStreamViewProps) {
+  const [rightPane, setRightPane] = useState<"none" | "thread" | "details">("details");
+  const meta = resolveActiveChatMeta(props);
+  const resolvedParentId = resolveThreadParent(props.activeThreadParentId, props.messages);
+  const parentMessage =
+    resolvedParentId !== null ? props.messages.find((m) => m.id === resolvedParentId) : undefined;
+  const showDetails =
+    rightPane === "details" && meta.activeDm === null && props.channelDetails !== null;
+  const showThread = rightPane === "thread" && resolvedParentId !== null;
+  let activeRightPane: "none" | "thread" | "details" = "none";
+  if (showDetails) activeRightPane = "details";
+  else if (showThread) activeRightPane = "thread";
+
+  const openThreadFor = (parentId: string) => {
+    props.onSelectThreadParent(parentId);
+    setRightPane("thread");
+  };
+
+  const selectConversation = (id: string) => {
+    props.onSelectThreadParent(null);
+    if (rightPane === "thread") setRightPane("none");
+    props.onSelectChannel(id);
+  };
 
   return (
     <>
       <ChatListPane
-        activeChannelId={channelId}
-        activeDmId={activeDmId}
-        onSelectChannel={(id) => {
-          setActiveDmId(null);
-          setThreadOpen(false);
-          onSelectChannel(id);
-        }}
-        onSelectDm={(id) => {
-          setActiveDmId(id);
-          setThreadOpen(false);
-        }}
-        onOpenSearch={onOpenSearch}
-        onOpenCompose={onOpenCompose}
+        channels={props.channels}
+        directMessages={props.directMessages}
+        activeChannelId={meta.channelId}
+        activeDmId={meta.activeDm?.id ?? null}
+        onSelectChannel={selectConversation}
+        onSelectDm={selectConversation}
+        onOpenSearch={props.onOpenSearch}
+        onOpenCompose={props.onOpenCompose}
       />
-
       <main className="airdust-sheet-canvas flex min-w-0 overflow-hidden">
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <ChatHeaderBar
-            activeDm={activeDm}
-            activeChannelId={channelId}
-            activeChannelName={channelName}
-            activeChannelTopic={activeChannel?.topic ?? ""}
-            hasThread={hasThread}
-            showThread={showThread}
-            onOpenSearch={onOpenSearch}
-            onToggleThread={() => setThreadOpen((prev) => !prev)}
+            activeDm={meta.activeDm}
+            channelId={meta.channelId}
+            channelName={meta.channelName}
+            subtitle={meta.subtitle}
+            rightPane={activeRightPane}
+            onOpenSearch={props.onOpenSearch}
+            onToggleRightPane={(pane) => setRightPane((prev) => (prev === pane ? "none" : pane))}
           />
-
-          <div className="flex-1 overflow-y-auto">
-            <ChatMessageFeed
-              messages={messages}
-              threadReplyCount={threadReplies.length}
-              emptyLabel={`No new messages in ${channelName} yet.`}
-              onOpenThread={() => setThreadOpen(true)}
-            />
-          </div>
-
-          <div className={showThread ? "opacity-65" : ""}>
-            <LockedComposerBar
-              key={conversationKey}
-              placeholder={placeholder}
-              lockedAccount="Tidewell Teams"
-              onSend={(body) => onSendChatMessage(conversationKey, body)}
-            />
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+              <ChatMessagesTimeline
+                channelId={meta.channelId}
+                channelName={meta.channelName}
+                messages={props.messages}
+                onOpenThread={openThreadFor}
+                onToggleReaction={(itemId, emoji) =>
+                  props.onToggleReaction(meta.channelId, itemId, emoji)
+                }
+              />
+              {meta.channelId.length > 0 && (
+                <div className={showThread ? "opacity-65" : ""}>
+                  <LockedComposerBar
+                    key={meta.channelId}
+                    placeholder={`Message ${meta.channelName}...`}
+                    lockedAccount={meta.lockedWorkspace}
+                    allowSend={props.allowSend}
+                    onSend={(body) => props.onSendChatMessage(meta.channelId, body)}
+                  />
+                </div>
+              )}
+            </div>
+            {showDetails && props.channelDetails !== null && (
+              <ChatDetailsInspector details={props.channelDetails} onStartDm={selectConversation} />
+            )}
           </div>
         </div>
-
-        {showThread && (
+        {showThread && resolvedParentId !== null && (
           <ChatThreadDrawer
-            replies={threadReplies}
-            onAddReply={onAddThreadReply}
-            onClose={() => setThreadOpen(false)}
+            key={`${meta.channelId}:${resolvedParentId}`}
+            parentMessage={parentMessage}
+            replies={props.threadReplies}
+            workspaceLabel={meta.lockedWorkspace}
+            onAddReply={(body) => props.onAddThreadReply(meta.channelId, resolvedParentId, body)}
+            onClose={() => setRightPane("none")}
           />
         )}
       </main>

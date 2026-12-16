@@ -1,0 +1,118 @@
+import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
+import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
+import { WorkspaceModals } from "./WorkspaceModals.tsx";
+
+type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+function stageComposedEmail(
+  ws: Workspace,
+  input: {
+    readonly accountAddress: string;
+    readonly target: string;
+    readonly subject: string;
+    readonly body: string;
+    readonly attachments: ReadonlyArray<{ readonly name: string }>;
+  },
+): Promise<boolean> {
+  const matched = ws.accounts.find(
+    (a) => a.source === "mail" && a.address === input.accountAddress,
+  );
+  return ws.stageNewMail({
+    accountId: matched?.id,
+    accountAddress: input.accountAddress,
+    to: input.target,
+    subject: input.subject,
+    body: input.body,
+    attachmentNames: input.attachments.map((a) => a.name),
+  });
+}
+
+/** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
+export function AppOverlays({ ws }: { readonly ws: Workspace }) {
+  const pendingAgent =
+    ws.agents.find((agent) => agent.id === ws.selectedAgentId) ??
+    ws.agents.find((agent) => agent.statusBadge !== undefined);
+  return (
+    <>
+      <WorkspaceModals
+        activeModal={ws.activeModal}
+        theme={ws.theme}
+        appIcon={ws.appIcon}
+        unloadOnClose={ws.unloadOnClose}
+        launchAtLogin={ws.launchAtLogin}
+        daemonVersion={ws.snapshot?.daemonVersion ?? "0.2.0"}
+        daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
+        allowSend={ws.snapshot?.allowSend ?? false}
+        accounts={ws.accounts}
+        channels={ws.channels}
+        contacts={ws.contacts}
+        sources={ws.sources}
+        notes={ws.notes}
+        reminders={ws.reminders}
+        outbox={ws.outbox}
+        allInboxItems={ws.allInboxItems}
+        calendarEvents={ws.calendarEvents}
+        nowMs={ws.nowMs}
+        rsvpById={ws.rsvpById}
+        selectedEventId={ws.selectedEventId}
+        snoozeContext={ws.snoozeContext}
+        researchAgent={pendingAgent}
+        onSearch={ws.searchGlobal}
+        onClose={() => ws.setActiveModal(null)}
+        onChangeTheme={ws.setTheme}
+        onChangeAppIcon={ws.setAppIcon}
+        onChangeUnloadOnClose={ws.setUnloadOnClose}
+        onChangeLaunchAtLogin={ws.setLaunchAtLogin}
+        onChangeRsvp={ws.setInviteRsvp}
+        onSaveCalendarEvent={ws.saveCalendarEvent}
+        onDeleteCalendarEvent={ws.deleteCalendarEvent}
+        onJumpTo={ws.navigateTo}
+        onOpenChannel={(id) => {
+          ws.setActiveChannelId(id);
+          ws.setActiveThreadParentId(null);
+          ws.setSection("chats");
+        }}
+        onOpenCompose={() => ws.setActiveModal("compose")}
+        onStageEmail={(input) => stageComposedEmail(ws, input)}
+        onOpenSourceSetup={(src) => {
+          ws.setActiveModal(null);
+          ws.setSetupOrigin(src === "choose" ? "onboarding" : "settings");
+          ws.setSetupStep(src);
+        }}
+        onSnoozeCurrent={(detail, wakeAt) => {
+          const targetId = ws.snoozeTargetId ?? ws.selectedInboxItem?.id ?? null;
+          if (targetId !== null) ws.snoozeItem(targetId, detail, wakeAt);
+          ws.setSnoozeTargetId(null);
+        }}
+        onApproveAgent={ws.approveAgentPending}
+      />
+      {ws.setupStep !== null && ws.sourceConfigs !== null && (
+        <OnboardingOverlay
+          step={ws.setupStep}
+          origin={ws.setupOrigin}
+          accounts={ws.accounts}
+          sourceConfigs={ws.sourceConfigs}
+          onChangeStep={ws.setSetupStep}
+          onSaveSourceConfig={ws.saveSourceConfig}
+          onConnectAgent={(clientLabel, accountIds) => {
+            ws.connectAgent(clientLabel, accountIds);
+            ws.setSetupStep(null);
+            ws.setSection(ws.setupOrigin === "agents" ? "agents" : "inbox");
+          }}
+          onReturnToSettings={() => {
+            ws.setSetupStep(null);
+            ws.setActiveModal("settings");
+          }}
+          onCloseToAgents={() => {
+            ws.setSetupStep(null);
+            ws.setSection("agents");
+          }}
+          onFinishOnboarding={() => {
+            ws.setSetupStep(null);
+            ws.setSection("inbox");
+          }}
+        />
+      )}
+    </>
+  );
+}

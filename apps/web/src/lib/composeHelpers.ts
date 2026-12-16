@@ -1,41 +1,26 @@
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
-export type ComposeMode = "email" | "teams" | "agent";
-export type FormatKind = "bold" | "italic" | "underline" | "link";
+export type FormatKind = "bold" | "italic" | "underline" | "bullet" | "quote" | "link";
 
-export interface ModeDraft {
+export interface EmailDraft {
   readonly target: string;
   readonly subject: string;
   readonly body: string;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
 }
 
-export const MODE_OPTIONS: ReadonlyArray<{ readonly value: ComposeMode; readonly label: string }> =
-  [
-    { value: "email", label: "Email" },
-    { value: "teams", label: "Teams" },
-    { value: "agent", label: "Agent draft" },
-  ];
+export const EMPTY_EMAIL_DRAFT: EmailDraft = {
+  target: "",
+  subject: "",
+  body: "",
+  attachments: [],
+};
 
-export const INITIAL_DRAFTS: Record<ComposeMode, ModeDraft> = {
-  email: {
-    target: "Annelie Kruger <annelie@tidewell.co>",
-    subject: "Q4 runway numbers before Thursday's board call",
-    body: "Attached the runway notes alongside the final deck. Slide 6 matches finance now, so we are ready for Thursday.",
-    attachments: [{ id: "deck", name: "Board-deck-Q4-v6.pdf", size: "2.4 MB" }],
-  },
-  teams: {
-    target: "product-launch",
-    subject: "",
-    body: "Notarized arm64 build is verified and ready for launch review.",
-    attachments: [],
-  },
-  agent: {
-    target: "Daniel Kessler <daniel@partner.io>",
-    subject: "Re: Contract renewal redlines · §4.2",
-    body: "Drafted for human approval before sending from dirk@tidewell.co.",
-    attachments: [],
-  },
+export const INITIAL_EMAIL_DRAFT: EmailDraft = {
+  target: "Annelie Kruger <annelie@tidewell.co>",
+  subject: "Q4 runway numbers before Thursday's board call",
+  body: "Attached the runway notes alongside the final deck. Slide 6 matches finance now, so we are ready for Thursday.",
+  attachments: [{ id: "deck", name: "Board-deck-Q4-v6.pdf", size: "2.4 MB" }],
 };
 
 const FORMAT_WRAPPERS: Record<
@@ -45,6 +30,8 @@ const FORMAT_WRAPPERS: Record<
   bold: { open: "**", close: "**", fallback: "bold" },
   italic: { open: "_", close: "_", fallback: "italic" },
   underline: { open: "<u>", close: "</u>", fallback: "text" },
+  bullet: { open: "\n- ", close: "", fallback: "item" },
+  quote: { open: "\n> ", close: "", fallback: "quote" },
   link: { open: "[", close: "](https://)", fallback: "label" },
 };
 

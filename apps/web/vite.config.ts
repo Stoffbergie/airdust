@@ -1,8 +1,54 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite-plus";
 
+const daemonPort = process.env["AIRDUST_PORT"] ?? "4318";
+const dataDir = process.env["AIRDUST_DATA_DIR"] ?? NodePath.join(NodeOS.homedir(), ".airdust-dev");
+
+function readDaemonUiToken(): string {
+  const fromEnv = process.env["AIRDUST_UI_TOKEN"];
+  if (fromEnv !== undefined && fromEnv.length > 0) {
+    return fromEnv;
+  }
+  try {
+    return NodeFS.readFileSync(NodePath.join(dataDir, "ui.token"), "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
 export default defineConfig({
   plugins: [tailwindcss()],
+  server: {
+    proxy: {
+      "/api": {
+        target: `http://127.0.0.1:${daemonPort}`,
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on("proxyReq", (proxyReq, req) => {
+            const origin = req.headers["origin"];
+            const host = req.headers["host"] ?? "";
+            const fetchSite = req.headers["sec-fetch-site"];
+            const exactSameOrigin =
+              (origin !== undefined &&
+                (origin === `http://${host}` || origin === `https://${host}`)) ||
+              (origin === undefined && fetchSite === "same-origin");
+            if (!exactSameOrigin) {
+              return;
+            }
+            const token = readDaemonUiToken();
+            if (token.length > 0) {
+              proxyReq.setHeader("x-airdust-ui-token", token);
+            }
+          });
+        },
+      },
+    },
+  },
   build: {
     outDir: "dist",
     emptyOutDir: true,

@@ -1,0 +1,131 @@
+import { useShortcut } from "@ui-sdk/react/shortcuts";
+import { useState, useSyncExternalStore } from "react";
+
+import type { ActiveModal, AppIconTheme, ResolvedThemeId, ThemeId } from "./workspaceTypes.ts";
+
+function readStoredString<T extends string>(
+  key: string,
+  allowed: ReadonlyArray<T>,
+  fallback: T,
+): T {
+  try {
+    const val = window.localStorage.getItem(key);
+    return allowed.includes(val as T) ? (val as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function readStoredBool(key: string, fallback: boolean): boolean {
+  try {
+    const val = window.localStorage.getItem(key);
+    if (val === "true") {
+      return true;
+    }
+    if (val === "false") {
+      return false;
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStored(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    void 0;
+  }
+}
+
+function subscribeDarkMode(callback: () => void): () => void {
+  const query = window.matchMedia("(prefers-color-scheme: dark)");
+  query.addEventListener("change", callback);
+  return () => query.removeEventListener("change", callback);
+}
+
+function useResolvedTheme(theme: ThemeId): ResolvedThemeId {
+  const prefersDark = useSyncExternalStore(
+    subscribeDarkMode,
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+    () => false,
+  );
+  if (theme === "system") {
+    return prefersDark ? "cold-carbon" : "daylight";
+  }
+  return theme;
+}
+
+function useGlobalShortcuts(disabled: boolean, onOpenModal: (modal: ActiveModal) => void): void {
+  useShortcut(
+    "mod+k",
+    () => {
+      if (!disabled) onOpenModal("command-palette");
+    },
+    { description: "Search Airdust" },
+  );
+  useShortcut(
+    "mod+n",
+    () => {
+      if (!disabled) onOpenModal("compose");
+    },
+    { description: "New message" },
+  );
+  useShortcut(
+    "mod+,",
+    () => {
+      if (!disabled) onOpenModal("settings");
+    },
+    { description: "Open Settings" },
+  );
+}
+
+/** Manages local shell appearance preferences and global keyboard shortcuts. */
+export function usePreferencesState(
+  shortcutsDisabled: boolean,
+  onOpenModal: (modal: ActiveModal) => void,
+) {
+  const [theme, setThemeState] = useState<ThemeId>(() =>
+    readStoredString(
+      "airdust.theme",
+      ["system", "daylight", "warm-stone", "cold-carbon"],
+      "daylight",
+    ),
+  );
+  const [appIcon, setAppIconState] = useState<AppIconTheme>(() =>
+    readStoredString("airdust.appIcon", ["cobalt", "carbon", "stone"], "cobalt"),
+  );
+  const [unloadOnClose, setUnloadState] = useState(() =>
+    readStoredBool("airdust.unloadOnClose", true),
+  );
+  const [launchAtLogin, setLaunchState] = useState(() =>
+    readStoredBool("airdust.launchAtLogin", true),
+  );
+  const resolvedTheme = useResolvedTheme(theme);
+  useGlobalShortcuts(shortcutsDisabled, onOpenModal);
+
+  return {
+    theme,
+    resolvedTheme,
+    setTheme: (next: ThemeId) => {
+      setThemeState(next);
+      writeStored("airdust.theme", next);
+    },
+    appIcon,
+    setAppIcon: (next: AppIconTheme) => {
+      setAppIconState(next);
+      writeStored("airdust.appIcon", next);
+    },
+    unloadOnClose,
+    setUnloadOnClose: (next: boolean) => {
+      setUnloadState(next);
+      writeStored("airdust.unloadOnClose", String(next));
+    },
+    launchAtLogin,
+    setLaunchAtLogin: (next: boolean) => {
+      setLaunchState(next);
+      writeStored("airdust.launchAtLogin", String(next));
+    },
+  };
+}

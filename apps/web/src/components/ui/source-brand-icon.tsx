@@ -1,10 +1,20 @@
+// @effect-diagnostics globalDate:off
 interface SourceBrandIconProps {
   readonly kind: "calendar" | "teams" | "claude" | "codex";
   readonly size?: number;
   readonly dayNum?: string | undefined;
+  readonly monthLabel?: string | undefined;
 }
 
-function CalendarDateIcon({ size, dayNum }: { readonly size: number; readonly dayNum: string }) {
+function CalendarDateIcon({
+  size,
+  dayNum,
+  monthLabel,
+}: {
+  readonly size: number;
+  readonly dayNum: string;
+  readonly monthLabel: string;
+}) {
   return (
     <svg
       width={size}
@@ -38,7 +48,7 @@ function CalendarDateIcon({ size, dayNum }: { readonly size: number; readonly da
         fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
         letterSpacing="0.5"
       >
-        DEC
+        {monthLabel}
       </text>
       <text
         x="14"
@@ -55,9 +65,19 @@ function CalendarDateIcon({ size, dayNum }: { readonly size: number; readonly da
   );
 }
 
-export function SourceBrandIcon({ kind, size = 18, dayNum = "15" }: SourceBrandIconProps) {
+const DEFAULT_MONTH_LABEL = new Date()
+  .toLocaleString("en-US", { month: "short" })
+  .toUpperCase()
+  .slice(0, 3);
+
+export function SourceBrandIcon({
+  kind,
+  size = 18,
+  dayNum = "15",
+  monthLabel = DEFAULT_MONTH_LABEL,
+}: SourceBrandIconProps) {
   if (kind === "calendar") {
-    if (dayNum === "15") {
+    if (dayNum === "15" && monthLabel === "DEC") {
       return (
         <img
           src="/icons/calendar.svg"
@@ -69,7 +89,7 @@ export function SourceBrandIcon({ kind, size = 18, dayNum = "15" }: SourceBrandI
         />
       );
     }
-    return <CalendarDateIcon size={size} dayNum={dayNum} />;
+    return <CalendarDateIcon size={size} dayNum={dayNum} monthLabel={monthLabel} />;
   }
   if (kind === "teams") {
     return (

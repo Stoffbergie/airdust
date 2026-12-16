@@ -1,76 +1,156 @@
-import { X } from "lucide-react";
+import { ArrowUp, X } from "lucide-react";
 import { useState } from "react";
 
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 interface ChatThreadDrawerProps {
+  readonly parentMessage: ChatEntry | undefined;
   readonly replies: ReadonlyArray<ChatEntry>;
-  readonly onAddReply: (body: string) => void;
+  readonly workspaceLabel: string;
+  readonly onAddReply: (body: string) => Promise<boolean> | void;
   readonly onClose: () => void;
 }
 
-export function ChatThreadDrawer({ replies, onAddReply, onClose }: ChatThreadDrawerProps) {
-  const [replyText, setReplyText] = useState("");
+function ThreadComposerInput(props: {
+  readonly replyText: string;
+  readonly canSubmit: boolean;
+  readonly workspaceLabel: string;
+  readonly onChange: (value: string) => void;
+  readonly onSubmit: () => void;
+}) {
+  return (
+    <div className="px-4 pt-2 pb-[18px]">
+      <div className="flex items-center gap-2 rounded-[11px] border border-[var(--composer-border)] bg-[var(--composer-bg)] px-3 py-2 focus-within:border-ink/40">
+        <input
+          type="text"
+          value={props.replyText}
+          onChange={(event) => props.onChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              props.onSubmit();
+            }
+          }}
+          aria-label="Reply in thread"
+          placeholder="Reply in thread..."
+          className="min-w-0 flex-1 border-0 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
+        />
+        {props.workspaceLabel.length > 0 && (
+          <span className="hidden text-[11px] text-ink-muted xl:inline">
+            {props.workspaceLabel}
+          </span>
+        )}
+        <button
+          type="button"
+          disabled={!props.canSubmit}
+          onClick={props.onSubmit}
+          aria-label="Send thread reply"
+          className={`airdust-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+            props.canSubmit
+              ? "cursor-pointer bg-accent text-accent-fg"
+              : "cursor-not-allowed bg-[var(--composer-idle-send)] text-ink-muted"
+          }`}
+        >
+          <ArrowUp size={13} strokeWidth={2.2} />
+        </button>
+      </div>
+    </div>
+  );
+}
 
-  const handleSend = () => {
+/** Right-side Thread Drawer matching Doop `05b` (392px white sheet, 54px header, parent card). */
+export function ChatThreadDrawer({
+  parentMessage,
+  replies,
+  workspaceLabel,
+  onAddReply,
+  onClose,
+}: ChatThreadDrawerProps) {
+  const [replyText, setReplyText] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const canSubmit = !submitting && replyText.trim().length > 0;
+
+  const handleSend = async () => {
     const trimmed = replyText.trim();
-    if (trimmed.length === 0) {
-      return;
+    if (trimmed.length === 0 || submitting) return;
+    setSubmitting(true);
+    try {
+      const ok = await onAddReply(trimmed);
+      if (ok !== false) setReplyText("");
+    } finally {
+      setSubmitting(false);
     }
-    onAddReply(trimmed);
-    setReplyText("");
   };
 
   return (
-    <aside className="flex w-[320px] shrink-0 flex-col border-l border-hairline bg-surface-subtle">
-      <header className="flex h-[50px] shrink-0 items-center justify-between border-b border-hairline px-5">
+    <aside className="flex w-[392px] max-w-[46%] shrink-0 flex-col border-l border-hairline bg-[var(--sheet-canvas)]">
+      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-5">
         <span className="text-[14px] font-semibold text-ink">
-          Thread · {String(replies.length)} replies
+          Thread · {String(replies.length)} {replies.length === 1 ? "reply" : "replies"}
         </span>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close thread"
-          className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
+          className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
         >
           <X size={15} strokeWidth={2} />
         </button>
       </header>
-      <div className="flex-1 space-y-4 overflow-y-auto p-5">
-        {replies.map((reply) => (
-          <div key={reply.id} className="flex items-start gap-2.5">
-            <AvatarBadge
-              initials={reply.initials}
-              tint={reply.tint}
-              avatarUrl={reply.avatarUrl}
-              size="sm"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2">
-                <span className="text-[13px] font-semibold text-ink">{reply.author}</span>
-                <span className="text-[11.5px] text-ink-muted tabular-nums">{reply.time}</span>
+      <div className="flex-1 overflow-y-auto px-5 py-4">
+        {parentMessage !== undefined && (
+          <div className="mb-4 border-b border-hairline pb-4">
+            <div className="flex items-start gap-2.5">
+              <AvatarBadge
+                initials={parentMessage.initials}
+                tint={parentMessage.tint}
+                avatarUrl={parentMessage.avatarUrl}
+                size="md"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[13.5px] font-semibold text-ink">
+                    {parentMessage.author}
+                  </span>
+                  <span className="text-[11.5px] text-ink-muted tabular-nums">
+                    {parentMessage.time}
+                  </span>
+                </div>
+                <p className="mt-1 text-[13.5px] leading-[1.52] text-ink">{parentMessage.body}</p>
               </div>
-              <p className="mt-0.5 text-[13.5px] leading-[1.5] text-ink-secondary">{reply.body}</p>
             </div>
           </div>
-        ))}
+        )}
+        <div className="space-y-4">
+          {replies.map((reply) => (
+            <div key={reply.id} className="flex items-start gap-2.5">
+              <AvatarBadge
+                initials={reply.initials}
+                tint={reply.tint}
+                avatarUrl={reply.avatarUrl}
+                size="sm"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[13px] font-semibold text-ink">{reply.author}</span>
+                  <span className="text-[11.5px] text-ink-muted tabular-nums">{reply.time}</span>
+                </div>
+                <p className="mt-0.5 text-[13.5px] leading-[1.5] text-ink-secondary">
+                  {reply.body}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
-      <div className="border-t border-hairline p-3.5">
-        <input
-          type="text"
-          value={replyText}
-          onChange={(event) => setReplyText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-              handleSend();
-            }
-          }}
-          aria-label="Reply in thread"
-          placeholder="Reply in thread..."
-          className="w-full rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3 py-2 text-[13px] text-ink outline-none focus:border-ink/40"
-        />
-      </div>
+      <ThreadComposerInput
+        replyText={replyText}
+        canSubmit={canSubmit}
+        workspaceLabel={workspaceLabel}
+        onChange={setReplyText}
+        onSubmit={() => void handleSend()}
+      />
     </aside>
   );
 }

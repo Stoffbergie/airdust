@@ -1,4 +1,4 @@
-import { Check, Clock, MessageSquare } from "lucide-react";
+import { Check, Clock } from "lucide-react";
 
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
@@ -10,48 +10,63 @@ import { IconTooltip } from "./ui/icon-tooltip.tsx";
 interface InboxChatPaneProps {
   readonly item: InboxItem;
   readonly messages: ReadonlyArray<ChatEntry>;
-  readonly threadReplyCount: number;
+  readonly allowSend: boolean;
   readonly onSettle: (id: string) => void;
   readonly onOpenSnooze: () => void;
   readonly onOpenChannelStream: (channelId: string) => void;
-  readonly onSendMessage: (body: string) => void;
+  readonly onSendMessage: (body: string) => Promise<boolean>;
 }
 
-function InboxChatMessageRow({
-  msg,
-  threadReplyCount,
-  onOpenStream,
-}: {
+const TOOLBAR_BTN =
+  "airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink";
+
+function InboxChatMessageRow(props: {
   readonly msg: ChatEntry;
-  readonly threadReplyCount: number;
-  readonly onOpenStream: () => void;
+  readonly channelId: string;
+  readonly onOpenChannelStream: (channelId: string) => void;
 }) {
+  const { msg } = props;
   return (
     <div
-      className={`rounded-[10px] p-3 transition-colors ${msg.highlighted ? "bg-surface-selected" : ""}`}
+      className={`rounded-[8px] px-2.5 py-[7px] transition-colors ${
+        msg.highlighted ? "bg-surface-hover" : ""
+      }`}
     >
-      <div className="flex items-start gap-3">
-        <AvatarBadge initials={msg.initials} tint={msg.tint} avatarUrl={msg.avatarUrl} size="lg" />
+      <div className="flex items-start gap-2.5">
+        <AvatarBadge initials={msg.initials} tint={msg.tint} avatarUrl={msg.avatarUrl} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <span className="text-[14px] font-semibold text-ink">{msg.author}</span>
-            <span className="text-[12px] text-ink-muted tabular-nums">{msg.time}</span>
+            <span className="text-[13.5px] font-semibold text-ink">{msg.author}</span>
+            <span className="text-[11.5px] text-ink-muted tabular-nums">{msg.time}</span>
           </div>
-          <p className="mt-1 text-[14.5px] leading-[1.55] text-ink">{msg.body}</p>
-          {msg.attachments !== undefined && msg.attachments.length > 0 && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <p className="mt-0.5 text-[14px] leading-[1.52] text-ink">{msg.body}</p>
+          {msg.attachments.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {msg.attachments.map((file) => (
-                <AttachmentChip key={file.id} name={file.name} size={file.size} />
+                <AttachmentChip key={file.id} name={file.name} size={file.sizeLabel} />
               ))}
             </div>
           )}
-          {msg.replyCount !== undefined && (
+          {msg.reactions.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {msg.reactions.map((r) => (
+                <span
+                  key={r.emoji}
+                  className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-subtle px-2 py-0.5 text-[11.5px] text-ink-secondary"
+                >
+                  <span>{r.emoji}</span>
+                  <span className="tabular-nums">{r.count}</span>
+                </span>
+              ))}
+            </div>
+          )}
+          {msg.replyCount > 0 && (
             <button
               type="button"
-              onClick={onOpenStream}
-              className="mt-2.5 inline-flex cursor-pointer items-center gap-1.5 border-l border-hairline-strong pl-2.5 text-[12.5px] font-medium text-ink-secondary hover:text-ink"
+              onClick={() => props.onOpenChannelStream(props.channelId)}
+              className="mt-2 inline-flex cursor-pointer items-center gap-1.5 border-l border-hairline-strong pl-2.5 text-[12px] font-medium text-ink-secondary hover:text-ink"
             >
-              {String(threadReplyCount)} replies
+              {String(msg.replyCount)} replies
             </button>
           )}
         </div>
@@ -60,30 +75,32 @@ function InboxChatMessageRow({
   );
 }
 
+/** Inline chat preview pane inside Unified Inbox matching Doop `02` compact conversation rhythm. */
 export function InboxChatPane({
   item,
   messages,
-  threadReplyCount,
+  allowSend,
   onSettle,
   onOpenSnooze,
   onOpenChannelStream,
   onSendMessage,
 }: InboxChatPaneProps) {
+  const channelId = item.channelId ?? item.sender;
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
-        <div className="inline-flex items-center gap-2.5">
-          <ChannelEmblem channelId={item.channelId ?? item.sender} size="sm" />
-          <span className="text-[14px] font-semibold text-ink">{item.sender}</span>
-          <span className="text-[12.5px] text-ink-muted">· Tidewell Teams</span>
+        <div className="inline-flex min-w-0 items-center gap-2.5">
+          <ChannelEmblem channelId={channelId} size="sm" />
+          <span className="truncate text-[14px] font-semibold text-ink">{item.sender}</span>
+          <span className="truncate text-[12.5px] text-ink-muted">· {item.account}</span>
         </div>
-        <div className="inline-flex items-center gap-1">
+        <div className="inline-flex shrink-0 items-center gap-1">
           <IconTooltip label="Settle">
             <button
               type="button"
               onClick={() => onSettle(item.id)}
               aria-label="Settle"
-              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
+              className={TOOLBAR_BTN}
             >
               <Check size={16} strokeWidth={2} />
             </button>
@@ -93,42 +110,39 @@ export function InboxChatPane({
               type="button"
               onClick={onOpenSnooze}
               aria-label="Snooze"
-              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
+              className={TOOLBAR_BTN}
             >
               <Clock size={16} strokeWidth={1.85} />
-            </button>
-          </IconTooltip>
-          <IconTooltip label="Open in Chats">
-            <button
-              type="button"
-              onClick={() => onOpenChannelStream(item.sender)}
-              aria-label="Open in Chats"
-              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
-            >
-              <MessageSquare size={15.5} strokeWidth={1.85} />
             </button>
           </IconTooltip>
         </div>
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[740px] space-y-4 px-10 py-7">
-          <div className="text-[12px] font-medium text-ink-muted">Today</div>
-          {messages.map((msg) => (
-            <InboxChatMessageRow
-              key={msg.id}
-              msg={msg}
-              threadReplyCount={threadReplyCount}
-              onOpenStream={() => onOpenChannelStream(item.sender)}
-            />
-          ))}
+        <div className="mx-auto w-full max-w-[740px] px-9 py-4">
+          <div className="mb-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
+            <span className="h-px flex-1 bg-hairline" />
+            <span>{item.group}</span>
+            <span className="h-px flex-1 bg-hairline" />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {messages.map((msg) => (
+              <InboxChatMessageRow
+                key={msg.id}
+                msg={msg}
+                channelId={channelId}
+                onOpenChannelStream={onOpenChannelStream}
+              />
+            ))}
+          </div>
         </div>
       </div>
 
       <LockedComposerBar
         key={item.id}
         placeholder={`Message ${item.sender}...`}
-        lockedAccount="Tidewell Teams"
+        lockedAccount={item.account}
+        allowSend={allowSend}
         onSend={onSendMessage}
       />
     </main>

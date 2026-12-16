@@ -1,21 +1,25 @@
-import { CALENDAR_EVENTS } from "../lib/mockCalendarData.ts";
-import type { CalendarEventItem, RsvpStatus } from "../lib/workspaceTypes.ts";
+import { ExternalLink, MapPin, Pencil, Trash2, Video, X } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { getCalendarMonthMeta } from "../lib/calendarDates.ts";
+import type {
+  CalendarEventItem,
+  CalendarEventMutationInput,
+  RsvpStatus,
+} from "../lib/workspaceTypes.ts";
+import { CalendarEventEditor } from "./CalendarEventEditor.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
-import { OverlayShell } from "./ui/overlay-shell.tsx";
 
 interface CalendarEventModalProps {
-  readonly eventId: string;
+  readonly nowMs: number;
+  readonly event?: CalendarEventItem | undefined;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
+  readonly onSaveEvent: (input: CalendarEventMutationInput) => void;
+  readonly onDeleteEvent: (eventId: string) => void;
   readonly onClose: () => void;
 }
-
-const CAL_LABELS: Record<"work" | "personal" | "teams", string> = {
-  work: "Work calendar · Tidewell",
-  personal: "Personal · iCloud",
-  teams: "Tidewell Teams meeting",
-};
 
 const RSVP_LABELS: Record<"accepted" | "maybe" | "declined", string> = {
   accepted: "Accept",
@@ -23,111 +27,197 @@ const RSVP_LABELS: Record<"accepted" | "maybe" | "declined", string> = {
   declined: "Decline",
 };
 
-function EventStatusCallout({
-  ev,
-  rsvpStatus,
-  isArch,
-}: {
-  readonly ev: CalendarEventItem;
-  readonly rsvpStatus: RsvpStatus | undefined;
-  readonly isArch: boolean;
-}) {
-  if (ev.inviteId === undefined) {
-    return <span>{ev.detail} · Synced locally on this Mac.</span>;
-  }
-  if (isArch && rsvpStatus === "pending") {
-    return (
-      <div className="flex flex-col gap-1">
-        <OverlapCue label="Overlaps Dentist · 15 min" />
-        <span>Dentist runs 11:00 – 11:45 on Personal. Everyone is open at 10:00.</span>
-      </div>
-    );
-  }
-  if (isArch && rsvpStatus === "proposed") {
-    return (
-      <span className="font-medium text-ink">
-        Proposed 10:00 – 10:45 to Joris. Dentist remains private.
-      </span>
-    );
-  }
-  if (rsvpStatus === "accepted") {
-    return <span className="font-medium text-ok">Accepted · Synced with Apple Calendar.</span>;
-  }
-  if (rsvpStatus === "maybe") {
-    return <span className="font-medium text-ink">Marked as Maybe.</span>;
-  }
-  if (rsvpStatus === "declined") {
-    return <span className="font-medium text-ink-secondary">Declined {ev.title}.</span>;
-  }
-  return <span>Pending response · {ev.detail}</span>;
+function EventDetailBody({ ev }: { readonly ev: CalendarEventItem }) {
+  return (
+    <div className="mt-4 space-y-2.5 rounded-[10px] border border-hairline bg-surface-subtle px-3.5 py-3 text-[13px] leading-5 text-ink-secondary">
+      {ev.overlapSummary !== undefined && <OverlapCue label={ev.overlapSummary} />}
+      {ev.locationName !== undefined && (
+        <div className="flex items-center gap-1.5 text-[12.5px] text-ink">
+          <MapPin size={13} className="shrink-0 text-ink-muted" />
+          <span>
+            {ev.locationName}
+            {ev.locationAddress !== undefined ? ` · ${ev.locationAddress}` : ""}
+          </span>
+        </div>
+      )}
+      {ev.joinUrl !== undefined && (
+        <a
+          href={ev.joinUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink underline-offset-2 hover:underline"
+        >
+          <Video size={13} className="shrink-0 text-ink-muted" />
+          <span>Join video call</span>
+          <ExternalLink size={11.5} className="shrink-0 text-ink-muted" />
+        </a>
+      )}
+      <p>{ev.description || ev.detail}</p>
+    </div>
+  );
 }
 
-export function CalendarEventModal({
-  eventId,
-  rsvpById,
-  onChangeRsvp,
-  onClose,
-}: CalendarEventModalProps) {
-  const ev = CALENDAR_EVENTS.find((item) => item.id === eventId) ?? CALENDAR_EVENTS[2];
-  if (ev === undefined) {
-    return null;
+function EventRsvpControls(props: {
+  readonly inviteId: string;
+  readonly hasOverlap: boolean;
+  readonly rsvpStatus: RsvpStatus | undefined;
+  readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
+}) {
+  return (
+    <div className="mt-4 flex flex-col gap-2">
+      {props.hasOverlap && props.rsvpStatus === "pending" && (
+        <ActionButton
+          tone="primary"
+          size="md"
+          className="w-full"
+          onClick={() => props.onChangeRsvp(props.inviteId, "proposed")}
+        >
+          Propose open slot
+        </ActionButton>
+      )}
+      <div className="grid grid-cols-3 gap-2">
+        {(["accepted", "maybe", "declined"] as const).map((choice) => (
+          <ActionButton
+            key={choice}
+            tone={props.rsvpStatus === choice ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => props.onChangeRsvp(props.inviteId, choice)}
+          >
+            {RSVP_LABELS[choice]}
+          </ActionButton>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function EventDrawerHeader(props: {
+  readonly label: string;
+  readonly onEdit: () => void;
+  readonly onDelete: () => void;
+  readonly onClose: () => void;
+}) {
+  const btnCls =
+    "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected";
+  return (
+    <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-5">
+      <span className="truncate text-[12.5px] font-medium text-ink-muted">{props.label}</span>
+      <div className="inline-flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          aria-label="Edit event"
+          onClick={props.onEdit}
+          className={`${btnCls} hover:text-ink`}
+        >
+          <Pencil size={14} />
+        </button>
+        <button
+          type="button"
+          aria-label="Delete event"
+          onClick={props.onDelete}
+          className={`${btnCls} hover:text-danger`}
+        >
+          <Trash2 size={14} />
+        </button>
+        <button
+          type="button"
+          aria-label="Close event details"
+          onClick={props.onClose}
+          className={`${btnCls} hover:text-ink`}
+        >
+          <X size={15} />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+/**
+ * Right-side Calendar Event Detail drawer matching Doop `06b` (348px right sheet keeping the day
+ * grid visible), with Edit and danger-toned Delete Confirmation.
+ */
+export function CalendarEventModal(props: CalendarEventModalProps) {
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        props.onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [props]);
+
+  const ev = props.event;
+  if (ev === undefined) return null;
+  if (editing) {
+    return <CalendarEventEditor event={ev} onSave={props.onSaveEvent} onClose={props.onClose} />;
   }
   const inviteId = ev.inviteId;
-  const rsvpStatus = inviteId !== undefined ? (rsvpById[inviteId] ?? "pending") : undefined;
-  const isArch = ev.id === "ev-arch";
-  const timeText = isArch && rsvpStatus === "proposed" ? "10:00 – 10:45 (proposed)" : ev.timeRange;
+  const rsvpStatus =
+    inviteId !== undefined ? (props.rsvpById[inviteId] ?? ev.rsvpStatus) : undefined;
+  const meta = getCalendarMonthMeta(props.nowMs);
 
   return (
-    <OverlayShell onClose={onClose} title={ev.title} widthClass="w-[400px]">
-      <div className="p-5">
-        <div className="text-[12px] font-medium text-ink-muted">{CAL_LABELS[ev.calendarId]}</div>
-        <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-ink">{ev.title}</h2>
-        <div className="mt-0.5 text-[13px] text-ink-secondary tabular-nums">
-          {String(ev.dayOfMonth)} Dec 2026 · {timeText}
+    <dialog
+      open
+      aria-label={ev.title}
+      className="airdust-popover-enter fixed inset-y-0 right-0 left-auto z-40 m-0 flex h-full w-[348px] max-w-[calc(100vw-32px)] flex-col border-0 border-l border-hairline bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-popover)]"
+    >
+      <EventDrawerHeader
+        label={ev.calendarLabel}
+        onEdit={() => setEditing(true)}
+        onDelete={() => setConfirmDelete(true)}
+        onClose={props.onClose}
+      />
+      <div className="flex-1 overflow-y-auto p-5">
+        <h2 className="text-[19px] leading-6 font-[650] tracking-[-0.02em] text-ink">{ev.title}</h2>
+        <div className="mt-1 text-[13px] text-ink-secondary tabular-nums">
+          {String(ev.dayOfMonth)} {meta.monthShort} {String(meta.year)} · {ev.timeRange}
         </div>
-
-        <div className="mt-3.5 rounded-[9px] bg-surface-subtle px-3.5 py-2.5 text-[13px] leading-5 text-ink-secondary">
-          <EventStatusCallout ev={ev} rsvpStatus={rsvpStatus} isArch={isArch} />
-        </div>
-
-        {inviteId !== undefined && (
-          <div className="mt-4 flex flex-col gap-2">
-            {isArch && (
-              <ActionButton
-                tone="primary"
-                size="md"
-                className="w-full"
-                onClick={() => onChangeRsvp(inviteId, "proposed")}
-              >
-                Propose 10:00 – 10:45
+        {confirmDelete && (
+          <div className="mt-3.5 flex items-center justify-between rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12.5px]">
+            <span className="font-medium text-danger">Delete this event?</span>
+            <div className="inline-flex gap-1.5">
+              <ActionButton tone="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
+                Keep
               </ActionButton>
-            )}
-            <div className="grid grid-cols-3 gap-2">
-              {(["accepted", "maybe", "declined"] as const).map((choice) => (
-                <ActionButton
-                  key={choice}
-                  tone={rsvpStatus === choice ? "primary" : "secondary"}
-                  size="sm"
-                  onClick={() => onChangeRsvp(inviteId, choice)}
-                >
-                  {RSVP_LABELS[choice]}
-                </ActionButton>
-              ))}
+              <ActionButton
+                tone="danger"
+                size="sm"
+                onClick={() => {
+                  props.onDeleteEvent(ev.id);
+                  props.onClose();
+                }}
+              >
+                Delete
+              </ActionButton>
             </div>
           </div>
         )}
+        <EventDetailBody ev={ev} />
+        {inviteId !== undefined && (
+          <EventRsvpControls
+            inviteId={inviteId}
+            hasOverlap={ev.overlapSummary !== undefined}
+            rsvpStatus={rsvpStatus}
+            onChangeRsvp={props.onChangeRsvp}
+          />
+        )}
       </div>
-
-      <footer className="flex items-center justify-between border-t border-hairline bg-surface-subtle px-5 py-3 text-[12px] text-ink-muted">
-        <span>{ev.detail}</span>
+      <footer className="flex shrink-0 items-center justify-between border-t border-hairline bg-surface-subtle px-5 py-3 text-[12px] text-ink-muted">
+        <span className="truncate">{ev.organizerName ?? ev.detail}</span>
         <button
           type="button"
-          onClick={onClose}
+          onClick={props.onClose}
           className="cursor-pointer font-semibold text-ink hover:underline"
         >
           Done
         </button>
       </footer>
-    </OverlayShell>
+    </dialog>
   );
 }
