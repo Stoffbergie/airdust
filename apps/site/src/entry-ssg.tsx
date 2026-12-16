@@ -5,6 +5,8 @@ import { NotFoundPage } from "./pages/NotFoundPage.tsx";
 
 export type SitePageFileName = "index.html" | "404.html";
 
+export type SitePageStyles = Readonly<Record<SitePageFileName, string>>;
+
 export type RenderedSitePages = Readonly<Record<SitePageFileName, string>>;
 
 const STYLE_PLACEHOLDER = '<style data-airdust-css="1"></style>';
@@ -14,9 +16,9 @@ function renderDocument(markup: string, cssText: string): string {
 }
 
 /** Statically renders all Airdust marketing site routes to HTML strings with inlined CSS. */
-export function renderSitePages(cssText: string): RenderedSitePages {
+export function renderSitePages(styles: SitePageStyles): RenderedSitePages {
   return {
-    "index.html": renderDocument(renderToStaticMarkup(<HomePage />), cssText),
-    "404.html": renderDocument(renderToStaticMarkup(<NotFoundPage />), cssText),
+    "index.html": renderDocument(renderToStaticMarkup(<HomePage />), styles["index.html"]),
+    "404.html": renderDocument(renderToStaticMarkup(<NotFoundPage />), styles["404.html"]),
   };
 }

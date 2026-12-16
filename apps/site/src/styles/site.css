@@ -107,33 +107,6 @@ a {
   z-index: 3;
 }
 
-.shell {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 64px 24px;
-}
-
-.shell .wordmark {
-  font-weight: 700;
-  color: var(--color-ink);
-}
-
-.shell h1 {
-  margin-top: 32px;
-  font-size: 32px;
-  line-height: 1.15;
-}
-
-.shell .lead {
-  margin-top: 12px;
-  color: var(--color-ink-secondary);
-}
-
-.shell .lead a {
-  color: var(--color-ink);
-  text-decoration: underline;
-}
-
 .band-bg-pic {
   position: absolute;
   inset: 0;
@@ -424,6 +397,8 @@ a {
   background: #f4f3f0;
   padding: 56px 0 40px;
   position: relative;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 462px;
 }
 
 .section-h2 {
@@ -649,6 +624,8 @@ a {
 .continuous-sky {
   position: relative;
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2380px;
   background: linear-gradient(
     180deg,
     #f7f5f0 0%,
@@ -1466,6 +1443,8 @@ a {
 .band-trust {
   background: #f7f5f0;
   padding: 64px 0 84px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 884px;
 }
 
 .compose-h2 {
@@ -1835,6 +1814,8 @@ a {
   padding: 310px 0 56px;
   background: #0e101c;
   color: #ffffff;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 786px;
 }
 
 .dusk-scrim {
