@@ -4,6 +4,10 @@ export type ThemeId = "system" | "daylight" | "warm-stone" | "cold-carbon";
 
 export type ResolvedThemeId = Exclude<ThemeId, "system">;
 
+export type AppIconTheme = "cobalt" | "carbon" | "stone";
+
+export type CalendarViewMode = "day" | "week" | "month";
+
 export type SetupOrigin = "onboarding" | "settings" | "agents";
 
 export type NavSection = "inbox" | "chats" | "calendar" | "agents";
@@ -12,7 +16,7 @@ export type InboxItemKind = "mail" | "channel" | "calendar" | "agent";
 
 export type InboxGroup = "Today" | "Yesterday" | "Mon 7 Dec";
 
-export type AvatarTint = "a" | "b" | "c" | "d" | "e";
+export type AvatarTint = "a" | "b" | "c" | "d" | "e" | "f" | "g";
 
 export type RsvpStatus = "pending" | "proposed" | "accepted" | "maybe" | "declined";
 
@@ -42,9 +46,28 @@ export interface InboxItem {
   readonly account: string;
   readonly initials?: string;
   readonly tint?: AvatarTint;
+  readonly avatarUrl?: string | undefined;
+  readonly channelId?: string;
+  readonly calendarDay?: string;
   readonly unread: boolean;
   readonly flagged?: boolean;
   readonly cue?: string;
+}
+
+export interface AttachedFileItem {
+  readonly id: string;
+  readonly name: string;
+  readonly size: string;
+  readonly file?: File | undefined;
+}
+
+export interface SentReply {
+  readonly id: string;
+  readonly author: string;
+  readonly time: string;
+  readonly body: string;
+  readonly account: string;
+  readonly recipients?: string | undefined;
 }
 
 export interface ChatChannel {
@@ -59,6 +82,7 @@ export interface DirectMessageThread {
   readonly name: string;
   readonly initials: string;
   readonly tint: AvatarTint;
+  readonly avatarUrl?: string | undefined;
   readonly preview: string;
   readonly time: string;
 }
@@ -68,10 +92,12 @@ export interface ChatEntry {
   readonly author: string;
   readonly initials: string;
   readonly tint: AvatarTint;
+  readonly avatarUrl?: string | undefined;
   readonly time: string;
   readonly body: string;
   readonly highlighted?: boolean;
   readonly replyCount?: number;
+  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
 }
 
 export interface CalendarEventItem {
@@ -79,9 +105,11 @@ export interface CalendarEventItem {
   readonly title: string;
   readonly timeRange: string;
   readonly detail: string;
+  readonly dayOfMonth: number;
   readonly startHour: number;
   readonly durationMinutes: number;
   readonly calendarId: "work" | "personal" | "teams";
+  readonly inviteId?: string;
   readonly past?: boolean;
   readonly pending?: boolean;
   readonly conflictColumn?: 0 | 1;
@@ -93,6 +121,7 @@ export interface AgentScopeItem {
   readonly sourceKind: string;
   readonly accessLabel: string;
   readonly enabled: boolean;
+  readonly pendingRequest?: boolean;
   readonly privateLocked?: boolean;
 }
 

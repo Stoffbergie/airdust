@@ -2,6 +2,8 @@ import { useState } from "react";
 
 import type { SlackSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { ActionButton } from "./ui/action-button.tsx";
+import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
@@ -13,10 +15,10 @@ interface SourceSlackPanelProps {
 }
 
 const SLACK_CHANNELS = [
-  { id: "dms" as const, label: "Direct messages and @mentions" },
-  { id: "engineering" as const, label: "#engineering" },
-  { id: "design" as const, label: "#design" },
-  { id: "general" as const, label: "#general" },
+  { id: "dms" as const, label: "Direct messages and @mentions", hasEmblem: false },
+  { id: "engineering" as const, label: "engineering", hasEmblem: true },
+  { id: "design" as const, label: "design", hasEmblem: true },
+  { id: "general" as const, label: "general", hasEmblem: true },
 ];
 
 const START_OPTIONS = [
@@ -40,29 +42,27 @@ export function SourceSlackPanel({ initialConfig, onBack, onSave }: SourceSlackP
         Configure Slack
       </h1>
       <p className="mt-1.5 mb-4 text-[13.5px] leading-5 text-ink-secondary">
-        Connect a Slack workspace, pick which channels reach your inbox, and silence duplicate
-        alerts.
+        Reuses your signed-in Slack desktop session on this Mac.
       </p>
 
       <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Workspace</div>
       <div className="mb-3.5 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
         <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px]">
-          <span className="font-medium text-ink">Slack desktop workspace</span>
+          <div>
+            <div className="font-medium text-ink">Slack desktop · Acme Studio</div>
+            <div className="text-[12px] text-ink-muted">Session detected on this Mac</div>
+          </div>
           {connected ? (
-            <span className="text-[12px] font-semibold text-ok">Connected · Acme Studio</span>
+            <span className="text-[12px] font-semibold text-ok">Connected</span>
           ) : (
-            <button
-              type="button"
-              onClick={() => setConnected(true)}
-              className="h-7 cursor-pointer rounded-[7px] border border-accent/35 bg-[var(--sheet-canvas)] px-3 text-[12px] font-semibold text-accent-deep"
-            >
-              Sign in to workspace
-            </button>
+            <ActionButton tone="secondary" size="sm" onClick={() => setConnected(true)}>
+              Connect
+            </ActionButton>
           )}
         </div>
       </div>
 
-      <div className={connected ? "" : "pointer-events-none opacity-45"}>
+      <div className={connected ? "" : "pointer-events-none opacity-50"}>
         <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
           Deliver to Unified Inbox
         </div>
@@ -72,8 +72,11 @@ export function SourceSlackPanel({ initialConfig, onBack, onSave }: SourceSlackP
               key={item.id}
               className="flex items-center justify-between border-b border-hairline px-4 py-2 text-[13px] last:border-b-0"
             >
-              <span className={item.id === "general" ? "text-ink-muted" : "text-ink"}>
-                {item.label}
+              <span className="inline-flex items-center gap-2">
+                {item.hasEmblem && <ChannelEmblem channelId={item.id} size="sm" />}
+                <span className={item.id === "general" ? "text-ink-muted" : "text-ink"}>
+                  {item.label}
+                </span>
               </span>
               <CheckBox
                 checked={channels[item.id]}
@@ -91,9 +94,9 @@ export function SourceSlackPanel({ initialConfig, onBack, onSave }: SourceSlackP
               type="button"
               disabled={!connected}
               onClick={() => setStartMode(opt.id)}
-              className={`cursor-pointer rounded-[10px] border-[1.5px] p-2.5 text-left ${
+              className={`cursor-pointer rounded-[10px] border-[1.5px] p-2.5 text-left transition-colors ${
                 startMode === opt.id
-                  ? "border-accent bg-accent-soft/50"
+                  ? "border-accent bg-surface-selected"
                   : "border-hairline-strong bg-[var(--sheet-canvas)]"
               }`}
             >
@@ -117,7 +120,7 @@ export function SourceSlackPanel({ initialConfig, onBack, onSave }: SourceSlackP
         onBack={onBack}
         onSkip={onBack}
         onSaveReturn={() => onSave({ connected, channels, startMode, silenceBanners })}
-        disabledLabel="Connect workspace to save"
+        disabledLabel="Connect to save"
         isDisabled={!connected}
       />
     </SourceSetupShell>

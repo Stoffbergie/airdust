@@ -22,6 +22,10 @@ interface OnboardingOverlayProps {
     sourceId: K,
     config: SourceConfigMap[K],
   ) => void;
+  readonly onConnectAgent: (
+    clientLabel: string,
+    scopes: { readonly mail: boolean; readonly teams: boolean; readonly calendar: boolean },
+  ) => void;
   readonly onReturnToSettings: () => void;
   readonly onCloseToAgents: () => void;
   readonly onFinishOnboarding: () => void;
@@ -82,6 +86,7 @@ export function OnboardingOverlay({
   sourceConfigs,
   onChangeStep,
   onSaveSourceConfig,
+  onConnectAgent,
   onReturnToSettings,
   onCloseToAgents,
   onFinishOnboarding,
@@ -168,7 +173,8 @@ export function OnboardingOverlay({
         <ConnectAgentPanel
           showSteps={origin === "onboarding"}
           onBack={() => handleBack("calendar")}
-          onFinish={origin === "agents" ? onCloseToAgents : onFinishOnboarding}
+          onSkip={origin === "agents" ? onCloseToAgents : onFinishOnboarding}
+          onApprove={onConnectAgent}
         />
       );
   }

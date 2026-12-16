@@ -1,13 +1,33 @@
 import { X } from "lucide-react";
+import { useState } from "react";
 
-import { LAUNCH_THREAD_REPLIES } from "../lib/mockInboxData.ts";
+import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
-export function ChatThreadDrawer({ onClose }: { readonly onClose: () => void }) {
+interface ChatThreadDrawerProps {
+  readonly replies: ReadonlyArray<ChatEntry>;
+  readonly onAddReply: (body: string) => void;
+  readonly onClose: () => void;
+}
+
+export function ChatThreadDrawer({ replies, onAddReply, onClose }: ChatThreadDrawerProps) {
+  const [replyText, setReplyText] = useState("");
+
+  const handleSend = () => {
+    const trimmed = replyText.trim();
+    if (trimmed.length === 0) {
+      return;
+    }
+    onAddReply(trimmed);
+    setReplyText("");
+  };
+
   return (
     <aside className="flex w-[320px] shrink-0 flex-col border-l border-hairline bg-surface-subtle">
-      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-5">
-        <span className="text-[14px] font-semibold text-ink">Thread · 2 replies</span>
+      <header className="flex h-[50px] shrink-0 items-center justify-between border-b border-hairline px-5">
+        <span className="text-[14px] font-semibold text-ink">
+          Thread · {String(replies.length)} replies
+        </span>
         <button
           type="button"
           onClick={onClose}
@@ -18,9 +38,14 @@ export function ChatThreadDrawer({ onClose }: { readonly onClose: () => void }) 
         </button>
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto p-5">
-        {LAUNCH_THREAD_REPLIES.map((reply) => (
+        {replies.map((reply) => (
           <div key={reply.id} className="flex items-start gap-2.5">
-            <AvatarBadge initials={reply.initials} tint={reply.tint} size="sm" />
+            <AvatarBadge
+              initials={reply.initials}
+              tint={reply.tint}
+              avatarUrl={reply.avatarUrl}
+              size="sm"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
                 <span className="text-[13px] font-semibold text-ink">{reply.author}</span>
@@ -34,9 +59,16 @@ export function ChatThreadDrawer({ onClose }: { readonly onClose: () => void }) 
       <div className="border-t border-hairline p-3.5">
         <input
           type="text"
+          value={replyText}
+          onChange={(event) => setReplyText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              handleSend();
+            }
+          }}
           aria-label="Reply in thread"
           placeholder="Reply in thread..."
-          className="w-full rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3 py-2 text-[13px] text-ink outline-none focus:border-accent"
+          className="w-full rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3 py-2 text-[13px] text-ink outline-none focus:border-ink/40"
         />
       </div>
     </aside>

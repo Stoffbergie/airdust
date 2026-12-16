@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { NotesSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 
 interface SourceNotesPanelProps {
@@ -77,9 +78,9 @@ export function SourceNotesPanel({ initialConfig, onBack, onSave }: SourceNotesP
             key={opt.id}
             type="button"
             onClick={() => setPlacement(opt.id)}
-            className={`cursor-pointer rounded-[10px] border-[1.5px] p-3 text-left ${
+            className={`cursor-pointer rounded-[10px] border-[1.5px] p-3 text-left transition-colors ${
               placement === opt.id
-                ? "border-accent bg-accent-soft/50"
+                ? "border-accent bg-surface-selected"
                 : "border-hairline-strong bg-[var(--sheet-canvas)]"
             }`}
           >
@@ -90,20 +91,12 @@ export function SourceNotesPanel({ initialConfig, onBack, onSave }: SourceNotesP
       </div>
 
       <div className="mt-auto flex items-center justify-between pt-5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="airdust-press h-[38px] cursor-pointer rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3.5 text-[13.5px] font-medium text-ink"
-        >
+        <ActionButton tone="secondary" size="lg" onClick={onBack}>
           Back
-        </button>
-        <button
-          type="button"
-          onClick={() => onSave({ folders, placement })}
-          className="airdust-press h-[38px] cursor-pointer rounded-[9px] bg-accent px-5 text-[13.5px] font-semibold text-white hover:bg-accent-deep"
-        >
+        </ActionButton>
+        <ActionButton tone="primary" size="lg" onClick={() => onSave({ folders, placement })}>
           Save &amp; return
-        </button>
+        </ActionButton>
       </div>
     </SourceSetupShell>
   );

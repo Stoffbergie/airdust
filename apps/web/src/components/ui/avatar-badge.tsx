@@ -1,6 +1,8 @@
-import { CalendarDays, FilePenLine, Hash } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
 
 import type { AvatarTint, InboxItemKind } from "../../lib/workspaceTypes.ts";
+import { ChannelEmblem } from "./channel-emblem.tsx";
+import { SourceBrandIcon } from "./source-brand-icon.tsx";
 
 const TINT_CLASSES: Record<AvatarTint, string> = {
   a: "bg-[var(--av-a-bg)] text-[var(--av-a-fg)]",
@@ -8,47 +10,77 @@ const TINT_CLASSES: Record<AvatarTint, string> = {
   c: "bg-[var(--av-c-bg)] text-[var(--av-c-fg)]",
   d: "bg-[var(--av-d-bg)] text-[var(--av-d-fg)]",
   e: "bg-[var(--av-e-bg)] text-[var(--av-e-fg)]",
+  f: "bg-[var(--av-f-bg)] text-[var(--av-f-fg)]",
+  g: "bg-[var(--av-g-bg)] text-[var(--av-g-fg)]",
 };
 
 interface AvatarBadgeProps {
   readonly kind?: InboxItemKind | undefined;
   readonly initials?: string | undefined;
   readonly tint?: AvatarTint | undefined;
-  readonly size?: "sm" | "md" | undefined;
-  readonly selected?: boolean | undefined;
+  readonly avatarUrl?: string | undefined;
+  readonly channelId?: string | undefined;
+  readonly calendarDay?: string | undefined;
+  readonly size?: "sm" | "md" | "lg" | undefined;
 }
+
+const SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
+  sm: "h-6 w-6 text-[10px]",
+  md: "h-7 w-7 text-[11px]",
+  lg: "h-9 w-9 text-[12.5px]",
+};
+
+const CALENDAR_PX: Record<"sm" | "md" | "lg", number> = {
+  sm: 20,
+  md: 28,
+  lg: 32,
+};
 
 export function AvatarBadge({
   kind = "mail",
   initials = "AK",
   tint = "a",
+  avatarUrl,
+  channelId,
+  calendarDay = "15",
   size = "md",
-  selected = false,
 }: AvatarBadgeProps) {
-  const sizeClass = size === "sm" ? "h-5 w-5 text-[9.5px]" : "h-7 w-7 text-[11px]";
-  const iconSize = size === "sm" ? 11 : 13;
-
-  if (kind === "mail") {
+  if (kind === "channel") {
     return (
-      <span
-        className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${sizeClass} ${TINT_CLASSES[tint]}`}
-      >
+      <ChannelEmblem channelId={channelId ?? "product-launch"} size={size === "sm" ? "sm" : "md"} />
+    );
+  }
+
+  if (kind === "calendar") {
+    return <SourceBrandIcon kind="calendar" size={CALENDAR_PX[size]} dayNum={calendarDay} />;
+  }
+
+  const circle = (
+    <Avatar
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] ${SIZE_CLASSES[size]} ${TINT_CLASSES[tint]}`}
+    >
+      {avatarUrl !== undefined && (
+        <AvatarImage src={avatarUrl} alt="" className="h-full w-full object-cover" />
+      )}
+      <AvatarFallback className="inline-flex h-full w-full items-center justify-center">
         {initials}
+      </AvatarFallback>
+    </Avatar>
+  );
+
+  if (kind === "agent") {
+    return (
+      <span className="relative inline-flex shrink-0">
+        {circle}
+        <span
+          aria-hidden="true"
+          className="absolute -right-0.5 -bottom-0.5 inline-flex h-[13px] w-[13px] items-center justify-center rounded-full border border-[var(--sheet-list)] bg-[var(--sheet-canvas)] shadow-xs"
+        >
+          <SourceBrandIcon kind="claude" size={8} />
+        </span>
       </span>
     );
   }
 
-  const circleTone = selected
-    ? "bg-[var(--sheet-canvas)] text-ink shadow-[inset_0_0_0_1px_var(--hairline-strong)]"
-    : "bg-surface-sunk text-ink-secondary";
-
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-full ${sizeClass} ${circleTone}`}
-    >
-      {kind === "channel" && <Hash size={iconSize} strokeWidth={2.2} aria-hidden="true" />}
-      {kind === "calendar" && <CalendarDays size={iconSize} strokeWidth={2} aria-hidden="true" />}
-      {kind === "agent" && <FilePenLine size={iconSize} strokeWidth={2} aria-hidden="true" />}
-    </span>
-  );
+  return circle;
 }

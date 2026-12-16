@@ -1,5 +1,6 @@
 import type { SourceSetupId } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { ActionButton } from "./ui/action-button.tsx";
 
 interface OnboardingChoosePanelProps {
   readonly onSelectStep: (step: SourceSetupId) => void;
@@ -44,13 +45,13 @@ export function OnboardingChoosePanel({ onSelectStep, onSkip }: OnboardingChoose
             key={src.id}
             type="button"
             onClick={() => onSelectStep(src.id)}
-            className="flex w-full cursor-pointer items-center justify-between border-b border-hairline px-4 py-3 text-left last:border-b-0 hover:bg-accent-soft/45"
+            className="flex w-full cursor-pointer items-center justify-between border-b border-hairline px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-surface-hover"
           >
             <span className="inline-flex items-baseline gap-2">
               <span className="text-[14px] font-semibold text-ink">{src.name}</span>
               <span className="text-[12px] text-ink-muted">{src.meta}</span>
             </span>
-            <span className="text-[12.5px] font-semibold text-accent-deep">Set up →</span>
+            <span className="text-[12.5px] font-semibold text-ink">Set up →</span>
           </button>
         ))}
       </div>
@@ -62,32 +63,24 @@ export function OnboardingChoosePanel({ onSelectStep, onSkip }: OnboardingChoose
             key={src.id}
             type="button"
             onClick={() => onSelectStep(src.id)}
-            className="flex w-full cursor-pointer items-center justify-between border-b border-hairline px-4 py-3 text-left last:border-b-0 hover:bg-accent-soft/45"
+            className="flex w-full cursor-pointer items-center justify-between border-b border-hairline px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-surface-hover"
           >
             <span className="inline-flex items-baseline gap-2">
               <span className="text-[14px] font-medium text-ink">{src.name}</span>
               <span className="text-[12px] text-ink-muted">{src.meta}</span>
             </span>
-            <span className="text-[12.5px] font-semibold text-accent-deep">Set up →</span>
+            <span className="text-[12.5px] font-semibold text-ink">Set up →</span>
           </button>
         ))}
       </div>
 
       <div className="mt-auto flex items-center justify-between pt-5">
-        <button
-          type="button"
-          onClick={onSkip}
-          className="cursor-pointer text-[13px] font-medium text-ink-secondary hover:text-ink"
-        >
+        <ActionButton tone="ghost" size="md" onClick={onSkip}>
           Skip setup
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectStep("mail")}
-          className="airdust-press h-[38px] cursor-pointer rounded-[9px] bg-accent px-5 text-[13.5px] font-semibold text-white hover:bg-accent-deep"
-        >
+        </ActionButton>
+        <ActionButton tone="primary" size="lg" onClick={() => onSelectStep("mail")}>
           Start with Apple Mail
-        </button>
+        </ActionButton>
       </div>
     </SourceSetupShell>
   );

@@ -1,16 +1,27 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useState } from "react";
 
 import { DEFAULT_SOCKET_NAME } from "@airdust/client-runtime/daemonAddress";
 
-import type { SourceSetupId, SourceStatusSummary, ThemeId } from "../lib/workspaceTypes.ts";
+import type {
+  AppIconTheme,
+  SourceSetupId,
+  SourceStatusSummary,
+  ThemeId,
+} from "../lib/workspaceTypes.ts";
+import { AppIconTile } from "./ui/app-icon-tile.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface SettingsModalProps {
   readonly theme: ThemeId;
+  readonly appIcon: AppIconTheme;
+  readonly unloadOnClose: boolean;
+  readonly launchAtLogin: boolean;
   readonly sources: ReadonlyArray<SourceStatusSummary>;
   readonly onChangeTheme: (theme: ThemeId) => void;
+  readonly onChangeAppIcon: (icon: AppIconTheme) => void;
+  readonly onChangeUnloadOnClose: (next: boolean) => void;
+  readonly onChangeLaunchAtLogin: (next: boolean) => void;
   readonly onOpenSourceSetup: (source: SourceSetupId) => void;
   readonly onClose: () => void;
 }
@@ -22,44 +33,38 @@ const THEME_OPTIONS: ReadonlyArray<{ readonly id: ThemeId; readonly label: strin
   { id: "cold-carbon", label: "Cold carbon" },
 ];
 
+const ICON_OPTIONS: ReadonlyArray<{ readonly id: AppIconTheme; readonly label: string }> = [
+  { id: "cobalt", label: "Cobalt" },
+  { id: "carbon", label: "Carbon" },
+  { id: "stone", label: "Warm stone" },
+];
+
 function ThemePreviewSwatch({ id }: { readonly id: ThemeId }) {
   if (id === "system") {
     return (
       <span className="grid h-10 grid-cols-2 overflow-hidden rounded-[6px] border border-hairline-strong">
-        <span className="grid grid-cols-[14px_1fr] gap-0.5 bg-gradient-to-br from-[#dce5fa] to-[#edf1fb] p-1">
-          <span className="rounded-[2px] bg-white/70" />
-          <span className="rounded-[2px] bg-white" />
+        <span data-theme="daylight" className="grid grid-cols-[12px_1fr] bg-[var(--sidebar-bg)]">
+          <span className="border-r border-[var(--hairline)] bg-[var(--sidebar-bg)]" />
+          <span className="bg-[var(--sheet-canvas)]" />
         </span>
-        <span className="grid grid-cols-[14px_1fr] gap-0.5 border-l border-hairline-strong bg-[#0f131f] p-1">
-          <span className="rounded-[2px] bg-[#1c2234]" />
-          <span className="rounded-[2px] bg-[#141926]" />
+        <span
+          data-theme="cold-carbon"
+          className="grid grid-cols-[12px_1fr] border-l border-hairline-strong bg-[var(--sidebar-bg)]"
+        >
+          <span className="border-r border-[var(--hairline)] bg-[var(--sidebar-bg)]" />
+          <span className="bg-[var(--sheet-canvas)]" />
         </span>
-      </span>
-    );
-  }
-  if (id === "daylight") {
-    return (
-      <span className="grid h-10 grid-cols-[18px_26px_1fr] gap-0.5 rounded-[6px] border border-hairline-strong bg-gradient-to-br from-[#dce5fa] to-[#cbd6f0] p-1">
-        <span className="rounded-[3px] bg-white/55" />
-        <span className="rounded-[3px] bg-white/88" />
-        <span className="rounded-[3px] bg-white" />
-      </span>
-    );
-  }
-  if (id === "warm-stone") {
-    return (
-      <span className="grid h-10 grid-cols-[18px_26px_1fr] gap-0.5 rounded-[6px] border border-hairline-strong bg-[#ece8df] p-1">
-        <span className="rounded-[3px] bg-white/45" />
-        <span className="rounded-[3px] bg-[#f8f6f2]" />
-        <span className="rounded-[3px] bg-[#fcfbf8]" />
       </span>
     );
   }
   return (
-    <span className="grid h-10 grid-cols-[18px_26px_1fr] gap-0.5 rounded-[6px] border border-white/12 bg-[#0d1018] p-1">
-      <span className="rounded-[3px] bg-[#151a26]" />
-      <span className="rounded-[3px] bg-[#1a2030]" />
-      <span className="rounded-[3px] bg-[#111520]" />
+    <span
+      data-theme={id}
+      className="grid h-10 grid-cols-[18px_28px_1fr] overflow-hidden rounded-[6px] border border-hairline-strong bg-[var(--sheet-canvas)]"
+    >
+      <span className="border-r border-[var(--hairline)] bg-[var(--sidebar-bg)]" />
+      <span className="border-r border-[var(--hairline)] bg-[var(--sheet-list)]" />
+      <span className="bg-[var(--sheet-canvas)]" />
     </span>
   );
 }
@@ -80,13 +85,13 @@ function ThemeRadioGrid({
           onChangeTheme(next);
         }
       }}
-      className="mb-5 grid grid-cols-4 gap-2"
+      className="mb-4 grid grid-cols-4 gap-2"
     >
       {THEME_OPTIONS.map((opt) => (
         <Radio
           key={opt.id}
           value={opt.id}
-          className="flex cursor-pointer flex-col gap-1.5 rounded-[10px] border-[1.5px] border-hairline-strong p-2 text-left transition-colors hover:bg-surface-hover data-[checked]:border-accent data-[checked]:bg-accent-soft/50"
+          className="flex cursor-pointer flex-col gap-1.5 rounded-[10px] border-[1.5px] border-hairline-strong p-2 text-left transition-colors hover:bg-surface-hover data-[checked]:border-accent data-[checked]:bg-surface-selected"
         >
           <ThemePreviewSwatch id={opt.id} />
           <span className="text-[12px] font-semibold text-ink">{opt.label}</span>
@@ -96,32 +101,70 @@ function ThemeRadioGrid({
   );
 }
 
+function AppIconRadioGrid({
+  appIcon,
+  onChangeAppIcon,
+}: {
+  readonly appIcon: AppIconTheme;
+  readonly onChangeAppIcon: (icon: AppIconTheme) => void;
+}) {
+  return (
+    <RadioGroup
+      aria-label="App icon"
+      value={appIcon}
+      onValueChange={(next) => {
+        if (next !== null) {
+          onChangeAppIcon(next);
+        }
+      }}
+      className="mb-5 grid grid-cols-3 gap-2.5"
+    >
+      {ICON_OPTIONS.map((opt) => (
+        <Radio
+          key={opt.id}
+          value={opt.id}
+          className="flex cursor-pointer flex-col items-center gap-2 rounded-[10px] border-[1.5px] border-hairline-strong px-3 py-3 text-center transition-colors hover:bg-surface-hover data-[checked]:border-accent data-[checked]:bg-surface-selected"
+        >
+          <AppIconTile theme={opt.id} size="md" />
+          <span className="text-[12.5px] font-semibold text-ink">{opt.label}</span>
+        </Radio>
+      ))}
+    </RadioGroup>
+  );
+}
+
 export function SettingsModal({
   theme,
+  appIcon,
+  unloadOnClose,
+  launchAtLogin,
   sources,
   onChangeTheme,
+  onChangeAppIcon,
+  onChangeUnloadOnClose,
+  onChangeLaunchAtLogin,
   onOpenSourceSetup,
   onClose,
 }: SettingsModalProps) {
-  const [unloadOnClose, setUnloadOnClose] = useState(true);
-  const [launchAtLogin, setLaunchAtLogin] = useState(true);
-
   return (
     <OverlayShell onClose={onClose} title="Settings" widthClass="w-[600px]">
-      <header className="flex h-[50px] items-center justify-between border-b border-hairline pr-4 pl-5">
+      <header className="flex h-[54px] items-center justify-between border-b border-hairline pr-4 pl-5">
         <span className="text-[14.5px] font-semibold text-ink">Settings</span>
         <button
           type="button"
           onClick={onClose}
-          className="cursor-pointer text-[12.5px] font-medium text-accent-deep hover:underline"
+          className="cursor-pointer text-[12.5px] font-semibold text-ink hover:underline"
         >
           Done
         </button>
       </header>
 
-      <div className="flex flex-col px-5 pt-4 pb-3">
+      <div className="flex max-h-[75vh] flex-col overflow-y-auto px-5 pt-4 pb-3">
         <div className="mb-2 text-[12px] font-semibold text-ink-muted">Appearance</div>
         <ThemeRadioGrid theme={theme} onChangeTheme={onChangeTheme} />
+
+        <div className="mb-2 text-[12px] font-semibold text-ink-muted">App icon</div>
+        <AppIconRadioGrid appIcon={appIcon} onChangeAppIcon={onChangeAppIcon} />
 
         <div className="mb-1 text-[12px] font-semibold text-ink-muted">Sources</div>
         <div className="mb-4 border-t border-hairline">
@@ -130,7 +173,7 @@ export function SettingsModal({
               key={src.id}
               type="button"
               onClick={() => onOpenSourceSetup(src.id)}
-              className="flex w-full cursor-pointer items-center justify-between border-b border-hairline py-2.5 text-left last:border-b-0 hover:opacity-85"
+              className="flex w-full cursor-pointer items-center justify-between border-b border-hairline py-2.5 text-left last:border-b-0 hover:opacity-80"
             >
               <div>
                 <span
@@ -142,7 +185,7 @@ export function SettingsModal({
                 </span>
                 <span className="ml-2 text-[12px] text-ink-muted">{src.summary}</span>
               </div>
-              <span className="text-[12.5px] font-semibold text-accent-deep">
+              <span className="text-[12.5px] font-semibold text-ink">
                 {src.configured ? "Configure…" : "Set up…"}
               </span>
             </button>
@@ -162,7 +205,7 @@ export function SettingsModal({
             </div>
             <ToggleSwitch
               checked={unloadOnClose}
-              onChange={setUnloadOnClose}
+              onChange={onChangeUnloadOnClose}
               label="Unload interface when window closes"
             />
           </div>
@@ -170,7 +213,7 @@ export function SettingsModal({
             <span className="text-[13.5px] font-medium text-ink">Launch at login</span>
             <ToggleSwitch
               checked={launchAtLogin}
-              onChange={setLaunchAtLogin}
+              onChange={onChangeLaunchAtLogin}
               label="Launch at login"
             />
           </div>

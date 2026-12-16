@@ -18,8 +18,8 @@ export function OverlayShell({
 }: OverlayShellProps) {
   const positionClass =
     align === "top"
-      ? "top-[96px] left-1/2 -translate-x-1/2"
-      : "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2";
+      ? "airdust-dialog-top-enter inset-x-0 top-[96px] bottom-auto mx-auto"
+      : "airdust-dialog-center-enter inset-0 m-auto";
 
   return (
     <Dialog
@@ -30,9 +30,9 @@ export function OverlayShell({
         }
       }}
     >
-      <DialogBackdrop className="fixed inset-0 z-50 bg-[#0f162e]/30 backdrop-blur-[2px]" />
+      <DialogBackdrop className="airdust-backdrop-enter fixed inset-0 z-50 bg-[var(--backdrop-scrim)] backdrop-blur-[2px]" />
       <DialogContent
-        className={`fixed z-50 m-0 max-w-[calc(100vw-32px)] overflow-hidden rounded-[16px] border border-hairline-strong bg-[var(--sheet-canvas)] p-0 text-ink shadow-[0_28px_70px_-16px_rgba(22,28,68,0.32),0_6px_16px_rgba(22,28,68,0.10)] outline-none ${positionClass} ${widthClass}`}
+        className={`fixed z-50 h-fit max-w-[calc(100vw-32px)] overflow-hidden rounded-[16px] border border-hairline bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-modal)] outline-none ${positionClass} ${widthClass}`}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {children}
