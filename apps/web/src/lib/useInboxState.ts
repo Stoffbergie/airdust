@@ -2,11 +2,13 @@ import { toast } from "@ui-sdk/react/toast";
 import { useRef, useState } from "react";
 
 import { INITIAL_INBOX_ITEMS } from "./mockInboxData.ts";
-import type { InboxItem, RsvpStatus, SentReply } from "./workspaceTypes.ts";
+import type { AttachedFileItem, InboxItem, RsvpStatus, SentReply } from "./workspaceTypes.ts";
 
 export interface DraftEditState {
   readonly claimRemoved: boolean;
   readonly closingText: string;
+  readonly recipient?: string | undefined;
+  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
 }
 
 export const DEFAULT_DRAFT_CLOSING =
@@ -101,7 +103,7 @@ function useRsvpAndDraftState() {
     toast(rsvpToastMessage(invite?.sender ?? "invite", status));
   };
 
-  const addMailReply = (itemId: string, body: string, account: string) => {
+  const addMailReply = (itemId: string, body: string, account: string, recipients?: string) => {
     nextReplyId.current += 1;
     const reply: SentReply = {
       id: `reply-${String(nextReplyId.current)}`,
@@ -109,9 +111,10 @@ function useRsvpAndDraftState() {
       time: "Just now",
       body,
       account,
+      recipients,
     };
     setMailReplies((prev) => ({ ...prev, [itemId]: [...(prev[itemId] ?? []), reply] }));
-    toast(`Sent reply via ${account}`);
+    toast(recipients !== undefined ? `Sent reply to ${recipients}` : `Sent reply via ${account}`);
   };
 
   const updateDraftEdit = (itemId: string, patch: Partial<DraftEditState>) => {
@@ -166,18 +169,42 @@ function createRemoveFromQueue(
   };
 }
 
+function useAddAgentDraft(
+  setAllKnownItems: React.Dispatch<React.SetStateAction<ReadonlyArray<InboxItem>>>,
+  setInboxItems: React.Dispatch<React.SetStateAction<ReadonlyArray<InboxItem>>>,
+  updateDraftEdit: (itemId: string, patch: Partial<DraftEditState>) => void,
+  setSelectedInboxId: React.Dispatch<React.SetStateAction<string | null>>,
+) {
+  const nextDraftId = useRef(0);
+  return (
+    target: string,
+    subject: string,
+    body: string,
+    attachments: ReadonlyArray<AttachedFileItem>,
+  ) => {
+    nextDraftId.current += 1;
+    const id = `draft-local-${String(nextDraftId.current)}`;
+    const draftItem = buildLocalDraftItem(id, target, subject, body);
+    setAllKnownItems((prev) => [draftItem, ...prev]);
+    setInboxItems((prev) => [draftItem, ...prev]);
+    updateDraftEdit(id, { closingText: body, recipient: target, attachments });
+    setSelectedInboxId(id);
+    toast("Saved local agent draft for review");
+  };
+}
+
 interface MailEnabledFlags {
   readonly workEnabled: boolean;
   readonly personalEnabled: boolean;
 }
 
 export function useInboxState(mailEnabled: MailEnabledFlags) {
+  const [allKnownItems, setAllKnownItems] = useState<ReadonlyArray<InboxItem>>(INITIAL_INBOX_ITEMS);
   const [inboxItems, setInboxItems] = useState<ReadonlyArray<InboxItem>>(INITIAL_INBOX_ITEMS);
   const [accountFilter, setAccountFilter] = useState<string | null>(null);
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(
     INITIAL_INBOX_ITEMS[0]?.id ?? null,
   );
-  const nextDraftId = useRef(0);
   const extras = useRsvpAndDraftState();
 
   const enabledInboxItems = inboxItems.filter((item) => isMailAccountEnabled(item, mailEnabled));
@@ -185,9 +212,7 @@ export function useInboxState(mailEnabled: MailEnabledFlags) {
     accountFilter === null
       ? enabledInboxItems
       : enabledInboxItems.filter((item) => item.account === accountFilter);
-  const allEnabledItems = INITIAL_INBOX_ITEMS.filter((item) =>
-    isMailAccountEnabled(item, mailEnabled),
-  );
+  const allEnabledItems = allKnownItems.filter((item) => isMailAccountEnabled(item, mailEnabled));
   const selectedInboxItem = resolveSelectedInboxItem(
     visibleInboxItems,
     allEnabledItems,
@@ -198,6 +223,13 @@ export function useInboxState(mailEnabled: MailEnabledFlags) {
     inboxItems,
     visibleInboxItems,
     setInboxItems,
+    setSelectedInboxId,
+  );
+
+  const addAgentDraft = useAddAgentDraft(
+    setAllKnownItems,
+    setInboxItems,
+    extras.updateDraftEdit,
     setSelectedInboxId,
   );
 
@@ -219,14 +251,7 @@ export function useInboxState(mailEnabled: MailEnabledFlags) {
     snoozeItem: (id: string, untilLabel: string) =>
       removeFromQueue(id, `Snoozed until ${untilLabel} ·`),
     approveDraftItem: (id: string) => removeFromQueue(id, "Queued send (10s undo) ·", 10_000),
-    addAgentDraft: (target: string, subject: string, body: string) => {
-      nextDraftId.current += 1;
-      const id = `draft-local-${String(nextDraftId.current)}`;
-      setInboxItems((prev) => [buildLocalDraftItem(id, target, subject, body), ...prev]);
-      extras.updateDraftEdit(id, { closingText: body });
-      setSelectedInboxId(id);
-      toast("Saved local agent draft for review");
-    },
+    addAgentDraft,
     toggleFlag: (id: string) =>
       setInboxItems((p) => p.map((it) => (it.id === id ? { ...it, flagged: !it.flagged } : it))),
     ...extras,

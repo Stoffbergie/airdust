@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Trash2 } from "lucide-react";
 import { DEFAULT_DRAFT_CLOSING, type DraftEditState } from "../lib/useInboxState.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
+import { AttachmentChip } from "./ui/attachment-chip.tsx";
 import { DraftRefPill } from "./ui/draft-ref-pill.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
@@ -117,6 +118,11 @@ export function AgentDraftPane({
   const closingText = draftEdit?.closingText ?? DEFAULT_DRAFT_CLOSING;
   const isDanielDraft = item.id === "draft-daniel";
   const canApprove = !isDanielDraft || claimRemoved;
+  const draftRef = isDanielDraft ? "airdust:draft/dk-42" : `airdust:draft/${item.id}`;
+  const recipientLine =
+    draftEdit?.recipient ??
+    (isDanielDraft ? "Daniel Kessler" : item.sender.replace(/^Draft · /, ""));
+  const attachments = draftEdit?.attachments ?? [];
 
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
@@ -125,7 +131,7 @@ export function AgentDraftPane({
           <span className="text-[12.5px] text-ink-secondary">
             Draft by Claude Desktop · {item.account}
           </span>
-          <DraftRefPill value="airdust:draft/dk-42" onCopied={(ref) => toast(`Copied ${ref}`)} />
+          <DraftRefPill value={draftRef} onCopied={(ref) => toast(`Copied ${ref}`)} />
         </div>
         <IconTooltip label="Discard draft">
           <button
@@ -145,8 +151,7 @@ export function AgentDraftPane({
             {isDanielDraft ? "Re: Contract renewal redlines · §4.2" : item.title}
           </h2>
           <div className="mt-1.5 text-[13px] text-ink-muted">
-            To {isDanielDraft ? "Daniel Kessler" : item.sender.replace(/^Draft · /, "")} · Sending
-            from dirk@tidewell.co (known recipient)
+            To {recipientLine} · Sending from dirk@tidewell.co (known recipient)
           </div>
 
           <div className="mt-7 max-w-[64ch] space-y-4 text-[15px] leading-[1.65] text-ink">
@@ -158,6 +163,13 @@ export function AgentDraftPane({
               onChange={(event) => onUpdateDraftEdit({ closingText: event.target.value })}
               className="-ml-1 w-full resize-none rounded-[7px] border border-transparent bg-transparent p-1 text-[15px] leading-[1.65] text-ink hover:border-hairline focus:border-hairline-strong"
             />
+            {attachments.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {attachments.map((file) => (
+                  <AttachmentChip key={file.id} name={file.name} size={file.size} />
+                ))}
+              </div>
+            )}
           </div>
 
           {isDanielDraft && <DraftSourcesCited onJumpToSource={onJumpToSource} />}

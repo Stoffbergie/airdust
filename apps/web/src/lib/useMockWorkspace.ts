@@ -3,12 +3,13 @@ import { toast } from "@ui-sdk/react/toast";
 import { useRef, useState, useSyncExternalStore } from "react";
 
 import { MOCK_TODAY_DAY } from "./mockCalendarData.ts";
-import { CHANNEL_MESSAGES } from "./mockChatData.ts";
+import { CHANNEL_MESSAGES, LAUNCH_THREAD_REPLIES } from "./mockChatData.ts";
 import { useAgentsAndSourcesState } from "./useAgentsAndSourcesState.ts";
 import { useInboxState } from "./useInboxState.ts";
 import type {
   ActiveModal,
   AppIconTheme,
+  AttachedFileItem,
   ChatEntry,
   NavSection,
   ResolvedThemeId,
@@ -92,7 +93,7 @@ function useGlobalShortcuts(disabled: boolean, onModal: (modal: ActiveModal) => 
   );
 }
 
-function usePreferencesAndChatState() {
+function usePreferencesState() {
   const [theme, setThemeState] = useState<ThemeId>(() =>
     readStoredString(
       "airdust.theme",
@@ -109,9 +110,6 @@ function usePreferencesAndChatState() {
   const [launchAtLogin, setLaunchState] = useState(() =>
     readStoredBool("airdust.launchAtLogin", true),
   );
-  const [chatMessagesByKey, setChatMessagesByKey] =
-    useState<Record<string, ReadonlyArray<ChatEntry>>>(CHANNEL_MESSAGES);
-  const nextChatId = useRef(0);
   const resolvedTheme = useResolvedTheme(theme);
 
   return {
@@ -136,8 +134,20 @@ function usePreferencesAndChatState() {
       setLaunchState(next);
       writeStored("airdust.launchAtLogin", String(next));
     },
+  };
+}
+
+function useChatState() {
+  const [chatMessagesByKey, setChatMessagesByKey] =
+    useState<Record<string, ReadonlyArray<ChatEntry>>>(CHANNEL_MESSAGES);
+  const [threadReplies, setThreadReplies] =
+    useState<ReadonlyArray<ChatEntry>>(LAUNCH_THREAD_REPLIES);
+  const nextChatId = useRef(0);
+
+  return {
     chatMessagesByKey,
-    addChatMessage: (key: string, body: string) => {
+    threadReplies,
+    addChatMessage: (key: string, body: string, attachments?: ReadonlyArray<AttachedFileItem>) => {
       nextChatId.current += 1;
       const entry: ChatEntry = {
         id: `chat-${String(nextChatId.current)}`,
@@ -146,9 +156,25 @@ function usePreferencesAndChatState() {
         tint: "e",
         time: "Just now",
         body,
+        attachments,
       };
       setChatMessagesByKey((prev) => ({ ...prev, [key]: [...(prev[key] ?? []), entry] }));
       toast(`Posted to ${key}`);
+    },
+    addThreadReply: (body: string) => {
+      nextChatId.current += 1;
+      setThreadReplies((prev) => [
+        ...prev,
+        {
+          id: `tr-${String(nextChatId.current)}`,
+          author: "You",
+          initials: "DB",
+          tint: "e",
+          time: "Just now",
+          body,
+        },
+      ]);
+      toast("Replied in thread");
     },
   };
 }
@@ -162,7 +188,8 @@ export function useMockWorkspace() {
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
   const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>("onboarding");
-  const prefs = usePreferencesAndChatState();
+  const prefs = usePreferencesState();
+  const chat = useChatState();
   const agentsAndSources = useAgentsAndSourcesState();
   const inbox = useInboxState(agentsAndSources.sourceConfigs.mail);
 
@@ -170,6 +197,7 @@ export function useMockWorkspace() {
 
   return {
     ...prefs,
+    ...chat,
     section,
     setSection,
     sidebarOpen,

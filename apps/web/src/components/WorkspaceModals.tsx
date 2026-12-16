@@ -2,6 +2,7 @@ import type {
   ActiveModal,
   AgentConnection,
   AppIconTheme,
+  AttachedFileItem,
   InboxItem,
   NavSection,
   RsvpStatus,
@@ -36,8 +37,17 @@ interface WorkspaceModalsProps {
   readonly onJumpTo: (section: NavSection, inboxId?: string) => void;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCompose: () => void;
-  readonly onPostToChannel: (channelId: string, body: string) => void;
-  readonly onSaveAgentDraft: (target: string, subject: string, body: string) => void;
+  readonly onPostToChannel: (
+    channelId: string,
+    body: string,
+    attachments: ReadonlyArray<AttachedFileItem>,
+  ) => void;
+  readonly onSaveAgentDraft: (
+    target: string,
+    subject: string,
+    body: string,
+    attachments: ReadonlyArray<AttachedFileItem>,
+  ) => void;
   readonly onOpenSourceSetup: (source: SourceSetupId) => void;
   readonly onSnoozeCurrent: (detail: string) => void;
   readonly onApproveResearch: () => void;

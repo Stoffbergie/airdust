@@ -25,7 +25,12 @@ interface InboxWorkspaceViewProps {
   readonly onUpdateDraftEdit: (itemId: string, patch: Partial<DraftEditState>) => void;
   readonly onToggleFlag: (id: string) => void;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
-  readonly onSendMailReply: (itemId: string, body: string, account: string) => void;
+  readonly onSendMailReply: (
+    itemId: string,
+    body: string,
+    account: string,
+    recipients?: string,
+  ) => void;
   readonly onSendChatMessage: (channelKey: string, body: string) => void;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
@@ -88,7 +93,9 @@ export function InboxWorkspaceView({
           onDelete={onDelete}
           onToggleFlag={onToggleFlag}
           onOpenSnooze={onOpenSnooze}
-          onSendReply={(body) => onSendMailReply(selectedItem.id, body, selectedItem.account)}
+          onSendReply={(body, recipients) =>
+            onSendMailReply(selectedItem.id, body, selectedItem.account, recipients)
+          }
         />
       )}
       {selectedItem?.kind === "channel" && (

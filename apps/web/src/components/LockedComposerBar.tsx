@@ -8,7 +8,7 @@ interface LockedComposerBarProps {
   readonly lockedAccount: string;
   readonly replyRecipients?: ReadonlyArray<string> | undefined;
   readonly inputRef?: RefObject<HTMLInputElement | null> | undefined;
-  readonly onSend: (text: string) => void;
+  readonly onSend: (text: string, recipients?: string) => void;
 }
 
 export function LockedComposerBar({
@@ -22,12 +22,17 @@ export function LockedComposerBar({
   const [replyMode, setReplyMode] = useState<"all" | "single">("all");
   const hasMultipleRecipients = replyRecipients !== undefined && replyRecipients.length > 1;
 
+  let activeRecipients: string | undefined;
+  if (replyRecipients !== undefined && replyRecipients.length > 0) {
+    activeRecipients = replyMode === "all" ? replyRecipients.join(", ") : replyRecipients[0];
+  }
+
   const handleSubmit = () => {
     const trimmed = draft.trim();
     if (trimmed.length === 0) {
       return;
     }
-    onSend(trimmed);
+    onSend(trimmed, activeRecipients);
     setDraft("");
   };
 
@@ -49,9 +54,7 @@ export function LockedComposerBar({
                   size="sm"
                 />
               )}
-              <span className="truncate text-ink-muted">
-                {replyMode === "all" ? replyRecipients.join(", ") : replyRecipients[0]}
-              </span>
+              <span className="truncate text-ink-muted">{activeRecipients}</span>
             </div>
             <span className="shrink-0 text-[11.5px] text-ink-muted">{lockedAccount}</span>
           </div>

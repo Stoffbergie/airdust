@@ -57,8 +57,10 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       <ChatStreamView
         activeChannelId={ws.activeChannelId}
         chatMessagesByKey={ws.chatMessagesByKey}
+        threadReplies={ws.threadReplies}
         onSelectChannel={ws.setActiveChannelId}
         onSendChatMessage={ws.addChatMessage}
+        onAddThreadReply={ws.addThreadReply}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onOpenCompose={() => ws.setActiveModal("compose")}
       />
@@ -188,13 +190,13 @@ export function App() {
           ws.setSection("chats");
         }}
         onOpenCompose={() => ws.setActiveModal("compose")}
-        onPostToChannel={(channelId, body) => {
-          ws.addChatMessage(channelId, body);
+        onPostToChannel={(channelId, body, attachments) => {
+          ws.addChatMessage(channelId, body, attachments);
           ws.setActiveChannelId(channelId);
           ws.setSection("chats");
         }}
-        onSaveAgentDraft={(target, subject, body) => {
-          ws.addAgentDraft(target, subject, body);
+        onSaveAgentDraft={(target, subject, body, attachments) => {
+          ws.addAgentDraft(target, subject, body, attachments);
           ws.setAccountFilter(null);
           ws.setSection("inbox");
         }}

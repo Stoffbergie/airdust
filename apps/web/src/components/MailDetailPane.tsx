@@ -18,7 +18,7 @@ interface MailDetailPaneProps {
   readonly onDelete: (id: string) => void;
   readonly onToggleFlag: (id: string) => void;
   readonly onOpenSnooze: () => void;
-  readonly onSendReply: (body: string) => void;
+  readonly onSendReply: (body: string, recipients?: string) => void;
 }
 
 const TOOLBAR_BTN =
@@ -171,7 +171,11 @@ function MailRepliesList({ replies }: { readonly replies: ReadonlyArray<SentRepl
             <div className="flex items-center gap-2.5">
               <AvatarBadge initials="DB" tint="e" size="sm" />
               <span className="text-[13.5px] font-semibold text-ink">{reply.author}</span>
-              <span className="text-[12px] text-ink-muted">via {reply.account}</span>
+              <span className="text-[12px] text-ink-muted">
+                {reply.recipients !== undefined
+                  ? `to ${reply.recipients} · via ${reply.account}`
+                  : `via ${reply.account}`}
+              </span>
             </div>
             <span className="text-[12px] text-ink-muted tabular-nums">{reply.time}</span>
           </div>

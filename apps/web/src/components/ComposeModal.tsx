@@ -8,19 +8,28 @@ import {
   MODE_OPTIONS,
   wrapSelection,
   type ComposeMode,
-  type DraftAttachment,
   type FormatKind,
   type ModeDraft,
 } from "../lib/composeHelpers.ts";
 import { TIDEWELL_CHANNELS } from "../lib/mockChatData.ts";
+import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { AttachmentChip } from "./ui/attachment-chip.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
 interface ComposeModalProps {
-  readonly onPostToChannel: (channelId: string, body: string) => void;
-  readonly onSaveAgentDraft: (target: string, subject: string, body: string) => void;
+  readonly onPostToChannel: (
+    channelId: string,
+    body: string,
+    attachments: ReadonlyArray<AttachedFileItem>,
+  ) => void;
+  readonly onSaveAgentDraft: (
+    target: string,
+    subject: string,
+    body: string,
+    attachments: ReadonlyArray<AttachedFileItem>,
+  ) => void;
   readonly onClose: () => void;
 }
 
@@ -150,7 +159,7 @@ function ComposeAttachmentsRow({
   attachments,
   onRemove,
 }: {
-  readonly attachments: ReadonlyArray<DraftAttachment>;
+  readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly onRemove: (id: string) => void;
 }) {
   if (attachments.length === 0) {
@@ -200,10 +209,10 @@ export function ComposeModal({ onPostToChannel, onSaveAgentDraft, onClose }: Com
 
   const handleSend = () => {
     if (!canSend) return;
-    if (mode === "teams") onPostToChannel(current.target, current.body.trim());
-    else if (mode === "agent")
-      onSaveAgentDraft(current.target, current.subject, current.body.trim());
-    else toast(`Sent to ${current.target}`);
+    if (mode === "teams") onPostToChannel(current.target, current.body.trim(), current.attachments);
+    else if (mode === "agent") {
+      onSaveAgentDraft(current.target, current.subject, current.body.trim(), current.attachments);
+    } else toast(`Sent to ${current.target}`);
     onClose();
   };
 

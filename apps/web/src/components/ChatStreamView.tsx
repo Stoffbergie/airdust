@@ -6,6 +6,7 @@ import type { ChatEntry, DirectMessageThread } from "../lib/workspaceTypes.ts";
 import { ChatListPane } from "./ChatListPane.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
+import { AttachmentChip } from "./ui/attachment-chip.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
@@ -13,8 +14,10 @@ import { IconTooltip } from "./ui/icon-tooltip.tsx";
 interface ChatStreamViewProps {
   readonly activeChannelId: string;
   readonly chatMessagesByKey: Readonly<Record<string, ReadonlyArray<ChatEntry>>>;
+  readonly threadReplies: ReadonlyArray<ChatEntry>;
   readonly onSelectChannel: (id: string) => void;
   readonly onSendChatMessage: (conversationKey: string, body: string) => void;
+  readonly onAddThreadReply: (body: string) => void;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
 }
@@ -39,10 +42,12 @@ function dmToMessages(
 
 function ChatMessageFeed({
   messages,
+  threadReplyCount,
   emptyLabel,
   onOpenThread,
 }: {
   readonly messages: ReadonlyArray<ChatEntry>;
+  readonly threadReplyCount: number;
   readonly emptyLabel: string;
   readonly onOpenThread: () => void;
 }) {
@@ -74,13 +79,20 @@ function ChatMessageFeed({
                 <span className="text-[12px] text-ink-muted tabular-nums">{msg.time}</span>
               </div>
               <p className="mt-1 text-[14.5px] leading-[1.55] text-ink">{msg.body}</p>
+              {msg.attachments !== undefined && msg.attachments.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {msg.attachments.map((file) => (
+                    <AttachmentChip key={file.id} name={file.name} size={file.size} />
+                  ))}
+                </div>
+              )}
               {msg.replyCount !== undefined && (
                 <button
                   type="button"
                   onClick={onOpenThread}
                   className="mt-2.5 inline-flex cursor-pointer items-center border-l border-hairline-strong pl-2.5 text-[12.5px] font-medium text-ink-secondary hover:text-ink"
                 >
-                  {msg.replyCount} replies
+                  {String(threadReplyCount)} replies
                 </button>
               )}
             </div>
@@ -167,8 +179,10 @@ function ChatHeaderBar({
 export function ChatStreamView({
   activeChannelId,
   chatMessagesByKey,
+  threadReplies,
   onSelectChannel,
   onSendChatMessage,
+  onAddThreadReply,
   onOpenSearch,
   onOpenCompose,
 }: ChatStreamViewProps) {
@@ -224,6 +238,7 @@ export function ChatStreamView({
           <div className="flex-1 overflow-y-auto">
             <ChatMessageFeed
               messages={messages}
+              threadReplyCount={threadReplies.length}
               emptyLabel={`No new messages in ${channelName} yet.`}
               onOpenThread={() => setThreadOpen(true)}
             />
@@ -239,7 +254,13 @@ export function ChatStreamView({
           </div>
         </div>
 
-        {showThread && <ChatThreadDrawer onClose={() => setThreadOpen(false)} />}
+        {showThread && (
+          <ChatThreadDrawer
+            replies={threadReplies}
+            onAddReply={onAddThreadReply}
+            onClose={() => setThreadOpen(false)}
+          />
+        )}
       </main>
     </>
   );

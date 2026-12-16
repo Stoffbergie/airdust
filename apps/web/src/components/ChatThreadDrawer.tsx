@@ -1,35 +1,25 @@
-import { toast } from "@ui-sdk/react/toast";
 import { X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { LAUNCH_THREAD_REPLIES } from "../lib/mockChatData.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
-export function ChatThreadDrawer({ onClose }: { readonly onClose: () => void }) {
-  const [replies, setReplies] = useState<ReadonlyArray<ChatEntry>>(LAUNCH_THREAD_REPLIES);
+interface ChatThreadDrawerProps {
+  readonly replies: ReadonlyArray<ChatEntry>;
+  readonly onAddReply: (body: string) => void;
+  readonly onClose: () => void;
+}
+
+export function ChatThreadDrawer({ replies, onAddReply, onClose }: ChatThreadDrawerProps) {
   const [replyText, setReplyText] = useState("");
-  const nextId = useRef(0);
 
   const handleSend = () => {
     const trimmed = replyText.trim();
     if (trimmed.length === 0) {
       return;
     }
-    nextId.current += 1;
-    setReplies((prev) => [
-      ...prev,
-      {
-        id: `tr-${String(nextId.current)}`,
-        author: "You",
-        initials: "DB",
-        tint: "e",
-        time: "Just now",
-        body: trimmed,
-      },
-    ]);
+    onAddReply(trimmed);
     setReplyText("");
-    toast("Replied in thread");
   };
 
   return (

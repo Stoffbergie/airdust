@@ -54,12 +54,20 @@ export interface InboxItem {
   readonly cue?: string;
 }
 
+export interface AttachedFileItem {
+  readonly id: string;
+  readonly name: string;
+  readonly size: string;
+  readonly file?: File | undefined;
+}
+
 export interface SentReply {
   readonly id: string;
   readonly author: string;
   readonly time: string;
   readonly body: string;
   readonly account: string;
+  readonly recipients?: string | undefined;
 }
 
 export interface ChatChannel {
@@ -89,6 +97,7 @@ export interface ChatEntry {
   readonly body: string;
   readonly highlighted?: boolean;
   readonly replyCount?: number;
+  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
 }
 
 export interface CalendarEventItem {

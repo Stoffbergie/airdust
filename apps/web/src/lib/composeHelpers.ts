@@ -1,17 +1,13 @@
+import type { AttachedFileItem } from "./workspaceTypes.ts";
+
 export type ComposeMode = "email" | "teams" | "agent";
 export type FormatKind = "bold" | "italic" | "underline" | "link";
-
-export interface DraftAttachment {
-  readonly id: string;
-  readonly name: string;
-  readonly size: string;
-}
 
 export interface ModeDraft {
   readonly target: string;
   readonly subject: string;
   readonly body: string;
-  readonly attachments: ReadonlyArray<DraftAttachment>;
+  readonly attachments: ReadonlyArray<AttachedFileItem>;
 }
 
 export const MODE_OPTIONS: ReadonlyArray<{ readonly value: ComposeMode; readonly label: string }> =
@@ -67,8 +63,8 @@ export function wrapSelection(
   };
 }
 
-export function createAttachmentFromFile(file: File, seq: number): DraftAttachment {
+export function createAttachmentFromFile(file: File, seq: number): AttachedFileItem {
   const kb = Math.max(1, Math.round(file.size / 1024));
   const size = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${String(kb)} KB`;
-  return { id: `f-${String(seq)}`, name: file.name, size };
+  return { id: `f-${String(seq)}`, name: file.name, size, file };
 }
