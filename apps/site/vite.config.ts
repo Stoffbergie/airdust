@@ -9,8 +9,9 @@ import { createServer, defineConfig, type Plugin, type ViteDevServer } from "vit
 const SITE_ROOT = import.meta.dirname;
 const PUBLIC_DIR = NodePath.resolve(SITE_ROOT, "public");
 const STATIC_ASSETS_DIR = NodePath.resolve(SITE_ROOT, "assets");
+const HEADERS_TEMPLATE_PATH = NodePath.join(STATIC_ASSETS_DIR, "_headers");
 const ASSET_URL_PATTERN =
-  /(?:["'(\s,]|airdust\.stoff\.dev)(\/(?:assets|images|fonts)\/[^"'()\s,]+)/g;
+  /(?:["'(\s,<]|airdust\.stoff\.dev)(\/(?:assets|images|fonts)\/[^"'()\s,>;*]+)/g;
 const ASSET_MIME_TYPES: Readonly<Record<string, string>> = {
   ".avif": "image/avif",
   ".jpg": "image/jpeg",
@@ -19,15 +20,17 @@ const ASSET_MIME_TYPES: Readonly<Record<string, string>> = {
 };
 
 type SitePageFileName = "index.html" | "404.html";
+type SitePageStyles = Readonly<Record<SitePageFileName, string>>;
 type RenderedSitePages = Readonly<Record<SitePageFileName, string>>;
 
 interface SsgModule {
-  readonly renderSitePages: (cssText: string) => RenderedSitePages;
+  readonly renderSitePages: (styles: SitePageStyles) => RenderedSitePages;
 }
 
 interface BundleAsset {
   readonly type: string;
   readonly fileName: string;
+  readonly names?: ReadonlyArray<string>;
   source?: string | Uint8Array;
 }
 
@@ -67,21 +70,23 @@ function collectHashedAssets(): ReadonlyArray<HashedStaticAsset> {
   return results;
 }
 
-function rewriteAssetUrls(html: string, assets: ReadonlyArray<HashedStaticAsset>): string {
-  let out = html;
-  for (const asset of assets) {
-    out = out.replaceAll(asset.logicalPath, `/${asset.emittedFileName}`);
-  }
-  return out;
+function rewriteAssetUrls(content: string, urlMap: ReadonlyMap<string, string>): string {
+  return content.replaceAll(ASSET_URL_PATTERN, (fullMatch, assetPath: string) => {
+    const replacement = urlMap.get(assetPath);
+    if (replacement === undefined) {
+      return fullMatch;
+    }
+    return fullMatch.slice(0, fullMatch.length - assetPath.length) + replacement;
+  });
 }
 
 function assertRenderedAssetsExist(
   fileName: string,
-  html: string,
+  content: string,
   emittedFiles: ReadonlySet<string>,
 ): void {
   const missing = new Set<string>();
-  for (const match of html.matchAll(ASSET_URL_PATTERN)) {
+  for (const match of content.matchAll(ASSET_URL_PATTERN)) {
     const assetPath = match[1];
     if (assetPath === undefined) {
       continue;
@@ -96,7 +101,7 @@ function assertRenderedAssetsExist(
   }
 }
 
-async function renderAllPages(cssText: string): Promise<RenderedSitePages> {
+async function renderAllPages(styles: SitePageStyles): Promise<RenderedSitePages> {
   const ssrServer = await createServer({
     root: SITE_ROOT,
     configFile: false,
@@ -106,7 +111,7 @@ async function renderAllPages(cssText: string): Promise<RenderedSitePages> {
   });
   try {
     const mod = (await ssrServer.ssrLoadModule("/src/entry-ssg.tsx")) as SsgModule;
-    return mod.renderSitePages(cssText);
+    return mod.renderSitePages(styles);
   } finally {
     await ssrServer.close();
   }
@@ -142,14 +147,39 @@ async function serveSsgDevRequest(
     next();
     return;
   }
-  const cssRaw = NodeFS.readFileSync(NodePath.resolve(SITE_ROOT, "src/styles/site.css"), "utf8");
+  const styles: SitePageStyles = {
+    "index.html": NodeFS.readFileSync(NodePath.resolve(SITE_ROOT, "src/styles/site.css"), "utf8"),
+    "404.html": NodeFS.readFileSync(NodePath.resolve(SITE_ROOT, "src/styles/notFound.css"), "utf8"),
+  };
   const mod = (await server.ssrLoadModule("/src/entry-ssg.tsx")) as SsgModule;
-  const pages = mod.renderSitePages(cssRaw);
+  const pages = mod.renderSitePages(styles);
   const targetName: SitePageFileName = urlPath === "/404.html" ? "404.html" : "index.html";
   const html = await server.transformIndexHtml(urlPath, pages[targetName]);
   res.statusCode = targetName === "404.html" ? 404 : 200;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.end(html);
+}
+
+function collectCompiledStyles(bundle: Record<string, BundleAsset>): SitePageStyles {
+  let siteCss = "";
+  let notFoundCss = "";
+  for (const [key, item] of Object.entries(bundle)) {
+    if (item.type === "asset" && item.fileName.endsWith(".css") && item.source !== undefined) {
+      const css = toUtf8(item.source).trim();
+      if (item.names?.includes("notFound.css")) {
+        notFoundCss += css;
+      } else {
+        siteCss += css;
+      }
+      delete bundle[key];
+    } else if (item.type === "chunk") {
+      delete bundle[key];
+    }
+  }
+  if (siteCss.length === 0 || notFoundCss.length === 0) {
+    throw new Error("Missing compiled CSS output for site.css or notFound.css");
+  }
+  return { "index.html": siteCss, "404.html": notFoundCss };
 }
 
 function airdustSiteSsg(): Plugin {
@@ -161,21 +191,13 @@ function airdustSiteSsg(): Plugin {
       });
     },
     async generateBundle(_options, rawBundle) {
-      const bundle = rawBundle as Record<string, BundleAsset>;
-      let cssText = "";
-      for (const [key, item] of Object.entries(bundle)) {
-        if (item.type === "asset" && item.fileName.endsWith(".css") && item.source !== undefined) {
-          cssText += toUtf8(item.source).trim();
-          delete bundle[key];
-        } else if (item.type === "chunk") {
-          delete bundle[key];
-        }
-      }
-
+      const styles = collectCompiledStyles(rawBundle);
       const hashedAssets = collectHashedAssets();
       const emittedFiles = new Set<string>();
+      const urlMap = new Map<string, string>();
       for (const asset of hashedAssets) {
         emittedFiles.add(asset.emittedFileName);
+        urlMap.set(asset.logicalPath, `/${asset.emittedFileName}`);
         this.emitFile({
           type: "asset",
           fileName: asset.emittedFileName,
@@ -183,9 +205,9 @@ function airdustSiteSsg(): Plugin {
         });
       }
 
-      const pages = await renderAllPages(cssText);
+      const pages = await renderAllPages(styles);
       for (const [fileName, html] of Object.entries(pages)) {
-        const rewritten = minifyHtml(rewriteAssetUrls(html, hashedAssets));
+        const rewritten = minifyHtml(rewriteAssetUrls(html, urlMap));
         assertRenderedAssetsExist(fileName, rewritten, emittedFiles);
         this.emitFile({
           type: "asset",
@@ -193,6 +215,15 @@ function airdustSiteSsg(): Plugin {
           source: rewritten,
         });
       }
+
+      const headersRaw = NodeFS.readFileSync(HEADERS_TEMPLATE_PATH, "utf8");
+      const rewrittenHeaders = rewriteAssetUrls(headersRaw, urlMap);
+      assertRenderedAssetsExist("_headers", rewrittenHeaders, emittedFiles);
+      this.emitFile({
+        type: "asset",
+        fileName: "_headers",
+        source: rewrittenHeaders,
+      });
     },
   };
 }
@@ -206,6 +237,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         styles: NodePath.resolve(SITE_ROOT, "src/styles/site.css"),
+        notFound: NodePath.resolve(SITE_ROOT, "src/styles/notFound.css"),
       },
     },
   },
