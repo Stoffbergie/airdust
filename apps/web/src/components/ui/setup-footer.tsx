@@ -1,3 +1,5 @@
+import { ActionButton } from "./action-button.tsx";
+
 interface SetupFooterProps {
   readonly onBack: () => void;
   readonly onSkip?: () => void;
@@ -20,23 +22,15 @@ export function SetupFooter({
   fromSettings = false,
 }: SetupFooterProps) {
   return (
-    <div className="mt-auto flex items-center justify-between pt-4">
+    <div className="mt-auto flex items-center justify-between pt-5">
       <div className="inline-flex items-center gap-3.5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="airdust-press h-[38px] cursor-pointer rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3.5 text-[13.5px] font-medium text-ink"
-        >
+        <ActionButton tone="secondary" size="lg" onClick={onBack}>
           Back
-        </button>
+        </ActionButton>
         {onSkip !== undefined && !fromSettings && (
-          <button
-            type="button"
-            onClick={onSkip}
-            className="cursor-pointer text-[13px] font-medium text-ink-secondary hover:text-ink"
-          >
+          <ActionButton tone="ghost" size="md" onClick={onSkip}>
             Skip for now
-          </button>
+          </ActionButton>
         )}
       </div>
 
@@ -47,21 +41,17 @@ export function SetupFooter({
       ) : (
         <div className="inline-flex items-center gap-2.5">
           {onSaveReturn !== undefined && !fromSettings && onContinue !== undefined && (
-            <button
-              type="button"
-              onClick={onSaveReturn}
-              className="airdust-press h-[38px] cursor-pointer rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3.5 text-[13.5px] font-medium text-ink"
-            >
+            <ActionButton tone="secondary" size="lg" onClick={onSaveReturn}>
               Save &amp; return
-            </button>
+            </ActionButton>
           )}
-          <button
-            type="button"
+          <ActionButton
+            tone="primary"
+            size="lg"
             onClick={fromSettings || onContinue === undefined ? onSaveReturn : onContinue}
-            className="airdust-press h-[38px] cursor-pointer rounded-[9px] bg-accent px-5 text-[13.5px] font-semibold text-white hover:bg-accent-deep"
           >
             {fromSettings || onContinue === undefined ? "Save & return" : continueLabel}
-          </button>
+          </ActionButton>
         </div>
       )}
     </div>

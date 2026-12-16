@@ -1,4 +1,5 @@
-import type { ChatChannel, ChatEntry, DirectMessageThread, InboxItem } from "./workspaceTypes.ts";
+import { PORTRAITS } from "./mockChatData.ts";
+import type { InboxItem } from "./workspaceTypes.ts";
 
 export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
   {
@@ -11,6 +12,7 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     account: "dirk@tidewell.co",
     initials: "AK",
     tint: "a",
+    avatarUrl: PORTRAITS.annelie,
     unread: true,
     flagged: true,
   },
@@ -19,6 +21,7 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     kind: "channel",
     group: "Today",
     sender: "product-launch",
+    channelId: "product-launch",
     title: "Thabo: @Dirk notarized build is up",
     time: "09:39",
     account: "Tidewell Teams",
@@ -33,16 +36,19 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     time: "09:20",
     account: "Work calendar",
     unread: true,
-    cue: "clashes 11:00",
+    cue: "overlaps 11:00",
   },
   {
     id: "draft-daniel",
     kind: "agent",
     group: "Today",
-    sender: "Draft for Daniel Kessler",
+    sender: "Draft · Daniel Kessler",
     title: "Renewal redlines · §4.2",
     time: "08:52",
     account: "dirk@tidewell.co",
+    initials: "DK",
+    tint: "d",
+    avatarUrl: PORTRAITS.daniel,
     unread: true,
   },
   {
@@ -55,6 +61,7 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     account: "dirk@tidewell.co",
     initials: "DK",
     tint: "d",
+    avatarUrl: PORTRAITS.daniel,
     unread: false,
   },
   {
@@ -67,6 +74,7 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     account: "dirk@tidewell.co",
     initials: "SH",
     tint: "b",
+    avatarUrl: PORTRAITS.sanne,
     unread: false,
   },
   {
@@ -78,7 +86,8 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     time: "11:48",
     account: "dirk@tidewell.co",
     initials: "IC",
-    tint: "c",
+    tint: "f",
+    avatarUrl: PORTRAITS.ines,
     unread: false,
   },
   {
@@ -86,6 +95,7 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     kind: "channel",
     group: "Yesterday",
     sender: "architecture",
+    channelId: "architecture",
     title: "Joris: Calendar benchmark notes posted",
     time: "10:15",
     account: "Tidewell Teams",
@@ -100,7 +110,8 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     time: "16:19",
     account: "dirk@stoffberg.dev",
     initials: "KD",
-    tint: "e",
+    tint: "g",
+    avatarUrl: PORTRAITS.kgomotso,
     unread: false,
   },
   {
@@ -123,6 +134,7 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     account: "dirk@tidewell.co",
     initials: "JV",
     tint: "e",
+    avatarUrl: PORTRAITS.joris,
     unread: false,
   },
   {
@@ -135,6 +147,7 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     account: "dirk@tidewell.co",
     initials: "TM",
     tint: "c",
+    avatarUrl: PORTRAITS.thabo,
     unread: false,
   },
   {
@@ -142,152 +155,10 @@ export const INITIAL_INBOX_ITEMS: ReadonlyArray<InboxItem> = [
     kind: "channel",
     group: "Mon 7 Dec",
     sender: "design-crit",
+    channelId: "design-crit",
     title: "Ines: Updated light-mode contrast notes",
     time: "08:12",
     account: "Tidewell Teams",
     unread: false,
-  },
-];
-
-export const TIDEWELL_CHANNELS: ReadonlyArray<ChatChannel> = [
-  {
-    id: "product-launch",
-    name: "product-launch",
-    unread: 2,
-    topic: "macOS release train, notarization, and board deck prep",
-  },
-  {
-    id: "architecture",
-    name: "architecture",
-    unread: 0,
-    topic: "Local SQLite store, EventKit bridge, and socket protocol",
-  },
-  {
-    id: "design-crit",
-    name: "design-crit",
-    unread: 0,
-    topic: "Daylight tokens, calendar geometry, and keyboard flow",
-  },
-  {
-    id: "release-ops",
-    name: "release-ops",
-    unread: 0,
-    topic: "Signing certificates, DMG builds, and Homebrew cask",
-  },
-];
-
-export const DIRECT_MESSAGES: ReadonlyArray<DirectMessageThread> = [
-  {
-    id: "dm-annelie",
-    name: "Annelie Kruger",
-    initials: "AK",
-    tint: "a",
-    preview: "Let me know once slide 6 looks right",
-    time: "Yesterday",
-  },
-  {
-    id: "dm-thabo",
-    name: "Thabo Mokoena",
-    initials: "TM",
-    tint: "c",
-    preview: "Notary ticket stapled cleanly",
-    time: "Yesterday",
-  },
-  {
-    id: "dm-joris",
-    name: "Joris Verhoeven",
-    initials: "JV",
-    tint: "e",
-    preview: "10:00 works for everyone if you prefer",
-    time: "Fri",
-  },
-  {
-    id: "dm-sanne",
-    name: "Sanne Hoekstra",
-    initials: "SH",
-    tint: "b",
-    preview: "Pushed final copy edits for review",
-    time: "Thu",
-  },
-  {
-    id: "dm-ines",
-    name: "Ines Carvalho",
-    initials: "IC",
-    tint: "d",
-    preview: "Exported updated app icon sizes",
-    time: "Wed",
-  },
-];
-
-const LAUNCH_CHANNEL_MESSAGES: ReadonlyArray<ChatEntry> = [
-  {
-    id: "m1",
-    author: "Annelie Kruger",
-    initials: "AK",
-    tint: "a",
-    time: "09:18",
-    body: "Morning everyone. Sent the updated Q4 board deck to mail. Let me know once slide 6 looks right before Thursday.",
-  },
-  {
-    id: "m2",
-    author: "Thabo Mokoena",
-    initials: "TM",
-    tint: "c",
-    time: "09:39",
-    body: "@Dirk notarized build is up for arm64. Cold launch measured at 180 ms and the background service sits at 44 MB RSS.",
-    highlighted: true,
-    replyCount: 2,
-  },
-  {
-    id: "m3",
-    author: "Joris Verhoeven",
-    initials: "JV",
-    tint: "e",
-    time: "09:41",
-    body: "Confirmed EventKit sync stayed quiet during sleep-wake testing. Ready for the 10:30 architecture sync whenever you are.",
-  },
-];
-
-export const CHANNEL_MESSAGES: Record<string, ReadonlyArray<ChatEntry>> = {
-  "product-launch": LAUNCH_CHANNEL_MESSAGES,
-  architecture: [
-    {
-      id: "arch-1",
-      author: "Joris Verhoeven",
-      initials: "JV",
-      tint: "e",
-      time: "10:15",
-      body: "Posted calendar benchmark notes from the EventKit observer. Cold reads stay under 4 ms across 18k events.",
-    },
-  ],
-  "design-crit": [
-    {
-      id: "crit-1",
-      author: "Ines Carvalho",
-      initials: "IC",
-      tint: "d",
-      time: "08:12",
-      body: "Updated Daylight and Cold carbon contrast notes for the sidebar rail and compact calendar rows.",
-    },
-  ],
-  "release-ops": [],
-};
-
-export const LAUNCH_THREAD_REPLIES: ReadonlyArray<ChatEntry> = [
-  {
-    id: "r1",
-    author: "Ines Carvalho",
-    initials: "IC",
-    tint: "d",
-    time: "09:40",
-    body: "Checked the DMG icon and menu bar glyph on Retina and non-Retina displays. Both look razor sharp.",
-  },
-  {
-    id: "r2",
-    author: "Sanne Hoekstra",
-    initials: "SH",
-    tint: "b",
-    time: "09:43",
-    body: "Release notes draft is ready whenever Dirk signs off on the build.",
   },
 ];

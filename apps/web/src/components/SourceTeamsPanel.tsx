@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { TeamsSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
@@ -15,11 +16,11 @@ interface SourceTeamsPanelProps {
 }
 
 const TEAM_ITEMS = [
-  { id: "dms" as const, label: "Direct messages and @mentions", bold: true },
-  { id: "launch" as const, label: "#product-launch", bold: false },
-  { id: "arch" as const, label: "#architecture", bold: false },
-  { id: "crit" as const, label: "#design-crit", bold: false },
-  { id: "ops" as const, label: "#release-ops", bold: false },
+  { id: "dms" as const, label: "Direct messages and @mentions", channelId: undefined, bold: true },
+  { id: "launch" as const, label: "product-launch", channelId: "product-launch", bold: false },
+  { id: "arch" as const, label: "architecture", channelId: "architecture", bold: false },
+  { id: "crit" as const, label: "design-crit", channelId: "design-crit", bold: false },
+  { id: "ops" as const, label: "release-ops", channelId: "release-ops", bold: false },
 ];
 
 const START_OPTIONS = [
@@ -70,7 +71,12 @@ export function SourceTeamsPanel({
             key={item.id}
             className="flex items-center justify-between border-b border-hairline px-4 py-2 text-[13px] last:border-b-0"
           >
-            <span className={item.bold ? "font-medium text-ink" : "text-ink"}>{item.label}</span>
+            <span className="inline-flex items-center gap-2">
+              {item.channelId !== undefined && (
+                <ChannelEmblem channelId={item.channelId} size="sm" />
+              )}
+              <span className={item.bold ? "font-medium text-ink" : "text-ink"}>{item.label}</span>
+            </span>
             <CheckBox
               checked={channels[item.id]}
               onChange={() => toggle(item.id)}
@@ -87,9 +93,9 @@ export function SourceTeamsPanel({
             key={opt.id}
             type="button"
             onClick={() => setStartMode(opt.id)}
-            className={`cursor-pointer rounded-[10px] border-[1.5px] p-2.5 text-left ${
+            className={`cursor-pointer rounded-[10px] border-[1.5px] p-2.5 text-left transition-colors ${
               startMode === opt.id
-                ? "border-accent bg-accent-soft/50"
+                ? "border-accent bg-surface-selected"
                 : "border-hairline-strong bg-[var(--sheet-canvas)]"
             }`}
           >

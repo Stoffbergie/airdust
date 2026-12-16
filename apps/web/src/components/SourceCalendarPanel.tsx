@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { CalendarSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
@@ -16,9 +17,9 @@ interface SourceCalendarPanelProps {
 }
 
 const CAL_ITEMS = [
-  { id: "work" as const, label: "Work · Tidewell", dot: "bg-[#536cc4]" },
-  { id: "personal" as const, label: "Personal · iCloud", dot: "bg-[#997653]" },
-  { id: "teams" as const, label: "Teams meetings", dot: "bg-[#647299]" },
+  { id: "work" as const, label: "Work · Tidewell", dot: "var(--ev-work-dot)" },
+  { id: "personal" as const, label: "Personal · iCloud", dot: "var(--ev-personal-dot)" },
+  { id: "teams" as const, label: "Teams meetings", dot: "var(--ev-teams-dot)" },
 ];
 
 export function SourceCalendarPanel({
@@ -57,13 +58,9 @@ export function SourceCalendarPanel({
           {granted ? (
             <span className="text-[12px] font-semibold text-ok">Connected</span>
           ) : (
-            <button
-              type="button"
-              onClick={() => setGranted(true)}
-              className="h-7 cursor-pointer rounded-[7px] border border-accent/35 bg-[var(--sheet-canvas)] px-3 text-[12px] font-semibold text-accent-deep"
-            >
+            <ActionButton tone="secondary" size="sm" onClick={() => setGranted(true)}>
               Allow access
-            </button>
+            </ActionButton>
           )}
         </div>
       </div>
@@ -77,7 +74,11 @@ export function SourceCalendarPanel({
               className="flex items-center justify-between border-b border-hairline px-4 py-2.5 text-[13.5px] last:border-b-0"
             >
               <span className="inline-flex items-center gap-2.5 text-ink">
-                <span className={`h-[9px] w-[9px] rounded-[3px] ${cal.dot}`} />
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ background: cal.dot }}
+                  aria-hidden="true"
+                />
                 {cal.label}
               </span>
               <CheckBox
@@ -91,7 +92,7 @@ export function SourceCalendarPanel({
         </div>
 
         <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
-          Clash &amp; privacy behavior
+          Overlap &amp; privacy behavior
         </div>
         <div className="overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
           <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px] text-ink">

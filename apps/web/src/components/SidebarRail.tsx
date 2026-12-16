@@ -1,16 +1,18 @@
 import {
-  Bot,
+  Briefcase,
   CalendarDays,
-  Hash,
   Inbox,
-  Mail,
   MessageSquare,
   PanelLeft,
-  SlidersHorizontal,
+  Settings,
+  Sparkles,
+  User,
 } from "lucide-react";
 
-import { TIDEWELL_CHANNELS } from "../lib/mockInboxData.ts";
+import { TIDEWELL_CHANNELS } from "../lib/mockChatData.ts";
 import type { NavSection } from "../lib/workspaceTypes.ts";
+import { ChannelEmblem } from "./ui/channel-emblem.tsx";
+import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 interface SidebarCounts {
   readonly inbox: number;
@@ -23,12 +25,54 @@ interface SidebarCounts {
 
 interface SidebarRailProps {
   readonly activeSection: NavSection;
+  readonly activeAccountFilter: string | null;
   readonly counts: SidebarCounts;
   readonly activeChannelId: string;
   readonly onSelectSection: (section: NavSection) => void;
+  readonly onSelectAccount: (account: string) => void;
   readonly onSelectChannel: (channelId: string) => void;
   readonly onOpenSettings: () => void;
   readonly onToggleCollapse: () => void;
+}
+
+function SidebarTopBar({
+  onOpenSettings,
+  onToggleCollapse,
+}: {
+  readonly onOpenSettings: () => void;
+  readonly onToggleCollapse: () => void;
+}) {
+  return (
+    <div className="flex h-[54px] shrink-0 items-center justify-between px-1.5">
+      <span className="inline-flex items-center gap-2" aria-hidden="true">
+        <span className="h-3 w-3 rounded-full bg-[var(--tl-red)] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
+        <span className="h-3 w-3 rounded-full bg-[var(--tl-yellow)] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
+        <span className="h-3 w-3 rounded-full bg-[var(--tl-green)] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
+      </span>
+      <span className="inline-flex items-center gap-0.5">
+        <IconTooltip label="Settings">
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Settings"
+            className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
+          >
+            <Settings size={15} strokeWidth={1.85} />
+          </button>
+        </IconTooltip>
+        <IconTooltip label="Collapse sidebar">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Collapse sidebar"
+            className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
+          >
+            <PanelLeft size={15} strokeWidth={1.85} />
+          </button>
+        </IconTooltip>
+      </span>
+    </div>
+  );
 }
 
 function SidebarChannels({
@@ -42,10 +86,10 @@ function SidebarChannels({
 }) {
   return (
     <>
-      <div className="mt-6 px-3 pb-1.5 text-[12px] font-medium text-[var(--sidebar-muted)]">
+      <div className="mt-6 px-2.5 pb-1.5 text-[11.5px] font-medium text-[var(--sidebar-muted)]">
         Tidewell
       </div>
-      <div className="ml-3.5 flex flex-col gap-0.5 border-l border-[var(--sidebar-tree)] pl-2">
+      <div className="ml-3 flex flex-col gap-0.5 border-l border-[var(--sidebar-tree)] pl-2">
         {TIDEWELL_CHANNELS.map((ch) => (
           <button
             key={ch.id}
@@ -54,11 +98,11 @@ function SidebarChannels({
             className={`airdust-sidebar-item flex h-[28px] cursor-pointer items-center justify-between rounded-[7px] px-2 text-[13px] text-[var(--sidebar-ink)] ${
               activeSection === "chats" && activeChannelId === ch.id
                 ? "airdust-sidebar-active font-semibold"
-                : ""
+                : "font-normal"
             }`}
           >
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <Hash size={13} strokeWidth={2.1} className="shrink-0 opacity-70" />
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <ChannelEmblem channelId={ch.id} size="sm" />
               <span className="truncate">{ch.name}</span>
             </span>
             {ch.unread > 0 && (
@@ -76,55 +120,71 @@ function SidebarChannels({
 function SectionIcon({ id }: { readonly id: NavSection }) {
   switch (id) {
     case "inbox":
-      return <Inbox size={15} strokeWidth={2} />;
+      return <Inbox size={15} strokeWidth={1.85} />;
     case "chats":
-      return <MessageSquare size={15} strokeWidth={2} />;
+      return <MessageSquare size={15} strokeWidth={1.85} />;
     case "calendar":
-      return <CalendarDays size={15} strokeWidth={2} />;
+      return <CalendarDays size={15} strokeWidth={1.85} />;
     case "agents":
-      return <Bot size={15} strokeWidth={2} />;
+      return <Sparkles size={15} strokeWidth={1.85} />;
   }
 }
 
 function SidebarAccounts({
+  activeSection,
+  activeAccountFilter,
   workMailCount,
   personalMailCount,
-  onSelectInbox,
+  onSelectAccount,
 }: {
+  readonly activeSection: NavSection;
+  readonly activeAccountFilter: string | null;
   readonly workMailCount: number;
   readonly personalMailCount: number;
-  readonly onSelectInbox: () => void;
+  readonly onSelectAccount: (account: string) => void;
 }) {
+  const accounts = [
+    {
+      label: "dirk@tidewell.co",
+      count: workMailCount > 0 ? workMailCount : undefined,
+      icon: <Briefcase size={14} strokeWidth={1.85} className="shrink-0 opacity-70" />,
+    },
+    {
+      label: "dirk@stoffberg.dev",
+      count: personalMailCount > 0 ? personalMailCount : undefined,
+      icon: <User size={14} strokeWidth={1.85} className="shrink-0 opacity-70" />,
+    },
+  ];
+
   return (
     <>
-      <div className="mt-6 px-3 pb-1.5 text-[12px] font-medium text-[var(--sidebar-muted)]">
+      <div className="mt-6 px-2.5 pb-1.5 text-[11.5px] font-medium text-[var(--sidebar-muted)]">
         Accounts
       </div>
       <div className="flex flex-col gap-0.5">
-        {[
-          { label: "dirk@tidewell.co", count: workMailCount > 0 ? workMailCount : undefined },
-          {
-            label: "dirk@stoffberg.dev",
-            count: personalMailCount > 0 ? personalMailCount : undefined,
-          },
-        ].map((acc) => (
-          <button
-            key={acc.label}
-            type="button"
-            onClick={onSelectInbox}
-            className="airdust-sidebar-item flex h-[29px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13px] text-[var(--sidebar-ink)]"
-          >
-            <span className="inline-flex min-w-0 items-center gap-2">
-              <Mail size={14} strokeWidth={2} className="shrink-0 opacity-75" />
-              <span className="truncate">{acc.label}</span>
-            </span>
-            {acc.count !== undefined && (
-              <span className="text-[11.5px] text-[var(--sidebar-muted)] tabular-nums">
-                {acc.count}
+        {accounts.map((acc) => {
+          const isActive = activeSection === "inbox" && activeAccountFilter === acc.label;
+          return (
+            <button
+              key={acc.label}
+              type="button"
+              onClick={() => onSelectAccount(acc.label)}
+              className={`airdust-sidebar-item flex h-[29px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13px] text-[var(--sidebar-ink)] ${
+                isActive ? "airdust-sidebar-active font-semibold" : "font-normal"
+              }`}
+            >
+              <span className="inline-flex min-w-0 items-center gap-2">
+                {acc.icon}
+                <span className="truncate">{acc.label}</span>
               </span>
-            )}
-          </button>
-        ))}
+              {acc.count !== undefined && (
+                <span className="text-[11.5px] text-[var(--sidebar-muted)] tabular-nums">
+                  {acc.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
     </>
   );
@@ -132,9 +192,11 @@ function SidebarAccounts({
 
 export function SidebarRail({
   activeSection,
+  activeAccountFilter,
   counts,
   activeChannelId,
   onSelectSection,
+  onSelectAccount,
   onSelectChannel,
   onOpenSettings,
   onToggleCollapse,
@@ -162,54 +224,46 @@ export function SidebarRail({
   ];
 
   return (
-    <aside className="flex h-full w-[208px] shrink-0 flex-col px-2.5 pb-3.5 pl-3 select-none">
-      <div className="flex h-[54px] shrink-0 items-center justify-between px-1.5">
-        <span className="inline-flex items-center gap-2" aria-hidden>
-          <span className="h-3 w-3 rounded-full bg-[#ff5f57] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
-          <span className="h-3 w-3 rounded-full bg-[#febc2e] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
-          <span className="h-3 w-3 rounded-full bg-[#28c840] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
-        </span>
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-label="Toggle sidebar"
-          className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)]"
-        >
-          <PanelLeft size={16} strokeWidth={2} />
-        </button>
-      </div>
+    <aside className="airdust-sidebar flex h-full w-[212px] shrink-0 flex-col px-2.5 pb-3.5 select-none">
+      <SidebarTopBar onOpenSettings={onOpenSettings} onToggleCollapse={onToggleCollapse} />
 
       <nav className="flex flex-col gap-0.5" aria-label="Primary">
-        {navItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => onSelectSection(item.id)}
-            className={`airdust-sidebar-item flex h-[30px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] text-[var(--sidebar-ink)] ${
-              activeSection === item.id ? "airdust-sidebar-active font-semibold" : "font-normal"
-            }`}
-          >
-            <span className="inline-flex items-center gap-2.5">
-              <SectionIcon id={item.id} />
-              <span>{item.label}</span>
-            </span>
-            {item.count !== undefined && (
-              <span
-                className={`text-[12px] tabular-nums ${
-                  item.urgent ? "font-semibold text-accent-deep" : "text-[var(--sidebar-muted)]"
-                }`}
-              >
-                {item.count}
+        {navItems.map((item) => {
+          const isActive =
+            activeSection === item.id && !(item.id === "inbox" && activeAccountFilter !== null);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectSection(item.id)}
+              className={`airdust-sidebar-item flex h-[30px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] text-[var(--sidebar-ink)] ${
+                isActive ? "airdust-sidebar-active font-semibold" : "font-normal"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <SectionIcon id={item.id} />
+                <span>{item.label}</span>
               </span>
-            )}
-          </button>
-        ))}
+              {item.count !== undefined && (
+                <span
+                  className={`text-[12px] tabular-nums ${
+                    item.urgent ? "font-semibold text-ink" : "text-[var(--sidebar-muted)]"
+                  }`}
+                >
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </nav>
 
       <SidebarAccounts
+        activeSection={activeSection}
+        activeAccountFilter={activeAccountFilter}
         workMailCount={counts.workMail}
         personalMailCount={counts.personalMail}
-        onSelectInbox={() => onSelectSection("inbox")}
+        onSelectAccount={onSelectAccount}
       />
 
       {activeSection !== "chats" && (
@@ -219,17 +273,6 @@ export function SidebarRail({
           onSelectChannel={onSelectChannel}
         />
       )}
-
-      <div className="mt-auto flex items-center justify-between px-1 pt-3">
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="airdust-press airdust-sidebar-item inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[7px] px-2 text-[12.5px] font-medium text-[var(--sidebar-ink)]"
-        >
-          <SlidersHorizontal size={14} strokeWidth={2} />
-          <span>Settings…</span>
-        </button>
-      </div>
     </aside>
   );
 }

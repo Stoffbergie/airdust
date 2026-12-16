@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { RemindersSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
@@ -43,13 +44,9 @@ export function SourceRemindersPanel({ initialConfig, onBack, onSave }: SourceRe
           {granted ? (
             <span className="text-[12px] font-semibold text-ok">Access granted</span>
           ) : (
-            <button
-              type="button"
-              onClick={() => setGranted(true)}
-              className="h-7 cursor-pointer rounded-[7px] border border-accent/35 bg-[var(--sheet-canvas)] px-3 text-[12px] font-semibold text-accent-deep"
-            >
+            <ActionButton tone="secondary" size="sm" onClick={() => setGranted(true)}>
               Allow access
-            </button>
+            </ActionButton>
           )}
         </div>
       </div>

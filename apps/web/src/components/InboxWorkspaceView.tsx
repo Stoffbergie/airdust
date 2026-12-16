@@ -1,4 +1,6 @@
-import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
+import { MOCK_TODAY_DAY } from "../lib/mockCalendarData.ts";
+import type { DraftEditState } from "../lib/useInboxState.ts";
+import type { ChatEntry, InboxItem, RsvpStatus, SentReply } from "../lib/workspaceTypes.ts";
 import { AgentDraftPane } from "./AgentDraftPane.tsx";
 import { InboxChatPane } from "./InboxChatPane.tsx";
 import { InboxFeedPane } from "./InboxFeedPane.tsx";
@@ -9,26 +11,48 @@ import { MailDetailPane } from "./MailDetailPane.tsx";
 interface InboxWorkspaceViewProps {
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
+  readonly accountFilter?: string | null | undefined;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
+  readonly mailReplies: Readonly<Record<string, ReadonlyArray<SentReply>>>;
+  readonly draftEdits: Readonly<Record<string, DraftEditState>>;
+  readonly chatMessagesByKey: Readonly<Record<string, ReadonlyArray<ChatEntry>>>;
+  readonly onClearFilter?: (() => void) | undefined;
   readonly onSelectItem: (id: string) => void;
   readonly onSettle: (id: string) => void;
+  readonly onArchive: (id: string) => void;
+  readonly onDelete: (id: string) => void;
+  readonly onApproveDraft: (id: string) => void;
+  readonly onUpdateDraftEdit: (itemId: string, patch: Partial<DraftEditState>) => void;
   readonly onToggleFlag: (id: string) => void;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
+  readonly onSendMailReply: (itemId: string, body: string, account: string) => void;
+  readonly onSendChatMessage: (channelKey: string, body: string) => void;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
   readonly onOpenSnooze: () => void;
   readonly onOpenChannel: (channelId: string) => void;
-  readonly onOpenCalendar: () => void;
+  readonly onOpenCalendar: (day?: number) => void;
 }
 
 export function InboxWorkspaceView({
   items,
   selectedItem,
+  accountFilter = null,
   rsvpById,
+  mailReplies,
+  draftEdits,
+  chatMessagesByKey,
+  onClearFilter,
   onSelectItem,
   onSettle,
+  onArchive,
+  onDelete,
+  onApproveDraft,
+  onUpdateDraftEdit,
   onToggleFlag,
   onChangeRsvp,
+  onSendMailReply,
+  onSendChatMessage,
   onOpenSearch,
   onOpenCompose,
   onOpenSnooze,
@@ -40,26 +64,41 @@ export function InboxWorkspaceView({
       <InboxFeedPane
         items={items}
         selectedId={selectedItem?.id ?? null}
+        rsvpById={rsvpById}
+        accountFilter={accountFilter}
+        onClearFilter={onClearFilter}
         onSelectItem={onSelectItem}
         onOpenSearch={onOpenSearch}
         onOpenCompose={onOpenCompose}
       />
 
-      {selectedItem === null && <InboxZeroPane onOpenSearch={onOpenSearch} />}
+      {selectedItem === null && (
+        <InboxZeroPane
+          accountFilter={accountFilter}
+          onClearFilter={onClearFilter}
+          onOpenSearch={onOpenSearch}
+        />
+      )}
       {selectedItem?.kind === "mail" && (
         <MailDetailPane
           item={selectedItem}
+          replies={mailReplies[selectedItem.id] ?? []}
           onSettle={onSettle}
+          onArchive={onArchive}
+          onDelete={onDelete}
           onToggleFlag={onToggleFlag}
           onOpenSnooze={onOpenSnooze}
+          onSendReply={(body) => onSendMailReply(selectedItem.id, body, selectedItem.account)}
         />
       )}
       {selectedItem?.kind === "channel" && (
         <InboxChatPane
           item={selectedItem}
+          messages={chatMessagesByKey[selectedItem.sender] ?? []}
           onSettle={onSettle}
           onOpenSnooze={onOpenSnooze}
           onOpenChannelStream={onOpenChannel}
+          onSendMessage={(body) => onSendChatMessage(selectedItem.sender, body)}
         />
       )}
       {selectedItem?.kind === "calendar" && (
@@ -69,11 +108,20 @@ export function InboxWorkspaceView({
           onChangeRsvp={(status) => onChangeRsvp(selectedItem.id, status)}
           onSettle={onSettle}
           onOpenSnooze={onOpenSnooze}
-          onOpenCalendar={onOpenCalendar}
+          onOpenCalendar={() =>
+            onOpenCalendar(selectedItem.id === "invite-board" ? 16 : MOCK_TODAY_DAY)
+          }
         />
       )}
       {selectedItem?.kind === "agent" && (
-        <AgentDraftPane item={selectedItem} onDiscard={onSettle} onApproveAndSend={onSettle} />
+        <AgentDraftPane
+          item={selectedItem}
+          draftEdit={draftEdits[selectedItem.id]}
+          onUpdateDraftEdit={(patch) => onUpdateDraftEdit(selectedItem.id, patch)}
+          onDiscard={onDelete}
+          onApproveAndSend={onApproveDraft}
+          onJumpToSource={onSelectItem}
+        />
       )}
     </>
   );

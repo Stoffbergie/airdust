@@ -1,20 +1,29 @@
-import { Fingerprint } from "lucide-react";
+import { Briefcase, Fingerprint } from "lucide-react";
 import { useState } from "react";
 
+import type { AgentConnection } from "../lib/workspaceTypes.ts";
+import { ActionButton } from "./ui/action-button.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 interface ApproveAgentModalProps {
+  readonly agent?: AgentConnection | undefined;
   readonly onApprove: () => void;
   readonly onClose: () => void;
 }
 
-export function ApproveAgentModal({ onApprove, onClose }: ApproveAgentModalProps) {
+export function ApproveAgentModal({ agent, onApprove, onClose }: ApproveAgentModalProps) {
   const [approved, setApproved] = useState(false);
+  const existingScopes = (agent?.scopes ?? []).filter(
+    (sc) => sc.enabled && !sc.pendingRequest && !sc.privateLocked,
+  );
 
   return (
     <OverlayShell onClose={onClose} title="Approve agent access" widthClass="w-[520px]">
       <div className="px-7 pt-6 pb-4">
-        <div className="mb-1.5 text-[12.5px] font-medium text-ink-muted">Research · Codex</div>
+        <div className="mb-1.5 text-[12.5px] font-medium text-ink-muted">
+          {agent?.name ?? "Research"} · {agent?.client ?? "Codex"}
+        </div>
         <h1 className="text-[21px] leading-[27px] font-semibold tracking-[-0.02em] text-ink">
           Allow Research to read Work calendar?
         </h1>
@@ -25,27 +34,45 @@ export function ApproveAgentModal({ onApprove, onClose }: ApproveAgentModalProps
 
         <div className="border-t border-hairline">
           <div className="flex items-center justify-between border-b border-hairline py-3">
-            <div className="flex items-baseline gap-2">
-              <span className="text-[14px] font-semibold text-ink">Work</span>
-              <span className="text-[12.5px] text-ink-muted">Calendar · Read only</span>
+            <div className="flex items-center gap-2.5">
+              <SourceBrandIcon kind="calendar" size={18} />
+              <div className="flex items-baseline gap-2">
+                <span className="text-[14px] font-semibold text-ink">Work</span>
+                <span className="text-[12.5px] text-ink-muted">Calendar · Read only</span>
+              </div>
             </div>
             {approved ? (
-              <span className="rounded-full bg-ok-soft px-2.5 py-1 text-[12px] font-semibold text-ok">
+              <span className="rounded-full bg-ok-soft px-2.5 py-0.5 text-[12px] font-semibold text-ok">
                 Approved
               </span>
             ) : (
-              <span className="rounded-full bg-accent-soft px-2.5 py-1 text-[12px] font-semibold text-accent-deep">
+              <span className="rounded-full bg-surface-sunk px-2.5 py-0.5 text-[12px] font-semibold text-ink">
                 Requested
               </span>
             )}
           </div>
-          <div className="flex items-center justify-between py-3">
-            <div className="flex items-baseline gap-2">
-              <span className="text-[14px] font-medium text-ink-secondary">dirk@tidewell.co</span>
-              <span className="text-[12.5px] text-ink-muted">Work mail · Read only</span>
+
+          {existingScopes.map((scope) => (
+            <div
+              key={scope.id}
+              className="flex items-center justify-between border-b border-hairline py-3 last:border-b-0"
+            >
+              <div className="flex items-center gap-2.5">
+                {scope.sourceKind === "Teams" ? (
+                  <SourceBrandIcon kind="teams" size={16} />
+                ) : (
+                  <Briefcase size={15} strokeWidth={1.85} className="shrink-0 text-ink-muted" />
+                )}
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[14px] font-medium text-ink-secondary">
+                    {scope.primary}
+                  </span>
+                  <span className="text-[12.5px] text-ink-muted">{scope.sourceKind}</span>
+                </div>
+              </div>
+              <span className="text-[12px] font-medium text-ink-muted">Already enabled</span>
             </div>
-            <span className="text-[12px] font-medium text-ink-muted">Already enabled</span>
-          </div>
+          ))}
         </div>
       </div>
 
@@ -54,44 +81,32 @@ export function ApproveAgentModal({ onApprove, onClose }: ApproveAgentModalProps
           <>
             <span className="text-[12px] font-medium text-ok">Verified with Touch ID</span>
             <div className="inline-flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setApproved(false)}
-                className="airdust-press h-9 cursor-pointer rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3.5 text-[13px] font-medium text-ink"
-              >
+              <ActionButton tone="secondary" size="md" onClick={() => setApproved(false)}>
                 Undo
-              </button>
-              <button
-                type="button"
+              </ActionButton>
+              <ActionButton
+                tone="primary"
+                size="md"
                 onClick={() => {
                   onApprove();
                   onClose();
                 }}
-                className="airdust-press h-9 cursor-pointer rounded-[9px] bg-ink px-4 text-[13.5px] font-semibold text-[var(--sheet-canvas)]"
               >
                 Done
-              </button>
+              </ActionButton>
             </div>
           </>
         ) : (
           <>
             <span className="text-[12px] text-ink-muted">Change anytime in Agents</span>
             <div className="inline-flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={onClose}
-                className="airdust-press h-9 cursor-pointer rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3.5 text-[13.5px] font-medium text-ink"
-              >
+              <ActionButton tone="secondary" size="md" onClick={onClose}>
                 Not now
-              </button>
-              <button
-                type="button"
-                onClick={() => setApproved(true)}
-                className="airdust-press inline-flex h-9 cursor-pointer items-center gap-2 rounded-[9px] bg-accent px-4 text-[13.5px] font-semibold text-white hover:bg-accent-deep"
-              >
+              </ActionButton>
+              <ActionButton tone="primary" size="md" onClick={() => setApproved(true)}>
                 <Fingerprint size={15} strokeWidth={2} />
                 <span>Approve with Touch ID</span>
-              </button>
+              </ActionButton>
             </div>
           </>
         )}

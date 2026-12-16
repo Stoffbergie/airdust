@@ -1,61 +1,4 @@
-import type {
-  AgentConnection,
-  CalendarEventItem,
-  SourceConfigMap,
-  SourceStatusSummary,
-} from "./workspaceTypes.ts";
-
-export const CALENDAR_EVENTS: ReadonlyArray<CalendarEventItem> = [
-  {
-    id: "ev-standup",
-    title: "Standup",
-    timeRange: "09:00 – 09:30",
-    detail: "Teams",
-    startHour: 9,
-    durationMinutes: 30,
-    calendarId: "teams",
-    past: true,
-  },
-  {
-    id: "ev-arch",
-    title: "Architecture sync",
-    timeRange: "10:30 – 11:15",
-    detail: "Joris Verhoeven",
-    startHour: 10.5,
-    durationMinutes: 45,
-    calendarId: "work",
-    pending: true,
-    conflictColumn: 0,
-  },
-  {
-    id: "ev-dentist",
-    title: "Dentist",
-    timeRange: "11:00 – 11:45",
-    detail: "Dr. Meyer",
-    startHour: 11,
-    durationMinutes: 45,
-    calendarId: "personal",
-    conflictColumn: 1,
-  },
-  {
-    id: "ev-runway",
-    title: "Q4 runway sign-off",
-    timeRange: "14:00 – 14:30",
-    detail: "Annelie Kruger",
-    startHour: 14,
-    durationMinutes: 30,
-    calendarId: "work",
-  },
-  {
-    id: "ev-crit",
-    title: "Design crit: website polish",
-    timeRange: "16:00 – 16:30",
-    detail: "Sanne, Ines",
-    startHour: 16,
-    durationMinutes: 30,
-    calendarId: "teams",
-  },
-];
+import type { AgentConnection, SourceConfigMap, SourceStatusSummary } from "./workspaceTypes.ts";
 
 export const INITIAL_AGENTS: ReadonlyArray<AgentConnection> = [
   {
@@ -115,7 +58,7 @@ export const INITIAL_AGENTS: ReadonlyArray<AgentConnection> = [
       },
       {
         id: "act-3",
-        description: "Read #product-launch · 42 messages",
+        description: "Read product-launch · 42 messages",
         time: "Yesterday",
         targetSection: "chats",
       },
@@ -129,7 +72,7 @@ export const INITIAL_AGENTS: ReadonlyArray<AgentConnection> = [
     statusBadge: "Review request",
     approvedDate: "Approved with Touch ID · 11 Dec 2026",
     can: "Search enabled work mail locally and cite message handles",
-    cannot: "Draft replies, modify calendar events, or read private accounts",
+    cannot: "Draft replies, change calendar events, or read private accounts",
     scopes: [
       {
         id: "sc-r-mail",
@@ -143,7 +86,7 @@ export const INITIAL_AGENTS: ReadonlyArray<AgentConnection> = [
         primary: "Tidewell",
         sourceKind: "Teams",
         accessLabel: "Read only",
-        enabled: false,
+        enabled: true,
       },
       {
         id: "sc-r-cal",
@@ -151,6 +94,7 @@ export const INITIAL_AGENTS: ReadonlyArray<AgentConnection> = [
         sourceKind: "Calendar",
         accessLabel: "Requested",
         enabled: false,
+        pendingRequest: true,
       },
       {
         id: "sc-r-personal",

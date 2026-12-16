@@ -95,7 +95,7 @@ export function SourceMailPanel({
           <Radio
             key={opt.id}
             value={opt.id}
-            className="cursor-pointer rounded-[10px] border-[1.5px] border-hairline-strong bg-[var(--sheet-canvas)] p-3 text-left data-[checked]:border-accent data-[checked]:bg-accent-soft/50"
+            className="cursor-pointer rounded-[10px] border-[1.5px] border-hairline-strong bg-[var(--sheet-canvas)] p-3 text-left transition-colors data-[checked]:border-accent data-[checked]:bg-surface-selected"
           >
             <div className="text-[13.5px] font-semibold text-ink">{opt.title}</div>
             <div className="mt-1 text-[12px] leading-[17px] text-ink-muted">{opt.desc}</div>
