@@ -7,7 +7,10 @@ import * as NodePath from "node:path";
 import { createServer, defineConfig, type Plugin, type ViteDevServer } from "vite-plus";
 
 const SITE_ROOT = import.meta.dirname;
+const PUBLIC_DIR = NodePath.resolve(SITE_ROOT, "public");
 const STATIC_ASSETS_DIR = NodePath.resolve(SITE_ROOT, "assets");
+const ASSET_URL_PATTERN =
+  /(?:["'(\s,]|airdust\.stoff\.dev)(\/(?:assets|images|fonts)\/[^"'()\s,]+)/g;
 const ASSET_MIME_TYPES: Readonly<Record<string, string>> = {
   ".avif": "image/avif",
   ".jpg": "image/jpeg",
@@ -70,6 +73,27 @@ function rewriteAssetUrls(html: string, assets: ReadonlyArray<HashedStaticAsset>
     out = out.replaceAll(asset.logicalPath, `/${asset.emittedFileName}`);
   }
   return out;
+}
+
+function assertRenderedAssetsExist(
+  fileName: string,
+  html: string,
+  emittedFiles: ReadonlySet<string>,
+): void {
+  const missing = new Set<string>();
+  for (const match of html.matchAll(ASSET_URL_PATTERN)) {
+    const assetPath = match[1];
+    if (assetPath === undefined) {
+      continue;
+    }
+    const relPath = assetPath.slice(1);
+    if (!emittedFiles.has(relPath) && !NodeFS.existsSync(NodePath.join(PUBLIC_DIR, relPath))) {
+      missing.add(assetPath);
+    }
+  }
+  if (missing.size > 0) {
+    throw new Error(`${fileName} references missing site assets: ${[...missing].join(", ")}`);
+  }
 }
 
 async function renderAllPages(cssText: string): Promise<RenderedSitePages> {
@@ -149,7 +173,9 @@ function airdustSiteSsg(): Plugin {
       }
 
       const hashedAssets = collectHashedAssets();
+      const emittedFiles = new Set<string>();
       for (const asset of hashedAssets) {
+        emittedFiles.add(asset.emittedFileName);
         this.emitFile({
           type: "asset",
           fileName: asset.emittedFileName,
@@ -159,10 +185,12 @@ function airdustSiteSsg(): Plugin {
 
       const pages = await renderAllPages(cssText);
       for (const [fileName, html] of Object.entries(pages)) {
+        const rewritten = minifyHtml(rewriteAssetUrls(html, hashedAssets));
+        assertRenderedAssetsExist(fileName, rewritten, emittedFiles);
         this.emitFile({
           type: "asset",
           fileName,
-          source: minifyHtml(rewriteAssetUrls(html, hashedAssets)),
+          source: rewritten,
         });
       }
     },
