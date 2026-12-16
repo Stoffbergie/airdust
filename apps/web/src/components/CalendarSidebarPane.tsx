@@ -1,10 +1,15 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { MOCK_TODAY_DAY } from "../lib/mockCalendarData.ts";
+import { buildMonthCells, getCalendarMonthMeta } from "../lib/calendarDates.ts";
+import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { CheckBox } from "./ui/check-box.tsx";
 
 interface CalendarSidebarPaneProps {
+  readonly nowMs: number;
+  readonly todayDayOfMonth: number;
   readonly selectedDay: number;
+  readonly events: ReadonlyArray<CalendarEventItem>;
+  readonly accounts?: ReadonlyArray<AccountSummary> | undefined;
   readonly onSelectDay: (day: number) => void;
   readonly visibleCals: {
     readonly work: boolean;
@@ -14,24 +19,10 @@ interface CalendarSidebarPaneProps {
   readonly onToggleCal: (key: "work" | "personal" | "teams") => void;
 }
 
-const MINI_DAYS: ReadonlyArray<{
-  readonly key: string;
-  readonly day: number;
-  readonly out?: boolean;
-  readonly hasDot?: boolean;
-}> = [
-  { key: "p30", day: 30, out: true },
-  ...Array.from({ length: 31 }, (_, i) => {
-    const day = i + 1;
-    return {
-      key: `d${String(day)}`,
-      day,
-      hasDot: day >= 14 && day <= 18,
-    };
-  }),
-  { key: "n1", day: 1, out: true },
-  { key: "n2", day: 2, out: true },
-  { key: "n3", day: 3, out: true },
+const CAL_TOGGLES = [
+  { id: "work" as const, label: "Work", color: "#007aff" },
+  { id: "personal" as const, label: "Personal", color: "#ff9500" },
+  { id: "teams" as const, label: "Teams meetings", color: "#5856d6" },
 ];
 
 function miniDayClass(selected: boolean, isToday: boolean, out: boolean): string {
@@ -42,24 +33,20 @@ function miniDayClass(selected: boolean, isToday: boolean, out: boolean): string
     return "bg-surface-selected font-semibold text-ink";
   }
   if (out) {
-    return "text-ink-muted/45";
+    return "text-ink-muted/65";
   }
   return "text-ink hover:bg-surface-hover";
 }
 
-const CAL_TOGGLES = [
-  { id: "work" as const, label: "Work · Tidewell", dot: "var(--ev-work-dot)" },
-  { id: "personal" as const, label: "Personal · iCloud", dot: "var(--ev-personal-dot)" },
-  { id: "teams" as const, label: "Teams meetings", dot: "var(--ev-teams-dot)" },
-];
-
-function MiniMonthGrid({
-  selectedDay,
-  onSelectDay,
-}: {
+function MiniMonthGrid(props: {
+  readonly nowMs: number;
+  readonly todayDayOfMonth: number;
   readonly selectedDay: number;
+  readonly daysWithEvents: ReadonlySet<number>;
   readonly onSelectDay: (day: number) => void;
 }) {
+  const meta = getCalendarMonthMeta(props.nowMs);
+  const cells = buildMonthCells(props.nowMs);
   return (
     <div className="grid grid-cols-7 gap-0.5 text-center tabular-nums">
       {["M", "T", "W", "T", "F", "S", "S"].map((dow, idx) => (
@@ -67,26 +54,26 @@ function MiniMonthGrid({
           {dow}
         </span>
       ))}
-      {MINI_DAYS.map((cell) => {
-        const isOut = cell.out === true;
-        const isSelected = !isOut && cell.day === selectedDay;
-        const isToday = !isOut && cell.day === MOCK_TODAY_DAY;
+      {cells.map((cell) => {
+        const isSelected = !cell.out && cell.day === props.selectedDay;
+        const isToday = !cell.out && cell.day === props.todayDayOfMonth;
+        const hasDot = !cell.out && props.daysWithEvents.has(cell.day);
         return (
           <button
             key={cell.key}
             type="button"
-            disabled={isOut}
-            onClick={() => onSelectDay(cell.day)}
-            aria-label={`December ${String(cell.day)}, 2026`}
+            disabled={cell.out}
+            onClick={() => props.onSelectDay(cell.day)}
+            aria-label={`${meta.monthName} ${String(cell.day)}, ${String(meta.year)}`}
             aria-pressed={isSelected}
             className={`relative flex h-[29px] cursor-pointer items-center justify-center rounded-[7px] text-[12.5px] transition-colors disabled:cursor-default ${miniDayClass(
               isSelected,
               isToday,
-              isOut,
+              cell.out,
             )}`}
           >
             {cell.day}
-            {cell.hasDot && !isSelected && (
+            {hasDot && !isSelected && (
               <span className="absolute bottom-[3px] h-[3px] w-[3px] rounded-full bg-ink-muted" />
             )}
           </button>
@@ -96,33 +83,43 @@ function MiniMonthGrid({
   );
 }
 
+/** Calendar mini-month picker and source-colored calendar toggles matching Doop `06`. */
 export function CalendarSidebarPane({
+  nowMs,
+  todayDayOfMonth,
   selectedDay,
+  events,
+  accounts = [],
   onSelectDay,
   visibleCals,
   onToggleCal,
 }: CalendarSidebarPaneProps) {
+  const meta = getCalendarMonthMeta(nowMs);
+  const daysWithEvents = new Set(events.map((ev) => ev.dayOfMonth));
+  const hasCalendarSources =
+    events.length > 0 || accounts.some((a) => a.source === "calendar" || a.source === "teams");
+
   return (
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
-      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline pr-3 pl-4">
+      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline pr-3 pl-[18px]">
         <div className="flex items-baseline gap-2">
-          <h1 className="text-[18px] font-semibold tracking-[-0.02em] text-ink">December</h1>
-          <span className="text-[13px] text-ink-muted tabular-nums">2026</span>
+          <h1 className="text-[18px] font-[650] tracking-[-0.02em] text-ink">{meta.monthName}</h1>
+          <span className="text-[13px] text-ink-muted tabular-nums">{String(meta.year)}</span>
         </div>
         <div className="inline-flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => onSelectDay(Math.max(1, selectedDay - 1))}
             aria-label="Previous day"
-            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-ink-secondary hover:bg-surface-hover"
+            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
           >
             <ChevronLeft size={14} strokeWidth={2.1} />
           </button>
           <button
             type="button"
-            onClick={() => onSelectDay(Math.min(31, selectedDay + 1))}
+            onClick={() => onSelectDay(Math.min(meta.daysInMonth, selectedDay + 1))}
             aria-label="Next day"
-            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-ink-secondary hover:bg-surface-hover"
+            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
           >
             <ChevronRight size={14} strokeWidth={2.1} />
           </button>
@@ -130,36 +127,34 @@ export function CalendarSidebarPane({
       </header>
 
       <div className="flex flex-1 flex-col gap-5 px-3.5 py-4">
-        <MiniMonthGrid selectedDay={selectedDay} onSelectDay={onSelectDay} />
+        <MiniMonthGrid
+          nowMs={nowMs}
+          todayDayOfMonth={todayDayOfMonth}
+          selectedDay={selectedDay}
+          daysWithEvents={daysWithEvents}
+          onSelectDay={onSelectDay}
+        />
 
         <div className="border-t border-hairline pt-4">
           <div className="px-2 pb-1.5 text-[11.5px] font-medium text-ink-muted">Calendars</div>
-          {CAL_TOGGLES.map((cal) => (
-            <div
-              key={cal.id}
-              className="flex items-center justify-between gap-2.5 rounded-[7px] px-2 py-1.5 text-[13px] text-ink hover:bg-surface-hover"
-            >
-              <span className="inline-flex items-center gap-2.5">
+          {hasCalendarSources ? (
+            CAL_TOGGLES.map((cal) => (
+              <label
+                key={cal.id}
+                className="flex cursor-pointer items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-[13px] text-ink hover:bg-surface-hover"
+              >
                 <CheckBox
                   checked={visibleCals[cal.id]}
                   onChange={() => onToggleCal(cal.id)}
                   label={cal.label}
+                  accentColor={cal.color}
                 />
-                <button
-                  type="button"
-                  onClick={() => onToggleCal(cal.id)}
-                  className="cursor-pointer text-left text-ink"
-                >
-                  {cal.label}
-                </button>
-              </span>
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ background: cal.dot }}
-                aria-hidden="true"
-              />
-            </div>
-          ))}
+                <span>{cal.label}</span>
+              </label>
+            ))
+          ) : (
+            <div className="px-2 py-1 text-[12.5px] text-ink-muted">No calendars connected.</div>
+          )}
         </div>
       </div>
     </section>

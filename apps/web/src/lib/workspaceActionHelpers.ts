@@ -1,0 +1,194 @@
+import { toast } from "@ui-sdk/react/toast";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type {
+  CalendarEventMutationInput,
+  ConfiguredSourceId,
+  RsvpHorizonView,
+  RsvpStatus,
+  SourceConfigMap,
+} from "@airdust/contracts";
+
+import type { WorkspaceActionContext } from "./workspaceActions.ts";
+import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
+
+export function toastRpcError(err: unknown, fallback: string): void {
+  toast(err instanceof Error ? err.message : fallback);
+}
+
+export async function runRpcWithToast(
+  ctx: WorkspaceActionContext,
+  options: {
+    readonly method: string;
+    readonly params: Record<string, unknown>;
+    readonly toastText?: string | undefined;
+    readonly undo?:
+      | { readonly inboxId: string; readonly outboxId?: string | undefined }
+      | undefined;
+  },
+): Promise<boolean> {
+  try {
+    await callDaemonRpc(options.method, options.params);
+    await ctx.refreshSnapshot();
+    if (options.toastText === undefined) {
+      return true;
+    }
+    const undo = options.undo;
+    if (undo !== undefined) {
+      toast(options.toastText, {
+        action: {
+          label: "Undo",
+          onAction: () => {
+            void undoInboxItem(ctx, undo.inboxId, undo.outboxId);
+          },
+        },
+      });
+    } else {
+      toast(options.toastText);
+    }
+    return true;
+  } catch (err) {
+    toastRpcError(err, `Action ${options.method} failed`);
+    return false;
+  }
+}
+
+export async function undoInboxItem(
+  ctx: WorkspaceActionContext,
+  inboxId: string,
+  outboxId?: string,
+): Promise<void> {
+  try {
+    await callDaemonRpc("inbox.undo", { id: inboxId, outboxId });
+    await ctx.refreshSnapshot();
+  } catch (err) {
+    toastRpcError(err, "Undo failed");
+  }
+}
+
+export function createChatActions(ctx: WorkspaceActionContext) {
+  return {
+    stageChatMessage: async (
+      channelId: string,
+      body: string,
+      attachments?: ReadonlyArray<AttachedFileItem>,
+      parentId?: string,
+    ): Promise<boolean> => {
+      try {
+        await callDaemonRpc("chat.stageMessage", {
+          channelId,
+          parentId,
+          body,
+          attachmentNames: attachments?.map((a) => a.name),
+        });
+        await ctx.refreshSnapshot();
+        await ctx.refreshActiveChat(channelId, parentId ?? ctx.activeThreadParentId);
+        toast(parentId !== undefined ? "Thread reply staged locally" : "Message staged locally");
+        return true;
+      } catch (err) {
+        toastRpcError(err, "Failed to stage chat message");
+        return false;
+      }
+    },
+    toggleChatReaction: (channelId: string, itemId: string, emoji: string) => {
+      void (async () => {
+        try {
+          await callDaemonRpc("chat.toggleReaction", { itemId, emoji });
+          await ctx.refreshActiveChat(channelId, ctx.activeThreadParentId);
+        } catch (err) {
+          toastRpcError(err, "Failed to update reaction");
+        }
+      })();
+    },
+  };
+}
+
+export function createCalendarActions(ctx: WorkspaceActionContext) {
+  return {
+    setInviteRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => {
+      void (async () => {
+        try {
+          await runRpcWithToast(ctx, {
+            method: "calendar.setRsvp",
+            params: { inviteId, status, proposedSlotLabel },
+            toastText:
+              status === "proposed" && proposedSlotLabel !== undefined
+                ? `Proposed ${proposedSlotLabel} (no-send)`
+                : `RSVP "${status}" staged locally (no-send)`,
+          });
+          ctx.setRsvpHorizon(
+            await callDaemonRpc<RsvpHorizonView | null>("calendar.getHorizon", { inviteId }),
+          );
+        } catch (err) {
+          toastRpcError(err, "Failed to stage RSVP");
+        }
+      })();
+    },
+    saveCalendarEvent: (input: CalendarEventMutationInput) => {
+      void runRpcWithToast(ctx, {
+        method: "calendar.upsertEvent",
+        params: { ...input },
+        toastText: input.id !== undefined ? "Event updated locally" : "Event created locally",
+      });
+    },
+    deleteCalendarEvent: (eventId: string) => {
+      void runRpcWithToast(ctx, {
+        method: "calendar.deleteEvent",
+        params: { eventId },
+        toastText: "Event deleted locally",
+      });
+    },
+  };
+}
+
+export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
+  return {
+    toggleAgentScope: (agentId: string, scopeId: string) =>
+      void runRpcWithToast(ctx, {
+        method: "agents.toggleScope",
+        params: { agentId, scopeId },
+        toastText: "Updated agent scope",
+      }),
+    setAgentRevoked: (agentId: string, revoked: boolean) =>
+      void runRpcWithToast(ctx, {
+        method: "agents.setRevoked",
+        params: { agentId, revoked },
+        toastText: revoked ? "Revoked agent access" : "Restored agent access",
+      }),
+    approveAgentPending: (agentId: string) =>
+      void runRpcWithToast(ctx, {
+        method: "agents.approvePending",
+        params: { agentId },
+        toastText: "Approved pending agent scope",
+      }),
+    connectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>) => {
+      void (async () => {
+        try {
+          const res = await callDaemonRpc<{ readonly agentId: string; readonly token: string }>(
+            "agents.connect",
+            { clientLabel, accountIds },
+          );
+          await ctx.refreshSnapshot();
+          ctx.setSelectedAgentId(res.agentId);
+          ctx.setLastConnectedToken(res);
+          toast(`Connected ${clientLabel} locally — copy one-time token in Agents`);
+        } catch (err) {
+          toastRpcError(err, "Failed to connect agent");
+        }
+      })();
+    },
+    saveSourceConfig: <K extends ConfiguredSourceId>(sourceId: K, patch: SourceConfigMap[K]) => {
+      void runRpcWithToast(ctx, {
+        method: "sources.saveConfig",
+        params: { sourceId, patch },
+        toastText: "Saved source settings",
+      });
+    },
+    navigateTo: (targetSection: NavSection, inboxId?: string, channelId?: string) => {
+      ctx.setSection(targetSection);
+      if (targetSection === "inbox") ctx.setAccountFilter(null);
+      if (inboxId !== undefined) ctx.setSelectedInboxId(inboxId);
+      if (channelId !== undefined) ctx.setActiveChannelId(channelId);
+    },
+  };
+}

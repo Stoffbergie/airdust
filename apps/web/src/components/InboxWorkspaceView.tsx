@@ -1,6 +1,14 @@
-import { MOCK_TODAY_DAY } from "../lib/mockCalendarData.ts";
-import type { DraftEditState } from "../lib/useInboxState.ts";
-import type { ChatEntry, InboxItem, RsvpStatus, SentReply } from "../lib/workspaceTypes.ts";
+import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
+import type {
+  AgentDraftDetailView,
+  ChatEntry,
+  HoverPeekView,
+  InboxItem,
+  MailThreadDetail,
+  NavSection,
+  RsvpHorizonView,
+  RsvpStatus,
+} from "../lib/workspaceTypes.ts";
 import { AgentDraftPane } from "./AgentDraftPane.tsx";
 import { InboxChatPane } from "./InboxChatPane.tsx";
 import { InboxFeedPane } from "./InboxFeedPane.tsx";
@@ -11,126 +19,132 @@ import { MailDetailPane } from "./MailDetailPane.tsx";
 interface InboxWorkspaceViewProps {
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
+  readonly mailDetail: MailThreadDetail | null;
+  readonly rsvpHorizon: RsvpHorizonView | null;
+  readonly drafts: ReadonlyArray<AgentDraftDetailView>;
+  readonly chatMessages: ReadonlyArray<ChatEntry>;
+  readonly peekCache: Readonly<Record<string, HoverPeekView>>;
+  readonly totalIndexedItems: number;
+  readonly hasAccounts?: boolean | undefined;
+  readonly nextUpcomingEvent?: { readonly title: string; readonly timeLabel: string } | undefined;
+  readonly allowSend: boolean;
   readonly accountFilter?: string | null | undefined;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
-  readonly mailReplies: Readonly<Record<string, ReadonlyArray<SentReply>>>;
-  readonly draftEdits: Readonly<Record<string, DraftEditState>>;
-  readonly chatMessagesByKey: Readonly<Record<string, ReadonlyArray<ChatEntry>>>;
-  readonly threadReplyCount: number;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onSelectItem: (id: string) => void;
+  readonly onRequestPeek: (id: string, rev: number) => void;
   readonly onSettle: (id: string) => void;
   readonly onArchive: (id: string) => void;
   readonly onDelete: (id: string) => void;
   readonly onApproveDraft: (id: string) => void;
-  readonly onUpdateDraftEdit: (itemId: string, patch: Partial<DraftEditState>) => void;
+  readonly onUpdateDraft: (patch: {
+    readonly inboxId: string;
+    readonly closingText?: string | undefined;
+    readonly toggleClaimId?: string | undefined;
+    readonly removeToEmail?: string | undefined;
+    readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
+  }) => void;
   readonly onToggleFlag: (id: string) => void;
-  readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
-  readonly onSendMailReply: (
-    itemId: string,
-    body: string,
-    account: string,
-    recipients?: string,
-  ) => void;
-  readonly onSendChatMessage: (channelKey: string, body: string) => void;
+  readonly onChangeRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => void;
+  readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
+  readonly onSendChatMessage: (channelKey: string, body: string) => Promise<boolean>;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
   readonly onOpenSnooze: () => void;
+  readonly onOpenSources?: (() => void) | undefined;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCalendar: (day?: number) => void;
+  readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
 }
 
-export function InboxWorkspaceView({
-  items,
-  selectedItem,
-  accountFilter = null,
-  rsvpById,
-  mailReplies,
-  draftEdits,
-  chatMessagesByKey,
-  threadReplyCount,
-  onClearFilter,
-  onSelectItem,
-  onSettle,
-  onArchive,
-  onDelete,
-  onApproveDraft,
-  onUpdateDraftEdit,
-  onToggleFlag,
-  onChangeRsvp,
-  onSendMailReply,
-  onSendChatMessage,
-  onOpenSearch,
-  onOpenCompose,
-  onOpenSnooze,
-  onOpenChannel,
-  onOpenCalendar,
-}: InboxWorkspaceViewProps) {
+/** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
+export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
+  const { selectedItem } = props;
+  const activeDraft =
+    selectedItem?.kind === "agent"
+      ? props.drafts.find((d) => d.inboxId === selectedItem.id)
+      : undefined;
+
   return (
     <>
       <InboxFeedPane
-        items={items}
+        items={props.items}
         selectedId={selectedItem?.id ?? null}
-        rsvpById={rsvpById}
-        accountFilter={accountFilter}
-        onClearFilter={onClearFilter}
-        onSelectItem={onSelectItem}
-        onOpenSearch={onOpenSearch}
-        onOpenCompose={onOpenCompose}
+        rsvpById={props.rsvpById}
+        peekCache={props.peekCache}
+        accountFilter={props.accountFilter}
+        onClearFilter={props.onClearFilter}
+        onSelectItem={props.onSelectItem}
+        onRequestPeek={props.onRequestPeek}
+        onOpenSearch={props.onOpenSearch}
+        onOpenCompose={props.onOpenCompose}
       />
 
       {selectedItem === null && (
         <InboxZeroPane
-          accountFilter={accountFilter}
-          onClearFilter={onClearFilter}
-          onOpenSearch={onOpenSearch}
+          accountFilter={props.accountFilter}
+          totalIndexedItems={props.totalIndexedItems}
+          hasAccounts={props.hasAccounts}
+          nextUpcomingEvent={props.nextUpcomingEvent}
+          onClearFilter={props.onClearFilter}
+          onOpenSources={props.onOpenSources}
         />
       )}
       {selectedItem?.kind === "mail" && (
         <MailDetailPane
           item={selectedItem}
-          replies={mailReplies[selectedItem.id] ?? []}
-          onSettle={onSettle}
-          onArchive={onArchive}
-          onDelete={onDelete}
-          onToggleFlag={onToggleFlag}
-          onOpenSnooze={onOpenSnooze}
+          detail={props.mailDetail}
+          allowSend={props.allowSend}
+          onSettle={props.onSettle}
+          onArchive={props.onArchive}
+          onDelete={props.onDelete}
+          onToggleFlag={props.onToggleFlag}
+          onOpenSnooze={props.onOpenSnooze}
           onSendReply={(body, recipients) =>
-            onSendMailReply(selectedItem.id, body, selectedItem.account, recipients)
+            props.onSendMailReply({
+              inboxId: selectedItem.id,
+              accountId: selectedItem.accountId,
+              accountAddress: selectedItem.account,
+              body,
+              recipients,
+            })
           }
         />
       )}
       {selectedItem?.kind === "channel" && (
         <InboxChatPane
           item={selectedItem}
-          messages={chatMessagesByKey[selectedItem.sender] ?? []}
-          threadReplyCount={threadReplyCount}
-          onSettle={onSettle}
-          onOpenSnooze={onOpenSnooze}
-          onOpenChannelStream={onOpenChannel}
-          onSendMessage={(body) => onSendChatMessage(selectedItem.sender, body)}
+          messages={props.chatMessages}
+          allowSend={props.allowSend}
+          onSettle={props.onSettle}
+          onOpenSnooze={props.onOpenSnooze}
+          onOpenChannelStream={props.onOpenChannel}
+          onSendMessage={(body) =>
+            props.onSendChatMessage(selectedItem.channelId ?? selectedItem.sender, body)
+          }
         />
       )}
       {selectedItem?.kind === "calendar" && (
         <InviteRsvpPane
           item={selectedItem}
-          rsvpStatus={rsvpById[selectedItem.id] ?? "pending"}
-          onChangeRsvp={(status) => onChangeRsvp(selectedItem.id, status)}
-          onSettle={onSettle}
-          onOpenSnooze={onOpenSnooze}
-          onOpenCalendar={() =>
-            onOpenCalendar(selectedItem.id === "invite-board" ? 16 : MOCK_TODAY_DAY)
+          horizon={props.rsvpHorizon}
+          rsvpStatus={props.rsvpById[selectedItem.id] ?? "pending"}
+          onChangeRsvp={(status, proposedSlotLabel) =>
+            props.onChangeRsvp(selectedItem.id, status, proposedSlotLabel)
           }
+          onSettle={props.onSettle}
+          onOpenSnooze={props.onOpenSnooze}
+          onOpenCalendar={() => props.onOpenCalendar(selectedItem.calendarDayNum)}
         />
       )}
       {selectedItem?.kind === "agent" && (
         <AgentDraftPane
           item={selectedItem}
-          draftEdit={draftEdits[selectedItem.id]}
-          onUpdateDraftEdit={(patch) => onUpdateDraftEdit(selectedItem.id, patch)}
-          onDiscard={onDelete}
-          onApproveAndSend={onApproveDraft}
-          onJumpToSource={onSelectItem}
+          draft={activeDraft}
+          onUpdateDraft={props.onUpdateDraft}
+          onDiscard={props.onDelete}
+          onApproveDraft={props.onApproveDraft}
+          onNavigateCitation={props.onNavigateCitation}
         />
       )}
     </>

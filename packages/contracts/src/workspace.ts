@@ -1,0 +1,100 @@
+import * as Schema from "effect/Schema";
+
+import { AccountSummary, SourceConfigMap, SourceStatusSummary } from "./accounts.ts";
+import { AgentConnectionView, AgentDraftDetailView } from "./agents.ts";
+import { CalendarEventView } from "./calendar.ts";
+import { ChatChannelView, DirectMessageView } from "./chat.ts";
+import { InboxItemView, RsvpStatus } from "./inbox.ts";
+import { ContactSuggestionView } from "./search.ts";
+
+/** Note item indexed from read-only Apple Notes `NoteStore.sqlite`. */
+export const NoteSummaryView = Schema.Struct({
+  id: Schema.String,
+  folderName: Schema.String,
+  title: Schema.String,
+  snippet: Schema.String,
+  updatedTime: Schema.String,
+  locked: Schema.Boolean,
+  checklistDone: Schema.Number,
+  checklistTotal: Schema.Number,
+});
+export type NoteSummaryView = typeof NoteSummaryView.Type;
+
+/** Reminder item sourced from EventKit + read-only `remindd` enrichment. */
+export const ReminderSummaryView = Schema.Struct({
+  id: Schema.String,
+  listName: Schema.String,
+  title: Schema.String,
+  dueLabel: Schema.optional(Schema.String),
+  flagged: Schema.Boolean,
+  completed: Schema.Boolean,
+  tags: Schema.Array(Schema.String),
+  sectionName: Schema.optional(Schema.String),
+});
+export type ReminderSummaryView = typeof ReminderSummaryView.Type;
+
+/** Staged no-send outbox record proving safe dry-run execution. */
+export const OutboxEntryView = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.String,
+  accountAddress: Schema.String,
+  summary: Schema.String,
+  state: Schema.Literals([
+    "pending_undo",
+    "staged_no_send",
+    "cancelled",
+    "dispatching",
+    "confirmed",
+    "failed",
+    "uncertain",
+  ]),
+  createdAt: Schema.Number,
+});
+export type OutboxEntryView = typeof OutboxEntryView.Type;
+
+/** Full initial workspace snapshot streamed from `airdustd` over RPC/WS. */
+export const WorkspaceSnapshot = Schema.Struct({
+  daemonVersion: Schema.String,
+  mode: Schema.Literals(["live", "local-fixtures"]),
+  allowSend: Schema.Boolean,
+  totalIndexedItems: Schema.Number,
+  nowMs: Schema.Number,
+  todayDayOfMonth: Schema.Number,
+  accounts: Schema.Array(AccountSummary),
+  sources: Schema.Array(SourceStatusSummary),
+  sourceConfigs: SourceConfigMap,
+  inboxItems: Schema.Array(InboxItemView),
+  allInboxItems: Schema.Array(InboxItemView),
+  rsvpById: Schema.Record(Schema.String, RsvpStatus),
+  channels: Schema.Array(ChatChannelView),
+  directMessages: Schema.Array(DirectMessageView),
+  calendarEvents: Schema.Array(CalendarEventView),
+  agents: Schema.Array(AgentConnectionView),
+  drafts: Schema.Array(AgentDraftDetailView),
+  notes: Schema.Array(NoteSummaryView),
+  reminders: Schema.Array(ReminderSummaryView),
+  contacts: Schema.Array(ContactSuggestionView),
+  outbox: Schema.Array(OutboxEntryView),
+  nextUpcomingEvent: Schema.optional(
+    Schema.Struct({
+      title: Schema.String,
+      timeLabel: Schema.String,
+    }),
+  ),
+});
+export type WorkspaceSnapshot = typeof WorkspaceSnapshot.Type;
+
+/** Wire RPC envelope sent from client-runtime to `airdustd`. */
+export const DaemonRpcRequest = Schema.Struct({
+  method: Schema.NonEmptyString,
+  params: Schema.Unknown,
+});
+export type DaemonRpcRequest = typeof DaemonRpcRequest.Type;
+
+/** Wire push notification emitted over WebSocket whenever store state mutates. */
+export const DaemonPushEvent = Schema.Struct({
+  type: Schema.Literals(["workspace_changed", "outbox_updated", "sync_notice"]),
+  rev: Schema.Number,
+  detail: Schema.optional(Schema.String),
+});
+export type DaemonPushEvent = typeof DaemonPushEvent.Type;

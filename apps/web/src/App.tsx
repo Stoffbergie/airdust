@@ -1,67 +1,96 @@
-import { PanelLeft } from "lucide-react";
+import { CalendarDays, Inbox, MessageSquare, PanelLeft, Settings, Sparkles } from "lucide-react";
 
 import { AgentsView } from "./components/AgentsView.tsx";
+import { AppOverlays } from "./components/AppOverlays.tsx";
 import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
 import { ChatStreamView } from "./components/ChatStreamView.tsx";
 import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
-import { OnboardingOverlay } from "./components/OnboardingOverlay.tsx";
 import { SidebarRail } from "./components/SidebarRail.tsx";
 import { IconTooltip } from "./components/ui/icon-tooltip.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
-import { WorkspaceModals } from "./components/WorkspaceModals.tsx";
-import { TIDEWELL_CHANNELS } from "./lib/mockChatData.ts";
-import { useMockWorkspace } from "./lib/useMockWorkspace.ts";
+import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
+import type { NavSection } from "./lib/workspaceTypes.ts";
 
-type Workspace = ReturnType<typeof useMockWorkspace>;
+type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+function InboxSectionView({ ws }: { readonly ws: Workspace }) {
+  return (
+    <InboxWorkspaceView
+      items={ws.visibleInboxItems}
+      selectedItem={ws.selectedInboxItem}
+      mailDetail={ws.mailDetail}
+      rsvpHorizon={ws.rsvpHorizon}
+      drafts={ws.drafts}
+      chatMessages={ws.chatMessages}
+      peekCache={ws.peekCache}
+      totalIndexedItems={ws.snapshot?.totalIndexedItems ?? 0}
+      hasAccounts={ws.accounts.length > 0}
+      nextUpcomingEvent={ws.snapshot?.nextUpcomingEvent}
+      allowSend={ws.snapshot?.allowSend ?? false}
+      accountFilter={ws.accountFilter}
+      rsvpById={ws.rsvpById}
+      onClearFilter={() => ws.setAccountFilter(null)}
+      onSelectItem={ws.selectInboxItem}
+      onRequestPeek={(id, rev) => void ws.requestHoverPeek(id, rev)}
+      onSettle={ws.settleItem}
+      onArchive={ws.archiveItem}
+      onDelete={ws.deleteItem}
+      onApproveDraft={ws.approveDraft}
+      onUpdateDraft={ws.updateDraft}
+      onToggleFlag={ws.toggleFlag}
+      onChangeRsvp={ws.setInviteRsvp}
+      onSendMailReply={ws.stageMailReply}
+      onSendChatMessage={(ch, body) => ws.stageChatMessage(ch, body)}
+      onOpenSearch={() => ws.setActiveModal("command-palette")}
+      onOpenCompose={() => ws.setActiveModal("compose")}
+      onOpenSnooze={() => {
+        ws.setSnoozeTargetId(ws.selectedInboxItem?.id ?? null);
+        ws.setActiveModal("snooze");
+      }}
+      onOpenSources={() => {
+        ws.setSetupOrigin("onboarding");
+        ws.setSetupStep("choose");
+      }}
+      onOpenChannel={(channelId) => {
+        ws.setActiveChannelId(channelId);
+        ws.setActiveThreadParentId(null);
+        ws.setSection("chats");
+      }}
+      onOpenCalendar={(day) => {
+        if (day !== undefined) ws.setSelectedCalendarDay(day);
+        ws.setSection("calendar");
+      }}
+      onNavigateCitation={ws.navigateTo}
+    />
+  );
+}
 
 function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
+  const allowSend = ws.snapshot?.allowSend ?? false;
   if (ws.section === "inbox") {
-    return (
-      <InboxWorkspaceView
-        items={ws.visibleInboxItems}
-        selectedItem={ws.selectedInboxItem}
-        accountFilter={ws.accountFilter}
-        rsvpById={ws.rsvpById}
-        mailReplies={ws.mailReplies}
-        draftEdits={ws.draftEdits}
-        chatMessagesByKey={ws.chatMessagesByKey}
-        threadReplyCount={ws.threadReplies.length}
-        onClearFilter={() => ws.setAccountFilter(null)}
-        onSelectItem={ws.selectInboxItem}
-        onSettle={ws.settleItem}
-        onArchive={ws.archiveItem}
-        onDelete={ws.deleteItem}
-        onApproveDraft={ws.approveDraftItem}
-        onUpdateDraftEdit={ws.updateDraftEdit}
-        onToggleFlag={ws.toggleFlag}
-        onChangeRsvp={ws.setInviteRsvp}
-        onSendMailReply={ws.addMailReply}
-        onSendChatMessage={ws.addChatMessage}
-        onOpenSearch={() => ws.setActiveModal("command-palette")}
-        onOpenCompose={() => ws.setActiveModal("compose")}
-        onOpenSnooze={() => ws.setActiveModal("snooze")}
-        onOpenChannel={(channelId) => {
-          ws.setActiveChannelId(channelId);
-          ws.setSection("chats");
-        }}
-        onOpenCalendar={(day) => {
-          if (day !== undefined) {
-            ws.setSelectedCalendarDay(day);
-          }
-          ws.setSection("calendar");
-        }}
-      />
-    );
+    return <InboxSectionView ws={ws} />;
   }
   if (ws.section === "chats") {
     return (
       <ChatStreamView
+        channels={ws.channels}
+        directMessages={ws.directMessages}
         activeChannelId={ws.activeChannelId}
-        chatMessagesByKey={ws.chatMessagesByKey}
+        activeThreadParentId={ws.activeThreadParentId}
+        messages={ws.chatMessages}
         threadReplies={ws.threadReplies}
-        onSelectChannel={ws.setActiveChannelId}
-        onSendChatMessage={ws.addChatMessage}
-        onAddThreadReply={ws.addThreadReply}
+        channelDetails={ws.channelDetails}
+        allowSend={allowSend}
+        onSelectChannel={(id) => {
+          ws.setActiveChannelId(id);
+          ws.setActiveThreadParentId(null);
+        }}
+        onSelectThreadParent={ws.setActiveThreadParentId}
+        onSendChatMessage={(ch, body) => ws.stageChatMessage(ch, body)}
+        onAddThreadReply={(ch, parentId, body) =>
+          ws.stageChatMessage(ch, body, undefined, parentId)
+        }
+        onToggleReaction={ws.toggleChatReaction}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onOpenCompose={() => ws.setActiveModal("compose")}
       />
@@ -70,7 +99,11 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   if (ws.section === "calendar") {
     return (
       <CalendarAgendaView
+        nowMs={ws.nowMs}
+        todayDayOfMonth={ws.todayDayOfMonth}
         selectedDay={ws.selectedCalendarDay}
+        events={ws.calendarEvents}
+        accounts={ws.accounts}
         onSelectDay={ws.setSelectedCalendarDay}
         rsvpById={ws.rsvpById}
         onChangeRsvp={ws.setInviteRsvp}
@@ -86,6 +119,8 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
     <AgentsView
       agents={ws.agents}
       selectedAgentId={ws.selectedAgentId}
+      lastConnectedToken={ws.lastConnectedToken}
+      onDismissToken={() => ws.setLastConnectedToken(null)}
       onSelectAgent={ws.setSelectedAgentId}
       onToggleScope={ws.toggleAgentScope}
       onSetRevoked={ws.setAgentRevoked}
@@ -100,45 +135,100 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   );
 }
 
+const COLLAPSED_NAV: ReadonlyArray<{ readonly id: NavSection; readonly label: string }> = [
+  { id: "inbox", label: "Inbox" },
+  { id: "chats", label: "Chats" },
+  { id: "calendar", label: "Calendar" },
+  { id: "agents", label: "Agents" },
+];
+
+function CollapsedNavIcon({ id }: { readonly id: NavSection }) {
+  switch (id) {
+    case "inbox":
+      return <Inbox size={15.5} strokeWidth={1.9} />;
+    case "chats":
+      return <MessageSquare size={15.5} strokeWidth={1.9} />;
+    case "calendar":
+      return <CalendarDays size={15.5} strokeWidth={1.9} />;
+    case "agents":
+      return <Sparkles size={15.5} strokeWidth={1.9} />;
+  }
+}
+
 function SidebarColumn({ ws }: { readonly ws: Workspace }) {
   if (!ws.sidebarOpen) {
     return (
-      <div className="airdust-sidebar flex flex-col items-center pt-3">
-        <IconTooltip label="Expand sidebar">
+      <div className="airdust-sidebar flex h-full flex-col items-center justify-between py-3">
+        <div className="flex flex-col items-center gap-1.5">
+          <IconTooltip label="Expand sidebar">
+            <button
+              type="button"
+              onClick={() => ws.setSidebarOpen(true)}
+              aria-label="Expand sidebar"
+              className="airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
+            >
+              <PanelLeft size={15} strokeWidth={1.9} />
+            </button>
+          </IconTooltip>
+          <div className="my-1.5 h-px w-5 bg-hairline" aria-hidden="true" />
+          <nav className="flex flex-col items-center gap-1" aria-label="Primary">
+            {COLLAPSED_NAV.map((item) => (
+              <IconTooltip key={item.id} label={item.label}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    ws.setSection(item.id);
+                    if (item.id === "inbox") ws.setAccountFilter(null);
+                  }}
+                  aria-label={item.label}
+                  className={`airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] ${
+                    ws.section === item.id
+                      ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]"
+                      : "text-[var(--sidebar-ink)]"
+                  }`}
+                >
+                  <CollapsedNavIcon id={item.id} />
+                </button>
+              </IconTooltip>
+            ))}
+          </nav>
+        </div>
+        <IconTooltip label="Settings">
           <button
             type="button"
-            onClick={() => ws.setSidebarOpen(true)}
-            aria-label="Expand sidebar"
-            className="airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)]"
+            onClick={() => ws.setActiveModal("settings")}
+            aria-label="Settings"
+            className="airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
           >
-            <PanelLeft size={15} strokeWidth={1.9} />
+            <Settings size={15} strokeWidth={1.85} />
           </button>
         </IconTooltip>
       </div>
     );
   }
-
   const pendingInvites = Object.values(ws.rsvpById).filter((s) => s === "pending").length;
-  const unreadChats = TIDEWELL_CHANNELS.reduce((sum, ch) => sum + ch.unread, 0);
-
+  const unreadChats = ws.channels.reduce((sum, ch) => sum + ch.unread, 0);
+  const personalAddrs = new Set(ws.accounts.filter((a) => a.isPersonal).map((a) => a.address));
+  const mailItems = ws.inboxItems.filter((item) => item.kind === "mail");
+  const personalMailCount = mailItems.filter((item) => personalAddrs.has(item.account)).length;
   return (
     <SidebarRail
       activeSection={ws.section}
       activeAccountFilter={ws.accountFilter}
+      accounts={ws.accounts}
+      channels={ws.channels}
       counts={{
         inbox: ws.inboxItems.length,
         chats: unreadChats,
         calendarPending: pendingInvites,
         agentsPending: ws.agents.filter((agent) => agent.statusBadge !== undefined).length,
-        workMail: ws.inboxItems.filter((item) => item.account === "dirk@tidewell.co").length,
-        personalMail: ws.inboxItems.filter((item) => item.account === "dirk@stoffberg.dev").length,
+        workMail: mailItems.length - personalMailCount,
+        personalMail: personalMailCount,
       }}
       activeChannelId={ws.activeChannelId}
       onSelectSection={(next) => {
         ws.setSection(next);
-        if (next === "inbox") {
-          ws.setAccountFilter(null);
-        }
+        if (next === "inbox") ws.setAccountFilter(null);
       }}
       onSelectAccount={(account) => {
         ws.setSection("inbox");
@@ -146,6 +236,7 @@ function SidebarColumn({ ws }: { readonly ws: Workspace }) {
       }}
       onSelectChannel={(channelId) => {
         ws.setActiveChannelId(channelId);
+        ws.setActiveThreadParentId(null);
         ws.setSection("chats");
       }}
       onOpenSettings={() => ws.setActiveModal("settings")}
@@ -154,93 +245,29 @@ function SidebarColumn({ ws }: { readonly ws: Workspace }) {
   );
 }
 
-/** Root UI shell for the Airdust macOS desktop renderer with interactive mock state. */
+/** Root UI shell for Airdust powered live by `airdustd` over RPC + SSE push. */
 export function App() {
-  const ws = useMockWorkspace();
-  const researchAgent = ws.agents.find((agent) => agent.id === "research");
-
+  const ws = useAirdustWorkspace();
+  if (ws.daemonError !== null && ws.snapshot === null) {
+    return (
+      <div
+        data-theme={ws.resolvedTheme}
+        className="flex h-screen w-screen flex-col items-center justify-center bg-[var(--sheet-canvas)] px-6 text-center text-ink"
+      >
+        <div className="text-[18px] font-semibold">Waiting for local airdustd service…</div>
+        <p className="mt-2 max-w-[44ch] text-[13.5px] text-ink-secondary">{ws.daemonError}</p>
+      </div>
+    );
+  }
   return (
     <div
       data-theme={ws.resolvedTheme}
+      data-sidebar-collapsed={!ws.sidebarOpen}
       className="airdust-window relative grid h-screen w-screen overflow-hidden"
-      style={{ gridTemplateColumns: ws.sidebarOpen ? "212px 312px 1fr" : "44px 312px 1fr" }}
     >
       <SidebarColumn ws={ws} />
       <ActiveWorkspacePane ws={ws} />
-
-      <WorkspaceModals
-        activeModal={ws.activeModal}
-        theme={ws.theme}
-        appIcon={ws.appIcon}
-        unloadOnClose={ws.unloadOnClose}
-        launchAtLogin={ws.launchAtLogin}
-        sources={ws.sources}
-        allInboxItems={ws.allInboxItems}
-        rsvpById={ws.rsvpById}
-        selectedEventId={ws.selectedEventId}
-        researchAgent={researchAgent}
-        onClose={() => ws.setActiveModal(null)}
-        onChangeTheme={ws.setTheme}
-        onChangeAppIcon={ws.setAppIcon}
-        onChangeUnloadOnClose={ws.setUnloadOnClose}
-        onChangeLaunchAtLogin={ws.setLaunchAtLogin}
-        onChangeRsvp={ws.setInviteRsvp}
-        onJumpTo={ws.navigateTo}
-        onOpenChannel={(channelId) => {
-          ws.setActiveChannelId(channelId);
-          ws.setSection("chats");
-        }}
-        onOpenCompose={() => ws.setActiveModal("compose")}
-        onPostToChannel={(channelId, body, attachments) => {
-          ws.addChatMessage(channelId, body, attachments);
-          ws.setActiveChannelId(channelId);
-          ws.setSection("chats");
-        }}
-        onSaveAgentDraft={(target, subject, body, attachments) => {
-          ws.addAgentDraft(target, subject, body, attachments);
-          ws.setAccountFilter(null);
-          ws.setSection("inbox");
-        }}
-        onOpenSourceSetup={(src) => {
-          ws.setActiveModal(null);
-          ws.setSetupOrigin(src === "choose" ? "onboarding" : "settings");
-          ws.setSetupStep(src);
-        }}
-        onSnoozeCurrent={(detail) => {
-          if (ws.selectedInboxItem !== null) {
-            ws.snoozeItem(ws.selectedInboxItem.id, detail);
-          }
-        }}
-        onApproveResearch={ws.approveResearchCalendar}
-      />
-
-      {ws.setupStep !== null && (
-        <OnboardingOverlay
-          step={ws.setupStep}
-          origin={ws.setupOrigin}
-          sourceConfigs={ws.sourceConfigs}
-          onChangeStep={ws.setSetupStep}
-          onSaveSourceConfig={ws.saveSourceConfig}
-          onConnectAgent={(clientLabel, scopes) => {
-            ws.connectAgent(clientLabel, scopes);
-            ws.setSetupStep(null);
-            ws.setSection(ws.setupOrigin === "agents" ? "agents" : "inbox");
-          }}
-          onReturnToSettings={() => {
-            ws.setSetupStep(null);
-            ws.setActiveModal("settings");
-          }}
-          onCloseToAgents={() => {
-            ws.setSetupStep(null);
-            ws.setSection("agents");
-          }}
-          onFinishOnboarding={() => {
-            ws.setSetupStep(null);
-            ws.setSection("inbox");
-          }}
-        />
-      )}
-
+      <AppOverlays ws={ws} />
       <ToastHost />
     </div>
   );

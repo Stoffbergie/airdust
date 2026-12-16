@@ -22,6 +22,39 @@ const CAL_ITEMS = [
   { id: "teams" as const, label: "Teams meetings", dot: "var(--ev-teams-dot)" },
 ];
 
+function CalendarToggleList(props: {
+  readonly cals: CalendarSourceConfig["cals"];
+  readonly granted: boolean;
+  readonly onToggle: (key: keyof CalendarSourceConfig["cals"]) => void;
+}) {
+  return (
+    <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+      {CAL_ITEMS.map((cal) => (
+        <div
+          key={cal.id}
+          className="flex items-center justify-between border-b border-hairline px-4 py-2.5 text-[13.5px] last:border-b-0"
+        >
+          <span className="inline-flex items-center gap-2.5 text-ink">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ background: cal.dot }}
+              aria-hidden="true"
+            />
+            {cal.label}
+          </span>
+          <CheckBox
+            checked={props.cals[cal.id]}
+            onChange={() => props.onToggle(cal.id)}
+            label={cal.label}
+            disabled={!props.granted}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Apple Calendar EventKit setup panel (`00d`) with live Busy Mirror preview. */
 export function SourceCalendarPanel({
   initialConfig,
   fromSettings,
@@ -45,7 +78,7 @@ export function SourceCalendarPanel({
         Configure Apple Calendar
       </h1>
       <p className="mt-1.5 mb-5 text-[13.5px] leading-5 text-ink-secondary">
-        See Apple Calendar and Teams invites on one timeline with private overlap checks.
+        Reads macOS EventKit directly with zero sign-in and private cross-calendar overlap checks.
       </p>
 
       <div className="mb-1.5 flex items-center justify-between text-[12px]">
@@ -67,29 +100,7 @@ export function SourceCalendarPanel({
 
       <div className={granted ? "" : "pointer-events-none opacity-45"}>
         <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Calendars to include</div>
-        <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
-          {CAL_ITEMS.map((cal) => (
-            <div
-              key={cal.id}
-              className="flex items-center justify-between border-b border-hairline px-4 py-2.5 text-[13.5px] last:border-b-0"
-            >
-              <span className="inline-flex items-center gap-2.5 text-ink">
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ background: cal.dot }}
-                  aria-hidden="true"
-                />
-                {cal.label}
-              </span>
-              <CheckBox
-                checked={cals[cal.id]}
-                onChange={() => toggle(cal.id)}
-                label={cal.label}
-                disabled={!granted}
-              />
-            </div>
-          ))}
-        </div>
+        <CalendarToggleList cals={cals} granted={granted} onToggle={toggle} />
 
         <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
           Overlap &amp; privacy behavior
@@ -104,6 +115,17 @@ export function SourceCalendarPanel({
               disabled={!granted}
             />
           </div>
+          {mirrorBusy && (
+            <div className="flex items-center justify-between gap-3 border-t border-hairline bg-[var(--sheet-canvas)] px-4 py-2.5 text-[12px]">
+              <span className="rounded-[6px] bg-[var(--ev-personal-bg)] px-2 py-1 font-medium text-[var(--ev-personal-fg)]">
+                Personal: Dentist · 11:00
+              </span>
+              <span className="text-ink-muted">→ appears on Work as →</span>
+              <span className="rounded-[6px] bg-[var(--ev-work-bg)] px-2 py-1 font-medium text-[var(--ev-work-fg)]">
+                Work: Busy · 11:00
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

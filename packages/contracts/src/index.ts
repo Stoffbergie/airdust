@@ -1,1 +1,55 @@
-export { AccountId, AccountSummary, ActionGroup, SendPolicy, SourceKind } from "./accounts.ts";
+export {
+  AccountId,
+  AccountSummary,
+  ActionGroup,
+  AdapterFreshness,
+  ConfiguredSourceId,
+  SendPolicy,
+  SourceConfigMap,
+  SourceKind,
+  SourceStatusSummary,
+} from "./accounts.ts";
+export {
+  AgentActivityView,
+  AgentConnectionView,
+  AgentDraftDetailView,
+  AgentScopeView,
+  DraftCitationView,
+  DraftClaimView,
+} from "./agents.ts";
+export {
+  CalendarAttendeeView,
+  CalendarEventMutationInput,
+  CalendarEventView,
+  CalendarTone,
+  RsvpHorizonView,
+} from "./calendar.ts";
+export {
+  ChannelDetailsView,
+  ChannelMemberView,
+  ChatChannelView,
+  ChatMessageView,
+  ChatReactionView,
+  DirectMessageView,
+} from "./chat.ts";
+export {
+  AttachmentView,
+  AvatarTint,
+  HoverPeekView,
+  InboxItemKind,
+  InboxItemView,
+  MailThreadDetail,
+  MailThreadMessage,
+  RsvpStatus,
+  SnoozeContextView,
+  SnoozePresetView,
+} from "./inbox.ts";
+export { ContactSuggestionView, GlobalSearchResponse, SearchHitView } from "./search.ts";
+export {
+  DaemonPushEvent,
+  DaemonRpcRequest,
+  NoteSummaryView,
+  OutboxEntryView,
+  ReminderSummaryView,
+  WorkspaceSnapshot,
+} from "./workspace.ts";

@@ -1,0 +1,328 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import { packEventRowid, toPartitionTableName } from "@airdust/shared/accountKey";
+
+import {
+  type ConnectionMacRecord,
+  hashBearerToken,
+  serializeMacRecord,
+  tightenSqliteFilePermissions,
+} from "./connectionMac.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
+import { CORE_SCHEMA_SQL, ensureAccountPartitions } from "./schema.ts";
+import {
+  deleteAccountFtsItem,
+  indexAccountFtsItem,
+  persistItemRow,
+  type UpsertItemInput,
+} from "./StoreFtsHelpers.ts";
+
+export { type ConnectionMacRecord, hashBearerToken };
+
+/** Options for opening the single-file WAL `store.sqlite` database. */
+export interface StoreDbOptions {
+  readonly dbPath: string;
+  readonly allowSend: boolean;
+  readonly macSecret?: string | undefined;
+}
+
+/** Input record for upserting an account and creating its isolated FTS5 partitions. */
+export interface UpsertAccountInput {
+  readonly id: string;
+  readonly source: string;
+  readonly displayName: string;
+  readonly label: string;
+  readonly address: string;
+  readonly isPersonal: boolean;
+  readonly freshness: string;
+  readonly enabled: boolean;
+  readonly signatureText: string;
+}
+
+function computeHmac(secret: string, payload: string): string {
+  return NodeCrypto.createHmac("sha256", secret).update(payload).digest("hex");
+}
+
+/** Single-file FULL WAL SQLite engine owning canonical tables, isolated FTS5 partitions, and outbox. */
+export class StoreDb {
+  readonly db: DatabaseSync;
+  readonly dbPath: string;
+  readonly allowSend: boolean;
+  readonly macSecret: string;
+  private revCounter = 1;
+  private inTx = false;
+  private readonly seqByAccount = new Map<string, number>();
+
+  constructor(options: StoreDbOptions) {
+    this.dbPath = options.dbPath;
+    this.allowSend = options.allowSend;
+    this.macSecret = options.macSecret ?? NodeCrypto.randomBytes(32).toString("hex");
+    if (options.dbPath !== ":memory:") {
+      NodeFS.mkdirSync(NodePath.dirname(options.dbPath), { recursive: true, mode: 0o700 });
+      NodeFS.chmodSync(NodePath.dirname(options.dbPath), 0o700);
+    }
+    this.db = new DatabaseSync(options.dbPath, { timeout: 2000 });
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = FULL;
+      PRAGMA mmap_size = 0;
+      PRAGMA temp_store = MEMORY;
+      PRAGMA cache_size = -16000;
+      PRAGMA foreign_keys = ON;
+    `);
+    this.db.exec(CORE_SCHEMA_SQL);
+    if (options.dbPath !== ":memory:") {
+      tightenSqliteFilePermissions(options.dbPath);
+    }
+    this.loadAccountSequences();
+    this.db
+      .prepare(`UPDATE outbox SET state = 'uncertain', updated_at = ? WHERE state = 'dispatching'`)
+      .run(Date.now());
+  }
+
+  private loadAccountSequences(): void {
+    const rows = sqlAll<{ readonly seq: number; readonly id: string }>(
+      this.db,
+      `SELECT seq, id FROM accounts`,
+    );
+    for (const row of rows) {
+      this.seqByAccount.set(row.id, row.seq);
+      ensureAccountPartitions(this.db, row.seq);
+    }
+  }
+
+  /** Runs `fn` atomically inside `BEGIN IMMEDIATE` (re-entrant safe). */
+  transaction<T>(fn: () => T): T {
+    if (this.inTx) {
+      return fn();
+    }
+    this.db.exec("BEGIN IMMEDIATE");
+    this.inTx = true;
+    try {
+      const result = fn();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    } finally {
+      this.inTx = false;
+    }
+  }
+
+  get revision(): number {
+    return this.revCounter;
+  }
+
+  bumpRevision(): number {
+    this.revCounter += 1;
+    return this.revCounter;
+  }
+
+  getAccountSeq(accountId: string): number | undefined {
+    return this.seqByAccount.get(accountId);
+  }
+
+  listAccountSequences(): ReadonlyMap<string, number> {
+    return this.seqByAccount;
+  }
+
+  signConnectionRecord(rec: ConnectionMacRecord): string {
+    return computeHmac(this.macSecret, serializeMacRecord(rec));
+  }
+
+  verifyConnectionRecord(rec: ConnectionMacRecord, mac: string): boolean {
+    const expected = computeHmac(this.macSecret, serializeMacRecord(rec));
+    const left = Buffer.from(expected, "hex");
+    const right = Buffer.from(mac, "hex");
+    return left.length === right.length && NodeCrypto.timingSafeEqual(left, right);
+  }
+
+  private allocateEventRowid(createdAtMs: number): number {
+    const low = packEventRowid(createdAtMs, 0);
+    const high = packEventRowid(createdAtMs, 0xfffff);
+    const row = sqlGet<{ readonly maxRow: number | null }>(
+      this.db,
+      `SELECT MAX(rowid) AS maxRow FROM items WHERE rowid >= ? AND rowid <= ?`,
+      low,
+      high,
+    );
+    if (row?.maxRow === null || row?.maxRow === undefined) {
+      return low;
+    }
+    if (row.maxRow >= high) {
+      throw new Error(`Packed rowid tie-breaker exhausted for timestamp ${String(createdAtMs)}`);
+    }
+    return row.maxRow + 1;
+  }
+
+  upsertAccount(input: UpsertAccountInput): number {
+    this.db
+      .prepare(
+        `INSERT INTO accounts(id, source, display_name, label, address, is_personal, freshness, enabled, signature_text)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           display_name = excluded.display_name, address = excluded.address,
+           is_personal = excluded.is_personal, freshness = excluded.freshness`,
+      )
+      .run(
+        input.id,
+        input.source,
+        input.displayName,
+        input.label,
+        input.address,
+        input.isPersonal ? 1 : 0,
+        input.freshness,
+        input.enabled ? 1 : 0,
+        input.signatureText,
+      );
+    const row = sqlGet<{ readonly seq: number }>(
+      this.db,
+      `SELECT seq FROM accounts WHERE id = ?`,
+      input.id,
+    );
+    if (row === undefined) {
+      throw new Error(`Account upsert failed for ${input.id}`);
+    }
+    this.seqByAccount.set(input.id, row.seq);
+    ensureAccountPartitions(this.db, row.seq);
+    return row.seq;
+  }
+
+  upsertItem(input: UpsertItemInput): number {
+    const seq = this.seqByAccount.get(input.accountId);
+    if (seq === undefined) {
+      throw new Error(`Account must be registered before upserting items: ${input.accountId}`);
+    }
+    return this.transaction(() => {
+      const existing = sqlGet<{ readonly rowid: number }>(
+        this.db,
+        `SELECT rowid FROM items WHERE id = ?`,
+        input.id,
+      );
+      const rowid = existing?.rowid ?? this.allocateEventRowid(input.createdAt);
+      persistItemRow(this.db, rowid, input);
+      indexAccountFtsItem(this.db, {
+        seq,
+        rowid,
+        subject: input.subject,
+        senderName: input.senderName,
+        bodyText: input.bodyText,
+        isUpdate: existing !== undefined,
+      });
+      return rowid;
+    });
+  }
+
+  /** Transactionally purges an item, its blobs, containers, attachments, and FTS5 entries. */
+  deleteItem(itemId: string): boolean {
+    return this.transaction(() => {
+      const existing = sqlGet<{ readonly rowid: number; readonly account_id: string }>(
+        this.db,
+        `SELECT rowid, account_id FROM items WHERE id = ?`,
+        itemId,
+      );
+      if (existing === undefined) return false;
+      const seq = this.seqByAccount.get(existing.account_id);
+      if (seq !== undefined) deleteAccountFtsItem(this.db, seq, existing.rowid);
+      for (const [sql, param] of [
+        [`DELETE FROM item_blobs WHERE item_rowid = ?`, existing.rowid],
+        [`DELETE FROM item_containers WHERE item_id = ?`, itemId],
+        [`DELETE FROM attachments WHERE item_id = ?`, itemId],
+        [`DELETE FROM items WHERE id = ?`, itemId],
+      ] as const) {
+        const stmt = this.db.prepare(sql);
+        stmt.setReadBigInts(true);
+        stmt.run(param);
+      }
+      return true;
+    });
+  }
+
+  deleteEntityTrigrams(accountId: string, kind: string, targetId: string): void {
+    const seq = this.seqByAccount.get(accountId);
+    if (seq === undefined) return;
+    const stmt = this.db.prepare(
+      `DELETE FROM ${toPartitionTableName("ent", seq)} WHERE kind = ? AND target_id = ?`,
+    );
+    stmt.setReadBigInts(true);
+    stmt.run(kind, targetId);
+  }
+
+  indexEntityTrigram(options: {
+    readonly accountId: string;
+    readonly label: string;
+    readonly sub: string;
+    readonly kind: string;
+    readonly targetSection: string;
+    readonly targetId: string;
+  }): void {
+    const seq = this.seqByAccount.get(options.accountId);
+    if (seq === undefined) {
+      return;
+    }
+    const entTable = toPartitionTableName("ent", seq);
+    this.db
+      .prepare(`DELETE FROM ${entTable} WHERE kind = ? AND target_id = ? AND label = ?`)
+      .run(options.kind, options.targetId, options.label);
+    this.db
+      .prepare(
+        `INSERT INTO ${entTable}(label, sub, kind, target_section, target_id) VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(options.label, options.sub, options.kind, options.targetSection, options.targetId);
+  }
+
+  stageOutboxAction(options: {
+    readonly opId: string;
+    readonly accountId: string;
+    readonly accountAddress: string;
+    readonly kind: string;
+    readonly summary: string;
+    readonly payload: unknown;
+  }): { readonly id: string; readonly state: "staged_no_send" | "pending_undo" } {
+    const id = `outbox-${options.opId}`;
+    const state = this.allowSend ? "pending_undo" : "staged_no_send";
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO outbox(id, op_id, account_id, account_address, kind, summary, payload_json, state, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(op_id) DO NOTHING`,
+      )
+      .run(
+        id,
+        options.opId,
+        options.accountId,
+        options.accountAddress,
+        options.kind,
+        options.summary,
+        JSON.stringify(options.payload),
+        state,
+        now,
+        now,
+      );
+    this.bumpRevision();
+    return { id, state };
+  }
+
+  cancelOutboxEntry(id: string): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE outbox SET state = 'cancelled', updated_at = ? WHERE id = ? AND state IN ('pending_undo', 'staged_no_send')`,
+      )
+      .run(Date.now(), id);
+    if (result.changes > 0) {
+      this.bumpRevision();
+      return true;
+    }
+    return false;
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}

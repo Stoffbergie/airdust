@@ -6,7 +6,6 @@ import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 interface ListHeaderBarProps {
   readonly title: string;
-  readonly count?: number | undefined;
   readonly showCompose?: boolean | undefined;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose?: (() => void) | undefined;
@@ -14,7 +13,6 @@ interface ListHeaderBarProps {
 
 export function ListHeaderBar({
   title,
-  count,
   showCompose = true,
   onOpenSearch,
   onOpenCompose,
@@ -23,19 +21,14 @@ export function ListHeaderBar({
   const composeShortcut = useShortcutHint("mod+n");
 
   return (
-    <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline pr-3 pl-4">
-      <div className="flex min-w-0 items-baseline gap-2">
-        <h1 className="truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">{title}</h1>
-        {count !== undefined && (
-          <span className="text-[12.5px] font-normal text-ink-muted tabular-nums">{count}</span>
-        )}
-      </div>
+    <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline pr-3 pl-[18px]">
+      <h1 className="truncate text-[18px] font-[650] tracking-[-0.02em] text-ink">{title}</h1>
       <Toolbar aria-label={`${title} actions`} className="inline-flex items-center gap-0.5">
         <IconTooltip label="Search" shortcut={searchShortcut.text}>
           <ToolbarButton
             onClick={onOpenSearch}
             aria-label="Search"
-            className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
+            className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
           >
             <Search size={15.5} strokeWidth={1.85} />
           </ToolbarButton>
@@ -45,7 +38,7 @@ export function ListHeaderBar({
             <ToolbarButton
               onClick={onOpenCompose}
               aria-label="New message"
-              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary hover:bg-surface-hover hover:text-ink"
+              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
             >
               <SquarePen size={15.5} strokeWidth={1.85} />
             </ToolbarButton>

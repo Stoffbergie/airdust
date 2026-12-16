@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./accountKey": "./src/accountKey.ts"
+    "./accountKey": "./src/accountKey.ts",
+    "./calendarLayout": "./src/calendarLayout.ts"
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit"

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./daemonAddress": "./src/daemonAddress.ts"
+    "./daemonAddress": "./src/daemonAddress.ts",
+    "./daemonClient": "./src/daemonClient.ts"
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit"

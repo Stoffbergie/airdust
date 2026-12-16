@@ -18,14 +18,20 @@ interface AgentDetailPaneProps {
   readonly onNavigateActivity: (section: NavSection, inboxId?: string) => void;
 }
 
-function ScopeLeadingIcon({ sourceKind }: { readonly sourceKind: string }) {
-  if (sourceKind === "Teams") {
+function ScopeLeadingIcon({
+  accountId,
+  privateLocked,
+}: {
+  readonly accountId: string;
+  readonly privateLocked?: boolean | undefined;
+}) {
+  if (accountId.startsWith("teams:")) {
     return <SourceBrandIcon kind="teams" size={16} />;
   }
-  if (sourceKind === "Calendar") {
+  if (accountId.startsWith("calendar:")) {
     return <CalendarDays size={15} strokeWidth={1.85} className="shrink-0 text-ink-muted" />;
   }
-  if (sourceKind === "Personal mail") {
+  if (privateLocked === true) {
     return <User size={15} strokeWidth={1.85} className="shrink-0 text-ink-muted" />;
   }
   return <Briefcase size={15} strokeWidth={1.85} className="shrink-0 text-ink-muted" />;
@@ -125,14 +131,20 @@ function AgentActivityList({
   return (
     <div>
       <div className="mb-1 text-[12px] font-semibold text-ink-muted">Recent activity</div>
-      {activity.map((entry) => (
+      {activity.map((entry, idx) => (
         <button
           key={entry.id}
           type="button"
           onClick={() => onNavigateActivity(entry.targetSection, entry.targetInboxId)}
           className="flex w-full cursor-pointer items-center justify-between gap-4 border-b border-hairline py-2.5 text-left last:border-b-0 hover:opacity-80"
         >
-          <span className="text-[13.5px] text-ink">{entry.description}</span>
+          <span
+            className={`text-[13.5px] ${
+              idx === activity.length - 1 && activity.length > 1 ? "text-ink-secondary" : "text-ink"
+            }`}
+          >
+            {entry.description}
+          </span>
           <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-ink-muted tabular-nums">
             <span>{entry.time}</span>
             <ChevronRight size={13} strokeWidth={1.8} />
@@ -156,7 +168,7 @@ export function AgentDetailPane({
   onNavigateActivity,
 }: AgentDetailPaneProps) {
   return (
-    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
+    <main className="airdust-sheet-canvas flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-7">
         <span className="text-[12.5px] text-ink-secondary">
           {revoked ? "Access revoked · All local scopes paused" : agent.approvedDate}
@@ -174,7 +186,7 @@ export function AgentDetailPane({
         <div className="mx-auto flex w-full max-w-[740px] flex-col px-10 py-8">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-[26px] leading-8 font-semibold tracking-[-0.025em] text-ink">
+              <h2 className="text-[26px] leading-8 font-[650] tracking-[-0.025em] text-ink">
                 {agent.name}
               </h2>
               <div className="mt-1 mb-6 text-[13.5px] text-ink-muted">
@@ -210,10 +222,13 @@ export function AgentDetailPane({
             {agent.scopes.map((scope) => (
               <div
                 key={scope.id}
-                className="flex items-center justify-between border-b border-hairline py-3 last:border-b-0"
+                className="flex items-center justify-between border-b border-hairline py-[13px] last:border-b-0"
               >
                 <div className="flex items-center gap-2.5">
-                  <ScopeLeadingIcon sourceKind={scope.sourceKind} />
+                  <ScopeLeadingIcon
+                    accountId={scope.accountId}
+                    privateLocked={scope.privateLocked}
+                  />
                   <div className="flex items-baseline gap-2">
                     <span
                       className={`text-[14px] font-medium ${

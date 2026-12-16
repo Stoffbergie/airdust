@@ -57,10 +57,14 @@ export function AvatarBadge({
 
   const circle = (
     <Avatar
-      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)] ${SIZE_CLASSES[size]} ${TINT_CLASSES[tint]}`}
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.1)] ${SIZE_CLASSES[size]} ${TINT_CLASSES[tint]}`}
     >
       {avatarUrl !== undefined && (
-        <AvatarImage src={avatarUrl} alt="" className="h-full w-full object-cover" />
+        <AvatarImage
+          src={avatarUrl}
+          alt=""
+          className="h-full w-full object-cover object-[center_20%]"
+        />
       )}
       <AvatarFallback className="inline-flex h-full w-full items-center justify-center">
         {initials}

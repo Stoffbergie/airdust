@@ -1,0 +1,32 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import { toPartitionTableName } from "@airdust/shared/accountKey";
+
+import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
+import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
+
+/** Full single-file WAL `store.sqlite` DDL (`synchronous = FULL`). */
+export const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}`;
+
+/** Ensures isolated per-account `detail=full` FTS5 and trigram partitions exist for `seq`. */
+export function ensureAccountPartitions(db: DatabaseSync, seq: number): void {
+  const bodyTable = toPartitionTableName("body", seq);
+  const headTable = toPartitionTableName("head", seq);
+  const entTable = toPartitionTableName("ent", seq);
+  db.exec(`
+    CREATE VIRTUAL TABLE IF NOT EXISTS ${bodyTable} USING fts5(
+      subject, sender, body,
+      content='', contentless_delete=1, detail=full,
+      tokenize='unicode61 remove_diacritics 2', prefix='3'
+    );
+    CREATE VIRTUAL TABLE IF NOT EXISTS ${headTable} USING fts5(
+      subject, sender,
+      content='', contentless_delete=1, detail=full,
+      tokenize='unicode61 remove_diacritics 2', prefix='2 3'
+    );
+    CREATE VIRTUAL TABLE IF NOT EXISTS ${entTable} USING fts5(
+      label, sub, kind UNINDEXED, target_section UNINDEXED, target_id UNINDEXED,
+      tokenize='trigram'
+    );
+  `);
+}

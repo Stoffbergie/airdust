@@ -1,4 +1,5 @@
 import type {
+  AccountSummary,
   ConfiguredSourceId,
   SetupOrigin,
   SourceConfigMap,
@@ -16,16 +17,14 @@ import { SourceTeamsPanel } from "./SourceTeamsPanel.tsx";
 interface OnboardingOverlayProps {
   readonly step: SourceSetupId;
   readonly origin: SetupOrigin;
+  readonly accounts: ReadonlyArray<AccountSummary>;
   readonly sourceConfigs: SourceConfigMap;
   readonly onChangeStep: (step: SourceSetupId) => void;
   readonly onSaveSourceConfig: <K extends ConfiguredSourceId>(
     sourceId: K,
     config: SourceConfigMap[K],
   ) => void;
-  readonly onConnectAgent: (
-    clientLabel: string,
-    scopes: { readonly mail: boolean; readonly teams: boolean; readonly calendar: boolean },
-  ) => void;
+  readonly onConnectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>) => void;
   readonly onReturnToSettings: () => void;
   readonly onCloseToAgents: () => void;
   readonly onFinishOnboarding: () => void;
@@ -83,6 +82,7 @@ function AdditionalSourceStep({
 export function OnboardingOverlay({
   step,
   origin,
+  accounts,
   sourceConfigs,
   onChangeStep,
   onSaveSourceConfig,
@@ -93,15 +93,9 @@ export function OnboardingOverlay({
 }: OnboardingOverlayProps) {
   const fromSettings = origin === "settings";
   const handleBack = (previousStep: SourceSetupId) => {
-    if (origin === "settings") {
-      onReturnToSettings();
-      return;
-    }
-    if (origin === "agents") {
-      onCloseToAgents();
-      return;
-    }
-    onChangeStep(previousStep);
+    if (origin === "settings") onReturnToSettings();
+    else if (origin === "agents") onCloseToAgents();
+    else onChangeStep(previousStep);
   };
 
   switch (step) {
@@ -110,6 +104,7 @@ export function OnboardingOverlay({
     case "mail":
       return (
         <SourceMailPanel
+          accounts={accounts}
           initialConfig={sourceConfigs.mail}
           fromSettings={fromSettings}
           onBack={() => handleBack("choose")}
@@ -171,6 +166,7 @@ export function OnboardingOverlay({
     case "agent":
       return (
         <ConnectAgentPanel
+          accounts={accounts}
           showSteps={origin === "onboarding"}
           onBack={() => handleBack("calendar")}
           onSkip={origin === "agents" ? onCloseToAgents : onFinishOnboarding}

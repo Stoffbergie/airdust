@@ -1,0 +1,128 @@
+import * as Schema from "effect/Schema";
+
+import { AvatarTint, RsvpStatus } from "./inbox.ts";
+
+/** Visual calendar source bucket preserving authentic Apple Calendar palette roles. */
+export const CalendarTone = Schema.Literals(["work", "personal", "teams"]);
+export type CalendarTone = typeof CalendarTone.Type;
+
+/** Attendee chip shown on invites and calendar detail drawers. */
+export const CalendarAttendeeView = Schema.Struct({
+  name: Schema.String,
+  email: Schema.String,
+  initials: Schema.String,
+  tint: AvatarTint,
+  avatarUrl: Schema.optional(Schema.String),
+  role: Schema.optional(Schema.String),
+  responseStatus: RsvpStatus,
+});
+export type CalendarAttendeeView = typeof CalendarAttendeeView.Type;
+
+/** Unified calendar event returned by the Two-Tier B-Tree projection after visual dedup. */
+export const CalendarEventView = Schema.Struct({
+  id: Schema.String,
+  accountId: Schema.String,
+  calendarId: CalendarTone,
+  calendarLabel: Schema.String,
+  providerEventId: Schema.String,
+  occurrenceKey: Schema.String,
+  icalUid: Schema.String,
+  owningAccounts: Schema.Array(Schema.String),
+  title: Schema.String,
+  timeRange: Schema.String,
+  detail: Schema.String,
+  description: Schema.String,
+  dayOfMonth: Schema.Number,
+  dayLabel: Schema.String,
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  startHour: Schema.Number,
+  durationMinutes: Schema.Number,
+  isAllDay: Schema.Boolean,
+  past: Schema.Boolean,
+  pending: Schema.Boolean,
+  rsvpStatus: RsvpStatus,
+  proposedSlotLabel: Schema.optional(Schema.String),
+  inviteId: Schema.optional(Schema.String),
+  organizerName: Schema.optional(Schema.String),
+  organizerEmail: Schema.optional(Schema.String),
+  locationName: Schema.optional(Schema.String),
+  locationAddress: Schema.optional(Schema.String),
+  joinUrl: Schema.optional(Schema.String),
+  linkedThreadId: Schema.optional(Schema.String),
+  reminderMinutes: Schema.optional(Schema.Number),
+  rsvpCapability: Schema.Literals(["teams_native", "imip_reply", "calendar_handoff", "none"]),
+  conflictColumn: Schema.Number,
+  conflictColumns: Schema.Number,
+  overlapSummary: Schema.optional(Schema.String),
+  attendees: Schema.Array(CalendarAttendeeView),
+});
+export type CalendarEventView = typeof CalendarEventView.Type;
+
+/** Dynamic RSVP Horizon Strip payload computed from live cross-calendar intervals. */
+export const RsvpHorizonView = Schema.Struct({
+  inviteId: Schema.String,
+  eventId: Schema.String,
+  dayLabel: Schema.String,
+  dayNum: Schema.String,
+  title: Schema.String,
+  subtitle: Schema.String,
+  description: Schema.String,
+  rsvpStatus: RsvpStatus,
+  proposedSlotLabel: Schema.optional(Schema.String),
+  rsvpCapability: Schema.Literals(["teams_native", "imip_reply", "calendar_handoff", "none"]),
+  organizerName: Schema.String,
+  organizerEmail: Schema.String,
+  joinUrl: Schema.optional(Schema.String),
+  linkedThreadId: Schema.optional(Schema.String),
+  windowStartHour: Schema.Number,
+  windowEndHour: Schema.Number,
+  nowHour: Schema.Number,
+  nowLabel: Schema.String,
+  hasOverlap: Schema.Boolean,
+  overlapBannerTitle: Schema.optional(Schema.String),
+  overlapBannerDetail: Schema.optional(Schema.String),
+  overlapRange: Schema.optional(
+    Schema.Struct({
+      startHour: Schema.Number,
+      endHour: Schema.Number,
+    }),
+  ),
+  suggestedSlot: Schema.optional(
+    Schema.Struct({
+      startHour: Schema.Number,
+      durationMinutes: Schema.Number,
+      label: Schema.String,
+      availabilitySource: Schema.Literals(["teams_schedule", "local_calendars"]),
+    }),
+  ),
+  laneBlocks: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      detail: Schema.String,
+      startHour: Schema.Number,
+      durationMinutes: Schema.Number,
+      calendarTone: CalendarTone,
+      lane: Schema.Literals(["work", "personal"]),
+      isTarget: Schema.Boolean,
+      past: Schema.Boolean,
+    }),
+  ),
+  attendees: Schema.Array(CalendarAttendeeView),
+});
+export type RsvpHorizonView = typeof RsvpHorizonView.Type;
+
+/** Input payload for creating or editing a local calendar event (no-send guarded). */
+export const CalendarEventMutationInput = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  title: Schema.NonEmptyString,
+  dayOfMonth: Schema.Number,
+  startHour: Schema.Number,
+  durationMinutes: Schema.Number,
+  calendarId: CalendarTone,
+  locationName: Schema.optional(Schema.String),
+  reminderMinutes: Schema.optional(Schema.Number),
+  description: Schema.optional(Schema.String),
+});
+export type CalendarEventMutationInput = typeof CalendarEventMutationInput.Type;
