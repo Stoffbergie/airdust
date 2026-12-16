@@ -5,6 +5,10 @@
     "type": true
   },
   "workspaces": {
+    "apps/desktop": {
+      "project": ["src/**/*.ts"],
+      "ignoreDependencies": ["electron-builder"]
+    },
     "apps/site": {
       "entry": ["src/entry-ssg.tsx"],
       "project": ["src/**/*.{ts,tsx}"]

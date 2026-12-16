@@ -488,3 +488,11 @@
   border-radius: 3px;
   padding: 0 2px;
 }
+
+.airdust-drag-region {
+  -webkit-app-region: drag;
+}
+
+.airdust-no-drag {
+  -webkit-app-region: no-drag;
+}

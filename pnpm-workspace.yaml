@@ -7,6 +7,8 @@ packages:
   - scripts
 
 allowBuilds:
+  electron: false
+  electron-winstaller: false
   esbuild: true
   workerd: false
 

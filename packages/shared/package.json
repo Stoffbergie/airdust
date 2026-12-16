@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     "./accountKey": "./src/accountKey.ts",
-    "./calendarLayout": "./src/calendarLayout.ts"
+    "./calendarLayout": "./src/calendarLayout.ts",
+    "./dataDir": "./src/dataDir.ts"
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit"

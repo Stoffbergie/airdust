@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vp run --filter './apps/*' build",
+    "build:desktop": "node scripts/build-desktop-app.ts",
+    "install:mac": "node scripts/install-mac-release.ts",
     "test:rust": "cargo test --manifest-path apps/cli/Cargo.toml",
     "typecheck": "vp run -r --cache --concurrency-limit 4 typecheck",
     "lint": "vp lint --deny-warnings --report-unused-disable-directives",

@@ -3,10 +3,13 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import { defaultDataDir } from "@airdust/shared/dataDir";
+
 import { runProviderSyncPass } from "../adapters/syncAllProviders.ts";
 import { syncLiveEventKitAsync } from "../adapters/syncLiveProviders.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { hashBearerToken, loadOrCreateMacSecret } from "../store/connectionMac.ts";
+import { migrateLegacyMacDataDir } from "../store/legacyMigration.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import { SearchLane } from "../store/SearchLane.ts";
@@ -38,7 +41,12 @@ export class DaemonRuntime {
   private closed = false;
 
   constructor(options: DaemonRuntimeOptions = {}) {
-    this.dataDir = options.dataDir ?? NodePath.join(NodeOS.homedir(), ".airdust-dev");
+    this.dataDir = defaultDataDir({
+      platform: process.platform,
+      homeDir: NodeOS.homedir(),
+      override: options.dataDir,
+    });
+    migrateLegacyMacDataDir(this.dataDir, options.dataDir);
     NodeFS.mkdirSync(this.dataDir, { recursive: true, mode: 0o700 });
     NodeFS.chmodSync(this.dataDir, 0o700);
     this.mode = options.mode ?? (process.platform === "darwin" ? "live" : "local-fixtures");
