@@ -16,6 +16,8 @@ import type {
   HoverPeekView,
   InboxItemKind,
   InboxItemView,
+  MailFolderKind,
+  MailFolderSummary,
   MailThreadDetail,
   NoteSummaryView,
   OutboxEntryView,
@@ -25,6 +27,7 @@ import type {
   SnoozeContextView,
   SourceConfigMap,
   SourceStatusSummary,
+  SystemPermissionsState,
 } from "@airdust/contracts";
 
 export type {
@@ -45,6 +48,8 @@ export type {
   HoverPeekView,
   InboxItemKind,
   InboxItemView as InboxItem,
+  MailFolderKind,
+  MailFolderSummary,
   MailThreadDetail,
   NoteSummaryView,
   OutboxEntryView,
@@ -54,6 +59,7 @@ export type {
   SnoozeContextView,
   SourceConfigMap,
   SourceStatusSummary,
+  SystemPermissionsState,
 };
 
 export type MailSourceConfig = SourceConfigMap["mail"];
@@ -75,7 +81,7 @@ export type SetupOrigin = "onboarding" | "settings" | "agents";
 
 export type NavSection = "inbox" | "chats" | "calendar" | "agents";
 
-export type SourceSetupId = "choose" | ConfiguredSourceId | "agent";
+export type SourceSetupId = "permissions" | "choose" | ConfiguredSourceId | "agent";
 
 export type ActiveModal =
   | null
@@ -85,6 +91,13 @@ export type ActiveModal =
   | "snooze"
   | "calendar-event"
   | "approve-agent";
+
+export interface MailFolderSelection {
+  readonly role: MailFolderKind;
+  readonly label: string;
+  readonly accountId?: string | undefined;
+  readonly folderId?: string | undefined;
+}
 
 export interface AttachedFileItem {
   readonly id: string;

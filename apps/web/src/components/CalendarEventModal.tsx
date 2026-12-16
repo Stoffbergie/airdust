@@ -2,6 +2,7 @@ import { ExternalLink, MapPin, Pencil, Trash2, Video, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { getCalendarMonthMeta } from "../lib/calendarDates.ts";
+import { openExternalLink } from "../lib/desktopHost.ts";
 import type {
   CalendarEventItem,
   CalendarEventMutationInput,
@@ -27,32 +28,78 @@ const RSVP_LABELS: Record<"accepted" | "maybe" | "declined", string> = {
   declined: "Decline",
 };
 
+const VIDEO_LINK_RE =
+  /https?:\/\/(?:meet\.google\.com\/[^\s<>)"']+|(?:[a-z0-9-]+\.)?zoom\.us\/j\/[^\s<>)"']+|teams\.microsoft\.com\/l\/meetup-join\/[^\s<>)"']+|(?:[a-z0-9-]+\.)?webex\.com\/[^\s<>)"']+)/i;
+
+function resolveEventJoinUrl(ev: CalendarEventItem): string | undefined {
+  if (ev.joinUrl !== undefined && ev.joinUrl.trim().length > 0) return ev.joinUrl;
+  const match = VIDEO_LINK_RE.exec(ev.description ?? "");
+  return match?.[0];
+}
+
+function collectPlainText(node: Node, out: Array<string>): void {
+  if (node.nodeType === Node.TEXT_NODE) {
+    out.push(node.textContent ?? "");
+    return;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return;
+  const tag = (node as Element).tagName.toLowerCase();
+  if (tag === "script" || tag === "style") return;
+  if (tag === "br") {
+    out.push("\n");
+    return;
+  }
+  if (tag === "li") out.push("\n• ");
+  for (const child of node.childNodes) {
+    collectPlainText(child, out);
+  }
+  if (/^(?:p|div|tr|h[1-6]|li|ul|ol)$/.test(tag)) {
+    out.push("\n");
+  }
+}
+
+function cleanEventDescription(raw: string): string {
+  const withoutMeetBoilerplate = raw.replace(/-::~:~::~[\s\S]*?::~:~::-\s*/g, "");
+  const doc = new DOMParser().parseFromString(withoutMeetBoilerplate, "text/html");
+  const parts: Array<string> = [];
+  collectPlainText(doc.body, parts);
+  return parts
+    .join("")
+    .replace(/\u00a0/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function EventDetailBody({ ev }: { readonly ev: CalendarEventItem }) {
+  const joinUrl = resolveEventJoinUrl(ev);
+  const cleanedText = cleanEventDescription(ev.description || ev.detail);
   return (
-    <div className="mt-4 space-y-2.5 rounded-[10px] border border-hairline bg-surface-subtle px-3.5 py-3 text-[13px] leading-5 text-ink-secondary">
+    <div className="mt-4 space-y-2.5 overflow-hidden rounded-[10px] border border-hairline bg-surface-subtle px-3.5 py-3 text-[13px] leading-5 text-ink-secondary">
       {ev.overlapSummary !== undefined && <OverlapCue label={ev.overlapSummary} />}
       {ev.locationName !== undefined && (
-        <div className="flex items-center gap-1.5 text-[12.5px] text-ink">
-          <MapPin size={13} className="shrink-0 text-ink-muted" />
-          <span>
+        <div className="flex items-start gap-1.5 text-[12.5px] text-ink">
+          <MapPin size={13} className="mt-0.5 shrink-0 text-ink-muted" />
+          <span className="min-w-0 [overflow-wrap:anywhere] break-words">
             {ev.locationName}
             {ev.locationAddress !== undefined ? ` · ${ev.locationAddress}` : ""}
           </span>
         </div>
       )}
-      {ev.joinUrl !== undefined && (
-        <a
-          href={ev.joinUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink underline-offset-2 hover:underline"
+      {joinUrl !== undefined && (
+        <button
+          type="button"
+          onClick={() => openExternalLink(joinUrl)}
+          className="inline-flex cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-ink underline-offset-2 hover:underline"
         >
           <Video size={13} className="shrink-0 text-ink-muted" />
           <span>Join video call</span>
           <ExternalLink size={11.5} className="shrink-0 text-ink-muted" />
-        </a>
+        </button>
       )}
-      <p>{ev.description || ev.detail}</p>
+      {cleanedText.length > 0 && (
+        <p className="[overflow-wrap:anywhere] break-words whitespace-pre-wrap">{cleanedText}</p>
+      )}
     </div>
   );
 }
@@ -179,8 +226,10 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
           {String(ev.dayOfMonth)} {meta.monthShort} {String(meta.year)} · {ev.timeRange}
         </div>
         {confirmDelete && (
-          <div className="mt-3.5 flex items-center justify-between rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12.5px]">
-            <span className="font-medium text-danger">Delete this event?</span>
+          <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12.5px]">
+            <span className="font-medium text-danger">
+              Hide this event locally? (Does not alter Apple Calendar)
+            </span>
             <div className="inline-flex gap-1.5">
               <ActionButton tone="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
                 Keep

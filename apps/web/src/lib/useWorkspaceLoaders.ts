@@ -11,7 +11,7 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
-import type { ActiveModal, NavSection } from "./workspaceTypes.ts";
+import type { ActiveModal, MailFolderSelection, NavSection } from "./workspaceTypes.ts";
 
 export function useDaemonSnapshot() {
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
@@ -255,4 +255,41 @@ export function useSnoozeLoader(activeModal: ActiveModal, revision: number) {
     };
   }, [activeModal, revision]);
   return loaded.ctx;
+}
+
+export function useMailFolderLoader(
+  activeFolder: MailFolderSelection | null,
+  revision: number,
+): ReadonlyArray<InboxItemView> {
+  const folderKey =
+    activeFolder === null
+      ? ""
+      : `${activeFolder.role}:${activeFolder.accountId ?? ""}:${activeFolder.folderId ?? ""}`;
+  const [loaded, setLoaded] = useState<{
+    readonly key: string;
+    readonly revision: number;
+    readonly items: ReadonlyArray<InboxItemView>;
+  }>({ key: "", revision: -1, items: [] });
+
+  useEffect(() => {
+    if (activeFolder === null) return;
+    let active = true;
+    const key = `${activeFolder.role}:${activeFolder.accountId ?? ""}:${activeFolder.folderId ?? ""}`;
+    void callDaemonRpc<ReadonlyArray<InboxItemView>>("mail.listFolder", {
+      role: activeFolder.role,
+      accountId: activeFolder.accountId,
+      folderId: activeFolder.folderId,
+    })
+      .then((items) => {
+        if (active) setLoaded({ key, revision, items });
+      })
+      .catch(() => {
+        if (active) setLoaded({ key, revision, items: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeFolder, revision]);
+
+  return activeFolder !== null && loaded.key === folderKey ? loaded.items : [];
 }

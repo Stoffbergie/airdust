@@ -4,6 +4,7 @@ const FNV_OFFSET_BASIS = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 const TIE_BITS_MULTIPLIER = 1_048_576;
 const TIE_MASK = 0xfffff;
+const MAX_SAFE_EVENT_SEC = 8_000_000_000;
 
 function fnv1aHex(input: string): string {
   let hash = FNV_OFFSET_BASIS;
@@ -35,6 +36,7 @@ export function toPartitionTableName(kind: "body" | "head" | "ent", seq: number)
  * `ORDER BY rowid DESC` preserves chronological recency even after out-of-order backfill.
  */
 export function packEventRowid(createdAtMs: number, tie: number): number {
-  const sec = Math.max(0, Math.floor(createdAtMs / 1000));
+  const rawSec = Number.isFinite(createdAtMs) ? Math.floor(createdAtMs / 1000) : 0;
+  const sec = Math.min(MAX_SAFE_EVENT_SEC, Math.max(0, rawSec));
   return sec * TIE_BITS_MULTIPLIER + (tie & TIE_MASK);
 }

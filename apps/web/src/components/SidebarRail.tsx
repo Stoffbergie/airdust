@@ -1,37 +1,38 @@
-import {
-  Briefcase,
-  Calendar,
-  Inbox,
-  MessageSquare,
-  PanelLeft,
-  Settings,
-  Sun,
-  User,
-} from "lucide-react";
+import { Briefcase, Calendar, Inbox, MessageSquare, Sun, User } from "lucide-react";
 
-import { isDesktopHost } from "../lib/desktopHost.ts";
-import type { AccountSummary, ChatChannel, NavSection } from "../lib/workspaceTypes.ts";
+import type {
+  AccountSummary,
+  ChatChannel,
+  MailFolderSelection,
+  MailFolderSummary,
+  NavSection,
+} from "../lib/workspaceTypes.ts";
+import { SidebarHeaderBar } from "./SidebarHeaderBar.tsx";
+import { SidebarMailboxesSection } from "./SidebarMailboxesSection.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
-import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 interface SidebarCounts {
   readonly inbox: number;
   readonly chats: number;
   readonly calendarPending: number;
   readonly agentsPending: number;
-  readonly workMail: number;
-  readonly personalMail: number;
+  readonly snoozed: number;
+  readonly settled: number;
+  readonly mailByAccount: Readonly<Record<string, number>>;
 }
 
 interface SidebarRailProps {
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
+  readonly activeMailFolder: MailFolderSelection | null;
   readonly counts: SidebarCounts;
   readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly mailFolders: ReadonlyArray<MailFolderSummary>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly activeChannelId: string;
   readonly onSelectSection: (section: NavSection) => void;
-  readonly onSelectAccount: (account: string) => void;
+  readonly onSelectAccount: (accountId: string) => void;
+  readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
   readonly onSelectChannel: (channelId: string) => void;
   readonly onOpenSettings: () => void;
   readonly onToggleCollapse: () => void;
@@ -50,54 +51,11 @@ function SectionIcon({ id }: { readonly id: NavSection }) {
   }
 }
 
-function SidebarTrafficHeader(props: {
-  readonly onOpenSettings: () => void;
-  readonly onToggleCollapse: () => void;
-}) {
-  const nativeTrafficLights = isDesktopHost();
-  return (
-    <div className="airdust-drag-region flex h-[54px] shrink-0 items-center justify-between px-1.5">
-      {nativeTrafficLights ? (
-        <span className="inline-block w-[56px]" aria-hidden="true" />
-      ) : (
-        <span className="inline-flex items-center gap-2" aria-hidden="true">
-          <span className="h-3 w-3 rounded-full bg-[var(--tl-red)] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
-          <span className="h-3 w-3 rounded-full bg-[var(--tl-yellow)] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
-          <span className="h-3 w-3 rounded-full bg-[var(--tl-green)] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.14)]" />
-        </span>
-      )}
-      <span className="airdust-no-drag inline-flex items-center gap-0.5">
-        <IconTooltip label="Settings">
-          <button
-            type="button"
-            onClick={props.onOpenSettings}
-            aria-label="Settings"
-            className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
-          >
-            <Settings size={15} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
-        <IconTooltip label="Collapse sidebar">
-          <button
-            type="button"
-            onClick={props.onToggleCollapse}
-            aria-label="Collapse sidebar"
-            className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
-          >
-            <PanelLeft size={15} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
-      </span>
-    </div>
-  );
-}
-
 function SidebarAccountsList(props: {
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
-  readonly workMail: number;
-  readonly personalMail: number;
+  readonly mailByAccount: Readonly<Record<string, number>>;
   readonly onSelectAccount: (account: string) => void;
 }) {
   if (props.mailAccounts.length === 0) {
@@ -110,15 +68,16 @@ function SidebarAccountsList(props: {
       </div>
       <div className="flex flex-col gap-0.5">
         {props.mailAccounts.map((acc) => {
-          const isActive =
-            props.activeSection === "inbox" && props.activeAccountFilter === acc.address;
-          const cnt = acc.isPersonal ? props.personalMail : props.workMail;
+          const isActive = props.activeSection === "inbox" && props.activeAccountFilter === acc.id;
+          const cnt = props.mailByAccount[acc.id] ?? 0;
+          const displayLabel = acc.label && acc.label !== acc.address ? acc.label : acc.address;
           return (
             <button
               key={acc.id}
               type="button"
-              onClick={() => props.onSelectAccount(acc.address)}
-              className={`airdust-sidebar-item flex h-[29px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13px] tracking-[-0.01em] ${
+              onClick={() => props.onSelectAccount(acc.id)}
+              title={acc.address}
+              className={`airdust-sidebar-item flex h-[29px] cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 text-[13px] tracking-[-0.01em] ${
                 isActive
                   ? "airdust-sidebar-active font-semibold text-[var(--sidebar-ink-active)]"
                   : "font-medium text-[var(--sidebar-ink)]"
@@ -130,10 +89,10 @@ function SidebarAccountsList(props: {
                 ) : (
                   <Briefcase size={14} strokeWidth={1.9} className="shrink-0 opacity-75" />
                 )}
-                <span className="truncate">{acc.address}</span>
+                <span className="truncate">{displayLabel}</span>
               </span>
               {cnt > 0 && (
-                <span className="text-[11.5px] text-[var(--sidebar-muted)] tabular-nums">
+                <span className="shrink-0 text-[11.5px] text-[var(--sidebar-muted)] tabular-nums">
                   {cnt}
                 </span>
               )}
@@ -188,98 +147,126 @@ function SidebarChannelsTree(props: {
   );
 }
 
-/** Primary left sidebar rail populated exclusively from live `airdustd` accounts and channels. */
-export function SidebarRail({
-  activeSection,
-  activeAccountFilter,
-  counts,
-  accounts,
-  channels,
-  activeChannelId,
-  onSelectSection,
-  onSelectAccount,
-  onSelectChannel,
-  onOpenSettings,
-  onToggleCollapse,
-}: SidebarRailProps) {
+function SidebarPrimaryNav(props: {
+  readonly activeSection: NavSection;
+  readonly hasInboxSubSelection: boolean;
+  readonly counts: SidebarCounts;
+  readonly onSelectSection: (section: NavSection) => void;
+}) {
   const navItems: ReadonlyArray<{
     readonly id: NavSection;
     readonly label: string;
     readonly count?: number | undefined;
     readonly urgent?: boolean | undefined;
   }> = [
-    { id: "inbox", label: "Inbox", count: counts.inbox > 0 ? counts.inbox : undefined },
-    { id: "chats", label: "Chats", count: counts.chats > 0 ? counts.chats : undefined },
+    { id: "inbox", label: "Inbox", count: props.counts.inbox > 0 ? props.counts.inbox : undefined },
+    { id: "chats", label: "Chats", count: props.counts.chats > 0 ? props.counts.chats : undefined },
     {
       id: "calendar",
       label: "Calendar",
-      count: counts.calendarPending > 0 ? counts.calendarPending : undefined,
-      urgent: counts.calendarPending > 0,
+      count: props.counts.calendarPending > 0 ? props.counts.calendarPending : undefined,
+      urgent: props.counts.calendarPending > 0,
     },
     {
       id: "agents",
       label: "Agents",
-      count: counts.agentsPending > 0 ? counts.agentsPending : undefined,
-      urgent: counts.agentsPending > 0,
+      count: props.counts.agentsPending > 0 ? props.counts.agentsPending : undefined,
+      urgent: props.counts.agentsPending > 0,
     },
   ];
+  return (
+    <nav className="flex flex-col gap-0.5" aria-label="Primary">
+      {navItems.map((item) => {
+        const isActive =
+          props.activeSection === item.id && !(item.id === "inbox" && props.hasInboxSubSelection);
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => props.onSelectSection(item.id)}
+            className={`airdust-sidebar-item flex h-[31px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] tracking-[-0.01em] ${
+              isActive
+                ? "airdust-sidebar-active font-semibold text-[var(--sidebar-ink-active)]"
+                : "font-medium text-[var(--sidebar-ink)]"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <SectionIcon id={item.id} />
+              <span>{item.label}</span>
+            </span>
+            {item.count !== undefined && (
+              <span
+                className={`text-[12px] tabular-nums ${
+                  item.urgent ? "font-semibold text-ink" : "text-[var(--sidebar-muted)]"
+                }`}
+              >
+                {item.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Primary left sidebar rail populated exclusively from live `airdustd` accounts and channels. */
+export function SidebarRail({
+  activeSection,
+  activeAccountFilter,
+  activeMailFolder,
+  counts,
+  accounts,
+  mailFolders,
+  channels,
+  activeChannelId,
+  onSelectSection,
+  onSelectAccount,
+  onSelectMailFolder,
+  onSelectChannel,
+  onOpenSettings,
+  onToggleCollapse,
+}: SidebarRailProps) {
   const mailAccounts = accounts.filter((a) => a.source === "mail" && a.enabled);
   const teamsChannels = channels.filter((c) => c.source === "teams");
   const teamsAccount = accounts.find((a) => a.source === "teams" && a.enabled);
   const workspaceLabel = teamsAccount?.displayName.replace(/\s+Teams$/i, "").trim() || "Channels";
 
   return (
-    <aside className="airdust-sidebar flex h-full w-full min-w-0 flex-col px-3 pb-3.5 select-none">
-      <SidebarTrafficHeader onOpenSettings={onOpenSettings} onToggleCollapse={onToggleCollapse} />
-      <nav className="flex flex-col gap-0.5" aria-label="Primary">
-        {navItems.map((item) => {
-          const isActive =
-            activeSection === item.id && !(item.id === "inbox" && activeAccountFilter !== null);
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectSection(item.id)}
-              className={`airdust-sidebar-item flex h-[31px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] tracking-[-0.01em] ${
-                isActive
-                  ? "airdust-sidebar-active font-semibold text-[var(--sidebar-ink-active)]"
-                  : "font-medium text-[var(--sidebar-ink)]"
-              }`}
-            >
-              <span className="inline-flex items-center gap-2.5">
-                <SectionIcon id={item.id} />
-                <span>{item.label}</span>
-              </span>
-              {item.count !== undefined && (
-                <span
-                  className={`text-[12px] tabular-nums ${
-                    item.urgent ? "font-semibold text-ink" : "text-[var(--sidebar-muted)]"
-                  }`}
-                >
-                  {item.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
-      <SidebarAccountsList
-        activeSection={activeSection}
-        activeAccountFilter={activeAccountFilter}
-        mailAccounts={mailAccounts}
-        workMail={counts.workMail}
-        personalMail={counts.personalMail}
-        onSelectAccount={onSelectAccount}
-      />
-      {activeSection === "inbox" && teamsChannels.length > 0 && (
-        <SidebarChannelsTree
-          workspaceLabel={workspaceLabel}
-          channels={teamsChannels}
+    <aside className="airdust-sidebar flex h-full w-full min-w-0 flex-col px-3 pb-3.5 outline-none select-none">
+      <SidebarHeaderBar onOpenSettings={onOpenSettings} onToggleCollapse={onToggleCollapse} />
+      <div className="flex-1 overflow-y-auto pr-0.5 outline-none">
+        <SidebarPrimaryNav
           activeSection={activeSection}
-          activeChannelId={activeChannelId}
-          onSelectChannel={onSelectChannel}
+          hasInboxSubSelection={activeAccountFilter !== null || activeMailFolder !== null}
+          counts={counts}
+          onSelectSection={onSelectSection}
         />
-      )}
+        <SidebarAccountsList
+          activeSection={activeSection}
+          activeAccountFilter={activeAccountFilter}
+          mailAccounts={mailAccounts}
+          mailByAccount={counts.mailByAccount}
+          onSelectAccount={onSelectAccount}
+        />
+        <SidebarMailboxesSection
+          activeMailFolder={activeSection === "inbox" ? activeMailFolder : null}
+          mailFolders={mailFolders}
+          mailAccounts={mailAccounts}
+          snoozedCount={counts.snoozed}
+          settledCount={counts.settled}
+          onSelectFolder={onSelectMailFolder}
+        />
+        {activeSection === "inbox" && teamsChannels.length > 0 && (
+          <SidebarChannelsTree
+            workspaceLabel={workspaceLabel}
+            channels={teamsChannels}
+            activeSection={activeSection}
+            activeChannelId={activeChannelId}
+            onSelectChannel={onSelectChannel}
+          />
+        )}
+      </div>
     </aside>
   );
 }

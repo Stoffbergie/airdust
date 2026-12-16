@@ -1,45 +1,57 @@
 import { useCallback, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { GlobalSearchResponse, HoverPeekView } from "@airdust/contracts";
+import type {
+  GlobalSearchResponse,
+  HoverPeekView,
+  InboxItemView,
+  WorkspaceSnapshot,
+} from "@airdust/contracts";
 
 import { usePreferencesState } from "./usePreferencesState.ts";
 import {
   useChatLoader,
   useDaemonSnapshot,
   useInboxItemLoader,
+  useMailFolderLoader,
   useSnoozeLoader,
 } from "./useWorkspaceLoaders.ts";
 import { createWorkspaceActions } from "./workspaceActions.ts";
 import { deriveSnapshotSlices } from "./workspaceSlices.ts";
-import type { ActiveModal, NavSection, SetupOrigin, SourceSetupId } from "./workspaceTypes.ts";
+import type {
+  ActiveModal,
+  MailFolderSelection,
+  NavSection,
+  SetupOrigin,
+  SourceSetupId,
+} from "./workspaceTypes.ts";
 
-function useWorkspaceUiState() {
+function useWorkspaceSelectionState() {
   const [section, setSection] = useState<NavSection>("inbox");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [accountFilter, setAccountFilterRaw] = useState<string | null>(null);
+  const [activeMailFolder, setActiveMailFolderRaw] = useState<MailFolderSelection | null>(null);
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(null);
   const [inspectedHistoryId, setInspectedHistoryId] = useState<string | null>(null);
   const setAccountFilter = useCallback(
     (next: string | null | ((prev: string | null) => string | null)) => {
       setInspectedHistoryId(null);
+      setActiveMailFolderRaw(null);
       setAccountFilterRaw(next);
     },
     [],
   );
+  const setActiveMailFolder = useCallback((next: MailFolderSelection | null) => {
+    setInspectedHistoryId(null);
+    setAccountFilterRaw(null);
+    setSelectedInboxId(null);
+    setActiveMailFolderRaw(next);
+  }, []);
   const [activeChannelId, setActiveChannelId] = useState("");
   const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
   const [selectedCalendarDayOverride, setSelectedCalendarDay] = useState<number | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [selectedAgentId, setSelectedAgentId] = useState<string>("");
-  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
-  const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);
-  const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
-  const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>("onboarding");
-  const [lastConnectedToken, setLastConnectedToken] = useState<{
-    readonly agentId: string;
-    readonly token: string;
-  } | null>(null);
   return {
     section,
     setSection,
@@ -47,6 +59,8 @@ function useWorkspaceUiState() {
     setSidebarOpen,
     accountFilter,
     setAccountFilter,
+    activeMailFolder,
+    setActiveMailFolder,
     selectedInboxId,
     setSelectedInboxId,
     inspectedHistoryId,
@@ -61,6 +75,20 @@ function useWorkspaceUiState() {
     setSelectedEventId,
     selectedAgentId,
     setSelectedAgentId,
+  };
+}
+
+function useWorkspaceOverlayState() {
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);
+  const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
+  const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>("onboarding");
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [lastConnectedToken, setLastConnectedToken] = useState<{
+    readonly agentId: string;
+    readonly token: string;
+  } | null>(null);
+  return {
     activeModal,
     setActiveModal,
     snoozeTargetId,
@@ -69,9 +97,17 @@ function useWorkspaceUiState() {
     setSetupStep,
     setupOrigin,
     setSetupOrigin,
+    onboardingDismissed,
+    setOnboardingDismissed,
     lastConnectedToken,
     setLastConnectedToken,
   };
+}
+
+function useWorkspaceUiState() {
+  const selection = useWorkspaceSelectionState();
+  const overlay = useWorkspaceOverlayState();
+  return { ...selection, ...overlay };
 }
 
 function useHoverPeekCache() {
@@ -97,6 +133,41 @@ function pickDefaultChannelId(
   dms: ReadonlyArray<{ readonly id: string }>,
 ): string {
   return [...channels].sort((a, b) => b.unread - a.unread)[0]?.id ?? dms[0]?.id ?? "";
+}
+
+function resolveEffectiveSetupStep(
+  snapshot: WorkspaceSnapshot | null,
+  setupStep: SourceSetupId | null,
+  onboardingDismissed: boolean,
+): SourceSetupId | null {
+  if (setupStep !== null) return setupStep;
+  if (
+    snapshot !== null &&
+    snapshot.mode === "live" &&
+    !snapshot.permissions.onboardingCompleted &&
+    !onboardingDismissed
+  ) {
+    return "permissions";
+  }
+  return null;
+}
+
+function resolveEffectiveFeed(
+  activeMailFolder: MailFolderSelection | null,
+  folderItems: ReadonlyArray<InboxItemView>,
+  selectedInboxId: string | null,
+  slices: ReturnType<typeof deriveSnapshotSlices>,
+) {
+  if (activeMailFolder === null) {
+    return {
+      visibleInboxItems: slices.visibleInboxItems,
+      selectedInboxItem: slices.selectedInboxItem,
+    };
+  }
+  return {
+    visibleInboxItems: folderItems,
+    selectedInboxItem: folderItems.find((i) => i.id === selectedInboxId) ?? folderItems[0] ?? null,
+  };
 }
 
 function openEventById(
@@ -138,17 +209,41 @@ function buildActionsForWorkspace(args: {
   });
 }
 
+function createSelectionAndSearchHelpers(
+  ui: ReturnType<typeof useWorkspaceUiState>,
+  refreshSnapshot: () => Promise<void>,
+) {
+  return {
+    restoreToInbox: (id: string) => {
+      void callDaemonRpc("inbox.undo", { id }).then(() => refreshSnapshot());
+    },
+    selectInboxItem: (id: string) => {
+      ui.setInspectedHistoryId(null);
+      ui.setSelectedInboxId(id);
+      if (!id.startsWith("folder-row-")) {
+        void callDaemonRpc("inbox.markRead", { id }).then(() => refreshSnapshot());
+      }
+    },
+    searchGlobal: (query: string) => callDaemonRpc<GlobalSearchResponse>("search.query", { query }),
+  };
+}
+
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
   const { peekCache, requestHoverPeek } = useHoverPeekCache();
-  const prefs = usePreferencesState(ui.setupStep !== null, ui.setActiveModal);
   const { snapshot, daemonError, revision, refreshSnapshot } = useDaemonSnapshot();
   const slices = deriveSnapshotSlices(snapshot, {
     accountFilter: ui.accountFilter,
     selectedInboxId: ui.selectedInboxId,
     inspectedHistoryId: ui.inspectedHistoryId,
   });
+  const effectiveSetupStep = resolveEffectiveSetupStep(
+    snapshot,
+    ui.setupStep,
+    ui.onboardingDismissed,
+  );
+  const prefs = usePreferencesState(effectiveSetupStep !== null, ui.setActiveModal);
   const activeChannelId =
     ui.activeChannelId || pickDefaultChannelId(slices.channels, slices.directMessages);
   const chatLoad = useChatLoader({
@@ -157,7 +252,9 @@ export function useAirdustWorkspace() {
     activeThreadParentId: ui.activeThreadParentId,
     revision,
   });
-  const inboxLoad = useInboxItemLoader(slices.selectedInboxItem, revision);
+  const folderItems = useMailFolderLoader(ui.activeMailFolder, revision);
+  const feed = resolveEffectiveFeed(ui.activeMailFolder, folderItems, ui.selectedInboxId, slices);
+  const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision);
   const snoozeContext = useSnoozeLoader(ui.activeModal, revision);
   const actions = buildActionsForWorkspace({ ui, slices, refreshSnapshot, chatLoad, inboxLoad });
 
@@ -166,6 +263,9 @@ export function useAirdustWorkspace() {
     ...prefs,
     ...actions,
     ...slices,
+    ...feed,
+    ...createSelectionAndSearchHelpers(ui, refreshSnapshot),
+    setupStep: effectiveSetupStep,
     activeChannelId,
     selectedAgentId: ui.selectedAgentId || slices.agents[0]?.id || "",
     selectedEventId: ui.selectedEventId || slices.calendarEvents[0]?.id || "",
@@ -180,11 +280,5 @@ export function useAirdustWorkspace() {
     snoozeContext,
     peekCache,
     requestHoverPeek,
-    selectInboxItem: (id: string) => {
-      ui.setInspectedHistoryId(null);
-      ui.setSelectedInboxId(id);
-      void callDaemonRpc("inbox.markRead", { id }).then(() => refreshSnapshot());
-    },
-    searchGlobal: (query: string) => callDaemonRpc<GlobalSearchResponse>("search.query", { query }),
   };
 }

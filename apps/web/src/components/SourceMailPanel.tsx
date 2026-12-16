@@ -1,17 +1,41 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";
 
-import type { AccountSummary, MailSourceConfig } from "../lib/workspaceTypes.ts";
+import {
+  isDesktopHost,
+  openDesktopSystemSettings,
+  relaunchDesktopApp,
+} from "../lib/desktopHost.ts";
+import type {
+  AccountSummary,
+  MailSourceConfig,
+  SystemPermissionsState,
+} from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
+interface AccountEditState {
+  readonly enabled: boolean;
+  readonly label: string;
+  readonly isPersonal: boolean;
+}
+
 interface SourceMailPanelProps {
+  readonly daemonMode: "live" | "local-fixtures";
+  readonly permissions: SystemPermissionsState;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly initialConfig: MailSourceConfig;
   readonly fromSettings: boolean;
   readonly onBack: () => void;
+  readonly onUpdateAccount: (patch: {
+    readonly accountId: string;
+    readonly enabled?: boolean | undefined;
+    readonly label?: string | undefined;
+    readonly isPersonal?: boolean | undefined;
+  }) => void;
   readonly onSaveReturn: (config: MailSourceConfig) => void;
   readonly onContinue: (config: MailSourceConfig) => void;
 }
@@ -29,50 +53,86 @@ const START_OPTIONS = [
   },
 ];
 
-function MailAccountsCard(props: {
-  readonly workAddress: string;
-  readonly personalAddress: string;
-  readonly workEnabled: boolean;
-  readonly personalEnabled: boolean;
-  readonly workLabel: string;
-  readonly personalLabel: string;
-  readonly onWorkEnabled: (v: boolean) => void;
-  readonly onPersonalEnabled: (v: boolean) => void;
-  readonly onWorkLabel: (v: string) => void;
-  readonly onPersonalLabel: (v: string) => void;
+function DynamicMailAccountsCard(props: {
+  readonly mailAccounts: ReadonlyArray<AccountSummary>;
+  readonly edits: Readonly<Record<string, AccountEditState>>;
+  readonly fdaDenied: boolean;
+  readonly onChangeEdit: (id: string, patch: Partial<AccountEditState>) => void;
 }) {
+  if (props.fdaDenied) {
+    return (
+      <div className="mb-4 rounded-[11px] border border-hairline-strong bg-surface-subtle p-4 text-[13px]">
+        <div className="font-semibold text-ink">Full Disk Access is required</div>
+        <p className="mt-1 text-[12px] text-ink-muted">
+          Enable Airdust under Privacy &amp; Security → Full Disk Access to discover your Apple Mail
+          accounts.
+        </p>
+        <div className="mt-3 flex items-center gap-2">
+          <ActionButton
+            tone="secondary"
+            size="sm"
+            onClick={() => void openDesktopSystemSettings("full-disk-access")}
+          >
+            Open Full Disk Access
+          </ActionButton>
+          {isDesktopHost() && (
+            <ActionButton tone="ghost" size="sm" onClick={() => void relaunchDesktopApp()}>
+              Quit &amp; Reopen
+            </ActionButton>
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (props.mailAccounts.length === 0) {
+    return (
+      <div className="mb-4 rounded-[11px] border border-hairline-strong bg-surface-subtle px-4 py-3 text-[13px] text-ink-muted">
+        No Apple Mail accounts found on this Mac yet. Open Apple Mail once to sync your accounts.
+      </div>
+    );
+  }
   return (
-    <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
-      <div className="grid grid-cols-[1fr_112px_auto] items-center gap-3 border-b border-hairline px-4 py-2.5 text-[13.5px]">
-        <span className="truncate font-medium text-ink">{props.workAddress}</span>
-        <input
-          type="text"
-          aria-label="Work mail label"
-          value={props.workLabel}
-          onChange={(e) => props.onWorkLabel(e.target.value)}
-          className="w-full rounded-[5px] border border-hairline bg-[var(--sheet-canvas)] px-2 py-0.5 text-[12px] text-ink-secondary outline-none focus:border-hairline-strong focus-visible:outline-none"
-        />
-        <CheckBox
-          checked={props.workEnabled}
-          onChange={props.onWorkEnabled}
-          label={props.workAddress}
-        />
-      </div>
-      <div className="grid grid-cols-[1fr_112px_auto] items-center gap-3 px-4 py-2.5 text-[13.5px]">
-        <span className="truncate font-medium text-ink">{props.personalAddress}</span>
-        <input
-          type="text"
-          aria-label="Personal mail label"
-          value={props.personalLabel}
-          onChange={(e) => props.onPersonalLabel(e.target.value)}
-          className="w-full rounded-[5px] border border-hairline bg-[var(--sheet-canvas)] px-2 py-0.5 text-[12px] text-ink-secondary outline-none focus:border-hairline-strong focus-visible:outline-none"
-        />
-        <CheckBox
-          checked={props.personalEnabled}
-          onChange={props.onPersonalEnabled}
-          label={props.personalAddress}
-        />
-      </div>
+    <div className="mb-4 max-h-[210px] overflow-y-auto rounded-[11px] border border-hairline-strong bg-surface-subtle">
+      {props.mailAccounts.map((acc) => {
+        const state = props.edits[acc.id] ?? {
+          enabled: acc.enabled,
+          label: acc.label || acc.address,
+          isPersonal: acc.isPersonal,
+        };
+        return (
+          <div
+            key={acc.id}
+            className="grid grid-cols-[1fr_120px_auto_auto] items-center gap-2.5 border-b border-hairline px-3.5 py-2 text-[13px] last:border-b-0"
+          >
+            <span className="truncate font-medium text-ink" title={acc.address}>
+              {acc.address}
+            </span>
+            <input
+              type="text"
+              aria-label={`Label for ${acc.address}`}
+              value={state.label}
+              onChange={(e) => props.onChangeEdit(acc.id, { label: e.target.value })}
+              className="w-full rounded-[5px] border border-hairline bg-[var(--sheet-canvas)] px-2 py-0.5 text-[12px] text-ink-secondary outline-none focus:border-hairline-strong focus-visible:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => props.onChangeEdit(acc.id, { isPersonal: !state.isPersonal })}
+              className={`cursor-pointer rounded-[5px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                state.isPersonal
+                  ? "border-accent bg-surface-selected text-ink"
+                  : "border-hairline text-ink-muted hover:text-ink"
+              }`}
+            >
+              {state.isPersonal ? "Personal" : "Work"}
+            </button>
+            <CheckBox
+              checked={state.enabled}
+              onChange={(enabled) => props.onChangeEdit(acc.id, { enabled })}
+              label={acc.address}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -108,70 +168,18 @@ function QuietAppleMailCard(props: {
   );
 }
 
-/** Apple Mail local setup panel (`00b`) with aligned account label inputs and top-aligned options. */
-export function SourceMailPanel({
-  accounts,
-  initialConfig,
-  fromSettings,
-  onBack,
-  onSaveReturn,
-  onContinue,
-}: SourceMailPanelProps) {
-  const mailAccounts = accounts.filter((a) => a.source === "mail");
-  const workAddress = mailAccounts.find((a) => !a.isPersonal)?.address ?? "Work account";
-  const personalAddress = mailAccounts.find((a) => a.isPersonal)?.address ?? "Personal account";
-
-  const [workEnabled, setWorkEnabled] = useState(initialConfig.workEnabled);
-  const [personalEnabled, setPersonalEnabled] = useState(initialConfig.personalEnabled);
-  const [workLabel, setWorkLabel] = useState(initialConfig.workLabel);
-  const [personalLabel, setPersonalLabel] = useState(initialConfig.personalLabel);
-  const [startMode, setStartMode] = useState<"zero" | "unread">(initialConfig.startMode);
-  const [hideDock, setHideDock] = useState(initialConfig.hideDock);
-  const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
-  const currentConfig: MailSourceConfig = {
-    workEnabled,
-    personalEnabled,
-    workLabel,
-    personalLabel,
-    startMode,
-    hideDock,
-    silenceBanners,
-  };
-
+function MailStartModePicker(props: {
+  readonly value: "zero" | "unread";
+  readonly onChange: (next: "zero" | "unread") => void;
+}) {
   return (
-    <SourceSetupShell stepIndex={fromSettings ? undefined : 1}>
-      <h1 className="text-[24px] leading-[30px] font-[650] tracking-[-0.025em] text-ink">
-        Configure Apple Mail
-      </h1>
-      <p className="mt-1.5 mb-5 text-[13.5px] leading-5 text-ink-secondary">
-        Reads your local Mail store directly. No sign-in required; nothing is moved or uploaded.
-      </p>
-      <div className="mb-1.5 flex items-center justify-between text-[12px]">
-        <span className="font-semibold text-ink-muted">Accounts &amp; labels</span>
-        <span className="text-ink-muted">
-          {mailAccounts.length > 0
-            ? `${String(mailAccounts.length)} local accounts detected`
-            : "Requires Full Disk Access on macOS"}
-        </span>
-      </div>
-      <MailAccountsCard
-        workAddress={workAddress}
-        personalAddress={personalAddress}
-        workEnabled={workEnabled}
-        personalEnabled={personalEnabled}
-        workLabel={workLabel}
-        personalLabel={personalLabel}
-        onWorkEnabled={setWorkEnabled}
-        onPersonalEnabled={setPersonalEnabled}
-        onWorkLabel={setWorkLabel}
-        onPersonalLabel={setPersonalLabel}
-      />
+    <>
       <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Inbox starting point</div>
       <RadioGroup
         aria-label="Inbox starting point"
-        value={startMode}
+        value={props.value}
         onValueChange={(next) => {
-          if (next === "zero" || next === "unread") setStartMode(next);
+          if (next === "zero" || next === "unread") props.onChange(next);
         }}
         className="mb-4 grid grid-cols-2 gap-2"
       >
@@ -186,17 +194,104 @@ export function SourceMailPanel({
           </Radio>
         ))}
       </RadioGroup>
-      <QuietAppleMailCard
-        hideDock={hideDock}
-        silenceBanners={silenceBanners}
-        onHideDock={setHideDock}
-        onSilenceBanners={setSilenceBanners}
+    </>
+  );
+}
+
+/** Apple Mail local setup panel listing every real local account dynamically. */
+export function SourceMailPanel({
+  daemonMode,
+  permissions,
+  accounts,
+  initialConfig,
+  fromSettings,
+  onBack,
+  onUpdateAccount,
+  onSaveReturn,
+  onContinue,
+}: SourceMailPanelProps) {
+  const mailAccounts = accounts.filter((a) => a.source === "mail");
+  const fdaDenied = daemonMode === "live" && permissions.fullDiskAccess === "denied";
+  const [edits, setEdits] = useState<Record<string, AccountEditState>>(() =>
+    Object.fromEntries(
+      mailAccounts.map((acc) => [
+        acc.id,
+        { enabled: acc.enabled, label: acc.label || acc.address, isPersonal: acc.isPersonal },
+      ]),
+    ),
+  );
+  const [startMode, setStartMode] = useState<"zero" | "unread">(initialConfig.startMode);
+  const [hideDock, setHideDock] = useState(initialConfig.hideDock);
+  const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
+
+  const updateEdit = (id: string, patch: Partial<AccountEditState>) => {
+    setEdits((prev) => {
+      const acc = mailAccounts.find((a) => a.id === id);
+      const base = prev[id] ?? {
+        enabled: acc?.enabled ?? true,
+        label: acc?.label || acc?.address || "",
+        isPersonal: acc?.isPersonal ?? false,
+      };
+      return { ...prev, [id]: { ...base, ...patch } };
+    });
+  };
+
+  const commitChanges = (): MailSourceConfig => {
+    for (const acc of mailAccounts) {
+      const next = edits[acc.id];
+      if (next === undefined) continue;
+      if (
+        next.enabled !== acc.enabled ||
+        next.label !== (acc.label || acc.address) ||
+        next.isPersonal !== acc.isPersonal
+      ) {
+        onUpdateAccount({
+          accountId: acc.id,
+          enabled: next.enabled,
+          label: next.label.trim() || acc.address,
+          isPersonal: next.isPersonal,
+        });
+      }
+    }
+    return { ...initialConfig, startMode, hideDock, silenceBanners };
+  };
+
+  return (
+    <SourceSetupShell stepIndex={fromSettings ? undefined : 2}>
+      <h1 className="text-[24px] leading-[30px] font-[650] tracking-[-0.025em] text-ink">
+        Configure Apple Mail
+      </h1>
+      <p className="mt-1.5 mb-5 text-[13.5px] leading-5 text-ink-secondary">
+        Reads your local Mail store directly. No sign-in required; nothing is moved or uploaded.
+      </p>
+      <div className="mb-1.5 flex items-center justify-between text-[12px]">
+        <span className="font-semibold text-ink-muted">Accounts &amp; labels</span>
+        <span className="text-ink-muted">
+          {mailAccounts.length > 0
+            ? `${String(mailAccounts.length)} local ${mailAccounts.length === 1 ? "account" : "accounts"} detected`
+            : "Requires Full Disk Access on macOS"}
+        </span>
+      </div>
+      <DynamicMailAccountsCard
+        mailAccounts={mailAccounts}
+        edits={edits}
+        fdaDenied={fdaDenied}
+        onChangeEdit={updateEdit}
       />
+      <MailStartModePicker value={startMode} onChange={setStartMode} />
+      {daemonMode !== "live" && (
+        <QuietAppleMailCard
+          hideDock={hideDock}
+          silenceBanners={silenceBanners}
+          onHideDock={setHideDock}
+          onSilenceBanners={setSilenceBanners}
+        />
+      )}
       <SetupFooter
         onBack={onBack}
-        onSaveReturn={() => onSaveReturn(currentConfig)}
-        onContinue={() => onContinue(currentConfig)}
-        continueLabel="Continue to Teams"
+        onSaveReturn={() => onSaveReturn(commitChanges())}
+        onContinue={() => onContinue(commitChanges())}
+        continueLabel="Continue to Calendar"
         fromSettings={fromSettings}
       />
     </SourceSetupShell>

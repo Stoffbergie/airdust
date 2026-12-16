@@ -2,13 +2,18 @@
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type EventKitExportedEvent, readEventKitEventsAsync } from "./calendar/eventKitBridge.ts";
+import {
+  classifyCalendarTone,
+  ensureEventKitAccount,
+  type LocalCalendarOverrideRow,
+  syncEventKitInviteProjection,
+  upsertEventKitCalendarAccount,
+} from "./calendar/eventKitProjection.ts";
 import { detectSlackInstallFlavor } from "./slack/slackSessionReader.ts";
 import { hasTeamsLocalProfile } from "./teams/tokenStore.ts";
-
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 const EVENTKIT_UPSERT_SQL = `INSERT INTO calendar_events(
   id, account_id, source, calendar_id, calendar_label, provider_event_id, occurrence_key, ical_uid,
@@ -25,24 +30,9 @@ ON CONFLICT(id) DO UPDATE SET
   invite_id = excluded.invite_id, location_name = excluded.location_name,
   join_url = excluded.join_url, attendees_json = excluded.attendees_json`;
 
-interface LocalCalendarOverrideRow {
-  readonly event_id: string;
-  readonly rsvp_status: string | null;
-  readonly proposed_slot_label: string | null;
-  readonly deleted: number;
-  readonly title: string | null;
-  readonly description: string | null;
-  readonly start_at: number | null;
-  readonly end_at: number | null;
-  readonly calendar_id: string | null;
-  readonly location_name: string | null;
-}
-
 function resolveDefaultCalendarHelperPath(): string {
   const envPath = process.env["AIRDUST_CALENDAR_HELPER"];
-  if (envPath !== undefined && envPath.length > 0) {
-    return envPath;
-  }
+  if (envPath !== undefined && envPath.length > 0) return envPath;
   const moduleDir = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
   return NodePath.resolve(
     moduleDir,
@@ -86,124 +76,20 @@ function syncLiveChatPresence(store: StoreDb): void {
   }
 }
 
-function isTeamsMeetingUrl(rawUrl: string | undefined): boolean {
-  if (rawUrl === undefined || rawUrl.length === 0) {
-    return false;
-  }
-  try {
-    const host = new URL(rawUrl).hostname.toLowerCase();
-    return host === "teams.microsoft.com" || host.endsWith(".teams.microsoft.com");
-  } catch {
-    return false;
-  }
-}
-
-function classifyEventTone(ev: EventKitExportedEvent): "personal" | "work" | "teams" {
-  const hay =
-    `${ev.sourceTitle ?? ""} ${ev.accountId} ${ev.calendarId} ${ev.calendarTitle}`.toLowerCase();
-  if (hay.includes("teams") || isTeamsMeetingUrl(ev.url)) {
-    return "teams";
-  }
-  if (
-    ev.sourceType === "local" ||
-    ev.sourceType === "birthdays" ||
-    ev.sourceType === "mobileme" ||
-    hay.includes("icloud") ||
-    hay.includes("personal") ||
-    hay.includes("home") ||
-    hay.includes("family") ||
-    hay.includes("birthday")
-  ) {
-    return "personal";
-  }
-  return "work";
-}
-
-function syncEventKitInviteProjection(
-  store: StoreDb,
-  ev: EventKitExportedEvent,
-  resolved: {
-    readonly eventRowId: string;
-    readonly inviteId: string;
-    readonly title: string;
-    readonly startMs: number;
-    readonly notes: string;
-  },
-): void {
-  const start = new Date(resolved.startMs);
-  const hh = String(start.getHours()).padStart(2, "0");
-  const mm = String(start.getMinutes()).padStart(2, "0");
-  const triage = sqlGet<{
-    readonly state: string;
-    readonly unread_override: number | null;
-    readonly flagged_override: number | null;
-  }>(
-    store.db,
-    `SELECT state, unread_override, flagged_override FROM local_triage_intent WHERE inbox_id = ?`,
-    resolved.inviteId,
-  );
-  store.db
-    .prepare(
-      `INSERT OR REPLACE INTO inbox_items(
-         id, account_id, account_label, source, kind, target_id, thread_id, calendar_day, calendar_day_num,
-         sender, title, snippet, time_label, group_label, arrived_at, event_start_at, state, unread, flagged
-       ) VALUES (?, ?, ?, 'calendar', 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, 'Upcoming', ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      resolved.inviteId,
-      ev.accountId,
-      ev.calendarTitle,
-      resolved.eventRowId,
-      resolved.eventRowId,
-      DAY_NAMES[start.getDay()] ?? "Tue",
-      start.getDate(),
-      resolved.title,
-      `${hh}:${mm} · ${ev.organizerName || ev.calendarTitle}`,
-      resolved.notes.slice(0, 140),
-      `${hh}:${mm}`,
-      resolved.startMs,
-      resolved.startMs,
-      triage?.state ?? "open",
-      triage?.unread_override ?? 1,
-      triage?.flagged_override ?? 0,
-    );
-}
-
-function ensureEventKitAccount(
-  store: StoreDb,
-  ev: EventKitExportedEvent,
-  tone: "personal" | "work" | "teams",
-): void {
-  if (store.getAccountSeq(ev.accountId) !== undefined) {
-    return;
-  }
-  store.upsertAccount({
-    id: ev.accountId,
-    source: "calendar",
-    displayName: ev.calendarTitle,
-    label: ev.calendarTitle,
-    address: ev.calendarId,
-    isPersonal: tone === "personal",
-    freshness: "live",
-    enabled: true,
-    signatureText: "",
-  });
-}
-
 function resolveEventKitFields(
   ev: EventKitExportedEvent,
   override: LocalCalendarOverrideRow | undefined,
 ) {
   const startMs = override?.start_at ?? ev.startMs;
   const endMs = override?.end_at ?? ev.endMs;
-  const rsvpStatus = override?.rsvp_status ?? ev.rsvpStatus;
   return {
-    tone: (override?.calendar_id as "personal" | "work" | "teams" | null) ?? classifyEventTone(ev),
+    tone:
+      (override?.calendar_id as "personal" | "work" | "teams" | null) ?? classifyCalendarTone(ev),
     startMs,
     endMs,
     title: override?.title ?? ev.title,
     notes: override?.description ?? ev.notes,
-    rsvpStatus,
+    rsvpStatus: override?.rsvp_status ?? ev.rsvpStatus,
     proposedSlotLabel: override?.proposed_slot_label ?? null,
     location: override?.location_name ?? ev.location ?? null,
     start: new Date(startMs),
@@ -215,16 +101,22 @@ function upsertSingleEventKitEvent(
   store: StoreDb,
   insEv: ReturnType<StoreDb["db"]["prepare"]>,
   ev: EventKitExportedEvent,
-  override: LocalCalendarOverrideRow | undefined,
+  ctx: {
+    readonly override: LocalCalendarOverrideRow | undefined;
+    readonly syncedAccounts: Set<string>;
+  },
 ): void {
   const eventRowId = `ek-${ev.providerEventId}-${ev.occurrenceKey}`;
-  if (override?.deleted === 1) {
+  if (ctx.override?.deleted === 1) {
     store.db.prepare(`DELETE FROM calendar_events WHERE id = ?`).run(eventRowId);
     store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(`invite-${eventRowId}`);
     return;
   }
-  const fields = resolveEventKitFields(ev, override);
-  ensureEventKitAccount(store, ev, fields.tone);
+  const fields = resolveEventKitFields(ev, ctx.override);
+  if (!ctx.syncedAccounts.has(ev.accountId)) {
+    ensureEventKitAccount(store, ev, fields.tone);
+    ctx.syncedAccounts.add(ev.accountId);
+  }
   const inviteId =
     fields.rsvpStatus === "pending" || ev.rsvpStatus === "pending" ? `invite-${eventRowId}` : null;
   insEv.run(
@@ -266,15 +158,21 @@ function upsertSingleEventKitEvent(
   }
 }
 
-/**
- * Asynchronously reads EventKit events without blocking daemon RPC requests and preserves local
- * edits.
- */
-export async function syncLiveEventKitAsync(store: StoreDb, helperPath?: string): Promise<boolean> {
+/** Outcome of an async EventKit sync pass for permission and revision tracking. */
+export interface EventKitSyncOutcome {
+  readonly status: "granted" | "denied" | "unavailable";
+  readonly changed: boolean;
+}
+
+/** Asynchronously reads EventKit calendars and events without blocking daemon RPC requests. */
+export async function syncLiveEventKitAsync(
+  store: StoreDb,
+  helperPath?: string,
+): Promise<EventKitSyncOutcome> {
   const resolvedPath = helperPath ?? resolveDefaultCalendarHelperPath();
   const result = await readEventKitEventsAsync(resolvedPath);
   if (!result.ok) {
-    return false;
+    return { status: result.permissionDenied === true ? "denied" : "unavailable", changed: false };
   }
   const overrides = new Map<string, LocalCalendarOverrideRow>();
   for (const ov of sqlAll<LocalCalendarOverrideRow>(
@@ -286,18 +184,35 @@ export async function syncLiveEventKitAsync(store: StoreDb, helperPath?: string)
     overrides.set(ov.event_id, ov);
   }
   store.transaction(() => {
+    const activeCalAccounts = new Set<string>();
+    for (const cal of result.calendars) {
+      activeCalAccounts.add(cal.accountId);
+      upsertEventKitCalendarAccount(store, cal);
+    }
     const insEv = store.db.prepare(EVENTKIT_UPSERT_SQL);
     const activeIds = new Set<string>();
     for (const ev of result.events) {
       const eventRowId = `ek-${ev.providerEventId}-${ev.occurrenceKey}`;
       activeIds.add(eventRowId);
-      upsertSingleEventKitEvent(store, insEv, ev, overrides.get(eventRowId));
+      upsertSingleEventKitEvent(store, insEv, ev, {
+        override: overrides.get(eventRowId),
+        syncedAccounts: activeCalAccounts,
+      });
     }
-    const existing = sqlAll<{ readonly id: string }>(
+    if (result.calendars.length > 0) {
+      for (const acc of sqlAll<{ readonly id: string }>(
+        store.db,
+        `SELECT id FROM accounts WHERE source = 'calendar'`,
+      )) {
+        if (!activeCalAccounts.has(acc.id)) {
+          store.db.prepare(`DELETE FROM accounts WHERE id = ?`).run(acc.id);
+        }
+      }
+    }
+    for (const row of sqlAll<{ readonly id: string }>(
       store.db,
       `SELECT id FROM calendar_events WHERE id LIKE 'ek-%'`,
-    );
-    for (const row of existing) {
+    )) {
       if (!activeIds.has(row.id)) {
         store.db.prepare(`DELETE FROM calendar_events WHERE id = ?`).run(row.id);
         store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(`invite-${row.id}`);
@@ -305,7 +220,7 @@ export async function syncLiveEventKitAsync(store: StoreDb, helperPath?: string)
     }
   });
   store.bumpRevision();
-  return true;
+  return { status: "granted", changed: true };
 }
 
 /** Probes local macOS zero-sign-in chat providers (Teams 2, Slack Desktop) read-only. */

@@ -9,11 +9,12 @@ import { HoverPeekCard } from "./ui/hover-peek-card.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
 
 interface InboxFeedPaneProps {
+  readonly title?: string | undefined;
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedId: string | null;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly peekCache: Readonly<Record<string, HoverPeekView>>;
-  readonly accountFilter?: string | null | undefined;
+  readonly accountFilterLabel?: string | null | undefined;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onSelectItem: (id: string) => void;
   readonly onRequestPeek: (id: string, rev: number) => void;
@@ -124,11 +125,12 @@ function InboxFeedRow({
 
 /** Unified Inbox list column with live `airdustd` feed rows and Doop `01e` Hover Peek cards. */
 export function InboxFeedPane({
+  title = "Inbox",
   items,
   selectedId,
   rsvpById,
   peekCache,
-  accountFilter = null,
+  accountFilterLabel = null,
   onClearFilter,
   onSelectItem,
   onRequestPeek,
@@ -142,11 +144,11 @@ export function InboxFeedPane({
 
   return (
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
-      <ListHeaderBar title="Inbox" onOpenSearch={onOpenSearch} onOpenCompose={onOpenCompose} />
+      <ListHeaderBar title={title} onOpenSearch={onOpenSearch} onOpenCompose={onOpenCompose} />
 
-      {accountFilter !== null && (
+      {accountFilterLabel !== null && (
         <div className="flex items-center justify-between border-b border-hairline bg-surface-subtle px-3.5 py-1.5 text-[12px] text-ink-secondary">
-          <span className="truncate">Filtered to {accountFilter}</span>
+          <span className="truncate">Filtered to {accountFilterLabel}</span>
           <button
             type="button"
             onClick={onClearFilter}
@@ -161,9 +163,11 @@ export function InboxFeedPane({
       {items.length === 0 ? (
         <div className="flex flex-1 flex-col items-start gap-2 px-4 py-4 text-[12.5px] text-ink-muted">
           <span>
-            {accountFilter !== null ? `Nothing waiting in ${accountFilter}` : "Nothing waiting"}
+            {accountFilterLabel !== null
+              ? `Nothing waiting in ${accountFilterLabel}`
+              : `No messages in ${title}`}
           </span>
-          {accountFilter !== null && (
+          {accountFilterLabel !== null && (
             <button
               type="button"
               onClick={onClearFilter}

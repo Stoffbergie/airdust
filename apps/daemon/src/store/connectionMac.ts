@@ -2,6 +2,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 /** Complete authorization fields bound by the connection HMAC. */
@@ -37,10 +38,27 @@ function readKeychainMacKey(): string | undefined {
   if (process.platform !== "darwin") {
     return undefined;
   }
+  const loginKeychain = NodePath.join(
+    NodeOS.homedir(),
+    "Library",
+    "Keychains",
+    "login.keychain-db",
+  );
+  if (!NodeFS.existsSync(loginKeychain)) {
+    return undefined;
+  }
   try {
     const out = NodeChildProcess.execFileSync(
       "/usr/bin/security",
-      ["find-generic-password", "-s", "dev.stoff.airdust.mac", "-a", "airdustd", "-w"],
+      [
+        "find-generic-password",
+        "-s",
+        "dev.stoff.airdust.mac",
+        "-a",
+        "airdustd",
+        "-w",
+        loginKeychain,
+      ],
       { encoding: "utf8", timeout: 2500, stdio: ["ignore", "pipe", "ignore"] },
     ).trim();
     return out.length >= 32 ? out : undefined;

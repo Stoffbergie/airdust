@@ -70,6 +70,7 @@ export const AccountSummary = Schema.Struct({
   freshness: AdapterFreshness,
   enabled: Schema.Boolean,
   indexedCount: Schema.Number,
+  color: Schema.optional(Schema.String),
 });
 export type AccountSummary = typeof AccountSummary.Type;
 

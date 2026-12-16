@@ -68,7 +68,8 @@ async function fetchDaemonHealth(port: number): Promise<DaemonHealth> {
   }
 }
 
-async function requestAuthenticatedDaemonShutdown(
+/** Gracefully stops an owned local `airdustd` and waits for its socket and lock to clear. */
+export async function requestAuthenticatedDaemonShutdown(
   dataDir: string,
   port: number,
   uiToken: string,
@@ -95,6 +96,20 @@ async function requestAuthenticatedDaemonShutdown(
   return false;
 }
 
+function openDaemonLogFd(dataDir: string): number | "ignore" {
+  try {
+    NodeFS.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    const logPath = NodePath.join(dataDir, "daemon.log");
+    const size = NodeFS.existsSync(logPath) ? NodeFS.statSync(logPath).size : 0;
+    const flags = size > 1_048_576 ? "w" : "a";
+    const fd = NodeFS.openSync(logPath, flags, 0o600);
+    NodeFS.chmodSync(logPath, 0o600);
+    return fd;
+  } catch {
+    return "ignore";
+  }
+}
+
 function spawnDetachedDaemon(options: {
   readonly daemonBinaryPath: string;
   readonly calendarHelperPath: string;
@@ -111,12 +126,19 @@ function spawnDetachedDaemon(options: {
   if (options.buildId !== null) {
     env["AIRDUST_DAEMON_BUILD_ID"] = options.buildId;
   }
-  const child = NodeChildProcess.spawn(options.daemonBinaryPath, [], {
-    env,
-    detached: true,
-    stdio: "ignore",
-  });
-  child.unref();
+  const logFd = openDaemonLogFd(options.dataDir);
+  try {
+    const child = NodeChildProcess.spawn(options.daemonBinaryPath, [], {
+      env,
+      detached: true,
+      stdio: ["ignore", "ignore", logFd],
+    });
+    child.unref();
+  } finally {
+    if (typeof logFd === "number") {
+      NodeFS.closeSync(logFd);
+    }
+  }
 }
 
 function isMatchingHealth(health: DaemonHealth, expectedBuildId: string | null): boolean {

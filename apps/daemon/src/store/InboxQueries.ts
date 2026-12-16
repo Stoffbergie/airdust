@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, InboxItemKind, InboxItemView, SourceKind } from "@airdust/contracts";
 
-import { sqlAll } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 
 interface InboxRowSql {
   readonly id: string;
@@ -93,4 +93,55 @@ export function queryInboxItems(
     ...params,
   );
   return rows.map(mapInboxRow);
+}
+
+/** Reads mail items in specific triage states (e.g. `snoozed`, `settled`, `archived`). */
+export function queryMailItemsByStates(
+  db: DatabaseSync,
+  states: ReadonlyArray<string>,
+  accountId?: string,
+): Array<InboxItemView> {
+  if (states.length === 0) return [];
+  const stateClause = states.map(() => "?").join(", ");
+  const params: Array<string> = [...states];
+  const accountClause = accountId !== undefined ? " AND i.account_id = ?" : "";
+  if (accountId !== undefined) params.push(accountId);
+  const rows = sqlAll<InboxRowSql>(
+    db,
+    `SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id, i.channel_id,
+            i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender, i.title, i.snippet,
+            i.time_label, i.group_label, i.arrived_at, i.event_start_at, i.initials, i.tint, i.avatar_url,
+            i.unread, i.flagged, i.overlap_cue, i.rev
+     FROM inbox_items i
+     JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
+     WHERE i.kind = 'mail' AND i.state IN (${stateClause})${accountClause}
+     ORDER BY i.arrived_at DESC
+     LIMIT 200`,
+    ...params,
+  );
+  return rows.map(mapInboxRow);
+}
+
+/** Counts snoozed and settled/archived mail items for sidebar badges. */
+export function queryMailBucketCounts(db: DatabaseSync): {
+  readonly snoozedCount: number;
+  readonly settledCount: number;
+} {
+  const snoozedCount =
+    sqlGet<{ readonly c: number }>(
+      db,
+      `SELECT count(*) AS c
+       FROM inbox_items i
+       JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
+       WHERE i.kind = 'mail' AND i.state = 'snoozed'`,
+    )?.c ?? 0;
+  const settledCount =
+    sqlGet<{ readonly c: number }>(
+      db,
+      `SELECT count(*) AS c
+       FROM inbox_items i
+       JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
+       WHERE i.kind = 'mail' AND i.state IN ('settled', 'archived')`,
+    )?.c ?? 0;
+  return { snoozedCount, settledCount };
 }

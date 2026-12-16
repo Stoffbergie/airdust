@@ -17,8 +17,10 @@ catalog:
   "@types/node": 26.6.12
   "@types/react": ~19.3.0
   "@types/react-dom": ~19.3.0
+  bplist-parser: 0.7.0
   effect: 4.2.1
   fast-check: 4.11.0
+  parse5: 8.1.1
   react: 19.3.1
   react-dom: 19.3.1
   tailwindcss: 4.3.5

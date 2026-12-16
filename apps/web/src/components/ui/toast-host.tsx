@@ -3,11 +3,11 @@ import { Toast, ToastAction, ToastDescription, ToastRegion, ToastTitle } from "@
 export function ToastHost() {
   return (
     <ToastRegion
-      side="bottom"
+      side="top"
       align="center"
       maxVisible={3}
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 bottom-[24px] z-40 mx-auto flex w-fit flex-col items-center gap-2"
+      className="pointer-events-none fixed inset-x-0 top-[10px] z-40 mx-auto flex w-fit flex-col items-center gap-2"
     >
       {(entry) => (
         <Toast

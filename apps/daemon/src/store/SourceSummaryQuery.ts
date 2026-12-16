@@ -1,0 +1,157 @@
+import type {
+  AccountSummary,
+  AdapterFreshness,
+  SourceConfigMap,
+  SourceKind,
+  SourceStatusSummary,
+  SystemPermissionsState,
+} from "@airdust/contracts";
+
+/** Context used to project real source status summaries for onboarding and Settings. */
+export interface SourceSummaryContext {
+  readonly configs: SourceConfigMap;
+  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly mode: "live" | "local-fixtures";
+  readonly permissions: SystemPermissionsState;
+  readonly liveNoteFolders: number;
+  readonly liveReminderLists: number;
+}
+
+function countEnabled(flags: ReadonlyArray<boolean>): number {
+  return flags.filter(Boolean).length;
+}
+
+function plural(n: number, singular: string): string {
+  return `${String(n)} ${n === 1 ? singular : `${singular}s`}`;
+}
+
+function freshnessFor(ctx: SourceSummaryContext, src: SourceKind): AdapterFreshness {
+  return (
+    ctx.accounts.find((a) => a.source === src)?.freshness ??
+    (ctx.mode === "live" ? "unavailable" : "live")
+  );
+}
+
+function buildMailSourceSummary(
+  ctx: SourceSummaryContext,
+  fdaDenied: boolean,
+): SourceStatusSummary {
+  const mailN =
+    ctx.mode === "live"
+      ? ctx.accounts.filter((a) => a.source === "mail" && a.enabled).length
+      : countEnabled([ctx.configs.mail.workEnabled, ctx.configs.mail.personalEnabled]);
+  const quietLabel = ctx.configs.mail.silenceBanners ? "Quiet mode on" : "Alerts on";
+  const mailSummary =
+    ctx.mode === "live" ? plural(mailN, "account") : `${plural(mailN, "account")} · ${quietLabel}`;
+  return {
+    id: "mail",
+    name: "Apple Mail",
+    summary: fdaDenied ? "Full Disk Access required" : mailSummary,
+    configured: !fdaDenied && mailN > 0,
+    freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, "mail"),
+  };
+}
+
+function buildCalendarSourceSummary(ctx: SourceSummaryContext): SourceStatusSummary {
+  const isLive = ctx.mode === "live";
+  const calN = isLive
+    ? ctx.accounts.filter((a) => a.source === "calendar" && a.enabled).length
+    : countEnabled([
+        ctx.configs.calendar.cals.work,
+        ctx.configs.calendar.cals.personal,
+        ctx.configs.calendar.cals.teams,
+      ]);
+  const calGranted = isLive ? ctx.permissions.calendar === "granted" : ctx.configs.calendar.granted;
+  return {
+    id: "calendar",
+    name: "Apple Calendar",
+    summary: calGranted ? plural(calN, "calendar") : "Calendar access required",
+    configured: calGranted && calN > 0,
+    freshness: calGranted ? freshnessFor(ctx, "calendar") : "permission_required",
+  };
+}
+
+function buildNotesSourceSummary(
+  ctx: SourceSummaryContext,
+  fdaDenied: boolean,
+): SourceStatusSummary {
+  const noteN =
+    ctx.mode === "live"
+      ? ctx.liveNoteFolders
+      : countEnabled([
+          ctx.configs.notes.folders.work,
+          ctx.configs.notes.folders.meetings,
+          ctx.configs.notes.folders.personal,
+        ]);
+  let summary = "No notes found";
+  if (fdaDenied) summary = "Full Disk Access required";
+  else if (noteN > 0) summary = plural(noteN, "folder");
+  return {
+    id: "notes",
+    name: "Apple Notes",
+    summary,
+    configured: !fdaDenied && noteN > 0,
+    freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, "notes"),
+  };
+}
+
+function buildRemindersSourceSummary(
+  ctx: SourceSummaryContext,
+  fdaDenied: boolean,
+): SourceStatusSummary {
+  const remN =
+    ctx.mode === "live"
+      ? ctx.liveReminderLists
+      : countEnabled([
+          ctx.configs.reminders.lists.work,
+          ctx.configs.reminders.lists.followups,
+          ctx.configs.reminders.lists.personal,
+        ]);
+  let summary = "No lists found";
+  if (fdaDenied) summary = "Full Disk Access required";
+  else if (remN > 0) summary = plural(remN, "list");
+  return {
+    id: "reminders",
+    name: "Apple Reminders",
+    summary,
+    configured: !fdaDenied && remN > 0,
+    freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, "reminders"),
+  };
+}
+
+/** Projects all 6 source status rows from live daemon accounts, notes, reminders, and permissions. */
+export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<SourceStatusSummary> {
+  const fdaDenied = ctx.mode === "live" && ctx.permissions.fullDiskAccess === "denied";
+  const teamsAcc = ctx.accounts.find((a) => a.source === "teams");
+  const slackAcc = ctx.accounts.find((a) => a.source === "slack");
+  const teamsN = countEnabled(Object.values(ctx.configs.teams.channels));
+  const slackN = countEnabled(Object.values(ctx.configs.slack.channels));
+  const teamsSummary =
+    ctx.mode === "live"
+      ? (teamsAcc?.displayName ?? "Not detected")
+      : `Tidewell · ${plural(teamsN, "channel")}`;
+  let slackSummary = "Not configured";
+  if (ctx.mode === "live") slackSummary = slackAcc?.displayName ?? "Not detected";
+  else if (ctx.configs.slack.connected) slackSummary = `Acme Studio · ${plural(slackN, "channel")}`;
+
+  return [
+    buildMailSourceSummary(ctx, fdaDenied),
+    {
+      id: "teams",
+      name: "Microsoft Teams",
+      summary: teamsSummary,
+      configured: ctx.mode === "live" ? teamsAcc !== undefined : teamsN > 0,
+      freshness: freshnessFor(ctx, "teams"),
+    },
+    buildCalendarSourceSummary(ctx),
+    buildNotesSourceSummary(ctx, fdaDenied),
+    buildRemindersSourceSummary(ctx, fdaDenied),
+    {
+      id: "slack",
+      name: "Slack",
+      summary: slackSummary,
+      configured: ctx.mode === "live" ? slackAcc !== undefined : ctx.configs.slack.connected,
+      freshness: freshnessFor(ctx, "slack"),
+    },
+  ];
+}

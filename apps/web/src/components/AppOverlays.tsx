@@ -27,6 +27,13 @@ function stageComposedEmail(
   });
 }
 
+function finishOnboardingOverlay(ws: Workspace, section: "inbox" | "agents"): void {
+  ws.completeOnboarding();
+  ws.setOnboardingDismissed(true);
+  ws.setSetupStep(null);
+  ws.setSection(section);
+}
+
 /** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
 export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   const pendingAgent =
@@ -40,7 +47,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         appIcon={ws.appIcon}
         unloadOnClose={ws.unloadOnClose}
         launchAtLogin={ws.launchAtLogin}
-        daemonVersion={ws.snapshot?.daemonVersion ?? "0.2.0"}
+        daemonVersion={ws.snapshot?.daemonVersion ?? "0.1.1"}
         daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
         allowSend={ws.snapshot?.allowSend ?? false}
         accounts={ws.accounts}
@@ -90,16 +97,24 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         <OnboardingOverlay
           step={ws.setupStep}
           origin={ws.setupOrigin}
+          daemonMode={ws.daemonMode}
+          permissions={ws.permissions}
           accounts={ws.accounts}
+          sources={ws.sources}
+          notes={ws.notes}
+          reminders={ws.reminders}
+          channels={ws.channels}
           sourceConfigs={ws.sourceConfigs}
           onChangeStep={ws.setSetupStep}
           onSaveSourceConfig={ws.saveSourceConfig}
+          onUpdateAccount={ws.updateAccount}
+          onRecheckPermissions={ws.recheckPermissions}
           onConnectAgent={(clientLabel, accountIds) => {
             ws.connectAgent(clientLabel, accountIds);
-            ws.setSetupStep(null);
-            ws.setSection(ws.setupOrigin === "agents" ? "agents" : "inbox");
+            finishOnboardingOverlay(ws, ws.setupOrigin === "agents" ? "agents" : "inbox");
           }}
           onReturnToSettings={() => {
+            ws.setOnboardingDismissed(true);
             ws.setSetupStep(null);
             ws.setActiveModal("settings");
           }}
@@ -107,10 +122,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
             ws.setSetupStep(null);
             ws.setSection("agents");
           }}
-          onFinishOnboarding={() => {
-            ws.setSetupStep(null);
-            ws.setSection("inbox");
-          }}
+          onFinishOnboarding={() => finishOnboardingOverlay(ws, "inbox")}
         />
       )}
     </>

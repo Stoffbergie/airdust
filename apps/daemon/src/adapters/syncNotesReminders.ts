@@ -14,11 +14,16 @@ function formatShortTime(ts: number, useUtc: boolean): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function isNoteFolderIncluded(folderName: string, cfg: SourceConfigMap["notes"]): boolean {
+function isNoteFolderIncluded(
+  folderName: string,
+  cfg: SourceConfigMap["notes"],
+  isFixture: boolean,
+): boolean {
   const lower = folderName.toLowerCase();
   if (lower.includes("personal") || lower.includes("private")) {
     return cfg.folders.personal;
   }
+  if (!isFixture) return true;
   if (lower.includes("meeting")) {
     return cfg.folders.meetings;
   }
@@ -30,13 +35,11 @@ function isReminderListIncluded(
   cfg: SourceConfigMap["reminders"],
   isFixture: boolean,
 ): boolean {
-  if (!isFixture && !cfg.granted) {
-    return false;
-  }
   const lower = listName.toLowerCase();
   if (lower.includes("personal") || lower.includes("private")) {
     return cfg.lists.personal;
   }
+  if (!isFixture) return true;
   if (lower.includes("follow")) {
     return cfg.lists.followups;
   }
@@ -177,7 +180,7 @@ function indexReminderRow(
 export function syncNotesFromDisk(store: StoreDb, notesDbPath?: string, isFixture = false): number {
   const cfg = querySourceConfigs(store.db).notes;
   const notes = readAppleNotes(notesDbPath).filter((note) =>
-    isNoteFolderIncluded(note.folderName, cfg),
+    isNoteFolderIncluded(note.folderName, cfg, isFixture),
   );
   store.transaction(() => {
     const activeIds = new Set(notes.map((n) => n.id));

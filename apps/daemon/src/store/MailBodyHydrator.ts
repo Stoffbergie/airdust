@@ -1,0 +1,138 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import type { AttachmentView } from "@airdust/contracts";
+
+import { type ParsedEmlxMessage, readEmlxFile } from "../adapters/mail/emlxParser.ts";
+import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
+import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
+import { decodeLosslessBlob } from "./blobCodec.ts";
+import { formatBytesLabel, sqlGet } from "./queryRows.ts";
+
+export interface HydratedMailBody {
+  readonly paragraphs: Array<string>;
+  readonly bodyHtml: string | undefined;
+  readonly toList: Array<string>;
+  readonly ccList: Array<string>;
+  readonly isPartial: boolean;
+  readonly quotedText: string | undefined;
+  readonly parsedAttachments?: ReadonlyArray<AttachmentView> | undefined;
+}
+
+function buildInlineImagesMap(parsed: ParsedEmlxMessage): Map<string, string> {
+  const inlineImages = new Map<string, string>();
+  for (const att of parsed.attachments) {
+    if (
+      att.contentId === undefined ||
+      !att.mimeType.startsWith("image/") ||
+      att.rawSlice.length === 0
+    ) {
+      continue;
+    }
+    const rawStr = att.rawSlice.toString("ascii").replace(/\s+/g, "");
+    const base64 = /^[A-Za-z0-9+/=]+$/.test(rawStr) ? rawStr : att.rawSlice.toString("base64");
+    const uri = `data:${att.mimeType};base64,${base64}`;
+    inlineImages.set(att.contentId, uri);
+    inlineImages.set(att.contentId.toLowerCase(), uri);
+  }
+  return inlineImages;
+}
+
+/** Parses and sanitizes an `.emlx` email body (HTML + plain paragraphs + inline `cid:` images). */
+export function hydrateMailBodyFromEmlx(
+  bodyRef: string,
+  fallbackSnippet: string,
+  fallbackTo: string,
+): HydratedMailBody {
+  const parsed = readEmlxFile(bodyRef);
+  if (parsed === undefined) {
+    return {
+      paragraphs: [fallbackSnippet],
+      bodyHtml: undefined,
+      toList: [fallbackTo],
+      ccList: [],
+      isPartial: false,
+      quotedText: undefined,
+    };
+  }
+  const inlineImages = buildInlineImagesMap(parsed);
+  const safeHtml =
+    parsed.htmlBody.trim().length > 0 ? sanitizeMailHtml(parsed.htmlBody, inlineImages) : "";
+  const rawText =
+    parsed.textBody.length > 0 ? parsed.textBody : htmlToParagraphs(parsed.htmlBody).join("\n\n");
+  const parts = rawText
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  const nonQuoted = parts.filter((p) => !p.startsWith(">"));
+  const quoted = parts.filter((p) => p.startsWith(">")).join("\n");
+  const parsedAttachments: Array<AttachmentView> = parsed.attachments
+    .filter((att) => !att.isInline)
+    .map((att) => ({
+      id: att.partId,
+      name: att.filename,
+      mimeType: att.mimeType,
+      sizeBytes: att.sizeBytes,
+      sizeLabel: formatBytesLabel(att.sizeBytes),
+      isInline: att.isInline,
+      isDownloaded: att.isDownloaded,
+    }));
+  return {
+    paragraphs: nonQuoted.length > 0 ? nonQuoted : [fallbackSnippet],
+    bodyHtml: safeHtml.length > 0 ? safeHtml : undefined,
+    toList: parsed.to.length > 0 ? [...parsed.to] : [fallbackTo],
+    ccList: [...parsed.cc],
+    isPartial: parsed.isPartial,
+    quotedText: quoted.length > 0 ? quoted : undefined,
+    parsedAttachments,
+  };
+}
+
+/** Hydrates a stored `items` row from `.emlx` on disk or its compressed `item_blobs` record. */
+export function hydrateStoredMailBody(
+  db: DatabaseSync,
+  row: {
+    readonly rowid: number;
+    readonly snippet: string;
+    readonly body_state: number;
+    readonly body_ref: string | null;
+  },
+  fallbackTo: string,
+): HydratedMailBody {
+  if (row.body_state === 0 && row.body_ref !== null) {
+    return hydrateMailBodyFromEmlx(row.body_ref, row.snippet, fallbackTo);
+  }
+  if (row.body_state === 1) {
+    const blob = sqlGet<{ readonly rich_codec: number; readonly rich_ir_blob: Uint8Array }>(
+      db,
+      `SELECT rich_codec, rich_ir_blob FROM item_blobs WHERE item_rowid = ?`,
+      row.rowid,
+    );
+    if (blob !== undefined) {
+      const decoded = decodeLosslessBlob(blob.rich_codec, blob.rich_ir_blob) as {
+        readonly paragraphs?: ReadonlyArray<string>;
+        readonly to?: ReadonlyArray<string>;
+        readonly cc?: ReadonlyArray<string>;
+        readonly quotedText?: string;
+      };
+      return {
+        paragraphs:
+          decoded.paragraphs !== undefined && decoded.paragraphs.length > 0
+            ? [...decoded.paragraphs]
+            : [row.snippet],
+        bodyHtml: undefined,
+        toList: decoded.to !== undefined && decoded.to.length > 0 ? [...decoded.to] : [fallbackTo],
+        ccList: decoded.cc !== undefined ? [...decoded.cc] : [],
+        isPartial: false,
+        quotedText: decoded.quotedText,
+      };
+    }
+  }
+  return {
+    paragraphs: [row.snippet],
+    bodyHtml: undefined,
+    toList: [fallbackTo],
+    ccList: [],
+    isPartial: false,
+    quotedText: undefined,
+  };
+}

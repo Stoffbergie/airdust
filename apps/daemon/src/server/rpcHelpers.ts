@@ -1,9 +1,11 @@
-import type { CalendarEventMutationInput } from "@airdust/contracts";
+import type { CalendarEventMutationInput, InboxItemView, MailFolderKind } from "@airdust/contracts";
 
-import { sqlGet } from "../store/queryRows.ts";
+import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
+import { queryMailItemsByStates } from "../store/InboxQueries.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
-export const ALLOWED_SOURCE_IDS = new Set<string>([
+const ALLOWED_SOURCE_IDS = new Set<string>([
   "mail",
   "teams",
   "calendar",
@@ -11,6 +13,19 @@ export const ALLOWED_SOURCE_IDS = new Set<string>([
   "reminders",
   "slack",
 ]);
+
+export function parseSourceConfigPatch(p: Record<string, unknown>): {
+  readonly sourceId: string;
+  readonly patch: Record<string, unknown>;
+} {
+  const sourceId = str(p, "sourceId");
+  if (!ALLOWED_SOURCE_IDS.has(sourceId)) throw new Error(`Invalid sourceId: ${sourceId}`);
+  const patch = p["patch"];
+  if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
+    throw new Error("Invalid source config patch");
+  }
+  return { sourceId, patch: patch as Record<string, unknown> };
+}
 
 export function str(p: Record<string, unknown>, key: string, fallback = ""): string {
   return typeof p[key] === "string" ? p[key] : fallback;
@@ -27,8 +42,18 @@ export function resolveMailAccount(
 ): { readonly accountId: string; readonly accountAddress: string } {
   const explicitId = optStr(p, "accountId");
   const explicitAddress = optStr(p, "accountAddress");
-  if (explicitId !== undefined && explicitAddress !== undefined) {
-    return { accountId: explicitId, accountAddress: explicitAddress };
+  if (explicitId !== undefined) {
+    const stored = sqlGet<{ readonly id: string; readonly address: string }>(
+      store.db,
+      `SELECT id, address FROM accounts WHERE id = ?`,
+      explicitId,
+    );
+    if (stored !== undefined && stored.address.length > 0) {
+      return { accountId: stored.id, accountAddress: stored.address };
+    }
+    if (explicitAddress !== undefined) {
+      return { accountId: explicitId, accountAddress: explicitAddress };
+    }
   }
   if (inboxId !== undefined && inboxId.length > 0) {
     const row = sqlGet<{ readonly account_id: string; readonly address: string }>(
@@ -66,4 +91,70 @@ export function buildCalendarMutation(p: Record<string, unknown>): CalendarEvent
     reminderMinutes: typeof p["reminderMinutes"] === "number" ? p["reminderMinutes"] : undefined,
     description: optStr(p, "description"),
   };
+}
+
+const FOLDER_ROLES = new Set<string>([
+  "inbox",
+  "snoozed",
+  "settled",
+  "drafts",
+  "sent",
+  "archive",
+  "junk",
+  "trash",
+  "mailbox",
+]);
+
+export function listMailFolderRpc(
+  store: StoreDb,
+  mode: "live" | "local-fixtures",
+  p: Record<string, unknown>,
+): Array<InboxItemView> {
+  const rawRole = str(p, "role", "inbox");
+  const role: MailFolderKind = FOLDER_ROLES.has(rawRole) ? (rawRole as MailFolderKind) : "inbox";
+  const accountId = optStr(p, "accountId");
+  const folderId = optStr(p, "folderId");
+  if (role === "snoozed") {
+    return queryMailItemsByStates(store.db, ["snoozed"], accountId);
+  }
+  if (role === "settled") {
+    return queryMailItemsByStates(store.db, ["settled", "archived"], accountId);
+  }
+  if (mode !== "live") {
+    return [];
+  }
+  const accRows = sqlAll<{
+    readonly id: string;
+    readonly label: string;
+    readonly address: string;
+    readonly enabled: number;
+  }>(store.db, `SELECT id, label, address, enabled FROM accounts WHERE source = 'mail'`);
+  const enabledAccountIds = new Set(accRows.filter((a) => a.enabled === 1).map((a) => a.id));
+  if (accountId !== undefined && !enabledAccountIds.has(accountId)) {
+    return [];
+  }
+  const labels = new Map(accRows.map((a) => [a.id, a.label || a.address]));
+  return readMailFolderItems({
+    role,
+    accountId,
+    folderId,
+    enabledAccountIds,
+    accountLabels: labels,
+    limit: 150,
+  });
+}
+
+export function applyInboxUndo(
+  store: StoreDb,
+  p: Record<string, unknown>,
+  nowMs: number,
+  setState: (s: StoreDb, input: { readonly id: string; readonly state: "open" }) => void,
+): void {
+  const id = str(p, "id");
+  setState(store, { id, state: "open" });
+  const outboxId = optStr(p, "outboxId");
+  if (outboxId !== undefined) store.cancelOutboxEntry(outboxId);
+  store.db
+    .prepare(`UPDATE drafts SET state = 'pending_review', updated_at = ? WHERE inbox_id = ?`)
+    .run(nowMs, id);
 }

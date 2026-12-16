@@ -105,12 +105,14 @@ function readSingleReminddFile(filePath: string): Array<ReminddRecord> {
 
 /** Reads Apple Reminders metadata read-only across all `Data-*.sqlite` stores. */
 export function readReminddStores(storesDir = DEFAULT_REMINDERS_DIR): Array<ReminddRecord> {
-  if (!NodeFS.existsSync(storesDir)) {
+  let entries: Array<string>;
+  try {
+    if (!NodeFS.existsSync(storesDir)) return [];
+    entries = NodeFS.readdirSync(storesDir);
+  } catch {
     return [];
   }
-  const dbFiles = NodeFS.readdirSync(storesDir)
-    .filter((name) => /^Data-.*\.sqlite$/.test(name))
-    .sort();
+  const dbFiles = entries.filter((name) => /^Data-.*\.sqlite$/.test(name)).sort();
   const records: Array<ReminddRecord> = [];
   for (const file of dbFiles) {
     records.push(...readSingleReminddFile(NodePath.join(storesDir, file)));

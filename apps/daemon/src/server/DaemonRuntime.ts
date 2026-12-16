@@ -34,10 +34,11 @@ export class DaemonRuntime {
   readonly mode: "live" | "local-fixtures";
   readonly store: StoreDb;
   readonly searchLane: SearchLane;
-  readonly daemonVersion = "0.2.0";
+  readonly daemonVersion = "0.1.1";
   private readonly listeners = new Set<(revision: number) => void>();
   private syncTimer: ReturnType<typeof setInterval> | undefined;
   private eventKitInFlight = false;
+  private lastEventKitStatus: "unknown" | "granted" | "denied" = "unknown";
   private closed = false;
 
   constructor(options: DaemonRuntimeOptions = {}) {
@@ -79,8 +80,11 @@ export class DaemonRuntime {
     }
     this.eventKitInFlight = true;
     try {
-      const changed = await syncLiveEventKitAsync(this.store);
-      if (changed && !this.closed) {
+      const outcome = await syncLiveEventKitAsync(this.store);
+      if (outcome.status === "granted" || outcome.status === "denied") {
+        this.lastEventKitStatus = outcome.status;
+      }
+      if (outcome.changed && !this.closed) {
         this.notifyListeners();
       }
     } catch {
@@ -153,11 +157,12 @@ export class DaemonRuntime {
     });
   }
 
-  syncAllSources(): void {
+  syncAllSources(forceMail = false): void {
     runProviderSyncPass(this.store, {
       mode: this.mode,
       dataDir: this.dataDir,
       nowMs: this.nowMs(),
+      forceMail,
     });
   }
 
@@ -183,11 +188,20 @@ export class DaemonRuntime {
         daemonVersion: this.daemonVersion,
         mode: this.mode,
         nowMs: () => this.nowMs(),
+        lastEventKitStatus: () => this.lastEventKitStatus,
         onSourcesChanged: () => {
-          this.syncAllSources();
+          this.syncAllSources(true);
           if (this.mode === "live") {
             void this.refreshLiveEventKit();
           }
+        },
+        onRecheckPermissions: async () => {
+          this.syncAllSources();
+          if (this.mode === "live") {
+            await this.refreshLiveEventKit();
+          }
+          this.store.bumpRevision();
+          this.notifyListeners();
         },
         onMutate: () => {
           this.notifyListeners();

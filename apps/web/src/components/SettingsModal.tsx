@@ -1,6 +1,8 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { toast } from "@ui-sdk/react/toast";
+import { useState } from "react";
 
+import { checkDesktopForUpdates, openExternalLink } from "../lib/desktopHost.ts";
 import type {
   AppIconTheme,
   SourceSetupId,
@@ -146,8 +148,70 @@ function SettingsBehaviorSection(props: {
   );
 }
 
+async function runUpdateCheckToast(daemonVersion: string): Promise<void> {
+  const result = await checkDesktopForUpdates(daemonVersion);
+  if (result.status === "update_available" && result.latestVersion !== undefined) {
+    const url = result.releaseUrl;
+    toast(`Airdust ${result.latestVersion} is available`, {
+      description: "Run brew upgrade --cask airdust",
+      ...(url !== undefined
+        ? { action: { label: "Release", onAction: () => openExternalLink(url) } }
+        : {}),
+    });
+    return;
+  }
+  if (result.status === "up_to_date") {
+    toast(`Airdust ${result.currentVersion} is up to date`);
+    return;
+  }
+  toast("Could not check for updates right now");
+}
+
+function SettingsFooter(props: {
+  readonly daemonVersion: string;
+  readonly checkingUpdates: boolean;
+  readonly onOpenSourceSetup: (src: SourceSetupId) => void;
+  readonly onCheckUpdates: () => void;
+}) {
+  return (
+    <footer className="flex h-11 shrink-0 items-center justify-between border-t border-hairline bg-surface-subtle px-5 text-[12px] text-ink-muted">
+      <span>Airdust {props.daemonVersion}</span>
+      <div className="inline-flex items-center gap-4">
+        <button
+          type="button"
+          onClick={() => props.onOpenSourceSetup("permissions")}
+          className="cursor-pointer font-medium text-ink-secondary hover:text-ink"
+        >
+          Permissions…
+        </button>
+        <button
+          type="button"
+          onClick={() => props.onOpenSourceSetup("choose")}
+          className="cursor-pointer font-medium text-ink-secondary hover:text-ink"
+        >
+          Set up sources…
+        </button>
+        <button
+          type="button"
+          disabled={props.checkingUpdates}
+          onClick={props.onCheckUpdates}
+          className="cursor-pointer font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
+        >
+          {props.checkingUpdates ? "Checking…" : "Check for updates"}
+        </button>
+      </div>
+    </footer>
+  );
+}
+
 /** Settings overlay matching Doop `14` (`600px`, 3 appearance tiles, clean Sources & Behavior). */
 export function SettingsModal(props: SettingsModalProps) {
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const handleCheckUpdates = () => {
+    if (checkingUpdates) return;
+    setCheckingUpdates(true);
+    void runUpdateCheckToast(props.daemonVersion).finally(() => setCheckingUpdates(false));
+  };
   return (
     <OverlayShell onClose={props.onClose} title="Settings" widthClass="w-[600px]">
       <header className="flex h-[50px] shrink-0 items-center justify-between border-b border-hairline pr-4 pl-5">
@@ -216,25 +280,12 @@ export function SettingsModal(props: SettingsModalProps) {
         />
       </div>
 
-      <footer className="flex h-11 shrink-0 items-center justify-between border-t border-hairline bg-surface-subtle px-5 text-[12px] text-ink-muted">
-        <span>Airdust {props.daemonVersion}</span>
-        <div className="inline-flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => props.onOpenSourceSetup("choose")}
-            className="cursor-pointer font-medium text-ink-secondary hover:text-ink"
-          >
-            Set up sources…
-          </button>
-          <button
-            type="button"
-            onClick={() => toast(`Airdust ${props.daemonVersion} is up to date`)}
-            className="cursor-pointer font-medium text-ink-secondary hover:text-ink"
-          >
-            Check for updates
-          </button>
-        </div>
-      </footer>
+      <SettingsFooter
+        daemonVersion={props.daemonVersion}
+        checkingUpdates={checkingUpdates}
+        onOpenSourceSetup={props.onOpenSourceSetup}
+        onCheckUpdates={handleCheckUpdates}
+      />
     </OverlayShell>
   );
 }

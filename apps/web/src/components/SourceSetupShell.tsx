@@ -17,7 +17,7 @@ function stepClass(index: number, current: number): string {
   return "bg-hairline-strong";
 }
 
-export function SourceSetupShell({ stepIndex, totalSteps = 5, children }: SourceSetupShellProps) {
+export function SourceSetupShell({ stepIndex, totalSteps = 6, children }: SourceSetupShellProps) {
   return (
     <Dialog open>
       <DialogContent className="airdust-window fixed inset-0 z-40 m-0 flex h-screen w-screen max-w-none items-center justify-center border-0 p-6 outline-none">

@@ -37,8 +37,18 @@ export interface UpsertItemInput {
   readonly containerIds?: ReadonlyArray<string> | undefined;
 }
 
+/**
+ * Resets SQLite's `last_insert_rowid()` after FTS5 shadow-table writes that exceed
+ * `MAX_SAFE_INTEGER`.
+ */
+export function resetLastInsertRowid(db: DatabaseSync): void {
+  const stmt = db.prepare(`INSERT OR REPLACE INTO _rowid_reset(id) VALUES (1)`);
+  stmt.setReadBigInts(true);
+  stmt.run();
+}
+
 /** Removes an item's contentless-delete FTS5 entries from both `body` and `head` partitions. */
-export function deleteAccountFtsItem(db: DatabaseSync, seq: number, rowid: number): void {
+export function deleteAccountFtsItem(db: DatabaseSync, seq: number, rowid: number | bigint): void {
   const bodyTable = toPartitionTableName("body", seq);
   const headTable = toPartitionTableName("head", seq);
   const delBody = db.prepare(`DELETE FROM ${bodyTable} WHERE rowid = ?`);
@@ -47,6 +57,7 @@ export function deleteAccountFtsItem(db: DatabaseSync, seq: number, rowid: numbe
   const delHead = db.prepare(`DELETE FROM ${headTable} WHERE rowid = ?`);
   delHead.setReadBigInts(true);
   delHead.run(rowid);
+  resetLastInsertRowid(db);
 }
 
 /** Writes a contentless-delete `detail=full` FTS5 entry using `setReadBigInts(true)` safely. */
@@ -54,7 +65,7 @@ export function indexAccountFtsItem(
   db: DatabaseSync,
   options: {
     readonly seq: number;
-    readonly rowid: number;
+    readonly rowid: number | bigint;
     readonly subject: string;
     readonly senderName: string;
     readonly bodyText: string;
@@ -75,9 +86,10 @@ export function indexAccountFtsItem(
   const insHead = db.prepare(`INSERT INTO ${headTable}(rowid, subject, sender) VALUES (?, ?, ?)`);
   insHead.setReadBigInts(true);
   insHead.run(options.rowid, options.subject, options.senderName);
+  resetLastInsertRowid(db);
 }
 
-function persistItemExtras(db: DatabaseSync, rowid: number, input: UpsertItemInput): void {
+function persistItemExtras(db: DatabaseSync, rowid: number | bigint, input: UpsertItemInput): void {
   if (input.containerIds !== undefined) {
     db.prepare(`DELETE FROM item_containers WHERE item_id = ?`).run(input.id);
     const insLink = db.prepare(
@@ -105,7 +117,11 @@ function persistItemExtras(db: DatabaseSync, rowid: number, input: UpsertItemInp
 }
 
 /** Inserts or updates the canonical item row while preserving local reactions on conflict. */
-export function persistItemRow(db: DatabaseSync, rowid: number, input: UpsertItemInput): void {
+export function persistItemRow(
+  db: DatabaseSync,
+  rowid: number | bigint,
+  input: UpsertItemInput,
+): void {
   db.prepare(
     `INSERT INTO items(
        rowid, id, account_id, source, kind, thread_id, container_id, parent_item_id,

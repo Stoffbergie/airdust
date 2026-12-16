@@ -148,4 +148,8 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 CREATE INDEX IF NOT EXISTS idx_att_item ON attachments(item_id);
 CREATE INDEX IF NOT EXISTS idx_att_container ON attachments(container_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS _rowid_reset (
+  id INTEGER PRIMARY KEY
+);
 `;

@@ -18,6 +18,8 @@ import { InviteRsvpPane } from "./InviteRsvpPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
 
 interface InboxWorkspaceViewProps {
+  readonly feedTitle?: string | undefined;
+  readonly isSettledOrSnoozed?: boolean | undefined;
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
   readonly selectedKnowledgeItem?: SelectedKnowledgeItem | undefined;
@@ -36,6 +38,7 @@ interface InboxWorkspaceViewProps {
   readonly onSelectItem: (id: string) => void;
   readonly onRequestPeek: (id: string, rev: number) => void;
   readonly onSettle: (id: string) => void;
+  readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onArchive: (id: string) => void;
   readonly onDelete: (id: string) => void;
   readonly onApproveDraft: (id: string) => void;
@@ -105,11 +108,12 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
   return (
     <>
       <InboxFeedPane
+        title={props.feedTitle}
         items={props.items}
         selectedId={selectedItem?.id ?? null}
         rsvpById={props.rsvpById}
         peekCache={props.peekCache}
-        accountFilter={props.accountFilter}
+        accountFilterLabel={props.accountFilter}
         onClearFilter={props.onClearFilter}
         onSelectItem={props.onSelectItem}
         onRequestPeek={props.onRequestPeek}
@@ -133,7 +137,9 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
           item={selectedItem}
           detail={props.mailDetail}
           allowSend={props.allowSend}
+          isSettledOrSnoozed={props.isSettledOrSnoozed}
           onSettle={props.onSettle}
+          onRestoreToInbox={props.onRestoreToInbox}
           onArchive={props.onArchive}
           onDelete={props.onDelete}
           onToggleFlag={props.onToggleFlag}
@@ -142,7 +148,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
             props.onSendMailReply({
               inboxId: selectedItem.id,
               accountId: selectedItem.accountId,
-              accountAddress: selectedItem.account,
+              accountAddress: props.mailDetail?.accountAddress ?? selectedItem.account,
               body,
               recipients,
             })

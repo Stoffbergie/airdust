@@ -1,22 +1,28 @@
-import { CalendarDays, Inbox, MessageSquare, PanelLeft, Settings, Sparkles } from "lucide-react";
-
 import { AgentsView } from "./components/AgentsView.tsx";
 import { AppOverlays } from "./components/AppOverlays.tsx";
 import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
 import { ChatStreamView } from "./components/ChatStreamView.tsx";
+import { CollapsedSidebarRail } from "./components/CollapsedSidebarRail.tsx";
 import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { SidebarRail } from "./components/SidebarRail.tsx";
-import { IconTooltip } from "./components/ui/icon-tooltip.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
-import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
-import type { NavSection } from "./lib/workspaceTypes.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 function InboxSectionView({ ws }: { readonly ws: Workspace }) {
+  const filterAccount =
+    ws.accountFilter !== null
+      ? ws.accounts.find((a) => a.id === ws.accountFilter || a.address === ws.accountFilter)
+      : undefined;
+  const filterLabel =
+    filterAccount !== undefined ? filterAccount.label || filterAccount.address : ws.accountFilter;
+  const isSettledOrSnoozed =
+    ws.activeMailFolder?.role === "settled" || ws.activeMailFolder?.role === "snoozed";
   return (
     <InboxWorkspaceView
+      feedTitle={ws.activeMailFolder?.label ?? "Inbox"}
+      isSettledOrSnoozed={isSettledOrSnoozed}
       items={ws.visibleInboxItems}
       selectedItem={ws.selectedInboxItem}
       selectedKnowledgeItem={ws.selectedKnowledgeItem}
@@ -29,12 +35,16 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       hasAccounts={ws.accounts.length > 0}
       nextUpcomingEvent={ws.snapshot?.nextUpcomingEvent}
       allowSend={ws.snapshot?.allowSend ?? false}
-      accountFilter={ws.accountFilter}
+      accountFilter={filterLabel}
       rsvpById={ws.rsvpById}
-      onClearFilter={() => ws.setAccountFilter(null)}
+      onClearFilter={() => {
+        ws.setAccountFilter(null);
+        ws.setActiveMailFolder(null);
+      }}
       onSelectItem={ws.selectInboxItem}
       onRequestPeek={(id, rev) => void ws.requestHoverPeek(id, rev)}
       onSettle={ws.settleItem}
+      onRestoreToInbox={ws.restoreToInbox}
       onArchive={ws.archiveItem}
       onDelete={ws.deleteItem}
       onApproveDraft={ws.approveDraft}
@@ -138,109 +148,63 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   );
 }
 
-const COLLAPSED_NAV: ReadonlyArray<{ readonly id: NavSection; readonly label: string }> = [
-  { id: "inbox", label: "Inbox" },
-  { id: "chats", label: "Chats" },
-  { id: "calendar", label: "Calendar" },
-  { id: "agents", label: "Agents" },
-];
-
-function CollapsedNavIcon({ id }: { readonly id: NavSection }) {
-  switch (id) {
-    case "inbox":
-      return <Inbox size={15.5} strokeWidth={1.9} />;
-    case "chats":
-      return <MessageSquare size={15.5} strokeWidth={1.9} />;
-    case "calendar":
-      return <CalendarDays size={15.5} strokeWidth={1.9} />;
-    case "agents":
-      return <Sparkles size={15.5} strokeWidth={1.9} />;
-  }
-}
-
 function SidebarColumn({ ws }: { readonly ws: Workspace }) {
   if (!ws.sidebarOpen) {
-    const padClass = isDesktopHost() ? "pt-[54px] pb-3" : "py-3";
     return (
-      <div
-        className={`airdust-sidebar airdust-drag-region flex h-full flex-col items-center justify-between ${padClass}`}
-      >
-        <div className="airdust-no-drag flex flex-col items-center gap-1.5">
-          <IconTooltip label="Expand sidebar">
-            <button
-              type="button"
-              onClick={() => ws.setSidebarOpen(true)}
-              aria-label="Expand sidebar"
-              className="airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
-            >
-              <PanelLeft size={15} strokeWidth={1.9} />
-            </button>
-          </IconTooltip>
-          <div className="my-1.5 h-px w-5 bg-hairline" aria-hidden="true" />
-          <nav className="flex flex-col items-center gap-1" aria-label="Primary">
-            {COLLAPSED_NAV.map((item) => (
-              <IconTooltip key={item.id} label={item.label}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    ws.setSection(item.id);
-                    if (item.id === "inbox") ws.setAccountFilter(null);
-                  }}
-                  aria-label={item.label}
-                  className={`airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] ${
-                    ws.section === item.id
-                      ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]"
-                      : "text-[var(--sidebar-ink)]"
-                  }`}
-                >
-                  <CollapsedNavIcon id={item.id} />
-                </button>
-              </IconTooltip>
-            ))}
-          </nav>
-        </div>
-        <div className="airdust-no-drag">
-          <IconTooltip label="Settings">
-            <button
-              type="button"
-              onClick={() => ws.setActiveModal("settings")}
-              aria-label="Settings"
-              className="airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
-            >
-              <Settings size={15} strokeWidth={1.85} />
-            </button>
-          </IconTooltip>
-        </div>
-      </div>
+      <CollapsedSidebarRail
+        activeSection={ws.section}
+        onExpand={() => ws.setSidebarOpen(true)}
+        onSelectSection={(next) => {
+          ws.setSection(next);
+          if (next === "inbox") {
+            ws.setAccountFilter(null);
+            ws.setActiveMailFolder(null);
+          }
+        }}
+        onOpenSettings={() => ws.setActiveModal("settings")}
+      />
     );
   }
   const pendingInvites = Object.values(ws.rsvpById).filter((s) => s === "pending").length;
   const unreadChats = ws.channels.reduce((sum, ch) => sum + ch.unread, 0);
-  const personalAddrs = new Set(ws.accounts.filter((a) => a.isPersonal).map((a) => a.address));
-  const mailItems = ws.inboxItems.filter((item) => item.kind === "mail");
-  const personalMailCount = mailItems.filter((item) => personalAddrs.has(item.account)).length;
+  const mailByAccount: Record<string, number> = {};
+  for (const item of ws.inboxItems) {
+    if (item.kind === "mail") {
+      mailByAccount[item.accountId] = (mailByAccount[item.accountId] ?? 0) + 1;
+    }
+  }
   return (
     <SidebarRail
       activeSection={ws.section}
       activeAccountFilter={ws.accountFilter}
+      activeMailFolder={ws.activeMailFolder}
       accounts={ws.accounts}
+      mailFolders={ws.mailFolders}
       channels={ws.channels}
       counts={{
         inbox: ws.inboxItems.length,
         chats: unreadChats,
         calendarPending: pendingInvites,
         agentsPending: ws.agents.filter((agent) => agent.statusBadge !== undefined).length,
-        workMail: mailItems.length - personalMailCount,
-        personalMail: personalMailCount,
+        snoozed: ws.snoozedCount,
+        settled: ws.settledCount,
+        mailByAccount,
       }}
       activeChannelId={ws.activeChannelId}
       onSelectSection={(next) => {
         ws.setSection(next);
-        if (next === "inbox") ws.setAccountFilter(null);
+        if (next === "inbox") {
+          ws.setAccountFilter(null);
+          ws.setActiveMailFolder(null);
+        }
       }}
-      onSelectAccount={(account) => {
+      onSelectAccount={(accountId) => {
         ws.setSection("inbox");
-        ws.setAccountFilter((prev) => (prev === account ? null : account));
+        ws.setAccountFilter((prev) => (prev === accountId ? null : accountId));
+      }}
+      onSelectMailFolder={(selection) => {
+        ws.setSection("inbox");
+        ws.setActiveMailFolder(selection);
       }}
       onSelectChannel={(channelId) => {
         ws.setActiveChannelId(channelId);
@@ -271,7 +235,7 @@ export function App() {
     <div
       data-theme={ws.resolvedTheme}
       data-sidebar-collapsed={!ws.sidebarOpen}
-      className="airdust-window relative grid h-screen w-screen overflow-hidden"
+      className="airdust-window relative grid h-screen w-screen overflow-hidden outline-none"
     >
       <SidebarColumn ws={ws} />
       <ActiveWorkspacePane ws={ws} />
