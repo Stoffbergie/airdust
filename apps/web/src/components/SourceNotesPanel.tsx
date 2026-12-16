@@ -194,7 +194,16 @@ export function SourceNotesPanel({
         <ActionButton tone="secondary" size="lg" onClick={onBack}>
           Back
         </ActionButton>
-        <ActionButton tone="primary" size="lg" onClick={() => onSave({ folders, placement })}>
+        <ActionButton
+          tone="primary"
+          size="lg"
+          onClick={() =>
+            onSave({
+              folders: isLive ? { ...folders, work: true, meetings: true } : folders,
+              placement,
+            })
+          }
+        >
           Save &amp; return
         </ActionButton>
       </div>

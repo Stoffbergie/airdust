@@ -114,6 +114,12 @@ function estimateBase64Bytes(slice: Buffer): number {
   return Math.floor((trimmed.length * 3) / 4);
 }
 
+function isInlineAttachment(disp: string, mimeType: string, contentId?: string): boolean {
+  if (disp.startsWith("attachment")) return false;
+  if (disp.startsWith("inline")) return true;
+  return mimeType.startsWith("image/") && contentId !== undefined;
+}
+
 function extractAttachmentPart(
   partId: string,
   headers: Map<string, string>,
@@ -131,12 +137,14 @@ function extractAttachmentPart(
   } else if (enc === "base64") {
     sizeBytes = estimateBase64Bytes(partBody);
   }
+  const mimeType = ct.split(";")[0]?.trim() ?? "application/octet-stream";
+  const contentId = headers.get("content-id")?.replace(/^<|>$/g, "");
   return {
     partId,
     filename: filename ?? `attachment-${partId}`,
-    mimeType: ct.split(";")[0]?.trim() ?? "application/octet-stream",
-    contentId: headers.get("content-id")?.replace(/^<|>$/g, ""),
-    isInline: disp.startsWith("inline") || headers.get("content-id") !== undefined,
+    mimeType,
+    contentId,
+    isInline: isInlineAttachment(disp, mimeType, contentId),
     sizeBytes,
     isDownloaded: !isOmitted,
     rawSlice: partBody,

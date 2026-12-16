@@ -12,12 +12,7 @@ import {
 import type { SparseMailSnapshot } from "./mailSnapshotDiff.ts";
 import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 
-export {
-  decodeUrlSegment,
-  EXCLUDED_MAILBOX_PATTERN,
-  findEnvelopeIndex,
-  resolveEmlxPath,
-} from "./mailPaths.ts";
+export { decodeUrlSegment, findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
 export { diffSparseMailSnapshots, type SparseMailSnapshot } from "./mailSnapshotDiff.ts";
 
 /** One envelope metadata row projected read-only from Apple Mail's `Envelope Index`. */

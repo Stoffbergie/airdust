@@ -148,7 +148,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
             props.onSendMailReply({
               inboxId: selectedItem.id,
               accountId: selectedItem.accountId,
-              accountAddress: selectedItem.account,
+              accountAddress: props.mailDetail?.accountAddress ?? selectedItem.account,
               body,
               recipients,
             })

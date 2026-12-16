@@ -178,7 +178,13 @@ export function SourceRemindersPanel({
       <SetupFooter
         onBack={onBack}
         onSkip={onBack}
-        onSaveReturn={() => onSave({ granted, lists, surfaceInInbox })}
+        onSaveReturn={() =>
+          onSave({
+            granted,
+            lists: isLive ? { ...lists, work: true, followups: true } : lists,
+            surfaceInInbox,
+          })
+        }
         disabledLabel="Grant access to save"
         isDisabled={!granted}
       />

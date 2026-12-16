@@ -37,37 +37,35 @@ function resolveEventJoinUrl(ev: CalendarEventItem): string | undefined {
   return match?.[0];
 }
 
-function decodeHtmlEntities(input: string): string {
-  return input
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => {
-      const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : "";
-    })
-    .replace(/&#(\d+);/g, (_m, dec: string) => {
-      const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : "";
-    });
+function collectPlainText(node: Node, out: Array<string>): void {
+  if (node.nodeType === Node.TEXT_NODE) {
+    out.push(node.textContent ?? "");
+    return;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return;
+  const tag = (node as Element).tagName.toLowerCase();
+  if (tag === "script" || tag === "style") return;
+  if (tag === "br") {
+    out.push("\n");
+    return;
+  }
+  if (tag === "li") out.push("\n• ");
+  for (const child of node.childNodes) {
+    collectPlainText(child, out);
+  }
+  if (/^(?:p|div|tr|h[1-6]|li|ul|ol)$/.test(tag)) {
+    out.push("\n");
+  }
 }
 
 function cleanEventDescription(raw: string): string {
   const withoutMeetBoilerplate = raw.replace(/-::~:~::~[\s\S]*?::~:~::-\s*/g, "");
-  const plain = withoutMeetBoilerplate
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(?:p|div|tr|h[1-6])>/gi, "\n")
-    .replace(/<li\b[^>]*>/gi, "\n• ")
-    .replace(/<\/(?:li|ul|ol)>/gi, "\n")
-    .replace(/<[^>]+>/g, "");
-  return decodeHtmlEntities(plain)
+  const doc = new DOMParser().parseFromString(withoutMeetBoilerplate, "text/html");
+  const parts: Array<string> = [];
+  collectPlainText(doc.body, parts);
+  return parts
+    .join("")
+    .replace(/\u00a0/g, " ")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

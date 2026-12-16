@@ -19,6 +19,7 @@ import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts"
 interface RawMailItemRow {
   readonly rowid: number;
   readonly id: string;
+  readonly external_id: string;
   readonly sender_name: string;
   readonly sender_email: string;
   readonly sender_initials: string;
@@ -66,12 +67,30 @@ function formatMessageTime(createdAt: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function resolveStoredOrDiskBody(db: DatabaseSync, row: RawMailItemRow, fallbackTo: string) {
+  if (row.body_state === 1 && row.body_ref === null && /^\d+$/.test(row.external_id)) {
+    const hasBlob =
+      sqlGet<{ readonly ok: number }>(
+        db,
+        `SELECT 1 AS ok FROM item_blobs WHERE item_rowid = ?`,
+        row.rowid,
+      ) !== undefined;
+    if (!hasBlob) {
+      const env = readMailFolderEnvelopeById(Number(row.external_id));
+      if (env?.emlxPath !== undefined) {
+        return hydrateMailBodyFromEmlx(env.emlxPath, row.snippet, fallbackTo);
+      }
+    }
+  }
+  return hydrateStoredMailBody(db, row, fallbackTo);
+}
+
 function mapMailMessage(
   db: DatabaseSync,
   row: RawMailItemRow,
   fallbackTo: string,
 ): MailThreadMessage {
-  const body = hydrateStoredMailBody(db, row, fallbackTo);
+  const body = resolveStoredOrDiskBody(db, row, fallbackTo);
   const storedAttachments = queryItemAttachments(db, row.id);
   const attachments =
     storedAttachments.length > 0 ? storedAttachments : [...(body.parsedAttachments ?? [])];
@@ -228,7 +247,7 @@ export function queryMailThreadDetail(
   const fallbackTo = account?.address ?? inbox.account_label;
   const itemRows = sqlAll<RawMailItemRow>(
     db,
-    `SELECT rowid, id, sender_name, sender_email, sender_initials, sender_tint, sender_avatar_url,
+    `SELECT rowid, id, external_id, sender_name, sender_email, sender_initials, sender_tint, sender_avatar_url,
             created_at, subject, snippet, body_state, body_ref, flags_mask
      FROM items WHERE thread_id = ? AND account_id = ? ORDER BY created_at ASC`,
     inbox.thread_id,

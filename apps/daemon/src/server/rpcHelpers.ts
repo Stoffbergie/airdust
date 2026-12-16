@@ -42,8 +42,18 @@ export function resolveMailAccount(
 ): { readonly accountId: string; readonly accountAddress: string } {
   const explicitId = optStr(p, "accountId");
   const explicitAddress = optStr(p, "accountAddress");
-  if (explicitId !== undefined && explicitAddress !== undefined) {
-    return { accountId: explicitId, accountAddress: explicitAddress };
+  if (explicitId !== undefined) {
+    const stored = sqlGet<{ readonly id: string; readonly address: string }>(
+      store.db,
+      `SELECT id, address FROM accounts WHERE id = ?`,
+      explicitId,
+    );
+    if (stored !== undefined && stored.address.length > 0) {
+      return { accountId: stored.id, accountAddress: stored.address };
+    }
+    if (explicitAddress !== undefined) {
+      return { accountId: explicitId, accountAddress: explicitAddress };
+    }
   }
   if (inboxId !== undefined && inboxId.length > 0) {
     const row = sqlGet<{ readonly account_id: string; readonly address: string }>(

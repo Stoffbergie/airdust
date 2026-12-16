@@ -10,7 +10,7 @@ import {
   extractEmailAliasAddresses,
   extractPlistEmails,
 } from "./appleAccountsPlist.ts";
-import { decodeUrlSegment, EXCLUDED_MAILBOX_PATTERN } from "./envelopeReader.ts";
+import { decodeUrlSegment } from "./envelopeReader.ts";
 
 /** Full non-deleted and inbox-active message ROWID sets from Apple Mail's `Envelope Index`. */
 export interface MailMembershipSets {
@@ -231,56 +231,67 @@ export function discoverAppleMailAccounts(
 }
 
 const INBOX_PATH_RE = /(?:^|\/)inbox(?:\.mbox)?$/i;
+const PURGED_MAILBOX_PATTERN =
+  /(?:^|\/)(?:\[gmail\]\/)?(?:trash|deleted messages|deleted items|bin|junk|spam|bulk|junk email|drafts?)(?:\.mbox)?$/i;
 
-/** Reads full non-deleted Inbox mail membership across all non-local Apple Mail accounts. */
+function collectMailboxGroups(db: DatabaseSync): {
+  readonly survivingIds: Array<number>;
+  readonly inboxIds: Array<number>;
+} {
+  const survivingIds: Array<number> = [];
+  const inboxIds: Array<number> = [];
+  for (const mb of sqlAll<{ readonly id: number; readonly url: string }>(
+    db,
+    `SELECT ROWID AS id, url FROM mailboxes WHERE url IS NOT NULL`,
+  )) {
+    const m = /^([a-z0-9+.-]+):\/\/([^/]+)\/(.+)$/i.exec(mb.url);
+    if (m?.[1] === undefined || m[3] === undefined || m[1].toLowerCase() === "local") continue;
+    const decodedPath = decodeUrlSegment(m[3]);
+    if (PURGED_MAILBOX_PATTERN.test(decodedPath)) continue;
+    const mbId = Math.trunc(mb.id);
+    survivingIds.push(mbId);
+    if (INBOX_PATH_RE.test(decodedPath)) inboxIds.push(mbId);
+  }
+  return { survivingIds, inboxIds };
+}
+
+/** Reads full non-deleted surviving mail and inbox-active ROWID sets from `Envelope Index`. */
 export function readActiveMailMembership(indexPath: string): MailMembershipSets {
   const db = new DatabaseSync(indexPath, { readOnly: true, timeout: 2000 });
   try {
+    const { survivingIds, inboxIds } = collectMailboxGroups(db);
+    const activeRowIds = new Set<string>();
+    const inboxRowIds = new Set<string>();
+    if (survivingIds.length === 0) return { activeRowIds, inboxRowIds };
+    for (const row of sqlAll<{ readonly rowId: number }>(
+      db,
+      `SELECT ROWID AS rowId FROM messages WHERE deleted = 0 AND mailbox IN (${survivingIds.join(",")})`,
+    )) {
+      activeRowIds.add(String(row.rowId));
+    }
+    if (inboxIds.length === 0) return { activeRowIds, inboxRowIds };
+    const inboxIdList = inboxIds.join(",");
+    const addInbox = (rows: ReadonlyArray<{ readonly rowId: number }>) => {
+      for (const row of rows) {
+        const idStr = String(row.rowId);
+        if (activeRowIds.has(idStr)) inboxRowIds.add(idStr);
+      }
+    };
+    addInbox(
+      sqlAll<{ readonly rowId: number }>(
+        db,
+        `SELECT ROWID AS rowId FROM messages WHERE deleted = 0 AND mailbox IN (${inboxIdList})`,
+      ),
+    );
     const hasLabels =
       db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'labels'`).get() !==
       undefined;
-    const inboxIds: Array<number> = [];
-    for (const mb of sqlAll<{ readonly id: number; readonly url: string }>(
-      db,
-      `SELECT ROWID AS id, url FROM mailboxes WHERE url IS NOT NULL`,
-    )) {
-      const m = /^([a-z0-9+.-]+):\/\/([^/]+)\/(.+)$/i.exec(mb.url);
-      if (m?.[1] === undefined || m[3] === undefined || m[1].toLowerCase() === "local") continue;
-      if (INBOX_PATH_RE.test(decodeUrlSegment(m[3]))) inboxIds.push(Math.trunc(mb.id));
-    }
-    const activeRowIds = new Set<string>();
-    const inboxRowIds = new Set<string>();
-    if (inboxIds.length === 0) return { activeRowIds, inboxRowIds };
-    const idList = inboxIds.join(",");
-    const collect = (
-      rows: ReadonlyArray<{ readonly rowId: number; readonly mailboxUrl: string }>,
-    ) => {
-      for (const row of rows) {
-        const m = /^([a-z0-9+.-]+):\/\/([^/]+)\/(.+)$/i.exec(row.mailboxUrl);
-        if (m?.[1] === undefined || m[3] === undefined || m[1].toLowerCase() === "local") continue;
-        if (EXCLUDED_MAILBOX_PATTERN.test(decodeUrlSegment(m[3]))) continue;
-        const idStr = String(row.rowId);
-        activeRowIds.add(idStr);
-        inboxRowIds.add(idStr);
-      }
-    };
-    collect(
-      sqlAll<{ readonly rowId: number; readonly mailboxUrl: string }>(
-        db,
-        `SELECT m.ROWID AS rowId, mb.url AS mailboxUrl
-         FROM messages m JOIN mailboxes mb ON mb.ROWID = m.mailbox
-         WHERE m.deleted = 0 AND m.mailbox IN (${idList})`,
-      ),
-    );
     if (hasLabels) {
-      collect(
-        sqlAll<{ readonly rowId: number; readonly mailboxUrl: string }>(
+      addInbox(
+        sqlAll<{ readonly rowId: number }>(
           db,
-          `SELECT m.ROWID AS rowId, mb.url AS mailboxUrl
-           FROM labels l
-           JOIN messages m ON m.ROWID = l.message_id
-           JOIN mailboxes mb ON mb.ROWID = m.mailbox
-           WHERE m.deleted = 0 AND l.mailbox_id IN (${idList})`,
+          `SELECT m.ROWID AS rowId FROM labels l JOIN messages m ON m.ROWID = l.message_id
+           WHERE m.deleted = 0 AND l.mailbox_id IN (${inboxIdList})`,
         ),
       );
     }

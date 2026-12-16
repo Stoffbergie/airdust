@@ -14,6 +14,7 @@ import {
   type SparseMailSnapshot,
 } from "./mail/envelopeReader.ts";
 import { htmlToParagraphs } from "./mail/htmlText.ts";
+import { retryMissingMailBodies } from "./mail/mailBodyRetry.ts";
 import {
   discoverAppleMailAccounts,
   readActiveMailMembership,
@@ -284,12 +285,12 @@ export function syncMailFromDisk(
   if (foundIndex === undefined) return 0;
   const fileStamp = readIndexFileStamp(foundIndex.indexPath);
   if (!isFixture && options.force !== true && lastMailFileStamps.get(store) === fileStamp) {
-    return 0;
+    return retryMissingMailBodies(store, options.nowMs, options.mailRoot);
   }
   const nextSnapshot = captureSparseMailSnapshot(foundIndex.indexPath);
   if (options.force !== true && isSnapshotUnchanged(store, nextSnapshot)) {
     lastMailFileStamps.set(store, fileStamp);
-    return 0;
+    return isFixture ? 0 : retryMissingMailBodies(store, options.nowMs, options.mailRoot);
   }
   const discoveredAccounts = discoverAppleMailAccounts(foundIndex.indexPath);
   const envelopes = readMailEnvelopes({ mailRoot: options.mailRoot, limit: 5000 });

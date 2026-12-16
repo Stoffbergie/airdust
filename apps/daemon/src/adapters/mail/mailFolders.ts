@@ -66,6 +66,13 @@ function folderDisplayName(decodedPath: string): string {
   return segments[segments.length - 1] ?? clean;
 }
 
+function hasLabelsTable(db: DatabaseSync): boolean {
+  return (
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'labels'`).get() !==
+    undefined
+  );
+}
+
 /** Discovers all real Apple Mail folders with message and unread counts from `Envelope Index`. */
 export function discoverMailFolders(
   mailRoot?: string,
@@ -76,16 +83,31 @@ export function discoverMailFolders(
     if (found === undefined) return [];
     const db = new DatabaseSync(found.indexPath, { readOnly: true, timeout: 2000 });
     try {
-      const rows = sqlAll<MailboxCountRow>(
-        db,
-        `SELECT mb.url AS url,
-                COUNT(m.ROWID) AS totalCount,
-                SUM(CASE WHEN m.read = 0 THEN 1 ELSE 0 END) AS unreadCount
-         FROM mailboxes mb
-         LEFT JOIN messages m ON m.mailbox = mb.ROWID AND m.deleted = 0
-         WHERE mb.url IS NOT NULL
-         GROUP BY mb.ROWID`,
-      );
+      const countsSql = hasLabelsTable(db)
+        ? `SELECT mb.url AS url,
+                  COUNT(DISTINCT mem.msg_id) AS totalCount,
+                  SUM(CASE WHEN mem.read = 0 THEN 1 ELSE 0 END) AS unreadCount
+           FROM mailboxes mb
+           LEFT JOIN (
+             SELECT m.ROWID AS msg_id, m.mailbox AS mb_id, m.read AS read
+             FROM messages m
+             WHERE m.deleted = 0
+             UNION
+             SELECT m.ROWID AS msg_id, l.mailbox_id AS mb_id, m.read AS read
+             FROM labels l
+             JOIN messages m ON m.ROWID = l.message_id
+             WHERE m.deleted = 0
+           ) mem ON mem.mb_id = mb.ROWID
+           WHERE mb.url IS NOT NULL
+           GROUP BY mb.ROWID`
+        : `SELECT mb.url AS url,
+                  COUNT(m.ROWID) AS totalCount,
+                  SUM(CASE WHEN m.read = 0 THEN 1 ELSE 0 END) AS unreadCount
+           FROM mailboxes mb
+           LEFT JOIN messages m ON m.mailbox = mb.ROWID AND m.deleted = 0
+           WHERE mb.url IS NOT NULL
+           GROUP BY mb.ROWID`;
+      const rows = sqlAll<MailboxCountRow>(db, countsSql);
       const out: Array<MailFolderSummary> = [];
       for (const row of rows) {
         const parsed = parseMailboxUrl(row.url);
@@ -183,6 +205,64 @@ function mapFolderMessageRow(
   };
 }
 
+function queryFolderMessages(
+  db: DatabaseSync,
+  mbIds: ReadonlyArray<number>,
+  limit: number,
+): Array<FolderMessageRow> {
+  const placeholders = mbIds.map(() => "?").join(", ");
+  if (hasLabelsTable(db)) {
+    return sqlAll<FolderMessageRow>(
+      db,
+      `SELECT m.ROWID AS rowId, m.date_received AS dateReceived, m.read, m.flagged,
+              COALESCE(lmb.url, mb.url) AS mailboxUrl,
+              coalesce(a.address, '') AS senderEmail,
+              coalesce(nullif(trim(a.comment), ''), nullif(trim(a.address), ''), 'Unknown') AS senderName,
+              coalesce(s.subject, '') AS subject, coalesce(sum.summary, '') AS summary
+       FROM (
+         SELECT m.ROWID AS msg_id, m.mailbox AS matched_mb
+         FROM messages m
+         WHERE m.deleted = 0 AND m.mailbox IN (${placeholders})
+         UNION
+         SELECT m.ROWID AS msg_id, l.mailbox_id AS matched_mb
+         FROM labels l
+         JOIN messages m ON m.ROWID = l.message_id
+         WHERE m.deleted = 0 AND l.mailbox_id IN (${placeholders})
+       ) matched
+       JOIN messages m ON m.ROWID = matched.msg_id
+       JOIN mailboxes mb ON mb.ROWID = m.mailbox
+       LEFT JOIN mailboxes lmb ON lmb.ROWID = matched.matched_mb
+       LEFT JOIN addresses a ON a.ROWID = m.sender
+       LEFT JOIN subjects s ON s.ROWID = m.subject
+       LEFT JOIN summaries sum ON sum.ROWID = m.summary
+       GROUP BY m.ROWID
+       ORDER BY m.date_received DESC
+       LIMIT ?`,
+      ...mbIds,
+      ...mbIds,
+      limit,
+    );
+  }
+  return sqlAll<FolderMessageRow>(
+    db,
+    `SELECT m.ROWID AS rowId, m.date_received AS dateReceived, m.read, m.flagged,
+            mb.url AS mailboxUrl,
+            coalesce(a.address, '') AS senderEmail,
+            coalesce(nullif(trim(a.comment), ''), nullif(trim(a.address), ''), 'Unknown') AS senderName,
+            coalesce(s.subject, '') AS subject, coalesce(sum.summary, '') AS summary
+     FROM messages m
+     JOIN mailboxes mb ON mb.ROWID = m.mailbox
+     LEFT JOIN addresses a ON a.ROWID = m.sender
+     LEFT JOIN subjects s ON s.ROWID = m.subject
+     LEFT JOIN summaries sum ON sum.ROWID = m.summary
+     WHERE m.deleted = 0 AND m.mailbox IN (${placeholders})
+     ORDER BY m.date_received DESC
+     LIMIT ?`,
+    ...mbIds,
+    limit,
+  );
+}
+
 /** Reads messages directly from a live Apple Mail folder role or specific mailbox URL. */
 export function readMailFolderItems(options: {
   readonly role: MailFolderKind;
@@ -204,23 +284,9 @@ export function readMailFolderItems(options: {
         `SELECT ROWID AS rowId, url FROM mailboxes WHERE url IS NOT NULL`,
       ).filter((mb) => matchesFolderQuery(mb.url, options));
       if (mailboxes.length === 0) return [];
-      const placeholders = mailboxes.map(() => "?").join(", ");
-      const rows = sqlAll<FolderMessageRow>(
+      const rows = queryFolderMessages(
         db,
-        `SELECT m.ROWID AS rowId, m.date_received AS dateReceived, m.read, m.flagged,
-                mb.url AS mailboxUrl,
-                coalesce(a.address, '') AS senderEmail,
-                coalesce(nullif(trim(a.comment), ''), nullif(trim(a.address), ''), 'Unknown') AS senderName,
-                coalesce(s.subject, '') AS subject, coalesce(sum.summary, '') AS summary
-         FROM messages m
-         JOIN mailboxes mb ON mb.ROWID = m.mailbox
-         LEFT JOIN addresses a ON a.ROWID = m.sender
-         LEFT JOIN subjects s ON s.ROWID = m.subject
-         LEFT JOIN summaries sum ON sum.ROWID = m.summary
-         WHERE m.deleted = 0 AND m.mailbox IN (${placeholders})
-         ORDER BY m.date_received DESC
-         LIMIT ?`,
-        ...mailboxes.map((mb) => mb.rowId),
+        mailboxes.map((mb) => mb.rowId),
         options.limit ?? 150,
       );
       return rows.flatMap((row) => {
