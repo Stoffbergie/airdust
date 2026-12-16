@@ -59,6 +59,7 @@ export function buildCalendarMutation(p: Record<string, unknown>): CalendarEvent
     title: str(p, "title", "Untitled event"),
     calendarId: cal === "personal" || cal === "teams" ? cal : "work",
     dayOfMonth: Number(p["dayOfMonth"] ?? 8),
+    dateKey: optStr(p, "dateKey"),
     startHour: Number(p["startHour"] ?? 10),
     durationMinutes: Number(p["durationMinutes"] ?? 30),
     locationName: optStr(p, "locationName"),

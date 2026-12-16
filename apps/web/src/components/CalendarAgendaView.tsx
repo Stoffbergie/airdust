@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import {
   formatCalendarDayHeading,
+  formatDateKeyParts,
   getCalendarMonthMeta,
   getIsoWeekNumber,
 } from "../lib/calendarDates.ts";
@@ -21,6 +22,7 @@ import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
 interface CalendarAgendaViewProps {
   readonly nowMs: number;
+  readonly useUtc?: boolean | undefined;
   readonly todayDayOfMonth: number;
   readonly selectedDay: number;
   readonly events: ReadonlyArray<CalendarEventItem>;
@@ -106,6 +108,7 @@ function stepForViewMode(viewMode: CalendarViewMode): number {
 
 function CalendarHeaderBar(props: {
   readonly nowMs: number;
+  readonly useUtc: boolean;
   readonly viewMode: CalendarViewMode;
   readonly selectedDay: number;
   readonly todayDayOfMonth: number;
@@ -113,8 +116,8 @@ function CalendarHeaderBar(props: {
   readonly onChangeViewMode: (mode: CalendarViewMode) => void;
   readonly onOpenSearch: () => void;
 }) {
-  const meta = getCalendarMonthMeta(props.nowMs);
-  const weekNum = getIsoWeekNumber(props.nowMs, props.selectedDay);
+  const meta = getCalendarMonthMeta(props.nowMs, props.useUtc);
+  const weekNum = getIsoWeekNumber(props.nowMs, props.selectedDay, props.useUtc);
   const step = stepForViewMode(props.viewMode);
 
   return (
@@ -122,7 +125,7 @@ function CalendarHeaderBar(props: {
       <div className="flex min-w-0 items-center gap-2.5">
         <div className="flex min-w-0 items-baseline gap-2">
           <h2 className="truncate text-[17px] font-[650] tracking-[-0.02em] whitespace-nowrap text-ink">
-            {formatCalendarDayHeading(props.nowMs, props.selectedDay)}
+            {formatCalendarDayHeading(props.nowMs, props.selectedDay, props.useUtc)}
           </h2>
           <span className="shrink-0 text-[12px] whitespace-nowrap text-ink-muted tabular-nums">
             W{String(weekNum)}
@@ -183,6 +186,7 @@ function CalendarHeaderBar(props: {
 /** Multi-calendar Day/3-Day/Week view matching Doop `06` with filter-aware conflict layout. */
 export function CalendarAgendaView({
   nowMs,
+  useUtc = true,
   todayDayOfMonth,
   selectedDay,
   events,
@@ -200,10 +204,15 @@ export function CalendarAgendaView({
     setVisibleCals((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const monthMeta = getCalendarMonthMeta(nowMs, useUtc);
+  const selectedDateKey = formatDateKeyParts(monthMeta.year, monthMeta.monthIndex, selectedDay);
   const filteredEvents = events.filter((ev) => matchesVisibleCalendars(ev, visibleCals));
-  const dayEvents = recomputeVisibleOverlapColumns(
-    filteredEvents.filter((ev) => ev.dayOfMonth === selectedDay),
+  const selectedDayEvents = filteredEvents.filter((ev) => ev.dateKey === selectedDateKey);
+  const allDayEvents = selectedDayEvents.filter((ev) => ev.isAllDay);
+  const timedEvents = recomputeVisibleOverlapColumns(
+    selectedDayEvents.filter((ev) => !ev.isAllDay),
   );
+  const dayEvents = [...allDayEvents, ...timedEvents];
 
   return (
     <>
@@ -224,6 +233,7 @@ export function CalendarAgendaView({
       <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
         <CalendarHeaderBar
           nowMs={nowMs}
+          useUtc={useUtc}
           viewMode={viewMode}
           selectedDay={selectedDay}
           todayDayOfMonth={todayDayOfMonth}
@@ -236,6 +246,7 @@ export function CalendarAgendaView({
           <div className="flex-1 overflow-y-auto">
             <CalendarPeriodGrid
               nowMs={nowMs}
+              useUtc={useUtc}
               todayDayOfMonth={todayDayOfMonth}
               viewMode={viewMode}
               selectedDay={selectedDay}
@@ -251,6 +262,7 @@ export function CalendarAgendaView({
         ) : (
           <CalendarDayGrid
             nowMs={nowMs}
+            useUtc={useUtc}
             todayDayOfMonth={todayDayOfMonth}
             selectedDay={selectedDay}
             dayEvents={dayEvents}

@@ -41,6 +41,20 @@ CREATE INDEX IF NOT EXISTS idx_cal_twotier_short ON calendar_events(start_at, en
 CREATE INDEX IF NOT EXISTS idx_cal_twotier_long ON calendar_events(start_at, end_at) WHERE is_long = 1;
 CREATE INDEX IF NOT EXISTS idx_cal_invite ON calendar_events(invite_id);
 
+CREATE TABLE IF NOT EXISTS local_calendar_overrides (
+  event_id TEXT PRIMARY KEY,
+  rsvp_status TEXT,
+  proposed_slot_label TEXT,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  title TEXT,
+  description TEXT,
+  start_at INTEGER,
+  end_at INTEGER,
+  calendar_id TEXT,
+  location_name TEXT,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS busy_mirror_map (
   source_event_id TEXT PRIMARY KEY,
   dest_event_id TEXT NOT NULL,

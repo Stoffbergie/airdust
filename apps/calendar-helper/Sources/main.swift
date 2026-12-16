@@ -79,7 +79,7 @@ func runSnapshot(daysBack: Int, daysAhead: Int) {
             let selfAtt = (ev.attendees ?? []).first(where: { $0.isCurrentUser })
             let orgEmail = ev.organizer?.url.absoluteString.replacingOccurrences(of: "mailto:", with: "") ?? ""
             exported.append(ExportedEvent(
-                accountId: "calendar:\(ev.calendar.source.title.lowercased())",
+                accountId: "calendar:\(ev.calendar.source.sourceIdentifier)",
                 calendarId: ev.calendar.calendarIdentifier,
                 calendarTitle: ev.calendar.title,
                 providerEventId: ev.eventIdentifier ?? UUID().uuidString,

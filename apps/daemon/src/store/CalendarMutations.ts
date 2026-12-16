@@ -3,8 +3,27 @@ import * as NodeCrypto from "node:crypto";
 
 import type { CalendarEventMutationInput, RsvpStatus } from "@airdust/contracts";
 
+import { queryRsvpHorizon } from "./CalendarHorizonQuery.ts";
 import { DAY_MS, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
+
+function recordRsvpOverride(
+  store: StoreDb,
+  eventId: string,
+  status: RsvpStatus,
+  proposedSlotLabel: string | undefined,
+): void {
+  store.db
+    .prepare(
+      `INSERT INTO local_calendar_overrides(event_id, rsvp_status, proposed_slot_label, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(event_id) DO UPDATE SET
+         rsvp_status = excluded.rsvp_status,
+         proposed_slot_label = excluded.proposed_slot_label,
+         updated_at = excluded.updated_at`,
+    )
+    .run(eventId, status, proposedSlotLabel ?? null, Date.now());
+}
 
 /** Atomically updates RSVP response state and stages an outbox intent (zero remote sends). */
 export function setCalendarRsvp(
@@ -13,6 +32,8 @@ export function setCalendarRsvp(
     readonly inviteId: string;
     readonly status: RsvpStatus;
     readonly proposedSlotLabel?: string | undefined;
+    readonly nowMs?: number | undefined;
+    readonly useUtc?: boolean | undefined;
   },
 ): void {
   const row = sqlGet<{ readonly id: string; readonly account_id: string; readonly title: string }>(
@@ -23,16 +44,23 @@ export function setCalendarRsvp(
   if (row === undefined) {
     return;
   }
+  let resolvedProposedLabel = options.status === "proposed" ? options.proposedSlotLabel : undefined;
+  if (options.status === "proposed" && resolvedProposedLabel === undefined) {
+    const horizon = queryRsvpHorizon(
+      store.db,
+      options.inviteId,
+      options.nowMs ?? Date.now(),
+      options.useUtc ?? true,
+    );
+    resolvedProposedLabel = horizon?.suggestedSlot?.label;
+  }
   store.transaction(() => {
     store.db
       .prepare(
         `UPDATE calendar_events SET rsvp_status = ?, proposed_slot_label = ? WHERE invite_id = ?`,
       )
-      .run(
-        options.status,
-        options.status === "proposed" ? (options.proposedSlotLabel ?? null) : null,
-        options.inviteId,
-      );
+      .run(options.status, resolvedProposedLabel ?? null, options.inviteId);
+    recordRsvpOverride(store, row.id, options.status, resolvedProposedLabel);
     if (options.status === "declined") {
       store.db
         .prepare(`UPDATE inbox_items SET overlap_cue = NULL, rev = rev + 1 WHERE id = ?`)
@@ -44,10 +72,10 @@ export function setCalendarRsvp(
       accountAddress: row.title,
       kind: "calendar_rsvp",
       summary:
-        options.status === "proposed" && options.proposedSlotLabel !== undefined
-          ? `Propose ${options.proposedSlotLabel} for ${row.title}`
+        options.status === "proposed" && resolvedProposedLabel !== undefined
+          ? `Propose ${resolvedProposedLabel} for ${row.title}`
           : `RSVP ${options.status} for ${row.title}`,
-      payload: options,
+      payload: { ...options, proposedSlotLabel: resolvedProposedLabel },
     });
   });
 }
@@ -113,22 +141,87 @@ ON CONFLICT(id) DO UPDATE SET
   is_long = excluded.is_long, location_name = excluded.location_name,
   reminder_minutes = excluded.reminder_minutes, description = excluded.description`;
 
+function resolveTargetYearMonth(
+  store: StoreDb,
+  input: CalendarEventMutationInput,
+  referenceNowMs: number,
+  useUtc: boolean,
+): { readonly year: number; readonly monthIndex: number; readonly day: number } {
+  const parsedKey =
+    input.dateKey !== undefined ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.dateKey) : null;
+  if (parsedKey !== null) {
+    return {
+      year: Number(parsedKey[1]),
+      monthIndex: Number(parsedKey[2]) - 1,
+      day: input.dayOfMonth,
+    };
+  }
+  if (input.id !== undefined) {
+    const existing = sqlGet<{ readonly start_at: number }>(
+      store.db,
+      `SELECT start_at FROM calendar_events WHERE id = ? LIMIT 1`,
+      input.id,
+    );
+    if (existing !== undefined) {
+      const d = new Date(existing.start_at);
+      return {
+        year: useUtc ? d.getUTCFullYear() : d.getFullYear(),
+        monthIndex: useUtc ? d.getUTCMonth() : d.getMonth(),
+        day: input.dayOfMonth,
+      };
+    }
+  }
+  const ref = new Date(referenceNowMs);
+  return {
+    year: useUtc ? ref.getUTCFullYear() : ref.getFullYear(),
+    monthIndex: useUtc ? ref.getUTCMonth() : ref.getMonth(),
+    day: input.dayOfMonth,
+  };
+}
+
+function recordEditOverride(
+  store: StoreDb,
+  eventId: string,
+  input: CalendarEventMutationInput,
+  times: { readonly startAt: number; readonly endAt: number },
+): void {
+  store.db
+    .prepare(
+      `INSERT INTO local_calendar_overrides(
+         event_id, deleted, title, description, start_at, end_at, calendar_id, location_name, updated_at
+       ) VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(event_id) DO UPDATE SET
+         deleted = 0, title = excluded.title, description = excluded.description,
+         start_at = excluded.start_at, end_at = excluded.end_at, calendar_id = excluded.calendar_id,
+         location_name = excluded.location_name, updated_at = excluded.updated_at`,
+    )
+    .run(
+      eventId,
+      input.title.trim(),
+      input.description ?? "",
+      times.startAt,
+      times.endAt,
+      input.calendarId,
+      input.locationName ?? null,
+      Date.now(),
+    );
+}
+
 /** Creates or updates a local calendar event (`06d`/`06f`) without mutating upstream servers. */
 export function upsertLocalCalendarEvent(
   store: StoreDb,
   input: CalendarEventMutationInput,
   referenceNowMs: number,
+  useUtc = true,
 ): string {
   validateEventInput(input);
   const id = input.id ?? `ev-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
-  const ref = new Date(referenceNowMs);
-  const startAt = Date.UTC(
-    ref.getUTCFullYear(),
-    ref.getUTCMonth(),
-    input.dayOfMonth,
-    Math.floor(input.startHour),
-    Math.round((input.startHour % 1) * 60),
-  );
+  const { year, monthIndex, day } = resolveTargetYearMonth(store, input, referenceNowMs, useUtc);
+  const hour = Math.floor(input.startHour);
+  const minute = Math.round((input.startHour % 1) * 60);
+  const startAt = useUtc
+    ? Date.UTC(year, monthIndex, day, hour, minute)
+    : new Date(year, monthIndex, day, hour, minute).getTime();
   const endAt = startAt + input.durationMinutes * 60_000;
   const isLong = endAt - startAt > DAY_MS ? 1 : 0;
   const { accountId, label } = resolveCalendarTarget(store, input.calendarId);
@@ -154,6 +247,7 @@ export function upsertLocalCalendarEvent(
         input.locationName ?? null,
         input.reminderMinutes ?? 15,
       );
+    recordEditOverride(store, id, input, { startAt, endAt });
     store.db
       .prepare(`UPDATE inbox_items SET account_id = ?, account_label = ? WHERE target_id = ?`)
       .run(accountId, label, id);
@@ -162,8 +256,18 @@ export function upsertLocalCalendarEvent(
   return id;
 }
 
-/** Deletes a local calendar event (`06e`). */
+/** Deletes a local calendar event (`06e`) and records a tombstone so sync will not resurrect it. */
 export function deleteLocalCalendarEvent(store: StoreDb, eventId: string): void {
-  store.db.prepare(`DELETE FROM calendar_events WHERE id = ?`).run(eventId);
+  store.transaction(() => {
+    store.db.prepare(`DELETE FROM calendar_events WHERE id = ?`).run(eventId);
+    store.db.prepare(`DELETE FROM inbox_items WHERE target_id = ?`).run(eventId);
+    store.db
+      .prepare(
+        `INSERT INTO local_calendar_overrides(event_id, deleted, updated_at)
+         VALUES (?, 1, ?)
+         ON CONFLICT(event_id) DO UPDATE SET deleted = 1, updated_at = excluded.updated_at`,
+      )
+      .run(eventId, Date.now());
+  });
   store.bumpRevision();
 }

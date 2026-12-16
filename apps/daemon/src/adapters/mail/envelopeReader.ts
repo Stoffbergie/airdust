@@ -274,9 +274,15 @@ export function readMailEnvelopes(options: {
        LEFT JOIN summaries sum ON sum.ROWID = m.summary
        LEFT JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id
        WHERE m.deleted = 0
+         AND lower(mb.url) NOT LIKE '%/trash%'
+         AND lower(mb.url) NOT LIKE '%/junk%'
+         AND lower(mb.url) NOT LIKE '%/spam%'
+         AND lower(mb.url) NOT LIKE '%/deleted%'
+         AND lower(mb.url) NOT LIKE '%/drafts%'
+         AND lower(mb.url) NOT LIKE '%/sent%'
        ORDER BY m.date_received DESC
        LIMIT ?`,
-      options.limit ?? 200,
+      options.limit ?? 5000,
     );
     const hasTable = (name: string) =>
       db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) !==

@@ -5,6 +5,14 @@ import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
+import {
+  isAllowedLoopbackHost,
+  isAllowedLoopbackOrigin,
+  readJsonBody,
+  sendJson,
+  timingSafeTokenMatch,
+} from "./httpHelpers.ts";
+import { acquireDaemonInstanceLock } from "./instanceLock.ts";
 
 /**
  * Options for starting the dual-transport `airdustd` server (loopback HTTP/SSE + `0700` Unix
@@ -14,83 +22,6 @@ export interface DaemonServerOptions extends DaemonRuntimeOptions {
   readonly port?: number | undefined;
   readonly socketPath?: string | undefined;
   readonly uiToken?: string | undefined;
-}
-
-const MAX_BODY_BYTES = 1_048_576;
-
-function readJsonBody(req: NodeHttp.IncomingMessage): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
-    const chunks: Array<Buffer> = [];
-    let total = 0;
-    req.on("data", (chunk: Buffer) => {
-      total += chunk.length;
-      if (total > MAX_BODY_BYTES) {
-        reject(new Error("Request body exceeds 1 MB limit"));
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on("end", () => {
-      if (chunks.length === 0) {
-        resolve({});
-        return;
-      }
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>);
-      } catch {
-        reject(new Error("Invalid JSON body"));
-      }
-    });
-    req.on("error", reject);
-  });
-}
-
-function sendJson(res: NodeHttp.ServerResponse, status: number, payload: unknown): void {
-  const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    "content-type": "application/json; charset=utf-8",
-    "content-length": String(Buffer.byteLength(body)),
-    "cache-control": "no-store",
-  });
-  res.end(body);
-}
-
-function timingSafeTokenMatch(expected: string, actual: string): boolean {
-  const a = Buffer.from(expected, "utf8");
-  const b = Buffer.from(actual, "utf8");
-  return a.length === b.length && NodeCrypto.timingSafeEqual(a, b);
-}
-
-function isAllowedLoopbackHost(hostHeader: string | undefined, actualPort: number): boolean {
-  if (hostHeader === undefined || hostHeader.length === 0) {
-    return false;
-  }
-  const normalized = hostHeader.toLowerCase();
-  const portStr = String(actualPort);
-  return (
-    normalized === `127.0.0.1:${portStr}` ||
-    normalized === `localhost:${portStr}` ||
-    normalized === `[::1]:${portStr}`
-  );
-}
-
-function isAllowedLoopbackOrigin(originHeader: string | undefined): boolean {
-  if (originHeader === undefined || originHeader.length === 0) {
-    return true;
-  }
-  try {
-    const parsed = new URL(originHeader);
-    if (parsed.protocol !== "http:") {
-      return false;
-    }
-    return (
-      parsed.hostname === "127.0.0.1" ||
-      parsed.hostname === "localhost" ||
-      parsed.hostname === "[::1]"
-    );
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -106,12 +37,15 @@ export class DaemonServer {
   private readonly httpServer: NodeHttp.Server;
   private readonly unixServer: NodeHttp.Server;
   private readonly sseClients = new Set<NodeHttp.ServerResponse>();
+  private readonly lockPath: string;
+  private ownsLock = false;
 
   constructor(options: DaemonServerOptions = {}) {
     this.runtime = new DaemonRuntime(options);
     this.port = options.port ?? Number(process.env["AIRDUST_PORT"] ?? 4318);
     this.actualPort = this.port;
     this.socketPath = options.socketPath ?? NodePath.join(this.runtime.dataDir, "d.sock");
+    this.lockPath = NodePath.join(this.runtime.dataDir, "daemon.lock");
     this.uiToken =
       options.uiToken !== undefined && options.uiToken.trim().length > 0
         ? options.uiToken.trim()
@@ -282,6 +216,8 @@ export class DaemonServer {
     readonly uiToken: string;
   }> {
     NodeFS.chmodSync(this.runtime.dataDir, 0o700);
+    acquireDaemonInstanceLock(this.lockPath);
+    this.ownsLock = true;
     const uiTokenPath = NodePath.join(this.runtime.dataDir, "ui.token");
     NodeFS.writeFileSync(uiTokenPath, this.uiToken, { mode: 0o600 });
     NodeFS.chmodSync(uiTokenPath, 0o600);
@@ -318,12 +254,16 @@ export class DaemonServer {
     this.sseClients.clear();
     await new Promise<void>((resolve) => this.httpServer.close(() => resolve()));
     await new Promise<void>((resolve) => this.unixServer.close(() => resolve()));
-    if (NodeFS.existsSync(this.socketPath)) {
-      NodeFS.unlinkSync(this.socketPath);
-    }
-    const uiTokenPath = NodePath.join(this.runtime.dataDir, "ui.token");
-    if (NodeFS.existsSync(uiTokenPath)) {
-      NodeFS.unlinkSync(uiTokenPath);
+    if (this.ownsLock) {
+      if (NodeFS.existsSync(this.socketPath)) {
+        NodeFS.unlinkSync(this.socketPath);
+      }
+      const uiTokenPath = NodePath.join(this.runtime.dataDir, "ui.token");
+      if (NodeFS.existsSync(uiTokenPath)) {
+        NodeFS.unlinkSync(uiTokenPath);
+      }
+      NodeFS.rmSync(this.lockPath, { force: true });
+      this.ownsLock = false;
     }
     this.runtime.close();
   }

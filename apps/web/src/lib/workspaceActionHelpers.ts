@@ -184,10 +184,14 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         toastText: "Saved source settings",
       });
     },
-    navigateTo: (targetSection: NavSection, inboxId?: string, channelId?: string) => {
+    navigateTo: (targetSection: NavSection, targetId?: string, channelId?: string) => {
       ctx.setSection(targetSection);
-      if (targetSection === "inbox") ctx.setAccountFilter(null);
-      if (inboxId !== undefined) ctx.setSelectedInboxId(inboxId);
+      if (targetSection === "inbox") {
+        ctx.setAccountFilter(null);
+        if (targetId !== undefined) ctx.setSelectedInboxId(targetId);
+      } else if (targetSection === "calendar" && targetId !== undefined) {
+        ctx.openCalendarEvent(targetId);
+      }
       if (channelId !== undefined) ctx.setActiveChannelId(channelId);
     },
   };

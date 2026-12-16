@@ -207,6 +207,31 @@ function applyChannelToggles(
   }
 }
 
+function applyMailConfigChanges(
+  store: StoreDb,
+  nextMail: SourceConfigMap["mail"],
+  startModeChanged: boolean,
+): void {
+  const workMarkedPersonal = nextMail.workLabel.trim().toLowerCase() === "personal";
+  store.db
+    .prepare(
+      `UPDATE accounts SET enabled = ?, label = ?, is_personal = ? WHERE source = 'mail' AND is_personal = 0`,
+    )
+    .run(nextMail.workEnabled ? 1 : 0, nextMail.workLabel, workMarkedPersonal ? 1 : 0);
+  store.db
+    .prepare(`UPDATE accounts SET enabled = ?, label = ? WHERE source = 'mail' AND is_personal = 1`)
+    .run(nextMail.personalEnabled ? 1 : 0, nextMail.personalLabel);
+  if (startModeChanged) {
+    store.db
+      .prepare(
+        `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
+         VALUES ('mail:config', 'start_cutoff', ?, ?)
+         ON CONFLICT(account_id, container_id) DO UPDATE SET cursor_value = excluded.cursor_value, updated_at = excluded.updated_at`,
+      )
+      .run(String(Date.now()), Date.now());
+  }
+}
+
 /** Persists validated source configuration and updates account/channel inclusion in SQLite. */
 export function saveSourceConfig<K extends ConfiguredSourceId>(
   store: StoreDb,
@@ -227,16 +252,11 @@ export function saveSourceConfig<K extends ConfiguredSourceId>(
     .run(JSON.stringify(next), Date.now());
 
   if (sourceId === "mail") {
-    store.db
-      .prepare(
-        `UPDATE accounts SET enabled = ?, label = ? WHERE source = 'mail' AND is_personal = 0`,
-      )
-      .run(next.mail.workEnabled ? 1 : 0, next.mail.workLabel);
-    store.db
-      .prepare(
-        `UPDATE accounts SET enabled = ?, label = ? WHERE source = 'mail' AND is_personal = 1`,
-      )
-      .run(next.mail.personalEnabled ? 1 : 0, next.mail.personalLabel);
+    applyMailConfigChanges(
+      store,
+      next.mail,
+      (patch as Partial<SourceConfigMap["mail"]>).startMode !== undefined,
+    );
   } else if (sourceId === "teams") {
     applyChannelToggles(store, [
       ["product-launch", next.teams.channels.launch],

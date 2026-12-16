@@ -1,4 +1,5 @@
 import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
+import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
   AgentDraftDetailView,
   ChatEntry,
@@ -19,6 +20,7 @@ import { MailDetailPane } from "./MailDetailPane.tsx";
 interface InboxWorkspaceViewProps {
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
+  readonly selectedKnowledgeItem?: SelectedKnowledgeItem | undefined;
   readonly mailDetail: MailThreadDetail | null;
   readonly rsvpHorizon: RsvpHorizonView | null;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
@@ -57,9 +59,44 @@ interface InboxWorkspaceViewProps {
   readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
 }
 
+function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnowledgeItem> }) {
+  if (item.kind === "note") {
+    return (
+      <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-8 py-7">
+        <div className="text-[12px] font-medium text-ink-muted">
+          Apple Notes · {item.note.folderName} · {item.note.updatedTime}
+        </div>
+        <h1 className="mt-1.5 text-[20px] font-[650] tracking-[-0.02em] text-ink">
+          {item.note.title}
+        </h1>
+        <p className="mt-4 max-w-[68ch] text-[14px] leading-6 whitespace-pre-wrap text-ink-secondary">
+          {item.note.locked
+            ? "Locked note (contents stay private in Apple Notes)."
+            : item.note.snippet}
+        </p>
+      </main>
+    );
+  }
+  return (
+    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-8 py-7">
+      <div className="text-[12px] font-medium text-ink-muted">
+        Apple Reminders · {item.reminder.listName}
+        {item.reminder.dueLabel !== undefined ? ` · ${item.reminder.dueLabel}` : ""}
+      </div>
+      <h1 className="mt-1.5 text-[20px] font-[650] tracking-[-0.02em] text-ink">
+        {item.reminder.title}
+      </h1>
+      <div className="mt-3 text-[13px] text-ink-secondary">
+        {item.reminder.completed ? "Completed" : "Open"}
+        {item.reminder.sectionName !== undefined ? ` · ${item.reminder.sectionName}` : ""}
+      </div>
+    </main>
+  );
+}
+
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
 export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
-  const { selectedItem } = props;
+  const { selectedItem, selectedKnowledgeItem = null } = props;
   const activeDraft =
     selectedItem?.kind === "agent"
       ? props.drafts.find((d) => d.inboxId === selectedItem.id)
@@ -80,7 +117,8 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onOpenCompose={props.onOpenCompose}
       />
 
-      {selectedItem === null && (
+      {selectedKnowledgeItem !== null && <KnowledgeDetailPane item={selectedKnowledgeItem} />}
+      {selectedKnowledgeItem === null && selectedItem === null && (
         <InboxZeroPane
           accountFilter={props.accountFilter}
           totalIndexedItems={props.totalIndexedItems}

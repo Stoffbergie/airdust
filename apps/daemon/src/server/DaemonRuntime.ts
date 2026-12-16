@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { runProviderSyncPass } from "../adapters/syncAllProviders.ts";
+import { syncLiveEventKitAsync } from "../adapters/syncLiveProviders.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { hashBearerToken, loadOrCreateMacSecret } from "../store/connectionMac.ts";
 import { sqlGet } from "../store/queryRows.ts";
@@ -33,6 +34,8 @@ export class DaemonRuntime {
   readonly daemonVersion = "0.2.0";
   private readonly listeners = new Set<(revision: number) => void>();
   private syncTimer: ReturnType<typeof setInterval> | undefined;
+  private eventKitInFlight = false;
+  private closed = false;
 
   constructor(options: DaemonRuntimeOptions = {}) {
     this.dataDir = options.dataDir ?? NodePath.join(NodeOS.homedir(), ".airdust-dev");
@@ -47,6 +50,9 @@ export class DaemonRuntime {
       macSecret: options.macSecret ?? loadOrCreateMacSecret(this.dataDir, this.mode),
     });
     this.syncAllSources();
+    if (this.mode === "live") {
+      void this.refreshLiveEventKit();
+    }
     this.searchLane = new SearchLane(this.store);
     const intervalMs =
       options.syncIntervalMs ?? (this.mode === "live" ? DEFAULT_LIVE_SYNC_INTERVAL_MS : 0);
@@ -57,6 +63,23 @@ export class DaemonRuntime {
 
   nowMs(): number {
     return this.mode === "local-fixtures" ? DEFAULT_FIXTURE_NOW_MS : Date.now();
+  }
+
+  private async refreshLiveEventKit(): Promise<void> {
+    if (this.closed || this.mode !== "live" || this.eventKitInFlight) {
+      return;
+    }
+    this.eventKitInFlight = true;
+    try {
+      const changed = await syncLiveEventKitAsync(this.store);
+      if (changed && !this.closed) {
+        this.notifyListeners();
+      }
+    } catch {
+      void 0;
+    } finally {
+      this.eventKitInFlight = false;
+    }
   }
 
   private startSyncLoop(intervalMs: number): void {
@@ -70,6 +93,7 @@ export class DaemonRuntime {
       if (this.store.revision !== before) {
         this.notifyListeners();
       }
+      void this.refreshLiveEventKit();
     }, intervalMs);
     this.syncTimer.unref();
   }
@@ -151,6 +175,12 @@ export class DaemonRuntime {
         daemonVersion: this.daemonVersion,
         mode: this.mode,
         nowMs: () => this.nowMs(),
+        onSourcesChanged: () => {
+          this.syncAllSources();
+          if (this.mode === "live") {
+            void this.refreshLiveEventKit();
+          }
+        },
         onMutate: () => {
           this.notifyListeners();
         },
@@ -174,6 +204,7 @@ export class DaemonRuntime {
   }
 
   close(): void {
+    this.closed = true;
     if (this.syncTimer !== undefined) {
       clearInterval(this.syncTimer);
       this.syncTimer = undefined;

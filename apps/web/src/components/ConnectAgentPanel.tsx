@@ -183,9 +183,7 @@ export function ConnectAgentPanel({
   const enabledAccounts = accounts.filter((a) => a.enabled);
   const workAccounts = enabledAccounts.filter((a) => !a.isPersonal);
   const personalAccounts = enabledAccounts.filter((a) => a.isPersonal);
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
-    () => new Set(workAccounts.map((a) => a.id)),
-  );
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
 
   const toggleAccount = (accountId: string) => {
     setSelectedIds((prev) => {

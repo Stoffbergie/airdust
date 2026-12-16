@@ -134,7 +134,7 @@ export function stageApproveAgentDraft(
       return undefined;
     }
     const staged = store.stageOutboxAction({
-      opId: `approve-${row.id}`,
+      opId: `approve-${row.id}-${String(Date.now())}-${NodeCrypto.randomUUID().slice(0, 6)}`,
       accountId: row.account_id,
       accountAddress: row.account_address,
       kind: "agent_draft_approve",

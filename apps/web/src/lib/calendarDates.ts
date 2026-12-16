@@ -57,23 +57,29 @@ export interface CalendarGridCell {
   readonly out: boolean;
 }
 
-/** One column in a Monday–Friday work week grid. */
+/** One column in a Monday–Friday or 3-day/7-day grid. */
 export interface CalendarWeekCol {
   readonly key: string;
+  readonly dateKey: string;
   readonly day: number;
   readonly inMonth: boolean;
   readonly label: string;
   readonly today: boolean;
 }
 
+/** Formats an exact `YYYY-MM-DD` date key from calendar parts. */
+export function formatDateKeyParts(year: number, monthIndex: number, day: number): string {
+  return `${String(year)}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 /** Derives current year, month names, day count, and now-line coordinates from `nowMs`. */
-export function getCalendarMonthMeta(nowMs: number): CalendarMonthMeta {
+export function getCalendarMonthMeta(nowMs: number, useUtc = true): CalendarMonthMeta {
   const d = new Date(nowMs);
-  const year = d.getUTCFullYear();
-  const monthIndex = d.getUTCMonth();
+  const year = useUtc ? d.getUTCFullYear() : d.getFullYear();
+  const monthIndex = useUtc ? d.getUTCMonth() : d.getMonth();
   const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-  const hours = d.getUTCHours();
-  const mins = d.getUTCMinutes();
+  const hours = useUtc ? d.getUTCHours() : d.getHours();
+  const mins = useUtc ? d.getUTCMinutes() : d.getMinutes();
   return {
     year,
     monthIndex,
@@ -86,16 +92,16 @@ export function getCalendarMonthMeta(nowMs: number): CalendarMonthMeta {
 }
 
 /** Formats a day heading such as `Tuesday, 8 December` for a given `dayOfMonth`. */
-export function formatCalendarDayHeading(nowMs: number, dayOfMonth: number): string {
-  const meta = getCalendarMonthMeta(nowMs);
+export function formatCalendarDayHeading(nowMs: number, dayOfMonth: number, useUtc = true): string {
+  const meta = getCalendarMonthMeta(nowMs, useUtc);
   const d = new Date(Date.UTC(meta.year, meta.monthIndex, dayOfMonth));
   const dow = FULL_DAYS[d.getUTCDay()] ?? "Monday";
   return `${dow}, ${String(dayOfMonth)} ${meta.monthName}`;
 }
 
 /** Computes the ISO-8601 week number for `dayOfMonth` in the month anchored by `nowMs`. */
-export function getIsoWeekNumber(nowMs: number, dayOfMonth: number): number {
-  const meta = getCalendarMonthMeta(nowMs);
+export function getIsoWeekNumber(nowMs: number, dayOfMonth: number, useUtc = true): number {
+  const meta = getCalendarMonthMeta(nowMs, useUtc);
   const target = new Date(Date.UTC(meta.year, meta.monthIndex, dayOfMonth));
   const dayNum = target.getUTCDay() || 7;
   target.setUTCDate(target.getUTCDate() + 4 - dayNum);
@@ -104,8 +110,8 @@ export function getIsoWeekNumber(nowMs: number, dayOfMonth: number): number {
 }
 
 /** Builds Monday-first 35- or 42-cell month grid for the month anchored by `nowMs`. */
-export function buildMonthCells(nowMs: number): Array<CalendarGridCell> {
-  const meta = getCalendarMonthMeta(nowMs);
+export function buildMonthCells(nowMs: number, useUtc = true): Array<CalendarGridCell> {
+  const meta = getCalendarMonthMeta(nowMs, useUtc);
   const firstDow = new Date(Date.UTC(meta.year, meta.monthIndex, 1)).getUTCDay();
   const leading = firstDow === 0 ? 6 : firstDow - 1;
   const prevDays = new Date(Date.UTC(meta.year, meta.monthIndex, 0)).getUTCDate();
@@ -137,13 +143,15 @@ export function formatLocalGmtOffset(): string {
 }
 
 /** Builds 3-day or 7-day calendar columns anchored around `selectedDay`. */
-export function buildPeriodCols(
-  nowMs: number,
-  selectedDay: number,
-  todayDayOfMonth: number,
-  count: 3 | 7,
-): Array<CalendarWeekCol> {
-  const meta = getCalendarMonthMeta(nowMs);
+export function buildPeriodCols(options: {
+  readonly nowMs: number;
+  readonly selectedDay: number;
+  readonly todayDayOfMonth: number;
+  readonly count: 3 | 7;
+  readonly useUtc?: boolean | undefined;
+}): Array<CalendarWeekCol> {
+  const { nowMs, selectedDay, todayDayOfMonth, count, useUtc = true } = options;
+  const meta = getCalendarMonthMeta(nowMs, useUtc);
   const startDay =
     count === 3
       ? selectedDay
@@ -157,8 +165,10 @@ export function buildPeriodCols(
     const inMonth = dt.getUTCMonth() === meta.monthIndex && dt.getUTCFullYear() === meta.year;
     const day = dt.getUTCDate();
     const dow = ALL_WEEKDAY_SHORT[dt.getUTCDay()] ?? "Mon";
+    const dateKey = formatDateKeyParts(dt.getUTCFullYear(), dt.getUTCMonth(), day);
     return {
-      key: `${String(dt.getUTCFullYear())}-${String(dt.getUTCMonth())}-${String(day)}`,
+      key: dateKey,
+      dateKey,
       day,
       inMonth,
       label: `${dow} ${String(day)}`,

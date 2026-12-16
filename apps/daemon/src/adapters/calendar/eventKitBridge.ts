@@ -28,23 +28,38 @@ export interface EventKitExportedEvent {
   }>;
 }
 
-/** Invokes the signed Swift `EventKit` helper read-only on macOS; returns empty on non-macOS hosts. */
-export function readEventKitEvents(helperPath?: string): Array<EventKitExportedEvent> {
+/** Outcome of invoking the Swift EventKit helper, distinguishing failure from an empty calendar. */
+export interface EventKitReadResult {
+  readonly ok: boolean;
+  readonly events: Array<EventKitExportedEvent>;
+}
+
+/** Invokes the signed Swift `EventKit` helper asynchronously without blocking daemon RPC requests. */
+export function readEventKitEventsAsync(helperPath?: string): Promise<EventKitReadResult> {
   if (process.platform !== "darwin" || helperPath === undefined || !NodeFS.existsSync(helperPath)) {
-    return [];
+    return Promise.resolve({ ok: false, events: [] });
   }
-  const result = NodeChildProcess.spawnSync(helperPath, [], {
-    encoding: "utf8",
-    timeout: 15_000,
-    maxBuffer: 32 * 1024 * 1024,
+  return new Promise((resolve) => {
+    NodeChildProcess.execFile(
+      helperPath,
+      [],
+      { encoding: "utf8", timeout: 15_000, maxBuffer: 32 * 1024 * 1024 },
+      (error, stdout) => {
+        if (error !== null) {
+          resolve({ ok: false, events: [] });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(stdout.trim()) as unknown;
+          if (!Array.isArray(parsed)) {
+            resolve({ ok: false, events: [] });
+            return;
+          }
+          resolve({ ok: true, events: parsed as Array<EventKitExportedEvent> });
+        } catch {
+          resolve({ ok: false, events: [] });
+        }
+      },
+    );
   });
-  if (result.status !== 0) {
-    return [];
-  }
-  try {
-    const parsed = JSON.parse(result.stdout.trim()) as unknown;
-    return Array.isArray(parsed) ? (parsed as Array<EventKitExportedEvent>) : [];
-  } catch {
-    return [];
-  }
 }

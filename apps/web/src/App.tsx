@@ -18,6 +18,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
     <InboxWorkspaceView
       items={ws.visibleInboxItems}
       selectedItem={ws.selectedInboxItem}
+      selectedKnowledgeItem={ws.selectedKnowledgeItem}
       mailDetail={ws.mailDetail}
       rsvpHorizon={ws.rsvpHorizon}
       drafts={ws.drafts}
@@ -100,6 +101,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
     return (
       <CalendarAgendaView
         nowMs={ws.nowMs}
+        useUtc={ws.snapshot?.mode === "local-fixtures"}
         todayDayOfMonth={ws.todayDayOfMonth}
         selectedDay={ws.selectedCalendarDay}
         events={ws.calendarEvents}

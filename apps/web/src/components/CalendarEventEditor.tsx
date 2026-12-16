@@ -154,11 +154,14 @@ export function CalendarEventEditor({
           size="sm"
           disabled={title.trim().length === 0}
           onClick={() => {
+            const basePrefix = event.dateKey.slice(0, 7);
+            const nextDateKey = `${basePrefix}-${String(dayOfMonth).padStart(2, "0")}`;
             onSave({
               id: event.id,
               title: title.trim(),
               calendarId,
               dayOfMonth,
+              dateKey: nextDateKey,
               startHour,
               durationMinutes,
               locationName: locationName.trim() || undefined,

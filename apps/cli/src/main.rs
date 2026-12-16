@@ -63,11 +63,29 @@ fn send_unix_http(
 }
 
 fn escape_json(input: &str) -> String {
-    input
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0c}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn read_hex_u16(chars: &mut std::str::Chars<'_>) -> Option<u16> {
+    let hex: String = chars.take(4).collect();
+    if hex.len() != 4 {
+        return None;
+    }
+    u16::from_str_radix(&hex, 16).ok()
 }
 
 fn extract_json_string(line: &str, key: &str) -> Option<String> {
@@ -85,10 +103,29 @@ fn extract_json_string(line: &str, key: &str) -> Option<String> {
                     Some('n') => out.push('\n'),
                     Some('r') => out.push('\r'),
                     Some('t') => out.push('\t'),
+                    Some('b') => out.push('\u{08}'),
+                    Some('f') => out.push('\u{0c}'),
                     Some('u') => {
-                        let hex: String = chars.by_ref().take(4).collect();
-                        if let Ok(code) = u32::from_str_radix(&hex, 16) {
-                            if let Some(ch) = char::from_u32(code) {
+                        let mut raw = chars.clone();
+                        if let Some(code) = read_hex_u16(&mut raw) {
+                            chars = raw;
+                            if (0xD800..=0xDBFF).contains(&code) {
+                                let mut peek_low = chars.clone();
+                                if peek_low.next() == Some('\\') && peek_low.next() == Some('u') {
+                                    if let Some(low) = read_hex_u16(&mut peek_low) {
+                                        if (0xDC00..=0xDFFF).contains(&low) {
+                                            chars = peek_low;
+                                            let cp = 0x10000
+                                                + (((code as u32) - 0xD800) << 10)
+                                                + ((low as u32) - 0xDC00);
+                                            if let Some(ch) = char::from_u32(cp) {
+                                                out.push(ch);
+                                            }
+                                            continue;
+                                        }
+                                    }
+                                }
+                            } else if let Some(ch) = char::from_u32(code as u32) {
                                 out.push(ch);
                             }
                         }
@@ -282,8 +319,12 @@ mod tests {
     }
 
     #[test]
-    fn json_escape_handles_quotes_and_slashes() {
-        assert_eq!(escape_json("a\"b\\c\nd"), "a\\\"b\\\\c\\nd");
+    fn json_escape_handles_quotes_tabs_and_control_chars() {
+        assert_eq!(escape_json("a\"b\\c\nd\te"), "a\\\"b\\\\c\\nd\\te");
+        assert_eq!(
+            extract_json_string(r#"{"query":"hi\t\uD83D\uDE80"}"#, "query"),
+            Some("hi\t🚀".to_string())
+        );
     }
 
     #[test]

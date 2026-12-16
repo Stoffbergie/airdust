@@ -104,12 +104,15 @@ function buildHorizonContext(
   target: CalendarEventView,
   dayEvents: ReadonlyArray<CalendarEventView>,
   nowMs: number,
+  useUtc: boolean,
 ): RsvpHorizonView {
   const conflict = findOverlappingEvents(target, dayEvents)[0];
   const windowStartHour = Math.max(7, Math.floor(target.startHour) - 1);
   const windowEndHour = Math.min(20, windowStartHour + 4);
   const nowDate = new Date(nowMs);
-  const nowHour = nowDate.getUTCHours() + nowDate.getUTCMinutes() / 60;
+  const nowHour =
+    (useUtc ? nowDate.getUTCHours() : nowDate.getHours()) +
+    (useUtc ? nowDate.getUTCMinutes() : nowDate.getMinutes()) / 60;
   const suggestedSlot = resolveSuggestedSlot(target, dayEvents, {
     windowStartHour,
     windowEndHour,
@@ -117,7 +120,8 @@ function buildHorizonContext(
   });
   const overlap = computeOverlapMeta(target, conflict);
   const targetDate = new Date(target.startAt);
-  const monthLabel = MONTH_NAMES[targetDate.getUTCMonth()] ?? "Jan";
+  const monthLabel =
+    MONTH_NAMES[useUtc ? targetDate.getUTCMonth() : targetDate.getMonth()] ?? "Jan";
 
   return {
     inviteId: target.inviteId ?? target.id,
@@ -156,6 +160,7 @@ export function queryRsvpHorizon(
   db: DatabaseSync,
   inviteId: string,
   nowMs: number,
+  useUtc = true,
 ): RsvpHorizonView | undefined {
   const row = sqlGet<{ readonly id: string; readonly start_at: number }>(
     db,
@@ -165,15 +170,19 @@ export function queryRsvpHorizon(
   if (row === undefined) {
     return undefined;
   }
-  const dayStart = row.start_at - (row.start_at % DAY_MS);
+  const d = new Date(row.start_at);
+  const dayStart = useUtc
+    ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const dayEvents = queryCalendarEvents(db, {
     rangeStartMs: dayStart,
     rangeEndMs: dayStart + DAY_MS,
     nowMs,
+    useUtc,
   });
   const target = dayEvents.find((ev) => ev.inviteId === inviteId);
   if (target === undefined) {
     return undefined;
   }
-  return buildHorizonContext(target, dayEvents, nowMs);
+  return buildHorizonContext(target, dayEvents, nowMs, useUtc);
 }

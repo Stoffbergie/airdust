@@ -48,7 +48,7 @@ function jumpPaletteHit(
 ): void {
   cb.onJumpTo(
     hit.targetSection,
-    hit.targetSection === "inbox" ? hit.targetId : undefined,
+    hit.targetSection === "inbox" || hit.targetSection === "calendar" ? hit.targetId : undefined,
     hit.channelId,
   );
   cb.onClose();

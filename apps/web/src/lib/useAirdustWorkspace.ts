@@ -89,6 +89,17 @@ function pickDefaultChannelId(
   return [...channels].sort((a, b) => b.unread - a.unread)[0]?.id ?? dms[0]?.id ?? "";
 }
 
+function openEventById(
+  events: ReadonlyArray<{ readonly id: string; readonly dayOfMonth: number }>,
+  ui: ReturnType<typeof useWorkspaceUiState>,
+  eventId: string,
+): void {
+  const ev = events.find((entry) => entry.id === eventId);
+  if (ev !== undefined) ui.setSelectedCalendarDay(ev.dayOfMonth);
+  ui.setSelectedEventId(eventId);
+  ui.setActiveModal("calendar-event");
+}
+
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
@@ -116,6 +127,7 @@ export function useAirdustWorkspace() {
     setAccountFilter: ui.setAccountFilter,
     setSection: ui.setSection,
     setSelectedAgentId: ui.setSelectedAgentId,
+    openCalendarEvent: (eventId) => openEventById(slices.calendarEvents, ui, eventId),
     setActiveChannelId: (id) => {
       ui.setActiveChannelId(id);
       ui.setActiveThreadParentId(null);

@@ -10,7 +10,15 @@ import { syncLiveDesktopProviders } from "./syncLiveProviders.ts";
 import { syncMailFromDisk } from "./syncMailFromDisk.ts";
 import { syncNotesFromDisk, syncRemindersFromDisk } from "./syncNotesReminders.ts";
 
-/** Runs one complete provider sync pass for either `live` or `local-fixtures` mode. */
+function runSafely(task: () => void): void {
+  try {
+    task();
+  } catch {
+    void 0;
+  }
+}
+
+/** Runs one complete provider sync pass with per-provider failure isolation. */
 export function runProviderSyncPass(
   store: StoreDb,
   options: {
@@ -24,20 +32,22 @@ export function runProviderSyncPass(
       NodePath.join(options.dataDir, "local-fixtures"),
       options.nowMs,
     );
-    syncMailFromDisk(store, {
-      mailRoot: fixturePaths.mailRoot,
-      nowMs: options.nowMs,
-      isFixture: true,
-    });
-    syncNotesFromDisk(store, fixturePaths.notesDbPath);
-    syncRemindersFromDisk(store, fixturePaths.remindersDir);
-    syncChatData(store, options.nowMs);
-    syncCalendarAndAgents(store, options.nowMs);
+    runSafely(() =>
+      syncMailFromDisk(store, {
+        mailRoot: fixturePaths.mailRoot,
+        nowMs: options.nowMs,
+        isFixture: true,
+      }),
+    );
+    runSafely(() => syncNotesFromDisk(store, fixturePaths.notesDbPath, true));
+    runSafely(() => syncRemindersFromDisk(store, fixturePaths.remindersDir, true));
+    runSafely(() => syncChatData(store, options.nowMs));
+    runSafely(() => syncCalendarAndAgents(store, options.nowMs));
   } else {
-    syncMailFromDisk(store, { nowMs: options.nowMs, isFixture: false });
-    syncNotesFromDisk(store);
-    syncRemindersFromDisk(store);
-    syncLiveDesktopProviders(store, { nowMs: options.nowMs });
+    runSafely(() => syncMailFromDisk(store, { nowMs: options.nowMs, isFixture: false }));
+    runSafely(() => syncNotesFromDisk(store, undefined, false));
+    runSafely(() => syncRemindersFromDisk(store, undefined, false));
+    runSafely(() => syncLiveDesktopProviders(store));
   }
-  wakeDueSnoozedItems(store, options.nowMs);
+  runSafely(() => wakeDueSnoozedItems(store, options.nowMs));
 }

@@ -3,6 +3,7 @@ import type { CalendarEventItem, CalendarViewMode, RsvpStatus } from "../lib/wor
 
 interface CalendarPeriodGridProps {
   readonly nowMs: number;
+  readonly useUtc?: boolean | undefined;
   readonly todayDayOfMonth: number;
   readonly viewMode: Exclude<CalendarViewMode, "day">;
   readonly selectedDay: number;
@@ -36,18 +37,19 @@ function chipTone(ev: CalendarEventItem, rsvp: RsvpStatus | undefined): string {
 
 /** 3-Day and 7-Day Week calendar grid matching Doop `06` view selector. */
 export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
-  const cols = buildPeriodCols(
-    props.nowMs,
-    props.selectedDay,
-    props.todayDayOfMonth,
-    props.viewMode === "3day" ? 3 : 7,
-  );
+  const cols = buildPeriodCols({
+    nowMs: props.nowMs,
+    selectedDay: props.selectedDay,
+    todayDayOfMonth: props.todayDayOfMonth,
+    count: props.viewMode === "3day" ? 3 : 7,
+    useUtc: props.useUtc ?? true,
+  });
   const gridColsClass = props.viewMode === "3day" ? "grid-cols-3" : "grid-cols-7";
 
   return (
     <div className={`grid h-full ${gridColsClass} divide-x divide-hairline`}>
       {cols.map((col) => {
-        const colEvents = col.inMonth ? props.events.filter((ev) => ev.dayOfMonth === col.day) : [];
+        const colEvents = props.events.filter((ev) => ev.dateKey === col.dateKey);
         const isSelected = col.inMonth && col.day === props.selectedDay;
         return (
           <div key={col.key} className="flex min-w-0 flex-col">

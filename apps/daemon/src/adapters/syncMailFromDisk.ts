@@ -1,4 +1,5 @@
-import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
+import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readEmlxFile } from "./mail/emlxParser.ts";
 import {
@@ -9,15 +10,27 @@ import {
   readMailEnvelopes,
   type SparseMailSnapshot,
 } from "./mail/envelopeReader.ts";
+import { htmlToParagraphs } from "./mail/htmlText.ts";
+import { ensureMailAccount, makeThreadAndInboxIds, personMeta } from "./mail/mailSyncHelpers.ts";
 import {
-  ensureMailAccount,
-  formatDayGroup,
-  formatShortTime,
-  makeThreadAndInboxIds,
-  personMeta,
-} from "./mail/mailSyncHelpers.ts";
+  reconcileRemovedMailRows,
+  resolveStartCutoffMs,
+  upsertMailInboxRow,
+} from "./mail/mailTriageSync.ts";
 
 const lastMailSnapshots = new WeakMap<StoreDb, SparseMailSnapshot>();
+
+function resolveIndexedMailBody(
+  parsedEmlx: ReturnType<typeof readEmlxFile>,
+  summary: string,
+): string {
+  if (parsedEmlx === undefined) return summary;
+  if (parsedEmlx.textBody.length > 0) return parsedEmlx.textBody;
+  if (parsedEmlx.htmlBody.length > 0) {
+    return htmlToParagraphs(parsedEmlx.htmlBody).join("\n\n") || summary;
+  }
+  return summary;
+}
 
 function ingestMailAttachments(
   store: StoreDb,
@@ -75,7 +88,7 @@ function ingestSingleMailEnvelope(
   const itemId = `mail-row-${String(env.rowId)}`;
   const isSelf = env.senderEmail.toLowerCase() === env.accountAddress.toLowerCase();
   const parsedEmlx = env.emlxPath !== undefined ? readEmlxFile(env.emlxPath) : undefined;
-  const bodyText = parsedEmlx?.textBody || env.summary;
+  const bodyText = resolveIndexedMailBody(parsedEmlx, env.summary);
 
   store.db
     .prepare(
@@ -121,117 +134,12 @@ function ingestSingleMailEnvelope(
   ingestMailAttachments(store, env, parsedEmlx, isFixture);
 }
 
-function resolveMailTriageState(
-  store: StoreDb,
-  inboxId: string,
-  newest: MailEnvelopeRecord,
-  nowMs: number,
-): { readonly state: string; readonly unread: number; readonly flagged: number } {
-  const triage = sqlGet<{
-    readonly state: string;
-    readonly unread_override: number | null;
-    readonly flagged_override: number | null;
-    readonly updated_at: number;
-  }>(
+function hasPendingBodyDownloads(store: StoreDb): boolean {
+  const hit = sqlGet<{ readonly c: number }>(
     store.db,
-    `SELECT state, unread_override, flagged_override, updated_at
-     FROM local_triage_intent WHERE inbox_id = ?`,
-    inboxId,
+    `SELECT count(*) AS c FROM items WHERE source = 'mail' AND kind = 'mail' AND body_state = 1`,
   );
-  const providerUnread = newest.read ? 0 : 1;
-  const providerFlagged = newest.flagged ? 1 : 0;
-  if (triage === undefined) {
-    return { state: "open", unread: providerUnread, flagged: providerFlagged };
-  }
-  const reopened =
-    (triage.state === "settled" || triage.state === "archived") &&
-    newest.dateReceivedMs > triage.updated_at;
-  if (reopened) {
-    store.db
-      .prepare(`UPDATE local_triage_intent SET state = 'open', updated_at = ? WHERE inbox_id = ?`)
-      .run(nowMs, inboxId);
-    return {
-      state: "open",
-      unread: providerUnread,
-      flagged: triage.flagged_override ?? providerFlagged,
-    };
-  }
-  return {
-    state: triage.state,
-    unread: triage.unread_override ?? providerUnread,
-    flagged: triage.flagged_override ?? providerFlagged,
-  };
-}
-
-function upsertMailInboxRow(
-  store: StoreDb,
-  newest: MailEnvelopeRecord,
-  nowMs: number,
-  isFixture: boolean,
-): void {
-  const { threadId, inboxId } = makeThreadAndInboxIds(newest, isFixture);
-  const meta = personMeta(newest.senderEmail, newest.senderName, isFixture);
-  const triage = resolveMailTriageState(store, inboxId, newest, nowMs);
-  store.db
-    .prepare(
-      `INSERT OR REPLACE INTO handles(handle, kind, account_id, source, target_id, updated_at)
-       VALUES (?, 'mail', ?, 'mail', ?, ?)`,
-    )
-    .run(`airdust:mail/${inboxId}`, newest.accountId, inboxId, nowMs);
-  store.db
-    .prepare(
-      `INSERT OR REPLACE INTO inbox_items(
-         id, account_id, account_label, source, kind, target_id, thread_id, sender, title,
-         snippet, time_label, group_label, arrived_at, initials, tint, avatar_url, state,
-         unread, flagged
-       ) VALUES (?, ?, ?, 'mail', 'mail', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      inboxId,
-      newest.accountId,
-      newest.accountAddress,
-      `mail-row-${String(newest.rowId)}`,
-      threadId,
-      newest.senderName,
-      newest.subject,
-      newest.summary,
-      formatShortTime(newest.dateReceivedMs),
-      formatDayGroup(newest.dateReceivedMs, nowMs),
-      newest.dateReceivedMs,
-      meta.initials,
-      meta.tint,
-      meta.avatar ?? null,
-      triage.state,
-      triage.unread,
-      triage.flagged,
-    );
-}
-
-function reconcileRemovedMailRows(
-  store: StoreDb,
-  snapshotRowIds: ReadonlySet<string>,
-  activeInboxIds: ReadonlySet<string>,
-): void {
-  const existingItems = sqlAll<{ readonly id: string; readonly external_id: string }>(
-    store.db,
-    `SELECT id, external_id FROM items WHERE source = 'mail' AND kind = 'mail'`,
-  );
-  for (const row of existingItems) {
-    if (!snapshotRowIds.has(row.external_id)) {
-      store.deleteItem(row.id);
-    }
-  }
-  const existingInbox = sqlAll<{ readonly id: string; readonly account_id: string }>(
-    store.db,
-    `SELECT id, account_id FROM inbox_items WHERE source = 'mail' AND kind = 'mail'`,
-  );
-  for (const row of existingInbox) {
-    if (!activeInboxIds.has(row.id)) {
-      store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(row.id);
-      store.db.prepare(`DELETE FROM handles WHERE handle = ?`).run(`airdust:mail/${row.id}`);
-      store.deleteEntityTrigrams(row.account_id, "attachment", row.id);
-    }
-  }
+  return (hit?.c ?? 0) > 0;
 }
 
 /** Syncs Apple Mail envelopes + lazy `.emlx` refs read-only into `store.sqlite`. */
@@ -250,7 +158,7 @@ export function syncMailFromDisk(
   }
   const nextSnapshot = captureSparseMailSnapshot(foundIndex.indexPath);
   const prevSnapshot = lastMailSnapshots.get(store);
-  if (prevSnapshot !== undefined) {
+  if (prevSnapshot !== undefined && !hasPendingBodyDownloads(store)) {
     const diff = diffSparseMailSnapshots(prevSnapshot, nextSnapshot);
     if (
       diff.addedRowIds.length === 0 &&
@@ -261,7 +169,9 @@ export function syncMailFromDisk(
       return 0;
     }
   }
-  const envelopes = readMailEnvelopes({ mailRoot: options.mailRoot, limit: 200 });
+  const envelopes = readMailEnvelopes({ mailRoot: options.mailRoot, limit: 5000 });
+  const startMode = querySourceConfigs(store.db).mail.startMode;
+  const cutoffMs = resolveStartCutoffMs(store, options.nowMs);
   const snapshotRowIds = new Set<string>();
   for (let i = 0; i < nextSnapshot.rowIds.length; i += 1) {
     const isDeleted = ((nextSnapshot.states[i] ?? 0) & 4) !== 0;
@@ -270,12 +180,10 @@ export function syncMailFromDisk(
     }
   }
   store.transaction(() => {
-    const activeInboxIds = new Set<string>();
     const byConv = new Map<string, Array<MailEnvelopeRecord>>();
     for (const env of envelopes) {
       ingestSingleMailEnvelope(store, env, isFixture);
       const { inboxId } = makeThreadAndInboxIds(env, isFixture);
-      activeInboxIds.add(inboxId);
       const list = byConv.get(inboxId) ?? [];
       list.push(env);
       byConv.set(inboxId, list);
@@ -283,10 +191,10 @@ export function syncMailFromDisk(
     for (const list of byConv.values()) {
       const newest = [...list].sort((a, b) => b.dateReceivedMs - a.dateReceivedMs)[0];
       if (newest !== undefined) {
-        upsertMailInboxRow(store, newest, options.nowMs, isFixture);
+        upsertMailInboxRow(store, { newest, nowMs: options.nowMs, startMode, cutoffMs, isFixture });
       }
     }
-    reconcileRemovedMailRows(store, snapshotRowIds, activeInboxIds);
+    reconcileRemovedMailRows(store, snapshotRowIds);
   });
   lastMailSnapshots.set(store, nextSnapshot);
   store.bumpRevision();

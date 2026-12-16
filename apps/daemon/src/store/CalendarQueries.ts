@@ -47,21 +47,37 @@ interface CalendarRowSql {
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
+function formatDateKey(d: Date, useUtc: boolean): string {
+  const y = useUtc ? d.getUTCFullYear() : d.getFullYear();
+  const m = (useUtc ? d.getUTCMonth() : d.getMonth()) + 1;
+  const day = useUtc ? d.getUTCDate() : d.getDate();
+  return `${String(y)}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function startOfDayMs(ts: number, useUtc: boolean): number {
+  const d = new Date(ts);
+  if (useUtc) {
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  }
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
 function expandOvernightEventSlices(
   ev: CalendarEventView,
   rangeStartMs: number,
   rangeEndMs: number,
+  useUtc: boolean,
 ): Array<CalendarEventView> {
   if (ev.isAllDay || ev.endAt <= ev.startAt) {
     return [ev];
   }
   const firstDayStart = Math.max(
-    ev.startAt - (ev.startAt % DAY_MS),
-    rangeStartMs - (rangeStartMs % DAY_MS),
+    startOfDayMs(ev.startAt, useUtc),
+    startOfDayMs(rangeStartMs, useUtc),
   );
   const lastDayStart = Math.min(
-    ev.endAt - 1 - ((ev.endAt - 1) % DAY_MS),
-    rangeEndMs - (rangeEndMs % DAY_MS),
+    startOfDayMs(ev.endAt - 1, useUtc),
+    startOfDayMs(rangeEndMs, useUtc),
   );
   if (firstDayStart >= lastDayStart) {
     return [ev];
@@ -74,12 +90,15 @@ function expandOvernightEventSlices(
       continue;
     }
     const d = new Date(segStart);
-    const sliceStartHour = d.getUTCHours() + d.getUTCMinutes() / 60;
+    const sliceStartHour =
+      (useUtc ? d.getUTCHours() : d.getHours()) +
+      (useUtc ? d.getUTCMinutes() : d.getMinutes()) / 60;
     const sliceDuration = Math.max(15, Math.round((segEnd - segStart) / 60_000));
     slices.push({
       ...ev,
-      dayOfMonth: d.getUTCDate(),
-      dayLabel: DAY_NAMES[d.getUTCDay()] ?? ev.dayLabel,
+      dayOfMonth: useUtc ? d.getUTCDate() : d.getDate(),
+      dateKey: formatDateKey(d, useUtc),
+      dayLabel: DAY_NAMES[useUtc ? d.getUTCDay() : d.getDay()] ?? ev.dayLabel,
       startHour: sliceStartHour,
       durationMinutes: sliceDuration,
       timeRange: `${formatHour(sliceStartHour)} – ${formatHour(sliceStartHour + sliceDuration / 60)}`,
@@ -88,10 +107,22 @@ function expandOvernightEventSlices(
   return slices.length > 0 ? slices : [ev];
 }
 
-function mapCalendarRow(row: CalendarRowSql, nowMs: number): CalendarEventView {
-  const endHour = row.start_hour + row.duration_minutes / 60;
+function extractCalendarDateParts(ts: number, useUtc: boolean) {
+  const d = new Date(ts);
+  const year = useUtc ? d.getUTCFullYear() : d.getFullYear();
+  const month = (useUtc ? d.getUTCMonth() : d.getMonth()) + 1;
+  const day = useUtc ? d.getUTCDate() : d.getDate();
+  const hour =
+    (useUtc ? d.getUTCHours() : d.getHours()) + (useUtc ? d.getUTCMinutes() : d.getMinutes()) / 60;
+  const dayLabel = DAY_NAMES[useUtc ? d.getUTCDay() : d.getDay()] ?? "Tue";
+  const dateKey = `${String(year)}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return { day, hour, dayLabel, dateKey };
+}
+
+function mapCalendarRow(row: CalendarRowSql, nowMs: number, useUtc: boolean): CalendarEventView {
+  const parts = extractCalendarDateParts(row.start_at, useUtc);
+  const endHour = parts.hour + row.duration_minutes / 60;
   const attendees = parseJsonSafe<Array<CalendarAttendeeView>>(row.attendees_json, []);
-  const dayName = DAY_NAMES[new Date(row.start_at).getUTCDay()] ?? "Tue";
   return {
     id: row.id,
     accountId: row.account_id,
@@ -102,14 +133,15 @@ function mapCalendarRow(row: CalendarRowSql, nowMs: number): CalendarEventView {
     icalUid: row.ical_uid,
     owningAccounts: [row.account_id],
     title: row.title,
-    timeRange: `${formatHour(row.start_hour)} – ${formatHour(endHour)}`,
+    timeRange: `${formatHour(parts.hour)} – ${formatHour(endHour)}`,
     detail: row.location_name ?? row.organizer_name,
     description: row.description,
-    dayOfMonth: row.day_of_month,
-    dayLabel: dayName,
+    dayOfMonth: parts.day,
+    dateKey: parts.dateKey,
+    dayLabel: parts.dayLabel,
     startAt: row.start_at,
     endAt: row.end_at,
-    startHour: row.start_hour,
+    startHour: parts.hour,
     durationMinutes: row.duration_minutes,
     isAllDay: row.is_all_day === 1,
     past: row.end_at < nowMs,
@@ -164,9 +196,11 @@ export function queryCalendarEvents(
     readonly rangeStartMs: number;
     readonly rangeEndMs: number;
     readonly nowMs: number;
+    readonly useUtc?: boolean | undefined;
     readonly enabledTones?: ReadonlyArray<CalendarTone>;
   },
 ): Array<CalendarEventView> {
+  const useUtc = options.useUtc ?? true;
   const rows = sqlAll<CalendarRowSql>(
     db,
     `${CAL_SELECT} WHERE is_long = 0 AND start_at >= ? AND start_at < ? AND end_at > ?
@@ -179,18 +213,23 @@ export function queryCalendarEvents(
     options.rangeStartMs,
   );
   const mapped = rows
-    .map((row) => mapCalendarRow(row, options.nowMs))
+    .map((row) => mapCalendarRow(row, options.nowMs, useUtc))
     .filter(
       (event) =>
         options.enabledTones === undefined || options.enabledTones.includes(event.calendarId),
     );
   const deduped = dedupeCalendarEvents(mapped);
-  const byDay = new Map<number, Array<CalendarEventView>>();
+  const byDay = new Map<string, Array<CalendarEventView>>();
   for (const ev of deduped) {
-    for (const slice of expandOvernightEventSlices(ev, options.rangeStartMs, options.rangeEndMs)) {
-      const list = byDay.get(slice.dayOfMonth) ?? [];
+    for (const slice of expandOvernightEventSlices(
+      ev,
+      options.rangeStartMs,
+      options.rangeEndMs,
+      useUtc,
+    )) {
+      const list = byDay.get(slice.dateKey) ?? [];
       list.push(slice);
-      byDay.set(slice.dayOfMonth, list);
+      byDay.set(slice.dateKey, list);
     }
   }
   const laidOut: Array<CalendarEventView> = [];

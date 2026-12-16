@@ -1,12 +1,46 @@
 // @effect-diagnostics globalDate:off
+import type { SourceConfigMap } from "@airdust/contracts";
+
+import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type DecodedAppleNote, readAppleNotes } from "./notes/noteStoreReader.ts";
 import { type ReminddRecord, readReminddStores } from "./reminders/reminddReader.ts";
 
-function formatShortTime(ts: number): string {
+function formatShortTime(ts: number, useUtc: boolean): string {
   const d = new Date(ts);
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  const h = useUtc ? d.getUTCHours() : d.getHours();
+  const m = useUtc ? d.getUTCMinutes() : d.getMinutes();
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function isNoteFolderIncluded(folderName: string, cfg: SourceConfigMap["notes"]): boolean {
+  const lower = folderName.toLowerCase();
+  if (lower.includes("personal") || lower.includes("private")) {
+    return cfg.folders.personal;
+  }
+  if (lower.includes("meeting")) {
+    return cfg.folders.meetings;
+  }
+  return cfg.folders.work;
+}
+
+function isReminderListIncluded(
+  listName: string,
+  cfg: SourceConfigMap["reminders"],
+  isFixture: boolean,
+): boolean {
+  if (!isFixture && !cfg.granted) {
+    return false;
+  }
+  const lower = listName.toLowerCase();
+  if (lower.includes("personal") || lower.includes("private")) {
+    return cfg.lists.personal;
+  }
+  if (lower.includes("follow")) {
+    return cfg.lists.followups;
+  }
+  return cfg.lists.work;
 }
 
 function ensureSystemAccount(
@@ -31,7 +65,12 @@ function ensureSystemAccount(
   });
 }
 
-function indexNoteRow(store: StoreDb, accountId: string, note: DecodedAppleNote): void {
+function indexNoteRow(
+  store: StoreDb,
+  accountId: string,
+  note: DecodedAppleNote,
+  useUtc: boolean,
+): void {
   store.db
     .prepare(
       `INSERT OR REPLACE INTO notes_index(
@@ -48,7 +87,7 @@ function indexNoteRow(store: StoreDb, accountId: string, note: DecodedAppleNote)
       note.snippet,
       note.locked ? "" : note.bodyText,
       note.updatedAtMs,
-      formatShortTime(note.updatedAtMs),
+      formatShortTime(note.updatedAtMs, useUtc),
       note.locked ? 1 : 0,
       note.checklistDone,
       note.checklistTotal,
@@ -84,8 +123,13 @@ function indexNoteRow(store: StoreDb, accountId: string, note: DecodedAppleNote)
   });
 }
 
-function indexReminderRow(store: StoreDb, accountId: string, rem: ReminddRecord): void {
-  const dueLabel = rem.dueAtMs !== undefined ? formatShortTime(rem.dueAtMs) : null;
+function indexReminderRow(
+  store: StoreDb,
+  accountId: string,
+  rem: ReminddRecord,
+  useUtc: boolean,
+): void {
+  const dueLabel = rem.dueAtMs !== undefined ? formatShortTime(rem.dueAtMs, useUtc) : null;
   store.db
     .prepare(
       `INSERT OR REPLACE INTO reminders_index(
@@ -130,14 +174,17 @@ function indexReminderRow(store: StoreDb, accountId: string, rem: ReminddRecord)
 }
 
 /** Syncs Apple Notes read-only from `NoteStore.sqlite` into `notes_index` and per-account FTS5. */
-export function syncNotesFromDisk(store: StoreDb, notesDbPath?: string): number {
-  const notes = readAppleNotes(notesDbPath);
+export function syncNotesFromDisk(store: StoreDb, notesDbPath?: string, isFixture = false): number {
+  const cfg = querySourceConfigs(store.db).notes;
+  const notes = readAppleNotes(notesDbPath).filter((note) =>
+    isNoteFolderIncluded(note.folderName, cfg),
+  );
   store.transaction(() => {
     const activeIds = new Set(notes.map((n) => n.id));
     if (notes.length > 0) {
       ensureSystemAccount(store, "notes:icloud", "notes", "Apple Notes");
       for (const note of notes) {
-        indexNoteRow(store, "notes:icloud", note);
+        indexNoteRow(store, "notes:icloud", note, isFixture);
       }
     }
     const existing = sqlAll<{ readonly id: string }>(store.db, `SELECT id FROM notes_index`);
@@ -157,14 +204,21 @@ export function syncNotesFromDisk(store: StoreDb, notesDbPath?: string): number 
 }
 
 /** Syncs Apple Reminders read-only from `remindd` SQLite into `reminders_index` and FTS5. */
-export function syncRemindersFromDisk(store: StoreDb, remindersDir?: string): number {
-  const reminders = readReminddStores(remindersDir);
+export function syncRemindersFromDisk(
+  store: StoreDb,
+  remindersDir?: string,
+  isFixture = false,
+): number {
+  const cfg = querySourceConfigs(store.db).reminders;
+  const reminders = readReminddStores(remindersDir).filter((rem) =>
+    isReminderListIncluded(rem.listName, cfg, isFixture),
+  );
   store.transaction(() => {
     const activeIds = new Set(reminders.map((r) => r.id));
     if (reminders.length > 0) {
       ensureSystemAccount(store, "reminders:icloud", "reminders", "Apple Reminders");
       for (const rem of reminders) {
-        indexReminderRow(store, "reminders:icloud", rem);
+        indexReminderRow(store, "reminders:icloud", rem, isFixture);
       }
     }
     const existing = sqlAll<{ readonly id: string }>(store.db, `SELECT id FROM reminders_index`);

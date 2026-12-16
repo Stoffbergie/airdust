@@ -50,6 +50,7 @@ export interface DaemonRpcContext {
   readonly daemonVersion: string;
   readonly mode: "live" | "local-fixtures";
   readonly nowMs: () => number;
+  readonly onSourcesChanged?: (() => void) | undefined;
   readonly onMutate: () => void;
 }
 
@@ -171,18 +172,30 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     return mutate(ctx);
   },
   "calendar.getHorizon": (ctx, p) =>
-    queryRsvpHorizon(ctx.store.db, str(p, "inviteId"), ctx.nowMs()) ?? null,
+    queryRsvpHorizon(
+      ctx.store.db,
+      str(p, "inviteId"),
+      ctx.nowMs(),
+      ctx.mode === "local-fixtures",
+    ) ?? null,
   "calendar.setRsvp": (ctx, p) => {
     setCalendarRsvp(ctx.store, {
       inviteId: str(p, "inviteId"),
       status: str(p, "status", "pending") as RsvpStatus,
       proposedSlotLabel: optStr(p, "proposedSlotLabel"),
+      nowMs: ctx.nowMs(),
+      useUtc: ctx.mode === "local-fixtures",
     });
     return mutate(ctx);
   },
   "calendar.upsertEvent": (ctx, p) =>
     mutate(ctx, {
-      eventId: upsertLocalCalendarEvent(ctx.store, buildCalendarMutation(p), ctx.nowMs()),
+      eventId: upsertLocalCalendarEvent(
+        ctx.store,
+        buildCalendarMutation(p),
+        ctx.nowMs(),
+        ctx.mode === "local-fixtures",
+      ),
     }),
   "calendar.deleteEvent": (ctx, p) => {
     deleteLocalCalendarEvent(ctx.store, str(p, "eventId"));
@@ -253,6 +266,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       sourceId as ConfiguredSourceId,
       patch as SourceConfigMap[ConfiguredSourceId],
     );
+    ctx.onSourcesChanged?.();
     return mutate(ctx);
   },
   "outbox.cancel": (ctx, p) =>

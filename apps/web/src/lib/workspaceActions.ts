@@ -24,6 +24,7 @@ export interface WorkspaceActionContext {
   readonly setAccountFilter: (acc: string | null) => void;
   readonly setSection: (sec: NavSection) => void;
   readonly setSelectedAgentId: (id: string) => void;
+  readonly openCalendarEvent: (eventId: string) => void;
   readonly setActiveChannelId: (id: string) => void;
   readonly setLastConnectedToken: (
     info: { readonly agentId: string; readonly token: string } | null,

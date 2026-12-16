@@ -32,24 +32,33 @@ const MONTH_NAMES = [
   "Dec",
 ] as const;
 
-export function formatShortTime(ts: number): string {
+export function formatShortTime(ts: number, useUtc = true): string {
   const d = new Date(ts);
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  const h = useUtc ? d.getUTCHours() : d.getHours();
+  const m = useUtc ? d.getUTCMinutes() : d.getMinutes();
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export function formatDayGroup(ts: number, nowMs: number): string {
-  const dayMs = 86_400_000;
-  const diffDays = Math.floor((nowMs - (nowMs % dayMs) - (ts - (ts % dayMs))) / dayMs);
+export function formatDayGroup(ts: number, nowMs: number, useUtc = true): string {
+  const d = new Date(ts);
+  const now = new Date(nowMs);
+  const dayStart = useUtc
+    ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const nowStart = useUtc
+    ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const diffDays = Math.round((nowStart - dayStart) / 86_400_000);
   if (diffDays <= 0) {
     return "Today";
   }
   if (diffDays === 1) {
     return "Yesterday";
   }
-  const d = new Date(ts);
-  const dow = DAY_NAMES[d.getUTCDay()] ?? "Mon";
-  const mon = MONTH_NAMES[d.getUTCMonth()] ?? "Jan";
-  return `${dow} ${String(d.getUTCDate())} ${mon}`;
+  const dow = DAY_NAMES[useUtc ? d.getUTCDay() : d.getDay()] ?? "Mon";
+  const mon = MONTH_NAMES[useUtc ? d.getUTCMonth() : d.getMonth()] ?? "Jan";
+  const dayNum = useUtc ? d.getUTCDate() : d.getDate();
+  return `${dow} ${String(dayNum)} ${mon}`;
 }
 
 export function personMeta(
@@ -87,6 +96,26 @@ export function makeThreadAndInboxIds(
   };
 }
 
+const PERSONAL_MAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "icloud.com",
+  "me.com",
+  "mac.com",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "proton.me",
+  "protonmail.com",
+  "yahoo.com",
+  "fastmail.com",
+]);
+
+function isLikelyPersonalMailAddress(address: string): boolean {
+  const domain = address.split("@")[1]?.toLowerCase() ?? "";
+  return PERSONAL_MAIL_DOMAINS.has(domain);
+}
+
 export function ensureMailAccount(
   store: StoreDb,
   accountId: string,
@@ -96,7 +125,9 @@ export function ensureMailAccount(
   if (store.getAccountSeq(accountId) !== undefined) {
     return accountId;
   }
-  const isPersonal = isFixture && accountAddress.includes("stoffberg.dev");
+  const isPersonal = isFixture
+    ? accountAddress.includes("stoffberg.dev")
+    : isLikelyPersonalMailAddress(accountAddress);
   let displayName = accountAddress;
   let label = accountAddress;
   let signatureText = "";

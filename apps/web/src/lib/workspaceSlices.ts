@@ -1,9 +1,21 @@
-import type { InboxItemView, WorkspaceSnapshot } from "@airdust/contracts";
+import type {
+  InboxItemView,
+  NoteSummaryView,
+  ReminderSummaryView,
+  WorkspaceSnapshot,
+} from "@airdust/contracts";
+
+/** Read-only note or reminder opened from global search when no inbox row exists. */
+export type SelectedKnowledgeItem =
+  | { readonly kind: "note"; readonly note: NoteSummaryView }
+  | { readonly kind: "reminder"; readonly reminder: ReminderSummaryView }
+  | null;
 
 const EMPTY_SNAPSHOT_SLICES = {
   inboxItems: [] as WorkspaceSnapshot["inboxItems"],
   visibleInboxItems: [] as WorkspaceSnapshot["inboxItems"],
   selectedInboxItem: null as InboxItemView | null,
+  selectedKnowledgeItem: null as SelectedKnowledgeItem,
   allInboxItems: [] as WorkspaceSnapshot["allInboxItems"],
   rsvpById: {} as WorkspaceSnapshot["rsvpById"],
   channels: [] as WorkspaceSnapshot["channels"],
@@ -22,6 +34,25 @@ const EMPTY_SNAPSHOT_SLICES = {
   outbox: [] as WorkspaceSnapshot["outbox"],
 };
 
+function findKnowledgeHit(
+  snapshot: WorkspaceSnapshot,
+  targetId: string | null,
+): SelectedKnowledgeItem {
+  if (targetId === null) {
+    return null;
+  }
+  const bare = targetId.startsWith("item-") ? targetId.slice(5) : targetId;
+  const note = snapshot.notes.find((n) => n.id === bare || n.id === targetId);
+  if (note !== undefined) {
+    return { kind: "note", note };
+  }
+  const reminder = snapshot.reminders.find((r) => r.id === bare || r.id === targetId);
+  if (reminder !== undefined) {
+    return { kind: "reminder", reminder };
+  }
+  return null;
+}
+
 /** Derives filtered inbox selection and flat collection slices from a daemon `WorkspaceSnapshot`. */
 export function deriveSnapshotSlices(
   snapshot: WorkspaceSnapshot | null,
@@ -35,12 +66,20 @@ export function deriveSnapshotSlices(
     accountFilter === null
       ? snapshot.inboxItems
       : snapshot.inboxItems.filter((item) => item.account === accountFilter);
+  const matchedInbox =
+    selectedInboxId !== null
+      ? (visibleInboxItems.find((item) => item.id === selectedInboxId) ??
+        snapshot.allInboxItems.find((item) => item.id === selectedInboxId))
+      : undefined;
+  const selectedKnowledgeItem =
+    matchedInbox === undefined ? findKnowledgeHit(snapshot, selectedInboxId) : null;
   const selectedInboxItem =
-    visibleInboxItems.find((item) => item.id === selectedInboxId) ?? visibleInboxItems[0] ?? null;
+    selectedKnowledgeItem !== null ? null : (matchedInbox ?? visibleInboxItems[0] ?? null);
   return {
     inboxItems: snapshot.inboxItems,
     visibleInboxItems,
     selectedInboxItem,
+    selectedKnowledgeItem,
     allInboxItems: snapshot.allInboxItems,
     rsvpById: snapshot.rsvpById,
     channels: snapshot.channels,

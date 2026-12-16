@@ -35,6 +35,7 @@ function makeEvent(
     detail: "",
     dayLabel: "Tue",
     dayOfMonth: 8,
+    dateKey: overrides.dateKey ?? "2026-12-08",
     startAt,
     endAt,
     startHour: overrides.startHour,

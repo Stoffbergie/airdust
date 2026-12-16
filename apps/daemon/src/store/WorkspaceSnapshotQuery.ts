@@ -4,11 +4,6 @@ import type { DatabaseSync } from "node:sqlite";
 import type {
   AccountSummary,
   AdapterFreshness,
-  AvatarTint,
-  ContactSuggestionView,
-  NoteSummaryView,
-  OutboxEntryView,
-  ReminderSummaryView,
   RsvpStatus,
   SourceConfigMap,
   SourceKind,
@@ -25,7 +20,8 @@ import {
 import { queryCalendarEvents } from "./CalendarQueries.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatQueries.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
-import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { DAY_MS, sqlGet } from "./queryRows.ts";
+import { queryContactsAndOutbox, queryNotesAndReminders } from "./SnapshotExtrasQuery.ts";
 
 function countEnabled(flags: ReadonlyArray<boolean>): number {
   return flags.filter(Boolean).length;
@@ -131,114 +127,6 @@ function summarizeSources(
   ];
 }
 
-function queryNotesAndReminders(db: DatabaseSync): {
-  readonly notes: Array<NoteSummaryView>;
-  readonly reminders: Array<ReminderSummaryView>;
-} {
-  const noteRows = sqlAll<{
-    readonly id: string;
-    readonly folder_name: string;
-    readonly title: string;
-    readonly snippet: string;
-    readonly updated_time: string;
-    readonly locked: number;
-    readonly checklist_done: number;
-    readonly checklist_total: number;
-  }>(
-    db,
-    `SELECT id, folder_name, title, snippet, updated_time, locked, checklist_done, checklist_total
-     FROM notes_index ORDER BY updated_at DESC`,
-  );
-  const remRows = sqlAll<{
-    readonly id: string;
-    readonly list_name: string;
-    readonly title: string;
-    readonly due_label: string | null;
-    readonly flagged: number;
-    readonly completed: number;
-    readonly tags_json: string;
-    readonly section_name: string | null;
-  }>(
-    db,
-    `SELECT id, list_name, title, due_label, flagged, completed, tags_json, section_name
-     FROM reminders_index ORDER BY completed ASC, id ASC`,
-  );
-  return {
-    notes: noteRows.map((n) => ({
-      id: n.id,
-      folderName: n.folder_name,
-      title: n.title,
-      snippet: n.snippet,
-      updatedTime: n.updated_time,
-      locked: n.locked === 1,
-      checklistDone: n.checklist_done,
-      checklistTotal: n.checklist_total,
-    })),
-    reminders: remRows.map((r) => ({
-      id: r.id,
-      listName: r.list_name,
-      title: r.title,
-      dueLabel: r.due_label ?? undefined,
-      flagged: r.flagged === 1,
-      completed: r.completed === 1,
-      tags: parseJsonSafe<Array<string>>(r.tags_json, []),
-      sectionName: r.section_name ?? undefined,
-    })),
-  };
-}
-
-function queryContactsAndOutbox(db: DatabaseSync): {
-  readonly contacts: Array<ContactSuggestionView>;
-  readonly outbox: Array<OutboxEntryView>;
-} {
-  const contactRows = sqlAll<{
-    readonly subject_id: string;
-    readonly display_name: string;
-    readonly value_norm: string;
-    readonly initials: string;
-    readonly tint: string;
-    readonly avatar_url: string | null;
-    readonly source: string;
-  }>(
-    db,
-    `SELECT subject_id, display_name, value_norm, initials, tint, avatar_url, source
-     FROM identity_endpoints
-     WHERE is_self = 0 AND value_norm LIKE '%@%'
-     GROUP BY value_norm
-     ORDER BY display_name ASC`,
-  );
-  const outboxRows = sqlAll<{
-    readonly id: string;
-    readonly kind: string;
-    readonly account_address: string;
-    readonly summary: string;
-    readonly state: string;
-    readonly created_at: number;
-  }>(
-    db,
-    `SELECT id, kind, account_address, summary, state, created_at FROM outbox ORDER BY created_at DESC LIMIT 20`,
-  );
-  return {
-    contacts: contactRows.map((c) => ({
-      id: c.subject_id,
-      name: c.display_name,
-      email: c.value_norm,
-      initials: c.initials,
-      tint: c.tint as AvatarTint,
-      avatarUrl: c.avatar_url ?? undefined,
-      sourceLabel: c.source,
-    })),
-    outbox: outboxRows.map((o) => ({
-      id: o.id,
-      kind: o.kind,
-      accountAddress: o.account_address,
-      summary: o.summary,
-      state: o.state as OutboxEntryView["state"],
-      createdAt: o.created_at,
-    })),
-  };
-}
-
 function collectRsvpById(
   calendarEvents: ReadonlyArray<WorkspaceSnapshot["calendarEvents"][number]>,
 ): Record<string, RsvpStatus> {
@@ -249,6 +137,23 @@ function collectRsvpById(
     }
   }
   return rsvpById;
+}
+
+function resolveSnapshotMonthWindow(nowMs: number, useUtc: boolean) {
+  const nowDate = new Date(nowMs);
+  const year = useUtc ? nowDate.getUTCFullYear() : nowDate.getFullYear();
+  const monthIndex = useUtc ? nowDate.getUTCMonth() : nowDate.getMonth();
+  const monthStartMs = useUtc
+    ? Date.UTC(year, monthIndex, 1)
+    : new Date(year, monthIndex, 1).getTime();
+  const monthEndMs = useUtc
+    ? Date.UTC(year, monthIndex + 1, 1)
+    : new Date(year, monthIndex + 1, 1).getTime();
+  return {
+    rangeStartMs: monthStartMs - 7 * DAY_MS,
+    rangeEndMs: monthEndMs + 14 * DAY_MS,
+    todayDayOfMonth: useUtc ? nowDate.getUTCDate() : nowDate.getDate(),
+  };
 }
 
 /** Reads complete workspace snapshot served by `airdustd` to `apps/web`. */
@@ -264,16 +169,18 @@ export function queryWorkspaceSnapshot(
   const accounts = queryAccounts(db);
   const sourceConfigs = querySourceConfigs(db);
   const enabledAccounts = accounts.filter((a) => a.enabled).map((a) => a.id);
-  const dayStart = options.nowMs - (options.nowMs % DAY_MS);
+  const useUtc = options.mode === "local-fixtures";
+  const monthWindow = resolveSnapshotMonthWindow(options.nowMs, useUtc);
   const enabledTones: Array<"work" | "personal" | "teams"> = [
     ...(sourceConfigs.calendar.cals.work ? (["work"] as const) : []),
     ...(sourceConfigs.calendar.cals.personal ? (["personal"] as const) : []),
     ...(sourceConfigs.calendar.cals.teams ? (["teams"] as const) : []),
   ];
   const calendarEvents = queryCalendarEvents(db, {
-    rangeStartMs: dayStart - 3 * DAY_MS,
-    rangeEndMs: dayStart + 14 * DAY_MS,
+    rangeStartMs: monthWindow.rangeStartMs,
+    rangeEndMs: monthWindow.rangeEndMs,
     nowMs: options.nowMs,
+    useUtc,
     enabledTones,
   });
   const { notes, reminders } = queryNotesAndReminders(db);
@@ -287,7 +194,7 @@ export function queryWorkspaceSnapshot(
     allowSend: options.allowSend,
     totalIndexedItems,
     nowMs: options.nowMs,
-    todayDayOfMonth: new Date(options.nowMs).getUTCDate(),
+    todayDayOfMonth: monthWindow.todayDayOfMonth,
     accounts,
     sources: summarizeSources(sourceConfigs, accounts, options.mode),
     sourceConfigs,
