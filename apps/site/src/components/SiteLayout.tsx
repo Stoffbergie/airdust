@@ -35,20 +35,6 @@ export function SiteLayout({
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
         <meta property="og:image" content="https://airdust.stoff.dev/images/app-preview.jpg" />
-        <link
-          rel="preload"
-          as="font"
-          type="font/woff2"
-          href="/fonts/bricolage-grotesque-latin-opsz-normal.woff2"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          as="font"
-          type="font/woff2"
-          href="/fonts/hanken-grotesk-latin-wght-normal.woff2"
-          crossOrigin="anonymous"
-        />
         {preloadHero && (
           <link
             rel="preload"
@@ -59,6 +45,20 @@ export function SiteLayout({
             fetchPriority="high"
           />
         )}
+        <link
+          rel="preload"
+          as="font"
+          type="font/woff2"
+          href="/fonts/hanken-grotesk-latin-wght-normal.woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          as="font"
+          type="font/woff2"
+          href="/fonts/bricolage-grotesque-latin-opsz-normal.woff2"
+          crossOrigin="anonymous"
+        />
         <style data-airdust-css="1" />
       </head>
       <body>{children}</body>
