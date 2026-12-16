@@ -68,7 +68,11 @@ async function fetchDaemonHealth(port: number): Promise<DaemonHealth> {
   }
 }
 
-async function requestAuthenticatedDaemonShutdown(port: number, uiToken: string): Promise<boolean> {
+async function requestAuthenticatedDaemonShutdown(
+  dataDir: string,
+  port: number,
+  uiToken: string,
+): Promise<boolean> {
   try {
     const res = await fetch(`http://127.0.0.1:${String(port)}/api/shutdown`, {
       method: "POST",
@@ -80,9 +84,10 @@ async function requestAuthenticatedDaemonShutdown(port: number, uiToken: string)
   } catch {
     return false;
   }
+  const lockPath = NodePath.join(dataDir, "daemon.lock");
   for (let attempt = 0; attempt < STOP_POLL_ATTEMPTS; attempt += 1) {
     const health = await fetchDaemonHealth(port);
-    if (!health.ok) {
+    if (!health.ok && !NodeFS.existsSync(lockPath)) {
       return true;
     }
     await sleep(HEALTH_POLL_INTERVAL_MS);
@@ -155,7 +160,7 @@ export async function ensureDaemonRunning(options: {
   if (existingToken !== null && health.ok) {
     if (
       isMatchingHealth(health, expectedBuildId) ||
-      !(await requestAuthenticatedDaemonShutdown(port, existingToken))
+      !(await requestAuthenticatedDaemonShutdown(dataDir, port, existingToken))
     ) {
       return { port, uiToken: existingToken, dataDir };
     }

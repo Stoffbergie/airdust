@@ -77,7 +77,11 @@ export function migrateLegacyMacDataDir(
     }
     NodeFS.renameSync(stagingDir, targetDir);
     NodeFS.chmodSync(targetDir, 0o700);
-  } catch {
+  } catch (err) {
     NodeFS.rmSync(stagingDir, { recursive: true, force: true });
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`Failed to migrate legacy Airdust state from ${legacyDir}: ${reason}`, {
+      cause: err,
+    });
   }
 }

@@ -279,6 +279,7 @@ export class DaemonServer {
     this.sseClients.clear();
     await new Promise<void>((resolve) => this.httpServer.close(() => resolve()));
     await new Promise<void>((resolve) => this.unixServer.close(() => resolve()));
+    this.runtime.close();
     if (this.ownsLock) {
       if (NodeFS.existsSync(this.socketPath)) {
         NodeFS.unlinkSync(this.socketPath);
@@ -290,6 +291,5 @@ export class DaemonServer {
       NodeFS.rmSync(this.lockPath, { force: true });
       this.ownsLock = false;
     }
-    this.runtime.close();
   }
 }
