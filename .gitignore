@@ -12,3 +12,4 @@ apps/cli/target/
 .claude/skills/
 .agents/skills/
 apps/site/.wrangler/
+apps/calendar-helper/.build/

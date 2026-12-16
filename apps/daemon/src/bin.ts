@@ -1,4 +1,6 @@
-// @effect-diagnostics globalConsole:off
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off
+import * as NodeSea from "node:sea";
+
 import * as Schema from "effect/Schema";
 
 import { AccountId, ActionGroup, SendPolicy, SourceKind } from "@airdust/contracts";
@@ -71,6 +73,6 @@ async function runDaemonCli(): Promise<void> {
   process.on("SIGTERM", shutdown);
 }
 
-if (import.meta.main) {
+if (import.meta.main || NodeSea.isSea()) {
   void runDaemonCli();
 }

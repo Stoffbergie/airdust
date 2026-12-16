@@ -6,8 +6,14 @@ import * as NodePath from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite-plus";
 
+import { defaultDataDir } from "@airdust/shared/dataDir";
+
 const daemonPort = process.env["AIRDUST_PORT"] ?? "4318";
-const dataDir = process.env["AIRDUST_DATA_DIR"] ?? NodePath.join(NodeOS.homedir(), ".airdust-dev");
+const dataDir = defaultDataDir({
+  platform: process.platform,
+  homeDir: NodeOS.homedir(),
+  override: process.env["AIRDUST_DATA_DIR"],
+});
 
 function readDaemonUiToken(): string {
   const fromEnv = process.env["AIRDUST_UI_TOKEN"];

@@ -4,6 +4,9 @@ import * as NodePath from "node:path";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
+  ssr: {
+    noExternal: true,
+  },
   build: {
     target: "node26",
     outDir: "dist",

@@ -8,6 +8,7 @@ import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { SidebarRail } from "./components/SidebarRail.tsx";
 import { IconTooltip } from "./components/ui/icon-tooltip.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
+import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
 import type { NavSection } from "./lib/workspaceTypes.ts";
 
@@ -159,9 +160,12 @@ function CollapsedNavIcon({ id }: { readonly id: NavSection }) {
 
 function SidebarColumn({ ws }: { readonly ws: Workspace }) {
   if (!ws.sidebarOpen) {
+    const padClass = isDesktopHost() ? "pt-[54px] pb-3" : "py-3";
     return (
-      <div className="airdust-sidebar flex h-full flex-col items-center justify-between py-3">
-        <div className="flex flex-col items-center gap-1.5">
+      <div
+        className={`airdust-sidebar airdust-drag-region flex h-full flex-col items-center justify-between ${padClass}`}
+      >
+        <div className="airdust-no-drag flex flex-col items-center gap-1.5">
           <IconTooltip label="Expand sidebar">
             <button
               type="button"

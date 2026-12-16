@@ -13,7 +13,27 @@ fn default_socket_path() -> PathBuf {
     if let Ok(explicit) = env::var("AIRDUST_SOCKET") {
         return PathBuf::from(explicit);
     }
+    if let Ok(data_dir) = env::var("AIRDUST_DATA_DIR") {
+        if !data_dir.is_empty() {
+            return PathBuf::from(data_dir).join("d.sock");
+        }
+    }
     let home = env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    if cfg!(target_os = "macos") {
+        let app_support = PathBuf::from(&home)
+            .join("Library")
+            .join("Application Support")
+            .join("Airdust")
+            .join("d.sock");
+        if app_support.exists() {
+            return app_support;
+        }
+        let dev_sock = PathBuf::from(&home).join(".airdust-dev").join("d.sock");
+        if dev_sock.exists() {
+            return dev_sock;
+        }
+        return app_support;
+    }
     PathBuf::from(home).join(".airdust-dev").join("d.sock")
 }
 

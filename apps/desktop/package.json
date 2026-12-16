@@ -1,16 +1,23 @@
 {
   "name": "@airdust/desktop",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "dist-electron/main.cjs",
   "scripts": {
-    "build": "vp build",
+    "build": "vp pack",
+    "start": "electron .",
+    "ensure:electron": "node node_modules/electron/install.js",
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@airdust/client-runtime": "workspace:*"
+    "@airdust/shared": "workspace:*",
+    "electron": "45.6.1"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "electron-builder": "26.18.0",
     "vite-plus": "catalog:"
-  }
+  },
+  "productName": "Airdust"
 }

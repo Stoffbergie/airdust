@@ -1,0 +1,100 @@
+// @effect-diagnostics nodeBuiltinImport:off globalFetch:off
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+
+import * as Electron from "electron";
+
+import type { DaemonEndpoint } from "./daemonProcess.ts";
+
+const APP_SCHEME = "airdust";
+export const APP_URL = `${APP_SCHEME}://app/`;
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https: http:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "frame-src 'self' about:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+].join("; ");
+
+/** Must run before `Electron.app.whenReady()`. */
+export function registerAppSchemePrivileges(): void {
+  Electron.protocol.registerSchemesAsPrivileged([
+    {
+      scheme: APP_SCHEME,
+      privileges: {
+        standard: true,
+        secure: true,
+        supportFetchAPI: true,
+        codeCache: true,
+        stream: true,
+      },
+    },
+  ]);
+}
+
+async function proxyDaemonApi(request: Request, daemon: DaemonEndpoint): Promise<Response> {
+  const incoming = new URL(request.url);
+  const target = new URL(
+    `${incoming.pathname}${incoming.search}`,
+    `http://127.0.0.1:${daemon.port}`,
+  );
+  const headers = new Headers();
+  const contentType = request.headers.get("content-type");
+  if (contentType !== null) {
+    headers.set("content-type", contentType);
+  }
+  const accept = request.headers.get("accept");
+  if (accept !== null) {
+    headers.set("accept", accept);
+  }
+  headers.set("x-airdust-ui-token", daemon.uiToken);
+
+  const method = request.method.toUpperCase();
+  const body = method === "GET" || method === "HEAD" ? undefined : await request.arrayBuffer();
+  const upstream = await fetch(target.toString(), {
+    method,
+    headers,
+    ...(body !== undefined ? { body } : {}),
+  });
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: upstream.headers,
+  });
+}
+
+async function serveStaticWebAsset(pathname: string, root: string): Promise<Response> {
+  const decoded = decodeURIComponent(pathname);
+  const requested = NodePath.resolve(root, `.${decoded}`);
+  const insideRoot = requested === root || requested.startsWith(`${root}${NodePath.sep}`);
+  if (!insideRoot) {
+    return new Response("Not found", { status: 404 });
+  }
+  const filePath =
+    NodePath.extname(requested) === "" ? NodePath.join(root, "index.html") : requested;
+  const response = await Electron.net.fetch(NodeURL.pathToFileURL(filePath).toString());
+  const headers = new Headers(response.headers);
+  headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  return new Response(response.body, { status: response.status, headers });
+}
+
+/**
+ * Serves the bundled web UI over `airdust://app/` and proxies `/api/*` directly to loopback
+ * `airdustd` while injecting `x-airdust-ui-token` strictly inside the Electron main process.
+ */
+export function handleAppProtocol(webDirectory: string, daemon: DaemonEndpoint): void {
+  const root = NodePath.resolve(webDirectory);
+  Electron.protocol.handle(APP_SCHEME, async (request) => {
+    const parsed = new URL(request.url);
+    if (parsed.pathname.startsWith("/api/")) {
+      return proxyDaemonApi(request, daemon);
+    }
+    return serveStaticWebAsset(parsed.pathname, root);
+  });
+}
