@@ -5,6 +5,8 @@ import * as NodeFS from "node:fs";
 /** One event snapshot returned by the bundled Swift `airdust-calendar-helper` (`EventKit`). */
 export interface EventKitExportedEvent {
   readonly accountId: string;
+  readonly sourceTitle?: string | undefined;
+  readonly sourceType?: string | undefined;
   readonly calendarId: string;
   readonly calendarTitle: string;
   readonly providerEventId: string;

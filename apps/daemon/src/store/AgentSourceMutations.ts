@@ -221,7 +221,7 @@ function applyMailConfigChanges(
   store.db
     .prepare(`UPDATE accounts SET enabled = ?, label = ? WHERE source = 'mail' AND is_personal = 1`)
     .run(nextMail.personalEnabled ? 1 : 0, nextMail.personalLabel);
-  if (startModeChanged) {
+  if (startModeChanged && nextMail.startMode === "zero") {
     store.db
       .prepare(
         `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
@@ -252,11 +252,7 @@ export function saveSourceConfig<K extends ConfiguredSourceId>(
     .run(JSON.stringify(next), Date.now());
 
   if (sourceId === "mail") {
-    applyMailConfigChanges(
-      store,
-      next.mail,
-      (patch as Partial<SourceConfigMap["mail"]>).startMode !== undefined,
-    );
+    applyMailConfigChanges(store, next.mail, existing.mail.startMode !== next.mail.startMode);
   } else if (sourceId === "teams") {
     applyChannelToggles(store, [
       ["product-launch", next.teams.channels.launch],

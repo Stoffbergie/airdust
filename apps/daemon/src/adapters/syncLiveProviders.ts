@@ -99,11 +99,21 @@ function isTeamsMeetingUrl(rawUrl: string | undefined): boolean {
 }
 
 function classifyEventTone(ev: EventKitExportedEvent): "personal" | "work" | "teams" {
-  const hay = `${ev.accountId} ${ev.calendarId} ${ev.calendarTitle}`.toLowerCase();
+  const hay =
+    `${ev.sourceTitle ?? ""} ${ev.accountId} ${ev.calendarId} ${ev.calendarTitle}`.toLowerCase();
   if (hay.includes("teams") || isTeamsMeetingUrl(ev.url)) {
     return "teams";
   }
-  if (hay.includes("icloud") || hay.includes("personal") || hay.includes("home")) {
+  if (
+    ev.sourceType === "local" ||
+    ev.sourceType === "birthdays" ||
+    ev.sourceType === "mobileme" ||
+    hay.includes("icloud") ||
+    hay.includes("personal") ||
+    hay.includes("home") ||
+    hay.includes("family") ||
+    hay.includes("birthday")
+  ) {
     return "personal";
   }
   return "work";

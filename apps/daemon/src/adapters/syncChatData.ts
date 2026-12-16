@@ -7,8 +7,14 @@ const DAY_MS = 86_400_000;
 
 function seedChannelsAndIdentities(store: StoreDb, nowMs: number): void {
   const insContainer = store.db.prepare(
-    `INSERT OR REPLACE INTO containers(id, account_id, source, kind, external_id, workspace_name, name, topic, unread_count, member_count, is_included)
-     VALUES (?, ?, ?, 'channel', ?, ?, ?, ?, ?, ?, 1)`,
+    `INSERT INTO containers(id, account_id, source, kind, external_id, workspace_name, name, topic, unread_count, member_count, is_included)
+     VALUES (?, ?, ?, 'channel', ?, ?, ?, ?, ?, ?, 1)
+     ON CONFLICT(id) DO UPDATE SET
+       workspace_name = excluded.workspace_name,
+       name = excluded.name,
+       topic = excluded.topic,
+       unread_count = excluded.unread_count,
+       member_count = excluded.member_count`,
   );
   for (const ch of CHANNELS_SEED) {
     insContainer.run(ch.id, ch.acc, ch.src, ch.id, ch.ws, ch.name, ch.topic, ch.unread, ch.members);
@@ -19,8 +25,11 @@ function seedChannelsAndIdentities(store: StoreDb, nowMs: number): void {
      ) VALUES ('teams:tidewell:dirk', 'teams', ?, 'mri', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const insDm = store.db.prepare(
-    `INSERT OR REPLACE INTO containers(id, account_id, source, kind, external_id, workspace_name, name, topic, unread_count, member_count, is_included)
-     VALUES (?, 'teams:tidewell:dirk', 'teams', 'dm', ?, 'Tidewell Teams', ?, ?, 0, 2, 1)`,
+    `INSERT INTO containers(id, account_id, source, kind, external_id, workspace_name, name, topic, unread_count, member_count, is_included)
+     VALUES (?, 'teams:tidewell:dirk', 'teams', 'dm', ?, 'Tidewell Teams', ?, ?, 0, 2, 1)
+     ON CONFLICT(id) DO UPDATE SET
+       name = excluded.name,
+       topic = excluded.topic`,
   );
   for (const m of MEMBERS_SEED) {
     insMember.run(m.sub, m.email, m.name, m.init, m.tint, m.av, m.self, m.pres, nowMs, m.dm);

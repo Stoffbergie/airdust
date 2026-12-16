@@ -20,7 +20,12 @@ export interface WorkspaceActionContext {
   readonly activeThreadParentId: string | null;
   readonly setMailDetail: (detail: MailThreadDetail | null) => void;
   readonly setRsvpHorizon: (horizon: RsvpHorizonView | null) => void;
-  readonly setSelectedInboxId: (id: string | null) => void;
+  readonly setSelectedInboxId: (
+    next: string | null | ((prev: string | null) => string | null),
+  ) => void;
+  readonly setInspectedHistoryId: (
+    next: string | null | ((prev: string | null) => string | null),
+  ) => void;
   readonly setAccountFilter: (acc: string | null) => void;
   readonly setSection: (sec: NavSection) => void;
   readonly setSelectedAgentId: (id: string) => void;
@@ -90,36 +95,48 @@ async function runStageMailReply(
 }
 
 function createInboxAndMailActions(ctx: WorkspaceActionContext) {
+  const clearRemovedSelection = (removedId: string) => {
+    ctx.setInspectedHistoryId((prev) => (prev === removedId ? null : prev));
+    ctx.setSelectedInboxId((prev) => (prev === removedId ? null : prev));
+  };
   return {
-    settleItem: (id: string) =>
+    settleItem: (id: string) => {
+      clearRemovedSelection(id);
       void runRpcWithToast(ctx, {
         method: "inbox.settle",
         params: { id },
         toastText: "Settled locally",
         undo: { inboxId: id },
-      }),
-    archiveItem: (id: string) =>
+      });
+    },
+    archiveItem: (id: string) => {
+      clearRemovedSelection(id);
       void runRpcWithToast(ctx, {
         method: "inbox.archive",
         params: { id },
         toastText: "Archived locally",
         undo: { inboxId: id },
-      }),
-    deleteItem: (id: string) =>
+      });
+    },
+    deleteItem: (id: string) => {
+      clearRemovedSelection(id);
       void runRpcWithToast(ctx, {
         method: "inbox.delete",
         params: { id },
         toastText: "Removed from inbox",
         undo: { inboxId: id },
-      }),
+      });
+    },
     toggleFlag: (id: string) => void runRpcWithToast(ctx, { method: "inbox.flag", params: { id } }),
-    snoozeItem: (id: string, label: string, wakeAt?: number) =>
+    snoozeItem: (id: string, label: string, wakeAt?: number) => {
+      clearRemovedSelection(id);
       void runRpcWithToast(ctx, {
         method: "inbox.snooze",
         params: { id, label, wakeAt },
         toastText: `Snoozed until ${label}`,
         undo: { inboxId: id },
-      }),
+      });
+    },
     stageMailReply: (input: StageMailReplyInput): Promise<boolean> => runStageMailReply(ctx, input),
     stageNewMail: (input: StageNewMailInput): Promise<boolean> =>
       runRpcWithToast(ctx, {
@@ -140,6 +157,8 @@ function createDraftActions(ctx: WorkspaceActionContext) {
       readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
     }) => void runRpcWithToast(ctx, { method: "drafts.update", params: { ...patch } }),
     approveDraft: (inboxId: string) => {
+      ctx.setInspectedHistoryId((prev) => (prev === inboxId ? null : prev));
+      ctx.setSelectedInboxId((prev) => (prev === inboxId ? null : prev));
       void (async () => {
         try {
           const res = await callDaemonRpc<{ readonly outboxId: string } | null>(

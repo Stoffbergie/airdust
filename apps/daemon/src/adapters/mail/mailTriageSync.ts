@@ -1,6 +1,7 @@
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
+import type { MailMembershipSets } from "./mailMetadata.ts";
 import {
   formatDayGroup,
   formatShortTime,
@@ -145,25 +146,25 @@ export function upsertMailInboxRow(
     );
 }
 
-export function reconcileRemovedMailRows(
-  store: StoreDb,
-  snapshotRowIds: ReadonlySet<string>,
-): void {
+export function reconcileRemovedMailRows(store: StoreDb, membership: MailMembershipSets): void {
   const existingItems = sqlAll<{ readonly id: string; readonly external_id: string }>(
     store.db,
     `SELECT id, external_id FROM items WHERE source = 'mail' AND kind = 'mail'`,
   );
   for (const row of existingItems) {
-    if (!snapshotRowIds.has(row.external_id)) {
+    if (!membership.activeRowIds.has(row.external_id)) {
       store.deleteItem(row.id);
     }
   }
-  const survivingThreads = new Set(
-    sqlAll<{ readonly thread_id: string }>(
-      store.db,
-      `SELECT DISTINCT thread_id FROM items WHERE source = 'mail' AND kind = 'mail'`,
-    ).map((r) => r.thread_id),
-  );
+  const survivingInboxThreads = new Set<string>();
+  for (const row of sqlAll<{ readonly external_id: string; readonly thread_id: string }>(
+    store.db,
+    `SELECT external_id, thread_id FROM items WHERE source = 'mail' AND kind = 'mail'`,
+  )) {
+    if (membership.inboxRowIds.has(row.external_id)) {
+      survivingInboxThreads.add(row.thread_id);
+    }
+  }
   const existingInbox = sqlAll<{
     readonly id: string;
     readonly account_id: string;
@@ -173,7 +174,7 @@ export function reconcileRemovedMailRows(
     `SELECT id, account_id, thread_id FROM inbox_items WHERE source = 'mail' AND kind = 'mail'`,
   );
   for (const row of existingInbox) {
-    if (!survivingThreads.has(row.thread_id)) {
+    if (!survivingInboxThreads.has(row.thread_id)) {
       store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(row.id);
       store.db.prepare(`DELETE FROM handles WHERE handle = ?`).run(`airdust:mail/${row.id}`);
       store.deleteEntityTrigrams(row.account_id, "attachment", row.id);

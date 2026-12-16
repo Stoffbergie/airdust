@@ -17,8 +17,16 @@ import type { ActiveModal, NavSection, SetupOrigin, SourceSetupId } from "./work
 function useWorkspaceUiState() {
   const [section, setSection] = useState<NavSection>("inbox");
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [accountFilter, setAccountFilter] = useState<string | null>(null);
+  const [accountFilter, setAccountFilterRaw] = useState<string | null>(null);
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(null);
+  const [inspectedHistoryId, setInspectedHistoryId] = useState<string | null>(null);
+  const setAccountFilter = useCallback(
+    (next: string | null | ((prev: string | null) => string | null)) => {
+      setInspectedHistoryId(null);
+      setAccountFilterRaw(next);
+    },
+    [],
+  );
   const [activeChannelId, setActiveChannelId] = useState("");
   const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
   const [selectedCalendarDayOverride, setSelectedCalendarDay] = useState<number | null>(null);
@@ -41,6 +49,8 @@ function useWorkspaceUiState() {
     setAccountFilter,
     selectedInboxId,
     setSelectedInboxId,
+    inspectedHistoryId,
+    setInspectedHistoryId,
     activeChannelId,
     setActiveChannelId,
     activeThreadParentId,
@@ -100,30 +110,22 @@ function openEventById(
   ui.setActiveModal("calendar-event");
 }
 
-/** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
-export function useAirdustWorkspace() {
-  const ui = useWorkspaceUiState();
-  const { peekCache, requestHoverPeek } = useHoverPeekCache();
-  const prefs = usePreferencesState(ui.setupStep !== null, ui.setActiveModal);
-  const { snapshot, daemonError, revision, refreshSnapshot } = useDaemonSnapshot();
-  const slices = deriveSnapshotSlices(snapshot, ui.accountFilter, ui.selectedInboxId);
-  const activeChannelId =
-    ui.activeChannelId || pickDefaultChannelId(slices.channels, slices.directMessages);
-  const chatLoad = useChatLoader({
-    section: ui.section,
-    activeChannelId,
-    activeThreadParentId: ui.activeThreadParentId,
-    revision,
-  });
-  const inboxLoad = useInboxItemLoader(slices.selectedInboxItem, revision);
-  const snoozeContext = useSnoozeLoader(ui.activeModal, revision);
-  const actions = createWorkspaceActions({
+function buildActionsForWorkspace(args: {
+  readonly ui: ReturnType<typeof useWorkspaceUiState>;
+  readonly slices: ReturnType<typeof deriveSnapshotSlices>;
+  readonly refreshSnapshot: () => Promise<void>;
+  readonly chatLoad: ReturnType<typeof useChatLoader>;
+  readonly inboxLoad: ReturnType<typeof useInboxItemLoader>;
+}) {
+  const { ui, slices, refreshSnapshot, chatLoad, inboxLoad } = args;
+  return createWorkspaceActions({
     refreshSnapshot,
     refreshActiveChat: chatLoad.refreshActiveChat,
     activeThreadParentId: ui.activeThreadParentId,
     setMailDetail: inboxLoad.setMailDetail,
     setRsvpHorizon: inboxLoad.setRsvpHorizon,
     setSelectedInboxId: ui.setSelectedInboxId,
+    setInspectedHistoryId: ui.setInspectedHistoryId,
     setAccountFilter: ui.setAccountFilter,
     setSection: ui.setSection,
     setSelectedAgentId: ui.setSelectedAgentId,
@@ -134,6 +136,30 @@ export function useAirdustWorkspace() {
     },
     setLastConnectedToken: ui.setLastConnectedToken,
   });
+}
+
+/** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
+export function useAirdustWorkspace() {
+  const ui = useWorkspaceUiState();
+  const { peekCache, requestHoverPeek } = useHoverPeekCache();
+  const prefs = usePreferencesState(ui.setupStep !== null, ui.setActiveModal);
+  const { snapshot, daemonError, revision, refreshSnapshot } = useDaemonSnapshot();
+  const slices = deriveSnapshotSlices(snapshot, {
+    accountFilter: ui.accountFilter,
+    selectedInboxId: ui.selectedInboxId,
+    inspectedHistoryId: ui.inspectedHistoryId,
+  });
+  const activeChannelId =
+    ui.activeChannelId || pickDefaultChannelId(slices.channels, slices.directMessages);
+  const chatLoad = useChatLoader({
+    section: ui.section,
+    activeChannelId,
+    activeThreadParentId: ui.activeThreadParentId,
+    revision,
+  });
+  const inboxLoad = useInboxItemLoader(slices.selectedInboxItem, revision);
+  const snoozeContext = useSnoozeLoader(ui.activeModal, revision);
+  const actions = buildActionsForWorkspace({ ui, slices, refreshSnapshot, chatLoad, inboxLoad });
 
   return {
     ...ui,
@@ -155,6 +181,7 @@ export function useAirdustWorkspace() {
     peekCache,
     requestHoverPeek,
     selectInboxItem: (id: string) => {
+      ui.setInspectedHistoryId(null);
       ui.setSelectedInboxId(id);
       void callDaemonRpc("inbox.markRead", { id }).then(() => refreshSnapshot());
     },

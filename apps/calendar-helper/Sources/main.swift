@@ -11,6 +11,8 @@ struct ExportedAttendee: Encodable {
 
 struct ExportedEvent: Encodable {
     let accountId: String
+    let sourceTitle: String
+    let sourceType: String
     let calendarId: String
     let calendarTitle: String
     let providerEventId: String
@@ -27,6 +29,18 @@ struct ExportedEvent: Encodable {
     let location: String?
     let url: String?
     let attendees: [ExportedAttendee]
+}
+
+func mapSourceType(_ sourceType: EKSourceType) -> String {
+    switch sourceType {
+    case .local: return "local"
+    case .exchange: return "exchange"
+    case .calDAV: return "caldav"
+    case .mobileMe: return "mobileme"
+    case .subscribed: return "subscribed"
+    case .birthdays: return "birthdays"
+    @unknown default: return "unknown"
+    }
 }
 
 func mapStatus(_ status: EKParticipantStatus) -> String {
@@ -80,6 +94,8 @@ func runSnapshot(daysBack: Int, daysAhead: Int) {
             let orgEmail = ev.organizer?.url.absoluteString.replacingOccurrences(of: "mailto:", with: "") ?? ""
             exported.append(ExportedEvent(
                 accountId: "calendar:\(ev.calendar.source.sourceIdentifier)",
+                sourceTitle: ev.calendar.source.title,
+                sourceType: mapSourceType(ev.calendar.source.sourceType),
                 calendarId: ev.calendar.calendarIdentifier,
                 calendarTitle: ev.calendar.title,
                 providerEventId: ev.eventIdentifier ?? UUID().uuidString,

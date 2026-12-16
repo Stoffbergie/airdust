@@ -53,28 +53,65 @@ function findKnowledgeHit(
   return null;
 }
 
+function resolveInboxSelection(
+  snapshot: WorkspaceSnapshot,
+  visibleInboxItems: WorkspaceSnapshot["inboxItems"],
+  selection: {
+    readonly accountFilter: string | null;
+    readonly selectedInboxId: string | null;
+    readonly inspectedHistoryId: string | null;
+  },
+): {
+  readonly selectedInboxItem: InboxItemView | null;
+  readonly selectedKnowledgeItem: SelectedKnowledgeItem;
+} {
+  const matchedVisible =
+    selection.selectedInboxId !== null
+      ? visibleInboxItems.find((item) => item.id === selection.selectedInboxId)
+      : undefined;
+  if (matchedVisible !== undefined) {
+    return { selectedInboxItem: matchedVisible, selectedKnowledgeItem: null };
+  }
+  const historyId =
+    selection.accountFilter === null &&
+    selection.inspectedHistoryId !== null &&
+    selection.selectedInboxId === selection.inspectedHistoryId
+      ? selection.inspectedHistoryId
+      : null;
+  if (historyId !== null) {
+    const matchedHistory = snapshot.allInboxItems.find((item) => item.id === historyId);
+    if (matchedHistory !== undefined) {
+      return { selectedInboxItem: matchedHistory, selectedKnowledgeItem: null };
+    }
+    const knowledge = findKnowledgeHit(snapshot, historyId);
+    if (knowledge !== null) {
+      return { selectedInboxItem: null, selectedKnowledgeItem: knowledge };
+    }
+  }
+  return { selectedInboxItem: visibleInboxItems[0] ?? null, selectedKnowledgeItem: null };
+}
+
 /** Derives filtered inbox selection and flat collection slices from a daemon `WorkspaceSnapshot`. */
 export function deriveSnapshotSlices(
   snapshot: WorkspaceSnapshot | null,
-  accountFilter: string | null,
-  selectedInboxId: string | null,
+  selection: {
+    readonly accountFilter: string | null;
+    readonly selectedInboxId: string | null;
+    readonly inspectedHistoryId: string | null;
+  },
 ) {
   if (snapshot === null) {
     return EMPTY_SNAPSHOT_SLICES;
   }
   const visibleInboxItems =
-    accountFilter === null
+    selection.accountFilter === null
       ? snapshot.inboxItems
-      : snapshot.inboxItems.filter((item) => item.account === accountFilter);
-  const matchedInbox =
-    selectedInboxId !== null
-      ? (visibleInboxItems.find((item) => item.id === selectedInboxId) ??
-        snapshot.allInboxItems.find((item) => item.id === selectedInboxId))
-      : undefined;
-  const selectedKnowledgeItem =
-    matchedInbox === undefined ? findKnowledgeHit(snapshot, selectedInboxId) : null;
-  const selectedInboxItem =
-    selectedKnowledgeItem !== null ? null : (matchedInbox ?? visibleInboxItems[0] ?? null);
+      : snapshot.inboxItems.filter((item) => item.account === selection.accountFilter);
+  const { selectedInboxItem, selectedKnowledgeItem } = resolveInboxSelection(
+    snapshot,
+    visibleInboxItems,
+    selection,
+  );
   return {
     inboxItems: snapshot.inboxItems,
     visibleInboxItems,

@@ -31,12 +31,12 @@ export interface MailEnvelopeRecord {
   readonly attachments: ReadonlyArray<{ readonly attachmentId: string; readonly name: string }>;
 }
 
-const EXCLUDED_MAILBOX_PATTERN =
+export const EXCLUDED_MAILBOX_PATTERN =
   /(?:^|\/)(?:\[gmail\]\/)?(?:trash|deleted(?:%20|\s)+messages|deleted(?:%20|\s)+items|junk|spam|bulk|drafts|archive|sent(?:%20|\s)+messages|sent(?:%20|\s)+mail|sent)(?:\.mbox)?$/i;
 
-const GMAIL_ALL_MAIL_PATTERN = /(?:^|\/)\[gmail\]\/all(?:%20|\s)+mail(?:\.mbox)?$/i;
+export const GMAIL_ALL_MAIL_PATTERN = /(?:^|\/)\[gmail\]\/all(?:%20|\s)+mail(?:\.mbox)?$/i;
 
-function decodeUrlSegment(segment: string): string {
+export function decodeUrlSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);
   } catch {

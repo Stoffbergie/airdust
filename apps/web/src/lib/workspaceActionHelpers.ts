@@ -188,7 +188,10 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
       ctx.setSection(targetSection);
       if (targetSection === "inbox") {
         ctx.setAccountFilter(null);
-        if (targetId !== undefined) ctx.setSelectedInboxId(targetId);
+        if (targetId !== undefined) {
+          ctx.setSelectedInboxId(targetId);
+          ctx.setInspectedHistoryId(targetId);
+        }
       } else if (targetSection === "calendar" && targetId !== undefined) {
         ctx.openCalendarEvent(targetId);
       }

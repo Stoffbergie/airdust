@@ -167,7 +167,8 @@ export class StoreDb {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            display_name = excluded.display_name, address = excluded.address,
-           is_personal = excluded.is_personal, freshness = excluded.freshness`,
+           is_personal = CASE WHEN accounts.is_personal = 1 THEN 1 ELSE excluded.is_personal END,
+           freshness = excluded.freshness`,
       )
       .run(
         input.id,

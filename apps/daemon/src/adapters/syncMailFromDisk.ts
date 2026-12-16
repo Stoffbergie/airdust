@@ -11,6 +11,7 @@ import {
   type SparseMailSnapshot,
 } from "./mail/envelopeReader.ts";
 import { htmlToParagraphs } from "./mail/htmlText.ts";
+import { readActiveMailMembership } from "./mail/mailMetadata.ts";
 import { ensureMailAccount, makeThreadAndInboxIds, personMeta } from "./mail/mailSyncHelpers.ts";
 import {
   reconcileRemovedMailRows,
@@ -172,13 +173,7 @@ export function syncMailFromDisk(
   const envelopes = readMailEnvelopes({ mailRoot: options.mailRoot, limit: 5000 });
   const startMode = querySourceConfigs(store.db).mail.startMode;
   const cutoffMs = resolveStartCutoffMs(store, options.nowMs);
-  const snapshotRowIds = new Set<string>();
-  for (let i = 0; i < nextSnapshot.rowIds.length; i += 1) {
-    const isDeleted = ((nextSnapshot.states[i] ?? 0) & 4) !== 0;
-    if (!isDeleted) {
-      snapshotRowIds.add(String(nextSnapshot.rowIds[i] ?? 0));
-    }
-  }
+  const membership = readActiveMailMembership(foundIndex.indexPath);
   store.transaction(() => {
     const byConv = new Map<string, Array<MailEnvelopeRecord>>();
     for (const env of envelopes) {
@@ -194,7 +189,7 @@ export function syncMailFromDisk(
         upsertMailInboxRow(store, { newest, nowMs: options.nowMs, startMode, cutoffMs, isFixture });
       }
     }
-    reconcileRemovedMailRows(store, snapshotRowIds);
+    reconcileRemovedMailRows(store, membership);
   });
   lastMailSnapshots.set(store, nextSnapshot);
   store.bumpRevision();
