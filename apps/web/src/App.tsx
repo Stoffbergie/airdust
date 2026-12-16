@@ -199,16 +199,18 @@ function SidebarColumn({ ws }: { readonly ws: Workspace }) {
             ))}
           </nav>
         </div>
-        <IconTooltip label="Settings">
-          <button
-            type="button"
-            onClick={() => ws.setActiveModal("settings")}
-            aria-label="Settings"
-            className="airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
-          >
-            <Settings size={15} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
+        <div className="airdust-no-drag">
+          <IconTooltip label="Settings">
+            <button
+              type="button"
+              onClick={() => ws.setActiveModal("settings")}
+              aria-label="Settings"
+              className="airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
+            >
+              <Settings size={15} strokeWidth={1.85} />
+            </button>
+          </IconTooltip>
+        </div>
       </div>
     );
   }

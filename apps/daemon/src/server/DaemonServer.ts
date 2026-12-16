@@ -131,6 +131,7 @@ export class DaemonServer {
       sendJson(res, 200, {
         ok: true,
         version: this.runtime.daemonVersion,
+        buildId: process.env["AIRDUST_DAEMON_BUILD_ID"] ?? "",
         mode: this.runtime.mode,
         allowSend: this.runtime.store.allowSend,
         revision: this.runtime.store.revision,

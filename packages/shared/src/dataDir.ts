@@ -8,7 +8,11 @@ export function defaultDataDir(options: {
   if (explicit !== undefined && explicit.length > 0) {
     return explicit;
   }
-  const base = options.homeDir.replace(/\/+$/, "");
+  let end = options.homeDir.length;
+  while (end > 0 && options.homeDir.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  const base = options.homeDir.slice(0, end);
   if (options.platform === "darwin") {
     return `${base}/Library/Application Support/Airdust`;
   }
