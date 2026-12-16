@@ -47,12 +47,18 @@ async function runDaemonCli(): Promise<void> {
     return;
   }
   const mode = parseDaemonMode(process.env["AIRDUST_MODE"]);
+  const shutdown = (): void => {
+    void server.stop().finally(() => {
+      process.exit(0);
+    });
+  };
   const server = new DaemonServer({
     dataDir: process.env["AIRDUST_DATA_DIR"],
     port: process.env["AIRDUST_PORT"] !== undefined ? Number(process.env["AIRDUST_PORT"]) : 4318,
     mode,
     allowSend: process.env["AIRDUST_ALLOW_SEND"] === "1",
     uiToken: process.env["AIRDUST_UI_TOKEN"],
+    onShutdownRequest: shutdown,
   });
   const bound = await server.start();
   console.log(
@@ -64,11 +70,6 @@ async function runDaemonCli(): Promise<void> {
       allowSend: server.runtime.store.allowSend,
     }),
   );
-  const shutdown = (): void => {
-    void server.stop().finally(() => {
-      process.exit(0);
-    });
-  };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }

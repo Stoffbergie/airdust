@@ -68,41 +68,26 @@ async function fetchDaemonHealth(port: number): Promise<DaemonHealth> {
   }
 }
 
-function isPidAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return false;
-  }
+async function requestAuthenticatedDaemonShutdown(port: number, uiToken: string): Promise<boolean> {
   try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function stopOwnedOutdatedDaemon(dataDir: string): Promise<boolean> {
-  const lockPath = NodePath.join(dataDir, "daemon.lock");
-  let pid: number;
-  try {
-    pid = Number(NodeFS.readFileSync(lockPath, "utf8").trim());
-  } catch {
-    return false;
-  }
-  if (!isPidAlive(pid)) {
-    return false;
-  }
-  try {
-    process.kill(pid, "SIGTERM");
+    const res = await fetch(`http://127.0.0.1:${String(port)}/api/shutdown`, {
+      method: "POST",
+      headers: { "x-airdust-ui-token": uiToken },
+    });
+    if (!res.ok) {
+      return false;
+    }
   } catch {
     return false;
   }
   for (let attempt = 0; attempt < STOP_POLL_ATTEMPTS; attempt += 1) {
-    if (!isPidAlive(pid)) {
+    const health = await fetchDaemonHealth(port);
+    if (!health.ok) {
       return true;
     }
     await sleep(HEALTH_POLL_INTERVAL_MS);
   }
-  return !isPidAlive(pid);
+  return false;
 }
 
 function spawnDetachedDaemon(options: {
@@ -150,8 +135,9 @@ async function waitForReadyDaemon(
 }
 
 /**
- * Reuses a matching local `airdustd` instance, replaces an owned outdated daemon after an app
- * upgrade, or launches the bundled standalone Node 26 SEA daemon in detached mode.
+ * Reuses a matching local `airdustd` instance, gracefully shuts down an outdated owned daemon over
+ * authenticated loopback RPC after an app upgrade, or launches the bundled standalone Node 26 SEA
+ * daemon in detached mode.
  */
 export async function ensureDaemonRunning(options: {
   readonly daemonBinaryPath: string;
@@ -167,12 +153,14 @@ export async function ensureDaemonRunning(options: {
   const existingToken = readUiToken(dataDir);
   const health = await fetchDaemonHealth(port);
   if (existingToken !== null && health.ok) {
-    if (isMatchingHealth(health, expectedBuildId) || !(await stopOwnedOutdatedDaemon(dataDir))) {
+    if (
+      isMatchingHealth(health, expectedBuildId) ||
+      !(await requestAuthenticatedDaemonShutdown(port, existingToken))
+    ) {
       return { port, uiToken: existingToken, dataDir };
     }
   }
 
-  NodeFS.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   if (!NodeFS.existsSync(options.daemonBinaryPath)) {
     throw new Error(`Bundled airdustd binary not found at ${options.daemonBinaryPath}`);
   }

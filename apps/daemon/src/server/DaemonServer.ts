@@ -22,6 +22,7 @@ export interface DaemonServerOptions extends DaemonRuntimeOptions {
   readonly port?: number | undefined;
   readonly socketPath?: string | undefined;
   readonly uiToken?: string | undefined;
+  readonly onShutdownRequest?: (() => void) | undefined;
 }
 
 /**
@@ -38,6 +39,7 @@ export class DaemonServer {
   private readonly unixServer: NodeHttp.Server;
   private readonly sseClients = new Set<NodeHttp.ServerResponse>();
   private readonly lockPath: string;
+  private readonly onShutdownRequest: (() => void) | undefined;
   private ownsLock = false;
 
   constructor(options: DaemonServerOptions = {}) {
@@ -46,6 +48,7 @@ export class DaemonServer {
     this.actualPort = this.port;
     this.socketPath = options.socketPath ?? NodePath.join(this.runtime.dataDir, "d.sock");
     this.lockPath = NodePath.join(this.runtime.dataDir, "daemon.lock");
+    this.onShutdownRequest = options.onShutdownRequest;
     this.uiToken =
       options.uiToken !== undefined && options.uiToken.trim().length > 0
         ? options.uiToken.trim()
@@ -117,6 +120,40 @@ export class DaemonServer {
     }
   }
 
+  private handleUiHealthRequest(req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse): void {
+    if (!isAllowedLoopbackHost(req.headers["host"], this.actualPort)) {
+      sendJson(res, 403, { ok: false, error: "Forbidden Host header" });
+      return;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      version: this.runtime.daemonVersion,
+      buildId: process.env["AIRDUST_DAEMON_BUILD_ID"] ?? "",
+      mode: this.runtime.mode,
+      allowSend: this.runtime.store.allowSend,
+      revision: this.runtime.store.revision,
+    });
+  }
+
+  private handleUiEventsRequest(
+    req: NodeHttp.IncomingMessage,
+    res: NodeHttp.ServerResponse,
+    parsedUrl: URL,
+  ): void {
+    const qTok = parsedUrl.searchParams.get("uiToken") ?? undefined;
+    if (!this.verifyUiRequestBoundary(req, res, false, qTok)) {
+      return;
+    }
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    res.write(`data: ${JSON.stringify({ revision: this.runtime.store.revision })}\n\n`);
+    this.sseClients.add(res);
+    req.on("close", () => this.sseClients.delete(res));
+  }
+
   private async handleUiHttp(
     req: NodeHttp.IncomingMessage,
     res: NodeHttp.ServerResponse,
@@ -124,37 +161,24 @@ export class DaemonServer {
     const parsedUrl = new URL(req.url ?? "/", "http://127.0.0.1");
     const pathname = parsedUrl.pathname;
     if (req.method === "GET" && pathname === "/api/health") {
-      if (!isAllowedLoopbackHost(req.headers["host"], this.actualPort)) {
-        sendJson(res, 403, { ok: false, error: "Forbidden Host header" });
-        return;
-      }
-      sendJson(res, 200, {
-        ok: true,
-        version: this.runtime.daemonVersion,
-        buildId: process.env["AIRDUST_DAEMON_BUILD_ID"] ?? "",
-        mode: this.runtime.mode,
-        allowSend: this.runtime.store.allowSend,
-        revision: this.runtime.store.revision,
-      });
+      this.handleUiHealthRequest(req, res);
       return;
     }
     if (req.method === "GET" && pathname === "/api/events") {
-      const qTok = parsedUrl.searchParams.get("uiToken") ?? undefined;
-      if (!this.verifyUiRequestBoundary(req, res, false, qTok)) {
-        return;
-      }
-      res.writeHead(200, {
-        "content-type": "text/event-stream",
-        "cache-control": "no-cache",
-        connection: "keep-alive",
-      });
-      res.write(`data: ${JSON.stringify({ revision: this.runtime.store.revision })}\n\n`);
-      this.sseClients.add(res);
-      req.on("close", () => this.sseClients.delete(res));
+      this.handleUiEventsRequest(req, res, parsedUrl);
       return;
     }
     if (req.method === "POST" && pathname === "/api/rpc") {
       await this.handleUiRpcRequest(req, res);
+      return;
+    }
+    if (req.method === "POST" && pathname === "/api/shutdown") {
+      if (!this.verifyUiRequestBoundary(req, res, false)) {
+        return;
+      }
+      sendJson(res, 200, { ok: true });
+      const trigger = this.onShutdownRequest ?? (() => void this.stop());
+      setImmediate(trigger);
       return;
     }
     sendJson(res, 404, { ok: false, error: "Not found" });

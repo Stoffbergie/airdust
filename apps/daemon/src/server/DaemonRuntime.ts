@@ -9,6 +9,7 @@ import { runProviderSyncPass } from "../adapters/syncAllProviders.ts";
 import { syncLiveEventKitAsync } from "../adapters/syncLiveProviders.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { hashBearerToken, loadOrCreateMacSecret } from "../store/connectionMac.ts";
+import { migrateLegacyMacDataDir } from "../store/legacyMigration.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import { SearchLane } from "../store/SearchLane.ts";
@@ -26,42 +27,6 @@ export interface DaemonRuntimeOptions {
 
 const DEFAULT_FIXTURE_NOW_MS = Date.UTC(2026, 11, 8, 9, 45);
 const DEFAULT_LIVE_SYNC_INTERVAL_MS = 15_000;
-const LEGACY_STATE_FILES = [
-  "store.sqlite",
-  "store.sqlite-wal",
-  "store.sqlite-shm",
-  "fixtures.sqlite",
-  "fixtures.sqlite-wal",
-  "fixtures.sqlite-shm",
-  "mac.key",
-] as const;
-
-function migrateLegacyMacDataDir(targetDir: string, explicitOverride: string | undefined): void {
-  if (
-    process.platform !== "darwin" ||
-    (explicitOverride !== undefined && explicitOverride.trim().length > 0)
-  ) {
-    return;
-  }
-  const legacyDir = NodePath.join(NodeOS.homedir(), ".airdust-dev");
-  if (legacyDir === targetDir || !NodeFS.existsSync(legacyDir)) {
-    return;
-  }
-  const targetHasState = LEGACY_STATE_FILES.some((name) =>
-    NodeFS.existsSync(NodePath.join(targetDir, name)),
-  );
-  if (targetHasState) {
-    return;
-  }
-  for (const name of LEGACY_STATE_FILES) {
-    const src = NodePath.join(legacyDir, name);
-    const dst = NodePath.join(targetDir, name);
-    if (NodeFS.existsSync(src) && !NodeFS.existsSync(dst)) {
-      NodeFS.copyFileSync(src, dst);
-      NodeFS.chmodSync(dst, 0o600);
-    }
-  }
-}
 
 /** Core daemon runtime coordinating `StoreDb`, `SearchLane`, `ScopeGuard`, and provider sync. */
 export class DaemonRuntime {
@@ -81,9 +46,9 @@ export class DaemonRuntime {
       homeDir: NodeOS.homedir(),
       override: options.dataDir,
     });
+    migrateLegacyMacDataDir(this.dataDir, options.dataDir);
     NodeFS.mkdirSync(this.dataDir, { recursive: true, mode: 0o700 });
     NodeFS.chmodSync(this.dataDir, 0o700);
-    migrateLegacyMacDataDir(this.dataDir, options.dataDir);
     this.mode = options.mode ?? (process.platform === "darwin" ? "live" : "local-fixtures");
     const dbFile = this.mode === "local-fixtures" ? "fixtures.sqlite" : "store.sqlite";
     const dbPath = NodePath.join(this.dataDir, dbFile);
