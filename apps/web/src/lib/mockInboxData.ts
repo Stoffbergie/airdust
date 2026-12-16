@@ -219,7 +219,7 @@ export const DIRECT_MESSAGES: ReadonlyArray<DirectMessageThread> = [
   },
 ];
 
-export const LAUNCH_CHANNEL_MESSAGES: ReadonlyArray<ChatEntry> = [
+const LAUNCH_CHANNEL_MESSAGES: ReadonlyArray<ChatEntry> = [
   {
     id: "m1",
     author: "Annelie Kruger",
@@ -247,6 +247,31 @@ export const LAUNCH_CHANNEL_MESSAGES: ReadonlyArray<ChatEntry> = [
     body: "Confirmed EventKit sync stayed quiet during sleep-wake testing. Ready for the 10:30 architecture sync whenever you are.",
   },
 ];
+
+export const CHANNEL_MESSAGES: Record<string, ReadonlyArray<ChatEntry>> = {
+  "product-launch": LAUNCH_CHANNEL_MESSAGES,
+  architecture: [
+    {
+      id: "arch-1",
+      author: "Joris Verhoeven",
+      initials: "JV",
+      tint: "e",
+      time: "10:15",
+      body: "Posted calendar benchmark notes from the EventKit observer. Cold reads stay under 4 ms across 18k events.",
+    },
+  ],
+  "design-crit": [
+    {
+      id: "crit-1",
+      author: "Ines Carvalho",
+      initials: "IC",
+      tint: "d",
+      time: "08:12",
+      body: "Updated Daylight and Cold carbon contrast notes for the sidebar rail and compact calendar rows.",
+    },
+  ],
+  "release-ops": [],
+};
 
 export const LAUNCH_THREAD_REPLIES: ReadonlyArray<ChatEntry> = [
   {

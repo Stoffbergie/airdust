@@ -9,11 +9,11 @@ import { MailDetailPane } from "./MailDetailPane.tsx";
 interface InboxWorkspaceViewProps {
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
-  readonly rsvpStatus: RsvpStatus;
+  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onSelectItem: (id: string) => void;
   readonly onSettle: (id: string) => void;
   readonly onToggleFlag: (id: string) => void;
-  readonly onChangeRsvp: (status: RsvpStatus) => void;
+  readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
   readonly onOpenSnooze: () => void;
@@ -24,7 +24,7 @@ interface InboxWorkspaceViewProps {
 export function InboxWorkspaceView({
   items,
   selectedItem,
-  rsvpStatus,
+  rsvpById,
   onSelectItem,
   onSettle,
   onToggleFlag,
@@ -65,8 +65,8 @@ export function InboxWorkspaceView({
       {selectedItem?.kind === "calendar" && (
         <InviteRsvpPane
           item={selectedItem}
-          rsvpStatus={rsvpStatus}
-          onChangeRsvp={onChangeRsvp}
+          rsvpStatus={rsvpById[selectedItem.id] ?? "pending"}
+          onChangeRsvp={(status) => onChangeRsvp(selectedItem.id, status)}
           onSettle={onSettle}
           onOpenSnooze={onOpenSnooze}
           onOpenCalendar={onOpenCalendar}

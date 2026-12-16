@@ -1,15 +1,17 @@
 import { useState } from "react";
 
+import type { TeamsSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface SourceTeamsPanelProps {
+  readonly initialConfig: TeamsSourceConfig;
   readonly fromSettings: boolean;
   readonly onBack: () => void;
-  readonly onSaveReturn: () => void;
-  readonly onContinue: () => void;
+  readonly onSaveReturn: (config: TeamsSourceConfig) => void;
+  readonly onContinue: (config: TeamsSourceConfig) => void;
 }
 
 const TEAM_ITEMS = [
@@ -34,20 +36,16 @@ const START_OPTIONS = [
 ];
 
 export function SourceTeamsPanel({
+  initialConfig,
   fromSettings,
   onBack,
   onSaveReturn,
   onContinue,
 }: SourceTeamsPanelProps) {
-  const [channels, setChannels] = useState({
-    dms: true,
-    launch: true,
-    arch: true,
-    crit: true,
-    ops: false,
-  });
-  const [startMode, setStartMode] = useState<"zero" | "unread">("zero");
-  const [silenceBanners, setSilenceBanners] = useState(true);
+  const [channels, setChannels] = useState(initialConfig.channels);
+  const [startMode, setStartMode] = useState<"zero" | "unread">(initialConfig.startMode);
+  const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
+  const currentConfig: TeamsSourceConfig = { channels, startMode, silenceBanners };
 
   const toggle = (key: keyof typeof channels) => {
     setChannels((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -115,8 +113,8 @@ export function SourceTeamsPanel({
 
       <SetupFooter
         onBack={onBack}
-        onSaveReturn={onSaveReturn}
-        onContinue={onContinue}
+        onSaveReturn={() => onSaveReturn(currentConfig)}
+        onContinue={() => onContinue(currentConfig)}
         continueLabel="Continue to Calendar"
         fromSettings={fromSettings}
       />

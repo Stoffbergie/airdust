@@ -15,11 +15,11 @@ function ActiveWorkspacePane({ ws }: { readonly ws: ReturnType<typeof useMockWor
       <InboxWorkspaceView
         items={ws.inboxItems}
         selectedItem={ws.selectedInboxItem}
-        rsvpStatus={ws.rsvpStatus}
+        rsvpById={ws.rsvpById}
         onSelectItem={ws.selectInboxItem}
         onSettle={ws.settleItem}
         onToggleFlag={ws.toggleFlag}
-        onChangeRsvp={ws.setRsvpStatus}
+        onChangeRsvp={ws.setInviteRsvp}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onOpenCompose={() => ws.setActiveModal("compose")}
         onOpenSnooze={() => ws.setActiveModal("snooze")}
@@ -44,7 +44,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: ReturnType<typeof useMockWor
   if (ws.section === "calendar") {
     return (
       <CalendarAgendaView
-        rsvpStatus={ws.rsvpStatus}
+        rsvpStatus={ws.rsvpById["invite-arch"] ?? "pending"}
         onOpenEventModal={() => ws.setActiveModal("calendar-event")}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onOpenInboxItem={(id) => ws.navigateTo("inbox", id)}
@@ -72,10 +72,11 @@ function ActiveWorkspacePane({ ws }: { readonly ws: ReturnType<typeof useMockWor
 /** Root UI shell for the Airdust macOS desktop renderer with interactive mock state. */
 export function App() {
   const ws = useMockWorkspace();
+  const archRsvp = ws.rsvpById["invite-arch"] ?? "pending";
   const sidebarCounts = {
     inbox: ws.inboxItems.length,
     chats: ws.inboxItems.filter((item) => item.kind === "channel").length,
-    calendarPending: ws.rsvpStatus === "pending" ? 1 : 0,
+    calendarPending: archRsvp === "pending" ? 1 : 0,
     agentsPending: ws.agents.filter((agent) => agent.statusBadge !== undefined).length,
     workMail: ws.inboxItems.filter((item) => item.account === "dirk@tidewell.co").length,
     personalMail: ws.inboxItems.filter((item) => item.account === "dirk@stoffberg.dev").length,
@@ -122,10 +123,10 @@ export function App() {
         activeModal={ws.activeModal}
         theme={ws.theme}
         sources={ws.sources}
-        rsvpStatus={ws.rsvpStatus}
+        rsvpStatus={archRsvp}
         onClose={() => ws.setActiveModal(null)}
         onChangeTheme={ws.setTheme}
-        onChangeRsvp={ws.setRsvpStatus}
+        onChangeRsvp={(status) => ws.setInviteRsvp("invite-arch", status)}
         onJumpTo={ws.navigateTo}
         onOpenCompose={() => ws.setActiveModal("compose")}
         onOpenSourceSetup={(src) => {
@@ -145,8 +146,9 @@ export function App() {
         <OnboardingOverlay
           step={ws.setupStep}
           origin={ws.setupOrigin}
+          sourceConfigs={ws.sourceConfigs}
           onChangeStep={ws.setSetupStep}
-          onMarkConfigured={ws.markSourceConfigured}
+          onSaveSourceConfig={ws.saveSourceConfig}
           onReturnToSettings={() => {
             ws.setSetupStep(null);
             ws.setActiveModal("settings");

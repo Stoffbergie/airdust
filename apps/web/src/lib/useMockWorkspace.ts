@@ -1,7 +1,7 @@
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { useState, useSyncExternalStore } from "react";
 
-import { INITIAL_AGENTS, INITIAL_SOURCES } from "./mockAgentsData.ts";
+import { INITIAL_AGENTS, INITIAL_SOURCE_CONFIGS, INITIAL_SOURCES } from "./mockAgentsData.ts";
 import { INITIAL_INBOX_ITEMS } from "./mockInboxData.ts";
 import type {
   ActiveModal,
@@ -12,6 +12,7 @@ import type {
   ResolvedThemeId,
   RsvpStatus,
   SetupOrigin,
+  SourceConfigMap,
   SourceSetupId,
   SourceStatusSummary,
   ThemeId,
@@ -78,15 +79,41 @@ function updateAgentRevoked(
   return agents.map((agent) => (agent.id !== agentId ? agent : { ...agent, revoked }));
 }
 
-function markSourceDone(
-  sources: ReadonlyArray<SourceStatusSummary>,
-  sourceId: ConfiguredSourceId,
-): ReadonlyArray<SourceStatusSummary> {
-  return sources.map((src) =>
-    src.id !== sourceId
-      ? src
-      : { ...src, configured: true, summary: src.configured ? src.summary : "Configured" },
-  );
+function countLabel(count: number, singular: string): string {
+  return `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
+}
+
+function formatSourceSummary<K extends ConfiguredSourceId>(
+  id: K,
+  config: SourceConfigMap[K],
+): string {
+  switch (id) {
+    case "mail": {
+      const cfg = config as SourceConfigMap["mail"];
+      const count = Number(cfg.workEnabled) + Number(cfg.personalEnabled);
+      return `${countLabel(count, "account")} · ${cfg.silenceBanners ? "Quiet mode on" : "Alerts on"}`;
+    }
+    case "teams": {
+      const ch = (config as SourceConfigMap["teams"]).channels;
+      return `Tidewell · ${countLabel(Number(ch.launch) + Number(ch.arch) + Number(ch.crit) + Number(ch.ops), "channel")}`;
+    }
+    case "calendar": {
+      const cals = (config as SourceConfigMap["calendar"]).cals;
+      return countLabel(Number(cals.work) + Number(cals.personal) + Number(cals.teams), "calendar");
+    }
+    case "notes": {
+      const f = (config as SourceConfigMap["notes"]).folders;
+      return countLabel(Number(f.work) + Number(f.meetings) + Number(f.personal), "folder");
+    }
+    case "reminders": {
+      const l = (config as SourceConfigMap["reminders"]).lists;
+      return countLabel(Number(l.work) + Number(l.followups) + Number(l.personal), "list");
+    }
+    case "slack": {
+      const c = (config as SourceConfigMap["slack"]).channels;
+      return `Acme Studio · ${countLabel(Number(c.engineering) + Number(c.design) + Number(c.general), "channel")}`;
+    }
+  }
 }
 
 function useGlobalShortcuts(onModal: (modal: ActiveModal) => void) {
@@ -99,6 +126,10 @@ function useInboxState() {
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(
     INITIAL_INBOX_ITEMS[0]?.id ?? null,
   );
+  const [rsvpById, setRsvpById] = useState<Record<string, RsvpStatus>>({
+    "invite-arch": "pending",
+    "invite-board": "pending",
+  });
 
   const selectedInboxItem =
     inboxItems.find((item) => item.id === selectedInboxId) ?? inboxItems[0] ?? null;
@@ -121,6 +152,10 @@ function useInboxState() {
     );
   };
 
+  const setInviteRsvp = (id: string, status: RsvpStatus) => {
+    setRsvpById((prev) => ({ ...prev, [id]: status }));
+  };
+
   return {
     inboxItems,
     selectedInboxItem,
@@ -128,6 +163,8 @@ function useInboxState() {
     selectInboxItem,
     settleItem,
     toggleFlag,
+    rsvpById,
+    setInviteRsvp,
   };
 }
 
@@ -138,15 +175,26 @@ export function useMockWorkspace() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const inbox = useInboxState();
   const [activeChannelId, setActiveChannelId] = useState("product-launch");
-  const [rsvpStatus, setRsvpStatus] = useState<RsvpStatus>("pending");
   const [agents, setAgents] = useState<ReadonlyArray<AgentConnection>>(INITIAL_AGENTS);
   const [selectedAgentId, setSelectedAgentId] = useState("inbox-assistant");
   const [sources, setSources] = useState<ReadonlyArray<SourceStatusSummary>>(INITIAL_SOURCES);
+  const [sourceConfigs, setSourceConfigs] = useState<SourceConfigMap>(INITIAL_SOURCE_CONFIGS);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
   const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>("onboarding");
 
   useGlobalShortcuts(setActiveModal);
+
+  const saveSourceConfig = <K extends ConfiguredSourceId>(id: K, config: SourceConfigMap[K]) => {
+    setSourceConfigs((prev) => ({ ...prev, [id]: config }));
+    setSources((prev) =>
+      prev.map((src) =>
+        src.id !== id
+          ? src
+          : { ...src, configured: true, summary: formatSourceSummary(id, config) },
+      ),
+    );
+  };
 
   return {
     theme,
@@ -159,8 +207,6 @@ export function useMockWorkspace() {
     ...inbox,
     activeChannelId,
     setActiveChannelId,
-    rsvpStatus,
-    setRsvpStatus,
     agents,
     selectedAgentId,
     setSelectedAgentId,
@@ -169,7 +215,8 @@ export function useMockWorkspace() {
       setAgents((p) => updateAgentRevoked(p, aId, revoked)),
     approveResearchCalendar: () => setAgents(approveResearchInList),
     sources,
-    markSourceConfigured: (id: ConfiguredSourceId) => setSources((p) => markSourceDone(p, id)),
+    sourceConfigs,
+    saveSourceConfig,
     activeModal,
     setActiveModal,
     setupStep,

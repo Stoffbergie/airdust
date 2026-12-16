@@ -1,4 +1,9 @@
-import type { AgentConnection, CalendarEventItem, SourceStatusSummary } from "./workspaceTypes.ts";
+import type {
+  AgentConnection,
+  CalendarEventItem,
+  SourceConfigMap,
+  SourceStatusSummary,
+} from "./workspaceTypes.ts";
 
 export const CALENDAR_EVENTS: ReadonlyArray<CalendarEventItem> = [
   {
@@ -137,7 +142,7 @@ export const INITIAL_AGENTS: ReadonlyArray<AgentConnection> = [
         id: "sc-r-teams",
         primary: "Tidewell",
         sourceKind: "Teams",
-        accessLabel: "Off",
+        accessLabel: "Read only",
         enabled: false,
       },
       {
@@ -179,7 +184,7 @@ export const INITIAL_AGENTS: ReadonlyArray<AgentConnection> = [
         id: "sc-c-cal",
         primary: "Work",
         sourceKind: "Calendar",
-        accessLabel: "Off",
+        accessLabel: "Read only",
         enabled: false,
       },
       {
@@ -203,3 +208,38 @@ export const INITIAL_SOURCES: ReadonlyArray<SourceStatusSummary> = [
   { id: "reminders", name: "Apple Reminders", summary: "Not configured", configured: false },
   { id: "slack", name: "Slack", summary: "Not configured", configured: false },
 ];
+
+export const INITIAL_SOURCE_CONFIGS: SourceConfigMap = {
+  mail: {
+    workEnabled: true,
+    personalEnabled: true,
+    startMode: "zero",
+    hideDock: true,
+    silenceBanners: true,
+  },
+  teams: {
+    channels: { dms: true, launch: true, arch: true, crit: true, ops: false },
+    startMode: "zero",
+    silenceBanners: true,
+  },
+  calendar: {
+    granted: true,
+    cals: { work: true, personal: true, teams: true },
+    mirrorBusy: false,
+  },
+  notes: {
+    folders: { work: true, meetings: true, personal: false },
+    placement: "search",
+  },
+  reminders: {
+    granted: false,
+    lists: { work: true, followups: true, personal: false },
+    surfaceInInbox: true,
+  },
+  slack: {
+    connected: false,
+    channels: { dms: true, engineering: true, design: true, general: false },
+    startMode: "zero",
+    silenceBanners: true,
+  },
+};

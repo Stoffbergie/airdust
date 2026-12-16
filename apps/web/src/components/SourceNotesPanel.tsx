@@ -1,16 +1,18 @@
 import { useState } from "react";
 
+import type { NotesSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 
 interface SourceNotesPanelProps {
+  readonly initialConfig: NotesSourceConfig;
   readonly onBack: () => void;
-  readonly onSave: () => void;
+  readonly onSave: (config: NotesSourceConfig) => void;
 }
 
-export function SourceNotesPanel({ onBack, onSave }: SourceNotesPanelProps) {
-  const [folders, setFolders] = useState({ work: true, meetings: true, personal: false });
-  const [placement, setPlacement] = useState<"search" | "sidebar">("search");
+export function SourceNotesPanel({ initialConfig, onBack, onSave }: SourceNotesPanelProps) {
+  const [folders, setFolders] = useState(initialConfig.folders);
+  const [placement, setPlacement] = useState<"search" | "sidebar">(initialConfig.placement);
 
   const toggle = (key: keyof typeof folders) => {
     setFolders((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -97,7 +99,7 @@ export function SourceNotesPanel({ onBack, onSave }: SourceNotesPanelProps) {
         </button>
         <button
           type="button"
-          onClick={onSave}
+          onClick={() => onSave({ folders, placement })}
           className="airdust-press h-[38px] cursor-pointer rounded-[9px] bg-accent px-5 text-[13.5px] font-semibold text-white hover:bg-accent-deep"
         >
           Save &amp; return

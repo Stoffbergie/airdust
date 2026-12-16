@@ -155,7 +155,11 @@ export function MailDetailPane({
         </div>
       </div>
 
-      <LockedComposerBar placeholder={`Reply to ${item.sender}...`} lockedAccount={item.account} />
+      <LockedComposerBar
+        key={item.id}
+        placeholder={`Reply to ${item.sender}...`}
+        lockedAccount={item.account}
+      />
     </main>
   );
 }

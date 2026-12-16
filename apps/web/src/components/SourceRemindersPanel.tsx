@@ -1,13 +1,15 @@
 import { useState } from "react";
 
+import type { RemindersSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface SourceRemindersPanelProps {
+  readonly initialConfig: RemindersSourceConfig;
   readonly onBack: () => void;
-  readonly onSave: () => void;
+  readonly onSave: (config: RemindersSourceConfig) => void;
 }
 
 const REMINDER_LISTS = [
@@ -16,10 +18,10 @@ const REMINDER_LISTS = [
   { id: "personal" as const, name: "Personal", meta: "Excluded by default" },
 ];
 
-export function SourceRemindersPanel({ onBack, onSave }: SourceRemindersPanelProps) {
-  const [granted, setGranted] = useState(false);
-  const [lists, setLists] = useState({ work: true, followups: true, personal: false });
-  const [surfaceInInbox, setSurfaceInInbox] = useState(true);
+export function SourceRemindersPanel({ initialConfig, onBack, onSave }: SourceRemindersPanelProps) {
+  const [granted, setGranted] = useState(initialConfig.granted);
+  const [lists, setLists] = useState(initialConfig.lists);
+  const [surfaceInInbox, setSurfaceInInbox] = useState(initialConfig.surfaceInInbox);
 
   const toggle = (key: keyof typeof lists) => {
     setLists((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -91,7 +93,7 @@ export function SourceRemindersPanel({ onBack, onSave }: SourceRemindersPanelPro
       <SetupFooter
         onBack={onBack}
         onSkip={onBack}
-        onSaveReturn={onSave}
+        onSaveReturn={() => onSave({ granted, lists, surfaceInInbox })}
         disabledLabel="Allow access to save"
         isDisabled={!granted}
       />

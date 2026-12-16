@@ -1,6 +1,7 @@
 import { CalendarDays, CheckCircle2, Clock } from "lucide-react";
 
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
+import { RsvpHorizonStrip } from "./RsvpHorizonStrip.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 interface InviteRsvpPaneProps {
@@ -20,20 +21,53 @@ const PILL_STYLES: Record<RsvpStatus, { readonly label: string; readonly cls: st
   declined: { label: "Declined", cls: "bg-danger-soft text-danger" },
 };
 
-const ATTENDEES = [
-  { initials: "JV", tint: "e" as const, name: "Joris Verhoeven", role: "Organizer" },
-  { initials: "AK", tint: "a" as const, name: "Annelie Kruger", role: undefined },
-  { initials: "TM", tint: "c" as const, name: "Thabo Mokoena", role: undefined },
-];
+interface InviteMetadata {
+  readonly dayLabel: string;
+  readonly dayNum: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly description: string;
+  readonly hasClash: boolean;
+  readonly attendees: ReadonlyArray<{
+    readonly initials: string;
+    readonly tint: "a" | "b" | "c" | "d" | "e";
+    readonly name: string;
+    readonly role?: string;
+  }>;
+}
 
-function archBlockClass(status: RsvpStatus): string {
-  if (status === "proposed" || status === "accepted") {
-    return "bg-[var(--ev-work-bg)] text-[var(--ev-work-fg)]";
+const ARCH_INVITE: InviteMetadata = {
+  dayLabel: "Tue",
+  dayNum: "15",
+  title: "Architecture sync",
+  subtitle: "Tuesday, 15 Dec · 10:30 – 11:15 · Teams meeting · Organized by Joris Verhoeven",
+  description:
+    "Walking through the cold-start benchmarks and ledger sync latency ahead of Thursday’s release. Bring any open edge cases from this morning’s build.",
+  hasClash: true,
+  attendees: [
+    { initials: "JV", tint: "e", name: "Joris Verhoeven", role: "Organizer" },
+    { initials: "AK", tint: "a", name: "Annelie Kruger" },
+    { initials: "TM", tint: "c", name: "Thabo Mokoena" },
+  ],
+};
+
+function getInviteMetadata(item: InboxItem): InviteMetadata {
+  if (item.id === "invite-arch") {
+    return ARCH_INVITE;
   }
-  if (status === "declined") {
-    return "bg-[var(--ev-past-bg)] text-ink-muted line-through opacity-50";
-  }
-  return "bg-[var(--sheet-canvas)] text-[var(--ev-work-fg)] shadow-[inset_0_0_0_1px_rgba(83,108,196,0.56)]";
+  return {
+    dayLabel: "Wed",
+    dayNum: "16",
+    title: item.sender,
+    subtitle: `Wednesday, 16 Dec · ${item.time.replace("Wed ", "")} – 15:30 · Teams meeting · Organized by Annelie Kruger`,
+    description:
+      "Quick dry run of the Q4 board deck slides 6 and 9 ahead of Thursday’s board call.",
+    hasClash: false,
+    attendees: [
+      { initials: "AK", tint: "a", name: "Annelie Kruger", role: "Organizer" },
+      { initials: "SH", tint: "b", name: "Sanne Hoekstra" },
+    ],
+  };
 }
 
 function RsvpStatusBanner({
@@ -92,60 +126,19 @@ function RsvpStatusBanner({
   );
 }
 
-function RsvpHorizonStrip({ rsvpStatus }: { readonly rsvpStatus: RsvpStatus }) {
-  const archLeft = rsvpStatus === "proposed" ? "left-[25%]" : "left-[37.5%]";
-  const showClash = rsvpStatus === "pending" || rsvpStatus === "accepted" || rsvpStatus === "maybe";
-
-  return (
-    <div className="my-5 border-y border-hairline py-4">
-      <div className="relative mb-2 h-[18px] text-[12px] text-ink-muted tabular-nums">
-        <span className="absolute left-0">09:00</span>
-        <span className="absolute left-[25%] -translate-x-1/2">10:00</span>
-        <span className="absolute left-[50%] -translate-x-1/2">11:00</span>
-        <span className="absolute left-[75%] -translate-x-1/2">12:00</span>
-        <span className="absolute right-0">13:00</span>
-      </div>
-      <div className="relative h-[104px]">
-        <div className="pointer-events-none absolute inset-x-0 top-0 bottom-5">
-          {["0%", "25%", "50%", "75%", "100%"].map((pos) => (
-            <span key={pos} style={{ left: pos }} className="absolute inset-y-0 w-px bg-hairline" />
-          ))}
-        </div>
-        {showClash && (
-          <div className="pointer-events-none absolute top-[40px] left-[50%] z-[2] h-[2px] w-[6.25%] rounded-full bg-danger" />
-        )}
-        <div className="pointer-events-none absolute top-0 bottom-5 left-[20%] z-[4] w-[1.5px] bg-accent">
-          <span className="absolute -top-[3px] -left-[3px] h-[7px] w-[7px] rounded-full bg-accent" />
-          <span className="absolute -bottom-[18px] left-1/2 -translate-x-1/2 text-[11px] font-semibold whitespace-nowrap text-accent-deep tabular-nums">
-            09:48
-          </span>
-        </div>
-        <div className="absolute top-1 left-0 z-[2] flex h-8 w-[12.5%] items-center overflow-hidden rounded-[6px] bg-[var(--ev-past-bg)] px-2.5 text-[12px] font-medium text-[var(--ev-past-fg)]">
-          Standup
-        </div>
-        {rsvpStatus === "pending" && (
-          <div className="absolute top-[46px] left-[25%] z-[2] flex h-8 w-[18.75%] items-center rounded-[6px] border border-dashed border-accent bg-accent-soft/40 px-2.5 text-[12px] font-semibold text-accent-deep">
-            Open 10:00
-          </div>
-        )}
-        <div
-          className={`absolute top-1 z-[3] flex h-8 w-[18.75%] items-center overflow-hidden rounded-[6px] px-2.5 text-[12px] font-semibold transition-all duration-200 ${archLeft} ${archBlockClass(rsvpStatus)}`}
-        >
-          <span className="truncate">Architecture sync</span>
-        </div>
-        <div className="absolute top-[46px] left-[50%] z-[3] flex h-8 w-[18.75%] items-center overflow-hidden rounded-[6px] bg-[var(--ev-personal-bg)] px-2.5 text-[12px] font-medium text-[var(--ev-personal-fg)]">
-          Dentist
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function AttendeeRows({ userLabel }: { readonly userLabel: string }) {
+function AttendeeRows({
+  attendees,
+  userLabel,
+}: {
+  readonly attendees: InviteMetadata["attendees"];
+  readonly userLabel: string;
+}) {
   return (
     <div>
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Attendees · 4</div>
-      {ATTENDEES.map((att) => (
+      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
+        Attendees · {attendees.length + 1}
+      </div>
+      {attendees.map((att) => (
         <div
           key={att.name}
           className="flex items-center justify-between border-b border-hairline py-2.5"
@@ -174,16 +167,18 @@ function AttendeeRows({ userLabel }: { readonly userLabel: string }) {
 
 function RsvpActionRow({
   rsvpStatus,
+  hasClash,
   onChangeRsvp,
   onOpenCalendar,
 }: {
   readonly rsvpStatus: RsvpStatus;
+  readonly hasClash: boolean;
   readonly onChangeRsvp: (status: RsvpStatus) => void;
   readonly onOpenCalendar: () => void;
 }) {
   return (
     <div className="mb-7 flex flex-wrap items-center gap-2">
-      {rsvpStatus === "pending" ? (
+      {hasClash && rsvpStatus === "pending" && (
         <button
           type="button"
           onClick={() => onChangeRsvp("proposed")}
@@ -191,7 +186,8 @@ function RsvpActionRow({
         >
           Propose 10:00 – 10:45
         </button>
-      ) : (
+      )}
+      {rsvpStatus !== "pending" && (
         <button
           type="button"
           onClick={onOpenCalendar}
@@ -230,6 +226,7 @@ export function InviteRsvpPane({
   onOpenCalendar,
 }: InviteRsvpPaneProps) {
   const pill = PILL_STYLES[rsvpStatus];
+  const meta = getInviteMetadata(item);
 
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden rounded-[14px]">
@@ -271,40 +268,45 @@ export function InviteRsvpPane({
           <div className="flex items-start gap-4">
             <div className="flex h-[52px] w-[48px] shrink-0 flex-col items-center justify-center rounded-[11px] border border-hairline-strong bg-surface-subtle">
               <span className="text-[10px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
-                Tue
+                {meta.dayLabel}
               </span>
               <span className="text-[21px] leading-tight font-bold tracking-[-0.03em] text-ink tabular-nums">
-                15
+                {meta.dayNum}
               </span>
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="text-[26px] leading-8 font-semibold tracking-[-0.025em] text-ink">
-                  Architecture sync
+                  {meta.title}
                 </h2>
                 <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-medium ${pill.cls}`}>
                   {pill.label}
                 </span>
               </div>
-              <div className="mt-1 text-[13.5px] text-ink-muted">
-                Tuesday, 15 Dec · 10:30 – 11:15 · Teams meeting · Organized by Joris Verhoeven
-              </div>
+              <div className="mt-1 text-[13.5px] text-ink-muted">{meta.subtitle}</div>
             </div>
           </div>
 
-          <RsvpStatusBanner rsvpStatus={rsvpStatus} onReset={() => onChangeRsvp("pending")} />
-          <RsvpHorizonStrip rsvpStatus={rsvpStatus} />
+          {meta.hasClash ? (
+            <>
+              <RsvpStatusBanner rsvpStatus={rsvpStatus} onReset={() => onChangeRsvp("pending")} />
+              <RsvpHorizonStrip rsvpStatus={rsvpStatus} />
+            </>
+          ) : (
+            <div className="my-5 border-t border-hairline" />
+          )}
+
           <RsvpActionRow
             rsvpStatus={rsvpStatus}
+            hasClash={meta.hasClash}
             onChangeRsvp={onChangeRsvp}
             onOpenCalendar={onOpenCalendar}
           />
 
           <p className="mb-7 max-w-[60ch] text-[14.5px] leading-[23px] text-ink-secondary">
-            Walking through the cold-start benchmarks and ledger sync latency ahead of Thursday’s
-            release. Bring any open edge cases from this morning’s build.
+            {meta.description}
           </p>
-          <AttendeeRows userLabel={pill.label} />
+          <AttendeeRows attendees={meta.attendees} userLabel={pill.label} />
         </div>
       </div>
     </main>

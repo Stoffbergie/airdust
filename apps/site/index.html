@@ -794,9 +794,9 @@
           </div>
 
           <div>
-            <input id="ag-inbox" name="site-agent" type="radio" checked style="display: none" />
-            <input id="ag-research" name="site-agent" type="radio" style="display: none" />
-            <input id="ag-cal" name="site-agent" type="radio" style="display: none" />
+            <input id="ag-inbox" name="site-agent" type="radio" checked class="sr-only" />
+            <input id="ag-research" name="site-agent" type="radio" class="sr-only" />
+            <input id="ag-cal" name="site-agent" type="radio" class="sr-only" />
 
             <div class="scope-sheet">
               <div class="scope-tabs">
@@ -832,7 +832,9 @@
                       >Off</span
                     >
                     <label class="site-sw"
-                      ><input type="checkbox" checked /><span class="site-sw-track"></span
+                      ><input type="checkbox" checked aria-label="Toggle Work mail access" /><span
+                        class="site-sw-track"
+                      ></span
                     ></label>
                   </div>
                 </div>
@@ -858,7 +860,12 @@
                       >Off</span
                     >
                     <label class="site-sw"
-                      ><input type="checkbox" checked /><span class="site-sw-track"></span
+                      ><input
+                        type="checkbox"
+                        checked
+                        aria-label="Toggle Tidewell Teams access" /><span
+                        class="site-sw-track"
+                      ></span
                     ></label>
                   </div>
                 </div>
@@ -884,7 +891,12 @@
                       >Off</span
                     >
                     <label class="site-sw"
-                      ><input type="checkbox" checked /><span class="site-sw-track"></span
+                      ><input
+                        type="checkbox"
+                        checked
+                        aria-label="Toggle Work calendar access" /><span
+                        class="site-sw-track"
+                      ></span
                     ></label>
                   </div>
                 </div>
@@ -931,7 +943,12 @@
       </section>
 
       <section id="calendar" class="band-horizon">
-        <input id="site-prop" type="checkbox" style="display: none" />
+        <input
+          id="site-prop"
+          type="checkbox"
+          class="sr-only"
+          aria-label="Toggle proposed 10:00 slot for Architecture sync"
+        />
 
         <div class="wrap" style="text-align: center">
           <h2
@@ -972,7 +989,7 @@
             "
           ></div>
 
-          <div class="wrap" style="position: relative; height: 262px">
+          <div class="wrap hz-stage-inner" style="position: relative; height: 262px">
             <div
               style="
                 position: absolute;

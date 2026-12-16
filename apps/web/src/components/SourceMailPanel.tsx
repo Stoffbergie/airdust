@@ -1,16 +1,18 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";
 
+import type { MailSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface SourceMailPanelProps {
+  readonly initialConfig: MailSourceConfig;
   readonly fromSettings: boolean;
   readonly onBack: () => void;
-  readonly onSaveReturn: () => void;
-  readonly onContinue: () => void;
+  readonly onSaveReturn: (config: MailSourceConfig) => void;
+  readonly onContinue: (config: MailSourceConfig) => void;
 }
 
 const START_OPTIONS = [
@@ -27,16 +29,24 @@ const START_OPTIONS = [
 ];
 
 export function SourceMailPanel({
+  initialConfig,
   fromSettings,
   onBack,
   onSaveReturn,
   onContinue,
 }: SourceMailPanelProps) {
-  const [workEnabled, setWorkEnabled] = useState(true);
-  const [personalEnabled, setPersonalEnabled] = useState(true);
-  const [startMode, setStartMode] = useState<"zero" | "unread">("zero");
-  const [hideDock, setHideDock] = useState(true);
-  const [silenceBanners, setSilenceBanners] = useState(true);
+  const [workEnabled, setWorkEnabled] = useState(initialConfig.workEnabled);
+  const [personalEnabled, setPersonalEnabled] = useState(initialConfig.personalEnabled);
+  const [startMode, setStartMode] = useState<"zero" | "unread">(initialConfig.startMode);
+  const [hideDock, setHideDock] = useState(initialConfig.hideDock);
+  const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
+  const currentConfig: MailSourceConfig = {
+    workEnabled,
+    personalEnabled,
+    startMode,
+    hideDock,
+    silenceBanners,
+  };
 
   return (
     <SourceSetupShell stepIndex={fromSettings ? undefined : 1}>
@@ -111,8 +121,8 @@ export function SourceMailPanel({
 
       <SetupFooter
         onBack={onBack}
-        onSaveReturn={onSaveReturn}
-        onContinue={onContinue}
+        onSaveReturn={() => onSaveReturn(currentConfig)}
+        onContinue={() => onContinue(currentConfig)}
         continueLabel="Continue to Teams"
         fromSettings={fromSettings}
       />

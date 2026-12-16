@@ -1,6 +1,6 @@
 import { CheckCircle2, Clock, Hash, MessageSquare } from "lucide-react";
 
-import { LAUNCH_CHANNEL_MESSAGES } from "../lib/mockInboxData.ts";
+import { CHANNEL_MESSAGES } from "../lib/mockInboxData.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -60,7 +60,7 @@ export function InboxChatPane({
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[740px] space-y-5 px-10 py-7">
           <div className="text-[12px] font-medium text-ink-muted">Today</div>
-          {LAUNCH_CHANNEL_MESSAGES.map((msg) => (
+          {(CHANNEL_MESSAGES[item.sender] ?? []).map((msg) => (
             <div
               key={msg.id}
               className={`rounded-[10px] p-3 ${msg.highlighted ? "bg-surface-selected" : ""}`}
@@ -90,6 +90,7 @@ export function InboxChatPane({
       </div>
 
       <LockedComposerBar
+        key={item.id}
         placeholder={`Message #${item.sender}...`}
         lockedAccount="Tidewell Teams"
       />

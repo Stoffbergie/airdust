@@ -1,4 +1,9 @@
-import type { ConfiguredSourceId, SetupOrigin, SourceSetupId } from "../lib/workspaceTypes.ts";
+import type {
+  ConfiguredSourceId,
+  SetupOrigin,
+  SourceConfigMap,
+  SourceSetupId,
+} from "../lib/workspaceTypes.ts";
 import { ConnectAgentPanel } from "./ConnectAgentPanel.tsx";
 import { OnboardingChoosePanel } from "./OnboardingChoosePanel.tsx";
 import { SourceCalendarPanel } from "./SourceCalendarPanel.tsx";
@@ -11,8 +16,12 @@ import { SourceTeamsPanel } from "./SourceTeamsPanel.tsx";
 interface OnboardingOverlayProps {
   readonly step: SourceSetupId;
   readonly origin: SetupOrigin;
+  readonly sourceConfigs: SourceConfigMap;
   readonly onChangeStep: (step: SourceSetupId) => void;
-  readonly onMarkConfigured: (sourceId: ConfiguredSourceId) => void;
+  readonly onSaveSourceConfig: <K extends ConfiguredSourceId>(
+    sourceId: K,
+    config: SourceConfigMap[K],
+  ) => void;
   readonly onReturnToSettings: () => void;
   readonly onCloseToAgents: () => void;
   readonly onFinishOnboarding: () => void;
@@ -20,27 +29,59 @@ interface OnboardingOverlayProps {
 
 function AdditionalSourceStep({
   step,
+  sourceConfigs,
   onBack,
-  onSaveSource,
+  onSaveSourceConfig,
+  onReturnToSettings,
 }: {
   readonly step: "notes" | "reminders" | "slack";
+  readonly sourceConfigs: SourceConfigMap;
   readonly onBack: () => void;
-  readonly onSaveSource: (source: "notes" | "reminders" | "slack") => void;
+  readonly onSaveSourceConfig: OnboardingOverlayProps["onSaveSourceConfig"];
+  readonly onReturnToSettings: () => void;
 }) {
   if (step === "notes") {
-    return <SourceNotesPanel onBack={onBack} onSave={() => onSaveSource("notes")} />;
+    return (
+      <SourceNotesPanel
+        initialConfig={sourceConfigs.notes}
+        onBack={onBack}
+        onSave={(config) => {
+          onSaveSourceConfig("notes", config);
+          onReturnToSettings();
+        }}
+      />
+    );
   }
   if (step === "reminders") {
-    return <SourceRemindersPanel onBack={onBack} onSave={() => onSaveSource("reminders")} />;
+    return (
+      <SourceRemindersPanel
+        initialConfig={sourceConfigs.reminders}
+        onBack={onBack}
+        onSave={(config) => {
+          onSaveSourceConfig("reminders", config);
+          onReturnToSettings();
+        }}
+      />
+    );
   }
-  return <SourceSlackPanel onBack={onBack} onSave={() => onSaveSource("slack")} />;
+  return (
+    <SourceSlackPanel
+      initialConfig={sourceConfigs.slack}
+      onBack={onBack}
+      onSave={(config) => {
+        onSaveSourceConfig("slack", config);
+        onReturnToSettings();
+      }}
+    />
+  );
 }
 
 export function OnboardingOverlay({
   step,
   origin,
+  sourceConfigs,
   onChangeStep,
-  onMarkConfigured,
+  onSaveSourceConfig,
   onReturnToSettings,
   onCloseToAgents,
   onFinishOnboarding,
@@ -64,14 +105,15 @@ export function OnboardingOverlay({
     case "mail":
       return (
         <SourceMailPanel
+          initialConfig={sourceConfigs.mail}
           fromSettings={fromSettings}
           onBack={() => handleBack("choose")}
-          onSaveReturn={() => {
-            onMarkConfigured("mail");
+          onSaveReturn={(config) => {
+            onSaveSourceConfig("mail", config);
             onReturnToSettings();
           }}
-          onContinue={() => {
-            onMarkConfigured("mail");
+          onContinue={(config) => {
+            onSaveSourceConfig("mail", config);
             onChangeStep("teams");
           }}
         />
@@ -79,14 +121,15 @@ export function OnboardingOverlay({
     case "teams":
       return (
         <SourceTeamsPanel
+          initialConfig={sourceConfigs.teams}
           fromSettings={fromSettings}
           onBack={() => handleBack("mail")}
-          onSaveReturn={() => {
-            onMarkConfigured("teams");
+          onSaveReturn={(config) => {
+            onSaveSourceConfig("teams", config);
             onReturnToSettings();
           }}
-          onContinue={() => {
-            onMarkConfigured("teams");
+          onContinue={(config) => {
+            onSaveSourceConfig("teams", config);
             onChangeStep("calendar");
           }}
         />
@@ -94,16 +137,18 @@ export function OnboardingOverlay({
     case "calendar":
       return (
         <SourceCalendarPanel
+          initialConfig={sourceConfigs.calendar}
           fromSettings={fromSettings}
           onBack={() => handleBack("teams")}
-          onSaveReturn={() => {
-            onMarkConfigured("calendar");
+          onSaveReturn={(config) => {
+            onSaveSourceConfig("calendar", config);
             onReturnToSettings();
           }}
-          onContinue={() => {
-            onMarkConfigured("calendar");
+          onContinue={(config) => {
+            onSaveSourceConfig("calendar", config);
             onChangeStep("agent");
           }}
+          onSkip={() => onChangeStep("agent")}
         />
       );
     case "notes":
@@ -112,11 +157,10 @@ export function OnboardingOverlay({
       return (
         <AdditionalSourceStep
           step={step}
+          sourceConfigs={sourceConfigs}
           onBack={() => handleBack("choose")}
-          onSaveSource={(source) => {
-            onMarkConfigured(source);
-            onReturnToSettings();
-          }}
+          onSaveSourceConfig={onSaveSourceConfig}
+          onReturnToSettings={onReturnToSettings}
         />
       );
     case "agent":

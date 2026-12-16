@@ -1,15 +1,18 @@
 import { useState } from "react";
 
+import type { CalendarSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface SourceCalendarPanelProps {
+  readonly initialConfig: CalendarSourceConfig;
   readonly fromSettings: boolean;
   readonly onBack: () => void;
-  readonly onSaveReturn: () => void;
-  readonly onContinue: () => void;
+  readonly onSaveReturn: (config: CalendarSourceConfig) => void;
+  readonly onContinue: (config: CalendarSourceConfig) => void;
+  readonly onSkip: () => void;
 }
 
 const CAL_ITEMS = [
@@ -19,14 +22,17 @@ const CAL_ITEMS = [
 ];
 
 export function SourceCalendarPanel({
+  initialConfig,
   fromSettings,
   onBack,
   onSaveReturn,
   onContinue,
+  onSkip,
 }: SourceCalendarPanelProps) {
-  const [granted, setGranted] = useState(true);
-  const [cals, setCals] = useState({ work: true, personal: true, teams: true });
-  const [mirrorBusy, setMirrorBusy] = useState(false);
+  const [granted, setGranted] = useState(initialConfig.granted);
+  const [cals, setCals] = useState(initialConfig.cals);
+  const [mirrorBusy, setMirrorBusy] = useState(initialConfig.mirrorBusy);
+  const currentConfig: CalendarSourceConfig = { granted, cals, mirrorBusy };
 
   const toggle = (key: keyof typeof cals) => {
     setCals((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -102,9 +108,9 @@ export function SourceCalendarPanel({
 
       <SetupFooter
         onBack={onBack}
-        onSkip={onContinue}
-        onSaveReturn={onSaveReturn}
-        onContinue={onContinue}
+        onSkip={onSkip}
+        onSaveReturn={() => onSaveReturn(currentConfig)}
+        onContinue={() => onContinue(currentConfig)}
         continueLabel="Continue"
         disabledLabel="Allow access to continue"
         isDisabled={!granted}

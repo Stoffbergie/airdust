@@ -61,6 +61,18 @@ a {
   z-index: 1;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .app-stage-img {
   width: 100%;
   height: auto;
@@ -627,6 +639,15 @@ body {
   top: 114px;
   z-index: 3;
 }
+#ag-inbox:focus-visible ~ .scope-sheet label[for="ag-inbox"],
+#ag-research:focus-visible ~ .scope-sheet label[for="ag-research"],
+#ag-cal:focus-visible ~ .scope-sheet label[for="ag-cal"],
+.site-sw input:focus-visible + .site-sw-track,
+#site-prop:focus-visible ~ .hz-stage label[for="site-prop"] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 #site-prop:checked ~ .hz-stage .hz-arch {
   left: 12.5%;
   background: #e9eefc;

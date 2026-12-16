@@ -1,13 +1,15 @@
 import { useState } from "react";
 
+import type { SlackSourceConfig } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface SourceSlackPanelProps {
+  readonly initialConfig: SlackSourceConfig;
   readonly onBack: () => void;
-  readonly onSave: () => void;
+  readonly onSave: (config: SlackSourceConfig) => void;
 }
 
 const SLACK_CHANNELS = [
@@ -22,16 +24,11 @@ const START_OPTIONS = [
   { id: "unread" as const, title: "Bring unread", desc: "Include active unread threads" },
 ];
 
-export function SourceSlackPanel({ onBack, onSave }: SourceSlackPanelProps) {
-  const [connected, setConnected] = useState(false);
-  const [channels, setChannels] = useState({
-    dms: true,
-    engineering: true,
-    design: true,
-    general: false,
-  });
-  const [startMode, setStartMode] = useState<"zero" | "unread">("zero");
-  const [silenceBanners, setSilenceBanners] = useState(true);
+export function SourceSlackPanel({ initialConfig, onBack, onSave }: SourceSlackPanelProps) {
+  const [connected, setConnected] = useState(initialConfig.connected);
+  const [channels, setChannels] = useState(initialConfig.channels);
+  const [startMode, setStartMode] = useState<"zero" | "unread">(initialConfig.startMode);
+  const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
 
   const toggle = (key: keyof typeof channels) => {
     setChannels((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -119,7 +116,7 @@ export function SourceSlackPanel({ onBack, onSave }: SourceSlackPanelProps) {
       <SetupFooter
         onBack={onBack}
         onSkip={onBack}
-        onSaveReturn={onSave}
+        onSaveReturn={() => onSave({ connected, channels, startMode, silenceBanners })}
         disabledLabel="Connect workspace to save"
         isDisabled={!connected}
       />

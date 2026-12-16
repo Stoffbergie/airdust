@@ -125,3 +125,73 @@ export interface SourceStatusSummary {
   readonly summary: string;
   readonly configured: boolean;
 }
+
+export interface MailSourceConfig {
+  readonly workEnabled: boolean;
+  readonly personalEnabled: boolean;
+  readonly startMode: "zero" | "unread";
+  readonly hideDock: boolean;
+  readonly silenceBanners: boolean;
+}
+
+export interface TeamsSourceConfig {
+  readonly channels: {
+    readonly dms: boolean;
+    readonly launch: boolean;
+    readonly arch: boolean;
+    readonly crit: boolean;
+    readonly ops: boolean;
+  };
+  readonly startMode: "zero" | "unread";
+  readonly silenceBanners: boolean;
+}
+
+export interface CalendarSourceConfig {
+  readonly granted: boolean;
+  readonly cals: {
+    readonly work: boolean;
+    readonly personal: boolean;
+    readonly teams: boolean;
+  };
+  readonly mirrorBusy: boolean;
+}
+
+export interface NotesSourceConfig {
+  readonly folders: {
+    readonly work: boolean;
+    readonly meetings: boolean;
+    readonly personal: boolean;
+  };
+  readonly placement: "search" | "sidebar";
+}
+
+export interface RemindersSourceConfig {
+  readonly granted: boolean;
+  readonly lists: {
+    readonly work: boolean;
+    readonly followups: boolean;
+    readonly personal: boolean;
+  };
+  readonly surfaceInInbox: boolean;
+}
+
+export interface SlackSourceConfig {
+  readonly connected: boolean;
+  readonly channels: {
+    readonly dms: boolean;
+    readonly engineering: boolean;
+    readonly design: boolean;
+    readonly general: boolean;
+  };
+  readonly startMode: "zero" | "unread";
+  readonly silenceBanners: boolean;
+}
+
+export interface SourceConfigMap {
+  readonly mail: MailSourceConfig;
+  readonly teams: TeamsSourceConfig;
+  readonly calendar: CalendarSourceConfig;
+  readonly notes: NotesSourceConfig;
+  readonly reminders: RemindersSourceConfig;
+  readonly slack: SlackSourceConfig;
+}
