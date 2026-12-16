@@ -53,16 +53,20 @@ func mapStatus(_ status: EKParticipantStatus) -> String {
     }
 }
 
+final class AccessBox: @unchecked Sendable {
+    var granted = false
+}
+
 func runSnapshot(daysBack: Int, daysAhead: Int) {
     let store = EKEventStore()
     let semaphore = DispatchSemaphore(value: 0)
-    var granted = false
+    let box = AccessBox()
     store.requestFullAccessToEvents { ok, _ in
-        granted = ok
+        box.granted = ok
         semaphore.signal()
     }
     semaphore.wait()
-    guard granted else {
+    guard box.granted else {
         print("{\"error\":\"calendar_permission_denied\"}")
         return
     }
@@ -77,9 +81,10 @@ func runSnapshot(daysBack: Int, daysAhead: Int) {
         let chunkEnd = min(end, cursor.addingTimeInterval(maxChunkSeconds))
         let predicate = store.predicateForEvents(withStart: cursor, end: chunkEnd, calendars: nil)
         for ev in store.events(matching: predicate) {
-            let startMs = Int64(ev.startDate.timeIntervalSince1970 * 1000)
-            let endMs = Int64(ev.endDate.timeIntervalSince1970 * 1000)
-            let occDate = ev.occurrenceDate ?? ev.startDate
+            guard let startDate = ev.startDate, let endDate = ev.endDate else { continue }
+            let startMs = Int64(startDate.timeIntervalSince1970 * 1000)
+            let endMs = Int64(endDate.timeIntervalSince1970 * 1000)
+            let occDate: Date = ev.occurrenceDate ?? startDate
             let occKey = "orig:\(Int64(occDate.timeIntervalSince1970 * 1000))"
             let attendees = (ev.attendees ?? []).map { att in
                 let rawUrl = att.url.absoluteString.replacingOccurrences(of: "mailto:", with: "")
