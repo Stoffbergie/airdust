@@ -3,79 +3,1712 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Airdust — Local communication, calendar, and CLI for Mac</title>
+    <title>Airdust · Clear the air.</title>
     <meta
       name="description"
-      content="One fast, local-first Mac app, daemon, CLI, and MCP server unifying Mail, Teams, Calendar, and desktop communication under one store."
+      content="Mail, Teams, and Calendar in one calm Mac app. Plug in Claude or Codex for instant local answers across all three."
     />
     <link rel="canonical" href="https://airdust.stoff.dev/" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="light" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Airdust" />
     <meta property="og:url" content="https://airdust.stoff.dev/" />
-    <meta property="og:title" content="Airdust" />
+    <meta property="og:title" content="Airdust · Clear the air." />
     <meta
       property="og:description"
-      content="Fast, local-first Mac communication, calendar, CLI, and MCP server built from Maildust and Teamdust."
+      content="Mail, Teams, and Calendar in one calm Mac app. Plug in Claude or Codex for instant local answers across all three."
     />
+    <meta property="og:image" content="https://airdust.stoff.dev/images/app-preview.jpg" />
     <link rel="stylesheet" href="/src/styles/site.css" />
   </head>
   <body>
-    <main class="shell">
-      <header class="top">
-        <span class="wordmark">Airdust</span>
-        <nav class="nav" aria-label="Links">
-          <a href="https://github.com/Stoffbergie/airdust">GitHub</a>
-          <a href="https://maildust.stoff.dev">Maildust</a>
-          <a href="https://teamdust.stoff.dev">Teamdust</a>
-        </nav>
-      </header>
+    <section class="band-hero">
+      <div class="hero-rays"></div>
 
-      <section class="hero">
-        <h1>One quiet, local-first Mac inbox for humans and tools.</h1>
-        <p class="lead">
-          Airdust brings Mail, Teams, Calendar, and future local desktop apps onto one
-          sub-millisecond SQLite store, one Rust CLI, and one account-scoped MCP server.
-        </p>
-      </section>
+      <svg
+        class="mote-svg"
+        viewBox="0 0 1440 720"
+        preserveAspectRatio="xMidYMin slice"
+        fill="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <filter id="moteBlur"><feGaussianBlur stdDeviation="2.4" /></filter>
+        </defs>
+        <circle cx="242" cy="148" r="1.4" fill="var(--color-sunlight)" opacity="0.82" />
+        <circle cx="318" cy="212" r="1.1" fill="#ffffff" opacity="0.65" />
+        <circle cx="406" cy="116" r="1.8" fill="var(--color-sunlight)" opacity="0.72" />
+        <circle cx="488" cy="264" r="1.2" fill="var(--color-sunlight)" opacity="0.78" />
+        <circle cx="562" cy="176" r="1.5" fill="#ffffff" opacity="0.58" />
+        <circle cx="648" cy="96" r="1.3" fill="var(--color-sunlight)" opacity="0.70" />
+        <circle cx="774" cy="154" r="1.6" fill="var(--color-sunlight)" opacity="0.68" />
+        <circle cx="842" cy="242" r="1.1" fill="#ffffff" opacity="0.52" />
+        <circle cx="964" cy="182" r="1.4" fill="var(--color-sunlight)" opacity="0.62" />
+        <circle cx="1096" cy="236" r="1.2" fill="#ffffff" opacity="0.48" />
+        <circle cx="354" cy="348" r="1.5" fill="var(--color-sunlight)" opacity="0.74" />
+        <circle cx="526" cy="392" r="1.2" fill="#ffffff" opacity="0.56" />
+        <circle cx="294" cy="462" r="1.6" fill="var(--color-sunlight)" opacity="0.70" />
+        <circle
+          cx="212"
+          cy="288"
+          r="4.5"
+          fill="var(--color-sunlight)"
+          opacity="0.28"
+          filter="url(#moteBlur)"
+        />
+        <circle
+          cx="458"
+          cy="194"
+          r="5.5"
+          fill="var(--color-sunlight)"
+          opacity="0.22"
+          filter="url(#moteBlur)"
+        />
+        <circle cx="888" cy="128" r="4.8" fill="#ffffff" opacity="0.20" filter="url(#moteBlur)" />
+        <circle
+          cx="1142"
+          cy="312"
+          r="5.2"
+          fill="var(--color-sunlight)"
+          opacity="0.22"
+          filter="url(#moteBlur)"
+        />
+        <circle
+          cx="164"
+          cy="492"
+          r="6"
+          fill="var(--color-sunlight)"
+          opacity="0.26"
+          filter="url(#moteBlur)"
+        />
+      </svg>
 
-      <section class="grid" aria-label="Architecture pillars">
-        <article class="cell">
-          <h2>Local by default</h2>
-          <p>
-            Piggybacks the signed-in sessions already on your Mac. Reads stay on disk in
-            milliseconds with zero cloud proxy and zero idle bloat.
-          </p>
-        </article>
-        <article class="cell">
-          <h2>Unified notification inbox</h2>
-          <p>
-            Emails, DMs, channel messages, calendar invites, and drafts land in one keyboard-first
-            feed and open in their native pane.
-          </p>
-        </article>
-        <article class="cell">
-          <h2>Per-account scoped access</h2>
-          <p>
-            Mint tokens scoped to exact email, Teams, and calendar accounts with fail-closed
-            defaults and known-recipient outbound guardrails.
-          </p>
-        </article>
-        <article class="cell">
-          <h2>Always-on daemon, light UI</h2>
-          <p>
-            Closing the window frees Chromium RAM completely while the signed local daemon keeps
-            serving the CLI, MCP, and push sync.
-          </p>
-        </article>
-      </section>
+      <div class="wrap">
+        <header class="site-nav">
+          <div style="display: flex; align-items: center; gap: 10px; color: #ffffff">
+            <span
+              style="
+                width: 28px;
+                height: 28px;
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.18);
+                border: 1px solid rgba(255, 255, 255, 0.28);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+              "
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#ffffff"
+                stroke-width="2.1"
+                stroke-linecap="round"
+              >
+                <path d="M4.5 15.5c3.2-5 7.2-7.5 14.5-8.2" />
+                <path d="M8.5 19c2.6-3.2 5.6-4.8 11-5.2" opacity="0.72" />
+                <circle cx="18.2" cy="5.8" r="1.5" fill="var(--color-sunlight)" stroke="none" />
+              </svg>
+            </span>
+            <span class="display" style="font-size: 19px; letter-spacing: -0.015em">Airdust</span>
+          </div>
 
-      <footer class="foot">
-        <span>In early architecture and scaffolding.</span>
-        <a href="https://github.com/Stoffbergie/airdust/blob/main/docs/ARCHITECTURE.md"
-          >Read the architecture doc</a
+          <nav class="nav-links" aria-label="Sections">
+            <a href="#inbox">Inbox</a>
+            <a href="#agents">Agents</a>
+            <a href="#calendar">Calendar</a>
+            <a href="#privacy">Privacy</a>
+          </nav>
+
+          <a class="nav-dl" href="https://github.com/Stoffbergie/airdust/releases">
+            <span>Download</span>
+          </a>
+        </header>
+
+        <div
+          style="
+            text-align: center;
+            padding-top: 52px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+          "
         >
-      </footer>
-    </main>
+          <h1 class="display hero-title">Clear the air.</h1>
+          <p
+            style="
+              margin-top: 22px;
+              max-width: 560px;
+              font-size: 20px;
+              line-height: 1.52;
+              color: rgba(255, 255, 255, 0.95);
+              font-weight: 400;
+              text-wrap: balance;
+            "
+          >
+            Mail, Teams, and Calendar in one calm Mac app. Plug in Claude or Codex for instant local
+            answers across all three.
+          </p>
+
+          <div
+            class="hero-cta-row"
+            style="
+              margin-top: 34px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              flex-wrap: wrap;
+              gap: 12px;
+            "
+          >
+            <a class="hero-cta-primary" href="https://github.com/Stoffbergie/airdust/releases">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" x2="12" y1="15" y2="3" />
+              </svg>
+              <span>Download for Mac</span>
+            </a>
+            <a class="hero-cta-secondary" href="#inbox">
+              <span>Explore the app</span>
+              <span style="opacity: 0.78">→</span>
+            </a>
+          </div>
+
+          <div
+            style="
+              margin-top: 16px;
+              font-size: 13.5px;
+              font-weight: 500;
+              color: rgba(255, 255, 255, 0.88);
+              text-shadow: 0 1px 8px rgba(20, 30, 84, 0.35);
+            "
+          >
+            Free · Open source · Apple silicon · macOS 14+
+          </div>
+        </div>
+      </div>
+
+      <div class="app-stage">
+        <div class="app-light-graze"></div>
+        <img
+          class="app-stage-img"
+          src="/images/app-preview.jpg"
+          alt="Airdust macOS app showing unified Mail, Teams, and Calendar inbox"
+          width="1440"
+          height="900"
+        />
+      </div>
+    </section>
+
+    <section id="inbox" class="band-paper">
+      <div class="wrap split-5-7">
+        <div>
+          <h2
+            class="display"
+            style="
+              font-size: 56px;
+              line-height: 1.03;
+              letter-spacing: -0.015em;
+              color: var(--color-ink);
+            "
+          >
+            Three inboxes.<br />One quiet list.
+          </h2>
+          <p
+            style="
+              margin-top: 20px;
+              font-size: 19px;
+              line-height: 1.58;
+              color: var(--color-ink-secondary);
+              max-width: 39ch;
+            "
+          >
+            Email, Teams messages, and calendar invites land in one queue, in the order they need
+            you. Reply where you are. Settle it, and it clears from your inbox while staying
+            searchable.
+          </p>
+        </div>
+
+        <div style="position: relative">
+          <div style="position: relative; margin-bottom: 8px">
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 16px 20px;
+                border-radius: 14px;
+                background: #ffffff;
+                box-shadow: 0 4px 18px -8px rgba(28, 38, 84, 0.08);
+                -webkit-mask-image: linear-gradient(
+                  90deg,
+                  rgba(0, 0, 0, 0.72) 0%,
+                  rgba(0, 0, 0, 0.52) 42%,
+                  rgba(0, 0, 0, 0.06) 72%,
+                  transparent 88%
+                );
+                mask-image: linear-gradient(
+                  90deg,
+                  rgba(0, 0, 0, 0.72) 0%,
+                  rgba(0, 0, 0, 0.52) 42%,
+                  rgba(0, 0, 0, 0.06) 72%,
+                  transparent 88%
+                );
+              "
+            >
+              <div style="display: flex; align-items: center; gap: 14px">
+                <span
+                  style="
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 999px;
+                    background: #e6e9f2;
+                    color: #2b3145;
+                    font-size: 12px;
+                    font-weight: 600;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                  "
+                  >AK</span
+                >
+                <div>
+                  <div style="font-size: 15.5px; font-weight: 600; color: var(--color-ink)">
+                    Annelie Kruger
+                  </div>
+                  <div style="font-size: 14px; color: var(--color-ink-muted)">
+                    Q4 board deck: runway table updated
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <svg
+              viewBox="0 0 360 120"
+              fill="none"
+              aria-hidden="true"
+              style="
+                position: absolute;
+                right: 0;
+                top: -32px;
+                width: min(360px, 100%);
+                height: auto;
+                pointer-events: none;
+              "
+            >
+              <defs>
+                <filter id="paperMoteBlur"><feGaussianBlur stdDeviation="1.4" /></filter>
+              </defs>
+              <circle cx="24" cy="74" r="2.2" fill="#4f63b8" opacity="0.58" />
+              <circle cx="34" cy="64" r="1.4" fill="#8294d6" opacity="0.64" />
+              <circle cx="44" cy="80" r="1.9" fill="#4f63b8" opacity="0.52" />
+              <circle cx="52" cy="58" r="2.4" fill="#6b7ec9" opacity="0.54" />
+              <circle cx="62" cy="70" r="1.3" fill="#4f63b8" opacity="0.50" />
+              <circle cx="72" cy="52" r="1.8" fill="#8fa0dc" opacity="0.56" />
+              <circle
+                cx="80"
+                cy="64"
+                r="2.6"
+                fill="#4f63b8"
+                opacity="0.38"
+                filter="url(#paperMoteBlur)"
+              />
+              <circle cx="88" cy="78" r="1.5" fill="#6b7ec9" opacity="0.46" />
+              <circle cx="96" cy="48" r="1.6" fill="#4f63b8" opacity="0.48" />
+              <circle cx="106" cy="60" r="1.2" fill="#8fa0dc" opacity="0.48" />
+              <circle cx="114" cy="42" r="2.2" fill="#6b7ec9" opacity="0.42" />
+              <circle cx="122" cy="72" r="1.4" fill="#4f63b8" opacity="0.38" />
+              <circle cx="132" cy="54" r="1.8" fill="#8294d6" opacity="0.44" />
+              <circle cx="142" cy="36" r="1.5" fill="#4f63b8" opacity="0.40" />
+              <circle
+                cx="150"
+                cy="64"
+                r="2.5"
+                fill="#8fa0dc"
+                opacity="0.30"
+                filter="url(#paperMoteBlur)"
+              />
+              <circle cx="158" cy="46" r="1.3" fill="#4f63b8" opacity="0.36" />
+              <circle cx="168" cy="30" r="1.9" fill="#6b7ec9" opacity="0.34" />
+              <circle cx="178" cy="54" r="1.4" fill="#8294d6" opacity="0.32" />
+              <circle
+                cx="188"
+                cy="38"
+                r="2.8"
+                fill="#8fa0dc"
+                opacity="0.24"
+                filter="url(#paperMoteBlur)"
+              />
+              <circle cx="198" cy="24" r="1.4" fill="#4f63b8" opacity="0.30" />
+              <circle cx="208" cy="46" r="1.2" fill="#6b7ec9" opacity="0.28" />
+              <circle cx="220" cy="32" r="1.7" fill="#8294d6" opacity="0.26" />
+              <circle cx="234" cy="18" r="1.3" fill="#4f63b8" opacity="0.26" />
+              <circle cx="246" cy="38" r="1.5" fill="#8fa0dc" opacity="0.22" />
+              <circle cx="260" cy="24" r="1.6" fill="#4f63b8" opacity="0.20" />
+              <circle cx="276" cy="14" r="1.2" fill="#8fa0dc" opacity="0.18" />
+              <circle cx="294" cy="22" r="1.4" fill="#6b7ec9" opacity="0.14" />
+              <circle cx="312" cy="10" r="1.1" fill="#8fa0dc" opacity="0.12" />
+              <circle cx="64" cy="42" r="1.3" fill="#4f63b8" opacity="0.38" />
+              <circle cx="104" cy="32" r="1.5" fill="#8294d6" opacity="0.34" />
+              <circle cx="136" cy="22" r="1.2" fill="#4f63b8" opacity="0.28" />
+              <circle cx="176" cy="16" r="1.4" fill="#8fa0dc" opacity="0.24" />
+              <circle cx="56" cy="86" r="1.3" fill="#8294d6" opacity="0.38" />
+              <circle cx="108" cy="82" r="1.5" fill="#6b7ec9" opacity="0.30" />
+              <circle cx="148" cy="74" r="1.2" fill="#4f63b8" opacity="0.24" />
+              <circle cx="192" cy="64" r="1.1" fill="#8fa0dc" opacity="0.18" />
+            </svg>
+          </div>
+
+          <div
+            style="
+              background: #ffffff;
+              border-radius: 18px;
+              box-shadow:
+                0 0 0 1px rgba(22, 24, 29, 0.07),
+                0 18px 46px -16px rgba(28, 38, 84, 0.12);
+              overflow: hidden;
+            "
+          >
+            <div class="settle-row" style="background: rgba(22, 24, 29, 0.05)">
+              <div
+                style="display: flex; align-items: center; gap: 14px; min-width: 0; cursor: pointer"
+              >
+                <span
+                  class="row-circ"
+                  style="background: #ffffff; box-shadow: inset 0 0 0 1px rgba(22, 24, 29, 0.08)"
+                >
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.1"
+                    stroke-linecap="round"
+                  >
+                    <path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" />
+                  </svg>
+                </span>
+                <div style="min-width: 0">
+                  <div style="font-size: 15.5px; font-weight: 600; color: var(--color-ink)">
+                    product-launch
+                  </div>
+                  <div style="font-size: 14px; color: var(--color-ink-secondary)">
+                    Thabo: @Dirk notarized build is up, ready for a sanity check
+                  </div>
+                </div>
+              </div>
+              <span
+                style="
+                  font-size: 13px;
+                  color: var(--color-ink-muted);
+                  font-variant-numeric: tabular-nums;
+                  flex: none;
+                "
+                >09:39</span
+              >
+            </div>
+
+            <div class="settle-row" style="cursor: pointer">
+              <div style="display: flex; align-items: center; gap: 14px; min-width: 0">
+                <span class="row-circ">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M8 2v4M16 2v4" />
+                    <rect width="18" height="18" x="3" y="4" rx="2" />
+                    <path d="M3 10h18" />
+                  </svg>
+                </span>
+                <div style="min-width: 0">
+                  <div style="font-size: 15.5px; font-weight: 600; color: var(--color-ink)">
+                    Architecture sync
+                  </div>
+                  <div style="font-size: 14px; color: var(--color-ink-muted)">
+                    10:30 – 11:15 · Joris Verhoeven
+                  </div>
+                </div>
+              </div>
+              <span
+                style="font-size: 13px; font-weight: 600; color: var(--color-danger); flex: none"
+                >clashes 11:00</span
+              >
+            </div>
+
+            <div class="settle-row" style="cursor: pointer">
+              <div style="display: flex; align-items: center; gap: 14px; min-width: 0">
+                <span class="row-circ">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M12 20h9" />
+                    <path
+                      d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"
+                    />
+                  </svg>
+                </span>
+                <div style="min-width: 0">
+                  <div style="font-size: 15.5px; font-weight: 600; color: var(--color-ink)">
+                    Draft for Daniel Kessler
+                  </div>
+                  <div style="font-size: 14px; color: var(--color-ink-muted)">
+                    Renewal redlines · §4.2 · Ready for review
+                  </div>
+                </div>
+              </div>
+              <span
+                style="
+                  font-size: 13px;
+                  color: var(--color-ink-muted);
+                  font-variant-numeric: tabular-nums;
+                  flex: none;
+                "
+                >08:52</span
+              >
+            </div>
+
+            <div class="settle-row">
+              <div style="display: flex; align-items: center; gap: 14px; min-width: 0">
+                <span
+                  style="
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 999px;
+                    background: #eae8f2;
+                    color: #3d3859;
+                    font-size: 12px;
+                    font-weight: 600;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex: none;
+                  "
+                  >SH</span
+                >
+                <div style="min-width: 0">
+                  <div
+                    style="font-size: 15.5px; font-weight: 500; color: var(--color-ink-secondary)"
+                  >
+                    Sanne Hoekstra
+                  </div>
+                  <div style="font-size: 14px; color: var(--color-ink-muted)">
+                    Launch week checklist and website copy
+                  </div>
+                </div>
+              </div>
+              <span
+                style="
+                  font-size: 13px;
+                  color: var(--color-ink-muted);
+                  font-variant-numeric: tabular-nums;
+                  flex: none;
+                "
+                >Yesterday</span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="continuous-sky">
+      <section id="agents" class="band-ask">
+        <div class="ask-beam-bg"></div>
+
+        <div class="wrap" style="text-align: center">
+          <h2
+            class="display"
+            style="
+              font-size: 64px;
+              line-height: 1.02;
+              letter-spacing: -0.015em;
+              color: #ffffff;
+              max-width: 820px;
+              margin: 0 auto;
+              text-wrap: balance;
+            "
+          >
+            Ask your agent.<br />Every answer brings receipts.
+          </h2>
+          <p
+            style="
+              margin: 20px auto 0;
+              max-width: 580px;
+              font-size: 19.5px;
+              line-height: 1.55;
+              color: #cbd5f6;
+              text-wrap: balance;
+            "
+          >
+            No built-in AI. Plug in Claude, Codex, or any assistant you already use, and Airdust
+            hands it exact emails, chats, and meetings from your Mac in milliseconds.
+          </p>
+
+          <div class="ask-radial-pool">
+            <div class="ask-card" style="text-align: left">
+              <div
+                style="
+                  padding: 13px 24px;
+                  background: #f7f8fc;
+                  border-bottom: 1px solid rgba(22, 24, 29, 0.08);
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                  font-size: 12.5px;
+                  color: var(--color-ink-muted);
+                "
+              >
+                <span style="font-weight: 600; color: var(--color-ink)">Claude Desktop</span>
+                <span style="font-variant-numeric: tabular-nums">Connected to Airdust · 12 ms</span>
+              </div>
+              <div style="padding: 20px 26px 0">
+                <div
+                  style="
+                    font-size: 20px;
+                    font-weight: 600;
+                    letter-spacing: -0.018em;
+                    color: var(--color-ink);
+                  "
+                >
+                  “What does Annelie need from me before Thursday?”
+                </div>
+              </div>
+
+              <div style="padding: 16px 26px 18px">
+                <p
+                  style="
+                    font-size: 17.5px;
+                    line-height: 1.58;
+                    color: var(--color-ink-secondary);
+                    margin-bottom: 20px;
+                  "
+                >
+                  Your sign-off on
+                  <strong style="font-weight: 650; color: var(--color-ink)"
+                    >slides 6 and 9 of the board deck</strong
+                  >
+                  with the updated runway table. She emailed the deck this morning, nudged you in
+                  <strong style="font-weight: 650; color: var(--color-ink)">#product-launch</strong
+                  >, and you’re meeting for
+                  <strong style="font-weight: 650; color: var(--color-ink)"
+                    >Q4 runway sign-off today at 14:00</strong
+                  >.
+                </p>
+
+                <div>
+                  <div class="ask-src">
+                    <div style="display: flex; align-items: center; gap: 11px; min-width: 0">
+                      <span style="font-weight: 600; color: var(--color-ink)">Annelie Kruger</span>
+                      <span style="color: var(--color-ink-muted)"
+                        >Q4 board deck: runway table updated · Q4-board-deck-v4.pdf</span
+                      >
+                    </div>
+                    <span style="color: var(--color-ink-muted); font-variant-numeric: tabular-nums"
+                      >09:42</span
+                    >
+                  </div>
+                  <div class="ask-src">
+                    <div style="display: flex; align-items: center; gap: 11px; min-width: 0">
+                      <span style="font-weight: 600; color: var(--color-ink)">#product-launch</span>
+                      <span style="color: var(--color-ink-muted)"
+                        >Annelie: “Let me know once slide 6 looks right before Thursday”</span
+                      >
+                    </div>
+                    <span style="color: var(--color-ink-muted); font-variant-numeric: tabular-nums"
+                      >09:18</span
+                    >
+                  </div>
+                  <div class="ask-src">
+                    <div style="display: flex; align-items: center; gap: 11px; min-width: 0">
+                      <span style="font-weight: 600; color: var(--color-ink)"
+                        >Q4 runway sign-off</span
+                      >
+                      <span style="color: var(--color-ink-muted)"
+                        >With Annelie Kruger · 30 min</span
+                      >
+                    </div>
+                    <span style="color: var(--color-ink-muted); font-variant-numeric: tabular-nums"
+                      >Today 14:00</span
+                    >
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style="
+                  padding: 12px 26px;
+                  background: #fafbfd;
+                  border-top: 1px solid rgba(22, 24, 29, 0.06);
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                  font-size: 12.5px;
+                  color: var(--color-ink-muted);
+                  font-variant-numeric: tabular-nums;
+                "
+              >
+                <span>3 local sources · Zero built-in LLM</span>
+                <span>Read locally via Airdust</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band-scope">
+        <div class="scope-wash"></div>
+
+        <svg
+          class="mote-svg"
+          viewBox="0 0 1440 580"
+          preserveAspectRatio="xMidYMin slice"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle cx="820" cy="86" r="1.4" fill="var(--color-sunlight)" opacity="0.72" />
+          <circle cx="944" cy="64" r="1.1" fill="#ffffff" opacity="0.54" />
+          <circle cx="1112" cy="112" r="1.6" fill="var(--color-sunlight)" opacity="0.62" />
+          <circle cx="1276" cy="188" r="1.3" fill="#ffffff" opacity="0.46" />
+          <circle cx="718" cy="134" r="1.2" fill="var(--color-sunlight)" opacity="0.58" />
+          <circle cx="1310" cy="364" r="1.5" fill="var(--color-sunlight)" opacity="0.52" />
+          <circle cx="678" cy="488" r="1.2" fill="#ffffff" opacity="0.42" />
+          <circle cx="1196" cy="512" r="1.4" fill="var(--color-sunlight)" opacity="0.54" />
+        </svg>
+
+        <div class="wrap split-scope">
+          <div>
+            <h2
+              class="display"
+              style="font-size: 54px; line-height: 1.03; letter-spacing: -0.015em; color: #ffffff"
+            >
+              Each agent sees only what you switch on.
+            </h2>
+            <p style="margin-top: 20px; font-size: 18.5px; line-height: 1.58; color: #d6e0fb">
+              Pick the exact accounts Claude Desktop, Codex, or any local assistant can read.
+              Anything left off is invisible to it, and nothing ever sends without your approval.
+            </p>
+
+            <div style="margin-top: 30px; display: flex; flex-direction: column; gap: 12px">
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 11px;
+                  font-size: 14.5px;
+                  color: #edf2ff;
+                "
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="var(--color-sunlight)"
+                  stroke-width="1.9"
+                  stroke-linecap="round"
+                >
+                  <path
+                    d="M12 3a9 9 0 0 1 9 9M3 12a9 9 0 0 1 9-9M7.5 12a4.5 4.5 0 0 1 9 0c0 3.5-1 6-2.5 8.5M12 12v6"
+                  />
+                </svg>
+                <span>Approve every access grant with Touch ID</span>
+              </div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 11px;
+                  font-size: 14.5px;
+                  color: #edf2ff;
+                "
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="var(--color-sunlight)"
+                  stroke-width="1.9"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span>Personal mail stays private by default</span>
+              </div>
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  gap: 11px;
+                  font-size: 14.5px;
+                  color: #edf2ff;
+                "
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="var(--color-sunlight)"
+                  stroke-width="1.9"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 20h9" />
+                  <path
+                    d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"
+                  />
+                </svg>
+                <span>Drafts wait in your inbox until you hit Send</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <input id="ag-inbox" name="site-agent" type="radio" checked class="sr-only" />
+            <input id="ag-research" name="site-agent" type="radio" class="sr-only" />
+            <input id="ag-cal" name="site-agent" type="radio" class="sr-only" />
+
+            <div class="scope-sheet">
+              <div class="scope-tabs">
+                <label for="ag-inbox" class="scope-tab">Inbox assistant</label>
+                <label for="ag-research" class="scope-tab">Research</label>
+                <label for="ag-cal" class="scope-tab">Calendar helper</label>
+                <span style="margin-left: auto">
+                  <span class="agent-cap cap-inbox">Claude Desktop</span>
+                  <span class="agent-cap cap-research">Codex</span>
+                  <span class="agent-cap cap-cal">Local MCP</span>
+                </span>
+              </div>
+
+              <div>
+                <div class="scope-row">
+                  <div style="display: flex; align-items: baseline; gap: 10px">
+                    <span
+                      class="row-title"
+                      style="font-size: 15px; font-weight: 600; color: var(--color-ink)"
+                      >dirk@tidewell.co</span
+                    >
+                    <span style="font-size: 13px; color: var(--color-ink-muted)">Work mail</span>
+                  </div>
+                  <div style="display: inline-flex; align-items: center; gap: 14px">
+                    <span
+                      class="row-status-on"
+                      style="font-size: 12.5px; font-weight: 500; color: var(--color-accent-deep)"
+                      >Read &amp; draft</span
+                    >
+                    <span
+                      class="row-status-off"
+                      style="font-size: 12.5px; color: var(--color-ink-muted)"
+                      >Off</span
+                    >
+                    <label class="site-sw"
+                      ><input type="checkbox" checked aria-label="Toggle Work mail access" /><span
+                        class="site-sw-track"
+                      ></span
+                    ></label>
+                  </div>
+                </div>
+
+                <div class="scope-row">
+                  <div style="display: flex; align-items: baseline; gap: 10px">
+                    <span
+                      class="row-title"
+                      style="font-size: 15px; font-weight: 600; color: var(--color-ink)"
+                      >Tidewell</span
+                    >
+                    <span style="font-size: 13px; color: var(--color-ink-muted)">Teams</span>
+                  </div>
+                  <div style="display: inline-flex; align-items: center; gap: 14px">
+                    <span
+                      class="row-status-on"
+                      style="font-size: 12.5px; font-weight: 500; color: var(--color-ink-secondary)"
+                      >Read only</span
+                    >
+                    <span
+                      class="row-status-off"
+                      style="font-size: 12.5px; color: var(--color-ink-muted)"
+                      >Off</span
+                    >
+                    <label class="site-sw"
+                      ><input
+                        type="checkbox"
+                        checked
+                        aria-label="Toggle Tidewell Teams access" /><span
+                        class="site-sw-track"
+                      ></span
+                    ></label>
+                  </div>
+                </div>
+
+                <div class="scope-row">
+                  <div style="display: flex; align-items: baseline; gap: 10px">
+                    <span
+                      class="row-title"
+                      style="font-size: 15px; font-weight: 600; color: var(--color-ink)"
+                      >Work</span
+                    >
+                    <span style="font-size: 13px; color: var(--color-ink-muted)">Calendar</span>
+                  </div>
+                  <div style="display: inline-flex; align-items: center; gap: 14px">
+                    <span
+                      class="row-status-on"
+                      style="font-size: 12.5px; font-weight: 500; color: var(--color-ink-secondary)"
+                      >Read only</span
+                    >
+                    <span
+                      class="row-status-off"
+                      style="font-size: 12.5px; color: var(--color-ink-muted)"
+                      >Off</span
+                    >
+                    <label class="site-sw"
+                      ><input
+                        type="checkbox"
+                        checked
+                        aria-label="Toggle Work calendar access" /><span
+                        class="site-sw-track"
+                      ></span
+                    ></label>
+                  </div>
+                </div>
+
+                <div class="scope-row locked">
+                  <div style="display: flex; align-items: baseline; gap: 10px">
+                    <span
+                      class="row-title"
+                      style="font-size: 15px; font-weight: 500; color: var(--color-ink-muted)"
+                      >dirk@stoffberg.dev</span
+                    >
+                    <span style="font-size: 13px; color: var(--color-ink-muted)"
+                      >Personal mail</span
+                    >
+                  </div>
+                  <span style="font-size: 12.5px; font-weight: 500; color: var(--color-ink-muted)"
+                    >Private</span
+                  >
+                </div>
+              </div>
+
+              <div
+                style="
+                  padding: 14px 24px;
+                  background: #f8f9fc;
+                  border-top: 1px solid rgba(22, 24, 29, 0.07);
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                  font-size: 12.5px;
+                  color: var(--color-ink-muted);
+                "
+              >
+                <span>Never sends messages or invites without approval</span>
+                <a
+                  href="https://github.com/Stoffbergie/airdust"
+                  style="color: var(--color-accent-deep); font-size: 12.5px; font-weight: 600"
+                  >Read local MCP docs →</a
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="calendar" class="band-horizon">
+        <input
+          id="site-prop"
+          type="checkbox"
+          class="sr-only"
+          aria-label="Toggle proposed 10:00 slot for Architecture sync"
+        />
+
+        <div class="wrap" style="text-align: center">
+          <h2
+            class="display"
+            style="
+              font-size: 56px;
+              line-height: 1.04;
+              letter-spacing: -0.015em;
+              color: var(--color-ink);
+            "
+          >
+            See the clash before you say yes.
+          </h2>
+          <p
+            style="
+              margin: 18px auto 0;
+              max-width: 560px;
+              font-size: 19px;
+              line-height: 1.56;
+              color: #283152;
+              text-wrap: balance;
+            "
+          >
+            Apple Calendar and Teams meetings on one horizon. Spot overlaps as invites arrive and
+            propose a cleaner time without leaving your inbox.
+          </p>
+        </div>
+
+        <div class="hz-stage" style="position: relative; margin-top: 68px; padding-bottom: 24px">
+          <div
+            style="
+              position: absolute;
+              left: 0;
+              right: 0;
+              top: 216px;
+              height: 1.5px;
+              background: rgba(38, 53, 99, 0.22);
+            "
+          ></div>
+
+          <div class="wrap hz-stage-inner" style="position: relative; height: 262px">
+            <div
+              style="
+                position: absolute;
+                left: 0;
+                right: 0;
+                top: 96px;
+                height: 120px;
+                pointer-events: none;
+              "
+            >
+              <span
+                style="
+                  position: absolute;
+                  left: 0%;
+                  top: 0;
+                  bottom: 0;
+                  width: 1px;
+                  background: rgba(38, 53, 99, 0.09);
+                "
+              ></span>
+              <span
+                style="
+                  position: absolute;
+                  left: 12.5%;
+                  top: 0;
+                  bottom: 0;
+                  width: 1px;
+                  background: rgba(38, 53, 99, 0.09);
+                "
+              ></span>
+              <span
+                style="
+                  position: absolute;
+                  left: 25%;
+                  top: 0;
+                  bottom: 0;
+                  width: 1px;
+                  background: rgba(38, 53, 99, 0.14);
+                "
+              ></span>
+              <span
+                style="
+                  position: absolute;
+                  left: 37.5%;
+                  top: 0;
+                  bottom: 0;
+                  width: 1px;
+                  background: rgba(38, 53, 99, 0.09);
+                "
+              ></span>
+              <span
+                style="
+                  position: absolute;
+                  left: 50%;
+                  top: 0;
+                  bottom: 0;
+                  width: 1px;
+                  background: rgba(38, 53, 99, 0.09);
+                "
+              ></span>
+              <span
+                style="
+                  position: absolute;
+                  left: 62.5%;
+                  top: 0;
+                  bottom: 0;
+                  width: 1px;
+                  background: rgba(38, 53, 99, 0.09);
+                "
+              ></span>
+              <span
+                style="
+                  position: absolute;
+                  left: 75%;
+                  top: 0;
+                  bottom: 0;
+                  width: 1px;
+                  background: rgba(38, 53, 99, 0.09);
+                "
+              ></span>
+              <span
+                style="
+                  position: absolute;
+                  left: 87.5%;
+                  top: 0;
+                  bottom: 0;
+                  width: 1px;
+                  background: rgba(38, 53, 99, 0.09);
+                "
+              ></span>
+              <span
+                style="
+                  position: absolute;
+                  left: 100%;
+                  top: 0;
+                  bottom: 0;
+                  width: 1px;
+                  background: rgba(38, 53, 99, 0.09);
+                "
+              ></span>
+            </div>
+
+            <div
+              class="hz-clash-band"
+              style="
+                position: absolute;
+                left: 25%;
+                width: 3.125%;
+                top: 157px;
+                height: 2px;
+                background: var(--color-danger);
+                border-radius: 999px;
+                z-index: 2;
+                pointer-events: none;
+              "
+            ></div>
+
+            <div
+              style="
+                position: absolute;
+                left: 10%;
+                top: 104px;
+                height: 112px;
+                width: 1.5px;
+                background: var(--color-accent);
+                z-index: 6;
+                pointer-events: none;
+              "
+            >
+              <span
+                style="
+                  position: absolute;
+                  top: -3px;
+                  left: -3px;
+                  width: 7px;
+                  height: 7px;
+                  border-radius: 999px;
+                  background: var(--color-accent);
+                "
+              ></span>
+              <span
+                style="
+                  position: absolute;
+                  top: -26px;
+                  left: 50%;
+                  transform: translateX(-50%);
+                  font-size: 11.5px;
+                  font-weight: 650;
+                  color: var(--color-accent-deep);
+                  background: rgba(255, 255, 255, 0.92);
+                  padding: 2px 8px;
+                  border-radius: 999px;
+                  font-variant-numeric: tabular-nums;
+                  white-space: nowrap;
+                  box-shadow: 0 2px 6px rgba(24, 36, 96, 0.08);
+                "
+                >09:48</span
+              >
+            </div>
+
+            <div class="hz-ev hz-ev-muted" style="left: 0%; width: 6.25%; top: 114px">
+              <span style="font-size: 11.5px; font-weight: 600; white-space: nowrap">Standup</span>
+            </div>
+
+            <div
+              class="hz-open-slot"
+              style="
+                position: absolute;
+                left: 12.5%;
+                width: 9.375%;
+                top: 164px;
+                height: 38px;
+                border-radius: 5px;
+                border: 1.5px dashed rgba(62, 82, 168, 0.58);
+                background: rgba(255, 255, 255, 0.52);
+                padding: 0 10px;
+                display: flex;
+                align-items: center;
+                transition: opacity 200ms;
+              "
+            >
+              <span
+                style="
+                  font-size: 11.5px;
+                  font-weight: 600;
+                  color: var(--color-accent-deep);
+                  white-space: nowrap;
+                "
+                >Open 10:00</span
+              >
+            </div>
+
+            <div class="hz-prop-pop">
+              <div class="pop-before">
+                <div>
+                  <div style="font-size: 13.5px; font-weight: 650; color: var(--color-ink)">
+                    Architecture sync · 10:30 – 11:15
+                  </div>
+                  <div
+                    style="
+                      font-size: 12px;
+                      font-weight: 600;
+                      color: var(--color-danger);
+                      margin-top: 2px;
+                    "
+                  >
+                    Clashes with Dentist · 15 min
+                  </div>
+                </div>
+                <label
+                  for="site-prop"
+                  style="
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: #ffffff;
+                    background: var(--color-accent);
+                    padding: 6px 12px;
+                    border-radius: 7px;
+                    white-space: nowrap;
+                    cursor: pointer;
+                  "
+                  >Propose 10:00</label
+                >
+              </div>
+              <div class="pop-after">
+                <div>
+                  <div style="font-size: 13.5px; font-weight: 650; color: var(--color-ink)">
+                    Proposed 10:00 – 10:45
+                  </div>
+                  <div
+                    style="
+                      font-size: 12px;
+                      font-weight: 500;
+                      color: var(--color-accent-deep);
+                      margin-top: 2px;
+                    "
+                  >
+                    Clash cleared · Dentist stays private
+                  </div>
+                </div>
+                <label
+                  for="site-prop"
+                  style="
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: var(--color-ink-secondary);
+                    background: #f2f4fa;
+                    padding: 6px 11px;
+                    border-radius: 7px;
+                    white-space: nowrap;
+                    cursor: pointer;
+                  "
+                  >Undo</label
+                >
+              </div>
+            </div>
+
+            <div class="hz-ev hz-ev-pending hz-arch">
+              <span
+                style="
+                  font-size: 11px;
+                  font-weight: 600;
+                  letter-spacing: -0.015em;
+                  white-space: nowrap;
+                "
+                >Architecture sync</span
+              >
+            </div>
+
+            <div
+              class="hz-ev hz-ev-personal"
+              style="left: 25%; width: 9.375%; top: 164px; z-index: 3"
+            >
+              <span style="font-size: 11.5px; font-weight: 600; white-space: nowrap">Dentist</span>
+            </div>
+
+            <div
+              class="hz-ev hz-ev-work"
+              style="left: 62.5%; width: 6.25%; top: 114px; cursor: pointer"
+            >
+              <span
+                style="
+                  font-size: 11px;
+                  font-weight: 600;
+                  letter-spacing: -0.02em;
+                  white-space: nowrap;
+                "
+                >Runway</span
+              >
+            </div>
+
+            <div class="hz-ev hz-ev-muted" style="left: 87.5%; width: 6.25%; top: 114px">
+              <span
+                style="
+                  font-size: 11px;
+                  font-weight: 600;
+                  letter-spacing: -0.02em;
+                  white-space: nowrap;
+                "
+                >Crit</span
+              >
+            </div>
+
+            <div
+              style="
+                position: absolute;
+                left: 0;
+                right: 0;
+                top: 228px;
+                height: 18px;
+                font-size: 12px;
+                font-weight: 500;
+                color: #49557a;
+                font-variant-numeric: tabular-nums;
+              "
+            >
+              <span style="position: absolute; left: 0%">09:00</span>
+              <span style="position: absolute; left: 12.5%; transform: translateX(-50%)"
+                >10:00</span
+              >
+              <span style="position: absolute; left: 25%; transform: translateX(-50%)">11:00</span>
+              <span style="position: absolute; left: 37.5%; transform: translateX(-50%)"
+                >12:00</span
+              >
+              <span style="position: absolute; left: 50%; transform: translateX(-50%)">13:00</span>
+              <span style="position: absolute; left: 62.5%; transform: translateX(-50%)"
+                >14:00</span
+              >
+              <span style="position: absolute; left: 75%; transform: translateX(-50%)">15:00</span>
+              <span style="position: absolute; left: 87.5%; transform: translateX(-50%)"
+                >16:00</span
+              >
+              <span style="position: absolute; right: 0%">17:00</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section id="privacy" class="band-trust">
+      <div class="wrap">
+        <div class="split-4-8 split-trust-top">
+          <div>
+            <div
+              style="
+                width: 104px;
+                height: 104px;
+                border-radius: 24px;
+                overflow: hidden;
+                box-shadow:
+                  0 20px 42px -14px rgba(24, 36, 96, 0.38),
+                  0 0 0 1px rgba(22, 24, 29, 0.08);
+                margin-bottom: 26px;
+              "
+            >
+              <img
+                src="/images/app-icon.jpg"
+                alt="Airdust Mac App Icon"
+                style="
+                  width: 100%;
+                  height: 100%;
+                  object-fit: cover;
+                  transform: scale(1.88);
+                  display: block;
+                "
+              />
+            </div>
+            <h2
+              class="display"
+              style="
+                font-size: 44px;
+                line-height: 1.06;
+                letter-spacing: -0.012em;
+                color: var(--color-ink);
+              "
+            >
+              At home on<br />your Mac.
+            </h2>
+            <p
+              style="
+                margin-top: 14px;
+                font-size: 17.5px;
+                line-height: 1.58;
+                color: var(--color-ink-secondary);
+                max-width: 28ch;
+              "
+            >
+              Built for Mac and Apple silicon. Fast, calm, and quiet when closed.
+            </p>
+          </div>
+
+          <div class="trust-grid">
+            <div class="trust-cell">
+              <h3
+                class="display"
+                style="
+                  font-size: 27px;
+                  line-height: 1.18;
+                  letter-spacing: -0.004em;
+                  color: var(--color-ink);
+                "
+              >
+                Stored on your Mac.
+              </h3>
+              <p
+                style="
+                  margin-top: 10px;
+                  font-size: 16.5px;
+                  line-height: 1.58;
+                  color: var(--color-ink-secondary);
+                "
+              >
+                Your mail, chats, and calendar live in a local index. No Airdust cloud and no new
+                account to create.
+              </p>
+            </div>
+            <div class="trust-cell">
+              <h3
+                class="display"
+                style="
+                  font-size: 27px;
+                  line-height: 1.18;
+                  letter-spacing: -0.004em;
+                  color: var(--color-ink);
+                "
+              >
+                No admin setup.
+              </h3>
+              <p
+                style="
+                  margin-top: 10px;
+                  font-size: 16.5px;
+                  line-height: 1.58;
+                  color: var(--color-ink-secondary);
+                "
+              >
+                Works with the Apple Mail, Teams, and Calendar sessions you are already signed in
+                to.
+              </p>
+            </div>
+            <div class="trust-cell">
+              <h3
+                class="display"
+                style="
+                  font-size: 27px;
+                  line-height: 1.18;
+                  letter-spacing: -0.004em;
+                  color: var(--color-ink);
+                "
+              >
+                Closed means quiet.
+              </h3>
+              <p
+                style="
+                  margin-top: 10px;
+                  font-size: 16.5px;
+                  line-height: 1.58;
+                  color: var(--color-ink-secondary);
+                "
+              >
+                Shut the window and it steps out of the way. Open it and your inbox is ready
+                immediately.
+              </p>
+            </div>
+            <div class="trust-cell">
+              <h3
+                class="display"
+                style="
+                  font-size: 27px;
+                  line-height: 1.18;
+                  letter-spacing: -0.004em;
+                  color: var(--color-ink);
+                "
+              >
+                Open for inspection.
+              </h3>
+              <p
+                style="
+                  margin-top: 10px;
+                  font-size: 16.5px;
+                  line-height: 1.58;
+                  color: var(--color-ink-secondary);
+                "
+              >
+                Free, open source on GitHub, and developer signed and notarized by Apple.
+              </p>
+              <a
+                href="https://github.com/Stoffbergie/airdust"
+                style="
+                  margin-top: 12px;
+                  display: inline-flex;
+                  align-items: center;
+                  gap: 7px;
+                  font-size: 14.5px;
+                  font-weight: 600;
+                  color: var(--color-accent-deep);
+                "
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+                  />
+                </svg>
+                <span>View source on GitHub →</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="split-4-8">
+          <div>
+            <h2
+              class="display"
+              style="
+                font-size: 40px;
+                line-height: 1.08;
+                letter-spacing: -0.01em;
+                color: var(--color-ink);
+              "
+            >
+              Questions
+            </h2>
+            <p
+              style="
+                margin-top: 10px;
+                font-size: 16px;
+                line-height: 1.55;
+                color: var(--color-ink-muted);
+                max-width: 26ch;
+              "
+            >
+              Short answers about how Airdust works with your accounts.
+            </p>
+          </div>
+
+          <div>
+            <div class="faq-row">
+              <div
+                style="
+                  font-size: 19px;
+                  font-weight: 600;
+                  color: var(--color-ink);
+                  margin-bottom: 8px;
+                "
+              >
+                What happens to my existing emails and chats?
+              </div>
+              <p
+                style="
+                  font-size: 16.5px;
+                  line-height: 1.6;
+                  color: var(--color-ink-secondary);
+                  max-width: 58ch;
+                "
+              >
+                Nothing is moved or deleted. Start from zero clears your Airdust inbox so only new
+                messages land there, while keeping every existing email and chat searchable.
+              </p>
+            </div>
+            <div class="faq-row">
+              <div
+                style="
+                  font-size: 19px;
+                  font-weight: 600;
+                  color: var(--color-ink);
+                  margin-bottom: 8px;
+                "
+              >
+                Can an assistant send an email or chat without asking me?
+              </div>
+              <p
+                style="
+                  font-size: 16.5px;
+                  line-height: 1.6;
+                  color: var(--color-ink-secondary);
+                  max-width: 58ch;
+                "
+              >
+                Never. Connected assistants can answer questions across the accounts you turn on and
+                prepare draft replies, but nothing sends until you review and approve it.
+              </p>
+            </div>
+            <div class="faq-row">
+              <div
+                style="
+                  font-size: 19px;
+                  font-weight: 600;
+                  color: var(--color-ink);
+                  margin-bottom: 8px;
+                "
+              >
+                Does Airdust have built-in AI?
+              </div>
+              <p
+                style="
+                  font-size: 16.5px;
+                  line-height: 1.6;
+                  color: var(--color-ink-secondary);
+                  max-width: 58ch;
+                "
+              >
+                No. Airdust has no built-in LLM. Instead, you connect Claude Desktop, Codex, or any
+                assistant you already use, pick which accounts it can read, and keep everything else
+                completely local.
+              </p>
+            </div>
+            <div class="faq-row">
+              <div
+                style="
+                  font-size: 19px;
+                  font-weight: 600;
+                  color: var(--color-ink);
+                  margin-bottom: 8px;
+                "
+              >
+                Do I have to give up Apple Mail or Teams?
+              </div>
+              <p
+                style="
+                  font-size: 16.5px;
+                  line-height: 1.6;
+                  color: var(--color-ink-secondary);
+                  max-width: 58ch;
+                "
+              >
+                Not at all. Everything stays in sync with your existing accounts, so you can open
+                Apple Mail, Teams, or Calendar anytime and pick up right where you left off.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="band-dusk">
+      <svg
+        class="dusk-mote-svg"
+        viewBox="0 0 1440 440"
+        preserveAspectRatio="xMidYMax slice"
+        fill="none"
+        aria-hidden="true"
+      >
+        <circle cx="284" cy="184" r="1.3" fill="var(--color-sunlight)" opacity="0.48" />
+        <circle cx="442" cy="248" r="1.1" fill="#ffffff" opacity="0.38" />
+        <circle cx="612" cy="312" r="1.4" fill="var(--color-sunlight)" opacity="0.52" />
+        <circle cx="836" cy="276" r="1.2" fill="var(--color-sunlight)" opacity="0.45" />
+        <circle cx="1044" cy="212" r="1.3" fill="#ffffff" opacity="0.36" />
+        <circle cx="1186" cy="322" r="1.5" fill="var(--color-sunlight)" opacity="0.48" />
+        <circle cx="364" cy="364" r="1.2" fill="var(--color-sunlight)" opacity="0.56" />
+        <circle cx="728" cy="388" r="1.4" fill="var(--color-sunlight)" opacity="0.62" />
+        <circle cx="952" cy="374" r="1.1" fill="#ffffff" opacity="0.44" />
+      </svg>
+
+      <div class="wrap" style="text-align: center">
+        <h2 class="display dusk-title">Breathe out.</h2>
+        <p style="margin-top: 20px; font-size: 21px; color: #dce4ff">Same accounts. Quieter day.</p>
+        <div style="margin-top: 38px">
+          <a
+            class="hero-cta-primary"
+            href="https://github.com/Stoffbergie/airdust/releases"
+            style="box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.58)"
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" x2="12" y1="15" y2="3" />
+            </svg>
+            <span>Download for Mac</span>
+          </a>
+        </div>
+
+        <div class="footer-bar">
+          <div
+            style="display: flex; align-items: center; gap: 9px; color: #ffffff; font-weight: 600"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#ffffff"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            >
+              <path d="M4.5 15.5c3.2-5 7.2-7.5 14.5-8.2" />
+              <path d="M8.5 19c2.6-3.2 5.6-4.8 11-5.2" opacity="0.72" />
+              <circle cx="18.2" cy="5.8" r="1.5" fill="var(--color-sunlight)" stroke="none" />
+            </svg>
+            <span>Airdust</span>
+            <span style="font-weight: 400; color: rgba(226, 234, 255, 0.62)">· Made for Mac</span>
+          </div>
+          <div class="footer-links" style="display: flex; align-items: center; gap: 26px">
+            <a href="https://github.com/Stoffbergie/airdust">GitHub</a>
+            <a href="#privacy">Privacy</a>
+            <a href="https://github.com/Stoffbergie/airdust/releases">Release notes</a>
+            <a
+              href="https://github.com/Stoffbergie/airdust/releases"
+              style="color: #ffffff; font-weight: 500"
+              >Download</a
+            >
+          </div>
+        </div>
+      </div>
+    </footer>
   </body>
 </html>
