@@ -71,9 +71,21 @@ function syncLiveChatPresence(store: StoreDb): void {
   }
 }
 
+function isTeamsMeetingUrl(rawUrl: string | undefined): boolean {
+  if (rawUrl === undefined || rawUrl.length === 0) {
+    return false;
+  }
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === "teams.microsoft.com" || host.endsWith(".teams.microsoft.com");
+  } catch {
+    return false;
+  }
+}
+
 function classifyEventTone(ev: EventKitExportedEvent): "personal" | "work" | "teams" {
   const hay = `${ev.accountId} ${ev.calendarId} ${ev.calendarTitle}`.toLowerCase();
-  if (hay.includes("teams") || (ev.url ?? "").toLowerCase().includes("teams.microsoft.com")) {
+  if (hay.includes("teams") || isTeamsMeetingUrl(ev.url)) {
     return "teams";
   }
   if (hay.includes("icloud") || hay.includes("personal") || hay.includes("home")) {

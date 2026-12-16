@@ -261,22 +261,3 @@ export function readEmlxFile(filePath: string): ParsedEmlxMessage | undefined {
   const raw = NodeFS.readFileSync(filePath);
   return parseEmlxBuffer(raw, filePath.endsWith(".partial.emlx"));
 }
-
-/** Strips HTML tags cleanly into readable plain-text paragraphs for mail preview/display. */
-export function htmlToParagraphs(html: string): Array<string> {
-  const stripped = html
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<\/(p|div|li|br|h[1-6]|blockquote)>/gi, "\n")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"');
-  return stripped
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-}

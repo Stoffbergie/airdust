@@ -8,7 +8,8 @@ import type {
   MailThreadMessage,
 } from "@airdust/contracts";
 
-import { htmlToParagraphs, readEmlxFile } from "../adapters/mail/emlxParser.ts";
+import { readEmlxFile } from "../adapters/mail/emlxParser.ts";
+import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
