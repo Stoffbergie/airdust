@@ -306,6 +306,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  button:focus,
+  button:focus-visible {
+    outline: none;
+  }
+
   :focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
@@ -329,6 +334,10 @@
     grid-template-columns: 48px 312px 1fr;
   }
 
+  .airdust-window[data-desktop-host="true"][data-sidebar-collapsed="true"] {
+    grid-template-columns: 76px 312px 1fr;
+  }
+
   @media (max-width: 1120px) {
     .airdust-window {
       grid-template-columns: 184px 260px 1fr;
@@ -336,6 +345,10 @@
 
     .airdust-window[data-sidebar-collapsed="true"] {
       grid-template-columns: 48px 260px 1fr;
+    }
+
+    .airdust-window[data-desktop-host="true"][data-sidebar-collapsed="true"] {
+      grid-template-columns: 76px 260px 1fr;
     }
   }
 

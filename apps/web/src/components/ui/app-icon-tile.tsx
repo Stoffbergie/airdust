@@ -25,7 +25,7 @@ export function AppIconTile({ theme, size = "md" }: AppIconTileProps) {
       <img
         src={ICON_SRC[theme]}
         alt={`Airdust ${theme} app icon`}
-        className="block h-full w-full scale-[1.88] object-cover"
+        className="block h-full w-full scale-[1.92] object-cover object-[50%_52.5%]"
       />
     </span>
   );

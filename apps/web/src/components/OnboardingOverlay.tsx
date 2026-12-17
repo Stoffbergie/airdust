@@ -43,6 +43,7 @@ interface OnboardingOverlayProps {
     readonly enabled?: boolean | undefined;
     readonly label?: string | undefined;
     readonly isPersonal?: boolean | undefined;
+    readonly icon?: string | undefined;
   }) => void;
   readonly onRecheckPermissions: () => Promise<void>;
   readonly onUnlockTeamsSession: () => Promise<boolean>;

@@ -111,14 +111,14 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
     readonly cnt: number;
   }>(
     db,
-    `SELECT a.seq, a.id, a.source, a.display_name, a.label, a.address, a.is_personal, a.freshness, a.enabled,
-            a.meta_json,
-            (SELECT count(*) FROM items i WHERE i.account_id = a.id) AS cnt
-     FROM accounts a
-     ORDER BY a.seq ASC`,
+    `SELECT a.seq, a.id, a.source, a.display_name, a.label, a.address, a.is_personal, a.freshness, a.enabled, a.meta_json, (SELECT count(*) FROM items i WHERE i.account_id = a.id) AS cnt FROM accounts a ORDER BY a.seq ASC`,
   );
   return rows.map((r) => {
-    const meta = parseJsonSafe<{ readonly color?: string }>(r.meta_json, {});
+    const meta = parseJsonSafe<{ readonly color?: string; readonly icon?: string }>(
+      r.meta_json,
+      {},
+    );
+    const color = r.source === "calendar" && meta.color?.startsWith("#") ? meta.color : undefined;
     return {
       seq: r.seq,
       id: r.id as AccountId,
@@ -130,10 +130,8 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
       freshness: r.freshness as AdapterFreshness,
       enabled: r.enabled === 1,
       indexedCount: r.cnt,
-      color:
-        r.source === "calendar" && typeof meta.color === "string" && meta.color.startsWith("#")
-          ? meta.color
-          : undefined,
+      color,
+      icon: meta.icon && meta.icon.length > 0 ? meta.icon : undefined,
     };
   });
 }

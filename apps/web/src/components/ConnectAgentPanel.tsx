@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
-import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
+import { AgentClientIcon } from "./ui/source-icons.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface ConnectAgentPanelProps {
@@ -185,10 +185,10 @@ function ConnectAccountListCard(props: {
             <div className="min-w-0">
               <span className="inline-flex max-w-full items-baseline gap-2">
                 <span className="truncate text-[14px] font-medium text-ink-muted">{primary}</span>
-                <span className="shrink-0 text-[12.5px] text-ink-muted">Personal</span>
+                <span className="shrink-0 text-[12.5px] text-ink-muted">Private</span>
               </span>
               <div className="text-[11.5px] text-ink-muted">
-                Excluded automatically because it&apos;s labeled Personal
+                Protected by default; manage access per connection in Agents
               </div>
             </div>
             <span className="shrink-0 text-[12px] font-medium text-ink-muted">Off by default</span>
@@ -227,21 +227,39 @@ export function ConnectAgentPanel({
   };
 
   return (
-    <SourceSetupShell stepIndex={showSteps ? 5 : undefined}>
-      <h1 className="text-[24px] leading-[30px] font-[650] tracking-[-0.025em] text-ink">
-        Connect an agent (optional)
+    <SourceSetupShell stepIndex={showSteps ? 5 : undefined} onClose={onSkip}>
+      <h1 className="text-[22px] leading-[28px] font-[650] tracking-[-0.025em] text-ink">
+        Connect an agent
       </h1>
       <p className="mt-1.5 mb-4 text-[13.5px] leading-5 text-ink-secondary">
         Airdust has no built-in AI. Plug in Claude Desktop, Codex, or another local assistant and
         choose which accounts it can touch.
       </p>
-      <div className="mb-3.5">
-        <SegmentedTabs
-          value={client}
-          onChange={setClient}
-          options={CLIENT_TABS}
-          ariaLabel="Assistant client"
-        />
+      <div
+        role="tablist"
+        aria-label="Assistant client"
+        className="mb-3.5 grid grid-cols-3 gap-1.5 rounded-[9px] bg-[var(--composer-seg-track)] p-1"
+      >
+        {CLIENT_TABS.map((tab) => {
+          const active = client === tab.value;
+          return (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setClient(tab.value)}
+              className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[7px] px-2.5 py-1.5 text-[12.5px] font-medium transition-colors ${
+                active
+                  ? "bg-[var(--composer-seg-active)] text-ink shadow-[var(--shadow-chip)]"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <AgentClientIcon client={tab.value} size={13.5} />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
       <ClientConnectionCard client={client} />
       <ConnectAccountListCard
@@ -251,12 +269,14 @@ export function ConnectAgentPanel({
         onToggle={toggleAccount}
       />
       <div className="mt-6 flex items-center justify-between">
-        <div className="inline-flex items-center gap-3.5">
-          <ActionButton tone="secondary" size="lg" onClick={onBack}>
-            Back
-          </ActionButton>
-          <ActionButton tone="ghost" size="md" onClick={onSkip}>
-            Skip for now
+        <div className="inline-flex items-center gap-2">
+          {showSteps && (
+            <ActionButton tone="secondary" size="lg" onClick={onBack}>
+              Back
+            </ActionButton>
+          )}
+          <ActionButton tone="secondary" size="lg" onClick={onSkip}>
+            Cancel
           </ActionButton>
         </div>
         <ActionButton tone="primary" size="lg" onClick={handleApprove}>

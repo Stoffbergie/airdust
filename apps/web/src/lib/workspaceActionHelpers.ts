@@ -150,6 +150,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
       readonly enabled?: boolean | undefined;
       readonly label?: string | undefined;
       readonly isPersonal?: boolean | undefined;
+      readonly icon?: string | undefined;
     }) => {
       const existing = ctx.accounts.find((acc) => acc.id === input.accountId);
       const unlockingPersonal = input.isPersonal === false && existing?.isPersonal === true;

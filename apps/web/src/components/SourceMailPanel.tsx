@@ -12,15 +12,17 @@ import type {
   SystemPermissionsState,
 } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { AccountIconPicker } from "./ui/account-icon-picker.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
+import { SourceBrandIcon } from "./ui/source-icons.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface AccountEditState {
   readonly enabled: boolean;
   readonly label: string;
-  readonly isPersonal: boolean;
+  readonly icon: string;
 }
 
 interface SourceMailPanelProps {
@@ -34,7 +36,7 @@ interface SourceMailPanelProps {
     readonly accountId: string;
     readonly enabled?: boolean | undefined;
     readonly label?: string | undefined;
-    readonly isPersonal?: boolean | undefined;
+    readonly icon?: string | undefined;
   }) => void;
   readonly onSaveReturn: (config: MailSourceConfig) => void;
   readonly onContinue: (config: MailSourceConfig) => void;
@@ -92,39 +94,34 @@ function DynamicMailAccountsCard(props: {
     );
   }
   return (
-    <div className="mb-4 max-h-[210px] overflow-y-auto rounded-[11px] border border-hairline-strong bg-surface-subtle">
+    <div className="mb-4 max-h-[240px] overflow-y-auto rounded-[11px] border border-hairline-strong bg-surface-subtle">
       {props.mailAccounts.map((acc) => {
         const state = props.edits[acc.id] ?? {
           enabled: acc.enabled,
           label: acc.label || acc.address,
-          isPersonal: acc.isPersonal,
+          icon: acc.icon ?? "mail",
         };
         return (
           <div
             key={acc.id}
-            className="grid grid-cols-[1fr_120px_auto_auto] items-center gap-2.5 border-b border-hairline px-3.5 py-2 text-[13px] last:border-b-0"
+            className="grid grid-cols-[auto_1fr_140px_auto] items-center gap-2.5 border-b border-hairline px-3.5 py-2 text-[13px] last:border-b-0"
           >
+            <AccountIconPicker
+              value={state.icon}
+              accountAddress={acc.address}
+              onChange={(icon) => props.onChangeEdit(acc.id, { icon })}
+            />
             <span className="truncate font-medium text-ink" title={acc.address}>
               {acc.address}
             </span>
             <input
               type="text"
-              aria-label={`Label for ${acc.address}`}
+              aria-label={`Name for ${acc.address}`}
+              placeholder="Display name"
               value={state.label}
               onChange={(e) => props.onChangeEdit(acc.id, { label: e.target.value })}
-              className="w-full rounded-[5px] border border-hairline bg-[var(--sheet-canvas)] px-2 py-0.5 text-[12px] text-ink-secondary outline-none focus:border-hairline-strong focus-visible:outline-none"
+              className="w-full rounded-[6px] border border-hairline bg-[var(--sheet-canvas)] px-2 py-1 text-[12px] text-ink outline-none focus:border-hairline-strong focus-visible:outline-none"
             />
-            <button
-              type="button"
-              onClick={() => props.onChangeEdit(acc.id, { isPersonal: !state.isPersonal })}
-              className={`cursor-pointer rounded-[5px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                state.isPersonal
-                  ? "border-accent bg-surface-selected text-ink"
-                  : "border-hairline text-ink-muted hover:text-ink"
-              }`}
-            >
-              {state.isPersonal ? "Personal" : "Work"}
-            </button>
             <CheckBox
               checked={state.enabled}
               onChange={(enabled) => props.onChangeEdit(acc.id, { enabled })}
@@ -198,7 +195,7 @@ function MailStartModePicker(props: {
   );
 }
 
-/** Apple Mail local setup panel listing every real local account dynamically. */
+/** Apple Mail local setup panel with independent account icon and name selectors. */
 export function SourceMailPanel({
   daemonMode,
   permissions,
@@ -216,7 +213,7 @@ export function SourceMailPanel({
     Object.fromEntries(
       mailAccounts.map((acc) => [
         acc.id,
-        { enabled: acc.enabled, label: acc.label || acc.address, isPersonal: acc.isPersonal },
+        { enabled: acc.enabled, label: acc.label || acc.address, icon: acc.icon ?? "mail" },
       ]),
     ),
   );
@@ -230,7 +227,7 @@ export function SourceMailPanel({
       const base = prev[id] ?? {
         enabled: acc?.enabled ?? true,
         label: acc?.label || acc?.address || "",
-        isPersonal: acc?.isPersonal ?? false,
+        icon: acc?.icon ?? "mail",
       };
       return { ...prev, [id]: { ...base, ...patch } };
     });
@@ -243,13 +240,13 @@ export function SourceMailPanel({
       if (
         next.enabled !== acc.enabled ||
         next.label !== (acc.label || acc.address) ||
-        next.isPersonal !== acc.isPersonal
+        next.icon !== (acc.icon ?? "mail")
       ) {
         onUpdateAccount({
           accountId: acc.id,
           enabled: next.enabled,
           label: next.label.trim() || acc.address,
-          isPersonal: next.isPersonal,
+          icon: next.icon,
         });
       }
     }
@@ -257,15 +254,18 @@ export function SourceMailPanel({
   };
 
   return (
-    <SourceSetupShell stepIndex={fromSettings ? undefined : 2}>
-      <h1 className="text-[24px] leading-[30px] font-[650] tracking-[-0.025em] text-ink">
-        Configure Apple Mail
-      </h1>
-      <p className="mt-1.5 mb-5 text-[13.5px] leading-5 text-ink-secondary">
+    <SourceSetupShell stepIndex={fromSettings ? undefined : 2} onClose={onBack}>
+      <div className="mb-2 flex items-center gap-3">
+        <SourceBrandIcon sourceId="mail" size="md" />
+        <h1 className="text-[22px] leading-[28px] font-[650] tracking-[-0.025em] text-ink">
+          Configure Apple Mail
+        </h1>
+      </div>
+      <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Reads your local Mail store directly. No sign-in required; nothing is moved or uploaded.
       </p>
       <div className="mb-1.5 flex items-center justify-between text-[12px]">
-        <span className="font-semibold text-ink-muted">Accounts &amp; labels</span>
+        <span className="font-semibold text-ink-muted">Accounts</span>
         <span className="text-ink-muted">
           {mailAccounts.length > 0
             ? `${String(mailAccounts.length)} local ${mailAccounts.length === 1 ? "account" : "accounts"} detected`
@@ -278,7 +278,7 @@ export function SourceMailPanel({
         fdaDenied={fdaDenied}
         onChangeEdit={updateEdit}
       />
-      <MailStartModePicker value={startMode} onChange={setStartMode} />
+      {!fromSettings && <MailStartModePicker value={startMode} onChange={setStartMode} />}
       {daemonMode !== "live" && (
         <QuietAppleMailCard
           hideDock={hideDock}

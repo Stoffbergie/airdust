@@ -10,7 +10,7 @@ import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
-import { ToggleSwitch } from "./ui/toggle-switch.tsx";
+import { SourceBrandIcon } from "./ui/source-icons.tsx";
 
 interface SourceCalendarPanelProps {
   readonly daemonMode: "live" | "local-fixtures";
@@ -156,31 +156,6 @@ function CalendarPermissionCard(props: {
   );
 }
 
-function CalendarOverlapSection(props: {
-  readonly mirrorBusy: boolean;
-  readonly granted: boolean;
-  readonly onChange: (next: boolean) => void;
-}) {
-  return (
-    <>
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
-        Overlap &amp; privacy behavior
-      </div>
-      <div className="overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
-        <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px] text-ink">
-          <span>Mirror personal events as Busy on Work (hides titles)</span>
-          <ToggleSwitch
-            checked={props.mirrorBusy}
-            onChange={props.onChange}
-            label="Mirror personal events as Busy"
-            disabled={!props.granted}
-          />
-        </div>
-      </div>
-    </>
-  );
-}
-
 /** Apple Calendar EventKit setup panel listing every real local calendar and color. */
 export function SourceCalendarPanel({
   daemonMode,
@@ -205,7 +180,6 @@ export function SourceCalendarPanel({
   const [enabledById, setEnabledById] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(calAccounts.map((cal) => [cal.id, cal.enabled])),
   );
-  const [mirrorBusy, setMirrorBusy] = useState(initialConfig.mirrorBusy);
 
   const commitChanges = (): CalendarSourceConfig => {
     if (isLive) {
@@ -216,15 +190,18 @@ export function SourceCalendarPanel({
         }
       }
     }
-    return { granted, cals, mirrorBusy };
+    return { granted, cals, mirrorBusy: initialConfig.mirrorBusy };
   };
 
   return (
-    <SourceSetupShell stepIndex={fromSettings ? undefined : 3}>
-      <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.025em] text-ink">
-        Configure Apple Calendar
-      </h1>
-      <p className="mt-1.5 mb-5 text-[13.5px] leading-5 text-ink-secondary">
+    <SourceSetupShell stepIndex={fromSettings ? undefined : 3} onClose={onBack}>
+      <div className="mb-2 flex items-center gap-3">
+        <SourceBrandIcon sourceId="calendar" size="md" />
+        <h1 className="text-[22px] leading-[28px] font-semibold tracking-[-0.025em] text-ink">
+          Configure Apple Calendar
+        </h1>
+      </div>
+      <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Reads macOS EventKit directly with zero sign-in and private cross-calendar overlap checks.
       </p>
       <CalendarPermissionCard
@@ -262,11 +239,6 @@ export function SourceCalendarPanel({
             onToggle={(key) => setCals((prev) => ({ ...prev, [key]: !prev[key] }))}
           />
         )}
-        <CalendarOverlapSection
-          mirrorBusy={mirrorBusy}
-          granted={granted}
-          onChange={setMirrorBusy}
-        />
       </div>
       <SetupFooter
         onBack={onBack}

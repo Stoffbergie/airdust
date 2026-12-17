@@ -2,12 +2,12 @@ import { AgentsView } from "./components/AgentsView.tsx";
 import { AppOverlays } from "./components/AppOverlays.tsx";
 import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
 import { ChatStreamView } from "./components/ChatStreamView.tsx";
-import { CollapsedSidebarRail } from "./components/CollapsedSidebarRail.tsx";
 import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
 import { RemindersView } from "./components/RemindersView.tsx";
-import { SidebarRail } from "./components/SidebarRail.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
+import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
+import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -107,6 +107,10 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         onToggleReaction={ws.toggleChatReaction}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onOpenCompose={() => ws.setActiveModal("compose")}
+        onOpenSources={() => {
+          ws.setSetupOrigin("settings");
+          ws.setSetupStep("teams");
+        }}
       />
     );
   }
@@ -167,83 +171,6 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   );
 }
 
-function SidebarColumn({ ws }: { readonly ws: Workspace }) {
-  const showNotesSection = ws.sourceConfigs?.notes.placement === "sidebar";
-  const showRemindersSection = ws.reminders.length > 0;
-  if (!ws.sidebarOpen) {
-    return (
-      <CollapsedSidebarRail
-        activeSection={ws.section}
-        showNotesSection={showNotesSection}
-        showRemindersSection={showRemindersSection}
-        onExpand={() => ws.setSidebarOpen(true)}
-        onSelectSection={(next) => {
-          ws.setSection(next);
-          if (next === "inbox") {
-            ws.setAccountFilter(null);
-            ws.setActiveMailFolder(null);
-          }
-        }}
-        onOpenSettings={() => ws.setActiveModal("settings")}
-      />
-    );
-  }
-  const pendingInvites = Object.values(ws.rsvpById).filter((s) => s === "pending").length;
-  const unreadChats = ws.channels.reduce((sum, ch) => sum + ch.unread, 0);
-  const mailByAccount: Record<string, number> = {};
-  for (const item of ws.inboxItems) {
-    if (item.kind === "mail") {
-      mailByAccount[item.accountId] = (mailByAccount[item.accountId] ?? 0) + 1;
-    }
-  }
-  return (
-    <SidebarRail
-      activeSection={ws.section}
-      activeAccountFilter={ws.accountFilter}
-      activeMailFolder={ws.activeMailFolder}
-      showNotesSection={showNotesSection}
-      showRemindersSection={showRemindersSection}
-      accounts={ws.accounts}
-      mailFolders={ws.mailFolders}
-      channels={ws.channels}
-      counts={{
-        inbox: ws.inboxItems.length,
-        chats: unreadChats,
-        calendarPending: pendingInvites,
-        notes: ws.notes.length,
-        remindersOpen: ws.reminders.filter((r) => !r.completed).length,
-        agentsPending: ws.agents.filter((agent) => agent.statusBadge !== undefined).length,
-        snoozed: ws.snoozedCount,
-        settled: ws.settledCount,
-        mailByAccount,
-      }}
-      activeChannelId={ws.activeChannelId}
-      onSelectSection={(next) => {
-        ws.setSection(next);
-        if (next === "inbox") {
-          ws.setAccountFilter(null);
-          ws.setActiveMailFolder(null);
-        }
-      }}
-      onSelectAccount={(accountId) => {
-        ws.setSection("inbox");
-        ws.setAccountFilter((prev) => (prev === accountId ? null : accountId));
-      }}
-      onSelectMailFolder={(selection) => {
-        ws.setSection("inbox");
-        ws.setActiveMailFolder(selection);
-      }}
-      onSelectChannel={(channelId) => {
-        ws.setActiveChannelId(channelId);
-        ws.setActiveThreadParentId(null);
-        ws.setSection("chats");
-      }}
-      onOpenSettings={() => ws.setActiveModal("settings")}
-      onToggleCollapse={() => ws.setSidebarOpen(false)}
-    />
-  );
-}
-
 /** Root UI shell for Airdust powered live by `airdustd` over RPC + SSE push. */
 export function App() {
   const ws = useAirdustWorkspace();
@@ -262,9 +189,10 @@ export function App() {
     <div
       data-theme={ws.resolvedTheme}
       data-sidebar-collapsed={!ws.sidebarOpen}
+      data-desktop-host={isDesktopHost()}
       className="airdust-window relative grid h-screen w-screen overflow-hidden outline-none"
     >
-      <SidebarColumn ws={ws} />
+      <WorkspaceSidebar ws={ws} />
       <ActiveWorkspacePane ws={ws} />
       <AppOverlays ws={ws} />
       <ToastHost />

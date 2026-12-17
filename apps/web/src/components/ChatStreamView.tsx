@@ -10,7 +10,7 @@ import type {
 } from "../lib/workspaceTypes.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatListPane } from "./ChatListPane.tsx";
-import { ChatMessageRow } from "./ChatMessageRow.tsx";
+import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -37,6 +37,7 @@ interface ChatStreamViewProps {
   readonly onToggleReaction: (channelId: string, itemId: string, emoji: string) => void;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
+  readonly onOpenSources?: (() => void) | undefined;
 }
 
 function ChatHeaderTitle(props: {
@@ -142,53 +143,6 @@ function ChatHeaderBar(props: {
   );
 }
 
-function ChatMessagesTimeline(props: {
-  readonly channelId: string;
-  readonly channelName: string;
-  readonly messages: ReadonlyArray<ChatEntry>;
-  readonly onOpenThread: (parentId: string) => void;
-  readonly onToggleReaction: (itemId: string, emoji: string) => void;
-}) {
-  if (props.channelId.length === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center px-8 text-center text-[13.5px] text-ink-muted">
-        Connect Microsoft Teams or Slack in Settings to read channels here.
-      </div>
-    );
-  }
-  if (props.messages.length === 0) {
-    return (
-      <div className="flex-1 overflow-y-auto">
-        <div className="px-7 py-10 text-[13.5px] text-ink-muted">
-          No messages in {props.channelName} yet.
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="flex min-h-full w-full flex-col justify-end gap-0.5 px-7 py-5">
-        {props.messages.map((msg, idx) => (
-          <div key={msg.id}>
-            {(idx === 0 || props.messages[idx - 1]?.dayLabel !== msg.dayLabel) && (
-              <div className="my-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
-                <span className="h-px flex-1 bg-hairline" />
-                <span>{msg.dayLabel}</span>
-                <span className="h-px flex-1 bg-hairline" />
-              </div>
-            )}
-            <ChatMessageRow
-              msg={msg}
-              onOpenThread={() => props.onOpenThread(msg.id)}
-              onToggleReaction={(emoji) => props.onToggleReaction(msg.id, emoji)}
-            />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function resolveActiveChatMeta(props: ChatStreamViewProps) {
   const activeDm = props.directMessages.find((dm) => dm.id === props.activeChannelId) ?? null;
   const activeChannel =
@@ -267,6 +221,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
                 onToggleReaction={(itemId, emoji) =>
                   props.onToggleReaction(meta.channelId, itemId, emoji)
                 }
+                onOpenSources={props.onOpenSources}
               />
               {meta.channelId.length > 0 && (
                 <div className={showThread ? "opacity-65" : ""}>
