@@ -144,6 +144,7 @@ function upsertOneTeamsMessage(
     createdAtMs: msg.createdAtMs,
     bodyText: msg.bodyText,
     isMention: msg.isMention,
+    isSelf: msg.senderSubjectId.toLowerCase().includes(args.account.oid.toLowerCase()),
   };
 }
 

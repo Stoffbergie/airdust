@@ -138,6 +138,7 @@ function upsertOneSlackMessage(
     createdAtMs: msg.createdAtMs,
     bodyText: msg.bodyText,
     isMention: msg.isMention,
+    isSelf: msg.senderSubjectId === args.session.userId,
   };
 }
 

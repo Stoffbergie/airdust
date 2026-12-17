@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { AvatarTint } from "@airdust/contracts";
 
+import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
@@ -19,15 +20,16 @@ const SHORT_MONTHS = [
   "Dec",
 ];
 
+function localMidnightMs(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
 function formatInboxTimeLabel(
   ts: number,
   nowMs: number,
-): {
-  readonly timeLabel: string;
-  readonly groupLabel: string;
-} {
-  const dayMs = 86_400_000;
-  const diffDays = Math.floor((nowMs - (nowMs % dayMs) - (ts - (ts % dayMs))) / dayMs);
+): { readonly timeLabel: string; readonly groupLabel: string } {
+  const diffDays = Math.round((localMidnightMs(nowMs) - localMidnightMs(ts)) / 86_400_000);
   const d = new Date(ts);
   const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   if (diffDays <= 0) return { timeLabel: hhmm, groupLabel: "Today" };
@@ -46,15 +48,44 @@ export interface ChatInboxCandidate {
   readonly createdAtMs: number;
   readonly bodyText: string;
   readonly isMention: boolean;
+  readonly isSelf: boolean;
+}
+
+function resolveChatZeroCutoffMs(store: StoreDb, source: "teams" | "slack"): number | undefined {
+  const configs = querySourceConfigs(store.db);
+  const startMode = source === "teams" ? configs.teams.startMode : configs.slack.startMode;
+  if (startMode !== "zero") return undefined;
+  const key = `chat_zero_watermark:${source}`;
+  const row = sqlGet<{ readonly config_json: string }>(
+    store.db,
+    `SELECT config_json FROM source_settings WHERE id = ?`,
+    key,
+  );
+  if (row !== undefined) {
+    const parsed = Number(row.config_json);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const now = Date.now();
+  store.db
+    .prepare(
+      `INSERT INTO source_settings(id, config_json, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(id) DO NOTHING`,
+    )
+    .run(key, String(now), now);
+  return now;
 }
 
 function pickLatestQualifying(
   candidates: ReadonlyArray<ChatInboxCandidate>,
   containerKind: "channel" | "dm",
+  cutoffMs: number | undefined,
 ): ChatInboxCandidate | undefined {
   let latest: ChatInboxCandidate | undefined;
   for (const cand of candidates) {
+    if (cand.isSelf) continue;
     if (containerKind !== "dm" && !cand.isMention) continue;
+    if (cutoffMs !== undefined && cand.createdAtMs <= cutoffMs) continue;
     if (latest === undefined || cand.createdAtMs > latest.createdAtMs) latest = cand;
   }
   return latest;
@@ -81,7 +112,7 @@ function insertChatInboxRow(
          id, account_id, account_label, source, kind, target_id, thread_id, channel_id,
          sender, title, snippet, time_label, group_label, arrived_at, initials, tint,
          state, unread, flagged
-       ) VALUES (?, ?, ?, ?, 'chat', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1, 0)`,
+       ) VALUES (?, ?, ?, ?, 'channel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1, 0)`,
     )
     .run(
       args.inboxId,
@@ -111,7 +142,6 @@ function updateChatInboxRow(
     readonly timeLabel: string;
     readonly groupLabel: string;
     readonly latest: ChatInboxCandidate;
-    readonly hasNewer: number;
   },
 ): void {
   store.db
@@ -119,8 +149,7 @@ function updateChatInboxRow(
       `UPDATE inbox_items
        SET target_id = ?, thread_id = ?, sender = ?, title = ?, snippet = ?,
            time_label = ?, group_label = ?, arrived_at = ?, initials = ?, tint = ?,
-           state = CASE WHEN ? = 1 THEN 'open' ELSE state END,
-           unread = CASE WHEN ? = 1 THEN 1 ELSE unread END
+           state = 'open', unread = 1
        WHERE id = ?`,
     )
     .run(
@@ -134,13 +163,11 @@ function updateChatInboxRow(
       args.latest.createdAtMs,
       args.latest.senderInitials,
       args.latest.senderTint,
-      args.hasNewer,
-      args.hasNewer,
       args.inboxId,
     );
 }
 
-/** Projects the latest DM or `@mention` in a synced chat container into `inbox_items`. */
+/** Projects the latest incoming DM or `@mention` in a synced chat container into `inbox_items`. */
 export function projectChatConversationToInbox(
   store: StoreDb,
   args: {
@@ -153,7 +180,8 @@ export function projectChatConversationToInbox(
     readonly candidates: ReadonlyArray<ChatInboxCandidate>;
   },
 ): void {
-  const latest = pickLatestQualifying(args.candidates, args.containerKind);
+  const cutoffMs = resolveChatZeroCutoffMs(store, args.source);
+  const latest = pickLatestQualifying(args.candidates, args.containerKind, cutoffMs);
   if (latest === undefined) return;
   const inboxId = `chat-inbox:${args.containerId}`;
   const existing = sqlGet<{ readonly arrived_at: number }>(
@@ -161,6 +189,9 @@ export function projectChatConversationToInbox(
     `SELECT arrived_at FROM inbox_items WHERE id = ?`,
     inboxId,
   );
+  if (existing !== undefined && latest.createdAtMs <= existing.arrived_at) {
+    return;
+  }
   const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, Date.now());
   const title = args.containerKind === "dm" ? args.containerName : `#${args.containerName}`;
   const snippet = latest.bodyText.slice(0, 180);
@@ -179,15 +210,7 @@ export function projectChatConversationToInbox(
     });
     return;
   }
-  updateChatInboxRow(store, {
-    inboxId,
-    title,
-    snippet,
-    timeLabel,
-    groupLabel,
-    latest,
-    hasNewer: latest.createdAtMs > existing.arrived_at ? 1 : 0,
-  });
+  updateChatInboxRow(store, { inboxId, title, snippet, timeLabel, groupLabel, latest });
 }
 
 /** Recomputes `reply_count` on root chat items in `containerId` from their stored replies. */

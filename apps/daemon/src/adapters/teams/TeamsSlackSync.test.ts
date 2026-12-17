@@ -423,13 +423,29 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       );
       expect(rootRow?.snippet.length).toBeGreaterThan(220);
       expect(rootRow?.reply_count).toBe(1);
-      const inboxRow = sqlGet<{ readonly id: string; readonly channel_id: string }>(
+      expect(
+        sqlGet(store.db, `SELECT id FROM inbox_items WHERE id = ?`, "chat-inbox:slack:T100:U1:C10"),
+      ).toBeUndefined();
+      store.db
+        .prepare(
+          `INSERT INTO source_settings(id, config_json, updated_at)
+           VALUES ('default', '{"slack":{"startMode":"unread"}}', ?)
+           ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json`,
+        )
+        .run(Date.now());
+      await syncLiveSlackAsync(store, { fetchImpl: mockFetch });
+      const inboxRow = sqlGet<{
+        readonly id: string;
+        readonly kind: string;
+        readonly channel_id: string;
+      }>(
         store.db,
-        `SELECT id, channel_id FROM inbox_items WHERE id = ?`,
+        `SELECT id, kind, channel_id FROM inbox_items WHERE id = ?`,
         "chat-inbox:slack:T100:U1:C10",
       );
       expect(inboxRow).toEqual({
         id: "chat-inbox:slack:T100:U1:C10",
+        kind: "channel",
         channel_id: "slack:T100:U1:C10",
       });
 
