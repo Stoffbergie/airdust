@@ -1,9 +1,15 @@
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import {
+  type ChatInboxCandidate,
+  projectChatConversationToInbox,
+  refreshContainerReplyCounts,
+} from "../chatInboxProjection.ts";
 import { buildSenderVisual } from "../teams/teamsParser.ts";
 import {
   fetchSlackConversations,
   fetchSlackHistory,
+  fetchSlackThreadReplies,
   type ParsedSlackConversation,
   type ParsedSlackMessage,
   type SlackApiDeps,
@@ -12,6 +18,7 @@ import {
 import { isSlackSessionUnlocked, listUnlockedSlackSessions } from "./slackSessionReader.ts";
 
 const MAX_CHANNELS_PER_WORKSPACE = 25;
+const MAX_THREADS_PER_CHANNEL = 5;
 
 /** Outcome summary of a live Slack Desktop sync pass. */
 export interface SlackSyncOutcome {
@@ -21,12 +28,12 @@ export interface SlackSyncOutcome {
   readonly messagesSynced: number;
 }
 
-function buildContainerId(teamId: string, externalId: string): string {
-  return `slack:${teamId}:${externalId}`;
+function buildContainerId(accountId: string, externalId: string): string {
+  return `${accountId}:${externalId}`;
 }
 
-function buildMessageId(teamId: string, channelExternalId: string, ts: string): string {
-  return `slack-msg:${teamId}:${channelExternalId}:${ts}`;
+function buildMessageId(accountId: string, channelExternalId: string, ts: string): string {
+  return `slack-msg:${accountId}:${channelExternalId}:${ts}`;
 }
 
 function upsertSlackContainer(
@@ -34,7 +41,7 @@ function upsertSlackContainer(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
 ): string {
-  const containerId = buildContainerId(session.teamId, conv.externalId);
+  const containerId = buildContainerId(session.accountId, conv.externalId);
   store.db
     .prepare(
       `INSERT INTO containers(
@@ -82,6 +89,58 @@ function upsertSlackContainer(
   return containerId;
 }
 
+function upsertOneSlackMessage(
+  store: StoreDb,
+  args: {
+    readonly session: SlackWorkspaceSession;
+    readonly containerId: string;
+    readonly conv: ParsedSlackConversation;
+    readonly msg: ParsedSlackMessage;
+  },
+): ChatInboxCandidate {
+  const { msg } = args;
+  const itemId = buildMessageId(args.session.accountId, args.conv.externalId, msg.externalId);
+  const parentId =
+    msg.parentExternalId !== undefined
+      ? buildMessageId(args.session.accountId, args.conv.externalId, msg.parentExternalId)
+      : undefined;
+  const threadId = parentId ?? args.containerId;
+  store.upsertItem({
+    id: itemId,
+    accountId: args.session.accountId,
+    source: "slack",
+    kind: parentId !== undefined ? "chat_reply" : "chat",
+    threadId,
+    containerId: args.containerId,
+    parentItemId: parentId,
+    externalId: msg.externalId,
+    globalKey: itemId,
+    senderSubjectId: msg.senderSubjectId,
+    senderName: msg.senderName,
+    senderEmail: "",
+    senderInitials: msg.senderInitials,
+    senderTint: msg.senderTint,
+    createdAt: msg.createdAtMs,
+    subject: args.conv.name,
+    snippet: msg.bodyText,
+    bodyText: msg.bodyText,
+    flagsMask: msg.isMention ? 16 : 0,
+    replyCount: msg.replyCount,
+    bodyState: 1,
+    richIr: { text: msg.bodyText },
+  });
+  return {
+    itemId,
+    threadId,
+    senderName: msg.senderName,
+    senderInitials: msg.senderInitials,
+    senderTint: msg.senderTint,
+    createdAtMs: msg.createdAtMs,
+    bodyText: msg.bodyText,
+    isMention: msg.isMention,
+  };
+}
+
 function upsertSlackMessages(
   store: StoreDb,
   args: {
@@ -91,39 +150,25 @@ function upsertSlackMessages(
     readonly messages: ReadonlyArray<ParsedSlackMessage>;
   },
 ): number {
-  let count = 0;
-  for (const msg of args.messages) {
-    const itemId = buildMessageId(args.session.teamId, args.conv.externalId, msg.externalId);
-    const parentId =
-      msg.parentExternalId !== undefined
-        ? buildMessageId(args.session.teamId, args.conv.externalId, msg.parentExternalId)
-        : undefined;
-    store.upsertItem({
-      id: itemId,
-      accountId: args.session.accountId,
-      source: "slack",
-      kind: parentId !== undefined ? "chat_reply" : "chat",
-      threadId: parentId ?? args.containerId,
+  const inboxCandidates = args.messages.map((msg) =>
+    upsertOneSlackMessage(store, {
+      session: args.session,
       containerId: args.containerId,
-      parentItemId: parentId,
-      externalId: msg.externalId,
-      globalKey: itemId,
-      senderSubjectId: msg.senderSubjectId,
-      senderName: msg.senderName,
-      senderEmail: "",
-      senderInitials: msg.senderInitials,
-      senderTint: msg.senderTint,
-      createdAt: msg.createdAtMs,
-      subject: args.conv.name,
-      snippet: msg.bodyText.slice(0, 200),
-      bodyText: msg.bodyText,
-      flagsMask: msg.isMention ? 16 : 0,
-      bodyState: 1,
-      richIr: { text: msg.bodyText },
-    });
-    count += 1;
-  }
-  return count;
+      conv: args.conv,
+      msg,
+    }),
+  );
+  refreshContainerReplyCounts(store, args.containerId);
+  projectChatConversationToInbox(store, {
+    source: "slack",
+    accountId: args.session.accountId,
+    accountLabel: args.session.teamName,
+    containerId: args.containerId,
+    containerKind: args.conv.kind,
+    containerName: args.conv.name,
+    candidates: inboxCandidates,
+  });
+  return inboxCandidates.length;
 }
 
 function isAccountEnabled(store: StoreDb, accountId: string): boolean {
@@ -161,9 +206,26 @@ async function syncSingleSlackWorkspace(
   );
   let messagesSynced = 0;
   for (const conv of conversations) {
-    let messages: ReadonlyArray<ParsedSlackMessage> = [];
+    let messages: Array<ParsedSlackMessage> = [];
     try {
-      messages = await fetchSlackHistory(session, conv.externalId, deps);
+      const history = await fetchSlackHistory(session, conv.externalId, deps);
+      messages = [...history];
+      const threadedRoots = history
+        .filter((m) => m.replyCount > 0 && m.parentExternalId === undefined)
+        .slice(0, MAX_THREADS_PER_CHANNEL);
+      for (const root of threadedRoots) {
+        try {
+          const replies = await fetchSlackThreadReplies(
+            session,
+            conv.externalId,
+            root.externalId,
+            deps,
+          );
+          messages.push(...replies);
+        } catch {
+          continue;
+        }
+      }
     } catch {
       messages = [];
     }

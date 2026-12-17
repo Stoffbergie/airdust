@@ -38,6 +38,7 @@ export interface ParsedSlackMessage {
   readonly createdAtMs: number;
   readonly bodyText: string;
   readonly isMention: boolean;
+  readonly replyCount: number;
 }
 
 /** Injectable fetch dependency for testing Slack pinned-host and redirect enforcement. */
@@ -253,6 +254,7 @@ async function parseSlackMessageRow(
   const visual = buildSenderVisual(senderName);
   const seconds = Number(ts.split(".")[0] ?? "0");
   const threadTs = asString(msg["thread_ts"]);
+  const replyCount = Number(msg["reply_count"] ?? 0) || 0;
   return {
     externalId: ts,
     parentExternalId: threadTs.length > 0 && threadTs !== ts ? threadTs : undefined,
@@ -263,6 +265,7 @@ async function parseSlackMessageRow(
     createdAtMs: Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : Date.now(),
     bodyText: text,
     isMention: text.includes(`<@${session.userId}>`),
+    replyCount,
   };
 }
 
@@ -283,6 +286,30 @@ export async function fetchSlackHistory(
   for (const raw of list) {
     const parsed = await parseSlackMessageRow(session, raw, deps);
     if (parsed !== undefined) results.push(parsed);
+  }
+  return results;
+}
+
+/** Fetches thread replies for a Slack root message via `conversations.replies`. */
+export async function fetchSlackThreadReplies(
+  session: SlackWorkspaceSession,
+  channelId: string,
+  threadTs: string,
+  deps?: SlackApiDeps,
+): Promise<ReadonlyArray<ParsedSlackMessage>> {
+  const data = await slackPostForm(
+    "conversations.replies",
+    session,
+    { channel: channelId, ts: threadTs, limit: "30" },
+    deps,
+  );
+  const list = Array.isArray(data["messages"]) ? data["messages"] : [];
+  const results: Array<ParsedSlackMessage> = [];
+  for (const raw of list) {
+    const parsed = await parseSlackMessageRow(session, raw, deps);
+    if (parsed !== undefined && parsed.externalId !== threadTs) {
+      results.push({ ...parsed, parentExternalId: threadTs });
+    }
   }
   return results;
 }

@@ -2,6 +2,11 @@
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
+  type ChatInboxCandidate,
+  projectChatConversationToInbox,
+  refreshContainerReplyCounts,
+} from "../chatInboxProjection.ts";
+import {
   ensureTeamsSession,
   fetchTeamsConversations,
   fetchTeamsMessages,
@@ -28,12 +33,12 @@ export interface TeamsSyncOutcome {
   readonly messagesSynced: number;
 }
 
-function buildContainerId(tenantId: string, externalId: string): string {
-  return `teams:${tenantId}:${externalId}`;
+function buildContainerId(accountId: string, externalId: string): string {
+  return `${accountId}:${externalId}`;
 }
 
-function buildMessageId(tenantId: string, convExternalId: string, externalId: string): string {
-  return `teams-msg:${tenantId}:${convExternalId}:${externalId}`;
+function buildMessageId(accountId: string, convExternalId: string, externalId: string): string {
+  return `teams-msg:${accountId}:${convExternalId}:${externalId}`;
 }
 
 function upsertTeamsContainer(
@@ -41,7 +46,7 @@ function upsertTeamsContainer(
   account: DiscoveredTeamsAccount,
   conv: ParsedTeamsConversation,
 ): string {
-  const containerId = buildContainerId(account.tenantId, conv.externalId);
+  const containerId = buildContainerId(account.accountId, conv.externalId);
   store.db
     .prepare(
       `INSERT INTO containers(
@@ -91,6 +96,57 @@ function upsertTeamsContainer(
   return containerId;
 }
 
+function upsertOneTeamsMessage(
+  store: StoreDb,
+  args: {
+    readonly account: DiscoveredTeamsAccount;
+    readonly containerId: string;
+    readonly conv: ParsedTeamsConversation;
+    readonly msg: ParsedTeamsMessage;
+  },
+): ChatInboxCandidate {
+  const { msg } = args;
+  const itemId = buildMessageId(args.account.accountId, args.conv.externalId, msg.externalId);
+  const parentId =
+    msg.parentExternalId !== undefined
+      ? buildMessageId(args.account.accountId, args.conv.externalId, msg.parentExternalId)
+      : undefined;
+  const threadId = parentId ?? args.containerId;
+  store.upsertItem({
+    id: itemId,
+    accountId: args.account.accountId,
+    source: "teams",
+    kind: parentId !== undefined ? "chat_reply" : "chat",
+    threadId,
+    containerId: args.containerId,
+    parentItemId: parentId,
+    externalId: msg.externalId,
+    globalKey: itemId,
+    senderSubjectId: msg.senderSubjectId,
+    senderName: msg.senderName,
+    senderEmail: msg.senderEmail,
+    senderInitials: msg.senderInitials,
+    senderTint: msg.senderTint,
+    createdAt: msg.createdAtMs,
+    subject: args.conv.name,
+    snippet: msg.bodyText,
+    bodyText: msg.bodyText,
+    flagsMask: msg.isMention ? 16 : 0,
+    bodyState: 1,
+    richIr: { text: msg.bodyText },
+  });
+  return {
+    itemId,
+    threadId,
+    senderName: msg.senderName,
+    senderInitials: msg.senderInitials,
+    senderTint: msg.senderTint,
+    createdAtMs: msg.createdAtMs,
+    bodyText: msg.bodyText,
+    isMention: msg.isMention,
+  };
+}
+
 function upsertTeamsMessages(
   store: StoreDb,
   args: {
@@ -100,39 +156,25 @@ function upsertTeamsMessages(
     readonly messages: ReadonlyArray<ParsedTeamsMessage>;
   },
 ): number {
-  let count = 0;
-  for (const msg of args.messages) {
-    const itemId = buildMessageId(args.account.tenantId, args.conv.externalId, msg.externalId);
-    const parentId =
-      msg.parentExternalId !== undefined
-        ? buildMessageId(args.account.tenantId, args.conv.externalId, msg.parentExternalId)
-        : undefined;
-    store.upsertItem({
-      id: itemId,
-      accountId: args.account.accountId,
-      source: "teams",
-      kind: parentId !== undefined ? "chat_reply" : "chat",
-      threadId: parentId ?? args.containerId,
+  const inboxCandidates = args.messages.map((msg) =>
+    upsertOneTeamsMessage(store, {
+      account: args.account,
       containerId: args.containerId,
-      parentItemId: parentId,
-      externalId: msg.externalId,
-      globalKey: itemId,
-      senderSubjectId: msg.senderSubjectId,
-      senderName: msg.senderName,
-      senderEmail: msg.senderEmail,
-      senderInitials: msg.senderInitials,
-      senderTint: msg.senderTint,
-      createdAt: msg.createdAtMs,
-      subject: args.conv.name,
-      snippet: msg.bodyText.slice(0, 200),
-      bodyText: msg.bodyText,
-      flagsMask: msg.isMention ? 16 : 0,
-      bodyState: 1,
-      richIr: { text: msg.bodyText },
-    });
-    count += 1;
-  }
-  return count;
+      conv: args.conv,
+      msg,
+    }),
+  );
+  refreshContainerReplyCounts(store, args.containerId);
+  projectChatConversationToInbox(store, {
+    source: "teams",
+    accountId: args.account.accountId,
+    accountLabel: args.conv.workspaceName,
+    containerId: args.containerId,
+    containerKind: args.conv.kind,
+    containerName: args.conv.name,
+    candidates: inboxCandidates,
+  });
+  return inboxCandidates.length;
 }
 
 function isAccountEnabled(store: StoreDb, accountId: string): boolean {

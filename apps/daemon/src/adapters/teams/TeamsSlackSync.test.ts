@@ -265,7 +265,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       expect(dbBytes.includes(skypeAlpha)).toBe(false);
 
       const staged = stageChatMessage(store, {
-        channelId: "teams:tid-alpha:19:chan-general@thread.tacv2",
+        channelId: "teams:tid-alpha:oid-1:19:chan-general@thread.tacv2",
         body: "Live Teams reply",
       });
       expect(staged.state).toBe("pending_undo");
@@ -287,7 +287,10 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
           accountId: "teams:tid-beta:oid-2",
           accountAddress: "dirk@beta.test",
           kind: "chat_message",
-          payload: { channelId: "teams:tid-alpha:19:chan-general@thread.tacv2", body: "Spoof" },
+          payload: {
+            channelId: "teams:tid-alpha:oid-1:19:chan-general@thread.tacv2",
+            body: "Spoof",
+          },
         },
         { fetchImpl: mockFetch, tokenStoreDeps: { cookiesPath } },
       );
@@ -341,11 +344,38 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         );
       }
       if (url.endsWith("/conversations.history")) {
+        const longBody = `Deploy ready <@U1> ${"x".repeat(240)}`;
         return Promise.resolve(
           new Response(
             JSON.stringify({
               ok: true,
-              messages: [{ ts: "1734422400.000100", user: "U2", text: "Deploy ready <@U1>" }],
+              messages: [
+                {
+                  ts: "1734422400.000100",
+                  user: "U2",
+                  text: longBody,
+                  reply_count: 1,
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.endsWith("/conversations.replies")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              ok: true,
+              messages: [
+                { ts: "1734422400.000100", user: "U2", text: "root" },
+                {
+                  ts: "1734422410.000101",
+                  thread_ts: "1734422400.000100",
+                  user: "U2",
+                  text: "Reply in Slack thread",
+                },
+              ],
             }),
             { status: 200 },
           ),
@@ -384,14 +414,31 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       const synced = await syncLiveSlackAsync(store, { fetchImpl: mockFetch });
       expect(synced.workspacesSynced).toBe(1);
       expect(synced.channelsSynced).toBe(1);
-      expect(synced.messagesSynced).toBe(1);
+      expect(synced.messagesSynced).toBe(2);
+
+      const rootRow = sqlGet<{ readonly snippet: string; readonly reply_count: number }>(
+        store.db,
+        `SELECT snippet, reply_count FROM items WHERE id = ?`,
+        "slack-msg:slack:T100:U1:C10:1734422400.000100",
+      );
+      expect(rootRow?.snippet.length).toBeGreaterThan(220);
+      expect(rootRow?.reply_count).toBe(1);
+      const inboxRow = sqlGet<{ readonly id: string; readonly channel_id: string }>(
+        store.db,
+        `SELECT id, channel_id FROM inbox_items WHERE id = ?`,
+        "chat-inbox:slack:T100:U1:C10",
+      );
+      expect(inboxRow).toEqual({
+        id: "chat-inbox:slack:T100:U1:C10",
+        channel_id: "slack:T100:U1:C10",
+      });
 
       const dbBytes = NodeFS.readFileSync(dbPath).toString("latin1");
       expect(dbBytes.includes(xoxc1)).toBe(false);
       expect(dbBytes.includes(dCookie)).toBe(false);
 
       const staged = stageChatMessage(store, {
-        channelId: "slack:T100:C10",
+        channelId: "slack:T100:U1:C10",
         body: "Live Slack reply",
       });
       const dispatched = await dispatchPendingOutbox(store, {
@@ -413,14 +460,14 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       const reconciled = sqlGet<{ readonly id: string; readonly flags_mask: number }>(
         store.db,
         `SELECT id, flags_mask FROM items WHERE id = ?`,
-        "slack-msg:T100:C10:1734422500.000200",
+        "slack-msg:slack:T100:U1:C10:1734422500.000200",
       );
       expect(reconciled).toBeDefined();
       expect((reconciled?.flags_mask ?? 0) & 64).toBe(0);
       expect(sqlGet(store.db, `SELECT id FROM items WHERE id = ?`, staged.itemId)).toBeUndefined();
 
       const toCancel = stageChatMessage(store, {
-        channelId: "slack:T100:C10",
+        channelId: "slack:T100:U1:C10",
         body: "Undo me",
       });
       expect(cancelStagedChatMessage(store, { outboxId: toCancel.outboxId })).toEqual({
@@ -431,7 +478,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       ).toBeUndefined();
 
       const uncertainStaged = stageChatMessage(store, {
-        channelId: "slack:T100:C10",
+        channelId: "slack:T100:U1:C10",
         body: "Offline send",
       });
       await dispatchPendingOutbox(store, {
@@ -455,7 +502,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
           accountId: "slack:T100:U1",
           accountAddress: "dirk",
           kind: "chat_message",
-          payload: { channelId: "slack:T100:C10", body: "Blocked" },
+          payload: { channelId: "slack:T100:U1:C10", body: "Blocked" },
         },
         {
           fetchImpl: () =>
@@ -473,7 +520,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
           accountId: "slack:T100:U1",
           accountAddress: "dirk",
           kind: "chat_message",
-          payload: { channelId: "slack:T100:C10", body: "Hi", attachmentNames: ["doc.pdf"] },
+          payload: { channelId: "slack:T100:U1:C10", body: "Hi", attachmentNames: ["doc.pdf"] },
         },
         { fetchImpl: mockFetch },
       );

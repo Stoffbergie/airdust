@@ -16,15 +16,14 @@ function resolveCanonicalChatItemId(
           channelId,
         )
       : undefined;
-  const scopeId = row.accountId.split(":")[1] ?? "";
-  if (container === undefined || scopeId.length === 0) return undefined;
+  if (container === undefined || row.accountId.length === 0) return undefined;
   if (providerRef.startsWith("teams:")) {
     const ext = providerRef.slice("teams:".length);
-    return { id: `teams-msg:${scopeId}:${container.external_id}:${ext}`, externalId: ext };
+    return { id: `teams-msg:${row.accountId}:${container.external_id}:${ext}`, externalId: ext };
   }
   if (providerRef.startsWith("slack:")) {
     const ext = providerRef.slice("slack:".length);
-    return { id: `slack-msg:${scopeId}:${container.external_id}:${ext}`, externalId: ext };
+    return { id: `slack-msg:${row.accountId}:${container.external_id}:${ext}`, externalId: ext };
   }
   return undefined;
 }
