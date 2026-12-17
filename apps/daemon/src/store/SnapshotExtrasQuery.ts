@@ -8,7 +8,7 @@ import type {
   ReminderSummaryView,
 } from "@airdust/contracts";
 
-import { parseJsonSafe, sqlAll } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 /** Queries Apple Notes and Reminders summaries for the workspace snapshot. */
 export function queryNotesAndReminders(db: DatabaseSync): {
@@ -20,14 +20,13 @@ export function queryNotesAndReminders(db: DatabaseSync): {
     readonly folder_name: string;
     readonly title: string;
     readonly snippet: string;
-    readonly body_text: string;
     readonly updated_time: string;
     readonly locked: number;
     readonly checklist_done: number;
     readonly checklist_total: number;
   }>(
     db,
-    `SELECT id, folder_name, title, snippet, body_text, updated_time, locked, checklist_done, checklist_total
+    `SELECT id, folder_name, title, snippet, updated_time, locked, checklist_done, checklist_total
      FROM notes_index ORDER BY updated_at DESC`,
   );
   const remRows = sqlAll<{
@@ -51,7 +50,6 @@ export function queryNotesAndReminders(db: DatabaseSync): {
       folderName: n.folder_name,
       title: n.title,
       snippet: n.snippet,
-      bodyText: n.locked === 1 ? undefined : n.body_text.slice(0, 24_000),
       updatedTime: n.updated_time,
       locked: n.locked === 1,
       checklistDone: n.checklist_done,
@@ -69,6 +67,39 @@ export function queryNotesAndReminders(db: DatabaseSync): {
       sectionName: r.section_name ?? undefined,
     })),
   };
+}
+
+/** Loads the complete untruncated body text for one unlocked Apple Note. */
+export function queryNoteBody(
+  db: DatabaseSync,
+  noteId: string,
+): { readonly id: string; readonly bodyText: string; readonly locked: boolean } | undefined {
+  const row = sqlGet<{ readonly id: string; readonly body_text: string; readonly locked: number }>(
+    db,
+    `SELECT id, body_text, locked FROM notes_index WHERE id = ?`,
+    noteId,
+  );
+  if (row === undefined) return undefined;
+  return { id: row.id, bodyText: row.locked === 1 ? "" : row.body_text, locked: row.locked === 1 };
+}
+
+/** Searches full note title, folder, and unlocked body text in `notes_index`. */
+export function searchNoteIds(db: DatabaseSync, query: string): Array<string> {
+  const trimmed = query.trim();
+  if (trimmed.length === 0) return [];
+  const escaped = trimmed.replace(/[\\%_]/g, "\\$&");
+  const pattern = `%${escaped}%`;
+  return sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT id FROM notes_index
+     WHERE title LIKE ? ESCAPE '\\'
+        OR folder_name LIKE ? ESCAPE '\\'
+        OR (locked = 0 AND body_text LIKE ? ESCAPE '\\')
+     ORDER BY updated_at DESC`,
+    pattern,
+    pattern,
+    pattern,
+  ).map((r) => r.id);
 }
 
 /** Queries contact autocomplete suggestions and recent outbox rows for the workspace snapshot. */

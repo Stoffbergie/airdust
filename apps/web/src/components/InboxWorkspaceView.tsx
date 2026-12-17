@@ -1,3 +1,7 @@
+import { useEffect, useState } from "react";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+
 import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
@@ -64,7 +68,31 @@ interface InboxWorkspaceViewProps {
 }
 
 function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnowledgeItem> }) {
+  const [loadedBody, setLoadedBody] = useState<{
+    readonly id: string;
+    readonly text: string;
+  } | null>(null);
+  const noteId = item.kind === "note" && !item.note.locked ? item.note.id : undefined;
+  useEffect(() => {
+    if (noteId === undefined) return;
+    let active = true;
+    void callDaemonRpc<{ readonly bodyText: string } | null>("notes.getBody", { id: noteId })
+      .then((res) => {
+        if (active && res !== null) setLoadedBody({ id: noteId, text: res.bodyText });
+      })
+      .catch(() => {
+        void 0;
+      });
+    return () => {
+      active = false;
+    };
+  }, [noteId]);
+
   if (item.kind === "note") {
+    const body =
+      noteId !== undefined && loadedBody?.id === noteId && loadedBody.text.length > 0
+        ? loadedBody.text
+        : item.note.bodyText || item.note.snippet;
     return (
       <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-8 py-7">
         <div className="text-[12px] font-medium text-ink-muted">
@@ -74,9 +102,7 @@ function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnow
           {item.note.title}
         </h1>
         <p className="mt-4 max-w-[68ch] text-[14px] leading-6 whitespace-pre-wrap text-ink-secondary">
-          {item.note.locked
-            ? "Locked note (contents stay private in Apple Notes)."
-            : item.note.bodyText || item.note.snippet}
+          {item.note.locked ? "Locked note (contents stay private in Apple Notes)." : body}
         </p>
       </main>
     );

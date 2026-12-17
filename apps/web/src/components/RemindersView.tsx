@@ -113,14 +113,14 @@ export function RemindersView({ reminders, onOpenSearch, onOpenCompose }: Remind
           onOpenSearch={onOpenSearch}
           onOpenCompose={onOpenCompose}
         />
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-3 py-2">
-          <div className="flex flex-wrap gap-1">
-            {lists.slice(0, 5).map((name) => (
+        <div className="flex items-center justify-between gap-2 border-b border-hairline px-3 py-2">
+          <div className="flex min-w-0 flex-1 flex-nowrap gap-1 overflow-x-auto pb-0.5">
+            {lists.map((name) => (
               <button
                 key={name}
                 type="button"
                 onClick={() => setListFilter(name)}
-                className={`cursor-pointer rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${
+                className={`shrink-0 cursor-pointer rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${
                   listFilter === name
                     ? "bg-surface-selected text-ink"
                     : "text-ink-muted hover:bg-surface-hover hover:text-ink"
@@ -133,7 +133,7 @@ export function RemindersView({ reminders, onOpenSearch, onOpenCompose }: Remind
           <button
             type="button"
             onClick={() => setShowCompleted((prev) => !prev)}
-            className="cursor-pointer text-[11.5px] font-medium text-ink-muted hover:text-ink"
+            className="shrink-0 cursor-pointer text-[11.5px] font-medium text-ink-muted hover:text-ink"
           >
             {showCompleted ? "Hide completed" : "Show completed"}
           </button>

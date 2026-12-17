@@ -1,5 +1,7 @@
 import { CheckSquare, FileText, Lock, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
@@ -10,7 +12,13 @@ interface NotesLibraryViewProps {
   readonly onOpenCompose: () => void;
 }
 
-function NoteDetailReader({ note }: { readonly note: NoteSummaryView | undefined }) {
+function NoteDetailReader({
+  note,
+  fullBody,
+}: {
+  readonly note: NoteSummaryView | undefined;
+  readonly fullBody: string | null;
+}) {
   if (note === undefined) {
     return (
       <main className="airdust-sheet-canvas flex min-w-0 flex-col items-center justify-center px-8 text-center">
@@ -22,8 +30,7 @@ function NoteDetailReader({ note }: { readonly note: NoteSummaryView | undefined
       </main>
     );
   }
-  const body =
-    note.bodyText !== undefined && note.bodyText.length > 0 ? note.bodyText : note.snippet;
+  const body = fullBody !== null && fullBody.length > 0 ? fullBody : note.bodyText || note.snippet;
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto">
       <div className="mx-auto w-full max-w-[740px] px-10 py-8">
@@ -58,6 +65,49 @@ function NoteDetailReader({ note }: { readonly note: NoteSummaryView | undefined
   );
 }
 
+function useFullNoteBody(note: NoteSummaryView | undefined): string | null {
+  const [loaded, setLoaded] = useState<{ readonly id: string; readonly text: string } | null>(null);
+  const noteId = note?.locked ? undefined : note?.id;
+  useEffect(() => {
+    if (noteId === undefined) return;
+    let active = true;
+    void callDaemonRpc<{ readonly bodyText: string } | null>("notes.getBody", { id: noteId })
+      .then((res) => {
+        if (active && res !== null) setLoaded({ id: noteId, text: res.bodyText });
+      })
+      .catch(() => {
+        void 0;
+      });
+    return () => {
+      active = false;
+    };
+  }, [noteId]);
+  return noteId !== undefined && loaded?.id === noteId ? loaded.text : null;
+}
+
+function useNoteSearchIds(query: string): ReadonlySet<string> | null {
+  const trimmed = query.trim();
+  const [matched, setMatched] = useState<{
+    readonly q: string;
+    readonly ids: ReadonlySet<string>;
+  } | null>(null);
+  useEffect(() => {
+    if (trimmed.length === 0) return;
+    let active = true;
+    void callDaemonRpc<ReadonlyArray<string>>("notes.search", { query: trimmed })
+      .then((ids) => {
+        if (active) setMatched({ q: trimmed, ids: new Set(ids) });
+      })
+      .catch(() => {
+        void 0;
+      });
+    return () => {
+      active = false;
+    };
+  }, [trimmed]);
+  return trimmed.length > 0 && matched?.q === trimmed ? matched.ids : null;
+}
+
 /** Two-pane read-only Apple Notes browser shown when Notes placement is set to sidebar. */
 export function NotesLibraryView({ notes, onOpenSearch, onOpenCompose }: NotesLibraryViewProps) {
   const [folderFilter, setFolderFilter] = useState<string>("All");
@@ -65,18 +115,20 @@ export function NotesLibraryView({ notes, onOpenSearch, onOpenCompose }: NotesLi
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const folders = ["All", ...Array.from(new Set(notes.map((n) => n.folderName))).sort()];
+  const remoteMatchIds = useNoteSearchIds(query);
   const q = query.trim().toLowerCase();
   const visible = notes.filter((note) => {
     if (folderFilter !== "All" && note.folderName !== folderFilter) return false;
     if (q.length === 0) return true;
+    if (remoteMatchIds !== null) return remoteMatchIds.has(note.id);
     return (
       note.title.toLowerCase().includes(q) ||
       note.snippet.toLowerCase().includes(q) ||
-      (note.bodyText?.toLowerCase().includes(q) ?? false) ||
       note.folderName.toLowerCase().includes(q)
     );
   });
   const activeNote = visible.find((n) => n.id === selectedId) ?? visible[0];
+  const fullBody = useFullNoteBody(activeNote);
 
   return (
     <>
@@ -94,13 +146,13 @@ export function NotesLibraryView({ notes, onOpenSearch, onOpenCompose }: NotesLi
             />
           </label>
           {folders.length > 2 && (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {folders.slice(0, 6).map((folder) => (
+            <div className="mt-2 flex flex-nowrap gap-1 overflow-x-auto pb-0.5">
+              {folders.map((folder) => (
                 <button
                   key={folder}
                   type="button"
                   onClick={() => setFolderFilter(folder)}
-                  className={`cursor-pointer rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${
+                  className={`shrink-0 cursor-pointer rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${
                     folderFilter === folder
                       ? "bg-surface-selected text-ink"
                       : "text-ink-muted hover:bg-surface-hover hover:text-ink"
@@ -147,7 +199,7 @@ export function NotesLibraryView({ notes, onOpenSearch, onOpenCompose }: NotesLi
           )}
         </div>
       </section>
-      <NoteDetailReader note={activeNote} />
+      <NoteDetailReader note={activeNote} fullBody={fullBody} />
     </>
   );
 }
