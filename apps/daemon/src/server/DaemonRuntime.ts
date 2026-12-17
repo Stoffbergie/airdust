@@ -233,10 +233,11 @@ export class DaemonRuntime {
         },
         onMailWriteback: (inboxId, action) => this.writeback.triggerMailWriteback(inboxId, action),
         onCancelMailWriteback: (inboxId) => this.writeback.cancelPendingMailWriteback(inboxId),
+        resolveCalendarEventId: (eventId) => this.writeback.resolveCalendarEventId(eventId),
         onCalendarUpsertWriteback: (eventId, isNew) =>
-          this.writeback.triggerCalendarUpsert(eventId, isNew),
-        onCalendarDeleteWriteback: (providerEventId) =>
-          this.writeback.triggerCalendarDelete(providerEventId),
+          this.writeback.runCalendarUpsert(eventId, isNew),
+        onCalendarDeleteWriteback: (eventId, providerEventId) =>
+          this.writeback.runCalendarDelete(eventId, providerEventId),
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
         onMutate: () => {
           this.notifyListeners();

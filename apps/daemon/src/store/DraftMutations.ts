@@ -185,7 +185,7 @@ function insertDraftInboxRow(
       `INSERT INTO inbox_items(
          id, account_id, account_label, source, kind, target_id, thread_id, draft_ref, agent_client,
          sender, title, snippet, time_label, group_label, arrived_at, initials, tint, state, unread, flagged
-       ) VALUES (?, ?, ?, 'mail', 'agent', ?, ?, ?, 'Claude Desktop', ?, ?, ?, 'Just now', 'Today', ?, ?, 'd', 'open', 1, 0)`,
+       ) VALUES (?, ?, ?, 'mail', 'agent', ?, ?, ?, 'Airdust', ?, ?, ?, 'Just now', 'Today', ?, ?, 'd', 'open', 1, 0)`,
     )
     .run(
       meta.inboxId,
@@ -234,7 +234,7 @@ export function createLocalAgentDraft(
       `INSERT INTO drafts(
          id, inbox_id, draft_ref, kind, account_id, account_address, agent_id, agent_name,
          agent_client, created_time, subject, to_json, body_paragraphs_json, closing_text, state, updated_at
-       ) VALUES (?, ?, ?, 'mail', ?, ?, 'inbox-assistant', 'Inbox assistant', 'Claude Desktop', 'Just now', ?, ?, '[]', ?, 'pending_review', ?)`,
+       ) VALUES (?, ?, ?, 'mail', ?, ?, 'local-user', 'You', 'Airdust', 'Just now', ?, ?, '[]', ?, 'pending_review', ?)`,
     )
     .run(
       draftId,

@@ -63,7 +63,7 @@ function reconcileNativeCalendarEvent(
   const nextAccountId =
     args.res.calendarId !== undefined ? `calendar:${args.res.calendarId}` : args.fallbackAccountId;
   const nextId =
-    args.isLocalOnly && args.res.occurrenceKey !== undefined
+    args.res.occurrenceKey !== undefined
       ? `ek-${providerEventId}-${args.res.occurrenceKey}`
       : args.eventId;
   store.transaction(() => {
@@ -84,7 +84,15 @@ function reconcileNativeCalendarEvent(
         args.res.calendarTitle ?? null,
         args.eventId,
       );
+    if (nextId !== args.eventId) {
+      store.db
+        .prepare(`UPDATE inbox_items SET target_id = ? WHERE target_id = ?`)
+        .run(nextId, args.eventId);
+    }
     store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(args.eventId);
+    if (nextId !== args.eventId) {
+      store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(nextId);
+    }
   });
   store.bumpRevision();
 }
@@ -132,7 +140,7 @@ export async function syncCalendarUpsertWriteback(
     calendarId: isLocalOnly ? extractNativeCalendarId(row.account_id) : undefined,
     title: row.title,
     notes: row.description,
-    location: row.location_name ?? undefined,
+    location: row.location_name ?? "",
     startMs: row.start_at,
     endMs: row.end_at,
     isAllDay: row.is_all_day === 1,

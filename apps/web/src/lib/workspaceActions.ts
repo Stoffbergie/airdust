@@ -164,9 +164,19 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
   return {
     settleItem: (id: string) => runRemoval(id, "inbox.settle", { id }, "Settled locally"),
     archiveItem: (id: string) =>
-      runRemoval(id, "inbox.archive", { id }, ctx.allowWriteback ? "Archived" : "Archived locally"),
+      runRemoval(
+        id,
+        "inbox.archive",
+        { id },
+        ctx.allowWriteback ? "Archived (syncing to Mail)" : "Archived locally",
+      ),
     deleteItem: (id: string) =>
-      runRemoval(id, "inbox.delete", { id }, ctx.allowWriteback ? "Deleted" : "Removed from inbox"),
+      runRemoval(
+        id,
+        "inbox.delete",
+        { id },
+        ctx.allowWriteback ? "Deleted (syncing to Mail)" : "Removed from inbox",
+      ),
     toggleFlag: (id: string) => void runRpcWithToast(ctx, { method: "inbox.flag", params: { id } }),
     snoozeItem: (id: string, label: string, wakeAt?: number) =>
       runRemoval(id, "inbox.snooze", { id, label, wakeAt }, `Snoozed until ${label}`),

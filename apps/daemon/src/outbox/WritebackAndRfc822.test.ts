@@ -323,11 +323,21 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         isNew: false,
         executor: (_op, payload) => {
           capturedUpdate = { ...payload };
-          return Promise.resolve({ ok: true, providerEventId: "EK-123" });
+          return Promise.resolve({
+            ok: true,
+            providerEventId: "EK-123",
+            occurrenceKey: "orig:1797519600000",
+          });
         },
       });
       expect(capturedUpdate["calendarId"]).toBeUndefined();
       expect(capturedUpdate["reminderMinutes"]).toBeUndefined();
+      expect(capturedUpdate["location"]).toBe("");
+      const movedEv = sqlGet<{ readonly id: string }>(
+        store.db,
+        `SELECT id FROM calendar_events WHERE provider_event_id = 'EK-123'`,
+      );
+      expect(movedEv?.id).toBe("ek-EK-123-orig:1797519600000");
 
       const calDeleted = await syncCalendarDeleteWriteback(store, {
         mode: "live",

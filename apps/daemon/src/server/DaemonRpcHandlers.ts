@@ -1,5 +1,6 @@
 import type { RsvpStatus } from "@airdust/contracts";
 
+import type { EventKitWriteResult } from "../adapters/calendar/eventKitBridge.ts";
 import type { MailWritebackAction } from "../adapters/mail/mailWriteback.ts";
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import {
@@ -52,8 +53,16 @@ export interface DaemonRpcContext {
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
   readonly onMailWriteback?: ((inboxId: string, action: MailWritebackAction) => void) | undefined;
   readonly onCancelMailWriteback?: ((inboxId: string) => boolean) | undefined;
-  readonly onCalendarUpsertWriteback?: ((eventId: string, isNew: boolean) => void) | undefined;
-  readonly onCalendarDeleteWriteback?: ((providerEventId: string | undefined) => void) | undefined;
+  readonly resolveCalendarEventId?: ((eventId: string) => string) | undefined;
+  readonly onCalendarUpsertWriteback?:
+    | ((eventId: string, isNew: boolean) => Promise<EventKitWriteResult | undefined>)
+    | undefined;
+  readonly onCalendarDeleteWriteback?:
+    | ((
+        eventId: string,
+        providerEventId: string | undefined,
+      ) => Promise<EventKitWriteResult | undefined>)
+    | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
   readonly onMutate: () => void;
 }
@@ -204,27 +213,38 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     });
     return mutate(ctx);
   },
-  "calendar.upsertEvent": (ctx, p) => {
-    const isNew = typeof p["id"] !== "string" || p["id"].trim().length === 0;
+  "calendar.upsertEvent": async (ctx, p) => {
+    const rawId = typeof p["id"] === "string" ? p["id"].trim() : "";
+    const isNew = rawId.length === 0;
+    const mutation = buildCalendarMutation(
+      isNew ? p : { ...p, id: ctx.resolveCalendarEventId?.(rawId) ?? rawId },
+    );
     const eventId = upsertLocalCalendarEvent(
       ctx.store,
-      buildCalendarMutation(p),
+      mutation,
       ctx.nowMs(),
       ctx.mode === "local-fixtures",
     );
-    ctx.onCalendarUpsertWriteback?.(eventId, isNew);
-    return mutate(ctx, { eventId });
+    ctx.onMutate();
+    const writeback = await ctx.onCalendarUpsertWriteback?.(eventId, isNew);
+    const finalEventId = ctx.resolveCalendarEventId?.(eventId) ?? eventId;
+    return mutate(ctx, {
+      eventId: finalEventId,
+      ...(writeback !== undefined ? { writeback } : {}),
+    });
   },
-  "calendar.deleteEvent": (ctx, p) => {
-    const eventId = str(p, "eventId");
+  "calendar.deleteEvent": async (ctx, p) => {
+    const rawId = str(p, "eventId");
+    const eventId = ctx.resolveCalendarEventId?.(rawId) ?? rawId;
     const existing = sqlGet<{ readonly provider_event_id: string }>(
       ctx.store.db,
       `SELECT provider_event_id FROM calendar_events WHERE id = ?`,
       eventId,
     );
     deleteLocalCalendarEvent(ctx.store, eventId);
-    ctx.onCalendarDeleteWriteback?.(existing?.provider_event_id);
-    return mutate(ctx);
+    ctx.onMutate();
+    const writeback = await ctx.onCalendarDeleteWriteback?.(eventId, existing?.provider_event_id);
+    return mutate(ctx, { ok: true, ...(writeback !== undefined ? { writeback } : {}) });
   },
   "drafts.update": (ctx, p) => {
     updateAgentDraft(ctx.store, {

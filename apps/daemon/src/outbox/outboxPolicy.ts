@@ -85,6 +85,9 @@ export function verifyAgentDraftPolicy(
     draftId,
   );
   if (draft === undefined) return { ok: false, reason: "error:draft_not_found" };
+  if (draft.agent_id === "local-user") {
+    return { ok: true };
+  }
   const conn = sqlGet<ConnectionPolicyRow>(
     store.db,
     `SELECT id, token_hash, account_ids_json, groups_json, send_policy, revoked, auth_generation, mac

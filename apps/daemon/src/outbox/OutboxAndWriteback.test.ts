@@ -354,6 +354,24 @@ describe("Single outbox dispatcher invariants", () => {
         withAtt.outboxId,
       );
       expect(attRow?.provider_ref).toBe("error:attachments_unsupported");
+
+      const localDraftInbox = createLocalAgentDraft(store, {
+        target: "Any <any@example.org>",
+        subject: "Local user draft",
+        body: "Written by user in Airdust",
+        accountId: "mail:dirk@tidewell.co",
+        accountAddress: "dirk@tidewell.co",
+      });
+      const localApproved = stageApproveAgentDraft(store, localDraftInbox);
+      expect(localApproved?.state).toBe("pending_undo");
+      const localRes = await dispatchPendingOutbox(store, {
+        mode: "live",
+        dataDir: dir,
+        runner: NOOP_RUNNER,
+        undoGraceMs: 0,
+        mailSender: (req) => Promise.resolve({ status: "confirmed", providerRef: req.messageId }),
+      });
+      expect(localRes.confirmed).toBe(1);
     } finally {
       store.close();
     }

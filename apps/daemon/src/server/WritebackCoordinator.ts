@@ -3,6 +3,7 @@ import {
   syncCalendarDeleteWriteback,
   syncCalendarUpsertWriteback,
 } from "../adapters/calendar/calendarWriteback.ts";
+import type { EventKitWriteResult } from "../adapters/calendar/eventKitBridge.ts";
 import { hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import {
@@ -19,6 +20,9 @@ export class WritebackCoordinator {
   private readonly mailRunner = new MailScriptingWorker();
   private readonly pendingMailTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly appliedDestructiveMail = new Set<string>();
+  private readonly eventIdAliases = new Map<string, string>();
+  private readonly eventProviderIds = new Map<string, string>();
+  private calendarWriteChain: Promise<void> = Promise.resolve();
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
   private outboxInFlight = false;
   private closed = false;
@@ -40,6 +44,27 @@ export class WritebackCoordinator {
     this.dataDir = args.dataDir;
     this.onNotify = args.onNotify;
     this.onRefreshEventKit = args.onRefreshEventKit;
+  }
+
+  resolveCalendarEventId(eventId: string): string {
+    let cur = eventId;
+    const seen = new Set<string>();
+    while (!seen.has(cur)) {
+      seen.add(cur);
+      const next = this.eventIdAliases.get(cur);
+      if (next === undefined) break;
+      cur = next;
+    }
+    return cur;
+  }
+
+  private enqueueCalendarWrite<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.calendarWriteChain.then(task, task);
+    this.calendarWriteChain = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
   }
 
   async runOutboxTick(): Promise<void> {
@@ -98,9 +123,10 @@ export class WritebackCoordinator {
     if (this.closed || this.mode !== "live" || !this.store.allowWriteback) {
       return;
     }
+    const isDestructive = action === "trash" || action === "archive";
     const runNow = () => {
       if (this.closed || !this.store.allowWriteback) return;
-      if (action === "trash" || action === "archive") {
+      if (isDestructive) {
         this.appliedDestructiveMail.add(inboxId);
       }
       void applyMailTriageWriteback(this.store, {
@@ -110,13 +136,15 @@ export class WritebackCoordinator {
         runner: this.mailRunner,
       })
         .then((res) => {
-          if (!res.ok) this.appliedDestructiveMail.delete(inboxId);
+          if (isDestructive && !res.ok && res.applied === 0) {
+            this.appliedDestructiveMail.delete(inboxId);
+          }
         })
         .catch(() => {
-          this.appliedDestructiveMail.delete(inboxId);
+          if (isDestructive) this.appliedDestructiveMail.delete(inboxId);
         });
     };
-    if (action === "trash" || action === "archive") {
+    if (isDestructive) {
       this.appliedDestructiveMail.delete(inboxId);
       this.cancelPendingMailWriteback(inboxId);
       const timer = setTimeout(() => {
@@ -130,31 +158,73 @@ export class WritebackCoordinator {
     runNow();
   }
 
-  triggerCalendarUpsert(eventId: string, isNew: boolean): void {
+  runCalendarUpsert(eventId: string, isNew: boolean): Promise<EventKitWriteResult | undefined> {
     if (this.closed || this.mode !== "live" || !this.store.allowWriteback) {
-      return;
+      return Promise.resolve(undefined);
     }
-    void syncCalendarUpsertWriteback(this.store, { mode: this.mode, eventId, isNew })
-      .then((res) => {
-        if (res.ok && !this.closed) {
+    return this.enqueueCalendarWrite(async () => {
+      if (this.closed || !this.store.allowWriteback) return undefined;
+      const resolvedId = this.resolveCalendarEventId(eventId);
+      const effectiveIsNew = isNew && !this.eventProviderIds.has(resolvedId);
+      let res: EventKitWriteResult;
+      try {
+        res = await syncCalendarUpsertWriteback(this.store, {
+          mode: this.mode,
+          eventId: resolvedId,
+          isNew: effectiveIsNew,
+        });
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "writeback_failed" };
+      }
+      if (res.ok && res.providerEventId !== undefined) {
+        const nextId =
+          res.occurrenceKey !== undefined
+            ? `ek-${res.providerEventId}-${res.occurrenceKey}`
+            : resolvedId;
+        if (nextId !== resolvedId) {
+          this.eventIdAliases.delete(nextId);
+          this.eventIdAliases.set(resolvedId, nextId);
+        }
+        this.eventProviderIds.set(eventId, res.providerEventId);
+        this.eventProviderIds.set(resolvedId, res.providerEventId);
+        this.eventProviderIds.set(nextId, res.providerEventId);
+        if (!this.closed) {
           this.onNotify();
           this.onRefreshEventKit();
         }
-      })
-      .catch(() => undefined);
+      }
+      return res;
+    });
   }
 
-  triggerCalendarDelete(providerEventId: string | undefined): void {
+  runCalendarDelete(
+    eventId: string,
+    providerEventId: string | undefined,
+  ): Promise<EventKitWriteResult | undefined> {
     if (this.closed || this.mode !== "live" || !this.store.allowWriteback) {
-      return;
+      return Promise.resolve(undefined);
     }
-    void syncCalendarDeleteWriteback(this.store, { mode: this.mode, providerEventId })
-      .then((res) => {
-        if (res.ok && !this.closed) {
-          this.onRefreshEventKit();
-        }
-      })
-      .catch(() => undefined);
+    return this.enqueueCalendarWrite(async () => {
+      if (this.closed || !this.store.allowWriteback) return undefined;
+      const resolvedId = this.resolveCalendarEventId(eventId);
+      const nativeId =
+        this.eventProviderIds.get(resolvedId) ??
+        this.eventProviderIds.get(eventId) ??
+        providerEventId;
+      let res: EventKitWriteResult;
+      try {
+        res = await syncCalendarDeleteWriteback(this.store, {
+          mode: this.mode,
+          providerEventId: nativeId,
+        });
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : "writeback_failed" };
+      }
+      if (res.ok && !this.closed) {
+        this.onRefreshEventKit();
+      }
+      return res;
+    });
   }
 
   dispose(): void {
