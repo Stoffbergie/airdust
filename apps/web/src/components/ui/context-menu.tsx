@@ -89,12 +89,17 @@ function ContextMenuRow({
 /** Viewport-clamped, portaled floating context menu with full keyboard navigation. */
 export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     moveMenuFocus(menuRef.current, "first");
     const onPointerDown = (event: PointerEvent) => {
       if (menuRef.current !== null && !menuRef.current.contains(event.target as Node)) {
-        onClose();
+        onCloseRef.current();
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -102,14 +107,14 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     const onScroll = (event: Event) => {
       if (menuRef.current !== null && menuRef.current.contains(event.target as Node)) {
         return;
       }
-      onClose();
+      onCloseRef.current();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);
@@ -119,7 +124,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [onClose]);
+  }, []);
 
   const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "ArrowDown") {
