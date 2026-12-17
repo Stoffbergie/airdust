@@ -47,6 +47,21 @@ function extractNativeCalendarId(accountId: string): string | undefined {
   return raw;
 }
 
+function reconcileCalendarInboxLinks(store: StoreDb, eventId: string, nextId: string): void {
+  if (nextId === eventId) return;
+  const oldInviteId = `invite-${eventId}`;
+  const nextInviteId = `invite-${nextId}`;
+  store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(nextInviteId);
+  store.db
+    .prepare(
+      `UPDATE inbox_items
+       SET id = ?, target_id = ?, thread_id = CASE WHEN thread_id = ? THEN ? ELSE thread_id END
+       WHERE id = ?`,
+    )
+    .run(nextInviteId, nextId, eventId, nextId, oldInviteId);
+  store.db.prepare(`UPDATE inbox_items SET target_id = ? WHERE target_id = ?`).run(nextId, eventId);
+}
+
 function reconcileNativeCalendarEvent(
   store: StoreDb,
   args: {
@@ -66,13 +81,16 @@ function reconcileNativeCalendarEvent(
     args.res.occurrenceKey !== undefined
       ? `ek-${providerEventId}-${args.res.occurrenceKey}`
       : args.eventId;
+  const oldInviteId = `invite-${args.eventId}`;
+  const nextInviteId = `invite-${nextId}`;
   store.transaction(() => {
     store.db
       .prepare(
         `UPDATE calendar_events
          SET id = ?, account_id = ?, provider_event_id = ?, ical_uid = COALESCE(?, ical_uid),
              occurrence_key = COALESCE(?, occurrence_key),
-             calendar_label = COALESCE(?, calendar_label)
+             calendar_label = COALESCE(?, calendar_label),
+             invite_id = CASE WHEN invite_id = ? THEN ? ELSE invite_id END
          WHERE id = ?`,
       )
       .run(
@@ -82,13 +100,11 @@ function reconcileNativeCalendarEvent(
         args.res.icalUid ?? null,
         args.res.occurrenceKey ?? null,
         args.res.calendarTitle ?? null,
+        oldInviteId,
+        nextInviteId,
         args.eventId,
       );
-    if (nextId !== args.eventId) {
-      store.db
-        .prepare(`UPDATE inbox_items SET target_id = ? WHERE target_id = ?`)
-        .run(nextId, args.eventId);
-    }
+    reconcileCalendarInboxLinks(store, args.eventId, nextId);
     store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(args.eventId);
     if (nextId !== args.eventId) {
       store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(nextId);
