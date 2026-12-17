@@ -1,4 +1,13 @@
-import { CalendarDays, Inbox, MessageSquare, PanelLeft, Settings, Sparkles } from "lucide-react";
+import {
+  CalendarDays,
+  CheckSquare,
+  FileText,
+  Inbox,
+  MessageSquare,
+  PanelLeft,
+  Settings,
+  Sparkles,
+} from "lucide-react";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
 import type { NavSection } from "../lib/workspaceTypes.ts";
@@ -19,6 +28,10 @@ function CollapsedNavIcon({ id }: { readonly id: NavSection }) {
       return <MessageSquare size={15.5} strokeWidth={1.9} />;
     case "calendar":
       return <CalendarDays size={15.5} strokeWidth={1.9} />;
+    case "notes":
+      return <FileText size={15.5} strokeWidth={1.9} />;
+    case "reminders":
+      return <CheckSquare size={15.5} strokeWidth={1.9} />;
     case "agents":
       return <Sparkles size={15.5} strokeWidth={1.9} />;
   }
@@ -27,11 +40,19 @@ function CollapsedNavIcon({ id }: { readonly id: NavSection }) {
 /** Narrow icon-only sidebar rail rendered when the full sidebar is collapsed. */
 export function CollapsedSidebarRail(props: {
   readonly activeSection: NavSection;
+  readonly showNotesSection?: boolean | undefined;
+  readonly showRemindersSection?: boolean | undefined;
   readonly onExpand: () => void;
   readonly onSelectSection: (section: NavSection) => void;
   readonly onOpenSettings: () => void;
 }) {
   const padClass = isDesktopHost() ? "pt-[54px] pb-3" : "py-3";
+  const items: ReadonlyArray<{ readonly id: NavSection; readonly label: string }> = [
+    ...COLLAPSED_NAV.slice(0, 3),
+    ...(props.showNotesSection ? [{ id: "notes" as const, label: "Notes" }] : []),
+    ...(props.showRemindersSection ? [{ id: "reminders" as const, label: "Reminders" }] : []),
+    { id: "agents", label: "Agents" },
+  ];
   return (
     <div
       className={`airdust-sidebar airdust-drag-region flex h-full flex-col items-center justify-between ${padClass}`}
@@ -49,7 +70,7 @@ export function CollapsedSidebarRail(props: {
         </IconTooltip>
         <div className="my-1.5 h-px w-5 bg-hairline" aria-hidden="true" />
         <nav className="flex flex-col items-center gap-1" aria-label="Primary">
-          {COLLAPSED_NAV.map((item) => (
+          {items.map((item) => (
             <IconTooltip key={item.id} label={item.label}>
               <button
                 type="button"

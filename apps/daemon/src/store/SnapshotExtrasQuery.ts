@@ -20,19 +20,21 @@ export function queryNotesAndReminders(db: DatabaseSync): {
     readonly folder_name: string;
     readonly title: string;
     readonly snippet: string;
+    readonly body_text: string;
     readonly updated_time: string;
     readonly locked: number;
     readonly checklist_done: number;
     readonly checklist_total: number;
   }>(
     db,
-    `SELECT id, folder_name, title, snippet, updated_time, locked, checklist_done, checklist_total
+    `SELECT id, folder_name, title, snippet, body_text, updated_time, locked, checklist_done, checklist_total
      FROM notes_index ORDER BY updated_at DESC`,
   );
   const remRows = sqlAll<{
     readonly id: string;
     readonly list_name: string;
     readonly title: string;
+    readonly due_at: number | null;
     readonly due_label: string | null;
     readonly flagged: number;
     readonly completed: number;
@@ -40,8 +42,8 @@ export function queryNotesAndReminders(db: DatabaseSync): {
     readonly section_name: string | null;
   }>(
     db,
-    `SELECT id, list_name, title, due_label, flagged, completed, tags_json, section_name
-     FROM reminders_index ORDER BY completed ASC, id ASC`,
+    `SELECT id, list_name, title, due_at, due_label, flagged, completed, tags_json, section_name
+     FROM reminders_index ORDER BY completed ASC, COALESCE(due_at, 9999999999999) ASC, id ASC`,
   );
   return {
     notes: noteRows.map((n) => ({
@@ -49,6 +51,7 @@ export function queryNotesAndReminders(db: DatabaseSync): {
       folderName: n.folder_name,
       title: n.title,
       snippet: n.snippet,
+      bodyText: n.locked === 1 ? undefined : n.body_text.slice(0, 24_000),
       updatedTime: n.updated_time,
       locked: n.locked === 1,
       checklistDone: n.checklist_done,
@@ -58,6 +61,7 @@ export function queryNotesAndReminders(db: DatabaseSync): {
       id: r.id,
       listName: r.list_name,
       title: r.title,
+      dueAt: r.due_at ?? undefined,
       dueLabel: r.due_label ?? undefined,
       flagged: r.flagged === 1,
       completed: r.completed === 1,

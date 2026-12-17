@@ -6,6 +6,7 @@ export interface ParsedEmlxAttachment {
   readonly partId: string;
   readonly filename: string;
   readonly mimeType: string;
+  readonly encoding: string;
   readonly contentId?: string | undefined;
   readonly isInline: boolean;
   readonly sizeBytes: number;
@@ -143,12 +144,24 @@ function extractAttachmentPart(
     partId,
     filename: filename ?? `attachment-${partId}`,
     mimeType,
+    encoding: enc.trim(),
     contentId,
     isInline: isInlineAttachment(disp, mimeType, contentId),
     sizeBytes,
     isDownloaded: !isOmitted,
     rawSlice: partBody,
   };
+}
+
+/** Decodes a lazy parsed `.emlx` attachment slice according to its transfer encoding. */
+export function decodeAttachmentBytes(att: ParsedEmlxAttachment): Buffer {
+  if (att.encoding === "base64") {
+    return Buffer.from(att.rawSlice.toString("ascii").replace(/\s+/g, ""), "base64");
+  }
+  if (att.encoding === "quoted-printable") {
+    return decodeQuotedPrintable(att.rawSlice);
+  }
+  return att.rawSlice;
 }
 
 interface MultipartAcc {

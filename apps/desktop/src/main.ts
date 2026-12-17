@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import * as Electron from "electron";
 
 import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./appProtocol.ts";
+import { clearAttachmentTempDir, registerAttachmentIpcHandlers } from "./attachmentsIpc.ts";
 import {
   type DaemonEndpoint,
   ensureDaemonRunning,
@@ -196,6 +197,10 @@ if (!isOnlyInstance) {
       saveDesktopShellPrefs(shellPrefs);
     },
   });
+  registerAttachmentIpcHandlers({
+    getDaemon: () => activeDaemon,
+    getWindow: () => mainWindow,
+  });
 
   Electron.app.on("second-instance", () => openOrFocusMainWindow());
   Electron.app.on("activate", () => openOrFocusMainWindow());
@@ -208,6 +213,7 @@ if (!isOnlyInstance) {
   void Electron.app
     .whenReady()
     .then(async () => {
+      clearAttachmentTempDir();
       shellPrefs = loadDesktopShellPrefs();
       applyDesktopDockIcon(paths.iconsDir, shellPrefs.appIcon);
       const devUrl = process.env["VITE_DEV_SERVER_URL"]?.trim();

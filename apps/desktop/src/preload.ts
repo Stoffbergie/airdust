@@ -17,4 +17,22 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     readonly latestVersion?: string | undefined;
     readonly releaseUrl?: string | undefined;
   }> => Electron.ipcRenderer.invoke("airdust:check-updates"),
+  openAttachment: (input: {
+    readonly itemId: string;
+    readonly partId: string;
+    readonly mode: "quickLook" | "open";
+  }): Promise<{
+    readonly ok: boolean;
+    readonly filename?: string | undefined;
+    readonly action?: "quickLook" | "opened" | "revealed" | undefined;
+    readonly error?: string | undefined;
+  }> => Electron.ipcRenderer.invoke("airdust:open-attachment", input),
+  saveAttachment: (input: {
+    readonly itemId: string;
+    readonly partId: string;
+  }): Promise<{
+    readonly ok: boolean;
+    readonly filename?: string | undefined;
+    readonly error?: string | undefined;
+  }> => Electron.ipcRenderer.invoke("airdust:save-attachment", input),
 });

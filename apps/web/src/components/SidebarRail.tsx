@@ -1,4 +1,13 @@
-import { Briefcase, Calendar, Inbox, MessageSquare, Sun, User } from "lucide-react";
+import {
+  Briefcase,
+  Calendar,
+  CheckSquare,
+  FileText,
+  Inbox,
+  MessageSquare,
+  Sun,
+  User,
+} from "lucide-react";
 
 import type {
   AccountSummary,
@@ -15,6 +24,8 @@ interface SidebarCounts {
   readonly inbox: number;
   readonly chats: number;
   readonly calendarPending: number;
+  readonly notes: number;
+  readonly remindersOpen: number;
   readonly agentsPending: number;
   readonly snoozed: number;
   readonly settled: number;
@@ -25,6 +36,8 @@ interface SidebarRailProps {
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
+  readonly showNotesSection?: boolean | undefined;
+  readonly showRemindersSection?: boolean | undefined;
   readonly counts: SidebarCounts;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly mailFolders: ReadonlyArray<MailFolderSummary>;
@@ -46,6 +59,10 @@ function SectionIcon({ id }: { readonly id: NavSection }) {
       return <MessageSquare size={15.5} strokeWidth={2} />;
     case "calendar":
       return <Calendar size={15.5} strokeWidth={2} />;
+    case "notes":
+      return <FileText size={15.5} strokeWidth={2} />;
+    case "reminders":
+      return <CheckSquare size={15.5} strokeWidth={2} />;
     case "agents":
       return <Sun size={15.5} strokeWidth={2} />;
   }
@@ -150,10 +167,12 @@ function SidebarChannelsTree(props: {
 function SidebarPrimaryNav(props: {
   readonly activeSection: NavSection;
   readonly hasInboxSubSelection: boolean;
+  readonly showNotesSection: boolean;
+  readonly showRemindersSection: boolean;
   readonly counts: SidebarCounts;
   readonly onSelectSection: (section: NavSection) => void;
 }) {
-  const navItems: ReadonlyArray<{
+  const navItems: Array<{
     readonly id: NavSection;
     readonly label: string;
     readonly count?: number | undefined;
@@ -167,13 +186,27 @@ function SidebarPrimaryNav(props: {
       count: props.counts.calendarPending > 0 ? props.counts.calendarPending : undefined,
       urgent: props.counts.calendarPending > 0,
     },
-    {
-      id: "agents",
-      label: "Agents",
-      count: props.counts.agentsPending > 0 ? props.counts.agentsPending : undefined,
-      urgent: props.counts.agentsPending > 0,
-    },
   ];
+  if (props.showNotesSection) {
+    navItems.push({
+      id: "notes",
+      label: "Notes",
+      count: props.counts.notes > 0 ? props.counts.notes : undefined,
+    });
+  }
+  if (props.showRemindersSection) {
+    navItems.push({
+      id: "reminders",
+      label: "Reminders",
+      count: props.counts.remindersOpen > 0 ? props.counts.remindersOpen : undefined,
+    });
+  }
+  navItems.push({
+    id: "agents",
+    label: "Agents",
+    count: props.counts.agentsPending > 0 ? props.counts.agentsPending : undefined,
+    urgent: props.counts.agentsPending > 0,
+  });
   return (
     <nav className="flex flex-col gap-0.5" aria-label="Primary">
       {navItems.map((item) => {
@@ -215,6 +248,8 @@ export function SidebarRail({
   activeSection,
   activeAccountFilter,
   activeMailFolder,
+  showNotesSection = false,
+  showRemindersSection = false,
   counts,
   accounts,
   mailFolders,
@@ -239,6 +274,8 @@ export function SidebarRail({
         <SidebarPrimaryNav
           activeSection={activeSection}
           hasInboxSubSelection={activeAccountFilter !== null || activeMailFolder !== null}
+          showNotesSection={showNotesSection}
+          showRemindersSection={showRemindersSection}
           counts={counts}
           onSelectSection={onSelectSection}
         />

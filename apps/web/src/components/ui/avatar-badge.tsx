@@ -1,4 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
+import { CheckSquare } from "lucide-react";
 
 import type { AvatarTint, InboxItemKind } from "../../lib/workspaceTypes.ts";
 import { ChannelEmblem } from "./channel-emblem.tsx";
@@ -53,6 +54,16 @@ export function AvatarBadge({
 
   if (kind === "calendar") {
     return <SourceBrandIcon kind="calendar" size={CALENDAR_PX[size]} dayNum={calendarDay} />;
+  }
+
+  if (kind === "reminder") {
+    return (
+      <span
+        className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--av-c-bg)] text-[var(--av-c-fg)] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.1)] ${SIZE_CLASSES[size]}`}
+      >
+        <CheckSquare size={size === "sm" ? 12 : 14} strokeWidth={2} aria-hidden="true" />
+      </span>
+    );
   }
 
   const circle = (

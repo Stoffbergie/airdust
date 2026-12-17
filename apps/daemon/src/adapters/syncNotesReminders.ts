@@ -6,6 +6,7 @@ import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type DecodedAppleNote, readAppleNotes } from "./notes/noteStoreReader.ts";
 import { type ReminddRecord, readReminddStores } from "./reminders/reminddReader.ts";
+import { syncReminderInboxRows } from "./reminders/reminderInboxSync.ts";
 
 function formatShortTime(ts: number, useUtc: boolean): string {
   const d = new Date(ts);
@@ -233,6 +234,7 @@ export function syncRemindersFromDisk(
         removed += 1;
       }
     }
+    syncReminderInboxRows(store, reminders, cfg.surfaceInInbox, isFixture);
     if (reminders.length > 0 || removed > 0) {
       store.bumpRevision();
     }
