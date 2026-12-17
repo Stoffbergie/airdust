@@ -11,6 +11,12 @@ export interface ClaimedOutboxRow {
   readonly payload: Record<string, unknown>;
 }
 
+/** Terminal delivery status returned by mail or chat outbound send adapters. */
+export type OutboxDeliveryOutcome =
+  | { readonly status: "confirmed"; readonly providerRef: string }
+  | { readonly status: "failed"; readonly reason: string }
+  | { readonly status: "uncertain"; readonly reason: string };
+
 /** Normalized mail send fields derived from a claimed outbox row. */
 export interface NormalizedMailPayload {
   readonly outboxId: string;

@@ -1,7 +1,20 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import {
+  type ChromiumCookieRow,
+  deriveChromiumAesKey,
+  type DiscoveredTeamsAccount,
+  type ExtractedTeamsToken,
+  extractTeamsTokensFromRows,
+  formatTeamsAccountId,
+} from "./tokenCrypto.ts";
+
+export { type DiscoveredTeamsAccount, type ExtractedTeamsToken };
 
 const DEFAULT_TEAMS_COOKIES = NodePath.join(
   NodeOS.homedir(),
@@ -18,7 +31,257 @@ const DEFAULT_TEAMS_COOKIES = NodePath.join(
   "Cookies",
 );
 
+const COOKIES_SQL = `SELECT host_key, name, encrypted_value
+  FROM cookies
+  WHERE (host_key LIKE '%teams%' OR host_key LIKE '%skype%')
+    AND (name = 'authtoken' OR name = 'skypetoken_asm')
+  ORDER BY expires_utc DESC`;
+
+const TOKEN_CACHE_TTL_MS = 60_000;
+
+let memoryAesKey: Buffer | null = null;
+let memoryTokenCache: {
+  readonly dbPath: string;
+  readonly fingerprint: string;
+  readonly cachedAtMs: number;
+  readonly tokens: ReadonlyArray<ExtractedTeamsToken>;
+} | null = null;
+
+/** Dependency overrides for testing Teams local cookie decryption without macOS Keychain. */
+export interface TeamsTokenStoreDeps {
+  readonly cookiesPath?: string | undefined;
+  readonly readSafeStoragePassword?: (() => Promise<Buffer>) | undefined;
+  readonly nowMs?: (() => number) | undefined;
+}
+
 /** Checks whether a local macOS Teams 2 cookie store exists without triggering a Keychain prompt. */
 export function hasTeamsLocalProfile(cookiesPath = DEFAULT_TEAMS_COOKIES): boolean {
   return NodeFS.existsSync(cookiesPath);
+}
+
+/** Reports whether the user has explicitly unlocked the Teams Keychain session in memory. */
+export function isTeamsSessionUnlocked(): boolean {
+  return memoryAesKey !== null;
+}
+
+/** Zeroes and clears the in-memory Teams decryption key and cached tokens. */
+export function lockTeamsSession(): void {
+  if (memoryAesKey !== null) {
+    memoryAesKey.fill(0);
+    memoryAesKey = null;
+  }
+  memoryTokenCache = null;
+}
+
+function readTeamsSafeStorageKeychain(): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    NodeChildProcess.execFile(
+      "/usr/bin/security",
+      [
+        "find-generic-password",
+        "-w",
+        "-s",
+        "Microsoft Teams Safe Storage",
+        "-a",
+        "Microsoft Teams",
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+      (err, stdout) => {
+        if (err !== null) {
+          reject(new Error("Keychain access for Microsoft Teams Safe Storage was denied."));
+          return;
+        }
+        resolve(Buffer.from(stdout.trimEnd(), "utf8"));
+      },
+    );
+  });
+}
+
+function statFileTag(filePath: string): string {
+  try {
+    const st = NodeFS.statSync(filePath);
+    return `${String(st.mtimeMs)}:${String(st.size)}`;
+  } catch {
+    return "missing";
+  }
+}
+
+function readCookiesFingerprint(dbPath: string): string {
+  return `${statFileTag(dbPath)}|${statFileTag(`${dbPath}-wal`)}|${statFileTag(`${dbPath}-journal`)}`;
+}
+
+function queryCookieDb(dbPath: string, readOnly: boolean): ReadonlyArray<ChromiumCookieRow> {
+  const db = new DatabaseSync(dbPath, {
+    ...(readOnly ? { readOnly: true } : {}),
+    timeout: readOnly ? 500 : 4_000,
+  });
+  try {
+    const rows = db.prepare(COOKIES_SQL).all() as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      host_key: String(row["host_key"] ?? ""),
+      name: String(row["name"] ?? ""),
+      encrypted_value:
+        row["encrypted_value"] instanceof Uint8Array
+          ? new Uint8Array(row["encrypted_value"])
+          : new Uint8Array(),
+    }));
+  } finally {
+    db.close();
+  }
+}
+
+function copySidecarIfPresent(src: string, dst: string): void {
+  if (NodeFS.existsSync(src)) {
+    NodeFS.copyFileSync(src, dst);
+  }
+}
+
+function readCookieRowsFromDisk(dbPath: string): ReadonlyArray<ChromiumCookieRow> {
+  try {
+    return queryCookieDb(dbPath, true);
+  } catch {
+    const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "airdust-teams-cookies-"));
+    try {
+      NodeFS.chmodSync(tmpDir, 0o700);
+      const snap = NodePath.join(tmpDir, "Cookies");
+      NodeFS.copyFileSync(dbPath, snap);
+      copySidecarIfPresent(`${dbPath}-wal`, `${snap}-wal`);
+      copySidecarIfPresent(`${dbPath}-journal`, `${snap}-journal`);
+      return queryCookieDb(snap, false);
+    } finally {
+      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+}
+
+function readUnlockedTokens(deps?: TeamsTokenStoreDeps): ReadonlyArray<ExtractedTeamsToken> {
+  if (memoryAesKey === null) return [];
+  const dbPath = deps?.cookiesPath ?? DEFAULT_TEAMS_COOKIES;
+  if (!NodeFS.existsSync(dbPath)) return [];
+  const nowMs = deps?.nowMs?.() ?? Date.now();
+  const fingerprint = readCookiesFingerprint(dbPath);
+  if (
+    memoryTokenCache !== null &&
+    memoryTokenCache.dbPath === dbPath &&
+    memoryTokenCache.fingerprint === fingerprint &&
+    nowMs - memoryTokenCache.cachedAtMs < TOKEN_CACHE_TTL_MS
+  ) {
+    return memoryTokenCache.tokens.filter((t) => t.expiresAtMs > nowMs);
+  }
+  const rows = readCookieRowsFromDisk(dbPath);
+  const { tokens } = extractTeamsTokensFromRows(rows, memoryAesKey, Math.floor(nowMs / 1000));
+  memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens };
+  return tokens;
+}
+
+async function deriveTeamsAesFromKeychain(deps?: TeamsTokenStoreDeps): Promise<Buffer | undefined> {
+  try {
+    const safePassword = await (deps?.readSafeStoragePassword ?? readTeamsSafeStorageKeychain)();
+    const aesKey = deriveChromiumAesKey(safePassword);
+    safePassword.fill(0);
+    return aesKey;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Explicitly unlocks the Teams 2 Keychain item on user action and keeps the derived AES key
+ * strictly in memory (never written to disk or SQLite).
+ */
+export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<{
+  readonly ok: boolean;
+  readonly accounts: ReadonlyArray<DiscoveredTeamsAccount>;
+  readonly error?: string | undefined;
+}> {
+  const dbPath = deps?.cookiesPath ?? DEFAULT_TEAMS_COOKIES;
+  if (!NodeFS.existsSync(dbPath)) {
+    return {
+      ok: false,
+      accounts: [],
+      error: "Microsoft Teams desktop profile was not found on this Mac.",
+    };
+  }
+  if (process.platform !== "darwin" && deps?.readSafeStoragePassword === undefined) {
+    return {
+      ok: false,
+      accounts: [],
+      error: "Live Microsoft Teams session unlock is only available on macOS.",
+    };
+  }
+  const aesKey = await deriveTeamsAesFromKeychain(deps);
+  if (aesKey === undefined) {
+    return {
+      ok: false,
+      accounts: [],
+      error: "Keychain access was not granted. Click Allow when macOS prompts for Teams.",
+    };
+  }
+  const nowMs = deps?.nowMs?.() ?? Date.now();
+  let rows: ReadonlyArray<ChromiumCookieRow>;
+  try {
+    rows = readCookieRowsFromDisk(dbPath);
+  } catch {
+    aesKey.fill(0);
+    return {
+      ok: false,
+      accounts: [],
+      error: "Could not read Microsoft Teams cookies. Grant Full Disk Access and try again.",
+    };
+  }
+  const { tokens } = extractTeamsTokensFromRows(rows, aesKey, Math.floor(nowMs / 1000));
+  if (tokens.length === 0) {
+    aesKey.fill(0);
+    return {
+      ok: false,
+      accounts: [],
+      error: "No active Microsoft Teams session was found. Open Microsoft Teams and sign in first.",
+    };
+  }
+  lockTeamsSession();
+  memoryAesKey = aesKey;
+  memoryTokenCache = {
+    dbPath,
+    fingerprint: readCookiesFingerprint(dbPath),
+    cachedAtMs: nowMs,
+    tokens,
+  };
+  return { ok: true, accounts: discoverUnlockedTeamsAccounts(deps) };
+}
+
+/** Lists active Teams tenant accounts from the already-unlocked in-memory session. */
+export function discoverUnlockedTeamsAccounts(
+  deps?: TeamsTokenStoreDeps,
+): ReadonlyArray<DiscoveredTeamsAccount> {
+  const tokens = readUnlockedTokens(deps);
+  const seen = new Set<string>();
+  const accounts: Array<DiscoveredTeamsAccount> = [];
+  for (const tok of tokens) {
+    if (tok.name !== "authtoken") continue;
+    const accountId = formatTeamsAccountId(tok.tenantId, tok.oid);
+    if (seen.has(accountId)) continue;
+    seen.add(accountId);
+    const upn = tok.upn ?? tok.tenantId;
+    accounts.push({
+      accountId,
+      tenantId: tok.tenantId,
+      oid: tok.oid,
+      upn,
+      displayName: tok.displayName ?? upn,
+      skypeId: tok.skypeId,
+    });
+  }
+  return accounts;
+}
+
+/** Returns the freshest in-memory authtoken strictly matching both `tenantId` and `oid`. */
+export function getUnlockedTeamsAuthToken(
+  tenantId: string,
+  oid: string,
+  deps?: TeamsTokenStoreDeps,
+): ExtractedTeamsToken | undefined {
+  const tokens = readUnlockedTokens(deps);
+  return tokens.find(
+    (tok) => tok.name === "authtoken" && tok.tenantId === tenantId && tok.oid === oid,
+  );
 }

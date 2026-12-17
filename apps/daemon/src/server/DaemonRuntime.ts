@@ -5,8 +5,14 @@ import * as NodePath from "node:path";
 
 import { defaultDataDir } from "@airdust/shared/dataDir";
 
+import {
+  lockAllChatSessions,
+  syncLiveEventKitAsync,
+  syncUnlockedChatProviders,
+  unlockAndSyncSlack,
+  unlockAndSyncTeams,
+} from "../adapters/chatSyncCoordinator.ts";
 import { runProviderSyncPass } from "../adapters/syncAllProviders.ts";
-import { syncLiveEventKitAsync } from "../adapters/syncLiveProviders.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { migrateLegacyMacDataDir } from "../store/legacyMigration.ts";
 import { sqlGet } from "../store/queryRows.ts";
@@ -29,6 +35,7 @@ export interface DaemonRuntimeOptions {
 
 const DEFAULT_FIXTURE_NOW_MS = Date.UTC(2026, 11, 8, 9, 45);
 const DEFAULT_LIVE_SYNC_INTERVAL_MS = 15_000;
+const DEFAULT_LIVE_CHAT_SYNC_INTERVAL_MS = 60_000;
 
 /** Core daemon runtime coordinating `StoreDb`, `SearchLane`, `ScopeGuard`, and provider sync. */
 export class DaemonRuntime {
@@ -36,11 +43,13 @@ export class DaemonRuntime {
   readonly mode: "live" | "local-fixtures";
   readonly store: StoreDb;
   readonly searchLane: SearchLane;
-  readonly daemonVersion = "0.1.1";
+  readonly daemonVersion = "0.2.0";
   private readonly listeners = new Set<(revision: number) => void>();
   private readonly writeback: WritebackCoordinator;
   private syncTimer: ReturnType<typeof setInterval> | undefined;
   private eventKitInFlight = false;
+  private chatSyncInFlight = false;
+  private lastChatSyncAtMs = 0;
   private lastEventKitStatus: "unknown" | "granted" | "denied" = "unknown";
   private closed = false;
 
@@ -121,6 +130,28 @@ export class DaemonRuntime {
     }
   }
 
+  private async refreshLiveChat(): Promise<void> {
+    if (this.closed || this.mode !== "live" || this.chatSyncInFlight) {
+      return;
+    }
+    const now = Date.now();
+    if (now - this.lastChatSyncAtMs < DEFAULT_LIVE_CHAT_SYNC_INTERVAL_MS) {
+      return;
+    }
+    this.chatSyncInFlight = true;
+    this.lastChatSyncAtMs = now;
+    try {
+      const changed = await syncUnlockedChatProviders(this.store);
+      if (changed && !this.closed) {
+        this.notifyListeners();
+      }
+    } catch {
+      void 0;
+    } finally {
+      this.chatSyncInFlight = false;
+    }
+  }
+
   private startSyncLoop(intervalMs: number): void {
     this.syncTimer = setInterval(() => {
       const before = this.store.revision;
@@ -133,6 +164,7 @@ export class DaemonRuntime {
         this.notifyListeners();
       }
       void this.refreshLiveEventKit();
+      void this.refreshLiveChat();
       void this.writeback.runOutboxTick();
     }, intervalMs);
     this.syncTimer.unref();
@@ -231,6 +263,16 @@ export class DaemonRuntime {
           this.store.bumpRevision();
           this.notifyListeners();
         },
+        onUnlockTeamsSession: async () => {
+          const res = await unlockAndSyncTeams(this.store);
+          if (res.ok) this.notifyListeners();
+          return res;
+        },
+        onUnlockSlackSession: async () => {
+          const res = await unlockAndSyncSlack(this.store);
+          if (res.ok) this.notifyListeners();
+          return res;
+        },
         onMailWriteback: (inboxId, action) => this.writeback.triggerMailWriteback(inboxId, action),
         onCancelMailWriteback: (inboxId) => this.writeback.cancelPendingMailWriteback(inboxId),
         resolveCalendarEventId: (eventId) => this.writeback.resolveCalendarEventId(eventId),
@@ -268,6 +310,7 @@ export class DaemonRuntime {
       this.syncTimer = undefined;
     }
     this.writeback.dispose();
+    lockAllChatSessions();
     this.searchLane.close();
     this.store.close();
   }

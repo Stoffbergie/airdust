@@ -1,6 +1,7 @@
 import type { RsvpStatus } from "@airdust/contracts";
 
 import type { EventKitWriteResult } from "../adapters/calendar/eventKitBridge.ts";
+import type { ChatUnlockRpcResult } from "../adapters/chatSyncCoordinator.ts";
 import type { MailWritebackAction } from "../adapters/mail/mailWriteback.ts";
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import {
@@ -51,6 +52,8 @@ export interface DaemonRpcContext {
   readonly lastEventKitStatus?: (() => "unknown" | "granted" | "denied") | undefined;
   readonly onSourcesChanged?: (() => void) | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
+  readonly onUnlockTeamsSession?: (() => Promise<ChatUnlockRpcResult>) | undefined;
+  readonly onUnlockSlackSession?: (() => Promise<ChatUnlockRpcResult>) | undefined;
   readonly onMailWriteback?: ((inboxId: string, action: MailWritebackAction) => void) | undefined;
   readonly onCancelMailWriteback?: ((inboxId: string) => boolean) | undefined;
   readonly resolveCalendarEventId?: ((eventId: string) => string) | undefined;
@@ -180,18 +183,18 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       nowMs: ctx.nowMs(),
     }),
   "chat.getDetails": (ctx, p) => queryChannelDetails(ctx.store.db, str(p, "channelId")) ?? null,
-  "chat.stageMessage": (ctx, p) =>
-    mutate(
-      ctx,
-      stageChatMessage(ctx.store, {
-        channelId: str(p, "channelId"),
-        parentId: optStr(p, "parentId"),
-        body: str(p, "body"),
-        attachmentNames: Array.isArray(p["attachmentNames"])
-          ? (p["attachmentNames"] as Array<string>)
-          : undefined,
-      }),
-    ),
+  "chat.stageMessage": (ctx, p) => {
+    const res = stageChatMessage(ctx.store, {
+      channelId: str(p, "channelId"),
+      parentId: optStr(p, "parentId"),
+      body: str(p, "body"),
+      attachmentNames: Array.isArray(p["attachmentNames"])
+        ? (p["attachmentNames"] as Array<string>)
+        : undefined,
+    });
+    if (res.state === "pending_undo") ctx.onOutboxStaged?.();
+    return mutate(ctx, res);
+  },
   "chat.toggleReaction": (ctx, p) => {
     toggleChatReaction(ctx.store, { itemId: str(p, "itemId"), emoji: str(p, "emoji", "👍") });
     return mutate(ctx);

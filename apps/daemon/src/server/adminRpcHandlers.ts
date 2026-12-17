@@ -8,6 +8,7 @@ import {
   toggleAgentScope,
   updateAccountSettings,
 } from "../store/AgentSourceMutations.ts";
+import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -77,6 +78,24 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     });
     return mutate(ctx, next);
   },
+  "sources.unlockTeamsSession": (ctx) =>
+    ctx.onUnlockTeamsSession?.() ?? {
+      ok: false,
+      accountsFound: 0,
+      channelsSynced: 0,
+      messagesSynced: 0,
+      error: "Teams session unlock is unavailable.",
+    },
+  "sources.unlockSlackSession": (ctx) =>
+    ctx.onUnlockSlackSession?.() ?? {
+      ok: false,
+      accountsFound: 0,
+      channelsSynced: 0,
+      messagesSynced: 0,
+      error: "Slack session unlock is unavailable.",
+    },
+  "chat.cancelMessage": (ctx, p) =>
+    mutate(ctx, cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") })),
   "outbox.cancel": (ctx, p) =>
     mutate(ctx, { cancelled: ctx.store.cancelOutboxEntry(str(p, "outboxId")) }),
 };

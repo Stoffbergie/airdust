@@ -1,7 +1,19 @@
 // @effect-diagnostics nodeBuiltinImport:off
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import { decryptChromiumCookieValue, deriveChromiumAesKey } from "../teams/tokenCrypto.ts";
+import {
+  clearSlackApiCaches,
+  type SlackApiDeps,
+  slackAuthTest,
+  type SlackWorkspaceSession,
+} from "./slackApi.ts";
+
+export { type SlackWorkspaceSession };
 
 const SLACK_PATHS: ReadonlyArray<{ readonly flavor: "dmg" | "app-store"; readonly root: string }> =
   [
@@ -24,6 +36,19 @@ const SLACK_PATHS: ReadonlyArray<{ readonly flavor: "dmg" | "app-store"; readonl
     },
   ];
 
+const XOXC_RE = /xoxc-[0-9]+-[0-9]+-[0-9]+-[a-f0-9]+/gi;
+const XOXD_RE = /xoxd-[A-Za-z0-9%+/=_-]+/;
+
+const memorySessions = new Map<string, SlackWorkspaceSession>();
+let slackUnlocked = false;
+
+/** Injectable dependencies for testing Slack Desktop local unlock without macOS Keychain. */
+export interface SlackSessionReaderDeps {
+  readonly slackRoot?: string | undefined;
+  readonly readSafeStoragePassword?: (() => Promise<Buffer>) | undefined;
+  readonly apiDeps?: SlackApiDeps | undefined;
+}
+
 /** Checks whether a macOS Slack Desktop profile exists on disk without reading the Keychain. */
 export function detectSlackInstallFlavor(slackRoot?: string): "dmg" | "app-store" | undefined {
   if (slackRoot !== undefined) {
@@ -35,4 +60,203 @@ export function detectSlackInstallFlavor(slackRoot?: string): "dmg" | "app-store
     }
   }
   return undefined;
+}
+
+function resolveSlackRootPath(slackRoot?: string): string | undefined {
+  if (slackRoot !== undefined) {
+    return NodeFS.existsSync(slackRoot) ? slackRoot : undefined;
+  }
+  return SLACK_PATHS.find((c) => NodeFS.existsSync(c.root))?.root;
+}
+
+/** Reports whether the user has explicitly unlocked Slack Desktop sessions in memory. */
+export function isSlackSessionUnlocked(): boolean {
+  return slackUnlocked && memorySessions.size > 0;
+}
+
+/** Clears all memory-only Slack workspace tokens and cached API lookups. */
+export function lockSlackSession(): void {
+  memorySessions.clear();
+  slackUnlocked = false;
+  clearSlackApiCaches();
+}
+
+/** Lists validated, memory-only Slack workspace sessions. */
+export function listUnlockedSlackSessions(): ReadonlyArray<SlackWorkspaceSession> {
+  return [...memorySessions.values()];
+}
+
+/** Returns the memory-only Slack session strictly matching `accountId` (`slack:<team>:<user>`). */
+export function getUnlockedSlackSession(accountId: string): SlackWorkspaceSession | undefined {
+  return memorySessions.get(accountId);
+}
+
+function readSlackSafeStorageKeychain(): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    NodeChildProcess.execFile(
+      "/usr/bin/security",
+      ["find-generic-password", "-w", "-s", "Slack Safe Storage", "-a", "Slack"],
+      { encoding: "utf8", timeout: 30_000 },
+      (err, stdout) => {
+        if (err !== null) {
+          reject(new Error("Keychain access for Slack Safe Storage was denied."));
+          return;
+        }
+        resolve(Buffer.from(stdout.trimEnd(), "utf8"));
+      },
+    );
+  });
+}
+
+function copySidecarIfPresent(src: string, dst: string): void {
+  if (NodeFS.existsSync(src)) NodeFS.copyFileSync(src, dst);
+}
+
+function querySlackCookieValues(dbPath: string, readOnly: boolean): ReadonlyArray<Uint8Array> {
+  const db = new DatabaseSync(dbPath, { ...(readOnly ? { readOnly: true } : {}), timeout: 4_000 });
+  try {
+    const rows = db
+      .prepare(
+        `SELECT encrypted_value FROM cookies
+         WHERE host_key LIKE '%slack.com%' AND name = 'd'
+         ORDER BY expires_utc DESC`,
+      )
+      .all() as Array<Record<string, unknown>>;
+    const out: Array<Uint8Array> = [];
+    for (const r of rows) {
+      if (r["encrypted_value"] instanceof Uint8Array) {
+        out.push(new Uint8Array(r["encrypted_value"]));
+      }
+    }
+    return out;
+  } finally {
+    db.close();
+  }
+}
+
+function readSlackEncryptedDCookies(cookiesPath: string): ReadonlyArray<Uint8Array> {
+  try {
+    return querySlackCookieValues(cookiesPath, true);
+  } catch {
+    const tmpDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "airdust-slack-cookies-"));
+    try {
+      NodeFS.chmodSync(tmpDir, 0o700);
+      const snap = NodePath.join(tmpDir, "Cookies");
+      NodeFS.copyFileSync(cookiesPath, snap);
+      copySidecarIfPresent(`${cookiesPath}-wal`, `${snap}-wal`);
+      copySidecarIfPresent(`${cookiesPath}-journal`, `${snap}-journal`);
+      return querySlackCookieValues(snap, false);
+    } finally {
+      NodeFS.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+}
+
+function extractSlackDCookie(cookiesPath: string, aesKey: Buffer): string | undefined {
+  if (!NodeFS.existsSync(cookiesPath)) return undefined;
+  for (const enc of readSlackEncryptedDCookies(cookiesPath)) {
+    try {
+      const plain = decryptChromiumCookieValue(Buffer.from(enc), aesKey);
+      const match = XOXD_RE.exec(plain);
+      if (match?.[0] !== undefined) return match[0];
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
+function extractSlackXoxcTokens(leveldbDir: string): ReadonlyArray<string> {
+  if (!NodeFS.existsSync(leveldbDir)) return [];
+  const tokens = new Set<string>();
+  for (const entry of NodeFS.readdirSync(leveldbDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    if (!entry.name.endsWith(".ldb") && !entry.name.endsWith(".log")) continue;
+    try {
+      const raw = NodeFS.readFileSync(NodePath.join(leveldbDir, entry.name)).toString("latin1");
+      for (const match of raw.matchAll(XOXC_RE)) {
+        if (match[0].length > 0) tokens.add(match[0]);
+      }
+    } catch {
+      continue;
+    }
+  }
+  return [...tokens];
+}
+
+async function validateSlackCandidates(
+  candidates: ReadonlyArray<string>,
+  dCookie: string,
+  apiDeps?: SlackApiDeps,
+): Promise<ReadonlyArray<SlackWorkspaceSession>> {
+  const validated: Array<SlackWorkspaceSession> = [];
+  const seen = new Set<string>();
+  for (const token of candidates) {
+    const session = await slackAuthTest(token, dCookie, apiDeps);
+    if (session !== undefined && !seen.has(session.accountId)) {
+      seen.add(session.accountId);
+      validated.push(session);
+    }
+  }
+  return validated;
+}
+
+/**
+ * Explicitly unlocks Slack Desktop Keychain on user action, decrypts the `d` cookie and `xoxc-`
+ * tokens strictly in memory, validates each workspace via `auth.test`, and zeroes the AES key.
+ */
+export async function unlockSlackSession(deps?: SlackSessionReaderDeps): Promise<{
+  readonly ok: boolean;
+  readonly workspaces: ReadonlyArray<SlackWorkspaceSession>;
+  readonly error?: string | undefined;
+}> {
+  const root = resolveSlackRootPath(deps?.slackRoot);
+  if (root === undefined) {
+    return { ok: false, workspaces: [], error: "Slack Desktop profile was not found on this Mac." };
+  }
+  if (process.platform !== "darwin" && deps?.readSafeStoragePassword === undefined) {
+    return {
+      ok: false,
+      workspaces: [],
+      error: "Live Slack Desktop session unlock is only available on macOS.",
+    };
+  }
+  let safePassword: Buffer;
+  try {
+    safePassword = await (deps?.readSafeStoragePassword ?? readSlackSafeStorageKeychain)();
+  } catch {
+    return {
+      ok: false,
+      workspaces: [],
+      error: "Keychain access was not granted. Click Allow when macOS prompts for Slack.",
+    };
+  }
+  const aesKey = deriveChromiumAesKey(safePassword);
+  safePassword.fill(0);
+  let dCookie: string | undefined;
+  try {
+    dCookie = extractSlackDCookie(NodePath.join(root, "Cookies"), aesKey);
+  } finally {
+    aesKey.fill(0);
+  }
+  if (dCookie === undefined) {
+    return {
+      ok: false,
+      workspaces: [],
+      error: "Could not decrypt Slack session cookie. Open Slack Desktop and sign in first.",
+    };
+  }
+  const candidates = extractSlackXoxcTokens(NodePath.join(root, "Local Storage", "leveldb"));
+  const validated = await validateSlackCandidates(candidates, dCookie, deps?.apiDeps);
+  if (validated.length === 0) {
+    return {
+      ok: false,
+      workspaces: [],
+      error: "No active Slack workspaces were found. Sign in to Slack Desktop and try again.",
+    };
+  }
+  lockSlackSession();
+  for (const session of validated) memorySessions.set(session.accountId, session);
+  slackUnlocked = true;
+  return { ok: true, workspaces: validated };
 }

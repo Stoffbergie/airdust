@@ -53,6 +53,8 @@ function persistStagedChatItem(
     readonly channelName: string;
     readonly parentId?: string | undefined;
     readonly body: string;
+    readonly senderAddress: string;
+    readonly willSend: boolean;
     readonly now: number;
   },
 ): void {
@@ -67,16 +69,16 @@ function persistStagedChatItem(
     parentItemId: meta.parentId,
     externalId: meta.itemId,
     globalKey: meta.itemId,
-    senderSubjectId: "self-dirk",
+    senderSubjectId: "self-local",
     senderName: "You",
-    senderEmail: "dirk@tidewell.co",
+    senderEmail: meta.senderAddress,
     senderInitials: "DB",
     senderTint: "e",
     createdAt: meta.now,
     subject: meta.channelName,
     snippet: meta.body,
     bodyText: meta.body,
-    flagsMask: 8 | 64,
+    flagsMask: meta.willSend ? 8 : 8 | 64,
     bodyState: 1,
     richIr: { text: meta.body },
   });
@@ -103,7 +105,27 @@ function assertChatParentOwned(
   }
 }
 
-/** Stages a chat message or thread reply atomically with parent ownership validation (zero sends). */
+function loadChatContainer(store: StoreDb, channelId: string) {
+  const ch = sqlGet<{
+    readonly account_id: string;
+    readonly source: string;
+    readonly name: string;
+    readonly address: string | null;
+  }>(
+    store.db,
+    `SELECT c.account_id, c.source, c.name, a.address
+     FROM containers c
+     LEFT JOIN accounts a ON a.id = c.account_id
+     WHERE c.id = ?`,
+    channelId,
+  );
+  if (ch === undefined) {
+    throw new Error(`Unknown chat channel: ${channelId}`);
+  }
+  return ch;
+}
+
+/** Stages a chat message or thread reply atomically with parent ownership validation. */
 export function stageChatMessage(
   store: StoreDb,
   options: {
@@ -112,19 +134,16 @@ export function stageChatMessage(
     readonly body: string;
     readonly attachmentNames?: ReadonlyArray<string> | undefined;
   },
-): { readonly itemId: string; readonly outboxId: string } {
-  const ch = sqlGet<{
-    readonly account_id: string;
-    readonly source: string;
-    readonly name: string;
-  }>(store.db, `SELECT account_id, source, name FROM containers WHERE id = ?`, options.channelId);
-  if (ch === undefined) {
-    throw new Error(`Unknown chat channel: ${options.channelId}`);
-  }
+): { readonly itemId: string; readonly outboxId: string; readonly state: string } {
+  const ch = loadChatContainer(store, options.channelId);
   assertChatParentOwned(store, options.channelId, ch.account_id, options.parentId);
   const now = Date.now();
   const itemId = `msg-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const threadId = options.parentId ?? options.channelId;
+  const hasAttachments =
+    options.attachmentNames !== undefined &&
+    options.attachmentNames.some((name) => name.trim().length > 0);
+  const senderAddress = ch.address ?? ch.name;
 
   return store.transaction(() => {
     persistStagedChatItem(store, {
@@ -135,6 +154,8 @@ export function stageChatMessage(
       channelName: ch.name,
       parentId: options.parentId,
       body: options.body,
+      senderAddress,
+      willSend: store.allowSend && !hasAttachments,
       now,
     });
     if (options.parentId !== undefined) {
@@ -154,13 +175,57 @@ export function stageChatMessage(
     const staged = store.stageOutboxAction({
       opId: itemId,
       accountId: ch.account_id,
-      accountAddress: ch.name,
+      accountAddress: senderAddress,
       kind: options.parentId !== undefined ? "chat_thread_reply" : "chat_message",
       summary: `Post to ${ch.name}`,
       payload: { itemId, ...options },
-      forceNoSend: true,
+      forceNoSend: hasAttachments,
     });
-    return { itemId, outboxId: staged.id };
+    return { itemId, outboxId: staged.id, state: staged.state };
+  });
+}
+
+/** Cancels a pending staged chat message and removes its verified local placeholder if unsent. */
+export function cancelStagedChatMessage(
+  store: StoreDb,
+  options: { readonly outboxId: string },
+): { readonly cancelled: boolean } {
+  return store.transaction(() => {
+    const outbox = sqlGet<{ readonly payload_json: string; readonly kind: string }>(
+      store.db,
+      `SELECT payload_json, kind FROM outbox WHERE id = ?`,
+      options.outboxId,
+    );
+    if (
+      outbox === undefined ||
+      (outbox.kind !== "chat_message" && outbox.kind !== "chat_thread_reply")
+    ) {
+      return { cancelled: false };
+    }
+    const cancelled = store.cancelOutboxEntry(options.outboxId);
+    if (!cancelled) {
+      return { cancelled: false };
+    }
+    const payload = parseJsonSafe<Record<string, unknown>>(outbox.payload_json, {});
+    const itemId = typeof payload["itemId"] === "string" ? payload["itemId"] : "";
+    if (!itemId.startsWith("msg-local-")) {
+      return { cancelled: true };
+    }
+    const existing = sqlGet<{ readonly parent_item_id: string | null }>(
+      store.db,
+      `SELECT parent_item_id FROM items WHERE id = ?`,
+      itemId,
+    );
+    if (existing !== undefined) {
+      if (existing.parent_item_id !== null) {
+        store.db
+          .prepare(`UPDATE items SET reply_count = MAX(0, reply_count - 1) WHERE id = ?`)
+          .run(existing.parent_item_id);
+      }
+      store.deleteItem(itemId);
+      store.bumpRevision();
+    }
+    return { cancelled: true };
   });
 }
 

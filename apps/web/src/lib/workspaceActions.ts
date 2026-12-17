@@ -11,11 +11,11 @@ import type {
 import {
   createAgentAndSourceActions,
   createCalendarActions,
-  createChatActions,
   runRpcWithToast,
   toastRpcError,
   undoInboxItem,
 } from "./workspaceActionHelpers.ts";
+import { createChatActions } from "./workspaceChatActions.ts";
 import type { NavSection } from "./workspaceTypes.ts";
 
 /** Context needed to create daemon-backed workspace action dispatchers. */

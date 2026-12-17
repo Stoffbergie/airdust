@@ -122,17 +122,28 @@ function buildRemindersSourceSummary(
 /** Projects all 6 source status rows from live daemon accounts, notes, reminders, and permissions. */
 export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<SourceStatusSummary> {
   const fdaDenied = ctx.mode === "live" && ctx.permissions.fullDiskAccess === "denied";
-  const teamsAcc = ctx.accounts.find((a) => a.source === "teams");
-  const slackAcc = ctx.accounts.find((a) => a.source === "slack");
+  const teamsAccounts = ctx.accounts.filter((a) => a.source === "teams");
+  const liveTeamsAccounts = teamsAccounts.filter((a) => a.freshness === "live");
+  const slackAccounts = ctx.accounts.filter((a) => a.source === "slack");
+  const liveSlackAccounts = slackAccounts.filter((a) => a.freshness === "live");
   const teamsN = countEnabled(Object.values(ctx.configs.teams.channels));
   const slackN = countEnabled(Object.values(ctx.configs.slack.channels));
-  const teamsSummary =
-    ctx.mode === "live"
-      ? (teamsAcc?.displayName ?? "Not detected")
-      : `Tidewell · ${plural(teamsN, "channel")}`;
+  let teamsSummary = `Tidewell · ${plural(teamsN, "channel")}`;
+  if (ctx.mode === "live") {
+    teamsSummary =
+      liveTeamsAccounts.length > 0
+        ? `${plural(liveTeamsAccounts.length, "tenant")} connected`
+        : (teamsAccounts[0]?.displayName ?? "Not detected");
+  }
   let slackSummary = "Not configured";
-  if (ctx.mode === "live") slackSummary = slackAcc?.displayName ?? "Not detected";
-  else if (ctx.configs.slack.connected) slackSummary = `Acme Studio · ${plural(slackN, "channel")}`;
+  if (ctx.mode === "live") {
+    slackSummary =
+      liveSlackAccounts.length > 0
+        ? `${plural(liveSlackAccounts.length, "workspace")} connected`
+        : (slackAccounts[0]?.displayName ?? "Not detected");
+  } else if (ctx.configs.slack.connected) {
+    slackSummary = `Acme Studio · ${plural(slackN, "channel")}`;
+  }
 
   return [
     buildMailSourceSummary(ctx, fdaDenied),
@@ -140,7 +151,7 @@ export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<Sour
       id: "teams",
       name: "Microsoft Teams",
       summary: teamsSummary,
-      configured: ctx.mode === "live" ? teamsAcc !== undefined : teamsN > 0,
+      configured: ctx.mode === "live" ? liveTeamsAccounts.length > 0 : teamsN > 0,
       freshness: freshnessFor(ctx, "teams"),
     },
     buildCalendarSourceSummary(ctx),
@@ -150,7 +161,7 @@ export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<Sour
       id: "slack",
       name: "Slack",
       summary: slackSummary,
-      configured: ctx.mode === "live" ? slackAcc !== undefined : ctx.configs.slack.connected,
+      configured: ctx.mode === "live" ? liveSlackAccounts.length > 0 : ctx.configs.slack.connected,
       freshness: freshnessFor(ctx, "slack"),
     },
   ];
