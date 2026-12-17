@@ -91,22 +91,51 @@ export function getCalendarMonthMeta(nowMs: number, useUtc = true): CalendarMont
   };
 }
 
-/** Formats a day heading such as `Tuesday, 8 December` for a given `dayOfMonth`. */
-export function formatCalendarDayHeading(nowMs: number, dayOfMonth: number, useUtc = true): string {
+function formatCalendarDayHeading(nowMs: number, dayOfMonth: number, useUtc = true): string {
   const meta = getCalendarMonthMeta(nowMs, useUtc);
   const d = new Date(Date.UTC(meta.year, meta.monthIndex, dayOfMonth));
   const dow = FULL_DAYS[d.getUTCDay()] ?? "Monday";
   return `${dow}, ${String(dayOfMonth)} ${meta.monthName}`;
 }
 
-/** Computes the ISO-8601 week number for `dayOfMonth` in the month anchored by `nowMs`. */
-export function getIsoWeekNumber(nowMs: number, dayOfMonth: number, useUtc = true): number {
-  const meta = getCalendarMonthMeta(nowMs, useUtc);
-  const target = new Date(Date.UTC(meta.year, meta.monthIndex, dayOfMonth));
-  const dayNum = target.getUTCDay() || 7;
-  target.setUTCDate(target.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
-  return Math.ceil(((target.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+/** Formats a heading for Day, Work Week, or Week views without ISO week codes. */
+export function formatCalendarPeriodHeading(options: {
+  readonly nowMs: number;
+  readonly selectedDay: number;
+  readonly viewMode: "day" | "work-week" | "week";
+  readonly useUtc?: boolean | undefined;
+}): string {
+  const useUtc = options.useUtc ?? true;
+  if (options.viewMode === "day") {
+    return formatCalendarDayHeading(options.nowMs, options.selectedDay, useUtc);
+  }
+  const meta = getCalendarMonthMeta(options.nowMs, useUtc);
+  const dow = new Date(Date.UTC(meta.year, meta.monthIndex, options.selectedDay)).getUTCDay();
+  const monOffset = dow === 0 ? 6 : dow - 1;
+  const startDt = new Date(Date.UTC(meta.year, meta.monthIndex, options.selectedDay - monOffset));
+  const spanDays = options.viewMode === "work-week" ? 4 : 6;
+  const endDt = new Date(
+    Date.UTC(startDt.getUTCFullYear(), startDt.getUTCMonth(), startDt.getUTCDate() + spanDays),
+  );
+  const startMonth = SHORT_MONTHS[startDt.getUTCMonth()] ?? "Jan";
+  const endMonthFull = FULL_MONTHS[endDt.getUTCMonth()] ?? "January";
+  const endMonthShort = SHORT_MONTHS[endDt.getUTCMonth()] ?? "Jan";
+  if (startDt.getUTCMonth() === endDt.getUTCMonth()) {
+    return `${String(startDt.getUTCDate())} – ${String(endDt.getUTCDate())} ${endMonthFull}`;
+  }
+  return `${String(startDt.getUTCDate())} ${startMonth} – ${String(endDt.getUTCDate())} ${endMonthShort}`;
+}
+
+/** Formats an event date key (`YYYY-MM-DD`) into `17 Dec 2026`. */
+export function formatDateKeyDisplay(dateKey: string): string {
+  const parts = dateKey.split("-");
+  const year = Number(parts[0]);
+  const monthIdx = Number(parts[1]) - 1;
+  const day = Number(parts[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(monthIdx) || !Number.isFinite(day)) {
+    return dateKey;
+  }
+  return `${String(day)} ${SHORT_MONTHS[monthIdx] ?? "Jan"} ${String(year)}`;
 }
 
 /** Builds Monday-first 35- or 42-cell month grid for the month anchored by `nowMs`. */
@@ -142,36 +171,31 @@ export function formatLocalGmtOffset(): string {
   return `GMT${sign}${String(absHrs)}`;
 }
 
-/** Builds 3-day or 7-day calendar columns anchored around `selectedDay`. */
+/** Builds 5-day (Mon–Fri) or 7-day (Mon–Sun) calendar columns for the week of `selectedDay`. */
 export function buildPeriodCols(options: {
   readonly nowMs: number;
   readonly selectedDay: number;
   readonly todayDayOfMonth: number;
-  readonly count: 3 | 7;
+  readonly count: 5 | 7;
   readonly useUtc?: boolean | undefined;
 }): Array<CalendarWeekCol> {
   const { nowMs, selectedDay, todayDayOfMonth, count, useUtc = true } = options;
   const meta = getCalendarMonthMeta(nowMs, useUtc);
-  const startDay =
-    count === 3
-      ? selectedDay
-      : (() => {
-          const dow = new Date(Date.UTC(meta.year, meta.monthIndex, selectedDay)).getUTCDay();
-          const monOffset = dow === 0 ? 6 : dow - 1;
-          return selectedDay - monOffset;
-        })();
+  const dow = new Date(Date.UTC(meta.year, meta.monthIndex, selectedDay)).getUTCDay();
+  const monOffset = dow === 0 ? 6 : dow - 1;
+  const startDay = selectedDay - monOffset;
   return Array.from({ length: count }, (_, idx) => {
     const dt = new Date(Date.UTC(meta.year, meta.monthIndex, startDay + idx));
     const inMonth = dt.getUTCMonth() === meta.monthIndex && dt.getUTCFullYear() === meta.year;
     const day = dt.getUTCDate();
-    const dow = ALL_WEEKDAY_SHORT[dt.getUTCDay()] ?? "Mon";
+    const weekday = ALL_WEEKDAY_SHORT[dt.getUTCDay()] ?? "Mon";
     const dateKey = formatDateKeyParts(dt.getUTCFullYear(), dt.getUTCMonth(), day);
     return {
       key: dateKey,
       dateKey,
       day,
       inMonth,
-      label: `${dow} ${String(day)}`,
+      label: `${weekday} ${String(day)}`,
       today: inMonth && day === todayDayOfMonth,
     };
   });
