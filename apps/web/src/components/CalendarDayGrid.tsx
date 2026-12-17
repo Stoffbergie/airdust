@@ -1,4 +1,8 @@
-import { calendarEventCardStyle, resolveEventCalendarColor } from "../lib/calendarColors.ts";
+import {
+  allDayChipClass,
+  calendarEventCardStyle,
+  resolveEventCalendarColor,
+} from "../lib/calendarColors.ts";
 import { formatLocalGmtOffset, getCalendarMonthMeta } from "../lib/calendarDates.ts";
 import { computeCalendarHourRange } from "../lib/calendarGridLayout.ts";
 import type { AccountSummary, CalendarEventItem, RsvpStatus } from "../lib/workspaceTypes.ts";
@@ -20,10 +24,11 @@ function DayAllDayStrip(props: {
   readonly allDayEvents: ReadonlyArray<CalendarEventItem>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly hiddenAccountIds: ReadonlySet<string>;
+  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
   return (
-    <div className="grid shrink-0 grid-cols-[62px_1fr] items-center border-b border-hairline px-6 py-2 text-[11px] text-ink-muted">
+    <div className="grid max-h-[96px] shrink-0 grid-cols-[62px_1fr] items-center overflow-y-auto border-b border-hairline px-6 py-2 text-[11px] text-ink-muted">
       <span className="pr-3 text-right tabular-nums">{formatLocalGmtOffset()}</span>
       {props.allDayEvents.length === 0 ? (
         <span className="pl-2">No all-day events</span>
@@ -35,6 +40,10 @@ function DayAllDayStrip(props: {
               props.accountsById,
               props.hiddenAccountIds,
             );
+            const rsvp = ev.inviteId !== undefined ? props.rsvpById[ev.inviteId] : undefined;
+            const isDeclined = ev.inviteId !== undefined && rsvp === "declined";
+            const isPending =
+              ev.inviteId !== undefined && (rsvp === undefined || rsvp === "pending");
             return (
               <button
                 key={ev.id}
@@ -42,14 +51,14 @@ function DayAllDayStrip(props: {
                 onClick={() => props.onOpenEventModal(ev.id)}
                 style={calendarEventCardStyle(colorHex, {
                   past: ev.past,
-                  pending: false,
-                  declined: false,
+                  pending: isPending,
+                  declined: isDeclined,
                 })}
-                className="airdust-press inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border px-2 py-0.5 text-[11.5px] font-medium"
+                className={`airdust-press inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${allDayChipClass(isDeclined, isPending)}`}
               >
                 <span
                   className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ background: colorHex }}
+                  style={{ background: isDeclined ? "var(--ev-past-dot)" : colorHex }}
                   aria-hidden="true"
                 />
                 <span>{ev.title}</span>
@@ -93,6 +102,7 @@ export function CalendarDayGrid({
         allDayEvents={allDayEvents}
         accountsById={accountsById}
         hiddenAccountIds={hiddenAccountIds}
+        rsvpById={rsvpById}
         onOpenEventModal={onOpenEventModal}
       />
       <div className="flex-1 overflow-y-auto px-6 pt-3 pb-8">

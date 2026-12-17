@@ -10,6 +10,7 @@ import type {
 import { CalendarEventDetailBody } from "./CalendarEventDetailBody.tsx";
 import { CalendarEventEditor } from "./CalendarEventEditor.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
+import { DrawerResizeHandle } from "./ui/drawer-resize-handle.tsx";
 
 interface CalendarEventModalProps {
   readonly event?: CalendarEventItem | undefined;
@@ -87,7 +88,13 @@ function useResizableDrawerWidth() {
     window.addEventListener("pointercancel", finish);
   };
 
-  return { widthPx, startResize };
+  const stepResize = (deltaPx: number) => {
+    const next = clampDrawerWidth(widthPx + deltaPx);
+    setWidthPx(next);
+    saveDrawerWidth(next);
+  };
+
+  return { widthPx, startResize, stepResize };
 }
 
 function EventRsvpControls(props: {
@@ -170,7 +177,7 @@ function EventDrawerHeader(props: {
 export function CalendarEventModal(props: CalendarEventModalProps) {
   const [editingFor, setEditingFor] = useState<string | null>(null);
   const [confirmDeleteFor, setConfirmDeleteFor] = useState<string | null>(null);
-  const { widthPx, startResize } = useResizableDrawerWidth();
+  const { widthPx, startResize, stepResize } = useResizableDrawerWidth();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -201,18 +208,13 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
       style={{ width: `${String(widthPx)}px` }}
       className="airdust-drawer-right-enter fixed inset-y-0 right-0 left-auto z-40 m-0 flex h-full max-w-[calc(100vw-32px)] flex-col border-0 border-l border-hairline bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-popover)]"
     >
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize event drawer"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          startResize(e.clientX);
-        }}
-        className="group absolute inset-y-0 left-0 z-10 w-2 -translate-x-1/2 cursor-col-resize"
-      >
-        <div className="mx-auto h-full w-[2px] bg-transparent transition-colors group-hover:bg-hairline-strong" />
-      </div>
+      <DrawerResizeHandle
+        widthPx={widthPx}
+        minWidth={MIN_DRAWER_WIDTH}
+        maxWidth={MAX_DRAWER_WIDTH}
+        onStartResize={startResize}
+        onStepResize={stepResize}
+      />
       <EventDrawerHeader
         onEdit={() => setEditingFor(ev.id)}
         onDelete={() => setConfirmDeleteFor(ev.id)}

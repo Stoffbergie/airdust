@@ -1,4 +1,8 @@
-import { calendarEventCardStyle, resolveEventCalendarColor } from "../lib/calendarColors.ts";
+import {
+  allDayChipClass,
+  calendarEventCardStyle,
+  resolveEventCalendarColor,
+} from "../lib/calendarColors.ts";
 import {
   buildPeriodCols,
   type CalendarWeekCol,
@@ -81,12 +85,13 @@ function PeriodAllDayStrip(props: {
   readonly allDayByDate: ReadonlyMap<string, ReadonlyArray<CalendarEventItem>>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly hiddenAccountIds: ReadonlySet<string>;
+  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly gridColsClass: string;
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
   return (
-    <div className="grid shrink-0 grid-cols-[58px_1fr] border-b border-hairline bg-surface-subtle/50">
-      <div className="flex items-center justify-end py-1.5 pr-2.5 text-[10.5px] text-ink-muted">
+    <div className="grid max-h-[120px] shrink-0 grid-cols-[58px_1fr] overflow-y-auto border-b border-hairline bg-surface-subtle/50">
+      <div className="flex items-start justify-end py-1.5 pr-2.5 text-[10.5px] text-ink-muted">
         All day
       </div>
       <div
@@ -97,22 +102,22 @@ function PeriodAllDayStrip(props: {
           return (
             <div key={col.key} className="flex min-w-0 flex-col gap-1 p-1.5">
               {items.map((ev) => {
-                const colorHex = resolveEventCalendarColor(
+                const color = resolveEventCalendarColor(
                   ev,
                   props.accountsById,
                   props.hiddenAccountIds,
                 );
+                const rsvp = ev.inviteId !== undefined ? props.rsvpById[ev.inviteId] : undefined;
+                const declined = ev.inviteId !== undefined && rsvp === "declined";
+                const pending =
+                  ev.inviteId !== undefined && (rsvp === undefined || rsvp === "pending");
                 return (
                   <button
                     key={ev.id}
                     type="button"
                     onClick={() => props.onOpenEventModal(ev.id)}
-                    style={calendarEventCardStyle(colorHex, {
-                      past: ev.past,
-                      pending: false,
-                      declined: false,
-                    })}
-                    className="airdust-press truncate rounded-[5px] border px-1.5 py-0.5 text-left text-[11px] font-medium"
+                    style={calendarEventCardStyle(color, { past: ev.past, pending, declined })}
+                    className={`airdust-press truncate rounded-[5px] px-1.5 py-0.5 text-left text-[11px] font-medium ${allDayChipClass(declined, pending)}`}
                   >
                     {ev.title}
                   </button>
@@ -255,6 +260,7 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
           allDayByDate={allDayByDate}
           accountsById={props.accountsById}
           hiddenAccountIds={props.hiddenAccountIds}
+          rsvpById={props.rsvpById}
           gridColsClass={gridColsClass}
           onOpenEventModal={props.onOpenEventModal}
         />

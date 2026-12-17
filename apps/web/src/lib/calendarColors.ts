@@ -100,6 +100,13 @@ export function calendarEventCardStyle(
   };
 }
 
+/** Returns border/opacity classes for all-day event chips reflecting RSVP state. */
+export function allDayChipClass(isDeclined: boolean, isPending: boolean): string {
+  if (isDeclined) return "border line-through opacity-55";
+  if (isPending) return "border-[1.5px] border-dashed";
+  return "border";
+}
+
 /** One grouped account section in the calendar sidebar. */
 export interface CalendarSidebarGroup {
   readonly id: string;
