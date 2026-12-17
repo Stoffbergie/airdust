@@ -62,6 +62,7 @@ function PriorMessageRow({ message }: { readonly message: MailThreadMessage }) {
             </p>
           ))
         )}
+        <MailAttachmentsSection itemId={message.id} attachments={message.attachments} />
       </CollapsiblePanel>
     </Collapsible>
   );
@@ -162,7 +163,9 @@ function LatestMailMessage(props: {
           ))}
         </div>
       )}
-      {latest !== undefined && <MailAttachmentsSection attachments={latest.attachments} />}
+      {latest !== undefined && (
+        <MailAttachmentsSection itemId={latest.id} attachments={latest.attachments} />
+      )}
     </>
   );
 }

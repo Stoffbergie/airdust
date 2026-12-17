@@ -1,3 +1,4 @@
+// @effect-diagnostics globalFetch:off
 export type DesktopSystemSettingsPane = "full-disk-access" | "calendars" | "reminders";
 export type DesktopIconVariant = "cobalt" | "carbon" | "stone";
 
@@ -8,6 +9,13 @@ export interface DesktopUpdateCheckResult {
   readonly releaseUrl?: string | undefined;
 }
 
+export interface DesktopAttachmentResult {
+  readonly ok: boolean;
+  readonly filename?: string | undefined;
+  readonly action?: "quickLook" | "opened" | "revealed" | undefined;
+  readonly error?: string | undefined;
+}
+
 interface DesktopBridgeApi {
   readonly openSystemSettings: (pane: DesktopSystemSettingsPane) => Promise<boolean>;
   readonly relaunchApp: () => Promise<boolean>;
@@ -15,6 +23,15 @@ interface DesktopBridgeApi {
   readonly setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
   readonly setUnloadOnClose: (enabled: boolean) => Promise<boolean>;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
+  readonly openAttachment: (input: {
+    readonly itemId: string;
+    readonly partId: string;
+    readonly mode: "quickLook" | "open";
+  }) => Promise<DesktopAttachmentResult>;
+  readonly saveAttachment: (input: {
+    readonly itemId: string;
+    readonly partId: string;
+  }) => Promise<DesktopAttachmentResult>;
 }
 
 declare global {
@@ -74,4 +91,60 @@ export async function checkDesktopForUpdates(
     return { status: "error", currentVersion: fallbackVersion };
   }
   return api.checkForUpdates();
+}
+
+async function triggerBrowserAttachmentDownload(
+  itemId: string,
+  partId: string,
+): Promise<DesktopAttachmentResult> {
+  try {
+    const res = await fetch(
+      `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}`,
+    );
+    if (!res.ok) return { ok: false, error: "Attachment not downloaded yet" };
+    const rawName = res.headers.get("x-airdust-filename") ?? "attachment";
+    let filename = rawName;
+    try {
+      filename = decodeURIComponent(rawName);
+    } catch {
+      filename = rawName;
+    }
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+    return { ok: true, filename };
+  } catch {
+    return { ok: false, error: "Could not download attachment" };
+  }
+}
+
+/** Opens or Quick Looks a mail attachment through the Electron main process. */
+export async function openDesktopAttachment(
+  itemId: string,
+  partId: string,
+  mode: "quickLook" | "open",
+): Promise<DesktopAttachmentResult> {
+  const api = desktopBridge();
+  if (api !== undefined) {
+    return api.openAttachment({ itemId, partId, mode });
+  }
+  return triggerBrowserAttachmentDownload(itemId, partId);
+}
+
+/** Saves a mail attachment into the user's Downloads folder and reveals it in Finder. */
+export async function saveDesktopAttachment(
+  itemId: string,
+  partId: string,
+): Promise<DesktopAttachmentResult> {
+  const api = desktopBridge();
+  if (api !== undefined) {
+    return api.saveAttachment({ itemId, partId });
+  }
+  return triggerBrowserAttachmentDownload(itemId, partId);
 }

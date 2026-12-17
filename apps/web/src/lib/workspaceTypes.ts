@@ -79,7 +79,7 @@ export type CalendarViewMode = "day" | "3day" | "week";
 
 export type SetupOrigin = "onboarding" | "settings" | "agents";
 
-export type NavSection = "inbox" | "chats" | "calendar" | "agents";
+export type NavSection = "inbox" | "chats" | "calendar" | "notes" | "reminders" | "agents";
 
 export type SourceSetupId = "permissions" | "choose" | ConfiguredSourceId | "agent";
 

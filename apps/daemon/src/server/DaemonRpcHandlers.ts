@@ -35,6 +35,7 @@ import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
+import { queryNoteBody, searchNoteIds } from "../store/SnapshotExtrasQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import {
@@ -116,6 +117,8 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   "inbox.snoozeContext": (ctx) => querySnoozeContext(ctx.store.db, ctx.nowMs()),
   "mail.getDetail": (ctx, p) => queryMailThreadDetail(ctx.store.db, str(p, "inboxId")) ?? null,
   "mail.listFolder": (ctx, p) => listMailFolderRpc(ctx.store, ctx.mode, p),
+  "notes.getBody": (ctx, p) => queryNoteBody(ctx.store.db, str(p, "id")) ?? null,
+  "notes.search": (ctx, p) => searchNoteIds(ctx.store.db, str(p, "query")),
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
     const acc = resolveMailAccount(ctx.store, p, inboxId);

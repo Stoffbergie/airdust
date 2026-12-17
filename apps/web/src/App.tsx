@@ -4,6 +4,8 @@ import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
 import { ChatStreamView } from "./components/ChatStreamView.tsx";
 import { CollapsedSidebarRail } from "./components/CollapsedSidebarRail.tsx";
 import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
+import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
+import { RemindersView } from "./components/RemindersView.tsx";
 import { SidebarRail } from "./components/SidebarRail.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
@@ -128,6 +130,24 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       />
     );
   }
+  if (ws.section === "notes") {
+    return (
+      <NotesLibraryView
+        notes={ws.notes}
+        onOpenSearch={() => ws.setActiveModal("command-palette")}
+        onOpenCompose={() => ws.setActiveModal("compose")}
+      />
+    );
+  }
+  if (ws.section === "reminders") {
+    return (
+      <RemindersView
+        reminders={ws.reminders}
+        onOpenSearch={() => ws.setActiveModal("command-palette")}
+        onOpenCompose={() => ws.setActiveModal("compose")}
+      />
+    );
+  }
   return (
     <AgentsView
       agents={ws.agents}
@@ -149,10 +169,14 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
 }
 
 function SidebarColumn({ ws }: { readonly ws: Workspace }) {
+  const showNotesSection = ws.sourceConfigs?.notes.placement === "sidebar";
+  const showRemindersSection = ws.reminders.length > 0;
   if (!ws.sidebarOpen) {
     return (
       <CollapsedSidebarRail
         activeSection={ws.section}
+        showNotesSection={showNotesSection}
+        showRemindersSection={showRemindersSection}
         onExpand={() => ws.setSidebarOpen(true)}
         onSelectSection={(next) => {
           ws.setSection(next);
@@ -178,6 +202,8 @@ function SidebarColumn({ ws }: { readonly ws: Workspace }) {
       activeSection={ws.section}
       activeAccountFilter={ws.accountFilter}
       activeMailFolder={ws.activeMailFolder}
+      showNotesSection={showNotesSection}
+      showRemindersSection={showRemindersSection}
       accounts={ws.accounts}
       mailFolders={ws.mailFolders}
       channels={ws.channels}
@@ -185,6 +211,8 @@ function SidebarColumn({ ws }: { readonly ws: Workspace }) {
         inbox: ws.inboxItems.length,
         chats: unreadChats,
         calendarPending: pendingInvites,
+        notes: ws.notes.length,
+        remindersOpen: ws.reminders.filter((r) => !r.completed).length,
         agentsPending: ws.agents.filter((agent) => agent.statusBadge !== undefined).length,
         snoozed: ws.snoozedCount,
         settled: ws.settledCount,

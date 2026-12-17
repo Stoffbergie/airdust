@@ -6,6 +6,7 @@ export interface ParsedEmlxAttachment {
   readonly partId: string;
   readonly filename: string;
   readonly mimeType: string;
+  readonly encoding: string;
   readonly contentId?: string | undefined;
   readonly isInline: boolean;
   readonly sizeBytes: number;
@@ -130,7 +131,7 @@ function extractAttachmentPart(
   const filename = extractFilename(headers);
   const enc = (headers.get("content-transfer-encoding") ?? "").toLowerCase();
   const appleLen = Number(headers.get("x-apple-content-length") ?? "0");
-  const isOmitted = partBody.length === 0 && appleLen > 0;
+  const isOmitted = appleLen > 0 && partBody.toString("ascii").trim().length === 0;
   let sizeBytes = partBody.length;
   if (isOmitted) {
     sizeBytes = appleLen;
@@ -143,12 +144,24 @@ function extractAttachmentPart(
     partId,
     filename: filename ?? `attachment-${partId}`,
     mimeType,
+    encoding: enc.trim(),
     contentId,
     isInline: isInlineAttachment(disp, mimeType, contentId),
     sizeBytes,
     isDownloaded: !isOmitted,
     rawSlice: partBody,
   };
+}
+
+/** Decodes a lazy parsed `.emlx` attachment slice according to its transfer encoding. */
+export function decodeAttachmentBytes(att: ParsedEmlxAttachment): Buffer {
+  if (att.encoding === "base64") {
+    return Buffer.from(att.rawSlice.toString("ascii").replace(/\s+/g, ""), "base64");
+  }
+  if (att.encoding === "quoted-printable") {
+    return decodeQuotedPrintable(att.rawSlice);
+  }
+  return att.rawSlice;
 }
 
 interface MultipartAcc {
@@ -196,6 +209,17 @@ function applyMultipartPart(acc: MultipartAcc, partId: string, slice: Buffer, de
   }
 }
 
+function stripBoundaryEol(body: Buffer, start: number, next: number): number {
+  let end = next;
+  if (end > start && body[end - 1] === 0x0a) {
+    end -= 1;
+    if (end > start && body[end - 1] === 0x0d) {
+      end -= 1;
+    }
+  }
+  return end;
+}
+
 function parseMultipartInto(
   acc: MultipartAcc,
   body: Buffer,
@@ -215,10 +239,11 @@ function parseMultipartInto(
       break;
     }
     partIdx += 1;
+    const partEnd = stripBoundaryEol(body, start, next);
     applyMultipartPart(
       acc,
       `${opts.prefix}${String(partIdx)}`,
-      body.subarray(start, next),
+      body.subarray(start, partEnd),
       opts.depth,
     );
     cursor = next;

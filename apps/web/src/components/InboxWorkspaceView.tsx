@@ -16,6 +16,8 @@ import { InboxFeedPane } from "./InboxFeedPane.tsx";
 import { InboxZeroPane } from "./InboxZeroPane.tsx";
 import { InviteRsvpPane } from "./InviteRsvpPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
+import { useFullNoteBody } from "./NotesLibraryView.tsx";
+import { ActionButton } from "./ui/action-button.tsx";
 
 interface InboxWorkspaceViewProps {
   readonly feedTitle?: string | undefined;
@@ -63,7 +65,11 @@ interface InboxWorkspaceViewProps {
 }
 
 function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnowledgeItem> }) {
+  const fullBody = useFullNoteBody(item.kind === "note" ? item.note : undefined);
+
   if (item.kind === "note") {
+    const body =
+      fullBody !== null && fullBody.length > 0 ? fullBody : item.note.bodyText || item.note.snippet;
     return (
       <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-8 py-7">
         <div className="text-[12px] font-medium text-ink-muted">
@@ -73,9 +79,7 @@ function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnow
           {item.note.title}
         </h1>
         <p className="mt-4 max-w-[68ch] text-[14px] leading-6 whitespace-pre-wrap text-ink-secondary">
-          {item.note.locked
-            ? "Locked note (contents stay private in Apple Notes)."
-            : item.note.snippet}
+          {item.note.locked ? "Locked note (contents stay private in Apple Notes)." : body}
         </p>
       </main>
     );
@@ -97,20 +101,141 @@ function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnow
   );
 }
 
+function ReminderInboxDetailPane(props: {
+  readonly item: InboxItem;
+  readonly onSettle: (id: string) => void;
+  readonly onOpenSnooze: () => void;
+  readonly onOpenReminders: () => void;
+}) {
+  return (
+    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-10 py-8">
+      <div className="text-[12px] font-medium text-ink-muted">
+        Apple Reminders · {props.item.sender} · {props.item.time}
+      </div>
+      <h2 className="mt-2 text-[24px] leading-8 font-[650] tracking-[-0.025em] text-ink">
+        {props.item.title}
+      </h2>
+      {props.item.snippet.length > 0 && (
+        <div className="mt-3 text-[13.5px] text-ink-secondary">{props.item.snippet}</div>
+      )}
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <ActionButton tone="primary" size="md" onClick={() => props.onSettle(props.item.id)}>
+          Settle
+        </ActionButton>
+        <ActionButton tone="secondary" size="md" onClick={props.onOpenSnooze}>
+          Snooze
+        </ActionButton>
+        <ActionButton tone="ghost" size="md" onClick={props.onOpenReminders}>
+          Open Reminders
+        </ActionButton>
+      </div>
+    </main>
+  );
+}
+
+function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
+  const { selectedItem, selectedKnowledgeItem = null } = props;
+  if (selectedKnowledgeItem !== null) {
+    return <KnowledgeDetailPane item={selectedKnowledgeItem} />;
+  }
+  if (selectedItem === null) {
+    return (
+      <InboxZeroPane
+        accountFilter={props.accountFilter}
+        totalIndexedItems={props.totalIndexedItems}
+        hasAccounts={props.hasAccounts}
+        nextUpcomingEvent={props.nextUpcomingEvent}
+        onClearFilter={props.onClearFilter}
+        onOpenSources={props.onOpenSources}
+      />
+    );
+  }
+  if (selectedItem.kind === "mail") {
+    return (
+      <MailDetailPane
+        item={selectedItem}
+        detail={props.mailDetail}
+        allowSend={props.allowSend}
+        isSettledOrSnoozed={props.isSettledOrSnoozed}
+        onSettle={props.onSettle}
+        onRestoreToInbox={props.onRestoreToInbox}
+        onArchive={props.onArchive}
+        onDelete={props.onDelete}
+        onToggleFlag={props.onToggleFlag}
+        onOpenSnooze={props.onOpenSnooze}
+        onSendReply={(body, recipients) =>
+          props.onSendMailReply({
+            inboxId: selectedItem.id,
+            accountId: selectedItem.accountId,
+            accountAddress: props.mailDetail?.accountAddress ?? selectedItem.account,
+            body,
+            recipients,
+          })
+        }
+      />
+    );
+  }
+  if (selectedItem.kind === "channel") {
+    return (
+      <InboxChatPane
+        item={selectedItem}
+        messages={props.chatMessages}
+        allowSend={props.allowSend}
+        onSettle={props.onSettle}
+        onOpenSnooze={props.onOpenSnooze}
+        onOpenChannelStream={props.onOpenChannel}
+        onSendMessage={(body) =>
+          props.onSendChatMessage(selectedItem.channelId ?? selectedItem.sender, body)
+        }
+      />
+    );
+  }
+  if (selectedItem.kind === "calendar") {
+    return (
+      <InviteRsvpPane
+        item={selectedItem}
+        horizon={props.rsvpHorizon}
+        rsvpStatus={props.rsvpById[selectedItem.id] ?? "pending"}
+        onChangeRsvp={(status, proposedSlotLabel) =>
+          props.onChangeRsvp(selectedItem.id, status, proposedSlotLabel)
+        }
+        onSettle={props.onSettle}
+        onOpenSnooze={props.onOpenSnooze}
+        onOpenCalendar={() => props.onOpenCalendar(selectedItem.calendarDayNum)}
+      />
+    );
+  }
+  if (selectedItem.kind === "agent") {
+    const activeDraft = props.drafts.find((d) => d.inboxId === selectedItem.id);
+    return (
+      <AgentDraftPane
+        item={selectedItem}
+        draft={activeDraft}
+        onUpdateDraft={props.onUpdateDraft}
+        onDiscard={props.onDelete}
+        onApproveDraft={props.onApproveDraft}
+        onNavigateCitation={props.onNavigateCitation}
+      />
+    );
+  }
+  return (
+    <ReminderInboxDetailPane
+      item={selectedItem}
+      onSettle={props.onSettle}
+      onOpenSnooze={props.onOpenSnooze}
+      onOpenReminders={() => props.onNavigateCitation("reminders")}
+    />
+  );
+}
+
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
 export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
-  const { selectedItem, selectedKnowledgeItem = null } = props;
-  const activeDraft =
-    selectedItem?.kind === "agent"
-      ? props.drafts.find((d) => d.inboxId === selectedItem.id)
-      : undefined;
-
   return (
     <>
       <InboxFeedPane
         title={props.feedTitle}
         items={props.items}
-        selectedId={selectedItem?.id ?? null}
+        selectedId={props.selectedItem?.id ?? null}
         rsvpById={props.rsvpById}
         peekCache={props.peekCache}
         accountFilterLabel={props.accountFilter}
@@ -120,77 +245,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
-
-      {selectedKnowledgeItem !== null && <KnowledgeDetailPane item={selectedKnowledgeItem} />}
-      {selectedKnowledgeItem === null && selectedItem === null && (
-        <InboxZeroPane
-          accountFilter={props.accountFilter}
-          totalIndexedItems={props.totalIndexedItems}
-          hasAccounts={props.hasAccounts}
-          nextUpcomingEvent={props.nextUpcomingEvent}
-          onClearFilter={props.onClearFilter}
-          onOpenSources={props.onOpenSources}
-        />
-      )}
-      {selectedItem?.kind === "mail" && (
-        <MailDetailPane
-          item={selectedItem}
-          detail={props.mailDetail}
-          allowSend={props.allowSend}
-          isSettledOrSnoozed={props.isSettledOrSnoozed}
-          onSettle={props.onSettle}
-          onRestoreToInbox={props.onRestoreToInbox}
-          onArchive={props.onArchive}
-          onDelete={props.onDelete}
-          onToggleFlag={props.onToggleFlag}
-          onOpenSnooze={props.onOpenSnooze}
-          onSendReply={(body, recipients) =>
-            props.onSendMailReply({
-              inboxId: selectedItem.id,
-              accountId: selectedItem.accountId,
-              accountAddress: props.mailDetail?.accountAddress ?? selectedItem.account,
-              body,
-              recipients,
-            })
-          }
-        />
-      )}
-      {selectedItem?.kind === "channel" && (
-        <InboxChatPane
-          item={selectedItem}
-          messages={props.chatMessages}
-          allowSend={props.allowSend}
-          onSettle={props.onSettle}
-          onOpenSnooze={props.onOpenSnooze}
-          onOpenChannelStream={props.onOpenChannel}
-          onSendMessage={(body) =>
-            props.onSendChatMessage(selectedItem.channelId ?? selectedItem.sender, body)
-          }
-        />
-      )}
-      {selectedItem?.kind === "calendar" && (
-        <InviteRsvpPane
-          item={selectedItem}
-          horizon={props.rsvpHorizon}
-          rsvpStatus={props.rsvpById[selectedItem.id] ?? "pending"}
-          onChangeRsvp={(status, proposedSlotLabel) =>
-            props.onChangeRsvp(selectedItem.id, status, proposedSlotLabel)
-          }
-          onSettle={props.onSettle}
-          onOpenSnooze={props.onOpenSnooze}
-          onOpenCalendar={() => props.onOpenCalendar(selectedItem.calendarDayNum)}
-        />
-      )}
-      {selectedItem?.kind === "agent" && (
-        <AgentDraftPane
-          item={selectedItem}
-          draft={activeDraft}
-          onUpdateDraft={props.onUpdateDraft}
-          onDiscard={props.onDelete}
-          onApproveDraft={props.onApproveDraft}
-          onNavigateCitation={props.onNavigateCitation}
-        />
-      )}
+      <ActiveInboxDetailPane {...props} />
     </>
   );
 }

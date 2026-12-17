@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
+import { serveAttachmentHttpRequest } from "./attachmentHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
 import {
   isAllowedLoopbackHost,
@@ -154,25 +155,42 @@ export class DaemonServer {
     req.on("close", () => this.sseClients.delete(res));
   }
 
+  private handleUiGetRequest(
+    req: NodeHttp.IncomingMessage,
+    res: NodeHttp.ServerResponse,
+    parsedUrl: URL,
+  ): boolean {
+    const pathname = parsedUrl.pathname;
+    if (pathname === "/api/health") {
+      this.handleUiHealthRequest(req, res);
+      return true;
+    }
+    if (pathname === "/api/events") {
+      this.handleUiEventsRequest(req, res, parsedUrl);
+      return true;
+    }
+    if (pathname.startsWith("/api/attachments/")) {
+      if (this.verifyUiRequestBoundary(req, res, false)) {
+        serveAttachmentHttpRequest(this.runtime.store, pathname, res);
+      }
+      return true;
+    }
+    return false;
+  }
+
   private async handleUiHttp(
     req: NodeHttp.IncomingMessage,
     res: NodeHttp.ServerResponse,
   ): Promise<void> {
     const parsedUrl = new URL(req.url ?? "/", "http://127.0.0.1");
-    const pathname = parsedUrl.pathname;
-    if (req.method === "GET" && pathname === "/api/health") {
-      this.handleUiHealthRequest(req, res);
+    if (req.method === "GET" && this.handleUiGetRequest(req, res, parsedUrl)) {
       return;
     }
-    if (req.method === "GET" && pathname === "/api/events") {
-      this.handleUiEventsRequest(req, res, parsedUrl);
-      return;
-    }
-    if (req.method === "POST" && pathname === "/api/rpc") {
+    if (req.method === "POST" && parsedUrl.pathname === "/api/rpc") {
       await this.handleUiRpcRequest(req, res);
       return;
     }
-    if (req.method === "POST" && pathname === "/api/shutdown") {
+    if (req.method === "POST" && parsedUrl.pathname === "/api/shutdown") {
       if (!this.verifyUiRequestBoundary(req, res, false)) {
         return;
       }
