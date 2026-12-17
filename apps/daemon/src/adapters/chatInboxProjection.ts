@@ -167,6 +167,23 @@ function updateChatInboxRow(
     );
 }
 
+function refreshChatInboxLabels(
+  store: StoreDb,
+  inboxId: string,
+  existing: {
+    readonly arrived_at: number;
+    readonly time_label: string;
+    readonly group_label: string;
+  },
+  nowMs: number,
+): void {
+  const { timeLabel, groupLabel } = formatInboxTimeLabel(existing.arrived_at, nowMs);
+  if (timeLabel === existing.time_label && groupLabel === existing.group_label) return;
+  store.db
+    .prepare(`UPDATE inbox_items SET time_label = ?, group_label = ? WHERE id = ?`)
+    .run(timeLabel, groupLabel, inboxId);
+}
+
 /** Projects the latest incoming DM or `@mention` in a synced chat container into `inbox_items`. */
 export function projectChatConversationToInbox(
   store: StoreDb,
@@ -180,19 +197,24 @@ export function projectChatConversationToInbox(
     readonly candidates: ReadonlyArray<ChatInboxCandidate>;
   },
 ): void {
+  const inboxId = `chat-inbox:${args.containerId}`;
+  const existing = sqlGet<{
+    readonly arrived_at: number;
+    readonly time_label: string;
+    readonly group_label: string;
+  }>(store.db, `SELECT arrived_at, time_label, group_label FROM inbox_items WHERE id = ?`, inboxId);
   const cutoffMs = resolveChatZeroCutoffMs(store, args.source);
   const latest = pickLatestQualifying(args.candidates, args.containerKind, cutoffMs);
-  if (latest === undefined) return;
-  const inboxId = `chat-inbox:${args.containerId}`;
-  const existing = sqlGet<{ readonly arrived_at: number }>(
-    store.db,
-    `SELECT arrived_at FROM inbox_items WHERE id = ?`,
-    inboxId,
-  );
-  if (existing !== undefined && latest.createdAtMs <= existing.arrived_at) {
+  const nowMs = Date.now();
+  if (latest === undefined) {
+    if (existing !== undefined) refreshChatInboxLabels(store, inboxId, existing, nowMs);
     return;
   }
-  const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, Date.now());
+  if (existing !== undefined && latest.createdAtMs <= existing.arrived_at) {
+    refreshChatInboxLabels(store, inboxId, existing, nowMs);
+    return;
+  }
+  const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, nowMs);
   const title = args.containerKind === "dm" ? args.containerName : `#${args.containerName}`;
   const snippet = latest.bodyText.slice(0, 180);
   if (existing === undefined) {
