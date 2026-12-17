@@ -34,6 +34,7 @@ interface InboxWorkspaceViewProps {
   readonly hasAccounts?: boolean | undefined;
   readonly nextUpcomingEvent?: { readonly title: string; readonly timeLabel: string } | undefined;
   readonly allowSend: boolean;
+  readonly shortcutsDisabled?: boolean | undefined;
   readonly accountFilter?: string | null | undefined;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onClearFilter?: (() => void) | undefined;
@@ -58,6 +59,9 @@ interface InboxWorkspaceViewProps {
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
   readonly onOpenSnooze: () => void;
+  readonly onOpenSnoozeFor: (id: string) => void;
+  readonly onCancelOutbox: (outboxId: string, inboxId: string) => void;
+  readonly onEnableSend: () => void;
   readonly onOpenSources?: (() => void) | undefined;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCalendar: (day?: number) => void;
@@ -156,6 +160,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         item={selectedItem}
         detail={props.mailDetail}
         allowSend={props.allowSend}
+        shortcutsDisabled={props.shortcutsDisabled}
         isSettledOrSnoozed={props.isSettledOrSnoozed}
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
@@ -163,6 +168,8 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onDelete={props.onDelete}
         onToggleFlag={props.onToggleFlag}
         onOpenSnooze={props.onOpenSnooze}
+        onCancelOutbox={props.onCancelOutbox}
+        onEnableSend={props.onEnableSend}
         onSendReply={(body, recipients) =>
           props.onSendMailReply({
             inboxId: selectedItem.id,
@@ -234,6 +241,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
     <>
       <InboxFeedPane
         title={props.feedTitle}
+        isSettledOrSnoozed={props.isSettledOrSnoozed}
         items={props.items}
         selectedId={props.selectedItem?.id ?? null}
         rsvpById={props.rsvpById}
@@ -242,6 +250,12 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onClearFilter={props.onClearFilter}
         onSelectItem={props.onSelectItem}
         onRequestPeek={props.onRequestPeek}
+        onSettle={props.onSettle}
+        onRestoreToInbox={props.onRestoreToInbox}
+        onArchive={props.onArchive}
+        onDelete={props.onDelete}
+        onToggleFlag={props.onToggleFlag}
+        onOpenSnoozeFor={props.onOpenSnoozeFor}
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />

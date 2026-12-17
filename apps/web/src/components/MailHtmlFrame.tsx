@@ -6,23 +6,14 @@ interface MailHtmlFrameProps {
   readonly html: string;
 }
 
-const FRAME_CSP_LOCAL_ONLY =
-  "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'";
 const FRAME_CSP_WITH_REMOTE =
   "default-src 'none'; img-src data: https:; media-src data: https:; font-src data:; style-src 'unsafe-inline'";
-
-function hasRemoteMedia(html: string): boolean {
-  return (
-    /(?:src|background)\s*=\s*["']https:\/\//i.test(html) || /url\(\s*["']?https:\/\//i.test(html)
-  );
-}
 
 function looksStyledHtml(html: string): boolean {
   return /<(?:table|img|style)\b|background(?:-color)?\s*[:=]|bgcolor=/i.test(html);
 }
 
-function buildFrameDocument(html: string, isDarkHost: boolean, allowRemoteImages: boolean): string {
-  const csp = allowRemoteImages ? FRAME_CSP_WITH_REMOTE : FRAME_CSP_LOCAL_ONLY;
+function buildFrameDocument(html: string, isDarkHost: boolean): string {
   const useLightCard = !isDarkHost || looksStyledHtml(html);
   const bg = useLightCard ? "#ffffff" : "transparent";
   const fg = useLightCard ? "#18181b" : "#f4f4f6";
@@ -31,7 +22,7 @@ function buildFrameDocument(html: string, isDarkHost: boolean, allowRemoteImages
 <html>
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="${csp}" />
+<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP_WITH_REMOTE}" />
 <style>
   html, body {
     margin: 0;
@@ -79,14 +70,18 @@ function readDarkTheme(): boolean {
   return themed === "cold-carbon";
 }
 
-/** Sandboxed auto-sizing iframe that renders sanitized HTML emails safely with external links. */
+/**
+ * Sandboxed auto-sizing iframe rendering sanitized HTML emails with settled paint and remote images
+ * enabled.
+ */
 export function MailHtmlFrame({ html }: MailHtmlFrameProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(260);
+  const [frameState, setFrameState] = useState<{
+    readonly html: string;
+    readonly height: number;
+    readonly settled: boolean;
+  }>({ html, height: 180, settled: false });
   const [isDarkHost, setIsDarkHost] = useState(readDarkTheme);
-  const [loadedRemoteForHtml, setLoadedRemoteForHtml] = useState<string | null>(null);
-  const remotePresent = hasRemoteMedia(html);
-  const allowRemoteImages = loadedRemoteForHtml === html;
   const cardSurface = isDarkHost && looksStyledHtml(html);
 
   useEffect(() => {
@@ -104,25 +99,23 @@ export function MailHtmlFrame({ html }: MailHtmlFrameProps) {
     const doc = iframe.contentDocument;
     if (doc === null) return;
     doc.open();
-    doc.write(buildFrameDocument(html, isDarkHost, allowRemoteImages));
+    doc.write(buildFrameDocument(html, isDarkHost));
     doc.close();
 
     const measure = () => {
       const next = Math.max(
         60,
-        Math.min(8000, doc.body?.scrollHeight ?? doc.documentElement?.scrollHeight ?? 260),
+        Math.min(8000, doc.body?.scrollHeight ?? doc.documentElement?.scrollHeight ?? 180),
       );
-      setHeight(next);
+      setFrameState({ html, height: next, settled: true });
     };
     for (const img of doc.querySelectorAll("img")) {
-      const src = img.getAttribute("src") ?? "";
-      if (!allowRemoteImages && /^https:\/\//i.test(src)) {
-        img.style.display = "none";
-      } else if (img.complete && img.naturalWidth === 0) {
-        img.style.display = "none";
+      if (img.complete && img.naturalWidth === 0) {
+        img.style.visibility = "hidden";
       }
     }
-    measure();
+    const raf = window.requestAnimationFrame(measure);
+    const settleCap = window.setTimeout(measure, 100);
     const observer = new ResizeObserver(measure);
     if (doc.body !== null) observer.observe(doc.body);
     const handleClick = (event: MouseEvent) => {
@@ -134,8 +127,7 @@ export function MailHtmlFrame({ html }: MailHtmlFrameProps) {
     const handleError = (event: Event) => {
       const target = event.target;
       if (target !== null && "tagName" in target && target.tagName === "IMG" && "style" in target) {
-        (target as HTMLImageElement).style.display = "none";
-        measure();
+        (target as HTMLImageElement).style.visibility = "hidden";
       }
     };
     doc.addEventListener("click", handleClick);
@@ -143,27 +135,20 @@ export function MailHtmlFrame({ html }: MailHtmlFrameProps) {
     doc.addEventListener("error", handleError, true);
 
     return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(settleCap);
       observer.disconnect();
       doc.removeEventListener("click", handleClick);
       doc.removeEventListener("load", measure, true);
       doc.removeEventListener("error", handleError, true);
     };
-  }, [html, isDarkHost, allowRemoteImages]);
+  }, [html, isDarkHost]);
+
+  const isSettled = frameState.html === html && frameState.settled;
+  const height = frameState.html === html ? frameState.height : 180;
 
   return (
     <div className="mt-5">
-      {remotePresent && !allowRemoteImages && (
-        <div className="mb-2.5 flex items-center justify-between rounded-[8px] border border-hairline bg-surface-subtle px-3 py-1.5 text-[12px] text-ink-muted">
-          <span>Remote images hidden for privacy</span>
-          <button
-            type="button"
-            onClick={() => setLoadedRemoteForHtml(html)}
-            className="cursor-pointer font-semibold text-ink hover:underline"
-          >
-            Load images
-          </button>
-        </div>
-      )}
       <div
         className={
           cardSurface
@@ -172,12 +157,13 @@ export function MailHtmlFrame({ html }: MailHtmlFrameProps) {
         }
       >
         <iframe
-          key={allowRemoteImages ? "remote" : "local"}
           ref={frameRef}
           title="Email message"
           sandbox="allow-same-origin"
           referrerPolicy="no-referrer"
-          className="block w-full border-0"
+          className={`block w-full border-0 transition-opacity duration-100 ${
+            isSettled ? "opacity-100" : "opacity-0"
+          }`}
           style={{ height: `${String(height)}px` }}
         />
       </div>

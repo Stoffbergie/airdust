@@ -37,6 +37,7 @@ export const InboxItemView = Schema.Struct({
   account: Schema.String,
   group: Schema.String,
   sender: Schema.String,
+  senderEmail: Schema.optional(Schema.String),
   title: Schema.String,
   snippet: Schema.String,
   time: Schema.String,
@@ -126,6 +127,7 @@ export const MailThreadDetail = Schema.Struct({
       account: Schema.String,
       recipients: Schema.optional(Schema.String),
       stagedNoSend: Schema.Boolean,
+      outboxState: Schema.optional(Schema.String),
     }),
   ),
 });

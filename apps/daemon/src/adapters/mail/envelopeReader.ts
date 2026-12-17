@@ -218,6 +218,7 @@ function queryAccountInboxRows(
   const collect = (rows: ReadonlyArray<RawEnvelopeRow>) => {
     for (const row of rows) {
       if (seen.has(row.rowId)) continue;
+      if (parseActiveMailboxUrl(row.mailboxUrl) === null) continue;
       seen.add(row.rowId);
       merged.push(row);
     }

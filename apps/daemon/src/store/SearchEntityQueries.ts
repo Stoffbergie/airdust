@@ -67,7 +67,7 @@ export function searchCalendarMatches(
       calendarDayNum: row.day_of_month,
       targetSection: "calendar",
       targetId: row.id,
-      score: 0.015 - idx * 0.001,
+      score: 0.11 - idx * 0.002,
     };
   });
 }

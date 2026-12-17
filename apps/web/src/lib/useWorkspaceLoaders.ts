@@ -73,11 +73,33 @@ const EMPTY_INBOX_DETAIL: InboxItemDetailState = {
   chatMessages: [],
 };
 
+const mailDetailCache = new Map<string, MailThreadDetail>();
+
+function cacheMailDetail(detail: MailThreadDetail | null): void {
+  if (detail === null) return;
+  if (mailDetailCache.size >= 30) {
+    const oldest = mailDetailCache.keys().next().value;
+    if (oldest !== undefined) mailDetailCache.delete(oldest);
+  }
+  mailDetailCache.set(detail.inboxId, detail);
+}
+
+/** Warms the in-memory mail detail cache on row hover or adjacent selection to avoid layout shift. */
+export function prefetchMailDetail(inboxId: string): void {
+  if (mailDetailCache.has(inboxId)) return;
+  void callDaemonRpc<MailThreadDetail | null>("mail.getDetail", { inboxId })
+    .then((detail) => cacheMailDetail(detail))
+    .catch(() => {
+      void 0;
+    });
+}
+
 async function fetchInboxDetail(item: InboxItemView): Promise<Partial<InboxItemDetailState>> {
   if (item.kind === "mail") {
     const mailDetail = await callDaemonRpc<MailThreadDetail | null>("mail.getDetail", {
       inboxId: item.id,
     });
+    cacheMailDetail(mailDetail);
     return { mailDetail };
   }
   if (item.kind === "calendar") {
@@ -95,8 +117,16 @@ async function fetchInboxDetail(item: InboxItemView): Promise<Partial<InboxItemD
   return {};
 }
 
-export function useInboxItemLoader(selectedInboxItem: InboxItemView | null, revision: number) {
+export function useInboxItemLoader(
+  selectedInboxItem: InboxItemView | null,
+  revision: number,
+  nextVisibleMailId?: string,
+) {
   const [state, setState] = useState<InboxItemDetailState>(EMPTY_INBOX_DETAIL);
+
+  useEffect(() => {
+    if (nextVisibleMailId !== undefined) prefetchMailDetail(nextVisibleMailId);
+  }, [nextVisibleMailId]);
 
   useEffect(() => {
     if (selectedInboxItem === null) return;
@@ -113,13 +143,20 @@ export function useInboxItemLoader(selectedInboxItem: InboxItemView | null, revi
     };
   }, [selectedInboxItem, revision]);
 
-  return {
-    mailDetail:
-      selectedInboxItem?.kind === "mail" && state.mailDetail?.inboxId === selectedInboxItem.id
+  let activeMailDetail: MailThreadDetail | null = null;
+  if (selectedInboxItem?.kind === "mail") {
+    activeMailDetail =
+      state.mailDetail?.inboxId === selectedInboxItem.id
         ? state.mailDetail
-        : null,
-    setMailDetail: (mailDetail: MailThreadDetail | null) =>
-      setState((prev) => ({ ...prev, mailDetail })),
+        : (mailDetailCache.get(selectedInboxItem.id) ?? null);
+  }
+
+  return {
+    mailDetail: activeMailDetail,
+    setMailDetail: (mailDetail: MailThreadDetail | null) => {
+      cacheMailDetail(mailDetail);
+      setState((prev) => ({ ...prev, mailDetail }));
+    },
     rsvpHorizon:
       selectedInboxItem?.kind === "calendar" && state.rsvpHorizon?.inviteId === selectedInboxItem.id
         ? state.rsvpHorizon

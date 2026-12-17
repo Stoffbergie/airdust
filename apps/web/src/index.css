@@ -43,8 +43,8 @@
   --danger: #c8344a;
   --danger-bg: #c8344a;
   --danger-soft: #fdf2f4;
-  --flag: #9a6b00;
-  --flag-soft: #f7ebcb;
+  --flag: #eab308;
+  --flag-soft: #fef9c3;
   --ok: #257a50;
   --ok-soft: #e8f5ee;
   --maybe-bg: #eff1f6;
@@ -135,8 +135,8 @@
   --danger: #c8344a;
   --danger-bg: #c8344a;
   --danger-soft: #fdf2f4;
-  --flag: #9a6b00;
-  --flag-soft: #f7ebcb;
+  --flag: #eab308;
+  --flag-soft: #fef9c3;
   --ok: #257a50;
   --ok-soft: #e8f5ee;
   --maybe-bg: #eff1f6;
@@ -208,8 +208,8 @@
   --danger: #f87171;
   --danger-bg: #b91c1c;
   --danger-soft: rgba(248, 113, 113, 0.16);
-  --flag: #eab308;
-  --flag-soft: #3b3014;
+  --flag: #fde047;
+  --flag-soft: rgba(253, 224, 71, 0.16);
   --ok: #4ade80;
   --ok-soft: rgba(74, 222, 128, 0.14);
   --maybe-bg: #262625;

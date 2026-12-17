@@ -1,7 +1,11 @@
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { buildFlatPaletteActions } from "../lib/paletteActions.ts";
+import {
+  buildDefaultPaletteActions,
+  buildFlatPaletteActions,
+  matchPaletteUtilities,
+} from "../lib/paletteActions.ts";
 import type {
   ChatChannel,
   GlobalSearchResponse,
@@ -46,11 +50,11 @@ function useDebouncedPaletteSearch(
         })
         .catch(() => {
           if (!cancelled) {
-            setSearchState({ query: trimmed, result: null, error: true });
+            setSearchState((prev) => ({ query: trimmed, result: prev.result, error: true }));
             setActiveIndex(0);
           }
         });
-    }, 65);
+    }, 55);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -60,10 +64,7 @@ function useDebouncedPaletteSearch(
   return { searchState, activeIndex, setActiveIndex };
 }
 
-/**
- * Global `⌘K` search palette (`09`) querying `airdustd` live with keyboard navigation, debounced
- * queries, and Doop shortcut footer.
- */
+/** Global `⌘K` search palette with steady sizing, fuzzy hits, utility jumps, and arrow navigation. */
 export function CommandPaletteModal({
   allInboxItems,
   channels,
@@ -75,6 +76,7 @@ export function CommandPaletteModal({
 }: CommandPaletteModalProps) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const trimmed = query.trim();
   const { searchState, activeIndex, setActiveIndex } = useDebouncedPaletteSearch(trimmed, onSearch);
 
@@ -84,24 +86,34 @@ export function CommandPaletteModal({
 
   const callbacks = { onJumpTo, onOpenChannel, onOpenCompose, onClose };
   const isLoading = trimmed.length > 0 && searchState.query !== trimmed;
-  const activeResult =
-    trimmed.length > 0 && searchState.query === trimmed ? searchState.result : null;
+  const utilities = matchPaletteUtilities(trimmed);
+  const displayedResult = trimmed.length > 0 ? searchState.result : null;
   const flatActions =
-    trimmed.length > 0 && activeResult !== null
-      ? buildFlatPaletteActions(activeResult, callbacks)
-      : [];
+    trimmed.length > 0
+      ? buildFlatPaletteActions(displayedResult, utilities, callbacks)
+      : buildDefaultPaletteActions(allInboxItems, channels, callbacks);
+  const clampedIndex = flatActions.length > 0 ? Math.min(activeIndex, flatActions.length - 1) : 0;
+
+  const scrollActiveIntoView = () => {
+    window.requestAnimationFrame(() => {
+      const activeEl = listRef.current?.querySelector<HTMLElement>('[data-palette-active="true"]');
+      activeEl?.scrollIntoView({ block: "nearest" });
+    });
+  };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (flatActions.length === 0) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveIndex((prev) => (prev + 1) % flatActions.length);
+      scrollActiveIntoView();
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setActiveIndex((prev) => (prev - 1 + flatActions.length) % flatActions.length);
+      scrollActiveIntoView();
     } else if (event.key === "Enter") {
       event.preventDefault();
-      flatActions[activeIndex]?.run();
+      flatActions[clampedIndex]?.run();
     }
   };
 
@@ -113,28 +125,25 @@ export function CommandPaletteModal({
           ref={inputRef}
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActiveIndex(0);
+          }}
           onKeyDown={handleKeyDown}
           aria-label="Search mail, chats, calendar, notes, and reminders"
           placeholder="Search mail, chats, calendar, notes..."
           className="min-w-0 flex-1 border-0 bg-transparent text-[15px] font-medium text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
         />
-        <button
-          type="button"
-          onClick={onClose}
-          className="cursor-pointer rounded-[5px] border border-hairline-strong bg-surface-subtle px-1.5 py-0.5 text-[11px] text-ink-muted"
-        >
-          Esc
-        </button>
       </header>
-      <div className="max-h-[380px] overflow-y-auto pb-2">
+      <div ref={listRef} className="h-[360px] overflow-y-auto pb-2">
         {trimmed.length > 0 ? (
           <CommandPaletteHits
             query={trimmed}
             loading={isLoading}
             error={searchState.query === trimmed && searchState.error}
-            result={activeResult}
-            activeIndex={activeIndex}
+            result={displayedResult}
+            utilities={utilities}
+            activeIndex={clampedIndex}
             onHoverIndex={setActiveIndex}
             flatActions={flatActions}
           />
@@ -142,6 +151,8 @@ export function CommandPaletteModal({
           <CommandPaletteDefaults
             allInboxItems={allInboxItems}
             channels={channels}
+            activeIndex={clampedIndex}
+            onHoverIndex={setActiveIndex}
             onJumpTo={onJumpTo}
             onOpenChannel={onOpenChannel}
             onOpenCompose={onOpenCompose}
@@ -154,7 +165,6 @@ export function CommandPaletteModal({
           <span>↑↓ Navigate</span>
           <span>↩ Open</span>
         </div>
-        <span>Esc Close</span>
       </footer>
     </OverlayShell>
   );

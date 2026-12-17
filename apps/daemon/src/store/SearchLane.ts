@@ -3,128 +3,8 @@ import * as NodeWorkerThreads from "node:worker_threads";
 import type { GlobalSearchResponse } from "@airdust/contracts";
 
 import { runScopedSearch } from "./SearchEngine.ts";
+import { SEARCH_LANE_WORKER_SOURCE } from "./searchLaneWorkerSource.ts";
 import type { StoreDb } from "./StoreDb.ts";
-
-const WORKER_BOOTSTRAP = `
-const { parentPort, workerData } = require("node:worker_threads");
-const { DatabaseSync } = require("node:sqlite");
-const genArr = new Int32Array(workerData.genSab);
-const db = new DatabaseSync(workerData.dbPath, { readOnly: true, timeout: 100 });
-db.exec("PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000; PRAGMA mmap_size = 0;");
-
-function fmtTime(ts) {
-  const d = new Date(ts);
-  return String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0");
-}
-
-function fmtBytes(bytes) {
-  return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : String(Math.max(1, Math.round(bytes / 1024))) + " KB";
-}
-
-parentPort.on("message", (msg) => {
-  if (msg === "close") { db.close(); process.exit(0); }
-  if (msg.slot >= 0 && msg.seq < Atomics.load(genArr, msg.slot)) {
-    parentPort.postMessage({ id: msg.id, skipped: true });
-    return;
-  }
-  const t0 = performance.now();
-  const trimmed = String(msg.query || "").trim();
-  const tokens = trimmed.split(/\\s+/).map((t) => t.replace(/["'*():^]/g, "")).filter(Boolean);
-  const ftsExpr = tokens.length ? tokens.map((t) => t.length >= 3 ? '"' + t + '"*' : '"' + t + '"').join(" AND ") : null;
-  const hits = [];
-  if (ftsExpr) {
-    for (const acc of msg.allowedAccounts) {
-      if (msg.slot >= 0 && msg.seq < Atomics.load(genArr, msg.slot)) {
-        parentPort.postMessage({ id: msg.id, skipped: true });
-        return;
-      }
-      const bodyTable = "fts_body_" + acc.seq;
-      const headTable = "fts_head_" + acc.seq;
-      const probe = db.prepare("SELECT rowid FROM " + bodyTable + " WHERE " + bodyTable + " MATCH ? LIMIT 501").all(ftsExpr);
-      const cols = "i.rowid, i.id, i.account_id, i.source, i.kind, i.container_id, (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id, i.sender_name, i.sender_initials, i.sender_tint, i.sender_avatar_url, i.subject, i.snippet, i.created_at";
-      let rows;
-      if (probe.length <= 500) {
-        rows = db.prepare("SELECT " + cols + ", bm25(" + bodyTable + ") AS score FROM " + bodyTable + " JOIN items i ON i.rowid = " + bodyTable + ".rowid WHERE " + bodyTable + " MATCH ? AND i.account_id = ? ORDER BY score LIMIT 20").all(ftsExpr, acc.id);
-      } else {
-        const mergedMap = new Map();
-        const headRows = db.prepare("SELECT " + cols + " FROM " + headTable + " JOIN items i ON i.rowid = " + headTable + ".rowid WHERE " + headTable + " MATCH ? AND i.account_id = ? ORDER BY " + headTable + ".rowid DESC LIMIT 20").all(ftsExpr, acc.id);
-        const bodyRows = db.prepare("SELECT " + cols + " FROM " + bodyTable + " JOIN items i ON i.rowid = " + bodyTable + ".rowid WHERE " + bodyTable + " MATCH ? AND i.account_id = ? ORDER BY " + bodyTable + ".rowid DESC LIMIT 40").all(ftsExpr, acc.id);
-        for (const r of [...headRows, ...bodyRows]) { if (!mergedMap.has(r.rowid)) mergedMap.set(r.rowid, r); }
-        rows = [...mergedMap.values()].sort((a, b) => b.created_at - a.created_at).slice(0, 40);
-      }
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
-        const isChat = r.source === "teams" || r.source === "slack";
-        hits.push({
-          id: r.id,
-          kind: r.source === "notes" ? "note" : r.source === "reminders" ? "reminder" : isChat ? "channel" : "mail",
-          source: r.source, accountId: r.account_id,
-          title: r.subject || r.snippet.slice(0, 60),
-          subtitle: r.sender_name + " · " + r.source, snippet: r.snippet,
-          time: fmtTime(r.created_at), initials: r.sender_initials, tint: r.sender_tint,
-          avatarUrl: r.sender_avatar_url || undefined, channelId: r.container_id || undefined,
-          targetSection: isChat ? "chats" : "inbox",
-          targetId: isChat ? (r.container_id || r.id) : (r.inbox_id || r.id),
-          score: 1 / (60 + i) + (r.score !== undefined ? Math.abs(r.score) * 0.01 : 0)
-        });
-      }
-    }
-  }
-  const accIds = msg.allowedAccounts.map((a) => a.id);
-  const like = "%" + trimmed.toLowerCase() + "%";
-  const ph = accIds.map(() => "?").join(", ");
-  const calRows = accIds.length
-    ? db.prepare("SELECT id, account_id, title, description, organizer_name, day_of_month, start_hour, duration_minutes FROM calendar_events WHERE account_id IN (" + ph + ") AND (lower(title) LIKE ? OR lower(description) LIKE ? OR lower(organizer_name) LIKE ?) ORDER BY start_at ASC LIMIT 6").all(...accIds, like, like, like)
-    : [];
-  for (let i = 0; i < calRows.length; i++) {
-    const c = calRows[i];
-    hits.push({
-      id: c.id, kind: "calendar", source: "calendar", accountId: c.account_id,
-      title: c.title, subtitle: c.organizer_name + " · " + c.duration_minutes + " min",
-      snippet: c.description, time: "Day " + c.day_of_month + " · " + String(Math.floor(c.start_hour)).padStart(2, "0") + ":" + String(Math.round((c.start_hour % 1) * 60)).padStart(2, "0"),
-      calendarDayNum: c.day_of_month, targetSection: "calendar", targetId: c.id, score: 0.015 - i * 0.001
-    });
-  }
-  hits.sort((a, b) => b.score - a.score);
-  const uniq = [];
-  const seen = new Set();
-  for (const h of hits) { if (!seen.has(h.id)) { seen.add(h.id); uniq.push(h); } if (uniq.length >= 12) break; }
-  const channels = accIds.length
-    ? db.prepare("SELECT id, name, topic, workspace_name AS workspaceName FROM containers WHERE account_id IN (" + ph + ") AND kind = 'channel' AND is_included = 1 AND (lower(name) LIKE ? OR lower(topic) LIKE ?) LIMIT 6").all(...accIds, like, like)
-    : [];
-  const attRows = accIds.length
-    ? db.prepare("SELECT a.id, a.filename, a.mime_type, a.size_bytes, a.source, a.item_id, a.container_id, (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = a.thread_id LIMIT 1) AS inbox_id FROM attachments a WHERE a.account_id IN (" + ph + ") AND lower(a.filename) LIKE ? ORDER BY a.created_at DESC LIMIT 6").all(...accIds, like)
-    : [];
-  if (trimmed.length >= 3 && attRows.length === 0) {
-    const triExpr = '"' + trimmed.replace(/"/g, "") + '"';
-    for (const acc of msg.allowedAccounts) {
-      try {
-        const tri = db.prepare("SELECT label, sub, target_section, target_id FROM fts_ent_" + acc.seq + " WHERE fts_ent_" + acc.seq + " MATCH ? AND kind = 'attachment' LIMIT 4").all(triExpr);
-        for (const t of tri) {
-          attRows.push({ id: "tri-" + t.target_id + "-" + t.label, filename: t.label, mime_type: t.sub || "application/octet-stream", size_bytes: 1024, source: t.target_section === "chats" ? "teams" : "mail", item_id: t.target_id, container_id: t.target_section === "chats" ? t.target_id : null, inbox_id: t.target_section === "inbox" ? t.target_id : null });
-        }
-      } catch {}
-    }
-  }
-  const attachments = attRows.slice(0, 6).map((a) => ({
-    id: a.id, name: a.filename, sizeLabel: fmtBytes(a.size_bytes), mimeType: a.mime_type,
-    targetSection: a.source === "teams" || a.source === "slack" ? "chats" : "inbox",
-    targetId: a.source === "teams" || a.source === "slack" ? (a.container_id || a.item_id) : (a.inbox_id || a.item_id)
-  }));
-  if (msg.slot >= 0 && msg.seq < Atomics.load(genArr, msg.slot)) {
-    parentPort.postMessage({ id: msg.id, skipped: true });
-    return;
-  }
-  parentPort.postMessage({
-    id: msg.id, skipped: false,
-    response: {
-      query: msg.query, durationMs: Number((performance.now() - t0).toFixed(2)),
-      sourceCount: msg.allowedAccounts.length, bestMatch: uniq[0],
-      related: uniq.slice(1), channels, attachments
-    }
-  });
-});
-`;
 
 interface PendingSearch {
   readonly resolve: (res: GlobalSearchResponse) => void;
@@ -152,7 +32,7 @@ export class SearchLane {
   }
 
   private spawnWorker(sab: SharedArrayBuffer): void {
-    const w = new NodeWorkerThreads.Worker(WORKER_BOOTSTRAP, {
+    const w = new NodeWorkerThreads.Worker(SEARCH_LANE_WORKER_SOURCE, {
       eval: true,
       workerData: { dbPath: this.store.dbPath, genSab: sab },
     });

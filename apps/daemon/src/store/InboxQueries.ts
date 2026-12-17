@@ -18,6 +18,7 @@ interface InboxRowSql {
   readonly draft_ref: string | null;
   readonly agent_client: string | null;
   readonly sender: string;
+  readonly sender_email: string | null;
   readonly title: string;
   readonly snippet: string;
   readonly time_label: string;
@@ -42,6 +43,7 @@ function mapInboxRow(row: InboxRowSql): InboxItemView {
     account: row.account_label,
     group: row.group_label,
     sender: row.sender,
+    senderEmail: row.sender_email ?? undefined,
     title: row.title,
     snippet: row.snippet,
     time: row.time_label,
@@ -83,7 +85,9 @@ export function queryInboxItems(
   const rows = sqlAll<InboxRowSql>(
     db,
     `SELECT id, account_id, account_label, source, kind, target_id, thread_id, channel_id,
-            calendar_day, calendar_day_num, draft_ref, agent_client, sender, title, snippet,
+            calendar_day, calendar_day_num, draft_ref, agent_client, sender,
+            (SELECT it.sender_email FROM items it WHERE it.id = inbox_items.target_id LIMIT 1) AS sender_email,
+            title, snippet,
             time_label, group_label, arrived_at, event_start_at, initials, tint, avatar_url,
             unread, flagged, overlap_cue, rev
      FROM inbox_items
@@ -109,7 +113,9 @@ export function queryMailItemsByStates(
   const rows = sqlAll<InboxRowSql>(
     db,
     `SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id, i.channel_id,
-            i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender, i.title, i.snippet,
+            i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender,
+            (SELECT it.sender_email FROM items it WHERE it.id = i.target_id LIMIT 1) AS sender_email,
+            i.title, i.snippet,
             i.time_label, i.group_label, i.arrived_at, i.event_start_at, i.initials, i.tint, i.avatar_url,
             i.unread, i.flagged, i.overlap_cue, i.rev
      FROM inbox_items i

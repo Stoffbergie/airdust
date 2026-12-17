@@ -193,6 +193,7 @@ function mapFolderMessageRow(
     account: accountLabels.get(parsed.accountId) ?? parsed.rawAccount,
     group,
     sender: senderName,
+    senderEmail: row.senderEmail.trim() || undefined,
     title: subject || "(no subject)",
     snippet: row.summary || subject || "(no preview)",
     time,

@@ -1,9 +1,28 @@
 import { toast } from "@ui-sdk/react/toast";
 import { Download, ExternalLink, Eye, FileText } from "lucide-react";
+import { useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
 import { openDesktopAttachment, saveDesktopAttachment } from "../lib/desktopHost.ts";
+import { MailImageLightbox } from "./MailImageLightbox.tsx";
+
+const RASTER_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+]);
+
+function isPreviewableImage(att: AttachmentView): boolean {
+  return att.isDownloaded && RASTER_IMAGE_MIMES.has(att.mimeType.toLowerCase());
+}
+
+function inlineAttachmentUrl(itemId: string, attId: string): string {
+  return `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(attId)}?inline=1`;
+}
 
 async function handleAttachmentOpen(
   itemId: string,
@@ -27,6 +46,61 @@ async function handleAttachmentSave(itemId: string, att: AttachmentView) {
     return;
   }
   toast(`Saved ${res.filename ?? att.name} to Downloads`);
+}
+
+function ImageAttachmentTile(props: {
+  readonly itemId: string;
+  readonly att: AttachmentView;
+  readonly single: boolean;
+  readonly onEnlarge: (att: AttachmentView) => void;
+}) {
+  const { itemId, att, single, onEnlarge } = props;
+  const src = inlineAttachmentUrl(itemId, att.id);
+  return (
+    <div className={single ? "max-w-[440px]" : "min-w-0"}>
+      <button
+        type="button"
+        onClick={() => onEnlarge(att)}
+        aria-label={`Preview ${att.name}`}
+        className="group relative block w-full cursor-zoom-in overflow-hidden rounded-[10px] border border-hairline bg-surface-subtle text-left transition-colors hover:border-hairline-strong"
+      >
+        <img
+          src={src}
+          alt={att.name}
+          loading="lazy"
+          className={
+            single
+              ? "block max-h-[300px] w-full bg-surface-subtle object-contain"
+              : "block aspect-[4/3] w-full bg-surface-subtle object-cover"
+          }
+        />
+      </button>
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-[12.5px] font-medium text-ink">{att.name}</div>
+          <div className="text-[11.5px] text-ink-muted tabular-nums">{att.sizeLabel}</div>
+        </div>
+        <div className="inline-flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={`Save ${att.name}`}
+            onClick={() => void handleAttachmentSave(itemId, att)}
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink-muted hover:bg-surface-selected hover:text-ink"
+          >
+            <Download size={12.5} />
+          </button>
+          <button
+            type="button"
+            aria-label={`Open ${att.name}`}
+            onClick={() => void handleAttachmentOpen(itemId, att, "open")}
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink-muted hover:bg-surface-selected hover:text-ink"
+          >
+            <ExternalLink size={12} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function PdfAttachmentCard({
@@ -145,7 +219,7 @@ function InteractiveAttachmentChip({
   );
 }
 
-/** Renders interactive PDF preview cards and attachment chips with Quick Look, Open, and Save. */
+/** Renders inline image attachment tiles with lightbox preview, PDF cards, and attachment chips. */
 export function MailAttachmentsSection({
   itemId,
   attachments,
@@ -153,15 +227,35 @@ export function MailAttachmentsSection({
   readonly itemId: string;
   readonly attachments: ReadonlyArray<AttachmentView>;
 }) {
-  if (attachments.length === 0) {
-    return null;
-  }
-  const pdfPreview = attachments.find((a) => a.mimeType.includes("pdf"));
-  const otherAttachments =
-    pdfPreview !== undefined ? attachments.filter((a) => a.id !== pdfPreview.id) : attachments;
+  const [enlarged, setEnlarged] = useState<AttachmentView | null>(null);
+  if (attachments.length === 0) return null;
+
+  const images = attachments.filter(isPreviewableImage);
+  const imageIds = new Set(images.map((a) => a.id));
+  const pdfPreview = attachments.find((a) => !imageIds.has(a.id) && a.mimeType.includes("pdf"));
+  const otherAttachments = attachments.filter(
+    (a) => !imageIds.has(a.id) && a.id !== pdfPreview?.id,
+  );
 
   return (
-    <div className="mt-7 flex flex-col items-start gap-3">
+    <div className="mt-7 flex flex-col items-start gap-4">
+      {images.length > 0 && (
+        <div
+          className={
+            images.length === 1 ? "w-full" : "grid w-full grid-cols-2 gap-3 sm:grid-cols-3"
+          }
+        >
+          {images.map((att) => (
+            <ImageAttachmentTile
+              key={att.id}
+              itemId={itemId}
+              att={att}
+              single={images.length === 1}
+              onEnlarge={setEnlarged}
+            />
+          ))}
+        </div>
+      )}
       {pdfPreview !== undefined && <PdfAttachmentCard itemId={itemId} att={pdfPreview} />}
       {otherAttachments.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
@@ -169,6 +263,14 @@ export function MailAttachmentsSection({
             <InteractiveAttachmentChip key={att.id} itemId={itemId} att={att} />
           ))}
         </div>
+      )}
+      {enlarged !== null && (
+        <MailImageLightbox
+          src={inlineAttachmentUrl(itemId, enlarged.id)}
+          att={enlarged}
+          onSave={() => void handleAttachmentSave(itemId, enlarged)}
+          onClose={() => setEnlarged(null)}
+        />
       )}
     </div>
   );
