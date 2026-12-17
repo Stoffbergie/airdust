@@ -21,17 +21,21 @@ function formatTextSpan(escaped: string): string {
 const LINK_RE = /\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^)\s]+)\)/g;
 
 function formatInlineMarkdown(escapedLine: string): string {
-  let out = "";
-  let lastIndex = 0;
-  for (const match of escapedLine.matchAll(LINK_RE)) {
-    const start = match.index;
-    out += formatTextSpan(escapedLine.slice(lastIndex, start));
-    const label = match[1] ?? "";
-    const url = match[2] ?? "";
-    out += `<a href="${url}" rel="noopener noreferrer">${formatTextSpan(label)}</a>`;
-    lastIndex = start + match[0].length;
+  let token = "AIRDUSTLINKTOKEN";
+  while (escapedLine.includes(token)) {
+    token += "X";
   }
-  return out + formatTextSpan(escapedLine.slice(lastIndex));
+  const links: Array<string> = [];
+  const masked = escapedLine.replace(LINK_RE, (_match, label: string, url: string) => {
+    const idx = links.length;
+    links.push(`<a href="${url}" rel="noopener noreferrer">${formatTextSpan(label)}</a>`);
+    return `${token}${String(idx)}END`;
+  });
+  const formatted = formatTextSpan(masked);
+  return links.reduce(
+    (acc, html, idx) => acc.replace(`${token}${String(idx)}END`, () => html),
+    formatted,
+  );
 }
 
 function flushList(items: Array<string>, blocks: Array<string>): void {
