@@ -17,7 +17,6 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const selectAccount = (accountId: string) => {
     const inMailboxFolder = ws.activeMailFolder !== null;
     ws.setSection("inbox");
-    ws.setActiveMailFolder(null);
     ws.setAccountFilter((prev) => (!inMailboxFolder && prev === accountId ? null : accountId));
   };
   const selectAccountInbox = (accountId: string) => {

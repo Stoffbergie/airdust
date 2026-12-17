@@ -11,6 +11,7 @@ import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 interface ConnectAgentPanelProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly showSteps?: boolean | undefined;
+  readonly onUnlockPersonalAccount: (accountId: string) => void;
   readonly onBack: () => void;
   readonly onSkip: () => void;
   readonly onApprove: (clientLabel: string, accountIds: ReadonlyArray<string>) => void;
@@ -132,6 +133,7 @@ function ConnectAccountListCard(props: {
   readonly personalAccounts: ReadonlyArray<AccountSummary>;
   readonly selectedIds: ReadonlySet<string>;
   readonly onToggle: (id: string) => void;
+  readonly onUnlockPersonal: (id: string) => void;
 }) {
   if (props.workAccounts.length === 0 && props.personalAccounts.length === 0) {
     return (
@@ -188,10 +190,12 @@ function ConnectAccountListCard(props: {
                 <span className="shrink-0 text-[12.5px] text-ink-muted">Private</span>
               </span>
               <div className="text-[11.5px] text-ink-muted">
-                Protected by default; manage access per connection in Agents
+                Protected by default · Unlock with Touch ID to allow agents
               </div>
             </div>
-            <span className="shrink-0 text-[12px] font-medium text-ink-muted">Off by default</span>
+            <ActionButton tone="secondary" size="sm" onClick={() => props.onUnlockPersonal(acc.id)}>
+              Allow…
+            </ActionButton>
           </div>
         );
       })}
@@ -202,6 +206,7 @@ function ConnectAccountListCard(props: {
 export function ConnectAgentPanel({
   accounts,
   showSteps = true,
+  onUnlockPersonalAccount,
   onBack,
   onSkip,
   onApprove,
@@ -270,6 +275,7 @@ export function ConnectAgentPanel({
         personalAccounts={personalAccounts}
         selectedIds={selectedIds}
         onToggle={toggleAccount}
+        onUnlockPersonal={onUnlockPersonalAccount}
       />
       <div className="mt-6 flex items-center justify-between">
         <div className="inline-flex items-center gap-2">

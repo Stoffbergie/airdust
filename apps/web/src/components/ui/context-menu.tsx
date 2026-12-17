@@ -96,6 +96,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
   }, [onClose]);
 
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     moveMenuFocus(menuRef.current, "first");
     const onPointerDown = (event: PointerEvent) => {
       if (menuRef.current !== null && !menuRef.current.contains(event.target as Node)) {
@@ -108,6 +109,9 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
         event.stopPropagation();
         event.stopImmediatePropagation();
         onCloseRef.current();
+        if (opener?.isConnected) {
+          window.requestAnimationFrame(() => opener.focus());
+        }
       }
     };
     const onScroll = (event: Event) => {
@@ -142,6 +146,8 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
     }
   };
 
+  const activeTheme =
+    document.querySelector<HTMLElement>("[data-theme]")?.getAttribute("data-theme") ?? undefined;
   const estimatedHeight = Math.min(360, items.length * 30 + 16);
   const clampedX = Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8));
   const clampedY = Math.max(8, Math.min(y, window.innerHeight - estimatedHeight - 8));
@@ -149,6 +155,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
   return createPortal(
     <div
       ref={menuRef}
+      data-theme={activeTheme}
       role="menu"
       tabIndex={-1}
       aria-label={ariaLabel}
