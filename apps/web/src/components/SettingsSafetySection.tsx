@@ -25,12 +25,12 @@ export function SettingsSafetySection(props: SettingsSafetySectionProps) {
             <div className="text-[12px] text-ink-muted">
               {isFixtures
                 ? "Disabled in local-fixtures mode"
-                : "Authorize native Apple Mail and Calendar writeback operations"}
+                : "Not yet active in this build; triage and calendar edits stay local only"}
             </div>
           </div>
           <ToggleSwitch
             checked={props.allowWriteback}
-            disabled={isFixtures}
+            disabled
             onChange={(next) => void props.onChangeSafetyMode({ allowWriteback: next })}
             label="Native Mail & Calendar writeback"
           />
@@ -41,12 +41,12 @@ export function SettingsSafetySection(props: SettingsSafetySectionProps) {
             <div className="text-[12px] text-ink-muted">
               {isFixtures
                 ? "Disabled in local-fixtures mode"
-                : "Allow outbound delivery instead of local no-send staging"}
+                : "Not yet active in this build; replies, drafts, and chat messages stay staged locally"}
             </div>
           </div>
           <ToggleSwitch
             checked={props.allowSend}
-            disabled={isFixtures}
+            disabled
             onChange={(next) => void props.onChangeSafetyMode({ allowSend: next })}
             label="Allow outbound sending"
           />

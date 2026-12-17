@@ -204,20 +204,49 @@ function reconcileFoundKeychainSecret(
   return secret;
 }
 
-function migrateOrCreateKeychainSecret(
+function resolveCandidateSecret(
+  dataDir: string,
   accountName: string,
   keyPath: string,
-  sentinelPath: string,
   adapter: MacKeychainAdapter,
 ): string {
-  const candidate = readValidFileKey(keyPath) ?? NodeCrypto.randomBytes(32).toString("hex");
-  adapter.write(accountName, candidate);
-  const verified = adapter.read(accountName);
+  const fileKey = readValidFileKey(keyPath);
+  if (fileKey !== undefined) {
+    return fileKey;
+  }
+  const hasExistingStore = NodeFS.existsSync(NodePath.join(dataDir, "store.sqlite"));
+  if (accountName !== DEFAULT_KEYCHAIN_ACCOUNT && hasExistingStore) {
+    const legacy = adapter.read(DEFAULT_KEYCHAIN_ACCOUNT);
+    if (legacy.status === "error") {
+      throw new Error(`macOS Keychain error reading legacy Airdust MAC key: ${legacy.message}`);
+    }
+    if (legacy.status === "found") {
+      return legacy.secret;
+    }
+  }
+  return NodeCrypto.randomBytes(32).toString("hex");
+}
+
+function migrateOrCreateKeychainSecret(args: {
+  readonly dataDir: string;
+  readonly accountName: string;
+  readonly keyPath: string;
+  readonly sentinelPath: string;
+  readonly adapter: MacKeychainAdapter;
+}): string {
+  const candidate = resolveCandidateSecret(
+    args.dataDir,
+    args.accountName,
+    args.keyPath,
+    args.adapter,
+  );
+  args.adapter.write(args.accountName, candidate);
+  const verified = args.adapter.read(args.accountName);
   if (verified.status !== "found" || verified.secret !== candidate) {
     const detail = verified.status === "error" ? verified.message : verified.status;
     throw new Error(`Keychain MAC secret readback verification failed (${detail})`);
   }
-  persistKeychainSentinel(sentinelPath, keyPath);
+  persistKeychainSentinel(args.sentinelPath, args.keyPath);
   return candidate;
 }
 
@@ -252,7 +281,13 @@ export function loadOrCreateMacSecret(
         `Airdust Keychain MAC key (${KEYCHAIN_SERVICE}/${accountName}) is missing after migration; refusing to regenerate`,
       );
     }
-    return migrateOrCreateKeychainSecret(accountName, keyPath, sentinelPath, keychain);
+    return migrateOrCreateKeychainSecret({
+      dataDir,
+      accountName,
+      keyPath,
+      sentinelPath,
+      adapter: keychain,
+    });
   }
   if (alreadyMigrated) {
     throw new Error(

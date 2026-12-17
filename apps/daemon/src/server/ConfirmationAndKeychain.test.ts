@@ -400,6 +400,24 @@ describe("Keychain MAC key migration lifecycle", () => {
     expect(stored.get(customAccount)).toBe(existingSecret);
     expect(NodeFS.existsSync(keyPath)).toBe(false);
     expect(NodeFS.existsSync(NodePath.join(dir, "mac.keychain-migrated"))).toBe(true);
+
+    const legacyDir = makeTempDir("airdust-kc-legacy-");
+    NodeFS.writeFileSync(NodePath.join(legacyDir, "store.sqlite"), "");
+    const legacyAccount = resolveKeychainAccountName(legacyDir);
+    const legacySecret = "7".repeat(64);
+    const legacyStore = new Map<string, string>([["airdustd", legacySecret]]);
+    const legacyResolved = loadOrCreateMacSecret(legacyDir, "live", {
+      read: (account) => {
+        const val = legacyStore.get(account);
+        return val === undefined ? { status: "not_found" } : { status: "found", secret: val };
+      },
+      write: (account, secret) => {
+        legacyStore.set(account, secret);
+      },
+    });
+    expect(legacyResolved).toBe(legacySecret);
+    expect(legacyStore.get(legacyAccount)).toBe(legacySecret);
+    expect(NodeFS.existsSync(NodePath.join(legacyDir, "mac.keychain-migrated"))).toBe(true);
   });
 
   it("fails closed on Keychain lock errors, differing local mac.key conflict, readback mismatch, and post-migration absence", () => {
