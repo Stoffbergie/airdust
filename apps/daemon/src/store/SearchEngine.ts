@@ -175,6 +175,7 @@ function searchFuzzyFallback(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
   excludeIds: ReadonlySet<string>,
+  requireStrongMatch: boolean,
 ): Array<SearchHitView> {
   if (accountIds.length === 0) return [];
   const ph = accountIds.map(() => "?").join(", ");
@@ -192,7 +193,9 @@ function searchFuzzyFallback(
       haystack: `${row.subject} ${row.sender_name} ${row.sender_email} ${row.snippet}`,
       createdAt: row.created_at,
       nowMs: ctx.nowMs,
+      requireStrongMatch,
     });
+    if (overrideScore === null) continue;
     scored.push(
       mapFtsRowToHit({
         row,
@@ -236,7 +239,9 @@ export function runScopedSearch(
   }
   hits.push(...searchCalendarMatches(db, trimmed, accountIds));
   if (hits.length < 4) {
-    hits.push(...searchFuzzyFallback(ctx, accountIds, new Set(hits.map((h) => h.id))));
+    hits.push(
+      ...searchFuzzyFallback(ctx, accountIds, new Set(hits.map((h) => h.id)), hits.length > 0),
+    );
   }
   hits.sort((a, b) => b.score - a.score);
   const uniqueHits: Array<SearchHitView> = [];

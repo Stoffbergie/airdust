@@ -46,6 +46,7 @@ export function useMailTriageShortcuts(options: MailTriageShortcutOptions): void
       const curr = ref.current;
       if (!curr.enabled || event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target)) return;
+      if (document.querySelector('[role="dialog"], [role="menu"]') !== null) return;
       const action = resolveShortcutAction(curr, event.key.toLowerCase());
       if (action !== undefined) {
         event.preventDefault();

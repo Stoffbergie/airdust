@@ -37,22 +37,23 @@ function fmtBytes(bytes) {
 function scoreHit(rankIdx, bm25, createdAt, nowMs, qLower, title, sender) {
   const ageDays = Math.max(0, (nowMs - createdAt) / 86400000);
   const recency = 0.06 / (1 + ageDays / 5);
-  const base = 1 / (60 + rankIdx) + (bm25 !== undefined ? Math.min(0.04, Math.abs(bm25) * 0.005) : 0);
+  const base = 0.1 + 1 / (60 + rankIdx) + (bm25 !== undefined ? Math.min(0.04, Math.abs(bm25) * 0.005) : 0);
   const tBonus = title.toLowerCase().includes(qLower) ? 0.05 : 0;
   const sBonus = sender.toLowerCase().includes(qLower) ? 0.03 : 0;
   return base + recency + tBonus + sBonus;
 }
 
-function scoreFuzzy(qLower, haystack, createdAt, nowMs) {
+function scoreFuzzy(qLower, haystack, createdAt, nowMs, requireStrong) {
   const text = haystack.toLowerCase();
   const ageDays = Math.max(0, (nowMs - createdAt) / 86400000);
-  const recency = 0.012 / (1 + ageDays / 10);
-  if (!qLower.length) return recency;
+  const recency = 0.008 / (1 + ageDays / 10);
+  if (!qLower.length) return null;
   if (text.includes(qLower)) return 0.045 + recency;
   let qi = 0;
   for (let i = 0; i < text.length && qi < qLower.length; i++) {
     if (text[i] === qLower[qi]) qi++;
   }
+  if (requireStrong && qi < qLower.length) return null;
   const uniqChars = new Set(qLower);
   let shared = 0;
   for (const ch of uniqChars) { if (text.includes(ch)) shared++; }
@@ -124,18 +125,19 @@ parentPort.on("message", (msg) => {
       id: c.id, kind: "calendar", source: "calendar", accountId: c.account_id,
       title: c.title, subtitle: c.organizer_name + " · " + c.duration_minutes + " min",
       snippet: c.description, time: "Day " + c.day_of_month + " · " + String(Math.floor(c.start_hour)).padStart(2, "0") + ":" + String(Math.round((c.start_hour % 1) * 60)).padStart(2, "0"),
-      calendarDayNum: c.day_of_month, targetSection: "calendar", targetId: c.id, score: 0.045 - i * 0.002
+      calendarDayNum: c.day_of_month, targetSection: "calendar", targetId: c.id, score: 0.11 - i * 0.002
     });
   }
   if (hits.length < 4 && accIds.length) {
+    const requireStrong = hits.length > 0;
     const existing = new Set(hits.map((h) => h.id));
     const recent = db.prepare("SELECT " + cols + " FROM items i WHERE i.account_id IN (" + ph + ") ORDER BY i.created_at DESC LIMIT 120").all(...accIds);
     const fuzzy = [];
     for (let i = 0; i < recent.length; i++) {
       const r = recent[i];
       if (existing.has(r.id)) continue;
-      const sc = scoreFuzzy(qLower, (r.subject || "") + " " + (r.sender_name || "") + " " + (r.sender_email || "") + " " + (r.snippet || ""), r.created_at, nowMs);
-      fuzzy.push(mapRow(r, i, sc));
+      const sc = scoreFuzzy(qLower, (r.subject || "") + " " + (r.sender_name || "") + " " + (r.sender_email || "") + " " + (r.snippet || ""), r.created_at, nowMs, requireStrong);
+      if (sc !== null) fuzzy.push(mapRow(r, i, sc));
     }
     fuzzy.sort((a, b) => b.score - a.score);
     hits.push(...fuzzy.slice(0, 6));

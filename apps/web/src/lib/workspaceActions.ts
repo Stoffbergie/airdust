@@ -149,7 +149,7 @@ async function runStageNewMail(
 function clearRemovedSelection(ctx: WorkspaceActionContext, removedId: string): void {
   const nextId = ctx.getNextSelectionAfterRemove(removedId);
   ctx.setInspectedHistoryId((prev) => (prev === removedId ? null : prev));
-  ctx.setSelectedInboxId((prev) => (prev === removedId || prev === null ? nextId : prev));
+  ctx.setSelectedInboxId((prev) => (prev === removedId ? nextId : prev));
 }
 
 function createInboxAndMailActions(ctx: WorkspaceActionContext) {

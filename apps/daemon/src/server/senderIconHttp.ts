@@ -146,12 +146,35 @@ function resolveAllowedRedirect(
   return nextUrl.protocol === "https:" && allowed ? nextUrl.toString() : null;
 }
 
+async function readBoundedBody(resp: Response): Promise<Buffer | null> {
+  if (resp.body === null) return null;
+  const reader = resp.body.getReader();
+  const chunks: Array<Uint8Array> = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value === undefined) continue;
+      total += value.byteLength;
+      if (total > MAX_ICON_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    return total > 0 ? Buffer.concat(chunks) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function decodeIconResponse(resp: Response): Promise<CachedIcon | null> {
   if (!resp.ok) return null;
   const declared = Number(resp.headers.get("content-length") ?? "0");
   if (declared > MAX_ICON_BYTES) return null;
-  const raw = Buffer.from(await resp.arrayBuffer());
-  if (raw.length === 0 || raw.length > MAX_ICON_BYTES) return null;
+  const raw = await readBoundedBody(resp);
+  if (raw === null) return null;
   const contentType = sniffRasterImage(raw);
   if (contentType === null) return null;
   return { contentType, bytes: raw, expiresAt: Date.now() + POSITIVE_TTL_MS };

@@ -28,7 +28,7 @@ export function formatSearchRecencyTime(ts: number, nowMs = Date.now()): string 
   return `${day} ${month} ${String(date.getFullYear())}`;
 }
 
-/** Computes a combined relevance + recency score so recent relevant hits outrank stale weak matches. */
+/** Computes a combined relevance + recency score so real FTS hits always outrank fuzzy fallbacks. */
 export function scoreSearchHit(args: {
   readonly rankIndex: number;
   readonly bm25?: number | undefined;
@@ -41,6 +41,7 @@ export function scoreSearchHit(args: {
   const ageDays = Math.max(0, (args.nowMs - args.createdAt) / 86_400_000);
   const recencyBoost = 0.06 / (1 + ageDays / 5);
   const base =
+    0.1 +
     1 / (60 + args.rankIndex) +
     (args.bm25 !== undefined ? Math.min(0.04, Math.abs(args.bm25) * 0.005) : 0);
   const titleMatch = args.title.toLowerCase().includes(args.queryLower) ? 0.05 : 0;
@@ -48,28 +49,31 @@ export function scoreSearchHit(args: {
   return base + recencyBoost + titleMatch + senderMatch;
 }
 
-/** Scores a fuzzy/subsequence candidate when exact FTS5 returns few or zero matches. */
+/** Scores a fuzzy/subsequence candidate strictly below real FTS hits (`< 0.06`). */
 export function scoreFuzzyCandidate(args: {
   readonly queryLower: string;
   readonly haystack: string;
   readonly createdAt: number;
   readonly nowMs: number;
-}): number {
+  readonly requireStrongMatch: boolean;
+}): number | null {
   const q = args.queryLower;
   const text = args.haystack.toLowerCase();
   const ageDays = Math.max(0, (args.nowMs - args.createdAt) / 86_400_000);
-  const recency = 0.012 / (1 + ageDays / 10);
-  if (q.length === 0) return recency;
+  const recency = 0.008 / (1 + ageDays / 10);
+  if (q.length === 0) return null;
   if (text.includes(q)) return 0.045 + recency;
   let qi = 0;
   for (let i = 0; i < text.length && qi < q.length; i += 1) {
     if (text[i] === q[qi]) qi += 1;
   }
-  const subseq = qi / q.length;
+  const fullSubseq = qi === q.length;
+  if (args.requireStrongMatch && !fullSubseq) return null;
   let sharedChars = 0;
-  for (const ch of new Set(q)) {
+  const uniq = new Set(q);
+  for (const ch of uniq) {
     if (text.includes(ch)) sharedChars += 1;
   }
-  const charOverlap = sharedChars / Math.max(1, new Set(q).size);
-  return subseq * 0.02 + charOverlap * 0.01 + recency;
+  const charOverlap = sharedChars / Math.max(1, uniq.size);
+  return (qi / q.length) * 0.02 + charOverlap * 0.01 + recency;
 }
