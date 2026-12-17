@@ -37,6 +37,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       hasAccounts={ws.accounts.length > 0}
       nextUpcomingEvent={ws.snapshot?.nextUpcomingEvent}
       allowSend={ws.snapshot?.allowSend ?? false}
+      shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
       accountFilter={filterLabel}
       rsvpById={ws.rsvpById}
       onClearFilter={() => {
@@ -61,6 +62,12 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setSnoozeTargetId(ws.selectedInboxItem?.id ?? null);
         ws.setActiveModal("snooze");
       }}
+      onOpenSnoozeFor={(id) => {
+        ws.setSnoozeTargetId(id);
+        ws.setActiveModal("snooze");
+      }}
+      onCancelOutbox={(outboxId, inboxId) => void ws.cancelOutboxItem(outboxId, inboxId)}
+      onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
       onOpenSources={() => {
         ws.setSetupOrigin("onboarding");
         ws.setSetupStep("choose");
@@ -106,7 +113,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         }
         onToggleReaction={ws.toggleChatReaction}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
-        onOpenCompose={() => ws.setActiveModal("compose")}
+        onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
         onOpenSources={() => {
           ws.setSetupOrigin("settings");
           ws.setSetupStep("teams");

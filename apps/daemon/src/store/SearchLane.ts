@@ -11,14 +11,52 @@ const { DatabaseSync } = require("node:sqlite");
 const genArr = new Int32Array(workerData.genSab);
 const db = new DatabaseSync(workerData.dbPath, { readOnly: true, timeout: 100 });
 db.exec("PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000; PRAGMA mmap_size = 0;");
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function fmtTime(ts) {
+function fmtTime(ts, nowMs) {
   const d = new Date(ts);
-  return String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0");
+  const now = new Date(nowMs);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
+    return hh + ":" + mm;
+  }
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate()) {
+    return "Yesterday " + hh + ":" + mm;
+  }
+  const label = String(d.getDate()) + " " + (MONTHS[d.getMonth()] || "");
+  return d.getFullYear() === now.getFullYear() ? label : label + " " + String(d.getFullYear());
 }
 
 function fmtBytes(bytes) {
   return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : String(Math.max(1, Math.round(bytes / 1024))) + " KB";
+}
+
+function scoreHit(rankIdx, bm25, createdAt, nowMs, qLower, title, sender) {
+  const ageDays = Math.max(0, (nowMs - createdAt) / 86400000);
+  const recency = 0.06 / (1 + ageDays / 5);
+  const base = 1 / (60 + rankIdx) + (bm25 !== undefined ? Math.min(0.04, Math.abs(bm25) * 0.005) : 0);
+  const tBonus = title.toLowerCase().includes(qLower) ? 0.05 : 0;
+  const sBonus = sender.toLowerCase().includes(qLower) ? 0.03 : 0;
+  return base + recency + tBonus + sBonus;
+}
+
+function scoreFuzzy(qLower, haystack, createdAt, nowMs) {
+  const text = haystack.toLowerCase();
+  const ageDays = Math.max(0, (nowMs - createdAt) / 86400000);
+  const recency = 0.012 / (1 + ageDays / 10);
+  if (!qLower.length) return recency;
+  if (text.includes(qLower)) return 0.045 + recency;
+  let qi = 0;
+  for (let i = 0; i < text.length && qi < qLower.length; i++) {
+    if (text[i] === qLower[qi]) qi++;
+  }
+  const uniqChars = new Set(qLower);
+  let shared = 0;
+  for (const ch of uniqChars) { if (text.includes(ch)) shared++; }
+  return (qi / qLower.length) * 0.02 + (shared / Math.max(1, uniqChars.size)) * 0.01 + recency;
 }
 
 parentPort.on("message", (msg) => {
@@ -28,10 +66,30 @@ parentPort.on("message", (msg) => {
     return;
   }
   const t0 = performance.now();
+  const nowMs = Date.now();
   const trimmed = String(msg.query || "").trim();
+  const qLower = trimmed.toLowerCase();
   const tokens = trimmed.split(/\\s+/).map((t) => t.replace(/["'*():^]/g, "")).filter(Boolean);
   const ftsExpr = tokens.length ? tokens.map((t) => t.length >= 3 ? '"' + t + '"*' : '"' + t + '"').join(" AND ") : null;
+  const cols = "i.rowid, i.id, i.account_id, i.source, i.kind, i.container_id, (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id, i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url, i.subject, i.snippet, i.created_at";
   const hits = [];
+  const mapRow = (r, idx, overrideScore) => {
+    const isChat = r.source === "teams" || r.source === "slack";
+    const title = r.subject || r.snippet.slice(0, 60);
+    return {
+      id: r.id,
+      kind: r.source === "notes" ? "note" : r.source === "reminders" ? "reminder" : isChat ? "channel" : "mail",
+      source: r.source, accountId: r.account_id, title,
+      subtitle: r.sender_name + " · " + r.source, snippet: r.snippet,
+      time: fmtTime(r.created_at, nowMs), initials: r.sender_initials, tint: r.sender_tint,
+      avatarUrl: r.sender_avatar_url || undefined,
+      senderEmail: r.sender_email || undefined,
+      channelId: r.container_id || undefined,
+      targetSection: isChat ? "chats" : "inbox",
+      targetId: isChat ? (r.container_id || r.id) : (r.inbox_id || r.id),
+      score: overrideScore !== undefined ? overrideScore : scoreHit(idx, r.score, r.created_at, nowMs, qLower, title, r.sender_name)
+    };
+  };
   if (ftsExpr) {
     for (const acc of msg.allowedAccounts) {
       if (msg.slot >= 0 && msg.seq < Atomics.load(genArr, msg.slot)) {
@@ -41,7 +99,6 @@ parentPort.on("message", (msg) => {
       const bodyTable = "fts_body_" + acc.seq;
       const headTable = "fts_head_" + acc.seq;
       const probe = db.prepare("SELECT rowid FROM " + bodyTable + " WHERE " + bodyTable + " MATCH ? LIMIT 501").all(ftsExpr);
-      const cols = "i.rowid, i.id, i.account_id, i.source, i.kind, i.container_id, (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id, i.sender_name, i.sender_initials, i.sender_tint, i.sender_avatar_url, i.subject, i.snippet, i.created_at";
       let rows;
       if (probe.length <= 500) {
         rows = db.prepare("SELECT " + cols + ", bm25(" + bodyTable + ") AS score FROM " + bodyTable + " JOIN items i ON i.rowid = " + bodyTable + ".rowid WHERE " + bodyTable + " MATCH ? AND i.account_id = ? ORDER BY score LIMIT 20").all(ftsExpr, acc.id);
@@ -52,26 +109,11 @@ parentPort.on("message", (msg) => {
         for (const r of [...headRows, ...bodyRows]) { if (!mergedMap.has(r.rowid)) mergedMap.set(r.rowid, r); }
         rows = [...mergedMap.values()].sort((a, b) => b.created_at - a.created_at).slice(0, 40);
       }
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
-        const isChat = r.source === "teams" || r.source === "slack";
-        hits.push({
-          id: r.id,
-          kind: r.source === "notes" ? "note" : r.source === "reminders" ? "reminder" : isChat ? "channel" : "mail",
-          source: r.source, accountId: r.account_id,
-          title: r.subject || r.snippet.slice(0, 60),
-          subtitle: r.sender_name + " · " + r.source, snippet: r.snippet,
-          time: fmtTime(r.created_at), initials: r.sender_initials, tint: r.sender_tint,
-          avatarUrl: r.sender_avatar_url || undefined, channelId: r.container_id || undefined,
-          targetSection: isChat ? "chats" : "inbox",
-          targetId: isChat ? (r.container_id || r.id) : (r.inbox_id || r.id),
-          score: 1 / (60 + i) + (r.score !== undefined ? Math.abs(r.score) * 0.01 : 0)
-        });
-      }
+      for (let i = 0; i < rows.length; i++) hits.push(mapRow(rows[i], i));
     }
   }
   const accIds = msg.allowedAccounts.map((a) => a.id);
-  const like = "%" + trimmed.toLowerCase() + "%";
+  const like = "%" + qLower + "%";
   const ph = accIds.map(() => "?").join(", ");
   const calRows = accIds.length
     ? db.prepare("SELECT id, account_id, title, description, organizer_name, day_of_month, start_hour, duration_minutes FROM calendar_events WHERE account_id IN (" + ph + ") AND (lower(title) LIKE ? OR lower(description) LIKE ? OR lower(organizer_name) LIKE ?) ORDER BY start_at ASC LIMIT 6").all(...accIds, like, like, like)
@@ -82,8 +124,21 @@ parentPort.on("message", (msg) => {
       id: c.id, kind: "calendar", source: "calendar", accountId: c.account_id,
       title: c.title, subtitle: c.organizer_name + " · " + c.duration_minutes + " min",
       snippet: c.description, time: "Day " + c.day_of_month + " · " + String(Math.floor(c.start_hour)).padStart(2, "0") + ":" + String(Math.round((c.start_hour % 1) * 60)).padStart(2, "0"),
-      calendarDayNum: c.day_of_month, targetSection: "calendar", targetId: c.id, score: 0.015 - i * 0.001
+      calendarDayNum: c.day_of_month, targetSection: "calendar", targetId: c.id, score: 0.045 - i * 0.002
     });
+  }
+  if (hits.length < 4 && accIds.length) {
+    const existing = new Set(hits.map((h) => h.id));
+    const recent = db.prepare("SELECT " + cols + " FROM items i WHERE i.account_id IN (" + ph + ") ORDER BY i.created_at DESC LIMIT 120").all(...accIds);
+    const fuzzy = [];
+    for (let i = 0; i < recent.length; i++) {
+      const r = recent[i];
+      if (existing.has(r.id)) continue;
+      const sc = scoreFuzzy(qLower, (r.subject || "") + " " + (r.sender_name || "") + " " + (r.sender_email || "") + " " + (r.snippet || ""), r.created_at, nowMs);
+      fuzzy.push(mapRow(r, i, sc));
+    }
+    fuzzy.sort((a, b) => b.score - a.score);
+    hits.push(...fuzzy.slice(0, 6));
   }
   hits.sort((a, b) => b.score - a.score);
   const uniq = [];

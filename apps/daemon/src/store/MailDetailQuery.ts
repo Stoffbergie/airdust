@@ -117,14 +117,24 @@ function mapMailMessage(
   };
 }
 
+function formatOutboxStatusLabel(state: string): string {
+  if (state === "pending_undo") return "Queued to send";
+  if (state === "sending") return "Sending…";
+  if (state === "sent") return "Sent";
+  if (state === "failed") return "Send failed";
+  return "Staged (no-send)";
+}
+
 function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
   const stagedRows = sqlAll<{
     readonly id: string;
+    readonly account_id: string;
     readonly account_address: string;
+    readonly state: string;
     readonly payload_json: string;
   }>(
     db,
-    `SELECT id, account_address, payload_json FROM outbox
+    `SELECT id, account_id, account_address, state, payload_json FROM outbox
      WHERE kind = 'mail_reply' AND state != 'cancelled' AND payload_json LIKE ?
      ORDER BY created_at ASC`,
     `%"inboxId":"${inboxId}"%`,
@@ -134,14 +144,21 @@ function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
       r.payload_json,
       {},
     );
+    const acc = sqlGet<{ readonly label: string; readonly display_name: string }>(
+      db,
+      `SELECT label, display_name FROM accounts WHERE id = ?`,
+      r.account_id,
+    );
+    const author = acc?.label || acc?.display_name || r.account_address || "Me";
     return {
       id: r.id,
-      author: "You",
-      time: "Staged (no-send)",
+      author,
+      time: formatOutboxStatusLabel(r.state),
       body: parsed.body ?? "",
       account: r.account_address,
       recipients: parsed.recipients,
-      stagedNoSend: true,
+      stagedNoSend: r.state === "staged",
+      outboxState: r.state,
     };
   });
 }

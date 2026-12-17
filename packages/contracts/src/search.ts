@@ -16,6 +16,7 @@ export const SearchHitView = Schema.Struct({
   initials: Schema.optional(Schema.String),
   tint: Schema.optional(AvatarTint),
   avatarUrl: Schema.optional(Schema.String),
+  senderEmail: Schema.optional(Schema.String),
   channelId: Schema.optional(Schema.String),
   calendarDayNum: Schema.optional(Schema.Number),
   targetSection: Schema.Literals(["inbox", "chats", "calendar", "agents"]),

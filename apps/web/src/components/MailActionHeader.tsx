@@ -1,5 +1,17 @@
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { Check, Clock, Copy, Flag, FolderInput, Forward, Inbox, Trash2 } from "lucide-react";
+import {
+  Archive,
+  Check,
+  Clock,
+  Copy,
+  Flag,
+  Forward,
+  Inbox,
+  MoreHorizontal,
+  Trash2,
+} from "lucide-react";
+import { useState } from "react";
 
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
@@ -21,36 +33,82 @@ interface MailActionHeaderProps {
   readonly onOpenSnooze: () => void;
 }
 
-/** Top action toolbar for `MailDetailPane` with Settle / Move to Inbox and triage controls. */
+function MailOverflowMenu(props: {
+  readonly onCopyRef: () => void;
+  readonly onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <IconTooltip label="More actions">
+        <PopoverTrigger aria-label="More actions" className={TOOLBAR_BTN}>
+          <MoreHorizontal size={16} strokeWidth={1.85} aria-hidden="true" />
+        </PopoverTrigger>
+      </IconTooltip>
+      <PopoverContent
+        side="bottom"
+        align="start"
+        sideOffset={6}
+        collisionPadding={8}
+        className="airdust-no-drag airdust-popover-enter z-[70] w-[184px] rounded-[10px] border border-hairline bg-[var(--sheet-canvas)] p-1.5 text-ink shadow-[var(--shadow-popover)] outline-none"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            props.onCopyRef();
+          }}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Copy size={13.5} aria-hidden="true" />
+            <span>Copy ref</span>
+          </span>
+          <span className="font-mono text-[10.5px] text-ink-muted">C</span>
+        </button>
+        <hr className="my-1 border-0 border-t border-hairline" />
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            props.onDelete();
+          }}
+          className="flex w-full cursor-pointer items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] font-medium text-danger hover:bg-danger-soft"
+        >
+          <Trash2 size={13.5} aria-hidden="true" />
+          <span>Delete</span>
+        </button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * Top action toolbar for `MailDetailPane` with Settle / Move to Inbox, shortcut hints, and overflow
+ * menu.
+ */
 export function MailActionHeader(props: MailActionHeaderProps) {
   return (
     <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
       <Toolbar aria-label="Message actions" className="inline-flex items-center gap-1">
-        <IconTooltip label="Forward">
+        <IconTooltip label="Forward" shortcut="F">
           <ToolbarButton onClick={props.onForward} aria-label="Forward" className={TOOLBAR_BTN}>
             <Forward size={16} strokeWidth={1.85} aria-hidden="true" />
           </ToolbarButton>
         </IconTooltip>
         {!props.isFolderRow && (
-          <>
-            <IconTooltip label="Archive">
-              <ToolbarButton
-                onClick={props.onMoveToFolder}
-                aria-label="Archive"
-                className={TOOLBAR_BTN}
-              >
-                <FolderInput size={16} strokeWidth={1.85} aria-hidden="true" />
-              </ToolbarButton>
-            </IconTooltip>
-            <IconTooltip label="Delete">
-              <ToolbarButton onClick={props.onDelete} aria-label="Delete" className={TOOLBAR_BTN}>
-                <Trash2 size={16} strokeWidth={1.85} aria-hidden="true" />
-              </ToolbarButton>
-            </IconTooltip>
-          </>
+          <IconTooltip label="Archive" shortcut="A">
+            <ToolbarButton
+              onClick={props.onMoveToFolder}
+              aria-label="Archive"
+              className={TOOLBAR_BTN}
+            >
+              <Archive size={16} strokeWidth={1.85} aria-hidden="true" />
+            </ToolbarButton>
+          </IconTooltip>
         )}
         <span className="mx-1 h-4 w-px bg-hairline" aria-hidden="true" />
-        <IconTooltip label="Copy message ref">
+        <IconTooltip label="Copy message ref" shortcut="C">
           <ToolbarButton
             onClick={props.onCopyRef}
             aria-label="Copy message ref"
@@ -59,6 +117,9 @@ export function MailActionHeader(props: MailActionHeaderProps) {
             <Copy size={15.5} strokeWidth={1.85} aria-hidden="true" />
           </ToolbarButton>
         </IconTooltip>
+        {!props.isFolderRow && (
+          <MailOverflowMenu onCopyRef={props.onCopyRef} onDelete={props.onDelete} />
+        )}
       </Toolbar>
 
       {!props.isFolderRow && (
@@ -72,18 +133,18 @@ export function MailActionHeader(props: MailActionHeaderProps) {
               <span>Move to Inbox</span>
             </ToolbarButton>
           ) : (
-            <IconTooltip label="Settle">
+            <IconTooltip label="Settle" shortcut="E">
               <ToolbarButton onClick={props.onSettle} aria-label="Settle" className={TOOLBAR_BTN}>
                 <Check size={16} strokeWidth={2} aria-hidden="true" />
               </ToolbarButton>
             </IconTooltip>
           )}
-          <IconTooltip label="Snooze">
+          <IconTooltip label="Snooze" shortcut="H">
             <ToolbarButton onClick={props.onOpenSnooze} aria-label="Snooze" className={TOOLBAR_BTN}>
               <Clock size={16} strokeWidth={1.85} aria-hidden="true" />
             </ToolbarButton>
           </IconTooltip>
-          <IconTooltip label="Flag">
+          <IconTooltip label={props.item.flagged ? "Remove flag" : "Flag"} shortcut="S">
             <ToolbarButton onClick={props.onToggleFlag} aria-label="Flag" className={TOOLBAR_BTN}>
               <Flag
                 size={15.5}

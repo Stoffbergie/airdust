@@ -1,55 +1,49 @@
-import { Calendar, FileText, Mail, Paperclip, SquarePen } from "lucide-react";
+import { Paperclip, SquarePen } from "lucide-react";
 
-import { computePaletteOffsets, type PaletteActionEntry } from "../lib/paletteActions.ts";
+import {
+  computePaletteOffsets,
+  type PaletteActionEntry,
+  type PaletteUtilityEntry,
+} from "../lib/paletteActions.ts";
 import type { GlobalSearchResponse } from "../lib/workspaceTypes.ts";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { PaletteItemIcon } from "./PaletteItemIcon.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 
 const ITEM_CLASS =
   "mx-2.5 flex h-[44px] w-[calc(100%-20px)] cursor-pointer items-center justify-between gap-3 rounded-[9px] px-2.5 text-left text-[13.5px] transition-colors";
 
-function hitBadgeKind(kind: string): "calendar" | "channel" | "mail" {
-  if (kind === "calendar") return "calendar";
-  if (kind === "channel") return "channel";
-  return "mail";
-}
-
-function HitIcon({
-  kind,
-  initials,
-  tint,
-  avatarUrl,
-  channelId,
-}: {
-  readonly kind: string;
-  readonly initials?: string | undefined;
-  readonly tint?: "a" | "b" | "c" | "d" | "e" | "f" | "g" | undefined;
-  readonly avatarUrl?: string | undefined;
-  readonly channelId?: string | undefined;
+function UtilityGroup(props: {
+  readonly utilities: ReadonlyArray<PaletteUtilityEntry>;
+  readonly startIdx: number;
+  readonly activeIndex: number;
+  readonly onHoverIndex: (idx: number) => void;
+  readonly onRunIndex: (idx: number) => void;
 }) {
-  if (kind === "note" || kind === "reminder" || kind === "calendar") {
-    return (
-      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-surface-subtle text-ink-secondary">
-        {kind === "calendar" ? <Calendar size={13.5} /> : <FileText size={13.5} />}
-      </span>
-    );
-  }
-  if (initials !== undefined || avatarUrl !== undefined || channelId !== undefined) {
-    return (
-      <AvatarBadge
-        kind={hitBadgeKind(kind)}
-        initials={initials}
-        tint={tint}
-        avatarUrl={avatarUrl}
-        channelId={channelId}
-        size="sm"
-      />
-    );
-  }
+  if (props.utilities.length === 0) return null;
   return (
-    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-surface-subtle text-ink-secondary">
-      <Mail size={13.5} />
-    </span>
+    <div>
+      <div className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">Jump to</div>
+      {props.utilities.map((util, i) => {
+        const idx = props.startIdx + i;
+        return (
+          <button
+            key={util.id}
+            type="button"
+            data-palette-active={props.activeIndex === idx ? "true" : undefined}
+            onMouseEnter={() => props.onHoverIndex(idx)}
+            onClick={() => props.onRunIndex(idx)}
+            className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <PaletteItemIcon kind="utility" utilityKind={util.iconKind} />
+              <span className="truncate font-semibold text-ink">{util.label}</span>
+              <span className="truncate text-[12px] text-ink-muted">{util.subtitle}</span>
+            </span>
+            <span className="shrink-0 text-[11.5px] text-ink-muted">{util.hint}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -65,16 +59,18 @@ function BestMatchRow(props: {
       <div className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">Best match</div>
       <button
         type="button"
+        data-palette-active={props.active ? "true" : undefined}
         onMouseEnter={props.onHover}
         onClick={props.onSelect}
         className={`${ITEM_CLASS} ${props.active ? "bg-surface-selected" : ""}`}
       >
         <span className="flex min-w-0 items-center gap-2.5">
-          <HitIcon
+          <PaletteItemIcon
             kind={hit.kind}
             initials={hit.initials}
             tint={hit.tint}
             avatarUrl={hit.avatarUrl}
+            senderEmail={hit.senderEmail}
             channelId={hit.channelId}
           />
           <span className="min-w-0">
@@ -107,16 +103,18 @@ function RelatedHitsGroup(props: {
           <button
             key={hit.id}
             type="button"
+            data-palette-active={props.activeIndex === idx ? "true" : undefined}
             onMouseEnter={() => props.onHoverIndex(idx)}
             onClick={() => props.onRunIndex(idx)}
             className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
           >
             <span className="flex min-w-0 items-center gap-2.5">
-              <HitIcon
+              <PaletteItemIcon
                 kind={hit.kind}
                 initials={hit.initials}
                 tint={hit.tint}
                 avatarUrl={hit.avatarUrl}
+                senderEmail={hit.senderEmail}
                 channelId={hit.channelId}
               />
               <span className="max-w-[55%] shrink-0 truncate font-semibold text-ink">
@@ -153,6 +151,7 @@ function ChannelsAndAttachmentsGroups(props: {
               <button
                 key={ch.id}
                 type="button"
+                data-palette-active={props.activeIndex === idx ? "true" : undefined}
                 onMouseEnter={() => props.onHoverIndex(idx)}
                 onClick={() => props.onRunIndex(idx)}
                 className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
@@ -178,6 +177,7 @@ function ChannelsAndAttachmentsGroups(props: {
               <button
                 key={att.id}
                 type="button"
+                data-palette-active={props.activeIndex === idx ? "true" : undefined}
                 onMouseEnter={() => props.onHoverIndex(idx)}
                 onClick={() => props.onRunIndex(idx)}
                 className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
@@ -198,44 +198,47 @@ function ChannelsAndAttachmentsGroups(props: {
   );
 }
 
-/** Renders live FTS5 search hits grouped into Best Match, Related, Channels, Attachments (`09`). */
+/** Renders live FTS5 + fuzzy search hits and matched app utilities without modal collapse. */
 export function CommandPaletteHits(props: {
   readonly query: string;
   readonly loading: boolean;
   readonly error: boolean;
   readonly result: GlobalSearchResponse | null;
+  readonly utilities: ReadonlyArray<PaletteUtilityEntry>;
   readonly activeIndex: number;
   readonly onHoverIndex: (idx: number) => void;
   readonly flatActions: ReadonlyArray<PaletteActionEntry>;
 }) {
-  if (props.loading) {
-    return (
-      <div className="px-5 py-7 text-center text-[13px] text-ink-muted">
-        Searching “{props.query}”…
-      </div>
-    );
-  }
-  if (props.error) {
+  if (props.error && props.utilities.length === 0) {
     return (
       <div className="px-5 py-7 text-center text-[13px] text-ink-muted">
         Search unavailable right now.
       </div>
     );
   }
-  const { result } = props;
-  if (result === null || props.flatActions.length === 0) {
+  const { result, utilities } = props;
+  if (props.flatActions.length === 0) {
     return (
       <div className="px-5 py-7 text-center text-[13.5px] text-ink-muted">
-        No local matches found for “{props.query}”
+        {props.loading
+          ? `Searching “${props.query}”…`
+          : `No local matches found for “${props.query}”`}
       </div>
     );
   }
 
-  const offsets = computePaletteOffsets(result);
+  const offsets = computePaletteOffsets(result, utilities.length);
   const runAt = (idx: number) => props.flatActions[idx]?.run();
   return (
-    <>
-      {result.bestMatch !== undefined && (
+    <div className={props.loading ? "opacity-75 transition-opacity" : ""}>
+      <UtilityGroup
+        utilities={utilities}
+        startIdx={offsets.utilitiesStart}
+        activeIndex={props.activeIndex}
+        onHoverIndex={props.onHoverIndex}
+        onRunIndex={runAt}
+      />
+      {result?.bestMatch !== undefined && (
         <BestMatchRow
           hit={result.bestMatch}
           active={props.activeIndex === offsets.bestIdx}
@@ -243,35 +246,40 @@ export function CommandPaletteHits(props: {
           onSelect={() => runAt(offsets.bestIdx)}
         />
       )}
-      <RelatedHitsGroup
-        hits={result.related}
-        startIdx={offsets.relatedStart}
-        activeIndex={props.activeIndex}
-        onHoverIndex={props.onHoverIndex}
-        onRunIndex={runAt}
-      />
-      <ChannelsAndAttachmentsGroups
-        result={result}
-        channelsStart={offsets.channelsStart}
-        attachmentsStart={offsets.attachmentsStart}
-        activeIndex={props.activeIndex}
-        onHoverIndex={props.onHoverIndex}
-        onRunIndex={runAt}
-      />
+      {result !== null && (
+        <>
+          <RelatedHitsGroup
+            hits={result.related}
+            startIdx={offsets.relatedStart}
+            activeIndex={props.activeIndex}
+            onHoverIndex={props.onHoverIndex}
+            onRunIndex={runAt}
+          />
+          <ChannelsAndAttachmentsGroups
+            result={result}
+            channelsStart={offsets.channelsStart}
+            attachmentsStart={offsets.attachmentsStart}
+            activeIndex={props.activeIndex}
+            onHoverIndex={props.onHoverIndex}
+            onRunIndex={runAt}
+          />
+        </>
+      )}
       <div className="mt-1 border-t border-hairline pt-1">
         <button
           type="button"
+          data-palette-active={props.activeIndex === offsets.composeIdx ? "true" : undefined}
           onMouseEnter={() => props.onHoverIndex(offsets.composeIdx)}
           onClick={() => runAt(offsets.composeIdx)}
           className={`${ITEM_CLASS} ${props.activeIndex === offsets.composeIdx ? "bg-surface-selected" : ""}`}
         >
           <span className="flex min-w-0 items-center gap-2.5">
             <SquarePen size={14} className="shrink-0 text-ink-secondary" />
-            <span className="font-medium text-ink">New message</span>
+            <span className="font-medium text-ink">New email</span>
           </span>
           <kbd className="text-[11px] text-ink-muted">⌘N</kbd>
         </button>
       </div>
-    </>
+    </div>
   );
 }

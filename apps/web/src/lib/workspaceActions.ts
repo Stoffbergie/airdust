@@ -32,6 +32,7 @@ export interface WorkspaceActionContext {
   readonly setSelectedInboxId: (
     next: string | null | ((prev: string | null) => string | null),
   ) => void;
+  readonly getNextSelectionAfterRemove: (removedId: string) => string | null;
   readonly setInspectedHistoryId: (
     next: string | null | ((prev: string | null) => string | null),
   ) => void;
@@ -146,8 +147,9 @@ async function runStageNewMail(
 }
 
 function clearRemovedSelection(ctx: WorkspaceActionContext, removedId: string): void {
+  const nextId = ctx.getNextSelectionAfterRemove(removedId);
   ctx.setInspectedHistoryId((prev) => (prev === removedId ? null : prev));
-  ctx.setSelectedInboxId((prev) => (prev === removedId ? null : prev));
+  ctx.setSelectedInboxId((prev) => (prev === removedId || prev === null ? nextId : prev));
 }
 
 function createInboxAndMailActions(ctx: WorkspaceActionContext) {
@@ -182,6 +184,8 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
       runRemoval(id, "inbox.snooze", { id, label, wakeAt }, `Snoozed until ${label}`),
     stageMailReply: (input: StageMailReplyInput): Promise<boolean> => runStageMailReply(ctx, input),
     stageNewMail: (input: StageNewMailInput): Promise<boolean> => runStageNewMail(ctx, input),
+    cancelOutboxItem: (outboxId: string, inboxId?: string): Promise<void> =>
+      cancelStagedReply(ctx, inboxId, outboxId),
   };
 }
 

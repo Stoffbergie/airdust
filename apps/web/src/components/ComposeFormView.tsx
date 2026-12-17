@@ -5,6 +5,7 @@ import type { EmailDraft, FormatKind } from "../lib/composeHelpers.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { ComposeFooterBar } from "./ComposeFooterBar.tsx";
 import { AttachmentChip } from "./ui/attachment-chip.tsx";
+import { CustomSelect } from "./ui/custom-select.tsx";
 
 interface ComposeFormViewProps {
   readonly fromAddress: string;
@@ -106,21 +107,20 @@ function ComposeFromRow(props: {
   readonly onChangeFrom: (address: string) => void;
 }) {
   return (
-    <div className="flex h-[40px] items-center gap-3 border-b border-hairline px-5 text-[13px]">
+    <div className="flex min-h-[42px] items-center gap-3 border-b border-hairline px-5 py-1 text-[13px]">
       <span className="w-12 shrink-0 text-ink-muted">From</span>
       {props.mailAccounts.length > 0 ? (
-        <select
-          aria-label="From account"
+        <CustomSelect
+          ariaLabel="From account"
           value={props.fromAddress}
-          onChange={(e) => props.onChangeFrom(e.target.value)}
-          className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent font-medium text-ink outline-none focus-visible:outline-none"
-        >
-          {props.mailAccounts.map((acc) => (
-            <option key={acc.id} value={acc.address}>
-              {acc.address} · {acc.label}
-            </option>
-          ))}
-        </select>
+          onChange={props.onChangeFrom}
+          className="min-w-0 flex-1"
+          options={props.mailAccounts.map((acc) => ({
+            value: acc.address,
+            label: acc.address,
+            sublabel: acc.label !== acc.address ? acc.label : undefined,
+          }))}
+        />
       ) : (
         <span className="text-ink-muted">No mail account configured</span>
       )}
@@ -136,9 +136,9 @@ function ComposeHeaderBar({ onCancel }: { readonly onCancel: () => void }) {
         type="button"
         aria-label="Close compose"
         onClick={onCancel}
-        className="airdust-press inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] outline-none hover:bg-surface-selected hover:text-ink focus-visible:outline-none"
+        className="airdust-press -mr-1 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] outline-none hover:bg-surface-selected hover:text-ink focus-visible:outline-none"
       >
-        <X size={14} strokeWidth={2} />
+        <X size={15} strokeWidth={2} />
       </button>
     </header>
   );

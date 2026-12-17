@@ -38,6 +38,33 @@ function initialMailState(
   return newest.dateReceivedMs >= cutoffMs ? "open" : "settled";
 }
 
+const PRESERVED_STATES = new Set(["settled", "archived", "snoozed"]);
+
+function resolveUntriagedMailState(
+  store: StoreDb,
+  options: {
+    readonly inboxId: string;
+    readonly newest: MailEnvelopeRecord;
+    readonly startMode: "zero" | "unread" | "all";
+    readonly cutoffMs: number;
+    readonly isFixture: boolean;
+  },
+): string {
+  const existing = sqlGet<{ readonly state: string; readonly arrived_at: number }>(
+    store.db,
+    `SELECT state, arrived_at FROM inbox_items WHERE id = ?`,
+    options.inboxId,
+  );
+  if (
+    existing !== undefined &&
+    PRESERVED_STATES.has(existing.state) &&
+    options.newest.dateReceivedMs <= existing.arrived_at
+  ) {
+    return existing.state;
+  }
+  return initialMailState(options.newest, options.startMode, options.cutoffMs, options.isFixture);
+}
+
 function resolveMailTriageState(
   store: StoreDb,
   options: {
@@ -65,7 +92,7 @@ function resolveMailTriageState(
   const providerFlagged = newest.flagged ? 1 : 0;
   if (triage === undefined) {
     return {
-      state: initialMailState(newest, options.startMode, options.cutoffMs, options.isFixture),
+      state: resolveUntriagedMailState(store, options),
       unread: providerUnread,
       flagged: providerFlagged,
     };

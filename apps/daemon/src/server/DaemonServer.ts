@@ -17,6 +17,7 @@ import {
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
+import { serveSenderIconHttpRequest } from "./senderIconHttp.ts";
 
 /**
  * Options for starting the dual-transport `airdustd` server (loopback HTTP/SSE + `0700` Unix
@@ -194,7 +195,7 @@ export class DaemonServer {
     res: NodeHttp.ServerResponse,
     parsedUrl: URL,
   ): boolean {
-    const pathname = parsedUrl.pathname;
+    const { pathname } = parsedUrl;
     if (pathname === "/api/health") {
       this.handleUiHealthRequest(req, res);
       return true;
@@ -205,7 +206,13 @@ export class DaemonServer {
     }
     if (pathname.startsWith("/api/attachments/")) {
       if (this.verifyUiRequestBoundary(req, res, false)) {
-        serveAttachmentHttpRequest(this.runtime.store, pathname, res);
+        serveAttachmentHttpRequest(this.runtime.store, parsedUrl, res);
+      }
+      return true;
+    }
+    if (pathname === "/api/sender-icon") {
+      if (this.verifyUiRequestBoundary(req, res, false)) {
+        void serveSenderIconHttpRequest(parsedUrl, res);
       }
       return true;
     }
@@ -217,36 +224,27 @@ export class DaemonServer {
     res: NodeHttp.ServerResponse,
   ): Promise<void> {
     const parsedUrl = new URL(req.url ?? "/", "http://127.0.0.1");
-    if (req.method === "GET" && this.handleUiGetRequest(req, res, parsedUrl)) {
-      return;
-    }
+    if (req.method === "GET" && this.handleUiGetRequest(req, res, parsedUrl)) return;
     if (req.method === "POST" && parsedUrl.pathname === "/api/rpc") {
       await this.handleUiRpcRequest(req, res);
       return;
     }
+    const confirmArgs = {
+      actualPort: this.actualPort,
+      confirmToken: this.confirmToken,
+      runtime: this.runtime,
+      gate: this.confirmationGate,
+    };
     if (
       req.method === "POST" &&
-      (await handleConfirmHttpRequest(
-        {
-          actualPort: this.actualPort,
-          confirmToken: this.confirmToken,
-          runtime: this.runtime,
-          gate: this.confirmationGate,
-        },
-        req,
-        res,
-        parsedUrl.pathname,
-      ))
+      (await handleConfirmHttpRequest(confirmArgs, req, res, parsedUrl.pathname))
     ) {
       return;
     }
     if (req.method === "POST" && parsedUrl.pathname === "/api/shutdown") {
-      if (!this.verifyUiRequestBoundary(req, res, false)) {
-        return;
-      }
+      if (!this.verifyUiRequestBoundary(req, res, false)) return;
       sendJson(res, 200, { ok: true });
-      const trigger = this.onShutdownRequest ?? (() => void this.stop());
-      setImmediate(trigger);
+      setImmediate(this.onShutdownRequest ?? (() => void this.stop()));
       return;
     }
     sendJson(res, 404, { ok: false, error: "Not found" });

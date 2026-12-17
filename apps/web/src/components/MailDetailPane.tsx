@@ -5,17 +5,21 @@ import { useRef } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
 
+import { useMailTriageShortcuts } from "../lib/useMailTriageShortcuts.ts";
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { MailActionHeader } from "./MailActionHeader.tsx";
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
+import { MailSenderDetailsPopover } from "./MailSenderDetailsPopover.tsx";
+import { MailStagedReplies } from "./MailStagedReplies.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 interface MailDetailPaneProps {
   readonly item: InboxItem;
   readonly detail: MailThreadDetail | null;
   readonly allowSend: boolean;
+  readonly shortcutsDisabled?: boolean | undefined;
   readonly isSettledOrSnoozed?: boolean | undefined;
   readonly onSettle: (id: string) => void;
   readonly onRestoreToInbox?: ((id: string) => void) | undefined;
@@ -23,6 +27,8 @@ interface MailDetailPaneProps {
   readonly onDelete: (id: string) => void;
   readonly onToggleFlag: (id: string) => void;
   readonly onOpenSnooze: () => void;
+  readonly onCancelOutbox: (outboxId: string, inboxId: string) => void;
+  readonly onEnableSend: () => void;
   readonly onSendReply: (body: string, recipients?: string) => Promise<boolean>;
 }
 
@@ -40,10 +46,11 @@ function PriorMessageRow({ message }: { readonly message: MailThreadMessage }) {
             initials={message.initials}
             tint={message.tint}
             avatarUrl={message.avatarUrl}
+            senderEmail={message.senderEmail}
             size="sm"
           />
           <span className="shrink-0 font-medium text-ink-secondary">
-            {message.isSelf ? "You" : message.senderName}
+            {message.senderName || message.senderEmail}
           </span>
           <span className="truncate text-ink-muted">{message.snippet}</span>
         </span>
@@ -90,79 +97,94 @@ function deriveReplyRecipients(
   return out;
 }
 
-function StagedRepliesSection({
-  replies,
-}: {
-  readonly replies: MailThreadDetail["stagedReplies"];
+function MailBodyContent(props: {
+  readonly item: InboxItem;
+  readonly detailLoaded: boolean;
+  readonly latest: MailThreadDetail["messages"][number] | undefined;
 }) {
+  if (!props.detailLoaded) {
+    return (
+      <div className="mt-6 max-w-[62ch] space-y-3" aria-busy="true" aria-label="Loading message">
+        <div className="h-3.5 w-3/4 rounded bg-surface-selected opacity-70" />
+        <div className="h-3.5 w-full rounded bg-surface-selected opacity-60" />
+        <div className="h-3.5 w-5/6 rounded bg-surface-selected opacity-50" />
+        <div className="h-3.5 w-2/3 rounded bg-surface-selected opacity-40" />
+      </div>
+    );
+  }
+  if (props.latest?.bodyHtml !== undefined) {
+    return <MailHtmlFrame html={props.latest.bodyHtml} />;
+  }
+  const paragraphs = props.latest?.bodyParagraphs ?? [props.item.snippet];
   return (
-    <>
-      {replies.map((reply) => (
-        <div key={reply.id} className="mt-6 border-t border-hairline pt-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <AvatarBadge initials="YO" tint="e" size="sm" />
-              <span className="text-[13.5px] font-semibold text-ink">{reply.author}</span>
-              <span className="text-[12px] text-ink-muted">
-                {reply.recipients !== undefined
-                  ? `to ${reply.recipients} · via ${reply.account}`
-                  : `via ${reply.account}`}
-              </span>
-            </div>
-            <span className="rounded-[5px] bg-surface-selected px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
-              {reply.time}
-            </span>
-          </div>
-          <p className="mt-2.5 text-[14.5px] leading-[1.6] text-ink">{reply.body}</p>
-        </div>
+    <div className="mt-6 max-w-[66ch] space-y-3.5 text-[15px] leading-[1.6] tracking-[-0.006em] text-ink">
+      {paragraphs.map((paragraph, idx) => (
+        <p
+          key={`${props.item.id}-body-${String(idx)}`}
+          className="[overflow-wrap:anywhere] break-words whitespace-pre-wrap"
+        >
+          {paragraph}
+        </p>
       ))}
-    </>
+    </div>
   );
 }
 
 function LatestMailMessage(props: {
   readonly item: InboxItem;
+  readonly detailLoaded: boolean;
+  readonly accountAddress: string;
   readonly latest: MailThreadDetail["messages"][number] | undefined;
 }) {
-  const { item, latest } = props;
+  const { item, detailLoaded, accountAddress, latest } = props;
   const senderName = latest?.senderName ?? item.sender;
-  const paragraphs = latest?.bodyParagraphs ?? [item.snippet];
+  const senderEmail = latest?.senderEmail ?? item.senderEmail;
+  const dateLabel = `${item.group}, ${latest?.time ?? item.time}`;
+  const toList = latest?.toList ?? [accountAddress];
+
   return (
     <>
-      <div className="mt-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="mt-6 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <AvatarBadge
             initials={latest?.initials ?? item.initials ?? "AK"}
             tint={latest?.tint ?? item.tint ?? "a"}
             avatarUrl={latest?.avatarUrl ?? item.avatarUrl}
+            senderEmail={senderEmail}
             size="lg"
           />
-          <div>
-            <div className="text-[14.5px] font-semibold text-ink">{senderName}</div>
-            <div className="text-[12.5px] text-ink-muted">
-              {latest?.recipientsSummary ?? `to ${item.account}`}
+          <div className="min-w-0">
+            <MailSenderDetailsPopover
+              fromName={senderName}
+              fromEmail={senderEmail}
+              toList={toList}
+              ccList={latest?.ccList}
+              dateLabel={dateLabel}
+              accountLabel={accountAddress}
+              trigger={
+                <span className="truncate text-[14.5px] font-semibold text-ink">{senderName}</span>
+              }
+            />
+            <div>
+              <MailSenderDetailsPopover
+                fromName={senderName}
+                fromEmail={senderEmail}
+                toList={toList}
+                ccList={latest?.ccList}
+                dateLabel={dateLabel}
+                accountLabel={accountAddress}
+                trigger={
+                  <span className="truncate text-[12.5px] text-ink-muted">
+                    {latest?.recipientsSummary ?? `to ${item.account}`}
+                  </span>
+                }
+              />
             </div>
           </div>
         </div>
-        <span className="text-[12.5px] text-ink-muted tabular-nums">
-          {item.group}, {latest?.time ?? item.time}
-        </span>
+        <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">{dateLabel}</span>
       </div>
-
-      {latest?.bodyHtml !== undefined ? (
-        <MailHtmlFrame html={latest.bodyHtml} />
-      ) : (
-        <div className="mt-6 max-w-[66ch] space-y-3.5 text-[15px] leading-[1.6] tracking-[-0.006em] text-ink">
-          {paragraphs.map((paragraph, idx) => (
-            <p
-              key={`${item.id}-body-${String(idx)}`}
-              className="[overflow-wrap:anywhere] break-words whitespace-pre-wrap"
-            >
-              {paragraph}
-            </p>
-          ))}
-        </div>
-      )}
+      <MailBodyContent item={item} detailLoaded={detailLoaded} latest={latest} />
       {latest !== undefined && (
         <MailAttachmentsSection itemId={latest.id} attachments={latest.attachments} />
       )}
@@ -170,29 +192,34 @@ function LatestMailMessage(props: {
   );
 }
 
-/** Lazy `.emlx`-backed email detail canvas with sanitized HTML rendering and inline reply. */
+/** Lazy `.emlx`-backed email detail canvas with zero-flash loading, domain icons, and inline reply. */
 export function MailDetailPane({
   item,
   detail,
   allowSend,
-  isSettledOrSnoozed,
+  shortcutsDisabled = false,
+  isSettledOrSnoozed = false,
   onSettle,
   onRestoreToInbox,
   onArchive,
   onDelete,
   onToggleFlag,
   onOpenSnooze,
+  onCancelOutbox,
+  onEnableSend,
   onSendReply,
 }: MailDetailPaneProps) {
-  const composerRef = useRef<HTMLInputElement>(null);
-  const messages = detail?.messages ?? [];
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const detailLoaded = detail !== null && detail.inboxId === item.id;
+  const messages = detailLoaded ? detail.messages : [];
   const priorMessages = messages.slice(0, -1);
   const latest = messages[messages.length - 1];
-  const accountAddress = detail?.accountAddress ?? item.account;
+  const accountAddress = detailLoaded ? detail.accountAddress : item.account;
   const replyRecipients = deriveReplyRecipients(latest, item.sender, accountAddress);
+  const isFolderRow = item.id.startsWith("folder-row-");
 
   const handleCopyRef = async () => {
-    const ref = detail?.handle ?? `airdust:mail/${item.id}`;
+    const ref = detailLoaded ? detail.handle : `airdust:mail/${item.id}`;
     try {
       await navigator.clipboard.writeText(ref);
       toast(`Copied ${ref}`);
@@ -201,11 +228,23 @@ export function MailDetailPane({
     }
   };
 
+  useMailTriageShortcuts({
+    enabled: !shortcutsDisabled,
+    isFolderRow,
+    isSettledOrSnoozed,
+    onSettle: () => onSettle(item.id),
+    onArchive: () => onArchive(item.id),
+    onOpenSnooze,
+    onToggleFlag: () => onToggleFlag(item.id),
+    onForward: () => composerRef.current?.focus(),
+    onCopyRef: () => void handleCopyRef(),
+  });
+
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <MailActionHeader
         item={item}
-        isFolderRow={item.id.startsWith("folder-row-")}
+        isFolderRow={isFolderRow}
         isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={() => composerRef.current?.focus()}
         onMoveToFolder={() => onArchive(item.id)}
@@ -222,13 +261,23 @@ export function MailDetailPane({
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[760px] px-10 pt-7 pb-8">
           <h2 className="text-[26px] leading-8 font-[650] tracking-[-0.025em] text-ink">
-            {detail?.subject ?? item.title}
+            {detailLoaded ? detail.subject : item.title}
           </h2>
           {priorMessages.map((msg) => (
             <PriorMessageRow key={msg.id} message={msg} />
           ))}
-          <LatestMailMessage item={item} latest={latest} />
-          <StagedRepliesSection replies={detail?.stagedReplies ?? []} />
+          <LatestMailMessage
+            item={item}
+            detailLoaded={detailLoaded}
+            accountAddress={accountAddress}
+            latest={latest}
+          />
+          <MailStagedReplies
+            inboxId={item.id}
+            replies={detailLoaded ? detail.stagedReplies : []}
+            onCancelOutbox={onCancelOutbox}
+            onEnableSend={onEnableSend}
+          />
         </div>
       </div>
 
@@ -238,7 +287,9 @@ export function MailDetailPane({
         placeholder="Write a reply..."
         lockedAccount={accountAddress}
         allowSend={allowSend}
+        showFormatting
         replyRecipients={replyRecipients}
+        onEnableSend={onEnableSend}
         onSend={onSendReply}
       />
     </main>
