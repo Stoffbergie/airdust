@@ -11,6 +11,7 @@ import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/S
 import { hashBearerToken, loadOrCreateMacSecret } from "../store/connectionMac.ts";
 import { migrateLegacyMacDataDir } from "../store/legacyMigration.ts";
 import { sqlGet } from "../store/queryRows.ts";
+import { loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import { SearchLane } from "../store/SearchLane.ts";
 import { StoreDb } from "../store/StoreDb.ts";
@@ -21,6 +22,7 @@ export interface DaemonRuntimeOptions {
   readonly dataDir?: string | undefined;
   readonly mode?: "live" | "local-fixtures" | undefined;
   readonly allowSend?: boolean | undefined;
+  readonly allowWriteback?: boolean | undefined;
   readonly macSecret?: string | undefined;
   readonly syncIntervalMs?: number | undefined;
 }
@@ -53,11 +55,19 @@ export class DaemonRuntime {
     this.mode = options.mode ?? (process.platform === "darwin" ? "live" : "local-fixtures");
     const dbFile = this.mode === "local-fixtures" ? "fixtures.sqlite" : "store.sqlite";
     const dbPath = NodePath.join(this.dataDir, dbFile);
+    const initialAllowSend = this.mode === "live" && options.allowSend === true;
+    const initialAllowWriteback = this.mode === "live" && options.allowWriteback === true;
     this.store = new StoreDb({
       dbPath,
-      allowSend: options.allowSend ?? false,
+      allowSend: initialAllowSend,
+      allowWriteback: initialAllowWriteback,
       macSecret: options.macSecret ?? loadOrCreateMacSecret(this.dataDir, this.mode),
     });
+    const resolvedSafety = loadSafetyPolicy(this.store.db, this.mode, {
+      allowSend: initialAllowSend,
+      allowWriteback: initialAllowWriteback,
+    });
+    this.store.setSafetyPolicy(resolvedSafety);
     this.syncAllSources();
     if (this.mode === "live") {
       void this.refreshLiveEventKit();

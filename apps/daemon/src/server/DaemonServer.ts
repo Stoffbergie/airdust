@@ -5,6 +5,8 @@ import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
 import { serveAttachmentHttpRequest } from "./attachmentHttp.ts";
+import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
+import { handleConfirmHttpRequest } from "./confirmationHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
 import {
   isAllowedLoopbackHost,
@@ -14,6 +16,7 @@ import {
   timingSafeTokenMatch,
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock } from "./instanceLock.ts";
+import { handleLocalSocketRequest } from "./localSocketHttp.ts";
 
 /**
  * Options for starting the dual-transport `airdustd` server (loopback HTTP/SSE + `0700` Unix
@@ -23,6 +26,8 @@ export interface DaemonServerOptions extends DaemonRuntimeOptions {
   readonly port?: number | undefined;
   readonly socketPath?: string | undefined;
   readonly uiToken?: string | undefined;
+  readonly confirmToken?: string | undefined;
+  readonly requireHostConfirmation?: boolean | undefined;
   readonly onShutdownRequest?: (() => void) | undefined;
 }
 
@@ -35,10 +40,13 @@ export class DaemonServer {
   readonly port: number;
   readonly socketPath: string;
   readonly uiToken: string;
+  readonly confirmToken: string;
+  readonly requireHostConfirmation: boolean;
   private actualPort: number;
   private readonly httpServer: NodeHttp.Server;
   private readonly unixServer: NodeHttp.Server;
   private readonly sseClients = new Set<NodeHttp.ServerResponse>();
+  private readonly confirmationGate = new ConfirmationGate();
   private readonly lockPath: string;
   private readonly onShutdownRequest: (() => void) | undefined;
   private ownsLock = false;
@@ -54,12 +62,18 @@ export class DaemonServer {
       options.uiToken !== undefined && options.uiToken.trim().length > 0
         ? options.uiToken.trim()
         : NodeCrypto.randomBytes(32).toString("hex");
+    this.confirmToken =
+      options.confirmToken !== undefined && options.confirmToken.trim().length > 0
+        ? options.confirmToken.trim()
+        : NodeCrypto.randomBytes(32).toString("hex");
+    this.requireHostConfirmation =
+      options.requireHostConfirmation ?? process.env["AIRDUST_REQUIRE_CONFIRMATION"] === "1";
 
     this.httpServer = NodeHttp.createServer((req, res) => {
       void this.handleUiHttp(req, res);
     });
     this.unixServer = NodeHttp.createServer((req, res) => {
-      void this.handleLocalSocket(req, res);
+      void handleLocalSocketRequest(this.runtime, req, res);
     });
 
     this.runtime.subscribe((revision) => {
@@ -111,9 +125,27 @@ export class DaemonServer {
       const body = await readJsonBody(req);
       const method = String(body["method"] ?? "");
       const params =
-        typeof body["params"] === "object" && body["params"] !== null
+        typeof body["params"] === "object" &&
+        body["params"] !== null &&
+        !Array.isArray(body["params"])
           ? (body["params"] as Record<string, unknown>)
           : {};
+      if (this.requireHostConfirmation) {
+        const reqConfirm = evaluateConfirmationRequirement(
+          this.runtime.store,
+          this.runtime.mode,
+          method,
+          params,
+        );
+        if (reqConfirm.required) {
+          sendJson(res, 403, {
+            ok: false,
+            error: "Touch ID confirmation required",
+            code: "CONFIRMATION_REQUIRED",
+          });
+          return;
+        }
+      }
       const result = await this.runtime.dispatchUiRpc(method, params);
       sendJson(res, 200, { ok: true, result, revision: this.runtime.store.revision });
     } catch (err) {
@@ -132,6 +164,8 @@ export class DaemonServer {
       buildId: process.env["AIRDUST_DAEMON_BUILD_ID"] ?? "",
       mode: this.runtime.mode,
       allowSend: this.runtime.store.allowSend,
+      allowWriteback: this.runtime.store.allowWriteback,
+      requireHostConfirmation: this.requireHostConfirmation,
       revision: this.runtime.store.revision,
     });
   }
@@ -190,6 +224,22 @@ export class DaemonServer {
       await this.handleUiRpcRequest(req, res);
       return;
     }
+    if (
+      req.method === "POST" &&
+      (await handleConfirmHttpRequest(
+        {
+          actualPort: this.actualPort,
+          confirmToken: this.confirmToken,
+          runtime: this.runtime,
+          gate: this.confirmationGate,
+        },
+        req,
+        res,
+        parsedUrl.pathname,
+      ))
+    ) {
+      return;
+    }
     if (req.method === "POST" && parsedUrl.pathname === "/api/shutdown") {
       if (!this.verifyUiRequestBoundary(req, res, false)) {
         return;
@@ -202,61 +252,11 @@ export class DaemonServer {
     sendJson(res, 404, { ok: false, error: "Not found" });
   }
 
-  private async handleLocalCallRequest(
-    req: NodeHttp.IncomingMessage,
-    res: NodeHttp.ServerResponse,
-  ): Promise<void> {
-    try {
-      const authHeader = String(req.headers["authorization"] ?? "");
-      const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-      const body = await readJsonBody(req);
-      const method = String(body["method"] ?? "");
-      const params =
-        typeof body["params"] === "object" && body["params"] !== null
-          ? (body["params"] as Record<string, unknown>)
-          : {};
-      const outcome = this.runtime.dispatchLocalAgentCall(token, method, params);
-      sendJson(res, outcome.ok ? 200 : 403, outcome);
-    } catch (err) {
-      sendJson(res, 400, {
-        ok: false,
-        error: err instanceof Error ? err.message : "Local call failed",
-      });
-    }
-  }
-
-  private async handleLocalSocket(
-    req: NodeHttp.IncomingMessage,
-    res: NodeHttp.ServerResponse,
-  ): Promise<void> {
-    if (req.headers["origin"] !== undefined) {
-      sendJson(res, 403, {
-        ok: false,
-        error: "Browser Origin headers are forbidden on local socket",
-      });
-      return;
-    }
-    const url = req.url ?? "/";
-    if (req.method === "GET" && url === "/local/health") {
-      sendJson(res, 200, {
-        ok: true,
-        version: this.runtime.daemonVersion,
-        mode: this.runtime.mode,
-        allowSend: this.runtime.store.allowSend,
-      });
-      return;
-    }
-    if (req.method === "POST" && url === "/local/call") {
-      await this.handleLocalCallRequest(req, res);
-      return;
-    }
-    sendJson(res, 404, { ok: false, error: "Not found" });
-  }
-
   async start(): Promise<{
     readonly port: number;
     readonly socketPath: string;
     readonly uiToken: string;
+    readonly confirmToken: string;
   }> {
     NodeFS.chmodSync(this.runtime.dataDir, 0o700);
     acquireDaemonInstanceLock(this.lockPath);
@@ -264,6 +264,9 @@ export class DaemonServer {
     const uiTokenPath = NodePath.join(this.runtime.dataDir, "ui.token");
     NodeFS.writeFileSync(uiTokenPath, this.uiToken, { mode: 0o600 });
     NodeFS.chmodSync(uiTokenPath, 0o600);
+    const confirmTokenPath = NodePath.join(this.runtime.dataDir, "confirm.token");
+    NodeFS.writeFileSync(confirmTokenPath, this.confirmToken, { mode: 0o600 });
+    NodeFS.chmodSync(confirmTokenPath, 0o600);
 
     if (NodeFS.existsSync(this.socketPath)) {
       NodeFS.unlinkSync(this.socketPath);
@@ -287,7 +290,12 @@ export class DaemonServer {
     } finally {
       process.umask(prevUmask);
     }
-    return { port: this.actualPort, socketPath: this.socketPath, uiToken: this.uiToken };
+    return {
+      port: this.actualPort,
+      socketPath: this.socketPath,
+      uiToken: this.uiToken,
+      confirmToken: this.confirmToken,
+    };
   }
 
   async stop(): Promise<void> {
@@ -299,14 +307,14 @@ export class DaemonServer {
     await new Promise<void>((resolve) => this.unixServer.close(() => resolve()));
     this.runtime.close();
     if (this.ownsLock) {
-      if (NodeFS.existsSync(this.socketPath)) {
-        NodeFS.unlinkSync(this.socketPath);
+      for (const file of [
+        this.socketPath,
+        NodePath.join(this.runtime.dataDir, "ui.token"),
+        NodePath.join(this.runtime.dataDir, "confirm.token"),
+        this.lockPath,
+      ]) {
+        NodeFS.rmSync(file, { force: true });
       }
-      const uiTokenPath = NodePath.join(this.runtime.dataDir, "ui.token");
-      if (NodeFS.existsSync(uiTokenPath)) {
-        NodeFS.unlinkSync(uiTokenPath);
-      }
-      NodeFS.rmSync(this.lockPath, { force: true });
       this.ownsLock = false;
     }
   }

@@ -76,6 +76,7 @@ describe("Live mode isolation & loopback security boundary", () => {
       dataDir: dir,
       mode: "live",
       allowSend: false,
+      macSecret: "1".repeat(64),
       port: 0,
       syncIntervalMs: 0,
     });

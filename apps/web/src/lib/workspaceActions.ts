@@ -1,7 +1,12 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { MailThreadDetail, RsvpHorizonView } from "@airdust/contracts";
+import type {
+  AccountSummary,
+  AgentConnectionView,
+  MailThreadDetail,
+  RsvpHorizonView,
+} from "@airdust/contracts";
 
 import {
   createAgentAndSourceActions,
@@ -15,6 +20,8 @@ import type { NavSection } from "./workspaceTypes.ts";
 
 /** Context needed to create daemon-backed workspace action dispatchers. */
 export interface WorkspaceActionContext {
+  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly agents: ReadonlyArray<AgentConnectionView>;
   readonly refreshSnapshot: () => Promise<void>;
   readonly refreshActiveChat: (channelId: string, parentId: string | null) => Promise<void>;
   readonly activeThreadParentId: string | null;
