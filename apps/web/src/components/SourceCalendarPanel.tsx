@@ -10,7 +10,7 @@ import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
-import { SourceBrandIcon } from "./ui/source-icons.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 interface SourceCalendarPanelProps {
   readonly daemonMode: "live" | "local-fixtures";
@@ -194,9 +194,12 @@ export function SourceCalendarPanel({
   };
 
   return (
-    <SourceSetupShell stepIndex={fromSettings ? undefined : 3} onClose={onBack}>
+    <SourceSetupShell
+      stepIndex={fromSettings ? undefined : 3}
+      onClose={fromSettings ? onBack : undefined}
+    >
       <div className="mb-2 flex items-center gap-3">
-        <SourceBrandIcon sourceId="calendar" size="md" />
+        <SourceBrandIcon kind="calendar" size={32} />
         <h1 className="text-[22px] leading-[28px] font-semibold tracking-[-0.025em] text-ink">
           Configure Apple Calendar
         </h1>

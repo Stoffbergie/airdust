@@ -125,6 +125,7 @@ export function CollapsedSidebarRail(props: {
   readonly onExpand: () => void;
   readonly onSelectSection: (section: NavSection) => void;
   readonly onSelectAccount: (accountId: string) => void;
+  readonly onSelectAccountInbox: (accountId: string) => void;
   readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
   readonly onOpenMailSettings: () => void;
   readonly onOpenSettings: () => void;
@@ -189,7 +190,7 @@ export function CollapsedSidebarRail(props: {
           mailFolders={props.mailFolders}
           snoozedCount={props.snoozedCount}
           settledCount={props.settledCount}
-          onSelectAccountInbox={props.onSelectAccount}
+          onSelectAccountInbox={props.onSelectAccountInbox}
           onSelectMailFolder={props.onSelectMailFolder}
           onOpenMailSettings={props.onOpenMailSettings}
           onClose={() => setMenu(null)}

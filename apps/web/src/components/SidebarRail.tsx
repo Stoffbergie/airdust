@@ -38,6 +38,7 @@ interface SidebarRailProps {
   readonly activeChannelId: string;
   readonly onSelectSection: (section: NavSection) => void;
   readonly onSelectAccount: (accountId: string) => void;
+  readonly onSelectAccountInbox: (accountId: string) => void;
   readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
   readonly onRenameAccount: (accountId: string, label: string) => void;
   readonly onOpenMailSettings: () => void;
@@ -231,7 +232,7 @@ export function SidebarRail(props: SidebarRailProps) {
           mailFolders={props.mailFolders}
           snoozedCount={props.counts.snoozed}
           settledCount={props.counts.settled}
-          onSelectAccountInbox={props.onSelectAccount}
+          onSelectAccountInbox={props.onSelectAccountInbox}
           onSelectMailFolder={props.onSelectMailFolder}
           onStartRename={setRenamingId}
           onOpenMailSettings={props.onOpenMailSettings}

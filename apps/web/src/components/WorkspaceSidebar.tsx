@@ -15,9 +15,15 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
     }
   }
   const selectAccount = (accountId: string) => {
+    const inMailboxFolder = ws.activeMailFolder !== null;
     ws.setSection("inbox");
     ws.setActiveMailFolder(null);
-    ws.setAccountFilter((prev) => (prev === accountId ? null : accountId));
+    ws.setAccountFilter((prev) => (!inMailboxFolder && prev === accountId ? null : accountId));
+  };
+  const selectAccountInbox = (accountId: string) => {
+    ws.setSection("inbox");
+    ws.setActiveMailFolder(null);
+    ws.setAccountFilter(accountId);
   };
   const selectMailFolder = (selection: Parameters<typeof ws.setActiveMailFolder>[0]) => {
     ws.setSection("inbox");
@@ -50,6 +56,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         onExpand={() => ws.setSidebarOpen(true)}
         onSelectSection={selectSection}
         onSelectAccount={selectAccount}
+        onSelectAccountInbox={selectAccountInbox}
         onSelectMailFolder={selectMailFolder}
         onOpenMailSettings={openMailSettings}
         onOpenSettings={() => ws.setActiveModal("settings")}
@@ -82,6 +89,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       activeChannelId={ws.activeChannelId}
       onSelectSection={selectSection}
       onSelectAccount={selectAccount}
+      onSelectAccountInbox={selectAccountInbox}
       onSelectMailFolder={selectMailFolder}
       onRenameAccount={(accountId, label) => ws.updateAccount({ accountId, label })}
       onOpenMailSettings={openMailSettings}

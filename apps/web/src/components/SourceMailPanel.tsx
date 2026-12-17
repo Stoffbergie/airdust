@@ -16,7 +16,7 @@ import { AccountIconPicker } from "./ui/account-icon-picker.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
-import { SourceBrandIcon } from "./ui/source-icons.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface AccountEditState {
@@ -196,17 +196,8 @@ function MailStartModePicker(props: {
 }
 
 /** Apple Mail local setup panel with independent account icon and name selectors. */
-export function SourceMailPanel({
-  daemonMode,
-  permissions,
-  accounts,
-  initialConfig,
-  fromSettings,
-  onBack,
-  onUpdateAccount,
-  onSaveReturn,
-  onContinue,
-}: SourceMailPanelProps) {
+export function SourceMailPanel(props: SourceMailPanelProps) {
+  const { daemonMode, permissions, accounts, initialConfig, fromSettings, onBack } = props;
   const mailAccounts = accounts.filter((a) => a.source === "mail");
   const fdaDenied = daemonMode === "live" && permissions.fullDiskAccess === "denied";
   const [edits, setEdits] = useState<Record<string, AccountEditState>>(() =>
@@ -242,7 +233,7 @@ export function SourceMailPanel({
         next.label !== (acc.label || acc.address) ||
         next.icon !== (acc.icon ?? "mail")
       ) {
-        onUpdateAccount({
+        props.onUpdateAccount({
           accountId: acc.id,
           enabled: next.enabled,
           label: next.label.trim() || acc.address,
@@ -253,10 +244,18 @@ export function SourceMailPanel({
     return { ...initialConfig, startMode, hideDock, silenceBanners };
   };
 
+  const accountCountLabel =
+    mailAccounts.length > 0
+      ? `${String(mailAccounts.length)} local ${mailAccounts.length === 1 ? "account" : "accounts"} detected`
+      : "Requires Full Disk Access on macOS";
+
   return (
-    <SourceSetupShell stepIndex={fromSettings ? undefined : 2} onClose={onBack}>
+    <SourceSetupShell
+      stepIndex={fromSettings ? undefined : 2}
+      onClose={fromSettings ? onBack : undefined}
+    >
       <div className="mb-2 flex items-center gap-3">
-        <SourceBrandIcon sourceId="mail" size="md" />
+        <SourceBrandIcon kind="mail" size={32} />
         <h1 className="text-[22px] leading-[28px] font-[650] tracking-[-0.025em] text-ink">
           Configure Apple Mail
         </h1>
@@ -266,11 +265,7 @@ export function SourceMailPanel({
       </p>
       <div className="mb-1.5 flex items-center justify-between text-[12px]">
         <span className="font-semibold text-ink-muted">Accounts</span>
-        <span className="text-ink-muted">
-          {mailAccounts.length > 0
-            ? `${String(mailAccounts.length)} local ${mailAccounts.length === 1 ? "account" : "accounts"} detected`
-            : "Requires Full Disk Access on macOS"}
-        </span>
+        <span className="text-ink-muted">{accountCountLabel}</span>
       </div>
       <DynamicMailAccountsCard
         mailAccounts={mailAccounts}
@@ -289,8 +284,8 @@ export function SourceMailPanel({
       )}
       <SetupFooter
         onBack={onBack}
-        onSaveReturn={() => onSaveReturn(commitChanges())}
-        onContinue={() => onContinue(commitChanges())}
+        onSaveReturn={() => props.onSaveReturn(commitChanges())}
+        onContinue={() => props.onContinue(commitChanges())}
         continueLabel="Continue to Calendar"
         fromSettings={fromSettings}
       />

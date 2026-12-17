@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 /** One entry in a floating `ContextMenu`. */
 export type ContextMenuEntry =
@@ -24,11 +25,73 @@ interface ContextMenuProps {
 
 const MENU_WIDTH = 208;
 
-/** Viewport-clamped floating context menu for sidebar items and inbox rows. */
+function moveMenuFocus(container: HTMLElement | null, step: number | "first" | "last"): void {
+  if (container === null) return;
+  const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+  if (buttons.length === 0) return;
+  if (step === "first") {
+    buttons[0]?.focus();
+    return;
+  }
+  if (step === "last") {
+    buttons[buttons.length - 1]?.focus();
+    return;
+  }
+  const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const nextIdx = idx < 0 ? 0 : (idx + step + buttons.length) % buttons.length;
+  buttons[nextIdx]?.focus();
+}
+
+function ContextMenuRow({
+  entry,
+  onClose,
+}: {
+  readonly entry: ContextMenuEntry;
+  readonly onClose: () => void;
+}) {
+  if (entry.type === "separator") {
+    return <hr className="my-1 border-0 border-t border-hairline" />;
+  }
+  if (entry.type === "label") {
+    return (
+      <div className="truncate px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-ink-muted">
+        {entry.label}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        entry.onSelect();
+        onClose();
+      }}
+      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus-visible:bg-surface-selected ${
+        entry.danger
+          ? "text-danger hover:bg-danger-soft"
+          : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
+      }`}
+    >
+      <span className="inline-flex min-w-0 items-center gap-2">
+        {entry.icon !== undefined && <span className="shrink-0 opacity-75">{entry.icon}</span>}
+        <span className="truncate">{entry.label}</span>
+      </span>
+      {entry.count !== undefined && entry.count > 0 && (
+        <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">
+          {String(entry.count)}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** Viewport-clamped, portaled floating context menu with full keyboard navigation. */
 export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    moveMenuFocus(menuRef.current, "first");
     const onPointerDown = (event: PointerEvent) => {
       if (menuRef.current !== null && !menuRef.current.contains(event.target as Node)) {
         onClose();
@@ -37,79 +100,65 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
         onClose();
       }
     };
-    const onScroll = () => onClose();
+    const onScroll = (event: Event) => {
+      if (menuRef.current !== null && menuRef.current.contains(event.target as Node)) {
+        return;
+      }
+      onClose();
+    };
     window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("scroll", onScroll, true);
     };
   }, [onClose]);
+
+  const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      moveMenuFocus(menuRef.current, 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      moveMenuFocus(menuRef.current, -1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      moveMenuFocus(menuRef.current, "first");
+    } else if (event.key === "End") {
+      event.preventDefault();
+      moveMenuFocus(menuRef.current, "last");
+    }
+  };
 
   const estimatedHeight = Math.min(360, items.length * 30 + 16);
   const clampedX = Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8));
   const clampedY = Math.max(8, Math.min(y, window.innerHeight - estimatedHeight - 8));
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
       role="menu"
+      tabIndex={-1}
       aria-label={ariaLabel}
+      onKeyDown={handleMenuKeyDown}
       style={{
         left: `${String(clampedX)}px`,
         top: `${String(clampedY)}px`,
         width: `${String(MENU_WIDTH)}px`,
       }}
-      className="airdust-popover-enter fixed z-50 max-h-[360px] overflow-y-auto rounded-[10px] border border-hairline bg-[var(--sheet-canvas)] p-1.5 text-ink shadow-[var(--shadow-popover)]"
+      className="airdust-no-drag airdust-popover-enter fixed z-50 max-h-[360px] overflow-y-auto rounded-[10px] border border-hairline bg-[var(--sheet-canvas)] p-1.5 text-ink shadow-[var(--shadow-popover)]"
     >
-      {items.map((entry) => {
-        if (entry.type === "separator") {
-          return <hr key={entry.id} className="my-1 border-0 border-t border-hairline" />;
-        }
-        if (entry.type === "label") {
-          return (
-            <div
-              key={entry.id}
-              className="truncate px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-ink-muted"
-            >
-              {entry.label}
-            </div>
-          );
-        }
-        return (
-          <button
-            key={entry.id}
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              entry.onSelect();
-              onClose();
-            }}
-            className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
-              entry.danger
-                ? "text-danger hover:bg-danger-soft"
-                : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
-            }`}
-          >
-            <span className="inline-flex min-w-0 items-center gap-2">
-              {entry.icon !== undefined && (
-                <span className="shrink-0 opacity-75">{entry.icon}</span>
-              )}
-              <span className="truncate">{entry.label}</span>
-            </span>
-            {entry.count !== undefined && entry.count > 0 && (
-              <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">
-                {String(entry.count)}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
+      {items.map((entry) => (
+        <ContextMenuRow key={entry.id} entry={entry} onClose={onClose} />
+      ))}
+    </div>,
+    document.body,
   );
 }

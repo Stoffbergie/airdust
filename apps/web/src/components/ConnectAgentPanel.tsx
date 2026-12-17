@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
-import { AgentClientIcon } from "./ui/source-icons.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface ConnectAgentPanelProps {
@@ -227,7 +227,10 @@ export function ConnectAgentPanel({
   };
 
   return (
-    <SourceSetupShell stepIndex={showSteps ? 5 : undefined} onClose={onSkip}>
+    <SourceSetupShell
+      stepIndex={showSteps ? 5 : undefined}
+      onClose={showSteps ? undefined : onSkip}
+    >
       <h1 className="text-[22px] leading-[28px] font-[650] tracking-[-0.025em] text-ink">
         Connect an agent
       </h1>
@@ -255,7 +258,7 @@ export function ConnectAgentPanel({
                   : "text-ink-muted hover:text-ink"
               }`}
             >
-              <AgentClientIcon client={tab.value} size={13.5} />
+              <SourceBrandIcon kind={tab.value} size={15} />
               <span className="truncate">{tab.label}</span>
             </button>
           );

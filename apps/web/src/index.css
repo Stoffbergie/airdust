@@ -306,8 +306,7 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  button:focus,
-  button:focus-visible {
+  button:focus:not(:focus-visible) {
     outline: none;
   }
 

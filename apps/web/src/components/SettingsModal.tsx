@@ -13,7 +13,7 @@ import type {
 import { SettingsSafetySection } from "./SettingsSafetySection.tsx";
 import { AppIconTile } from "./ui/app-icon-tile.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
-import { SourceBrandIcon } from "./ui/source-icons.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface SettingsModalProps {
@@ -97,7 +97,7 @@ function SettingsSourcesSection(props: {
             className="flex w-full items-center justify-between gap-3 border-b border-hairline px-1 py-2 text-left last:border-b-0"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <SourceBrandIcon sourceId={src.id} size="sm" />
+              <SourceBrandIcon kind={src.id} size={24} />
               <div className="min-w-0">
                 <span
                   className={`text-[13.5px] font-medium ${

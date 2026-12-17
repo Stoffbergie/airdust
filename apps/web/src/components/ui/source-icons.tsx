@@ -1,5 +1,4 @@
 import {
-  Bot,
   Briefcase,
   Building2,
   Calendar,
@@ -8,7 +7,6 @@ import {
   FileText,
   Folder,
   Globe,
-  Hash,
   Home,
   Inbox,
   Mail,
@@ -17,11 +15,9 @@ import {
   Sparkles,
   Star,
   Sun,
-  Terminal,
-  Users,
 } from "lucide-react";
 
-import type { ConfiguredSourceId, NavSection } from "../../lib/workspaceTypes.ts";
+import type { NavSection } from "../../lib/workspaceTypes.ts";
 
 /** Selectable icon identifiers for user mail accounts. */
 export const ACCOUNT_ICON_OPTIONS: ReadonlyArray<{ readonly id: string; readonly label: string }> =
@@ -97,66 +93,4 @@ export function AccountGlyph({
     default:
       return <Mail {...props} />;
   }
-}
-
-const SOURCE_BADGE_STYLES: Record<
-  ConfiguredSourceId,
-  { readonly bg: string; readonly fg: string }
-> = {
-  mail: { bg: "bg-[#2563eb]/12", fg: "text-[#2563eb]" },
-  calendar: { bg: "bg-[#dc2626]/12", fg: "text-[#dc2626]" },
-  teams: { bg: "bg-[#4f46e5]/12", fg: "text-[#4f46e5]" },
-  slack: { bg: "bg-[#9333ea]/12", fg: "text-[#9333ea]" },
-  notes: { bg: "bg-[#ca8a04]/12", fg: "text-[#ca8a04]" },
-  reminders: { bg: "bg-[#0284c7]/12", fg: "text-[#0284c7]" },
-};
-
-/** Renders the branded source tile icon used in Settings and Configure panels. */
-export function SourceBrandIcon({
-  sourceId,
-  size = "sm",
-}: {
-  readonly sourceId: ConfiguredSourceId;
-  readonly size?: "sm" | "md" | undefined;
-}) {
-  const style = SOURCE_BADGE_STYLES[sourceId];
-  const boxCls = size === "md" ? "h-9 w-9 rounded-[10px]" : "h-7 w-7 rounded-[7px]";
-  const iconSize = size === "md" ? 18 : 14.5;
-  const renderIcon = () => {
-    switch (sourceId) {
-      case "mail":
-        return <Mail size={iconSize} strokeWidth={2} />;
-      case "calendar":
-        return <Calendar size={iconSize} strokeWidth={2} />;
-      case "teams":
-        return <Users size={iconSize} strokeWidth={2} />;
-      case "slack":
-        return <Hash size={iconSize} strokeWidth={2.2} />;
-      case "notes":
-        return <FileText size={iconSize} strokeWidth={2} />;
-      case "reminders":
-        return <CheckSquare size={iconSize} strokeWidth={2} />;
-    }
-  };
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center ${boxCls} ${style.bg} ${style.fg}`}
-    >
-      {renderIcon()}
-    </span>
-  );
-}
-
-/** Renders the icon for Claude Desktop, Codex, or Another assistant in agent setup. */
-export function AgentClientIcon({
-  client,
-  size = 13.5,
-}: {
-  readonly client: "claude" | "codex" | "other";
-  readonly size?: number | undefined;
-}) {
-  if (client === "claude") return <Sparkles size={size} strokeWidth={2} />;
-  if (client === "codex") return <Terminal size={size} strokeWidth={2} />;
-  return <Bot size={size} strokeWidth={2} />;
 }
