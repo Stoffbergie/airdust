@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { buildMonthCells, getCalendarMonthMeta } from "../lib/calendarDates.ts";
 import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
+import { CalendarSidebarGroups } from "./CalendarSidebarGroups.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 
 interface CalendarSidebarPaneProps {
@@ -20,11 +21,12 @@ interface CalendarSidebarPaneProps {
   readonly hiddenAccountIds: ReadonlySet<string>;
   readonly onToggleCal: (key: "work" | "personal" | "teams") => void;
   readonly onToggleAccountCal: (accountId: string) => void;
+  readonly onSetAccountsVisible: (accountIds: ReadonlyArray<string>, visible: boolean) => void;
 }
 
 const FIXTURE_CAL_TOGGLES = [
   { id: "work" as const, label: "Work", color: "#007aff" },
-  { id: "personal" as const, label: "Personal", color: "#ff9500" },
+  { id: "personal" as const, label: "Personal", color: "#e08a00" },
   { id: "teams" as const, label: "Teams meetings", color: "#5856d6" },
 ];
 
@@ -81,57 +83,6 @@ function MiniMonthGrid(props: {
   );
 }
 
-function groupCalendarsBySource(
-  calAccounts: ReadonlyArray<AccountSummary>,
-): Array<{ readonly source: string; readonly items: Array<AccountSummary> }> {
-  const groups = new Map<string, Array<AccountSummary>>();
-  for (const acc of calAccounts) {
-    const key = acc.label.trim() || "Calendars";
-    const list = groups.get(key) ?? [];
-    list.push(acc);
-    groups.set(key, list);
-  }
-  return Array.from(groups.entries()).map(([source, items]) => ({ source, items }));
-}
-
-function LiveCalendarGroups(props: {
-  readonly calAccounts: ReadonlyArray<AccountSummary>;
-  readonly hiddenAccountIds: ReadonlySet<string>;
-  readonly onToggleAccountCal: (accountId: string) => void;
-}) {
-  const groups = groupCalendarsBySource(props.calAccounts);
-  return (
-    <div className="space-y-3">
-      {groups.map((group) => (
-        <div key={group.source}>
-          <div className="truncate px-2 pb-1 text-[11px] font-medium text-ink-muted">
-            {group.source}
-          </div>
-          {group.items.map((cal) => {
-            const checked = !props.hiddenAccountIds.has(cal.id);
-            const fallbackColor = cal.isPersonal ? "#ff9500" : "#007aff";
-            return (
-              <label
-                key={cal.id}
-                title={`${cal.displayName} · ${group.source}`}
-                className="flex cursor-pointer items-center gap-2.5 rounded-[7px] px-2 py-1 text-[13px] text-ink hover:bg-surface-hover"
-              >
-                <CheckBox
-                  checked={checked}
-                  onChange={() => props.onToggleAccountCal(cal.id)}
-                  label={cal.displayName}
-                  accentColor={cal.color ?? fallbackColor}
-                />
-                <span className="truncate">{cal.displayName}</span>
-              </label>
-            );
-          })}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function CalendarListContent(props: {
   readonly realCalAccounts: ReadonlyArray<AccountSummary>;
   readonly hasAnyCalendars: boolean;
@@ -139,13 +90,15 @@ function CalendarListContent(props: {
   readonly hiddenAccountIds: ReadonlySet<string>;
   readonly onToggleCal: CalendarSidebarPaneProps["onToggleCal"];
   readonly onToggleAccountCal: CalendarSidebarPaneProps["onToggleAccountCal"];
+  readonly onSetAccountsVisible: CalendarSidebarPaneProps["onSetAccountsVisible"];
 }) {
   if (props.realCalAccounts.length > 0) {
     return (
-      <LiveCalendarGroups
+      <CalendarSidebarGroups
         calAccounts={props.realCalAccounts}
         hiddenAccountIds={props.hiddenAccountIds}
         onToggleAccountCal={props.onToggleAccountCal}
+        onSetAccountsVisible={props.onSetAccountsVisible}
       />
     );
   }
@@ -172,7 +125,7 @@ function CalendarListContent(props: {
   return <div className="px-2 py-1 text-[12.5px] text-ink-muted">No calendars connected.</div>;
 }
 
-/** Calendar mini-month picker and real per-calendar source-grouped color toggles. */
+/** Calendar mini-month picker and collapsible account-grouped calendar toggles. */
 export function CalendarSidebarPane({
   nowMs,
   useUtc = false,
@@ -185,6 +138,7 @@ export function CalendarSidebarPane({
   hiddenAccountIds,
   onToggleCal,
   onToggleAccountCal,
+  onSetAccountsVisible,
 }: CalendarSidebarPaneProps) {
   const meta = getCalendarMonthMeta(nowMs, useUtc);
   const daysWithEvents = new Set(events.map((ev) => ev.dayOfMonth));
@@ -227,18 +181,20 @@ export function CalendarSidebarPane({
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-3.5 py-4">
-        <MiniMonthGrid
-          nowMs={nowMs}
-          useUtc={useUtc}
-          todayDayOfMonth={todayDayOfMonth}
-          selectedDay={selectedDay}
-          daysWithEvents={daysWithEvents}
-          onSelectDay={onSelectDay}
-        />
+      <div className="flex flex-1 flex-col overflow-y-auto">
+        <div className="px-3.5 py-4">
+          <MiniMonthGrid
+            nowMs={nowMs}
+            useUtc={useUtc}
+            todayDayOfMonth={todayDayOfMonth}
+            selectedDay={selectedDay}
+            daysWithEvents={daysWithEvents}
+            onSelectDay={onSelectDay}
+          />
+        </div>
 
-        <div className="border-t border-hairline pt-4">
-          <div className="px-2 pb-1.5 text-[11.5px] font-medium text-ink-muted">Calendars</div>
+        <div className="border-t border-hairline px-3.5 py-4">
+          <div className="px-1.5 pb-1.5 text-[11.5px] font-medium text-ink-muted">Calendars</div>
           <CalendarListContent
             realCalAccounts={realCalAccounts}
             hasAnyCalendars={hasAnyCalendars}
@@ -246,6 +202,7 @@ export function CalendarSidebarPane({
             hiddenAccountIds={hiddenAccountIds}
             onToggleCal={onToggleCal}
             onToggleAccountCal={onToggleAccountCal}
+            onSetAccountsVisible={onSetAccountsVisible}
           />
         </div>
       </div>

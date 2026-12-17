@@ -147,7 +147,6 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
     case "calendar-event":
       return (
         <CalendarEventModal
-          nowMs={props.nowMs}
           event={selectedEvent}
           rsvpById={props.rsvpById}
           onChangeRsvp={props.onChangeRsvp}

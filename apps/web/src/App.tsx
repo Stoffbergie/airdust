@@ -121,7 +121,6 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         accounts={ws.accounts}
         onSelectDay={ws.setSelectedCalendarDay}
         rsvpById={ws.rsvpById}
-        onChangeRsvp={ws.setInviteRsvp}
         onOpenEventModal={(eventId) => {
           ws.setSelectedEventId(eventId);
           ws.setActiveModal("calendar-event");

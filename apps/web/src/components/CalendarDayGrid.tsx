@@ -1,5 +1,6 @@
+import { calendarEventCardStyle, resolveEventCalendarColor } from "../lib/calendarColors.ts";
 import { formatLocalGmtOffset, getCalendarMonthMeta } from "../lib/calendarDates.ts";
-import type { CalendarEventItem, RsvpStatus } from "../lib/workspaceTypes.ts";
+import type { AccountSummary, CalendarEventItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { CALENDAR_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
 
 interface CalendarDayGridProps {
@@ -8,14 +9,55 @@ interface CalendarDayGridProps {
   readonly todayDayOfMonth: number;
   readonly selectedDay: number;
   readonly dayEvents: ReadonlyArray<CalendarEventItem>;
+  readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
-  readonly onProposeEvent: (inviteId: string) => void;
   readonly onOpenEventModal: (eventId: string) => void;
 }
 
+function DayAllDayStrip(props: {
+  readonly allDayEvents: ReadonlyArray<CalendarEventItem>;
+  readonly accountsById: ReadonlyMap<string, AccountSummary>;
+  readonly onOpenEventModal: (eventId: string) => void;
+}) {
+  return (
+    <div className="grid shrink-0 grid-cols-[62px_1fr] items-center border-b border-hairline px-6 py-2 text-[11px] text-ink-muted">
+      <span className="pr-3 text-right tabular-nums">{formatLocalGmtOffset()}</span>
+      {props.allDayEvents.length === 0 ? (
+        <span className="pl-2">No all-day events</span>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5 pl-2">
+          {props.allDayEvents.map((ev) => {
+            const colorHex = resolveEventCalendarColor(ev, props.accountsById);
+            return (
+              <button
+                key={ev.id}
+                type="button"
+                onClick={() => props.onOpenEventModal(ev.id)}
+                style={calendarEventCardStyle(colorHex, {
+                  past: ev.past,
+                  pending: false,
+                  declined: false,
+                })}
+                className="airdust-press inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border px-2 py-0.5 text-[11.5px] font-medium"
+              >
+                <span
+                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                  style={{ background: colorHex }}
+                  aria-hidden="true"
+                />
+                <span>{ev.title}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
- * Day timeline grid matching Doop `06` geometry (84px/hr, GMT/all-day strip, dashed half-hour
- * rules, 1px tinted event borders, and filled red now-pill).
+ * Day timeline grid (84px/hr, GMT/all-day strip, dashed half-hour rules, per-calendar tinted event
+ * blocks, and filled red now-pill).
  */
 export function CalendarDayGrid({
   nowMs,
@@ -23,8 +65,8 @@ export function CalendarDayGrid({
   todayDayOfMonth,
   selectedDay,
   dayEvents,
+  accountsById,
   rsvpById,
-  onProposeEvent,
   onOpenEventModal,
 }: CalendarDayGridProps) {
   const meta = getCalendarMonthMeta(nowMs, useUtc);
@@ -45,25 +87,11 @@ export function CalendarDayGrid({
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="grid shrink-0 grid-cols-[62px_1fr] items-center border-b border-hairline px-6 py-2 text-[11px] text-ink-muted">
-        <span className="pr-3 text-right tabular-nums">{formatLocalGmtOffset()}</span>
-        {allDayEvents.length === 0 ? (
-          <span className="pl-2">No all-day events</span>
-        ) : (
-          <div className="flex flex-wrap items-center gap-1.5 pl-2">
-            {allDayEvents.map((ev) => (
-              <button
-                key={ev.id}
-                type="button"
-                onClick={() => onOpenEventModal(ev.id)}
-                className="airdust-press cursor-pointer rounded-[6px] border border-[var(--ev-work-border)] bg-[var(--ev-work-bg)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--ev-work-fg)]"
-              >
-                {ev.title}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <DayAllDayStrip
+        allDayEvents={allDayEvents}
+        accountsById={accountsById}
+        onOpenEventModal={onOpenEventModal}
+      />
       <div className="flex-1 overflow-y-auto px-6 pt-3 pb-8">
         <div
           className="relative mx-auto max-w-[740px]"
@@ -103,14 +131,9 @@ export function CalendarDayGrid({
               <CalendarEventBlock
                 key={`${ev.id}-${String(ev.dayOfMonth)}-${String(ev.startHour)}`}
                 ev={ev}
+                calendarColor={resolveEventCalendarColor(ev, accountsById)}
                 startHourBase={startHour}
-                monthShort={meta.monthShort}
                 rsvp={ev.inviteId !== undefined ? rsvpById[ev.inviteId] : undefined}
-                onPropose={() => {
-                  if (ev.inviteId !== undefined) {
-                    onProposeEvent(ev.inviteId);
-                  }
-                }}
                 onClick={() => onOpenEventModal(ev.id)}
               />
             ))}

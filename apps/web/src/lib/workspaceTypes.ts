@@ -75,7 +75,7 @@ export type ResolvedThemeId = Exclude<ThemeId, "system">;
 
 export type AppIconTheme = "cobalt" | "carbon" | "stone";
 
-export type CalendarViewMode = "day" | "3day" | "week";
+export type CalendarViewMode = "day" | "work-week" | "week";
 
 export type SetupOrigin = "onboarding" | "settings" | "agents";
 
