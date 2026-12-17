@@ -1,7 +1,3 @@
-import { useEffect, useState } from "react";
-
-import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-
 import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
@@ -20,6 +16,7 @@ import { InboxFeedPane } from "./InboxFeedPane.tsx";
 import { InboxZeroPane } from "./InboxZeroPane.tsx";
 import { InviteRsvpPane } from "./InviteRsvpPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
+import { useFullNoteBody } from "./NotesLibraryView.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
 interface InboxWorkspaceViewProps {
@@ -68,31 +65,11 @@ interface InboxWorkspaceViewProps {
 }
 
 function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnowledgeItem> }) {
-  const [loadedBody, setLoadedBody] = useState<{
-    readonly id: string;
-    readonly text: string;
-  } | null>(null);
-  const noteId = item.kind === "note" && !item.note.locked ? item.note.id : undefined;
-  useEffect(() => {
-    if (noteId === undefined) return;
-    let active = true;
-    void callDaemonRpc<{ readonly bodyText: string } | null>("notes.getBody", { id: noteId })
-      .then((res) => {
-        if (active && res !== null) setLoadedBody({ id: noteId, text: res.bodyText });
-      })
-      .catch(() => {
-        void 0;
-      });
-    return () => {
-      active = false;
-    };
-  }, [noteId]);
+  const fullBody = useFullNoteBody(item.kind === "note" ? item.note : undefined);
 
   if (item.kind === "note") {
     const body =
-      noteId !== undefined && loadedBody?.id === noteId && loadedBody.text.length > 0
-        ? loadedBody.text
-        : item.note.bodyText || item.note.snippet;
+      fullBody !== null && fullBody.length > 0 ? fullBody : item.note.bodyText || item.note.snippet;
     return (
       <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-8 py-7">
         <div className="text-[12px] font-medium text-ink-muted">

@@ -65,15 +65,23 @@ function NoteDetailReader({
   );
 }
 
-function useFullNoteBody(note: NoteSummaryView | undefined): string | null {
-  const [loaded, setLoaded] = useState<{ readonly id: string; readonly text: string } | null>(null);
+/** Lazily loads the complete untruncated body of an unlocked Apple Note, refreshing on live updates. */
+export function useFullNoteBody(note: NoteSummaryView | undefined): string | null {
+  const [loaded, setLoaded] = useState<{
+    readonly id: string;
+    readonly version: string;
+    readonly text: string;
+  } | null>(null);
   const noteId = note?.locked ? undefined : note?.id;
+  const noteVersion = note !== undefined ? `${note.updatedTime}|${note.snippet}` : "";
   useEffect(() => {
     if (noteId === undefined) return;
     let active = true;
     void callDaemonRpc<{ readonly bodyText: string } | null>("notes.getBody", { id: noteId })
       .then((res) => {
-        if (active && res !== null) setLoaded({ id: noteId, text: res.bodyText });
+        if (active && res !== null) {
+          setLoaded({ id: noteId, version: noteVersion, text: res.bodyText });
+        }
       })
       .catch(() => {
         void 0;
@@ -81,14 +89,20 @@ function useFullNoteBody(note: NoteSummaryView | undefined): string | null {
     return () => {
       active = false;
     };
-  }, [noteId]);
-  return noteId !== undefined && loaded?.id === noteId ? loaded.text : null;
+  }, [noteId, noteVersion]);
+  return noteId !== undefined && loaded?.id === noteId && loaded.version === noteVersion
+    ? loaded.text
+    : null;
 }
 
-function useNoteSearchIds(query: string): ReadonlySet<string> | null {
+function useNoteSearchIds(
+  query: string,
+  notes: ReadonlyArray<NoteSummaryView>,
+): ReadonlySet<string> | null {
   const trimmed = query.trim();
   const [matched, setMatched] = useState<{
     readonly q: string;
+    readonly notes: ReadonlyArray<NoteSummaryView>;
     readonly ids: ReadonlySet<string>;
   } | null>(null);
   useEffect(() => {
@@ -96,7 +110,7 @@ function useNoteSearchIds(query: string): ReadonlySet<string> | null {
     let active = true;
     void callDaemonRpc<ReadonlyArray<string>>("notes.search", { query: trimmed })
       .then((ids) => {
-        if (active) setMatched({ q: trimmed, ids: new Set(ids) });
+        if (active) setMatched({ q: trimmed, notes, ids: new Set(ids) });
       })
       .catch(() => {
         void 0;
@@ -104,7 +118,7 @@ function useNoteSearchIds(query: string): ReadonlySet<string> | null {
     return () => {
       active = false;
     };
-  }, [trimmed]);
+  }, [trimmed, notes]);
   return trimmed.length > 0 && matched?.q === trimmed ? matched.ids : null;
 }
 
@@ -115,7 +129,7 @@ export function NotesLibraryView({ notes, onOpenSearch, onOpenCompose }: NotesLi
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const folders = ["All", ...Array.from(new Set(notes.map((n) => n.folderName))).sort()];
-  const remoteMatchIds = useNoteSearchIds(query);
+  const remoteMatchIds = useNoteSearchIds(query, notes);
   const q = query.trim().toLowerCase();
   const visible = notes.filter((note) => {
     if (folderFilter !== "All" && note.folderName !== folderFilter) return false;

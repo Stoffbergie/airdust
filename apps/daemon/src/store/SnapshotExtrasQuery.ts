@@ -83,23 +83,28 @@ export function queryNoteBody(
   return { id: row.id, bodyText: row.locked === 1 ? "" : row.body_text, locked: row.locked === 1 };
 }
 
-/** Searches full note title, folder, and unlocked body text in `notes_index`. */
+/** Searches full note title, folder, and unlocked body text with Unicode case-folding. */
 export function searchNoteIds(db: DatabaseSync, query: string): Array<string> {
-  const trimmed = query.trim();
-  if (trimmed.length === 0) return [];
-  const escaped = trimmed.replace(/[\\%_]/g, "\\$&");
-  const pattern = `%${escaped}%`;
-  return sqlAll<{ readonly id: string }>(
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) return [];
+  const rows = sqlAll<{
+    readonly id: string;
+    readonly title: string;
+    readonly folder_name: string;
+    readonly body_text: string;
+    readonly locked: number;
+  }>(
     db,
-    `SELECT id FROM notes_index
-     WHERE title LIKE ? ESCAPE '\\'
-        OR folder_name LIKE ? ESCAPE '\\'
-        OR (locked = 0 AND body_text LIKE ? ESCAPE '\\')
-     ORDER BY updated_at DESC`,
-    pattern,
-    pattern,
-    pattern,
-  ).map((r) => r.id);
+    `SELECT id, title, folder_name, body_text, locked FROM notes_index ORDER BY updated_at DESC`,
+  );
+  return rows
+    .filter(
+      (r) =>
+        r.title.toLowerCase().includes(needle) ||
+        r.folder_name.toLowerCase().includes(needle) ||
+        (r.locked === 0 && r.body_text.toLowerCase().includes(needle)),
+    )
+    .map((r) => r.id);
 }
 
 /** Queries contact autocomplete suggestions and recent outbox rows for the workspace snapshot. */
