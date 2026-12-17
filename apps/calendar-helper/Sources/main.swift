@@ -11,6 +11,7 @@ struct ExportedCalendar: Encodable {
     let sourceTitle: String
     let sourceType: String
     let colorHex: String
+    let allowsContentModifications: Bool
 }
 
 struct ExportedAttendee: Encodable {
@@ -46,6 +47,28 @@ struct ExportedEvent: Encodable {
 struct ExportPayload: Encodable {
     let calendars: [ExportedCalendar]
     let events: [ExportedEvent]
+}
+
+struct WriteEventRequest: Decodable {
+    let providerEventId: String?
+    let calendarId: String?
+    let title: String?
+    let notes: String?
+    let location: String?
+    let startMs: Int64?
+    let endMs: Int64?
+    let isAllDay: Bool?
+    let reminderMinutes: Int?
+}
+
+struct WriteEventResponse: Encodable {
+    let ok: Bool
+    let error: String?
+    let providerEventId: String?
+    let icalUid: String?
+    let calendarId: String?
+    let calendarTitle: String?
+    let occurrenceKey: String?
 }
 
 func mapSourceType(_ sourceType: EKSourceType) -> String {
@@ -90,7 +113,7 @@ final class AccessBox: @unchecked Sendable {
     var granted = false
 }
 
-func runSnapshot(daysBack: Int, daysAhead: Int) {
+func requestEventStore() -> EKEventStore? {
     let store = EKEventStore()
     let semaphore = DispatchSemaphore(value: 0)
     let box = AccessBox()
@@ -99,7 +122,18 @@ func runSnapshot(daysBack: Int, daysAhead: Int) {
         semaphore.signal()
     }
     semaphore.wait()
-    guard box.granted else {
+    return box.granted ? store : nil
+}
+
+func printJson<T: Encodable>(_ value: T) {
+    let encoder = JSONEncoder()
+    if let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) {
+        print(text)
+    }
+}
+
+func runSnapshot(daysBack: Int, daysAhead: Int) {
+    guard let store = requestEventStore() else {
         print("{\"error\":\"calendar_permission_denied\"}")
         return
     }
@@ -112,7 +146,8 @@ func runSnapshot(daysBack: Int, daysAhead: Int) {
             sourceId: cal.source.sourceIdentifier,
             sourceTitle: cal.source.title,
             sourceType: mapSourceType(cal.source.sourceType),
-            colorHex: hexColor(cal.cgColor)
+            colorHex: hexColor(cal.cgColor),
+            allowsContentModifications: cal.allowsContentModifications
         )
     }
 
@@ -169,14 +204,146 @@ func runSnapshot(daysBack: Int, daysAhead: Int) {
         cursor = chunkEnd
     }
 
-    let payload = ExportPayload(calendars: exportedCalendars, events: exported)
-    let encoder = JSONEncoder()
-    if let data = try? encoder.encode(payload), let text = String(data: data, encoding: .utf8) {
-        print(text)
+    printJson(ExportPayload(calendars: exportedCalendars, events: exported))
+}
+
+func resolveWritableCalendar(store: EKEventStore, calendarId: String?) -> EKCalendar? {
+    if let id = calendarId, !id.isEmpty, let cal = store.calendar(withIdentifier: id) {
+        return cal.allowsContentModifications ? cal : nil
+    }
+    if let def = store.defaultCalendarForNewEvents, def.allowsContentModifications {
+        return def
+    }
+    return store.calendars(for: .event).first(where: { $0.allowsContentModifications })
+}
+
+func applyFields(event: EKEvent, req: WriteEventRequest) {
+    if let title = req.title { event.title = title }
+    if let notes = req.notes { event.notes = notes }
+    if let location = req.location { event.location = location }
+    if let startMs = req.startMs {
+        event.startDate = Date(timeIntervalSince1970: Double(startMs) / 1000.0)
+    }
+    if let endMs = req.endMs {
+        event.endDate = Date(timeIntervalSince1970: Double(endMs) / 1000.0)
+    }
+    if let isAllDay = req.isAllDay { event.isAllDay = isAllDay }
+    if let mins = req.reminderMinutes, mins >= 0 {
+        event.alarms = [EKAlarm(relativeOffset: TimeInterval(-mins * 60))]
     }
 }
 
-runSnapshot(daysBack: 30, daysAhead: 90)
+func writeFailure(_ code: String) {
+    printJson(WriteEventResponse(
+        ok: false,
+        error: code,
+        providerEventId: nil,
+        icalUid: nil,
+        calendarId: nil,
+        calendarTitle: nil,
+        occurrenceKey: nil
+    ))
+}
+
+func runWriteCommand(mode: String) {
+    guard let store = requestEventStore() else {
+        writeFailure("calendar_permission_denied")
+        return
+    }
+    let stdinData = FileHandle.standardInput.readDataToEndOfFile()
+    guard let req = try? JSONDecoder().decode(WriteEventRequest.self, from: stdinData) else {
+        writeFailure("invalid_request_json")
+        return
+    }
+    if mode == "--create" {
+        guard let cal = resolveWritableCalendar(store: store, calendarId: req.calendarId) else {
+            writeFailure("calendar_not_writable")
+            return
+        }
+        let ev = EKEvent(eventStore: store)
+        ev.calendar = cal
+        applyFields(event: ev, req: req)
+        do {
+            try store.save(ev, span: .thisEvent, commit: true)
+            let occDate: Date = ev.occurrenceDate ?? ev.startDate ?? Date()
+            let occMs = Int64(occDate.timeIntervalSince1970 * 1000)
+            printJson(WriteEventResponse(
+                ok: true,
+                error: nil,
+                providerEventId: ev.eventIdentifier,
+                icalUid: ev.calendarItemExternalIdentifier ?? ev.eventIdentifier,
+                calendarId: cal.calendarIdentifier,
+                calendarTitle: cal.title,
+                occurrenceKey: "orig:\(occMs)"
+            ))
+        } catch {
+            writeFailure("eventkit_save_failed")
+        }
+        return
+    }
+    guard let pid = req.providerEventId, !pid.isEmpty, let ev = store.event(withIdentifier: pid) else {
+        writeFailure("event_not_found")
+        return
+    }
+    guard ev.calendar.allowsContentModifications else {
+        writeFailure("calendar_not_writable")
+        return
+    }
+    if ev.hasRecurrenceRules {
+        writeFailure("recurring_event_unsupported")
+        return
+    }
+    if mode == "--delete" {
+        let deletedCalId = ev.calendar.calendarIdentifier
+        let deletedCalTitle = ev.calendar.title
+        do {
+            try store.remove(ev, span: .thisEvent, commit: true)
+            printJson(WriteEventResponse(
+                ok: true,
+                error: nil,
+                providerEventId: pid,
+                icalUid: nil,
+                calendarId: deletedCalId,
+                calendarTitle: deletedCalTitle,
+                occurrenceKey: nil
+            ))
+        } catch {
+            writeFailure("eventkit_delete_failed")
+        }
+        return
+    }
+    if let targetCalId = req.calendarId, !targetCalId.isEmpty, targetCalId != ev.calendar.calendarIdentifier {
+        guard let nextCal = store.calendar(withIdentifier: targetCalId), nextCal.allowsContentModifications else {
+            writeFailure("calendar_not_writable")
+            return
+        }
+        ev.calendar = nextCal
+    }
+    applyFields(event: ev, req: req)
+    do {
+        try store.save(ev, span: .thisEvent, commit: true)
+        let occDate: Date = ev.occurrenceDate ?? ev.startDate ?? Date()
+        let occMs = Int64(occDate.timeIntervalSince1970 * 1000)
+        printJson(WriteEventResponse(
+            ok: true,
+            error: nil,
+            providerEventId: ev.eventIdentifier,
+            icalUid: ev.calendarItemExternalIdentifier ?? ev.eventIdentifier,
+            calendarId: ev.calendar.calendarIdentifier,
+            calendarTitle: ev.calendar.title,
+            occurrenceKey: "orig:\(occMs)"
+        ))
+    } catch {
+        writeFailure("eventkit_save_failed")
+    }
+}
+
+let args = CommandLine.arguments
+if args.count >= 2 && (args[1] == "--create" || args[1] == "--update" || args[1] == "--delete") {
+    runWriteCommand(mode: args[1])
+} else {
+    runSnapshot(daysBack: 30, daysAhead: 90)
+}
 #else
 print("{\"calendars\":[],\"events\":[]}")
 #endif

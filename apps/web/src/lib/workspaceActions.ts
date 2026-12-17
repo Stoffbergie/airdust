@@ -20,6 +20,8 @@ import type { NavSection } from "./workspaceTypes.ts";
 
 /** Context needed to create daemon-backed workspace action dispatchers. */
 export interface WorkspaceActionContext {
+  readonly allowSend: boolean;
+  readonly allowWriteback: boolean;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly agents: ReadonlyArray<AgentConnectionView>;
   readonly refreshSnapshot: () => Promise<void>;
@@ -64,15 +66,22 @@ export interface StageNewMailInput {
 
 async function cancelStagedReply(
   ctx: WorkspaceActionContext,
-  inboxId: string,
+  inboxId: string | undefined,
   outboxId: string,
 ): Promise<void> {
   try {
-    await callDaemonRpc("outbox.cancel", { outboxId });
+    const res = await callDaemonRpc<{ readonly cancelled?: boolean }>("outbox.cancel", {
+      outboxId,
+    });
     await ctx.refreshSnapshot();
-    ctx.setMailDetail(await callDaemonRpc<MailThreadDetail | null>("mail.getDetail", { inboxId }));
+    if (inboxId !== undefined) {
+      ctx.setMailDetail(
+        await callDaemonRpc<MailThreadDetail | null>("mail.getDetail", { inboxId }),
+      );
+    }
+    toast(res.cancelled === true ? "Cancelled queued send" : "Message is already sending or sent");
   } catch (err) {
-    toastRpcError(err, "Failed to cancel staged reply");
+    toastRpcError(err, "Failed to cancel staged message");
   }
 }
 
@@ -81,12 +90,15 @@ async function runStageMailReply(
   input: StageMailReplyInput,
 ): Promise<boolean> {
   try {
-    const res = await callDaemonRpc<{ readonly outboxId: string }>("mail.stageReply", { ...input });
+    const res = await callDaemonRpc<{ readonly outboxId: string; readonly state: string }>(
+      "mail.stageReply",
+      { ...input },
+    );
     await ctx.refreshSnapshot();
     ctx.setMailDetail(
       await callDaemonRpc<MailThreadDetail | null>("mail.getDetail", { inboxId: input.inboxId }),
     );
-    toast("Reply staged locally", {
+    toast(res.state === "pending_undo" ? "Reply queued to send" : "Reply staged locally", {
       action: {
         label: "Cancel",
         onAction: () => {
@@ -97,6 +109,38 @@ async function runStageMailReply(
     return true;
   } catch (err) {
     toastRpcError(err, "Failed to stage mail reply");
+    return false;
+  }
+}
+
+async function runStageNewMail(
+  ctx: WorkspaceActionContext,
+  input: StageNewMailInput,
+): Promise<boolean> {
+  try {
+    const res = await callDaemonRpc<{ readonly outboxId: string; readonly state: string }>(
+      "mail.stageNew",
+      { ...input },
+    );
+    await ctx.refreshSnapshot();
+    const hasAttachments = (input.attachmentNames?.length ?? 0) > 0;
+    let label = "Email staged locally";
+    if (res.state === "pending_undo") {
+      label = "Email queued to send";
+    } else if (hasAttachments && ctx.allowSend) {
+      label = "Email staged locally (attachments are not sent yet)";
+    }
+    toast(label, {
+      action: {
+        label: "Cancel",
+        onAction: () => {
+          void cancelStagedReply(ctx, undefined, res.outboxId);
+        },
+      },
+    });
+    return true;
+  } catch (err) {
+    toastRpcError(err, "Failed to stage email");
     return false;
   }
 }
@@ -119,18 +163,15 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
   };
   return {
     settleItem: (id: string) => runRemoval(id, "inbox.settle", { id }, "Settled locally"),
-    archiveItem: (id: string) => runRemoval(id, "inbox.archive", { id }, "Archived locally"),
-    deleteItem: (id: string) => runRemoval(id, "inbox.delete", { id }, "Removed from inbox"),
+    archiveItem: (id: string) =>
+      runRemoval(id, "inbox.archive", { id }, ctx.allowWriteback ? "Archived" : "Archived locally"),
+    deleteItem: (id: string) =>
+      runRemoval(id, "inbox.delete", { id }, ctx.allowWriteback ? "Deleted" : "Removed from inbox"),
     toggleFlag: (id: string) => void runRpcWithToast(ctx, { method: "inbox.flag", params: { id } }),
     snoozeItem: (id: string, label: string, wakeAt?: number) =>
       runRemoval(id, "inbox.snooze", { id, label, wakeAt }, `Snoozed until ${label}`),
     stageMailReply: (input: StageMailReplyInput): Promise<boolean> => runStageMailReply(ctx, input),
-    stageNewMail: (input: StageNewMailInput): Promise<boolean> =>
-      runRpcWithToast(ctx, {
-        method: "mail.stageNew",
-        params: { ...input },
-        toastText: "Email staged locally",
-      }),
+    stageNewMail: (input: StageNewMailInput): Promise<boolean> => runStageNewMail(ctx, input),
   };
 }
 
@@ -146,20 +187,26 @@ function createDraftActions(ctx: WorkspaceActionContext) {
     approveDraft: (inboxId: string) => {
       void (async () => {
         try {
-          const res = await callDaemonRpc<{ readonly outboxId: string } | null>(
-            "drafts.stageApprove",
-            { inboxId },
-          );
+          const res = await callDaemonRpc<{
+            readonly outboxId: string;
+            readonly state: string;
+          } | null>("drafts.stageApprove", { inboxId });
           clearRemovedSelection(ctx, inboxId);
           await ctx.refreshSnapshot();
-          toast("Draft approved & staged in outbox (no-send mode)", {
-            action: {
-              label: "Undo",
-              onAction: () => {
-                void undoInboxItem(ctx, inboxId, res?.outboxId);
+          const queued = res?.state === "pending_undo";
+          toast(
+            queued
+              ? "Draft approved — sending in 5s"
+              : "Draft approved & staged in outbox (no-send mode)",
+            {
+              action: {
+                label: "Undo",
+                onAction: () => {
+                  void undoInboxItem(ctx, inboxId, res?.outboxId);
+                },
               },
             },
-          });
+          );
         } catch (err) {
           toastRpcError(err, "Failed to approve draft");
         }

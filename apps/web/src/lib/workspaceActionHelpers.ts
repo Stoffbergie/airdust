@@ -60,8 +60,14 @@ export async function undoInboxItem(
   outboxId?: string,
 ): Promise<void> {
   try {
-    await callDaemonRpc("inbox.undo", { id: inboxId, outboxId });
+    const res = await callDaemonRpc<{ readonly writebackCancelled?: boolean }>("inbox.undo", {
+      id: inboxId,
+      outboxId,
+    });
     await ctx.refreshSnapshot();
+    if (res.writebackCancelled === false) {
+      toast("Restored in Airdust — already moved in Apple Mail");
+    }
   } catch (err) {
     toastRpcError(err, "Undo failed");
   }
@@ -126,17 +132,19 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
       })();
     },
     saveCalendarEvent: (input: CalendarEventMutationInput) => {
+      const updatedLabel = ctx.allowWriteback ? "Event updated" : "Event updated locally";
+      const createdLabel = ctx.allowWriteback ? "Event created" : "Event created locally";
       void runRpcWithToast(ctx, {
         method: "calendar.upsertEvent",
         params: { ...input },
-        toastText: input.id !== undefined ? "Event updated locally" : "Event created locally",
+        toastText: input.id !== undefined ? updatedLabel : createdLabel,
       });
     },
     deleteCalendarEvent: (eventId: string) => {
       void runRpcWithToast(ctx, {
         method: "calendar.deleteEvent",
         params: { eventId },
-        toastText: "Event deleted locally",
+        toastText: ctx.allowWriteback ? "Event deleted" : "Event deleted locally",
       });
     },
   };

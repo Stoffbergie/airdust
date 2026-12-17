@@ -1,5 +1,6 @@
 import type { RsvpStatus } from "@airdust/contracts";
 
+import type { MailWritebackAction } from "../adapters/mail/mailWriteback.ts";
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import {
   deleteLocalCalendarEvent,
@@ -24,7 +25,7 @@ import {
 } from "../store/InboxMutations.ts";
 import { queryHoverPeek, querySnoozeContext } from "../store/InboxPeekQuery.ts";
 import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
-import { sqlAll } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import { queryNoteBody, searchNoteIds } from "../store/SnapshotExtrasQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -49,6 +50,11 @@ export interface DaemonRpcContext {
   readonly lastEventKitStatus?: (() => "unknown" | "granted" | "denied") | undefined;
   readonly onSourcesChanged?: (() => void) | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
+  readonly onMailWriteback?: ((inboxId: string, action: MailWritebackAction) => void) | undefined;
+  readonly onCancelMailWriteback?: ((inboxId: string) => boolean) | undefined;
+  readonly onCalendarUpsertWriteback?: ((eventId: string, isNew: boolean) => void) | undefined;
+  readonly onCalendarDeleteWriteback?: ((providerEventId: string | undefined) => void) | undefined;
+  readonly onOutboxStaged?: (() => void) | undefined;
   readonly onMutate: () => void;
 }
 
@@ -77,19 +83,34 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     return mutate(ctx);
   },
   "inbox.archive": (ctx, p) => {
-    setInboxItemState(ctx.store, { id: str(p, "id"), state: "archived" });
+    const id = str(p, "id");
+    setInboxItemState(ctx.store, { id, state: "archived" });
+    ctx.onMailWriteback?.(id, "archive");
     return mutate(ctx);
   },
   "inbox.delete": (ctx, p) => {
-    setInboxItemState(ctx.store, { id: str(p, "id"), state: "deleted" });
+    const id = str(p, "id");
+    setInboxItemState(ctx.store, { id, state: "deleted" });
+    ctx.onMailWriteback?.(id, "trash");
     return mutate(ctx);
   },
   "inbox.markRead": (ctx, p) => {
-    markInboxItemRead(ctx.store, str(p, "id"));
+    const id = str(p, "id");
+    markInboxItemRead(ctx.store, id);
+    ctx.onMailWriteback?.(id, "markRead");
     return mutate(ctx);
   },
   "inbox.flag": (ctx, p) => {
-    toggleInboxItemFlag(ctx.store, str(p, "id"));
+    const id = str(p, "id");
+    toggleInboxItemFlag(ctx.store, id);
+    const row = sqlGet<{ readonly flagged: number }>(
+      ctx.store.db,
+      `SELECT flagged FROM inbox_items WHERE id = ?`,
+      id,
+    );
+    if (row !== undefined) {
+      ctx.onMailWriteback?.(id, row.flagged === 1 ? "flag" : "unflag");
+    }
     return mutate(ctx);
   },
   "inbox.snooze": (ctx, p) => {
@@ -102,8 +123,10 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     return mutate(ctx);
   },
   "inbox.undo": (ctx, p) => {
+    const id = str(p, "id");
     applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
-    return mutate(ctx);
+    const writebackCancelled = ctx.onCancelMailWriteback?.(id) ?? true;
+    return mutate(ctx, { ok: true, writebackCancelled });
   },
   "inbox.hoverPeek": (ctx, p) => queryHoverPeek(ctx.store.db, str(p, "id"), ctx.nowMs()) ?? null,
   "inbox.snoozeContext": (ctx) => querySnoozeContext(ctx.store.db, ctx.nowMs()),
@@ -114,32 +137,30 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
     const acc = resolveMailAccount(ctx.store, p, inboxId);
-    return mutate(
-      ctx,
-      stageMailReply(ctx.store, {
-        inboxId,
-        accountId: acc.accountId,
-        accountAddress: acc.accountAddress,
-        body: str(p, "body"),
-        recipients: optStr(p, "recipients"),
-      }),
-    );
+    const res = stageMailReply(ctx.store, {
+      inboxId,
+      accountId: acc.accountId,
+      accountAddress: acc.accountAddress,
+      body: str(p, "body"),
+      recipients: optStr(p, "recipients"),
+    });
+    ctx.onOutboxStaged?.();
+    return mutate(ctx, res);
   },
   "mail.stageNew": (ctx, p) => {
     const acc = resolveMailAccount(ctx.store, p);
-    return mutate(
-      ctx,
-      stageNewMail(ctx.store, {
-        accountId: acc.accountId,
-        accountAddress: acc.accountAddress,
-        to: str(p, "to"),
-        subject: str(p, "subject"),
-        body: str(p, "body"),
-        attachmentNames: Array.isArray(p["attachmentNames"])
-          ? (p["attachmentNames"] as Array<string>)
-          : undefined,
-      }),
-    );
+    const res = stageNewMail(ctx.store, {
+      accountId: acc.accountId,
+      accountAddress: acc.accountAddress,
+      to: str(p, "to"),
+      subject: str(p, "subject"),
+      body: str(p, "body"),
+      attachmentNames: Array.isArray(p["attachmentNames"])
+        ? (p["attachmentNames"] as Array<string>)
+        : undefined,
+    });
+    ctx.onOutboxStaged?.();
+    return mutate(ctx, res);
   },
   "chat.getStream": (ctx, p) =>
     queryChatMessages(ctx.store.db, { channelId: str(p, "channelId"), nowMs: ctx.nowMs() }),
@@ -183,17 +204,26 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     });
     return mutate(ctx);
   },
-  "calendar.upsertEvent": (ctx, p) =>
-    mutate(ctx, {
-      eventId: upsertLocalCalendarEvent(
-        ctx.store,
-        buildCalendarMutation(p),
-        ctx.nowMs(),
-        ctx.mode === "local-fixtures",
-      ),
-    }),
+  "calendar.upsertEvent": (ctx, p) => {
+    const isNew = typeof p["id"] !== "string" || p["id"].trim().length === 0;
+    const eventId = upsertLocalCalendarEvent(
+      ctx.store,
+      buildCalendarMutation(p),
+      ctx.nowMs(),
+      ctx.mode === "local-fixtures",
+    );
+    ctx.onCalendarUpsertWriteback?.(eventId, isNew);
+    return mutate(ctx, { eventId });
+  },
   "calendar.deleteEvent": (ctx, p) => {
-    deleteLocalCalendarEvent(ctx.store, str(p, "eventId"));
+    const eventId = str(p, "eventId");
+    const existing = sqlGet<{ readonly provider_event_id: string }>(
+      ctx.store.db,
+      `SELECT provider_event_id FROM calendar_events WHERE id = ?`,
+      eventId,
+    );
+    deleteLocalCalendarEvent(ctx.store, eventId);
+    ctx.onCalendarDeleteWriteback?.(existing?.provider_event_id);
     return mutate(ctx);
   },
   "drafts.update": (ctx, p) => {
@@ -209,8 +239,11 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     });
     return mutate(ctx);
   },
-  "drafts.stageApprove": (ctx, p) =>
-    mutate(ctx, stageApproveAgentDraft(ctx.store, str(p, "inboxId")) ?? null),
+  "drafts.stageApprove": (ctx, p) => {
+    const res = stageApproveAgentDraft(ctx.store, str(p, "inboxId")) ?? null;
+    if (res !== null) ctx.onOutboxStaged?.();
+    return mutate(ctx, res);
+  },
   "drafts.createLocal": (ctx, p) => {
     const acc = resolveMailAccount(ctx.store, p);
     return mutate(ctx, {

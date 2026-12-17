@@ -9,6 +9,7 @@ import { packEventRowid, toPartitionTableName } from "@airdust/shared/accountKey
 import {
   type ConnectionMacRecord,
   hashBearerToken,
+  loadOrCreateMacSecret,
   serializeMacRecord,
   tightenSqliteFilePermissions,
 } from "./connectionMac.ts";
@@ -23,7 +24,7 @@ import {
   type UpsertItemInput,
 } from "./StoreFtsHelpers.ts";
 
-export { type ConnectionMacRecord, hashBearerToken };
+export { type ConnectionMacRecord, hashBearerToken, loadOrCreateMacSecret };
 
 /** Options for opening the single-file WAL `store.sqlite` database. */
 export interface StoreDbOptions {
@@ -285,9 +286,11 @@ export class StoreDb {
     readonly kind: string;
     readonly summary: string;
     readonly payload: unknown;
+    readonly forceNoSend?: boolean | undefined;
   }): { readonly id: string; readonly state: "staged_no_send" | "pending_undo" } {
     const id = `outbox-${options.opId}`;
-    const state = this.allowSend ? "pending_undo" : "staged_no_send";
+    const state =
+      this.allowSend && options.forceNoSend !== true ? "pending_undo" : "staged_no_send";
     const now = Date.now();
     this.db
       .prepare(

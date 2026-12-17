@@ -133,6 +133,12 @@ export function stageApproveAgentDraft(
     if (updated.changes === 0) {
       return undefined;
     }
+    const domain = row.account_address.includes("@")
+      ? row.account_address.split("@")[1]?.replace(/[^a-zA-Z0-9.-]/g, "") || "airdust.local"
+      : "airdust.local";
+    const messageId =
+      row.kind === "mail" ? `<airdust-${NodeCrypto.randomUUID()}@${domain}>` : undefined;
+    const hasAttachments = parseJsonSafe<Array<unknown>>(row.attachments_json, []).length > 0;
     const staged = store.stageOutboxAction({
       opId: `approve-${row.id}-${String(Date.now())}-${NodeCrypto.randomUUID().slice(0, 6)}`,
       accountId: row.account_id,
@@ -144,6 +150,7 @@ export function stageApproveAgentDraft(
         kind: row.kind,
         inboxId,
         subject: row.subject,
+        messageId,
         channelId: row.channel_id ?? undefined,
         channelName: row.channel_name ?? undefined,
         toJson: row.to_json,
@@ -152,6 +159,7 @@ export function stageApproveAgentDraft(
         closingText: row.closing_text,
         attachmentsJson: row.attachments_json,
       },
+      forceNoSend: row.kind !== "mail" || hasAttachments,
     });
     setInboxItemState(store, { id: inboxId, state: "settled" });
     return { outboxId: staged.id, state: staged.state };

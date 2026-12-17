@@ -158,6 +158,7 @@ export function stageChatMessage(
       kind: options.parentId !== undefined ? "chat_thread_reply" : "chat_message",
       summary: `Post to ${ch.name}`,
       payload: { itemId, ...options },
+      forceNoSend: true,
     });
     return { itemId, outboxId: staged.id };
   });

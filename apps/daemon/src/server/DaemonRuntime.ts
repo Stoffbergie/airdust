@@ -8,14 +8,14 @@ import { defaultDataDir } from "@airdust/shared/dataDir";
 import { runProviderSyncPass } from "../adapters/syncAllProviders.ts";
 import { syncLiveEventKitAsync } from "../adapters/syncLiveProviders.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
-import { hashBearerToken, loadOrCreateMacSecret } from "../store/connectionMac.ts";
 import { migrateLegacyMacDataDir } from "../store/legacyMigration.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import { SearchLane } from "../store/SearchLane.ts";
-import { StoreDb } from "../store/StoreDb.ts";
+import { hashBearerToken, loadOrCreateMacSecret, StoreDb } from "../store/StoreDb.ts";
 import { dispatchDaemonRpc } from "./DaemonRpcHandlers.ts";
+import { WritebackCoordinator } from "./WritebackCoordinator.ts";
 
 /** Options for bootstrapping the local `airdustd` runtime. */
 export interface DaemonRuntimeOptions {
@@ -38,6 +38,7 @@ export class DaemonRuntime {
   readonly searchLane: SearchLane;
   readonly daemonVersion = "0.1.1";
   private readonly listeners = new Set<(revision: number) => void>();
+  private readonly writeback: WritebackCoordinator;
   private syncTimer: ReturnType<typeof setInterval> | undefined;
   private eventKitInFlight = false;
   private lastEventKitStatus: "unknown" | "granted" | "denied" = "unknown";
@@ -68,6 +69,22 @@ export class DaemonRuntime {
       allowWriteback: initialAllowWriteback,
     });
     this.store.setSafetyPolicy(resolvedSafety);
+    if (!resolvedSafety.allowSend) {
+      this.store.db
+        .prepare(
+          `UPDATE outbox SET state = 'staged_no_send', updated_at = ? WHERE state = 'pending_undo'`,
+        )
+        .run(Date.now());
+    }
+    this.writeback = new WritebackCoordinator({
+      store: this.store,
+      mode: this.mode,
+      dataDir: this.dataDir,
+      onNotify: () => this.notifyListeners(),
+      onRefreshEventKit: () => {
+        void this.refreshLiveEventKit();
+      },
+    });
     this.syncAllSources();
     if (this.mode === "live") {
       void this.refreshLiveEventKit();
@@ -116,6 +133,7 @@ export class DaemonRuntime {
         this.notifyListeners();
       }
       void this.refreshLiveEventKit();
+      void this.writeback.runOutboxTick();
     }, intervalMs);
     this.syncTimer.unref();
   }
@@ -213,6 +231,13 @@ export class DaemonRuntime {
           this.store.bumpRevision();
           this.notifyListeners();
         },
+        onMailWriteback: (inboxId, action) => this.writeback.triggerMailWriteback(inboxId, action),
+        onCancelMailWriteback: (inboxId) => this.writeback.cancelPendingMailWriteback(inboxId),
+        onCalendarUpsertWriteback: (eventId, isNew) =>
+          this.writeback.triggerCalendarUpsert(eventId, isNew),
+        onCalendarDeleteWriteback: (providerEventId) =>
+          this.writeback.triggerCalendarDelete(providerEventId),
+        onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
         onMutate: () => {
           this.notifyListeners();
         },
@@ -241,6 +266,7 @@ export class DaemonRuntime {
       clearInterval(this.syncTimer);
       this.syncTimer = undefined;
     }
+    this.writeback.dispose();
     this.searchLane.close();
     this.store.close();
   }
