@@ -10,16 +10,28 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function formatInlineMarkdown(escapedLine: string): string {
-  let out = escapedLine;
-  out = out.replace(
-    /\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^)\s]+)\)/g,
-    '<a href="$2" rel="noopener noreferrer">$1</a>',
-  );
+function formatTextSpan(escaped: string): string {
+  let out = escaped;
   out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?;:])/g, "$1<em>$2</em>");
   out = out.replace(/&lt;u&gt;((?:(?!&lt;\/u&gt;)[^\n])+?)&lt;\/u&gt;/g, "<u>$1</u>");
   return out;
+}
+
+const LINK_RE = /\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^)\s]+)\)/g;
+
+function formatInlineMarkdown(escapedLine: string): string {
+  let out = "";
+  let lastIndex = 0;
+  for (const match of escapedLine.matchAll(LINK_RE)) {
+    const start = match.index;
+    out += formatTextSpan(escapedLine.slice(lastIndex, start));
+    const label = match[1] ?? "";
+    const url = match[2] ?? "";
+    out += `<a href="${url}" rel="noopener noreferrer">${formatTextSpan(label)}</a>`;
+    lastIndex = start + match[0].length;
+  }
+  return out + formatTextSpan(escapedLine.slice(lastIndex));
 }
 
 function flushList(items: Array<string>, blocks: Array<string>): void {

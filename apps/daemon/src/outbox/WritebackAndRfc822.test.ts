@@ -71,7 +71,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
       to: ["annelie@tidewell.co"],
       subject: "Formatted",
       bodyText:
-        "Hello **bold** _italic_ <u>A & B</u> [Docs](https://example.com) [bad](javascript:alert(1)) <script>x</script>\n- Item 1\n> Quote",
+        "Hello **bold** _italic_ <u>A & B</u> [Docs](https://example.com/**a**/_b_) [bad](javascript:alert(1)) <script>x</script>\n- Item 1\n> Quote",
       messageId: "<msg-rich@tidewell.co>",
       date: new Date(Date.UTC(2026, 11, 17, 10, 0, 0)),
     });
@@ -88,7 +88,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
     expect(decodedHtml).toContain("<em>italic</em>");
     expect(decodedHtml).toContain("<u>A &amp; B</u>");
     expect(decodedHtml).toContain(
-      '<a href="https://example.com" rel="noopener noreferrer">Docs</a>',
+      '<a href="https://example.com/**a**/_b_" rel="noopener noreferrer">Docs</a>',
     );
     expect(decodedHtml).toContain("<ul><li>Item 1</li></ul>");
     expect(decodedHtml).toContain("<blockquote");
