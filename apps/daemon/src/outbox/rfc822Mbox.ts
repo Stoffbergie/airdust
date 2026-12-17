@@ -1,4 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeCrypto from "node:crypto";
+
+import { renderMailHtmlFromMarkdown } from "./markdownMailHtml.ts";
+
 const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n]+\.[^\s@<>",;\r\n]+$/;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTHS = [
@@ -87,7 +91,41 @@ function foldBase64(b64: string): string {
   return lines.join("\r\n");
 }
 
-/** Builds a safe CRLF-delimited RFC 5322 UTF-8 plain-text message with explicit `Message-ID`. */
+function buildBodyParts(bodyText: string): {
+  readonly contentTypeHeader: string;
+  readonly body: string;
+} {
+  const plainB64 = foldBase64(Buffer.from(bodyText, "utf8").toString("base64"));
+  const renderedHtml = renderMailHtmlFromMarkdown(bodyText);
+  if (renderedHtml === null) {
+    return {
+      contentTypeHeader:
+        'Content-Type: text/plain; charset="UTF-8"\r\nContent-Transfer-Encoding: base64',
+      body: plainB64,
+    };
+  }
+  const htmlB64 = foldBase64(Buffer.from(renderedHtml, "utf8").toString("base64"));
+  const boundary = `airdust-alt-${NodeCrypto.randomBytes(12).toString("hex")}`;
+  const multipartBody = [
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    plainB64,
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    htmlB64,
+    `--${boundary}--`,
+  ].join("\r\n");
+  return {
+    contentTypeHeader: `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    body: multipartBody,
+  };
+}
+
+/** Builds a safe CRLF-delimited RFC 5322 UTF-8 message (plain text or multipart/alternative HTML). */
 export function buildRfc822PlainTextMessage(input: Rfc822MessageInput): Uint8Array {
   const from = assertCleanHeaderValue("From", input.from);
   if (!isValidEmailAddress(from)) {
@@ -117,13 +155,9 @@ export function buildRfc822PlainTextMessage(input: Rfc822MessageInput): Uint8Arr
     const cleanReply = assertCleanHeaderValue("In-Reply-To", input.inReplyTo);
     headers.push(`In-Reply-To: ${cleanReply}`, `References: ${cleanReply}`);
   }
-  headers.push(
-    "MIME-Version: 1.0",
-    'Content-Type: text/plain; charset="UTF-8"',
-    "Content-Transfer-Encoding: base64",
-  );
-  const bodyB64 = foldBase64(Buffer.from(input.bodyText, "utf8").toString("base64"));
-  return new TextEncoder().encode(`${headers.join("\r\n")}\r\n\r\n${bodyB64}\r\n`);
+  const payload = buildBodyParts(input.bodyText);
+  headers.push("MIME-Version: 1.0", payload.contentTypeHeader);
+  return new TextEncoder().encode(`${headers.join("\r\n")}\r\n\r\n${payload.body}\r\n`);
 }
 
 function separatorLine(date: Date): string {

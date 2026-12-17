@@ -20,10 +20,7 @@ function StagedReplyRow(props: {
   readonly onEnableSend: () => void;
 }) {
   const { reply } = props;
-  const canCancel =
-    reply.outboxState === undefined ||
-    reply.outboxState === "staged" ||
-    reply.outboxState === "pending_undo";
+  const canCancel = reply.outboxState === "staged_no_send" || reply.outboxState === "pending_undo";
   const metaText =
     reply.recipients !== undefined
       ? `to ${reply.recipients} · via ${reply.account}`

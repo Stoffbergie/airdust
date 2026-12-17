@@ -119,9 +119,10 @@ function mapMailMessage(
 
 function formatOutboxStatusLabel(state: string): string {
   if (state === "pending_undo") return "Queued to send";
-  if (state === "sending") return "Sending…";
-  if (state === "sent") return "Sent";
+  if (state === "dispatching") return "Sending…";
+  if (state === "confirmed") return "Sent";
   if (state === "failed") return "Send failed";
+  if (state === "uncertain") return "Delivery unconfirmed";
   return "Staged (no-send)";
 }
 
@@ -157,7 +158,7 @@ function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
       body: parsed.body ?? "",
       account: r.account_address,
       recipients: parsed.recipients,
-      stagedNoSend: r.state === "staged",
+      stagedNoSend: r.state === "staged_no_send",
       outboxState: r.state,
     };
   });

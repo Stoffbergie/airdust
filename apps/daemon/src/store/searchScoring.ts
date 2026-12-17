@@ -49,7 +49,35 @@ export function scoreSearchHit(args: {
   return base + recencyBoost + titleMatch + senderMatch;
 }
 
-/** Scores a fuzzy/subsequence candidate strictly below real FTS hits (`< 0.06`). */
+function countSharedChars(q: string, text: string): number {
+  let shared = 0;
+  const uniq = new Set(q);
+  for (const ch of uniq) {
+    if (text.includes(ch)) shared += 1;
+  }
+  return shared / Math.max(1, uniq.size);
+}
+
+function countMatchedBigrams(q: string, text: string): number {
+  let matched = 0;
+  for (let i = 0; i < q.length - 1; i += 1) {
+    if (text.includes(q.slice(i, i + 2))) matched += 1;
+  }
+  return matched;
+}
+
+function countSubseqChars(q: string, text: string): number {
+  let qi = 0;
+  for (let i = 0; i < text.length && qi < q.length; i += 1) {
+    if (text[i] === q[qi]) qi += 1;
+  }
+  return qi;
+}
+
+/**
+ * Scores a fuzzy/subsequence candidate strictly below real FTS hits (`< 0.06`), rejecting unrelated
+ * text.
+ */
 export function scoreFuzzyCandidate(args: {
   readonly queryLower: string;
   readonly haystack: string;
@@ -60,20 +88,19 @@ export function scoreFuzzyCandidate(args: {
   const q = args.queryLower;
   const text = args.haystack.toLowerCase();
   const ageDays = Math.max(0, (args.nowMs - args.createdAt) / 86_400_000);
-  const recency = 0.008 / (1 + ageDays / 10);
+  const recency = 0.004 / (1 + ageDays / 10);
   if (q.length === 0) return null;
   if (text.includes(q)) return 0.045 + recency;
-  let qi = 0;
-  for (let i = 0; i < text.length && qi < q.length; i += 1) {
-    if (text[i] === q[qi]) qi += 1;
-  }
-  const fullSubseq = qi === q.length;
-  if (args.requireStrongMatch && !fullSubseq) return null;
-  let sharedChars = 0;
-  const uniq = new Set(q);
-  for (const ch of uniq) {
-    if (text.includes(ch)) sharedChars += 1;
-  }
-  const charOverlap = sharedChars / Math.max(1, uniq.size);
-  return (qi / q.length) * 0.02 + charOverlap * 0.01 + recency;
+  if (q.length === 1) return null;
+  const qi = countSubseqChars(q, text);
+  if (qi === q.length) return 0.032 + recency;
+  if (args.requireStrongMatch) return null;
+  const charOverlap = countSharedChars(q, text);
+  const matchedBigrams = countMatchedBigrams(q, text);
+  const subseqRatio = qi / q.length;
+  const bigramRatio = matchedBigrams / (q.length - 1);
+  const passesBigram = matchedBigrams >= 1 && charOverlap >= 0.5;
+  const passesSubseq = subseqRatio >= 0.6 && charOverlap >= 0.6;
+  if (!passesBigram && !passesSubseq) return null;
+  return Math.min(0.044, bigramRatio * 0.022 + subseqRatio * 0.012 + charOverlap * 0.01) + recency;
 }

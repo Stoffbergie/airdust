@@ -64,6 +64,36 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
     const text = new TextDecoder().decode(raw);
     expect(text).toContain("Subject: =?UTF-8?B?");
     expect(text).toContain("Message-ID: <msg-1@tidewell.co>");
+    expect(text).toContain('Content-Type: text/plain; charset="UTF-8"');
+
+    const richRaw = buildRfc822PlainTextMessage({
+      from: "dirk@tidewell.co",
+      to: ["annelie@tidewell.co"],
+      subject: "Formatted",
+      bodyText:
+        "Hello **bold** _italic_ <u>A & B</u> [Docs](https://example.com) [bad](javascript:alert(1)) <script>x</script>\n- Item 1\n> Quote",
+      messageId: "<msg-rich@tidewell.co>",
+      date: new Date(Date.UTC(2026, 11, 17, 10, 0, 0)),
+    });
+    const richText = new TextDecoder().decode(richRaw);
+    expect(richText).toContain("Content-Type: multipart/alternative;");
+    const htmlPartB64 =
+      richText
+        .split(
+          'Content-Type: text/html; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n',
+        )[1]
+        ?.split("\r\n--")[0] ?? "";
+    const decodedHtml = Buffer.from(htmlPartB64.replace(/\r\n/g, ""), "base64").toString("utf8");
+    expect(decodedHtml).toContain("<strong>bold</strong>");
+    expect(decodedHtml).toContain("<em>italic</em>");
+    expect(decodedHtml).toContain("<u>A &amp; B</u>");
+    expect(decodedHtml).toContain(
+      '<a href="https://example.com" rel="noopener noreferrer">Docs</a>',
+    );
+    expect(decodedHtml).toContain("<ul><li>Item 1</li></ul>");
+    expect(decodedHtml).toContain("<blockquote");
+    expect(decodedHtml).not.toContain("<script>");
+    expect(decodedHtml).not.toContain('href="javascript:');
 
     const mboxText = new TextDecoder().decode(
       toMbox(
