@@ -1,12 +1,12 @@
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
 
-import { recomputeVisibleOverlapColumns } from "../lib/calendarColors.ts";
 import {
   formatCalendarPeriodHeading,
   formatDateKeyParts,
   getCalendarMonthMeta,
 } from "../lib/calendarDates.ts";
+import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
@@ -238,6 +238,7 @@ export function CalendarAgendaView({
             selectedDay={selectedDay}
             events={filteredEvents}
             accountsById={accountsById}
+            hiddenAccountIds={hiddenAccountIds}
             rsvpById={rsvpById}
             onOpenEventModal={onOpenEventModal}
             onSelectDay={(day) => {
@@ -253,6 +254,7 @@ export function CalendarAgendaView({
             selectedDay={selectedDay}
             dayEvents={dayEvents}
             accountsById={accountsById}
+            hiddenAccountIds={hiddenAccountIds}
             rsvpById={rsvpById}
             onOpenEventModal={onOpenEventModal}
           />

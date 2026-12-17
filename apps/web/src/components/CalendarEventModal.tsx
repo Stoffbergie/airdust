@@ -168,8 +168,8 @@ function EventDrawerHeader(props: {
  * description, and Edit/Delete actions.
  */
 export function CalendarEventModal(props: CalendarEventModalProps) {
-  const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editingFor, setEditingFor] = useState<string | null>(null);
+  const [confirmDeleteFor, setConfirmDeleteFor] = useState<string | null>(null);
   const { widthPx, startResize } = useResizableDrawerWidth();
 
   useEffect(() => {
@@ -185,9 +185,10 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
 
   const ev = props.event;
   if (ev === undefined) return null;
-  if (editing) {
+  if (editingFor === ev.id) {
     return <CalendarEventEditor event={ev} onSave={props.onSaveEvent} onClose={props.onClose} />;
   }
+  const confirmDelete = confirmDeleteFor === ev.id;
   const inviteId = ev.inviteId;
   const rsvpStatus =
     inviteId !== undefined ? (props.rsvpById[inviteId] ?? ev.rsvpStatus) : undefined;
@@ -213,8 +214,8 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
         <div className="mx-auto h-full w-[2px] bg-transparent transition-colors group-hover:bg-hairline-strong" />
       </div>
       <EventDrawerHeader
-        onEdit={() => setEditing(true)}
-        onDelete={() => setConfirmDelete(true)}
+        onEdit={() => setEditingFor(ev.id)}
+        onDelete={() => setConfirmDeleteFor(ev.id)}
         onClose={props.onClose}
       />
       <div className="flex-1 overflow-y-auto p-5">
@@ -226,7 +227,7 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
           <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12.5px]">
             <span className="font-medium text-danger">Delete this event?</span>
             <div className="inline-flex gap-1.5">
-              <ActionButton tone="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
+              <ActionButton tone="secondary" size="sm" onClick={() => setConfirmDeleteFor(null)}>
                 Keep
               </ActionButton>
               <ActionButton

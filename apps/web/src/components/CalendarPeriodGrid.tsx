@@ -1,15 +1,14 @@
-import {
-  calendarEventCardStyle,
-  partitionPeriodEvents,
-  recomputeVisibleOverlapColumns,
-  resolveEventCalendarColor,
-} from "../lib/calendarColors.ts";
+import { calendarEventCardStyle, resolveEventCalendarColor } from "../lib/calendarColors.ts";
 import {
   buildPeriodCols,
   type CalendarWeekCol,
   formatLocalGmtOffset,
   getCalendarMonthMeta,
 } from "../lib/calendarDates.ts";
+import {
+  partitionPeriodEvents,
+  recomputeVisibleOverlapColumns,
+} from "../lib/calendarGridLayout.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
@@ -26,6 +25,7 @@ interface CalendarPeriodGridProps {
   readonly selectedDay: number;
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
+  readonly hiddenAccountIds: ReadonlySet<string>;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
   readonly onSelectDay: (day: number) => void;
@@ -80,6 +80,7 @@ function PeriodAllDayStrip(props: {
   readonly cols: ReadonlyArray<CalendarWeekCol>;
   readonly allDayByDate: ReadonlyMap<string, ReadonlyArray<CalendarEventItem>>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
+  readonly hiddenAccountIds: ReadonlySet<string>;
   readonly gridColsClass: string;
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
@@ -96,7 +97,11 @@ function PeriodAllDayStrip(props: {
           return (
             <div key={col.key} className="flex min-w-0 flex-col gap-1 p-1.5">
               {items.map((ev) => {
-                const colorHex = resolveEventCalendarColor(ev, props.accountsById);
+                const colorHex = resolveEventCalendarColor(
+                  ev,
+                  props.accountsById,
+                  props.hiddenAccountIds,
+                );
                 return (
                   <button
                     key={ev.id}
@@ -166,6 +171,7 @@ function PeriodDayColumn(props: {
   readonly nowTopPx: number;
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
+  readonly hiddenAccountIds: ReadonlySet<string>;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
@@ -196,7 +202,11 @@ function PeriodDayColumn(props: {
           <CalendarEventBlock
             key={`${ev.id}-${props.col.dateKey}-${String(ev.startHour)}`}
             ev={ev}
-            calendarColor={resolveEventCalendarColor(ev, props.accountsById)}
+            calendarColor={resolveEventCalendarColor(
+              ev,
+              props.accountsById,
+              props.hiddenAccountIds,
+            )}
             startHourBase={props.startHour}
             hourHeight={CALENDAR_WEEK_HOUR_HEIGHT}
             compact
@@ -244,6 +254,7 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
           cols={cols}
           allDayByDate={allDayByDate}
           accountsById={props.accountsById}
+          hiddenAccountIds={props.hiddenAccountIds}
           gridColsClass={gridColsClass}
           onOpenEventModal={props.onOpenEventModal}
         />
@@ -274,6 +285,7 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
                 nowTopPx={nowTopPx}
                 events={timedByDate.get(col.dateKey) ?? []}
                 accountsById={props.accountsById}
+                hiddenAccountIds={props.hiddenAccountIds}
                 rsvpById={props.rsvpById}
                 onOpenEventModal={props.onOpenEventModal}
               />

@@ -56,8 +56,9 @@ function CalendarGroupRow(props: {
   if (group.items.length === 1) {
     const cal = group.items[0];
     if (cal === undefined) return null;
-    const isDupe = props.duplicateNames.has(cal.displayName.trim().toLowerCase());
-    const showSource = isDupe && cal.label.toLowerCase() !== cal.displayName.toLowerCase();
+    const showSource =
+      cal.label.trim().length > 0 &&
+      cal.label.trim().toLowerCase() !== cal.displayName.trim().toLowerCase();
     return (
       <CalendarToggleItem
         cal={cal}

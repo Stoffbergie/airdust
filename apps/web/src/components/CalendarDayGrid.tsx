@@ -1,5 +1,6 @@
 import { calendarEventCardStyle, resolveEventCalendarColor } from "../lib/calendarColors.ts";
 import { formatLocalGmtOffset, getCalendarMonthMeta } from "../lib/calendarDates.ts";
+import { computeCalendarHourRange } from "../lib/calendarGridLayout.ts";
 import type { AccountSummary, CalendarEventItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { CALENDAR_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
 
@@ -10,6 +11,7 @@ interface CalendarDayGridProps {
   readonly selectedDay: number;
   readonly dayEvents: ReadonlyArray<CalendarEventItem>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
+  readonly hiddenAccountIds: ReadonlySet<string>;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
 }
@@ -17,6 +19,7 @@ interface CalendarDayGridProps {
 function DayAllDayStrip(props: {
   readonly allDayEvents: ReadonlyArray<CalendarEventItem>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
+  readonly hiddenAccountIds: ReadonlySet<string>;
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
   return (
@@ -27,7 +30,11 @@ function DayAllDayStrip(props: {
       ) : (
         <div className="flex flex-wrap items-center gap-1.5 pl-2">
           {props.allDayEvents.map((ev) => {
-            const colorHex = resolveEventCalendarColor(ev, props.accountsById);
+            const colorHex = resolveEventCalendarColor(
+              ev,
+              props.accountsById,
+              props.hiddenAccountIds,
+            );
             return (
               <button
                 key={ev.id}
@@ -66,19 +73,14 @@ export function CalendarDayGrid({
   selectedDay,
   dayEvents,
   accountsById,
+  hiddenAccountIds,
   rsvpById,
   onOpenEventModal,
 }: CalendarDayGridProps) {
   const meta = getCalendarMonthMeta(nowMs, useUtc);
   const allDayEvents = dayEvents.filter((ev) => ev.isAllDay);
   const timedEvents = dayEvents.filter((ev) => !ev.isAllDay);
-  const minEvHour = timedEvents.reduce((min, ev) => Math.min(min, Math.floor(ev.startHour)), 8);
-  const maxEvHour = timedEvents.reduce(
-    (max, ev) => Math.max(max, Math.ceil(ev.startHour + ev.durationMinutes / 60)),
-    17,
-  );
-  const startHour = Math.max(0, Math.min(8, minEvHour));
-  const endHour = Math.min(23, Math.max(17, maxEvHour));
+  const { startHour, endHour } = computeCalendarHourRange(timedEvents);
   const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i);
   const totalHeight = (endHour - startHour) * CALENDAR_HOUR_HEIGHT + 4;
   const nowTopPx = (meta.nowHour - startHour) * CALENDAR_HOUR_HEIGHT;
@@ -90,6 +92,7 @@ export function CalendarDayGrid({
       <DayAllDayStrip
         allDayEvents={allDayEvents}
         accountsById={accountsById}
+        hiddenAccountIds={hiddenAccountIds}
         onOpenEventModal={onOpenEventModal}
       />
       <div className="flex-1 overflow-y-auto px-6 pt-3 pb-8">
@@ -131,7 +134,7 @@ export function CalendarDayGrid({
               <CalendarEventBlock
                 key={`${ev.id}-${String(ev.dayOfMonth)}-${String(ev.startHour)}`}
                 ev={ev}
-                calendarColor={resolveEventCalendarColor(ev, accountsById)}
+                calendarColor={resolveEventCalendarColor(ev, accountsById, hiddenAccountIds)}
                 startHourBase={startHour}
                 rsvp={ev.inviteId !== undefined ? rsvpById[ev.inviteId] : undefined}
                 onClick={() => onOpenEventModal(ev.id)}
