@@ -182,14 +182,18 @@ function openEventById(
 }
 
 function buildActionsForWorkspace(args: {
+  readonly allowSend: boolean;
+  readonly allowWriteback: boolean;
   readonly ui: ReturnType<typeof useWorkspaceUiState>;
   readonly slices: ReturnType<typeof deriveSnapshotSlices>;
   readonly refreshSnapshot: () => Promise<void>;
   readonly chatLoad: ReturnType<typeof useChatLoader>;
   readonly inboxLoad: ReturnType<typeof useInboxItemLoader>;
 }) {
-  const { ui, slices, refreshSnapshot, chatLoad, inboxLoad } = args;
+  const { allowSend, allowWriteback, ui, slices, refreshSnapshot, chatLoad, inboxLoad } = args;
   return createWorkspaceActions({
+    allowSend,
+    allowWriteback,
     accounts: slices.accounts,
     agents: slices.agents,
     refreshSnapshot,
@@ -258,7 +262,15 @@ export function useAirdustWorkspace() {
   const feed = resolveEffectiveFeed(ui.activeMailFolder, folderItems, ui.selectedInboxId, slices);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision);
   const snoozeContext = useSnoozeLoader(ui.activeModal, revision);
-  const actions = buildActionsForWorkspace({ ui, slices, refreshSnapshot, chatLoad, inboxLoad });
+  const actions = buildActionsForWorkspace({
+    allowSend: snapshot?.allowSend ?? false,
+    allowWriteback: snapshot?.allowWriteback ?? false,
+    ui,
+    slices,
+    refreshSnapshot,
+    chatLoad,
+    inboxLoad,
+  });
 
   return {
     ...ui,

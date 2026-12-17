@@ -105,6 +105,13 @@ export function toggleInboxItemFlag(store: StoreDb, id: string): void {
   store.bumpRevision();
 }
 
+function buildStampedMessageId(accountAddress: string): string {
+  const domain = accountAddress.includes("@")
+    ? accountAddress.split("@")[1]?.replace(/[^a-zA-Z0-9.-]/g, "") || "airdust.local"
+    : "airdust.local";
+  return `<airdust-${NodeCrypto.randomUUID()}@${domain}>`;
+}
+
 /** Stages a mail reply into the durable `outbox` (strictly no-send when `allowSend = false`). */
 export function stageMailReply(
   store: StoreDb,
@@ -117,6 +124,7 @@ export function stageMailReply(
   },
 ): { readonly outboxId: string; readonly state: string } {
   const opId = `mail-reply-${NodeCrypto.randomUUID().slice(0, 8)}`;
+  const messageId = buildStampedMessageId(options.accountAddress);
   return store.transaction(() => {
     const staged = store.stageOutboxAction({
       opId,
@@ -124,7 +132,7 @@ export function stageMailReply(
       accountAddress: options.accountAddress,
       kind: "mail_reply",
       summary: `Reply on ${options.inboxId}`,
-      payload: options,
+      payload: { ...options, messageId },
     });
     return { outboxId: staged.id, state: staged.state };
   });
@@ -143,6 +151,10 @@ export function stageNewMail(
   },
 ): { readonly outboxId: string; readonly state: string } {
   const opId = `mail-new-${NodeCrypto.randomUUID().slice(0, 8)}`;
+  const messageId = buildStampedMessageId(options.accountAddress);
+  const hasAttachments =
+    options.attachmentNames !== undefined &&
+    options.attachmentNames.some((name) => name.trim().length > 0);
   return store.transaction(() => {
     const staged = store.stageOutboxAction({
       opId,
@@ -150,7 +162,8 @@ export function stageNewMail(
       accountAddress: options.accountAddress,
       kind: "mail_new",
       summary: `Email to ${options.to}: ${options.subject || "(no subject)"}`,
-      payload: options,
+      payload: { ...options, messageId },
+      forceNoSend: hasAttachments,
     });
     return { outboxId: staged.id, state: staged.state };
   });

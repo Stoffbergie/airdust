@@ -62,14 +62,24 @@ export function updateSafetyPolicy(
     allowSend: patch.allowSend ?? store.allowSend,
     allowWriteback: patch.allowWriteback ?? store.allowWriteback,
   };
-  store.db
-    .prepare(
-      `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(account_id, container_id)
-       DO UPDATE SET cursor_value = excluded.cursor_value, updated_at = excluded.updated_at`,
-    )
-    .run(SAFETY_ACCOUNT_ID, SAFETY_CONTAINER_ID, JSON.stringify(next), Date.now());
+  const now = Date.now();
+  store.transaction(() => {
+    store.db
+      .prepare(
+        `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(account_id, container_id)
+         DO UPDATE SET cursor_value = excluded.cursor_value, updated_at = excluded.updated_at`,
+      )
+      .run(SAFETY_ACCOUNT_ID, SAFETY_CONTAINER_ID, JSON.stringify(next), now);
+    if (!next.allowSend) {
+      store.db
+        .prepare(
+          `UPDATE outbox SET state = 'staged_no_send', updated_at = ? WHERE state = 'pending_undo'`,
+        )
+        .run(now);
+    }
+  });
   store.setSafetyPolicy(next);
   store.bumpRevision();
   return next;

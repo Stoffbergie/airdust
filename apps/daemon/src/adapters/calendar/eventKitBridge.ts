@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 
@@ -11,6 +11,7 @@ export interface EventKitExportedCalendar {
   readonly sourceTitle: string;
   readonly sourceType: string;
   readonly colorHex: string;
+  readonly allowsContentModifications?: boolean | undefined;
 }
 
 /** One event snapshot returned by the bundled Swift `airdust-calendar-helper` (`EventKit`). */
@@ -102,5 +103,75 @@ export function readEventKitEventsAsync(helperPath?: string): Promise<EventKitRe
         }
       },
     );
+  });
+}
+
+/** Outcome of a native EventKit `--create`, `--update`, or `--delete` command. */
+export interface EventKitWriteResult {
+  readonly ok: boolean;
+  readonly error?: string | undefined;
+  readonly providerEventId?: string | undefined;
+  readonly icalUid?: string | undefined;
+  readonly calendarId?: string | undefined;
+  readonly calendarTitle?: string | undefined;
+  readonly occurrenceKey?: string | undefined;
+}
+
+/** Input payload delivered over stdin JSON to `airdust-calendar-helper` write subcommands. */
+export interface EventKitWritePayload {
+  readonly providerEventId?: string | undefined;
+  readonly calendarId?: string | undefined;
+  readonly title?: string | undefined;
+  readonly notes?: string | undefined;
+  readonly location?: string | undefined;
+  readonly startMs?: number | undefined;
+  readonly endMs?: number | undefined;
+  readonly isAllDay?: boolean | undefined;
+  readonly reminderMinutes?: number | undefined;
+}
+
+/** Invokes `airdust-calendar-helper --create|--update|--delete` with payload on stdin. */
+export function writeEventKitEventAsync(
+  helperPath: string | undefined,
+  op: "create" | "update" | "delete",
+  payload: EventKitWritePayload,
+): Promise<EventKitWriteResult> {
+  if (process.platform !== "darwin") {
+    return Promise.resolve({ ok: false, error: "not_darwin" });
+  }
+  if (helperPath === undefined || !NodeFS.existsSync(helperPath)) {
+    return Promise.resolve({ ok: false, error: "calendar_helper_missing" });
+  }
+  return new Promise((resolve) => {
+    const child = NodeChildProcess.spawn(helperPath, [`--${op}`], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const chunks: Array<Buffer> = [];
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolve({ ok: false, error: "calendar_helper_timeout" });
+    }, 15_000);
+    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    child.on("error", () => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: "calendar_helper_spawn_failed" });
+    });
+    child.on("close", () => {
+      clearTimeout(timer);
+      let outcome: EventKitWriteResult = { ok: false, error: "invalid_response" };
+      try {
+        const parsed = JSON.parse(
+          Buffer.concat(chunks).toString("utf8").trim(),
+        ) as EventKitWriteResult;
+        if (typeof parsed.ok === "boolean") {
+          outcome = parsed;
+        }
+      } catch {
+        outcome = { ok: false, error: "invalid_response" };
+      }
+      resolve(outcome);
+    });
+    child.stdin.on("error", () => undefined);
+    child.stdin.end(JSON.stringify(payload));
   });
 }

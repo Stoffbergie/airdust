@@ -5,8 +5,17 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
 import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
 
+const LOCAL_DRAFT_MIGRATION_SQL = `
+UPDATE drafts
+SET agent_id = 'local-user', agent_name = 'You', agent_client = 'Airdust'
+WHERE inbox_id LIKE 'draft-local-%' AND agent_id = 'inbox-assistant';
+UPDATE inbox_items
+SET agent_client = 'Airdust'
+WHERE id LIKE 'draft-local-%' AND agent_client = 'Claude Desktop';
+`;
+
 /** Full single-file WAL `store.sqlite` DDL (`synchronous = FULL`). */
-export const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}`;
+export const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}`;
 
 /** Ensures isolated per-account `detail=full` FTS5 and trigram partitions exist for `seq`. */
 export function ensureAccountPartitions(db: DatabaseSync, seq: number): void {

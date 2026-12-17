@@ -76,6 +76,7 @@ export function setCalendarRsvp(
           ? `Propose ${resolvedProposedLabel} for ${row.title}`
           : `RSVP ${options.status} for ${row.title}`,
       payload: { ...options, proposedSlotLabel: resolvedProposedLabel },
+      forceNoSend: true,
     });
   });
 }
@@ -207,6 +208,27 @@ function recordEditOverride(
     );
 }
 
+function resolveEventAccountTarget(
+  store: StoreDb,
+  input: CalendarEventMutationInput,
+): { readonly accountId: string; readonly label: string } {
+  if (input.id !== undefined) {
+    const existing = sqlGet<{
+      readonly account_id: string;
+      readonly calendar_id: string;
+      readonly calendar_label: string;
+    }>(
+      store.db,
+      `SELECT account_id, calendar_id, calendar_label FROM calendar_events WHERE id = ? LIMIT 1`,
+      input.id,
+    );
+    if (existing !== undefined && existing.calendar_id === input.calendarId) {
+      return { accountId: existing.account_id, label: existing.calendar_label };
+    }
+  }
+  return resolveCalendarTarget(store, input.calendarId);
+}
+
 /** Creates or updates a local calendar event (`06d`/`06f`) without mutating upstream servers. */
 export function upsertLocalCalendarEvent(
   store: StoreDb,
@@ -224,7 +246,7 @@ export function upsertLocalCalendarEvent(
     : new Date(year, monthIndex, day, hour, minute).getTime();
   const endAt = startAt + input.durationMinutes * 60_000;
   const isLong = endAt - startAt > DAY_MS ? 1 : 0;
-  const { accountId, label } = resolveCalendarTarget(store, input.calendarId);
+  const { accountId, label } = resolveEventAccountTarget(store, input);
   store.transaction(() => {
     store.db
       .prepare(UPSERT_LOCAL_EVENT_SQL)

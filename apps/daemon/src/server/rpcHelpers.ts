@@ -151,10 +151,26 @@ export function applyInboxUndo(
   setState: (s: StoreDb, input: { readonly id: string; readonly state: "open" }) => void,
 ): void {
   const id = str(p, "id");
-  setState(store, { id, state: "open" });
   const outboxId = optStr(p, "outboxId");
-  if (outboxId !== undefined) store.cancelOutboxEntry(outboxId);
-  store.db
-    .prepare(`UPDATE drafts SET state = 'pending_review', updated_at = ? WHERE inbox_id = ?`)
-    .run(nowMs, id);
+  store.transaction(() => {
+    if (outboxId !== undefined) {
+      const existing = sqlGet<{ readonly state: string }>(
+        store.db,
+        `SELECT state FROM outbox WHERE id = ?`,
+        outboxId,
+      );
+      if (
+        existing !== undefined &&
+        existing.state !== "failed" &&
+        existing.state !== "cancelled" &&
+        !store.cancelOutboxEntry(outboxId)
+      ) {
+        throw new Error("Message is already being sent or has already been sent");
+      }
+    }
+    setState(store, { id, state: "open" });
+    store.db
+      .prepare(`UPDATE drafts SET state = 'pending_review', updated_at = ? WHERE inbox_id = ?`)
+      .run(nowMs, id);
+  });
 }

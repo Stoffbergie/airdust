@@ -60,8 +60,14 @@ export async function undoInboxItem(
   outboxId?: string,
 ): Promise<void> {
   try {
-    await callDaemonRpc("inbox.undo", { id: inboxId, outboxId });
+    const res = await callDaemonRpc<{ readonly writebackCancelled?: boolean }>("inbox.undo", {
+      id: inboxId,
+      outboxId,
+    });
     await ctx.refreshSnapshot();
+    if (res.writebackCancelled === false) {
+      toast("Restored in Airdust — already moved in Apple Mail");
+    }
   } catch (err) {
     toastRpcError(err, "Undo failed");
   }
@@ -104,6 +110,19 @@ export function createChatActions(ctx: WorkspaceActionContext) {
   };
 }
 
+function toastCalendarWriteback(
+  verb: string,
+  writeback?: { readonly ok: boolean; readonly error?: string | undefined },
+): void {
+  if (writeback?.ok === true) {
+    toast(`Event ${verb} in Apple Calendar`);
+  } else if (writeback?.ok === false && writeback.error !== "local_only_event") {
+    toast(`Event ${verb} locally (Apple Calendar: ${writeback.error ?? "failed"})`);
+  } else {
+    toast(`Event ${verb} locally`);
+  }
+}
+
 export function createCalendarActions(ctx: WorkspaceActionContext) {
   return {
     setInviteRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => {
@@ -126,18 +145,30 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
       })();
     },
     saveCalendarEvent: (input: CalendarEventMutationInput) => {
-      void runRpcWithToast(ctx, {
-        method: "calendar.upsertEvent",
-        params: { ...input },
-        toastText: input.id !== undefined ? "Event updated locally" : "Event created locally",
-      });
+      void (async () => {
+        try {
+          const res = await callDaemonRpc<{
+            readonly writeback?: { readonly ok: boolean; readonly error?: string | undefined };
+          }>("calendar.upsertEvent", { ...input });
+          await ctx.refreshSnapshot();
+          toastCalendarWriteback(input.id !== undefined ? "updated" : "created", res.writeback);
+        } catch (err) {
+          toastRpcError(err, "Failed to save calendar event");
+        }
+      })();
     },
     deleteCalendarEvent: (eventId: string) => {
-      void runRpcWithToast(ctx, {
-        method: "calendar.deleteEvent",
-        params: { eventId },
-        toastText: "Event deleted locally",
-      });
+      void (async () => {
+        try {
+          const res = await callDaemonRpc<{
+            readonly writeback?: { readonly ok: boolean; readonly error?: string | undefined };
+          }>("calendar.deleteEvent", { eventId });
+          await ctx.refreshSnapshot();
+          toastCalendarWriteback("deleted", res.writeback);
+        } catch (err) {
+          toastRpcError(err, "Failed to delete calendar event");
+        }
+      })();
     },
   };
 }

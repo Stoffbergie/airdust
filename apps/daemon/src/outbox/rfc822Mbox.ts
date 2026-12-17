@@ -1,0 +1,173 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n]+\.[^\s@<>",;\r\n]+$/;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+const LINE_FEED = 0x0a;
+const CARRIAGE_RETURN = 0x0d;
+const GREATER_THAN = 0x3e;
+const FROM_SPACE = new TextEncoder().encode("From ");
+const ESCAPE = new TextEncoder().encode(">");
+const NEWLINE = new TextEncoder().encode("\n");
+
+/** Structured plain-text email inputs for RFC 5322 serialization. */
+export interface Rfc822MessageInput {
+  readonly from: string;
+  readonly to: ReadonlyArray<string>;
+  readonly cc?: ReadonlyArray<string> | undefined;
+  readonly subject: string;
+  readonly bodyText: string;
+  readonly messageId: string;
+  readonly inReplyTo?: string | undefined;
+  readonly date?: Date | undefined;
+}
+
+function assertCleanHeaderValue(label: string, value: string): string {
+  if (/[\r\n\0]/.test(value)) {
+    throw new Error(`Invalid header control character in ${label}`);
+  }
+  return value.trim();
+}
+
+/** Validates a bare RFC 5322 email address without angle brackets or header breaks. */
+export function isValidEmailAddress(address: string): boolean {
+  return EMAIL_ADDRESS_RE.test(address.trim());
+}
+
+/** Parses a comma/semicolon-separated recipient string into validated bare email addresses. */
+export function parseAddressList(raw: string): Array<string> {
+  const out: Array<string> = [];
+  for (const part of raw.split(/[,;]/)) {
+    const trimmed = part.trim();
+    if (trimmed.length === 0) continue;
+    const bracketed = /<([^<>]+)>/.exec(trimmed)?.[1]?.trim() ?? trimmed;
+    if (isValidEmailAddress(bracketed)) {
+      out.push(bracketed);
+    }
+  }
+  return out;
+}
+
+function encodeSubjectHeader(subject: string): string {
+  const cleaned = subject.replace(/[\r\n\0]+/g, " ").trim();
+  if (/^[\x20-\x7e]*$/.test(cleaned)) {
+    return cleaned;
+  }
+  return `=?UTF-8?B?${Buffer.from(cleaned, "utf8").toString("base64")}?=`;
+}
+
+function formatRfc2822UtcDate(date: Date): string {
+  const dow = WEEKDAYS[date.getUTCDay()] ?? "Mon";
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const mon = MONTHS[date.getUTCMonth()] ?? "Jan";
+  const hh = String(date.getUTCHours()).padStart(2, "0");
+  const mm = String(date.getUTCMinutes()).padStart(2, "0");
+  const ss = String(date.getUTCSeconds()).padStart(2, "0");
+  return `${dow}, ${day} ${mon} ${String(date.getUTCFullYear())} ${hh}:${mm}:${ss} +0000`;
+}
+
+function foldBase64(b64: string): string {
+  const lines: Array<string> = [];
+  for (let i = 0; i < b64.length; i += 76) {
+    lines.push(b64.slice(i, i + 76));
+  }
+  return lines.join("\r\n");
+}
+
+/** Builds a safe CRLF-delimited RFC 5322 UTF-8 plain-text message with explicit `Message-ID`. */
+export function buildRfc822PlainTextMessage(input: Rfc822MessageInput): Uint8Array {
+  const from = assertCleanHeaderValue("From", input.from);
+  if (!isValidEmailAddress(from)) {
+    throw new Error(`Invalid sender address: ${from}`);
+  }
+  const to = input.to.map((addr) => assertCleanHeaderValue("To", addr));
+  if (to.length === 0 || to.some((addr) => !isValidEmailAddress(addr))) {
+    throw new Error("At least one valid To recipient is required");
+  }
+  const cc = (input.cc ?? []).map((addr) => assertCleanHeaderValue("Cc", addr));
+  if (cc.some((addr) => !isValidEmailAddress(addr))) {
+    throw new Error("Invalid Cc recipient address");
+  }
+  const messageId = assertCleanHeaderValue("Message-ID", input.messageId);
+  if (!/^<[^<>\s]+>$/.test(messageId)) {
+    throw new Error("Message-ID must be enclosed in angle brackets");
+  }
+  const headers: Array<string> = [
+    `From: ${from}`,
+    `To: ${to.join(", ")}`,
+    ...(cc.length > 0 ? [`Cc: ${cc.join(", ")}`] : []),
+    `Subject: ${encodeSubjectHeader(input.subject)}`,
+    `Date: ${formatRfc2822UtcDate(input.date ?? new Date())}`,
+    `Message-ID: ${messageId}`,
+  ];
+  if (input.inReplyTo !== undefined && input.inReplyTo.trim().length > 0) {
+    const cleanReply = assertCleanHeaderValue("In-Reply-To", input.inReplyTo);
+    headers.push(`In-Reply-To: ${cleanReply}`, `References: ${cleanReply}`);
+  }
+  headers.push(
+    "MIME-Version: 1.0",
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+  );
+  const bodyB64 = foldBase64(Buffer.from(input.bodyText, "utf8").toString("base64"));
+  return new TextEncoder().encode(`${headers.join("\r\n")}\r\n\r\n${bodyB64}\r\n`);
+}
+
+function separatorLine(date: Date): string {
+  const weekday = WEEKDAYS[date.getUTCDay()] ?? "Mon";
+  const month = MONTHS[date.getUTCMonth()] ?? "Jan";
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const hh = String(date.getUTCHours()).padStart(2, "0");
+  const mm = String(date.getUTCMinutes()).padStart(2, "0");
+  const ss = String(date.getUTCSeconds()).padStart(2, "0");
+  return `From MAILER-DAEMON ${weekday} ${month} ${day} ${hh}:${mm}:${ss} ${String(date.getUTCFullYear())}`;
+}
+
+function needsFromEscape(line: Uint8Array): boolean {
+  let offset = 0;
+  while (offset < line.length && line[offset] === GREATER_THAN) offset += 1;
+  if (line.length - offset < FROM_SPACE.length) return false;
+  return FROM_SPACE.every((byte, idx) => line[offset + idx] === byte);
+}
+
+function concatBytes(pieces: ReadonlyArray<Uint8Array>): Uint8Array {
+  const total = pieces.reduce((sum, piece) => sum + piece.length, 0);
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const piece of pieces) {
+    merged.set(piece, offset);
+    offset += piece.length;
+  }
+  return merged;
+}
+
+/** Wraps an RFC 5322 message in an mboxrd package file with `From ` line escaping. */
+export function toMbox(message: Uint8Array, date: Date): Uint8Array {
+  const pieces: Array<Uint8Array> = [new TextEncoder().encode(`${separatorLine(date)}\n`)];
+  let lineStart = 0;
+  while (lineStart < message.length) {
+    const lf = message.indexOf(LINE_FEED, lineStart);
+    const nextStart = lf === -1 ? message.length : lf + 1;
+    let lineEnd = lf === -1 ? message.length : lf;
+    if (lineEnd > lineStart && message[lineEnd - 1] === CARRIAGE_RETURN) lineEnd -= 1;
+    const line = message.subarray(lineStart, lineEnd);
+    if (needsFromEscape(line)) pieces.push(ESCAPE);
+    pieces.push(line, NEWLINE);
+    lineStart = nextStart;
+  }
+  pieces.push(NEWLINE);
+  return concatBytes(pieces);
+}

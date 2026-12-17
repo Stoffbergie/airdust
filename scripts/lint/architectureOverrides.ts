@@ -86,6 +86,18 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
                 "Keep SQLite access inside apps/daemon/src/store/ (read-only upstream readers belong inside their adapter folder).",
             },
           ],
+          patterns: [
+            {
+              group: [
+                "**/outbox/mailSendAdapter*",
+                "./mailSendAdapter*",
+                "**/adapters/teams/teamsSend*",
+                "**/adapters/slack/slackSend*",
+              ],
+              message:
+                "Outbound send adapters may only be imported by apps/daemon/src/outbox/outboxDispatcher.ts.",
+            },
+          ],
         },
       ],
     },
@@ -102,6 +114,16 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
               message:
                 "LocalAccess handlers must use ScopedDb via ScopeGuard and never import an unscoped database handle.",
             },
+            {
+              group: [
+                "**/outbox/mailSendAdapter*",
+                "./mailSendAdapter*",
+                "**/adapters/teams/teamsSend*",
+                "**/adapters/slack/slackSend*",
+              ],
+              message:
+                "Outbound send adapters may only be imported by apps/daemon/src/outbox/outboxDispatcher.ts.",
+            },
           ],
           paths: [
             {
@@ -115,9 +137,26 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
     },
   },
   {
+    files: ["apps/daemon/src/outbox/outboxDispatcher.ts"],
+    rules: {
+      "eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "node:sqlite",
+              message: "Outbox dispatcher must use StoreDb, never node:sqlite directly.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: [
       "apps/daemon/src/store/**/*.ts",
       "apps/daemon/src/adapters/mail/envelopeReader.ts",
+      "apps/daemon/src/adapters/mail/mailEnvelopeLookup.ts",
       "apps/daemon/src/adapters/mail/mailFolders.ts",
       "apps/daemon/src/adapters/mail/mailFolderEnvelope.ts",
       "apps/daemon/src/adapters/mail/mailMetadata.ts",
@@ -127,6 +166,27 @@ export const ARCHITECTURE_OVERRIDES: NonNullable<OxlintConfig["overrides"]> = [
       "apps/daemon/src/adapters/reminders/reminddReader.ts",
       "apps/daemon/src/adapters/devFixtures/**/*.ts",
     ],
+    rules: {
+      "eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "**/outbox/mailSendAdapter*",
+                "**/adapters/teams/teamsSend*",
+                "**/adapters/slack/slackSend*",
+              ],
+              message:
+                "Outbound send adapters may only be imported by apps/daemon/src/outbox/outboxDispatcher.ts.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["**/*.test.ts", "**/*.test.tsx"],
     rules: { "eslint/no-restricted-imports": "off" },
   },
 ];
