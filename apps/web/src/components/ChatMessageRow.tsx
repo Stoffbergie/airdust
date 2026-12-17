@@ -4,6 +4,47 @@ import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { AttachmentChip } from "./ui/attachment-chip.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
+function NotSentBadge() {
+  return (
+    <span className="shrink-0 rounded-[5px] border border-hairline-strong bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
+      Not sent
+    </span>
+  );
+}
+
+function ChatReactionsBar(props: {
+  readonly reactions: ChatEntry["reactions"];
+  readonly onToggleReaction: (emoji: string) => void;
+}) {
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+      {props.reactions.map((rx) => (
+        <button
+          key={rx.emoji}
+          type="button"
+          onClick={() => props.onToggleReaction(rx.emoji)}
+          className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11.5px] transition-colors ${
+            rx.meReacted
+              ? "border-accent/40 bg-surface-selected font-semibold text-ink"
+              : "border-hairline bg-surface-subtle text-ink-secondary hover:border-hairline-strong"
+          }`}
+        >
+          <span>{rx.emoji}</span>
+          <span className="tabular-nums">{rx.count}</span>
+        </button>
+      ))}
+      <button
+        type="button"
+        aria-label="Add thumbs up reaction"
+        onClick={() => props.onToggleReaction("👍")}
+        className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-ink-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-surface-hover hover:text-ink focus-visible:opacity-100"
+      >
+        <SmilePlus size={13} />
+      </button>
+    </div>
+  );
+}
+
 /**
  * Single chat message row supporting 5-minute compact grouping, reactions, and stacked replier
  * avatars matching Doop `05` message density.
@@ -43,9 +84,13 @@ export function ChatMessageRow({
             <div className="flex items-baseline gap-2">
               <span className="text-[13.5px] font-semibold text-ink">{msg.author}</span>
               <span className="text-[11.5px] text-ink-muted tabular-nums">{msg.time}</span>
+              {msg.stagedNoSend === true && <NotSentBadge />}
             </div>
           )}
-          <p className="mt-0.5 text-[14px] leading-[1.52] text-ink">{msg.body}</p>
+          <div className="mt-0.5 flex items-baseline gap-2">
+            <p className="text-[14px] leading-[1.52] text-ink">{msg.body}</p>
+            {msg.compact && msg.stagedNoSend === true && <NotSentBadge />}
+          </div>
           {msg.attachments.length > 0 && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {msg.attachments.map((file) => (
@@ -53,31 +98,7 @@ export function ChatMessageRow({
               ))}
             </div>
           )}
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {msg.reactions.map((rx) => (
-              <button
-                key={rx.emoji}
-                type="button"
-                onClick={() => onToggleReaction(rx.emoji)}
-                className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11.5px] transition-colors ${
-                  rx.meReacted
-                    ? "border-accent/40 bg-surface-selected font-semibold text-ink"
-                    : "border-hairline bg-surface-subtle text-ink-secondary hover:border-hairline-strong"
-                }`}
-              >
-                <span>{rx.emoji}</span>
-                <span className="tabular-nums">{rx.count}</span>
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-label="Add thumbs up reaction"
-              onClick={() => onToggleReaction("👍")}
-              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-ink-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-surface-hover hover:text-ink focus-visible:opacity-100"
-            >
-              <SmilePlus size={13} />
-            </button>
-          </div>
+          <ChatReactionsBar reactions={msg.reactions} onToggleReaction={onToggleReaction} />
           {msg.replyCount > 0 && (
             <button
               type="button"

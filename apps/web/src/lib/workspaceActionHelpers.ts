@@ -11,7 +11,7 @@ import type {
 
 import { runConnectAgentAction, runPrivilegedAction } from "./privilegedActions.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
-import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
+import type { NavSection } from "./workspaceTypes.ts";
 
 export function toastRpcError(err: unknown, fallback: string): void {
   toast(err instanceof Error ? err.message : fallback);
@@ -71,43 +71,6 @@ export async function undoInboxItem(
   } catch (err) {
     toastRpcError(err, "Undo failed");
   }
-}
-
-export function createChatActions(ctx: WorkspaceActionContext) {
-  return {
-    stageChatMessage: async (
-      channelId: string,
-      body: string,
-      attachments?: ReadonlyArray<AttachedFileItem>,
-      parentId?: string,
-    ): Promise<boolean> => {
-      try {
-        await callDaemonRpc("chat.stageMessage", {
-          channelId,
-          parentId,
-          body,
-          attachmentNames: attachments?.map((a) => a.name),
-        });
-        await ctx.refreshSnapshot();
-        await ctx.refreshActiveChat(channelId, parentId ?? ctx.activeThreadParentId);
-        toast(parentId !== undefined ? "Thread reply staged locally" : "Message staged locally");
-        return true;
-      } catch (err) {
-        toastRpcError(err, "Failed to stage chat message");
-        return false;
-      }
-    },
-    toggleChatReaction: (channelId: string, itemId: string, emoji: string) => {
-      void (async () => {
-        try {
-          await callDaemonRpc("chat.toggleReaction", { itemId, emoji });
-          await ctx.refreshActiveChat(channelId, ctx.activeThreadParentId);
-        } catch (err) {
-          toastRpcError(err, "Failed to update reaction");
-        }
-      })();
-    },
-  };
 }
 
 function toastCalendarWriteback(

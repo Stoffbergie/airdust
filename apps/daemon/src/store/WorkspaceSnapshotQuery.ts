@@ -9,6 +9,7 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
+import { getLiveChatUnlockState } from "../adapters/chatSyncCoordinator.ts";
 import { discoverMailFolders } from "../adapters/mail/mailFolders.ts";
 import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/permissionsProbe.ts";
 import {
@@ -123,6 +124,24 @@ function querySnapshotCollections(
   };
 }
 
+function projectAccountsWithChatLockState(
+  db: DatabaseSync,
+  mode: "live" | "local-fixtures",
+): Array<AccountSummary> {
+  const rawAccounts = queryAccounts(db);
+  if (mode !== "live") return rawAccounts;
+  const chatUnlock = getLiveChatUnlockState();
+  return rawAccounts.map((acc) => {
+    if (acc.source === "teams") {
+      return { ...acc, freshness: chatUnlock.teamsUnlocked ? "live" : "stale" };
+    }
+    if (acc.source === "slack") {
+      return { ...acc, freshness: chatUnlock.slackUnlocked ? "live" : "stale" };
+    }
+    return acc;
+  });
+}
+
 /** Reads complete workspace snapshot served by `airdustd` to `apps/web`. */
 export function queryWorkspaceSnapshot(
   db: DatabaseSync,
@@ -135,7 +154,7 @@ export function queryWorkspaceSnapshot(
     readonly lastEventKitStatus?: "unknown" | "granted" | "denied" | undefined;
   },
 ): WorkspaceSnapshot {
-  const accounts = queryAccounts(db);
+  const accounts = projectAccountsWithChatLockState(db, options.mode);
   const sourceConfigs = querySourceConfigs(db);
   const permissions = buildPermissionsState(db, options.mode, accounts, options.lastEventKitStatus);
   const enabledAccounts = accounts.filter((a) => a.enabled).map((a) => a.id);

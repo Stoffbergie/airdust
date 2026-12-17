@@ -1,15 +1,15 @@
 // @effect-diagnostics globalDate:off
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
+import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
+import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import {
-  type MailSendOutcome,
-  type MailSendRequest,
-  sendMailViaAppleMail,
-} from "./mailSendAdapter.ts";
+import { reconcileChatOutboxItem } from "./chatOutboxReconcile.ts";
+import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
   buildMailRequestFromOutbox,
   type ClaimedOutboxRow,
+  type OutboxDeliveryOutcome,
   verifyAgentDraftPolicy,
 } from "./outboxPolicy.ts";
 
@@ -18,8 +18,8 @@ export { type ClaimedOutboxRow };
 const DEFAULT_UNDO_GRACE_MS = 5_000;
 const MAX_BATCH_PER_TICK = 5;
 
-/** Injectable chat send adapter plugged into the single outbox dispatcher (wired in PR 4). */
-export type OutboxChatSender = (row: ClaimedOutboxRow) => Promise<MailSendOutcome>;
+/** Injectable chat send adapter plugged into the single outbox dispatcher. */
+export type OutboxChatSender = (row: ClaimedOutboxRow) => Promise<OutboxDeliveryOutcome>;
 
 /** Options controlling one bounded outbox dispatch pass. */
 export interface OutboxDispatchOptions {
@@ -28,7 +28,7 @@ export interface OutboxDispatchOptions {
   readonly runner: MailScriptRunner;
   readonly nowMs?: number | undefined;
   readonly undoGraceMs?: number | undefined;
-  readonly mailSender?: ((req: MailSendRequest) => Promise<MailSendOutcome>) | undefined;
+  readonly mailSender?: ((req: MailSendRequest) => Promise<OutboxDeliveryOutcome>) | undefined;
   readonly chatSender?: OutboxChatSender | undefined;
 }
 
@@ -58,36 +58,50 @@ function markOutboxTerminal(
   store.bumpRevision();
 }
 
+function failPreClaimRow(
+  store: StoreDb,
+  row: RawOutboxRow,
+  payload: Record<string, unknown>,
+  reason: string,
+): undefined {
+  markOutboxTerminal(store, {
+    id: row.id,
+    state: "failed",
+    providerRef: reason,
+    expectedState: "pending_undo",
+  });
+  reconcileChatOutboxItem(
+    store,
+    {
+      id: row.id,
+      accountId: row.account_id,
+      accountAddress: row.account_address,
+      kind: row.kind,
+      payload,
+    },
+    { status: "failed", reason },
+  );
+  return undefined;
+}
+
 function tryClaimCandidate(
   store: StoreDb,
   row: RawOutboxRow,
   nowMs: number,
 ): ClaimedOutboxRow | undefined {
+  const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const account = sqlGet<{ readonly enabled: number }>(
     store.db,
     `SELECT enabled FROM accounts WHERE id = ?`,
     row.account_id,
   );
   if (account === undefined || account.enabled !== 1) {
-    markOutboxTerminal(store, {
-      id: row.id,
-      state: "failed",
-      providerRef: "error:account_disabled",
-      expectedState: "pending_undo",
-    });
-    return undefined;
+    return failPreClaimRow(store, row, payload, "error:account_disabled");
   }
-  const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   if (row.kind === "agent_draft_approve") {
     const policyCheck = verifyAgentDraftPolicy(store, payload);
     if (!policyCheck.ok) {
-      markOutboxTerminal(store, {
-        id: row.id,
-        state: "failed",
-        providerRef: policyCheck.reason ?? "error:send_policy_denied",
-        expectedState: "pending_undo",
-      });
-      return undefined;
+      return failPreClaimRow(store, row, payload, policyCheck.reason ?? "error:send_policy_denied");
     }
   }
   const updated = store.db
@@ -138,20 +152,29 @@ function claimNextEligibleRow(
   });
 }
 
+function deliverChatRow(
+  store: StoreDb,
+  row: ClaimedOutboxRow,
+  options: OutboxDispatchOptions,
+): Promise<OutboxDeliveryOutcome> {
+  if (options.chatSender !== undefined) return options.chatSender(row);
+  if (row.accountId.startsWith("teams:")) return sendTeamsOutboxRow(store, row);
+  if (row.accountId.startsWith("slack:")) return sendSlackOutboxRow(store, row);
+  return Promise.resolve({ status: "failed", reason: "error:transport_unavailable" });
+}
+
 async function deliverSingleClaimedRow(
   store: StoreDb,
   row: ClaimedOutboxRow,
   options: OutboxDispatchOptions,
-): Promise<MailSendOutcome> {
+): Promise<OutboxDeliveryOutcome> {
   const isMail =
     row.kind === "mail_new" ||
     row.kind === "mail_reply" ||
     (row.kind === "agent_draft_approve" && row.payload["kind"] === "mail");
   if (isMail) {
     const req = buildMailRequestFromOutbox(store, row);
-    if ("error" in req) {
-      return { status: "failed", reason: req.error };
-    }
+    if ("error" in req) return { status: "failed", reason: req.error };
     const sender =
       options.mailSender ??
       ((mailReq: MailSendRequest) =>
@@ -162,23 +185,25 @@ async function deliverSingleClaimedRow(
     row.kind === "chat_message" ||
     row.kind === "chat_thread_reply" ||
     (row.kind === "agent_draft_approve" && row.payload["kind"] !== "mail");
-  if (isChat && options.chatSender !== undefined) {
-    return options.chatSender(row);
-  }
-  return { status: "failed", reason: "error:transport_unavailable" };
+  return isChat
+    ? deliverChatRow(store, row, options)
+    : { status: "failed", reason: "error:transport_unavailable" };
 }
 
 function persistDeliveryOutcome(
   store: StoreDb,
-  outboxId: string,
-  outcome: MailSendOutcome,
+  row: ClaimedOutboxRow,
+  outcome: OutboxDeliveryOutcome,
 ): "confirmed" | "failed" | "uncertain" {
   const providerRef = outcome.status === "confirmed" ? outcome.providerRef : outcome.reason;
-  markOutboxTerminal(store, {
-    id: outboxId,
-    state: outcome.status,
-    providerRef,
-    expectedState: "dispatching",
+  store.transaction(() => {
+    markOutboxTerminal(store, {
+      id: row.id,
+      state: outcome.status,
+      providerRef,
+      expectedState: "dispatching",
+    });
+    reconcileChatOutboxItem(store, row, outcome);
   });
   return outcome.status;
 }
@@ -212,7 +237,7 @@ export async function dispatchPendingOutbox(
       break;
     }
     claimed += 1;
-    let outcome: MailSendOutcome;
+    let outcome: OutboxDeliveryOutcome;
     try {
       outcome = await deliverSingleClaimedRow(store, row, options);
     } catch (err) {
@@ -221,7 +246,7 @@ export async function dispatchPendingOutbox(
         reason: err instanceof Error ? err.message : "dispatch_exception",
       };
     }
-    const status = persistDeliveryOutcome(store, row.id, outcome);
+    const status = persistDeliveryOutcome(store, row, outcome);
     if (status === "confirmed") confirmed += 1;
     else if (status === "failed") failed += 1;
     else uncertain += 1;

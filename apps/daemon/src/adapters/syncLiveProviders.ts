@@ -47,11 +47,16 @@ function resolveDefaultCalendarHelperPath(): string {
 }
 
 function syncLiveChatPresence(store: StoreDb): void {
-  if (hasTeamsLocalProfile()) {
+  const hasLiveTeams =
+    sqlAll<{ readonly id: string }>(
+      store.db,
+      `SELECT id FROM accounts WHERE source = 'teams' AND freshness = 'live' LIMIT 1`,
+    ).length > 0;
+  if (!hasLiveTeams && hasTeamsLocalProfile()) {
     store.upsertAccount({
       id: "teams:local:detected",
       source: "teams",
-      displayName: "Microsoft Teams (local session detected)",
+      displayName: "Microsoft Teams (unlock to sync)",
       label: "Teams",
       address: "Local Teams 2 cache",
       isPersonal: false,
@@ -60,12 +65,17 @@ function syncLiveChatPresence(store: StoreDb): void {
       signatureText: "",
     });
   }
+  const hasLiveSlack =
+    sqlAll<{ readonly id: string }>(
+      store.db,
+      `SELECT id FROM accounts WHERE source = 'slack' AND freshness = 'live' LIMIT 1`,
+    ).length > 0;
   const slackFlavor = detectSlackInstallFlavor();
-  if (slackFlavor !== undefined) {
+  if (!hasLiveSlack && slackFlavor !== undefined) {
     store.upsertAccount({
       id: `slack:${slackFlavor}:detected`,
       source: "slack",
-      displayName: `Slack Desktop (${slackFlavor})`,
+      displayName: `Slack Desktop (${slackFlavor}, unlock to sync)`,
       label: "Slack",
       address: "Local Slack Desktop cache",
       isPersonal: false,

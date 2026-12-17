@@ -13,6 +13,7 @@ interface SourceSlackPanelProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly initialConfig: SlackSourceConfig;
+  readonly onUnlockSession: () => Promise<boolean>;
   readonly onBack: () => void;
   readonly onSave: (config: SlackSourceConfig) => void;
 }
@@ -29,27 +30,88 @@ const START_OPTIONS = [
   { id: "unread" as const, title: "Bring unread", desc: "Include active unread threads" },
 ];
 
+function slackUnlockLabel(unlocking: boolean, unlocked: boolean): string {
+  if (unlocking) return "Unlocking…";
+  return unlocked ? "Sync now" : "Unlock & sync";
+}
+
 function SlackStatusBadge(props: {
   readonly isLive: boolean;
   readonly connected: boolean;
+  readonly unlocked: boolean;
+  readonly unlocking: boolean;
   readonly onConnect: () => void;
+  readonly onUnlock: () => void;
 }) {
-  if (props.connected) {
-    return <span className="text-[12px] font-semibold text-ok">Detected</span>;
-  }
-  if (!props.isLive) {
+  if (props.isLive) {
+    if (!props.connected) {
+      return <span className="text-[12px] text-ink-muted">Not found</span>;
+    }
     return (
-      <ActionButton tone="secondary" size="sm" onClick={props.onConnect}>
-        Connect
+      <ActionButton
+        tone={props.unlocked ? "secondary" : "primary"}
+        size="sm"
+        disabled={props.unlocking}
+        onClick={props.onUnlock}
+      >
+        {slackUnlockLabel(props.unlocking, props.unlocked)}
       </ActionButton>
     );
   }
-  return <span className="text-[12px] text-ink-muted">Not found</span>;
+  if (props.connected) {
+    return <span className="text-[12px] font-semibold text-ok">Connected</span>;
+  }
+  return (
+    <ActionButton tone="secondary" size="sm" onClick={props.onConnect}>
+      Connect
+    </ActionButton>
+  );
+}
+
+function SlackWorkspaceCard(props: {
+  readonly isLive: boolean;
+  readonly connected: boolean;
+  readonly unlocked: boolean;
+  readonly unlocking: boolean;
+  readonly displayName: string | undefined;
+  readonly onConnect: () => void;
+  readonly onUnlock: () => void;
+}) {
+  return (
+    <>
+      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Workspace</div>
+      <div className="mb-3.5 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
+        <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px]">
+          <div>
+            <div className="font-medium text-ink">
+              {props.isLive
+                ? (props.displayName ?? "Slack desktop")
+                : "Slack desktop · Acme Studio"}
+            </div>
+            <div className="text-[12px] text-ink-muted">
+              {props.connected
+                ? "Session detected on this Mac"
+                : "Sign in to Slack desktop on this Mac to connect"}
+            </div>
+          </div>
+          <SlackStatusBadge
+            isLive={props.isLive}
+            connected={props.connected}
+            unlocked={props.unlocked}
+            unlocking={props.unlocking}
+            onConnect={props.onConnect}
+            onUnlock={props.onUnlock}
+          />
+        </div>
+      </div>
+    </>
+  );
 }
 
 function SlackChannelsCard(props: {
   readonly isLive: boolean;
   readonly connected: boolean;
+  readonly unlocked: boolean;
   readonly liveChannels: ReadonlyArray<ChatChannel>;
   readonly channels: SlackSourceConfig["channels"];
   readonly onToggle: (key: keyof SlackSourceConfig["channels"]) => void;
@@ -59,11 +121,12 @@ function SlackChannelsCard(props: {
       <div className="mb-3.5 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
         {props.liveChannels.length === 0 ? (
           <div className="px-4 py-3 text-[13px] text-ink-muted">
-            Slack desktop profile detected. Synced channels will appear here once Slack message sync
-            is enabled.
+            {props.unlocked
+              ? "No active Slack channels found for this workspace."
+              : "Click Unlock & sync above to prompt macOS Keychain once and load your Slack channels."}
           </div>
         ) : (
-          props.liveChannels.map((ch) => (
+          props.liveChannels.slice(0, 8).map((ch) => (
             <div
               key={ch.id}
               className="flex items-center justify-between border-b border-hairline px-4 py-2 text-[13px] last:border-b-0"
@@ -110,17 +173,25 @@ export function SourceSlackPanel({
   accounts,
   channels: syncedChannels,
   initialConfig,
+  onUnlockSession,
   onBack,
   onSave,
 }: SourceSlackPanelProps) {
   const isLive = daemonMode === "live";
-  const slackAccount = accounts.find((a) => a.source === "slack");
+  const liveSlackAccounts = accounts.filter((a) => a.source === "slack" && a.freshness === "live");
+  const slackAccount = liveSlackAccounts[0] ?? accounts.find((a) => a.source === "slack");
+  const unlocked = liveSlackAccounts.length > 0;
   const liveSlackChannels = syncedChannels.filter((c) => c.source === "slack");
   const [fixtureConnected, setFixtureConnected] = useState(initialConfig.connected);
+  const [unlocking, setUnlocking] = useState(false);
   const connected = isLive ? slackAccount !== undefined : fixtureConnected;
   const [channels, setChannels] = useState(initialConfig.channels);
   const [startMode, setStartMode] = useState<"zero" | "unread">(initialConfig.startMode);
   const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
+  const handleUnlock = () => {
+    setUnlocking(true);
+    void onUnlockSession().finally(() => setUnlocking(false));
+  };
 
   return (
     <SourceSetupShell>
@@ -130,28 +201,15 @@ export function SourceSlackPanel({
       <p className="mt-1.5 mb-4 text-[13.5px] leading-5 text-ink-secondary">
         Reuses your signed-in Slack desktop session on this Mac.
       </p>
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Workspace</div>
-      <div className="mb-3.5 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
-        <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px]">
-          <div>
-            <div className="font-medium text-ink">
-              {isLive
-                ? (slackAccount?.displayName ?? "Slack desktop")
-                : "Slack desktop · Acme Studio"}
-            </div>
-            <div className="text-[12px] text-ink-muted">
-              {connected
-                ? "Session detected on this Mac"
-                : "Sign in to Slack desktop on this Mac to connect"}
-            </div>
-          </div>
-          <SlackStatusBadge
-            isLive={isLive}
-            connected={connected}
-            onConnect={() => setFixtureConnected(true)}
-          />
-        </div>
-      </div>
+      <SlackWorkspaceCard
+        isLive={isLive}
+        connected={connected}
+        unlocked={unlocked}
+        unlocking={unlocking}
+        displayName={slackAccount?.displayName}
+        onConnect={() => setFixtureConnected(true)}
+        onUnlock={handleUnlock}
+      />
       <div className={connected ? "" : "pointer-events-none opacity-50"}>
         <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
           Deliver to Unified Inbox
@@ -159,6 +217,7 @@ export function SourceSlackPanel({
         <SlackChannelsCard
           isLive={isLive}
           connected={connected}
+          unlocked={unlocked}
           liveChannels={liveSlackChannels}
           channels={channels}
           onToggle={(key) => setChannels((prev) => ({ ...prev, [key]: !prev[key] }))}

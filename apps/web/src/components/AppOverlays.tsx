@@ -47,7 +47,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         appIcon={ws.appIcon}
         unloadOnClose={ws.unloadOnClose}
         launchAtLogin={ws.launchAtLogin}
-        daemonVersion={ws.snapshot?.daemonVersion ?? "0.1.1"}
+        daemonVersion={ws.snapshot?.daemonVersion ?? "0.2.0"}
         daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
         allowSend={ws.snapshot?.allowSend ?? false}
         allowWriteback={ws.snapshot?.allowWriteback ?? false}
@@ -111,6 +111,8 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           onSaveSourceConfig={ws.saveSourceConfig}
           onUpdateAccount={ws.updateAccount}
           onRecheckPermissions={ws.recheckPermissions}
+          onUnlockTeamsSession={ws.unlockTeamsSession}
+          onUnlockSlackSession={ws.unlockSlackSession}
           onConnectAgent={(clientLabel, accountIds) => {
             void ws.connectAgent(clientLabel, accountIds).then((ok) => {
               if (ok) {
