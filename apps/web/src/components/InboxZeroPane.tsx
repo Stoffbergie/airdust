@@ -1,4 +1,8 @@
+import { Check, Inbox } from "lucide-react";
+import type { ReactNode } from "react";
+
 import { ActionButton } from "./ui/action-button.tsx";
+import { EmptyState } from "./ui/empty-state.tsx";
 
 interface InboxZeroPaneProps {
   readonly accountFilter?: string | null | undefined;
@@ -7,28 +11,6 @@ interface InboxZeroPaneProps {
   readonly nextUpcomingEvent?: { readonly title: string; readonly timeLabel: string } | undefined;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onOpenSources?: (() => void) | undefined;
-}
-
-function ClearMark() {
-  return (
-    <svg
-      width="32"
-      height="32"
-      viewBox="0 0 32 32"
-      fill="none"
-      aria-hidden="true"
-      className="mb-4 text-ink-muted opacity-70"
-    >
-      <circle cx="16" cy="16" r="11" stroke="currentColor" strokeWidth="1.4" />
-      <path
-        d="M11.5 16.5L14.5 19.5L20.5 13"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 function resolveZeroCopy(
@@ -54,7 +36,7 @@ function resolveZeroCopy(
   };
 }
 
-/** Inbox Zero calm state (`01c`) driven by live local index count and next calendar event. */
+/** Inbox Zero calm state driven by live local index count and next calendar event. */
 export function InboxZeroPane({
   accountFilter = null,
   totalIndexedItems,
@@ -66,31 +48,36 @@ export function InboxZeroPane({
   const unconfigured = !hasAccounts && totalIndexedItems === 0 && accountFilter === null;
   const copy = resolveZeroCopy(unconfigured, accountFilter, nextUpcomingEvent);
 
+  let actions: ReactNode;
+  if (unconfigured && onOpenSources !== undefined) {
+    actions = (
+      <ActionButton tone="primary" size="md" onClick={onOpenSources}>
+        Set up sources
+      </ActionButton>
+    );
+  } else if (accountFilter !== null && onClearFilter !== undefined) {
+    actions = (
+      <ActionButton tone="secondary" size="md" onClick={onClearFilter}>
+        Show all accounts
+      </ActionButton>
+    );
+  }
+
   return (
-    <main className="airdust-sheet-canvas relative flex min-w-0 flex-col items-center justify-center overflow-hidden px-8 text-center">
-      <div className="relative z-10 flex flex-col items-center">
-        <ClearMark />
-        <div className="font-display text-[40px] leading-[44px] font-bold tracking-[-0.025em] text-ink">
-          {copy.title}
-        </div>
-        <p className="mt-2.5 max-w-[36ch] text-[13.5px] leading-5 text-ink-muted">
-          {copy.subtitle}
-        </p>
-        {unconfigured && onOpenSources !== undefined && (
-          <div className="mt-5">
-            <ActionButton tone="primary" size="md" onClick={onOpenSources}>
-              Set up sources
-            </ActionButton>
-          </div>
-        )}
-        {accountFilter !== null && onClearFilter !== undefined && (
-          <div className="mt-5">
-            <ActionButton tone="secondary" size="md" onClick={onClearFilter}>
-              Show all accounts
-            </ActionButton>
-          </div>
-        )}
-      </div>
+    <main className="airdust-sheet-canvas relative flex min-w-0 flex-col items-center justify-center overflow-hidden">
+      <EmptyState
+        prominent
+        icon={
+          unconfigured ? (
+            <Inbox size={20} strokeWidth={1.75} />
+          ) : (
+            <Check size={20} strokeWidth={2} />
+          )
+        }
+        title={copy.title}
+        description={copy.subtitle}
+        actions={actions}
+      />
     </main>
   );
 }

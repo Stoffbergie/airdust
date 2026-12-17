@@ -1,17 +1,16 @@
-import {
-  CalendarDays,
-  CheckSquare,
-  FileText,
-  Inbox,
-  MessageSquare,
-  PanelLeft,
-  Settings,
-  Sparkles,
-} from "lucide-react";
+import { PanelLeft, Settings } from "lucide-react";
+import { useState } from "react";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
-import type { NavSection } from "../lib/workspaceTypes.ts";
+import type {
+  AccountSummary,
+  MailFolderSelection,
+  MailFolderSummary,
+  NavSection,
+} from "../lib/workspaceTypes.ts";
+import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { AccountGlyph, SectionNavIcon } from "./ui/source-icons.tsx";
 
 const COLLAPSED_NAV: ReadonlyArray<{ readonly id: NavSection; readonly label: string }> = [
   { id: "inbox", label: "Inbox" },
@@ -20,75 +19,160 @@ const COLLAPSED_NAV: ReadonlyArray<{ readonly id: NavSection; readonly label: st
   { id: "agents", label: "Agents" },
 ];
 
-function CollapsedNavIcon({ id }: { readonly id: NavSection }) {
-  switch (id) {
-    case "inbox":
-      return <Inbox size={15.5} strokeWidth={1.9} />;
-    case "chats":
-      return <MessageSquare size={15.5} strokeWidth={1.9} />;
-    case "calendar":
-      return <CalendarDays size={15.5} strokeWidth={1.9} />;
-    case "notes":
-      return <FileText size={15.5} strokeWidth={1.9} />;
-    case "reminders":
-      return <CheckSquare size={15.5} strokeWidth={1.9} />;
-    case "agents":
-      return <Sparkles size={15.5} strokeWidth={1.9} />;
-  }
+function CollapsedAccountsList(props: {
+  readonly mailAccounts: ReadonlyArray<AccountSummary>;
+  readonly activeSection: NavSection;
+  readonly activeAccountFilter: string | null;
+  readonly mailByAccount: Readonly<Record<string, number>>;
+  readonly onSelectAccount: (accountId: string) => void;
+  readonly onOpenAccountMenu: (account: AccountSummary, x: number, y: number) => void;
+}) {
+  if (props.mailAccounts.length === 0) return null;
+  return (
+    <>
+      <div className="my-1.5 h-px w-5 shrink-0 bg-hairline" aria-hidden="true" />
+      <div className="flex flex-col items-center gap-1" aria-label="Accounts">
+        {props.mailAccounts.map((acc) => {
+          const isActive = props.activeSection === "inbox" && props.activeAccountFilter === acc.id;
+          const displayLabel = acc.label && acc.label !== acc.address ? acc.label : acc.address;
+          const count = props.mailByAccount[acc.id] ?? 0;
+          const tooltip = count > 0 ? `${displayLabel} (${String(count)})` : displayLabel;
+          return (
+            <IconTooltip key={acc.id} label={tooltip}>
+              <button
+                type="button"
+                onClick={() => props.onSelectAccount(acc.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  props.onOpenAccountMenu(acc, e.clientX, e.clientY);
+                }}
+                aria-label={displayLabel}
+                className={`airdust-sidebar-item relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] ${
+                  isActive
+                    ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]"
+                    : "text-[var(--sidebar-ink)]"
+                }`}
+              >
+                <AccountGlyph icon={acc.icon} size={14.5} className="shrink-0" />
+                {count > 0 && (
+                  <span
+                    className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-accent"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            </IconTooltip>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function CollapsedNavButtons(props: {
+  readonly items: ReadonlyArray<{ readonly id: NavSection; readonly label: string }>;
+  readonly activeSection: NavSection;
+  readonly activeAccountFilter: string | null;
+  readonly onSelectSection: (section: NavSection) => void;
+  readonly onOpenInboxMenu: (x: number, y: number) => void;
+}) {
+  return (
+    <nav className="flex shrink-0 flex-col items-center gap-1" aria-label="Primary">
+      {props.items.map((item) => {
+        const isActive =
+          props.activeSection === item.id &&
+          !(item.id === "inbox" && props.activeAccountFilter !== null);
+        return (
+          <IconTooltip key={item.id} label={item.label}>
+            <button
+              type="button"
+              onClick={() => props.onSelectSection(item.id)}
+              onContextMenu={
+                item.id === "inbox"
+                  ? (e) => {
+                      e.preventDefault();
+                      props.onOpenInboxMenu(e.clientX, e.clientY);
+                    }
+                  : undefined
+              }
+              aria-label={item.label}
+              className={`airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] ${
+                isActive
+                  ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]"
+                  : "text-[var(--sidebar-ink)]"
+              }`}
+            >
+              <SectionNavIcon id={item.id} size={15.5} strokeWidth={2} />
+            </button>
+          </IconTooltip>
+        );
+      })}
+    </nav>
+  );
 }
 
 /** Narrow icon-only sidebar rail rendered when the full sidebar is collapsed. */
 export function CollapsedSidebarRail(props: {
   readonly activeSection: NavSection;
+  readonly activeAccountFilter: string | null;
+  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly mailFolders: ReadonlyArray<MailFolderSummary>;
+  readonly mailByAccount: Readonly<Record<string, number>>;
+  readonly snoozedCount: number;
+  readonly settledCount: number;
   readonly showNotesSection?: boolean | undefined;
   readonly showRemindersSection?: boolean | undefined;
   readonly onExpand: () => void;
   readonly onSelectSection: (section: NavSection) => void;
+  readonly onSelectAccount: (accountId: string) => void;
+  readonly onSelectAccountInbox: (accountId: string) => void;
+  readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
+  readonly onOpenMailSettings: () => void;
   readonly onOpenSettings: () => void;
 }) {
+  const [menu, setMenu] = useState<SidebarMenuState | null>(null);
   const padClass = isDesktopHost() ? "pt-[54px] pb-3" : "py-3";
+  const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
   const items: ReadonlyArray<{ readonly id: NavSection; readonly label: string }> = [
     ...COLLAPSED_NAV.slice(0, 3),
     ...(props.showNotesSection ? [{ id: "notes" as const, label: "Notes" }] : []),
     ...(props.showRemindersSection ? [{ id: "reminders" as const, label: "Reminders" }] : []),
     { id: "agents", label: "Agents" },
   ];
+
   return (
     <div
-      className={`airdust-sidebar airdust-drag-region flex h-full flex-col items-center justify-between ${padClass}`}
+      className={`airdust-sidebar airdust-drag-region flex h-full min-h-0 flex-col items-center justify-between overflow-hidden ${padClass}`}
     >
-      <div className="airdust-no-drag flex flex-col items-center gap-1.5">
+      <div className="airdust-no-drag flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto">
         <IconTooltip label="Expand sidebar">
           <button
             type="button"
             onClick={props.onExpand}
             aria-label="Expand sidebar"
-            className="airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
+            className="airdust-sidebar-item inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
           >
             <PanelLeft size={15} strokeWidth={1.9} />
           </button>
         </IconTooltip>
-        <div className="my-1.5 h-px w-5 bg-hairline" aria-hidden="true" />
-        <nav className="flex flex-col items-center gap-1" aria-label="Primary">
-          {items.map((item) => (
-            <IconTooltip key={item.id} label={item.label}>
-              <button
-                type="button"
-                onClick={() => props.onSelectSection(item.id)}
-                aria-label={item.label}
-                className={`airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] ${
-                  props.activeSection === item.id
-                    ? "airdust-sidebar-active text-[var(--sidebar-ink-active)]"
-                    : "text-[var(--sidebar-ink)]"
-                }`}
-              >
-                <CollapsedNavIcon id={item.id} />
-              </button>
-            </IconTooltip>
-          ))}
-        </nav>
+        <div className="my-1.5 h-px w-5 shrink-0 bg-hairline" aria-hidden="true" />
+        <CollapsedNavButtons
+          items={items}
+          activeSection={props.activeSection}
+          activeAccountFilter={props.activeAccountFilter}
+          onSelectSection={props.onSelectSection}
+          onOpenInboxMenu={(x, y) => setMenu({ kind: "inbox", x, y })}
+        />
+        <CollapsedAccountsList
+          mailAccounts={mailAccounts}
+          activeSection={props.activeSection}
+          activeAccountFilter={props.activeAccountFilter}
+          mailByAccount={props.mailByAccount}
+          onSelectAccount={props.onSelectAccount}
+          onOpenAccountMenu={(account, x, y) => setMenu({ kind: "account", account, x, y })}
+        />
       </div>
-      <div className="airdust-no-drag">
+      <div className="airdust-no-drag shrink-0 pt-2">
         <IconTooltip label="Settings">
           <button
             type="button"
@@ -100,6 +184,18 @@ export function CollapsedSidebarRail(props: {
           </button>
         </IconTooltip>
       </div>
+      {menu !== null && (
+        <SidebarContextMenu
+          menu={menu}
+          mailFolders={props.mailFolders}
+          snoozedCount={props.snoozedCount}
+          settledCount={props.settledCount}
+          onSelectAccountInbox={props.onSelectAccountInbox}
+          onSelectMailFolder={props.onSelectMailFolder}
+          onOpenMailSettings={props.onOpenMailSettings}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </div>
   );
 }

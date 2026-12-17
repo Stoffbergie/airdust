@@ -6,15 +6,24 @@ import type {
   CalendarTone,
 } from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
+import { CustomSelect, type CustomSelectOption } from "./ui/custom-select.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 
+const DURATION_OPTIONS: ReadonlyArray<CustomSelectOption> = [
+  { value: "15", label: "15 min" },
+  { value: "30", label: "30 min" },
+  { value: "45", label: "45 min" },
+  { value: "60", label: "60 min" },
+  { value: "90", label: "90 min" },
+  { value: "120", label: "2 hours" },
+];
+
 function ScheduleFieldsGrid(props: {
-  readonly calendarId: CalendarTone;
+  readonly calendarLabel: string;
   readonly dayOfMonth: number;
   readonly startHour: number;
   readonly durationMinutes: number;
   readonly locationName: string;
-  readonly onCalendarId: (v: CalendarTone) => void;
   readonly onDayOfMonth: (v: number) => void;
   readonly onStartHour: (v: number) => void;
   readonly onDurationMinutes: (v: number) => void;
@@ -23,18 +32,12 @@ function ScheduleFieldsGrid(props: {
   return (
     <>
       <div className="grid grid-cols-3 gap-2 text-[12.5px]">
-        <label className="flex flex-col gap-1 text-ink-muted">
-          Calendar
-          <select
-            value={props.calendarId}
-            onChange={(e) => props.onCalendarId(e.target.value as CalendarTone)}
-            className="rounded-[7px] border border-hairline-strong bg-surface-subtle px-2 py-1.5 text-ink"
-          >
-            <option value="work">Work</option>
-            <option value="personal">Personal</option>
-            <option value="teams">Teams</option>
-          </select>
-        </label>
+        <div className="flex flex-col gap-1 text-ink-muted">
+          <span>Calendar</span>
+          <div className="truncate rounded-[7px] border border-hairline bg-surface-subtle px-2.5 py-1.5 text-ink">
+            {props.calendarLabel}
+          </div>
+        </div>
         <label className="flex flex-col gap-1 text-ink-muted">
           Day of month
           <input
@@ -66,19 +69,15 @@ function ScheduleFieldsGrid(props: {
         </label>
       </div>
       <div className="grid grid-cols-2 gap-2 text-[12.5px]">
-        <label className="flex flex-col gap-1 text-ink-muted">
-          Duration (min)
-          <select
-            value={props.durationMinutes}
-            onChange={(e) => props.onDurationMinutes(Number(e.target.value))}
-            className="rounded-[7px] border border-hairline-strong bg-surface-subtle px-2 py-1.5 text-ink"
-          >
-            <option value={15}>15 min</option>
-            <option value={30}>30 min</option>
-            <option value={45}>45 min</option>
-            <option value={60}>60 min</option>
-          </select>
-        </label>
+        <div className="flex flex-col gap-1 text-ink-muted">
+          <span>Duration</span>
+          <CustomSelect
+            ariaLabel="Event duration"
+            value={String(props.durationMinutes)}
+            options={DURATION_OPTIONS}
+            onChange={(val) => props.onDurationMinutes(Number(val))}
+          />
+        </div>
         <label className="flex flex-col gap-1 text-ink-muted">
           Location
           <input
@@ -94,7 +93,7 @@ function ScheduleFieldsGrid(props: {
   );
 }
 
-/** Local event edit form modal (`06d`). */
+/** Event edit form modal using custom selectors and real calendar label. */
 export function CalendarEventEditor({
   event,
   onSave,
@@ -105,7 +104,7 @@ export function CalendarEventEditor({
   readonly onClose: () => void;
 }) {
   const [title, setTitle] = useState(event.title);
-  const [calendarId, setCalendarId] = useState<CalendarTone>(event.calendarId);
+  const calendarId: CalendarTone = event.calendarId;
   const [dayOfMonth, setDayOfMonth] = useState(event.dayOfMonth);
   const [startHour, setStartHour] = useState(event.startHour);
   const [durationMinutes, setDurationMinutes] = useState(event.durationMinutes);
@@ -115,7 +114,7 @@ export function CalendarEventEditor({
   return (
     <OverlayShell onClose={onClose} title="Edit event" widthClass="w-[440px]">
       <div className="space-y-3 p-5">
-        <h2 className="text-[16px] font-semibold text-ink">Edit local event</h2>
+        <h2 className="text-[16px] font-semibold text-ink">Edit event</h2>
         <input
           type="text"
           aria-label="Event title"
@@ -125,12 +124,11 @@ export function CalendarEventEditor({
           className="w-full rounded-[8px] border border-hairline-strong bg-surface-subtle px-3 py-2 text-[14px] font-medium text-ink outline-none"
         />
         <ScheduleFieldsGrid
-          calendarId={calendarId}
+          calendarLabel={event.calendarLabel || "Calendar"}
           dayOfMonth={dayOfMonth}
           startHour={startHour}
           durationMinutes={durationMinutes}
           locationName={locationName}
-          onCalendarId={setCalendarId}
           onDayOfMonth={setDayOfMonth}
           onStartHour={setStartHour}
           onDurationMinutes={setDurationMinutes}
@@ -170,7 +168,7 @@ export function CalendarEventEditor({
             onClose();
           }}
         >
-          Save locally
+          Save
         </ActionButton>
       </footer>
     </OverlayShell>

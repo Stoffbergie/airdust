@@ -126,7 +126,7 @@ export function SourceRemindersPanel({
   };
 
   return (
-    <SourceSetupShell>
+    <SourceSetupShell onClose={onBack}>
       <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.025em] text-ink">
         Configure Apple Reminders
       </h1>

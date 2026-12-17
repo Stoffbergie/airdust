@@ -1,12 +1,12 @@
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
+import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import {
   approvePendingAgentScope,
   connectNewAgent,
   saveSourceConfig,
   setAgentRevoked,
   toggleAgentScope,
-  updateAccountSettings,
 } from "../store/AgentSourceMutations.ts";
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
@@ -64,6 +64,7 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
       enabled: typeof p["enabled"] === "boolean" ? p["enabled"] : undefined,
       label: optStr(p, "label"),
       isPersonal: typeof p["isPersonal"] === "boolean" ? p["isPersonal"] : undefined,
+      icon: optStr(p, "icon"),
     });
     return mutate(ctx);
   },

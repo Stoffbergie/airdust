@@ -1,5 +1,6 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { toast } from "@ui-sdk/react/toast";
+import { X } from "lucide-react";
 import { useState } from "react";
 
 import { checkDesktopForUpdates, openExternalLink } from "../lib/desktopHost.ts";
@@ -12,6 +13,7 @@ import type {
 import { SettingsSafetySection } from "./SettingsSafetySection.tsx";
 import { AppIconTile } from "./ui/app-icon-tile.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface SettingsModalProps {
@@ -90,26 +92,31 @@ function SettingsSourcesSection(props: {
       <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Sources</div>
       <div className="mb-4 border-t border-hairline">
         {props.sources.map((src) => (
-          <button
+          <div
             key={src.id}
-            type="button"
-            onClick={() => props.onOpenSourceSetup(src.id)}
-            className="flex w-full cursor-pointer items-center justify-between border-b border-hairline px-1 py-2 text-left transition-colors last:border-b-0 hover:bg-surface-hover"
+            className="flex w-full items-center justify-between gap-3 border-b border-hairline px-1 py-2 text-left last:border-b-0"
           >
-            <div className="min-w-0">
-              <span
-                className={`text-[13.5px] font-medium ${
-                  src.configured ? "text-ink" : "text-ink-secondary"
-                }`}
-              >
-                {src.name}
-              </span>
-              <span className="ml-2 text-[12px] text-ink-muted">{src.summary}</span>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <SourceBrandIcon kind={src.id} size={24} />
+              <div className="min-w-0">
+                <span
+                  className={`text-[13.5px] font-medium ${
+                    src.configured ? "text-ink" : "text-ink-secondary"
+                  }`}
+                >
+                  {src.name}
+                </span>
+                <span className="ml-2 text-[12px] text-ink-muted">{src.summary}</span>
+              </div>
             </div>
-            <span className="shrink-0 text-[12.5px] font-semibold text-ink">
+            <button
+              type="button"
+              onClick={() => props.onOpenSourceSetup(src.id)}
+              className="shrink-0 cursor-pointer rounded-[6px] px-2 py-1 text-[12.5px] font-semibold text-ink transition-colors hover:bg-surface-hover"
+            >
               {src.configured ? "Configure…" : "Set up…"}
-            </span>
-          </button>
+            </button>
+          </div>
         ))}
       </div>
     </>
@@ -220,14 +227,15 @@ export function SettingsModal(props: SettingsModalProps) {
   };
   return (
     <OverlayShell onClose={props.onClose} title="Settings" widthClass="w-[600px]">
-      <header className="flex h-[50px] shrink-0 items-center justify-between border-b border-hairline pr-4 pl-5">
+      <header className="flex h-[50px] shrink-0 items-center justify-between border-b border-hairline pr-3.5 pl-5">
         <span className="text-[14.5px] font-semibold text-ink">Settings</span>
         <button
           type="button"
           onClick={props.onClose}
-          className="cursor-pointer rounded-[6px] px-1.5 py-0.5 text-[12.5px] font-semibold text-ink outline-none hover:underline focus-visible:outline-none"
+          aria-label="Close settings"
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] transition-colors hover:bg-surface-selected hover:text-ink"
         >
-          Done
+          <X size={15} strokeWidth={2} />
         </button>
       </header>
 

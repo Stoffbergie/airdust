@@ -237,41 +237,6 @@ function applyMailConfigChanges(
   }
 }
 
-/** Updates one specific account's enabled flag, label, or personal classification. */
-export function updateAccountSettings(
-  store: StoreDb,
-  input: {
-    readonly accountId: string;
-    readonly enabled?: boolean | undefined;
-    readonly label?: string | undefined;
-    readonly isPersonal?: boolean | undefined;
-  },
-): void {
-  const existing = sqlGet<{
-    readonly enabled: number;
-    readonly label: string;
-    readonly is_personal: number;
-  }>(store.db, `SELECT enabled, label, is_personal FROM accounts WHERE id = ?`, input.accountId);
-  if (existing === undefined) {
-    return;
-  }
-  let nextEnabled = existing.enabled;
-  if (input.enabled !== undefined) nextEnabled = input.enabled ? 1 : 0;
-  const nextLabel =
-    (input.label !== undefined ? input.label.trim() : existing.label) || existing.label;
-  let nextPersonal = existing.is_personal;
-  if (input.isPersonal !== undefined) nextPersonal = input.isPersonal ? 1 : 0;
-  store.db
-    .prepare(`UPDATE accounts SET enabled = ?, label = ?, is_personal = ? WHERE id = ?`)
-    .run(nextEnabled, nextLabel, nextPersonal, input.accountId);
-  if (nextLabel !== existing.label) {
-    store.db
-      .prepare(`UPDATE inbox_items SET account_label = ? WHERE account_id = ?`)
-      .run(nextLabel, input.accountId);
-  }
-  store.bumpRevision();
-}
-
 /** Persists validated source configuration and updates account/channel inclusion in SQLite. */
 export function saveSourceConfig<K extends ConfiguredSourceId>(
   store: StoreDb,

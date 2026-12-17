@@ -1,12 +1,13 @@
 import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import { toast } from "@ui-sdk/react/toast";
-import { Copy, X } from "lucide-react";
+import { Copy, Sun, X } from "lucide-react";
 import { useState } from "react";
 
 import type { AgentConnection, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDetailPane } from "./AgentDetailPane.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
+import { EmptyState } from "./ui/empty-state.tsx";
 
 interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
@@ -81,8 +82,12 @@ function AgentsListSidebar(props: {
   return (
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
       <ListHeaderBar title="Agents" showCompose={false} onOpenSearch={props.onOpenSearch} />
-      <div className="flex min-h-0 flex-1 flex-col px-2 py-2">
-        {props.activeAgentId !== undefined ? (
+      {props.activeAgentId === undefined ? (
+        <div className="flex flex-1 flex-col items-start px-4 py-4 text-[12.5px] text-ink-muted">
+          No agents connected yet.
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col px-2 py-2">
           <Listbox
             aria-label="Connected agents"
             activation="automatic"
@@ -126,22 +131,20 @@ function AgentsListSidebar(props: {
               );
             })}
           </Listbox>
-        ) : (
-          <div className="px-3 py-4 text-[12.5px] text-ink-muted">No agents connected yet.</div>
-        )}
-        {props.agents.length > 0 && (
-          <div className="mt-2 shrink-0 border-t border-hairline pt-2.5">
-            <ActionButton
-              tone="secondary"
-              size="md"
-              className="w-full"
-              onClick={props.onConnectAgent}
-            >
-              Connect agent
-            </ActionButton>
-          </div>
-        )}
-      </div>
+          {props.agents.length > 0 && (
+            <div className="mt-2 shrink-0 border-t border-hairline pt-2.5">
+              <ActionButton
+                tone="secondary"
+                size="md"
+                className="w-full"
+                onClick={props.onConnectAgent}
+              >
+                Connect agent
+              </ActionButton>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -196,16 +199,17 @@ export function AgentsView(props: AgentsViewProps) {
           />
         </div>
       ) : (
-        <main className="airdust-sheet-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center px-8 text-center">
-          <div className="text-[16px] font-semibold text-ink">No agents connected</div>
-          <p className="mt-1.5 max-w-[38ch] text-[13.5px] text-ink-muted">
-            Connect Claude Desktop, Codex, or CLI with explicit per-account permissions.
-          </p>
-          <div className="mt-4">
-            <ActionButton tone="primary" size="md" onClick={props.onConnectAgent}>
-              Connect an agent
-            </ActionButton>
-          </div>
+        <main className="airdust-sheet-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center">
+          <EmptyState
+            icon={<Sun size={20} strokeWidth={1.75} />}
+            title="No agents connected"
+            description="Connect Claude Desktop, Codex, or another local assistant with explicit per-account permissions."
+            actions={
+              <ActionButton tone="primary" size="md" onClick={props.onConnectAgent}>
+                Connect an agent
+              </ActionButton>
+            }
+          />
         </main>
       )}
     </>
