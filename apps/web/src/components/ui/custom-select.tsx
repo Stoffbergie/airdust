@@ -64,7 +64,7 @@ export function CustomSelect({
           align="start"
           sideOffset={4}
           collisionPadding={8}
-          className="airdust-no-drag airdust-popover-enter z-[70] max-h-[220px] min-w-[160px] overflow-y-auto rounded-[9px] border border-hairline bg-[var(--sheet-canvas)] p-1 text-ink shadow-[var(--shadow-popover)] outline-none"
+          className="airdust-no-drag airdust-popover-enter z-[70] max-h-[220px] min-w-[max(var(--anchor-width,160px),160px)] overflow-y-auto rounded-[9px] border border-hairline bg-[var(--sheet-canvas)] p-1 text-ink shadow-[var(--shadow-popover)] outline-none"
         >
           {options.map((opt) => {
             const isSelected = opt.value === value;
