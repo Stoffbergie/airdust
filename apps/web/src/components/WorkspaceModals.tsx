@@ -36,6 +36,7 @@ interface WorkspaceModalsProps {
   readonly daemonVersion: string;
   readonly daemonMode: "live" | "local-fixtures";
   readonly allowSend: boolean;
+  readonly allowWriteback: boolean;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
@@ -56,6 +57,10 @@ interface WorkspaceModalsProps {
   readonly onChangeAppIcon: (icon: AppIconTheme) => void;
   readonly onChangeUnloadOnClose: (next: boolean) => void;
   readonly onChangeLaunchAtLogin: (next: boolean) => void;
+  readonly onChangeSafetyMode: (patch: {
+    readonly allowSend?: boolean | undefined;
+    readonly allowWriteback?: boolean | undefined;
+  }) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onSaveCalendarEvent: (input: CalendarEventMutationInput) => void;
   readonly onDeleteCalendarEvent: (eventId: string) => void;
@@ -71,7 +76,7 @@ interface WorkspaceModalsProps {
   }) => Promise<boolean>;
   readonly onOpenSourceSetup: (source: SourceSetupId) => void;
   readonly onSnoozeCurrent: (detail: string, wakeAt?: number) => void;
-  readonly onApproveAgent: (agentId: string) => void;
+  readonly onApproveAgent: (agentId: string) => Promise<boolean>;
 }
 
 /** Modal host connecting all overlays to live `airdustd` RPC queries and mutations. */
@@ -103,6 +108,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           daemonVersion={props.daemonVersion}
           daemonMode={props.daemonMode}
           allowSend={props.allowSend}
+          allowWriteback={props.allowWriteback}
           sources={props.sources}
           notesCount={props.notes.length}
           remindersCount={props.reminders.length}
@@ -111,6 +117,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           onChangeAppIcon={props.onChangeAppIcon}
           onChangeUnloadOnClose={props.onChangeUnloadOnClose}
           onChangeLaunchAtLogin={props.onChangeLaunchAtLogin}
+          onChangeSafetyMode={props.onChangeSafetyMode}
           onOpenSourceSetup={props.onOpenSourceSetup}
           onClose={props.onClose}
         />

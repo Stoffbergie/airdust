@@ -29,6 +29,7 @@ export { type ConnectionMacRecord, hashBearerToken };
 export interface StoreDbOptions {
   readonly dbPath: string;
   readonly allowSend: boolean;
+  readonly allowWriteback?: boolean | undefined;
   readonly macSecret?: string | undefined;
 }
 
@@ -54,15 +55,17 @@ function computeHmac(secret: string, payload: string): string {
 export class StoreDb {
   readonly db: DatabaseSync;
   readonly dbPath: string;
-  readonly allowSend: boolean;
   readonly macSecret: string;
+  private allowSendFlag: boolean;
+  private allowWritebackFlag: boolean;
   private revCounter = 1;
   private inTx = false;
   private readonly seqByAccount = new Map<string, number>();
 
   constructor(options: StoreDbOptions) {
     this.dbPath = options.dbPath;
-    this.allowSend = options.allowSend;
+    this.allowSendFlag = options.allowSend;
+    this.allowWritebackFlag = options.allowWriteback ?? false;
     this.macSecret = options.macSecret ?? NodeCrypto.randomBytes(32).toString("hex");
     if (options.dbPath !== ":memory:") {
       NodeFS.mkdirSync(NodePath.dirname(options.dbPath), { recursive: true, mode: 0o700 });
@@ -125,6 +128,19 @@ export class StoreDb {
     } finally {
       this.inTx = false;
     }
+  }
+
+  get allowSend(): boolean {
+    return this.allowSendFlag;
+  }
+
+  get allowWriteback(): boolean {
+    return this.allowWritebackFlag;
+  }
+
+  setSafetyPolicy(policy: { readonly allowSend: boolean; readonly allowWriteback: boolean }): void {
+    this.allowSendFlag = policy.allowSend;
+    this.allowWritebackFlag = policy.allowWriteback;
   }
 
   get revision(): number {

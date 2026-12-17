@@ -190,6 +190,8 @@ function buildActionsForWorkspace(args: {
 }) {
   const { ui, slices, refreshSnapshot, chatLoad, inboxLoad } = args;
   return createWorkspaceActions({
+    accounts: slices.accounts,
+    agents: slices.agents,
     refreshSnapshot,
     refreshActiveChat: chatLoad.refreshActiveChat,
     activeThreadParentId: ui.activeThreadParentId,

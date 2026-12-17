@@ -130,6 +130,7 @@ export function queryWorkspaceSnapshot(
     readonly daemonVersion: string;
     readonly mode: "live" | "local-fixtures";
     readonly allowSend: boolean;
+    readonly allowWriteback: boolean;
     readonly nowMs: number;
     readonly lastEventKitStatus?: "unknown" | "granted" | "denied" | undefined;
   },
@@ -159,6 +160,7 @@ export function queryWorkspaceSnapshot(
     daemonVersion: options.daemonVersion,
     mode: options.mode,
     allowSend: options.allowSend,
+    allowWriteback: options.allowWriteback,
     nowMs: options.nowMs,
     todayDayOfMonth: monthWindow.todayDayOfMonth,
     permissions,

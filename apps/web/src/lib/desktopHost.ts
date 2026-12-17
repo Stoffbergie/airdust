@@ -16,12 +16,32 @@ export interface DesktopAttachmentResult {
   readonly error?: string | undefined;
 }
 
+export interface DesktopShellPrefsView {
+  readonly appIcon: DesktopIconVariant;
+  readonly unloadOnClose: boolean;
+  readonly launchAtLogin: boolean;
+}
+
+export interface DesktopConfirmationResult {
+  readonly ok: boolean;
+  readonly cancelled?: boolean | undefined;
+  readonly result?: unknown;
+  readonly error?: string | undefined;
+}
+
 interface DesktopBridgeApi {
   readonly openSystemSettings: (pane: DesktopSystemSettingsPane) => Promise<boolean>;
   readonly relaunchApp: () => Promise<boolean>;
   readonly setAppIcon: (theme: DesktopIconVariant) => Promise<boolean>;
   readonly setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
   readonly setUnloadOnClose: (enabled: boolean) => Promise<boolean>;
+  readonly getShellPrefs?: (() => Promise<DesktopShellPrefsView>) | undefined;
+  readonly confirmPrivilegedAction?:
+    | ((input: {
+        readonly method: string;
+        readonly params: Record<string, unknown>;
+      }) => Promise<DesktopConfirmationResult>)
+    | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
   readonly openAttachment: (input: {
     readonly itemId: string;
@@ -80,6 +100,29 @@ export async function setDesktopLaunchAtLogin(enabled: boolean): Promise<boolean
 /** Controls whether closing the last window unloads the renderer while staying in the Dock. */
 export async function setDesktopUnloadOnClose(enabled: boolean): Promise<boolean> {
   return (await desktopBridge()?.setUnloadOnClose(enabled)) ?? false;
+}
+
+/** Reads persisted native shell preferences (and live Login Item state) from the Electron host. */
+export async function getDesktopShellPrefs(): Promise<DesktopShellPrefsView | null> {
+  const fn = desktopBridge()?.getShellPrefs;
+  if (fn === undefined) return null;
+  try {
+    return await fn();
+  } catch {
+    return null;
+  }
+}
+
+/** Executes a privileged daemon RPC through the host-only Touch ID confirmation IPC channel. */
+export async function confirmDesktopPrivilegedAction(
+  method: string,
+  params: Record<string, unknown>,
+): Promise<DesktopConfirmationResult> {
+  const fn = desktopBridge()?.confirmPrivilegedAction;
+  if (fn === undefined) {
+    return { ok: false, error: "Desktop confirmation channel is unavailable" };
+  }
+  return fn({ method, params });
 }
 
 /** Queries GitHub Releases via the Electron main process to check whether a newer release exists. */

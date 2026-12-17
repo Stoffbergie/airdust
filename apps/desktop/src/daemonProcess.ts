@@ -11,12 +11,14 @@ import { defaultDataDir } from "@airdust/shared/dataDir";
 export interface DaemonEndpoint {
   readonly port: number;
   readonly uiToken: string;
+  readonly confirmToken: string;
   readonly dataDir: string;
 }
 
 interface DaemonHealth {
   readonly ok: boolean;
   readonly buildId: string;
+  readonly requireHostConfirmation: boolean;
 }
 
 const DEFAULT_PORT = 4318;
@@ -30,9 +32,9 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function readUiToken(dataDir: string): string | null {
+function readTokenFile(dataDir: string, filename: string): string | null {
   try {
-    const raw = NodeFS.readFileSync(NodePath.join(dataDir, "ui.token"), "utf8").trim();
+    const raw = NodeFS.readFileSync(NodePath.join(dataDir, filename), "utf8").trim();
     return raw.length > 0 ? raw : null;
   } catch {
     return null;
@@ -56,15 +58,19 @@ async function fetchDaemonHealth(port: number): Promise<DaemonHealth> {
   try {
     const res = await fetch(`http://127.0.0.1:${String(port)}/api/health`);
     if (!res.ok) {
-      return { ok: false, buildId: "" };
+      return { ok: false, buildId: "", requireHostConfirmation: false };
     }
-    const body = (await res.json()) as { readonly buildId?: unknown };
+    const body = (await res.json()) as {
+      readonly buildId?: unknown;
+      readonly requireHostConfirmation?: unknown;
+    };
     return {
       ok: true,
       buildId: typeof body.buildId === "string" ? body.buildId : "",
+      requireHostConfirmation: body.requireHostConfirmation === true,
     };
   } catch {
-    return { ok: false, buildId: "" };
+    return { ok: false, buildId: "", requireHostConfirmation: false };
   }
 }
 
@@ -122,6 +128,7 @@ function spawnDetachedDaemon(options: {
     AIRDUST_DATA_DIR: options.dataDir,
     AIRDUST_PORT: String(options.port),
     AIRDUST_CALENDAR_HELPER: options.calendarHelperPath,
+    AIRDUST_REQUIRE_CONFIRMATION: process.platform === "darwin" ? "1" : "0",
   };
   if (options.buildId !== null) {
     env["AIRDUST_DAEMON_BUILD_ID"] = options.buildId;
@@ -142,7 +149,10 @@ function spawnDetachedDaemon(options: {
 }
 
 function isMatchingHealth(health: DaemonHealth, expectedBuildId: string | null): boolean {
-  return health.ok && (expectedBuildId === null || health.buildId === expectedBuildId);
+  const confirmationOk = process.platform !== "darwin" || health.requireHostConfirmation;
+  return (
+    health.ok && confirmationOk && (expectedBuildId === null || health.buildId === expectedBuildId)
+  );
 }
 
 async function waitForReadyDaemon(
@@ -151,10 +161,11 @@ async function waitForReadyDaemon(
   expectedBuildId: string | null,
 ): Promise<DaemonEndpoint> {
   for (let attempt = 0; attempt < HEALTH_POLL_ATTEMPTS; attempt += 1) {
-    const token = readUiToken(dataDir);
+    const token = readTokenFile(dataDir, "ui.token");
+    const confirmToken = readTokenFile(dataDir, "confirm.token");
     const nextHealth = await fetchDaemonHealth(port);
-    if (token !== null && isMatchingHealth(nextHealth, expectedBuildId)) {
-      return { port, uiToken: token, dataDir };
+    if (token !== null && confirmToken !== null && isMatchingHealth(nextHealth, expectedBuildId)) {
+      return { port, uiToken: token, confirmToken, dataDir };
     }
     await sleep(HEALTH_POLL_INTERVAL_MS);
   }
@@ -177,14 +188,19 @@ export async function ensureDaemonRunning(options: {
   });
   const port = Number(process.env["AIRDUST_PORT"] ?? DEFAULT_PORT);
   const expectedBuildId = computeBinaryBuildId(options.daemonBinaryPath);
-  const existingToken = readUiToken(dataDir);
+  const existingToken = readTokenFile(dataDir, "ui.token");
+  const existingConfirmToken = readTokenFile(dataDir, "confirm.token");
   const health = await fetchDaemonHealth(port);
   if (existingToken !== null && health.ok) {
-    if (
-      isMatchingHealth(health, expectedBuildId) ||
-      !(await requestAuthenticatedDaemonShutdown(dataDir, port, existingToken))
-    ) {
-      return { port, uiToken: existingToken, dataDir };
+    if (existingConfirmToken !== null && isMatchingHealth(health, expectedBuildId)) {
+      return { port, uiToken: existingToken, confirmToken: existingConfirmToken, dataDir };
+    }
+    const stopped = await requestAuthenticatedDaemonShutdown(dataDir, port, existingToken);
+    if (!stopped) {
+      if (process.platform === "darwin" || existingConfirmToken === null) {
+        throw new Error("Could not replace outdated airdustd instance on loopback port");
+      }
+      return { port, uiToken: existingToken, confirmToken: existingConfirmToken, dataDir };
     }
   }
 

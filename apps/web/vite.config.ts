@@ -36,6 +36,7 @@ export default defineConfig({
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on("proxyReq", (proxyReq, req) => {
+            proxyReq.removeHeader("x-airdust-confirm-token");
             const origin = req.headers["origin"];
             const host = req.headers["host"] ?? "";
             const fetchSite = req.headers["sec-fetch-site"];

@@ -9,6 +9,7 @@ import type {
   SourceStatusSummary,
   ThemeId,
 } from "../lib/workspaceTypes.ts";
+import { SettingsSafetySection } from "./SettingsSafetySection.tsx";
 import { AppIconTile } from "./ui/app-icon-tile.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
@@ -21,6 +22,7 @@ interface SettingsModalProps {
   readonly daemonVersion: string;
   readonly daemonMode: "live" | "local-fixtures";
   readonly allowSend: boolean;
+  readonly allowWriteback: boolean;
   readonly sources: ReadonlyArray<SourceStatusSummary>;
   readonly notesCount: number;
   readonly remindersCount: number;
@@ -29,6 +31,10 @@ interface SettingsModalProps {
   readonly onChangeAppIcon: (icon: AppIconTheme) => void;
   readonly onChangeUnloadOnClose: (next: boolean) => void;
   readonly onChangeLaunchAtLogin: (next: boolean) => void;
+  readonly onChangeSafetyMode: (patch: {
+    readonly allowSend?: boolean | undefined;
+    readonly allowWriteback?: boolean | undefined;
+  }) => Promise<boolean>;
   readonly onOpenSourceSetup: (source: SourceSetupId) => void;
   readonly onClose: () => void;
 }
@@ -277,6 +283,12 @@ export function SettingsModal(props: SettingsModalProps) {
           launchAtLogin={props.launchAtLogin}
           onChangeUnloadOnClose={props.onChangeUnloadOnClose}
           onChangeLaunchAtLogin={props.onChangeLaunchAtLogin}
+        />
+        <SettingsSafetySection
+          daemonMode={props.daemonMode}
+          allowSend={props.allowSend}
+          allowWriteback={props.allowWriteback}
+          onChangeSafetyMode={props.onChangeSafetyMode}
         />
       </div>
 

@@ -5,6 +5,7 @@ import * as Electron from "electron";
 
 import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./appProtocol.ts";
 import { clearAttachmentTempDir, registerAttachmentIpcHandlers } from "./attachmentsIpc.ts";
+import { registerConfirmationIpcHandlers } from "./confirmationIpc.ts";
 import {
   type DaemonEndpoint,
   ensureDaemonRunning,
@@ -128,9 +129,19 @@ function registerSystemIpc(getDaemon: () => DaemonEndpoint | null): void {
 function registerDesktopIpcHandlers(args: {
   readonly iconsDir: string;
   readonly getDaemon: () => DaemonEndpoint | null;
+  readonly getPrefs: () => DesktopShellPrefs;
   readonly updatePrefs: (patch: Partial<DesktopShellPrefs>) => void;
 }): void {
   registerSystemIpc(args.getDaemon);
+
+  Electron.ipcMain.handle("airdust:get-shell-prefs", () => {
+    const current = args.getPrefs();
+    if (process.platform === "darwin" && Electron.app.isPackaged) {
+      const loginItem = Electron.app.getLoginItemSettings();
+      return { ...current, launchAtLogin: loginItem.openAtLogin };
+    }
+    return current;
+  });
 
   Electron.ipcMain.handle("airdust:set-app-icon", (_event, theme: unknown) => {
     if (theme !== "cobalt" && theme !== "carbon" && theme !== "stone") return false;
@@ -162,6 +173,7 @@ const isOnlyInstance = Electron.app.requestSingleInstanceLock();
 let mainWindow: Electron.BrowserWindow | null = null;
 let activeDaemon: DaemonEndpoint | null = null;
 let targetUrl: URL | null = null;
+let userActivated = false;
 let shellPrefs: DesktopShellPrefs = {
   appIcon: "cobalt",
   unloadOnClose: true,
@@ -192,6 +204,7 @@ if (!isOnlyInstance) {
   registerDesktopIpcHandlers({
     iconsDir: paths.iconsDir,
     getDaemon: () => activeDaemon,
+    getPrefs: () => shellPrefs,
     updatePrefs: (patch) => {
       shellPrefs = { ...shellPrefs, ...patch };
       saveDesktopShellPrefs(shellPrefs);
@@ -201,9 +214,16 @@ if (!isOnlyInstance) {
     getDaemon: () => activeDaemon,
     getWindow: () => mainWindow,
   });
+  registerConfirmationIpcHandlers(() => activeDaemon);
 
-  Electron.app.on("second-instance", () => openOrFocusMainWindow());
-  Electron.app.on("activate", () => openOrFocusMainWindow());
+  Electron.app.on("second-instance", () => {
+    userActivated = true;
+    openOrFocusMainWindow();
+  });
+  Electron.app.on("activate", () => {
+    userActivated = true;
+    openOrFocusMainWindow();
+  });
   Electron.app.on("window-all-closed", () => {
     if (process.platform !== "darwin" || shellPrefs.unloadOnClose) {
       Electron.app.quit();
@@ -226,6 +246,15 @@ if (!isOnlyInstance) {
         handleAppProtocol(paths.webDir, daemon);
       }
       targetUrl = new URL(devUrl && devUrl.length > 0 ? devUrl : APP_URL);
+      const launchedInBackground =
+        process.argv.includes("--background") ||
+        (process.platform === "darwin" && Electron.app.getLoginItemSettings().wasOpenedAtLogin);
+      if (launchedInBackground && !userActivated) {
+        if (shellPrefs.unloadOnClose && mainWindow === null) {
+          Electron.app.quit();
+        }
+        return;
+      }
       openOrFocusMainWindow();
     })
     .catch((error: unknown) => {

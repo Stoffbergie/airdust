@@ -57,7 +57,10 @@ async function runDaemonCli(): Promise<void> {
     port: process.env["AIRDUST_PORT"] !== undefined ? Number(process.env["AIRDUST_PORT"]) : 4318,
     mode,
     allowSend: process.env["AIRDUST_ALLOW_SEND"] === "1",
+    allowWriteback: process.env["AIRDUST_ALLOW_WRITEBACK"] === "1",
     uiToken: process.env["AIRDUST_UI_TOKEN"],
+    confirmToken: process.env["AIRDUST_CONFIRM_TOKEN"],
+    requireHostConfirmation: process.env["AIRDUST_REQUIRE_CONFIRMATION"] === "1",
     onShutdownRequest: shutdown,
   });
   const bound = await server.start();
@@ -68,6 +71,7 @@ async function runDaemonCli(): Promise<void> {
       socketPath: bound.socketPath,
       mode: server.runtime.mode,
       allowSend: server.runtime.store.allowSend,
+      allowWriteback: server.runtime.store.allowWriteback,
     }),
   );
   process.on("SIGINT", shutdown);

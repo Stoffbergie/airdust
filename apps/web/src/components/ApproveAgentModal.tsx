@@ -17,7 +17,7 @@ function ApproveScopeIcon({ accountId }: { readonly accountId: string }) {
 
 interface ApproveAgentModalProps {
   readonly agent?: AgentConnection | undefined;
-  readonly onApprove: (agentId: string) => void;
+  readonly onApprove: (agentId: string) => Promise<boolean>;
   readonly onClose: () => void;
 }
 
@@ -94,8 +94,9 @@ export function ApproveAgentModal({ agent, onApprove, onClose }: ApproveAgentMod
             tone="primary"
             size="md"
             onClick={() => {
-              onApprove(agent.id);
-              onClose();
+              void onApprove(agent.id).then((ok) => {
+                if (ok) onClose();
+              });
             }}
           >
             <ShieldCheck size={15} strokeWidth={2} />

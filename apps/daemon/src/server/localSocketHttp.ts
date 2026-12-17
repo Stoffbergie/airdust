@@ -1,0 +1,62 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import type * as NodeHttp from "node:http";
+
+import type { DaemonRuntime } from "./DaemonRuntime.ts";
+import { readJsonBody, sendJson } from "./httpHelpers.ts";
+
+async function handleLocalCallRequest(
+  runtime: DaemonRuntime,
+  req: NodeHttp.IncomingMessage,
+  res: NodeHttp.ServerResponse,
+): Promise<void> {
+  try {
+    const authHeader = String(req.headers["authorization"] ?? "");
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const body = await readJsonBody(req);
+    const method = String(body["method"] ?? "");
+    const params =
+      typeof body["params"] === "object" &&
+      body["params"] !== null &&
+      !Array.isArray(body["params"])
+        ? (body["params"] as Record<string, unknown>)
+        : {};
+    const outcome = runtime.dispatchLocalAgentCall(token, method, params);
+    sendJson(res, outcome.ok ? 200 : 403, outcome);
+  } catch (err) {
+    sendJson(res, 400, {
+      ok: false,
+      error: err instanceof Error ? err.message : "Local call failed",
+    });
+  }
+}
+
+/** Handles owner-only Unix socket (`d.sock`) health and scoped local-agent calls. */
+export async function handleLocalSocketRequest(
+  runtime: DaemonRuntime,
+  req: NodeHttp.IncomingMessage,
+  res: NodeHttp.ServerResponse,
+): Promise<void> {
+  if (req.headers["origin"] !== undefined) {
+    sendJson(res, 403, {
+      ok: false,
+      error: "Browser Origin headers are forbidden on local socket",
+    });
+    return;
+  }
+  const url = req.url ?? "/";
+  if (req.method === "GET" && url === "/local/health") {
+    sendJson(res, 200, {
+      ok: true,
+      version: runtime.daemonVersion,
+      mode: runtime.mode,
+      allowSend: runtime.store.allowSend,
+      allowWriteback: runtime.store.allowWriteback,
+    });
+    return;
+  }
+  if (req.method === "POST" && url === "/local/call") {
+    await handleLocalCallRequest(runtime, req, res);
+    return;
+  }
+  sendJson(res, 404, { ok: false, error: "Not found" });
+}

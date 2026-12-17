@@ -1,7 +1,9 @@
 import { useShortcut } from "@ui-sdk/react/shortcuts";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
+  getDesktopShellPrefs,
+  isDesktopHost,
   setDesktopAppIcon,
   setDesktopLaunchAtLogin,
   setDesktopUnloadOnClose,
@@ -86,6 +88,30 @@ function useGlobalShortcuts(disabled: boolean, onOpenModal: (modal: ActiveModal)
   );
 }
 
+function useHydrateDesktopPrefs(args: {
+  readonly setAppIconState: (next: AppIconTheme) => void;
+  readonly setUnloadState: (next: boolean) => void;
+  readonly setLaunchState: (next: boolean) => void;
+}): void {
+  const { setAppIconState, setUnloadState, setLaunchState } = args;
+  useEffect(() => {
+    if (!isDesktopHost()) return;
+    let cancelled = false;
+    void getDesktopShellPrefs().then((nativePrefs) => {
+      if (cancelled || nativePrefs === null) return;
+      setAppIconState(nativePrefs.appIcon);
+      setUnloadState(nativePrefs.unloadOnClose);
+      setLaunchState(nativePrefs.launchAtLogin);
+      writeStored("airdust.appIcon", nativePrefs.appIcon);
+      writeStored("airdust.unloadOnClose", String(nativePrefs.unloadOnClose));
+      writeStored("airdust.launchAtLogin", String(nativePrefs.launchAtLogin));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [setAppIconState, setUnloadState, setLaunchState]);
+}
+
 /** Manages local shell appearance preferences and global keyboard shortcuts. */
 export function usePreferencesState(
   shortcutsDisabled: boolean,
@@ -109,6 +135,7 @@ export function usePreferencesState(
   );
   const resolvedTheme = useResolvedTheme(theme);
   useGlobalShortcuts(shortcutsDisabled, onOpenModal);
+  useHydrateDesktopPrefs({ setAppIconState, setUnloadState, setLaunchState });
 
   return {
     theme,

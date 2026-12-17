@@ -11,6 +11,20 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     Electron.ipcRenderer.invoke("airdust:set-launch-at-login", enabled),
   setUnloadOnClose: (enabled: boolean): Promise<boolean> =>
     Electron.ipcRenderer.invoke("airdust:set-unload-on-close", enabled),
+  getShellPrefs: (): Promise<{
+    readonly appIcon: "cobalt" | "carbon" | "stone";
+    readonly unloadOnClose: boolean;
+    readonly launchAtLogin: boolean;
+  }> => Electron.ipcRenderer.invoke("airdust:get-shell-prefs"),
+  confirmPrivilegedAction: (input: {
+    readonly method: string;
+    readonly params: Record<string, unknown>;
+  }): Promise<{
+    readonly ok: boolean;
+    readonly cancelled?: boolean | undefined;
+    readonly result?: unknown;
+    readonly error?: string | undefined;
+  }> => Electron.ipcRenderer.invoke("airdust:confirm-privileged-action", input),
   checkForUpdates: (): Promise<{
     readonly status: "up_to_date" | "update_available" | "error";
     readonly currentVersion: string;

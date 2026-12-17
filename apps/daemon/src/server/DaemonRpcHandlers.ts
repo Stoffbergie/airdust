@@ -1,13 +1,5 @@
-import type { ConfiguredSourceId, RsvpStatus, SourceConfigMap } from "@airdust/contracts";
+import type { RsvpStatus } from "@airdust/contracts";
 
-import {
-  approvePendingAgentScope,
-  connectNewAgent,
-  saveSourceConfig,
-  setAgentRevoked,
-  toggleAgentScope,
-  updateAccountSettings,
-} from "../store/AgentSourceMutations.ts";
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import {
   deleteLocalCalendarEvent,
@@ -32,18 +24,17 @@ import {
 } from "../store/InboxMutations.ts";
 import { queryHoverPeek, querySnoozeContext } from "../store/InboxPeekQuery.ts";
 import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
-import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import { queryNoteBody, searchNoteIds } from "../store/SnapshotExtrasQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
+import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import {
   applyInboxUndo,
   buildCalendarMutation,
   listMailFolderRpc,
   optStr,
-  parseSourceConfigPatch,
   resolveMailAccount,
   str,
 } from "./rpcHelpers.ts";
@@ -76,6 +67,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       daemonVersion: ctx.daemonVersion,
       mode: ctx.mode,
       allowSend: ctx.store.allowSend,
+      allowWriteback: ctx.store.allowWriteback,
       nowMs: now,
       lastEventKitStatus: ctx.lastEventKitStatus?.(),
     });
@@ -231,56 +223,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       }),
     });
   },
-  "agents.toggleScope": (ctx, p) => {
-    toggleAgentScope(ctx.store, { agentId: str(p, "agentId"), scopeId: str(p, "scopeId") });
-    return mutate(ctx);
-  },
-  "agents.setRevoked": (ctx, p) => {
-    setAgentRevoked(ctx.store, { agentId: str(p, "agentId"), revoked: p["revoked"] === true });
-    return mutate(ctx);
-  },
-  "agents.approvePending": (ctx, p) => {
-    approvePendingAgentScope(ctx.store, str(p, "agentId"));
-    return mutate(ctx);
-  },
-  "agents.connect": (ctx, p) => {
-    const accountIds = Array.isArray(p["accountIds"])
-      ? p["accountIds"].filter((v): v is string => typeof v === "string")
-      : [];
-    return mutate(
-      ctx,
-      connectNewAgent(ctx.store, {
-        clientLabel: str(p, "clientLabel", "Claude Desktop"),
-        accountIds,
-      }),
-    );
-  },
-  "sources.saveConfig": (ctx, p) => {
-    const { sourceId, patch } = parseSourceConfigPatch(p);
-    saveSourceConfig(
-      ctx.store,
-      sourceId as ConfiguredSourceId,
-      patch as SourceConfigMap[ConfiguredSourceId],
-      ctx.mode,
-    );
-    ctx.onSourcesChanged?.();
-    return mutate(ctx);
-  },
-  "accounts.update": (ctx, p) => {
-    updateAccountSettings(ctx.store, {
-      accountId: str(p, "accountId"),
-      enabled: typeof p["enabled"] === "boolean" ? p["enabled"] : undefined,
-      label: optStr(p, "label"),
-      isPersonal: typeof p["isPersonal"] === "boolean" ? p["isPersonal"] : undefined,
-    });
-    return mutate(ctx);
-  },
-  "system.completeOnboarding": (ctx) => {
-    markOnboardingCompleted(ctx.store);
-    return mutate(ctx);
-  },
-  "outbox.cancel": (ctx, p) =>
-    mutate(ctx, { cancelled: ctx.store.cancelOutboxEntry(str(p, "outboxId")) }),
+  ...ADMIN_RPC_HANDLERS,
 };
 
 /** Dispatches a UI RPC method against `StoreDb` and `SearchLane`. */

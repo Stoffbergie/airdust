@@ -50,6 +50,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         daemonVersion={ws.snapshot?.daemonVersion ?? "0.1.1"}
         daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
         allowSend={ws.snapshot?.allowSend ?? false}
+        allowWriteback={ws.snapshot?.allowWriteback ?? false}
         accounts={ws.accounts}
         channels={ws.channels}
         contacts={ws.contacts}
@@ -70,6 +71,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onChangeAppIcon={ws.setAppIcon}
         onChangeUnloadOnClose={ws.setUnloadOnClose}
         onChangeLaunchAtLogin={ws.setLaunchAtLogin}
+        onChangeSafetyMode={ws.setSafetyMode}
         onChangeRsvp={ws.setInviteRsvp}
         onSaveCalendarEvent={ws.saveCalendarEvent}
         onDeleteCalendarEvent={ws.deleteCalendarEvent}
@@ -110,8 +112,11 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           onUpdateAccount={ws.updateAccount}
           onRecheckPermissions={ws.recheckPermissions}
           onConnectAgent={(clientLabel, accountIds) => {
-            ws.connectAgent(clientLabel, accountIds);
-            finishOnboardingOverlay(ws, ws.setupOrigin === "agents" ? "agents" : "inbox");
+            void ws.connectAgent(clientLabel, accountIds).then((ok) => {
+              if (ok) {
+                finishOnboardingOverlay(ws, ws.setupOrigin === "agents" ? "agents" : "inbox");
+              }
+            });
           }}
           onReturnToSettings={() => {
             ws.setOnboardingDismissed(true);

@@ -9,6 +9,7 @@ import type {
   SourceConfigMap,
 } from "@airdust/contracts";
 
+import { runConnectAgentAction, runPrivilegedAction } from "./privilegedActions.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
 
@@ -156,7 +157,13 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
       readonly label?: string | undefined;
       readonly isPersonal?: boolean | undefined;
     }) => {
-      void runRpcWithToast(ctx, { method: "accounts.update", params: { ...input } });
+      const existing = ctx.accounts.find((acc) => acc.id === input.accountId);
+      const unlockingPersonal = input.isPersonal === false && existing?.isPersonal === true;
+      void runPrivilegedAction(ctx, {
+        method: "accounts.update",
+        params: { ...input },
+        requiresConfirmation: unlockingPersonal,
+      });
     },
     recheckPermissions: async (): Promise<void> => {
       try {
@@ -187,40 +194,44 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
 
 export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
   return {
-    toggleAgentScope: (agentId: string, scopeId: string) =>
-      void runRpcWithToast(ctx, {
+    toggleAgentScope: (agentId: string, scopeId: string) => {
+      const agent = ctx.agents.find((a) => a.id === agentId);
+      const scope = agent?.scopes.find((s) => s.id === scopeId);
+      const widening = scope !== undefined && !scope.enabled;
+      void runPrivilegedAction(ctx, {
         method: "agents.toggleScope",
         params: { agentId, scopeId },
+        requiresConfirmation: widening,
         toastText: "Updated agent scope",
-      }),
-    setAgentRevoked: (agentId: string, revoked: boolean) =>
-      void runRpcWithToast(ctx, {
+      });
+    },
+    setAgentRevoked: (agentId: string, revoked: boolean) => {
+      void runPrivilegedAction(ctx, {
         method: "agents.setRevoked",
         params: { agentId, revoked },
+        requiresConfirmation: !revoked,
         toastText: revoked ? "Revoked agent access" : "Restored agent access",
-      }),
-    approveAgentPending: (agentId: string) =>
-      void runRpcWithToast(ctx, {
+      });
+    },
+    approveAgentPending: (agentId: string): Promise<boolean> =>
+      runPrivilegedAction(ctx, {
         method: "agents.approvePending",
         params: { agentId },
+        requiresConfirmation: true,
         toastText: "Approved pending agent scope",
       }),
-    connectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>) => {
-      void (async () => {
-        try {
-          const res = await callDaemonRpc<{ readonly agentId: string; readonly token: string }>(
-            "agents.connect",
-            { clientLabel, accountIds },
-          );
-          await ctx.refreshSnapshot();
-          ctx.setSelectedAgentId(res.agentId);
-          ctx.setLastConnectedToken(res);
-          toast(`Connected ${clientLabel} locally — copy one-time token in Agents`);
-        } catch (err) {
-          toastRpcError(err, "Failed to connect agent");
-        }
-      })();
-    },
+    connectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>): Promise<boolean> =>
+      runConnectAgentAction(ctx, clientLabel, accountIds),
+    setSafetyMode: (patch: {
+      readonly allowSend?: boolean | undefined;
+      readonly allowWriteback?: boolean | undefined;
+    }): Promise<boolean> =>
+      runPrivilegedAction(ctx, {
+        method: "system.setSafetyMode",
+        params: { ...patch },
+        requiresConfirmation: patch.allowSend === true || patch.allowWriteback === true,
+        toastText: "Updated safety settings",
+      }),
     ...createSystemAndAccountActions(ctx),
   };
 }

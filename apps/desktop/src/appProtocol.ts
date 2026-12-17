@@ -40,6 +40,12 @@ export function registerAppSchemePrivileges(): void {
 
 async function proxyDaemonApi(request: Request, daemon: DaemonEndpoint): Promise<Response> {
   const incoming = new URL(request.url);
+  if (incoming.pathname === "/api/confirm" || incoming.pathname.startsWith("/api/confirm/")) {
+    return new Response(JSON.stringify({ ok: false, error: "Forbidden confirmation route" }), {
+      status: 403,
+      headers: { "content-type": "application/json; charset=utf-8" },
+    });
+  }
   const target = new URL(
     `${incoming.pathname}${incoming.search}`,
     `http://127.0.0.1:${daemon.port}`,

@@ -67,6 +67,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   daemonVersion: Schema.String,
   mode: Schema.Literals(["live", "local-fixtures"]),
   allowSend: Schema.Boolean,
+  allowWriteback: Schema.Boolean,
   totalIndexedItems: Schema.Number,
   nowMs: Schema.Number,
   todayDayOfMonth: Schema.Number,
