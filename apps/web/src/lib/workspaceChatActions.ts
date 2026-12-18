@@ -24,6 +24,14 @@ async function runChatSessionUnlock(
       return false;
     }
     const count = res.channelsSynced ?? 0;
+    if (res.error !== undefined && res.error.length > 0) {
+      toast(
+        count > 0
+          ? `Connected ${label} (${String(count)} channels synced; ${res.error})`
+          : res.error,
+      );
+      return true;
+    }
     toast(
       count > 0
         ? `Connected ${label} (${String(count)} channels synced)`

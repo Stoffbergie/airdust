@@ -1,8 +1,10 @@
 import type { StoreDb } from "../store/StoreDb.ts";
 export { syncLiveEventKitAsync } from "./syncLiveProviders.ts";
+import type { SlackApiDeps } from "./slack/slackApi.ts";
 import {
   isSlackSessionUnlocked,
   lockSlackSession,
+  type SlackSessionReaderDeps,
   unlockSlackSession,
 } from "./slack/slackSessionReader.ts";
 import { syncLiveSlackAsync } from "./slack/syncSlack.ts";
@@ -45,8 +47,14 @@ export async function unlockAndSyncTeams(store: StoreDb): Promise<ChatUnlockRpcR
 }
 
 /** Explicitly unlocks Slack Desktop Keychain session on user click and runs an immediate sync. */
-export async function unlockAndSyncSlack(store: StoreDb): Promise<ChatUnlockRpcResult> {
-  const unlocked = await unlockSlackSession();
+export async function unlockAndSyncSlack(
+  store: StoreDb,
+  deps?: {
+    readonly sessionDeps?: SlackSessionReaderDeps | undefined;
+    readonly apiDeps?: SlackApiDeps | undefined;
+  },
+): Promise<ChatUnlockRpcResult> {
+  const unlocked = await unlockSlackSession(deps?.sessionDeps);
   if (!unlocked.ok) {
     return {
       ok: false,
@@ -56,12 +64,24 @@ export async function unlockAndSyncSlack(store: StoreDb): Promise<ChatUnlockRpcR
       error: unlocked.error,
     };
   }
-  const synced = await syncLiveSlackAsync(store);
+  const synced = await syncLiveSlackAsync(store, deps?.apiDeps);
+  const syncError =
+    synced.errors !== undefined && synced.errors.length > 0 ? synced.errors.join("; ") : undefined;
+  if (synced.workspacesSynced === 0 && syncError !== undefined) {
+    return {
+      ok: false,
+      accountsFound: unlocked.workspaces.length,
+      channelsSynced: 0,
+      messagesSynced: 0,
+      error: syncError,
+    };
+  }
   return {
     ok: true,
     accountsFound: unlocked.workspaces.length,
     channelsSynced: synced.channelsSynced,
     messagesSynced: synced.messagesSynced,
+    ...(syncError !== undefined ? { error: syncError } : {}),
   };
 }
 

@@ -2,7 +2,14 @@
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { isTrustedSlackUrl, type SlackApiDeps, type SlackWorkspaceSession } from "./slackApi.ts";
+import {
+  isSlackWorkspaceId,
+  isTrustedSlackUrl,
+  resolveSlackTeamScope,
+  SLACK_TEAM_SCOPE_RETRY_CODES,
+  type SlackApiDeps,
+  type SlackWorkspaceSession,
+} from "./slackHttp.ts";
 import { getUnlockedSlackSession } from "./slackSessionReader.ts";
 
 const SLACK_POST_URL = "https://slack.com/api/chat.postMessage";
@@ -66,6 +73,7 @@ function validateSlackTarget(
       readonly externalId: string;
       readonly threadTs?: string | undefined;
       readonly text: string;
+      readonly workspaceTeamId?: string | undefined;
     }
   | { readonly ok: false; readonly reason: string } {
   const channelId = typeof row.payload["channelId"] === "string" ? row.payload["channelId"] : "";
@@ -74,7 +82,12 @@ function validateSlackTarget(
     readonly account_id: string;
     readonly source: string;
     readonly external_id: string;
-  }>(store.db, `SELECT account_id, source, external_id FROM containers WHERE id = ?`, channelId);
+    readonly meta_json: string;
+  }>(
+    store.db,
+    `SELECT account_id, source, external_id, meta_json FROM containers WHERE id = ?`,
+    channelId,
+  );
   if (
     container === undefined ||
     container.source !== "slack" ||
@@ -86,7 +99,17 @@ function validateSlackTarget(
   if (!threadCheck.ok) return { ok: false, reason: "error:parent_channel_mismatch" };
   const text = resolveChatBody(row);
   if (text.length === 0) return { ok: false, reason: "error:empty_message_body" };
-  return { ok: true, externalId: container.external_id, threadTs: threadCheck.threadTs, text };
+  const meta = parseJsonSafe<Record<string, unknown>>(container.meta_json, {});
+  const rawTeamId =
+    typeof meta["workspaceTeamId"] === "string" ? meta["workspaceTeamId"].trim() : "";
+  const workspaceTeamId = isSlackWorkspaceId(rawTeamId) ? rawTeamId : undefined;
+  return {
+    ok: true,
+    externalId: container.external_id,
+    threadTs: threadCheck.threadTs,
+    text,
+    workspaceTeamId,
+  };
 }
 
 function classifySlackHttpStatus(status: number): OutboxDeliveryOutcome {
@@ -113,22 +136,16 @@ async function parseSlackPostResponse(response: Response): Promise<OutboxDeliver
     : { status: "uncertain", reason: "slack_missing_ts" };
 }
 
-async function postSlackMessageDirect(
+function isSafeTeamScopeReject(outcome: OutboxDeliveryOutcome): boolean {
+  if (outcome.status !== "failed" || !outcome.reason.startsWith("error:")) return false;
+  return SLACK_TEAM_SCOPE_RETRY_CODES.has(outcome.reason.slice("error:".length));
+}
+
+async function postSlackMessageRequest(
   session: SlackWorkspaceSession,
-  args: {
-    readonly channelId: string;
-    readonly text: string;
-    readonly threadTs?: string | undefined;
-  },
+  params: Record<string, string>,
   deps?: SlackApiDeps,
 ): Promise<OutboxDeliveryOutcome> {
-  if (!isTrustedSlackUrl(SLACK_POST_URL)) {
-    return { status: "failed", reason: "error:untrusted_slack_url" };
-  }
-  const params: Record<string, string> = { channel: args.channelId, text: args.text };
-  if (args.threadTs !== undefined && args.threadTs.length > 0) {
-    params["thread_ts"] = args.threadTs;
-  }
   const fetchImpl = deps?.fetchImpl ?? fetch;
   const response = await fetchImpl(SLACK_POST_URL, {
     method: "POST",
@@ -142,6 +159,36 @@ async function postSlackMessageDirect(
     signal: AbortSignal.timeout(SLACK_SEND_TIMEOUT_MS),
   });
   return parseSlackPostResponse(response);
+}
+
+async function postSlackMessageDirect(
+  session: SlackWorkspaceSession,
+  args: {
+    readonly channelId: string;
+    readonly text: string;
+    readonly threadTs?: string | undefined;
+    readonly workspaceTeamId?: string | undefined;
+  },
+  deps?: SlackApiDeps,
+): Promise<OutboxDeliveryOutcome> {
+  if (!isTrustedSlackUrl(SLACK_POST_URL)) {
+    return { status: "failed", reason: "error:untrusted_slack_url" };
+  }
+  const baseParams: Record<string, string> = { channel: args.channelId, text: args.text };
+  if (args.threadTs !== undefined && args.threadTs.length > 0) {
+    baseParams["thread_ts"] = args.threadTs;
+  }
+  const targetTeamId = resolveSlackTeamScope(session, args.workspaceTeamId);
+  if (targetTeamId === undefined) {
+    return postSlackMessageRequest(session, baseParams, deps);
+  }
+  const scoped = await postSlackMessageRequest(
+    session,
+    { ...baseParams, team_id: targetTeamId },
+    deps,
+  );
+  if (!isSafeTeamScopeReject(scoped)) return scoped;
+  return postSlackMessageRequest(session, baseParams, deps);
 }
 
 /**
@@ -163,7 +210,12 @@ export async function sendSlackOutboxRow(
   try {
     return await postSlackMessageDirect(
       session,
-      { channelId: target.externalId, text: target.text, threadTs: target.threadTs },
+      {
+        channelId: target.externalId,
+        text: target.text,
+        threadTs: target.threadTs,
+        workspaceTeamId: target.workspaceTeamId,
+      },
       deps,
     );
   } catch (err) {
