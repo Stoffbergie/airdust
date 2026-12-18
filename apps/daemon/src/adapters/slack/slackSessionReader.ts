@@ -15,26 +15,45 @@ import {
 
 export { type SlackWorkspaceSession };
 
-const SLACK_PATHS: ReadonlyArray<{ readonly flavor: "dmg" | "app-store"; readonly root: string }> =
-  [
-    {
-      flavor: "dmg",
-      root: NodePath.join(NodeOS.homedir(), "Library", "Application Support", "Slack"),
-    },
-    {
-      flavor: "app-store",
-      root: NodePath.join(
-        NodeOS.homedir(),
-        "Library",
-        "Containers",
-        "com.tinyspeck.slackmacgap",
-        "Data",
-        "Library",
-        "Application Support",
-        "Slack",
-      ),
-    },
-  ];
+type SlackInstallFlavor = "dmg" | "app-store";
+
+interface SecurityExecResult {
+  readonly stdout: string;
+  readonly error: NodeChildProcess.ExecFileException | null;
+}
+
+type KeychainReadResult =
+  | { readonly ok: true; readonly password: Buffer }
+  | { readonly ok: false; readonly reason: "not_found" | "denied" };
+
+const SLACK_SAFE_STORAGE_SERVICE = "Slack Safe Storage";
+const KEYCHAIN_DENIED_ERROR =
+  "Keychain access was not granted. Click Allow when macOS prompts for Slack.";
+
+const SLACK_KEYCHAIN_ACCOUNTS: Record<SlackInstallFlavor, ReadonlyArray<string>> = {
+  "app-store": ["Slack App Store Key", "Slack", "Slack Key"],
+  dmg: ["Slack", "Slack Key", "Slack App Store Key"],
+};
+
+const SLACK_PATHS: ReadonlyArray<{ readonly flavor: SlackInstallFlavor; readonly root: string }> = [
+  {
+    flavor: "dmg",
+    root: NodePath.join(NodeOS.homedir(), "Library", "Application Support", "Slack"),
+  },
+  {
+    flavor: "app-store",
+    root: NodePath.join(
+      NodeOS.homedir(),
+      "Library",
+      "Containers",
+      "com.tinyspeck.slackmacgap",
+      "Data",
+      "Library",
+      "Application Support",
+      "Slack",
+    ),
+  },
+];
 
 const XOXC_RE = /xoxc-[0-9]+-[0-9]+-[0-9]+-[a-f0-9]+/gi;
 const XOXD_RE = /xoxd-[A-Za-z0-9%+/=_-]+/;
@@ -49,24 +68,18 @@ export interface SlackSessionReaderDeps {
   readonly apiDeps?: SlackApiDeps | undefined;
 }
 
-/** Checks whether a macOS Slack Desktop profile exists on disk without reading the Keychain. */
-export function detectSlackInstallFlavor(slackRoot?: string): "dmg" | "app-store" | undefined {
+function resolveSlackInstall(
+  slackRoot?: string,
+): { readonly flavor: SlackInstallFlavor; readonly root: string } | undefined {
   if (slackRoot !== undefined) {
-    return NodeFS.existsSync(slackRoot) ? "dmg" : undefined;
+    return NodeFS.existsSync(slackRoot) ? { flavor: "dmg", root: slackRoot } : undefined;
   }
-  for (const candidate of SLACK_PATHS) {
-    if (NodeFS.existsSync(candidate.root)) {
-      return candidate.flavor;
-    }
-  }
-  return undefined;
+  return SLACK_PATHS.find((c) => NodeFS.existsSync(c.root));
 }
 
-function resolveSlackRootPath(slackRoot?: string): string | undefined {
-  if (slackRoot !== undefined) {
-    return NodeFS.existsSync(slackRoot) ? slackRoot : undefined;
-  }
-  return SLACK_PATHS.find((c) => NodeFS.existsSync(c.root))?.root;
+/** Checks whether a macOS Slack Desktop profile exists on disk without reading the Keychain. */
+export function detectSlackInstallFlavor(slackRoot?: string): SlackInstallFlavor | undefined {
+  return resolveSlackInstall(slackRoot)?.flavor;
 }
 
 /** Reports whether the user has explicitly unlocked Slack Desktop sessions in memory. */
@@ -91,21 +104,68 @@ export function getUnlockedSlackSession(accountId: string): SlackWorkspaceSessio
   return memorySessions.get(accountId);
 }
 
-function readSlackSafeStorageKeychain(): Promise<Buffer> {
-  return new Promise<Buffer>((resolve, reject) => {
+function execMacSecurity(args: ReadonlyArray<string>): Promise<SecurityExecResult> {
+  return new Promise<SecurityExecResult>((resolve) => {
     NodeChildProcess.execFile(
       "/usr/bin/security",
-      ["find-generic-password", "-w", "-s", "Slack Safe Storage", "-a", "Slack"],
+      [...args],
       { encoding: "utf8", timeout: 30_000 },
-      (err, stdout) => {
-        if (err !== null) {
-          reject(new Error("Keychain access for Slack Safe Storage was denied."));
-          return;
-        }
-        resolve(Buffer.from(stdout.trimEnd(), "utf8"));
+      (error, stdout) => {
+        resolve({ error, stdout });
       },
     );
   });
+}
+
+function isKeychainItemNotFound(result: SecurityExecResult): boolean {
+  return result.error?.code === 44;
+}
+
+async function readSlackSafeStorageKeychain(
+  flavor: SlackInstallFlavor,
+): Promise<KeychainReadResult> {
+  for (const account of SLACK_KEYCHAIN_ACCOUNTS[flavor]) {
+    const result = await execMacSecurity([
+      "find-generic-password",
+      "-w",
+      "-s",
+      SLACK_SAFE_STORAGE_SERVICE,
+      "-a",
+      account,
+    ]);
+    if (result.error === null) {
+      return { ok: true, password: Buffer.from(result.stdout.trimEnd(), "utf8") };
+    }
+    if (!isKeychainItemNotFound(result)) {
+      return { ok: false, reason: "denied" };
+    }
+  }
+  return { ok: false, reason: "not_found" };
+}
+
+async function loadSlackSafeStoragePassword(
+  flavor: SlackInstallFlavor,
+  deps?: SlackSessionReaderDeps,
+): Promise<
+  { readonly ok: true; readonly password: Buffer } | { readonly ok: false; readonly error: string }
+> {
+  if (deps?.readSafeStoragePassword !== undefined) {
+    try {
+      return { ok: true, password: await deps.readSafeStoragePassword() };
+    } catch {
+      return { ok: false, error: KEYCHAIN_DENIED_ERROR };
+    }
+  }
+  const result = await readSlackSafeStorageKeychain(flavor);
+  if (result.ok) return result;
+  if (result.reason === "not_found") {
+    return {
+      ok: false,
+      error:
+        "Slack Safe Storage entry was not found in macOS Keychain. Open Slack Desktop and sign in first.",
+    };
+  }
+  return { ok: false, error: KEYCHAIN_DENIED_ERROR };
 }
 
 function copySidecarIfPresent(src: string, dst: string): void {
@@ -210,8 +270,8 @@ export async function unlockSlackSession(deps?: SlackSessionReaderDeps): Promise
   readonly workspaces: ReadonlyArray<SlackWorkspaceSession>;
   readonly error?: string | undefined;
 }> {
-  const root = resolveSlackRootPath(deps?.slackRoot);
-  if (root === undefined) {
+  const install = resolveSlackInstall(deps?.slackRoot);
+  if (install === undefined) {
     return { ok: false, workspaces: [], error: "Slack Desktop profile was not found on this Mac." };
   }
   if (process.platform !== "darwin" && deps?.readSafeStoragePassword === undefined) {
@@ -221,21 +281,15 @@ export async function unlockSlackSession(deps?: SlackSessionReaderDeps): Promise
       error: "Live Slack Desktop session unlock is only available on macOS.",
     };
   }
-  let safePassword: Buffer;
-  try {
-    safePassword = await (deps?.readSafeStoragePassword ?? readSlackSafeStorageKeychain)();
-  } catch {
-    return {
-      ok: false,
-      workspaces: [],
-      error: "Keychain access was not granted. Click Allow when macOS prompts for Slack.",
-    };
+  const passwordResult = await loadSlackSafeStoragePassword(install.flavor, deps);
+  if (!passwordResult.ok) {
+    return { ok: false, workspaces: [], error: passwordResult.error };
   }
-  const aesKey = deriveChromiumAesKey(safePassword);
-  safePassword.fill(0);
+  const aesKey = deriveChromiumAesKey(passwordResult.password);
+  passwordResult.password.fill(0);
   let dCookie: string | undefined;
   try {
-    dCookie = extractSlackDCookie(NodePath.join(root, "Cookies"), aesKey);
+    dCookie = extractSlackDCookie(NodePath.join(install.root, "Cookies"), aesKey);
   } finally {
     aesKey.fill(0);
   }
@@ -246,7 +300,9 @@ export async function unlockSlackSession(deps?: SlackSessionReaderDeps): Promise
       error: "Could not decrypt Slack session cookie. Open Slack Desktop and sign in first.",
     };
   }
-  const candidates = extractSlackXoxcTokens(NodePath.join(root, "Local Storage", "leveldb"));
+  const candidates = extractSlackXoxcTokens(
+    NodePath.join(install.root, "Local Storage", "leveldb"),
+  );
   const validated = await validateSlackCandidates(candidates, dCookie, deps?.apiDeps);
   if (validated.length === 0) {
     return {
