@@ -43,7 +43,7 @@ export class DaemonRuntime {
   readonly mode: "live" | "local-fixtures";
   readonly store: StoreDb;
   readonly searchLane: SearchLane;
-  readonly daemonVersion = "0.2.0";
+  readonly daemonVersion = "0.2.1";
   private readonly listeners = new Set<(revision: number) => void>();
   private readonly writeback: WritebackCoordinator;
   private syncTimer: ReturnType<typeof setInterval> | undefined;
