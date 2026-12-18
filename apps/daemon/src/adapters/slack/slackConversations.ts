@@ -7,8 +7,9 @@ import {
   appendParsedRows,
   type ConversationCollection,
   MAX_CONVERSATIONS_FETCH,
-  mergeConversationBuckets,
+  mergeAndParseRawBuckets,
   type ParsedSlackConversation,
+  type RawConversationEntry,
 } from "./slackConversationParser.ts";
 import {
   asRecord,
@@ -52,22 +53,30 @@ async function discoverAuthTeamsList(
   }
 }
 
+async function fetchRawUsersConversations(
+  session: SlackWorkspaceSession,
+  teamId: string | undefined,
+  deps?: SlackApiDeps,
+): Promise<ReadonlyArray<unknown>> {
+  const params: Record<string, string> = {
+    types: CONVERSATION_TYPES,
+    exclude_archived: "true",
+    limit: String(MAX_CONVERSATIONS_FETCH),
+  };
+  if (teamId !== undefined && isSlackWorkspaceId(teamId)) {
+    params["team_id"] = teamId;
+  }
+  const data = await slackPostForm("users.conversations", session, params, deps);
+  return Array.isArray(data["channels"]) ? data["channels"] : [];
+}
+
 async function fetchUsersConversationsPage(args: {
   readonly session: SlackWorkspaceSession;
   readonly teamId?: string | undefined;
   readonly collection: ConversationCollection;
   readonly deps?: SlackApiDeps | undefined;
 }): Promise<void> {
-  const params: Record<string, string> = {
-    types: CONVERSATION_TYPES,
-    exclude_archived: "true",
-    limit: String(MAX_CONVERSATIONS_FETCH),
-  };
-  if (args.teamId !== undefined && isSlackWorkspaceId(args.teamId)) {
-    params["team_id"] = args.teamId;
-  }
-  const data = await slackPostForm("users.conversations", args.session, params, args.deps);
-  const channels = Array.isArray(data["channels"]) ? data["channels"] : [];
+  const channels = await fetchRawUsersConversations(args.session, args.teamId, args.deps);
   await appendParsedRows({
     session: args.session,
     rows: channels,
@@ -82,19 +91,15 @@ async function fetchBucketsForTeams(args: {
   readonly teamIds: ReadonlyArray<string>;
   readonly state: EnterpriseFetchState;
   readonly deps?: SlackApiDeps | undefined;
-}): Promise<ReadonlyArray<ReadonlyArray<ParsedSlackConversation>>> {
-  const buckets: Array<ReadonlyArray<ParsedSlackConversation>> = [];
+}): Promise<ReadonlyArray<ReadonlyArray<RawConversationEntry>>> {
+  const buckets: Array<ReadonlyArray<RawConversationEntry>> = [];
   for (const teamId of args.teamIds) {
-    const teamCollection: ConversationCollection = { results: [], seen: new Set<string>() };
     try {
-      await fetchUsersConversationsPage({
-        session: args.session,
-        teamId,
-        collection: teamCollection,
-        deps: args.deps,
-      });
+      const channels = await fetchRawUsersConversations(args.session, teamId, args.deps);
       args.state.anySucceeded = true;
-      if (teamCollection.results.length > 0) buckets.push(teamCollection.results);
+      if (channels.length > 0) {
+        buckets.push(channels.map((raw) => ({ raw, workspaceTeamId: teamId })));
+      }
     } catch (err) {
       args.state.lastError = err;
       const detail = err instanceof Error ? err.message : "Slack workspace sync failed.";
@@ -112,12 +117,19 @@ function emitWarnings(
   for (const warning of warnings) onWarning(warning);
 }
 
+/** Optional bounds and warning sink for Slack conversation discovery. */
+export interface FetchSlackConversationsOptions {
+  readonly maxResults?: number | undefined;
+  readonly onWarning?: ((message: string) => void) | undefined;
+}
+
 async function fetchBootAndDiscoveredTeams(args: {
   readonly session: SlackWorkspaceSession;
   readonly teamIds: Set<string>;
   readonly triedTeams: Set<string>;
   readonly collection: ConversationCollection;
   readonly state: EnterpriseFetchState;
+  readonly maxResults?: number | undefined;
   readonly deps?: SlackApiDeps | undefined;
 }): Promise<void> {
   const boot = await fetchViaUserBoot({
@@ -141,13 +153,19 @@ async function fetchBootAndDiscoveredTeams(args: {
         })
       : [];
   const buckets = boot.rows.length > 0 ? [boot.rows, ...extraBuckets] : extraBuckets;
-  mergeConversationBuckets(buckets, args.collection);
+  await mergeAndParseRawBuckets({
+    session: args.session,
+    buckets,
+    collection: args.collection,
+    maxResults: args.maxResults,
+    deps: args.deps,
+  });
 }
 
 async function fetchEnterpriseConversations(
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
-  onWarning?: (message: string) => void,
+  options?: FetchSlackConversationsOptions,
 ): Promise<ReadonlyArray<ParsedSlackConversation>> {
   const collection: ConversationCollection = { results: [], seen: new Set<string>() };
   const state: EnterpriseFetchState = {
@@ -164,9 +182,23 @@ async function fetchEnterpriseConversations(
     state,
     deps,
   });
-  mergeConversationBuckets(initialBuckets, collection);
+  await mergeAndParseRawBuckets({
+    session,
+    buckets: initialBuckets,
+    collection,
+    maxResults: options?.maxResults,
+    deps,
+  });
   if (collection.results.length === 0) {
-    await fetchBootAndDiscoveredTeams({ session, teamIds, triedTeams, collection, state, deps });
+    await fetchBootAndDiscoveredTeams({
+      session,
+      teamIds,
+      triedTeams,
+      collection,
+      state,
+      maxResults: options?.maxResults,
+      deps,
+    });
   }
   if (collection.results.length === 0) {
     await fetchViaClientCounts({
@@ -180,7 +212,7 @@ async function fetchEnterpriseConversations(
   if (collection.results.length === 0 && !state.anySucceeded && state.lastError !== undefined) {
     throw state.lastError;
   }
-  emitWarnings(state.teamWarnings, onWarning);
+  emitWarnings(state.teamWarnings, options?.onWarning);
   return collection.results;
 }
 
@@ -191,10 +223,10 @@ async function fetchEnterpriseConversations(
 export async function fetchSlackConversations(
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
-  onWarning?: (message: string) => void,
+  options?: FetchSlackConversationsOptions,
 ): Promise<ReadonlyArray<ParsedSlackConversation>> {
   if (isEnterpriseOrgSession(session)) {
-    return fetchEnterpriseConversations(session, deps, onWarning);
+    return fetchEnterpriseConversations(session, deps, options);
   }
   const collection: ConversationCollection = { results: [], seen: new Set<string>() };
   const scopedTeamId =
@@ -206,11 +238,11 @@ export async function fetchSlackConversations(
     if (collection.results.length > 0 || session.enterpriseId === undefined) {
       return collection.results;
     }
-    return await fetchEnterpriseConversations(session, deps, onWarning);
+    return await fetchEnterpriseConversations(session, deps, options);
   } catch (err) {
     const isMissingArg = isSlackApiError(err) && err.code === "missing_argument";
     if (isMissingArg || session.enterpriseId !== undefined) {
-      return fetchEnterpriseConversations(session, deps, onWarning);
+      return fetchEnterpriseConversations(session, deps, options);
     }
     throw err;
   }

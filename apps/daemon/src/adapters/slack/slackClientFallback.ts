@@ -2,7 +2,7 @@ import {
   appendParsedRows,
   collectBootWorkspaceIds,
   type ConversationCollection,
-  type ParsedSlackConversation,
+  type RawConversationEntry,
   seedBootUsers,
 } from "./slackConversationParser.ts";
 import {
@@ -46,10 +46,10 @@ export async function fetchViaUserBoot(args: {
   readonly state: EnterpriseFetchState;
   readonly deps?: SlackApiDeps | undefined;
 }): Promise<{
-  readonly rows: ReadonlyArray<ParsedSlackConversation>;
+  readonly rows: ReadonlyArray<RawConversationEntry>;
   readonly bootTeamId?: string | undefined;
 }> {
-  const bootCollection: ConversationCollection = { results: [], seen: new Set<string>() };
+  const entries: Array<RawConversationEntry> = [];
   try {
     const data = await postBootOrCounts(
       "client.userBoot",
@@ -69,17 +69,16 @@ export async function fetchViaUserBoot(args: {
     for (const group of groups) {
       const rawGroup = data[group.key];
       const rows: ReadonlyArray<unknown> = Array.isArray(rawGroup) ? rawGroup : [];
-      await appendParsedRows({
-        session: args.session,
-        rows,
-        collection: bootCollection,
-        forceIm: group.forceIm,
-        forceMpim: group.forceMpim,
-        workspaceTeamId: bootTeamId,
-        deps: args.deps,
-      });
+      for (const raw of rows) {
+        entries.push({
+          raw,
+          forceIm: group.forceIm,
+          forceMpim: group.forceMpim,
+          workspaceTeamId: bootTeamId,
+        });
+      }
     }
-    return { rows: bootCollection.results, bootTeamId };
+    return { rows: entries, bootTeamId };
   } catch (err) {
     args.state.lastError = err;
     return { rows: [] };

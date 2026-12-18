@@ -22,6 +22,14 @@ export interface ParsedSlackConversation {
   readonly workspaceTeamId?: string | undefined;
 }
 
+/** Unparsed Slack conversation row tagged with source metadata prior to user-name resolution. */
+export interface RawConversationEntry {
+  readonly raw: unknown;
+  readonly forceIm?: boolean | undefined;
+  readonly forceMpim?: boolean | undefined;
+  readonly workspaceTeamId?: string | undefined;
+}
+
 /** Deduplicated conversation accumulator used across Enterprise Grid discovery strategies. */
 export interface ConversationCollection {
   readonly results: Array<ParsedSlackConversation>;
@@ -71,19 +79,16 @@ async function resolveSlackConvName(args: {
 
 async function parseSlackConversationRow(args: {
   readonly session: SlackWorkspaceSession;
-  readonly raw: unknown;
-  readonly forceIm?: boolean | undefined;
-  readonly forceMpim?: boolean | undefined;
-  readonly workspaceTeamId?: string | undefined;
+  readonly entry: RawConversationEntry;
   readonly deps?: SlackApiDeps | undefined;
 }): Promise<ParsedSlackConversation | undefined> {
-  const ch = asRecord(args.raw);
+  const ch = asRecord(args.entry.raw);
   const id = asString(ch["id"]);
   if (id.length === 0 || ch["is_archived"] === true) return undefined;
-  const isIm = args.forceIm === true || ch["is_im"] === true;
-  const isMpim = args.forceMpim === true || ch["is_mpim"] === true;
+  const isIm = args.entry.forceIm === true || ch["is_im"] === true;
+  const isMpim = args.entry.forceMpim === true || ch["is_mpim"] === true;
   const dmUserId = isIm ? asString(ch["user"]) || undefined : undefined;
-  const workspaceTeamId = resolveRowWorkspaceTeamId(ch, args.workspaceTeamId);
+  const workspaceTeamId = resolveRowWorkspaceTeamId(ch, args.entry.workspaceTeamId);
   const name = await resolveSlackConvName({
     session: args.session,
     id,
@@ -118,10 +123,12 @@ export async function appendParsedRows(args: {
     if (args.collection.results.length >= MAX_CONVERSATIONS_FETCH) return;
     const parsed = await parseSlackConversationRow({
       session: args.session,
-      raw,
-      forceIm: args.forceIm,
-      forceMpim: args.forceMpim,
-      workspaceTeamId: args.workspaceTeamId,
+      entry: {
+        raw,
+        forceIm: args.forceIm,
+        forceMpim: args.forceMpim,
+        workspaceTeamId: args.workspaceTeamId,
+      },
       deps: args.deps,
     });
     if (parsed !== undefined && !args.collection.seen.has(parsed.externalId)) {
@@ -131,19 +138,52 @@ export async function appendParsedRows(args: {
   }
 }
 
-/** Round-robin merges per-workspace conversation buckets into a deduplicated collection. */
-export function mergeConversationBuckets(
-  buckets: ReadonlyArray<ReadonlyArray<ParsedSlackConversation>>,
-  collection: ConversationCollection,
-): void {
+function selectRawEntriesRoundRobin(
+  buckets: ReadonlyArray<ReadonlyArray<RawConversationEntry>>,
+  alreadySeen: ReadonlySet<string>,
+  maxCount: number,
+): ReadonlyArray<RawConversationEntry> {
+  const selected: Array<RawConversationEntry> = [];
+  const seenIds = new Set<string>(alreadySeen);
   const maxLen = buckets.reduce((max, b) => Math.max(max, b.length), 0);
-  for (let idx = 0; idx < maxLen; idx += 1) {
+  for (let idx = 0; idx < maxLen && selected.length < maxCount; idx += 1) {
     for (const bucket of buckets) {
-      const conv = bucket[idx];
-      if (conv === undefined || collection.seen.has(conv.externalId)) continue;
-      if (collection.results.length >= MAX_CONVERSATIONS_FETCH) return;
-      collection.seen.add(conv.externalId);
-      collection.results.push(conv);
+      if (selected.length >= maxCount) break;
+      const entry = bucket[idx];
+      if (entry === undefined) continue;
+      const ch = asRecord(entry.raw);
+      const id = asString(ch["id"]);
+      if (id.length === 0 || ch["is_archived"] === true || seenIds.has(id)) continue;
+      seenIds.add(id);
+      selected.push(entry);
+    }
+  }
+  return selected;
+}
+
+/**
+ * Round-robin merges raw per-workspace buckets, deduplicates by ID, caps to the sync limit, and
+ * resolves DM display names only for the selected conversations.
+ */
+export async function mergeAndParseRawBuckets(args: {
+  readonly session: SlackWorkspaceSession;
+  readonly buckets: ReadonlyArray<ReadonlyArray<RawConversationEntry>>;
+  readonly collection: ConversationCollection;
+  readonly maxResults?: number | undefined;
+  readonly deps?: SlackApiDeps | undefined;
+}): Promise<void> {
+  const limit = args.maxResults ?? MAX_CONVERSATIONS_FETCH;
+  const remaining = Math.max(0, limit - args.collection.results.length);
+  const selected = selectRawEntriesRoundRobin(args.buckets, args.collection.seen, remaining);
+  for (const entry of selected) {
+    const parsed = await parseSlackConversationRow({
+      session: args.session,
+      entry,
+      deps: args.deps,
+    });
+    if (parsed !== undefined && !args.collection.seen.has(parsed.externalId)) {
+      args.collection.seen.add(parsed.externalId);
+      args.collection.results.push(parsed);
     }
   }
 }

@@ -250,7 +250,10 @@ async function syncSingleSlackWorkspace(
   }
   const warnings: Array<string> = [];
   const conversations = (
-    await fetchSlackConversations(session, deps, (warning) => warnings.push(warning))
+    await fetchSlackConversations(session, deps, {
+      maxResults: MAX_CHANNELS_PER_WORKSPACE,
+      onWarning: (warning) => warnings.push(warning),
+    })
   ).slice(0, MAX_CHANNELS_PER_WORKSPACE);
   let messagesSynced = 0;
   for (const conv of conversations) {
