@@ -26,6 +26,7 @@ export interface SlackSyncOutcome {
   readonly workspacesSynced: number;
   readonly channelsSynced: number;
   readonly messagesSynced: number;
+  readonly errors?: ReadonlyArray<string> | undefined;
 }
 
 function buildContainerId(accountId: string, externalId: string): string {
@@ -42,17 +43,21 @@ function upsertSlackContainer(
   conv: ParsedSlackConversation,
 ): string {
   const containerId = buildContainerId(session.accountId, conv.externalId);
+  const containerMetaJson = JSON.stringify(
+    conv.workspaceTeamId !== undefined ? { workspaceTeamId: conv.workspaceTeamId } : {},
+  );
   store.db
     .prepare(
       `INSERT INTO containers(
          id, account_id, source, kind, external_id, workspace_name, name, topic,
-         unread_count, member_count, is_included
-       ) VALUES (?, ?, 'slack', ?, ?, ?, ?, ?, 0, ?, 1)
+         unread_count, member_count, is_included, meta_json
+       ) VALUES (?, ?, 'slack', ?, ?, ?, ?, ?, 0, ?, 1, ?)
        ON CONFLICT(id) DO UPDATE SET
          workspace_name = excluded.workspace_name,
          name = excluded.name,
          topic = excluded.topic,
-         member_count = excluded.member_count`,
+         member_count = excluded.member_count,
+         meta_json = excluded.meta_json`,
     )
     .run(
       containerId,
@@ -63,6 +68,7 @@ function upsertSlackContainer(
       conv.name,
       conv.topic,
       conv.memberCount,
+      containerMetaJson,
     );
   if (conv.kind === "dm") {
     const visual = buildSenderVisual(conv.name);
@@ -181,11 +187,48 @@ function isAccountEnabled(store: StoreDb, accountId: string): boolean {
   return row === undefined || row.enabled === 1;
 }
 
+async function fetchConversationMessages(
+  session: SlackWorkspaceSession,
+  conv: ParsedSlackConversation,
+  deps?: SlackApiDeps,
+): Promise<ReadonlyArray<ParsedSlackMessage>> {
+  try {
+    const history = await fetchSlackHistory(session, conv.externalId, deps, conv.workspaceTeamId);
+    const messages: Array<ParsedSlackMessage> = [...history];
+    const threadedRoots = history
+      .filter((m) => m.replyCount > 0 && m.parentExternalId === undefined)
+      .slice(0, MAX_THREADS_PER_CHANNEL);
+    for (const root of threadedRoots) {
+      try {
+        const replies = await fetchSlackThreadReplies(
+          {
+            session,
+            channelId: conv.externalId,
+            threadTs: root.externalId,
+            workspaceTeamId: conv.workspaceTeamId,
+          },
+          deps,
+        );
+        messages.push(...replies);
+      } catch {
+        continue;
+      }
+    }
+    return messages;
+  } catch {
+    return [];
+  }
+}
+
 async function syncSingleSlackWorkspace(
   store: StoreDb,
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
-): Promise<{ readonly channels: number; readonly messages: number }> {
+): Promise<{
+  readonly channels: number;
+  readonly messages: number;
+  readonly warnings: ReadonlyArray<string>;
+}> {
   store.upsertAccount({
     id: session.accountId,
     source: "slack",
@@ -196,46 +239,31 @@ async function syncSingleSlackWorkspace(
     freshness: "live",
     enabled: true,
     signatureText: "",
-    metaJson: JSON.stringify({ teamId: session.teamId, userId: session.userId }),
+    metaJson: JSON.stringify({
+      teamId: session.teamId,
+      userId: session.userId,
+      ...(session.enterpriseId !== undefined ? { enterpriseId: session.enterpriseId } : {}),
+    }),
   });
   if (!isAccountEnabled(store, session.accountId)) {
-    return { channels: 0, messages: 0 };
+    return { channels: 0, messages: 0, warnings: [] };
   }
-  const conversations = (await fetchSlackConversations(session, deps)).slice(
-    0,
-    MAX_CHANNELS_PER_WORKSPACE,
-  );
+  const warnings: Array<string> = [];
+  const conversations = (
+    await fetchSlackConversations(session, deps, {
+      maxResults: MAX_CHANNELS_PER_WORKSPACE,
+      onWarning: (warning) => warnings.push(warning),
+    })
+  ).slice(0, MAX_CHANNELS_PER_WORKSPACE);
   let messagesSynced = 0;
   for (const conv of conversations) {
-    let messages: Array<ParsedSlackMessage> = [];
-    try {
-      const history = await fetchSlackHistory(session, conv.externalId, deps);
-      messages = [...history];
-      const threadedRoots = history
-        .filter((m) => m.replyCount > 0 && m.parentExternalId === undefined)
-        .slice(0, MAX_THREADS_PER_CHANNEL);
-      for (const root of threadedRoots) {
-        try {
-          const replies = await fetchSlackThreadReplies(
-            session,
-            conv.externalId,
-            root.externalId,
-            deps,
-          );
-          messages.push(...replies);
-        } catch {
-          continue;
-        }
-      }
-    } catch {
-      messages = [];
-    }
+    const messages = await fetchConversationMessages(session, conv, deps);
     store.transaction(() => {
       const containerId = upsertSlackContainer(store, session, conv);
       messagesSynced += upsertSlackMessages(store, { session, containerId, conv, messages });
     });
   }
-  return { channels: conversations.length, messages: messagesSynced };
+  return { channels: conversations.length, messages: messagesSynced, warnings };
 }
 
 /**
@@ -259,18 +287,29 @@ export async function syncLiveSlackAsync(
   let workspacesSynced = 0;
   let channelsSynced = 0;
   let messagesSynced = 0;
+  const errors: Array<string> = [];
   for (const session of sessions) {
     try {
       const res = await syncSingleSlackWorkspace(store, session, deps);
       workspacesSynced += 1;
       channelsSynced += res.channels;
       messagesSynced += res.messages;
-    } catch {
-      continue;
+      for (const warning of res.warnings) {
+        errors.push(`${session.teamName}: ${warning}`);
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "Slack sync failed.";
+      errors.push(`${session.teamName}: ${detail}`);
     }
   }
-  if (workspacesSynced > 0) {
+  if (workspacesSynced > 0 || errors.length > 0) {
     store.bumpRevision();
   }
-  return { unlocked: true, workspacesSynced, channelsSynced, messagesSynced };
+  return {
+    unlocked: true,
+    workspacesSynced,
+    channelsSynced,
+    messagesSynced,
+    ...(errors.length > 0 ? { errors } : {}),
+  };
 }

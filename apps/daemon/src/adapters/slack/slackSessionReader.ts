@@ -12,6 +12,7 @@ import {
   slackAuthTest,
   type SlackWorkspaceSession,
 } from "./slackApi.ts";
+import { extractSlackLocalStorageData } from "./slackLocalStorage.ts";
 
 export { type SlackWorkspaceSession };
 
@@ -55,7 +56,6 @@ const SLACK_PATHS: ReadonlyArray<{ readonly flavor: SlackInstallFlavor; readonly
   },
 ];
 
-const XOXC_RE = /xoxc-[0-9]+-[0-9]+-[0-9]+-[a-f0-9]+/gi;
 const XOXD_RE = /xoxd-[A-Za-z0-9%+/=_-]+/;
 
 const memorySessions = new Map<string, SlackWorkspaceSession>();
@@ -206,56 +206,74 @@ function readSlackEncryptedDCookies(cookiesPath: string): ReadonlyArray<Uint8Arr
       copySidecarIfPresent(`${cookiesPath}-wal`, `${snap}-wal`);
       copySidecarIfPresent(`${cookiesPath}-journal`, `${snap}-journal`);
       return querySlackCookieValues(snap, false);
+    } catch {
+      return [];
     } finally {
       NodeFS.rmSync(tmpDir, { recursive: true, force: true });
     }
   }
 }
 
-function extractSlackDCookie(cookiesPath: string, aesKey: Buffer): string | undefined {
-  if (!NodeFS.existsSync(cookiesPath)) return undefined;
-  for (const enc of readSlackEncryptedDCookies(cookiesPath)) {
-    try {
-      const plain = decryptChromiumCookieValue(Buffer.from(enc), aesKey);
-      const match = XOXD_RE.exec(plain);
-      if (match?.[0] !== undefined) return match[0];
-    } catch {
-      continue;
+function resolveSlackCookiePaths(installRoot: string): ReadonlyArray<string> {
+  return [
+    NodePath.join(installRoot, "Network", "Cookies"),
+    NodePath.join(installRoot, "Cookies"),
+  ].filter((p) => NodeFS.existsSync(p));
+}
+
+function extractSlackDCookies(installRoot: string, aesKey: Buffer): ReadonlyArray<string> {
+  const cookies = new Set<string>();
+  for (const cookiesPath of resolveSlackCookiePaths(installRoot)) {
+    for (const enc of readSlackEncryptedDCookies(cookiesPath)) {
+      try {
+        const plain = decryptChromiumCookieValue(Buffer.from(enc), aesKey);
+        const match = XOXD_RE.exec(plain);
+        if (match?.[0] !== undefined) cookies.add(match[0]);
+      } catch {
+        continue;
+      }
     }
+  }
+  return [...cookies];
+}
+
+function attachEnterpriseHints(
+  session: SlackWorkspaceSession,
+  enterpriseTeamHints: ReadonlyMap<string, ReadonlyArray<string>>,
+): SlackWorkspaceSession {
+  const enterpriseId =
+    session.enterpriseId ?? (session.teamId.startsWith("E") ? session.teamId : undefined);
+  if (enterpriseId === undefined) return session;
+  const hints = enterpriseTeamHints.get(enterpriseId);
+  if (hints === undefined || hints.length === 0) return session;
+  return { ...session, enterpriseTeamIds: hints };
+}
+
+async function validateOneToken(
+  token: string,
+  dCookies: ReadonlyArray<string>,
+  apiDeps?: SlackApiDeps,
+): Promise<SlackWorkspaceSession | undefined> {
+  for (const dCookie of dCookies) {
+    const session = await slackAuthTest(token, dCookie, apiDeps);
+    if (session !== undefined) return session;
   }
   return undefined;
 }
 
-function extractSlackXoxcTokens(leveldbDir: string): ReadonlyArray<string> {
-  if (!NodeFS.existsSync(leveldbDir)) return [];
-  const tokens = new Set<string>();
-  for (const entry of NodeFS.readdirSync(leveldbDir, { withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    if (!entry.name.endsWith(".ldb") && !entry.name.endsWith(".log")) continue;
-    try {
-      const raw = NodeFS.readFileSync(NodePath.join(leveldbDir, entry.name)).toString("latin1");
-      for (const match of raw.matchAll(XOXC_RE)) {
-        if (match[0].length > 0) tokens.add(match[0]);
-      }
-    } catch {
-      continue;
-    }
-  }
-  return [...tokens];
-}
-
-async function validateSlackCandidates(
-  candidates: ReadonlyArray<string>,
-  dCookie: string,
-  apiDeps?: SlackApiDeps,
-): Promise<ReadonlyArray<SlackWorkspaceSession>> {
+async function validateSlackCandidates(args: {
+  readonly candidates: ReadonlyArray<string>;
+  readonly dCookies: ReadonlyArray<string>;
+  readonly enterpriseTeamHints: ReadonlyMap<string, ReadonlyArray<string>>;
+  readonly apiDeps?: SlackApiDeps | undefined;
+}): Promise<ReadonlyArray<SlackWorkspaceSession>> {
   const validated: Array<SlackWorkspaceSession> = [];
   const seen = new Set<string>();
-  for (const token of candidates) {
-    const session = await slackAuthTest(token, dCookie, apiDeps);
+  for (const token of args.candidates) {
+    const session = await validateOneToken(token, args.dCookies, args.apiDeps);
     if (session !== undefined && !seen.has(session.accountId)) {
       seen.add(session.accountId);
-      validated.push(session);
+      validated.push(attachEnterpriseHints(session, args.enterpriseTeamHints));
     }
   }
   return validated;
@@ -287,23 +305,26 @@ export async function unlockSlackSession(deps?: SlackSessionReaderDeps): Promise
   }
   const aesKey = deriveChromiumAesKey(passwordResult.password);
   passwordResult.password.fill(0);
-  let dCookie: string | undefined;
+  let dCookies: ReadonlyArray<string> = [];
   try {
-    dCookie = extractSlackDCookie(NodePath.join(install.root, "Cookies"), aesKey);
+    dCookies = extractSlackDCookies(install.root, aesKey);
   } finally {
     aesKey.fill(0);
   }
-  if (dCookie === undefined) {
+  if (dCookies.length === 0) {
     return {
       ok: false,
       workspaces: [],
       error: "Could not decrypt Slack session cookie. Open Slack Desktop and sign in first.",
     };
   }
-  const candidates = extractSlackXoxcTokens(
-    NodePath.join(install.root, "Local Storage", "leveldb"),
-  );
-  const validated = await validateSlackCandidates(candidates, dCookie, deps?.apiDeps);
+  const localData = extractSlackLocalStorageData(install.root);
+  const validated = await validateSlackCandidates({
+    candidates: localData.tokens,
+    dCookies,
+    enterpriseTeamHints: localData.enterpriseTeamHints,
+    apiDeps: deps?.apiDeps,
+  });
   if (validated.length === 0) {
     return {
       ok: false,
