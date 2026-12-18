@@ -224,7 +224,11 @@ async function syncSingleSlackWorkspace(
   store: StoreDb,
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
-): Promise<{ readonly channels: number; readonly messages: number }> {
+): Promise<{
+  readonly channels: number;
+  readonly messages: number;
+  readonly warnings: ReadonlyArray<string>;
+}> {
   store.upsertAccount({
     id: session.accountId,
     source: "slack",
@@ -242,12 +246,12 @@ async function syncSingleSlackWorkspace(
     }),
   });
   if (!isAccountEnabled(store, session.accountId)) {
-    return { channels: 0, messages: 0 };
+    return { channels: 0, messages: 0, warnings: [] };
   }
-  const conversations = (await fetchSlackConversations(session, deps)).slice(
-    0,
-    MAX_CHANNELS_PER_WORKSPACE,
-  );
+  const warnings: Array<string> = [];
+  const conversations = (
+    await fetchSlackConversations(session, deps, (warning) => warnings.push(warning))
+  ).slice(0, MAX_CHANNELS_PER_WORKSPACE);
   let messagesSynced = 0;
   for (const conv of conversations) {
     const messages = await fetchConversationMessages(session, conv, deps);
@@ -256,7 +260,7 @@ async function syncSingleSlackWorkspace(
       messagesSynced += upsertSlackMessages(store, { session, containerId, conv, messages });
     });
   }
-  return { channels: conversations.length, messages: messagesSynced };
+  return { channels: conversations.length, messages: messagesSynced, warnings };
 }
 
 /**
@@ -287,6 +291,9 @@ export async function syncLiveSlackAsync(
       workspacesSynced += 1;
       channelsSynced += res.channels;
       messagesSynced += res.messages;
+      for (const warning of res.warnings) {
+        errors.push(`${session.teamName}: ${warning}`);
+      }
     } catch (err) {
       const detail = err instanceof Error ? err.message : "Slack sync failed.";
       errors.push(`${session.teamName}: ${detail}`);

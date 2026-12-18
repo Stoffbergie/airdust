@@ -14,7 +14,11 @@ import { StoreDb } from "../../store/StoreDb.ts";
 import { unlockAndSyncSlack } from "../chatSyncCoordinator.ts";
 import type { MailScriptRunner } from "../mail/mailScripting.ts";
 import { deriveChromiumAesKey } from "../teams/tokenCrypto.ts";
-import { decompressSnappy, extractLeveldbTableBlocks } from "./slackLeveldbBinary.ts";
+import {
+  decompressSnappy,
+  extractLeveldbLogRecords,
+  extractLeveldbTableBlocks,
+} from "./slackLeveldbBinary.ts";
 import { extractSlackLocalStorageData } from "./slackLocalStorage.ts";
 import { sendSlackOutboxRow } from "./slackSend.ts";
 import { lockSlackSession, unlockSlackSession } from "./slackSessionReader.ts";
@@ -102,6 +106,21 @@ function buildLeveldbTableWithSnappyData(compressedData: Buffer): Buffer {
   return Buffer.concat([compressedData, dataTrailer, indexBlock, indexTrailer, footer]);
 }
 
+function encodeWalRecord(type: number, payload: Buffer): Buffer {
+  const header = Buffer.alloc(7);
+  header.writeUInt16LE(payload.length, 4);
+  header[6] = type;
+  return Buffer.concat([header, payload]);
+}
+
+function buildFragmentedWalLog(part1: Buffer, part2: Buffer): Buffer {
+  const firstRec = encodeWalRecord(2, part1);
+  const padPayloadLen = 32_768 - 7 - firstRec.length;
+  const padRec = encodeWalRecord(1, Buffer.alloc(padPayloadLen, 0x20));
+  const lastRec = encodeWalRecord(4, part2);
+  return Buffer.concat([padRec, firstRec, lastRec]);
+}
+
 function encryptV10(plain: string, password: string): Uint8Array {
   const key = deriveChromiumAesKey(Buffer.from(password, "utf8"));
   const iv = Buffer.alloc(16, 0x20);
@@ -141,6 +160,7 @@ function createMultiWorkspaceSlackRoot(dir: string): string {
   NodeFS.mkdirSync(leveldbDir, { recursive: true });
   NodeFS.mkdirSync(storageDir, { recursive: true });
   createSlackCookiesDb(NodePath.join(slackRoot, "Network", "Cookies"), D_COOKIE, "slack-pw");
+  NodeFS.writeFileSync(NodePath.join(slackRoot, "Cookies"), "not-a-valid-sqlite-database");
   const snappyBlock = buildSnappyCompressedTwoTokenBlock(
     "xoxc-",
     "1111111111-2222222222-3333333333-aabbccddeeff0011",
@@ -203,18 +223,21 @@ function createEnterpriseGridMockFetch(records: {
           return jsonResponse({ ok: false, error: "missing_argument", arg: "team_id" });
         }
         records.seenConversationTeamIds.push(teamId);
+        if (teamId === "T088HINT") {
+          return jsonResponse({ ok: false, error: "not_in_team" });
+        }
         if (teamId === "T088ENG") {
-          return jsonResponse({
-            ok: true,
-            channels: [
-              { id: "C_ENG", name: "platform", topic: { value: "Core" }, num_members: 12 },
-              { id: "C_SHARED", name: "all-cohere", num_members: 40 },
-            ],
-          });
+          const engChannels = Array.from({ length: 26 }, (_, idx) => ({
+            id: idx === 0 ? "C_ENG" : `C_ENG_${String(idx)}`,
+            name: idx === 0 ? "platform" : `eng-${String(idx)}`,
+            topic: { value: "Core" },
+            num_members: 12,
+          }));
+          return jsonResponse({ ok: true, channels: engChannels });
         }
         return jsonResponse({
           ok: true,
-          channels: [{ id: "C_SHARED", name: "all-cohere", num_members: 40 }],
+          channels: [{ id: "C_OPS", name: "ops-shared", num_members: 40 }],
         });
       }
       return jsonResponse({
@@ -296,15 +319,33 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
       }),
       "utf16le",
     );
+    const walToken = "xoxc-1212121212-3434343434-5656565656-0011223344556677";
+    const walPayload = Buffer.from(`{"token":"${walToken}"}`, "utf8");
+    const splitAt = walPayload.indexOf("5656565656");
+    const fragmentedWal = buildFragmentedWalLog(
+      walPayload.subarray(0, splitAt),
+      walPayload.subarray(splitAt),
+    );
+    expect(fragmentedWal.toString("latin1").includes(walToken)).toBe(false);
+    expect(
+      extractLeveldbLogRecords(fragmentedWal).some((r) =>
+        Buffer.from(r).toString("utf8").includes(walToken),
+      ),
+    ).toBe(true);
     NodeFS.writeFileSync(
       NodePath.join(slackRoot, "Local Storage", "leveldb", "000006.log"),
-      Buffer.concat([Buffer.from([0x00]), utf16Config]),
+      fragmentedWal,
+    );
+    NodeFS.writeFileSync(
+      NodePath.join(slackRoot, "Local Storage", "leveldb", "000007.log"),
+      encodeWalRecord(1, Buffer.concat([Buffer.from([0x00]), utf16Config])),
     );
 
     const extracted = extractSlackLocalStorageData(slackRoot);
     expect(extracted.tokens).toContain(TOKEN_ORG);
     expect(extracted.tokens).toContain(TOKEN_SECOND);
     expect(extracted.tokens).toContain(utf16Token);
+    expect(extracted.tokens).toContain(walToken);
     expect(extracted.enterpriseTeamHints.get("E088HBMUEB0")).toEqual(
       expect.arrayContaining(["T088HINT", "T_UTF16"]),
     );
@@ -340,24 +381,25 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
     });
     try {
       const synced = await syncLiveSlackAsync(store, { fetchImpl: mockFetch });
-      expect(synced.errors).toBeUndefined();
       expect(synced.workspacesSynced).toBe(2);
-      expect(synced.channelsSynced).toBe(3);
-      expect(synced.messagesSynced).toBe(6);
+      expect(synced.channelsSynced).toBe(26);
+      expect(synced.errors).toEqual([
+        expect.stringContaining(
+          "Cohere Health: T088HINT: Slack users.conversations failed (not_in_team).",
+        ),
+      ]);
       expect(seenConversationTeamIds).toEqual(
         expect.arrayContaining(["T088HINT", "T088ENG", "T088OPS"]),
       );
       expect(seenHistoryTeamIds).toContain("T088ENG");
 
-      const containers = sqlAll<{ readonly id: string; readonly meta_json: string }>(
+      const containerIds = sqlAll<{ readonly id: string }>(
         store.db,
-        `SELECT id, meta_json FROM containers ORDER BY id`,
-      );
-      expect(containers.map((c) => c.id)).toEqual([
-        "slack:E088HBMUEB0:U07HFD6PG3C:C_ENG",
-        "slack:E088HBMUEB0:U07HFD6PG3C:C_SHARED",
-        "slack:T900:U900:C_VIRT",
-      ]);
+        `SELECT id FROM containers ORDER BY id`,
+      ).map((c) => c.id);
+      expect(containerIds).toContain("slack:E088HBMUEB0:U07HFD6PG3C:C_ENG");
+      expect(containerIds).toContain("slack:E088HBMUEB0:U07HFD6PG3C:C_OPS");
+      expect(containerIds).toContain("slack:T900:U900:C_VIRT");
 
       stageChatMessage(store, {
         channelId: "slack:E088HBMUEB0:U07HFD6PG3C:C_ENG",
@@ -386,7 +428,7 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
     createSlackCookiesDb(NodePath.join(slackRoot, "Cookies"), D_COOKIE, "slack-pw");
     NodeFS.writeFileSync(NodePath.join(leveldbDir, "000001.ldb"), TOKEN_ORG);
 
-    const mockFetch: typeof fetch = (input) => {
+    const mockFetch: typeof fetch = (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.endsWith("/auth.test")) {
         return jsonResponse({
@@ -404,11 +446,21 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
         return jsonResponse({
           ok: true,
           team: { id: "T088BOOT", name: "Cohere Boot" },
+          workspaces: [
+            { id: "T088BOOT", name: "Cohere Boot" },
+            { id: "T088EXTRA", name: "Cohere Extra" },
+          ],
           users: [{ id: "U_ALICE", profile: { display_name: "Alice" } }],
           channels: [{ id: "C_BOOT", name: "announcements", num_members: 10 }],
           ims: [{ id: "D_ALICE", user: "U_ALICE" }],
           mpims: [{ id: "G_GROUP", name: "mpdm-a-b-c" }],
         });
+      }
+      if (url.endsWith("/users.conversations")) {
+        const params = readFormParams(init);
+        return params.get("team_id") === "T088EXTRA"
+          ? jsonResponse({ ok: true, channels: [{ id: "C_EXTRA", name: "extra-ops" }] })
+          : jsonResponse({ ok: false, error: "missing_argument" });
       }
       if (url.endsWith("/conversations.history")) {
         return jsonResponse({
@@ -434,7 +486,12 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
         apiDeps: { fetchImpl: mockFetch },
       });
       expect(result.ok).toBe(true);
-      expect(result.channelsSynced).toBe(3);
+      expect(result.channelsSynced).toBe(4);
+      const extra = sqlGet<{ readonly name: string }>(
+        store.db,
+        `SELECT name FROM containers WHERE external_id = 'C_EXTRA'`,
+      );
+      expect(extra?.name).toBe("extra-ops");
       const dm = sqlGet<{ readonly name: string; readonly kind: string }>(
         store.db,
         `SELECT name, kind FROM containers WHERE external_id = 'D_ALICE'`,

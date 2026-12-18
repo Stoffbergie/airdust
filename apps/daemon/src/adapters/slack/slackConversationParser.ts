@@ -131,6 +131,23 @@ export async function appendParsedRows(args: {
   }
 }
 
+/** Round-robin merges per-workspace conversation buckets into a deduplicated collection. */
+export function mergeConversationBuckets(
+  buckets: ReadonlyArray<ReadonlyArray<ParsedSlackConversation>>,
+  collection: ConversationCollection,
+): void {
+  const maxLen = buckets.reduce((max, b) => Math.max(max, b.length), 0);
+  for (let idx = 0; idx < maxLen; idx += 1) {
+    for (const bucket of buckets) {
+      const conv = bucket[idx];
+      if (conv === undefined || collection.seen.has(conv.externalId)) continue;
+      if (collection.results.length >= MAX_CONVERSATIONS_FETCH) return;
+      collection.seen.add(conv.externalId);
+      collection.results.push(conv);
+    }
+  }
+}
+
 /** Seeds the in-memory user display-name cache from a `client.userBoot` payload. */
 export function seedBootUsers(session: SlackWorkspaceSession, rawUsers: unknown): void {
   if (!Array.isArray(rawUsers)) return;

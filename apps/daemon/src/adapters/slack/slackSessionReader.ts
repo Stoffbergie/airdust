@@ -206,6 +206,8 @@ function readSlackEncryptedDCookies(cookiesPath: string): ReadonlyArray<Uint8Arr
       copySidecarIfPresent(`${cookiesPath}-wal`, `${snap}-wal`);
       copySidecarIfPresent(`${cookiesPath}-journal`, `${snap}-journal`);
       return querySlackCookieValues(snap, false);
+    } catch {
+      return [];
     } finally {
       NodeFS.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -213,11 +215,10 @@ function readSlackEncryptedDCookies(cookiesPath: string): ReadonlyArray<Uint8Arr
 }
 
 function resolveSlackCookiePaths(installRoot: string): ReadonlyArray<string> {
-  const candidates = [
+  return [
     NodePath.join(installRoot, "Network", "Cookies"),
     NodePath.join(installRoot, "Cookies"),
-  ];
-  return candidates.filter((p) => NodeFS.existsSync(p));
+  ].filter((p) => NodeFS.existsSync(p));
 }
 
 function extractSlackDCookies(installRoot: string, aesKey: Buffer): ReadonlyArray<string> {
