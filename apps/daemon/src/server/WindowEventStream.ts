@@ -1,0 +1,47 @@
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
+import type * as NodeHttp from "node:http";
+
+const PING_INTERVAL_MS = 5000;
+
+function revisionFrame(revision: number): string {
+  return `data: ${JSON.stringify({ revision })}\n\n`;
+}
+
+/** Pushes store revisions to open windows, with a steady ping so they can tell a frozen daemon. */
+export class WindowEventStream {
+  private readonly clients = new Set<NodeHttp.ServerResponse>();
+  private pingTimer: ReturnType<typeof setInterval> | undefined;
+
+  start(): void {
+    this.pingTimer = setInterval(() => this.send("event: ping\ndata: {}\n\n"), PING_INTERVAL_MS);
+  }
+
+  add(req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse, revision: number): void {
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    res.write(revisionFrame(revision));
+    this.clients.add(res);
+    req.on("close", () => this.clients.delete(res));
+  }
+
+  sendRevision(revision: number): void {
+    this.send(revisionFrame(revision));
+  }
+
+  stop(): void {
+    clearInterval(this.pingTimer);
+    for (const client of this.clients) {
+      client.end();
+    }
+    this.clients.clear();
+  }
+
+  private send(frame: string): void {
+    for (const client of this.clients) {
+      client.write(frame);
+    }
+  }
+}

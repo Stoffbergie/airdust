@@ -9,6 +9,7 @@ import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmatio
 import { handleConfirmHttpRequest } from "./confirmationHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
 import {
+  closeHttpServer,
   isAllowedLoopbackHost,
   isAllowedLoopbackOrigin,
   readJsonBody,
@@ -19,6 +20,9 @@ import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
 import { prepareDataDir } from "./prepareDataDir.ts";
 import { serveSenderIconHttpRequest } from "./senderIconHttp.ts";
+import { WindowEventStream } from "./WindowEventStream.ts";
+
+const IDLE_CONNECTION_TIMEOUT_MS = 120_000;
 
 /**
  * Options for starting the dual-transport `airdustd` server (loopback HTTP/SSE + `0700` Unix
@@ -48,7 +52,7 @@ export class DaemonServer {
   private actualPort: number;
   private readonly httpServer: NodeHttp.Server;
   private readonly unixServer: NodeHttp.Server;
-  private readonly sseClients = new Set<NodeHttp.ServerResponse>();
+  private readonly windowEvents = new WindowEventStream();
   private readonly confirmationGate = new ConfirmationGate();
   private readonly lockPath: string;
   private readonly onShutdownRequest: (() => void) | undefined;
@@ -76,16 +80,12 @@ export class DaemonServer {
     this.httpServer = NodeHttp.createServer((req, res) => {
       void this.handleUiHttp(req, res);
     });
+    this.httpServer.keepAliveTimeout = IDLE_CONNECTION_TIMEOUT_MS;
     this.unixServer = NodeHttp.createServer((req, res) => {
       void handleLocalSocketRequest(this.runtime, req, res);
     });
 
-    this.runtime.subscribe((revision) => {
-      const frame = `data: ${JSON.stringify({ revision })}\n\n`;
-      for (const client of this.sseClients) {
-        client.write(frame);
-      }
-    });
+    this.runtime.subscribe((revision) => this.windowEvents.sendRevision(revision));
   }
 
   private verifyUiRequestBoundary(
@@ -183,14 +183,7 @@ export class DaemonServer {
     if (!this.verifyUiRequestBoundary(req, res, false, qTok)) {
       return;
     }
-    res.writeHead(200, {
-      "content-type": "text/event-stream",
-      "cache-control": "no-cache",
-      connection: "keep-alive",
-    });
-    res.write(`data: ${JSON.stringify({ revision: this.runtime.store.revision })}\n\n`);
-    this.sseClients.add(res);
-    req.on("close", () => this.sseClients.delete(res));
+    this.windowEvents.add(req, res, this.runtime.store.revision);
   }
 
   private handleUiGetRequest(
@@ -288,6 +281,7 @@ export class DaemonServer {
     } finally {
       process.umask(prevUmask);
     }
+    this.windowEvents.start();
     this.runtime.startLiveSync();
     return {
       port: this.actualPort,
@@ -299,12 +293,9 @@ export class DaemonServer {
 
   async stop(): Promise<void> {
     this.runtime.stopLiveSync();
-    for (const client of this.sseClients) {
-      client.end();
-    }
-    this.sseClients.clear();
-    await new Promise<void>((resolve) => this.httpServer.close(() => resolve()));
-    await new Promise<void>((resolve) => this.unixServer.close(() => resolve()));
+    this.windowEvents.stop();
+    await closeHttpServer(this.httpServer);
+    await closeHttpServer(this.unixServer);
     this.runtime.close();
     for (const file of [
       this.socketPath,
