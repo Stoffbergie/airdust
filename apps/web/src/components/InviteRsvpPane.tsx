@@ -4,6 +4,7 @@ import type { CalendarAttendeeView } from "@airdust/contracts";
 
 import type { InboxItem, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { RsvpHorizonStrip } from "./RsvpHorizonStrip.tsx";
+import { ActionButton } from "./ui/action-button.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
@@ -17,6 +18,7 @@ interface InviteRsvpPaneProps {
   readonly onSettle: (id: string) => void;
   readonly onOpenSnooze: () => void;
   readonly onOpenCalendar: () => void;
+  readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
 }
 
 const PILL_STYLES: Record<RsvpStatus, { readonly label: string; readonly cls: string }> = {
@@ -209,6 +211,7 @@ export function InviteRsvpPane({
   onSettle,
   onOpenSnooze,
   onOpenCalendar,
+  onAnswerInCalendar,
 }: InviteRsvpPaneProps) {
   const basePill = PILL_STYLES[rsvpStatus];
   const pill =
@@ -253,12 +256,21 @@ export function InviteRsvpPane({
             <div className="my-5 border-t border-hairline" />
           )}
 
-          <InviteActionRow
-            suggestedLabel={horizon?.suggestedSlot?.label}
-            rsvpStatus={rsvpStatus}
-            onChangeRsvp={onChangeRsvp}
-            onOpenCalendar={onOpenCalendar}
-          />
+          {horizon?.rsvpCapability === "calendar_handoff" && (
+            <div className="mb-7">
+              <ActionButton onClick={() => void onAnswerInCalendar(horizon.eventId)}>
+                Answer in Calendar
+              </ActionButton>
+            </div>
+          )}
+          {isTeams && (
+            <InviteActionRow
+              suggestedLabel={horizon.suggestedSlot?.label}
+              rsvpStatus={rsvpStatus}
+              onChangeRsvp={onChangeRsvp}
+              onOpenCalendar={onOpenCalendar}
+            />
+          )}
 
           <p className="mb-7 max-w-[60ch] text-[14.5px] leading-[23px] text-ink-secondary">
             {horizon?.description ?? item.snippet}

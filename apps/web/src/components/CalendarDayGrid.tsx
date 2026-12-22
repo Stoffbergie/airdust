@@ -3,12 +3,13 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import {
   allDayChipClass,
   calendarEventCardStyle,
+  isTentative,
   resolveEventCalendarColor,
 } from "../lib/calendarColors.ts";
 import { formatLocalGmtOffset, getNowMarker } from "../lib/calendarDates.ts";
 import { findOpeningHour, GRID_HOURS, HOURS_PER_DAY } from "../lib/calendarGridLayout.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
-import type { AccountSummary, CalendarEventItem, RsvpStatus } from "../lib/workspaceTypes.ts";
+import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { CALENDAR_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
 
 interface CalendarDayGridProps {
@@ -20,7 +21,6 @@ interface CalendarDayGridProps {
   readonly datesWithEvents: ReadonlySet<string>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly hiddenAccountIds: ReadonlySet<string>;
-  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
 }
 
@@ -29,7 +29,6 @@ function DayAllDayStrip(props: {
   readonly allDayEvents: ReadonlyArray<CalendarEventItem>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly hiddenAccountIds: ReadonlySet<string>;
-  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
   return (
@@ -45,10 +44,8 @@ function DayAllDayStrip(props: {
               props.accountsById,
               props.hiddenAccountIds,
             );
-            const rsvp = ev.inviteId !== undefined ? props.rsvpById[ev.inviteId] : undefined;
-            const isDeclined = ev.inviteId !== undefined && rsvp === "declined";
-            const isPending =
-              ev.inviteId !== undefined && (rsvp === undefined || rsvp === "pending");
+            const isDeclined = ev.rsvpStatus === "declined";
+            const isPending = isTentative(ev);
             return (
               <button
                 key={ev.id}
@@ -89,7 +86,6 @@ export function CalendarDayGrid({
   datesWithEvents,
   accountsById,
   hiddenAccountIds,
-  rsvpById,
   onOpenEventModal,
 }: CalendarDayGridProps) {
   const now = getNowMarker(nowMs, useUtc);
@@ -111,7 +107,6 @@ export function CalendarDayGrid({
         allDayEvents={allDayEvents}
         accountsById={accountsById}
         hiddenAccountIds={hiddenAccountIds}
-        rsvpById={rsvpById}
         onOpenEventModal={onOpenEventModal}
       />
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 pt-3 pb-8">
@@ -156,7 +151,6 @@ export function CalendarDayGrid({
                 key={ev.id}
                 ev={ev}
                 calendarColor={resolveEventCalendarColor(ev, accountsById, hiddenAccountIds)}
-                rsvp={ev.inviteId !== undefined ? rsvpById[ev.inviteId] : undefined}
                 onClick={() => onOpenEventModal(ev.id)}
               />
             ))}

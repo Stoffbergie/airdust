@@ -54,7 +54,13 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
       ctx.nowMs(),
       ctx.mode === "local-fixtures",
     ) ?? null,
+  "calendar.openEvent": async (ctx, p) => {
+    if (ctx.calendarWriteback === undefined) throw new Error("Sample events are not in Calendar");
+    await ctx.calendarWriteback.openInCalendar(str(p, "eventId"));
+    return { ok: true };
+  },
   "calendar.setRsvp": (ctx, p) => {
+    if (ctx.mode !== "local-fixtures") throw new Error("Answer this invite in Calendar");
     setCalendarRsvp(ctx.store, {
       inviteId: str(p, "inviteId"),
       status: str(p, "status", "pending") as RsvpStatus,

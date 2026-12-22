@@ -1,5 +1,6 @@
 import Foundation
 #if canImport(EventKit)
+import AppKit
 import CoreGraphics
 import EventKit
 
@@ -119,6 +120,14 @@ final class AccessBox: @unchecked Sendable {
     var granted = false
 }
 
+/// Calendars that keep no answer for the reader report `unknown`. Only `pending` waits for one.
+func ownAnswer(to event: EKEvent) -> String {
+    let isOrganizer = event.organizer?.isCurrentUser ?? false
+    let me = (event.attendees ?? []).first(where: { $0.isCurrentUser })
+    guard let me, !isOrganizer, me.participantStatus != .unknown else { return "accepted" }
+    return mapStatus(me.participantStatus)
+}
+
 func requestEventStore() -> EKEventStore? {
     let store = EKEventStore()
     let semaphore = DispatchSemaphore(value: 0)
@@ -211,7 +220,6 @@ func runSnapshot(from start: Date, to end: Date) {
                     responseStatus: mapStatus(att.participantStatus)
                 )
             }
-            let selfAtt = (ev.attendees ?? []).first(where: { $0.isCurrentUser })
             let orgEmail = ev.organizer?.url.absoluteString.replacingOccurrences(of: "mailto:", with: "") ?? ""
             exported.append(ExportedEvent(
                 accountId: "calendar:\(ev.calendar.calendarIdentifier)",
@@ -232,7 +240,7 @@ func runSnapshot(from start: Date, to end: Date) {
                 canEdit: ev.calendar.allowsContentModifications && (ev.organizer?.isCurrentUser ?? true),
                 organizerName: ev.organizer?.name ?? orgEmail,
                 organizerEmail: orgEmail,
-                rsvpStatus: selfAtt.map { mapStatus($0.participantStatus) } ?? "accepted",
+                rsvpStatus: ownAnswer(to: ev),
                 location: ev.location,
                 url: ev.url?.absoluteString,
                 attendees: attendees
@@ -270,6 +278,20 @@ func applyFields(event: EKEvent, req: WriteEventRequest) {
     }
 }
 
+/// Shows an event in Calendar.app, on its own day when it repeats.
+func openInCalendar(_ event: EKEvent) -> Bool {
+    var path = event.calendarItemIdentifier
+    if event.hasRecurrenceRules || event.isDetached {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(identifier: "UTC")
+        format.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        path = "\(format.string(from: event.occurrenceDate ?? event.startDate))/\(path)"
+    }
+    guard let url = URL(string: "ical://ekevent/\(path)?method=show&options=more") else { return false }
+    return NSWorkspace.shared.open(url)
+}
+
 func writeFailure(_ code: String) {
     printJson(WriteEventResponse(
         ok: false,
@@ -282,7 +304,7 @@ func writeFailure(_ code: String) {
     ))
 }
 
-func runWriteCommand(mode: String) {
+func runEventCommand(mode: String) {
     guard let store = requestEventStore() else {
         writeFailure("calendar_permission_denied")
         return
@@ -318,6 +340,22 @@ func runWriteCommand(mode: String) {
     }
     guard let ev = findEvent(store: store, req: req) else {
         writeFailure("event_not_found")
+        return
+    }
+    if mode == "--open" {
+        guard openInCalendar(ev) else {
+            writeFailure("calendar_open_failed")
+            return
+        }
+        printJson(WriteEventResponse(
+            ok: true,
+            error: nil,
+            providerEventId: req.providerEventId,
+            icalUid: nil,
+            calendarId: nil,
+            calendarTitle: nil,
+            occurrenceKey: req.occurrenceKey
+        ))
         return
     }
     guard ev.calendar.allowsContentModifications else {
@@ -369,8 +407,8 @@ func dateArgument(_ name: String, defaultDaysFromNow: Double) -> Date {
 }
 
 let args = CommandLine.arguments
-if args.count >= 2 && (args[1] == "--create" || args[1] == "--update" || args[1] == "--delete") {
-    runWriteCommand(mode: args[1])
+if args.count >= 2 && ["--create", "--update", "--delete", "--open"].contains(args[1]) {
+    runEventCommand(mode: args[1])
 } else {
     runSnapshot(
         from: dateArgument("--from", defaultDaysFromNow: -30),

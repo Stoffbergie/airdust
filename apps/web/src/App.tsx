@@ -86,6 +86,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setSection("chats");
       }}
       onOpenCalendar={(eventId) => ws.navigateTo("calendar", eventId)}
+      onAnswerInCalendar={ws.openEventInCalendar}
       onNavigateCitation={ws.navigateTo}
     />
   );
@@ -138,7 +139,6 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         events={ws.calendarEvents}
         accounts={ws.accounts}
         onSelectDate={ws.setSelectedDateKey}
-        rsvpById={ws.rsvpById}
         onOpenEventModal={(eventId) => {
           ws.setSelectedEventId(eventId);
           ws.setActiveModal("calendar-event");

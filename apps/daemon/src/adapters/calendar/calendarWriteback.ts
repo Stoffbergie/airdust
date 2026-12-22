@@ -4,16 +4,17 @@ import { mergeEventFields } from "../../store/CalendarMutations.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
+  type EventKitCommand,
   type EventKitWritePayload,
   type EventKitWriteResult,
   resolveCalendarHelperPath,
-  writeEventKitEventAsync,
+  runEventKitCommandAsync,
 } from "./eventKitBridge.ts";
 import type { CalendarWindow } from "./eventKitSync.ts";
 
-/** Runs one write against EventKit. Tests pass their own. */
+/** Runs one command against EventKit. Tests pass their own. */
 export type EventKitWriteExecutor = (
-  op: "create" | "update" | "delete",
+  op: EventKitCommand,
   payload: EventKitWritePayload,
 ) => Promise<EventKitWriteResult>;
 
@@ -28,7 +29,7 @@ const LOCAL_EVENT_PREFIX = "ev-local-";
 
 const FAILURE_MESSAGES: Record<string, string> = {
   calendar_permission_denied:
-    "macOS does not let Airdust change your calendar. Allow it in System Settings, under Privacy & Security, Calendars.",
+    "macOS does not let Airdust use your calendar. Allow it in System Settings, under Privacy & Security, Calendars.",
   calendar_not_writable: "This calendar cannot be changed",
   event_not_found: "This event is no longer in Apple Calendar",
   calendar_helper_timeout:
@@ -58,8 +59,13 @@ function loadStoredEvent(store: StoreDb, eventId: string): StoredEvent {
     eventId,
   );
   if (row === undefined) throw new Error("This event is no longer in your calendar");
-  if (row.can_edit === 0) throw new Error("This event cannot be changed in Airdust");
   return row;
+}
+
+function loadEditableEvent(store: StoreDb, eventId: string): StoredEvent {
+  const event = loadStoredEvent(store, eventId);
+  if (event.can_edit === 0) throw new Error("This event cannot be changed in Airdust");
+  return event;
 }
 
 function locateOccurrence(event: StoredEvent): EventKitWritePayload {
@@ -120,7 +126,7 @@ export class CalendarWriteback {
     this.readBack = args.readBack;
     this.execute =
       args.execute ??
-      ((op, payload) => writeEventKitEventAsync(resolveCalendarHelperPath(), op, payload));
+      ((op, payload) => runEventKitCommandAsync(resolveCalendarHelperPath(), op, payload));
   }
 
   save(input: CalendarEventMutationInput): Promise<void> {
@@ -133,6 +139,17 @@ export class CalendarWriteback {
 
   discardKeptEdit(eventId: string): Promise<void> {
     return this.enqueue(() => this.discardKeptEditNow(eventId));
+  }
+
+  /** Shows an event in Calendar.app, the only place macOS lets an invite be answered. */
+  async openInCalendar(eventId: string): Promise<void> {
+    const result = await this.execute(
+      "open",
+      locateOccurrence(loadStoredEvent(this.store, eventId)),
+    );
+    if (!result.ok) {
+      throw new Error(FAILURE_MESSAGES[result.error ?? ""] ?? "Calendar did not open");
+    }
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
@@ -158,7 +175,7 @@ export class CalendarWriteback {
       };
       return this.write("create", payload, { eventId: input.id, spans: [spanNow] });
     }
-    const event = loadStoredEvent(this.store, input.id);
+    const event = loadEditableEvent(this.store, input.id);
     const change = event.has_kept_edit === 1 ? everything : input;
     return this.write(
       "update",
@@ -172,7 +189,7 @@ export class CalendarWriteback {
       forgetLocalCopy(this.store, eventId);
       return;
     }
-    const event = loadStoredEvent(this.store, eventId);
+    const event = loadEditableEvent(this.store, eventId);
     await this.write("delete", locateOccurrence(event), {
       eventId,
       spans: [{ fromMs: event.start_at, toMs: event.end_at }],

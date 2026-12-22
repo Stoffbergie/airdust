@@ -3,12 +3,7 @@ import { useState } from "react";
 import { isAllDayLike } from "@airdust/shared/calendarLayout";
 
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
-import type {
-  AccountSummary,
-  CalendarEventItem,
-  CalendarViewMode,
-  RsvpStatus,
-} from "../lib/workspaceTypes.ts";
+import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "../lib/workspaceTypes.ts";
 import { CalendarDayGrid } from "./CalendarDayGrid.tsx";
 import { CalendarHeaderBar } from "./CalendarHeaderBar.tsx";
 import { CalendarPeriodGrid } from "./CalendarPeriodGrid.tsx";
@@ -22,7 +17,6 @@ interface CalendarAgendaViewProps {
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly accounts?: ReadonlyArray<AccountSummary> | undefined;
   readonly onSelectDate: (dateKey: string) => void;
-  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
   readonly onOpenSearch: () => void;
 }
@@ -81,7 +75,6 @@ export function CalendarAgendaView({
   events,
   accounts,
   onSelectDate,
-  rsvpById,
   onOpenEventModal,
   onOpenSearch,
 }: CalendarAgendaViewProps) {
@@ -145,7 +138,6 @@ export function CalendarAgendaView({
             datesWithEvents={datesWithEvents}
             accountsById={accountsById}
             hiddenAccountIds={hiddenAccountIds}
-            rsvpById={rsvpById}
             onOpenEventModal={onOpenEventModal}
             onSelectDate={(dateKey) => {
               onSelectDate(dateKey);
@@ -162,7 +154,6 @@ export function CalendarAgendaView({
             datesWithEvents={datesWithEvents}
             accountsById={accountsById}
             hiddenAccountIds={hiddenAccountIds}
-            rsvpById={rsvpById}
             onOpenEventModal={onOpenEventModal}
           />
         )}
