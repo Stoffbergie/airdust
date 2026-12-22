@@ -1,7 +1,8 @@
 // @effect-diagnostics globalFetch:off globalDate:off
+import type { ParsedChatMessage } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { parseTeamsConversations, type ParsedTeamsConversation } from "./teamsConversations.ts";
-import { parseTeamsMessage, type ParsedTeamsMessage } from "./teamsParser.ts";
+import { isDeletedTeamsMessage, parseTeamsMessage, readTeamsMessageId } from "./teamsParser.ts";
 import { decodeJwtPayload, isTrustedTeamsUrl } from "./tokenCrypto.ts";
 import { getUnlockedTeamsAuthToken, type TeamsTokenStoreDeps } from "./tokenStore.ts";
 
@@ -180,12 +181,18 @@ export async function fetchTeamsConversations(
   return parseTeamsConversations(rawList, session);
 }
 
+/** Messages from one Teams request, with the ids of those their author has deleted. */
+export interface TeamsMessagePage {
+  readonly messages: ReadonlyArray<ParsedChatMessage>;
+  readonly deletedExternalIds: ReadonlyArray<string>;
+}
+
 /** Fetches recent messages for a single Teams conversation id. */
 export async function fetchTeamsMessages(
   session: TeamsAuthSession,
   conversationId: string,
   deps?: TeamsApiDeps,
-): Promise<ReadonlyArray<ParsedTeamsMessage>> {
+): Promise<TeamsMessagePage> {
   const encodedId = encodeURIComponent(conversationId);
   const url = `${session.chatService}/v1/users/ME/conversations/${encodedId}/messages?view=msnp24Equivalent|supportsMessageProperties&pageSize=30&startTime=1`;
   const response = await pinnedTeamsFetch(
@@ -203,11 +210,14 @@ export async function fetchTeamsMessages(
     throw new Error(`Teams messages fetch failed with HTTP ${String(response.status)}.`);
   }
   const data = asRecord(await response.json());
-  const rawList = Array.isArray(data["messages"]) ? data["messages"] : [];
-  const parsed: Array<ParsedTeamsMessage> = [];
-  for (const item of rawList) {
-    const msg = parseTeamsMessage(asRecord(item), session.selfMri);
-    if (msg !== undefined) parsed.push(msg);
+  const rows = Array.isArray(data["messages"]) ? data["messages"].map(asRecord) : [];
+  const messages: Array<ParsedChatMessage> = [];
+  for (const raw of rows) {
+    const message = parseTeamsMessage(raw, session.selfMri);
+    if (message !== undefined) messages.push(message);
   }
-  return parsed;
+  return {
+    messages,
+    deletedExternalIds: rows.filter(isDeletedTeamsMessage).map(readTeamsMessageId),
+  };
 }

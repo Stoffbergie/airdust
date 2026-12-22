@@ -1,24 +1,24 @@
+// @effect-diagnostics globalDate:off
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { upsertChatContainer } from "../chatContainerStore.ts";
-import {
-  type ChatInboxCandidate,
-  projectChatConversationToInbox,
-  refreshContainerReplyCounts,
-} from "../chatInboxProjection.ts";
+import type { SyncedChatContainer } from "../chatContainerStore.ts";
+import { storeChatConversation } from "../chatConversationSync.ts";
+import type { ParsedChatMessage } from "../chatMessage.ts";
+import { type ChatMessageTarget, findMissingChatMessages } from "../chatMessageStore.ts";
 import {
   fetchSlackConversations,
   fetchSlackHistory,
   fetchSlackThreadReplies,
   type ParsedSlackConversation,
-  type ParsedSlackMessage,
   type SlackApiDeps,
+  type SlackMessagePage,
   type SlackWorkspaceSession,
 } from "./slackApi.ts";
 import { isSlackSessionUnlocked, listUnlockedSlackSessions } from "./slackSessionReader.ts";
 
 const MAX_CHANNELS_PER_WORKSPACE = 25;
 const MAX_THREADS_PER_CHANNEL = 5;
+const JUST_SENT_MARGIN_MS = 10_000;
 
 /** Outcome summary of a live Slack Desktop sync pass. */
 export interface SlackSyncOutcome {
@@ -29,17 +29,16 @@ export interface SlackSyncOutcome {
   readonly errors?: ReadonlyArray<string> | undefined;
 }
 
-function buildMessageId(accountId: string, channelExternalId: string, ts: string): string {
-  return `slack-msg:${accountId}:${channelExternalId}:${ts}`;
+interface FetchedSlackPage extends SlackMessagePage {
+  readonly parentExternalId?: string | undefined;
 }
 
-function upsertSlackContainer(
-  store: StoreDb,
+function toChatContainer(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
-): string {
+): SyncedChatContainer {
   const identityValue = conv.dmUserId ?? conv.externalId;
-  return upsertChatContainer(store, {
+  return {
     accountId: session.accountId,
     source: "slack",
     kind: conv.kind,
@@ -53,90 +52,23 @@ function upsertSlackContainer(
       conv.workspaceTeamId !== undefined ? { workspaceTeamId: conv.workspaceTeamId } : {},
     ),
     identity: { subjectId: identityValue, kind: "slack_user", value: identityValue },
-  });
-}
-
-function upsertOneSlackMessage(
-  store: StoreDb,
-  args: {
-    readonly session: SlackWorkspaceSession;
-    readonly containerId: string;
-    readonly conv: ParsedSlackConversation;
-    readonly msg: ParsedSlackMessage;
-  },
-): ChatInboxCandidate {
-  const { msg } = args;
-  const itemId = buildMessageId(args.session.accountId, args.conv.externalId, msg.externalId);
-  const parentId =
-    msg.parentExternalId !== undefined
-      ? buildMessageId(args.session.accountId, args.conv.externalId, msg.parentExternalId)
-      : undefined;
-  const threadId = parentId ?? args.containerId;
-  store.upsertItem({
-    id: itemId,
-    accountId: args.session.accountId,
-    source: "slack",
-    kind: parentId !== undefined ? "chat_reply" : "chat",
-    threadId,
-    containerId: args.containerId,
-    parentItemId: parentId,
-    externalId: msg.externalId,
-    globalKey: itemId,
-    senderSubjectId: msg.senderSubjectId,
-    senderName: msg.senderName,
-    senderEmail: "",
-    senderInitials: msg.senderInitials,
-    senderTint: msg.senderTint,
-    createdAt: msg.createdAtMs,
-    subject: args.conv.name,
-    snippet: msg.bodyText,
-    bodyText: msg.bodyText,
-    flagsMask: msg.isMention ? 16 : 0,
-    replyCount: msg.replyCount,
-    bodyState: 1,
-    richIr: { text: msg.bodyText },
-  });
-  return {
-    itemId,
-    threadId,
-    senderName: msg.senderName,
-    senderInitials: msg.senderInitials,
-    senderTint: msg.senderTint,
-    createdAtMs: msg.createdAtMs,
-    bodyText: msg.bodyText,
-    isMention: msg.isMention,
-    isSelf: msg.senderSubjectId === args.session.userId,
   };
 }
 
-function upsertSlackMessages(
+function findDeletedMessages(
   store: StoreDb,
-  args: {
-    readonly session: SlackWorkspaceSession;
-    readonly containerId: string;
-    readonly conv: ParsedSlackConversation;
-    readonly messages: ReadonlyArray<ParsedSlackMessage>;
-  },
-): number {
-  const inboxCandidates = args.messages.map((msg) =>
-    upsertOneSlackMessage(store, {
-      session: args.session,
-      containerId: args.containerId,
-      conv: args.conv,
-      msg,
+  target: ChatMessageTarget,
+  pages: ReadonlyArray<FetchedSlackPage>,
+  fetchStartedMs: number,
+): ReadonlyArray<string> {
+  return pages.flatMap((page) =>
+    findMissingChatMessages(store, target, {
+      parentExternalId: page.parentExternalId,
+      fromMs: page.completeFromMs,
+      beforeMs: fetchStartedMs - JUST_SENT_MARGIN_MS,
+      externalIds: new Set(page.messages.map((message) => message.externalId)),
     }),
   );
-  refreshContainerReplyCounts(store, args.containerId);
-  projectChatConversationToInbox(store, {
-    source: "slack",
-    accountId: args.session.accountId,
-    accountLabel: args.session.teamName,
-    containerId: args.containerId,
-    containerKind: args.conv.kind,
-    containerName: args.conv.name,
-    candidates: inboxCandidates,
-  });
-  return inboxCandidates.length;
 }
 
 function isAccountEnabled(store: StoreDb, accountId: string): boolean {
@@ -148,34 +80,46 @@ function isAccountEnabled(store: StoreDb, accountId: string): boolean {
   return row === undefined || row.enabled === 1;
 }
 
-async function fetchConversationMessages(
+/** Says a message has no replies, so ones stored before the last was deleted are removed. */
+function toEmptyThreadPage(root: ParsedChatMessage): FetchedSlackPage {
+  return { messages: [], completeFromMs: 0, parentExternalId: root.externalId };
+}
+
+async function fetchThreadPages(
+  session: SlackWorkspaceSession,
+  conv: ParsedSlackConversation,
+  roots: ReadonlyArray<ParsedChatMessage>,
+  deps?: SlackApiDeps,
+): Promise<ReadonlyArray<FetchedSlackPage>> {
+  const pages: Array<FetchedSlackPage> = [];
+  for (const root of roots.slice(0, MAX_THREADS_PER_CHANNEL)) {
+    try {
+      const args = {
+        session,
+        channelId: conv.externalId,
+        threadTs: root.externalId,
+        workspaceTeamId: conv.workspaceTeamId,
+      };
+      const page = await fetchSlackThreadReplies(args, deps);
+      pages.push({ ...page, parentExternalId: root.externalId });
+    } catch {
+      continue;
+    }
+  }
+  return pages;
+}
+
+async function fetchConversationPages(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
   deps?: SlackApiDeps,
-): Promise<ReadonlyArray<ParsedSlackMessage>> {
+): Promise<ReadonlyArray<FetchedSlackPage>> {
   try {
     const history = await fetchSlackHistory(session, conv.externalId, deps, conv.workspaceTeamId);
-    const messages: Array<ParsedSlackMessage> = [...history];
-    const threadedRoots = history
-      .filter((m) => m.replyCount > 0 && m.parentExternalId === undefined)
-      .slice(0, MAX_THREADS_PER_CHANNEL);
-    for (const root of threadedRoots) {
-      try {
-        const replies = await fetchSlackThreadReplies(
-          {
-            session,
-            channelId: conv.externalId,
-            threadTs: root.externalId,
-            workspaceTeamId: conv.workspaceTeamId,
-          },
-          deps,
-        );
-        messages.push(...replies);
-      } catch {
-        continue;
-      }
-    }
-    return messages;
+    const roots = history.messages.filter((message) => message.parentExternalId === undefined);
+    const withoutReplies = roots.filter((root) => root.replyCount === 0).map(toEmptyThreadPage);
+    const threads = roots.filter((root) => root.replyCount > 0);
+    return [history, ...withoutReplies, ...(await fetchThreadPages(session, conv, threads, deps))];
   } catch {
     return [];
   }
@@ -218,11 +162,16 @@ async function syncSingleSlackWorkspace(
   ).slice(0, MAX_CHANNELS_PER_WORKSPACE);
   let messagesSynced = 0;
   for (const conv of conversations) {
-    const messages = await fetchConversationMessages(session, conv, deps);
-    store.transaction(() => {
-      const containerId = upsertSlackContainer(store, session, conv);
-      messagesSynced += upsertSlackMessages(store, { session, containerId, conv, messages });
+    const fetchStartedMs = Date.now();
+    const pages = await fetchConversationPages(session, conv, deps);
+    const messages = pages.flatMap((page) => page.messages);
+    storeChatConversation(store, toChatContainer(session, conv), {
+      accountLabel: session.teamName,
+      messages,
+      findDeleted: (target) => findDeletedMessages(store, target, pages, fetchStartedMs),
+      isSelf: (senderSubjectId) => senderSubjectId === session.userId,
     });
+    messagesSynced += messages.length;
   }
   return { channels: conversations.length, messages: messagesSynced, warnings };
 }

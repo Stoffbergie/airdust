@@ -5,6 +5,8 @@ import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
+const SNIPPET_LENGTH = 180;
+
 const SHORT_MONTHS = [
   "Jan",
   "Feb",
@@ -19,6 +21,10 @@ const SHORT_MONTHS = [
   "Nov",
   "Dec",
 ];
+
+function buildChatInboxId(containerId: string): string {
+  return `chat-inbox:${containerId}`;
+}
 
 function localMidnightMs(ms: number): number {
   const d = new Date(ms);
@@ -149,7 +155,7 @@ function updateChatInboxRow(
       `UPDATE inbox_items
        SET target_id = ?, thread_id = ?, sender = ?, title = ?, snippet = ?,
            time_label = ?, group_label = ?, arrived_at = ?, initials = ?, tint = ?,
-           state = 'open', unread = 1
+           state = 'open', unread = 1, rev = rev + 1
        WHERE id = ?`,
     )
     .run(
@@ -165,6 +171,35 @@ function updateChatInboxRow(
       args.latest.senderTint,
       args.inboxId,
     );
+}
+
+/** Stops an inbox row from quoting a message its author deleted. */
+export function markProjectedChatMessageDeleted(
+  store: StoreDb,
+  containerId: string,
+  itemId: string,
+): void {
+  store.db
+    .prepare(
+      `UPDATE inbox_items
+       SET rev = rev + 1,
+           snippet = CASE target_id WHEN ?1 THEN 'Message deleted' ELSE snippet END
+       WHERE id = ?2`,
+    )
+    .run(itemId, buildChatInboxId(containerId));
+}
+
+function refreshProjectedSnippet(
+  store: StoreDb,
+  inboxId: string,
+  candidates: ReadonlyArray<ChatInboxCandidate>,
+  targetId: string,
+): void {
+  const shown = candidates.find((candidate) => candidate.itemId === targetId);
+  if (shown === undefined) return;
+  store.db
+    .prepare(`UPDATE inbox_items SET snippet = ?1, rev = rev + 1 WHERE id = ?2 AND snippet != ?1`)
+    .run(shown.bodyText.slice(0, SNIPPET_LENGTH), inboxId);
 }
 
 function refreshChatInboxLabels(
@@ -197,7 +232,7 @@ export function projectChatConversationToInbox(
     readonly candidates: ReadonlyArray<ChatInboxCandidate>;
   },
 ): void {
-  const inboxId = `chat-inbox:${args.containerId}`;
+  const inboxId = buildChatInboxId(args.containerId);
   const existing = sqlGet<{
     readonly target_id: string;
     readonly arrived_at: number;
@@ -211,20 +246,16 @@ export function projectChatConversationToInbox(
   const cutoffMs = resolveChatZeroCutoffMs(store, args.source);
   const latest = pickLatestQualifying(args.candidates, args.containerKind, cutoffMs);
   const nowMs = Date.now();
-  if (latest === undefined) {
-    if (existing !== undefined) refreshChatInboxLabels(store, inboxId, existing, nowMs);
-    return;
-  }
-  const alreadyProjected =
-    existing !== undefined &&
-    (latest.itemId === existing.target_id || latest.createdAtMs <= existing.arrived_at);
-  if (alreadyProjected) {
+  const hasNewer = latest !== undefined && latest.createdAtMs > (existing?.arrived_at ?? 0);
+  if (existing !== undefined && (!hasNewer || latest.itemId === existing.target_id)) {
+    refreshProjectedSnippet(store, inboxId, args.candidates, existing.target_id);
     refreshChatInboxLabels(store, inboxId, existing, nowMs);
     return;
   }
+  if (latest === undefined) return;
   const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, nowMs);
   const title = args.containerKind === "dm" ? args.containerName : `#${args.containerName}`;
-  const snippet = latest.bodyText.slice(0, 180);
+  const snippet = latest.bodyText.slice(0, SNIPPET_LENGTH);
   if (existing === undefined) {
     insertChatInboxRow(store, {
       inboxId,
@@ -243,13 +274,13 @@ export function projectChatConversationToInbox(
   updateChatInboxRow(store, { inboxId, title, snippet, timeLabel, groupLabel, latest });
 }
 
-/** Recomputes `reply_count` on root chat items in `containerId` from their stored replies. */
+/** Counts the replies stored under each message. Slack also sends a count, Teams does not. */
 export function refreshContainerReplyCounts(store: StoreDb, containerId: string): void {
   store.db
     .prepare(
       `UPDATE items
        SET reply_count = MAX(
-         reply_count,
+         CASE source WHEN 'teams' THEN 0 ELSE reply_count END,
          (SELECT count(*) FROM items c WHERE c.parent_item_id = items.id)
        )
        WHERE container_id = ? AND parent_item_id IS NULL`,

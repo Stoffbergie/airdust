@@ -1,19 +1,16 @@
-// @effect-diagnostics globalDate:off
-import type { AvatarTint } from "@airdust/contracts";
-
-import { buildSenderVisual } from "../teams/teamsParser.ts";
+import type { ParsedChatMessage } from "../chatMessage.ts";
 import { fetchSlackConversations, type ParsedSlackConversation } from "./slackConversations.ts";
 import {
   asRecord,
   asString,
   clearSlackApiCaches,
   isTrustedSlackUrl,
-  resolveSlackUserName,
   type SlackApiDeps,
   slackPostForm,
   slackPostForWorkspace,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
+import { parseSlackMessage, slackTsToMs } from "./slackMessage.ts";
 
 export {
   clearSlackApiCaches,
@@ -24,18 +21,10 @@ export {
   type SlackWorkspaceSession,
 };
 
-/** Parsed Slack message ready for per-workspace storage and FTS5 indexing. */
-export interface ParsedSlackMessage {
-  readonly externalId: string;
-  readonly parentExternalId?: string | undefined;
-  readonly senderSubjectId: string;
-  readonly senderName: string;
-  readonly senderInitials: string;
-  readonly senderTint: AvatarTint;
-  readonly createdAtMs: number;
-  readonly bodyText: string;
-  readonly isMention: boolean;
-  readonly replyCount: number;
+/** Messages from one Slack request and the moment from which none are left out. */
+export interface SlackMessagePage {
+  readonly messages: ReadonlyArray<ParsedChatMessage>;
+  readonly completeFromMs: number;
 }
 
 function formatSlackAccountId(teamId: string, userId: string): string {
@@ -72,53 +61,22 @@ export async function slackAuthTest(
   }
 }
 
-async function resolveSlackSenderName(args: {
-  readonly session: SlackWorkspaceSession;
-  readonly msg: Record<string, unknown>;
-  readonly userId: string;
-  readonly workspaceTeamId?: string | undefined;
-  readonly deps?: SlackApiDeps | undefined;
-}): Promise<string> {
-  const explicitName = asString(args.msg["username"]);
-  if (explicitName.length > 0) return explicitName;
-  if (args.userId === "slack-bot") return "Slack";
-  return resolveSlackUserName(args.session, args.userId, args.deps, args.workspaceTeamId);
-}
-
-async function parseSlackMessageRow(args: {
-  readonly session: SlackWorkspaceSession;
-  readonly raw: unknown;
-  readonly workspaceTeamId?: string | undefined;
-  readonly deps?: SlackApiDeps | undefined;
-}): Promise<ParsedSlackMessage | undefined> {
-  const msg = asRecord(args.raw);
-  const ts = asString(msg["ts"]);
-  const text = asString(msg["text"]);
-  if (ts.length === 0 || text.length === 0) return undefined;
-  const userId = asString(msg["user"]) || asString(msg["bot_id"]) || "slack-bot";
-  const senderName = await resolveSlackSenderName({
-    session: args.session,
-    msg,
-    userId,
-    workspaceTeamId: args.workspaceTeamId,
-    deps: args.deps,
-  });
-  const visual = buildSenderVisual(senderName);
-  const sentAtMs = Math.floor(Number(ts) * 1000);
-  const threadTs = asString(msg["thread_ts"]);
-  const replyCount = Number(msg["reply_count"] ?? 0) || 0;
-  return {
-    externalId: ts,
-    parentExternalId: threadTs.length > 0 && threadTs !== ts ? threadTs : undefined,
-    senderSubjectId: userId,
-    senderName,
-    senderInitials: visual.initials,
-    senderTint: visual.tint,
-    createdAtMs: sentAtMs > 0 ? sentAtMs : Date.now(),
-    bodyText: text,
-    isMention: text.includes(`<@${args.session.userId}>`),
-    replyCount,
-  };
+async function parseSlackMessagePage(
+  data: Record<string, unknown>,
+  args: {
+    readonly session: SlackWorkspaceSession;
+    readonly workspaceTeamId?: string | undefined;
+    readonly deps?: SlackApiDeps | undefined;
+  },
+): Promise<SlackMessagePage> {
+  const rows = Array.isArray(data["messages"]) ? data["messages"] : [];
+  const messages: Array<ParsedChatMessage> = [];
+  for (const raw of rows) {
+    const parsed = await parseSlackMessage({ ...args, raw });
+    if (parsed !== undefined) messages.push(parsed);
+  }
+  const times = rows.map((raw) => slackTsToMs(asString(asRecord(raw)["ts"])));
+  return { messages, completeFromMs: data["has_more"] === true ? Math.min(...times) : 0 };
 }
 
 /** Fetches recent messages from one Slack channel or DM. */
@@ -127,7 +85,7 @@ export async function fetchSlackHistory(
   channelId: string,
   deps?: SlackApiDeps,
   workspaceTeamId?: string,
-): Promise<ReadonlyArray<ParsedSlackMessage>> {
+): Promise<SlackMessagePage> {
   const data = await slackPostForWorkspace({
     method: "conversations.history",
     session,
@@ -135,16 +93,10 @@ export async function fetchSlackHistory(
     workspaceTeamId,
     deps,
   });
-  const list = Array.isArray(data["messages"]) ? data["messages"] : [];
-  const results: Array<ParsedSlackMessage> = [];
-  for (const raw of list) {
-    const parsed = await parseSlackMessageRow({ session, raw, workspaceTeamId, deps });
-    if (parsed !== undefined) results.push(parsed);
-  }
-  return results;
+  return parseSlackMessagePage(data, { session, workspaceTeamId, deps });
 }
 
-/** Fetches thread replies for a Slack root message via `conversations.replies`. */
+/** Fetches the replies under a Slack root message via `conversations.replies`. */
 export async function fetchSlackThreadReplies(
   args: {
     readonly session: SlackWorkspaceSession;
@@ -153,26 +105,18 @@ export async function fetchSlackThreadReplies(
     readonly workspaceTeamId?: string | undefined;
   },
   deps?: SlackApiDeps,
-): Promise<ReadonlyArray<ParsedSlackMessage>> {
+): Promise<SlackMessagePage> {
   const data = await slackPostForWorkspace({
     method: "conversations.replies",
     session: args.session,
-    params: { channel: args.channelId, ts: args.threadTs, limit: "30" },
+    params: { channel: args.channelId, ts: args.threadTs, limit: "200" },
     workspaceTeamId: args.workspaceTeamId,
     deps,
   });
-  const list = Array.isArray(data["messages"]) ? data["messages"] : [];
-  const results: Array<ParsedSlackMessage> = [];
-  for (const raw of list) {
-    const parsed = await parseSlackMessageRow({
-      session: args.session,
-      raw,
-      workspaceTeamId: args.workspaceTeamId,
-      deps,
-    });
-    if (parsed !== undefined && parsed.externalId !== args.threadTs) {
-      results.push({ ...parsed, parentExternalId: args.threadTs });
-    }
-  }
-  return results;
+  const page = await parseSlackMessagePage(data, { ...args, deps });
+  const replies = page.messages.filter((message) => message.externalId !== args.threadTs);
+  return {
+    messages: replies.map((reply) => ({ ...reply, parentExternalId: args.threadTs })),
+    completeFromMs: data["has_more"] === true ? Infinity : 0,
+  };
 }
