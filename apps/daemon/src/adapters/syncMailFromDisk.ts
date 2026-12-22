@@ -289,7 +289,6 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   const plan = planMailSync(storedRows, envelopes, {
     isFixture,
     isOutdated,
-    ownAddressOf: (accountId) => index.accounts.get(accountId)?.email ?? "",
     isBodyComplete: index.isBodyComplete,
   });
   const accountsBefore = readMailAccounts(store);

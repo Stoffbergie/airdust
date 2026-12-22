@@ -146,7 +146,6 @@ export const MailThreadMessage = Schema.Struct({
   snippet: Schema.String,
   bodyParagraphs: Schema.Array(Schema.String),
   bodyHtml: Schema.optional(Schema.String),
-  isSelf: Schema.Boolean,
   isPartial: Schema.Boolean,
   isDeferred: Schema.optional(Schema.Boolean),
   attachments: Schema.Array(AttachmentView),
@@ -165,6 +164,7 @@ export const MailThreadDetail = Schema.Struct({
   subject: Schema.String,
   replyAllCount: Schema.Number,
   messages: Schema.Array(MailThreadMessage),
+  messageToAnswerId: Schema.optional(Schema.String),
   stagedReplies: Schema.Array(
     Schema.Struct({
       id: Schema.String,

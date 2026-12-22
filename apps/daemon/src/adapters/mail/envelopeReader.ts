@@ -29,6 +29,7 @@ export interface MailEnvelopeRecord {
   readonly read: boolean;
   readonly flagged: boolean;
   readonly inInbox: boolean;
+  readonly inSent: boolean;
 }
 
 interface RawEnvelopeRow {
@@ -46,6 +47,7 @@ interface RawEnvelopeRow {
   readonly summary: string;
   readonly rfcMessageId: string;
   readonly inInbox: number;
+  readonly inSent: number;
 }
 
 const UNSYNCED_ROLES: ReadonlySet<CatalogMailbox["role"]> = new Set(["trash", "junk", "drafts"]);
@@ -93,10 +95,22 @@ function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
     read: row.read === 1,
     flagged: row.flagged === 1,
     inInbox: row.inInbox === 1,
+    inSent: row.inSent === 1,
   };
 }
 
+/** SQL for whether a message is in one of the mailboxes, by location or Gmail label. */
+function isInMailboxes(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox>): string {
+  const ids = mailboxes.map((mailbox) => mailbox.rowId).join(",");
+  const labelled = hasTable(db, "labels")
+    ? ` OR EXISTS (SELECT 1 FROM labels l
+          WHERE l.message_id = m.ROWID AND l.mailbox_id IN (${ids}))`
+    : "";
+  return `(m.mailbox IN (${ids})${labelled})`;
+}
+
 function envelopeSelect(db: DatabaseSync, inInbox: string): string {
+  const sentMailboxes = readMailboxCatalog(db).filter(({ role }) => role === "sent");
   const hasPrefix =
     sqlGet(db, `SELECT 1 FROM pragma_table_info('messages') WHERE name = 'subject_prefix'`) !==
     undefined;
@@ -107,7 +121,8 @@ function envelopeSelect(db: DatabaseSync, inInbox: string): string {
          coalesce(nullif(trim(a.comment), ''), nullif(trim(a.address), ''), 'Unknown') AS senderName,
          ${hasPrefix ? "coalesce(m.subject_prefix, '')" : "''"} AS subjectPrefix,
          coalesce(s.subject, '') AS subject, coalesce(sum.summary, '') AS summary,
-         coalesce(mgd.message_id_header, '') AS rfcMessageId, ${inInbox} AS inInbox
+         coalesce(mgd.message_id_header, '') AS rfcMessageId, ${inInbox} AS inInbox,
+         ${isInMailboxes(db, sentMailboxes)} AS inSent
   FROM messages m
   JOIN mailboxes mb ON mb.ROWID = m.mailbox
   LEFT JOIN addresses a ON a.ROWID = m.sender
@@ -196,12 +211,7 @@ export function readMailEnvelopes(
   const newestIds = inboxes.flatMap((inbox) =>
     readNewestRowIds(db, [inbox.rowId], PER_ACCOUNT_LIMIT),
   );
-  const allInboxIds = inboxes.map((inbox) => inbox.rowId).join(",");
-  const labelled = hasTable(db, "labels")
-    ? ` OR EXISTS (SELECT 1 FROM labels l
-          WHERE l.message_id = m.ROWID AND l.mailbox_id IN (${allInboxIds}))`
-    : "";
-  const inInbox = `(m.mailbox IN (${allInboxIds})${labelled})`;
+  const inInbox = isInMailboxes(db, inboxes);
   const newest = new Set([...newestIds, ...readRestOfConversations(db, newestIds, inInbox)]);
   const storedByRowId = new Map(storedRows.map((row) => [Number(row.external_id), row]));
   const awaitedRowIds = readEnvelopesByMessageId(

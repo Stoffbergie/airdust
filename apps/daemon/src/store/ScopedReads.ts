@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
-import { queryThreadMessages } from "./MailThreadMessages.ts";
+import { queryShownThread } from "./MailThreadMessages.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
 import { findEvent } from "./ScopedEvents.ts";
@@ -144,7 +144,7 @@ function readMailThread(
     `SELECT address FROM accounts WHERE id = ?`,
     thread.accountId,
   );
-  const messages = queryThreadMessages(
+  const { messages } = queryShownThread(
     { db, fallbackTo: account?.address ?? "", nowMs: Date.now() },
     thread,
     { newestWithBody: MAIL_MESSAGE_LIMIT },

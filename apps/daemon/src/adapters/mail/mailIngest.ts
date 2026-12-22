@@ -44,10 +44,9 @@ export function openMailFile(
   return undefined;
 }
 
-/** The store's flag bits for a message: unread, flagged, sent by the account itself. */
-export function mailFlagsMask(env: MailEnvelopeRecord, ownAddress: string): number {
-  const isSelf = env.senderEmail.toLowerCase() === ownAddress.toLowerCase();
-  return (env.read ? 0 : 1) | (env.flagged ? 2 : 0) | (isSelf ? 8 : 0);
+/** The store's flag bits for a message: unread, flagged. */
+export function mailFlagsMask(env: MailEnvelopeRecord): number {
+  return (env.read ? 0 : 1) | (env.flagged ? 2 : 0);
 }
 
 function bodyTextOf(parsed: ParsedEmlxMessage | undefined, summary: string): string {
@@ -118,7 +117,7 @@ function upsertSenderEndpoint(store: StoreDb, ingest: MailIngest): void {
  * store holds such a message.
  */
 function updateWithoutFile(store: StoreDb, ingest: MailIngest): boolean {
-  const { env, file, isFixture, ownAddress } = ingest;
+  const { env, file, isFixture } = ingest;
   const itemId = mailItemId(env.rowId);
   const stored = sqlGet<StoredMailIdentity>(
     store.db,
@@ -140,7 +139,7 @@ function updateWithoutFile(store: StoreDb, ingest: MailIngest): boolean {
       env.senderEmail,
       env.subject,
       env.summary,
-      mailFlagsMask(env, ownAddress),
+      mailFlagsMask(env),
       itemId,
     );
   store.db.prepare(`UPDATE attachments SET thread_id = ? WHERE item_id = ?`).run(threadId, itemId);
@@ -179,7 +178,7 @@ export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
     subject: env.subject,
     snippet: env.summary || previewOf(bodyText),
     bodyText,
-    flagsMask: mailFlagsMask(env, ingest.ownAddress),
+    flagsMask: mailFlagsMask(env),
     bodyState: ownFile !== undefined ? 0 : 1,
     bodyRef: ownFile?.path,
   });
