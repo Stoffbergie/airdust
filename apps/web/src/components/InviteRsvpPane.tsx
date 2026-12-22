@@ -78,7 +78,7 @@ function InviteAttendeeList({
   readonly userLabel: string;
 }) {
   const selfLower = userAccount.toLowerCase();
-  const hasSelf = attendees.some((a) => a.email.toLowerCase() === selfLower);
+  const hasSelf = attendees.some((a) => a.role === "You" || a.email.toLowerCase() === selfLower);
   const totalCount = hasSelf ? attendees.length : attendees.length + 1;
   return (
     <div>
@@ -247,7 +247,7 @@ export function InviteRsvpPane({
             </div>
           )}
 
-          {horizon !== null ? (
+          {horizon?.laneBlocks.some((block) => block.isTarget) === true ? (
             <RsvpHorizonStrip horizon={horizon} rsvpStatus={rsvpStatus} />
           ) : (
             <div className="my-5 border-t border-hairline" />

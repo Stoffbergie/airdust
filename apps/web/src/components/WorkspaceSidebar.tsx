@@ -4,6 +4,12 @@ import { SidebarRail } from "./SidebarRail.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
+function countPendingInvites({ inboxItems, rsvpById }: Workspace): number {
+  return inboxItems.filter(
+    (item) => item.kind === "calendar" && (rsvpById[item.id] ?? "pending") === "pending",
+  ).length;
+}
+
 /** Renders either the expanded `SidebarRail` or the `CollapsedSidebarRail` bound to workspace state. */
 export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const showNotesSection = ws.sourceConfigs?.notes.placement === "sidebar";
@@ -62,7 +68,6 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       />
     );
   }
-  const pendingInvites = Object.values(ws.rsvpById).filter((s) => s === "pending").length;
   const unreadChats = [...ws.channels, ...ws.directMessages].reduce(
     (sum, chat) => sum + chat.unread,
     0,
@@ -80,7 +85,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       counts={{
         inbox: ws.inboxItems.length,
         chats: unreadChats,
-        calendarPending: pendingInvites,
+        calendarPending: countPendingInvites(ws),
         notes: ws.notes.length,
         remindersOpen: ws.reminders.filter((r) => !r.completed).length,
         snoozed: ws.snoozedCount,

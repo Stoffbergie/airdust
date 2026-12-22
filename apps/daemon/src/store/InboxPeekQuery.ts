@@ -10,8 +10,8 @@ import type {
 } from "@airdust/contracts";
 import { findOpenSlotHour } from "@airdust/shared/calendarLayout";
 
-import { queryRsvpHorizon } from "./CalendarHorizonQuery.ts";
 import { queryCalendarEvents } from "./CalendarQueries.ts";
+import { queryInvitePeek } from "./InvitePeekQuery.ts";
 import {
   DAY_MS,
   formatBytesLabel,
@@ -128,33 +128,11 @@ function buildAgentPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
   };
 }
 
-function buildCalendarPeek(db: DatabaseSync, row: PeekInboxRow, nowMs: number): HoverPeekView {
-  const horizon = queryRsvpHorizon(db, row.id, nowMs);
-  return {
-    inboxId: row.id,
-    kind: "calendar",
-    rev: row.rev,
-    headerLabel: "Calendar invite",
-    timeLabel: row.time_label,
-    title: row.sender,
-    subtitle: horizon?.subtitle ?? row.title,
-    overlapLabel: horizon?.overlapBannerTitle,
-    openSlotLabel: horizon?.suggestedSlot?.label,
-    horizonBlocks: horizon?.laneBlocks.map((b) => ({
-      title: b.title,
-      startHour: b.startHour,
-      durationMinutes: b.durationMinutes,
-      lane: b.isTarget ? "primary" : "conflict",
-      calendarTone: b.calendarTone,
-    })),
-  };
-}
-
 /** Computes a live, principal-bound hover peek payload for any inbox item type (`01e`). */
 export function queryHoverPeek(
   db: DatabaseSync,
   inboxId: string,
-  nowMs: number,
+  clock: { readonly nowMs: number; readonly useUtc: boolean },
 ): HoverPeekView | undefined {
   const row = sqlGet<PeekInboxRow>(
     db,
@@ -167,7 +145,7 @@ export function queryHoverPeek(
     return undefined;
   }
   if (row.kind === "calendar") {
-    return buildCalendarPeek(db, row, nowMs);
+    return queryInvitePeek(db, row, clock);
   }
   if (row.kind === "channel" && row.channel_id !== null) {
     return buildChannelPeek(db, row);

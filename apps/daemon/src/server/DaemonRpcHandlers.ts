@@ -121,7 +121,11 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     const writebackCancelled = ctx.onCancelMailWriteback?.(id) ?? true;
     return mutate(ctx, { ok: true, writebackCancelled });
   },
-  "inbox.hoverPeek": (ctx, p) => queryHoverPeek(ctx.store.db, str(p, "id"), ctx.nowMs()) ?? null,
+  "inbox.hoverPeek": (ctx, p) =>
+    queryHoverPeek(ctx.store.db, str(p, "id"), {
+      nowMs: ctx.nowMs(),
+      useUtc: ctx.mode === "local-fixtures",
+    }) ?? null,
   "inbox.snoozeContext": (ctx) => querySnoozeContext(ctx.store.db, ctx.nowMs()),
   "mail.getDetail": (ctx, p) => queryMailThreadDetail(ctx.store.db, str(p, "inboxId")) ?? null,
   "mail.listFolder": (ctx, p) => listMailFolderRpc(ctx.store, ctx.mode, p),

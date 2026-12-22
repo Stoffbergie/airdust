@@ -1,9 +1,5 @@
-// @effect-diagnostics globalDate:off
-import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import type { EventKitExportedCalendar, EventKitExportedEvent } from "./eventKitBridge.ts";
-
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+import type { EventKitExportedCalendar } from "./eventKitBridge.ts";
 
 function isTeamsMeetingUrl(rawUrl: string | undefined): boolean {
   if (rawUrl === undefined || rawUrl.length === 0) return false;
@@ -63,54 +59,4 @@ export function upsertEventKitCalendarAccount(store: StoreDb, cal: EventKitExpor
     signatureText: "",
     metaJson: cal.colorHex.startsWith("#") ? JSON.stringify({ color: cal.colorHex }) : "{}",
   });
-}
-
-export function syncEventKitInviteProjection(
-  store: StoreDb,
-  ev: EventKitExportedEvent,
-  resolved: {
-    readonly eventRowId: string;
-    readonly inviteId: string;
-    readonly title: string;
-    readonly startMs: number;
-    readonly notes: string;
-  },
-): void {
-  const start = new Date(resolved.startMs);
-  const hh = String(start.getHours()).padStart(2, "0");
-  const mm = String(start.getMinutes()).padStart(2, "0");
-  const triage = sqlGet<{
-    readonly state: string;
-    readonly unread_override: number | null;
-    readonly flagged_override: number | null;
-  }>(
-    store.db,
-    `SELECT state, unread_override, flagged_override FROM local_triage_intent WHERE inbox_id = ?`,
-    resolved.inviteId,
-  );
-  store.db
-    .prepare(
-      `INSERT OR REPLACE INTO inbox_items(
-         id, account_id, account_label, source, kind, target_id, thread_id, calendar_day, calendar_day_num,
-         sender, title, snippet, time_label, group_label, arrived_at, event_start_at, state, unread, flagged
-       ) VALUES (?, ?, ?, 'calendar', 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, 'Upcoming', ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      resolved.inviteId,
-      ev.accountId,
-      ev.calendarTitle,
-      resolved.eventRowId,
-      resolved.eventRowId,
-      DAY_NAMES[start.getDay()] ?? "Tue",
-      start.getDate(),
-      resolved.title,
-      `${hh}:${mm} · ${ev.organizerName || ev.calendarTitle}`,
-      resolved.notes.slice(0, 140),
-      `${hh}:${mm}`,
-      resolved.startMs,
-      resolved.startMs,
-      triage?.state ?? "open",
-      triage?.unread_override ?? 1,
-      triage?.flagged_override ?? 0,
-    );
 }

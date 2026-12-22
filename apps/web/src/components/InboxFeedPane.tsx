@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import {
   createHoverCardController,
   HoverCard,
@@ -50,6 +51,11 @@ function resolveRowCue(item: InboxItem, rsvp: RsvpStatus | undefined): string | 
   return item.cue;
 }
 
+function formatMonthLabel(eventStartAt: number | undefined): string | undefined {
+  if (eventStartAt === undefined) return undefined;
+  return new Date(eventStartAt).toLocaleString("en-US", { month: "short" }).toUpperCase();
+}
+
 function InboxFeedRow({
   item,
   rsvp,
@@ -88,6 +94,7 @@ function InboxFeedRow({
           senderEmail={item.senderEmail}
           channelId={item.channelId}
           calendarDay={calDay}
+          calendarMonth={formatMonthLabel(item.eventStartAt)}
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
