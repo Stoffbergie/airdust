@@ -1,6 +1,5 @@
 // @effect-diagnostics globalDate:off
 import {
-  createHoverCardController,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
@@ -11,7 +10,8 @@ import { Flag, Pencil } from "lucide-react";
 import { memo, useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import { isSameItem } from "../lib/inboxItems.ts";
-import type { HoverPeekView, InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
+import { useHoverPeek } from "../lib/useHoverPeek.ts";
+import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxHoverPeekContent } from "./InboxHoverPeekContent.tsx";
 import { InboxRowMenu } from "./InboxRowMenu.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
@@ -23,11 +23,9 @@ interface InboxFeedPaneProps {
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedId: string | null;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
-  readonly peekCache: Readonly<Record<string, HoverPeekView>>;
   readonly accountFilterLabel?: string | null | undefined;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
-  readonly onRequestPeek: (id: string, rev: number) => void;
   readonly onSettle?: ((id: string) => void) | undefined;
   readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onArchive?: ((id: string) => void) | undefined;
@@ -217,8 +215,7 @@ function InboxFeedList(props: {
 /** Unified Inbox list column with shared morphing Hover Peek card and right-click triage menu. */
 export function InboxFeedPane(props: InboxFeedPaneProps) {
   const { title = "Inbox", items, accountFilterLabel = null } = props;
-  const [hoverController] = useState(() => createHoverCardController<InboxItem>());
-  const [hoveredItem, setHoveredItem] = useState<InboxItem | null>(null);
+  const hoverPeek = useHoverPeek(items, props.selectedId);
   const [contextMenu, setContextMenu] = useState<{
     readonly item: InboxItem;
     readonly x: number;
@@ -242,26 +239,23 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
         />
       ) : (
         <HoverCard
-          controller={hoverController}
+          controller={hoverPeek.controller}
+          disabled={contextMenu !== null}
           delay={220}
           closeDelay={120}
-          onPayloadChange={(payload) => {
-            if (payload === undefined || payload === null) return;
-            const item = payload as InboxItem;
-            setHoveredItem(item);
-            props.onRequestPeek(item.id, item.rev);
-          }}
+          onOpenChange={hoverPeek.onOpenChange}
+          onPayloadChange={hoverPeek.onPayloadChange}
         >
           <InboxFeedList
             items={items}
             groupOrder={groupOrder}
             selectedId={props.selectedId}
             rsvpById={props.rsvpById}
-            hoverController={hoverController}
+            hoverController={hoverPeek.controller}
             onSelectItem={props.onSelectItem}
             onOpenContextMenu={(item, event) => {
               event.preventDefault();
-              hoverController.close();
+              hoverPeek.controller.close();
               setContextMenu({ item, x: event.clientX, y: event.clientY });
             }}
           />
@@ -272,11 +266,11 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
             collisionPadding={12}
             className="airdust-popover-enter z-40 w-[360px] rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)] px-4 py-[15px] text-ink shadow-[var(--shadow-popover)] transition-[transform,opacity] duration-150 outline-none"
           >
-            {hoveredItem !== null && (
+            {hoverPeek.item !== null && (
               <InboxHoverPeekContent
-                peek={props.peekCache[`${hoveredItem.id}:${String(hoveredItem.rev)}`]}
-                fallbackTitle={hoveredItem.title}
-                fallbackSnippet={hoveredItem.snippet}
+                peek={hoverPeek.peek}
+                fallbackTitle={hoverPeek.item.title}
+                fallbackSnippet={hoverPeek.item.snippet}
               />
             )}
           </HoverCardContent>

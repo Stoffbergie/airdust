@@ -37,7 +37,6 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       rsvpHorizon={ws.rsvpHorizon}
       drafts={ws.drafts}
       chatMessages={ws.chatMessages}
-      peekCache={ws.peekCache}
       totalIndexedItems={ws.snapshot?.totalIndexedItems ?? 0}
       hasAccounts={ws.accounts.length > 0}
       readingFirstTime={readingFirstTime}
@@ -51,7 +50,6 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setActiveMailFolder(null);
       }}
       onSelectItem={ws.selectInboxItem}
-      onRequestPeek={(id, rev) => void ws.requestHoverPeek(id, rev)}
       onSettle={ws.settleItem}
       onRestoreToInbox={ws.restoreToInbox}
       onArchive={ws.archiveItem}
