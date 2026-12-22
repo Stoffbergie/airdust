@@ -261,7 +261,7 @@ describe("Live mode isolation & loopback security boundary", () => {
 });
 
 describe("Transactional safety, scoping, MIME parsing, and restart durability", () => {
-  it("enforces idempotent draft approval, channel thread ownership, calendar move, and snooze wake-up", async () => {
+  it("enforces idempotent draft approval, channel thread ownership, calendar ownership, and snooze wake-up", async () => {
     const dir = makeTempDir("airdust-mut-");
     const server = new DaemonServer({
       dataDir: dir,
@@ -298,11 +298,11 @@ describe("Transactional safety, scoping, MIME parsing, and restart durability", 
         id: "ev-arch",
         accountId: "calendar:personal",
       });
-      const moved = sqlGet<{ readonly account_id: string }>(
+      const edited = sqlGet<{ readonly account_id: string }>(
         server.runtime.store.db,
         `SELECT account_id FROM calendar_events WHERE id = 'ev-arch'`,
       );
-      expect(moved?.account_id).toBe("calendar:personal");
+      expect(edited?.account_id).toBe("calendar:work");
 
       await server.runtime.dispatchUiRpc("inbox.snooze", {
         id: "mail-501",

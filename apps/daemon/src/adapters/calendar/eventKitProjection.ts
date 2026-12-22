@@ -5,19 +5,6 @@ import type { EventKitExportedCalendar, EventKitExportedEvent } from "./eventKit
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
-export interface LocalCalendarOverrideRow {
-  readonly event_id: string;
-  readonly rsvp_status: string | null;
-  readonly proposed_slot_label: string | null;
-  readonly deleted: number;
-  readonly title: string | null;
-  readonly description: string | null;
-  readonly start_at: number | null;
-  readonly end_at: number | null;
-  readonly calendar_id: string | null;
-  readonly location_name: string | null;
-}
-
 function isTeamsMeetingUrl(rawUrl: string | undefined): boolean {
   if (rawUrl === undefined || rawUrl.length === 0) return false;
   try {
@@ -75,29 +62,6 @@ export function upsertEventKitCalendarAccount(store: StoreDb, cal: EventKitExpor
     enabled: true,
     signatureText: "",
     metaJson: cal.colorHex.startsWith("#") ? JSON.stringify({ color: cal.colorHex }) : "{}",
-  });
-}
-
-export function ensureEventKitAccount(
-  store: StoreDb,
-  ev: EventKitExportedEvent,
-  tone: "personal" | "work" | "teams",
-): void {
-  const displayName = formatCalendarDisplayName(ev.calendarTitle, ev.sourceTitle);
-  store.upsertAccount({
-    id: ev.accountId,
-    source: "calendar",
-    displayName,
-    label: ev.sourceTitle || displayName,
-    address: ev.calendarId,
-    isPersonal: tone === "personal",
-    freshness: "live",
-    enabled: true,
-    signatureText: "",
-    metaJson:
-      ev.colorHex !== undefined && ev.colorHex.startsWith("#")
-        ? JSON.stringify({ color: ev.colorHex })
-        : "{}",
   });
 }
 

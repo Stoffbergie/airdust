@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodePath from "node:path";
 
+import { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { loadSafetyPolicy } from "../store/SafetyPolicy.ts";
@@ -37,6 +38,7 @@ export class DaemonRuntime {
   private windowRevision = -1;
   private readonly writeback: WritebackCoordinator;
   private readonly liveSync: LiveSyncEngine | undefined;
+  private readonly calendarWriteback: CalendarWriteback | undefined;
 
   constructor(options: DaemonRuntimeOptions) {
     this.dataDir = options.dataDir;
@@ -68,16 +70,18 @@ export class DaemonRuntime {
       mode: this.mode,
       dataDir: this.dataDir,
       onNotify: () => this.notifyListeners(),
-      onRefreshEventKit: () => {
-        void this.liveSync?.calendar.refreshAfterWrite();
-      },
     });
     if (this.mode === "live") {
-      this.liveSync = new LiveSyncEngine({
+      const liveSync = new LiveSyncEngine({
         store: this.store,
         intervalMs: options.syncIntervalMs ?? DEFAULT_LIVE_SYNC_INTERVAL_MS,
         onChanged: () => this.notifyListeners(),
         runOutboxTick: () => this.writeback.runOutboxTick(),
+      });
+      this.liveSync = liveSync;
+      this.calendarWriteback = new CalendarWriteback({
+        store: this.store,
+        readBack: (eventId, spans) => liveSync.calendar.readAfterWrite(eventId, spans),
       });
     } else {
       this.syncFixtures();
@@ -147,11 +151,7 @@ export class DaemonRuntime {
         onUnlockSlackSession: () => this.liveSync?.unlockSlack(),
         onMailWriteback: (inboxId, action) => this.writeback.triggerMailWriteback(inboxId, action),
         onCancelMailWriteback: (inboxId) => this.writeback.cancelPendingMailWriteback(inboxId),
-        resolveCalendarEventId: (eventId) => this.writeback.resolveCalendarEventId(eventId),
-        onCalendarUpsertWriteback: (eventId, isNew) =>
-          this.writeback.runCalendarUpsert(eventId, isNew),
-        onCalendarDeleteWriteback: (eventId, providerEventId) =>
-          this.writeback.runCalendarDelete(eventId, providerEventId),
+        calendarWriteback: this.calendarWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
         onMutate: () => {
           this.notifyListeners();

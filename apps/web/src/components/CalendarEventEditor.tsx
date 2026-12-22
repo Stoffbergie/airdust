@@ -145,6 +145,36 @@ function buildEventChange(
   };
 }
 
+function PlaceAndNotesFields(props: {
+  readonly locationName: string;
+  readonly description: string;
+  readonly onChangeLocation: (value: string) => void;
+  readonly onChangeDescription: (value: string) => void;
+}) {
+  return (
+    <>
+      <label className="flex items-center gap-2 text-[12.5px] text-ink-muted">
+        <span className="w-[52px] shrink-0">Location</span>
+        <input
+          type="text"
+          value={props.locationName}
+          onChange={(e) => props.onChangeLocation(e.target.value)}
+          placeholder="Room or link..."
+          className={`${FIELD_CLASS} flex-1`}
+        />
+      </label>
+      <textarea
+        rows={3}
+        aria-label="Event notes"
+        value={props.description}
+        onChange={(e) => props.onChangeDescription(e.target.value)}
+        placeholder="Notes or agenda..."
+        className="w-full resize-none rounded-[8px] border border-hairline-strong bg-surface-subtle p-2.5 text-[13px] text-ink outline-none"
+      />
+    </>
+  );
+}
+
 /**
  * Event edit form. Sends only the fields that were changed. The form stays as it is while saving,
  * and stays open when that fails.
@@ -203,6 +233,11 @@ export function CalendarEventEditor({
             onChange={(e) => setTitle(e.target.value)}
             className="w-full rounded-[8px] border border-hairline-strong bg-surface-subtle px-3 py-2 text-[14px] font-medium text-ink outline-none"
           />
+          {event.isRecurring && (
+            <p className="text-[12.5px] text-ink-secondary">
+              This event repeats. Your changes apply to this one only.
+            </p>
+          )}
           <ScheduleFields
             times={times}
             useUtc={useUtc}
@@ -213,23 +248,11 @@ export function CalendarEventEditor({
             <span className="w-[52px] shrink-0">Calendar</span>
             <span className="truncate text-ink">{event.calendarLabel || "Calendar"}</span>
           </div>
-          <label className="flex items-center gap-2 text-[12.5px] text-ink-muted">
-            <span className="w-[52px] shrink-0">Location</span>
-            <input
-              type="text"
-              value={locationName}
-              onChange={(e) => setLocationName(e.target.value)}
-              placeholder="Room or link..."
-              className={`${FIELD_CLASS} flex-1`}
-            />
-          </label>
-          <textarea
-            rows={3}
-            aria-label="Event notes"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Notes or agenda..."
-            className="w-full resize-none rounded-[8px] border border-hairline-strong bg-surface-subtle p-2.5 text-[13px] text-ink outline-none"
+          <PlaceAndNotesFields
+            locationName={locationName}
+            description={description}
+            onChangeLocation={setLocationName}
+            onChangeDescription={setDescription}
           />
         </fieldset>
         <footer className="flex items-center justify-end gap-2 border-t border-hairline bg-surface-subtle px-5 py-3">

@@ -1,5 +1,5 @@
 import { Pencil, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { formatEventWhen } from "../lib/calendarEventTimes.ts";
 import {
@@ -12,6 +12,7 @@ import type {
   CalendarEventMutationInput,
   RsvpStatus,
 } from "../lib/workspaceTypes.ts";
+import { CalendarEventChanges, type EventChangeRequest } from "./CalendarEventChanges.tsx";
 import { CalendarEventDetailBody } from "./CalendarEventDetailBody.tsx";
 import { CalendarEventEditor } from "./CalendarEventEditor.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -20,10 +21,13 @@ import { DrawerResizeHandle } from "./ui/drawer-resize-handle.tsx";
 interface CalendarEventModalProps {
   readonly event: CalendarEventItem | null | undefined;
   readonly useUtc: boolean;
+  readonly canWrite: boolean;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onSaveEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
-  readonly onDeleteEvent: (eventId: string) => void;
+  readonly onAllowWriteback: () => Promise<boolean>;
+  readonly onDeleteEvent: (eventId: string) => Promise<boolean>;
+  readonly onDiscardKeptEdit: (eventId: string) => Promise<boolean>;
   readonly onClose: () => void;
 }
 
@@ -36,7 +40,7 @@ const RSVP_LABELS: Record<"accepted" | "maybe" | "declined", string> = {
 const DRAWER_CLASS =
   "airdust-drawer-right-enter fixed inset-y-0 right-0 left-auto z-40 m-0 flex h-full max-w-[calc(100vw-32px)] flex-col border-0 border-l border-hairline bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-popover)]";
 const HEADER_BUTTON_CLASS =
-  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected";
+  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected disabled:cursor-default disabled:opacity-40";
 
 function EventRsvpControls(props: {
   readonly inviteId: string;
@@ -73,6 +77,8 @@ function EventRsvpControls(props: {
 }
 
 function EventDrawerHeader(props: {
+  readonly canEdit: boolean;
+  readonly busy: boolean;
   readonly onEdit: () => void;
   readonly onDelete: () => void;
   readonly onClose: () => void;
@@ -80,22 +86,28 @@ function EventDrawerHeader(props: {
   return (
     <header className="flex h-[54px] shrink-0 items-center justify-end border-b border-hairline px-5">
       <div className="inline-flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          aria-label="Edit event"
-          onClick={props.onEdit}
-          className={`${HEADER_BUTTON_CLASS} hover:text-ink`}
-        >
-          <Pencil size={14} />
-        </button>
-        <button
-          type="button"
-          aria-label="Delete event"
-          onClick={props.onDelete}
-          className={`${HEADER_BUTTON_CLASS} hover:text-danger`}
-        >
-          <Trash2 size={14} />
-        </button>
+        {props.canEdit && (
+          <>
+            <button
+              type="button"
+              aria-label="Edit event"
+              disabled={props.busy}
+              onClick={props.onEdit}
+              className={`${HEADER_BUTTON_CLASS} hover:text-ink`}
+            >
+              <Pencil size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label="Delete event"
+              disabled={props.busy}
+              onClick={props.onDelete}
+              className={`${HEADER_BUTTON_CLASS} hover:text-danger`}
+            >
+              <Trash2 size={14} />
+            </button>
+          </>
+        )}
         <button
           type="button"
           aria-label="Close event details"
@@ -134,18 +146,36 @@ function MissingEventDrawer(props: { readonly widthPx: number; readonly onClose:
   );
 }
 
+/** Closes this drawer after a change, but not whatever was opened while the change was running. */
+function useCloseIfOpen(onClose: () => void): () => void {
+  const isOpen = useRef(true);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+  return () => {
+    if (isOpen.current) onClose();
+  };
+}
+
 /**
  * Resizable right-side Calendar Event Detail drawer with slide-in transition, built-in collapsible
  * description, and Edit/Delete actions.
  */
 export function CalendarEventModal(props: CalendarEventModalProps) {
   const [editing, setEditing] = useState<CalendarEventItem | null>(null);
-  const [confirmDeleteFor, setConfirmDeleteFor] = useState<string | null>(null);
+  const [request, setRequest] = useState<EventChangeRequest | null>(null);
+  const [busy, setBusy] = useState(false);
   const { widthPx, startResize, stepResize } = useResizableDrawerWidth();
 
   const { onClose } = props;
+  const closeIfOpen = useCloseIfOpen(onClose);
+  const editorEvent = request === "edit" && props.canWrite ? editing : null;
+  const showsEditor = editorEvent !== null;
   useEffect(() => {
-    if (editing !== null) return;
+    if (showsEditor) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -154,23 +184,22 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, editing]);
+  }, [onClose, showsEditor]);
 
-  if (editing !== null) {
+  if (editorEvent !== null) {
     return (
       <CalendarEventEditor
-        event={editing}
+        event={editorEvent}
         useUtc={props.useUtc}
         onSave={props.onSaveEvent}
-        onCancel={() => setEditing(null)}
-        onSaved={onClose}
+        onCancel={() => setRequest(null)}
+        onSaved={closeIfOpen}
       />
     );
   }
   const ev = props.event;
   if (ev === undefined) return null;
   if (ev === null) return <MissingEventDrawer widthPx={widthPx} onClose={onClose} />;
-  const confirmDelete = confirmDeleteFor === ev.id;
   const inviteId = ev.inviteId;
   const rsvpStatus =
     inviteId !== undefined ? (props.rsvpById[inviteId] ?? ev.rsvpStatus) : undefined;
@@ -191,8 +220,13 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
         onStepResize={stepResize}
       />
       <EventDrawerHeader
-        onEdit={() => setEditing(ev)}
-        onDelete={() => setConfirmDeleteFor(ev.id)}
+        canEdit={ev.canEdit}
+        busy={busy}
+        onEdit={() => {
+          setEditing(ev);
+          setRequest("edit");
+        }}
+        onDelete={() => setRequest("delete")}
         onClose={props.onClose}
       />
       <div className="flex-1 overflow-y-auto p-5">
@@ -200,26 +234,19 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
         <div className="mt-1 text-[13px] text-ink-secondary tabular-nums">
           {formatEventWhen(ev, props.useUtc)}
         </div>
-        {confirmDelete && (
-          <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12.5px]">
-            <span className="font-medium text-danger">Delete this event?</span>
-            <div className="inline-flex gap-1.5">
-              <ActionButton tone="secondary" size="sm" onClick={() => setConfirmDeleteFor(null)}>
-                Keep
-              </ActionButton>
-              <ActionButton
-                tone="danger"
-                size="sm"
-                onClick={() => {
-                  props.onDeleteEvent(ev.id);
-                  props.onClose();
-                }}
-              >
-                Delete
-              </ActionButton>
-            </div>
-          </div>
-        )}
+        <CalendarEventChanges
+          event={ev}
+          canWrite={props.canWrite}
+          request={request}
+          busy={busy}
+          onBusy={setBusy}
+          onRequest={setRequest}
+          onAllowWriteback={props.onAllowWriteback}
+          onDelete={() => props.onDeleteEvent(ev.id)}
+          onDiscardKeptEdit={() => props.onDiscardKeptEdit(ev.id)}
+          onSaveToCalendar={() => props.onSaveEvent({ id: ev.id })}
+          onDone={closeIfOpen}
+        />
         <CalendarEventDetailBody ev={ev} />
         {inviteId !== undefined && (
           <EventRsvpControls

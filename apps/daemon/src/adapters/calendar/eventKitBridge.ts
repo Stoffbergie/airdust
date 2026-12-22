@@ -36,6 +36,7 @@ export interface EventKitExportedEvent {
   readonly endMs: number;
   readonly isAllDay: boolean;
   readonly isRecurring?: boolean | undefined;
+  readonly canEdit?: boolean | undefined;
   readonly organizerName: string;
   readonly organizerEmail: string;
   readonly rsvpStatus: "pending" | "accepted" | "maybe" | "declined";
@@ -152,6 +153,10 @@ export interface EventKitWriteResult {
 /** Input payload delivered over stdin JSON to `airdust-calendar-helper` write subcommands. */
 export interface EventKitWritePayload {
   readonly providerEventId?: string | undefined;
+  readonly occurrenceKey?: string | undefined;
+  readonly occurrenceStartMs?: number | undefined;
+  readonly isRecurring?: boolean | undefined;
+  readonly currentCalendarId?: string | undefined;
   readonly calendarId?: string | undefined;
   readonly title?: string | undefined;
   readonly notes?: string | undefined;

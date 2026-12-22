@@ -68,10 +68,19 @@ export class CalendarSync {
     return this.queuedRefresh;
   }
 
-  refreshAfterWrite(): Promise<void> {
+  /** Reads the days an event was on and is on now, so a change shows before the next pass. */
+  async readAfterWrite(
+    eventId: string | undefined,
+    spans: ReadonlyArray<CalendarWindow>,
+  ): Promise<void> {
     this.writesFinished += 1;
-    if (this.viewed !== undefined) this.viewed.readAtMs = 0;
-    return this.refresh();
+    if (eventId !== undefined) this.applied.delete(eventId);
+    for (const span of spans) {
+      await this.readWindow({
+        fromMs: startOfDay(span.fromMs, false),
+        toMs: startOfDay(Math.max(span.fromMs, span.toMs - 1), false, 1),
+      });
+    }
   }
 
   reapplyEverything(): void {

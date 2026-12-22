@@ -1,4 +1,4 @@
-import type { EventKitWriteResult } from "../adapters/calendar/eventKitBridge.ts";
+import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatUnlockRpcResult } from "../adapters/chatSyncCoordinator.ts";
 import type { MailWritebackAction } from "../adapters/mail/mailWriteback.ts";
@@ -48,16 +48,7 @@ export interface DaemonRpcContext {
   readonly onUnlockSlackSession?: (() => Promise<ChatUnlockRpcResult> | undefined) | undefined;
   readonly onMailWriteback?: ((inboxId: string, action: MailWritebackAction) => void) | undefined;
   readonly onCancelMailWriteback?: ((inboxId: string) => boolean) | undefined;
-  readonly resolveCalendarEventId?: ((eventId: string) => string) | undefined;
-  readonly onCalendarUpsertWriteback?:
-    | ((eventId: string, isNew: boolean) => Promise<EventKitWriteResult | undefined>)
-    | undefined;
-  readonly onCalendarDeleteWriteback?:
-    | ((
-        eventId: string,
-        providerEventId: string | undefined,
-      ) => Promise<EventKitWriteResult | undefined>)
-    | undefined;
+  readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
   readonly onMutate: () => void;
 }

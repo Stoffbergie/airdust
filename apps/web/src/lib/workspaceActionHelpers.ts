@@ -86,19 +86,6 @@ export async function undoInboxItem(
   }
 }
 
-function toastCalendarWriteback(
-  verb: string,
-  writeback?: { readonly ok: boolean; readonly error?: string | undefined },
-): void {
-  if (writeback?.ok === true) {
-    toast(`Event ${verb} in Apple Calendar`);
-  } else if (writeback?.ok === false && writeback.error !== "local_only_event") {
-    toast(`Event ${verb} locally (Apple Calendar: ${writeback.error ?? "failed"})`);
-  } else {
-    toast(`Event ${verb} locally`);
-  }
-}
-
 export function createCalendarActions(ctx: WorkspaceActionContext) {
   return {
     setInviteRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => {
@@ -120,32 +107,24 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
         }
       })();
     },
-    saveCalendarEvent: async (input: CalendarEventMutationInput): Promise<boolean> => {
-      try {
-        const res = await callDaemonRpc<{
-          readonly writeback?: { readonly ok: boolean; readonly error?: string | undefined };
-        }>("calendar.upsertEvent", { ...input });
-        await ctx.refreshSnapshot();
-        toastCalendarWriteback(input.id !== undefined ? "updated" : "created", res.writeback);
-        return true;
-      } catch (err) {
-        toastRpcError(err, "Failed to save calendar event");
-        return false;
-      }
-    },
-    deleteCalendarEvent: (eventId: string) => {
-      void (async () => {
-        try {
-          const res = await callDaemonRpc<{
-            readonly writeback?: { readonly ok: boolean; readonly error?: string | undefined };
-          }>("calendar.deleteEvent", { eventId });
-          await ctx.refreshSnapshot();
-          toastCalendarWriteback("deleted", res.writeback);
-        } catch (err) {
-          toastRpcError(err, "Failed to delete calendar event");
-        }
-      })();
-    },
+    saveCalendarEvent: (input: CalendarEventMutationInput): Promise<boolean> =>
+      runRpcWithToast(ctx, {
+        method: "calendar.upsertEvent",
+        params: { ...input },
+        toastText: input.id !== undefined ? "Event updated" : "Event created",
+      }),
+    deleteCalendarEvent: (eventId: string): Promise<boolean> =>
+      runRpcWithToast(ctx, {
+        method: "calendar.deleteEvent",
+        params: { eventId },
+        toastText: "Event deleted",
+      }),
+    discardKeptEdit: (eventId: string): Promise<boolean> =>
+      runRpcWithToast(ctx, {
+        method: "calendar.discardKeptEdit",
+        params: { eventId },
+        toastText: "Change discarded",
+      }),
   };
 }
 
