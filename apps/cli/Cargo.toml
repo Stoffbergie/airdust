@@ -8,3 +8,6 @@ license = "MIT"
 [[bin]]
 name = "airdust"
 path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
