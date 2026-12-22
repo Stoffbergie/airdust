@@ -84,14 +84,14 @@ export function queryGrantableAccounts(db: DatabaseSync): Array<GrantableAccount
     }));
 }
 
-function summarizeAgentStatus(client: string, revoked: boolean, accountCount: number): string {
+function summarizeAgentStatus(revoked: boolean, accountCount: number): string {
   if (revoked) {
     return "Access revoked";
   }
   if (accountCount === 0) {
     return "No accounts";
   }
-  return `${client} · ${String(accountCount)} ${accountCount === 1 ? "account" : "accounts"}`;
+  return `${String(accountCount)} ${accountCount === 1 ? "account" : "accounts"}`;
 }
 
 function parseLastActive(stored: string | null): number | undefined {
@@ -127,7 +127,7 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       client: r.client,
       summary: isAltered
         ? "Changed outside Airdust"
-        : summarizeAgentStatus(r.client, r.revoked === 1, readableCount),
+        : summarizeAgentStatus(r.revoked === 1, readableCount),
       lastActive: parseLastActive(r.last_active),
       revoked: r.revoked === 1,
       isAltered,

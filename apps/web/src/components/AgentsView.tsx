@@ -1,11 +1,13 @@
 import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
-import { toast } from "@ui-sdk/react/toast";
-import { Copy, Sun, X } from "lucide-react";
+import { Sun } from "lucide-react";
 import { useState } from "react";
+
+import type { AgentConnectResult } from "@airdust/contracts";
 
 import { formatPastTime } from "../lib/pastTime.ts";
 import type { AccountSummary, AgentConnection, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDetailPane } from "./AgentDetailPane.tsx";
+import { AgentSetupCard } from "./AgentSetupCard.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { EmptyState } from "./ui/empty-state.tsx";
@@ -14,8 +16,8 @@ interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly selectedAgentId: string;
-  readonly lastConnectedToken?: { readonly agentId: string; readonly token: string } | null;
-  readonly onDismissToken?: () => void;
+  readonly lastConnectedToken: AgentConnectResult | null;
+  readonly onDismissToken: () => void;
   readonly onSelectAgent: (id: string) => void;
   readonly onChangeAccount: (agentId: string, accountId: string, enabled: boolean) => void;
   readonly onSetRevoked: (agentId: string, revoked: boolean) => void;
@@ -33,45 +35,6 @@ function resolveRevokeStep(
     return "revoked";
   }
   return confirming ? "confirm" : "idle";
-}
-
-function OneTimeTokenBanner(props: { readonly token: string; readonly onDismiss: () => void }) {
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(props.token);
-      toast("Copied one-time agent bearer token");
-    } catch {
-      toast("Unable to access clipboard");
-    }
-  };
-  return (
-    <div className="shrink-0 border-b border-hairline bg-surface-subtle px-6 py-3">
-      <div className="mx-auto flex max-w-[740px] flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[12.5px] font-semibold text-ink">
-            One-time bearer token (shown once — stored hashed in SQLite)
-          </div>
-          <code className="mt-0.5 block truncate font-mono text-[11.5px] text-ink-secondary">
-            AIRDUST_TOKEN={props.token}
-          </code>
-        </div>
-        <div className="inline-flex items-center gap-1.5">
-          <ActionButton tone="secondary" size="sm" onClick={() => void handleCopy()}>
-            <Copy size={12.5} strokeWidth={1.9} />
-            <span>Copy token</span>
-          </ActionButton>
-          <button
-            type="button"
-            onClick={props.onDismiss}
-            aria-label="Dismiss token banner"
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-ink-muted hover:bg-surface-hover hover:text-ink"
-          >
-            <X size={14} strokeWidth={2} />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function AgentsListSidebar(props: {
@@ -150,12 +113,6 @@ export function AgentsView(props: AgentsViewProps) {
     props.agents.find((agent) => agent.id === props.selectedAgentId) ?? props.agents[0];
   const isRevoked = activeAgent?.revoked ?? false;
   const revokeStep = resolveRevokeStep(isRevoked, confirmingRevoke);
-  const showTokenBanner =
-    activeAgent !== undefined &&
-    props.lastConnectedToken !== null &&
-    props.lastConnectedToken !== undefined &&
-    props.lastConnectedToken.agentId === activeAgent.id;
-
   return (
     <>
       <AgentsListSidebar
@@ -170,10 +127,11 @@ export function AgentsView(props: AgentsViewProps) {
       />
       {activeAgent !== undefined ? (
         <div className="airdust-sheet-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          {showTokenBanner && (
-            <OneTimeTokenBanner
-              token={props.lastConnectedToken.token}
-              onDismiss={() => props.onDismissToken?.()}
+          {props.lastConnectedToken?.agentId === activeAgent.id && (
+            <AgentSetupCard
+              agent={activeAgent}
+              connection={props.lastConnectedToken}
+              onDone={props.onDismissToken}
             />
           )}
           <AgentDetailPane
