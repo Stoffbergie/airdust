@@ -175,6 +175,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       onSelectAgent={ws.setSelectedAgentId}
       onChangeAccount={ws.setAgentAccount}
       onSetRevoked={ws.setAgentRevoked}
+      onRemoveAgent={ws.removeAgent}
       onConnectAgent={() => {
         ws.setSetupOrigin("agents");
         ws.setSetupStep("agent");

@@ -7,6 +7,7 @@ import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
   connectNewAgent,
+  removeAgent,
   saveSourceConfig,
   setAgentAccount,
   setAgentRevoked,
@@ -37,6 +38,10 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "agents.setRevoked": (ctx, p) => {
     setAgentRevoked(ctx.store, { agentId: str(p, "agentId"), revoked: p["revoked"] === true });
+    return mutate(ctx);
+  },
+  "agents.remove": (ctx, p) => {
+    removeAgent(ctx.store, str(p, "agentId"));
     return mutate(ctx);
   },
   "agents.connect": (ctx, p) => {
