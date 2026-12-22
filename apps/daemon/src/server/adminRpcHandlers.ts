@@ -3,7 +3,6 @@ import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
-  approvePendingAgentScope,
   connectNewAgent,
   saveSourceConfig,
   setAgentRevoked,
@@ -30,10 +29,6 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "agents.setRevoked": (ctx, p) => {
     setAgentRevoked(ctx.store, { agentId: str(p, "agentId"), revoked: p["revoked"] === true });
-    return mutate(ctx);
-  },
-  "agents.approvePending": (ctx, p) => {
-    approvePendingAgentScope(ctx.store, str(p, "agentId"));
     return mutate(ctx);
   },
   "agents.connect": (ctx, p) => {

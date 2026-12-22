@@ -208,13 +208,6 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         toastText: revoked ? "Revoked agent access" : "Restored agent access",
       });
     },
-    approveAgentPending: (agentId: string): Promise<boolean> =>
-      runPrivilegedAction(ctx, {
-        method: "agents.approvePending",
-        params: { agentId },
-        requiresConfirmation: true,
-        toastText: "Approved pending agent scope",
-      }),
     connectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>): Promise<boolean> =>
       runConnectAgentAction(ctx, clientLabel, accountIds),
     setSafetyMode: (patch: {

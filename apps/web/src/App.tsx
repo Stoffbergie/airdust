@@ -173,7 +173,6 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       onSelectAgent={ws.setSelectedAgentId}
       onToggleScope={ws.toggleAgentScope}
       onSetRevoked={ws.setAgentRevoked}
-      onOpenApproveModal={() => ws.setActiveModal("approve-agent")}
       onConnectAgent={() => {
         ws.setSetupOrigin("agents");
         ws.setSetupStep("agent");

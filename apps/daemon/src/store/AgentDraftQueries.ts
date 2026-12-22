@@ -145,10 +145,6 @@ function summarizeAgentStatus(
   if (revoked) {
     return "Access revoked";
   }
-  const pendingScope = scopes.find((s) => s.pendingRequest === true);
-  if (pendingScope !== undefined) {
-    return `${client} · Wants ${pendingScope.primary}`;
-  }
   const enabledCount = scopes.filter((s) => s.enabled && s.privateLocked !== true).length;
   if (enabledCount === 0) {
     return "No sources enabled";
@@ -189,7 +185,6 @@ export function queryAgents(db: DatabaseSync): Array<AgentConnectionView> {
     readonly name: string;
     readonly client: string;
     readonly scopes_json: string;
-    readonly status_badge: string | null;
     readonly last_active: string | null;
     readonly revoked: number;
     readonly auth_generation: number;
@@ -198,7 +193,7 @@ export function queryAgents(db: DatabaseSync): Array<AgentConnectionView> {
     readonly cannot_text: string;
   }>(
     db,
-    `SELECT id, name, client, scopes_json, status_badge, last_active, revoked, auth_generation,
+    `SELECT id, name, client, scopes_json, last_active, revoked, auth_generation,
             approved_date, can_text, cannot_text
      FROM connections ORDER BY created_at DESC`,
   );
@@ -210,7 +205,6 @@ export function queryAgents(db: DatabaseSync): Array<AgentConnectionView> {
       name: r.name,
       client: r.client,
       summary: summarizeAgentStatus(r.client, r.revoked === 1, scopes),
-      statusBadge: r.status_badge ?? undefined,
       lastActive: r.last_active ?? undefined,
       revoked: r.revoked === 1,
       authGeneration: r.auth_generation,

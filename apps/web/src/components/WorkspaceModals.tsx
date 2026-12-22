@@ -1,7 +1,6 @@
 import type {
   AccountSummary,
   ActiveModal,
-  AgentConnection,
   AppIconTheme,
   AttachedFileItem,
   CalendarEventItem,
@@ -20,7 +19,6 @@ import type {
   SourceStatusSummary,
   ThemeId,
 } from "../lib/workspaceTypes.ts";
-import { ApproveAgentModal } from "./ApproveAgentModal.tsx";
 import { CalendarEventModal } from "./CalendarEventModal.tsx";
 import { CommandPaletteModal } from "./CommandPaletteModal.tsx";
 import { ComposeModal } from "./ComposeModal.tsx";
@@ -51,7 +49,6 @@ interface WorkspaceModalsProps {
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly selectedEventId: string;
   readonly snoozeContext: SnoozeContextView | null;
-  readonly researchAgent?: AgentConnection | undefined;
   readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
   readonly onChangeTheme: (theme: ThemeId) => void;
@@ -77,7 +74,6 @@ interface WorkspaceModalsProps {
   }) => Promise<boolean>;
   readonly onOpenSourceSetup: (source: SourceSetupId) => void;
   readonly onSnoozeCurrent: (detail: string, wakeAt?: number) => void;
-  readonly onApproveAgent: (agentId: string) => Promise<boolean>;
 }
 
 /** Modal host connecting all overlays to live `airdustd` RPC queries and mutations. */
@@ -154,14 +150,6 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           onChangeRsvp={props.onChangeRsvp}
           onSaveEvent={props.onSaveCalendarEvent}
           onDeleteEvent={props.onDeleteCalendarEvent}
-          onClose={props.onClose}
-        />
-      );
-    case "approve-agent":
-      return (
-        <ApproveAgentModal
-          agent={props.researchAgent}
-          onApprove={props.onApproveAgent}
           onClose={props.onClose}
         />
       );

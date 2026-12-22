@@ -14,7 +14,6 @@ interface AgentDetailPaneProps {
   readonly onConfirmRevoke: () => void;
   readonly onRestore: () => void;
   readonly onToggleScope: (scopeId: string) => void;
-  readonly onOpenApproveModal: () => void;
   readonly onNavigateActivity: (section: NavSection, inboxId?: string) => void;
 }
 
@@ -84,22 +83,13 @@ function ScopeControl({
   scope,
   revoked,
   onToggle,
-  onOpenApproveModal,
 }: {
   readonly scope: AgentConnection["scopes"][number];
   readonly revoked: boolean;
   readonly onToggle: () => void;
-  readonly onOpenApproveModal: () => void;
 }) {
   if (scope.privateLocked) {
     return <span className="text-[12px] font-medium text-ink-muted">Private</span>;
-  }
-  if (scope.pendingRequest && !revoked) {
-    return (
-      <ActionButton tone="secondary" size="sm" onClick={onOpenApproveModal}>
-        Review request
-      </ActionButton>
-    );
   }
   const active = !revoked && scope.enabled;
   const labelClass = active && scope.accessLabel.includes("draft") ? "text-ink" : "text-ink-muted";
@@ -164,7 +154,6 @@ export function AgentDetailPane({
   onConfirmRevoke,
   onRestore,
   onToggleScope,
-  onOpenApproveModal,
   onNavigateActivity,
 }: AgentDetailPaneProps) {
   return (
@@ -195,11 +184,6 @@ export function AgentDetailPane({
                   : `Connected to ${agent.client} on this Mac`}
               </div>
             </div>
-            {agent.statusBadge !== undefined && !revoked && (
-              <ActionButton tone="primary" size="md" onClick={onOpenApproveModal}>
-                Review request
-              </ActionButton>
-            )}
           </div>
 
           <div className="mb-7 border-y border-hairline">
@@ -246,7 +230,6 @@ export function AgentDetailPane({
                   scope={scope}
                   revoked={revoked}
                   onToggle={() => onToggleScope(scope.id)}
-                  onOpenApproveModal={onOpenApproveModal}
                 />
               </div>
             ))}

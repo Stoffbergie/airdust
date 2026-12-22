@@ -11,7 +11,6 @@ export const AgentScopeView = Schema.Struct({
   sourceKind: Schema.String,
   accessLabel: Schema.String,
   enabled: Schema.Boolean,
-  pendingRequest: Schema.optional(Schema.Boolean),
   privateLocked: Schema.optional(Schema.Boolean),
 });
 export type AgentScopeView = typeof AgentScopeView.Type;
@@ -34,7 +33,6 @@ export const AgentConnectionView = Schema.Struct({
   name: Schema.String,
   client: Schema.String,
   summary: Schema.String,
-  statusBadge: Schema.optional(Schema.String),
   lastActive: Schema.optional(Schema.String),
   revoked: Schema.Boolean,
   authGeneration: Schema.Number,

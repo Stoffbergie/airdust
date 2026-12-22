@@ -80,7 +80,6 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         calendarPending: pendingInvites,
         notes: ws.notes.length,
         remindersOpen: ws.reminders.filter((r) => !r.completed).length,
-        agentsPending: ws.agents.filter((agent) => agent.statusBadge !== undefined).length,
         snoozed: ws.snoozedCount,
         settled: ws.settledCount,
         mailByAccount,

@@ -89,8 +89,7 @@ export type ActiveModal =
   | "settings"
   | "compose"
   | "snooze"
-  | "calendar-event"
-  | "approve-agent";
+  | "calendar-event";
 
 export interface MailFolderSelection {
   readonly role: MailFolderKind;

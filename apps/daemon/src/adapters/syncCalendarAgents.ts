@@ -108,8 +108,8 @@ function seedAgentConnections(store: StoreDb, nowMs: number): void {
   const insConn = store.db.prepare(
     `INSERT INTO connections(
        id, name, client, token_hash, account_ids_json, groups_json, send_policy, scopes_json,
-       status_badge, last_active, revoked, auth_generation, approved_date, can_text, cannot_text, mac, created_at
-     ) VALUES (?, ?, ?, ?, ?, ?, 'known-only', ?, ?, ?, 0, 1, ?, ?, ?, ?, ?)`,
+       last_active, revoked, auth_generation, approved_date, can_text, cannot_text, mac, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, 'known-only', ?, ?, 0, 1, ?, ?, ?, ?, ?)`,
   );
   AGENT_CONNECTIONS_SEED.forEach((c, idx) => {
     const accJson = JSON.stringify(c.accounts);
@@ -131,7 +131,6 @@ function seedAgentConnections(store: StoreDb, nowMs: number): void {
       accJson,
       c.groups,
       JSON.stringify(c.scopes),
-      c.statusBadge,
       c.lastActive,
       c.approvedDate,
       c.canText,

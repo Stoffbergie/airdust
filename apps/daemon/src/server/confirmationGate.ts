@@ -104,8 +104,8 @@ function evaluateToggleScopeConfirmation(
   const scopes = parseJsonSafe<Array<AgentScopeView>>(conn.scopes_json, []);
   const target = scopes.find((s) => s.id === scopeId);
   if (target === undefined) return { required: false };
-  if (target.privateLocked === true || target.pendingRequest === true) {
-    throw new Error("Protected or pending scope cannot be toggled directly");
+  if (target.privateLocked === true) {
+    throw new Error("Protected scope cannot be toggled directly");
   }
   if (target.enabled) {
     return { required: false };
@@ -136,28 +136,6 @@ function evaluateSetRevokedConfirmation(
     reason: `restore access for ${sanitizeLabel(conn.name, "agent")}`,
     fingerprint: JSON.stringify([agentId, conn.revoked]),
   };
-}
-
-function evaluateApprovePendingConfirmation(
-  store: StoreDb,
-  params: Record<string, unknown>,
-): ConfirmationRequirement {
-  const agentId = typeof params["agentId"] === "string" ? params["agentId"] : "";
-  const conn = loadConnectionSummary(store, agentId);
-  const agentName = sanitizeLabel(conn?.name, "agent");
-  const scopes =
-    conn !== undefined ? parseJsonSafe<Array<AgentScopeView>>(conn.scopes_json, []) : [];
-  const pendingScopes = scopes.filter((s) => s.pendingRequest === true);
-  const fingerprint = JSON.stringify(pendingScopes.map((s) => s.accountId));
-  const firstPending = pendingScopes[0];
-  if (firstPending !== undefined) {
-    return {
-      required: true,
-      reason: `approve ${agentName} access to ${sanitizeLabel(firstPending.primary, "requested source")}`,
-      fingerprint,
-    };
-  }
-  return { required: true, reason: `approve pending access for ${agentName}`, fingerprint };
 }
 
 function evaluateAccountUpdateConfirmation(
@@ -227,8 +205,6 @@ export function evaluateConfirmationRequirement(
   switch (method) {
     case "agents.connect":
       return evaluateConnectConfirmation(store, params);
-    case "agents.approvePending":
-      return evaluateApprovePendingConfirmation(store, params);
     case "agents.toggleScope":
       return evaluateToggleScopeConfirmation(store, params);
     case "agents.setRevoked":

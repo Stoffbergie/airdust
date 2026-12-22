@@ -36,9 +36,6 @@ function finishOnboardingOverlay(ws: Workspace, section: "inbox" | "agents"): vo
 
 /** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
 export function AppOverlays({ ws }: { readonly ws: Workspace }) {
-  const pendingAgent =
-    ws.agents.find((agent) => agent.id === ws.selectedAgentId) ??
-    ws.agents.find((agent) => agent.statusBadge !== undefined);
   return (
     <>
       <WorkspaceModals
@@ -65,7 +62,6 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         rsvpById={ws.rsvpById}
         selectedEventId={ws.selectedEventId}
         snoozeContext={ws.snoozeContext}
-        researchAgent={pendingAgent}
         onSearch={ws.searchGlobal}
         onClose={() => ws.setActiveModal(null)}
         onChangeTheme={ws.setTheme}
@@ -94,7 +90,6 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           if (targetId !== null) ws.snoozeItem(targetId, detail, wakeAt);
           ws.setSnoozeTargetId(null);
         }}
-        onApproveAgent={ws.approveAgentPending}
       />
       {ws.setupStep !== null && ws.sourceConfigs !== null && (
         <OnboardingOverlay
