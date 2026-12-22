@@ -495,6 +495,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
       });
       expect(cancelStagedChatMessage(store, { outboxId: toCancel.outboxId })).toEqual({
         cancelled: true,
+        body: "Undo me",
       });
       expect(
         sqlGet(store.db, `SELECT id FROM items WHERE id = ?`, toCancel.itemId),

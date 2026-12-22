@@ -143,7 +143,8 @@ function isThreadStale(
   if (root.parentExternalId !== undefined || root.replyCount === 0) return false;
   const stored = sqlGet<{ readonly total: number; readonly latest_ms: number | null }>(
     store.db,
-    `SELECT count(*) AS total, MAX(created_at) AS latest_ms FROM items WHERE parent_item_id = ?`,
+    `SELECT count(*) AS total, MAX(created_at) AS latest_ms FROM items
+     WHERE parent_item_id = ? AND id NOT LIKE 'msg-local-%'`,
     buildChatMessageId(target, root.externalId),
   );
   if (stored === undefined || stored.total === 0) return true;

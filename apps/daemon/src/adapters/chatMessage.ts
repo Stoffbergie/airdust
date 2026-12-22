@@ -14,6 +14,8 @@ export interface ParsedChatFile {
 /** One Teams or Slack message in the shape both providers store. */
 export interface ParsedChatMessage {
   readonly externalId: string;
+  /** Id the sending app gave the message. */
+  readonly clientMessageId?: string | undefined;
   readonly parentExternalId?: string | undefined;
   readonly senderSubjectId: string;
   readonly senderName: string;

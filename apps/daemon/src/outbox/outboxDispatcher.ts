@@ -5,7 +5,7 @@ import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { reconcileChatOutboxItem } from "./chatOutboxReconcile.ts";
+import { reconcileChatOutboxItem, WITHOUT_CHAT_FILTER } from "./chatOutboxReconcile.ts";
 import type { SentCopyCheck } from "./heldMail.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
@@ -33,6 +33,7 @@ export interface OutboxDispatchOptions {
   readonly mailSender?: ((req: MailSendRequest) => Promise<OutboxDeliveryOutcome>) | undefined;
   readonly chatSender?: OutboxChatSender | undefined;
   readonly hasSentCopy?: SentCopyCheck | undefined;
+  readonly holdChat?: boolean | undefined;
 }
 
 interface RawOutboxRow {
@@ -133,18 +134,18 @@ function tryClaimCandidate(
 function claimNextEligibleRow(
   store: StoreDb,
   nowMs: number,
-  undoGraceMs: number,
+  options: OutboxDispatchOptions,
 ): ClaimedOutboxRow | undefined {
   return store.transaction(() => {
     if (!store.allowSend) {
       return undefined;
     }
-    const cutoff = nowMs - undoGraceMs;
+    const cutoff = nowMs - (options.undoGraceMs ?? DEFAULT_UNDO_GRACE_MS);
     const candidates = sqlAll<RawOutboxRow>(
       store.db,
       `SELECT id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
-       WHERE state = 'pending_undo' AND created_at <= ?
+       WHERE state = 'pending_undo' AND created_at <= ? ${options.holdChat === true ? WITHOUT_CHAT_FILTER : ""}
        ORDER BY created_at ASC
        LIMIT ?`,
       cutoff,
@@ -272,14 +273,13 @@ export async function dispatchPendingOutbox(
   if (options.mode !== "live") {
     return { claimed: 0, confirmed: 0, failed: 0, uncertain: 0 };
   }
-  const undoGraceMs = options.undoGraceMs ?? DEFAULT_UNDO_GRACE_MS;
   let claimed = 0;
   let confirmed = 0;
   let failed = 0;
   let uncertain = 0;
 
   for (let i = 0; i < MAX_BATCH_PER_TICK; i += 1) {
-    const row = claimNextEligibleRow(store, options.nowMs ?? Date.now(), undoGraceMs);
+    const row = claimNextEligibleRow(store, options.nowMs ?? Date.now(), options);
     if (row === undefined) {
       break;
     }

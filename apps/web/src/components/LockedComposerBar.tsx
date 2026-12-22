@@ -7,6 +7,7 @@ import { labelRecipients } from "@airdust/shared/mailRecipients";
 import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import { attachFiles, fileDropHandlers } from "../lib/outgoingFiles.ts";
+import { resizeTextarea } from "../lib/resizeTextarea.ts";
 import {
   isStarted,
   keepAnsweredMessage,
@@ -92,12 +93,6 @@ function resolveActiveRecipients(
 ): ComposerRecipients {
   if (replyMode === "single") return { to: targets.reply, cc: "", replyMode };
   return { to: targets.replyAllTo, cc: targets.replyAllCc, replyMode };
-}
-
-function resizeTextarea(el: HTMLTextAreaElement | null): void {
-  if (el === null) return;
-  el.style.height = "auto";
-  el.style.height = `${String(Math.min(160, Math.max(24, el.scrollHeight)))}px`;
 }
 
 function formatSelection(

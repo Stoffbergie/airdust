@@ -35,14 +35,22 @@ function readNewestMessage(store: StoreDb, containerId: string): ChatPosition | 
   return row === undefined ? undefined : { externalId: row.external_id, ms: row.created_at };
 }
 
-/** Downloads the conversation the person just opened, and returns whether anything changed. */
-export async function refreshOpenedChat(store: StoreDb, containerId: string): Promise<boolean> {
+/** What a refresh changed, and the moment from which it left no message out. */
+export interface ChatRefresh {
+  readonly changed: boolean;
+  readonly completeFromMs: number;
+}
+
+const NOT_REFRESHED: ChatRefresh = { changed: false, completeFromMs: Number.POSITIVE_INFINITY };
+
+/** Downloads the conversation the person just opened. */
+export async function refreshOpenedChat(store: StoreDb, containerId: string): Promise<ChatRefresh> {
   noteChatConversationOpened(containerId);
   const conversation = findUsableConversation(containerId);
-  if (conversation === undefined) return false;
-  const { changed } = await syncChatConversation(store, conversation.driver, conversation.listed);
-  if (changed) store.bumpRevision();
-  return changed;
+  if (conversation === undefined) return NOT_REFRESHED;
+  const refresh = await syncChatConversation(store, conversation.driver, conversation.listed);
+  if (refresh.changed) store.bumpRevision();
+  return refresh;
 }
 
 /** Downloads messages from before the oldest one shown, and returns whether anything changed. */
@@ -53,7 +61,7 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
   }
   const { driver, listed } = conversation;
   const fromMs = readChatContainerMeta(store, containerId).completeFromMs;
-  if (fromMs === undefined) return refreshOpenedChat(store, containerId);
+  if (fromMs === undefined) return (await refreshOpenedChat(store, containerId)).changed;
   if (fromMs === 0) return false;
   const page = await driver.fetchOlderMessages(toRef(listed), { ms: fromMs });
   const changed = storeChatPage(store, driver, { listed, page, isOlderPage: true });

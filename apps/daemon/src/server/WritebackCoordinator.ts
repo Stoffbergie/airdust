@@ -16,17 +16,20 @@ export class WritebackCoordinator {
   private readonly store: StoreDb;
   private readonly mode: "live" | "local-fixtures";
   private readonly dataDir: string;
+  private readonly isChatReady: () => boolean;
   private readonly onNotify: () => void;
 
   constructor(args: {
     readonly store: StoreDb;
     readonly mode: "live" | "local-fixtures";
     readonly dataDir: string;
+    readonly isChatReady: () => boolean;
     readonly onNotify: () => void;
   }) {
     this.store = args.store;
     this.mode = args.mode;
     this.dataDir = args.dataDir;
+    this.isChatReady = args.isChatReady;
     this.onNotify = args.onNotify;
     this.mailTriage = new MailTriageWriteback({
       store: args.store,
@@ -50,6 +53,7 @@ export class WritebackCoordinator {
           dataDir: this.dataDir,
           runner: this.mailRunner,
           hasSentCopy,
+          holdChat: !this.isChatReady(),
         });
       }
       if (this.store.revision !== before && !this.closed) {

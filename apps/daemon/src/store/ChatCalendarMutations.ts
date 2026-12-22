@@ -43,6 +43,21 @@ function persistChatAttachments(
   }
 }
 
+/** How the person's own messages look in this account, once one was downloaded. */
+function readOwnSenderLook(store: StoreDb, accountId: string) {
+  return sqlGet<{
+    readonly sender_name: string;
+    readonly sender_initials: string;
+    readonly sender_tint: string;
+  }>(
+    store.db,
+    `SELECT sender_name, sender_initials, sender_tint FROM items
+     WHERE account_id = ? AND (flags_mask & 8) != 0 AND id NOT LIKE 'msg-local-%'
+     ORDER BY created_at DESC LIMIT 1`,
+    accountId,
+  );
+}
+
 function persistStagedChatItem(
   store: StoreDb,
   meta: {
@@ -59,6 +74,7 @@ function persistStagedChatItem(
   },
 ): void {
   const threadId = meta.parentId ?? meta.channelId;
+  const self = readOwnSenderLook(store, meta.accountId);
   store.upsertItem({
     id: meta.itemId,
     accountId: meta.accountId,
@@ -70,10 +86,10 @@ function persistStagedChatItem(
     externalId: meta.itemId,
     globalKey: meta.itemId,
     senderSubjectId: "self-local",
-    senderName: "You",
+    senderName: self?.sender_name ?? "You",
     senderEmail: meta.senderAddress,
-    senderInitials: "DB",
-    senderTint: "e",
+    senderInitials: self?.sender_initials ?? "YO",
+    senderTint: self?.sender_tint ?? "e",
     createdAt: meta.now,
     subject: meta.channelName,
     snippet: meta.body,
@@ -158,11 +174,6 @@ export function stageChatMessage(
       willSend: store.allowSend && !hasAttachments,
       now,
     });
-    if (options.parentId !== undefined) {
-      store.db
-        .prepare(`UPDATE items SET reply_count = reply_count + 1 WHERE id = ?`)
-        .run(options.parentId);
-    }
     persistChatAttachments(store, {
       names: options.attachmentNames,
       accountId: ch.account_id,
@@ -185,11 +196,14 @@ export function stageChatMessage(
   });
 }
 
-/** Cancels a pending staged chat message and removes its verified local placeholder if unsent. */
+/** Takes back a chat message that was not delivered, and returns what was written. */
 export function cancelStagedChatMessage(
   store: StoreDb,
   options: { readonly outboxId: string },
-): { readonly cancelled: boolean } {
+): {
+  readonly cancelled: boolean;
+  readonly body?: string | undefined;
+} {
   return store.transaction(() => {
     const outbox = sqlGet<{ readonly payload_json: string; readonly kind: string }>(
       store.db,
@@ -202,30 +216,22 @@ export function cancelStagedChatMessage(
     ) {
       return { cancelled: false };
     }
-    const cancelled = store.cancelOutboxEntry(options.outboxId);
-    if (!cancelled) {
-      return { cancelled: false };
-    }
+    const cancelled = store.db
+      .prepare(
+        `UPDATE outbox SET state = 'cancelled', updated_at = ?
+         WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed', 'uncertain')`,
+      )
+      .run(Date.now(), options.outboxId);
+    if (Number(cancelled.changes) === 0) return { cancelled: false };
+    store.bumpRevision();
     const payload = parseJsonSafe<Record<string, unknown>>(outbox.payload_json, {});
+    const body = typeof payload["body"] === "string" ? payload["body"] : undefined;
     const itemId = typeof payload["itemId"] === "string" ? payload["itemId"] : "";
     if (!itemId.startsWith("msg-local-")) {
-      return { cancelled: true };
+      return { cancelled: true, body };
     }
-    const existing = sqlGet<{ readonly parent_item_id: string | null }>(
-      store.db,
-      `SELECT parent_item_id FROM items WHERE id = ?`,
-      itemId,
-    );
-    if (existing !== undefined) {
-      if (existing.parent_item_id !== null) {
-        store.db
-          .prepare(`UPDATE items SET reply_count = MAX(0, reply_count - 1) WHERE id = ?`)
-          .run(existing.parent_item_id);
-      }
-      store.deleteItem(itemId);
-      store.bumpRevision();
-    }
-    return { cancelled: true };
+    if (store.deleteItem(itemId)) store.bumpRevision();
+    return { cancelled: true, body };
   });
 }
 

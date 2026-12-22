@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 
+import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { resolveThreadParent } from "../lib/useChatLoader.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import type {
@@ -104,7 +105,7 @@ function ChatMainCanvas(props: {
               <div className={props.showThread ? "opacity-65" : ""}>
                 <LockedComposerBar
                   key={meta.channelId}
-                  draftKey={`chat:${meta.channelId}`}
+                  draftKey={chatDraftKey(meta.channelId)}
                   inputRef={props.composerRef}
                   placeholder={`Message ${meta.channelName}...`}
                   lockedAccount={meta.lockedWorkspace}
@@ -126,6 +127,7 @@ function ChatMainCanvas(props: {
       {props.showThread && props.resolvedParentId !== null && (
         <ChatThreadDrawer
           key={`${meta.channelId}:${props.resolvedParentId}`}
+          draftKey={chatDraftKey(meta.channelId, props.resolvedParentId)}
           parentMessage={props.parentMessage}
           replies={view.threadReplies}
           focusedMessage={view.focusedMessage}

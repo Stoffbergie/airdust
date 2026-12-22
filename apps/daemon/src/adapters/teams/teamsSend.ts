@@ -1,14 +1,17 @@
 // @effect-diagnostics globalFetch:off globalDate:off
+import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { classifyChatProblem } from "../chatProblem.ts";
+import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
 import {
   ensureTeamsSession,
   TEAMS_USER_AGENT,
   type TeamsApiDeps,
   type TeamsAuthSession,
 } from "./teamsApi.ts";
-import { isTeamsApiError, pinnedTeamsFetch } from "./teamsHttp.ts";
+import { pinnedTeamsFetch } from "./teamsHttp.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 
 function resolveChatBody(row: ClaimedOutboxRow): string {
@@ -102,6 +105,16 @@ function validateTeamsTarget(
   };
 }
 
+function toTeamsHtml(text: string): string {
+  const escaped = text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll(/\r?\n/g, "<br>");
+  return `<p>${escaped}</p>`;
+}
+
 async function postTeamsMessageDirect(
   session: TeamsAuthSession,
   args: {
@@ -127,9 +140,9 @@ async function postTeamsMessageDirect(
         "User-Agent": TEAMS_USER_AGENT,
       },
       body: JSON.stringify({
-        content: args.bodyText,
-        messagetype: "Text",
-        contenttype: "text",
+        content: toTeamsHtml(args.bodyText),
+        messagetype: "RichText/Html",
+        contenttype: "RichText/Html",
         amsreferences: [],
         clientmessageid: args.clientMessageId,
         imdisplayname: session.displayName,
@@ -138,18 +151,8 @@ async function postTeamsMessageDirect(
     },
     deps?.fetchImpl ?? fetch,
   );
-  if (!response.ok) {
-    const isDefiniteReject =
-      response.status >= 400 &&
-      response.status < 500 &&
-      response.status !== 408 &&
-      response.status !== 429;
-    const reason = `teams_http_${String(response.status)}`;
-    return isDefiniteReject
-      ? { status: "failed", reason: `error:${reason}` }
-      : { status: "uncertain", reason };
-  }
-  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) return classifyChatSendStatus(response.status);
+  const body = (await response.json()) as Record<string, unknown>;
   const arrival =
     typeof body["OriginalArrivalTime"] === "number"
       ? body["OriginalArrivalTime"]
@@ -157,12 +160,10 @@ async function postTeamsMessageDirect(
   return { status: "confirmed", providerRef: `teams:${String(arrival)}` };
 }
 
-function classifyTeamsError(err: unknown): OutboxDeliveryOutcome {
-  const msg = err instanceof Error ? err.message : "teams_send_failed";
-  if (isTeamsApiError(err) || msg.includes("untrusted")) {
-    return { status: "failed", reason: `error:${msg}` };
-  }
-  return { status: "uncertain", reason: msg };
+function describeSignInFailure(err: unknown): OutboxDeliveryOutcome {
+  const problem = classifyChatProblem(err);
+  if (problem === "unreachable") return { status: "failed", reason: "error:offline" };
+  return { status: "failed", reason: `error:${problem}` };
 }
 
 /**
@@ -181,19 +182,24 @@ export async function sendTeamsOutboxRow(
   if (identity === undefined) return { status: "failed", reason: "error:invalid_teams_account" };
   const target = validateTeamsTarget(store, row);
   if (!target.ok) return { status: "failed", reason: target.reason };
+  let session: TeamsAuthSession;
   try {
-    const session = await ensureTeamsSession(identity.tenantId, identity.oid, deps);
+    session = await ensureTeamsSession(identity.tenantId, identity.oid, deps);
+  } catch (err) {
+    return describeSignInFailure(err);
+  }
+  try {
     return await postTeamsMessageDirect(
       session,
       {
         conversationId: target.externalId,
         bodyText: target.bodyText,
         rootMessageId: target.parentExternalId,
-        clientMessageId: String(deps?.nowMs?.() ?? Date.now()),
+        clientMessageId: buildChatClientMessageId("teams", row.id),
       },
       deps,
     );
   } catch (err) {
-    return classifyTeamsError(err);
+    return classifyChatSendError(err);
   }
 }

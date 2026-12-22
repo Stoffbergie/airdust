@@ -1,7 +1,12 @@
+// @effect-diagnostics globalDate:off
 import { slackTsToMs } from "../adapters/slack/slackMessage.ts";
-import { sqlGet } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { buildChatClientMessageId } from "./chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
+
+/** Leaves the messages for Teams and Slack out of an outbox query. */
+export const WITHOUT_CHAT_FILTER = `AND account_id NOT LIKE 'teams:%' AND account_id NOT LIKE 'slack:%'`;
 
 function resolveCanonicalChatItemId(
   store: StoreDb,
@@ -68,4 +73,44 @@ export function reconcileChatOutboxItem(
        WHERE id = ?`,
     )
     .run(canonical.id, canonical.externalId, canonical.id, canonical.sentAtMs, itemId);
+  store.db
+    .prepare(
+      `UPDATE items SET reply_count = reply_count + 1
+       WHERE id = (SELECT parent_item_id FROM items WHERE id = ?)`,
+    )
+    .run(canonical.id);
+}
+
+/** Settles messages whose confirmation got lost, once they show up in the conversation. */
+export function settleArrivedChatMessages(
+  store: StoreDb,
+  arrived: {
+    readonly source: "teams" | "slack";
+    readonly containerId: string;
+    readonly messages: ReadonlyArray<{
+      readonly externalId: string;
+      readonly clientMessageId?: string | undefined;
+    }>;
+  },
+): boolean {
+  const unsettled = sqlAll<{ readonly id: string; readonly op_id: string }>(
+    store.db,
+    `SELECT o.id, o.op_id FROM outbox o JOIN items i ON i.id = o.op_id
+     WHERE i.container_id = ? AND o.state IN ('dispatching', 'uncertain', 'failed', 'staged_no_send', 'pending_undo')`,
+    arrived.containerId,
+  );
+  let settled = false;
+  for (const row of unsettled) {
+    const clientMessageId = buildChatClientMessageId(arrived.source, row.id);
+    const match = arrived.messages.find((message) => message.clientMessageId === clientMessageId);
+    if (match === undefined) continue;
+    store.db
+      .prepare(
+        `UPDATE outbox SET state = 'confirmed', provider_ref = ?, updated_at = ? WHERE id = ?`,
+      )
+      .run(`${arrived.source}:${match.externalId}`, Date.now(), row.id);
+    store.deleteItem(row.op_id);
+    settled = true;
+  }
+  return settled;
 }

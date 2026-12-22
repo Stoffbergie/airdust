@@ -4,7 +4,8 @@ import { isTeamsApiError } from "./teams/teamsHttp.ts";
 /** Why Teams or Slack could not be read. `denied` means macOS withheld the Keychain entry. */
 export type ChatProblemKind = "denied" | "signed_out" | "rate_limited" | "unreachable" | "refused";
 
-const SIGNED_OUT_CODES = new Set([
+/** Answers Slack gives once a sign-in no longer works. */
+export const SLACK_SIGNED_OUT_CODES = new Set([
   "account_inactive",
   "invalid_auth",
   "not_authed",
@@ -13,7 +14,7 @@ const SIGNED_OUT_CODES = new Set([
   "user_removed_from_team",
 ]);
 /** Slack sends most of these with "200 OK" while it is down. */
-const SLACK_OUTAGE_CODES = new Set([
+export const SLACK_OUTAGE_CODES = new Set([
   "fatal_error",
   "http_408",
   "internal_error",
@@ -25,7 +26,7 @@ const DEFAULT_RETRY_AFTER_MS = 30_000;
 /** Sorts a failed provider call into what it means for the person. */
 export function classifyChatProblem(err: unknown): ChatProblemKind {
   if (isSlackApiError(err)) {
-    if (SIGNED_OUT_CODES.has(err.code)) return "signed_out";
+    if (SLACK_SIGNED_OUT_CODES.has(err.code)) return "signed_out";
     if (err.code === "ratelimited") return "rate_limited";
     const isOutage = err.code.startsWith("http_5") || SLACK_OUTAGE_CODES.has(err.code);
     return isOutage ? "unreachable" : "refused";
