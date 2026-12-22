@@ -5,6 +5,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
+import { probeFullDiskAccess } from "./permissionsProbe.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
 import { syncLiveDesktopProviders } from "./syncLiveProviders.ts";
@@ -51,7 +52,10 @@ export function syncFixtureProviders(
   runSafely("snooze-wake", () => wakeDueSnoozedItems(store, nowMs));
 }
 
-/** Syncs each live source in turn, letting waiting requests through between sources. */
+/**
+ * Syncs each live source in turn, letting waiting requests through between sources. Without Full
+ * Disk Access the protected sources read as empty, so they are skipped to keep what is stored.
+ */
 export async function runLiveSyncPass(
   store: StoreDb,
   options: {
@@ -62,11 +66,15 @@ export async function runLiveSyncPass(
   },
 ): Promise<void> {
   const { nowMs, reingestMail } = options;
-  const providers: ReadonlyArray<readonly [string, () => void]> = [
+  const protectedSources: ReadonlyArray<readonly [string, () => void]> = [
     ["notes", () => syncNotesFromDisk(store, undefined, false)],
     ["reminders", () => syncRemindersFromDisk(store, undefined, false)],
-    ["desktop-providers", () => syncLiveDesktopProviders(store)],
     ["mail", () => syncMailFromDisk(store, { nowMs, isFixture: false, force: reingestMail })],
+  ];
+  const canReadProtectedSources = probeFullDiskAccess("live") !== "denied";
+  const providers: ReadonlyArray<readonly [string, () => void]> = [
+    ["desktop-providers", () => syncLiveDesktopProviders(store)],
+    ...(canReadProtectedSources ? protectedSources : []),
     ["snooze-wake", () => wakeDueSnoozedItems(store, nowMs)],
   ];
   for (const [label, syncProvider] of providers) {
