@@ -96,6 +96,13 @@ export function addMonths(dateKey: string, months: number): string {
   return toDateKey(Date.UTC(year, monthIndex + months, Math.min(day, daysInTarget)), true);
 }
 
+/** The date itself, or the Friday before when it is in a weekend. */
+export function toWorkday(dateKey: string): string {
+  const { weekday } = parseDateKey(dateKey);
+  if (weekday === 0) return addDays(dateKey, -2);
+  return weekday === 6 ? addDays(dateKey, -1) : dateKey;
+}
+
 function mondayOf(dateKey: string): string {
   return addDays(dateKey, -((parseDateKey(dateKey).weekday + 6) % 7));
 }

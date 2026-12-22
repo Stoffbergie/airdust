@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarAttendeeView } from "@airdust/contracts";
+import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import {
@@ -43,6 +44,11 @@ function mapEvent(row: EventRow): ScopedItem {
     myResponse: row.rsvp_status,
     location: row.location_name ?? undefined,
     link: row.join_url ?? undefined,
+    joinUrl: findVideoCallUrl({
+      joinUrl: row.join_url ?? undefined,
+      locationName: row.location_name ?? undefined,
+      description: row.description,
+    }),
     organizer: row.organizer_name || undefined,
     attendees: attendees.map((person) => person.name || person.email),
     notes: row.description || undefined,

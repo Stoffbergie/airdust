@@ -1,5 +1,7 @@
 import { Video } from "lucide-react";
 
+import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
+
 import { calendarEventCardStyle, isTentative } from "../lib/calendarColors.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 
@@ -105,7 +107,7 @@ function EventStatusTrailing({
   if (compact) return null;
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
-      {ev.joinUrl !== undefined && ev.rsvpStatus !== "pending" && (
+      {findVideoCallUrl(ev) !== undefined && ev.rsvpStatus !== "pending" && (
         <Video
           size={12}
           strokeWidth={2}

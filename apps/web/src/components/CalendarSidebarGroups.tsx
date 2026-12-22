@@ -97,7 +97,7 @@ function CalendarGroupRow(props: {
           onClick={() => props.onSetAccountsVisible(ids, !allEnabled)}
           className="shrink-0 cursor-pointer rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium text-ink-muted hover:bg-surface-selected hover:text-ink"
         >
-          {allEnabled ? "Hide all" : "Enable all"}
+          {allEnabled ? "Hide all" : "Show all"}
         </button>
       </div>
       {props.expanded && (

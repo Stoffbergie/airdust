@@ -5,6 +5,7 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
+import { matchesVisibleCalendars, useCalendarVisibility } from "../lib/calendarVisibility.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
@@ -24,30 +25,14 @@ interface CalendarAgendaViewProps {
   readonly selectedDateKey: string;
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly accounts?: ReadonlyArray<AccountSummary> | undefined;
+  readonly viewMode: CalendarViewMode;
   readonly onSelectDate: (dateKey: string) => void;
+  readonly onChangeViewMode: (mode: CalendarViewMode) => void;
   readonly onOpenEventModal: (eventId: string) => void;
   readonly onOpenSearch: () => void;
   readonly canWrite: boolean;
   readonly onAllowWriteback: () => Promise<boolean>;
   readonly onSaveEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
-}
-
-function matchesVisibleCalendars(
-  ev: CalendarEventItem,
-  visibleCals: { readonly work: boolean; readonly personal: boolean; readonly teams: boolean },
-  hiddenAccountIds: ReadonlySet<string>,
-  useRealCalendars: boolean,
-): boolean {
-  if (useRealCalendars) {
-    if (ev.owningAccounts.length === 0) return true;
-    return ev.owningAccounts.some((accId) => !hiddenAccountIds.has(accId));
-  }
-  if (visibleCals[ev.calendarId]) return true;
-  if (visibleCals.teams && ev.owningAccounts.some((acc) => acc.startsWith("teams:"))) return true;
-  if (visibleCals.work && ev.owningAccounts.some((acc) => acc.includes("work"))) return true;
-  if (visibleCals.personal && ev.owningAccounts.some((acc) => acc.includes("personal")))
-    return true;
-  return false;
 }
 
 function isRealCalendar(account: AccountSummary): boolean {
@@ -60,40 +45,12 @@ function layoutDay(events: ReadonlyArray<CalendarEventItem>): Array<CalendarEven
   return [...events.filter(isAllDayLike), ...recomputeVisibleOverlapColumns(timedEvents)];
 }
 
-function useCalendarVisibilityState() {
-  const [visibleCals, setVisibleCals] = useState({ work: true, personal: true, teams: true });
-  const [hiddenAccountIds, setHiddenAccountIds] = useState<ReadonlySet<string>>(() => new Set());
-  const toggleCal = (key: "work" | "personal" | "teams") => {
-    setVisibleCals((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-  const toggleAccountCal = (accountId: string) => {
-    setHiddenAccountIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(accountId)) next.delete(accountId);
-      else next.add(accountId);
-      return next;
-    });
-  };
-  const setAccountsVisible = (accountIds: ReadonlyArray<string>, visible: boolean) => {
-    setHiddenAccountIds((prev) => {
-      const next = new Set(prev);
-      for (const id of accountIds) {
-        if (visible) next.delete(id);
-        else next.add(id);
-      }
-      return next;
-    });
-  };
-  return { visibleCals, hiddenAccountIds, toggleCal, toggleAccountCal, setAccountsVisible };
-}
-
 /** Multi-calendar Day/Work Week/Week view (default Week) with per-calendar colors. */
 export function CalendarAgendaView(props: CalendarAgendaViewProps) {
-  const { nowMs, useUtc, todayDateKey, selectedDateKey, events, accounts } = props;
-  const { onSelectDate, onOpenEventModal } = props;
+  const { nowMs, useUtc, todayDateKey, selectedDateKey, viewMode, events, accounts } = props;
+  const { onSelectDate, onChangeViewMode, onOpenEventModal } = props;
   const { visibleCals, hiddenAccountIds, toggleCal, toggleAccountCal, setAccountsVisible } =
-    useCalendarVisibilityState();
-  const [viewMode, setViewMode] = useState<CalendarViewMode>("week");
+    useCalendarVisibility();
   const [creating, setCreating] = useState(false);
   const accountList = accounts ?? [];
   const writableCalendars = accountList.filter(isWritableCalendar);
@@ -127,7 +84,7 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
           selectedDateKey={selectedDateKey}
           todayDateKey={todayDateKey}
           onSelectDate={onSelectDate}
-          onChangeViewMode={setViewMode}
+          onChangeViewMode={onChangeViewMode}
           onOpenSearch={props.onOpenSearch}
           onNewEvent={writableCalendars.length > 0 ? () => setCreating(true) : undefined}
         />
@@ -146,7 +103,7 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
             onOpenEventModal={onOpenEventModal}
             onSelectDate={(dateKey) => {
               onSelectDate(dateKey);
-              setViewMode("day");
+              onChangeViewMode("day");
             }}
           />
         ) : (
