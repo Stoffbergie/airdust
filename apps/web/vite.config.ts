@@ -35,6 +35,9 @@ export default defineConfig({
         target: `http://127.0.0.1:${daemonPort}`,
         changeOrigin: true,
         configure: (proxy) => {
+          proxy.on("proxyRes", (proxyRes, _req, res) => {
+            proxyRes.on("close", () => res.end());
+          });
           proxy.on("proxyReq", (proxyReq, req) => {
             proxyReq.removeHeader("x-airdust-confirm-token");
             const origin = req.headers["origin"];

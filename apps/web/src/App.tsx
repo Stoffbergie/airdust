@@ -6,6 +6,7 @@ import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
 import { RemindersView } from "./components/RemindersView.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
+import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
@@ -178,20 +179,19 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   );
 }
 
+function describeConnectionProblem(ws: Workspace): string | null {
+  if (ws.connectionLost) {
+    return ws.snapshot === null
+      ? "Waiting for Airdust’s background service to start."
+      : "Airdust’s background service stopped responding. What you see may be out of date.";
+  }
+  return ws.loadError !== null ? `Airdust could not refresh. ${ws.loadError}` : null;
+}
+
 /** Root UI shell for Airdust powered live by `airdustd` over RPC + SSE push. */
 export function App() {
   const ws = useAirdustWorkspace();
-  if (ws.daemonError !== null && ws.snapshot === null) {
-    return (
-      <div
-        data-theme={ws.resolvedTheme}
-        className="flex h-screen w-screen flex-col items-center justify-center bg-[var(--sheet-canvas)] px-6 text-center text-ink"
-      >
-        <div className="text-[18px] font-semibold">Waiting for local airdustd service…</div>
-        <p className="mt-2 max-w-[44ch] text-[13.5px] text-ink-secondary">{ws.daemonError}</p>
-      </div>
-    );
-  }
+  const problem = describeConnectionProblem(ws);
   return (
     <div
       data-theme={ws.resolvedTheme}
@@ -200,7 +200,12 @@ export function App() {
       className="airdust-window relative grid h-screen w-screen overflow-hidden outline-none"
     >
       <WorkspaceSidebar ws={ws} />
-      <ActiveWorkspacePane ws={ws} />
+      {ws.snapshot === null ? (
+        <main className="airdust-sheet-canvas col-span-2" />
+      ) : (
+        <ActiveWorkspacePane ws={ws} />
+      )}
+      <WorkspaceNotice message={problem} />
       <AppOverlays ws={ws} />
       <ToastHost />
     </div>

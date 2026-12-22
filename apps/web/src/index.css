@@ -327,6 +327,7 @@
   .airdust-window {
     background: var(--sidebar-bg);
     grid-template-columns: 212px 312px 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
   .airdust-window[data-sidebar-collapsed="true"] {

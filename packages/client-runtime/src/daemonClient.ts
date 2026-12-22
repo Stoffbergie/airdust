@@ -1,4 +1,7 @@
-// @effect-diagnostics globalFetch:off
+// @effect-diagnostics globalFetch:off globalTimers:off
+const DAEMON_UNREACHABLE_MESSAGE = "Airdust’s background service is not responding";
+const EVENTS_RETRY_DELAY_MS = 1000;
+
 /** Response envelope returned by `airdustd` `/api/rpc`. */
 export interface DaemonRpcEnvelope<TResult> {
   readonly ok: boolean;
@@ -35,14 +38,14 @@ export async function callDaemonRpc<TResult>(
   if (token !== undefined) {
     headers["x-airdust-ui-token"] = token;
   }
-  const response = await fetch(`${baseUrl}/rpc`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ method, params }),
-  });
-  const payload = (await response.json()) as DaemonRpcEnvelope<TResult>;
-  if (!response.ok || !payload.ok) {
-    throw new Error(payload.error ?? `Daemon RPC ${method} failed (${String(response.status)})`);
+  const request = { method: "POST", headers, body: JSON.stringify({ method, params }) };
+  const payload = await fetch(`${baseUrl}/rpc`, request)
+    .then((response) => response.json() as Promise<DaemonRpcEnvelope<TResult>>)
+    .catch(() => {
+      throw new Error(DAEMON_UNREACHABLE_MESSAGE);
+    });
+  if (!payload.ok) {
+    throw new Error(payload.error ?? `Daemon RPC ${method} failed`);
   }
   return payload.result as TResult;
 }
@@ -56,31 +59,47 @@ export async function fetchDaemonHealth(baseUrl = "/api"): Promise<DaemonHealth>
   return (await response.json()) as DaemonHealth;
 }
 
-/** Subscribes to live revision push events from `airdustd` over Server-Sent Events (`/api/events`). */
-export function subscribeDaemonEvents(
-  onRevision: (revision: number) => void,
-  baseUrl = "/api",
-): () => void {
-  if (typeof EventSource === "undefined") {
-    return () => {};
+/** Callbacks for the live event stream; the current revision is delivered on every (re)connect. */
+export interface DaemonEventHandlers {
+  readonly onRevision: (revision: number) => void;
+  readonly onConnectionChange: (connected: boolean) => void;
+}
+
+function readRevision(data: string): number | null {
+  try {
+    const parsed = JSON.parse(data) as { readonly revision?: number };
+    return parsed.revision ?? null;
+  } catch {
+    return null;
   }
+}
+
+/** Subscribes to live revision push events from `airdustd` and reconnects until unsubscribed. */
+export function subscribeDaemonEvents(handlers: DaemonEventHandlers, baseUrl = "/api"): () => void {
   const token = resolveEmbeddedUiToken();
   const eventsUrl =
     token !== undefined
       ? `${baseUrl}/events?uiToken=${encodeURIComponent(token)}`
       : `${baseUrl}/events`;
-  const source = new EventSource(eventsUrl);
-  source.onmessage = (event: MessageEvent<string>) => {
-    try {
-      const parsed = JSON.parse(event.data) as { readonly revision?: number };
-      if (typeof parsed.revision === "number") {
-        onRevision(parsed.revision);
+  let source: EventSource;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  const connect = () => {
+    source = new EventSource(eventsUrl);
+    source.onopen = () => handlers.onConnectionChange(true);
+    source.onmessage = (event: MessageEvent<string>) => {
+      const revision = readRevision(event.data);
+      if (revision !== null) handlers.onRevision(revision);
+    };
+    source.onerror = () => {
+      handlers.onConnectionChange(false);
+      if (source.readyState === EventSource.CLOSED) {
+        retryTimer = setTimeout(connect, EVENTS_RETRY_DELAY_MS);
       }
-    } catch {
-      void 0;
-    }
+    };
   };
+  connect();
   return () => {
+    clearTimeout(retryTimer);
     source.close();
   };
 }
