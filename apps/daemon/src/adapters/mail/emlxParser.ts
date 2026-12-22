@@ -1,6 +1,23 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
 
+import { htmlToParagraphs, withoutComments } from "./htmlText.ts";
+import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
+import {
+  contentIdKey,
+  decodeText,
+  decodeTransfer,
+  splitMultipart,
+  unflowText,
+} from "./mimeDecoding.ts";
+import {
+  type MimeHeaders,
+  type ParameterHeader,
+  parseAddressHeader,
+  parseParameterHeader,
+  splitHeadersAndBody,
+} from "./mimeHeaders.ts";
+
 /** Zero-copy parsed email attachment slice from an `.emlx` file. */
 export interface ParsedEmlxAttachment {
   readonly partId: string;
@@ -27,280 +44,239 @@ export interface ParsedEmlxMessage {
   readonly attachments: ReadonlyArray<ParsedEmlxAttachment>;
 }
 
-function parseHeaders(headerBlock: string): Map<string, string> {
-  const map = new Map<string, string>();
-  const unfolded = headerBlock.replace(/\r?\n[ \t]+/g, " ");
-  for (const line of unfolded.split(/\r?\n/)) {
-    const colon = line.indexOf(":");
-    if (colon <= 0) {
-      continue;
-    }
-    map.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
-  }
-  return map;
+const MAX_DEPTH = 20;
+const MAX_PARTS = 512;
+const DEFAULT_FILE_NAMES: ReadonlyMap<string, string> = new Map([
+  ["text/calendar", "invite.ics"],
+  ["message/rfc822", "message.eml"],
+  ["message/delivery-status", "delivery-status.txt"],
+]);
+
+interface MimePart {
+  readonly id: string;
+  readonly headers: MimeHeaders;
+  readonly type: ParameterHeader;
+  readonly disposition: ParameterHeader;
+  readonly encoding: string;
+  readonly body: Buffer;
 }
 
-function splitAddresses(raw: string | undefined): Array<string> {
-  if (raw === undefined || raw.trim().length === 0) {
-    return [];
-  }
-  return raw
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
+/** The text a part is read as; `html` is empty when it has no HTML form. */
+interface ReadableBody {
+  readonly text: string;
+  readonly html: string;
 }
 
-function extractBoundary(contentType: string): string | undefined {
-  const match = /boundary\s*=\s*"?([^";\r\n]+)"?/i.exec(contentType);
-  return match?.[1]?.trim();
-}
+const NOTHING_TO_READ: ReadableBody = { text: "", html: "" };
 
-function extractCharset(contentType: string): string {
-  const match = /charset\s*=\s*"?([^";\r\n]+)"?/i.exec(contentType);
-  return match?.[1]?.trim().toLowerCase() ?? "utf-8";
-}
-
-function extractFilename(headers: Map<string, string>): string | undefined {
-  const disp = headers.get("content-disposition") ?? "";
-  const ct = headers.get("content-type") ?? "";
-  const match =
-    /filename\s*=\s*"?([^";\r\n]+)"?/i.exec(disp) ?? /name\s*=\s*"?([^";\r\n]+)"?/i.exec(ct);
-  return match?.[1]?.trim();
-}
-
-function splitHeaderAndBody(buf: Buffer): { readonly head: string; readonly body: Buffer } {
-  const crlf = buf.indexOf("\r\n\r\n");
-  if (crlf >= 0) {
-    return { head: buf.subarray(0, crlf).toString("utf8"), body: buf.subarray(crlf + 4) };
-  }
-  const lf = buf.indexOf("\n\n");
-  if (lf >= 0) {
-    return { head: buf.subarray(0, lf).toString("utf8"), body: buf.subarray(lf + 2) };
-  }
-  return { head: buf.toString("utf8"), body: Buffer.alloc(0) };
-}
-
-function decodeQuotedPrintable(input: Buffer): Buffer {
-  const raw = input.toString("latin1").replace(/=\r?\n/g, "");
-  const bytes: Array<number> = [];
-  for (let i = 0; i < raw.length; i += 1) {
-    if (raw[i] === "=" && i + 2 < raw.length && /^[0-9A-Fa-f]{2}$/.test(raw.slice(i + 1, i + 3))) {
-      bytes.push(parseInt(raw.slice(i + 1, i + 3), 16));
-      i += 2;
-    } else {
-      bytes.push(raw.charCodeAt(i));
-    }
-  }
-  return Buffer.from(bytes);
-}
-
-function decodePartText(body: Buffer, headers: Map<string, string>): string {
-  const enc = (headers.get("content-transfer-encoding") ?? "").trim().toLowerCase();
-  let decodedBytes = body;
-  if (enc === "base64") {
-    decodedBytes = Buffer.from(body.toString("ascii").replace(/\s+/g, ""), "base64");
-  } else if (enc === "quoted-printable") {
-    decodedBytes = decodeQuotedPrintable(body);
-  }
-  const charset = extractCharset(headers.get("content-type") ?? "");
-  try {
-    return new TextDecoder(charset).decode(decodedBytes).trim();
-  } catch {
-    return decodedBytes.toString("utf8").trim();
-  }
-}
-
-function estimateBase64Bytes(slice: Buffer): number {
-  const trimmed = slice.toString("ascii").replace(/\s+/g, "");
-  return Math.floor((trimmed.length * 3) / 4);
-}
-
-function isInlineAttachment(disp: string, mimeType: string, contentId?: string): boolean {
-  if (disp.startsWith("attachment")) return false;
-  if (disp.startsWith("inline")) return true;
-  return mimeType.startsWith("image/") && contentId !== undefined;
-}
-
-function extractAttachmentPart(
-  partId: string,
-  headers: Map<string, string>,
-  partBody: Buffer,
-): ParsedEmlxAttachment {
-  const ct = (headers.get("content-type") ?? "text/plain").toLowerCase();
-  const disp = (headers.get("content-disposition") ?? "").toLowerCase();
-  const filename = extractFilename(headers);
-  const enc = (headers.get("content-transfer-encoding") ?? "").toLowerCase();
-  const appleLen = Number(headers.get("x-apple-content-length") ?? "0");
-  const isOmitted = appleLen > 0 && partBody.toString("ascii").trim().length === 0;
-  let sizeBytes = partBody.length;
-  if (isOmitted) {
-    sizeBytes = appleLen;
-  } else if (enc === "base64") {
-    sizeBytes = estimateBase64Bytes(partBody);
-  }
-  const mimeType = ct.split(";")[0]?.trim() ?? "application/octet-stream";
-  const contentId = headers.get("content-id")?.replace(/^<|>$/g, "");
+function toMimePart(id: string, raw: Buffer): MimePart {
+  const { headers, body } = splitHeadersAndBody(raw);
   return {
-    partId,
-    filename: filename ?? `attachment-${partId}`,
-    mimeType,
-    encoding: enc.trim(),
-    contentId,
-    isInline: isInlineAttachment(disp, mimeType, contentId),
-    sizeBytes,
+    id,
+    headers,
+    type: parseParameterHeader(headers.get("content-type") || "text/plain"),
+    disposition: parseParameterHeader(headers.get("content-disposition")),
+    encoding: (headers.get("content-transfer-encoding") ?? "").trim().toLowerCase(),
+    body,
+  };
+}
+
+function fileNameOf(part: MimePart): string | undefined {
+  return part.disposition.parameters.get("filename") || part.type.parameters.get("name");
+}
+
+/** A mail in one piece is read whatever its kind of text or its name; an invite stays a file. */
+function isReadAsText(part: MimePart, isWholeMail: boolean): boolean {
+  const { value } = part.type;
+  if (part.disposition.value === "attachment") return false;
+  if (isWholeMail) return /^(?:text|multipart)(?:\/|$)/.test(value) && value !== "text/calendar";
+  const isBodyType = value === "text/plain" || value === "text/html";
+  return isBodyType && fileNameOf(part) === undefined;
+}
+
+function charsetOf(part: MimePart, bytes: Buffer): string | undefined {
+  const declared = part.type.parameters.get("charset");
+  if (declared !== undefined || part.type.value !== "text/html") return declared;
+  const start = withoutComments(bytes.toString("latin1", 0, 2048));
+  return /<meta\s(?:[^>]*[\s;"'])?charset\s*=\s*["']?([\w-]+)/i.exec(start)?.[1];
+}
+
+function readText(part: MimePart): ReadableBody {
+  const bytes = decodeTransfer(part.body, part.encoding);
+  const text = decodeText(bytes, charsetOf(part, bytes)).replace(/\r\n?/g, "\n");
+  if (part.type.value === "text/html") return { text: "", html: text.trim() };
+  const isFlowed = part.type.parameters.get("format")?.toLowerCase() === "flowed";
+  const removeSpace = part.type.parameters.get("delsp")?.toLowerCase() === "yes";
+  return { text: (isFlowed ? unflowText(text, removeSpace) : text).trim(), html: "" };
+}
+
+function isInlinePart(part: MimePart): boolean {
+  if (part.disposition.value === "attachment") return false;
+  if (part.disposition.value === "inline") return true;
+  return part.type.value.startsWith("image/") && part.headers.has("content-id");
+}
+
+function defaultFileName(part: MimePart): string {
+  if (part.type.value === "message/rfc822") {
+    const subject = splitHeadersAndBody(part.body).headers.get("subject");
+    if (subject) return `${decodeMimeHeaderWord(subject)}.eml`;
+  }
+  return DEFAULT_FILE_NAMES.get(part.type.value) ?? `attachment-${part.id}`;
+}
+
+function toAttachment(part: MimePart): ParsedEmlxAttachment {
+  const omittedLength = Number(part.headers.get("x-apple-content-length") ?? "0");
+  const isOmitted = omittedLength > 0 && part.body.toString("latin1").trim().length === 0;
+  return {
+    partId: part.id,
+    filename: fileNameOf(part) ?? defaultFileName(part),
+    mimeType: part.type.value,
+    encoding: part.encoding,
+    contentId: part.headers.get("content-id")?.replace(/^<|>$/g, ""),
+    isInline: isInlinePart(part),
+    sizeBytes: isOmitted ? omittedLength : decodeTransfer(part.body, part.encoding).length,
     isDownloaded: !isOmitted,
-    rawSlice: partBody,
+    rawSlice: part.body,
+  };
+}
+
+function escapeAsHtml(text: string): string {
+  const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<div style="white-space: pre-wrap">${escaped}</div>`;
+}
+
+function joinBodies(bodies: ReadonlyArray<ReadableBody>): ReadableBody {
+  const readable = bodies.filter((body) => body.text.length > 0 || body.html.length > 0);
+  if (readable.length <= 1) return readable[0] ?? NOTHING_TO_READ;
+  const hasText = readable.some((body) => body.text.length > 0);
+  const hasHtml = readable.some((body) => body.html.length > 0);
+  return {
+    text: hasText
+      ? readable.map((body) => body.text || htmlToParagraphs(body.html).join("\n\n")).join("\n\n")
+      : "",
+    html: hasHtml ? readable.map((body) => body.html || escapeAsHtml(body.text)).join("\n") : "",
+  };
+}
+
+/** A nameless text part of another type, such as AMP: one more version of the body, not a file. */
+function isOtherBodyVersion(part: MimePart): boolean {
+  const isText = part.type.value.startsWith("text/") && part.type.value !== "text/calendar";
+  return isText && part.disposition.value !== "attachment" && fileNameOf(part) === undefined;
+}
+
+/**
+ * The pages sent along with a multipart/related mail for its HTML to refer to, each under an id of
+ * its own. The mail itself is the page `start` names, or else the first one.
+ */
+function findResourcePages(
+  part: MimePart,
+  children: ReadonlyArray<MimePart>,
+): ReadonlySet<MimePart> {
+  if (part.type.value !== "multipart/related") return new Set();
+  const isPage = (child: MimePart) =>
+    child.type.value === "text/html" && isReadAsText(child, false);
+  const pages = children.filter(
+    (child) => isPage(child) || child.type.value.startsWith("multipart/"),
+  );
+  const start = contentIdKey(part.type.parameters.get("start") ?? "");
+  const hasStartId = (page: MimePart) =>
+    start !== "" && contentIdKey(page.headers.get("content-id") ?? "") === start;
+  const root = pages.find(hasStartId) ?? pages[0];
+  return new Set(
+    pages.filter((page) => page !== root && isPage(page) && page.headers.has("content-id")),
+  );
+}
+
+function readMultipart(
+  part: MimePart,
+  boundary: string,
+  attachments: Array<ParsedEmlxAttachment>,
+  depth: number,
+): ReadableBody {
+  const prefix = depth === 0 ? "" : `${part.id}.`;
+  const children = splitMultipart(part.body, boundary)
+    .slice(0, MAX_PARTS)
+    .map((raw, index) => toMimePart(`${prefix}${String(index + 1)}`, raw));
+  const resourcePages = findResourcePages(part, children);
+  const bodies = children.map((child) => {
+    if (!resourcePages.has(child)) return readPart(child, attachments, depth + 1);
+    attachments.push(toAttachment(child));
+    return NOTHING_TO_READ;
+  });
+  if (part.type.value !== "multipart/alternative") return joinBodies(bodies);
+  return {
+    text: bodies.find((body) => body.text.length > 0)?.text ?? "",
+    html: bodies.findLast((body) => body.html.length > 0)?.html ?? "",
+  };
+}
+
+function readPart(
+  part: MimePart,
+  attachments: Array<ParsedEmlxAttachment>,
+  depth: number,
+): ReadableBody {
+  const boundary = part.type.parameters.get("boundary");
+  if (part.type.value.startsWith("multipart/") && boundary !== undefined) {
+    return depth < MAX_DEPTH ? readMultipart(part, boundary, attachments, depth) : NOTHING_TO_READ;
+  }
+  if (isReadAsText(part, depth === 0)) return readText(part);
+  if (!isOtherBodyVersion(part)) attachments.push(toAttachment(part));
+  return NOTHING_TO_READ;
+}
+
+function readInviteId(att: ParsedEmlxAttachment): string | undefined {
+  const unfolded = decodeAttachmentBytes(att)
+    .toString("utf8")
+    .replace(/\r?\n[ \t]/g, "");
+  return /^UID:(.+)$/im.exec(unfolded)?.[1]?.trim();
+}
+
+/** An invite is often sent twice: as a nameless body part and as a file. The file is enough. */
+function withoutRepeatedInvite(
+  attachments: ReadonlyArray<ParsedEmlxAttachment>,
+): ReadonlyArray<ParsedEmlxAttachment> {
+  const isNamedInvite = (att: ParsedEmlxAttachment) =>
+    att.mimeType === "application/ics" || /\.ics$/i.test(att.filename);
+  const invites = attachments.filter(isNamedInvite);
+  if (invites.length < 2) return attachments;
+  const extra = invites.find((att) => att.mimeType === "text/calendar");
+  const id = extra && readInviteId(extra);
+  const isRepeated = invites.some((att) => att !== extra && readInviteId(att) === id);
+  return id !== undefined && isRepeated ? attachments.filter((att) => att !== extra) : attachments;
+}
+
+function messageBytes(raw: Buffer): Buffer {
+  const lineEnd = raw.indexOf(0x0a);
+  const declared = Number(raw.toString("latin1", 0, Math.max(0, lineEnd)).trim());
+  if (!Number.isInteger(declared) || declared <= 0) return raw;
+  return raw.subarray(lineEnd + 1, lineEnd + 1 + declared);
+}
+
+/** Parses an Apple Mail `.emlx` / `.partial.emlx` buffer without eagerly decoding attachments. */
+export function parseEmlxBuffer(raw: Buffer, isPartial = false): ParsedEmlxMessage {
+  const root = toMimePart("1", messageBytes(raw));
+  const attachments: Array<ParsedEmlxAttachment> = [];
+  const { text, html } = readPart(root, attachments, 0);
+  return {
+    messageId: root.headers.get("message-id") ?? "",
+    subject: root.headers.get("subject") ?? "",
+    from: root.headers.get("from") ?? "",
+    to: parseAddressHeader(root.headers.get("to")),
+    cc: parseAddressHeader(root.headers.get("cc")),
+    textBody: text,
+    htmlBody: html,
+    isPartial,
+    attachments: withoutRepeatedInvite(attachments),
   };
 }
 
 /** Decodes a lazy parsed `.emlx` attachment slice according to its transfer encoding. */
 export function decodeAttachmentBytes(att: ParsedEmlxAttachment): Buffer {
-  if (att.encoding === "base64") {
-    return Buffer.from(att.rawSlice.toString("ascii").replace(/\s+/g, ""), "base64");
-  }
-  if (att.encoding === "quoted-printable") {
-    return decodeQuotedPrintable(att.rawSlice);
-  }
-  return att.rawSlice;
-}
-
-interface MultipartAcc {
-  textBody: string;
-  htmlBody: string;
-  readonly attachments: Array<ParsedEmlxAttachment>;
-}
-
-function isAttachmentPart(
-  ct: string,
-  disp: string,
-  headers: Map<string, string>,
-  bodyLen: number,
-): boolean {
-  if (disp.startsWith("attachment") || extractFilename(headers) !== undefined) return true;
-  return ct.startsWith("image/") && headers.get("content-id") !== undefined && bodyLen > 0;
-}
-
-function applyMultipartPart(acc: MultipartAcc, partId: string, slice: Buffer, depth: number): void {
-  const { head, body: partBody } = splitHeaderAndBody(slice);
-  const headers = parseHeaders(head);
-  const rawCt = headers.get("content-type") ?? "text/plain";
-  const ct = rawCt.toLowerCase();
-  const disp = (headers.get("content-disposition") ?? "").toLowerCase();
-
-  if (ct.startsWith("multipart/") && depth < 6) {
-    const nestedBoundary = extractBoundary(rawCt);
-    if (nestedBoundary !== undefined) {
-      parseMultipartInto(acc, partBody, {
-        boundary: nestedBoundary,
-        prefix: `${partId}.`,
-        depth: depth + 1,
-      });
-      return;
-    }
-  }
-  if (isAttachmentPart(ct, disp, headers, partBody.length)) {
-    acc.attachments.push(extractAttachmentPart(partId, headers, partBody));
-    return;
-  }
-  if (ct.startsWith("text/plain") && acc.textBody.length === 0) {
-    acc.textBody = decodePartText(partBody, headers);
-  } else if (ct.startsWith("text/html") && acc.htmlBody.length === 0) {
-    acc.htmlBody = decodePartText(partBody, headers);
-  }
-}
-
-function stripBoundaryEol(body: Buffer, start: number, next: number): number {
-  let end = next;
-  if (end > start && body[end - 1] === 0x0a) {
-    end -= 1;
-    if (end > start && body[end - 1] === 0x0d) {
-      end -= 1;
-    }
-  }
-  return end;
-}
-
-function parseMultipartInto(
-  acc: MultipartAcc,
-  body: Buffer,
-  opts: { readonly boundary: string; readonly prefix: string; readonly depth: number },
-): void {
-  const delimiter = Buffer.from(`--${opts.boundary}`);
-  let cursor = body.indexOf(delimiter);
-  let partIdx = 0;
-
-  while (cursor >= 0 && partIdx < 64) {
-    const start = cursor + delimiter.length;
-    if (body[start] === 0x2d && body[start + 1] === 0x2d) {
-      break;
-    }
-    const next = body.indexOf(delimiter, start);
-    if (next < 0) {
-      break;
-    }
-    partIdx += 1;
-    const partEnd = stripBoundaryEol(body, start, next);
-    applyMultipartPart(
-      acc,
-      `${opts.prefix}${String(partIdx)}`,
-      body.subarray(start, partEnd),
-      opts.depth,
-    );
-    cursor = next;
-  }
-}
-
-function buildMessageEnvelope(headers: Map<string, string>, isPartial: boolean) {
-  return {
-    messageId: headers.get("message-id") ?? "",
-    subject: headers.get("subject") ?? "",
-    from: headers.get("from") ?? "",
-    to: splitAddresses(headers.get("to")),
-    cc: splitAddresses(headers.get("cc")),
-    isPartial,
-  };
-}
-
-/** Parses an Apple Mail `.emlx` / `.partial.emlx` buffer without eagerly decoding attachments. */
-export function parseEmlxBuffer(raw: Buffer, isPartial = false): ParsedEmlxMessage {
-  const nl = raw.indexOf(0x0a);
-  const declaredLen = nl > 0 ? Number(raw.subarray(0, nl).toString("ascii").trim()) : 0;
-  const rfc822 =
-    declaredLen > 0 && nl + 1 + declaredLen <= raw.length
-      ? raw.subarray(nl + 1, nl + 1 + declaredLen)
-      : raw;
-  const { head, body } = splitHeaderAndBody(rfc822);
-  const headers = parseHeaders(head);
-  const ct = headers.get("content-type") ?? "text/plain";
-  const boundary = extractBoundary(ct);
-  const base = buildMessageEnvelope(headers, isPartial);
-
-  if (boundary !== undefined) {
-    const acc: MultipartAcc = { textBody: "", htmlBody: "", attachments: [] };
-    parseMultipartInto(acc, body, { boundary, prefix: "", depth: 0 });
-    return {
-      ...base,
-      textBody: acc.textBody,
-      htmlBody: acc.htmlBody,
-      attachments: acc.attachments,
-    };
-  }
-
-  const bodyText = decodePartText(body, headers);
-  const isHtml = ct.toLowerCase().includes("text/html");
-  return {
-    ...base,
-    textBody: isHtml ? "" : bodyText,
-    htmlBody: isHtml ? bodyText : "",
-    attachments: [],
-  };
+  return decodeTransfer(att.rawSlice, att.encoding);
 }
 
 /** Lazily reads and parses an `.emlx` or `.partial.emlx` file from disk. */
 export function readEmlxFile(filePath: string): ParsedEmlxMessage | undefined {
-  if (!NodeFS.existsSync(filePath)) {
-    return undefined;
-  }
-  const raw = NodeFS.readFileSync(filePath);
-  return parseEmlxBuffer(raw, filePath.endsWith(".partial.emlx"));
+  if (!NodeFS.existsSync(filePath)) return undefined;
+  return parseEmlxBuffer(NodeFS.readFileSync(filePath), filePath.endsWith(".partial.emlx"));
 }

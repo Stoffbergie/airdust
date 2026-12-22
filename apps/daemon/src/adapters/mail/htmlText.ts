@@ -20,6 +20,26 @@ const BLOCK_BREAK_TAGS = new Set([
   "blockquote",
 ]);
 
+/** The end of the comment at `start`. One that is never closed runs to the end, as in a browser. */
+function endOfComment(html: string, start: number): number {
+  const end = /--!?>/g;
+  end.lastIndex = start + 4;
+  return end.exec(html) === null ? html.length : end.lastIndex;
+}
+
+/** Leaves out HTML comments. */
+export function withoutComments(html: string): string {
+  const kept: Array<string> = [];
+  let cursor = 0;
+  let commentStart = html.indexOf("<!--");
+  while (commentStart >= 0) {
+    kept.push(html.slice(cursor, commentStart));
+    cursor = endOfComment(html, commentStart);
+    commentStart = html.indexOf("<!--", cursor);
+  }
+  return kept.join("") + html.slice(cursor);
+}
+
 function extractTagInfo(rawTag: string): { readonly closing: boolean; readonly name: string } {
   const trimmed = rawTag.trim();
   const closing = trimmed.startsWith("/");
