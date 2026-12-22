@@ -30,6 +30,15 @@ export const AgentConnectionView = Schema.Struct({
 });
 export type AgentConnectionView = typeof AgentConnectionView.Type;
 
+/** New connection with its one-time token and how to reach the daemon from an assistant. */
+export const AgentConnectResult = Schema.Struct({
+  agentId: Schema.String,
+  token: Schema.String,
+  command: Schema.String,
+  socketPath: Schema.String,
+});
+export type AgentConnectResult = typeof AgentConnectResult.Type;
+
 /** Citation badge resolved across any authorized source for interactive hover cards. */
 export const DraftCitationView = Schema.Struct({
   index: Schema.Number,

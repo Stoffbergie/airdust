@@ -4,6 +4,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   AccountSummary,
   AgentConnectionView,
+  AgentConnectResult,
   MailThreadDetail,
   RsvpHorizonView,
 } from "@airdust/contracts";
@@ -41,9 +42,7 @@ export interface WorkspaceActionContext {
   readonly setSelectedAgentId: (id: string) => void;
   readonly openCalendarEvent: (eventId: string) => void;
   readonly setActiveChannelId: (id: string) => void;
-  readonly setLastConnectedToken: (
-    info: { readonly agentId: string; readonly token: string } | null,
-  ) => void;
+  readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;
 }
 
 /** Input payload for staging a local no-send mail reply. */

@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
 
+import type { AgentConnectResult } from "@airdust/contracts";
+
 import type {
   ActiveModal,
   MailFolderSelection,
@@ -66,10 +68,7 @@ function useOverlayState() {
   const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
   const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>("onboarding");
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
-  const [lastConnectedToken, setLastConnectedToken] = useState<{
-    readonly agentId: string;
-    readonly token: string;
-  } | null>(null);
+  const [lastConnectedToken, setLastConnectedToken] = useState<AgentConnectResult | null>(null);
   return {
     activeModal,
     setActiveModal,

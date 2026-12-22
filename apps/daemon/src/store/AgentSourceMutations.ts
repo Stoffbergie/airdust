@@ -10,7 +10,7 @@ import {
   toMacRecord,
 } from "./AgentConnectionQueries.ts";
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
-import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { hashBearerToken, type StoreDb } from "./StoreDb.ts";
 
 function loadConnectionRow(store: StoreDb, agentId: string): SignedConnectionRow {
@@ -88,6 +88,19 @@ export function setAgentRevoked(
   saveSignedConnection(store, row, { revoked: options.revoked });
 }
 
+function nameNewConnection(store: StoreDb, clientLabel: string): string {
+  const taken = new Set(
+    sqlAll<{ readonly name: string }>(store.db, `SELECT name FROM connections`).map(
+      (row) => row.name,
+    ),
+  );
+  let name = clientLabel;
+  for (let number = 2; taken.has(name); number += 1) {
+    name = `${clientLabel} ${String(number)}`;
+  }
+  return name;
+}
+
 /** Mints a new HMAC-signed local agent connection and returns its one-time bearer token. */
 export function connectNewAgent(
   store: StoreDb,
@@ -121,7 +134,7 @@ export function connectNewAgent(
     )
     .run(
       id,
-      `${options.clientLabel} workspace`,
+      nameNewConnection(store, options.clientLabel),
       options.clientLabel,
       record.tokenHash,
       record.accountIdsJson,

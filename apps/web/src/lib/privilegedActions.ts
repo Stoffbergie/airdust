@@ -1,6 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc, fetchDaemonHealth } from "@airdust/client-runtime/daemonClient";
+import type { AgentConnectResult } from "@airdust/contracts";
 
 import { confirmDesktopPrivilegedAction, isDesktopHost } from "./desktopHost.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -65,7 +66,7 @@ export async function runPrivilegedAction(
   return true;
 }
 
-/** Connects a new local agent after host Touch ID confirmation and reveals its one-time token. */
+/** Connects a new local agent after host Touch ID confirmation and reveals its one-time setup. */
 export async function runConnectAgentAction(
   ctx: WorkspaceActionContext,
   clientLabel: string,
@@ -78,10 +79,9 @@ export async function runConnectAgentAction(
     }
     return false;
   }
-  const minted = res.result as { readonly agentId: string; readonly token: string };
+  const minted = res.result as AgentConnectResult;
   await ctx.refreshSnapshot();
   ctx.setSelectedAgentId(minted.agentId);
   ctx.setLastConnectedToken(minted);
-  toast(`Connected ${clientLabel} locally — copy one-time token in Agents`);
   return true;
 }

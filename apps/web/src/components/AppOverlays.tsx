@@ -112,7 +112,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           onUnlockSlackSession={ws.unlockSlackSession}
           onConnectAgent={(clientLabel, accountIds) => {
             void ws.connectAgent(clientLabel, accountIds).then((ok) => {
-              if (ok) finishOnboardingOverlay(ws, ws.setupOrigin === "agents" ? "agents" : "inbox");
+              if (ok) finishOnboardingOverlay(ws, "agents");
             });
           }}
           onReturnToSettings={() => {

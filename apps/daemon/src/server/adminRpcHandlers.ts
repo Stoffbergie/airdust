@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodePath from "node:path";
+
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
@@ -11,6 +14,7 @@ import {
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
+import { describeAgentSetup } from "./agentSetup.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { optStr, parseSourceConfigPatch, str } from "./rpcHelpers.ts";
 
@@ -39,13 +43,14 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     const accountIds = Array.isArray(p["accountIds"])
       ? p["accountIds"].filter((v): v is string => typeof v === "string")
       : [];
-    return mutate(
-      ctx,
-      connectNewAgent(ctx.store, {
-        clientLabel: str(p, "clientLabel", "Claude Desktop"),
-        accountIds,
-      }),
-    );
+    const minted = connectNewAgent(ctx.store, {
+      clientLabel: str(p, "clientLabel", "Claude Desktop"),
+      accountIds,
+    });
+    return mutate(ctx, {
+      ...minted,
+      ...describeAgentSetup(NodePath.dirname(ctx.store.dbPath)),
+    });
   },
   "sources.saveConfig": (ctx, p) => {
     const { sourceId, patch } = parseSourceConfigPatch(p);

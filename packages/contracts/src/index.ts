@@ -12,6 +12,7 @@ export {
 export {
   AgentActivityView,
   AgentConnectionView,
+  AgentConnectResult,
   AgentDraftDetailView,
   DraftCitationView,
   DraftClaimView,
