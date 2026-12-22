@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import type { ChatProblemKind } from "../chatProblem.ts";
 import {
   type ChromiumCookieRow,
   deriveChromiumAesKey,
@@ -185,20 +186,25 @@ async function deriveTeamsAesFromKeychain(deps?: TeamsTokenStoreDeps): Promise<B
   }
 }
 
-/**
- * Explicitly unlocks the Teams 2 Keychain item on user action and keeps the derived AES key
- * strictly in memory (never written to disk or SQLite).
- */
-export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<{
+/** Outcome of asking macOS for the Teams 2 sign-ins. */
+export interface TeamsUnlockResult {
   readonly ok: boolean;
   readonly accounts: ReadonlyArray<DiscoveredTeamsAccount>;
+  readonly problem?: ChatProblemKind | undefined;
   readonly error?: string | undefined;
-}> {
+}
+
+/**
+ * Reads the Teams 2 key from the Keychain, which may make macOS ask, and keeps the derived AES key
+ * strictly in memory (never written to disk or SQLite).
+ */
+export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<TeamsUnlockResult> {
   const dbPath = deps?.cookiesPath ?? DEFAULT_TEAMS_COOKIES;
   if (!NodeFS.existsSync(dbPath)) {
     return {
       ok: false,
       accounts: [],
+      problem: "signed_out",
       error: "Microsoft Teams desktop profile was not found on this Mac.",
     };
   }
@@ -206,6 +212,7 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<{
     return {
       ok: false,
       accounts: [],
+      problem: "denied",
       error: "Live Microsoft Teams session unlock is only available on macOS.",
     };
   }
@@ -214,6 +221,7 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<{
     return {
       ok: false,
       accounts: [],
+      problem: "denied",
       error: "Keychain access was not granted. Click Allow when macOS prompts for Teams.",
     };
   }
@@ -226,18 +234,11 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<{
     return {
       ok: false,
       accounts: [],
+      problem: "denied",
       error: "Could not read Microsoft Teams cookies. Grant Full Disk Access and try again.",
     };
   }
   const { tokens } = extractTeamsTokensFromRows(rows, aesKey, Math.floor(nowMs / 1000));
-  if (tokens.length === 0) {
-    aesKey.fill(0);
-    return {
-      ok: false,
-      accounts: [],
-      error: "No active Microsoft Teams session was found. Open Microsoft Teams and sign in first.",
-    };
-  }
   lockTeamsSession();
   memoryAesKey = aesKey;
   memoryTokenCache = {
@@ -246,6 +247,14 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<{
     cachedAtMs: nowMs,
     tokens,
   };
+  if (tokens.length === 0) {
+    return {
+      ok: false,
+      accounts: [],
+      problem: "signed_out",
+      error: "No active Microsoft Teams session was found. Open Microsoft Teams and sign in first.",
+    };
+  }
   return { ok: true, accounts: discoverUnlockedTeamsAccounts(deps) };
 }
 

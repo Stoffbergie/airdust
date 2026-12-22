@@ -6,12 +6,12 @@ import type { ConfiguredSourceId } from "@airdust/contracts";
 
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { syncChatPresence } from "./chatPresence.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
 import { findEnvelopeIndex } from "./mail/mailPaths.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
 import type { SyncHealth } from "./SyncHealth.ts";
-import { syncLiveDesktopProviders } from "./syncLiveProviders.ts";
 import { syncMailFromDisk } from "./syncMailFromDisk.ts";
 import { syncNotesFromDisk, syncRemindersFromDisk } from "./syncNotesReminders.ts";
 
@@ -87,7 +87,7 @@ export async function runLiveSyncPass(
     ([source, syncSource]) => [source, () => health.track(source, syncSource)] as const,
   );
   const providers: ReadonlyArray<readonly [string, () => void]> = [
-    ["desktop-providers", () => syncLiveDesktopProviders(store)],
+    ["desktop-providers", () => syncChatPresence(store)],
     ...(options.canReadProtectedSources ? trackedSources : []),
     ["snooze-wake", () => wakeDueSnoozedItems(store, nowMs)],
   ];

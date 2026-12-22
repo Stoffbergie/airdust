@@ -12,8 +12,6 @@ import {
   syncEventKitInviteProjection,
   upsertEventKitCalendarAccount,
 } from "./calendar/eventKitProjection.ts";
-import { detectSlackInstallFlavor } from "./slack/slackSessionReader.ts";
-import { hasTeamsLocalProfile } from "./teams/tokenStore.ts";
 
 const EVENTKIT_UPSERT_SQL = `INSERT INTO calendar_events(
   id, account_id, source, calendar_id, calendar_label, provider_event_id, occurrence_key, ical_uid,
@@ -44,46 +42,6 @@ function resolveDefaultCalendarHelperPath(): string {
     "release",
     "airdust-calendar-helper",
   );
-}
-
-function syncLiveChatPresence(store: StoreDb): void {
-  const hasLiveTeams =
-    sqlAll<{ readonly id: string }>(
-      store.db,
-      `SELECT id FROM accounts WHERE source = 'teams' AND freshness = 'live' LIMIT 1`,
-    ).length > 0;
-  if (!hasLiveTeams && hasTeamsLocalProfile()) {
-    store.upsertAccount({
-      id: "teams:local:detected",
-      source: "teams",
-      displayName: "Microsoft Teams (unlock to sync)",
-      label: "Teams",
-      address: "Local Teams 2 cache",
-      isPersonal: false,
-      freshness: "stale",
-      enabled: true,
-      signatureText: "",
-    });
-  }
-  const hasLiveSlack =
-    sqlAll<{ readonly id: string }>(
-      store.db,
-      `SELECT id FROM accounts WHERE source = 'slack' AND freshness = 'live' LIMIT 1`,
-    ).length > 0;
-  const slackFlavor = detectSlackInstallFlavor();
-  if (!hasLiveSlack && slackFlavor !== undefined) {
-    store.upsertAccount({
-      id: `slack:${slackFlavor}:detected`,
-      source: "slack",
-      displayName: `Slack Desktop (${slackFlavor}, unlock to sync)`,
-      label: "Slack",
-      address: "Local Slack Desktop cache",
-      isPersonal: false,
-      freshness: "stale",
-      enabled: true,
-      signatureText: "",
-    });
-  }
 }
 
 function resolveEventKitFields(
@@ -231,9 +189,4 @@ export async function syncLiveEventKitAsync(
   });
   store.bumpRevision();
   return { status: "granted", changed: true };
-}
-
-/** Probes local macOS zero-sign-in chat providers (Teams 2, Slack Desktop) read-only. */
-export function syncLiveDesktopProviders(store: StoreDb): void {
-  syncLiveChatPresence(store);
 }

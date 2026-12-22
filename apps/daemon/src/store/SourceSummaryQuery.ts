@@ -1,31 +1,12 @@
 import type {
-  AccountSummary,
   AdapterFreshness,
   ConfiguredSourceId,
-  SourceConfigMap,
   SourceKind,
   SourceStatusSummary,
-  SystemPermissionsState,
 } from "@airdust/contracts";
 
-/** Context used to project real source status summaries for onboarding and Settings. */
-export interface SourceSummaryContext {
-  readonly configs: SourceConfigMap;
-  readonly accounts: ReadonlyArray<AccountSummary>;
-  readonly mode: "live" | "local-fixtures";
-  readonly permissions: SystemPermissionsState;
-  readonly failingSources: ReadonlyArray<ConfiguredSourceId>;
-  readonly liveNoteFolders: number;
-  readonly liveReminderLists: number;
-}
-
-function countEnabled(flags: ReadonlyArray<boolean>): number {
-  return flags.filter(Boolean).length;
-}
-
-function plural(n: number, singular: string): string {
-  return `${String(n)} ${n === 1 ? singular : `${singular}s`}`;
-}
+import { buildSlackSourceSummary, buildTeamsSourceSummary } from "./chatSourceSummary.ts";
+import { countEnabled, plural, type SourceSummaryContext } from "./sourceSummaryContext.ts";
 
 function freshnessFor(ctx: SourceSummaryContext, src: SourceKind): AdapterFreshness {
   return (
@@ -156,48 +137,13 @@ function withProblem(ctx: SourceSummaryContext, source: SourceStatusSummary): So
 /** Projects all 6 source status rows from live daemon accounts, notes, reminders, and permissions. */
 export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<SourceStatusSummary> {
   const fdaDenied = ctx.mode === "live" && ctx.permissions.fullDiskAccess === "denied";
-  const teamsAccounts = ctx.accounts.filter((a) => a.source === "teams");
-  const liveTeamsAccounts = teamsAccounts.filter((a) => a.freshness === "live");
-  const slackAccounts = ctx.accounts.filter((a) => a.source === "slack");
-  const liveSlackAccounts = slackAccounts.filter((a) => a.freshness === "live");
-  const teamsN = countEnabled(Object.values(ctx.configs.teams.channels));
-  const slackN = countEnabled(Object.values(ctx.configs.slack.channels));
-  let teamsSummary = `Tidewell · ${plural(teamsN, "channel")}`;
-  if (ctx.mode === "live") {
-    teamsSummary =
-      liveTeamsAccounts.length > 0
-        ? `${plural(liveTeamsAccounts.length, "tenant")} connected`
-        : (teamsAccounts[0]?.displayName ?? "Not detected");
-  }
-  let slackSummary = "Not configured";
-  if (ctx.mode === "live") {
-    slackSummary =
-      liveSlackAccounts.length > 0
-        ? `${plural(liveSlackAccounts.length, "workspace")} connected`
-        : (slackAccounts[0]?.displayName ?? "Not detected");
-  } else if (ctx.configs.slack.connected) {
-    slackSummary = `Acme Studio · ${plural(slackN, "channel")}`;
-  }
-
   const sources: Array<SourceStatusSummary> = [
     buildMailSourceSummary(ctx, fdaDenied),
-    {
-      id: "teams",
-      name: "Microsoft Teams",
-      summary: teamsSummary,
-      configured: ctx.mode === "live" ? liveTeamsAccounts.length > 0 : teamsN > 0,
-      freshness: freshnessFor(ctx, "teams"),
-    },
+    buildTeamsSourceSummary(ctx),
     buildCalendarSourceSummary(ctx),
     buildNotesSourceSummary(ctx, fdaDenied),
     buildRemindersSourceSummary(ctx, fdaDenied),
-    {
-      id: "slack",
-      name: "Slack",
-      summary: slackSummary,
-      configured: ctx.mode === "live" ? liveSlackAccounts.length > 0 : ctx.configs.slack.connected,
-      freshness: freshnessFor(ctx, "slack"),
-    },
+    buildSlackSourceSummary(ctx),
   ];
   return sources.map((source) => withProblem(ctx, source));
 }

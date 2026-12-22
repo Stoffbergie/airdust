@@ -2,7 +2,13 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import { type ChatAccountJob, syncChatSource } from "../chatSourceSync.ts";
 import type { SlackApiDeps, SlackWorkspaceSession } from "./slackApi.ts";
 import { createSlackDriver } from "./slackDriver.ts";
-import { isSlackSessionUnlocked, listUnlockedSlackSessions } from "./slackSessionReader.ts";
+import {
+  dropSlackSession,
+  isSlackSessionUnlocked,
+  listUnlockedSlackSessions,
+  readMissingSlackSessionProblem,
+  refreshSlackSessions,
+} from "./slackSessionReader.ts";
 
 /** Outcome summary of a live Slack Desktop sync pass. */
 export interface SlackSyncOutcome {
@@ -26,7 +32,6 @@ function toAccountJob(
       label: session.teamName,
       address: session.userName,
       isPersonal: false,
-      freshness: "live",
       enabled: true,
       signatureText: "",
       metaJson: JSON.stringify({
@@ -36,6 +41,7 @@ function toAccountJob(
       }),
     },
     driver: createSlackDriver(store, session, deps),
+    onSignedOut: () => dropSlackSession(session),
   };
 }
 
@@ -50,15 +56,13 @@ export async function syncLiveSlackAsync(
   if (!isSlackSessionUnlocked()) {
     return { unlocked: false, workspacesSynced: 0, channelsSynced: 0, messagesSynced: 0 };
   }
+  refreshSlackSessions();
   const jobs = listUnlockedSlackSessions().map((session) => toAccountJob(store, session, deps));
-  if (jobs.length > 0) {
-    store.db
-      .prepare(
-        `DELETE FROM accounts WHERE id IN ('slack:dmg:detected', 'slack:app-store:detected')`,
-      )
-      .run();
-  }
-  const result = await syncChatSource(store, jobs);
+  const result = await syncChatSource(store, {
+    source: "slack",
+    jobs,
+    missingProblem: readMissingSlackSessionProblem(),
+  });
   return {
     unlocked: true,
     workspacesSynced: result.accountsSynced,

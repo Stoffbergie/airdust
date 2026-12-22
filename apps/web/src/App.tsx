@@ -13,6 +13,7 @@ import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
 import { canOpenActivity } from "./lib/workspaceSlices.ts";
+import type { SourceSetupId } from "./lib/workspaceTypes.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -205,14 +206,26 @@ function resolveWorkspaceProblem(ws: Workspace): WorkspaceProblem | null {
   if (connectionProblem !== null) return { message: connectionProblem };
   const troubled = ws.sources.filter((entry) => entry.notice !== undefined);
   const lostAccess = troubled.find((entry) => entry.freshness === "permission_required");
-  const source = lostAccess ?? troubled[0];
+  const signedOut = troubled.find((entry) => entry.freshness === "reconnect_required");
+  const source = lostAccess ?? signedOut ?? troubled[0];
   if (source?.notice === undefined) return null;
-  if (source.freshness !== "permission_required") return { message: source.notice };
-  const openPermissions = () => {
+  const openSetup = (step: SourceSetupId) => {
     ws.setSetupOrigin("settings");
-    ws.setSetupStep("permissions");
+    ws.setSetupStep(step);
   };
-  return { message: source.notice, fix: { label: "Fix access", onSelect: openPermissions } };
+  if (source.freshness === "permission_required") {
+    return {
+      message: source.notice,
+      fix: { label: "Fix access", onSelect: () => openSetup("permissions") },
+    };
+  }
+  if (source.freshness === "reconnect_required") {
+    return {
+      message: source.notice,
+      fix: { label: "Reconnect", onSelect: () => openSetup(source.id) },
+    };
+  }
+  return { message: source.notice };
 }
 
 /** Root UI shell for Airdust powered live by `airdustd` over RPC + SSE push. */

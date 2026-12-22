@@ -1,4 +1,5 @@
 import type { ParsedChatMessage } from "../chatMessage.ts";
+import { classifyChatProblem } from "../chatProblem.ts";
 import { fetchSlackConversations, type ParsedSlackConversation } from "./slackConversations.ts";
 import {
   asRecord,
@@ -31,32 +32,43 @@ function formatSlackAccountId(teamId: string, userId: string): string {
   return `slack:${teamId}:${userId}`;
 }
 
-/** Validates an in-memory `xoxc-` token + `d` cookie pair via `auth.test`. */
+function parseSlackSession(
+  data: Record<string, unknown>,
+  credentials: { readonly xoxcToken: string; readonly dCookie: string },
+): SlackWorkspaceSession | undefined {
+  const teamId = asString(data["team_id"]);
+  const userId = asString(data["user_id"]);
+  if (teamId.length === 0 || userId.length === 0) return undefined;
+  const rawEnterpriseId = asString(data["enterprise_id"]);
+  const enterpriseId = rawEnterpriseId || (teamId.startsWith("E") ? teamId : undefined);
+  const isEnterpriseOrg = teamId.startsWith("E") || data["is_enterprise_install"] === true;
+  return {
+    accountId: formatSlackAccountId(teamId, userId),
+    teamId,
+    teamName: asString(data["team"]) || teamId,
+    userId,
+    userName: asString(data["user"]) || userId,
+    ...credentials,
+    ...(enterpriseId !== undefined ? { enterpriseId } : {}),
+    ...(isEnterpriseOrg ? { isEnterpriseOrg: true } : {}),
+  };
+}
+
+/**
+ * Validates an in-memory `xoxc-` token + `d` cookie pair via `auth.test`. Returns nothing when
+ * Slack rejects the pair and throws when Slack gave no answer.
+ */
 export async function slackAuthTest(
   xoxcToken: string,
   dCookie: string,
   deps?: SlackApiDeps,
 ): Promise<SlackWorkspaceSession | undefined> {
+  const credentials = { xoxcToken, dCookie };
   try {
-    const data = await slackPostForm("auth.test", { xoxcToken, dCookie }, {}, deps);
-    const teamId = asString(data["team_id"]);
-    const userId = asString(data["user_id"]);
-    if (teamId.length === 0 || userId.length === 0) return undefined;
-    const rawEnterpriseId = asString(data["enterprise_id"]);
-    const enterpriseId = rawEnterpriseId || (teamId.startsWith("E") ? teamId : undefined);
-    const isEnterpriseOrg = teamId.startsWith("E") || data["is_enterprise_install"] === true;
-    return {
-      accountId: formatSlackAccountId(teamId, userId),
-      teamId,
-      teamName: asString(data["team"]) || teamId,
-      userId,
-      userName: asString(data["user"]) || userId,
-      xoxcToken,
-      dCookie,
-      ...(enterpriseId !== undefined ? { enterpriseId } : {}),
-      ...(isEnterpriseOrg ? { isEnterpriseOrg: true } : {}),
-    };
-  } catch {
+    return parseSlackSession(await slackPostForm("auth.test", credentials, {}, deps), credentials);
+  } catch (err) {
+    const problem = classifyChatProblem(err);
+    if (problem === "unreachable" || problem === "rate_limited") throw err;
     return undefined;
   }
 }
