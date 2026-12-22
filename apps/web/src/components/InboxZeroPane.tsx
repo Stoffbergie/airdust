@@ -8,6 +8,7 @@ interface InboxZeroPaneProps {
   readonly accountFilter?: string | null | undefined;
   readonly totalIndexedItems: number;
   readonly hasAccounts?: boolean | undefined;
+  readonly readingFirstTime: boolean;
   readonly nextUpcomingEvent?: { readonly title: string; readonly timeLabel: string } | undefined;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onOpenSources?: (() => void) | undefined;
@@ -41,11 +42,19 @@ export function InboxZeroPane({
   accountFilter = null,
   totalIndexedItems,
   hasAccounts = true,
+  readingFirstTime,
   nextUpcomingEvent,
   onClearFilter,
   onOpenSources,
 }: InboxZeroPaneProps) {
   const unconfigured = !hasAccounts && totalIndexedItems === 0 && accountFilter === null;
+  if (readingFirstTime) {
+    return (
+      <main className="airdust-sheet-canvas flex min-w-0 items-center justify-center text-[13px] text-ink-muted">
+        Reading your mail, notes and reminders for the first time…
+      </main>
+    );
+  }
   const copy = resolveZeroCopy(unconfigured, accountFilter, nextUpcomingEvent);
 
   let actions: ReactNode;

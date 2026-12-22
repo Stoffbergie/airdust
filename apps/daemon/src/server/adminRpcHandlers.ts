@@ -1,6 +1,7 @@
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
+import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
   approvePendingAgentScope,
   connectNewAgent,
@@ -49,13 +50,15 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "sources.saveConfig": (ctx, p) => {
     const { sourceId, patch } = parseSourceConfigPatch(p);
+    const previousStartMode = querySourceConfigs(ctx.store.db).mail.startMode;
     saveSourceConfig(
       ctx.store,
       sourceId as ConfiguredSourceId,
       patch as SourceConfigMap[ConfiguredSourceId],
       ctx.mode,
     );
-    ctx.onSourcesChanged?.();
+    const nextStartMode = querySourceConfigs(ctx.store.db).mail.startMode;
+    ctx.onSourcesChanged?.(nextStartMode !== previousStartMode);
     return mutate(ctx);
   },
   "accounts.update": (ctx, p) => {

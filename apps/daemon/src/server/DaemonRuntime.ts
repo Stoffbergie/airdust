@@ -5,14 +5,7 @@ import * as NodePath from "node:path";
 
 import { defaultDataDir } from "@airdust/shared/dataDir";
 
-import {
-  lockAllChatSessions,
-  syncLiveEventKitAsync,
-  syncUnlockedChatProviders,
-  unlockAndSyncSlack,
-  unlockAndSyncTeams,
-} from "../adapters/chatSyncCoordinator.ts";
-import { runProviderSyncPass } from "../adapters/syncAllProviders.ts";
+import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { migrateLegacyMacDataDir } from "../store/legacyMigration.ts";
 import { sqlGet } from "../store/queryRows.ts";
@@ -21,6 +14,7 @@ import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
 import { SearchLane } from "../store/SearchLane.ts";
 import { hashBearerToken, loadOrCreateMacSecret, StoreDb } from "../store/StoreDb.ts";
 import { dispatchDaemonRpc } from "./DaemonRpcHandlers.ts";
+import { LiveSyncEngine } from "./LiveSyncEngine.ts";
 import { WritebackCoordinator } from "./WritebackCoordinator.ts";
 
 /** Options for bootstrapping the local `airdustd` runtime. */
@@ -35,7 +29,6 @@ export interface DaemonRuntimeOptions {
 
 const DEFAULT_FIXTURE_NOW_MS = Date.UTC(2026, 11, 8, 9, 45);
 const DEFAULT_LIVE_SYNC_INTERVAL_MS = 15_000;
-const DEFAULT_LIVE_CHAT_SYNC_INTERVAL_MS = 60_000;
 
 /** Core daemon runtime coordinating `StoreDb`, `SearchLane`, `ScopeGuard`, and provider sync. */
 export class DaemonRuntime {
@@ -46,12 +39,7 @@ export class DaemonRuntime {
   readonly daemonVersion = "0.2.2";
   private readonly listeners = new Set<(revision: number) => void>();
   private readonly writeback: WritebackCoordinator;
-  private syncTimer: ReturnType<typeof setInterval> | undefined;
-  private eventKitInFlight = false;
-  private chatSyncInFlight = false;
-  private lastChatSyncAtMs = 0;
-  private lastEventKitStatus: "unknown" | "granted" | "denied" = "unknown";
-  private closed = false;
+  private readonly liveSync: LiveSyncEngine | undefined;
 
   constructor(options: DaemonRuntimeOptions = {}) {
     this.dataDir = defaultDataDir({
@@ -91,83 +79,34 @@ export class DaemonRuntime {
       dataDir: this.dataDir,
       onNotify: () => this.notifyListeners(),
       onRefreshEventKit: () => {
-        void this.refreshLiveEventKit();
+        void this.liveSync?.refreshEventKit();
       },
     });
-    this.syncAllSources();
     if (this.mode === "live") {
-      void this.refreshLiveEventKit();
+      this.liveSync = new LiveSyncEngine({
+        store: this.store,
+        intervalMs: options.syncIntervalMs ?? DEFAULT_LIVE_SYNC_INTERVAL_MS,
+        onChanged: () => this.notifyListeners(),
+        runOutboxTick: () => this.writeback.runOutboxTick(),
+      });
+    } else {
+      this.syncFixtures();
     }
     this.searchLane = new SearchLane(this.store);
-    const intervalMs =
-      options.syncIntervalMs ?? (this.mode === "live" ? DEFAULT_LIVE_SYNC_INTERVAL_MS : 0);
-    if (intervalMs > 0) {
-      this.startSyncLoop(intervalMs);
-    }
+  }
+
+  /** Begins reading live sources; call once the daemon can already answer requests. */
+  startLiveSync(): void {
+    this.liveSync?.start();
+  }
+
+  /** Ends live syncing after the source being read now, so a shutdown is not held up by the rest. */
+  stopLiveSync(): void {
+    this.liveSync?.stop();
   }
 
   nowMs(): number {
     return this.mode === "local-fixtures" ? DEFAULT_FIXTURE_NOW_MS : Date.now();
-  }
-
-  private async refreshLiveEventKit(): Promise<void> {
-    if (this.closed || this.mode !== "live" || this.eventKitInFlight) {
-      return;
-    }
-    this.eventKitInFlight = true;
-    try {
-      const outcome = await syncLiveEventKitAsync(this.store);
-      if (outcome.status === "granted" || outcome.status === "denied") {
-        this.lastEventKitStatus = outcome.status;
-      }
-      if (outcome.changed && !this.closed) {
-        this.notifyListeners();
-      }
-    } catch {
-      void 0;
-    } finally {
-      this.eventKitInFlight = false;
-    }
-  }
-
-  private async refreshLiveChat(): Promise<void> {
-    if (this.closed || this.mode !== "live" || this.chatSyncInFlight) {
-      return;
-    }
-    const now = Date.now();
-    if (now - this.lastChatSyncAtMs < DEFAULT_LIVE_CHAT_SYNC_INTERVAL_MS) {
-      return;
-    }
-    this.chatSyncInFlight = true;
-    this.lastChatSyncAtMs = now;
-    try {
-      const changed = await syncUnlockedChatProviders(this.store);
-      if (changed && !this.closed) {
-        this.notifyListeners();
-      }
-    } catch {
-      void 0;
-    } finally {
-      this.chatSyncInFlight = false;
-    }
-  }
-
-  private startSyncLoop(intervalMs: number): void {
-    this.syncTimer = setInterval(() => {
-      const before = this.store.revision;
-      try {
-        this.syncAllSources();
-      } catch {
-        return;
-      }
-      if (this.store.revision !== before) {
-        this.notifyListeners();
-      }
-      void this.refreshLiveEventKit();
-      void this.refreshLiveChat();
-      void this.writeback.runOutboxTick();
-    }, intervalMs);
-    this.syncTimer.unref();
   }
 
   private resolveScopedDbForToken(rawToken: string): ScopedDb | undefined {
@@ -217,13 +156,8 @@ export class DaemonRuntime {
     });
   }
 
-  syncAllSources(forceMail = false): void {
-    runProviderSyncPass(this.store, {
-      mode: this.mode,
-      dataDir: this.dataDir,
-      nowMs: this.nowMs(),
-      forceMail,
-    });
+  private syncFixtures(): void {
+    syncFixtureProviders(this.store, { dataDir: this.dataDir, nowMs: this.nowMs() });
   }
 
   subscribe(listener: (revision: number) => void): () => void {
@@ -248,31 +182,19 @@ export class DaemonRuntime {
         daemonVersion: this.daemonVersion,
         mode: this.mode,
         nowMs: () => this.nowMs(),
-        lastEventKitStatus: () => this.lastEventKitStatus,
-        onSourcesChanged: () => {
-          this.syncAllSources(true);
-          if (this.mode === "live") {
-            void this.refreshLiveEventKit();
-          }
+        liveSyncState: () => this.liveSync?.state(),
+        onSourcesChanged: (mailStartModeChanged) => {
+          if (this.liveSync === undefined) this.syncFixtures();
+          else this.liveSync.requestProviderSync({ reingestMail: mailStartModeChanged });
         },
         onRecheckPermissions: async () => {
-          this.syncAllSources();
-          if (this.mode === "live") {
-            await this.refreshLiveEventKit();
-          }
+          this.liveSync?.requestProviderSync({ reingestMail: false });
+          await this.liveSync?.refreshEventKit();
           this.store.bumpRevision();
           this.notifyListeners();
         },
-        onUnlockTeamsSession: async () => {
-          const res = await unlockAndSyncTeams(this.store);
-          if (res.ok) this.notifyListeners();
-          return res;
-        },
-        onUnlockSlackSession: async () => {
-          const res = await unlockAndSyncSlack(this.store);
-          if (res.ok) this.notifyListeners();
-          return res;
-        },
+        onUnlockTeamsSession: () => this.liveSync?.unlockTeams(),
+        onUnlockSlackSession: () => this.liveSync?.unlockSlack(),
         onMailWriteback: (inboxId, action) => this.writeback.triggerMailWriteback(inboxId, action),
         onCancelMailWriteback: (inboxId) => this.writeback.cancelPendingMailWriteback(inboxId),
         resolveCalendarEventId: (eventId) => this.writeback.resolveCalendarEventId(eventId),
@@ -304,13 +226,8 @@ export class DaemonRuntime {
   }
 
   close(): void {
-    this.closed = true;
-    if (this.syncTimer !== undefined) {
-      clearInterval(this.syncTimer);
-      this.syncTimer = undefined;
-    }
+    this.stopLiveSync();
     this.writeback.dispose();
-    lockAllChatSessions();
     this.searchLane.close();
     this.store.close();
   }

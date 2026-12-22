@@ -288,6 +288,7 @@ export class DaemonServer {
     } finally {
       process.umask(prevUmask);
     }
+    this.runtime.startLiveSync();
     return {
       port: this.actualPort,
       socketPath: this.socketPath,
@@ -297,6 +298,7 @@ export class DaemonServer {
   }
 
   async stop(): Promise<void> {
+    this.runtime.stopLiveSync();
     for (const client of this.sseClients) {
       client.end();
     }

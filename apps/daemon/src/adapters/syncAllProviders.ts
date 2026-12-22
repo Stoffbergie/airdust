@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodePath from "node:path";
+import * as NodeTimersPromises from "node:timers/promises";
 
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -12,58 +13,66 @@ import { syncNotesFromDisk, syncRemindersFromDisk } from "./syncNotesReminders.t
 
 const lastSyncErrorByLabel = new Map<string, string>();
 
+/** Logs a provider failure once per distinct message so a broken source does not flood the log. */
+export function reportSyncError(label: string, err: unknown): void {
+  const message = err instanceof Error ? err.message : String(err);
+  if (lastSyncErrorByLabel.get(label) === message) return;
+  lastSyncErrorByLabel.set(label, message);
+  const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
+  process.stderr.write(`[airdustd] ${label} sync failed: ${detail}\n`);
+}
+
 function runSafely(label: string, task: () => void): void {
   try {
     task();
     lastSyncErrorByLabel.delete(label);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (lastSyncErrorByLabel.get(label) === message) return;
-    lastSyncErrorByLabel.set(label, message);
-    const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
-    process.stderr.write(`[airdustd] ${label} sync failed: ${detail}\n`);
+    reportSyncError(label, err);
   }
 }
 
-/** Runs one complete provider sync pass with per-provider failure isolation. */
-export function runProviderSyncPass(
+/** Loads the seeded demo sources used by the local fixture mode. */
+export function syncFixtureProviders(
+  store: StoreDb,
+  options: { readonly dataDir: string; readonly nowMs: number },
+): void {
+  const { nowMs } = options;
+  const fixtures = ensureLocalProviderFixtures(
+    NodePath.join(options.dataDir, "local-fixtures"),
+    nowMs,
+  );
+  runSafely("fixture-mail", () =>
+    syncMailFromDisk(store, { mailRoot: fixtures.mailRoot, nowMs, isFixture: true }),
+  );
+  runSafely("fixture-notes", () => syncNotesFromDisk(store, fixtures.notesDbPath, true));
+  runSafely("fixture-reminders", () => syncRemindersFromDisk(store, fixtures.remindersDir, true));
+  runSafely("fixture-chat", () => syncChatData(store, nowMs));
+  runSafely("fixture-calendar", () => syncCalendarAndAgents(store, nowMs));
+  runSafely("snooze-wake", () => wakeDueSnoozedItems(store, nowMs));
+}
+
+/** Syncs each live source in turn, letting waiting requests through between sources. */
+export async function runLiveSyncPass(
   store: StoreDb,
   options: {
-    readonly mode: "live" | "local-fixtures";
-    readonly dataDir: string;
     readonly nowMs: number;
-    readonly forceMail?: boolean | undefined;
+    readonly reingestMail: boolean;
+    readonly shouldStop: () => boolean;
+    readonly onProviderSynced: () => void;
   },
-): void {
-  if (options.mode === "local-fixtures") {
-    const fixturePaths = ensureLocalProviderFixtures(
-      NodePath.join(options.dataDir, "local-fixtures"),
-      options.nowMs,
-    );
-    runSafely("fixture-mail", () =>
-      syncMailFromDisk(store, {
-        mailRoot: fixturePaths.mailRoot,
-        nowMs: options.nowMs,
-        isFixture: true,
-      }),
-    );
-    runSafely("fixture-notes", () => syncNotesFromDisk(store, fixturePaths.notesDbPath, true));
-    runSafely("fixture-reminders", () =>
-      syncRemindersFromDisk(store, fixturePaths.remindersDir, true),
-    );
-    runSafely("fixture-chat", () => syncChatData(store, options.nowMs));
-    runSafely("fixture-calendar", () => syncCalendarAndAgents(store, options.nowMs));
-  } else {
-    runSafely("mail", () =>
-      syncMailFromDisk(store, {
-        nowMs: options.nowMs,
-        isFixture: false,
-        force: options.forceMail,
-      }),
-    );
-    runSafely("notes", () => syncNotesFromDisk(store, undefined, false));
-    runSafely("reminders", () => syncRemindersFromDisk(store, undefined, false));
-    runSafely("desktop-providers", () => syncLiveDesktopProviders(store));
+): Promise<void> {
+  const { nowMs, reingestMail } = options;
+  const providers: ReadonlyArray<readonly [string, () => void]> = [
+    ["notes", () => syncNotesFromDisk(store, undefined, false)],
+    ["reminders", () => syncRemindersFromDisk(store, undefined, false)],
+    ["desktop-providers", () => syncLiveDesktopProviders(store)],
+    ["mail", () => syncMailFromDisk(store, { nowMs, isFixture: false, force: reingestMail })],
+    ["snooze-wake", () => wakeDueSnoozedItems(store, nowMs)],
+  ];
+  for (const [label, syncProvider] of providers) {
+    await NodeTimersPromises.setImmediate();
+    if (options.shouldStop()) return;
+    runSafely(label, syncProvider);
+    options.onProviderSynced();
   }
-  runSafely("snooze-wake", () => wakeDueSnoozedItems(store, options.nowMs));
 }

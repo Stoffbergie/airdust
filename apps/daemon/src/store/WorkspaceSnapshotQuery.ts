@@ -26,6 +26,12 @@ import { DAY_MS, sqlGet } from "./queryRows.ts";
 import { queryContactsAndOutbox, queryNotesAndReminders } from "./SnapshotExtrasQuery.ts";
 import { summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 
+/** What the live sync engine currently knows, projected into the snapshot. */
+export interface LiveSyncState {
+  readonly eventKitStatus: "unknown" | "granted" | "denied";
+  readonly firstSyncPending: boolean;
+}
+
 function collectRsvpById(
   calendarEvents: ReadonlyArray<WorkspaceSnapshot["calendarEvents"][number]>,
 ): Record<string, RsvpStatus> {
@@ -88,11 +94,11 @@ function buildPermissionsState(
   db: DatabaseSync,
   mode: "live" | "local-fixtures",
   accounts: ReadonlyArray<AccountSummary>,
-  lastEventKitStatus?: "unknown" | "granted" | "denied",
+  liveSync: LiveSyncState | undefined,
 ): SystemPermissionsState {
   return {
     fullDiskAccess: probeFullDiskAccess(mode),
-    calendar: resolveCalendarPermission(mode, accounts, lastEventKitStatus ?? "unknown"),
+    calendar: resolveCalendarPermission(mode, accounts, liveSync?.eventKitStatus ?? "unknown"),
     onboardingCompleted: queryOnboardingCompleted(db, mode),
   };
 }
@@ -151,12 +157,12 @@ export function queryWorkspaceSnapshot(
     readonly allowSend: boolean;
     readonly allowWriteback: boolean;
     readonly nowMs: number;
-    readonly lastEventKitStatus?: "unknown" | "granted" | "denied" | undefined;
+    readonly liveSync: LiveSyncState | undefined;
   },
 ): WorkspaceSnapshot {
   const accounts = projectAccountsWithChatLockState(db, options.mode);
   const sourceConfigs = querySourceConfigs(db);
-  const permissions = buildPermissionsState(db, options.mode, accounts, options.lastEventKitStatus);
+  const permissions = buildPermissionsState(db, options.mode, accounts, options.liveSync);
   const enabledAccounts = accounts.filter((a) => a.enabled).map((a) => a.id);
   const monthWindow = resolveSnapshotMonthWindow(options.nowMs, options.mode === "local-fixtures");
   const calendarEvents = queryVisibleCalendarEvents(db, {
@@ -178,6 +184,7 @@ export function queryWorkspaceSnapshot(
   return {
     daemonVersion: options.daemonVersion,
     mode: options.mode,
+    firstSyncPending: options.liveSync?.firstSyncPending ?? false,
     allowSend: options.allowSend,
     allowWriteback: options.allowWriteback,
     nowMs: options.nowMs,

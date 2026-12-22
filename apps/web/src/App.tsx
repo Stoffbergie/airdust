@@ -20,6 +20,8 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       : undefined;
   const filterLabel =
     filterAccount !== undefined ? filterAccount.label || filterAccount.address : ws.accountFilter;
+  const readingFirstTime =
+    ws.snapshot?.firstSyncPending === true && !ws.accounts.some((a) => a.source === "mail");
   const isSettledOrSnoozed =
     ws.activeMailFolder?.role === "settled" || ws.activeMailFolder?.role === "snoozed";
   return (
@@ -36,6 +38,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       peekCache={ws.peekCache}
       totalIndexedItems={ws.snapshot?.totalIndexedItems ?? 0}
       hasAccounts={ws.accounts.length > 0}
+      readingFirstTime={readingFirstTime}
       nextUpcomingEvent={ws.snapshot?.nextUpcomingEvent}
       allowSend={ws.snapshot?.allowSend ?? false}
       shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
