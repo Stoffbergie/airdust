@@ -149,7 +149,7 @@ export class DaemonServer {
         }
       }
       const result = await this.runtime.dispatchUiRpc(method, params);
-      sendJson(res, 200, { ok: true, result, revision: this.runtime.store.revision });
+      sendJson(res, 200, { ok: true, result, revision: this.runtime.revisionForWindow() });
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : "RPC failed" });
     }
@@ -168,7 +168,7 @@ export class DaemonServer {
       allowSend: this.runtime.store.allowSend,
       allowWriteback: this.runtime.store.allowWriteback,
       requireHostConfirmation: this.requireHostConfirmation,
-      revision: this.runtime.store.revision,
+      revision: this.runtime.revisionForWindow(),
     });
   }
 
@@ -186,7 +186,7 @@ export class DaemonServer {
       "cache-control": "no-cache",
       connection: "keep-alive",
     });
-    res.write(`data: ${JSON.stringify({ revision: this.runtime.store.revision })}\n\n`);
+    res.write(`data: ${JSON.stringify({ revision: this.runtime.revisionForWindow() })}\n\n`);
     this.sseClients.add(res);
     req.on("close", () => this.sseClients.delete(res));
   }

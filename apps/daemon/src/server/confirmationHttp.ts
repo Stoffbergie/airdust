@@ -94,7 +94,7 @@ export async function handleConfirmHttpRequest(
       return true;
     }
     const result = await ctx.runtime.dispatchUiRpc(method, params);
-    sendJson(res, 200, { ok: true, result, revision: ctx.runtime.store.revision });
+    sendJson(res, 200, { ok: true, result, revision: ctx.runtime.revisionForWindow() });
     return true;
   } catch (err) {
     sendJson(res, 400, {
