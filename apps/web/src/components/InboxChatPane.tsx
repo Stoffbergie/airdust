@@ -1,7 +1,7 @@
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { describeReplies } from "../lib/chatReplyLabel.ts";
 import { formatReceivedDay } from "../lib/pastTime.ts";
-import { useOpenedConversation } from "../lib/useConversationReading.ts";
+import { useOpenedConversation, useOpenedThread } from "../lib/useConversationReading.ts";
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
@@ -13,19 +13,22 @@ import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 
 interface InboxChatPaneProps {
   readonly item: InboxItem;
+  /** True when the row has moved on to a mention outside the messages shown here. */
+  readonly hasNewerMention: boolean;
+  readonly onShowNewerMention: () => void;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly allowSend: boolean;
+  readonly revision: number;
   readonly onSettle: (id: string) => void;
   readonly onRestoreToInbox: (id: string) => void;
   readonly onOpenSnooze: () => void;
-  readonly onOpenChannelStream: (channelId: string) => void;
+  readonly onOpenChannelStream: (channelId: string, threadParentId?: string) => void;
   readonly onSendMessage: (body: string) => Promise<boolean>;
 }
 
 function InboxChatMessageRow(props: {
   readonly msg: ChatEntry;
-  readonly channelId: string;
-  readonly onOpenChannelStream: (channelId: string) => void;
+  readonly onOpenThread: () => void;
 }) {
   const { msg } = props;
   const repliesLabel = describeReplies(msg);
@@ -63,7 +66,7 @@ function InboxChatMessageRow(props: {
           {repliesLabel !== undefined && (
             <button
               type="button"
-              onClick={() => props.onOpenChannelStream(props.channelId)}
+              onClick={props.onOpenThread}
               className="mt-2 inline-flex cursor-pointer items-center gap-1.5 border-l border-hairline-strong pl-2.5 text-[12px] font-medium text-ink-secondary hover:text-ink"
             >
               {repliesLabel}
@@ -75,11 +78,38 @@ function InboxChatMessageRow(props: {
   );
 }
 
+/** Loads the rest of the open thread, and says so when some of it is missing. */
+function EarlierMessagesNote(props: {
+  readonly channelId: string;
+  readonly parentId: string;
+  readonly messages: ReadonlyArray<ChatEntry>;
+  readonly revision: number;
+}) {
+  const { channelId, parentId, messages, revision } = props;
+  const loadStatus = useOpenedThread(channelId, parentId, revision);
+  const parentMessage = messages.find((msg) => msg.id === parentId);
+  const deliveredReplies = messages.filter(
+    (msg) => msg.id !== parentId && msg.delivery === undefined,
+  );
+  const isMissingSome =
+    parentMessage === undefined || deliveredReplies.length < parentMessage.replyCount;
+  const isShown = loadStatus === "failed" || (loadStatus === "unreachable" && isMissingSome);
+  if (!isShown) return null;
+  return (
+    <div className="mb-3 px-2.5 text-[12.5px] text-ink-muted">
+      Earlier messages in this thread could not be loaded.
+    </div>
+  );
+}
+
 /** Inline chat preview pane inside Unified Inbox matching Doop `02` compact conversation rhythm. */
 export function InboxChatPane({
   item,
+  hasNewerMention,
+  onShowNewerMention,
   messages,
   allowSend,
+  revision,
   onSettle,
   onRestoreToInbox,
   onOpenSnooze,
@@ -87,14 +117,18 @@ export function InboxChatPane({
   onSendMessage,
 }: InboxChatPaneProps) {
   const channelId = item.channelId ?? item.sender;
+  const { threadParentId } = item;
+  const isThread = threadParentId !== undefined;
   useOpenedConversation(channelId);
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
         <div className="inline-flex min-w-0 items-center gap-2.5">
           <ChannelEmblem channelId={channelId} size="sm" />
-          <span className="truncate text-[14px] font-semibold text-ink">{item.sender}</span>
-          <span className="truncate text-[12.5px] text-ink-muted">· {item.account}</span>
+          <span className="truncate text-[14px] font-semibold text-ink">{item.title}</span>
+          <span className="truncate text-[12.5px] text-ink-muted">
+            · {isThread ? `Thread · ${item.account}` : item.account}
+          </span>
         </div>
         <InboxTriageButtons
           item={item}
@@ -105,10 +139,10 @@ export function InboxChatPane({
       </header>
 
       <ChatScrollArea
-        key={channelId}
+        key={chatDraftKey(channelId, threadParentId)}
         channelId={channelId}
         messages={messages}
-        isOpened={!item.unread}
+        isOpened={!item.unread && !isThread}
         className="mx-auto w-full max-w-[740px] px-9 py-4"
       >
         <div className="mb-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
@@ -116,22 +150,39 @@ export function InboxChatPane({
           <span>{formatReceivedDay(item.arrivedAt)}</span>
           <span className="h-px flex-1 bg-hairline" />
         </div>
+        {isThread && (
+          <EarlierMessagesNote
+            channelId={channelId}
+            parentId={threadParentId}
+            messages={messages}
+            revision={revision}
+          />
+        )}
         <div className="flex flex-col gap-0.5">
           {messages.map((msg) => (
             <InboxChatMessageRow
               key={msg.id}
               msg={msg}
-              channelId={channelId}
-              onOpenChannelStream={onOpenChannelStream}
+              onOpenThread={() => onOpenChannelStream(channelId, msg.id)}
             />
           ))}
         </div>
       </ChatScrollArea>
 
+      {hasNewerMention && (
+        <button
+          type="button"
+          onClick={onShowNewerMention}
+          className="airdust-press mx-auto mb-2 flex max-w-[668px] cursor-pointer gap-1.5 rounded-full border border-hairline-strong px-3 py-1 text-[12px] text-ink"
+        >
+          <span className="shrink-0 font-medium">New from {item.sender}</span>
+          <span className="truncate text-ink-secondary">{item.snippet}</span>
+        </button>
+      )}
       <LockedComposerBar
         key={item.id}
-        draftKey={chatDraftKey(channelId)}
-        placeholder={`Message ${item.sender}...`}
+        draftKey={chatDraftKey(channelId, threadParentId)}
+        placeholder={isThread ? "Reply in thread..." : `Message ${item.title}...`}
         lockedAccount={item.account}
         allowSend={allowSend}
         onSend={onSendMessage}

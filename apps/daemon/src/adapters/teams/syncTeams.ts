@@ -15,6 +15,7 @@ import {
 } from "./teamsConversations.ts";
 import {
   fetchOlderTeamsMessages,
+  fetchTeamsThread,
   markTeamsConversationRead,
   setTeamsReaction,
 } from "./teamsHistory.ts";
@@ -102,6 +103,11 @@ function createTeamsDriver(
         before,
         deps,
       );
+      return { ...page, findDeleted: () => page.deletedExternalIds };
+    },
+    fetchOldThread: async ({ externalId: conversationId }, rootExternalId) => {
+      const thread = { conversationId, rootExternalId };
+      const page = await fetchTeamsThread(await openSession(), thread, deps);
       return { ...page, findDeleted: () => page.deletedExternalIds };
     },
     markRead: async (conversation, upTo) =>

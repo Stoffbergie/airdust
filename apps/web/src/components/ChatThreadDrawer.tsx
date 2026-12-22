@@ -185,6 +185,8 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const replyTotal = Math.max(replyCount, delivered.length);
   const isLoading = loadStatus === "loading" || (loadStatus === "loaded" && delivered.length === 0);
   const hasProblem = loadStatus === "unreachable" || loadStatus === "failed";
+  const isStartMissing = parentMessage === undefined && loadStatus !== "loading";
+  const isMissingSome = isStartMissing || missingReplies > 0;
   const submitting = useIsSending(draftKey);
   const canSubmit = !submitting && replyText.trim().length > 0;
 
@@ -223,7 +225,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
               onToggleReaction={(emoji) => props.onToggleReaction(parentMessage.id, emoji)}
             />
           )}
-          {missingReplies > 0 && (isLoading || hasProblem) && (
+          {isMissingSome && (isLoading || hasProblem) && (
             <div className="mb-4 text-[12.5px] text-ink-muted">
               {isLoading ? "Loading replies…" : "Not all replies could be loaded."}
             </div>

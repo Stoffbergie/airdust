@@ -76,6 +76,12 @@ function describeInboxTime(
   return { group: row.group_label, time: row.time_label };
 }
 
+/** Rows from Teams and Slack point at the thread's first message, or at the conversation itself. */
+function readThreadParentId(row: InboxRowSql): string | undefined {
+  if (!row.id.startsWith("chat-inbox:") || row.thread_id === row.channel_id) return undefined;
+  return row.thread_id;
+}
+
 function mapInboxRow(row: InboxRowSql, liveNowMs: number | undefined): InboxItemView {
   const shown = describeInboxTime(row, liveNowMs);
   return {
@@ -96,6 +102,7 @@ function mapInboxRow(row: InboxRowSql, liveNowMs: number | undefined): InboxItem
     tint: (row.tint ?? undefined) as AvatarTint | undefined,
     avatarUrl: row.avatar_url ?? undefined,
     channelId: row.channel_id ?? undefined,
+    threadParentId: readThreadParentId(row),
     calendarDay: row.calendar_day ?? undefined,
     calendarDayNum: row.calendar_day_num ?? undefined,
     draftRef: row.draft_ref ?? undefined,

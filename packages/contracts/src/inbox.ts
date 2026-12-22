@@ -82,6 +82,8 @@ export const InboxItemView = Schema.Struct({
   tint: Schema.optional(AvatarTint),
   avatarUrl: Schema.optional(Schema.String),
   channelId: Schema.optional(Schema.String),
+  /** Set when the newest chat message is a reply inside a thread. */
+  threadParentId: Schema.optional(Schema.String),
   calendarDay: Schema.optional(Schema.String),
   calendarDayNum: Schema.optional(Schema.Number),
   draftRef: Schema.optional(Schema.String),

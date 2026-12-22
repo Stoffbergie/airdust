@@ -26,6 +26,7 @@ interface InboxWorkspaceViewProps {
   readonly folderLabel: string | null;
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
+  readonly hasNewerMention: boolean;
   readonly selectedKnowledgeItem?: SelectedKnowledgeItem | undefined;
   readonly mailFolder?: OpenMailFolder | undefined;
   readonly mailDetail: MailThreadDetail | null;
@@ -34,6 +35,7 @@ interface InboxWorkspaceViewProps {
   readonly rsvpHorizon: RsvpHorizonView | null;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
   readonly chatMessages: ReadonlyArray<ChatEntry>;
+  readonly revision: number;
   readonly totalIndexedItems: number;
   readonly hasAccounts?: boolean | undefined;
   readonly readingFirstTime: boolean;
@@ -60,7 +62,11 @@ interface InboxWorkspaceViewProps {
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => void;
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
-  readonly onSendChatMessage: (channelKey: string, body: string) => Promise<boolean>;
+  readonly onSendChatMessage: (
+    channelKey: string,
+    body: string,
+    threadParentId?: string,
+  ) => Promise<boolean>;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
   readonly onOpenSnooze: () => void;
@@ -71,7 +77,7 @@ interface InboxWorkspaceViewProps {
   readonly onEditHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEnableSend: () => void;
   readonly onOpenSources?: (() => void) | undefined;
-  readonly onOpenChannel: (channelId: string) => void;
+  readonly onOpenChannel: (channelId: string, threadParentId?: string) => void;
   readonly onOpenCalendar: (eventId?: string) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
@@ -203,14 +209,21 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     return (
       <InboxChatPane
         item={selectedItem}
+        hasNewerMention={props.hasNewerMention}
+        onShowNewerMention={() => props.onSelectItem(selectedItem.id, { markRead: true })}
         messages={props.chatMessages}
+        revision={props.revision}
         allowSend={props.allowSend}
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onOpenSnooze={props.onOpenSnooze}
         onOpenChannelStream={props.onOpenChannel}
         onSendMessage={(body) =>
-          props.onSendChatMessage(selectedItem.channelId ?? selectedItem.sender, body)
+          props.onSendChatMessage(
+            selectedItem.channelId ?? selectedItem.sender,
+            body,
+            selectedItem.threadParentId,
+          )
         }
       />
     );
@@ -251,7 +264,19 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
 export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
-  useInboxShortcuts({ ...props, enabled: props.shortcutsDisabled !== true });
+  const { hasNewerMention, onSelectItem } = props;
+  const showNewerFirst = (putAway: (id: string) => void) =>
+    hasNewerMention ? (id: string) => onSelectItem(id, { markRead: false }) : putAway;
+  const openItemActions = {
+    onSettle: showNewerFirst(props.onSettle),
+    onArchive: showNewerFirst(props.onArchive),
+    onDelete: showNewerFirst(props.onDelete),
+  };
+  useInboxShortcuts({
+    ...props,
+    ...openItemActions,
+    enabled: props.shortcutsDisabled !== true,
+  });
   return (
     <>
       <InboxFeedPane
@@ -273,7 +298,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
-      <ActiveInboxDetailPane {...props} />
+      <ActiveInboxDetailPane {...props} {...openItemActions} />
     </>
   );
 }

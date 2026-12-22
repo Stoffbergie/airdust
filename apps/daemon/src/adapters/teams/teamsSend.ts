@@ -1,10 +1,12 @@
 // @effect-diagnostics globalFetch:off globalDate:off
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
 import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
+import { asString } from "../jsonValue.ts";
 import {
   ensureTeamsSession,
   TEAMS_USER_AGENT,
@@ -26,34 +28,6 @@ function resolveChatBody(row: ClaimedOutboxRow): string {
   );
   const closing = typeof row.payload["closingText"] === "string" ? row.payload["closingText"] : "";
   return [...paragraphs, ...(closing.length > 0 ? [closing] : [])].join("\n\n").trim();
-}
-
-function resolveParentExternalId(
-  store: StoreDb,
-  channelId: string,
-  accountId: string,
-  parentId: unknown,
-): { readonly ok: true; readonly externalId?: string | undefined } | { readonly ok: false } {
-  if (typeof parentId !== "string" || parentId.trim().length === 0) {
-    return { ok: true };
-  }
-  const parent = sqlGet<{
-    readonly external_id: string;
-    readonly container_id: string | null;
-    readonly account_id: string;
-  }>(
-    store.db,
-    `SELECT external_id, container_id, account_id FROM items WHERE id = ?`,
-    parentId.trim(),
-  );
-  if (
-    parent === undefined ||
-    parent.container_id !== channelId ||
-    parent.account_id !== accountId
-  ) {
-    return { ok: false };
-  }
-  return { ok: true, externalId: parent.external_id };
 }
 
 function hasChatAttachments(payload: Record<string, unknown>): boolean {
@@ -88,19 +62,19 @@ function validateTeamsTarget(
   ) {
     return { ok: false, reason: "error:channel_account_mismatch" };
   }
-  const parentCheck = resolveParentExternalId(
-    store,
-    channelId,
-    row.accountId,
-    row.payload["parentId"],
-  );
-  if (!parentCheck.ok) return { ok: false, reason: "error:parent_channel_mismatch" };
+  const { accountId } = row;
+  const parentId = asString(row.payload["parentId"]);
+  const parentExternalId =
+    parentId.length > 0 ? findChatThreadRoot(store, { channelId, accountId, parentId }) : undefined;
+  if (parentId.length > 0 && parentExternalId === undefined) {
+    return { ok: false, reason: "error:parent_channel_mismatch" };
+  }
   const bodyText = resolveChatBody(row);
   if (bodyText.length === 0) return { ok: false, reason: "error:empty_message_body" };
   return {
     ok: true,
     externalId: container.external_id,
-    parentExternalId: parentCheck.externalId,
+    parentExternalId,
     bodyText,
   };
 }

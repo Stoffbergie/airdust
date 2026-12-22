@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { ChatPosition, ChatReactionChange } from "../chatDriver.ts";
+import type { ParsedChatMessage } from "../chatMessage.ts";
 import {
   fetchTeamsMessages,
   requestTeams,
@@ -39,6 +40,35 @@ export async function fetchOlderTeamsMessages(
     deletedExternalIds: pages.flatMap((page) => page.deletedExternalIds),
     completeFromMs: Math.min(...pages.map((page) => page.completeFromMs)),
     olderUrl: pages.at(-1)?.olderUrl ?? "",
+  };
+}
+
+/** Fetches a thread back to its first message, or as far as Teams lets it. */
+export async function fetchTeamsThread(
+  session: TeamsAuthSession,
+  thread: { readonly conversationId: string; readonly rootExternalId: string },
+  deps?: TeamsApiDeps,
+): Promise<TeamsMessagePage> {
+  const { conversationId, rootExternalId } = thread;
+  const messages: Array<ParsedChatMessage> = [];
+  const deletedExternalIds: Array<string> = [];
+  let url: string | undefined;
+  for (let count = 0; count < MAX_PAGES_PER_REQUEST && url !== ""; count += 1) {
+    const threadId = `${conversationId};messageid=${rootExternalId}`;
+    const page = await fetchTeamsMessages(session, threadId, deps, url);
+    messages.push(...page.messages);
+    deletedExternalIds.push(...page.deletedExternalIds);
+    url = page.olderUrl;
+  }
+  const hasStart =
+    deletedExternalIds.includes(rootExternalId) ||
+    messages.some((message) => message.externalId === rootExternalId);
+  const oldestMs = Math.min(...messages.map((message) => message.createdAtMs));
+  return {
+    messages,
+    deletedExternalIds,
+    completeFromMs: hasStart ? 0 : oldestMs,
+    olderUrl: url ?? "",
   };
 }
 

@@ -1,4 +1,6 @@
+import { findChatThreadRoot } from "../store/chatThreadRoot.ts";
 import { sqlGet } from "../store/queryRows.ts";
+import { SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isChatAccountPaused, noteChatProblem, syncChatConversation } from "./chatAccountSync.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
@@ -29,10 +31,10 @@ export function findUsableConversation(containerId: string): ReachableChatConver
 function readNewestMessage(store: StoreDb, containerId: string): ChatPosition | undefined {
   const row = sqlGet<{ readonly external_id: string; readonly created_at: number }>(
     store.db,
-    `SELECT external_id, created_at FROM items
-     WHERE container_id = ? AND parent_item_id IS NULL AND external_id != ''
-       AND id NOT LIKE 'msg-local-%'
-     ORDER BY created_at DESC, external_id DESC LIMIT 1`,
+    `SELECT i.external_id, i.created_at FROM items i
+     WHERE i.container_id = ? AND ${SHOWN_IN_CHANNEL_SQL} AND i.external_id != ''
+       AND i.id NOT LIKE 'msg-local-%'
+     ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
     containerId,
   );
   return row === undefined ? undefined : { externalId: row.external_id, ms: row.created_at };
@@ -45,6 +47,8 @@ export interface ChatRefresh {
 }
 
 const NOT_REFRESHED: ChatRefresh = { changed: false, completeFromMs: Number.POSITIVE_INFINITY };
+
+const WHOLE_THREAD: ChatRefresh = { changed: false, completeFromMs: 0 };
 
 /** Downloads the conversation the person just opened. */
 export async function refreshOpenedChat(store: StoreDb, containerId: string): Promise<ChatRefresh> {
@@ -67,14 +71,40 @@ export async function refreshOpenedThread(
   if (conversation === undefined || parentId.startsWith("msg-local-")) return NOT_REFRESHED;
   const { driver, listed } = conversation;
   if (driver.fetchThread === undefined) return refreshOpenedChat(store, containerId);
-  const root = sqlGet<{ readonly external_id: string }>(
-    store.db,
-    `SELECT external_id FROM items WHERE id = ? AND container_id = ?`,
-    parentId,
-    containerId,
-  );
+  const { accountId } = driver;
+  const root = findChatThreadRoot(store, { channelId: containerId, accountId, parentId });
   if (root === undefined) return NOT_REFRESHED;
-  const page = await driver.fetchThread(toConversationRef(listed), root.external_id);
+  const page = await driver.fetchThread(toConversationRef(listed), root);
+  const changed = storeChatThread(store, driver, { listed, page });
+  if (changed) store.bumpRevision();
+  return { changed, completeFromMs: page.completeFromMs };
+}
+
+/**
+ * Downloads a thread from its first message when that is older than what is stored of its
+ * conversation. Reaches less far back than the start when the provider does not return it.
+ */
+export async function refreshThreadStart(
+  store: StoreDb,
+  containerId: string,
+  parentId: string,
+): Promise<ChatRefresh> {
+  const conversation = findUsableConversation(containerId);
+  if (conversation === undefined) return NOT_REFRESHED;
+  const start = sqlGet<{ readonly created_at: number }>(
+    store.db,
+    `SELECT created_at FROM items WHERE id = ?`,
+    parentId,
+  );
+  const { driver, listed } = conversation;
+  const { completeFromMs = Infinity } = readChatContainerMeta(store, containerId);
+  const isStartStored = start !== undefined && start.created_at >= completeFromMs;
+  if (driver.fetchOldThread === undefined || isStartStored) return WHOLE_THREAD;
+  const { accountId } = driver;
+  const root = findChatThreadRoot(store, { channelId: containerId, accountId, parentId });
+  if (root === undefined) return NOT_REFRESHED;
+  if (root.length === 0) return WHOLE_THREAD;
+  const page = await driver.fetchOldThread(toConversationRef(listed), root);
   const changed = storeChatThread(store, driver, { listed, page });
   if (changed) store.bumpRevision();
   return { changed, completeFromMs: page.completeFromMs };

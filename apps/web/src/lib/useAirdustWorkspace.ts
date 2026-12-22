@@ -119,10 +119,12 @@ function buildActionsForWorkspace(args: {
 function createSelectionHelpers(
   ui: ReturnType<typeof useWorkspaceUiState>,
   visibleInboxItems: ReadonlyArray<InboxItemView>,
+  showNewestThread: () => void,
 ) {
   return {
     selectInboxItem: (id: string, { markRead }: { readonly markRead: boolean }) => {
       ui.countOpening();
+      showNewestThread();
       ui.setInspectedHistoryId(null);
       ui.setSelectedInboxId(id);
       if (!markRead) return;
@@ -161,9 +163,10 @@ export function useAirdustWorkspace() {
     openedMessage: ui.focusedChatMessage,
     revision,
   });
-  const { isListed, leaveList, ...feed } = useInboxFeed(ui, slices, revision);
+  const { isListed, leaveList, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
-  const { setUnread } = useReadState(isInboxOnScreen ? feed.selectedInboxItem : null);
+  const isItemOnScreen = isInboxOnScreen && !feed.hasNewerMention;
+  const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null);
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
   const snoozeContext = useSnoozeContext(ui.activeModal === "snooze");
@@ -185,7 +188,7 @@ export function useAirdustWorkspace() {
     ...slices,
     ...feed,
     setUnread,
-    ...createSelectionHelpers(ui, feed.visibleInboxItems),
+    ...createSelectionHelpers(ui, feed.visibleInboxItems, showNewestThread),
     searchGlobal,
     setupStep,
     selectedAgentId: ui.selectedAgentId || slices.agents[0]?.id || "",

@@ -118,7 +118,7 @@ export async function fetchSlackHistory(
   return parseSlackMessagePage(data, { session, workspaceTeamId, deps });
 }
 
-/** Fetches the replies under a Slack root message via `conversations.replies`. */
+/** Fetches a Slack root message and its replies via `conversations.replies`. */
 export async function fetchSlackThreadReplies(
   args: {
     readonly session: SlackWorkspaceSession;
@@ -147,9 +147,12 @@ export async function fetchSlackThreadReplies(
     cursor = asString(asRecord(data["response_metadata"])["next_cursor"]);
     if (cursor.length === 0) break;
   }
-  const replies = messages.filter((message) => message.externalId !== args.threadTs);
   return {
-    messages: replies.map((reply) => ({ ...reply, parentExternalId: args.threadTs })),
+    messages: messages.map((message) =>
+      message.externalId === args.threadTs
+        ? message
+        : { ...message, parentExternalId: args.threadTs },
+    ),
     completeFromMs: cursor.length === 0 ? 0 : Infinity,
   };
 }

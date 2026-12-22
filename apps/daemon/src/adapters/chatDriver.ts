@@ -65,6 +65,11 @@ export interface ChatDriver {
     conversation: ChatConversationRef,
     rootExternalId: string,
   ) => Promise<ChatMessagePage>;
+  /** Fetches a thread from its first message, however old. Absent when `fetchThread` does that. */
+  readonly fetchOldThread?: (
+    conversation: ChatConversationRef,
+    rootExternalId: string,
+  ) => Promise<ChatMessagePage>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */
