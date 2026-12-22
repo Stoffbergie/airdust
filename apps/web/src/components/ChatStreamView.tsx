@@ -160,7 +160,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     (detailsChoice ?? isWideWindow) &&
     openThread === undefined &&
     meta.activeDm === null &&
-    props.channelDetails !== null;
+    props.channelDetails?.channelId === meta.channelId;
 
   const selectConversation = (id: string) => {
     props.onSelectThreadParent(null);
