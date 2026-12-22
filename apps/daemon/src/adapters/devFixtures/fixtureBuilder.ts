@@ -31,18 +31,31 @@ function encodeLengthDelimited(fieldNum: number, payload: Buffer): Buffer {
   return Buffer.concat([encodeVarint((fieldNum << 3) | 2), encodeVarint(payload.length), payload]);
 }
 
+function encodeNumberField(fieldNum: number, value: number): Buffer {
+  return Buffer.concat([encodeVarint(fieldNum << 3), encodeVarint(value)]);
+}
+
+/** Encodes a note whose last lines are checklist items, as Apple Notes stores it. */
 function encodeNoteProtobufGzip(text: string, todos: ReadonlyArray<boolean>): Buffer {
-  const parts: Array<Buffer> = [encodeLengthDelimited(2, Buffer.from(text, "utf8"))];
-  for (const done of todos) {
-    const todoMsg = Buffer.concat([encodeVarint((2 << 3) | 0), encodeVarint(done ? 1 : 0)]);
-    const paraStyle = encodeLengthDelimited(5, todoMsg);
-    const attrRun = encodeLengthDelimited(2, paraStyle);
-    parts.push(encodeLengthDelimited(5, attrRun));
-  }
-  const docMsg = Buffer.concat(parts);
-  const inner = encodeLengthDelimited(3, docMsg);
-  const outer = encodeLengthDelimited(2, inner);
-  return NodeZlib.gzipSync(outer);
+  const lines = text.split("\n");
+  const firstTodoLine = lines.length - todos.length;
+  const runs = lines.map((line, index) => {
+    const isLast = index === lines.length - 1;
+    const done = todos[index - firstTodoLine];
+    const style =
+      done === undefined
+        ? Buffer.alloc(0)
+        : encodeLengthDelimited(5, encodeNumberField(2, done ? 1 : 0));
+    return encodeLengthDelimited(
+      5,
+      Buffer.concat([
+        encodeNumberField(1, line.length + (isLast ? 0 : 1)),
+        encodeLengthDelimited(2, style),
+      ]),
+    );
+  });
+  const note = Buffer.concat([encodeLengthDelimited(2, Buffer.from(text, "utf8")), ...runs]);
+  return NodeZlib.gzipSync(encodeLengthDelimited(2, encodeLengthDelimited(3, note)));
 }
 
 function writeEmlxMessage(versionRoot: string, storeUuid: string, seed: MailFixtureSeed): void {

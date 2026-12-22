@@ -1,4 +1,4 @@
-import { CheckSquare, FileText, Lock, Search } from "lucide-react";
+import { FileText, Lock, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
@@ -41,10 +41,12 @@ function NoteDetailReader({
           <span>·</span>
           <span className="tabular-nums">{note.updatedTime}</span>
           {note.checklistTotal > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-[5px] bg-surface-subtle px-1.5 py-0.5 text-[11px] text-ink-secondary tabular-nums">
-              <CheckSquare size={11} />
-              {String(note.checklistDone)}/{String(note.checklistTotal)}
-            </span>
+            <>
+              <span>·</span>
+              <span className="tabular-nums">
+                {String(note.checklistDone)} of {String(note.checklistTotal)} done
+              </span>
+            </>
           )}
         </div>
         <h1 className="mt-2 text-[24px] leading-8 font-[650] tracking-[-0.025em] text-ink">
@@ -67,21 +69,14 @@ function NoteDetailReader({
 
 /** Lazily loads the complete untruncated body of an unlocked Apple Note, refreshing on live updates. */
 export function useFullNoteBody(note: NoteSummaryView | undefined): string | null {
-  const [loaded, setLoaded] = useState<{
-    readonly id: string;
-    readonly version: string;
-    readonly text: string;
-  } | null>(null);
-  const noteId = note?.locked ? undefined : note?.id;
-  const noteVersion = note !== undefined ? `${note.updatedTime}|${note.snippet}` : "";
+  const [loaded, setLoaded] = useState<{ readonly id: string; readonly text: string } | null>(null);
+  const openNote = note?.locked ? undefined : note;
   useEffect(() => {
-    if (noteId === undefined) return;
+    if (openNote === undefined) return;
     let active = true;
-    void callDaemonRpc<{ readonly bodyText: string } | null>("notes.getBody", { id: noteId })
+    void callDaemonRpc<{ readonly bodyText: string } | null>("notes.getBody", { id: openNote.id })
       .then((res) => {
-        if (active && res !== null) {
-          setLoaded({ id: noteId, version: noteVersion, text: res.bodyText });
-        }
+        if (active && res !== null) setLoaded({ id: openNote.id, text: res.bodyText });
       })
       .catch(() => {
         void 0;
@@ -89,10 +84,8 @@ export function useFullNoteBody(note: NoteSummaryView | undefined): string | nul
     return () => {
       active = false;
     };
-  }, [noteId, noteVersion]);
-  return noteId !== undefined && loaded?.id === noteId && loaded.version === noteVersion
-    ? loaded.text
-    : null;
+  }, [openNote]);
+  return openNote !== undefined && loaded?.id === openNote.id ? loaded.text : null;
 }
 
 function useNoteSearchIds(
@@ -124,11 +117,12 @@ function useNoteSearchIds(
 
 /** Two-pane read-only Apple Notes browser shown when Notes placement is set to sidebar. */
 export function NotesLibraryView({ notes, onOpenSearch, onOpenCompose }: NotesLibraryViewProps) {
-  const [folderFilter, setFolderFilter] = useState<string>("All");
+  const [pickedFolder, setPickedFolder] = useState<string>("All");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const folders = ["All", ...Array.from(new Set(notes.map((n) => n.folderName))).sort()];
+  const folderFilter = folders.includes(pickedFolder) ? pickedFolder : "All";
   const remoteMatchIds = useNoteSearchIds(query, notes);
   const q = query.trim().toLowerCase();
   const visible = notes.filter((note) => {
@@ -165,7 +159,7 @@ export function NotesLibraryView({ notes, onOpenSearch, onOpenCompose }: NotesLi
                 <button
                   key={folder}
                   type="button"
-                  onClick={() => setFolderFilter(folder)}
+                  onClick={() => setPickedFolder(folder)}
                   className={`shrink-0 cursor-pointer rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${
                     folderFilter === folder
                       ? "bg-surface-selected text-ink"
@@ -190,7 +184,7 @@ export function NotesLibraryView({ notes, onOpenSearch, onOpenCompose }: NotesLi
                   type="button"
                   aria-label={note.title}
                   onClick={() => setSelectedId(note.id)}
-                  className={`flex w-full cursor-pointer flex-col rounded-[8px] px-2.5 py-2 text-left transition-colors ${
+                  className={`flex w-full shrink-0 cursor-pointer flex-col rounded-[8px] px-2.5 py-2 text-left transition-colors [contain-intrinsic-size:auto_54px] [content-visibility:auto] ${
                     isSelected ? "bg-surface-selected" : "hover:bg-surface-hover"
                   }`}
                 >

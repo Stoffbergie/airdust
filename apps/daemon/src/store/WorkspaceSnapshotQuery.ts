@@ -19,7 +19,11 @@ import { queryChatChannels, queryDirectMessages } from "./ChatQueries.ts";
 import { queryInboxItems, queryMailBucketCounts } from "./InboxQueries.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { DAY_MS, sqlGet } from "./queryRows.ts";
-import { queryContactsAndOutbox, queryNotesAndReminders } from "./SnapshotExtrasQuery.ts";
+import {
+  queryContactsAndOutbox,
+  queryNoteSummaries,
+  queryReminderSummaries,
+} from "./SnapshotExtrasQuery.ts";
 import { summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -76,12 +80,11 @@ function querySnapshotCollections(
   calendarEvents: WorkspaceSnapshot["calendarEvents"],
   options: { readonly mode: "live" | "local-fixtures"; readonly nowMs: number },
 ) {
-  const { notes, reminders } = queryNotesAndReminders(db);
   const { contacts, outbox } = queryContactsAndOutbox(db);
   const { snoozedCount, settledCount } = queryMailBucketCounts(db);
   return {
-    notes,
-    reminders,
+    notes: queryNoteSummaries(db, options.nowMs),
+    reminders: queryReminderSummaries(db),
     contacts,
     outbox,
     snoozedCount,

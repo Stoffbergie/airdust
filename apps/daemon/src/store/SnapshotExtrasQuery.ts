@@ -9,27 +9,40 @@ import type {
 } from "@airdust/contracts";
 
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { formatSearchRecencyTime } from "./searchScoring.ts";
+import { foldKeepingSymbols } from "./searchText.ts";
 
-/** Queries Apple Notes and Reminders summaries for the workspace snapshot. */
-export function queryNotesAndReminders(db: DatabaseSync): {
-  readonly notes: Array<NoteSummaryView>;
-  readonly reminders: Array<ReminderSummaryView>;
-} {
-  const noteRows = sqlAll<{
+/** Lists notes for the workspace snapshot, most recently changed first. */
+export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteSummaryView> {
+  return sqlAll<{
     readonly id: string;
     readonly folder_name: string;
     readonly title: string;
     readonly snippet: string;
-    readonly updated_time: string;
+    readonly updated_at: number;
     readonly locked: number;
     readonly checklist_done: number;
     readonly checklist_total: number;
   }>(
     db,
-    `SELECT id, folder_name, title, snippet, updated_time, locked, checklist_done, checklist_total
+    `SELECT id, folder_name, title, snippet, updated_at, locked, checklist_done, checklist_total
      FROM notes_index ORDER BY updated_at DESC`,
-  );
-  const remRows = sqlAll<{
+  ).map((n) => ({
+    id: n.id,
+    folderName: n.folder_name,
+    title: n.title,
+    snippet: n.snippet,
+    updatedAt: n.updated_at,
+    updatedTime: formatSearchRecencyTime(n.updated_at, nowMs),
+    locked: n.locked === 1,
+    checklistDone: n.checklist_done,
+    checklistTotal: n.checklist_total,
+  }));
+}
+
+/** Lists reminders for the workspace snapshot, open ones first by due date. */
+export function queryReminderSummaries(db: DatabaseSync): Array<ReminderSummaryView> {
+  return sqlAll<{
     readonly id: string;
     readonly list_name: string;
     readonly title: string;
@@ -43,30 +56,17 @@ export function queryNotesAndReminders(db: DatabaseSync): {
     db,
     `SELECT id, list_name, title, due_at, due_label, flagged, completed, tags_json, section_name
      FROM reminders_index ORDER BY completed ASC, COALESCE(due_at, 9999999999999) ASC, id ASC`,
-  );
-  return {
-    notes: noteRows.map((n) => ({
-      id: n.id,
-      folderName: n.folder_name,
-      title: n.title,
-      snippet: n.snippet,
-      updatedTime: n.updated_time,
-      locked: n.locked === 1,
-      checklistDone: n.checklist_done,
-      checklistTotal: n.checklist_total,
-    })),
-    reminders: remRows.map((r) => ({
-      id: r.id,
-      listName: r.list_name,
-      title: r.title,
-      dueAt: r.due_at ?? undefined,
-      dueLabel: r.due_label ?? undefined,
-      flagged: r.flagged === 1,
-      completed: r.completed === 1,
-      tags: parseJsonSafe<Array<string>>(r.tags_json, []),
-      sectionName: r.section_name ?? undefined,
-    })),
-  };
+  ).map((r) => ({
+    id: r.id,
+    listName: r.list_name,
+    title: r.title,
+    dueAt: r.due_at ?? undefined,
+    dueLabel: r.due_label ?? undefined,
+    flagged: r.flagged === 1,
+    completed: r.completed === 1,
+    tags: parseJsonSafe<Array<string>>(r.tags_json, []),
+    sectionName: r.section_name ?? undefined,
+  }));
 }
 
 /** Loads the complete untruncated body text for one unlocked Apple Note. */
@@ -83,9 +83,9 @@ export function queryNoteBody(
   return { id: row.id, bodyText: row.locked === 1 ? "" : row.body_text, locked: row.locked === 1 };
 }
 
-/** Searches full note title, folder, and unlocked body text with Unicode case-folding. */
+/** Searches full note title, folder, and unlocked body text ignoring case and accents. */
 export function searchNoteIds(db: DatabaseSync, query: string): Array<string> {
-  const needle = query.trim().toLowerCase();
+  const needle = foldKeepingSymbols(query.trim());
   if (needle.length === 0) return [];
   const rows = sqlAll<{
     readonly id: string;
@@ -100,9 +100,9 @@ export function searchNoteIds(db: DatabaseSync, query: string): Array<string> {
   return rows
     .filter(
       (r) =>
-        r.title.toLowerCase().includes(needle) ||
-        r.folder_name.toLowerCase().includes(needle) ||
-        (r.locked === 0 && r.body_text.toLowerCase().includes(needle)),
+        foldKeepingSymbols(r.title).includes(needle) ||
+        foldKeepingSymbols(r.folder_name).includes(needle) ||
+        (r.locked === 0 && foldKeepingSymbols(r.body_text).includes(needle)),
     )
     .map((r) => r.id);
 }

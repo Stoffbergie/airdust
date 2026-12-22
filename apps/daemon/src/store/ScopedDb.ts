@@ -76,7 +76,12 @@ function searchAccounts(
     const seq = store.getAccountSeq(id);
     return seq === undefined ? [] : [{ id, seq }];
   });
-  const found = runScopedSearch(store.db, { query, allowedAccounts, limit });
+  const found = runScopedSearch(store.db, {
+    query,
+    allowedAccounts,
+    limit,
+    isConnectionSearch: true,
+  });
   const includedChats = queryIncludedChatIds(store.db, accountIds);
   const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
   return {

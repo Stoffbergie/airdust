@@ -1,29 +1,63 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import * as NodeZlib from "node:zlib";
 
-import { sqlAll } from "../../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { decodeNoteContent, type NoteAttachmentRef } from "./noteContent.ts";
+import { decodeNoteTable } from "./noteTable.ts";
 
-/** Decoded Apple Note extracted read-only from `NoteStore.sqlite` (`ZDATA` gzip + protobuf). */
-export interface DecodedAppleNote {
+/** What the note list knows about a note before its body is read. */
+export interface AppleNoteSummary {
   readonly id: string;
   readonly folderKey: string;
   readonly folderName: string;
   readonly title: string;
-  readonly bodyText: string;
-  readonly snippet: string;
   readonly updatedAtMs: number;
   readonly locked: boolean;
+}
+
+/**
+ * Apple Note read from `NoteStore.sqlite`. A locked note never has a body. `isBodyMissing` means
+ * Notes has not saved the text yet or it could not be read this time, and `isAttachmentMissing` the
+ * same for something inside the text.
+ */
+export interface DecodedAppleNote extends AppleNoteSummary {
+  readonly isBodyMissing: boolean;
+  readonly isAttachmentMissing: boolean;
+  readonly bodyText: string;
+  readonly snippet: string;
   readonly checklistDone: number;
   readonly checklistTotal: number;
-  readonly unsupportedBlocks: number;
+}
+
+/** Every current note, with the bodies of those that were asked for. */
+export interface AppleNotesReadout {
+  readonly notes: ReadonlyArray<AppleNoteSummary>;
+  readonly changed: ReadonlyArray<DecodedAppleNote>;
+}
+
+interface NoteRow {
+  readonly pk: number;
+  readonly id: string;
+  readonly title: string;
+  readonly folderId: string | null;
+  readonly folderName: string;
+  readonly modSec: number;
+  readonly locked: number;
+}
+
+interface AttachmentRow {
+  readonly pk: number;
+  readonly id: string;
+  readonly title: string | null;
 }
 
 const CORE_DATA_EPOCH_MS = Date.UTC(2001, 0, 1);
-const DEFAULT_NOTES_DB = NodePath.join(
+const MAX_SNIPPET_LENGTH = 140;
+const TABLE_UTI = "com.apple.notes.table";
+/** Where Apple Notes keeps its store. */
+export const DEFAULT_NOTES_DB = NodePath.join(
   NodeOS.homedir(),
   "Library",
   "Group Containers",
@@ -31,264 +65,186 @@ const DEFAULT_NOTES_DB = NodePath.join(
   "NoteStore.sqlite",
 );
 
-function readVarint(
-  buf: Uint8Array,
-  start: number,
-): { readonly val: number; readonly next: number } {
-  let val = 0;
-  let shift = 0;
-  let pos = start;
-  while (pos < buf.length && shift < 35) {
-    const byte = buf[pos] ?? 0;
-    val |= (byte & 0x7f) << shift;
-    pos += 1;
-    if ((byte & 0x80) === 0) {
-      break;
-    }
-    shift += 7;
-  }
-  return { val, next: pos };
+function readColumnNames(db: DatabaseSync): ReadonlySet<string> {
+  const rows = sqlAll<{ readonly name: string }>(db, `PRAGMA table_info(ZICCLOUDSYNCINGOBJECT)`);
+  return new Set(rows.map((row) => row.name));
 }
 
-function skipField(buf: Uint8Array, wireType: number, pos: number): number {
-  if (wireType === 0) return readVarint(buf, pos).next;
-  if (wireType === 1) return pos + 8;
-  if (wireType === 2) {
-    const len = readVarint(buf, pos);
-    return len.next + len.val;
-  }
-  if (wireType === 5) return pos + 4;
-  return buf.length;
+/** Lists notes, leaving out Recently Deleted and the drafts Quick Note keeps hidden. */
+function listNoteRows(db: DatabaseSync, columns: ReadonlySet<string>): Array<NoteRow> {
+  const hidden = [
+    ...(columns.has("ZFOLDERTYPE") ? [`coalesce(f.ZFOLDERTYPE, 0) = 1`] : []),
+    `coalesce(f.ZIDENTIFIER, '') LIKE 'TrashFolder%'`,
+    ...(columns.has("ZISSYSTEMPAPER")
+      ? [`(n.ZFOLDER IS NULL AND coalesce(n.ZISSYSTEMPAPER, 0) = 1)`]
+      : []),
+  ];
+  return sqlAll<NoteRow>(
+    db,
+    `SELECT n.Z_PK AS pk,
+            coalesce(n.ZIDENTIFIER, cast(n.Z_PK as TEXT)) AS id,
+            n.ZTITLE1 AS title,
+            f.ZIDENTIFIER AS folderId,
+            coalesce(f.ZTITLE2, 'Notes') AS folderName,
+            coalesce(n.ZMODIFICATIONDATE1, 0) AS modSec,
+            coalesce(n.ZISPASSWORDPROTECTED, 0) AS locked
+     FROM ZICCLOUDSYNCINGOBJECT n
+     LEFT JOIN ZICCLOUDSYNCINGOBJECT f ON f.Z_PK = n.ZFOLDER
+     WHERE n.ZTITLE1 IS NOT NULL AND coalesce(n.ZMARKEDFORDELETION, 0) = 0
+       AND NOT (${hidden.join(" OR ")})
+     ORDER BY n.ZMODIFICATIONDATE1 DESC`,
+  );
 }
 
-function parseTodoMessage(buf: Uint8Array): boolean {
-  let pos = 0;
-  while (pos < buf.length) {
-    const tag = readVarint(buf, pos);
-    const field = tag.val >>> 3;
-    const wire = tag.val & 7;
-    if (field === 2 && wire === 0) {
-      const done = readVarint(buf, tag.next);
-      return done.val !== 0;
-    }
-    pos = skipField(buf, wire, tag.next);
-  }
-  return false;
-}
-
-function parseAttributeRun(buf: Uint8Array): { readonly isTodo: boolean; readonly done: boolean } {
-  let pos = 0;
-  while (pos < buf.length) {
-    const tag = readVarint(buf, pos);
-    const field = tag.val >>> 3;
-    const wire = tag.val & 7;
-    if (field === 2 && wire === 2) {
-      const len = readVarint(buf, tag.next);
-      const para = buf.subarray(len.next, len.next + len.val);
-      let pPos = 0;
-      while (pPos < para.length) {
-        const pTag = readVarint(para, pPos);
-        const pField = pTag.val >>> 3;
-        const pWire = pTag.val & 7;
-        if (pField === 5 && pWire === 2) {
-          const tLen = readVarint(para, pTag.next);
-          return {
-            isTodo: true,
-            done: parseTodoMessage(para.subarray(tLen.next, tLen.next + tLen.val)),
-          };
-        }
-        pPos = skipField(para, pWire, pTag.next);
-      }
-      pos = len.next + len.val;
-    } else {
-      pos = skipField(buf, wire, tag.next);
-    }
-  }
-  return { isTodo: false, done: false };
-}
-
-function decodeNoteDocumentMessage(doc: Uint8Array): {
-  readonly text: string;
-  readonly checklistDone: number;
-  readonly checklistTotal: number;
-  readonly unsupportedBlocks: number;
-} {
-  let pos = 0;
-  let text = "";
-  let checklistDone = 0;
-  let checklistTotal = 0;
-  let unsupportedBlocks = 0;
-
-  while (pos < doc.length) {
-    const tag = readVarint(doc, pos);
-    const field = tag.val >>> 3;
-    const wire = tag.val & 7;
-    if (field === 2 && wire === 2) {
-      const len = readVarint(doc, tag.next);
-      text = Buffer.from(doc.subarray(len.next, len.next + len.val)).toString("utf8");
-      pos = len.next + len.val;
-    } else if (field === 5 && wire === 2) {
-      const len = readVarint(doc, tag.next);
-      const run = parseAttributeRun(doc.subarray(len.next, len.next + len.val));
-      if (run.isTodo) {
-        checklistTotal += 1;
-        if (run.done) checklistDone += 1;
-      }
-      pos = len.next + len.val;
-    } else {
-      if (wire === 2) unsupportedBlocks += 1;
-      pos = skipField(doc, wire, tag.next);
-    }
-  }
-  const objectPlaceholders = (text.match(/\ufffc/g) ?? []).length;
+function toSummary(row: NoteRow): AppleNoteSummary {
   return {
-    text: text.replace(/\ufffc/g, "[attachment]"),
-    checklistDone,
-    checklistTotal,
-    unsupportedBlocks: unsupportedBlocks + objectPlaceholders,
+    id: row.id,
+    folderKey: `folder:${row.folderId ?? ""}`,
+    folderName: row.folderName,
+    title: row.title,
+    updatedAtMs: CORE_DATA_EPOCH_MS + Math.round(row.modSec * 1000),
+    locked: row.locked === 1,
   };
+}
+
+function firstPresent(expressions: ReadonlyArray<string>): string {
+  return `coalesce(${[...expressions, "NULL", "NULL"].join(", ")})`;
+}
+
+/** Attachment names live in different columns per kind of attachment and macOS version. */
+function loadAttachments(
+  db: DatabaseSync,
+  columns: ReadonlySet<string>,
+): ReadonlyMap<string, AttachmentRow> {
+  const kinds = ["ZTYPEUTI", "ZTYPEUTI1"].filter((name) => columns.has(name));
+  if (kinds.length === 0) return new Map();
+  const titles = ["ZALTTEXT", "ZTITLE", "ZFILENAME"].filter((name) => columns.has(name));
+  const canReadMedia = columns.has("ZMEDIA") && columns.has("ZFILENAME");
+  const names = [...titles.map((name) => `a.${name}`), ...(canReadMedia ? ["m.ZFILENAME"] : [])];
+  const mediaJoin = canReadMedia ? `LEFT JOIN ZICCLOUDSYNCINGOBJECT m ON m.Z_PK = a.ZMEDIA` : "";
+  const rows = sqlAll<AttachmentRow>(
+    db,
+    `SELECT a.Z_PK AS pk, a.ZIDENTIFIER AS id,
+            ${firstPresent(names.map((name) => `nullif(trim(${name}), '')`))} AS title
+     FROM ZICCLOUDSYNCINGOBJECT a ${mediaJoin}
+     WHERE a.ZIDENTIFIER IS NOT NULL
+       AND ${firstPresent(kinds.map((name) => `a.${name}`))} IS NOT NULL`,
+  );
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+function readTableText(
+  db: DatabaseSync,
+  columns: ReadonlySet<string>,
+  attachmentPk: number,
+): string | undefined {
+  const source = ["ZMERGEABLEDATA1", "ZMERGEABLEDATA"].filter((name) => columns.has(name));
+  if (source.length === 0) return "";
+  const row = sqlGet<{ readonly data: Uint8Array | null }>(
+    db,
+    `SELECT ${firstPresent(source)} AS data FROM ZICCLOUDSYNCINGOBJECT WHERE Z_PK = ?`,
+    attachmentPk,
+  );
+  if (row === undefined || row.data === null) return undefined;
+  try {
+    return decodeNoteTable(row.data);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
- * Decodes a gzipped `com.apple.notes.ICNote` `ZDATA` blob defensively without crashing on unknown
- * tags.
+ * Describes attachments for the notes being read, or returns undefined for one that is not in the
+ * store yet. Their rows are only loaded when one needs them.
  */
-export function decodeAppleNoteZData(zdata: Uint8Array): {
-  readonly text: string;
-  readonly checklistDone: number;
-  readonly checklistTotal: number;
-  readonly unsupportedBlocks: number;
-} {
-  const buf = Buffer.from(zdata.buffer, zdata.byteOffset, zdata.byteLength);
-  const raw =
-    buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b ? NodeZlib.gunzipSync(buf) : buf;
-  let pos = 0;
-  while (pos < raw.length) {
-    const tag = readVarint(raw, pos);
-    const field = tag.val >>> 3;
-    const wire = tag.val & 7;
-    if (field === 2 && wire === 2) {
-      const len = readVarint(raw, tag.next);
-      const inner = raw.subarray(len.next, len.next + len.val);
-      let iPos = 0;
-      while (iPos < inner.length) {
-        const iTag = readVarint(inner, iPos);
-        if (iTag.val >>> 3 === 3 && (iTag.val & 7) === 2) {
-          const dLen = readVarint(inner, iTag.next);
-          return decodeNoteDocumentMessage(inner.subarray(dLen.next, dLen.next + dLen.val));
-        }
-        iPos = skipField(inner, iTag.val & 7, iTag.next);
-      }
-      return decodeNoteDocumentMessage(inner);
+function createAttachmentDescriber(db: DatabaseSync, columns: ReadonlySet<string>) {
+  let attachments: ReadonlyMap<string, AttachmentRow> | undefined;
+  return (ref: NoteAttachmentRef): string | undefined => {
+    attachments ??= loadAttachments(db, columns);
+    const attachment = attachments.get(ref.id);
+    if (attachment === undefined) return undefined;
+    if (ref.typeUti === TABLE_UTI) {
+      const tableText = readTableText(db, columns, attachment.pk);
+      return tableText === "" ? "[table]" : tableText;
     }
-    pos = skipField(raw, wire, tag.next);
-  }
-  return { text: "", checklistDone: 0, checklistTotal: 0, unsupportedBlocks: 0 };
-}
-
-interface RawNoteRow {
-  readonly id: string;
-  readonly title: string;
-  readonly folderName: string;
-  readonly modSec: number;
-  readonly locked: number;
-  readonly zdata: Uint8Array | null;
-}
-
-function safeDecodeNoteZData(zdata: Uint8Array): {
-  readonly text: string;
-  readonly checklistDone: number;
-  readonly checklistTotal: number;
-  readonly unsupportedBlocks: number;
-} {
-  try {
-    return decodeAppleNoteZData(zdata);
-  } catch {
-    return { text: "", checklistDone: 0, checklistTotal: 0, unsupportedBlocks: 1 };
-  }
-}
-
-function mapNoteRow(row: RawNoteRow): DecodedAppleNote {
-  const updatedAtMs = CORE_DATA_EPOCH_MS + Math.round(row.modSec * 1000);
-  const folderKey = row.folderName.toLowerCase().replace(/\s+/g, "-");
-  if (row.locked === 1 || row.zdata === null) {
-    return {
-      id: row.id,
-      folderKey,
-      folderName: row.folderName,
-      title: row.title,
-      bodyText: row.locked === 1 ? "Locked note (encrypted on disk)" : "",
-      snippet: row.locked === 1 ? "Locked note" : row.title,
-      updatedAtMs,
-      locked: row.locked === 1,
-      checklistDone: 0,
-      checklistTotal: 0,
-      unsupportedBlocks: 0,
-    };
-  }
-  const decoded = safeDecodeNoteZData(row.zdata);
-  const lines = decoded.text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  const snippet = lines.slice(1).join(" · ").slice(0, 140) || lines[0] || row.title;
-  return {
-    id: row.id,
-    folderKey,
-    folderName: row.folderName,
-    title: row.title,
-    bodyText: decoded.text,
-    snippet,
-    updatedAtMs,
-    locked: false,
-    checklistDone: decoded.checklistDone,
-    checklistTotal: decoded.checklistTotal,
-    unsupportedBlocks: decoded.unsupportedBlocks,
+    if (attachment.title === null) return "[attachment]";
+    return ref.typeUti.startsWith("com.apple.notes.inlinetextattachment")
+      ? attachment.title
+      : `[${attachment.title}]`;
   };
 }
 
-/** Reads non-deleted Apple Notes strictly read-only from `NoteStore.sqlite`. */
-export function readAppleNotes(notesDbPath = DEFAULT_NOTES_DB): Array<DecodedAppleNote> {
-  if (!NodeFS.existsSync(notesDbPath)) {
-    return [];
-  }
-  let db: DatabaseSync;
+function removeTitleLine(text: string, title: string): string {
+  const [firstLine = "", ...rest] = text.split("\n");
+  return firstLine.trim() === title.trim() ? rest.join("\n").replace(/^\n+/, "") : text;
+}
+
+function decodeNoteRow(
+  db: DatabaseSync,
+  row: NoteRow,
+  describeAttachment: (ref: NoteAttachmentRef) => string | undefined,
+): DecodedAppleNote {
+  const summary = toSummary(row);
+  const empty = {
+    ...summary,
+    bodyText: "",
+    snippet: "",
+    checklistDone: 0,
+    checklistTotal: 0,
+    isAttachmentMissing: false,
+  };
+  if (summary.locked) return { ...empty, snippet: "Locked note", isBodyMissing: false };
+  const data = sqlGet<{ readonly data: Uint8Array | null }>(
+    db,
+    `SELECT ZDATA AS data FROM ZICNOTEDATA WHERE ZNOTE = ?`,
+    row.pk,
+  )?.data;
+  if (data === undefined || data === null) return { ...empty, isBodyMissing: true };
+  let isAttachmentMissing = false;
+  const describeOrMark = (ref: NoteAttachmentRef): string => {
+    const description = describeAttachment(ref);
+    if (description !== undefined) return description;
+    isAttachmentMissing = true;
+    return ref.typeUti === TABLE_UTI ? "[table]" : "[attachment]";
+  };
   try {
-    db = new DatabaseSync(notesDbPath, { readOnly: true, timeout: 2000 });
+    const { text, checklistDone, checklistTotal } = decodeNoteContent(data, describeOrMark);
+    const bodyText = removeTitleLine(text, row.title);
+    const lines = bodyText.split("\n").map((line) => line.trim());
+    const snippet = lines.filter((line) => line.length > 0).join(" · ");
+    return {
+      ...summary,
+      bodyText,
+      snippet: snippet.slice(0, MAX_SNIPPET_LENGTH),
+      checklistDone,
+      checklistTotal,
+      isBodyMissing: false,
+      isAttachmentMissing,
+    };
   } catch {
-    return [];
+    return { ...empty, isBodyMissing: true };
   }
+}
+
+/**
+ * Lists Apple Notes read-only and reads the bodies `needsBody` asks for. Throws when the store
+ * cannot be read, so that a failed read is never mistaken for deleted notes.
+ */
+export function readAppleNotes(
+  needsBody: (note: AppleNoteSummary) => boolean,
+  notesDbPath: string,
+): AppleNotesReadout {
+  const db = new DatabaseSync(notesDbPath, { readOnly: true, timeout: 2000 });
   try {
-    const hasCore =
-      db
-        .prepare(
-          `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ZICCLOUDSYNCINGOBJECT'`,
-        )
-        .get() !== undefined &&
-      db
-        .prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ZICNOTEDATA'`)
-        .get() !== undefined;
-    if (!hasCore) {
-      return [];
-    }
-    const rows = sqlAll<RawNoteRow>(
-      db,
-      `SELECT coalesce(n.ZIDENTIFIER, cast(n.Z_PK as TEXT)) AS id,
-              coalesce(n.ZTITLE1, 'Untitled') AS title,
-              coalesce(f.ZTITLE2, 'Notes') AS folderName,
-              coalesce(n.ZMODIFICATIONDATE1, 0) AS modSec,
-              coalesce(n.ZISPASSWORDPROTECTED, 0) AS locked,
-              d.ZDATA AS zdata
-       FROM ZICCLOUDSYNCINGOBJECT n
-       LEFT JOIN ZICCLOUDSYNCINGOBJECT f ON f.Z_PK = n.ZFOLDER
-       LEFT JOIN ZICNOTEDATA d ON d.ZNOTE = n.Z_PK
-       WHERE n.ZTITLE1 IS NOT NULL AND coalesce(n.ZMARKEDFORDELETION, 0) = 0
-       ORDER BY n.ZMODIFICATIONDATE1 DESC
-       LIMIT 200`,
-    );
-    return rows.map(mapNoteRow);
-  } catch {
-    return [];
+    const columns = readColumnNames(db);
+    const rows = listNoteRows(db, columns);
+    const describeAttachment = createAttachmentDescriber(db, columns);
+    return {
+      notes: rows.map(toSummary),
+      changed: rows
+        .filter((row) => needsBody(toSummary(row)))
+        .map((row) => decodeNoteRow(db, row, describeAttachment)),
+    };
   } finally {
     db.close();
   }
