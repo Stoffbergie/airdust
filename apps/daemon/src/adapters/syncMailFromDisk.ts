@@ -1,8 +1,12 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeTimersPromises from "node:timers/promises";
+
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { settleFinishedMailMoves } from "../store/MailWritebackQueue.ts";
-import { sqlAll } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { findEnvelopeIndex, type MailEnvelopeRecord } from "./mail/envelopeReader.ts";
+import { readMailCursor, writeMailCursor } from "./mail/mailCursors.ts";
 import { renameFolderReplies } from "./mail/mailFolderEnvelope.ts";
 import {
   type MailIndexContents,
@@ -10,6 +14,7 @@ import {
   readMailIndex,
 } from "./mail/mailIndexContents.ts";
 import {
+  forgetMovedConversations,
   inGeneration,
   readAwaitedMessages,
   readMovedConversations,
@@ -17,10 +22,21 @@ import {
   resolveIndexGeneration,
   restoreMovedConversation,
 } from "./mail/mailIndexGeneration.ts";
-import { ingestMailMessage } from "./mail/mailIngest.ts";
-import { ensureMailAccount, makeThreadAndInboxIds } from "./mail/mailSyncHelpers.ts";
+import {
+  ingestMailMessage,
+  mailItemId,
+  type OpenedMailFile,
+  openMailFile,
+} from "./mail/mailIngest.ts";
+import { removeStraySearchEntries } from "./mail/mailSearchRepair.ts";
+import {
+  ensureMailAccount,
+  inboxIdOfThread,
+  makeThreadAndInboxIds,
+} from "./mail/mailSyncHelpers.ts";
 import { type MailSyncPlan, planMailSync, readStoredMailRows } from "./mail/mailSyncPlan.ts";
 import {
+  removeInboxRow,
   removeStaleInboxRows,
   resolveStartCutoffMs,
   syncMailInboxRow,
@@ -96,12 +112,32 @@ interface MailSyncOptions {
   readonly force?: boolean | undefined;
 }
 
-function applyMessages(
+/** Lets the daemon answer requests in between by never holding on for much longer than this. */
+const STEP_BUDGET_MS = 25;
+/** Raised when messages have to be read again because reading them has changed. */
+const READER_VERSION = "2";
+
+/** Handles items in transactions of about one step each, and pauses after every one. */
+function* inSteps<T>(
   store: StoreDb,
-  plan: MailSyncPlan,
-  index: MailIndexContents,
-  isFixture: boolean,
-): void {
+  items: Iterable<T>,
+  handle: (item: T) => void,
+): Generator<void, void> {
+  const iterator = items[Symbol.iterator]();
+  let next = iterator.next();
+  while (next.done !== true) {
+    store.transaction(() => {
+      const stepEnd = performance.now() + STEP_BUDGET_MS;
+      while (next.done !== true && performance.now() < stepEnd) {
+        handle(next.value);
+        next = iterator.next();
+      }
+    });
+    yield;
+  }
+}
+
+function applyAccounts(store: StoreDb, index: MailIndexContents, isFixture: boolean): void {
   const markOwnAddress = store.db.prepare(
     `UPDATE identity_endpoints SET is_self = (subject_id = :address)
      WHERE account_id = :accountId AND source = 'mail' AND is_self <> (subject_id = :address)`,
@@ -116,46 +152,115 @@ function applyMessages(
       isFixture,
     });
   }
-  for (const id of plan.removedIds) store.deleteItem(id);
-  for (const row of plan.reflag) {
-    store.db.prepare(`UPDATE items SET flags_mask = ? WHERE id = ?`).run(row.flagsMask, row.id);
-  }
-  for (const env of plan.ingest) {
-    ingestMailMessage(store, {
-      env,
-      emlxPath: index.locateBody(env),
-      ownAddress: index.accounts.get(env.accountId)?.email ?? "",
-      isFixture,
-    });
-  }
 }
 
-function applyConversations(
+/**
+ * Takes a message's number away from the conversation that had it before. That conversation leaves
+ * the inbox at the same moment, instead of staying there without its messages, unless it is one of
+ * the current ones.
+ */
+function releaseRowId(store: StoreDb, rowId: number, currentIds: ReadonlySet<string>): void {
+  const previous = sqlGet<{ readonly thread_id: string }>(
+    store.db,
+    `SELECT thread_id FROM items WHERE id = ?`,
+    mailItemId(rowId),
+  );
+  if (previous === undefined) return;
+  const inboxId = inboxIdOfThread(previous.thread_id);
+  if (!currentIds.has(inboxId)) removeInboxRow(store, inboxId);
+}
+
+/**
+ * Brings one conversation after the other up to date. Messages new to the store go in one by one.
+ * What takes a message away from another conversation happens together with the inbox row.
+ */
+function* applyConversations(
   store: StoreDb,
   envelopes: ReadonlyArray<MailEnvelopeRecord>,
-  options: MailSyncOptions,
-): number {
-  const { nowMs, isFixture = false } = options;
+  options: MailSyncOptions & {
+    readonly plan: MailSyncPlan;
+    readonly ingest: (env: MailEnvelopeRecord) => void;
+  },
+): Generator<void, number> {
+  const { nowMs, isFixture = false, plan, ingest } = options;
   const startMode = querySourceConfigs(store.db).mail.startMode;
   const cutoffMs = resolveStartCutoffMs(store, nowMs);
   const conversations = groupByConversation(envelopes, isFixture);
+  const currentIds = new Set(
+    [...conversations]
+      .filter(([, messages]) => messages.some((message) => message.inInbox))
+      .map(([inboxId]) => inboxId),
+  );
   const moved = readMovedConversations(store);
-  const currentIds = new Set<string>();
-  let changed = 0;
-  for (const [inboxId, allMessages] of conversations) {
+  const added = new Set(plan.added);
+  const changed = new Set(plan.changed);
+  let changedRows = 0;
+  const finish = (inboxId: string, allMessages: ReadonlyArray<MailEnvelopeRecord>): void => {
+    for (const env of allMessages) {
+      if (!changed.has(env)) continue;
+      releaseRowId(store, env.rowId, currentIds);
+      ingest(env);
+    }
     restoreMovedConversation(store, moved, inboxId, allMessages);
     const messages = allMessages.filter((message) => message.inInbox);
-    if (messages.length === 0) continue;
-    currentIds.add(inboxId);
-    if (syncMailInboxRow(store, { messages, nowMs, startMode, cutoffMs, isFixture })) changed += 1;
+    const thread = { messages, nowMs, startMode, cutoffMs, isFixture };
+    if (syncMailInboxRow(store, thread)) changedRows += 1;
+  };
+  function* listWork(): Generator<() => void> {
+    for (const [inboxId, messages] of conversations) {
+      for (const env of messages) if (added.has(env)) yield () => ingest(env);
+      yield () => finish(inboxId, messages);
+    }
   }
-  changed += removeStaleInboxRows(store, currentIds);
-  if (settleFinishedMailMoves(store, nowMs)) changed += 1;
-  return changed;
+  yield* inSteps(store, listWork(), (work) => work());
+  store.transaction(() => {
+    changedRows += removeStaleInboxRows(store, currentIds);
+    if (settleFinishedMailMoves(store, nowMs)) changedRows += 1;
+  });
+  return changedRows;
 }
 
-/** Brings the store up to date with Apple Mail's inbox, read-only, and counts what it changed. */
-export function syncMailFromDisk(store: StoreDb, options: MailSyncOptions): number {
+/** Carries out a plan. What left the inbox goes last, once no conversation shows it any more. */
+function* applyPlan(
+  store: StoreDb,
+  plan: MailSyncPlan,
+  index: MailIndexContents,
+  options: MailSyncOptions & { readonly envelopes: ReadonlyArray<MailEnvelopeRecord> },
+): Generator<void, number> {
+  const ingest = (env: MailEnvelopeRecord, file: OpenedMailFile | undefined): void =>
+    ingestMailMessage(store, {
+      env,
+      file,
+      ownAddress: index.accounts.get(env.accountId)?.email ?? "",
+      isFixture: options.isFixture ?? false,
+    });
+  const reflag = store.db.prepare(`UPDATE items SET flags_mask = ? WHERE id = ?`);
+  yield* inSteps(store, plan.reflag, (row) => reflag.run(row.flagsMask, row.id));
+  let rereadCount = 0;
+  yield* inSteps(store, plan.reread, ({ env, bodyRef }) => {
+    const emlxPath = index.locateBody(env);
+    const file = emlxPath === bodyRef ? undefined : openMailFile(store, env.rowId, emlxPath);
+    if (file === undefined) return;
+    ingest(env, file);
+    rereadCount += 1;
+  });
+  const changedRows = yield* applyConversations(store, options.envelopes, {
+    ...options,
+    plan,
+    ingest: (env) => ingest(env, openMailFile(store, env.rowId, index.locateBody(env))),
+  });
+  yield* inSteps(store, plan.removedIds, (id) => store.deleteItem(id));
+  const changedItems = [plan.reflag, plan.added, plan.changed, plan.removedIds];
+  return changedItems.reduce((count, items) => count + items.length, changedRows + rereadCount);
+}
+
+/**
+ * Brings the store up to date with Apple Mail's inbox, read-only, and returns how much it changed.
+ * Each step leaves the store consistent; when the steps are not run to the end, the next sync finds
+ * what is still missing. A rebuilt index is gone through twice, to pick up what the user did to
+ * conversations while they moved.
+ */
+function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<void, number> {
   const { nowMs, isFixture = false } = options;
   const found = findEnvelopeIndex(options.mailRoot);
   if (found === undefined) return 0;
@@ -168,36 +273,61 @@ export function syncMailFromDisk(store: StoreDb, options: MailSyncOptions): numb
   const generation = resolveIndexGeneration(store, found, isFixture);
   const awaited = generation.isRebuilt ? storedRows : readAwaitedMessages(store);
   const index = readMailIndex({ ...found, mailRoot: options.mailRoot }, storedRows, awaited);
+  yield;
   const envelopes = index.envelopes.map((env) => inGeneration(env, generation.number));
+  const isOutdated = readMailCursor(store, "reader_version") !== READER_VERSION;
   const plan = planMailSync(storedRows, envelopes, {
     isFixture,
+    isOutdated,
     ownAddressOf: (accountId) => index.accounts.get(accountId)?.email ?? "",
-    locateBody: index.locateBody,
     isBodyComplete: index.isBodyComplete,
   });
   const accountsBefore = readMailAccounts(store);
-  const changedRows = store.transaction(() => {
+  store.transaction(() => {
+    if (isOutdated) removeStraySearchEntries(store);
     if (!isFixture) {
       if (!generation.isKnown && !generation.isRebuilt)
         renameFolderReplies(store, found.indexPath, generation);
       rememberMovedConversations(store, storedRows, envelopes, generation);
     }
-    applyMessages(store, plan, index, isFixture);
-    const changed = applyConversations(store, envelopes, options);
+    applyAccounts(store, index, isFixture);
+  });
+  yield;
+  const changed = yield* applyPlan(store, plan, index, { ...options, envelopes });
+  store.transaction(() => {
     if (!isFixture) pruneRemovedMailAccounts(store, new Set(index.accounts.keys()));
-    return changed;
+    if (!generation.isRebuilt) forgetMovedConversations(store, envelopes);
+    writeMailCursor(store, "reader_version", READER_VERSION);
   });
   lastMailSyncs.set(store, {
-    fileStamp,
+    fileStamp: generation.isRebuilt ? "" : fileStamp,
     atMs: nowMs,
     newestRowId: index.newestRowId,
     folders: index.folders,
     hasMissingBodies: hasMissingBodies(store, index),
   });
-  const changed = changedRows + plan.removedIds.length + plan.reflag.length + plan.ingest.length;
   const isChangedElsewhere =
     last?.newestRowId !== index.newestRowId || last.folders !== index.folders;
   const isShownAnew = isChangedElsewhere || readMailAccounts(store) !== accountsBefore;
   if (changed > 0 || isShownAnew) store.bumpRevision();
   return changed;
+}
+
+/** Runs a whole mail sync at once and returns how much it changed. */
+export function syncMailFromDisk(store: StoreDb, options: MailSyncOptions): number {
+  const steps = mailSyncSteps(store, options);
+  let step = steps.next();
+  while (step.done !== true) step = steps.next();
+  return step.value;
+}
+
+/** Runs a mail sync step by step, letting waiting requests through in between. */
+export async function syncMailInSteps(
+  store: StoreDb,
+  options: MailSyncOptions & { readonly shouldStop: () => boolean },
+): Promise<void> {
+  for (const _ of mailSyncSteps(store, options)) {
+    await NodeTimersPromises.setImmediate();
+    if (options.shouldStop()) return;
+  }
 }

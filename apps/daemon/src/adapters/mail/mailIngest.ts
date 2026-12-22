@@ -1,14 +1,22 @@
+import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import type { ParsedEmlxMessage } from "./emlxParser.ts";
+import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { htmlToParagraphs } from "./htmlText.ts";
+import { isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
-import { readMessageFile } from "./storedMailFiles.ts";
+import { isAnotherMessage } from "./storedMailFiles.ts";
+
+/** A message file that could be opened, and what it holds. */
+export interface OpenedMailFile {
+  readonly path: string;
+  readonly message: ParsedEmlxMessage;
+}
 
 /** Everything one message needs on its way from Apple Mail's index into the store. */
 export interface MailIngest {
   readonly env: MailEnvelopeRecord;
-  readonly emlxPath: string | undefined;
+  readonly file: OpenedMailFile | undefined;
   readonly ownAddress: string;
   readonly isFixture: boolean;
 }
@@ -16,6 +24,24 @@ export interface MailIngest {
 /** The store's id for the Apple Mail message with this row id. */
 export function mailItemId(rowId: number): string {
   return `mail-row-${String(rowId)}`;
+}
+
+/**
+ * Opens a message's file. One that cannot be opened counts as missing, and an empty `body_ref` has
+ * later syncs read it again once it can be.
+ */
+export function openMailFile(
+  store: StoreDb,
+  rowId: number,
+  path: string | undefined,
+): OpenedMailFile | undefined {
+  if (path === undefined) return undefined;
+  const message = readEmlxFile(path);
+  if (message !== undefined) return { path, message };
+  store.db
+    .prepare(`UPDATE items SET body_ref = '' WHERE id = ? AND body_ref <> ''`)
+    .run(mailItemId(rowId));
+  return undefined;
 }
 
 /** The store's flag bits for a message: unread, flagged, sent by the account itself. */
@@ -86,13 +112,52 @@ function upsertSenderEndpoint(store: StoreDb, ingest: MailIngest): void {
     );
 }
 
-/** Reads one message from disk and stores it, replacing whatever its row id held before. */
+/**
+ * Brings a stored message whose file is missing, or is another message's now, up to date with the
+ * index, keeping the text and the attachments that were read from its own file. Returns whether the
+ * store holds such a message.
+ */
+function updateWithoutFile(store: StoreDb, ingest: MailIngest): boolean {
+  const { env, file, isFixture, ownAddress } = ingest;
+  const itemId = mailItemId(env.rowId);
+  const stored = sqlGet<StoredMailIdentity>(
+    store.db,
+    `SELECT external_id, account_id, global_key, sender_email, created_at
+     FROM items WHERE id = ? AND body_ref IS NOT NULL AND body_ref IS NOT ?`,
+    itemId,
+    file?.path ?? null,
+  );
+  if (stored === undefined || !isSameMessage(stored, env)) return false;
+  const { threadId } = makeThreadAndInboxIds(env, isFixture);
+  store.db
+    .prepare(
+      `UPDATE items SET thread_id = ?, sender_name = ?, sender_email = ?, subject = ?,
+         snippet = coalesce(nullif(?, ''), snippet), flags_mask = ? WHERE id = ?`,
+    )
+    .run(
+      threadId,
+      env.senderName,
+      env.senderEmail,
+      env.subject,
+      env.summary,
+      mailFlagsMask(env, ownAddress),
+      itemId,
+    );
+  store.db.prepare(`UPDATE attachments SET thread_id = ? WHERE item_id = ?`).run(threadId, itemId);
+  upsertSenderEndpoint(store, ingest);
+  return true;
+}
+
+/** Stores one message with what its file holds, replacing whatever its row id held before. */
 export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
-  const { env, emlxPath, isFixture } = ingest;
-  const parsed = emlxPath !== undefined ? readMessageFile(emlxPath, env.rfcMessageId) : undefined;
+  const { env, isFixture } = ingest;
+  const isOwnFile =
+    ingest.file !== undefined && !isAnotherMessage(ingest.file.message, env.rfcMessageId);
+  const ownFile = isOwnFile ? ingest.file : undefined;
+  const parsed = ownFile?.message;
+  if (parsed === undefined && updateWithoutFile(store, ingest)) return;
   const meta = personMeta(env.senderEmail, env.senderName, isFixture);
   const itemId = mailItemId(env.rowId);
-  const bodyRef = parsed === undefined ? undefined : emlxPath;
   const bodyText = bodyTextOf(parsed, env.summary);
   store.deleteItem(itemId);
   upsertSenderEndpoint(store, ingest);
@@ -115,8 +180,8 @@ export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
     snippet: env.summary || previewOf(bodyText),
     bodyText,
     flagsMask: mailFlagsMask(env, ingest.ownAddress),
-    bodyState: bodyRef !== undefined ? 0 : 1,
-    bodyRef,
+    bodyState: ownFile !== undefined ? 0 : 1,
+    bodyRef: ownFile?.path,
   });
   if (parsed !== undefined) ingestAttachments(store, ingest, parsed);
 }

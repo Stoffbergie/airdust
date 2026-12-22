@@ -205,9 +205,6 @@ export function restoreMovedConversation(
     for (const previousId of moved.get(`${env.accountId} ${key}`) ?? []) {
       previousIds.add(previousId);
     }
-    store.db
-      .prepare(`DELETE FROM mail_moved_conversations WHERE account_id = ? AND message_key = ?`)
-      .run(env.accountId, key);
   }
   for (const previousId of previousIds) {
     store.db
@@ -228,5 +225,20 @@ export function restoreMovedConversation(
          WHERE json_extract(payload_json, '$.inboxId') = ?`,
       )
       .run(inboxId, previousId);
+  }
+}
+
+/** Stops waiting for the messages that are back. */
+export function forgetMovedConversations(
+  store: StoreDb,
+  envelopes: ReadonlyArray<MailEnvelopeRecord>,
+): void {
+  if (readAwaitedMessages(store).length === 0) return;
+  const forget = store.db.prepare(
+    `DELETE FROM mail_moved_conversations WHERE account_id = ? AND message_key = ?`,
+  );
+  for (const env of envelopes) {
+    const { inboxId } = makeThreadAndInboxIds(env, false);
+    forget.run(env.accountId, messageKey(env, inboxId));
   }
 }

@@ -303,9 +303,18 @@ function withSidecar(emlxPath: string, att: ParsedEmlxAttachment): ParsedEmlxAtt
   return { ...att, isDownloaded: true, sidecarPath, sizeBytes };
 }
 
-/** Lazily reads and parses an `.emlx` or `.partial.emlx` file from disk. */
+function readFileIfPossible(filePath: string): Buffer | undefined {
+  try {
+    return NodeFS.readFileSync(filePath);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads and parses an `.emlx` or `.partial.emlx` file, unless it is missing or cannot be opened. */
 export function readEmlxFile(filePath: string): ParsedEmlxMessage | undefined {
-  if (!NodeFS.existsSync(filePath)) return undefined;
-  const parsed = parseEmlxBuffer(NodeFS.readFileSync(filePath), filePath.endsWith(".partial.emlx"));
+  const contents = readFileIfPossible(filePath);
+  if (contents === undefined) return undefined;
+  const parsed = parseEmlxBuffer(contents, filePath.endsWith(".partial.emlx"));
   return { ...parsed, attachments: parsed.attachments.map((att) => withSidecar(filePath, att)) };
 }

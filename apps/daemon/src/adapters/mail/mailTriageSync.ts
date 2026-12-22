@@ -49,7 +49,7 @@ interface StoredTriage {
   readonly seen_arrived_at: number;
 }
 
-function reopenForNewMail(store: StoreDb, inboxId: string, arrivedAt: number, nowMs: number): void {
+function reopenForNewMail(store: StoreDb, inboxId: string, arrivedAt: number): void {
   store.db
     .prepare(
       `UPDATE local_triage_intent
@@ -57,7 +57,7 @@ function reopenForNewMail(store: StoreDb, inboxId: string, arrivedAt: number, no
            updated_at = ?, seen_arrived_at = ?
        WHERE inbox_id = ?`,
     )
-    .run(nowMs, arrivedAt, inboxId);
+    .run(arrivedAt, arrivedAt, inboxId);
   forgetFinishedMailMove(store, inboxId);
 }
 
@@ -79,7 +79,7 @@ function resolveMailTriageState(
   store: StoreDb,
   options: MailThreadSync & { readonly inboxId: string; readonly newest: MailEnvelopeRecord },
 ): { readonly state: string; readonly unread: number; readonly flagged: number } {
-  const { inboxId, messages, newest, nowMs } = options;
+  const { inboxId, messages, newest } = options;
   const triage = sqlGet<StoredTriage>(
     store.db,
     `SELECT t.state, t.unread_override, t.flagged_override,
@@ -99,7 +99,7 @@ function resolveMailTriageState(
   const flagged = triage.flagged_override ?? provider.flagged;
   dropMatchedOverrides(store, inboxId, provider);
   if (newest.dateReceivedMs > triage.seen_arrived_at) {
-    reopenForNewMail(store, inboxId, newest.dateReceivedMs, nowMs);
+    reopenForNewMail(store, inboxId, newest.dateReceivedMs);
     return { state: "open", unread: provider.unread, flagged };
   }
   return { state: triage.state, unread: triage.unread_override ?? provider.unread, flagged };
@@ -199,6 +199,11 @@ export function syncMailInboxRow(store: StoreDb, options: MailThreadSync): boole
   );
 }
 
+export function removeInboxRow(store: StoreDb, inboxId: string): void {
+  store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(inboxId);
+  store.db.prepare(`DELETE FROM handles WHERE handle = ?`).run(`airdust:mail/${inboxId}`);
+}
+
 /** Drops inbox rows whose conversation no longer has a message in the inbox. */
 export function removeStaleInboxRows(store: StoreDb, currentIds: ReadonlySet<string>): number {
   let removed = 0;
@@ -207,8 +212,7 @@ export function removeStaleInboxRows(store: StoreDb, currentIds: ReadonlySet<str
     `SELECT id FROM inbox_items WHERE source = 'mail' AND kind = 'mail'`,
   )) {
     if (currentIds.has(row.id)) continue;
-    store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(row.id);
-    store.db.prepare(`DELETE FROM handles WHERE handle = ?`).run(`airdust:mail/${row.id}`);
+    removeInboxRow(store, row.id);
     removed += 1;
   }
   return removed;

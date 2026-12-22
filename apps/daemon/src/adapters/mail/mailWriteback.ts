@@ -10,6 +10,7 @@ import {
   type ScriptMailbox,
 } from "./appleScriptText.ts";
 import { ARCHIVE_MAILBOX_NAMES } from "./mailboxCatalog.ts";
+import { readMailCursor } from "./mailCursors.ts";
 import { lookupMailScriptTargets, type MailScriptTarget } from "./mailEnvelopeLookup.ts";
 import type { StoredMailIdentity } from "./mailIdentity.ts";
 import type { MailScriptRunner } from "./mailScripting.ts";
@@ -151,7 +152,20 @@ function pickNewestMessage(
   return messages.filter((message) => candidates.has(message)).slice(0, 1);
 }
 
-/** Lists the exact Apple Mail messages a triage action should change, empty when there are none. */
+/**
+ * Whether Apple Mail still has a message under its own number in the conversation the inbox shows
+ * it in. That conversation's id ends in the number Apple Mail gave it.
+ */
+function isInPlace(target: MailScriptTarget, inboxId: string): boolean {
+  const conversationId = /\d+$/.exec(inboxId)?.[0];
+  return target.rowId === target.message.external_id && target.conversationId === conversationId;
+}
+
+/**
+ * Lists the exact Apple Mail messages a triage action should change, empty when there are none. A
+ * store from 0.2.2 can show one message as another until it has been read once in full, so before
+ * that a conversation is only changed when all its messages are still in their own place.
+ */
 export function planMailWriteback(
   store: StoreDb,
   options: {
@@ -162,6 +176,10 @@ export function planMailWriteback(
 ): Array<StoredMailIdentity> {
   const messages = collectInboxMessages(store, options.inboxId);
   const targets = (options.lookupTargets ?? lookupMailScriptTargets)(messages) ?? [];
+  const isStoreReadInFull = readMailCursor(store, "reader_version") !== undefined;
+  if (!isStoreReadInFull && !targets.every((target) => isInPlace(target, options.inboxId))) {
+    return [];
+  }
   if (options.action === "markUnread") return pickNewestMessage(messages, targets);
   return targets
     .filter((target) => isActionable(options.action, target))
