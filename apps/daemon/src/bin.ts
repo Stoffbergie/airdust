@@ -7,6 +7,8 @@ import { AccountId, ActionGroup, SendPolicy, SourceKind } from "@airdust/contrac
 import { toAccountIndexKey } from "@airdust/shared/accountKey";
 
 import { DaemonServer } from "./server/DaemonServer.ts";
+import { waitForPreviousDaemonExit } from "./server/instanceLock.ts";
+import { prepareDataDir } from "./server/prepareDataDir.ts";
 
 const decodeAccountId = Schema.decodeSync(AccountId);
 
@@ -52,8 +54,10 @@ async function runDaemonCli(): Promise<void> {
       process.exit(0);
     });
   };
+  const dataDir = prepareDataDir(process.env["AIRDUST_DATA_DIR"]);
+  await waitForPreviousDaemonExit(dataDir);
   const server = new DaemonServer({
-    dataDir: process.env["AIRDUST_DATA_DIR"],
+    dataDir,
     port: process.env["AIRDUST_PORT"] !== undefined ? Number(process.env["AIRDUST_PORT"]) : 4318,
     mode,
     allowSend: process.env["AIRDUST_ALLOW_SEND"] === "1",

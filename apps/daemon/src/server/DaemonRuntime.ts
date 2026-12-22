@@ -1,13 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-
-import { defaultDataDir } from "@airdust/shared/dataDir";
 
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import { executeScopedLocalCall, type LocalAccessResult } from "../localAccess/ScopeGuard.ts";
-import { migrateLegacyMacDataDir } from "../store/legacyMigration.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { createScopedDb, type ScopedDb } from "../store/ScopedDb.ts";
@@ -19,7 +14,8 @@ import { WritebackCoordinator } from "./WritebackCoordinator.ts";
 
 /** Options for bootstrapping the local `airdustd` runtime. */
 export interface DaemonRuntimeOptions {
-  readonly dataDir?: string | undefined;
+  /** Already resolved, migrated and locked by the server that owns it. */
+  readonly dataDir: string;
   readonly mode?: "live" | "local-fixtures" | undefined;
   readonly allowSend?: boolean | undefined;
   readonly allowWriteback?: boolean | undefined;
@@ -42,15 +38,8 @@ export class DaemonRuntime {
   private readonly writeback: WritebackCoordinator;
   private readonly liveSync: LiveSyncEngine | undefined;
 
-  constructor(options: DaemonRuntimeOptions = {}) {
-    this.dataDir = defaultDataDir({
-      platform: process.platform,
-      homeDir: NodeOS.homedir(),
-      override: options.dataDir,
-    });
-    migrateLegacyMacDataDir(this.dataDir, options.dataDir);
-    NodeFS.mkdirSync(this.dataDir, { recursive: true, mode: 0o700 });
-    NodeFS.chmodSync(this.dataDir, 0o700);
+  constructor(options: DaemonRuntimeOptions) {
+    this.dataDir = options.dataDir;
     this.mode = options.mode ?? (process.platform === "darwin" ? "live" : "local-fixtures");
     const dbFile = this.mode === "local-fixtures" ? "fixtures.sqlite" : "store.sqlite";
     const dbPath = NodePath.join(this.dataDir, dbFile);
