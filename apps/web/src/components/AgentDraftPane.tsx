@@ -28,7 +28,11 @@ export function AgentDraftPane({
   onNavigateCitation,
 }: AgentDraftPaneProps) {
   const activeClaims = (draft?.claims ?? []).filter((c) => !c.removed);
-  const canApprove = activeClaims.length === 0;
+  const isWaiting = draft !== undefined;
+  const canApprove = isWaiting && activeClaims.length === 0;
+  let hint = "Sending requires your click · 10s undo window";
+  if (!isWaiting) hint = "This draft is no longer waiting for approval";
+  if (activeClaims.length > 0) hint = "Remove unverified claim to enable approval";
 
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
@@ -40,16 +44,18 @@ export function AgentDraftPane({
             {draft?.accountAddress ?? item.account}
           </span>
         </div>
-        <IconTooltip label="Discard draft">
-          <button
-            type="button"
-            onClick={() => onDiscard(item.id)}
-            aria-label="Discard draft"
-            className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-danger"
-          >
-            <Trash2 size={15.5} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
+        {isWaiting && (
+          <IconTooltip label="Discard draft">
+            <button
+              type="button"
+              onClick={() => onDiscard(item.id)}
+              aria-label="Discard draft"
+              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-danger"
+            >
+              <Trash2 size={15.5} strokeWidth={1.85} />
+            </button>
+          </IconTooltip>
+        )}
       </header>
 
       <div className="flex-1 overflow-y-auto">
@@ -67,24 +73,22 @@ export function AgentDraftPane({
 
       <footer className="shrink-0 border-t border-hairline bg-[var(--sheet-canvas)]">
         <div className="mx-auto flex w-full max-w-[740px] items-center justify-between px-10 py-3.5">
-          <span className="text-[12.5px] text-ink-muted">
-            {canApprove
-              ? "Sending requires your click · 10s undo window"
-              : "Remove unverified claim to enable approval"}
-          </span>
-          <div className="inline-flex items-center gap-2.5">
-            <ActionButton tone="secondary" size="md" onClick={() => onDiscard(item.id)}>
-              Discard
-            </ActionButton>
-            <ActionButton
-              tone="primary"
-              size="md"
-              disabled={!canApprove}
-              onClick={() => onApproveDraft(item.id)}
-            >
-              Approve and send
-            </ActionButton>
-          </div>
+          <span className="text-[12.5px] text-ink-muted">{hint}</span>
+          {isWaiting && (
+            <div className="inline-flex items-center gap-2.5">
+              <ActionButton tone="secondary" size="md" onClick={() => onDiscard(item.id)}>
+                Discard
+              </ActionButton>
+              <ActionButton
+                tone="primary"
+                size="md"
+                disabled={!canApprove}
+                onClick={() => onApproveDraft(item.id)}
+              >
+                Approve and send
+              </ActionButton>
+            </div>
+          )}
         </div>
       </footer>
     </main>

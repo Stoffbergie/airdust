@@ -39,9 +39,13 @@ interface InboxRowSql {
   readonly flagged: number;
   readonly overlap_cue: string | null;
   readonly rev: number;
-  readonly state: string;
+  readonly state: InboxTriageState;
   readonly snoozed_until: number | null;
   readonly woke_at: number | null;
+}
+
+interface ListedRowSql extends InboxRowSql {
+  readonly came_at: number;
 }
 
 const KINDS_DATED_BY_ARRIVAL = new Set(["mail", "channel", "agent"]);
@@ -99,9 +103,13 @@ function mapInboxRow(row: InboxRowSql, liveNowMs: number | undefined): InboxItem
     unread: row.unread === 1,
     flagged: row.flagged === 1,
     cue: row.overlap_cue ?? undefined,
+    triageState: row.state,
     rev: row.rev,
   };
 }
+
+const MAX_LISTED_ITEMS = 2_000;
+const MIN_LISTED_PER_ACCOUNT = 200;
 
 const INBOX_SELECT = `
   SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id,
@@ -112,16 +120,23 @@ const INBOX_SELECT = `
          t.snoozed_until, t.woke_at
   FROM inbox_items i LEFT JOIN local_triage_intent t ON t.inbox_id = i.id`;
 
-/** Reads Unified Inbox items newest first, counting a woken item as new when it came back. */
-export function queryInboxItems(
+const NOT_A_HIDDEN_CHAT_SQL = `((i.channel_id IS NULL AND i.kind != 'channel') OR EXISTS (
+  SELECT 1 FROM containers c
+  WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 1))`;
+
+interface InboxListOptions {
+  readonly includeSettled?: boolean;
+  readonly accountIds?: ReadonlyArray<string>;
+  readonly skipHiddenChats?: boolean;
+  readonly liveNowMs?: number | undefined;
+  readonly limit?: number | undefined;
+}
+
+function readNewestRows(
   db: DatabaseSync,
-  options: {
-    readonly includeSettled?: boolean;
-    readonly accountIds?: ReadonlyArray<string>;
-    readonly skipHiddenChats?: boolean;
-    readonly liveNowMs?: number | undefined;
-  },
-): Array<InboxItemView> {
+  options: InboxListOptions,
+  limit: number,
+): Array<ListedRowSql> {
   const whereParts: Array<string> = [];
   const params: Array<string> = [];
   if (options.includeSettled !== true) {
@@ -135,25 +150,52 @@ export function queryInboxItems(
     params.push(...options.accountIds);
   }
   if (options.skipHiddenChats === true) {
-    whereParts.push(
-      `((i.channel_id IS NULL AND i.kind != 'channel') OR EXISTS (
-         SELECT 1 FROM containers c
-         WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 1))`,
-    );
+    whereParts.push(NOT_A_HIDDEN_CHAT_SQL);
   }
   const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : "";
-  const rows = sqlAll<InboxRowSql>(
+  return sqlAll<ListedRowSql>(
     db,
-    `${INBOX_SELECT} ${whereClause}
-     ORDER BY ${CAME_AT_SQL} DESC
-     LIMIT 200`,
+    `SELECT *, ${CAME_AT_SQL} AS came_at
+     FROM (${INBOX_SELECT} ${whereClause})
+     ORDER BY came_at DESC
+     LIMIT ?`,
     ...params,
+    limit,
   );
+}
+
+function addQuietAccounts(
+  db: DatabaseSync,
+  options: InboxListOptions,
+  listed: ReadonlyArray<ListedRowSql>,
+): ReadonlyArray<ListedRowSql> {
+  const rows = new Map(listed.map((row) => [row.id, row]));
+  for (const accountId of options.accountIds ?? []) {
+    const count = listed.filter((row) => row.account_id === accountId).length;
+    if (count >= MIN_LISTED_PER_ACCOUNT) continue;
+    const newest = readNewestRows(
+      db,
+      { ...options, accountIds: [accountId] },
+      MIN_LISTED_PER_ACCOUNT,
+    );
+    for (const row of newest) rows.set(row.id, row);
+  }
+  return [...rows.values()].sort((a, b) => b.came_at - a.came_at);
+}
+
+/**
+ * Reads Unified Inbox items newest first, counting a woken item as new when it came back. Without a
+ * limit of its own, a full list still has the newest items of every account.
+ */
+export function queryInboxItems(db: DatabaseSync, options: InboxListOptions): Array<InboxItemView> {
+  const newest = readNewestRows(db, options, options.limit ?? MAX_LISTED_ITEMS);
+  const isCutShort = options.limit === undefined && newest.length === MAX_LISTED_ITEMS;
+  const rows = isCutShort ? addQuietAccounts(db, options, newest) : newest;
   return rows.map((row) => mapInboxRow(row, options.liveNowMs));
 }
 
-/** Reads mail items in specific triage states, with snoozed items in the order they come back. */
-export function queryMailItemsByStates(
+/** Reads items in specific triage states, with snoozed items in the order they come back. */
+export function queryInboxItemsByStates(
   db: DatabaseSync,
   options: {
     readonly states: ReadonlyArray<string>;
@@ -170,16 +212,17 @@ export function queryMailItemsByStates(
     db,
     `${INBOX_SELECT}
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-     WHERE i.kind = 'mail' AND i.state IN (${states.map(() => "?").join(", ")})${accountClause}
+     WHERE i.state IN (${states.map(() => "?").join(", ")})${accountClause}
+       AND ${NOT_A_HIDDEN_CHAT_SQL}
      ORDER BY CASE WHEN i.state = 'snoozed' THEN t.snoozed_until END ASC, i.arrived_at DESC
-     LIMIT 200`,
+     LIMIT ${String(MAX_LISTED_ITEMS)}`,
     ...params,
   );
   return rows.map((row) => mapInboxRow(row, options.liveNowMs));
 }
 
-/** Counts snoozed and settled/archived mail items for sidebar badges. */
-export function queryMailBucketCounts(db: DatabaseSync): {
+/** Counts snoozed and settled or archived items for sidebar badges. */
+export function queryPutAwayCounts(db: DatabaseSync): {
   readonly snoozedCount: number;
   readonly settledCount: number;
 } {
@@ -189,7 +232,7 @@ export function queryMailBucketCounts(db: DatabaseSync): {
       `SELECT count(*) AS c
        FROM inbox_items i
        JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.kind = 'mail' AND i.state = 'snoozed'`,
+       WHERE i.state = 'snoozed' AND ${NOT_A_HIDDEN_CHAT_SQL}`,
     )?.c ?? 0;
   const settledCount =
     sqlGet<{ readonly c: number }>(
@@ -197,7 +240,7 @@ export function queryMailBucketCounts(db: DatabaseSync): {
       `SELECT count(*) AS c
        FROM inbox_items i
        JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.kind = 'mail' AND i.state IN ('settled', 'archived')`,
+       WHERE i.state IN ('settled', 'archived') AND ${NOT_A_HIDDEN_CHAT_SQL}`,
     )?.c ?? 0;
   return { snoozedCount, settledCount };
 }
@@ -210,7 +253,7 @@ export function queryInboxItemById(
   db: DatabaseSync,
   options: { readonly id: string; readonly liveNowMs: number | undefined },
 ): InboxItemView | undefined {
-  const row = sqlGet<InboxRowSql & { readonly state: InboxTriageState }>(
+  const row = sqlGet<InboxRowSql>(
     db,
     `${INBOX_SELECT}
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
@@ -218,7 +261,5 @@ export function queryInboxItemById(
     options.id,
     options.id,
   );
-  return row === undefined
-    ? undefined
-    : { ...mapInboxRow(row, options.liveNowMs), triageState: row.state };
+  return row === undefined ? undefined : mapInboxRow(row, options.liveNowMs);
 }

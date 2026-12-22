@@ -1,27 +1,23 @@
-import { Check, Clock } from "lucide-react";
-
 import { formatReceivedDay } from "../lib/pastTime.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
+import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
-import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 interface InboxChatPaneProps {
   readonly item: InboxItem;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly allowSend: boolean;
   readonly onSettle: (id: string) => void;
+  readonly onRestoreToInbox: (id: string) => void;
   readonly onOpenSnooze: () => void;
   readonly onOpenChannelStream: (channelId: string) => void;
   readonly onSendMessage: (body: string) => Promise<boolean>;
 }
-
-const TOOLBAR_BTN =
-  "airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink";
 
 function InboxChatMessageRow(props: {
   readonly msg: ChatEntry;
@@ -80,6 +76,7 @@ export function InboxChatPane({
   messages,
   allowSend,
   onSettle,
+  onRestoreToInbox,
   onOpenSnooze,
   onOpenChannelStream,
   onSendMessage,
@@ -94,28 +91,12 @@ export function InboxChatPane({
           <span className="truncate text-[14px] font-semibold text-ink">{item.sender}</span>
           <span className="truncate text-[12.5px] text-ink-muted">· {item.account}</span>
         </div>
-        <div className="inline-flex shrink-0 items-center gap-1">
-          <IconTooltip label="Settle">
-            <button
-              type="button"
-              onClick={() => onSettle(item.id)}
-              aria-label="Settle"
-              className={TOOLBAR_BTN}
-            >
-              <Check size={16} strokeWidth={2} />
-            </button>
-          </IconTooltip>
-          <IconTooltip label="Snooze">
-            <button
-              type="button"
-              onClick={onOpenSnooze}
-              aria-label="Snooze"
-              className={TOOLBAR_BTN}
-            >
-              <Clock size={16} strokeWidth={1.85} />
-            </button>
-          </IconTooltip>
-        </div>
+        <InboxTriageButtons
+          item={item}
+          onSettle={onSettle}
+          onRestoreToInbox={onRestoreToInbox}
+          onOpenSnooze={onOpenSnooze}
+        />
       </header>
 
       <ChatScrollArea

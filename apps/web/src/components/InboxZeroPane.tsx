@@ -6,6 +6,7 @@ import { EmptyState } from "./ui/empty-state.tsx";
 
 interface InboxZeroPaneProps {
   readonly accountFilter?: string | null | undefined;
+  readonly folderLabel: string | null;
   readonly totalIndexedItems: number;
   readonly hasAccounts?: boolean | undefined;
   readonly readingFirstTime: boolean;
@@ -40,6 +41,7 @@ function resolveZeroCopy(
 /** Inbox Zero calm state driven by live local index count and next calendar event. */
 export function InboxZeroPane({
   accountFilter = null,
+  folderLabel,
   totalIndexedItems,
   hasAccounts = true,
   readingFirstTime,
@@ -47,6 +49,13 @@ export function InboxZeroPane({
   onClearFilter,
   onOpenSources,
 }: InboxZeroPaneProps) {
+  if (folderLabel !== null) {
+    return (
+      <main className="airdust-sheet-canvas flex min-w-0 items-center justify-center text-[13px] text-ink-muted">
+        Nothing in {folderLabel}
+      </main>
+    );
+  }
   const unconfigured = !hasAccounts && totalIndexedItems === 0 && accountFilter === null;
   if (readingFirstTime && accountFilter === null) {
     return (

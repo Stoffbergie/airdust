@@ -1,5 +1,6 @@
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
 
+import { withdrawApprovedDraft } from "../store/DraftMutations.ts";
 import {
   markInboxItemRead,
   setInboxItemState,
@@ -35,6 +36,7 @@ function moveInboxItem(
     if (ctx.mailTriage?.cancelMove(place.id) === false) {
       throw new Error("Apple Mail is already moving that message");
     }
+    if (place.state === "deleted") withdrawApprovedDraft(ctx.store, place.id);
     const previous = setInboxItemState(ctx.store, place);
     if (previous === undefined) throw new Error("That item is no longer in Airdust");
     const mail = recordMailMove(ctx, place.id, place.state);

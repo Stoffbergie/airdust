@@ -124,9 +124,9 @@ export function createScopedDb(
     groups: [...grant.groups],
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     listInbox: (limit) =>
-      queryInboxItems(store.db, { accountIds, skipHiddenChats: true })
-        .slice(0, limit)
-        .map(describeInboxItem),
+      queryInboxItems(store.db, { accountIds, skipHiddenChats: true, limit }).map(
+        describeInboxItem,
+      ),
     search: (query, limit) => searchAccounts(store, accountIds, query, limit),
     read: (id) => readScopedItem(store.db, accountIds, id),
     listChats: () => listScopedChats(store.db, accountIds),

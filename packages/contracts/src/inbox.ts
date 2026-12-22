@@ -28,7 +28,7 @@ export const AttachmentView = Schema.Struct({
 });
 export type AttachmentView = typeof AttachmentView.Type;
 
-/** Where the user put an item. Only known for an item opened by id. */
+/** Where the user put an item. Not known for a message that is only in a mail folder. */
 export const InboxTriageState = Schema.Literals([
   "open",
   "snoozed",

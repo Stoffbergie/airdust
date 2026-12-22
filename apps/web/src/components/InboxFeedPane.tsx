@@ -8,8 +8,9 @@ import {
 } from "@ui-sdk/react/hover-card";
 import { Listbox, ListboxGroup, ListboxGroupLabel, ListboxItem } from "@ui-sdk/react/listbox";
 import { Flag, Pencil } from "lucide-react";
-import { useState, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useState, type MouseEvent as ReactMouseEvent } from "react";
 
+import { isSameItem } from "../lib/inboxItems.ts";
 import type { HoverPeekView, InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxHoverPeekContent } from "./InboxHoverPeekContent.tsx";
 import { InboxRowMenu } from "./InboxRowMenu.tsx";
@@ -19,7 +20,6 @@ import { OverlapCue } from "./ui/overlap-cue.tsx";
 
 interface InboxFeedPaneProps {
   readonly title?: string | undefined;
-  readonly isSettledOrSnoozed?: boolean | undefined;
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedId: string | null;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
@@ -56,19 +56,25 @@ function formatMonthLabel(eventStartAt: number | undefined): string | undefined 
   return new Date(eventStartAt).toLocaleString("en-US", { month: "short" }).toUpperCase();
 }
 
-function InboxFeedRow({
-  item,
-  rsvp,
-  hoverController,
-  onRequestPeek,
-  onContextMenu,
-}: {
+interface InboxFeedRowProps {
   readonly item: InboxItem;
   readonly rsvp: RsvpStatus | undefined;
   readonly hoverController: HoverCardController<InboxItem>;
-  readonly onRequestPeek: () => void;
-  readonly onContextMenu: (event: ReactMouseEvent) => void;
-}) {
+}
+
+function isSameRow(prev: InboxFeedRowProps, next: InboxFeedRowProps): boolean {
+  return (
+    prev.rsvp === next.rsvp &&
+    prev.hoverController === next.hoverController &&
+    isSameItem(prev.item, next.item)
+  );
+}
+
+const InboxFeedRow = memo(function InboxFeedRow({
+  item,
+  rsvp,
+  hoverController,
+}: InboxFeedRowProps) {
   const subtitle = resolveRowSubtitle(item, rsvp);
   const cue = resolveRowCue(item, rsvp);
   const calDay =
@@ -82,8 +88,7 @@ function InboxFeedRow({
     >
       <ListboxItem
         value={item.id}
-        onMouseEnter={onRequestPeek}
-        onContextMenu={onContextMenu}
+        data-inbox-id={item.id}
         className="airdust-row flex h-[52px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-left outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected"
       >
         <AvatarBadge
@@ -134,7 +139,7 @@ function InboxFeedRow({
       </ListboxItem>
     </HoverCardTrigger>
   );
-}
+}, isSameRow);
 
 function InboxFeedEmpty(props: {
   readonly title: string;
@@ -168,7 +173,6 @@ function InboxFeedList(props: {
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly hoverController: HoverCardController<InboxItem>;
   readonly onSelectItem: (id: string) => void;
-  readonly onHoverItem: (item: InboxItem) => void;
   readonly onOpenContextMenu: (item: InboxItem, event: ReactMouseEvent) => void;
 }) {
   return (
@@ -178,6 +182,11 @@ function InboxFeedList(props: {
       value={props.selectedId}
       onValueChange={(next) => {
         if (next !== null) props.onSelectItem(next);
+      }}
+      onContextMenu={(event) => {
+        const row = (event.target as Element).closest<HTMLElement>("[data-inbox-id]");
+        const item = props.items.find((entry) => entry.id === row?.dataset["inboxId"]);
+        if (item !== undefined) props.onOpenContextMenu(item, event);
       }}
       className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 outline-none select-none focus-visible:outline-none"
     >
@@ -196,8 +205,6 @@ function InboxFeedList(props: {
                   item={item}
                   rsvp={props.rsvpById[item.id]}
                   hoverController={props.hoverController}
-                  onRequestPeek={() => props.onHoverItem(item)}
-                  onContextMenu={(event) => props.onOpenContextMenu(item, event)}
                 />
               ))}
             </div>
@@ -242,7 +249,10 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
           delay={220}
           closeDelay={120}
           onPayloadChange={(payload) => {
-            if (payload !== undefined && payload !== null) setHoveredItem(payload as InboxItem);
+            if (payload === undefined || payload === null) return;
+            const item = payload as InboxItem;
+            setHoveredItem(item);
+            props.onRequestPeek(item.id, item.rev);
           }}
         >
           <InboxFeedList
@@ -252,10 +262,6 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
             rsvpById={props.rsvpById}
             hoverController={hoverController}
             onSelectItem={props.onSelectItem}
-            onHoverItem={(item) => {
-              setHoveredItem(item);
-              props.onRequestPeek(item.id, item.rev);
-            }}
             onOpenContextMenu={(item, event) => {
               event.preventDefault();
               hoverController.close();
@@ -284,7 +290,6 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
           item={contextMenu.item}
           x={contextMenu.x}
           y={contextMenu.y}
-          isSettledOrSnoozed={props.isSettledOrSnoozed}
           onSettle={props.onSettle}
           onRestoreToInbox={props.onRestoreToInbox}
           onArchive={props.onArchive}

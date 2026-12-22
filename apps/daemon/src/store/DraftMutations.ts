@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import { setInboxItemState } from "./InboxMutations.ts";
-import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 interface DraftRow {
@@ -164,6 +164,41 @@ export function stageApproveAgentDraft(
     setInboxItemState(store, { id: inboxId, state: "settled" });
     return { outboxId: staged.id, state: staged.state };
   });
+}
+
+function readDraftApprovals(
+  store: StoreDb,
+  inboxId: string,
+): Array<{ readonly id: string; readonly state: string }> {
+  return sqlAll(
+    store.db,
+    `SELECT id, state FROM outbox
+     WHERE kind = 'agent_draft_approve' AND json_extract(payload_json, '$.inboxId') = ?`,
+    inboxId,
+  );
+}
+
+/** Has an approved draft wait for approval again, unless its mail went out or still may. */
+export function reopenUnsentDraft(store: StoreDb, inboxId: string): void {
+  const isUnsent = readDraftApprovals(store, inboxId).every(
+    (approval) => approval.state === "failed" || approval.state === "cancelled",
+  );
+  if (!isUnsent) return;
+  store.db
+    .prepare(
+      `UPDATE drafts SET state = 'pending_review', updated_at = ?
+       WHERE inbox_id = ? AND state = 'approved'`,
+    )
+    .run(Date.now(), inboxId);
+}
+
+/** Stops the mail of an approved draft that has not gone out yet and lets the draft wait again. */
+export function withdrawApprovedDraft(store: StoreDb, inboxId: string): void {
+  for (const approval of readDraftApprovals(store, inboxId)) {
+    if (approval.state === "dispatching") throw new Error("That mail is already being sent");
+    store.cancelOutboxEntry(approval.id);
+  }
+  reopenUnsentDraft(store, inboxId);
 }
 
 function insertDraftInboxRow(
