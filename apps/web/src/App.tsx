@@ -138,7 +138,9 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         selectedDateKey={ws.selectedDateKey}
         events={ws.calendarEvents}
         accounts={ws.accounts}
+        viewMode={ws.calendarViewMode}
         onSelectDate={ws.setSelectedDateKey}
+        onChangeViewMode={ws.setCalendarViewMode}
         canWrite={ws.snapshot?.allowWriteback === true || ws.snapshot?.mode === "local-fixtures"}
         onAllowWriteback={() => ws.setSafetyMode({ allowWriteback: true })}
         onSaveEvent={ws.saveCalendarEvent}

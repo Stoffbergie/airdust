@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 
 import type { AgentConnectResult } from "@airdust/contracts";
 
+import { useCalendarViewMode } from "./calendarVisibility.ts";
 import type {
   ActiveModal,
   MailFolderSelection,
@@ -34,6 +35,7 @@ function useSelectionState() {
   const [activeChannelId, setActiveChannelId] = useState("");
   const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
+  const { viewMode, changeViewMode } = useCalendarViewMode();
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [selectedAgentId, setSelectedAgentId] = useState<string>("");
   return {
@@ -55,6 +57,8 @@ function useSelectionState() {
     setActiveThreadParentId,
     selectedDateKey,
     setSelectedDateKey,
+    calendarViewMode: viewMode,
+    setCalendarViewMode: changeViewMode,
     selectedEventId,
     setSelectedEventId,
     selectedAgentId,

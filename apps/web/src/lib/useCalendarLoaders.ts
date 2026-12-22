@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarEventView } from "@airdust/contracts";
 
-import { buildMonthCells, toDateKey } from "./calendarDates.ts";
+import { buildMonthCells, toDateKey, toWorkday } from "./calendarDates.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
+import type { CalendarViewMode } from "./workspaceTypes.ts";
 
 const MAX_CACHED_MONTHS = 12;
 
@@ -84,7 +85,10 @@ function useOpenedCalendarEvent(options: {
   return loaded.eventId === eventId ? loaded.event : undefined;
 }
 
-/** The dates, events and opened event the calendar shows. */
+/**
+ * The dates, view, events and opened event the calendar shows. A work week makes way for the whole
+ * week while a day in the weekend is selected.
+ */
 export function useCalendarData(
   ui: ReturnType<typeof useWorkspaceUiState>,
   daemon: { readonly nowMs: number; readonly daemonMode: "live" | "local-fixtures" },
@@ -92,6 +96,12 @@ export function useCalendarData(
 ) {
   const todayDateKey = toDateKey(daemon.nowMs, daemon.daemonMode === "local-fixtures");
   const selectedDateKey = ui.selectedDateKey ?? todayDateKey;
+  const workday = toWorkday(selectedDateKey);
+  const isWeekend = workday !== selectedDateKey;
+  const setCalendarViewMode = (mode: CalendarViewMode) => {
+    if (mode === "work-week" && isWeekend) ui.setSelectedDateKey(workday);
+    ui.setCalendarViewMode(mode);
+  };
   const calendarEvents = useCalendarMonthEvents({
     active: ui.section === "calendar",
     dateKey: selectedDateKey,
@@ -102,5 +112,13 @@ export function useCalendarData(
     eventId: ui.selectedEventId,
     revision,
   });
-  return { todayDateKey, selectedDateKey, calendarEvents, openedCalendarEvent };
+  return {
+    todayDateKey,
+    selectedDateKey,
+    calendarViewMode:
+      ui.calendarViewMode === "work-week" && isWeekend ? ("week" as const) : ui.calendarViewMode,
+    setCalendarViewMode,
+    calendarEvents,
+    openedCalendarEvent,
+  };
 }

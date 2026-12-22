@@ -1,18 +1,11 @@
-import { ChevronDown, ChevronRight, ExternalLink, MapPin, Video } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Link, MapPin, Video } from "lucide-react";
 import { useState } from "react";
+
+import { findVideoCallUrl, isLink, isVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { openExternalLink } from "../lib/desktopHost.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
-
-const VIDEO_LINK_RE =
-  /https?:\/\/(?:meet\.google\.com\/[^\s<>)"']+|(?:[a-z0-9-]+\.)?zoom\.us\/j\/[^\s<>)"']+|teams\.microsoft\.com\/l\/meetup-join\/[^\s<>)"']+|(?:[a-z0-9-]+\.)?webex\.com\/[^\s<>)"']+)/i;
-
-function resolveEventJoinUrl(ev: CalendarEventItem): string | undefined {
-  if (ev.joinUrl !== undefined && ev.joinUrl.trim().length > 0) return ev.joinUrl;
-  const match = VIDEO_LINK_RE.exec(ev.description ?? "");
-  return match?.[0];
-}
 
 function collectPlainText(node: Node, out: Array<string>): void {
   if (node.nodeType === Node.TEXT_NODE) {
@@ -51,13 +44,14 @@ function cleanEventDescription(raw: string): string {
 /** Built-in calendar event drawer body with location, video link, and collapsible description. */
 export function CalendarEventDetailBody({ ev }: { readonly ev: CalendarEventItem }) {
   const [descriptionOpen, setDescriptionOpen] = useState(true);
-  const joinUrl = resolveEventJoinUrl(ev);
-  const cleanedText = cleanEventDescription(ev.description || ev.detail);
+  const joinUrl = findVideoCallUrl(ev);
+  const pageUrl = isLink(ev.joinUrl) && !isVideoCallUrl(ev.joinUrl) ? ev.joinUrl : undefined;
+  const cleanedText = cleanEventDescription(ev.description);
 
   return (
-    <div className="mt-4 space-y-3 text-[13px] leading-5 text-ink-secondary">
+    <div className="mt-4 flex flex-col items-start gap-3 text-[13px] leading-5 text-ink-secondary">
       {ev.overlapSummary !== undefined && <OverlapCue label={ev.overlapSummary} />}
-      {ev.locationName !== undefined && (
+      {ev.locationName !== undefined && ev.locationName !== joinUrl && (
         <div className="flex items-start gap-2 text-[12.5px] text-ink">
           <MapPin size={13.5} className="mt-0.5 shrink-0 text-ink-muted" />
           <span className="min-w-0 [overflow-wrap:anywhere] break-words">
@@ -77,8 +71,18 @@ export function CalendarEventDetailBody({ ev }: { readonly ev: CalendarEventItem
           <ExternalLink size={11.5} className="shrink-0 text-ink-muted" />
         </button>
       )}
+      {pageUrl !== undefined && (
+        <button
+          type="button"
+          onClick={() => openExternalLink(pageUrl)}
+          className="flex max-w-full cursor-pointer items-center gap-1.5 text-left text-[12.5px] text-ink underline-offset-2 hover:underline"
+        >
+          <Link size={13.5} className="shrink-0 text-ink-muted" />
+          <span className="truncate">{pageUrl}</span>
+        </button>
+      )}
       {cleanedText.length > 0 && (
-        <div className="border-t border-hairline pt-3">
+        <div className="w-full border-t border-hairline pt-3">
           <button
             type="button"
             onClick={() => setDescriptionOpen((prev) => !prev)}
