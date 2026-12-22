@@ -29,7 +29,7 @@ Airdust combines zero-sign-in, zero-consent local macOS piggybacking, sub-millis
 
 ### Key lifecycle choices
 
-- **Decoupled daemon and UI.** Closing the desktop window exits Electron/Chromium completely (`0 MB` GPU/renderer RAM), while `airdustd` stays alive for CLI, MCP, snooze wakeups, and push adapters.
+- **Decoupled daemon and UI.** Closing the desktop window exits Electron/Chromium completely (`0 MB` GPU/renderer RAM), while `airdustd` stays alive for CLI, MCP, snooze wakeups, and push adapters. The CLI never starts the daemon; when it is not running it says to open Airdust.
 - **No `ELECTRON_RUN_AS_NODE=1`.** `Airdust.app` disables the Electron `RunAsNode` fuse so no local process can spawn the app bundle as Node and inherit its TCC grants.
 - **Short socket path.** `~/Library/Application Support/Airdust/d.sock` stays well below Darwin's 104-byte `sun_path` limit even on long usernames.
 - **No-send safety mode.** During development and read-only verification (`AIRDUST_ALLOW_SEND=0`), all outbound actions stage cleanly in the durable `outbox` without transmitting over any network or invoking AppleScript `send`.
@@ -66,5 +66,6 @@ Each account gets a collision-free monotonic integer `seq` and dedicated FTS5 ta
 ## 4. Security & Account-Scoped Access Boundary
 
 1. **Daemon-only token minting + Keychain MAC.** Connection rows are HMAC-signed with a Keychain-backed secret and carry an `auth_generation` bumped immediately on revocation or scope reduction.
-2. **Fail-closed defaults everywhere.** Empty `accountIds` = deny all. Omitted `groups` = `["read"]`. Omitted `sendPolicy` = `"known-only"`. Accounts labeled `Personal` default to private/excluded for agents.
+2. **Fail-closed defaults everywhere.** Empty `accountIds` = deny all. Omitted `groups` = `["read"]`. Omitted `sendPolicy` = `"known-only"`. Private accounts start switched off and are named as private in the Touch ID prompt that grants them.
+   - **Read only.** A connection can list, search, and read the accounts in its signed list. `groups` and `sendPolicy` are signed but nothing can draft or send through them yet.
 3. **Type-level `ScopedDb`.** `apps/daemon/src/localAccess/` never imports `StoreDb` or `node:sqlite` (enforced by Oxlint). Every handle lookup, hover peek, identity projection, and search query filters strictly by authorized `accountIds` and returns generic `notFound` on mismatch.
