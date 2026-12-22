@@ -17,7 +17,6 @@ interface AgentsViewProps {
   readonly onSelectAgent: (id: string) => void;
   readonly onToggleScope: (agentId: string, scopeId: string) => void;
   readonly onSetRevoked: (agentId: string, revoked: boolean) => void;
-  readonly onOpenApproveModal: () => void;
   readonly onConnectAgent: () => void;
   readonly onOpenSearch: () => void;
   readonly onNavigateActivity: (section: NavSection, inboxId?: string) => void;
@@ -114,15 +113,9 @@ function AgentsListSidebar(props: {
                     >
                       {agent.name}
                     </span>
-                    {agent.statusBadge !== undefined ? (
-                      <span className="rounded-full bg-surface-sunk px-2 py-0.5 text-[11px] font-semibold text-ink">
-                        {agent.statusBadge}
-                      </span>
-                    ) : (
-                      <span className="text-[11.5px] text-ink-muted tabular-nums">
-                        {agent.revoked ? "Revoked" : agent.lastActive}
-                      </span>
-                    )}
+                    <span className="text-[11.5px] text-ink-muted tabular-nums">
+                      {agent.revoked ? "Revoked" : agent.lastActive}
+                    </span>
                   </div>
                   <span className="text-[12.5px] text-ink-muted">
                     {agent.revoked ? "No sources enabled" : agent.summary}
@@ -194,7 +187,6 @@ export function AgentsView(props: AgentsViewProps) {
             }}
             onRestore={() => props.onSetRevoked(activeAgent.id, false)}
             onToggleScope={(scopeId) => props.onToggleScope(activeAgent.id, scopeId)}
-            onOpenApproveModal={props.onOpenApproveModal}
             onNavigateActivity={props.onNavigateActivity}
           />
         </div>

@@ -241,7 +241,7 @@ describe("Live mode isolation & loopback security boundary", () => {
           agentId: "inbox-assistant",
           scopeId: "s-personal",
         }),
-      ).rejects.toThrow(/Protected or pending scope/);
+      ).rejects.toThrow(/Protected scope/);
     } finally {
       await server.stop();
     }

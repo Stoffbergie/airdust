@@ -19,7 +19,6 @@ interface SidebarCounts {
   readonly calendarPending: number;
   readonly notes: number;
   readonly remindersOpen: number;
-  readonly agentsPending: number;
   readonly snoozed: number;
   readonly settled: number;
   readonly mailByAccount: Readonly<Record<string, number>>;
@@ -131,8 +130,6 @@ function SidebarPrimaryNav(props: {
   navItems.push({
     id: "agents",
     label: "Agents",
-    count: props.counts.agentsPending > 0 ? props.counts.agentsPending : undefined,
-    urgent: props.counts.agentsPending > 0,
   });
   return (
     <nav className="flex flex-col gap-0.5" aria-label="Primary">

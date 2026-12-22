@@ -54,7 +54,7 @@ Each account gets a collision-free monotonic integer `seq` and dedicated FTS5 ta
 - `attachments (id PRIMARY KEY, account_id, source, item_id, thread_id, container_id, filename, mime_type, size_bytes, is_inline, cid, is_downloaded, storage_ref, created_at)`
 - `calendar_events` keyed by 4-part provider identity `(account_id, calendar_id, provider_event_id, occurrence_key NOT NULL)` with Two-Tier partial B-Tree indexes (`is_long = 0` `<= 24h` and `is_long = 1` `> 24h`) covering all years (`1900–2100+`) with zero float rounding; `busy_mirror_map` tracks one-way busy blocks by ownership UUID.
 - `identity_endpoints (account_id, source, subject_id, kind, value_norm, display_name, avatar_key, tint, role_flags, meta_json)` — strictly account-scoped; `person_links` provides human-only visual linking above it.
-- `drafts`, `draft_citations`, `handles`, `connections` (HMAC-signed), `pending_scope_requests`, `activity_log`, `outbox`, `snoozes`, `local_triage_intent`, `sync_cursors`.
+- `drafts`, `draft_citations`, `handles`, `connections` (HMAC-signed), `activity_log`, `outbox`, `snoozes`, `local_triage_intent`, `sync_cursors`.
 
 ### Provider reconciliation & crash boundaries
 

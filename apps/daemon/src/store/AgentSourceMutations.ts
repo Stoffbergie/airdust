@@ -27,7 +27,7 @@ function loadConnectionRow(store: StoreDb, agentId: string): ConnAuthRow | undef
   );
 }
 
-/** Toggles one non-locked, non-pending scope on an agent connection and re-signs the full MAC. */
+/** Toggles one non-locked scope on an agent connection and re-signs the full MAC. */
 export function toggleAgentScope(
   store: StoreDb,
   options: { readonly agentId: string; readonly scopeId: string },
@@ -36,8 +36,8 @@ export function toggleAgentScope(
   if (row === undefined) return;
   const parsed = parseJsonSafe<Array<AgentScopeView>>(row.scopes_json, []);
   const target = parsed.find((s) => s.id === options.scopeId);
-  if (target === undefined || target.privateLocked === true || target.pendingRequest === true) {
-    throw new Error("Protected or pending scope cannot be toggled directly");
+  if (target === undefined || target.privateLocked === true) {
+    throw new Error("Protected scope cannot be toggled directly");
   }
   const scopes = parsed.map((s) => (s.id === options.scopeId ? { ...s, enabled: !s.enabled } : s));
   const nextGen = row.auth_generation + 1;
@@ -80,37 +80,6 @@ export function setAgentRevoked(
   store.db
     .prepare(`UPDATE connections SET revoked = ?, auth_generation = ?, mac = ? WHERE id = ?`)
     .run(nextRevoked, nextGen, mac, options.agentId);
-  store.bumpRevision();
-}
-
-/** Approves a pending agent scope request with full MAC re-signing. */
-export function approvePendingAgentScope(store: StoreDb, agentId: string): void {
-  const row = loadConnectionRow(store, agentId);
-  if (row === undefined) return;
-  const scopes = parseJsonSafe<Array<AgentScopeView>>(row.scopes_json, []).map((s) =>
-    s.pendingRequest === true
-      ? { ...s, enabled: true, accessLabel: "Read only", pendingRequest: false }
-      : s,
-  );
-  const nextGen = row.auth_generation + 1;
-  const accountIdsJson = JSON.stringify(scopes.filter((s) => s.enabled).map((s) => s.accountId));
-  const mac = store.signConnectionRecord({
-    id: row.id,
-    authGeneration: nextGen,
-    revoked: row.revoked,
-    tokenHash: row.token_hash,
-    accountIdsJson,
-    groupsJson: row.groups_json,
-    sendPolicy: row.send_policy,
-  });
-  store.db
-    .prepare(
-      `UPDATE connections
-       SET scopes_json = ?, account_ids_json = ?, status_badge = NULL, last_active = 'Now',
-           auth_generation = ?, mac = ?
-       WHERE id = ?`,
-    )
-    .run(JSON.stringify(scopes), accountIdsJson, nextGen, mac, agentId);
   store.bumpRevision();
 }
 
