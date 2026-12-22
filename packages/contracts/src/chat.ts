@@ -41,6 +41,25 @@ export const ChatReactionView = Schema.Struct({
 });
 export type ChatReactionView = typeof ChatReactionView.Type;
 
+/** Run of message text sharing one style. */
+export const ChatTextSpan = Schema.Struct({
+  text: Schema.String,
+  bold: Schema.optional(Schema.Boolean),
+  italic: Schema.optional(Schema.Boolean),
+  strike: Schema.optional(Schema.Boolean),
+  code: Schema.optional(Schema.Boolean),
+  mention: Schema.optional(Schema.Boolean),
+  href: Schema.optional(Schema.String),
+});
+export type ChatTextSpan = typeof ChatTextSpan.Type;
+
+/** Part of a message shown as prose, as a quoted message, or as a code block. */
+export const ChatBodyBlock = Schema.Struct({
+  kind: Schema.Literals(["text", "quote", "code"]),
+  spans: Schema.Array(ChatTextSpan),
+});
+export type ChatBodyBlock = typeof ChatBodyBlock.Type;
+
 /** Single chat message inside a channel, DM, or thread drawer. */
 export const ChatMessageView = Schema.Struct({
   id: Schema.String,
@@ -56,6 +75,7 @@ export const ChatMessageView = Schema.Struct({
   dayLabel: Schema.String,
   compact: Schema.Boolean,
   body: Schema.String,
+  blocks: Schema.Array(ChatBodyBlock),
   edited: Schema.optional(Schema.Boolean),
   highlighted: Schema.Boolean,
   replyCount: Schema.Number,

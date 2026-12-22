@@ -1,6 +1,7 @@
 import {
   asRecord,
   asString,
+  cacheSlackChannelName,
   cacheSlackUserName,
   isSlackWorkspaceId,
   resolveSlackGroupName,
@@ -102,6 +103,7 @@ async function parseSlackConversationRow(args: {
     workspaceTeamId,
     deps: args.deps,
   });
+  cacheSlackChannelName(args.session.teamId, id, name);
   return {
     externalId: id,
     kind: isIm || isMpim ? "dm" : "channel",

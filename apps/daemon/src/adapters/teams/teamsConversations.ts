@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
+import { chatBodyToText } from "../chatBody.ts";
 import { asRecord, asString } from "../jsonValue.ts";
-import { stripTeamsHtml } from "./teamsParser.ts";
+import { readTeamsBlocks } from "./teamsParser.ts";
 
 /** Parsed Teams channel, group chat, or direct message. `name` is absent when Teams sends none. */
 export interface ParsedTeamsConversation {
@@ -117,7 +118,7 @@ function parseSingleTeamsConversation(
   const threadType = asString(threadProps["threadType"]).toLowerCase();
   if (externalId.length === 0 || isIgnoredThread(externalId, threadType)) return undefined;
   const lastMsg = asRecord(item["lastMessage"]);
-  const lastPreview = stripTeamsHtml(asString(lastMsg["content"])).slice(0, 140);
+  const lastPreview = chatBodyToText(readTeamsBlocks(lastMsg)).slice(0, 140);
   const lastMessageMs =
     Date.parse(asString(lastMsg["originalarrivaltime"] ?? lastMsg["composetime"])) || 0;
   const tenantName = resolveTenantName(identity.upn);

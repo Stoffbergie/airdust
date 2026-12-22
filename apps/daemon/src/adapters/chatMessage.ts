@@ -1,4 +1,4 @@
-import type { AvatarTint, ChatReactionView } from "@airdust/contracts";
+import type { AvatarTint, ChatBodyBlock, ChatReactionView } from "@airdust/contracts";
 
 /** A file shared in a Teams or Slack message. */
 export interface ParsedChatFile {
@@ -19,6 +19,7 @@ export interface ParsedChatMessage {
   readonly createdAtMs: number;
   readonly editedAtMs?: number | undefined;
   readonly bodyText: string;
+  readonly blocks: ReadonlyArray<ChatBodyBlock>;
   readonly isMention: boolean;
   readonly replyCount: number;
   readonly reactions: ReadonlyArray<ChatReactionView>;

@@ -1,8 +1,8 @@
 import { Check, Clock } from "lucide-react";
 
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
+import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
-import { AttachmentChip } from "./ui/attachment-chip.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
@@ -39,14 +39,9 @@ function InboxChatMessageRow(props: {
             <span className="text-[13.5px] font-semibold text-ink">{msg.author}</span>
             <span className="text-[11.5px] text-ink-muted tabular-nums">{msg.time}</span>
           </div>
-          <p className="mt-0.5 text-[14px] leading-[1.52] text-ink">{msg.body}</p>
-          {msg.attachments.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {msg.attachments.map((file) => (
-                <AttachmentChip key={file.id} name={file.name} size={file.sizeLabel} />
-              ))}
-            </div>
-          )}
+          <div className="mt-0.5 text-[14px] leading-[1.52] text-ink">
+            <ChatMessageContent msg={msg} />
+          </div>
           {msg.reactions.length > 0 && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1">
               {msg.reactions.map((r) => (

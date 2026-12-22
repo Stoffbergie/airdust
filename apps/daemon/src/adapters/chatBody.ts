@@ -1,0 +1,90 @@
+import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+
+type SpanStyle = Omit<ChatTextSpan, "text">;
+
+interface DraftBlock {
+  readonly kind: ChatBodyBlock["kind"];
+  readonly spans: Array<ChatTextSpan>;
+}
+
+const STYLE_KEYS = ["bold", "italic", "strike", "code", "mention", "href"] as const;
+
+function hasSameStyle(a: SpanStyle, b: SpanStyle): boolean {
+  return STYLE_KEYS.every((key) => a[key] === b[key]);
+}
+
+function dropBlankEdge(spans: Array<ChatTextSpan>, edge: "start" | "end", kind: string): void {
+  const index = edge === "start" ? 0 : -1;
+  const leading = kind === "code" ? /^\n+/ : /^\s+/;
+  for (let span = spans.at(index); span !== undefined; span = spans.at(index)) {
+    const text = edge === "start" ? span.text.replace(leading, "") : span.text.trimEnd();
+    if (text.length > 0) {
+      spans[edge === "start" ? 0 : spans.length - 1] = { ...span, text };
+      return;
+    }
+    if (edge === "start") spans.shift();
+    else spans.pop();
+  }
+}
+
+function trimBlock(block: DraftBlock): ChatBodyBlock {
+  const spans = block.spans.map((span) => ({
+    ...span,
+    text: block.kind === "code" ? span.text : span.text.replace(/\n{3,}/g, "\n\n"),
+  }));
+  dropBlankEdge(spans, "start", block.kind);
+  dropBlankEdge(spans, "end", block.kind);
+  return { kind: block.kind, spans };
+}
+
+/** Collects styled text in reading order into the blocks a chat message is shown as. */
+export class ChatBodyBuilder {
+  private readonly blocks: Array<DraftBlock> = [];
+
+  /** Adds text to the current block, starting a new one when the kind changes. */
+  append(kind: ChatBodyBlock["kind"], text: string, style: SpanStyle = {}): void {
+    if (text.length === 0) return;
+    let block = this.blocks.at(-1);
+    if (block === undefined || block.kind !== kind) {
+      block = { kind, spans: [] };
+      this.blocks.push(block);
+    }
+    const last = block.spans.at(-1);
+    if (last !== undefined && hasSameStyle(last, style)) {
+      block.spans[block.spans.length - 1] = { ...last, text: last.text + text };
+      return;
+    }
+    block.spans.push({ ...style, text });
+  }
+
+  /** Reports whether the next text of this kind starts on a fresh line. */
+  isAtLineStart(kind: ChatBodyBlock["kind"]): boolean {
+    const block = this.blocks.at(-1);
+    return (
+      block === undefined ||
+      block.kind !== kind ||
+      block.spans.at(-1)?.text.endsWith("\n") !== false
+    );
+  }
+
+  /** Returns the finished blocks without blank edges or empty blocks. */
+  build(): ReadonlyArray<ChatBodyBlock> {
+    return this.blocks.map(trimBlock).filter((block) => block.spans.length > 0);
+  }
+}
+
+function blockText(block: ChatBodyBlock): string {
+  return block.spans.map((span) => span.text).join("");
+}
+
+/** Plain text of a message for previews, without the message it quotes. */
+export function chatBodyToText(blocks: ReadonlyArray<ChatBodyBlock>): string {
+  const own = blocks.filter((block) => block.kind !== "quote");
+  return (own.length > 0 ? own : blocks).map(blockText).join("\n");
+}
+
+/** What a message can be found by: its text, what it quotes, and where its links lead. */
+export function chatBodyToSearchText(blocks: ReadonlyArray<ChatBodyBlock>): string {
+  const links = blocks.flatMap((block) => block.spans.flatMap((span) => span.href ?? []));
+  return [...blocks.map(blockText), ...links].join("\n");
+}

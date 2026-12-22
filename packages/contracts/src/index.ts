@@ -27,9 +27,11 @@ export {
 export {
   ChannelDetailsView,
   ChannelMemberView,
+  ChatBodyBlock,
   ChatChannelView,
   ChatMessageView,
   ChatReactionView,
+  ChatTextSpan,
   DirectMessageView,
 } from "./chat.ts";
 export {
