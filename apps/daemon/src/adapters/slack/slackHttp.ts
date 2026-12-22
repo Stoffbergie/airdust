@@ -1,12 +1,19 @@
-// @effect-diagnostics globalFetch:off
+// @effect-diagnostics globalFetch:off globalDate:off
 import * as Schema from "effect/Schema";
 
+import { UNNAMED_PERSON } from "../chatMessage.ts";
+import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 
 export { asRecord, asString };
 
 const SLACK_API_BASE = "https://slack.com/api";
 const REQUEST_TIMEOUT_MS = 15_000;
+const LIMITED_PAUSE_MS = 30_000;
+const FAILED_PERSON_PAUSE_MS = 5 * 60_000;
+/** Slack's answers that say nothing about the person asked for. */
+const NO_ANSWER_CODES =
+  /^(?:ratelimited|http_|fatal_error|internal_error|request_timeout|service_unavailable|team_added_to_org|account_inactive|invalid_auth|not_authed|token_)/;
 
 /** Memory-only authenticated Slack Desktop workspace session (never persisted to disk or SQLite). */
 export interface SlackWorkspaceSession {
@@ -25,11 +32,15 @@ export interface SlackWorkspaceSession {
 /** Injectable fetch dependency for testing Slack pinned-host and redirect enforcement. */
 export interface SlackApiDeps {
   readonly fetchImpl?: typeof fetch | undefined;
+  /** The name last stored for someone, used while Slack cannot say. */
+  readonly storedUserName?: ((userId: string) => string | undefined) | undefined;
 }
 
 const userNameCache = new Map<string, string>();
 const groupNameCache = new Map<string, string>();
 const channelNameCache = new Map<string, string>();
+/** Until when a whole workspace or one person is not looked up again. */
+const namingPausedUntilMs = new Map<string, number>();
 
 /** Clears cached Slack user, group and channel names. */
 export function clearSlackApiCaches(): void {
@@ -83,6 +94,7 @@ export function isTrustedSlackUrl(rawUrl: string): boolean {
 export class SlackApiError extends Schema.TaggedError<SlackApiError>()("SlackApiError", {
   method: Schema.String,
   code: Schema.String,
+  retryAfterMs: Schema.optional(Schema.Number),
 }) {
   override get message(): string {
     return `Slack ${this.method} failed (${this.code}).`;
@@ -143,8 +155,15 @@ export async function slackPostForm(
   if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
     throw new Error("Refused redirect from Slack API endpoint.");
   }
+  if (response.status === 429) {
+    throw new SlackApiError({
+      method,
+      code: "ratelimited",
+      retryAfterMs: parseRetryAfterMs(response),
+    });
+  }
   if (!response.ok) {
-    throw new Error(`Slack ${method} failed with HTTP ${String(response.status)}.`);
+    throw new SlackApiError({ method, code: `http_${String(response.status)}` });
   }
   const data = asRecord(await response.json());
   if (data["ok"] !== true) {
@@ -184,16 +203,34 @@ export async function slackPostForWorkspace(args: {
   }
 }
 
-/** Resolves and caches a Slack user's display name via `users.info`. */
+/** Reads a remembered Slack user name. */
+export function readSlackUserName(teamId: string, userId: string): string | undefined {
+  return userNameCache.get(`${teamId}:${userId}`);
+}
+
+/** Reports whether to wait before looking up more names in a workspace, or this one person. */
+export function isSlackNamingPaused(session: SlackWorkspaceSession, personKey = ""): boolean {
+  const untilMs = [session.teamId, personKey].map((key) => namingPausedUntilMs.get(key) ?? 0);
+  return Date.now() < Math.max(...untilMs);
+}
+
+function pauseNaming(session: SlackWorkspaceSession, err: unknown, personKey: string): void {
+  const isLimited = isSlackApiError(err) && err.code === "ratelimited";
+  const waitMs = isLimited ? (err.retryAfterMs ?? LIMITED_PAUSE_MS) : FAILED_PERSON_PAUSE_MS;
+  namingPausedUntilMs.set(isLimited ? session.teamId : personKey, Date.now() + waitMs);
+}
+
+/** Finds and caches a Slack user's display name. Returns nothing when Slack cannot say yet. */
 export async function resolveSlackUserName(
   session: SlackWorkspaceSession,
   userId: string,
   deps?: SlackApiDeps,
   workspaceTeamId?: string,
-): Promise<string> {
+): Promise<string | undefined> {
   const key = `${session.teamId}:${userId}`;
   const cached = userNameCache.get(key);
   if (cached !== undefined) return cached;
+  if (isSlackNamingPaused(session, key)) return deps?.storedUserName?.(userId);
   try {
     const data = await slackPostForWorkspace({
       method: "users.info",
@@ -209,16 +246,22 @@ export async function resolveSlackUserName(
       asString(profile["real_name"]) ||
       asString(user["real_name"]) ||
       asString(user["name"]) ||
-      userId;
+      UNNAMED_PERSON;
     userNameCache.set(key, name);
     return name;
   } catch (err) {
-    if (isSlackApiError(err)) userNameCache.set(key, userId);
-    return userId;
+    const stored = deps?.storedUserName?.(userId);
+    if (!isSlackApiError(err) || NO_ANSWER_CODES.test(err.code)) {
+      pauseNaming(session, err, key);
+      return stored;
+    }
+    userNameCache.set(key, stored ?? UNNAMED_PERSON);
+    return stored ?? UNNAMED_PERSON;
   }
 }
 
-function readableGroupHandles(session: SlackWorkspaceSession, rawName: string): string {
+/** Reads the handles in a Slack group DM's own name (`mpdm-a--b--c-1`). */
+export function readSlackGroupHandles(session: SlackWorkspaceSession, rawName: string): string {
   const handles = rawName
     .replace(/^mpdm-/, "")
     .replace(/-\d+$/, "")
@@ -226,16 +269,15 @@ function readableGroupHandles(session: SlackWorkspaceSession, rawName: string): 
   return handles.filter((handle) => handle !== session.userName).join(", ") || "Group chat";
 }
 
-/** Resolves a Slack group DM (`mpdm-a--b--c-1`) to the names of the other people in it. */
+/** Resolves a Slack group DM to the names of the other people in it, once all are known. */
 export async function resolveSlackGroupName(args: {
   readonly session: SlackWorkspaceSession;
   readonly channelId: string;
-  readonly rawName: string;
   readonly workspaceTeamId?: string | undefined;
   readonly deps?: SlackApiDeps | undefined;
-}): Promise<string> {
+}): Promise<string | undefined> {
   const { session, channelId, workspaceTeamId, deps } = args;
-  const key = `${session.teamId}:${channelId}`;
+  const key = `${session.accountId}:${channelId}`;
   const cached = groupNameCache.get(key);
   if (cached !== undefined) return cached;
   try {
@@ -250,14 +292,16 @@ export async function resolveSlackGroupName(args: {
     const names: Array<string> = [];
     for (const userId of memberIds) {
       if (userId === session.userId) continue;
-      names.push(await resolveSlackUserName(session, userId, deps, workspaceTeamId));
+      const name = await resolveSlackUserName(session, userId, deps, workspaceTeamId);
+      if (name === undefined || name === UNNAMED_PERSON) return undefined;
+      names.push(name);
     }
-    const isAnyoneUnnamed = names.some((name) => memberIds.includes(name));
-    if (names.length === 0 || isAnyoneUnnamed) return readableGroupHandles(session, args.rawName);
+    if (names.length === 0) return undefined;
     const groupName = names.join(", ");
     groupNameCache.set(key, groupName);
     return groupName;
-  } catch {
-    return readableGroupHandles(session, args.rawName);
+  } catch (err) {
+    pauseNaming(session, err, key);
+    return undefined;
   }
 }

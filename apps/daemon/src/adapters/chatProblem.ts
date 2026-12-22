@@ -1,0 +1,51 @@
+import { isSlackApiError } from "./slack/slackHttp.ts";
+import { isTeamsApiError } from "./teams/teamsHttp.ts";
+
+/** Why Teams or Slack could not be read. */
+export type ChatProblemKind = "signed_out" | "rate_limited" | "unreachable" | "refused";
+
+const SIGNED_OUT_CODES = new Set([
+  "account_inactive",
+  "invalid_auth",
+  "not_authed",
+  "token_expired",
+  "token_revoked",
+  "user_removed_from_team",
+]);
+/** Slack sends most of these with "200 OK" while it is down. */
+const SLACK_OUTAGE_CODES = new Set([
+  "fatal_error",
+  "http_408",
+  "internal_error",
+  "request_timeout",
+  "service_unavailable",
+]);
+const DEFAULT_RETRY_AFTER_MS = 30_000;
+
+/** Sorts a failed provider call into what it means for the person. */
+export function classifyChatProblem(err: unknown): ChatProblemKind {
+  if (isSlackApiError(err)) {
+    if (SIGNED_OUT_CODES.has(err.code)) return "signed_out";
+    if (err.code === "ratelimited") return "rate_limited";
+    const isOutage = err.code.startsWith("http_5") || SLACK_OUTAGE_CODES.has(err.code);
+    return isOutage ? "unreachable" : "refused";
+  }
+  if (isTeamsApiError(err)) {
+    if (err.status === 401) return "signed_out";
+    if (err.status === 429) return "rate_limited";
+    const isRefused = err.status >= 400 && err.status < 500 && err.status !== 408;
+    return isRefused ? "refused" : "unreachable";
+  }
+  return "unreachable";
+}
+
+/** Whether Teams or Slack answered at all, as opposed to a lost connection. */
+export function didProviderAnswer(err: unknown): boolean {
+  return isSlackApiError(err) || isTeamsApiError(err);
+}
+
+/** How long the provider asked to be left alone. */
+export function readRetryAfterMs(err: unknown): number {
+  const asked = isSlackApiError(err) || isTeamsApiError(err) ? err.retryAfterMs : undefined;
+  return asked ?? DEFAULT_RETRY_AFTER_MS;
+}

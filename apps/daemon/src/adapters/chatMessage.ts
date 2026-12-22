@@ -1,5 +1,8 @@
 import type { AvatarTint, ChatBodyBlock, ChatReactionView } from "@airdust/contracts";
 
+/** Shown for someone whose name the provider does not say, or not yet. */
+export const UNNAMED_PERSON = "Unknown person";
+
 /** A file shared in a Teams or Slack message. */
 export interface ParsedChatFile {
   readonly externalId: string;
@@ -22,8 +25,11 @@ export interface ParsedChatMessage {
   readonly blocks: ReadonlyArray<ChatBodyBlock>;
   readonly isMention: boolean;
   readonly replyCount: number;
+  readonly latestReplyMs?: number | undefined;
   readonly reactions: ReadonlyArray<ChatReactionView>;
   readonly files: ReadonlyArray<ParsedChatFile>;
+  /** The text as the provider wrote it, kept while someone in the message still has to be named. */
+  readonly unnamedMarkup?: string | undefined;
 }
 
 /** Text shown where only one line fits, naming the files when a message has no words. */

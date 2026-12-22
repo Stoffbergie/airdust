@@ -4,8 +4,13 @@ import * as NodeCrypto from "node:crypto";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
-import { markProjectedChatMessageDeleted } from "./chatInboxProjection.ts";
-import type { ParsedChatMessage } from "./chatMessage.ts";
+import { markProjectedChatMessageDeleted } from "./chatDeletedInboxRow.ts";
+import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
+
+const SELF_FLAG = 8;
+const MENTION_FLAG = 16;
+/** Set on a message with someone in it who still has to be named. */
+export const UNNAMED_FLAG = 256;
 
 /** The stored conversation a batch of messages belongs to. */
 export interface ChatMessageTarget {
@@ -14,6 +19,7 @@ export interface ChatMessageTarget {
   readonly containerId: string;
   readonly containerExternalId: string;
   readonly containerName: string;
+  readonly isSelf: (senderSubjectId: string) => boolean;
 }
 
 /** Builds the local item id of a Teams or Slack message. */
@@ -99,6 +105,12 @@ function applyProviderFields(
     .run(ids.fingerprint, ids.itemId);
 }
 
+function buildFlags(message: ParsedChatMessage, isSelf: boolean): number {
+  const mention = message.isMention ? MENTION_FLAG : 0;
+  const unnamed = message.unnamedMarkup === undefined ? 0 : UNNAMED_FLAG;
+  return mention | unnamed | (isSelf ? SELF_FLAG : 0);
+}
+
 function storeChatMessage(
   store: StoreDb,
   target: ChatMessageTarget,
@@ -112,6 +124,7 @@ function storeChatMessage(
       ? buildChatMessageId(target, message.parentExternalId)
       : undefined;
   const threadId = parentId ?? target.containerId;
+  const isSelf = target.isSelf(message.senderSubjectId);
   store.upsertItem({
     id: itemId,
     accountId: target.accountId,
@@ -131,9 +144,10 @@ function storeChatMessage(
     subject: target.containerName,
     snippet: message.bodyText,
     bodyText: chatBodyToSearchText(message.blocks),
-    flagsMask: message.isMention ? 16 : 0,
+    flagsMask: buildFlags(message, isSelf),
     bodyState: 1,
     richIr: { text: message.bodyText, blocks: message.blocks },
+    sourceRaw: message.unnamedMarkup,
   });
   applyProviderFields(store, message, { itemId, fingerprint });
   replaceMessageFiles(store, target, message, { itemId, threadId });
@@ -194,4 +208,88 @@ export function findMissingChatMessages(
     `${target.source}-msg:%`,
   );
   return stored.map((row) => row.external_id).filter((id) => !page.externalIds.has(id));
+}
+
+/**
+ * Counts the replies stored under each message, and returns whether any count changed. Slack also
+ * sends a count, which can be higher than what is stored here; Teams does not.
+ */
+export function refreshReplyCounts(
+  store: StoreDb,
+  target: ChatMessageTarget,
+  messages: ReadonlyArray<ParsedChatMessage>,
+): boolean {
+  const stored = `(SELECT count(*) FROM items c WHERE c.parent_item_id = items.id)`;
+  const recountDownloaded = store.db.prepare(
+    `UPDATE items SET reply_count = MAX(?1, ${stored})
+     WHERE id = ?2 AND reply_count != MAX(?1, ${stored})`,
+  );
+  const changes = messages
+    .filter((message) => message.parentExternalId === undefined)
+    .map((message) =>
+      recountDownloaded.run(message.replyCount, buildChatMessageId(target, message.externalId)),
+    );
+  const recountRest = store.db.prepare(
+    `UPDATE items SET reply_count = ${stored}
+     WHERE container_id = ? AND parent_item_id IS NULL
+       AND (reply_count < ${stored} OR (source = 'teams' AND reply_count > ${stored}))`,
+  );
+  changes.push(recountRest.run(target.containerId));
+  return changes.some((result) => Number(result.changes) > 0);
+}
+
+/** Finds the name someone last wrote under in an account. Teams puts their id at the end of a link. */
+export function findStoredSenderName(
+  store: StoreDb,
+  accountId: string,
+  subjectId: string | undefined,
+): string | undefined {
+  if (subjectId === undefined) return undefined;
+  return sqlGet<{ readonly sender_name: string }>(
+    store.db,
+    `SELECT sender_name FROM items
+     WHERE account_id = ? AND sender_subject_id LIKE ?
+       AND sender_name NOT IN (sender_subject_id, ?)
+     ORDER BY created_at DESC LIMIT 1`,
+    accountId,
+    `%${subjectId}`,
+    UNNAMED_PERSON,
+  )?.sender_name;
+}
+
+/** Lists the names of the people seen writing in a conversation, without those to leave out. */
+export function listOtherSenderNames(
+  store: StoreDb,
+  containerId: string,
+  isLeftOut: (senderSubjectId: string) => boolean,
+): ReadonlyArray<string> {
+  return sqlAll<{ readonly sender_name: string; readonly sender_subject_id: string }>(
+    store.db,
+    `SELECT sender_name, sender_subject_id FROM items
+     WHERE container_id = ? AND (flags_mask & ${String(SELF_FLAG)}) = 0 AND sender_name != ?
+     GROUP BY sender_subject_id ORDER BY MAX(created_at) DESC LIMIT 20`,
+    containerId,
+    UNNAMED_PERSON,
+  )
+    .filter((row) => !isLeftOut(row.sender_subject_id))
+    .map((row) => row.sender_name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/** Counts messages from other people since a moment, leaving out thread replies. */
+export function countChatMessagesSince(
+  store: StoreDb,
+  containerId: string,
+  sinceMs: number,
+): number {
+  return (
+    sqlGet<{ readonly total: number }>(
+      store.db,
+      `SELECT count(*) AS total FROM items
+       WHERE container_id = ? AND parent_item_id IS NULL AND created_at > ?
+         AND (flags_mask & ${String(SELF_FLAG)}) = 0`,
+      containerId,
+      sinceMs,
+    )?.total ?? 0
+  );
 }

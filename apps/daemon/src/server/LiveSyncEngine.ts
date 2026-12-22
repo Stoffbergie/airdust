@@ -15,7 +15,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 
 const FIRST_SYNC_DELAY_MS = 3000;
-const CHAT_SYNC_INTERVAL_MS = 60_000;
+const CHAT_SYNC_INTERVAL_MS = 10_000;
 
 interface LiveSyncEngineOptions {
   readonly store: StoreDb;

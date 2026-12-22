@@ -1,0 +1,50 @@
+import * as Schema from "effect/Schema";
+
+import { parseRetryAfterMs } from "../httpRetryAfter.ts";
+import { isTrustedTeamsUrl } from "./tokenCrypto.ts";
+
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** Microsoft Teams request that came back with an error status. */
+export class TeamsApiError extends Schema.TaggedError<TeamsApiError>()("TeamsApiError", {
+  operation: Schema.String,
+  status: Schema.Number,
+  retryAfterMs: Schema.optional(Schema.Number),
+}) {
+  override get message(): string {
+    return `Teams ${this.operation} failed with HTTP ${String(this.status)}.`;
+  }
+}
+
+/** Hoisted schema guard for `TeamsApiError`. */
+export const isTeamsApiError = Schema.is(TeamsApiError);
+
+/** Turns an unsuccessful Teams response into a typed error. */
+export function assertTeamsResponse(operation: string, response: Response): void {
+  if (response.ok) return;
+  throw new TeamsApiError({
+    operation,
+    status: response.status,
+    retryAfterMs: parseRetryAfterMs(response),
+  });
+}
+
+/** Performs a pinned-host HTTPS fetch against Microsoft Teams endpoints with redirects refused. */
+export async function pinnedTeamsFetch(
+  url: string,
+  init: RequestInit,
+  fetchImpl: typeof fetch,
+): Promise<Response> {
+  if (!isTrustedTeamsUrl(url)) {
+    throw new Error("Refused untrusted Microsoft Teams endpoint URL.");
+  }
+  const response = await fetchImpl(url, {
+    ...init,
+    redirect: "error",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    throw new Error("Refused redirect from Microsoft Teams endpoint.");
+  }
+  return response;
+}

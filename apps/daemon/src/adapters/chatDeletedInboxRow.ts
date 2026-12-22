@@ -1,0 +1,66 @@
+import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
+import { sqlGet } from "../store/queryRows.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
+import {
+  buildChatInboxId,
+  readConnectedAtMs,
+  refreshChatInboxLabels,
+  refreshChatInboxRow,
+} from "./chatInboxProjection.ts";
+
+function findNewestUnreadMessageId(
+  store: StoreDb,
+  source: "teams" | "slack",
+  containerId: string,
+): string | undefined {
+  const readUpToMs = chatReadUpToMs(readChatContainerMeta(store, containerId)) ?? 0;
+  const bringUnread = querySourceConfigs(store.db)[source].startMode === "unread";
+  const afterMs = bringUnread ? readUpToMs : Math.max(readUpToMs, readConnectedAtMs(store, source));
+  return sqlGet<{ readonly id: string }>(
+    store.db,
+    `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
+     WHERE c.id = ? AND i.created_at > ? AND (i.flags_mask & 8) = 0
+       AND (c.kind = 'dm' OR (i.flags_mask & 16) != 0)
+     ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
+    containerId,
+    afterMs,
+  )?.id;
+}
+
+/** Moves an inbox row off a message its author deleted, to the newest one that is still unread. */
+export function markProjectedChatMessageDeleted(
+  store: StoreDb,
+  containerId: string,
+  itemId: string,
+): void {
+  const inboxId = buildChatInboxId(containerId);
+  store.db.prepare(`UPDATE inbox_items SET rev = rev + 1 WHERE id = ?`).run(inboxId);
+  const row = sqlGet<{ readonly source: "teams" | "slack"; readonly unread: number }>(
+    store.db,
+    `SELECT source, unread FROM inbox_items WHERE id = ? AND target_id = ?`,
+    inboxId,
+    itemId,
+  );
+  if (row === undefined) return;
+  const unreadId =
+    row.unread === 1 ? findNewestUnreadMessageId(store, row.source, containerId) : undefined;
+  if (unreadId === undefined) {
+    store.db
+      .prepare(`UPDATE inbox_items SET snippet = 'Message deleted', unread = 0 WHERE id = ?`)
+      .run(inboxId);
+    return;
+  }
+  store.db
+    .prepare(
+      `UPDATE inbox_items
+       SET target_id = i.id, thread_id = i.thread_id, arrived_at = i.created_at,
+           snippet = COALESCE(
+             (SELECT group_concat(filename, ', ') FROM attachments WHERE item_id = i.id), ''
+           )
+       FROM items i WHERE inbox_items.id = ? AND i.id = ?`,
+    )
+    .run(inboxId, unreadId);
+  refreshChatInboxRow(store, containerId);
+  refreshChatInboxLabels(store);
+}

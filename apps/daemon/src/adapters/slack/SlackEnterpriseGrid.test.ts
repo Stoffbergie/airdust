@@ -382,7 +382,7 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
     try {
       const synced = await syncLiveSlackAsync(store, { fetchImpl: mockFetch });
       expect(synced.workspacesSynced).toBe(2);
-      expect(synced.channelsSynced).toBe(26);
+      expect(synced.channelsSynced).toBe(28);
       expect(synced.errors).toEqual([
         expect.stringContaining(
           "Cohere Health: T088HINT: Slack users.conversations failed (not_in_team).",

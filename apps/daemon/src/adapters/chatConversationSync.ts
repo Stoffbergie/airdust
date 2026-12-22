@@ -1,73 +1,187 @@
 import type { StoreDb } from "../store/StoreDb.ts";
-import { type SyncedChatContainer, upsertChatContainer } from "./chatContainerStore.ts";
 import {
+  chatReadUpToMs,
+  type ChatContainerMeta,
+  readChatContainerMeta,
+  updateChatContainerMeta,
+} from "./chatContainerMeta.ts";
+import {
+  buildChatContainerId,
+  type SyncedChatContainer,
+  upsertChatContainer,
+} from "./chatContainerStore.ts";
+import type { ChatDriver, ChatMessagePage, ListedChatConversation } from "./chatDriver.ts";
+import {
+  markChatInboxRead,
   projectChatConversationToInbox,
-  refreshContainerReplyCounts,
+  readAssumedReadMs,
+  refreshChatInboxRow,
 } from "./chatInboxProjection.ts";
 import { chatMessagePreview, type ParsedChatMessage } from "./chatMessage.ts";
 import {
   buildChatMessageId,
   type ChatMessageTarget,
+  countChatMessagesSince,
+  listOtherSenderNames,
+  refreshReplyCounts,
   removeChatMessages,
   storeChatMessages,
 } from "./chatMessageStore.ts";
 
+function buildTarget(driver: ChatDriver, container: SyncedChatContainer): ChatMessageTarget {
+  return {
+    source: container.source,
+    accountId: container.accountId,
+    containerId: buildChatContainerId(container.accountId, container.externalId),
+    containerExternalId: container.externalId,
+    containerName: container.name,
+    isSelf: driver.isSelf,
+  };
+}
+
+function nameFromStoredMessages(
+  store: StoreDb,
+  driver: ChatDriver,
+  listed: ListedChatConversation,
+): SyncedChatContainer {
+  const { container, nameFrom } = listed;
+  if (nameFrom === undefined) return container;
+  const containerId = buildChatContainerId(container.accountId, container.externalId);
+  const isLeftOut = (senderSubjectId: string) =>
+    driver.isSelf(senderSubjectId) || listed.needsNameOf?.(senderSubjectId) === false;
+  return { ...container, name: nameFrom(listOtherSenderNames(store, containerId, isLeftOut)) };
+}
+
+/** Updates the unread count and inbox row to match how far the person has read. */
+function refreshChatUnread(
+  store: StoreDb,
+  containerId: string,
+  hasUndownloadedMessages: boolean,
+): boolean {
+  const meta = readChatContainerMeta(store, containerId);
+  const readUpToMs = chatReadUpToMs(meta);
+  if (readUpToMs === undefined) return false;
+  const isBehind = hasUndownloadedMessages && (meta.latestMs ?? 0) > readUpToMs;
+  const stored = countChatMessagesSince(store, containerId, readUpToMs);
+  const unread = isBehind ? Math.max(1, stored) : stored;
+  const result = store.db
+    .prepare(`UPDATE containers SET unread_count = ? WHERE id = ? AND unread_count != ?`)
+    .run(unread, containerId, unread);
+  const inboxChanged = markChatInboxRead(store, containerId, readUpToMs);
+  return Number(result.changes) > 0 || inboxChanged;
+}
+
+function storeListedMeta(
+  store: StoreDb,
+  containerId: string,
+  listed: ListedChatConversation,
+): ChatContainerMeta {
+  const known = readChatContainerMeta(store, containerId);
+  const next = {
+    workspaceTeamId: listed.workspaceTeamId,
+    latestMs: listed.latestMs || known.latestMs,
+    providerReadMs: listed.readUpToMs ?? known.providerReadMs,
+    assumedReadMs:
+      known.assumedReadMs ?? readAssumedReadMs(store, listed.container.accountId, containerId),
+  };
+  const keys = ["workspaceTeamId", "latestMs", "providerReadMs", "assumedReadMs"] as const;
+  if (keys.some((key) => next[key] !== known[key])) {
+    updateChatContainerMeta(store, containerId, next);
+  }
+  return known;
+}
+
+/** Stores what the provider's list says about one conversation, before downloading messages. */
+export function storeListedConversation(
+  store: StoreDb,
+  driver: ChatDriver,
+  listed: ListedChatConversation,
+): boolean {
+  const container = nameFromStoredMessages(store, driver, listed);
+  const containerId = buildChatContainerId(container.accountId, container.externalId);
+  const containerChanged = upsertChatContainer(store, container);
+  if (containerChanged) refreshChatInboxRow(store, containerId);
+  const known = storeListedMeta(store, containerId, listed);
+  const isBehind = listed.activityKey !== undefined && known.activityKey !== listed.activityKey;
+  const unreadChanged = refreshChatUnread(store, containerId, isBehind);
+  return containerChanged || unreadChanged;
+}
+
 function projectToInbox(
   store: StoreDb,
-  conv: SyncedChatContainer,
   args: {
+    readonly container: SyncedChatContainer;
     readonly target: ChatMessageTarget;
-    readonly accountLabel: string;
     readonly messages: ReadonlyArray<ParsedChatMessage>;
-    readonly isSelf: (senderSubjectId: string) => boolean;
+    readonly readUpToMs: number;
   },
 ): void {
+  const { container, target } = args;
   projectChatConversationToInbox(store, {
-    source: conv.source,
-    accountId: conv.accountId,
-    accountLabel: args.accountLabel,
-    containerId: args.target.containerId,
-    containerKind: conv.kind,
-    containerName: conv.name,
+    source: container.source,
+    accountId: container.accountId,
+    accountLabel: container.workspaceName,
+    containerId: target.containerId,
+    containerKind: container.kind,
+    containerName: container.name,
     candidates: args.messages.map((message) => ({
-      itemId: buildChatMessageId(args.target, message.externalId),
+      itemId: buildChatMessageId(target, message.externalId),
       threadId:
         message.parentExternalId !== undefined
-          ? buildChatMessageId(args.target, message.parentExternalId)
-          : args.target.containerId,
+          ? buildChatMessageId(target, message.parentExternalId)
+          : target.containerId,
       senderName: message.senderName,
       senderInitials: message.senderInitials,
       senderTint: message.senderTint,
       createdAtMs: message.createdAtMs,
       bodyText: chatMessagePreview(message),
       isMention: message.isMention,
-      isSelf: args.isSelf(message.senderSubjectId),
+      isSelf: target.isSelf(message.senderSubjectId),
+      isUnread: message.createdAtMs > args.readUpToMs,
     })),
   });
 }
 
-/** Stores one conversation with the messages just fetched for it, in a single transaction. */
-export function storeChatConversation(
+function extendCompleteRange(meta: ChatContainerMeta, page: ChatMessagePage): ChatContainerMeta {
+  const timeline = page.messages.filter((message) => message.parentExternalId === undefined);
+  const newestMs = Math.max(0, ...timeline.map((message) => message.createdAtMs));
+  const reachesStored = meta.completeToMs !== undefined && page.completeFromMs <= meta.completeToMs;
+  const storedFromMs = reachesStored ? meta.completeFromMs : undefined;
+  return {
+    completeFromMs: Math.min(page.completeFromMs, storedFromMs ?? page.completeFromMs),
+    completeToMs: Math.max(newestMs, meta.completeToMs ?? 0),
+  };
+}
+
+/** Stores one download of a conversation in a single transaction, and returns what changed. */
+export function storeChatPage(
   store: StoreDb,
-  conv: SyncedChatContainer,
-  page: {
-    readonly accountLabel: string;
-    readonly messages: ReadonlyArray<ParsedChatMessage>;
-    readonly findDeleted: (target: ChatMessageTarget) => ReadonlyArray<string>;
-    readonly isSelf: (senderSubjectId: string) => boolean;
-  },
-): void {
-  store.transaction(() => {
-    const target: ChatMessageTarget = {
-      source: conv.source,
-      accountId: conv.accountId,
-      containerId: upsertChatContainer(store, conv),
-      containerExternalId: conv.externalId,
-      containerName: conv.name,
-    };
-    removeChatMessages(store, target, page.findDeleted(target));
-    storeChatMessages(store, target, page.messages);
-    refreshContainerReplyCounts(store, target.containerId);
-    projectToInbox(store, conv, { ...page, target });
+  driver: ChatDriver,
+  args: { readonly listed: ListedChatConversation; readonly page: ChatMessagePage },
+): boolean {
+  const { listed, page } = args;
+  return store.transaction(() => {
+    const target = buildTarget(driver, nameFromStoredMessages(store, driver, listed));
+    const removed = removeChatMessages(store, target, page.findDeleted(target));
+    const stored = storeChatMessages(store, target, page.messages);
+    const container = nameFromStoredMessages(store, driver, listed);
+    if (container.name !== target.containerName) {
+      storeChatMessages(store, buildTarget(driver, container), page.messages);
+    }
+    const recounted = refreshReplyCounts(store, target, page.messages);
+    const renamed = upsertChatContainer(store, container);
+    const meta = readChatContainerMeta(store, target.containerId);
+    updateChatContainerMeta(store, target.containerId, extendCompleteRange(meta, page));
+    if (listed.activityKey !== undefined) {
+      updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
+    }
+    projectToInbox(store, {
+      container,
+      target,
+      messages: page.messages,
+      readUpToMs: chatReadUpToMs(meta) ?? 0,
+    });
+    const unreadChanged = refreshChatUnread(store, target.containerId, false);
+    return removed || stored || recounted || renamed || unreadChanged;
   });
 }
