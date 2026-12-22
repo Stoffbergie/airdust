@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 
+import { groupChannelsByWorkspace } from "../lib/chatWorkspaces.ts";
 import type {
   AccountSummary,
   ChatChannel,
@@ -181,9 +182,6 @@ export function SidebarRail(props: SidebarRailProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [menu, setMenu] = useState<SidebarMenuState | null>(null);
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
-  const teamsChannels = props.channels.filter((c) => c.source === "teams");
-  const teamsAccount = props.accounts.find((a) => a.source === "teams" && a.enabled);
-  const workspaceLabel = teamsAccount?.displayName.replace(/\s+Teams$/i, "").trim() || "Channels";
 
   return (
     <aside className="airdust-sidebar flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden px-3 pb-3.5 outline-none select-none">
@@ -215,15 +213,17 @@ export function SidebarRail(props: SidebarRailProps) {
           onRenameAccount={props.onRenameAccount}
           onOpenAccountMenu={(account, x, y) => setMenu({ kind: "account", account, x, y })}
         />
-        {props.activeSection === "inbox" && teamsChannels.length > 0 && (
-          <SidebarChannelsTree
-            workspaceLabel={workspaceLabel}
-            channels={teamsChannels}
-            activeSection={props.activeSection}
-            activeChannelId={props.activeChannelId}
-            onSelectChannel={props.onSelectChannel}
-          />
-        )}
+        {props.activeSection === "inbox" &&
+          groupChannelsByWorkspace(props.channels).map((workspace) => (
+            <SidebarChannelsTree
+              key={workspace.key}
+              workspaceLabel={workspace.name}
+              channels={workspace.channels}
+              activeSection={props.activeSection}
+              activeChannelId={props.activeChannelId}
+              onSelectChannel={props.onSelectChannel}
+            />
+          ))}
       </div>
       {menu !== null && (
         <SidebarContextMenu

@@ -45,6 +45,9 @@ const LOAD_MORE_DISTANCE = 600;
 function resolveRowSubtitle(item: InboxItem, rsvp: RsvpStatus | undefined): string {
   if (item.kind === "calendar" && rsvp === "proposed") return `Proposed new time · ${item.title}`;
   if (item.kind === "calendar" && rsvp === "declined") return `Declined · ${item.title}`;
+  if (item.kind === "channel") {
+    return item.title === item.sender ? item.snippet : `${item.title} · ${item.snippet}`;
+  }
   return item.title;
 }
 
