@@ -1,10 +1,18 @@
 // @effect-diagnostics globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+
 import type { SourceConfigMap } from "@airdust/contracts";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
-import { sqlAll } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { type DecodedAppleNote, readAppleNotes } from "./notes/noteStoreReader.ts";
+import {
+  type AppleNoteSummary,
+  type DecodedAppleNote,
+  DEFAULT_NOTES_DB,
+  readAppleNotes,
+} from "./notes/noteStoreReader.ts";
 import { type ReminddRecord, readReminddStores } from "./reminders/reminddReader.ts";
 import { syncReminderInboxRows } from "./reminders/reminderInboxSync.ts";
 
@@ -69,40 +77,48 @@ function ensureSystemAccount(
   });
 }
 
-function indexNoteRow(
-  store: StoreDb,
-  accountId: string,
-  note: DecodedAppleNote,
-  useUtc: boolean,
-): void {
+const NOTES_ACCOUNT_ID = "notes:icloud";
+
+/** Shows the text stored earlier while Notes cannot provide the current one. */
+function withStoredBody(store: StoreDb, note: DecodedAppleNote): DecodedAppleNote {
+  const stored = sqlGet<
+    Pick<DecodedAppleNote, "bodyText" | "snippet" | "checklistDone" | "checklistTotal">
+  >(
+    store.db,
+    `SELECT body_text AS bodyText, snippet, checklist_done AS checklistDone,
+            checklist_total AS checklistTotal
+     FROM notes_index WHERE id = ? AND locked = 0`,
+    note.id,
+  );
+  return { ...note, ...stored };
+}
+
+function indexNoteRow(store: StoreDb, readNote: DecodedAppleNote): void {
+  const note = readNote.isBodyMissing ? withStoredBody(store, readNote) : readNote;
   store.db
     .prepare(
       `INSERT OR REPLACE INTO notes_index(
          id, account_id, folder_key, folder_name, title, snippet, body_text, updated_at,
          updated_time, locked, checklist_done, checklist_total
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`,
     )
     .run(
       note.id,
-      accountId,
+      NOTES_ACCOUNT_ID,
       note.folderKey,
       note.folderName,
       note.title,
       note.snippet,
-      note.locked ? "" : note.bodyText,
+      note.bodyText,
       note.updatedAtMs,
-      formatShortTime(note.updatedAtMs, useUtc),
       note.locked ? 1 : 0,
       note.checklistDone,
       note.checklistTotal,
     );
-  if (note.locked) {
-    store.deleteItem(`item-${note.id}`);
-    return;
-  }
+  store.deleteItem(`item-${note.id}`);
   store.upsertItem({
     id: `item-${note.id}`,
-    accountId,
+    accountId: NOTES_ACCOUNT_ID,
     source: "notes",
     kind: "note",
     threadId: note.id,
@@ -118,13 +134,49 @@ function indexNoteRow(
     subject: note.title,
     snippet: note.snippet,
     bodyText: note.bodyText,
-    bodyState: 1,
-    richIr: {
-      text: note.bodyText,
-      checklistDone: note.checklistDone,
-      checklistTotal: note.checklistTotal,
-    },
+    bodyState: note.isBodyMissing || note.isAttachmentMissing ? 0 : 1,
   });
+}
+
+interface IndexedNote extends AppleNoteSummary {
+  readonly isIncomplete: boolean;
+}
+
+function loadIndexedNotes(store: StoreDb): Map<string, IndexedNote> {
+  const rows = sqlAll<
+    Omit<IndexedNote, "locked" | "isIncomplete"> & {
+      readonly locked: number;
+      readonly isIncomplete: number;
+    }
+  >(
+    store.db,
+    `SELECT n.id, n.folder_key AS folderKey, n.folder_name AS folderName, n.title,
+            n.updated_at AS updatedAtMs, n.locked, coalesce(i.body_state, 0) = 0 AS isIncomplete
+     FROM notes_index n LEFT JOIN items i ON i.id = 'item-' || n.id`,
+  );
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      { ...row, locked: row.locked === 1, isIncomplete: row.isIncomplete === 1 },
+    ]),
+  );
+}
+
+function isSameNoteVersion(note: AppleNoteSummary, indexed: AppleNoteSummary | undefined): boolean {
+  return (
+    indexed !== undefined &&
+    indexed.updatedAtMs === note.updatedAtMs &&
+    indexed.folderKey === note.folderKey &&
+    indexed.folderName === note.folderName &&
+    indexed.title === note.title &&
+    indexed.locked === note.locked
+  );
+}
+
+/** Whether a note read again, because something in it was missing, now has more than is stored. */
+function hasMoreText(store: StoreDb, note: DecodedAppleNote): boolean {
+  if (note.isBodyMissing) return false;
+  return !note.isAttachmentMissing || withStoredBody(store, note).bodyText !== note.bodyText;
 }
 
 function indexReminderRow(
@@ -177,34 +229,41 @@ function indexReminderRow(
   });
 }
 
-/** Syncs Apple Notes read-only from `NoteStore.sqlite` into `notes_index` and per-account FTS5. */
-export function syncNotesFromDisk(store: StoreDb, notesDbPath?: string, isFixture = false): number {
+/**
+ * Brings the stored notes in line with Apple Notes, reading only the notes that changed. Throws
+ * when a store that was read before is gone.
+ */
+export function syncNotesFromDisk(
+  store: StoreDb,
+  notesDbPath = DEFAULT_NOTES_DB,
+  isFixture = false,
+): void {
+  const indexed = loadIndexedNotes(store);
+  if (!NodeFS.existsSync(notesDbPath)) {
+    if (indexed.size === 0) return;
+    throw new Error("The Apple Notes store was read before but cannot be found now.");
+  }
   const cfg = querySourceConfigs(store.db).notes;
-  const notes = readAppleNotes(notesDbPath).filter((note) =>
-    isNoteFolderIncluded(note.folderName, cfg, isFixture),
+  const isIncluded = (note: AppleNoteSummary) =>
+    isNoteFolderIncluded(note.folderName, cfg, isFixture);
+  const isCurrent = (note: AppleNoteSummary) => isSameNoteVersion(note, indexed.get(note.id));
+  const { notes, changed: readNotes } = readAppleNotes(
+    (note) => isIncluded(note) && (!isCurrent(note) || indexed.get(note.id)?.isIncomplete === true),
+    notesDbPath,
   );
+  const changed = readNotes.filter((note) => !isCurrent(note) || hasMoreText(store, note));
+  const currentIds = new Set(notes.filter(isIncluded).map((note) => note.id));
+  const removedIds = [...indexed.keys()].filter((id) => !currentIds.has(id));
+  if (changed.length === 0 && removedIds.length === 0) return;
   store.transaction(() => {
-    const activeIds = new Set(notes.map((n) => n.id));
-    if (notes.length > 0) {
-      ensureSystemAccount(store, "notes:icloud", "notes", "Apple Notes");
-      for (const note of notes) {
-        indexNoteRow(store, "notes:icloud", note, isFixture);
-      }
+    ensureSystemAccount(store, NOTES_ACCOUNT_ID, "notes", "Apple Notes");
+    for (const note of changed) indexNoteRow(store, note);
+    for (const id of removedIds) {
+      store.db.prepare(`DELETE FROM notes_index WHERE id = ?`).run(id);
+      store.deleteItem(`item-${id}`);
     }
-    const existing = sqlAll<{ readonly id: string }>(store.db, `SELECT id FROM notes_index`);
-    let removed = 0;
-    for (const row of existing) {
-      if (!activeIds.has(row.id)) {
-        store.db.prepare(`DELETE FROM notes_index WHERE id = ?`).run(row.id);
-        store.deleteItem(`item-${row.id}`);
-        removed += 1;
-      }
-    }
-    if (notes.length > 0 || removed > 0) {
-      store.bumpRevision();
-    }
+    store.bumpRevision();
   });
-  return notes.length;
 }
 
 /** Syncs Apple Reminders read-only from `remindd` SQLite into `reminders_index` and FTS5. */

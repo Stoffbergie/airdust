@@ -7,6 +7,8 @@ const ASCII_SEPARATORS = /[\0-/:-`{-\u007f]+/g;
 const OPTIONAL_MARKS =
   /[\u0300-\u0344\u0346-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\ufe0e\ufe0f]/g;
 const ACCENTED_SCRIPT_CHARS = /[\p{Script=Greek}\p{Script=Cyrillic}]/gu;
+const CURLY_SINGLE_QUOTES = /[\u2018-\u201b\u02bc]/g;
+const CURLY_DOUBLE_QUOTES = /[\u201c-\u201f]/g;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 const MIN_PREFIX_LENGTH = 2;
 
@@ -52,6 +54,21 @@ export function foldText(text: string): string {
     .toLowerCase()
     .replace(ASCII_SEPARATORS, " ")
     .trim();
+}
+
+/**
+ * Lowercases text and drops accents while keeping punctuation and emoji, so any part of it can be
+ * found as typed. Curly quotes count as straight ones.
+ */
+export function foldKeepingSymbols(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(OPTIONAL_MARKS, "")
+    .replace(INVISIBLE_CHARS, "")
+    .replace(CURLY_SINGLE_QUOTES, "'")
+    .replace(CURLY_DOUBLE_QUOTES, '"')
+    .normalize("NFC")
+    .toLowerCase();
 }
 
 /** Splits a query into words and quoted phrases, dropping terms without any letter or digit. */

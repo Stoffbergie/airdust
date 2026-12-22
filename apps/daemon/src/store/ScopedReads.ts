@@ -183,7 +183,9 @@ function readStoredItem(
   }
   const base = { id: item.id, accountId: item.account_id, title: item.subject };
   if (item.source === "notes") {
-    const text = queryNoteBody(db, item.thread_id)?.bodyText ?? item.snippet;
+    const note = queryNoteBody(db, item.thread_id);
+    if (note?.locked === true) return undefined;
+    const text = note?.bodyText ?? item.snippet;
     return { kind: "note", ...base, text, updatedAt: formatLocalIso(item.created_at) };
   }
   if (item.source !== "reminders") return undefined;

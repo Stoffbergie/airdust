@@ -14,7 +14,7 @@ import {
   diffSparseMailSnapshots,
   resolveEmlxPath,
 } from "../adapters/mail/envelopeReader.ts";
-import { decodeAppleNoteZData } from "../adapters/notes/noteStoreReader.ts";
+import { decodeNoteContent } from "../adapters/notes/noteContent.ts";
 import { DaemonServer } from "../server/DaemonServer.ts";
 import { queryCalendarEvents } from "./CalendarQueries.ts";
 import { sqlGet } from "./queryRows.ts";
@@ -312,18 +312,20 @@ describe("Local file parsers and sparse mail diffing", () => {
     ).toBe(partialPath);
 
     const textBytes = Buffer.from("Board Notes\nConfirm §4.2\nSend deck", "utf8");
-    const todoUndone = Buffer.from([0x2a, 0x05, 0x12, 0x03, 0x2a, 0x01, 0x00]);
-    const todoDone = Buffer.from([0x2a, 0x06, 0x12, 0x04, 0x2a, 0x02, 0x10, 0x01]);
+    const titleRun = Buffer.from([0x2a, 0x02, 0x08, 0x0c]);
+    const todoUndone = Buffer.from([0x2a, 0x06, 0x08, 0x0d, 0x12, 0x02, 0x2a, 0x00]);
+    const todoDone = Buffer.from([0x2a, 0x08, 0x08, 0x09, 0x12, 0x04, 0x2a, 0x02, 0x10, 0x01]);
     const noteBody = Buffer.concat([
       Buffer.from([0x12, textBytes.length]),
       textBytes,
+      titleRun,
       todoUndone,
       todoDone,
     ]);
     const innerDoc = Buffer.concat([Buffer.from([0x1a, noteBody.length]), noteBody]);
     const outerProto = Buffer.concat([Buffer.from([0x12, innerDoc.length]), innerDoc]);
     const gz = NodeZlib.gzipSync(outerProto);
-    const decoded = decodeAppleNoteZData(gz);
+    const decoded = decodeNoteContent(gz);
     expect(decoded.text).toContain("Board Notes");
     expect(decoded.checklistDone).toBe(1);
     expect(decoded.checklistTotal).toBe(2);

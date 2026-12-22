@@ -24,11 +24,16 @@ import { buildFtsExpression, foldText, parseSearchTerms, type SearchTerm } from 
 const MAX_RANKED_MATCHES = 500;
 const DEFAULT_HIT_LIMIT = 20;
 
-/** Options for executing a strictly account-scoped search query. */
+/**
+ * Options for executing a strictly account-scoped search query. A connection's search leaves out
+ * locked notes and never corrects spelling, because the word list also holds words from hidden
+ * text.
+ */
 export interface ScopedSearchOptions {
   readonly query: string;
   readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
   readonly limit?: number | undefined;
+  readonly isConnectionSearch?: boolean | undefined;
   readonly isSuperseded?: (() => boolean) | undefined;
 }
 
@@ -59,6 +64,7 @@ export interface SearchContext {
   readonly db: DatabaseSync;
   readonly nowMs: number;
   readonly foldedTerms: ReadonlyArray<string>;
+  readonly isConnectionSearch: boolean;
 }
 
 function inferHitKind(source: string): SearchHitView["kind"] {
@@ -108,6 +114,13 @@ const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id,
   i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
   i.subject, i.snippet, i.created_at`;
 
+const NOT_A_LOCKED_NOTE = `i.id NOT IN (SELECT 'item-' || id FROM notes_index WHERE locked = 1)`;
+
+function buildVisibleCondition(ctx: SearchContext): string {
+  const visibleChat = buildVisibleChatCondition("i");
+  return ctx.isConnectionSearch ? `${visibleChat} AND ${NOT_A_LOCKED_NOTE}` : visibleChat;
+}
+
 function queryNewestRows(
   ctx: SearchContext,
   table: string,
@@ -117,7 +130,7 @@ function queryNewestRows(
   return sqlAll<RawFtsRow>(
     ctx.db,
     `SELECT ${ITEM_COLS} FROM ${table} CROSS JOIN items i ON i.rowid = ${table}.rowid
-     WHERE ${table} MATCH ? AND ${buildVisibleChatCondition("i")}
+     WHERE ${table} MATCH ? AND ${buildVisibleCondition(ctx)}
      ORDER BY ${table}.rowid DESC LIMIT ?`,
     ftsExpr,
     limit,
@@ -140,7 +153,7 @@ function queryMostRelevantRows(
     ctx.db,
     `SELECT ${ITEM_COLS}, bm25(${bodyTable}) AS score FROM ${bodyTable}
      CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? AND ${buildVisibleChatCondition("i")} ORDER BY score LIMIT 20`,
+     WHERE ${bodyTable} MATCH ? AND ${buildVisibleCondition(ctx)} ORDER BY score LIMIT 20`,
     ftsExpr,
   );
 }
@@ -215,6 +228,7 @@ export function runScopedSearch(
     db,
     nowMs: Date.now(),
     foldedTerms,
+    isConnectionSearch: options.isConnectionSearch === true,
   };
   const hits = searchCalendarMatches(ctx, accountIds);
   for (const account of options.allowedAccounts) {
@@ -224,8 +238,9 @@ export function runScopedSearch(
   if (isSuperseded()) return emptyResponse;
   const channels = searchChannels(ctx, accountIds);
   const attachments = searchAttachments(ctx, accountIds);
+  const hasNoMatch = hits.length + channels.length + attachments.length === 0;
   const corrected =
-    hits.length + channels.length + attachments.length === 0
+    hasNoMatch && !ctx.isConnectionSearch
       ? searchWithCorrectedSpelling(ctx, options.allowedAccounts, terms)
       : undefined;
   const bestHits = pickBestHits(corrected?.hits ?? hits, limit);
