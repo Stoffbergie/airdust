@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import {
+  hasTable,
   type MailEnvelopeRecord,
   readEnvelopesByMessageId,
   readEnvelopesByRowId,
@@ -233,13 +234,17 @@ export function hasSentCopyByMessageId(
   try {
     db = new DatabaseSync(indexPath, { readOnly: true, timeout: 1500 });
     const sent = readSentMailboxes(db, accountId);
+    const sentIds = sent.rowIds.join(",");
+    const labelledSent = hasTable(db, "labels")
+      ? `OR m.ROWID IN (SELECT message_id FROM labels WHERE mailbox_id IN (${sentIds}))`
+      : "";
     const row = db
       .prepare(
         `SELECT 1 AS hit
          FROM messages m
          JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id
          WHERE m.deleted = 0
-           AND m.mailbox IN (${sent.rowIds.join(",")})
+           AND (m.mailbox IN (${sentIds}) ${labelledSent})
            AND (mgd.message_id_header = ? OR mgd.message_id_header = ?)
          LIMIT 1`,
       )
