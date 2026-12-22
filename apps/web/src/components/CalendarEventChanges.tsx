@@ -27,6 +27,7 @@ const PANEL_CLASS =
 /** The step between asking for a change to an event and making it. */
 export function CalendarEventChanges(props: CalendarEventChangesProps) {
   const { event, request, busy } = props;
+  const staysInAirdust = request === "delete" && props.onChooseCalendar !== undefined;
 
   const run = async (change: () => Promise<boolean>, finish?: () => void) => {
     props.onBusy(true);
@@ -37,7 +38,7 @@ export function CalendarEventChanges(props: CalendarEventChangesProps) {
     }
   };
 
-  if (request !== null && !props.canWrite) {
+  if (request !== null && !props.canWrite && !staysInAirdust) {
     return (
       <div className={PANEL_CLASS}>
         <AllowCalendarChanges

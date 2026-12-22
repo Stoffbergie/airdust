@@ -1,3 +1,5 @@
+import type { CalendarEventMutationInput } from "@airdust/contracts";
+
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
@@ -25,6 +27,15 @@ function stageComposedEmail(
     body: input.body,
     attachmentNames: input.attachments.map((a) => a.name),
   });
+}
+
+/** Saves an event and switches on the calendar chosen for it, so the event does not vanish. */
+async function saveEventAndShow(ws: Workspace, input: CalendarEventMutationInput) {
+  const isSaved = await ws.saveCalendarEvent(input);
+  if (isSaved && input.accountId !== undefined) {
+    ws.calendarVisibility.setAccountsVisible([input.accountId], true);
+  }
+  return isSaved;
 }
 
 function finishOnboardingOverlay(ws: Workspace, section: "inbox" | "agents"): void {
@@ -69,7 +80,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onChangeLaunchAtLogin={ws.setLaunchAtLogin}
         onChangeSafetyMode={ws.setSafetyMode}
         onChangeRsvp={ws.setInviteRsvp}
-        onSaveCalendarEvent={ws.saveCalendarEvent}
+        onSaveCalendarEvent={(input) => saveEventAndShow(ws, input)}
         onDeleteCalendarEvent={ws.deleteCalendarEvent}
         onDiscardKeptEdit={ws.discardKeptEdit}
         onAnswerInCalendar={ws.openEventInCalendar}
