@@ -7,11 +7,12 @@ import { queryAgentActivity } from "./AgentActivity.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-/** One enabled account a connection can be given access to. */
+/** One account a connection can hold access to. */
 export interface GrantableAccount {
   readonly id: string;
   readonly name: string;
   readonly isPrivate: boolean;
+  readonly state: "on" | "off" | "gone";
 }
 
 /** The columns of a connection that its signature covers. */
@@ -62,8 +63,8 @@ function nameGrantableAccount(row: {
   return row.address || row.display_name;
 }
 
-/** Lists enabled accounts, leaving out stand-in rows for chat apps that are still locked. */
-export function queryGrantableAccounts(db: DatabaseSync): Array<GrantableAccount> {
+/** Lists all accounts, leaving out stand-in rows for chat apps that are still locked. */
+export function queryKnownAccounts(db: DatabaseSync): Array<GrantableAccount> {
   const rows = sqlAll<{
     readonly id: string;
     readonly source: string;
@@ -71,9 +72,10 @@ export function queryGrantableAccounts(db: DatabaseSync): Array<GrantableAccount
     readonly label: string;
     readonly address: string;
     readonly is_personal: number;
+    readonly enabled: number;
   }>(
     db,
-    `SELECT id, source, display_name, label, address, is_personal FROM accounts WHERE enabled = 1 ORDER BY seq ASC`,
+    `SELECT id, source, display_name, label, address, is_personal, enabled FROM accounts ORDER BY seq ASC`,
   );
   return rows
     .filter((row) => !isPlaceholderAccount(row.id))
@@ -81,7 +83,13 @@ export function queryGrantableAccounts(db: DatabaseSync): Array<GrantableAccount
       id: row.id,
       name: nameGrantableAccount(row),
       isPrivate: row.is_personal === 1,
+      state: row.enabled === 1 ? "on" : "off",
     }));
+}
+
+/** Lists the accounts that are switched on, the only ones a connection can be given or read. */
+export function queryGrantableAccounts(db: DatabaseSync): Array<GrantableAccount> {
+  return queryKnownAccounts(db).filter((account) => account.state === "on");
 }
 
 function summarizeAgentStatus(revoked: boolean, accountCount: number): string {
