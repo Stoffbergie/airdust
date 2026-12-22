@@ -91,24 +91,34 @@ export function ComposerFooterRow(props: {
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSubmit: () => void;
 }) {
+  const [leftGroup, rightGroup] = props.hasReplyRecips
+    ? ["shrink-0", "min-w-0"]
+    : ["min-w-0", "shrink-0"];
   return (
-    <div className="mt-2 flex items-center justify-between gap-2">
-      <div className="inline-flex min-w-0 items-center gap-2">
+    <div className="@container mt-2 flex items-center justify-between gap-2">
+      <div className={`inline-flex items-center gap-2 ${leftGroup}`}>
         {props.showFormatting && <ComposerFormatButtons onFormat={props.onFormat} />}
         {props.onAttachFiles !== undefined && <AttachButton onFiles={props.onAttachFiles} />}
         {!props.showFormatting && !props.hasReplyRecips && props.lockedAccount.length > 0 && (
           <span className="truncate text-[11.5px] text-ink-muted">{props.lockedAccount}</span>
         )}
       </div>
-      <div className="inline-flex shrink-0 items-center gap-2">
+      <div className={`inline-flex items-center gap-2 ${rightGroup}`}>
+        {props.hasReplyRecips && (
+          <span className="truncate text-[11.5px] text-ink-muted" title={props.lockedAccount}>
+            {props.lockedAccount}
+          </span>
+        )}
         {!props.allowSend && props.onEnableSend !== undefined && (
           <button
             type="button"
             onClick={props.onEnableSend}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-hairline bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[6px] border border-hairline bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink"
           >
             <ShieldOff size={11} aria-hidden="true" />
-            <span>Sending off · Enable…</span>
+            <span>
+              <span className="@max-[400px]:hidden">Sending off · </span>Enable…
+            </span>
           </button>
         )}
         <button

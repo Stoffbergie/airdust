@@ -140,8 +140,6 @@ function ComposeHeaderBar({
 
 /** Compose form view matching Doop `12` (`44px` header, separate From/To/Subject rows, 460px shell). */
 export function ComposeFormView(props: ComposeFormViewProps) {
-  const activeAccount = props.mailAccounts.find((a) => a.address === props.fromAddress);
-
   return (
     <div className="flex min-h-0 flex-col" {...fileDropHandlers(props.onAttachFiles)}>
       <ComposeHeaderBar onCancel={props.onCancel} onStartAnother={props.onStartAnother} />
@@ -191,9 +189,6 @@ export function ComposeFormView(props: ComposeFormViewProps) {
           placeholder="Write your message..."
           className="w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
         />
-        {activeAccount !== undefined && (
-          <div className="pt-1 text-[12px] text-ink-muted">{activeAccount.displayName}</div>
-        )}
         {props.current.original !== undefined && (
           <blockquote className="mt-3 border-l border-hairline-strong pl-3 text-[12.5px] leading-[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-muted">
             {props.current.original.preview}
