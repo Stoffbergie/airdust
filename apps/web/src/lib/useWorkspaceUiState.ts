@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react";
 import type { AgentConnectResult } from "@airdust/contracts";
 
 import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
+import type { SavedEmail } from "./savedDrafts.ts";
 import type {
   ActiveModal,
   FocusedChatMessage,
@@ -117,8 +118,19 @@ function useSelectionState() {
   };
 }
 
+interface OpenModal {
+  readonly activeModal: ActiveModal;
+  /** The email compose was asked to show, instead of the one edited last. */
+  readonly composedEmail?: SavedEmail | undefined;
+}
+
 function useOverlayState() {
-  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [{ activeModal, composedEmail }, setModal] = useState<OpenModal>({ activeModal: null });
+  const setActiveModal = useCallback((next: ActiveModal) => setModal({ activeModal: next }), []);
+  const openCompose = useCallback(
+    (email: SavedEmail) => setModal({ activeModal: "compose", composedEmail: email }),
+    [],
+  );
   const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);
   const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
   const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>("onboarding");
@@ -127,6 +139,8 @@ function useOverlayState() {
   return {
     activeModal,
     setActiveModal,
+    composedEmail,
+    openCompose,
     snoozeTargetId,
     setSnoozeTargetId,
     setupStep,

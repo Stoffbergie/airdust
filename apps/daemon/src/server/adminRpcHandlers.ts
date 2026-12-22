@@ -3,6 +3,7 @@ import * as NodePath from "node:path";
 
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
+import { cancelOutboxMail } from "../outbox/cancelOutboxMail.ts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
@@ -108,6 +109,5 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     },
   "chat.cancelMessage": (ctx, p) =>
     mutate(ctx, cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") })),
-  "outbox.cancel": (ctx, p) =>
-    mutate(ctx, { cancelled: ctx.store.cancelOutboxEntry(str(p, "outboxId")) }),
+  "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),
 };

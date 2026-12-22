@@ -21,6 +21,7 @@ interface ComposeFormViewProps {
   readonly onFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   readonly onSend: () => void;
   readonly onCancel: () => void;
+  readonly onDiscard: () => void;
 }
 
 function ComposeToRow(props: {
@@ -114,6 +115,7 @@ function ComposeFromRow(props: {
           ariaLabel="From account"
           value={props.fromAddress}
           onChange={props.onChangeFrom}
+          placeholder="Choose an account"
           className="min-w-0 flex-1"
           options={props.mailAccounts.map((acc) => ({
             value: acc.address,
@@ -221,7 +223,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         canSend={props.canSend}
         onFormat={props.onFormat}
         onAttachClick={() => props.fileInputRef.current?.click()}
-        onCancel={props.onCancel}
+        onDiscard={props.onDiscard}
         onSend={props.onSend}
       />
     </>

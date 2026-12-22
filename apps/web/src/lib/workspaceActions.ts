@@ -16,6 +16,12 @@ import {
   restoreInboxItem,
   undoInboxMove,
 } from "./inboxMoves.ts";
+import {
+  type CancelledMail,
+  type ReplyMode,
+  restoreCancelledMail,
+  type SavedEmail,
+} from "./savedDrafts.ts";
 import type { LeavingItem } from "./useInboxFeed.ts";
 import {
   createAgentAndSourceActions,
@@ -51,6 +57,7 @@ export interface WorkspaceActionContext {
   readonly setActiveChannelId: (id: string) => void;
   readonly focusChatMessage: (messageId: string, threadParentId: string | null) => void;
   readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;
+  readonly openCompose: (email: SavedEmail) => void;
 }
 
 /** Input payload for staging a local no-send mail reply. */
@@ -62,6 +69,7 @@ export interface StageMailReplyInput {
   readonly to?: string | undefined;
   readonly cc?: string | undefined;
   readonly replyToItemId?: string | undefined;
+  readonly replyMode?: ReplyMode | undefined;
 }
 
 /** Input payload for staging a brand-new composed email locally (no-send). */
@@ -74,21 +82,28 @@ export interface StageNewMailInput {
   readonly attachmentNames?: ReadonlyArray<string> | undefined;
 }
 
+async function reloadMailDetail(ctx: WorkspaceActionContext, inboxId: string): Promise<void> {
+  try {
+    ctx.setMailDetail(await callDaemonRpc<MailThreadDetail | null>("mail.getDetail", { inboxId }));
+  } catch {
+    ctx.setMailDetail(null);
+  }
+}
+
 async function cancelStagedReply(
   ctx: WorkspaceActionContext,
   inboxId: string | undefined,
   outboxId: string,
 ): Promise<void> {
   try {
-    const res = await callDaemonRpc<{ readonly cancelled?: boolean }>("outbox.cancel", {
-      outboxId,
-    });
+    const res = await callDaemonRpc<{
+      readonly cancelled?: boolean;
+      readonly mail?: CancelledMail;
+    }>("outbox.cancel", { outboxId });
+    const email = res.mail && restoreCancelledMail(res.mail);
+    if (email !== undefined) ctx.openCompose(email);
     await ctx.refreshSnapshot();
-    if (inboxId !== undefined) {
-      ctx.setMailDetail(
-        await callDaemonRpc<MailThreadDetail | null>("mail.getDetail", { inboxId }),
-      );
-    }
+    if (inboxId !== undefined) await reloadMailDetail(ctx, inboxId);
     toast(res.cancelled === true ? "Cancelled queued send" : "Message is already sending or sent");
   } catch (err) {
     toastRpcError(err, "Failed to cancel staged message");
@@ -104,10 +119,7 @@ async function runStageMailReply(
       "mail.stageReply",
       { ...input },
     );
-    await ctx.refreshSnapshot();
-    ctx.setMailDetail(
-      await callDaemonRpc<MailThreadDetail | null>("mail.getDetail", { inboxId: input.inboxId }),
-    );
+    void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
     toast(res.state === "pending_undo" ? "Reply queued to send" : "Reply staged locally", {
       action: {
         label: "Cancel",
@@ -132,7 +144,7 @@ async function runStageNewMail(
       "mail.stageNew",
       { ...input },
     );
-    await ctx.refreshSnapshot();
+    void ctx.refreshSnapshot();
     const hasAttachments = (input.attachmentNames?.length ?? 0) > 0;
     let label = "Email staged locally";
     if (res.state === "pending_undo") {

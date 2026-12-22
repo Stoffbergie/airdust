@@ -16,6 +16,7 @@ export interface ReplyInput {
   readonly to?: string | undefined;
   readonly cc: string;
   readonly replyToItemId?: string | undefined;
+  readonly replyMode?: string | undefined;
 }
 
 /** Stages a reply with its recipients, subject and threading fixed to the message on screen. */

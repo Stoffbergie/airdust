@@ -2,6 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { useRef } from "react";
 
 import { formatReceivedAt } from "../lib/pastTime.ts";
+import type { ReplyMode } from "../lib/savedDrafts.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
@@ -18,6 +19,7 @@ interface MailReplyTarget {
   readonly to?: string | undefined;
   readonly cc?: string | undefined;
   readonly replyToItemId?: string | undefined;
+  readonly replyMode?: ReplyMode | undefined;
 }
 
 interface MailDetailPaneProps {
@@ -243,6 +245,8 @@ export function MailDetailPane({
 
       <LockedComposerBar
         key={item.id}
+        draftKey={`mail:${item.id}`}
+        sendWithModifier
         inputRef={composerRef}
         placeholder="Write a reply..."
         lockedAccount={accountAddress}
