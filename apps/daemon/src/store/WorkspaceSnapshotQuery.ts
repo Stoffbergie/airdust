@@ -10,7 +10,6 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
-import { getLiveChatUnlockState } from "../adapters/chatSyncCoordinator.ts";
 import { discoverMailFolders } from "../adapters/mail/mailFolders.ts";
 import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/permissionsProbe.ts";
 import { queryAgents } from "./AgentConnectionQueries.ts";
@@ -132,24 +131,6 @@ function querySnapshotCollections(
   };
 }
 
-function projectAccountsWithChatLockState(
-  db: DatabaseSync,
-  mode: "live" | "local-fixtures",
-): Array<AccountSummary> {
-  const rawAccounts = queryAccounts(db);
-  if (mode !== "live") return rawAccounts;
-  const chatUnlock = getLiveChatUnlockState();
-  return rawAccounts.map((acc) => {
-    if (acc.source === "teams") {
-      return { ...acc, freshness: chatUnlock.teamsUnlocked ? "live" : "stale" };
-    }
-    if (acc.source === "slack") {
-      return { ...acc, freshness: chatUnlock.slackUnlocked ? "live" : "stale" };
-    }
-    return acc;
-  });
-}
-
 function listMailFolders(
   accounts: ReadonlyArray<AccountSummary>,
   mode: "live" | "local-fixtures",
@@ -171,7 +152,7 @@ export function queryWorkspaceSnapshot(
   },
 ): WorkspaceSnapshot {
   const { db } = store;
-  const accounts = projectAccountsWithChatLockState(db, options.mode);
+  const accounts = queryAccounts(db);
   const sourceConfigs = querySourceConfigs(db);
   const permissions = buildPermissionsState(db, options.mode, accounts, options.liveSync);
   const enabledAccounts = accounts.filter((a) => a.enabled).map((a) => a.id);

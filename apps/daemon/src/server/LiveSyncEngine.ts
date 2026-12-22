@@ -2,8 +2,8 @@
 import {
   type ChatUnlockRpcResult,
   lockAllChatSessions,
+  syncChatProviders,
   syncLiveEventKitAsync,
-  syncUnlockedChatProviders,
   unlockAndSyncSlack,
   unlockAndSyncTeams,
 } from "../adapters/chatSyncCoordinator.ts";
@@ -105,13 +105,13 @@ export class LiveSyncEngine {
 
   async unlockTeams(): Promise<ChatUnlockRpcResult> {
     const result = await unlockAndSyncTeams(this.options.store);
-    if (result.ok) this.options.onChanged();
+    this.options.onChanged();
     return result;
   }
 
   async unlockSlack(): Promise<ChatUnlockRpcResult> {
     const result = await unlockAndSyncSlack(this.options.store);
-    if (result.ok) this.options.onChanged();
+    this.options.onChanged();
     return result;
   }
 
@@ -178,7 +178,7 @@ export class LiveSyncEngine {
     this.chatSyncInFlight = true;
     this.lastChatSyncAtMs = now;
     try {
-      const changed = await syncUnlockedChatProviders(this.options.store);
+      const changed = await syncChatProviders(this.options.store);
       if (changed && !this.stopped) this.options.onChanged();
     } catch (err) {
       reportSyncError("chat", err);

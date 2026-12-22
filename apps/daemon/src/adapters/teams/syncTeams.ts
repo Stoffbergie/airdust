@@ -105,7 +105,6 @@ function toAccountJob(
       label: resolveTeamsTenantName(account.upn),
       address: account.upn,
       isPersonal: false,
-      freshness: "live",
       enabled: true,
       signatureText: "",
       metaJson: JSON.stringify({ tenantId: account.tenantId, oid: account.oid }),
@@ -114,11 +113,12 @@ function toAccountJob(
   };
 }
 
-function discoverAccounts(deps?: TeamsApiDeps): ReadonlyArray<DiscoveredTeamsAccount> {
+/** Lists the signed-in accounts, or nothing when the Teams files cannot be read right now. */
+function discoverAccounts(deps?: TeamsApiDeps): ReadonlyArray<DiscoveredTeamsAccount> | undefined {
   try {
     return discoverUnlockedTeamsAccounts(deps?.tokenStoreDeps);
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -133,11 +133,13 @@ export async function syncLiveTeamsAsync(
   if (!isTeamsSessionUnlocked()) {
     return { unlocked: false, accountsSynced: 0, channelsSynced: 0, messagesSynced: 0 };
   }
-  const jobs = discoverAccounts(deps).map((account) => toAccountJob(store, account, deps));
-  if (jobs.length > 0) {
-    store.db.prepare(`DELETE FROM accounts WHERE id = 'teams:local:detected'`).run();
-  }
-  const result = await syncChatSource(store, jobs);
+  const accounts = discoverAccounts(deps);
+  const jobs = (accounts ?? []).map((account) => toAccountJob(store, account, deps));
+  const result = await syncChatSource(store, {
+    source: "teams",
+    jobs,
+    missingProblem: accounts === undefined ? "unreachable" : "signed_out",
+  });
   return {
     unlocked: true,
     accountsSynced: result.accountsSynced,

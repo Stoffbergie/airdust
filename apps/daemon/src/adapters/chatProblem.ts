@@ -1,8 +1,8 @@
 import { isSlackApiError } from "./slack/slackHttp.ts";
 import { isTeamsApiError } from "./teams/teamsHttp.ts";
 
-/** Why Teams or Slack could not be read. */
-export type ChatProblemKind = "signed_out" | "rate_limited" | "unreachable" | "refused";
+/** Why Teams or Slack could not be read. `denied` means macOS withheld the Keychain entry. */
+export type ChatProblemKind = "denied" | "signed_out" | "rate_limited" | "unreachable" | "refused";
 
 const SIGNED_OUT_CODES = new Set([
   "account_inactive",

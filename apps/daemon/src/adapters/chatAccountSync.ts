@@ -137,7 +137,10 @@ export async function syncChatAccount(
   store: StoreDb,
   driver: ChatDriver,
 ): Promise<ChatAccountSyncResult> {
-  if (Date.now() < (pausedUntilMs.get(driver.accountId) ?? 0)) return NOTHING_SYNCED;
+  if (Date.now() < (pausedUntilMs.get(driver.accountId) ?? 0)) {
+    const message = "Asked to wait before reading more.";
+    return { ...NOTHING_SYNCED, problem: { kind: "rate_limited", message } };
+  }
   let result = NOTHING_SYNCED;
   try {
     const listing = await driver.listConversations();
