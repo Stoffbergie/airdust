@@ -57,10 +57,9 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         reminders={ws.reminders}
         outbox={ws.outbox}
         allInboxItems={ws.allInboxItems}
-        calendarEvents={ws.calendarEvents}
+        calendarEvent={ws.openedCalendarEvent}
         nowMs={ws.nowMs}
         rsvpById={ws.rsvpById}
-        selectedEventId={ws.selectedEventId}
         snoozeContext={ws.snoozeContext}
         onSearch={ws.searchGlobal}
         onClose={() => ws.setActiveModal(null)}

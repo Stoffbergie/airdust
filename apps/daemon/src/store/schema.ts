@@ -17,6 +17,20 @@ WHERE id LIKE 'draft-local-%' AND agent_client = 'Claude Desktop';
 /** Full single-file WAL `store.sqlite` DDL (`synchronous = FULL`). */
 export const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}`;
 
+const ADDED_COLUMNS = [
+  { table: "activity_log", column: "target_account_id", type: "TEXT" },
+] as const;
+
+/** Adds columns introduced after a table first shipped, so stores from older versions keep working. */
+export function ensureAddedColumns(db: DatabaseSync): void {
+  for (const { table, column, type } of ADDED_COLUMNS) {
+    const exists = db
+      .prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`)
+      .get(table, column);
+    if (exists === undefined) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
+}
+
 /** Ensures isolated per-account `detail=full` FTS5 and trigram partitions exist for `seq`. */
 export function ensureAccountPartitions(db: DatabaseSync, seq: number): void {
   const bodyTable = toPartitionTableName("body", seq);

@@ -34,7 +34,6 @@ function computeEventBlockState(
   ev: CalendarEventItem,
   rsvp: RsvpStatus | undefined,
   options: {
-    readonly startHourBase: number;
     readonly hourHeight: number;
     readonly compact: boolean;
   },
@@ -43,7 +42,7 @@ function computeEventBlockState(
   const isDeclined = hasInvite && rsvp === "declined";
   const isPending = hasInvite && (rsvp === undefined || rsvp === "pending");
   const isProposed = hasInvite && rsvp === "proposed";
-  const topPx = Math.max(0, (ev.startHour - options.startHourBase) * options.hourHeight);
+  const topPx = Math.max(0, ev.startHour * options.hourHeight);
   const minHeight = options.compact ? 18 : 22;
   const heightPx = Math.max(minHeight, (ev.durationMinutes / 60) * options.hourHeight - 2);
   const isShort = ev.durationMinutes <= 30 || heightPx < 34;
@@ -124,7 +123,6 @@ function EventStatusTrailing({
 export function CalendarEventBlock({
   ev,
   calendarColor,
-  startHourBase,
   hourHeight = CALENDAR_HOUR_HEIGHT,
   compact = false,
   rsvp,
@@ -132,13 +130,12 @@ export function CalendarEventBlock({
 }: {
   readonly ev: CalendarEventItem;
   readonly calendarColor: string;
-  readonly startHourBase: number;
   readonly hourHeight?: number | undefined;
   readonly compact?: boolean | undefined;
   readonly rsvp: RsvpStatus | undefined;
   readonly onClick: () => void;
 }) {
-  const st = computeEventBlockState(ev, rsvp, { startHourBase, hourHeight, compact });
+  const st = computeEventBlockState(ev, rsvp, { hourHeight, compact });
   const cardStyle = calendarEventCardStyle(calendarColor, {
     past: ev.past,
     pending: st.isPending,

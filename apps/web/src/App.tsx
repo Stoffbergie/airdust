@@ -85,10 +85,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setActiveThreadParentId(null);
         ws.setSection("chats");
       }}
-      onOpenCalendar={(day) => {
-        if (day !== undefined) ws.setSelectedCalendarDay(day);
-        ws.setSection("calendar");
-      }}
+      onOpenCalendar={(eventId) => ws.navigateTo("calendar", eventId)}
       onNavigateCitation={ws.navigateTo}
     />
   );
@@ -136,11 +133,11 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       <CalendarAgendaView
         nowMs={ws.nowMs}
         useUtc={ws.snapshot?.mode === "local-fixtures"}
-        todayDayOfMonth={ws.todayDayOfMonth}
-        selectedDay={ws.selectedCalendarDay}
+        todayDateKey={ws.todayDateKey}
+        selectedDateKey={ws.selectedDateKey}
         events={ws.calendarEvents}
         accounts={ws.accounts}
-        onSelectDay={ws.setSelectedCalendarDay}
+        onSelectDate={ws.setSelectedDateKey}
         rsvpById={ws.rsvpById}
         onOpenEventModal={(eventId) => {
           ws.setSelectedEventId(eventId);

@@ -1,28 +1,29 @@
 import { isAllDayLike } from "@airdust/shared/calendarLayout";
 
+import { toDateKey } from "./calendarDates.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
 
 const MIN_BLOCK_HOURS = 0.25;
+
+export const HOURS_PER_DAY = 24;
+/** The hour lines of a day, midnight at both ends included. */
+export const GRID_HOURS = Array.from({ length: HOURS_PER_DAY + 1 }, (_, hour) => hour);
 
 function findVisibleEnd(ev: CalendarEventItem): number {
   return ev.startHour + Math.max(MIN_BLOCK_HOURS, ev.durationMinutes / 60);
 }
 
-/** Computes the clamped `[startHour, endHour]` timeline bounds covering all timed events. */
-export function computeCalendarHourRange(timedEvents: ReadonlyArray<CalendarEventItem>): {
-  readonly startHour: number;
-  readonly endHour: number;
-} {
-  let minEvHour = 8;
-  let maxEvHour = 17;
-  for (const ev of timedEvents) {
-    minEvHour = Math.min(minEvHour, Math.floor(ev.startHour));
-    maxEvHour = Math.max(maxEvHour, Math.ceil(findVisibleEnd(ev)));
-  }
-  return {
-    startHour: Math.max(0, Math.min(8, minEvHour)),
-    endHour: Math.min(24, Math.max(17, maxEvHour)),
-  };
+/**
+ * Finds the hour to open the grid at. Parts that run on from the night before only count when
+ * nothing else is shown.
+ */
+export function findOpeningHour(
+  timedEvents: ReadonlyArray<CalendarEventItem>,
+  useUtc: boolean,
+): number {
+  const starting = timedEvents.filter((ev) => toDateKey(ev.startAt, useUtc) === ev.dateKey);
+  const opening = starting.length > 0 ? starting : timedEvents;
+  return Math.min(8, ...opening.map((ev) => Math.floor(ev.startHour)));
 }
 
 /** Recomputes side-by-side overlap columns for timed events on a single day. */
@@ -78,6 +79,7 @@ export function recomputeVisibleOverlapColumns(
 export function partitionPeriodEvents(
   events: ReadonlyArray<CalendarEventItem>,
   colDateKeys: ReadonlySet<string>,
+  useUtc: boolean,
 ) {
   const allDayByDate = new Map<string, Array<CalendarEventItem>>();
   const timedByDate = new Map<string, Array<CalendarEventItem>>();
@@ -99,6 +101,5 @@ export function partitionPeriodEvents(
     }
   }
 
-  const { startHour, endHour } = computeCalendarHourRange(allTimed);
-  return { allDayByDate, timedByDate, hasAllDay, startHour, endHour };
+  return { allDayByDate, timedByDate, hasAllDay, openingHour: findOpeningHour(allTimed, useUtc) };
 }

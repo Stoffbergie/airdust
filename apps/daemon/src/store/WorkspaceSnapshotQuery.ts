@@ -5,7 +5,6 @@ import type {
   AccountSummary,
   ConfiguredSourceId,
   RsvpStatus,
-  SourceConfigMap,
   SystemPermissionsState,
   WorkspaceSnapshot,
 } from "@airdust/contracts";
@@ -15,7 +14,7 @@ import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/perm
 import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { findNextEvent } from "./calendarDaySlices.ts";
-import { queryCalendarEvents } from "./CalendarQueries.ts";
+import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatQueries.ts";
 import { queryInboxItems, queryMailBucketCounts } from "./InboxQueries.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
@@ -56,37 +55,6 @@ function resolveSnapshotMonthWindow(nowMs: number, useUtc: boolean) {
     rangeEndMs: monthEndMs + 14 * DAY_MS,
     todayDayOfMonth: useUtc ? nowDate.getUTCDate() : nowDate.getDate(),
   };
-}
-
-function queryVisibleCalendarEvents(
-  db: DatabaseSync,
-  args: {
-    readonly accounts: ReadonlyArray<AccountSummary>;
-    readonly sourceConfigs: SourceConfigMap;
-    readonly mode: "live" | "local-fixtures";
-    readonly nowMs: number;
-    readonly monthWindow: ReturnType<typeof resolveSnapshotMonthWindow>;
-  },
-) {
-  const { accounts, sourceConfigs, mode, nowMs, monthWindow } = args;
-  const enabledTones: Array<"work" | "personal" | "teams"> = [
-    ...(sourceConfigs.calendar.cals.work ? (["work"] as const) : []),
-    ...(sourceConfigs.calendar.cals.personal ? (["personal"] as const) : []),
-    ...(sourceConfigs.calendar.cals.teams ? (["teams"] as const) : []),
-  ];
-  const liveCalAccounts = accounts.filter((a) => a.source === "calendar");
-  const enabledCalAccountIds =
-    mode === "live" && liveCalAccounts.length > 0
-      ? new Set(liveCalAccounts.filter((a) => a.enabled).map((a) => a.id))
-      : undefined;
-  return queryCalendarEvents(db, {
-    rangeStartMs: monthWindow.rangeStartMs,
-    rangeEndMs: monthWindow.rangeEndMs,
-    nowMs,
-    useUtc: mode === "local-fixtures",
-    enabledTones,
-    enabledAccountIds: enabledCalAccountIds,
-  });
 }
 
 function buildPermissionsState(
@@ -159,11 +127,10 @@ export function queryWorkspaceSnapshot(
   const enabledAccounts = accounts.filter((a) => a.enabled).map((a) => a.id);
   const monthWindow = resolveSnapshotMonthWindow(options.nowMs, options.mode === "local-fixtures");
   const calendarEvents = queryVisibleCalendarEvents(db, {
-    accounts,
-    sourceConfigs,
+    rangeStartMs: monthWindow.rangeStartMs,
+    rangeEndMs: monthWindow.rangeEndMs,
     mode: options.mode,
     nowMs: options.nowMs,
-    monthWindow,
   });
   const collections = querySnapshotCollections(db, enabledAccounts, calendarEvents, options);
   const mailFolders = listMailFolders(accounts, options.mode, permissions);

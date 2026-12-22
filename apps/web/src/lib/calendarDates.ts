@@ -39,164 +39,144 @@ const FULL_MONTHS = [
   "December",
 ] as const;
 
-/** Derived UTC calendar month metadata anchored to `nowMs`. */
-export interface CalendarMonthMeta {
-  readonly year: number;
-  readonly monthIndex: number;
-  readonly monthName: string;
-  readonly monthShort: string;
-  readonly daysInMonth: number;
-  readonly nowHour: number;
-  readonly nowLabel: string;
-}
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const MONTH_GRID_DAYS = 42;
 
-/** One cell in a Monday-first mini or full month calendar grid. */
+/** One cell in the Monday-first month grid. */
 export interface CalendarGridCell {
-  readonly key: string;
+  readonly dateKey: string;
   readonly day: number;
   readonly out: boolean;
 }
 
-/** One column in a Monday–Friday or 3-day/7-day grid. */
+/** One day column in the Work Week or Week grid. */
 export interface CalendarWeekCol {
-  readonly key: string;
   readonly dateKey: string;
-  readonly day: number;
-  readonly inMonth: boolean;
   readonly label: string;
   readonly today: boolean;
 }
 
 /** Formats an exact `YYYY-MM-DD` date key from calendar parts. */
-export function formatDateKeyParts(year: number, monthIndex: number, day: number): string {
+function formatDateKeyParts(year: number, monthIndex: number, day: number): string {
   return `${String(year)}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-/** Derives current year, month names, day count, and now-line coordinates from `nowMs`. */
-export function getCalendarMonthMeta(nowMs: number, useUtc = true): CalendarMonthMeta {
-  const d = new Date(nowMs);
-  const year = useUtc ? d.getUTCFullYear() : d.getFullYear();
-  const monthIndex = useUtc ? d.getUTCMonth() : d.getMonth();
-  const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-  const hours = useUtc ? d.getUTCHours() : d.getHours();
-  const mins = useUtc ? d.getUTCMinutes() : d.getMinutes();
+/** The date an instant falls on, in the zone the calendar is shown in. */
+export function toDateKey(ms: number, useUtc: boolean): string {
+  const d = new Date(ms);
+  return useUtc
+    ? formatDateKeyParts(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+    : formatDateKeyParts(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+/** Splits a date key into calendar parts and names. */
+export function parseDateKey(dateKey: string) {
+  const [year = Number.NaN, month = Number.NaN, day = Number.NaN] = dateKey.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   return {
     year,
-    monthIndex,
-    monthName: FULL_MONTHS[monthIndex] ?? "January",
-    monthShort: SHORT_MONTHS[monthIndex] ?? "Jan",
-    daysInMonth,
-    nowHour: hours + mins / 60,
-    nowLabel: `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`,
+    monthIndex: month - 1,
+    day,
+    weekday,
+    monthName: FULL_MONTHS[month - 1] ?? "January",
+    monthShort: SHORT_MONTHS[month - 1] ?? "Jan",
   };
 }
 
-function formatCalendarDayHeading(nowMs: number, dayOfMonth: number, useUtc = true): string {
-  const meta = getCalendarMonthMeta(nowMs, useUtc);
-  const d = new Date(Date.UTC(meta.year, meta.monthIndex, dayOfMonth));
-  const dow = FULL_DAYS[d.getUTCDay()] ?? "Monday";
-  return `${dow}, ${String(dayOfMonth)} ${meta.monthName}`;
+/** Moves a date by whole days. */
+export function addDays(dateKey: string, days: number): string {
+  const { year, monthIndex, day } = parseDateKey(dateKey);
+  return toDateKey(Date.UTC(year, monthIndex, day + days), true);
 }
 
-/** Formats a heading for Day, Work Week, or Week views without ISO week codes. */
+/** Moves a date by whole months, staying inside a shorter month. */
+export function addMonths(dateKey: string, months: number): string {
+  const { year, monthIndex, day } = parseDateKey(dateKey);
+  const daysInTarget = new Date(Date.UTC(year, monthIndex + months + 1, 0)).getUTCDate();
+  return toDateKey(Date.UTC(year, monthIndex + months, Math.min(day, daysInTarget)), true);
+}
+
+function mondayOf(dateKey: string): string {
+  return addDays(dateKey, -((parseDateKey(dateKey).weekday + 6) % 7));
+}
+
+/** Position and label of the line that marks the current time. */
+export function getNowMarker(nowMs: number, useUtc: boolean) {
+  const d = new Date(nowMs);
+  const hours = useUtc ? d.getUTCHours() : d.getHours();
+  const minutes = useUtc ? d.getUTCMinutes() : d.getMinutes();
+  return {
+    hour: hours + minutes / 60,
+    label: `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`,
+  };
+}
+
+/** Heading for the shown period. The year appears once it is not the current one. */
 export function formatCalendarPeriodHeading(options: {
-  readonly nowMs: number;
-  readonly selectedDay: number;
+  readonly selectedDateKey: string;
+  readonly todayDateKey: string;
   readonly viewMode: "day" | "work-week" | "week";
-  readonly useUtc?: boolean | undefined;
 }): string {
-  const useUtc = options.useUtc ?? true;
-  if (options.viewMode === "day") {
-    return formatCalendarDayHeading(options.nowMs, options.selectedDay, useUtc);
+  const { selectedDateKey, viewMode } = options;
+  const thisYear = parseDateKey(options.todayDateKey).year;
+  const yearSuffix = (year: number) => (year === thisYear ? "" : ` ${String(year)}`);
+  if (viewMode === "day") {
+    const { weekday, day, monthName, year } = parseDateKey(selectedDateKey);
+    return `${FULL_DAYS[weekday] ?? "Monday"}, ${String(day)} ${monthName}${yearSuffix(year)}`;
   }
-  const meta = getCalendarMonthMeta(options.nowMs, useUtc);
-  const dow = new Date(Date.UTC(meta.year, meta.monthIndex, options.selectedDay)).getUTCDay();
-  const monOffset = dow === 0 ? 6 : dow - 1;
-  const startDt = new Date(Date.UTC(meta.year, meta.monthIndex, options.selectedDay - monOffset));
-  const spanDays = options.viewMode === "work-week" ? 4 : 6;
-  const endDt = new Date(
-    Date.UTC(startDt.getUTCFullYear(), startDt.getUTCMonth(), startDt.getUTCDate() + spanDays),
-  );
-  const startMonth = SHORT_MONTHS[startDt.getUTCMonth()] ?? "Jan";
-  const endMonthFull = FULL_MONTHS[endDt.getUTCMonth()] ?? "January";
-  const endMonthShort = SHORT_MONTHS[endDt.getUTCMonth()] ?? "Jan";
-  if (startDt.getUTCMonth() === endDt.getUTCMonth()) {
-    return `${String(startDt.getUTCDate())} – ${String(endDt.getUTCDate())} ${endMonthFull}`;
+  const monday = mondayOf(selectedDateKey);
+  const start = parseDateKey(monday);
+  const end = parseDateKey(addDays(monday, viewMode === "work-week" ? 4 : 6));
+  if (start.monthIndex === end.monthIndex) {
+    return `${String(start.day)} – ${String(end.day)} ${end.monthName}${yearSuffix(end.year)}`;
   }
-  return `${String(startDt.getUTCDate())} ${startMonth} – ${String(endDt.getUTCDate())} ${endMonthShort}`;
+  const startYear = start.year === end.year ? "" : yearSuffix(start.year);
+  return `${String(start.day)} ${start.monthShort}${startYear} – ${String(end.day)} ${end.monthShort}${yearSuffix(end.year)}`;
 }
 
 /** Formats an event date key (`YYYY-MM-DD`) into `17 Dec 2026`. */
 export function formatDateKeyDisplay(dateKey: string): string {
-  const parts = dateKey.split("-");
-  const year = Number(parts[0]);
-  const monthIdx = Number(parts[1]) - 1;
-  const day = Number(parts[2]);
-  if (!Number.isFinite(year) || !Number.isFinite(monthIdx) || !Number.isFinite(day)) {
-    return dateKey;
-  }
-  return `${String(day)} ${SHORT_MONTHS[monthIdx] ?? "Jan"} ${String(year)}`;
+  const { day, monthShort, year } = parseDateKey(dateKey);
+  return Number.isFinite(day) ? `${String(day)} ${monthShort} ${String(year)}` : dateKey;
 }
 
-/** Builds Monday-first 35- or 42-cell month grid for the month anchored by `nowMs`. */
-export function buildMonthCells(nowMs: number, useUtc = true): Array<CalendarGridCell> {
-  const meta = getCalendarMonthMeta(nowMs, useUtc);
-  const firstDow = new Date(Date.UTC(meta.year, meta.monthIndex, 1)).getUTCDay();
-  const leading = firstDow === 0 ? 6 : firstDow - 1;
-  const prevDays = new Date(Date.UTC(meta.year, meta.monthIndex, 0)).getUTCDate();
-  const cells: Array<CalendarGridCell> = [];
-  for (let i = leading - 1; i >= 0; i -= 1) {
-    const day = prevDays - i;
-    cells.push({ key: `p-${String(day)}`, day, out: true });
-  }
-  for (let day = 1; day <= meta.daysInMonth; day += 1) {
-    cells.push({ key: `c-${String(day)}`, day, out: false });
-  }
-  const total = cells.length <= 35 ? 35 : 42;
-  let nextDay = 1;
-  while (cells.length < total) {
-    cells.push({ key: `n-${String(nextDay)}`, day: nextDay, out: true });
-    nextDay += 1;
-  }
-  return cells;
+/** The six Monday-first weeks around a date's month. They hold every week that can be on screen. */
+export function buildMonthCells(dateKey: string): Array<CalendarGridCell> {
+  const { year, monthIndex } = parseDateKey(dateKey);
+  const first = mondayOf(formatDateKeyParts(year, monthIndex, 1));
+  return Array.from({ length: MONTH_GRID_DAYS }, (_, index) => {
+    const cellKey = addDays(first, index);
+    const cell = parseDateKey(cellKey);
+    return { dateKey: cellKey, day: cell.day, out: cell.monthIndex !== monthIndex };
+  });
 }
 
-const ALL_WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-
-/** Formats the host local GMT offset such as `GMT+4` or `GMT-5`. */
-export function formatLocalGmtOffset(): string {
-  const offsetMin = -new Date().getTimezoneOffset();
-  const sign = offsetMin >= 0 ? "+" : "-";
-  const absHrs = Math.floor(Math.abs(offsetMin) / 60);
-  return `GMT${sign}${String(absHrs)}`;
+/** Formats a time zone offset such as `GMT+5:30` as it is on the given date. */
+export function formatLocalGmtOffset(dateKey: string, useUtc: boolean): string {
+  if (useUtc) return "GMT";
+  const { year, monthIndex, day } = parseDateKey(dateKey);
+  const offsetMinutes = -new Date(year, monthIndex, day, 12).getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const hours = Math.floor(Math.abs(offsetMinutes) / 60);
+  const minutes = Math.abs(offsetMinutes) % 60;
+  const minutesLabel = minutes === 0 ? "" : `:${String(minutes).padStart(2, "0")}`;
+  return `GMT${sign}${String(hours)}${minutesLabel}`;
 }
 
-/** Builds 5-day (Mon–Fri) or 7-day (Mon–Sun) calendar columns for the week of `selectedDay`. */
+/** Builds the columns of the Work Week (5) or Week (7) holding the selected date. */
 export function buildPeriodCols(options: {
-  readonly nowMs: number;
-  readonly selectedDay: number;
-  readonly todayDayOfMonth: number;
+  readonly selectedDateKey: string;
+  readonly todayDateKey: string;
   readonly count: 5 | 7;
-  readonly useUtc?: boolean | undefined;
 }): Array<CalendarWeekCol> {
-  const { nowMs, selectedDay, todayDayOfMonth, count, useUtc = true } = options;
-  const meta = getCalendarMonthMeta(nowMs, useUtc);
-  const dow = new Date(Date.UTC(meta.year, meta.monthIndex, selectedDay)).getUTCDay();
-  const monOffset = dow === 0 ? 6 : dow - 1;
-  const startDay = selectedDay - monOffset;
-  return Array.from({ length: count }, (_, idx) => {
-    const dt = new Date(Date.UTC(meta.year, meta.monthIndex, startDay + idx));
-    const inMonth = dt.getUTCMonth() === meta.monthIndex && dt.getUTCFullYear() === meta.year;
-    const day = dt.getUTCDate();
-    const weekday = ALL_WEEKDAY_SHORT[dt.getUTCDay()] ?? "Mon";
-    const dateKey = formatDateKeyParts(dt.getUTCFullYear(), dt.getUTCMonth(), day);
+  const monday = mondayOf(options.selectedDateKey);
+  return Array.from({ length: options.count }, (_, index) => {
+    const dateKey = addDays(monday, index);
+    const { weekday, day } = parseDateKey(dateKey);
     return {
-      key: dateKey,
       dateKey,
-      day,
-      inMonth,
-      label: `${weekday} ${String(day)}`,
-      today: inMonth && day === todayDayOfMonth,
+      label: `${SHORT_WEEKDAYS[weekday] ?? "Mon"} ${String(day)}`,
+      today: dateKey === options.todayDateKey,
     };
   });
 }

@@ -1,0 +1,86 @@
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+
+import { addDays, formatCalendarPeriodHeading } from "../lib/calendarDates.ts";
+import type { CalendarViewMode } from "../lib/workspaceTypes.ts";
+import { ActionButton } from "./ui/action-button.tsx";
+import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
+
+interface CalendarHeaderBarProps {
+  readonly viewMode: CalendarViewMode;
+  readonly selectedDateKey: string;
+  readonly todayDateKey: string;
+  readonly onSelectDate: (dateKey: string) => void;
+  readonly onChangeViewMode: (mode: CalendarViewMode) => void;
+  readonly onOpenSearch: () => void;
+}
+
+const VIEW_OPTIONS: ReadonlyArray<{ readonly value: CalendarViewMode; readonly label: string }> = [
+  { value: "day", label: "Day" },
+  { value: "work-week", label: "Work Week" },
+  { value: "week", label: "Week" },
+];
+
+/** Names the shown period and moves it by a day or a week. */
+export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
+  const step = props.viewMode === "day" ? 1 : 7;
+  const heading = formatCalendarPeriodHeading({
+    selectedDateKey: props.selectedDateKey,
+    todayDateKey: props.todayDateKey,
+    viewMode: props.viewMode,
+  });
+
+  return (
+    <header className="flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-hairline px-[26px]">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <h2 className="truncate text-[17px] font-[650] tracking-[-0.02em] whitespace-nowrap text-ink">
+          {heading}
+        </h2>
+        <div className="inline-flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => props.onSelectDate(addDays(props.selectedDateKey, -step))}
+            aria-label="Previous"
+            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+          >
+            <ChevronLeft size={14} strokeWidth={2.1} />
+          </button>
+          <ActionButton
+            tone="secondary"
+            size="sm"
+            onClick={() => props.onSelectDate(props.todayDateKey)}
+          >
+            Today
+          </ActionButton>
+          <button
+            type="button"
+            onClick={() => props.onSelectDate(addDays(props.selectedDateKey, step))}
+            aria-label="Next"
+            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+          >
+            <ChevronRight size={14} strokeWidth={2.1} />
+          </button>
+        </div>
+      </div>
+
+      <div className="inline-flex shrink-0 items-center gap-2">
+        <SegmentedTabs
+          value={props.viewMode}
+          onChange={props.onChangeViewMode}
+          options={VIEW_OPTIONS}
+          ariaLabel="Calendar view mode"
+        />
+        <IconTooltip label="Search calendar" shortcut="⌘K">
+          <button
+            type="button"
+            onClick={props.onOpenSearch}
+            aria-label="Search calendar"
+            className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+          >
+            <Search size={15.5} strokeWidth={1.85} />
+          </button>
+        </IconTooltip>
+      </div>
+    </header>
+  );
+}

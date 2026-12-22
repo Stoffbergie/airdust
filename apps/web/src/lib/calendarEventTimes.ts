@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { formatDateKeyDisplay, formatDateKeyParts } from "./calendarDates.ts";
+import { formatDateKeyDisplay, toDateKey } from "./calendarDates.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
 
 const LAST_SECOND_MS = 1_000;
@@ -15,13 +15,6 @@ interface EventTimeFields {
 
 /** When an event starts and ends. */
 export type EventSpan = Pick<CalendarEventItem, "startAt" | "endAt" | "isAllDay">;
-
-function toDateKey(ms: number, useUtc: boolean): string {
-  const d = new Date(ms);
-  return useUtc
-    ? formatDateKeyParts(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
-    : formatDateKeyParts(d.getFullYear(), d.getMonth(), d.getDate());
-}
 
 function toClock(ms: number, useUtc: boolean): string {
   const d = new Date(ms);

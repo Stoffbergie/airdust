@@ -1,18 +1,21 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { buildMonthCells, getCalendarMonthMeta } from "../lib/calendarDates.ts";
+import {
+  addMonths,
+  buildMonthCells,
+  formatDateKeyDisplay,
+  parseDateKey,
+} from "../lib/calendarDates.ts";
 import type { AccountSummary, CalendarEventItem } from "../lib/workspaceTypes.ts";
 import { CalendarSidebarGroups } from "./CalendarSidebarGroups.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 
 interface CalendarSidebarPaneProps {
-  readonly nowMs: number;
-  readonly useUtc?: boolean | undefined;
-  readonly todayDayOfMonth: number;
-  readonly selectedDay: number;
+  readonly todayDateKey: string;
+  readonly selectedDateKey: string;
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly accounts?: ReadonlyArray<AccountSummary> | undefined;
-  readonly onSelectDay: (day: number) => void;
+  readonly onSelectDate: (dateKey: string) => void;
   readonly visibleCals: {
     readonly work: boolean;
     readonly personal: boolean;
@@ -33,20 +36,17 @@ const FIXTURE_CAL_TOGGLES = [
 function miniDayClass(selected: boolean, isToday: boolean, out: boolean): string {
   if (selected) return "bg-accent font-semibold text-accent-fg";
   if (isToday) return "bg-surface-selected font-semibold text-ink";
-  if (out) return "text-ink-muted/65";
+  if (out) return "text-ink-muted/65 hover:bg-surface-hover";
   return "text-ink hover:bg-surface-hover";
 }
 
 function MiniMonthGrid(props: {
-  readonly nowMs: number;
-  readonly useUtc: boolean;
-  readonly todayDayOfMonth: number;
-  readonly selectedDay: number;
-  readonly daysWithEvents: ReadonlySet<number>;
-  readonly onSelectDay: (day: number) => void;
+  readonly todayDateKey: string;
+  readonly selectedDateKey: string;
+  readonly datesWithEvents: ReadonlySet<string>;
+  readonly onSelectDate: (dateKey: string) => void;
 }) {
-  const meta = getCalendarMonthMeta(props.nowMs, props.useUtc);
-  const cells = buildMonthCells(props.nowMs, props.useUtc);
+  const cells = buildMonthCells(props.selectedDateKey);
   return (
     <div className="grid grid-cols-7 gap-0.5 text-center tabular-nums">
       {["M", "T", "W", "T", "F", "S", "S"].map((dow, idx) => (
@@ -55,18 +55,17 @@ function MiniMonthGrid(props: {
         </span>
       ))}
       {cells.map((cell) => {
-        const isSelected = !cell.out && cell.day === props.selectedDay;
-        const isToday = !cell.out && cell.day === props.todayDayOfMonth;
-        const hasDot = !cell.out && props.daysWithEvents.has(cell.day);
+        const isSelected = cell.dateKey === props.selectedDateKey;
+        const isToday = cell.dateKey === props.todayDateKey;
+        const hasDot = !cell.out && props.datesWithEvents.has(cell.dateKey);
         return (
           <button
-            key={cell.key}
+            key={cell.dateKey}
             type="button"
-            disabled={cell.out}
-            onClick={() => props.onSelectDay(cell.day)}
-            aria-label={`${meta.monthName} ${String(cell.day)}, ${String(meta.year)}`}
+            onClick={() => props.onSelectDate(cell.dateKey)}
+            aria-label={formatDateKeyDisplay(cell.dateKey)}
             aria-pressed={isSelected}
-            className={`relative flex h-[29px] cursor-pointer items-center justify-center rounded-[7px] text-[12.5px] transition-colors disabled:cursor-default ${miniDayClass(
+            className={`relative flex h-[29px] cursor-pointer items-center justify-center rounded-[7px] text-[12.5px] transition-colors ${miniDayClass(
               isSelected,
               isToday,
               cell.out,
@@ -127,21 +126,19 @@ function CalendarListContent(props: {
 
 /** Calendar mini-month picker and collapsible account-grouped calendar toggles. */
 export function CalendarSidebarPane({
-  nowMs,
-  useUtc = false,
-  todayDayOfMonth,
-  selectedDay,
+  todayDateKey,
+  selectedDateKey,
   events,
   accounts = [],
-  onSelectDay,
+  onSelectDate,
   visibleCals,
   hiddenAccountIds,
   onToggleCal,
   onToggleAccountCal,
   onSetAccountsVisible,
 }: CalendarSidebarPaneProps) {
-  const meta = getCalendarMonthMeta(nowMs, useUtc);
-  const daysWithEvents = new Set(events.map((ev) => ev.dayOfMonth));
+  const month = parseDateKey(selectedDateKey);
+  const datesWithEvents = new Set(events.map((ev) => ev.dateKey));
   const realCalAccounts = accounts.filter(
     (a) =>
       a.source === "calendar" &&
@@ -158,22 +155,22 @@ export function CalendarSidebarPane({
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
       <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline pr-3 pl-[18px]">
         <div className="flex items-baseline gap-2">
-          <h1 className="text-[18px] font-[650] tracking-[-0.02em] text-ink">{meta.monthName}</h1>
-          <span className="text-[13px] text-ink-muted tabular-nums">{String(meta.year)}</span>
+          <h1 className="text-[18px] font-[650] tracking-[-0.02em] text-ink">{month.monthName}</h1>
+          <span className="text-[13px] text-ink-muted tabular-nums">{String(month.year)}</span>
         </div>
         <div className="inline-flex items-center gap-0.5">
           <button
             type="button"
-            onClick={() => onSelectDay(Math.max(1, selectedDay - 1))}
-            aria-label="Previous day"
+            onClick={() => onSelectDate(addMonths(selectedDateKey, -1))}
+            aria-label="Previous month"
             className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
           >
             <ChevronLeft size={14} strokeWidth={2.1} />
           </button>
           <button
             type="button"
-            onClick={() => onSelectDay(Math.min(meta.daysInMonth, selectedDay + 1))}
-            aria-label="Next day"
+            onClick={() => onSelectDate(addMonths(selectedDateKey, 1))}
+            aria-label="Next month"
             className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
           >
             <ChevronRight size={14} strokeWidth={2.1} />
@@ -184,12 +181,10 @@ export function CalendarSidebarPane({
       <div className="flex flex-1 flex-col overflow-y-auto">
         <div className="px-3.5 py-4">
           <MiniMonthGrid
-            nowMs={nowMs}
-            useUtc={useUtc}
-            todayDayOfMonth={todayDayOfMonth}
-            selectedDay={selectedDay}
-            daysWithEvents={daysWithEvents}
-            onSelectDay={onSelectDay}
+            todayDateKey={todayDateKey}
+            selectedDateKey={selectedDateKey}
+            datesWithEvents={datesWithEvents}
+            onSelectDate={onSelectDate}
           />
         </div>
 

@@ -14,6 +14,7 @@ const SHOWN_PER_CONNECTION = 12;
 export interface AgentUse {
   readonly description: string;
   readonly section?: AgentActivityView["targetSection"] | undefined;
+  readonly accountId?: string | undefined;
   readonly inboxId?: string | undefined;
   readonly channelId?: string | undefined;
 }
@@ -35,20 +36,24 @@ function saveActivity(store: StoreDb, connectionId: string, use: AgentUse, nowMs
     latest.target_inbox_id === (use.inboxId ?? null) &&
     latest.target_channel_id === (use.channelId ?? null);
   if (isRepeat) {
-    store.db.prepare(`UPDATE activity_log SET created_at = ? WHERE id = ?`).run(nowMs, latest.id);
+    store.db
+      .prepare(`UPDATE activity_log SET created_at = ?, target_account_id = ? WHERE id = ?`)
+      .run(nowMs, use.accountId ?? null, latest.id);
     return;
   }
   store.db
     .prepare(
       `INSERT INTO activity_log(
-         id, connection_id, description, time_label, target_section, target_inbox_id, target_channel_id, created_at
-       ) VALUES (?, ?, ?, '', ?, ?, ?, ?)`,
+         id, connection_id, description, time_label, target_section, target_account_id, target_inbox_id,
+         target_channel_id, created_at
+       ) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?)`,
     )
     .run(
       `act-${NodeCrypto.randomUUID()}`,
       connectionId,
       use.description,
       use.section ?? "agents",
+      use.accountId ?? null,
       use.inboxId ?? null,
       use.channelId ?? null,
       nowMs,

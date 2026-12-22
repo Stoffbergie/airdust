@@ -7,12 +7,15 @@ import {
   buildPeriodCols,
   type CalendarWeekCol,
   formatLocalGmtOffset,
-  getCalendarMonthMeta,
+  getNowMarker,
 } from "../lib/calendarDates.ts";
 import {
+  GRID_HOURS,
+  HOURS_PER_DAY,
   partitionPeriodEvents,
   recomputeVisibleOverlapColumns,
 } from "../lib/calendarGridLayout.ts";
+import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
@@ -23,41 +26,42 @@ import { CALENDAR_WEEK_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBl
 
 interface CalendarPeriodGridProps {
   readonly nowMs: number;
-  readonly useUtc?: boolean | undefined;
-  readonly todayDayOfMonth: number;
+  readonly useUtc: boolean;
+  readonly todayDateKey: string;
   readonly viewMode: Exclude<CalendarViewMode, "day">;
-  readonly selectedDay: number;
+  readonly selectedDateKey: string;
   readonly events: ReadonlyArray<CalendarEventItem>;
+  readonly datesWithEvents: ReadonlySet<string>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly hiddenAccountIds: ReadonlySet<string>;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
-  readonly onSelectDay: (day: number) => void;
+  readonly onSelectDate: (dateKey: string) => void;
 }
 
 function PeriodHeaderRow(props: {
+  readonly zoneLabel: string;
   readonly cols: ReadonlyArray<CalendarWeekCol>;
-  readonly selectedDay: number;
+  readonly selectedDateKey: string;
   readonly gridColsClass: string;
-  readonly onSelectDay: (day: number) => void;
+  readonly onSelectDate: (dateKey: string) => void;
 }) {
   return (
     <div className="grid shrink-0 grid-cols-[58px_1fr] border-b border-hairline">
       <div className="flex h-[42px] items-center justify-end pr-2.5 text-[10.5px] text-ink-muted tabular-nums">
-        {formatLocalGmtOffset()}
+        {props.zoneLabel}
       </div>
       <div
         className={`grid ${props.gridColsClass} divide-x divide-hairline border-l border-hairline`}
       >
         {props.cols.map((col) => {
-          const isSelected = col.inMonth && col.day === props.selectedDay;
+          const isSelected = col.dateKey === props.selectedDateKey;
           return (
             <button
-              key={col.key}
+              key={col.dateKey}
               type="button"
-              disabled={!col.inMonth}
-              onClick={() => props.onSelectDay(col.day)}
-              className="flex h-[42px] min-w-0 cursor-pointer items-center justify-between gap-1 px-2.5 text-left hover:bg-surface-hover disabled:cursor-default disabled:opacity-45"
+              onClick={() => props.onSelectDate(col.dateKey)}
+              className="flex h-[42px] min-w-0 cursor-pointer items-center justify-between gap-1 px-2.5 text-left hover:bg-surface-hover"
             >
               <span
                 className={`truncate text-[12px] font-semibold ${
@@ -100,7 +104,7 @@ function PeriodAllDayStrip(props: {
         {props.cols.map((col) => {
           const items = props.allDayByDate.get(col.dateKey) ?? [];
           return (
-            <div key={col.key} className="flex min-w-0 flex-col gap-1 p-1.5">
+            <div key={col.dateKey} className="flex min-w-0 flex-col gap-1 p-1.5">
               {items.map((ev) => {
                 const color = resolveEventCalendarColor(
                   ev,
@@ -132,19 +136,17 @@ function PeriodAllDayStrip(props: {
 }
 
 function PeriodTimeGutter(props: {
-  readonly hours: ReadonlyArray<number>;
-  readonly endHour: number;
   readonly showNowPill: boolean;
   readonly nowTopPx: number;
   readonly nowLabel: string;
 }) {
   return (
     <div className="relative select-none">
-      {props.hours.map((hour) => (
+      {GRID_HOURS.map((hour) => (
         <div
           key={hour}
           style={{
-            height: hour === props.endHour ? "1px" : `${String(CALENDAR_WEEK_HOUR_HEIGHT)}px`,
+            height: hour === HOURS_PER_DAY ? "1px" : `${String(CALENDAR_WEEK_HOUR_HEIGHT)}px`,
           }}
           className="pr-2.5 text-right"
         >
@@ -169,9 +171,6 @@ function PeriodTimeGutter(props: {
 
 function PeriodDayColumn(props: {
   readonly col: CalendarWeekCol;
-  readonly hours: ReadonlyArray<number>;
-  readonly startHour: number;
-  readonly endHour: number;
   readonly showNowLine: boolean;
   readonly nowTopPx: number;
   readonly events: ReadonlyArray<CalendarEventItem>;
@@ -183,15 +182,15 @@ function PeriodDayColumn(props: {
   const timed = recomputeVisibleOverlapColumns(props.events);
   return (
     <div className="relative min-w-0">
-      {props.hours.map((hour) => (
+      {GRID_HOURS.map((hour) => (
         <div
           key={hour}
           style={{
-            height: hour === props.endHour ? "1px" : `${String(CALENDAR_WEEK_HOUR_HEIGHT)}px`,
+            height: hour === HOURS_PER_DAY ? "1px" : `${String(CALENDAR_WEEK_HOUR_HEIGHT)}px`,
           }}
           className="relative border-t border-[var(--cal-grid)]"
         >
-          {hour < props.endHour && (
+          {hour < HOURS_PER_DAY && (
             <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[var(--cal-grid)] opacity-55" />
           )}
         </div>
@@ -205,14 +204,13 @@ function PeriodDayColumn(props: {
       <div className="absolute inset-0">
         {timed.map((ev) => (
           <CalendarEventBlock
-            key={`${ev.id}-${props.col.dateKey}-${String(ev.startHour)}`}
+            key={ev.id}
             ev={ev}
             calendarColor={resolveEventCalendarColor(
               ev,
               props.accountsById,
               props.hiddenAccountIds,
             )}
-            startHourBase={props.startHour}
             hourHeight={CALENDAR_WEEK_HOUR_HEIGHT}
             compact
             rsvp={ev.inviteId !== undefined ? props.rsvpById[ev.inviteId] : undefined}
@@ -226,33 +224,36 @@ function PeriodDayColumn(props: {
 
 /** Work Week (Mon–Fri) and Week (Mon–Sun) timeline grid with left time axis and positioned blocks. */
 export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
-  const useUtc = props.useUtc ?? true;
-  const meta = getCalendarMonthMeta(props.nowMs, useUtc);
+  const now = getNowMarker(props.nowMs, props.useUtc);
   const cols = buildPeriodCols({
-    nowMs: props.nowMs,
-    selectedDay: props.selectedDay,
-    todayDayOfMonth: props.todayDayOfMonth,
+    selectedDateKey: props.selectedDateKey,
+    todayDateKey: props.todayDateKey,
     count: props.viewMode === "work-week" ? 5 : 7,
-    useUtc,
   });
+  const firstDateKey = cols[0]?.dateKey ?? props.selectedDateKey;
   const gridColsClass = props.viewMode === "work-week" ? "grid-cols-5" : "grid-cols-7";
-  const { allDayByDate, timedByDate, hasAllDay, startHour, endHour } = partitionPeriodEvents(
+  const { allDayByDate, timedByDate, hasAllDay, openingHour } = partitionPeriodEvents(
     props.events,
     new Set(cols.map((col) => col.dateKey)),
+    props.useUtc,
   );
-  const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i);
-  const totalHeight = (endHour - startHour) * CALENDAR_WEEK_HOUR_HEIGHT + 4;
-  const hasTodayCol = cols.some((col) => col.today);
-  const showNowLine = hasTodayCol && meta.nowHour >= startHour && meta.nowHour <= endHour;
-  const nowTopPx = (meta.nowHour - startHour) * CALENDAR_WEEK_HOUR_HEIGHT;
+  const scrollRef = useCalendarScroll(
+    firstDateKey,
+    openingHour * CALENDAR_WEEK_HOUR_HEIGHT,
+    cols.some((col) => props.datesWithEvents.has(col.dateKey)),
+  );
+  const totalHeight = HOURS_PER_DAY * CALENDAR_WEEK_HOUR_HEIGHT + 4;
+  const showNowLine = cols.some((col) => col.today);
+  const nowTopPx = now.hour * CALENDAR_WEEK_HOUR_HEIGHT;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <PeriodHeaderRow
         cols={cols}
-        selectedDay={props.selectedDay}
+        zoneLabel={formatLocalGmtOffset(firstDateKey, props.useUtc)}
+        selectedDateKey={props.selectedDateKey}
         gridColsClass={gridColsClass}
-        onSelectDay={props.onSelectDay}
+        onSelectDate={props.onSelectDate}
       />
       {hasAllDay && (
         <PeriodAllDayStrip
@@ -265,28 +266,19 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
           onOpenEventModal={props.onOpenEventModal}
         />
       )}
-      <div className="flex-1 overflow-y-auto pt-3 pb-8">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto pt-3 pb-8">
         <div
           className="relative grid grid-cols-[58px_1fr]"
           style={{ height: `${String(totalHeight)}px` }}
         >
-          <PeriodTimeGutter
-            hours={hours}
-            endHour={endHour}
-            showNowPill={showNowLine}
-            nowTopPx={nowTopPx}
-            nowLabel={meta.nowLabel}
-          />
+          <PeriodTimeGutter showNowPill={showNowLine} nowTopPx={nowTopPx} nowLabel={now.label} />
           <div
             className={`relative grid ${gridColsClass} divide-x divide-hairline border-l border-hairline`}
           >
             {cols.map((col) => (
               <PeriodDayColumn
-                key={col.key}
+                key={col.dateKey}
                 col={col}
-                hours={hours}
-                startHour={startHour}
-                endHour={endHour}
                 showNowLine={showNowLine}
                 nowTopPx={nowTopPx}
                 events={timedByDate.get(col.dateKey) ?? []}

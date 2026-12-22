@@ -2,12 +2,15 @@ import { useCallback, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
+  CalendarEventView,
   GlobalSearchResponse,
   HoverPeekView,
   InboxItemView,
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
+import { toDateKey } from "./calendarDates.ts";
+import { useCalendarData } from "./useCalendarLoaders.ts";
 import { useChatLoader } from "./useChatLoader.ts";
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
@@ -18,6 +21,7 @@ import {
   useSnoozeLoader,
 } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
+import { toastRpcError } from "./workspaceActionHelpers.ts";
 import { createWorkspaceActions } from "./workspaceActions.ts";
 import { deriveSnapshotSlices } from "./workspaceSlices.ts";
 import type { MailFolderSelection, SourceSetupId } from "./workspaceTypes.ts";
@@ -95,15 +99,20 @@ function findNextMailId(
   return next?.kind === "mail" ? next.id : undefined;
 }
 
-function openEventById(
-  events: ReadonlyArray<{ readonly id: string; readonly dayOfMonth: number }>,
+async function openEventById(
   ui: ReturnType<typeof useWorkspaceUiState>,
   eventId: string,
-): void {
-  const ev = events.find((entry) => entry.id === eventId);
-  if (ev !== undefined) ui.setSelectedCalendarDay(ev.dayOfMonth);
-  ui.setSelectedEventId(eventId);
-  ui.setActiveModal("calendar-event");
+  useUtc: boolean,
+): Promise<void> {
+  try {
+    const event = await callDaemonRpc<CalendarEventView | null>("calendar.getEvent", { eventId });
+    if (event === null) throw new Error("This event is no longer in your calendar");
+    ui.setSelectedDateKey(toDateKey(event.startAt, useUtc));
+    ui.setSelectedEventId(event.id);
+    ui.setActiveModal("calendar-event");
+  } catch (error) {
+    toastRpcError(error, "Could not open this event");
+  }
 }
 
 function buildActionsForWorkspace(args: {
@@ -142,7 +151,8 @@ function buildActionsForWorkspace(args: {
     setAccountFilter: ui.setAccountFilter,
     setSection: ui.setSection,
     setSelectedAgentId: ui.setSelectedAgentId,
-    openCalendarEvent: (eventId) => openEventById(slices.calendarEvents, ui, eventId),
+    openCalendarEvent: (eventId) =>
+      void openEventById(ui, eventId, slices.daemonMode === "local-fixtures"),
     setActiveChannelId: (id) => {
       ui.setActiveChannelId(id);
       ui.setActiveThreadParentId(null);
@@ -199,6 +209,7 @@ export function useAirdustWorkspace() {
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
   const snoozeContext = useSnoozeLoader(ui.activeModal, revision);
+  const calendar = useCalendarData(ui, slices, revision);
   const actions = buildActionsForWorkspace({
     allowSend: snapshot?.allowSend ?? false,
     allowWriteback: snapshot?.allowWriteback ?? false,
@@ -219,8 +230,7 @@ export function useAirdustWorkspace() {
     ...createSelectionAndSearchHelpers(ui, feed.visibleInboxItems),
     setupStep,
     selectedAgentId: ui.selectedAgentId || slices.agents[0]?.id || "",
-    selectedEventId: ui.selectedEventId || slices.calendarEvents[0]?.id || "",
-    selectedCalendarDay: ui.selectedCalendarDayOverride ?? slices.todayDayOfMonth,
+    ...calendar,
     snapshot,
     connectionLost,
     loadError,

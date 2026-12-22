@@ -26,6 +26,7 @@ export function describeRead(item: ScopedItem): AgentUse {
   return {
     description,
     section: item.kind === "event" ? "calendar" : "inbox",
+    accountId: item.accountId,
     inboxId: item.id,
   };
 }

@@ -1,13 +1,7 @@
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
 
 import { isAllDayLike } from "@airdust/shared/calendarLayout";
 
-import {
-  formatCalendarPeriodHeading,
-  formatDateKeyParts,
-  getCalendarMonthMeta,
-} from "../lib/calendarDates.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
 import type {
   AccountSummary,
@@ -16,30 +10,22 @@ import type {
   RsvpStatus,
 } from "../lib/workspaceTypes.ts";
 import { CalendarDayGrid } from "./CalendarDayGrid.tsx";
+import { CalendarHeaderBar } from "./CalendarHeaderBar.tsx";
 import { CalendarPeriodGrid } from "./CalendarPeriodGrid.tsx";
 import { CalendarSidebarPane } from "./CalendarSidebarPane.tsx";
-import { ActionButton } from "./ui/action-button.tsx";
-import { IconTooltip } from "./ui/icon-tooltip.tsx";
-import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
 interface CalendarAgendaViewProps {
   readonly nowMs: number;
-  readonly useUtc?: boolean | undefined;
-  readonly todayDayOfMonth: number;
-  readonly selectedDay: number;
+  readonly useUtc: boolean;
+  readonly todayDateKey: string;
+  readonly selectedDateKey: string;
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly accounts?: ReadonlyArray<AccountSummary> | undefined;
-  readonly onSelectDay: (day: number) => void;
+  readonly onSelectDate: (dateKey: string) => void;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
   readonly onOpenSearch: () => void;
 }
-
-const VIEW_OPTIONS: ReadonlyArray<{ readonly value: CalendarViewMode; readonly label: string }> = [
-  { value: "day", label: "Day" },
-  { value: "work-week", label: "Work Week" },
-  { value: "week", label: "Week" },
-];
 
 function matchesVisibleCalendars(
   ev: CalendarEventItem,
@@ -57,84 +43,6 @@ function matchesVisibleCalendars(
   if (visibleCals.personal && ev.owningAccounts.some((acc) => acc.includes("personal")))
     return true;
   return false;
-}
-
-function stepForViewMode(viewMode: CalendarViewMode): number {
-  return viewMode === "day" ? 1 : 7;
-}
-
-function CalendarHeaderBar(props: {
-  readonly nowMs: number;
-  readonly useUtc: boolean;
-  readonly viewMode: CalendarViewMode;
-  readonly selectedDay: number;
-  readonly todayDayOfMonth: number;
-  readonly onSelectDay: (day: number) => void;
-  readonly onChangeViewMode: (mode: CalendarViewMode) => void;
-  readonly onOpenSearch: () => void;
-}) {
-  const meta = getCalendarMonthMeta(props.nowMs, props.useUtc);
-  const step = stepForViewMode(props.viewMode);
-  const heading = formatCalendarPeriodHeading({
-    nowMs: props.nowMs,
-    selectedDay: props.selectedDay,
-    viewMode: props.viewMode,
-    useUtc: props.useUtc,
-  });
-
-  return (
-    <header className="flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-hairline px-[26px]">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <h2 className="truncate text-[17px] font-[650] tracking-[-0.02em] whitespace-nowrap text-ink">
-          {heading}
-        </h2>
-        <div className="inline-flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => props.onSelectDay(Math.max(1, props.selectedDay - step))}
-            aria-label="Previous"
-            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
-          >
-            <ChevronLeft size={14} strokeWidth={2.1} />
-          </button>
-          <ActionButton
-            tone="secondary"
-            size="sm"
-            onClick={() => props.onSelectDay(props.todayDayOfMonth)}
-          >
-            Today
-          </ActionButton>
-          <button
-            type="button"
-            onClick={() => props.onSelectDay(Math.min(meta.daysInMonth, props.selectedDay + step))}
-            aria-label="Next"
-            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
-          >
-            <ChevronRight size={14} strokeWidth={2.1} />
-          </button>
-        </div>
-      </div>
-
-      <div className="inline-flex shrink-0 items-center gap-2">
-        <SegmentedTabs
-          value={props.viewMode}
-          onChange={props.onChangeViewMode}
-          options={VIEW_OPTIONS}
-          ariaLabel="Calendar view mode"
-        />
-        <IconTooltip label="Search calendar" shortcut="⌘K">
-          <button
-            type="button"
-            onClick={props.onOpenSearch}
-            aria-label="Search calendar"
-            className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
-          >
-            <Search size={15.5} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
-      </div>
-    </header>
-  );
 }
 
 function useCalendarVisibilityState() {
@@ -167,12 +75,12 @@ function useCalendarVisibilityState() {
 /** Multi-calendar Day/Work Week/Week view (default Week) with per-calendar colors. */
 export function CalendarAgendaView({
   nowMs,
-  useUtc = true,
-  todayDayOfMonth,
-  selectedDay,
+  useUtc,
+  todayDateKey,
+  selectedDateKey,
   events,
   accounts,
-  onSelectDay,
+  onSelectDate,
   rsvpById,
   onOpenEventModal,
   onOpenSearch,
@@ -190,11 +98,10 @@ export function CalendarAgendaView({
       a.id !== "calendar:personal",
   );
 
-  const monthMeta = getCalendarMonthMeta(nowMs, useUtc);
-  const selectedDateKey = formatDateKeyParts(monthMeta.year, monthMeta.monthIndex, selectedDay);
   const filteredEvents = events.filter((ev) =>
     matchesVisibleCalendars(ev, visibleCals, hiddenAccountIds, useRealCalendars),
   );
+  const datesWithEvents = new Set(events.map((ev) => ev.dateKey));
   const selectedDayEvents = filteredEvents.filter((ev) => ev.dateKey === selectedDateKey);
   const allDayEvents = selectedDayEvents.filter(isAllDayLike);
   const timedEvents = recomputeVisibleOverlapColumns(
@@ -205,13 +112,11 @@ export function CalendarAgendaView({
   return (
     <>
       <CalendarSidebarPane
-        nowMs={nowMs}
-        useUtc={useUtc}
-        todayDayOfMonth={todayDayOfMonth}
-        selectedDay={selectedDay}
+        todayDateKey={todayDateKey}
+        selectedDateKey={selectedDateKey}
         events={filteredEvents}
         accounts={accounts}
-        onSelectDay={onSelectDay}
+        onSelectDate={onSelectDate}
         visibleCals={visibleCals}
         hiddenAccountIds={hiddenAccountIds}
         onToggleCal={toggleCal}
@@ -221,12 +126,10 @@ export function CalendarAgendaView({
 
       <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
         <CalendarHeaderBar
-          nowMs={nowMs}
-          useUtc={useUtc}
           viewMode={viewMode}
-          selectedDay={selectedDay}
-          todayDayOfMonth={todayDayOfMonth}
-          onSelectDay={onSelectDay}
+          selectedDateKey={selectedDateKey}
+          todayDateKey={todayDateKey}
+          onSelectDate={onSelectDate}
           onChangeViewMode={setViewMode}
           onOpenSearch={onOpenSearch}
         />
@@ -235,16 +138,17 @@ export function CalendarAgendaView({
           <CalendarPeriodGrid
             nowMs={nowMs}
             useUtc={useUtc}
-            todayDayOfMonth={todayDayOfMonth}
+            todayDateKey={todayDateKey}
             viewMode={viewMode}
-            selectedDay={selectedDay}
+            selectedDateKey={selectedDateKey}
             events={filteredEvents}
+            datesWithEvents={datesWithEvents}
             accountsById={accountsById}
             hiddenAccountIds={hiddenAccountIds}
             rsvpById={rsvpById}
             onOpenEventModal={onOpenEventModal}
-            onSelectDay={(day) => {
-              onSelectDay(day);
+            onSelectDate={(dateKey) => {
+              onSelectDate(dateKey);
               setViewMode("day");
             }}
           />
@@ -252,9 +156,10 @@ export function CalendarAgendaView({
           <CalendarDayGrid
             nowMs={nowMs}
             useUtc={useUtc}
-            todayDayOfMonth={todayDayOfMonth}
-            selectedDay={selectedDay}
+            todayDateKey={todayDateKey}
+            selectedDateKey={selectedDateKey}
             dayEvents={dayEvents}
+            datesWithEvents={datesWithEvents}
             accountsById={accountsById}
             hiddenAccountIds={hiddenAccountIds}
             rsvpById={rsvpById}
