@@ -6,11 +6,8 @@ import * as Electron from "electron";
 import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./appProtocol.ts";
 import { clearAttachmentTempDir, registerAttachmentIpcHandlers } from "./attachmentsIpc.ts";
 import { registerConfirmationIpcHandlers } from "./confirmationIpc.ts";
-import {
-  type DaemonEndpoint,
-  ensureDaemonRunning,
-  requestAuthenticatedDaemonShutdown,
-} from "./daemonProcess.ts";
+import { DaemonConnection } from "./DaemonConnection.ts";
+import { type DaemonEndpoint, requestAuthenticatedDaemonShutdown } from "./daemonProcess.ts";
 import { createMainWindow } from "./mainWindow.ts";
 import {
   applyDesktopDockIcon,
@@ -171,7 +168,6 @@ registerAppSchemePrivileges();
 
 const isOnlyInstance = Electron.app.requestSingleInstanceLock();
 let mainWindow: Electron.BrowserWindow | null = null;
-let activeDaemon: DaemonEndpoint | null = null;
 let targetUrl: URL | null = null;
 let userActivated = false;
 let shellPrefs: DesktopShellPrefs = {
@@ -201,9 +197,10 @@ if (!isOnlyInstance) {
   Electron.app.quit();
 } else {
   const paths = buildResourcePaths();
+  const connection = new DaemonConnection(paths);
   registerDesktopIpcHandlers({
     iconsDir: paths.iconsDir,
-    getDaemon: () => activeDaemon,
+    getDaemon: () => connection.current(),
     getPrefs: () => shellPrefs,
     updatePrefs: (patch) => {
       shellPrefs = { ...shellPrefs, ...patch };
@@ -211,10 +208,10 @@ if (!isOnlyInstance) {
     },
   });
   registerAttachmentIpcHandlers({
-    getDaemon: () => activeDaemon,
+    getDaemon: () => connection.current(),
     getWindow: () => mainWindow,
   });
-  registerConfirmationIpcHandlers(() => activeDaemon);
+  registerConfirmationIpcHandlers(() => connection.current());
 
   Electron.app.on("second-instance", () => {
     userActivated = true;
@@ -237,13 +234,9 @@ if (!isOnlyInstance) {
       shellPrefs = loadDesktopShellPrefs();
       applyDesktopDockIcon(paths.iconsDir, shellPrefs.appIcon);
       const devUrl = process.env["VITE_DEV_SERVER_URL"]?.trim();
-      const daemon = await ensureDaemonRunning({
-        daemonBinaryPath: paths.daemonBinaryPath,
-        calendarHelperPath: paths.calendarHelperPath,
-      });
-      activeDaemon = daemon;
+      await connection.open();
       if (devUrl === undefined || devUrl.length === 0) {
-        handleAppProtocol(paths.webDir, daemon);
+        handleAppProtocol(paths.webDir, connection);
       }
       targetUrl = new URL(devUrl && devUrl.length > 0 ? devUrl : APP_URL);
       const launchedInBackground =
