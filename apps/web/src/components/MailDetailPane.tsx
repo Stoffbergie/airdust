@@ -14,6 +14,12 @@ import { MailStagedReplies } from "./MailStagedReplies.tsx";
 import { PriorMailMessages } from "./PriorMailMessages.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
+interface MailReplyTarget {
+  readonly to?: string | undefined;
+  readonly cc?: string | undefined;
+  readonly replyToItemId?: string | undefined;
+}
+
 interface MailDetailPaneProps {
   readonly item: InboxItem;
   readonly detail: MailThreadDetail | null;
@@ -30,29 +36,7 @@ interface MailDetailPaneProps {
   readonly onOpenSnooze: () => void;
   readonly onCancelOutbox: (outboxId: string, inboxId: string) => void;
   readonly onEnableSend: () => void;
-  readonly onSendReply: (body: string, recipients?: string) => Promise<boolean>;
-}
-
-function deriveReplyRecipients(
-  latest: MailThreadDetail["messages"][number] | undefined,
-  fallbackSender: string,
-  selfAccountAddress: string,
-): Array<string> {
-  if (latest === undefined) return [fallbackSender];
-  const selfLower = selfAccountAddress.toLowerCase();
-  const clean = (entry: string) => entry.split("<")[0]?.trim() || entry;
-  const isSelfEntry = (entry: string) => entry.toLowerCase().includes(selfLower);
-  const seen = new Set<string>([latest.senderName]);
-  const out = [latest.senderName];
-  for (const raw of [...latest.toList, ...latest.ccList]) {
-    if (isSelfEntry(raw)) continue;
-    const name = clean(raw);
-    if (name.length > 0 && !seen.has(name)) {
-      seen.add(name);
-      out.push(name);
-    }
-  }
-  return out;
+  readonly onSendReply: (body: string, target: MailReplyTarget) => Promise<boolean>;
 }
 
 function MailBodyContent(props: {
@@ -196,7 +180,6 @@ export function MailDetailPane({
   const messages = detailLoaded ? detail.messages : [];
   const latest = messages[messages.length - 1];
   const accountAddress = detailLoaded ? detail.accountAddress : item.account;
-  const replyRecipients = deriveReplyRecipients(latest, item.sender, accountAddress);
   const isFolderRow = item.id.startsWith("folder-row-");
 
   const handleCopyRef = async () => {
@@ -265,9 +248,12 @@ export function MailDetailPane({
         lockedAccount={accountAddress}
         allowSend={allowSend}
         showFormatting
-        replyRecipients={replyRecipients}
+        replyTargets={detailLoaded ? detail.replyTargets : undefined}
+        sendBlocked={!detailLoaded}
         onEnableSend={onEnableSend}
-        onSend={onSendReply}
+        onSend={(body, recipients) =>
+          onSendReply(body, { ...recipients, replyToItemId: latest?.id })
+        }
       />
     </main>
   );

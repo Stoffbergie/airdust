@@ -59,7 +59,9 @@ export interface StageMailReplyInput {
   readonly accountId: string;
   readonly accountAddress: string;
   readonly body: string;
-  readonly recipients?: string | undefined;
+  readonly to?: string | undefined;
+  readonly cc?: string | undefined;
+  readonly replyToItemId?: string | undefined;
 }
 
 /** Input payload for staging a brand-new composed email locally (no-send). */

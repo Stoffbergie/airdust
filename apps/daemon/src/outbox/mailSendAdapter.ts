@@ -27,6 +27,7 @@ export interface MailSendRequest {
   readonly bodyText: string;
   readonly messageId: string;
   readonly inReplyTo?: string | undefined;
+  readonly references?: string | undefined;
 }
 
 /** Delivery outcome distinguishing guaranteed pre-send failures from uncertain in-flight states. */
@@ -184,6 +185,7 @@ export async function sendMailViaAppleMail(
       bodyText: input.bodyText,
       messageId: input.messageId,
       inReplyTo: input.inReplyTo,
+      references: input.references,
       date: now,
     });
     mboxBytes = toMbox(raw, now);

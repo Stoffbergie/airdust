@@ -1,14 +1,15 @@
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatUnlockRpcResult } from "../adapters/chatSyncCoordinator.ts";
+import { queryMailThreadWithReplyTargets } from "../outbox/replyContext.ts";
+import { stageReplyToThread } from "../outbox/stageReply.ts";
 import {
   createLocalAgentDraft,
   stageApproveAgentDraft,
   updateAgentDraft,
 } from "../store/DraftMutations.ts";
-import { stageMailReply, stageNewMail, wakeDueSnoozedItems } from "../store/InboxMutations.ts";
+import { stageNewMail, wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
-import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import { querySnoozeContext } from "../store/SnoozeContextQuery.ts";
@@ -72,16 +73,16 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       useUtc: ctx.mode === "local-fixtures",
     }),
   "mail.getDetail": (ctx, p) =>
-    queryMailThreadDetail(ctx.store.db, str(p, "inboxId"), ctx.nowMs()) ?? null,
+    queryMailThreadWithReplyTargets(ctx.store, str(p, "inboxId"), ctx.nowMs()) ?? null,
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
-    const acc = resolveMailAccount(ctx.store, p, inboxId);
-    const res = stageMailReply(ctx.store, {
+    const res = stageReplyToThread(ctx.store, {
       inboxId,
-      accountId: acc.accountId,
-      accountAddress: acc.accountAddress,
+      ...resolveMailAccount(ctx.store, p, inboxId),
       body: str(p, "body"),
-      recipients: optStr(p, "recipients"),
+      to: optStr(p, "to"),
+      cc: str(p, "cc"),
+      replyToItemId: optStr(p, "replyToItemId"),
     });
     ctx.onOutboxStaged?.();
     return mutate(ctx, res);

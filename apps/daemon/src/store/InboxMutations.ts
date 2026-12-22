@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 
 import type { InboxPlace } from "@airdust/contracts";
 
+import { formatMailAddresses, requireMailAddresses } from "../outbox/mailAddresses.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -164,6 +165,12 @@ function buildStampedMessageId(accountAddress: string): string {
   return `<airdust-${NodeCrypto.randomUUID()}@${domain}>`;
 }
 
+function requireRecipients(raw: string) {
+  const recipients = requireMailAddresses(raw);
+  if (recipients.length === 0) throw new Error("Add at least one recipient");
+  return recipients;
+}
+
 /** Stages a mail reply into the durable `outbox` (strictly no-send when `allowSend = false`). */
 export function stageMailReply(
   store: StoreDb,
@@ -172,9 +179,15 @@ export function stageMailReply(
     readonly accountId: string;
     readonly accountAddress: string;
     readonly body: string;
-    readonly recipients?: string | undefined;
+    readonly to: string;
+    readonly cc: string;
+    readonly subject: string;
+    readonly inReplyTo?: string | undefined;
+    readonly references: string;
   },
 ): { readonly outboxId: string; readonly state: string } {
+  const to = requireRecipients(options.to);
+  const cc = requireMailAddresses(options.cc);
   const opId = `mail-reply-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const messageId = buildStampedMessageId(options.accountAddress);
   return store.transaction(() => {
@@ -184,7 +197,13 @@ export function stageMailReply(
       accountAddress: options.accountAddress,
       kind: "mail_reply",
       summary: `Reply on ${options.inboxId}`,
-      payload: { ...options, messageId },
+      payload: {
+        ...options,
+        to: formatMailAddresses(to),
+        cc: formatMailAddresses(cc),
+        recipients: formatMailAddresses([...to, ...cc]),
+        messageId,
+      },
     });
     return { outboxId: staged.id, state: staged.state };
   });
@@ -202,6 +221,7 @@ export function stageNewMail(
     readonly attachmentNames?: ReadonlyArray<string> | undefined;
   },
 ): { readonly outboxId: string; readonly state: string } {
+  const to = formatMailAddresses(requireRecipients(options.to));
   const opId = `mail-new-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const messageId = buildStampedMessageId(options.accountAddress);
   const hasAttachments =
@@ -213,8 +233,8 @@ export function stageNewMail(
       accountId: options.accountId,
       accountAddress: options.accountAddress,
       kind: "mail_new",
-      summary: `Email to ${options.to}: ${options.subject || "(no subject)"}`,
-      payload: { ...options, messageId },
+      summary: `Email to ${to}: ${options.subject || "(no subject)"}`,
+      payload: { ...options, to, messageId },
       forceNoSend: hasAttachments,
     });
     return { outboxId: staged.id, state: staged.state };

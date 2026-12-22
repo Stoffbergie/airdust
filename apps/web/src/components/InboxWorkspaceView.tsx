@@ -151,13 +151,13 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       onOpenSnooze={props.onOpenSnooze}
       onCancelOutbox={props.onCancelOutbox}
       onEnableSend={props.onEnableSend}
-      onSendReply={(body, recipients) =>
+      onSendReply={(body, target) =>
         props.onSendMailReply({
           inboxId: item.id,
           accountId: item.accountId,
           accountAddress: props.mailDetail?.accountAddress ?? item.account,
           body,
-          recipients,
+          ...target,
         })
       }
     />
