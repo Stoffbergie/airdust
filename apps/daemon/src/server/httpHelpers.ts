@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import * as NodeCrypto from "node:crypto";
 import type * as NodeHttp from "node:http";
 
@@ -87,4 +87,11 @@ export function isAllowedLoopbackOrigin(originHeader: string | undefined): boole
   } catch {
     return false;
   }
+}
+
+/** Stops accepting requests and resolves once running ones are answered, dropping idle connections. */
+export async function closeHttpServer(server: NodeHttp.Server): Promise<void> {
+  const idleTimer = setInterval(() => server.closeIdleConnections(), 50);
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  clearInterval(idleTimer);
 }

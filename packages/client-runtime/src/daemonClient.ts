@@ -2,6 +2,7 @@
 /** Error message of every request the background service did not answer. */
 export const DAEMON_UNREACHABLE_MESSAGE = "Airdust’s background service is not responding";
 const EVENTS_RETRY_DELAY_MS = 1000;
+const EVENTS_SILENCE_LIMIT_MS = 20_000;
 
 /** Response envelope returned by `airdustd` `/api/rpc`. */
 export interface DaemonRpcEnvelope<TResult> {
@@ -106,15 +107,28 @@ export function subscribeDaemonEvents(handlers: DaemonEventHandlers, baseUrl = "
       : `${baseUrl}/events`;
   let source: EventSource;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+  const watchForSilence = () => {
+    clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(() => handlers.onConnectionChange(false), EVENTS_SILENCE_LIMIT_MS);
+  };
+  const noteActivity = () => {
+    handlers.onConnectionChange(true);
+    watchForSilence();
+  };
   const connect = () => {
+    watchForSilence();
     source = new EventSource(eventsUrl);
-    source.onopen = () => handlers.onConnectionChange(true);
+    source.onopen = noteActivity;
+    source.addEventListener("ping", noteActivity);
     source.onmessage = (event: MessageEvent<string>) => {
+      noteActivity();
       reportRevision(readRevision(event.data));
     };
     source.onerror = () => {
       handlers.onConnectionChange(false);
       if (source.readyState === EventSource.CLOSED) {
+        clearTimeout(silenceTimer);
         retryTimer = setTimeout(connect, EVENTS_RETRY_DELAY_MS);
       }
     };
@@ -124,6 +138,7 @@ export function subscribeDaemonEvents(handlers: DaemonEventHandlers, baseUrl = "
   return () => {
     revisionListeners.delete(handlers.onRevision);
     clearTimeout(retryTimer);
+    clearTimeout(silenceTimer);
     source.close();
   };
 }
