@@ -29,11 +29,13 @@ export interface SlackApiDeps {
 
 const userNameCache = new Map<string, string>();
 const groupNameCache = new Map<string, string>();
+const channelNameCache = new Map<string, string>();
 
-/** Clears cached Slack user display names. */
+/** Clears cached Slack user, group and channel names. */
 export function clearSlackApiCaches(): void {
   userNameCache.clear();
   groupNameCache.clear();
+  channelNameCache.clear();
 }
 
 /** Stores a resolved Slack user display name in the in-memory cache. */
@@ -41,6 +43,16 @@ export function cacheSlackUserName(teamId: string, userId: string, displayName: 
   if (userId.length > 0 && displayName.length > 0) {
     userNameCache.set(`${teamId}:${userId}`, displayName);
   }
+}
+
+/** Remembers a Slack channel's name so messages that link to it can show it. */
+export function cacheSlackChannelName(teamId: string, channelId: string, name: string): void {
+  channelNameCache.set(`${teamId}:${channelId}`, name);
+}
+
+/** Reads a remembered Slack channel name. */
+export function readSlackChannelName(teamId: string, channelId: string): string | undefined {
+  return channelNameCache.get(`${teamId}:${channelId}`);
 }
 
 /** Reports whether a validated Slack session targets an Enterprise Grid organization (`E...`). */
@@ -200,7 +212,8 @@ export async function resolveSlackUserName(
       userId;
     userNameCache.set(key, name);
     return name;
-  } catch {
+  } catch (err) {
+    if (isSlackApiError(err)) userNameCache.set(key, userId);
     return userId;
   }
 }

@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { chatBodyToSearchText } from "./chatBody.ts";
 import { markProjectedChatMessageDeleted } from "./chatInboxProjection.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
 
@@ -129,10 +130,10 @@ function storeChatMessage(
     createdAt: message.createdAtMs,
     subject: target.containerName,
     snippet: message.bodyText,
-    bodyText: message.bodyText,
+    bodyText: chatBodyToSearchText(message.blocks),
     flagsMask: message.isMention ? 16 : 0,
     bodyState: 1,
-    richIr: { text: message.bodyText },
+    richIr: { text: message.bodyText, blocks: message.blocks },
   });
   applyProviderFields(store, message, { itemId, fingerprint });
   replaceMessageFiles(store, target, message, { itemId, threadId });

@@ -1,16 +1,19 @@
 // @effect-diagnostics globalDate:off
 import type { ChatReactionView } from "@airdust/contracts";
 
+import { chatBodyToText } from "../chatBody.ts";
 import type { ParsedChatFile, ParsedChatMessage } from "../chatMessage.ts";
 import { buildSenderVisual } from "../teams/teamsParser.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import {
   asRecord,
   asString,
+  readSlackChannelName,
   resolveSlackUserName,
   type SlackApiDeps,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
+import { listSlackMentionIds, parseSlackMarkup } from "./slackMarkup.ts";
 
 const HOUSEKEEPING_SUBTYPES = new Set([
   "bot_add",
@@ -48,13 +51,38 @@ function readAttachmentText(attachment: Record<string, unknown>): string {
   return lines.length > 0 ? lines.join("\n") : asString(attachment["fallback"]);
 }
 
+function readBlockKitText(block: Record<string, unknown>): string {
+  const parts = [block["text"], ...asRecords(block["fields"]), ...asRecords(block["elements"])];
+  return parts
+    .map((part) => asString(asRecord(part)["text"]))
+    .filter((text) => text.length > 0)
+    .join("\n");
+}
+
 function readMessageText(msg: Record<string, unknown>): string {
   const text = asString(msg["text"]);
   if (text.length > 0) return text;
-  return asRecords(msg["attachments"])
-    .map(readAttachmentText)
-    .filter((line) => line.length > 0)
-    .join("\n");
+  const lines = [
+    ...asRecords(msg["blocks"]).map(readBlockKitText),
+    ...asRecords(msg["attachments"]).map(readAttachmentText),
+  ];
+  return lines.filter((line) => line.length > 0).join("\n");
+}
+
+async function resolveMentionNames(
+  text: string,
+  args: {
+    readonly session: SlackWorkspaceSession;
+    readonly workspaceTeamId?: string | undefined;
+    readonly deps?: SlackApiDeps | undefined;
+  },
+): Promise<ReadonlyMap<string, string>> {
+  const names = new Map<string, string>();
+  for (const userId of listSlackMentionIds(text)) {
+    const name = await resolveSlackUserName(args.session, userId, args.deps, args.workspaceTeamId);
+    names.set(userId, name);
+  }
+  return names;
 }
 
 function readFiles(msg: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
@@ -123,6 +151,11 @@ export async function parseSlackMessage(args: {
   if (text.length === 0 && files.length === 0) return undefined;
   const userId = asString(msg["user"]) || asString(msg["bot_id"]) || "slack-bot";
   const senderName = await resolveSenderName({ ...args, msg, userId });
+  const userNames = await resolveMentionNames(text, args);
+  const blocks = parseSlackMarkup(text, {
+    userName: (id) => userNames.get(id),
+    channelName: (id) => readSlackChannelName(args.session.teamId, id),
+  });
   const visual = buildSenderVisual(senderName);
   return {
     externalId: ts,
@@ -133,7 +166,8 @@ export async function parseSlackMessage(args: {
     senderTint: visual.tint,
     createdAtMs,
     editedAtMs: slackTsToMs(asString(asRecord(msg["edited"])["ts"])) || undefined,
-    bodyText: text,
+    bodyText: chatBodyToText(blocks),
+    blocks,
     isMention: text.includes(`<@${args.session.userId}>`) || EVERYONE_MENTION.test(text),
     replyCount: Number(msg["reply_count"] ?? 0) || 0,
     reactions: readReactions(msg, args.session.userId),

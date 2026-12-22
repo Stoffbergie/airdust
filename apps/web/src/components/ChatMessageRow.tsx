@@ -1,7 +1,7 @@
 import { SmilePlus } from "lucide-react";
 
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
-import { AttachmentChip } from "./ui/attachment-chip.tsx";
+import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 function NotSentBadge() {
@@ -33,15 +33,24 @@ function ChatReactionsBar(props: {
           <span className="tabular-nums">{rx.count}</span>
         </button>
       ))}
-      <button
-        type="button"
-        aria-label="Add thumbs up reaction"
-        onClick={() => props.onToggleReaction("👍")}
-        className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-ink-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-surface-hover hover:text-ink focus-visible:opacity-100"
-      >
-        <SmilePlus size={13} />
-      </button>
     </div>
+  );
+}
+
+function AddReactionButton({
+  onToggleReaction,
+}: {
+  readonly onToggleReaction: (emoji: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label="Add thumbs up reaction"
+      onClick={() => onToggleReaction("👍")}
+      className="absolute top-1 right-2 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--sheet-canvas)] text-ink-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-surface-hover hover:text-ink focus-visible:opacity-100"
+    >
+      <SmilePlus size={13} />
+    </button>
   );
 }
 
@@ -60,7 +69,7 @@ export function ChatMessageRow({
 }) {
   return (
     <div
-      className={`group rounded-[8px] px-2.5 py-[7px] transition-colors ${
+      className={`group relative rounded-[8px] px-2.5 py-[7px] transition-colors ${
         msg.highlighted ? "bg-surface-hover" : "hover:bg-surface-subtle/70"
       } ${msg.compact ? "pt-0.5" : ""}`}
     >
@@ -88,17 +97,14 @@ export function ChatMessageRow({
             </div>
           )}
           <div className="mt-0.5 flex items-baseline gap-2">
-            <p className="text-[14px] leading-[1.52] text-ink">{msg.body}</p>
+            <div className="min-w-0 flex-1 text-[14px] leading-[1.52] text-ink">
+              <ChatMessageContent msg={msg} />
+            </div>
             {msg.compact && msg.stagedNoSend === true && <NotSentBadge />}
           </div>
-          {msg.attachments.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {msg.attachments.map((file) => (
-                <AttachmentChip key={file.id} name={file.name} size={file.sizeLabel} />
-              ))}
-            </div>
+          {msg.reactions.length > 0 && (
+            <ChatReactionsBar reactions={msg.reactions} onToggleReaction={onToggleReaction} />
           )}
-          <ChatReactionsBar reactions={msg.reactions} onToggleReaction={onToggleReaction} />
           {msg.replyCount > 0 && (
             <button
               type="button"
@@ -125,6 +131,7 @@ export function ChatMessageRow({
           )}
         </div>
       </div>
+      <AddReactionButton onToggleReaction={onToggleReaction} />
     </div>
   );
 }

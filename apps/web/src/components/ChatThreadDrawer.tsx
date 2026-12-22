@@ -2,6 +2,7 @@ import { ArrowUp, X } from "lucide-react";
 import { useState } from "react";
 
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 interface ChatThreadDrawerProps {
@@ -117,7 +118,9 @@ export function ChatThreadDrawer({
                     {parentMessage.time}
                   </span>
                 </div>
-                <p className="mt-1 text-[13.5px] leading-[1.52] text-ink">{parentMessage.body}</p>
+                <div className="mt-1 text-[13.5px] leading-[1.52] text-ink">
+                  <ChatMessageContent msg={parentMessage} />
+                </div>
               </div>
             </div>
           </div>
@@ -136,9 +139,9 @@ export function ChatThreadDrawer({
                   <span className="text-[13px] font-semibold text-ink">{reply.author}</span>
                   <span className="text-[11.5px] text-ink-muted tabular-nums">{reply.time}</span>
                 </div>
-                <p className="mt-0.5 text-[13.5px] leading-[1.5] text-ink-secondary">
-                  {reply.body}
-                </p>
+                <div className="mt-0.5 text-[13.5px] leading-[1.5] text-ink-secondary">
+                  <ChatMessageContent msg={reply} />
+                </div>
               </div>
             </div>
           ))}

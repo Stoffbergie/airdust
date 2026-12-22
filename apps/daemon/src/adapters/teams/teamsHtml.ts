@@ -1,0 +1,145 @@
+import { type DefaultTreeAdapterMap, parseFragment } from "parse5";
+
+import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+
+import { ChatBodyBuilder } from "../chatBody.ts";
+
+type ChildNode = DefaultTreeAdapterMap["childNode"];
+type Element = DefaultTreeAdapterMap["element"];
+
+interface Context {
+  readonly kind: ChatBodyBlock["kind"];
+  readonly style: Omit<ChatTextSpan, "text">;
+}
+
+/** Far deeper than anyone writes, and far from what would exhaust the stack. */
+const MAX_DEPTH = 200;
+const MENTION_TYPE = "http://schema.skype.com/Mention";
+const EMOJI_TYPE = "http://schema.skype.com/Emoji";
+const SKIPPED_TAGS = new Set(["script", "style", "title", "attachment"]);
+const LINE_TAGS = new Set(
+  "p div li ul ol h1 h2 h3 h4 h5 h6 tr table blockquote pre codeblock".split(" "),
+);
+const STYLE_BY_TAG: Readonly<Record<string, Context["style"]>> = {
+  b: { bold: true },
+  strong: { bold: true },
+  h1: { bold: true },
+  h2: { bold: true },
+  h3: { bold: true },
+  i: { italic: true },
+  em: { italic: true },
+  s: { strike: true },
+  strike: { strike: true },
+  del: { strike: true },
+  code: { code: true },
+};
+
+function readAttribute(element: Element, name: string): string {
+  return element.attrs.find((attribute) => attribute.name === name)?.value ?? "";
+}
+
+function readSafeLink(element: Element): string | undefined {
+  const href = readAttribute(element, "href").trim();
+  return /^(?:https?|mailto):/i.test(href) ? href : undefined;
+}
+
+function resolveContext(element: Element, outer: Context): Context {
+  if (["pre", "codeblock"].includes(element.tagName)) return { kind: "code", style: {} };
+  if (outer.kind === "code") return outer;
+  const kind = element.tagName === "blockquote" ? "quote" : outer.kind;
+  if (element.tagName === "a") {
+    return { kind, style: { ...outer.style, href: readSafeLink(element) } };
+  }
+  if (readAttribute(element, "itemtype") === MENTION_TYPE) {
+    return { kind, style: { ...outer.style, mention: true } };
+  }
+  return { kind, style: { ...outer.style, ...STYLE_BY_TAG[element.tagName] } };
+}
+
+function startLine(body: ChatBodyBuilder, kind: Context["kind"]): void {
+  if (!body.isAtLineStart(kind)) body.append(kind, "\n");
+}
+
+function listMarker(element: Element): string {
+  const parent = element.parentNode;
+  if (parent === null || !("tagName" in parent) || parent.tagName !== "ol") return "• ";
+  const items = parent.childNodes.filter((node) => node.nodeName === "li");
+  return `${String(items.indexOf(element) + 1)}. `;
+}
+
+/** Splits off the paragraph at the start of a list item, so its text stays next to the marker. */
+function splitListItem(element: Element): ReadonlyArray<ReadonlyArray<ChildNode>> {
+  if (element.tagName !== "li") return [element.childNodes];
+  const isBlank = (node: ChildNode) => "value" in node && node.value.trim().length === 0;
+  const start = element.childNodes.findIndex((node) => !isBlank(node));
+  const [first, ...rest] = element.childNodes.slice(Math.max(start, 0));
+  if (first === undefined || !["p", "div"].includes(first.nodeName)) return [element.childNodes];
+  return "childNodes" in first ? [first.childNodes, rest] : [element.childNodes];
+}
+
+function appendText(body: ChatBodyBuilder, raw: string, context: Context): void {
+  if (context.kind === "code") {
+    body.append("code", raw);
+    return;
+  }
+  const collapsed = raw.replace(/[ \t\r\n]+/g, " ");
+  const text = body.isAtLineStart(context.kind) ? collapsed.replace(/^ /, "") : collapsed;
+  body.append(context.kind, text.replaceAll("\u00a0", " "), context.style);
+}
+
+function appendElement(
+  body: ChatBodyBuilder,
+  element: Element,
+  outer: Context,
+  depth: number,
+): void {
+  if (SKIPPED_TAGS.has(element.tagName)) return;
+  if (element.tagName === "br") {
+    body.append(outer.kind, "\n", outer.kind === "code" ? {} : outer.style);
+    return;
+  }
+  if (element.tagName === "img") {
+    const isEmoji = readAttribute(element, "itemtype") === EMOJI_TYPE;
+    if (isEmoji) body.append(outer.kind, readAttribute(element, "alt"), outer.style);
+    return;
+  }
+  const context = resolveContext(element, outer);
+  const ownsLine = LINE_TAGS.has(element.tagName);
+  if (ownsLine) startLine(body, context.kind);
+  if (element.tagName === "li") body.append(context.kind, listMarker(element));
+  if (element.tagName === "td") body.append(context.kind, " ");
+  const isQuoteAuthor = readAttribute(element, "itemprop") === "mri";
+  for (const nodes of splitListItem(element)) {
+    appendNodes(body, nodes, context, depth + 1);
+    if (ownsLine || isQuoteAuthor) startLine(body, context.kind);
+  }
+}
+
+function appendNodes(
+  body: ChatBodyBuilder,
+  nodes: ReadonlyArray<ChildNode>,
+  context: Context,
+  depth = 0,
+): void {
+  if (depth > MAX_DEPTH) {
+    body.append(context.kind, "…");
+    return;
+  }
+  for (const node of nodes) {
+    if ("tagName" in node) appendElement(body, node, context, depth);
+    else if ("value" in node) appendText(body, node.value, context);
+  }
+}
+
+/** Reads Teams message HTML into styled blocks. */
+export function parseTeamsHtml(html: string): ReadonlyArray<ChatBodyBlock> {
+  const body = new ChatBodyBuilder();
+  appendNodes(body, parseFragment(html).childNodes, { kind: "text", style: {} });
+  return body.build();
+}
+
+/** Counts pictures pasted into a Teams message, leaving out emoji. */
+export function countTeamsImages(html: string): number {
+  const images = html.match(/<img\b[^>]*>/gi) ?? [];
+  return images.filter((tag) => !tag.includes(EMOJI_TYPE)).length;
+}

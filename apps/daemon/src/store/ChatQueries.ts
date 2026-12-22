@@ -2,12 +2,14 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type {
   AvatarTint,
+  ChatBodyBlock,
   ChatChannelView,
   ChatMessageView,
   ChatReactionView,
   DirectMessageView,
 } from "@airdust/contracts";
 
+import { decodeLosslessBlob } from "./blobCodec.ts";
 import {
   type ChatClock,
   formatChatActivityTime,
@@ -105,6 +107,24 @@ interface RawChatItemRow {
   readonly flags_mask: number;
   readonly reply_count: number;
   readonly reactions_json: string;
+  readonly rich_codec: number | null;
+  readonly rich_ir_blob: Uint8Array | null;
+}
+
+const CHAT_ITEM_SELECT = `
+  SELECT i.id, i.container_id, i.parent_item_id, i.sender_name, i.sender_email, i.sender_initials,
+         i.sender_tint, i.sender_avatar_url, i.created_at, i.edited_at, i.snippet, i.flags_mask,
+         i.reply_count, i.reactions_json, b.rich_codec, b.rich_ir_blob
+  FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid`;
+
+function readBodyBlocks(row: RawChatItemRow): ReadonlyArray<ChatBodyBlock> {
+  if (row.rich_codec !== null && row.rich_ir_blob !== null) {
+    const stored = decodeLosslessBlob(row.rich_codec, row.rich_ir_blob) as {
+      readonly blocks?: ReadonlyArray<ChatBodyBlock>;
+    };
+    if (stored.blocks !== undefined) return stored.blocks;
+  }
+  return row.snippet.length > 0 ? [{ kind: "text", spans: [{ text: row.snippet }] }] : [];
 }
 
 function loadChatRowExtras(db: DatabaseSync, itemId: string, replyCount: number) {
@@ -156,6 +176,7 @@ function hydrateChatMessageRow(
     dayLabel: formatChatDayLabel(row.created_at, clock),
     compact,
     body: row.snippet,
+    blocks: readBodyBlocks(row),
     edited: row.edited_at !== null ? true : undefined,
     highlighted: (row.flags_mask & 16) !== 0,
     replyCount: row.reply_count,
@@ -191,17 +212,17 @@ export function queryChatMessages(
     options.parentId !== undefined
       ? sqlAll<RawChatItemRow>(
           db,
-          `SELECT id, container_id, parent_item_id, sender_name, sender_email, sender_initials,
-                  sender_tint, sender_avatar_url, created_at, edited_at, snippet, flags_mask, reply_count, reactions_json
-           FROM items WHERE container_id = ? AND parent_item_id = ? ORDER BY created_at ASC, external_id ASC`,
+          `${CHAT_ITEM_SELECT}
+           WHERE i.container_id = ? AND i.parent_item_id = ?
+           ORDER BY i.created_at ASC, i.external_id ASC`,
           options.channelId,
           options.parentId,
         )
       : sqlAll<RawChatItemRow>(
           db,
-          `SELECT id, container_id, parent_item_id, sender_name, sender_email, sender_initials,
-                  sender_tint, sender_avatar_url, created_at, edited_at, snippet, flags_mask, reply_count, reactions_json
-           FROM items WHERE container_id = ? AND parent_item_id IS NULL ORDER BY created_at ASC, external_id ASC`,
+          `${CHAT_ITEM_SELECT}
+           WHERE i.container_id = ? AND i.parent_item_id IS NULL
+           ORDER BY i.created_at ASC, i.external_id ASC`,
           options.channelId,
         );
 

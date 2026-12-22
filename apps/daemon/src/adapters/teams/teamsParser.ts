@@ -1,32 +1,14 @@
 // @effect-diagnostics globalDate:off
-import type { AvatarTint, ChatReactionView } from "@airdust/contracts";
+import type { AvatarTint, ChatBodyBlock, ChatReactionView } from "@airdust/contracts";
 
 import { parseJsonSafe } from "../../store/queryRows.ts";
+import { chatBodyToText } from "../chatBody.ts";
 import type { ParsedChatFile, ParsedChatMessage } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
+import { countTeamsImages, parseTeamsHtml } from "./teamsHtml.ts";
 import { teamsReactionKeyToEmoji } from "./teamsReactions.ts";
 
 const TINTS: ReadonlyArray<AvatarTint> = ["a", "b", "c", "d", "e"];
-const HTML_ENTITIES: Readonly<Record<string, string>> = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
-
-/** Converts Teams message HTML to readable plain text. */
-export function stripTeamsHtml(raw: string): string {
-  return raw
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, (m) => HTML_ENTITIES[m.toLowerCase()] ?? m)
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
 
 /** Picks a deterministic avatar tint and initials for a sender display name. */
 export function buildSenderVisual(name: string): {
@@ -69,13 +51,26 @@ function asRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
   return Array.isArray(list) ? list.map(asRecord) : [];
 }
 
-function readFiles(properties: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
-  return asRecords(properties["files"]).map((file, index) => ({
+function isPlainText(raw: Record<string, unknown>): boolean {
+  return asString(raw["messagetype"]) === "Text";
+}
+
+function readFiles(raw: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
+  const properties = asRecord(raw["properties"]);
+  const imageCount = isPlainText(raw) ? 0 : countTeamsImages(asString(raw["content"]));
+  const images = Array.from({ length: imageCount }, (_, index) => ({
+    externalId: `image-${String(index)}`,
+    name: "Image",
+    mimeType: "image/*",
+    sizeBytes: 0,
+  }));
+  const files = asRecords(properties["files"]).map((file, index) => ({
     externalId: asString(file["id"]) || String(index),
     name: asString(file["fileName"]) || asString(file["title"]) || "File",
     mimeType: "application/octet-stream",
     sizeBytes: Number(file["size"] ?? 0) || 0,
   }));
+  return [...images, ...files];
 }
 
 function readReactions(
@@ -104,6 +99,13 @@ function isMentioned(properties: Record<string, unknown>, selfMri: string): bool
   });
 }
 
+/** Reads what a Teams message says, which is HTML unless it was sent as plain text. */
+export function readTeamsBlocks(raw: Record<string, unknown>): ReadonlyArray<ChatBodyBlock> {
+  const content = asString(raw["content"]);
+  if (!isPlainText(raw)) return parseTeamsHtml(content);
+  return content.length > 0 ? [{ kind: "text", spans: [{ text: content }] }] : [];
+}
+
 /** Reports whether a Teams message was deleted by its author. */
 export function isDeletedTeamsMessage(raw: Record<string, unknown>): boolean {
   return Number(asRecord(raw["properties"])["deletetime"] ?? 0) > 0;
@@ -123,9 +125,9 @@ export function parseTeamsMessage(
   if (isDeletedTeamsMessage(raw)) return undefined;
   const externalId = readTeamsMessageId(raw);
   const properties = asRecord(raw["properties"]);
-  const bodyText = stripTeamsHtml(asString(raw["content"]));
-  const files = readFiles(properties);
-  if (externalId.length === 0 || (bodyText.length === 0 && files.length === 0)) return undefined;
+  const blocks = readTeamsBlocks(raw);
+  const files = readFiles(raw);
+  if (externalId.length === 0 || (blocks.length === 0 && files.length === 0)) return undefined;
   const senderName = asString(raw["imdisplayname"]) || "Teams user";
   const visual = buildSenderVisual(senderName);
   return {
@@ -138,7 +140,8 @@ export function parseTeamsMessage(
     createdAtMs:
       Date.parse(asString(raw["originalarrivaltime"] ?? raw["composetime"])) || Date.now(),
     editedAtMs: Number(properties["edittime"] ?? 0) || undefined,
-    bodyText,
+    bodyText: chatBodyToText(blocks),
+    blocks,
     isMention: isMentioned(properties, selfMri),
     replyCount: 0,
     reactions: readReactions(properties, selfMri),
