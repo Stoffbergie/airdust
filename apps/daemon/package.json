@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vp build",
+    "build": "vp build && vp build --config vite.searchWorker.config.ts",
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {

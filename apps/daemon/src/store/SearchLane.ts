@@ -1,16 +1,38 @@
+import * as NodeSea from "node:sea";
 import * as NodeWorkerThreads from "node:worker_threads";
 
 import type { GlobalSearchResponse } from "@airdust/contracts";
 
 import { runScopedSearch } from "./SearchEngine.ts";
-import { SEARCH_LANE_WORKER_SOURCE } from "./searchLaneWorkerSource.ts";
 import type { StoreDb } from "./StoreDb.ts";
+
+/** Startup data handed to the search worker. */
+export interface SearchLaneWorkerData {
+  readonly dbPath: string;
+  readonly genSab: SharedArrayBuffer;
+}
+
+/** One search request posted to the search worker. */
+export interface SearchLaneRequest {
+  readonly id: number;
+  readonly slot: number;
+  readonly seq: number;
+  readonly query: string;
+  readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
+}
 
 interface PendingSearch {
   readonly resolve: (res: GlobalSearchResponse) => void;
   readonly reject: (err: Error) => void;
-  readonly query: string;
-  readonly sourceCount: number;
+}
+
+function resolveWorkerUrl(): URL {
+  if (NodeSea.isSea()) {
+    const source = NodeSea.getAsset("searchLaneWorker.mjs", "utf8");
+    return new URL(`data:text/javascript,${encodeURIComponent(source)}`);
+  }
+  const extension = import.meta.url.endsWith(".ts") ? "ts" : "mjs";
+  return new URL(`./searchLaneWorker.${extension}`, import.meta.url);
 }
 
 /** Dedicated read-only Search Worker lane with per-client cancellation and error recovery. */
@@ -32,34 +54,13 @@ export class SearchLane {
   }
 
   private spawnWorker(sab: SharedArrayBuffer): void {
-    const w = new NodeWorkerThreads.Worker(SEARCH_LANE_WORKER_SOURCE, {
-      eval: true,
-      workerData: { dbPath: this.store.dbPath, genSab: sab },
+    const workerData: SearchLaneWorkerData = { dbPath: this.store.dbPath, genSab: sab };
+    const w = new NodeWorkerThreads.Worker(resolveWorkerUrl(), { workerData });
+    w.on("message", (msg: { readonly id: number; readonly response: GlobalSearchResponse }) => {
+      const entry = this.pending.get(msg.id);
+      this.pending.delete(msg.id);
+      entry?.resolve(msg.response);
     });
-    w.on(
-      "message",
-      (msg: {
-        readonly id: number;
-        readonly skipped: boolean;
-        readonly response?: GlobalSearchResponse;
-      }) => {
-        const entry = this.pending.get(msg.id);
-        if (entry === undefined) return;
-        this.pending.delete(msg.id);
-        if (msg.skipped || msg.response === undefined) {
-          entry.resolve({
-            query: entry.query,
-            durationMs: 0,
-            sourceCount: entry.sourceCount,
-            related: [],
-            channels: [],
-            attachments: [],
-          });
-          return;
-        }
-        entry.resolve(msg.response);
-      },
-    );
     const failAll = (reason: string) => {
       this.worker = undefined;
       for (const entry of this.pending.values()) {
@@ -99,9 +100,10 @@ export class SearchLane {
     this.nextReqId += 1;
     const worker = this.worker;
     return new Promise<GlobalSearchResponse>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, query, sourceCount: allowedAccounts.length });
+      this.pending.set(id, { resolve, reject });
+      const request: SearchLaneRequest = { id, slot, seq, query, allowedAccounts };
       // oxlint-disable-next-line unicorn/require-post-message-target-origin
-      worker.postMessage({ id, slot, seq, query, allowedAccounts });
+      worker.postMessage(request);
     });
   }
 
@@ -112,10 +114,6 @@ export class SearchLane {
       entry.reject(new Error("SearchLane closed"));
     }
     this.pending.clear();
-    if (worker !== undefined) {
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin
-      worker.postMessage("close");
-      void worker.terminate();
-    }
+    void worker?.terminate();
   }
 }
