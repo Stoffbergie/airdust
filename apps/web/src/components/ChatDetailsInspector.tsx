@@ -24,17 +24,16 @@ const PRESENCE_LABEL: Record<string, string> = {
   unknown: "",
 };
 
-function ChannelMembersSection(props: {
-  readonly members: ChannelDetailsView["members"];
+function RecentWritersSection(props: {
+  readonly writers: ChannelDetailsView["recentWriters"];
   readonly onStartDm: (dmId: string) => void;
 }) {
+  if (props.writers.length === 0) return null;
   return (
     <section className="border-t border-hairline pt-4">
-      <div className="mb-2 text-[11.5px] font-medium text-ink-muted">
-        Members · {String(props.members.length)}
-      </div>
+      <div className="mb-2 text-[11.5px] font-medium text-ink-muted">Recently wrote here</div>
       <div className="space-y-1">
-        {props.members.map((member) => {
+        {props.writers.map((member) => {
           const statusText = PRESENCE_LABEL[member.presence] ?? "";
           return (
             <div
@@ -88,29 +87,34 @@ function ChannelMembersSection(props: {
   );
 }
 
+function formatMemberCount(count: number): string {
+  return count === 1 ? "1 member" : `${String(count)} members`;
+}
+
 /**
  * Right-side Channel Details inspector matching Doop `05` (268px white sheet sitting below the
  * shared 54px chat header).
  */
 export function ChatDetailsInspector({ details, onStartDm }: ChatDetailsInspectorProps) {
   return (
-    <aside className="flex w-[268px] shrink-0 flex-col border-l border-hairline bg-[var(--sheet-canvas)]">
+    <aside className="flex w-[268px] shrink-0 flex-col border-l border-hairline bg-[var(--sheet-canvas)] max-[1080px]:absolute max-[1080px]:inset-y-0 max-[1080px]:right-0 max-[1080px]:z-10">
       <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
         <section>
           <div className="text-[11.5px] font-medium text-ink-muted">About</div>
           <div className="mt-1 text-[13.5px] font-semibold text-ink">#{details.name}</div>
-          <p className="mt-1 text-[12.5px] leading-[1.45] text-ink-secondary">{details.topic}</p>
+          {details.topic.length > 0 && (
+            <p className="mt-1 text-[12.5px] leading-[1.45] text-ink-secondary">{details.topic}</p>
+          )}
           <div className="mt-1.5 text-[11.5px] text-ink-muted">
-            {details.sourceLabel} · {String(details.memberCount)} members
+            {details.sourceLabel}
+            {details.memberCount > 0 && ` · ${formatMemberCount(details.memberCount)}`}
           </div>
         </section>
 
         <section className="border-t border-hairline pt-4">
-          <div className="mb-2 text-[11.5px] font-medium text-ink-muted">
-            Shared files · {String(details.sharedFiles.length)}
-          </div>
+          <div className="mb-2 text-[11.5px] font-medium text-ink-muted">Recent files</div>
           {details.sharedFiles.length === 0 ? (
-            <div className="text-[12px] text-ink-muted">No files shared in this channel yet.</div>
+            <div className="text-[12px] text-ink-muted">No recent files.</div>
           ) : (
             <div className="space-y-1.5">
               {details.sharedFiles.map((file) => (
@@ -121,7 +125,9 @@ export function ChatDetailsInspector({ details, onStartDm }: ChatDetailsInspecto
                   <FileText size={14} className="shrink-0 text-ink-secondary" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[12.5px] font-medium text-ink">{file.name}</div>
-                    <div className="text-[11px] text-ink-muted">{file.sizeLabel}</div>
+                    {file.sizeLabel.length > 0 && (
+                      <div className="text-[11px] text-ink-muted">{file.sizeLabel}</div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -129,7 +135,7 @@ export function ChatDetailsInspector({ details, onStartDm }: ChatDetailsInspecto
           )}
         </section>
 
-        <ChannelMembersSection members={details.members} onStartDm={onStartDm} />
+        <RecentWritersSection writers={details.recentWriters} onStartDm={onStartDm} />
       </div>
     </aside>
   );

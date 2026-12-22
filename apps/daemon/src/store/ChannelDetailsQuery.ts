@@ -4,54 +4,55 @@ import type { AvatarTint, ChannelDetailsView, ChannelMemberView } from "@airdust
 
 import { formatBytesLabel, sqlAll, sqlGet } from "./queryRows.ts";
 
-function queryChannelMembers(
-  db: DatabaseSync,
-  accountId: string,
-  source: string,
-): Array<ChannelMemberView> {
-  const memberRows = sqlAll<{
-    readonly subject_id: string;
-    readonly display_name: string;
-    readonly value_norm: string;
-    readonly initials: string;
-    readonly tint: string;
-    readonly avatar_url: string | null;
+const RECENT_WRITERS_LIMIT = 12;
+
+/** Lists who wrote in a conversation, latest first, with the direct message to each if known. */
+function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelMemberView> {
+  return sqlAll<{
+    readonly sender_subject_id: string;
+    readonly sender_name: string;
+    readonly sender_initials: string;
+    readonly sender_tint: string;
+    readonly sender_avatar_url: string | null;
     readonly is_self: number;
-    readonly presence: string;
+    readonly presence: string | null;
     readonly presence_observed_at: number | null;
     readonly dm_id: string | null;
+    readonly last_written_ms: number;
   }>(
     db,
-    `SELECT subject_id, display_name, value_norm, initials, tint, avatar_url, is_self, presence, presence_observed_at, dm_id
-     FROM identity_endpoints
-     WHERE account_id = ? AND source = ?
-     ORDER BY is_self DESC, display_name ASC`,
-    accountId,
-    source,
-  );
-  return memberRows.map((m) => ({
-    id: m.subject_id,
-    name: m.display_name,
-    email: m.value_norm || undefined,
-    initials: m.initials,
-    tint: m.tint as AvatarTint,
-    avatarUrl: m.avatar_url ?? undefined,
-    isSelf: m.is_self === 1,
-    presence: m.presence as ChannelMemberView["presence"],
-    presenceObservedAt: m.presence_observed_at ?? undefined,
-    dmId: m.dm_id ?? undefined,
+    `SELECT i.sender_subject_id, i.sender_name, i.sender_initials, i.sender_tint,
+            i.sender_avatar_url, (i.flags_mask & 8) != 0 AS is_self,
+            e.presence, e.presence_observed_at, e.dm_id, MAX(i.created_at) AS last_written_ms
+     FROM items i
+     LEFT JOIN identity_endpoints e ON e.account_id = i.account_id AND e.source = i.source
+       AND i.sender_subject_id IN (e.subject_id, e.value_norm)
+     WHERE i.container_id = ?
+     GROUP BY CASE WHEN (i.flags_mask & 8) != 0 THEN 'self'
+                   ELSE i.sender_subject_id || ':' || i.sender_name END
+     ORDER BY last_written_ms DESC LIMIT ?`,
+    channelId,
+    RECENT_WRITERS_LIMIT,
+  ).map((writer) => ({
+    id: `${writer.sender_subject_id}:${writer.sender_name}`,
+    name: writer.sender_name,
+    initials: writer.sender_initials,
+    tint: writer.sender_tint as AvatarTint,
+    avatarUrl: writer.sender_avatar_url ?? undefined,
+    isSelf: writer.is_self === 1,
+    presence: (writer.presence ?? "unknown") as ChannelMemberView["presence"],
+    presenceObservedAt: writer.presence_observed_at ?? undefined,
+    dmId: writer.dm_id ?? undefined,
   }));
 }
 
-/** Reads Channel Details inspector data (shared files + members with live presence, `05`). */
+/** Reads Channel Details inspector data (shared files and who writes there, `05`). */
 export function queryChannelDetails(
   db: DatabaseSync,
   channelId: string,
 ): ChannelDetailsView | undefined {
   const ch = sqlGet<{
     readonly id: string;
-    readonly account_id: string;
-    readonly source: string;
     readonly workspace_name: string;
     readonly name: string;
     readonly topic: string;
@@ -59,7 +60,7 @@ export function queryChannelDetails(
     readonly complete_from_ms: number | null;
   }>(
     db,
-    `SELECT id, account_id, source, workspace_name, name, topic, member_count,
+    `SELECT id, workspace_name, name, topic, member_count,
             json_extract(meta_json, '$.completeFromMs') AS complete_from_ms
      FROM containers WHERE id = ?`,
     channelId,
@@ -80,23 +81,22 @@ export function queryChannelDetails(
      FROM attachments WHERE container_id = ? ORDER BY created_at DESC LIMIT 8`,
     channelId,
   );
-  const members = queryChannelMembers(db, ch.account_id, ch.source);
   return {
     channelId: ch.id,
     name: ch.name,
     sourceLabel: ch.workspace_name,
     topic: ch.topic,
-    memberCount: Math.max(ch.member_count, members.length),
+    memberCount: ch.member_count,
     sharedFiles: fileRows.map((f) => ({
       id: f.id,
       name: f.filename,
       mimeType: f.mime_type,
       sizeBytes: f.size_bytes,
-      sizeLabel: formatBytesLabel(f.size_bytes),
+      sizeLabel: f.size_bytes > 0 ? formatBytesLabel(f.size_bytes) : "",
       isInline: f.is_inline === 1,
       isDownloaded: f.is_downloaded === 1,
     })),
-    members,
+    recentWriters: queryRecentWriters(db, channelId),
     hasOlderMessages: (ch.complete_from_ms ?? 0) > 0,
   };
 }
