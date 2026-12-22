@@ -1,0 +1,134 @@
+// @effect-diagnostics globalTimers:off globalDate:off
+import type { InboxTriageResult } from "@airdust/contracts";
+
+import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
+import { planMailWriteback, runMailWriteback } from "../adapters/mail/mailWriteback.ts";
+import {
+  cancelMailMove,
+  claimDueMailWriteback,
+  completeMailWriteback,
+  discardWaitingMailWriteback,
+  dropMailWriteback,
+  enqueueMailWriteback,
+  giveUpMailWriteback,
+  type MailWritebackAction,
+  nextMailWritebackAt,
+  type QueuedMailWriteback,
+  resumeInterruptedMailWriteback,
+  retryMailWriteback,
+} from "../store/MailWritebackQueue.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+
+/** Longer than the undo toast stays up, so an undo the user can see always wins. */
+const MOVE_DELAY_MS = 10_000;
+const RETRY_DELAY_MS = 15_000;
+const MAX_ATTEMPTS = 5;
+
+/** Carries mail triage to Apple Mail from a durable queue that survives restarts and a closed Mail. */
+export class MailTriageWriteback {
+  private readonly store: StoreDb;
+  private readonly mode: "live" | "local-fixtures";
+  private readonly runner: MailScriptRunner;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private pausedUntil = 0;
+  private automationDenied = false;
+  private flushing = false;
+  private closed = false;
+
+  constructor(args: {
+    readonly store: StoreDb;
+    readonly mode: "live" | "local-fixtures";
+    readonly runner: MailScriptRunner;
+  }) {
+    this.store = args.store;
+    this.mode = args.mode;
+    this.runner = args.runner;
+    resumeInterruptedMailWriteback(this.store);
+    this.schedule();
+  }
+
+  record(inboxId: string, action: MailWritebackAction): InboxTriageResult["mail"] {
+    const isMove = action === "trash" || action === "archive";
+    if (this.closed || this.mode !== "live" || !this.store.allowWriteback) return "local";
+    const messages = planMailWriteback(this.store, { inboxId, action });
+    if (messages.length === 0) return "local";
+    const runAt = Date.now() + (isMove ? MOVE_DELAY_MS : 0);
+    enqueueMailWriteback(this.store, { inboxId, action, messages, runAt });
+    this.schedule();
+    return this.automationDenied ? "blocked" : "queued";
+  }
+
+  cancelMove(inboxId: string): boolean {
+    return cancelMailMove(this.store, inboxId);
+  }
+
+  private schedule(): void {
+    if (this.closed || this.flushing) return;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    const nextAt = nextMailWritebackAt(this.store);
+    if (nextAt === undefined) return;
+    this.flushIn(Math.max(0, Math.max(nextAt, this.pausedUntil) - Date.now()));
+  }
+
+  private flushIn(delay: number): void {
+    if (this.closed) return;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      this.flush().catch(() => this.flushIn(RETRY_DELAY_MS));
+    }, delay);
+    this.timer.unref();
+  }
+
+  private async flush(): Promise<void> {
+    if (this.closed) return;
+    if (!this.store.allowWriteback) {
+      discardWaitingMailWriteback(this.store);
+      return;
+    }
+    this.flushing = true;
+    try {
+      resumeInterruptedMailWriteback(this.store);
+      let entry = claimDueMailWriteback(this.store, Date.now());
+      while (entry !== undefined && (await this.apply(entry))) {
+        entry = claimDueMailWriteback(this.store, Date.now());
+      }
+    } finally {
+      this.flushing = false;
+    }
+    this.schedule();
+  }
+
+  private async apply(entry: QueuedMailWriteback): Promise<boolean> {
+    const result = await runMailWriteback({
+      ...entry,
+      runner: this.runner,
+      isAllowed: () => this.store.allowWriteback,
+    }).catch(() => ({ status: "unavailable", automationDenied: false }) as const);
+    if (this.closed) return false;
+    this.automationDenied = result.status === "unavailable" && result.automationDenied;
+    if (result.status === "done") {
+      completeMailWriteback(this.store, entry, Date.now());
+      return true;
+    }
+    if (!this.store.allowWriteback) {
+      dropMailWriteback(this.store, entry);
+      return true;
+    }
+    const runAt = Date.now() + RETRY_DELAY_MS;
+    if (result.status === "unavailable") {
+      this.pausedUntil = runAt;
+      retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts });
+      return false;
+    }
+    if (entry.attempts + 1 >= MAX_ATTEMPTS) giveUpMailWriteback(this.store, entry);
+    else retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts + 1 });
+    return true;
+  }
+
+  dispose(): void {
+    this.closed = true;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+}

@@ -75,6 +75,17 @@ CREATE TABLE IF NOT EXISTS local_triage_intent (
   seen_arrived_at INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS mail_writeback (
+  inbox_id TEXT NOT NULL,
+  aspect TEXT NOT NULL,
+  action TEXT NOT NULL,
+  row_ids_json TEXT NOT NULL,
+  state TEXT NOT NULL,
+  run_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (inbox_id, aspect)
+);
+
 CREATE TABLE IF NOT EXISTS inbox_items (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL,

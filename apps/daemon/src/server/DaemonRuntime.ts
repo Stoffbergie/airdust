@@ -149,8 +149,7 @@ export class DaemonRuntime {
         },
         onUnlockTeamsSession: () => this.liveSync?.unlockTeams(),
         onUnlockSlackSession: () => this.liveSync?.unlockSlack(),
-        onMailWriteback: (inboxId, action) => this.writeback.triggerMailWriteback(inboxId, action),
-        onCancelMailWriteback: (inboxId) => this.writeback.cancelPendingMailWriteback(inboxId),
+        mailTriage: this.writeback.mailTriage,
         calendarWriteback: this.calendarWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
         onMutate: () => {

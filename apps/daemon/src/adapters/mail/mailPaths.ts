@@ -6,6 +6,13 @@ import * as NodePath from "node:path";
 export const EXCLUDED_MAILBOX_PATTERN =
   /(?:^|\/)(?:\[gmail\]\/)?(?:trash|deleted(?:%20|\s)+messages|deleted(?:%20|\s)+items|junk|spam|bulk|drafts|archive|sent(?:%20|\s)+messages|sent(?:%20|\s)+mail|sent)(?:\.mbox)?$/i;
 
+const INBOX_PATH_PATTERN = /(?:^|\/)inbox(?:\.mbox)?$/i;
+
+/** Whether a decoded Apple Mail mailbox path is an inbox, at the top level or nested. */
+export function isInboxPath(decodedPath: string): boolean {
+  return INBOX_PATH_PATTERN.test(decodedPath);
+}
+
 export function decodeUrlSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);

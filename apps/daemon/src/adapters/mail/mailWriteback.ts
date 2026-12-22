@@ -1,3 +1,4 @@
+import type { MailWritebackAction } from "../../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
@@ -8,29 +9,28 @@ import {
   quoteText,
   type ScriptMailbox,
 } from "./appleScriptText.ts";
-import { lookupMailScriptTargets, type MailScriptTarget } from "./mailEnvelopeLookup.ts";
+import {
+  ARCHIVE_MAILBOX_NAMES,
+  lookupMailScriptTargets,
+  type MailScriptTarget,
+} from "./mailEnvelopeLookup.ts";
+import type { StoredMailIdentity } from "./mailIdentity.ts";
 import type { MailScriptRunner } from "./mailScripting.ts";
 
-/** Supported native Apple Mail triage writeback operations. */
-export type MailWritebackAction =
-  | "markRead"
-  | "markUnread"
-  | "flag"
-  | "unflag"
-  | "trash"
-  | "archive";
+/** Outcome of asking Apple Mail to apply one triage change. */
+export type MailWritebackResult =
+  | { readonly status: "done" }
+  | { readonly status: "refused" }
+  | { readonly status: "unavailable"; readonly automationDenied: boolean };
 
-/** Result of attempting a native Apple Mail triage writeback. */
-export interface MailWritebackResult {
-  readonly ok: boolean;
-  readonly applied: number;
-  readonly skippedReason?: string | undefined;
-}
+type LookupTargets = (
+  messages: ReadonlyArray<StoredMailIdentity>,
+) => Array<MailScriptTarget> | undefined;
 
-const ARCHIVE_CANDIDATES = ["Archive", "Archives", "[Gmail]/All Mail"] as const;
+const AUTOMATION_DENIED = "-1743";
 
 function buildArchiveLookupLines(accountUuid: string): ReadonlyArray<string> {
-  const candidates = ARCHIVE_CANDIDATES.map(quoteText).join(", ");
+  const candidates = ARCHIVE_MAILBOX_NAMES.map(quoteText).join(", ");
   return [
     `set targetAccount to ${accountSpecifier(accountUuid)}`,
     'set archiveName to ""',
@@ -94,7 +94,7 @@ function buildMailActionScript(
   );
 }
 
-function collectMailRowIdsForInbox(store: StoreDb, inboxId: string): Array<string> {
+function collectInboxMessages(store: StoreDb, inboxId: string): Array<StoredMailIdentity> {
   const inbox = sqlGet<{ readonly source: string; readonly thread_id: string }>(
     store.db,
     `SELECT source, thread_id FROM inbox_items WHERE id = ?`,
@@ -103,12 +103,12 @@ function collectMailRowIdsForInbox(store: StoreDb, inboxId: string): Array<strin
   if (inbox === undefined || inbox.source !== "mail") {
     return [];
   }
-  const rows = sqlAll<{ readonly external_id: string }>(
+  return sqlAll<StoredMailIdentity>(
     store.db,
-    `SELECT external_id FROM items WHERE thread_id = ? AND source = 'mail'`,
+    `SELECT external_id, account_id, global_key, sender_email, created_at
+     FROM items WHERE thread_id = ? AND source = 'mail'`,
     inbox.thread_id,
-  );
-  return rows.map((r) => r.external_id).filter((id) => /^\d{1,18}$/.test(id));
+  ).filter((row) => /^\d{1,18}$/.test(row.external_id));
 }
 
 function groupTargetsByMailbox(
@@ -137,49 +137,64 @@ function groupTargetsByMailbox(
   return groups;
 }
 
-/**
- * Mirrors an inbox mail triage action back to Apple Mail when `mode === "live"` and
- * `store.allowWriteback === true`. Preserves non-destructive Settle semantics for Gmail archive
- * when no safe Archive target applies, and fails soft when Mail or Automation is unavailable.
- */
-export async function applyMailTriageWriteback(
+function isActionable(action: MailWritebackAction, target: MailScriptTarget): boolean {
+  if (action === "trash") return target.isInInbox;
+  if (action !== "archive") return true;
+  return target.isInInbox && target.hasArchive && !target.isLocal && !target.isGmail;
+}
+
+/** Lists the exact Apple Mail messages a triage action should change, empty when there are none. */
+export function planMailWriteback(
   store: StoreDb,
   options: {
-    readonly mode: "live" | "local-fixtures";
     readonly inboxId: string;
     readonly action: MailWritebackAction;
-    readonly runner: MailScriptRunner;
-    readonly lookupTargets?:
-      | ((rowIds: ReadonlyArray<string>) => Array<MailScriptTarget>)
-      | undefined;
+    readonly lookupTargets?: LookupTargets | undefined;
   },
-): Promise<MailWritebackResult> {
-  if (options.mode !== "live" || !store.allowWriteback) {
-    return { ok: false, applied: 0, skippedReason: "writeback_disabled" };
-  }
-  const rowIds = collectMailRowIdsForInbox(store, options.inboxId);
-  if (rowIds.length === 0) {
-    return { ok: false, applied: 0, skippedReason: "no_mail_rows" };
-  }
-  const targets = (options.lookupTargets ?? lookupMailScriptTargets)(rowIds);
-  const filtered =
-    options.action === "archive" ? targets.filter((t) => !t.isLocal && !t.isGmail) : targets;
-  if (filtered.length === 0) {
-    return {
-      ok: false,
-      applied: 0,
-      skippedReason:
-        options.action === "archive" ? "gmail_or_local_settle_only" : "target_not_found",
-    };
-  }
-  let applied = 0;
-  for (const group of groupTargetsByMailbox(filtered).values()) {
+): Array<StoredMailIdentity> {
+  const messages = collectInboxMessages(store, options.inboxId);
+  const targets = (options.lookupTargets ?? lookupMailScriptTargets)(messages) ?? [];
+  return targets
+    .filter((target) => isActionable(options.action, target))
+    .map((target) => target.message);
+}
+
+/**
+ * Applies a planned change in Apple Mail, leaving out messages that have since left the inbox. It
+ * counts as refused when Apple Mail no longer has one of the messages, or has one in the inbox that
+ * can no longer be moved.
+ */
+export async function runMailWriteback(options: {
+  readonly action: MailWritebackAction;
+  readonly messages: ReadonlyArray<StoredMailIdentity>;
+  readonly runner: MailScriptRunner;
+  readonly isAllowed?: (() => boolean) | undefined;
+  readonly lookupTargets?: LookupTargets | undefined;
+}): Promise<MailWritebackResult> {
+  const lookupTargets = options.lookupTargets ?? lookupMailScriptTargets;
+  const canChange = (target: MailScriptTarget) => isActionable(options.action, target);
+  const found = lookupTargets(options.messages);
+  if (found === undefined) return { status: "unavailable", automationDenied: false };
+  const targets = found.filter(canChange);
+  let isRefused =
+    found.length < options.messages.length ||
+    found.some((target) => target.isInInbox && !canChange(target));
+  for (const group of groupTargetsByMailbox(targets).values()) {
     const script = buildMailActionScript(options.action, group.mailbox, group.rowIds);
-    const res = await options.runner.runAppleScript(script);
-    if (!res.ok) {
-      return { ok: false, applied, skippedReason: res.reason };
+    const stillApplies = () => {
+      if (options.isAllowed?.() === false) return false;
+      const current = lookupTargets(options.messages)?.filter(canChange) ?? [];
+      return group.rowIds.every((rowId) => current.some((target) => target.rowId === rowId));
+    };
+    const result = await options.runner.runAppleScript(script, undefined, stillApplies);
+    if (!result.ok && result.reason !== "script_failed") {
+      return { status: "unavailable", automationDenied: result.reason === "automation_denied" };
     }
-    applied += res.text.split("\n").filter((line) => line.trim() === "ok").length;
+    const outcomes = result.ok ? result.text.split("\n").map((line) => line.trim()) : ["failed"];
+    if (outcomes.includes(AUTOMATION_DENIED)) {
+      return { status: "unavailable", automationDenied: true };
+    }
+    if (outcomes.some((outcome) => outcome !== "ok")) isRefused = true;
   }
-  return { ok: applied > 0, applied };
+  return { status: isRefused ? "refused" : "done" };
 }

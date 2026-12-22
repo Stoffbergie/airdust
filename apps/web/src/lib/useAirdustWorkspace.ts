@@ -118,18 +118,15 @@ async function openEventById(
 
 function buildActionsForWorkspace(args: {
   readonly allowSend: boolean;
-  readonly allowWriteback: boolean;
   readonly ui: ReturnType<typeof useWorkspaceUiState>;
   readonly slices: ReturnType<typeof deriveSnapshotSlices>;
   readonly visibleInboxItems: ReadonlyArray<InboxItemView>;
   readonly refreshSnapshot: () => Promise<void>;
   readonly inboxLoad: ReturnType<typeof useInboxItemLoader>;
 }) {
-  const { allowSend, allowWriteback, ui, slices, visibleInboxItems, refreshSnapshot, inboxLoad } =
-    args;
+  const { allowSend, ui, slices, visibleInboxItems, refreshSnapshot, inboxLoad } = args;
   return createWorkspaceActions({
     allowSend,
-    allowWriteback,
     accounts: slices.accounts,
     agents: slices.agents,
     refreshSnapshot,
@@ -208,7 +205,6 @@ export function useAirdustWorkspace() {
   const calendar = useCalendarData(ui, slices, revision);
   const actions = buildActionsForWorkspace({
     allowSend: snapshot?.allowSend ?? false,
-    allowWriteback: snapshot?.allowWriteback ?? false,
     ui,
     slices,
     visibleInboxItems: feed.visibleInboxItems,

@@ -1,37 +1,25 @@
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatUnlockRpcResult } from "../adapters/chatSyncCoordinator.ts";
-import type { MailWritebackAction } from "../adapters/mail/mailWriteback.ts";
 import {
   createLocalAgentDraft,
   stageApproveAgentDraft,
   updateAgentDraft,
 } from "../store/DraftMutations.ts";
-import {
-  markInboxItemRead,
-  setInboxItemState,
-  stageMailReply,
-  stageNewMail,
-  toggleInboxItemFlag,
-  wakeDueSnoozedItems,
-} from "../store/InboxMutations.ts";
+import { stageMailReply, stageNewMail, wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { queryHoverPeek, querySnoozeContext } from "../store/InboxPeekQuery.ts";
 import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
-import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
+import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
+import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
-import {
-  applyInboxUndo,
-  listMailFolderRpc,
-  optStr,
-  resolveMailAccount,
-  str,
-} from "./rpcHelpers.ts";
+import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
 
 /** Context passed into the daemon RPC method dispatcher. */
 export interface DaemonRpcContext {
@@ -46,8 +34,7 @@ export interface DaemonRpcContext {
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
   readonly onUnlockTeamsSession?: (() => Promise<ChatUnlockRpcResult> | undefined) | undefined;
   readonly onUnlockSlackSession?: (() => Promise<ChatUnlockRpcResult> | undefined) | undefined;
-  readonly onMailWriteback?: ((inboxId: string, action: MailWritebackAction) => void) | undefined;
-  readonly onCancelMailWriteback?: ((inboxId: string) => boolean) | undefined;
+  readonly mailTriage?: MailTriageWriteback | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
   readonly onMutate: () => void;
@@ -71,56 +58,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       liveSync: ctx.liveSyncState?.(),
     });
   },
-  "inbox.settle": (ctx, p) => {
-    setInboxItemState(ctx.store, { id: str(p, "id"), state: "settled" });
-    return mutate(ctx);
-  },
-  "inbox.archive": (ctx, p) => {
-    const id = str(p, "id");
-    setInboxItemState(ctx.store, { id, state: "archived" });
-    ctx.onMailWriteback?.(id, "archive");
-    return mutate(ctx);
-  },
-  "inbox.delete": (ctx, p) => {
-    const id = str(p, "id");
-    setInboxItemState(ctx.store, { id, state: "deleted" });
-    ctx.onMailWriteback?.(id, "trash");
-    return mutate(ctx);
-  },
-  "inbox.markRead": (ctx, p) => {
-    const id = str(p, "id");
-    if (!markInboxItemRead(ctx.store, id)) return { ok: true };
-    ctx.onMailWriteback?.(id, "markRead");
-    return mutate(ctx);
-  },
-  "inbox.flag": (ctx, p) => {
-    const id = str(p, "id");
-    toggleInboxItemFlag(ctx.store, id);
-    const row = sqlGet<{ readonly flagged: number }>(
-      ctx.store.db,
-      `SELECT flagged FROM inbox_items WHERE id = ?`,
-      id,
-    );
-    if (row !== undefined) {
-      ctx.onMailWriteback?.(id, row.flagged === 1 ? "flag" : "unflag");
-    }
-    return mutate(ctx);
-  },
-  "inbox.snooze": (ctx, p) => {
-    setInboxItemState(ctx.store, {
-      id: str(p, "id"),
-      state: "snoozed",
-      snoozeLabel: str(p, "label", "Later today"),
-      snoozedUntil: typeof p["wakeAt"] === "number" ? p["wakeAt"] : undefined,
-    });
-    return mutate(ctx);
-  },
-  "inbox.undo": (ctx, p) => {
-    const id = str(p, "id");
-    applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
-    const writebackCancelled = ctx.onCancelMailWriteback?.(id) ?? true;
-    return mutate(ctx, { ok: true, writebackCancelled });
-  },
+  ...INBOX_TRIAGE_RPC_HANDLERS,
   "inbox.hoverPeek": (ctx, p) =>
     queryHoverPeek(ctx.store.db, str(p, "id"), {
       nowMs: ctx.nowMs(),

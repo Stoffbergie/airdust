@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+import { discardWaitingMailWriteback } from "./MailWritebackQueue.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -81,6 +82,7 @@ export function updateSafetyPolicy(
         )
         .run(now);
     }
+    if (!next.allowWriteback) discardWaitingMailWriteback(store);
   });
   store.setSafetyPolicy(next);
   store.bumpRevision();
