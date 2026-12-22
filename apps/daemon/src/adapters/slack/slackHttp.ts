@@ -1,6 +1,10 @@
 // @effect-diagnostics globalFetch:off
 import * as Schema from "effect/Schema";
 
+import { asRecord, asString } from "../jsonValue.ts";
+
+export { asRecord, asString };
+
 const SLACK_API_BASE = "https://slack.com/api";
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -24,10 +28,12 @@ export interface SlackApiDeps {
 }
 
 const userNameCache = new Map<string, string>();
+const groupNameCache = new Map<string, string>();
 
 /** Clears cached Slack user display names. */
 export function clearSlackApiCaches(): void {
   userNameCache.clear();
+  groupNameCache.clear();
 }
 
 /** Stores a resolved Slack user display name in the in-memory cache. */
@@ -35,16 +41,6 @@ export function cacheSlackUserName(teamId: string, userId: string, displayName: 
   if (userId.length > 0 && displayName.length > 0) {
     userNameCache.set(`${teamId}:${userId}`, displayName);
   }
-}
-
-/** Narrows an unknown JSON value to a plain string-keyed record. */
-export function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
-
-/** Narrows an unknown JSON value to a trimmed string. */
-export function asString(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
 }
 
 /** Reports whether a validated Slack session targets an Enterprise Grid organization (`E...`). */
@@ -206,5 +202,49 @@ export async function resolveSlackUserName(
     return name;
   } catch {
     return userId;
+  }
+}
+
+function readableGroupHandles(session: SlackWorkspaceSession, rawName: string): string {
+  const handles = rawName
+    .replace(/^mpdm-/, "")
+    .replace(/-\d+$/, "")
+    .split("--");
+  return handles.filter((handle) => handle !== session.userName).join(", ") || "Group chat";
+}
+
+/** Resolves a Slack group DM (`mpdm-a--b--c-1`) to the names of the other people in it. */
+export async function resolveSlackGroupName(args: {
+  readonly session: SlackWorkspaceSession;
+  readonly channelId: string;
+  readonly rawName: string;
+  readonly workspaceTeamId?: string | undefined;
+  readonly deps?: SlackApiDeps | undefined;
+}): Promise<string> {
+  const { session, channelId, workspaceTeamId, deps } = args;
+  const key = `${session.teamId}:${channelId}`;
+  const cached = groupNameCache.get(key);
+  if (cached !== undefined) return cached;
+  try {
+    const data = await slackPostForWorkspace({
+      method: "conversations.members",
+      session,
+      params: { channel: channelId, limit: "20" },
+      workspaceTeamId,
+      deps,
+    });
+    const memberIds = Array.isArray(data["members"]) ? data["members"].map(asString) : [];
+    const names: Array<string> = [];
+    for (const userId of memberIds) {
+      if (userId === session.userId) continue;
+      names.push(await resolveSlackUserName(session, userId, deps, workspaceTeamId));
+    }
+    const isAnyoneUnnamed = names.some((name) => memberIds.includes(name));
+    if (names.length === 0 || isAnyoneUnnamed) return readableGroupHandles(session, args.rawName);
+    const groupName = names.join(", ");
+    groupNameCache.set(key, groupName);
+    return groupName;
+  } catch {
+    return readableGroupHandles(session, args.rawName);
   }
 }

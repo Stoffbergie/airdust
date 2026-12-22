@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
-import { sqlGet } from "../../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { buildChatContainerId, upsertChatContainer } from "../chatContainerStore.ts";
 import {
   type ChatInboxCandidate,
   projectChatConversationToInbox,
@@ -13,10 +14,10 @@ import {
   type TeamsApiDeps,
 } from "./teamsApi.ts";
 import {
-  buildSenderVisual,
   type ParsedTeamsConversation,
-  type ParsedTeamsMessage,
-} from "./teamsParser.ts";
+  resolveTeamsConversationName,
+} from "./teamsConversations.ts";
+import type { ParsedTeamsMessage } from "./teamsParser.ts";
 import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
@@ -33,67 +34,92 @@ export interface TeamsSyncOutcome {
   readonly messagesSynced: number;
 }
 
-function buildContainerId(accountId: string, externalId: string): string {
-  return `${accountId}:${externalId}`;
-}
-
 function buildMessageId(accountId: string, convExternalId: string, externalId: string): string {
   return `teams-msg:${accountId}:${convExternalId}:${externalId}`;
+}
+
+interface NamedTeamsConversation extends ParsedTeamsConversation {
+  readonly name: string;
+}
+
+function isSelfSender(account: DiscoveredTeamsAccount, senderSubjectId: string): boolean {
+  return senderSubjectId.toLowerCase().includes(account.oid.toLowerCase());
+}
+
+function findKnownSenderName(
+  store: StoreDb,
+  accountId: string,
+  mri: string | undefined,
+): string | undefined {
+  if (mri === undefined) return undefined;
+  return sqlGet<{ readonly sender_name: string }>(
+    store.db,
+    `SELECT sender_name FROM items
+     WHERE account_id = ? AND sender_subject_id LIKE ? ORDER BY created_at DESC LIMIT 1`,
+    accountId,
+    `%${mri}`,
+  )?.sender_name;
+}
+
+function listStoredSenderNames(
+  store: StoreDb,
+  account: DiscoveredTeamsAccount,
+  conv: ParsedTeamsConversation,
+): ReadonlyArray<string> {
+  return sqlAll<{ readonly sender_name: string; readonly sender_subject_id: string }>(
+    store.db,
+    `SELECT sender_name, sender_subject_id FROM items
+     WHERE account_id = ? AND container_id = ? AND (flags_mask & 8) = 0
+     GROUP BY sender_subject_id ORDER BY MAX(created_at) DESC LIMIT 20`,
+    account.accountId,
+    buildChatContainerId(account.accountId, conv.externalId),
+  )
+    .filter((row) => !isSelfSender(account, row.sender_subject_id))
+    .map((row) => row.sender_name);
+}
+
+function nameTeamsConversation(
+  store: StoreDb,
+  account: DiscoveredTeamsAccount,
+  conv: ParsedTeamsConversation,
+  messages: ReadonlyArray<ParsedTeamsMessage>,
+): NamedTeamsConversation {
+  const otherSenders = [
+    ...messages
+      .filter((msg) => !isSelfSender(account, msg.senderSubjectId))
+      .map((msg) => msg.senderName),
+    ...listStoredSenderNames(store, account, conv),
+  ];
+  const knownPeer =
+    otherSenders.length === 0
+      ? findKnownSenderName(store, account.accountId, conv.peerMri)
+      : undefined;
+  const senders = knownPeer === undefined ? otherSenders : [knownPeer];
+  return { ...conv, name: resolveTeamsConversationName(conv, senders) };
 }
 
 function upsertTeamsContainer(
   store: StoreDb,
   account: DiscoveredTeamsAccount,
-  conv: ParsedTeamsConversation,
+  conv: NamedTeamsConversation,
 ): string {
-  const containerId = buildContainerId(account.accountId, conv.externalId);
-  store.db
-    .prepare(
-      `INSERT INTO containers(
-         id, account_id, source, kind, external_id, workspace_name, name, topic,
-         unread_count, member_count, is_included
-       ) VALUES (?, ?, 'teams', ?, ?, ?, ?, ?, ?, ?, 1)
-       ON CONFLICT(id) DO UPDATE SET
-         workspace_name = excluded.workspace_name,
-         name = excluded.name,
-         topic = excluded.topic,
-         unread_count = excluded.unread_count,
-         member_count = excluded.member_count`,
-    )
-    .run(
-      containerId,
-      account.accountId,
-      conv.kind,
-      conv.externalId,
-      conv.workspaceName,
-      conv.name,
-      conv.topic,
-      conv.unreadCount,
-      conv.memberCount,
-    );
-  if (conv.kind === "dm") {
-    const visual = buildSenderVisual(conv.peerName ?? conv.name);
-    store.db
-      .prepare(
-        `INSERT INTO identity_endpoints(
-           account_id, source, subject_id, kind, value_norm, display_name,
-           initials, tint, presence, dm_id
-         ) VALUES (?, 'teams', ?, 'mri', ?, ?, ?, ?, 'unknown', ?)
-         ON CONFLICT(account_id, source, subject_id) DO UPDATE SET
-           display_name = excluded.display_name,
-           dm_id = excluded.dm_id`,
-      )
-      .run(
-        account.accountId,
-        conv.externalId,
-        conv.peerEmail ?? conv.externalId,
-        conv.peerName ?? conv.name,
-        visual.initials,
-        visual.tint,
-        containerId,
-      );
-  }
-  return containerId;
+  return upsertChatContainer(store, {
+    accountId: account.accountId,
+    source: "teams",
+    kind: conv.kind,
+    externalId: conv.externalId,
+    workspaceName: conv.workspaceName,
+    name: conv.name,
+    topic: conv.topic,
+    unreadCount: conv.unreadCount,
+    memberCount: conv.memberCount,
+    metaJson: "{}",
+    identity: {
+      subjectId: conv.externalId,
+      kind: "mri",
+      value: conv.peerMri ?? conv.externalId,
+    },
+  });
 }
 
 function upsertOneTeamsMessage(
@@ -101,7 +127,7 @@ function upsertOneTeamsMessage(
   args: {
     readonly account: DiscoveredTeamsAccount;
     readonly containerId: string;
-    readonly conv: ParsedTeamsConversation;
+    readonly conv: NamedTeamsConversation;
     readonly msg: ParsedTeamsMessage;
   },
 ): ChatInboxCandidate {
@@ -144,7 +170,7 @@ function upsertOneTeamsMessage(
     createdAtMs: msg.createdAtMs,
     bodyText: msg.bodyText,
     isMention: msg.isMention,
-    isSelf: msg.senderSubjectId.toLowerCase().includes(args.account.oid.toLowerCase()),
+    isSelf: isSelfSender(args.account, msg.senderSubjectId),
   };
 }
 
@@ -153,7 +179,7 @@ function upsertTeamsMessages(
   args: {
     readonly account: DiscoveredTeamsAccount;
     readonly containerId: string;
-    readonly conv: ParsedTeamsConversation;
+    readonly conv: NamedTeamsConversation;
     readonly messages: ReadonlyArray<ParsedTeamsMessage>;
   },
 ): number {
@@ -208,19 +234,21 @@ async function syncSingleTeamsTenant(
     return { channels: 0, messages: 0 };
   }
   const session = await ensureTeamsSession(account.tenantId, account.oid, deps);
-  const conversations = (await fetchTeamsConversations(session, deps)).slice(
-    0,
-    MAX_CONVERSATIONS_PER_TENANT,
-  );
+  const listed = await fetchTeamsConversations(session, deps);
+  const conversations = [
+    ...listed.filter((conv) => conv.lastMessageMs > 0).slice(0, MAX_CONVERSATIONS_PER_TENANT),
+    ...listed.filter((conv) => conv.lastMessageMs === 0),
+  ];
   let messagesSynced = 0;
-  for (const conv of conversations) {
+  for (const parsedConv of conversations) {
     let messages: ReadonlyArray<ParsedTeamsMessage> = [];
     try {
-      messages = await fetchTeamsMessages(session, conv.externalId, deps);
+      messages = await fetchTeamsMessages(session, parsedConv.externalId, deps);
     } catch {
       messages = [];
     }
     store.transaction(() => {
+      const conv = nameTeamsConversation(store, account, parsedConv, messages);
       const containerId = upsertTeamsContainer(store, account, conv);
       messagesSynced += upsertTeamsMessages(store, { account, containerId, conv, messages });
     });

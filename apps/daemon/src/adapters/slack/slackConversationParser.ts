@@ -3,6 +3,7 @@ import {
   asString,
   cacheSlackUserName,
   isSlackWorkspaceId,
+  resolveSlackGroupName,
   resolveSlackUserName,
   type SlackApiDeps,
   type SlackWorkspaceSession,
@@ -68,10 +69,12 @@ async function resolveSlackConvName(args: {
   readonly id: string;
   readonly rawName: string;
   readonly isIm: boolean;
+  readonly isMpim: boolean;
   readonly dmUserId?: string | undefined;
   readonly workspaceTeamId?: string | undefined;
   readonly deps?: SlackApiDeps | undefined;
 }): Promise<string> {
+  if (args.isMpim) return resolveSlackGroupName({ ...args, channelId: args.id });
   if (!args.isIm) return args.rawName || args.id;
   if (args.dmUserId === undefined) return "Direct message";
   return resolveSlackUserName(args.session, args.dmUserId, args.deps, args.workspaceTeamId);
@@ -94,6 +97,7 @@ async function parseSlackConversationRow(args: {
     id,
     rawName: asString(ch["name"]),
     isIm,
+    isMpim,
     dmUserId,
     workspaceTeamId,
     deps: args.deps,

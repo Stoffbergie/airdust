@@ -1,19 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { AvatarTint } from "@airdust/contracts";
 
-/** Parsed Teams channel or direct message container. */
-export interface ParsedTeamsConversation {
-  readonly externalId: string;
-  readonly kind: "channel" | "dm";
-  readonly workspaceName: string;
-  readonly name: string;
-  readonly topic: string;
-  readonly unreadCount: number;
-  readonly memberCount: number;
-  readonly peerName?: string | undefined;
-  readonly peerEmail?: string | undefined;
-  readonly lastMessageMs: number;
-}
+import { asRecord, asString } from "../jsonValue.ts";
 
 /** Parsed Teams chat message safe for local storage and FTS5 indexing. */
 export interface ParsedTeamsMessage {
@@ -30,23 +18,6 @@ export interface ParsedTeamsMessage {
 }
 
 const TINTS: ReadonlyArray<AvatarTint> = ["a", "b", "c", "d", "e"];
-const SKIP_CONVERSATION_PREFIXES = [
-  "48:notifications",
-  "48:notes",
-  "48:calllogs",
-  "48:annotations",
-  "48:mentions",
-  "19:meeting_",
-];
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
-
-function asString(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
-}
-
 const HTML_ENTITIES: Readonly<Record<string, string>> = {
   "&nbsp;": " ",
   "&amp;": "&",
@@ -56,7 +27,8 @@ const HTML_ENTITIES: Readonly<Record<string, string>> = {
   "&#39;": "'",
 };
 
-function stripTeamsHtml(raw: string): string {
+/** Converts Teams message HTML to readable plain text. */
+export function stripTeamsHtml(raw: string): string {
   return raw
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/p>/gi, "\n")
@@ -86,87 +58,12 @@ export function buildSenderVisual(name: string): {
   return { initials, tint: TINTS[hash % TINTS.length] ?? "a" };
 }
 
-function isNoiseConversation(id: string, threadType: string): boolean {
-  if (SKIP_CONVERSATION_PREFIXES.some((prefix) => id.startsWith(prefix))) return true;
-  return threadType === "space" || threadType === "streamofnotifications" || threadType === "notes";
-}
-
-function resolveTeamsWorkspaceName(upn: string): string {
-  const domain = upn.split("@")[1]?.split(".")[0];
-  if (domain === undefined || domain.length === 0) return "Microsoft Teams";
-  return `${domain.slice(0, 1).toUpperCase()}${domain.slice(1)}`;
-}
-
 const SUPPORTED_TEAMS_MESSAGE_TYPES = new Set([
   "Text",
   "RichText/Html",
   "RichText/Media_Card",
   "RichText/Media_GenericFile",
 ]);
-
-function isDmConversation(id: string, threadType: string): boolean {
-  if (threadType === "chat" || id.includes("@unq.gbl.spaces")) return true;
-  return threadType.length === 0 && !id.includes("@thread.tacv2");
-}
-
-function resolveConversationNameAndTopic(
-  threadProps: Record<string, unknown>,
-  lastMsg: Record<string, unknown>,
-  isDm: boolean,
-): { readonly name: string; readonly topic: string; readonly memberCount: number } {
-  const lastPreview = stripTeamsHtml(asString(lastMsg["content"])).slice(0, 140);
-  const rawTopic = asString(threadProps["topic"]) || asString(threadProps["spaceThreadTopic"]);
-  const fallback = isDm ? asString(lastMsg["imdisplayname"]) || "Direct message" : "General";
-  const defaultMembers = isDm ? 2 : 0;
-  return {
-    name: rawTopic || fallback,
-    topic: isDm ? lastPreview : rawTopic || lastPreview,
-    memberCount: Number(threadProps["memberCount"] ?? defaultMembers) || 0,
-  };
-}
-
-function parseSingleTeamsConversation(
-  raw: unknown,
-  workspaceName: string,
-): ParsedTeamsConversation | undefined {
-  const item = asRecord(raw);
-  const id = asString(item["id"]);
-  if (id.length === 0) return undefined;
-  const threadProps = asRecord(item["threadProperties"]);
-  const threadType = asString(threadProps["threadType"]).toLowerCase();
-  if (isNoiseConversation(id, threadType)) return undefined;
-  const lastMsg = asRecord(item["lastMessage"]);
-  const lastMessageMs =
-    Date.parse(asString(lastMsg["originalarrivaltime"] ?? lastMsg["composetime"])) || Date.now();
-  const isDm = isDmConversation(id, threadType);
-  const meta = resolveConversationNameAndTopic(threadProps, lastMsg, isDm);
-  return {
-    externalId: id,
-    kind: isDm ? "dm" : "channel",
-    workspaceName,
-    name: meta.name,
-    topic: meta.topic,
-    unreadCount: 0,
-    memberCount: meta.memberCount,
-    peerName: isDm ? meta.name : undefined,
-    lastMessageMs,
-  };
-}
-
-/** Parses raw Teams Chat Service conversation items into Airdust channels and DMs. */
-export function parseTeamsConversations(
-  rawList: ReadonlyArray<unknown>,
-  upn: string,
-): ReadonlyArray<ParsedTeamsConversation> {
-  const workspaceName = resolveTeamsWorkspaceName(upn);
-  const results: Array<ParsedTeamsConversation> = [];
-  for (const raw of rawList) {
-    const parsed = parseSingleTeamsConversation(raw, workspaceName);
-    if (parsed !== undefined) results.push(parsed);
-  }
-  results.sort((a, b) => b.lastMessageMs - a.lastMessageMs);
-  return results;
-}
 
 function resolveTeamsParentId(
   raw: Record<string, unknown>,

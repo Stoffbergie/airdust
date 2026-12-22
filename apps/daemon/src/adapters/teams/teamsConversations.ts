@@ -1,0 +1,191 @@
+// @effect-diagnostics globalDate:off
+import { asRecord, asString } from "../jsonValue.ts";
+import { stripTeamsHtml } from "./teamsParser.ts";
+
+/** Parsed Teams channel, group chat, or direct message. `name` is absent when Teams sends none. */
+export interface ParsedTeamsConversation {
+  readonly externalId: string;
+  readonly kind: "channel" | "dm";
+  readonly isGroup: boolean;
+  readonly workspaceName: string;
+  readonly name?: string | undefined;
+  readonly memberNames: ReadonlyArray<string>;
+  readonly peerMri?: string | undefined;
+  readonly topic: string;
+  readonly unreadCount: number;
+  readonly memberCount: number;
+  readonly lastMessageMs: number;
+}
+
+interface TeamsIdentity {
+  readonly upn: string;
+  readonly oid: string;
+}
+
+const NOISE_THREAD_TYPES = new Set(["streamofnotifications", "notes"]);
+const IGNORED_ID_PREFIXES = ["48:", "19:meeting_"];
+const ONE_TO_ONE_THREAD_RE = /^19:([0-9a-f-]{36})_([0-9a-f-]{36})@unq\.gbl\.spaces$/i;
+const MAX_LISTED_NAMES = 3;
+
+function resolveTenantName(upn: string): string {
+  const domain = upn.split("@")[1]?.split(".")[0];
+  if (domain === undefined || domain.length === 0) return "Microsoft Teams";
+  return `${domain.slice(0, 1).toUpperCase()}${domain.slice(1)}`;
+}
+
+function isIgnoredThread(id: string, threadType: string): boolean {
+  const isIgnoredId = IGNORED_ID_PREFIXES.some((prefix) => id.startsWith(prefix));
+  return isIgnoredId || NOISE_THREAD_TYPES.has(threadType);
+}
+
+function isChannelThread(id: string, threadType: string): boolean {
+  return threadType === "space" || threadType === "topic" || id.includes("@thread.tacv2");
+}
+
+function collectTeamNames(rawList: ReadonlyArray<unknown>): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const raw of rawList) {
+    const item = asRecord(raw);
+    const props = asRecord(item["threadProperties"]);
+    if (asString(props["threadType"]).toLowerCase() !== "space") continue;
+    const name = asString(props["spaceThreadTopic"]) || asString(props["topic"]);
+    if (name.length === 0) continue;
+    names.set(asString(item["id"]), name);
+    const groupId = asString(props["groupId"]);
+    if (groupId.length > 0) names.set(groupId, name);
+  }
+  return names;
+}
+
+function resolveChannelName(threadProps: Record<string, unknown>, threadType: string): string {
+  if (threadType === "space") return "General";
+  return asString(threadProps["topicThreadTopic"]) || asString(threadProps["topic"]) || "General";
+}
+
+function resolveTeamName(
+  externalId: string,
+  threadProps: Record<string, unknown>,
+  teamNames: ReadonlyMap<string, string>,
+): string {
+  return (
+    asString(threadProps["spaceThreadTopic"]) ||
+    teamNames.get(externalId) ||
+    teamNames.get(asString(threadProps["spaceThreadId"])) ||
+    teamNames.get(asString(threadProps["groupId"])) ||
+    ""
+  );
+}
+
+function resolvePeerMri(externalId: string, selfOid: string): string | undefined {
+  const match = ONE_TO_ONE_THREAD_RE.exec(externalId);
+  if (match === null) return undefined;
+  const peerOid = [match[1], match[2]].find((oid) => oid?.toLowerCase() !== selfOid.toLowerCase());
+  return peerOid === undefined ? undefined : `8:orgid:${peerOid.toLowerCase()}`;
+}
+
+function readPeerName(
+  lastMessage: Record<string, unknown>,
+  peerMri: string | undefined,
+): ReadonlyArray<string> {
+  const name = asString(lastMessage["imdisplayname"]);
+  if (peerMri === undefined || name.length === 0) return [];
+  return asString(lastMessage["from"]).toLowerCase().endsWith(peerMri) ? [name] : [];
+}
+
+function readOtherMemberNames(
+  rawMembers: ReadonlyArray<unknown>,
+  selfOid: string,
+): ReadonlyArray<string> {
+  const names: Array<string> = [];
+  for (const raw of rawMembers) {
+    const member = asRecord(raw);
+    if (asString(member["id"]).toLowerCase().includes(selfOid.toLowerCase())) continue;
+    const name = asString(member["displayName"]) || asString(member["friendlyName"]);
+    if (name.length > 0) names.push(name);
+  }
+  return names;
+}
+
+function parseSingleTeamsConversation(
+  raw: unknown,
+  identity: TeamsIdentity,
+  teamNames: ReadonlyMap<string, string>,
+): ParsedTeamsConversation | undefined {
+  const item = asRecord(raw);
+  const externalId = asString(item["id"]);
+  const threadProps = asRecord(item["threadProperties"]);
+  const threadType = asString(threadProps["threadType"]).toLowerCase();
+  if (externalId.length === 0 || isIgnoredThread(externalId, threadType)) return undefined;
+  const lastMsg = asRecord(item["lastMessage"]);
+  const lastPreview = stripTeamsHtml(asString(lastMsg["content"])).slice(0, 140);
+  const lastMessageMs =
+    Date.parse(asString(lastMsg["originalarrivaltime"] ?? lastMsg["composetime"])) || 0;
+  const tenantName = resolveTenantName(identity.upn);
+  const members = Array.isArray(item["members"]) ? item["members"] : [];
+  const memberCount = Number(threadProps["memberCount"]) || members.length;
+  const shared = { externalId, unreadCount: 0, lastMessageMs };
+  if (isChannelThread(externalId, threadType)) {
+    const teamName = resolveTeamName(externalId, threadProps, teamNames);
+    return {
+      ...shared,
+      kind: "channel",
+      topic: "",
+      isGroup: true,
+      workspaceName: teamName.length > 0 ? `${tenantName} · ${teamName}` : tenantName,
+      name: resolveChannelName(threadProps, threadType),
+      memberNames: [],
+      memberCount,
+    };
+  }
+  const peerMri = resolvePeerMri(externalId, identity.oid);
+  const memberNames = readOtherMemberNames(members, identity.oid);
+  return {
+    ...shared,
+    kind: "dm",
+    topic: lastPreview,
+    isGroup: peerMri === undefined,
+    workspaceName: tenantName,
+    name: asString(threadProps["topic"]) || undefined,
+    memberNames: memberNames.length > 0 ? memberNames : readPeerName(lastMsg, peerMri),
+    peerMri,
+    memberCount: peerMri === undefined ? memberCount : 2,
+  };
+}
+
+/** Parses raw Teams Chat Service conversation items into Airdust channels and DMs, newest first. */
+export function parseTeamsConversations(
+  rawList: ReadonlyArray<unknown>,
+  identity: TeamsIdentity,
+): ReadonlyArray<ParsedTeamsConversation> {
+  const teamNames = collectTeamNames(rawList);
+  const results: Array<ParsedTeamsConversation> = [];
+  for (const raw of rawList) {
+    const parsed = parseSingleTeamsConversation(raw, identity, teamNames);
+    if (parsed !== undefined) results.push(parsed);
+  }
+  return results.sort((a, b) => b.lastMessageMs - a.lastMessageMs);
+}
+
+function joinNames(names: ReadonlyArray<string>): string {
+  const listed = names.slice(0, MAX_LISTED_NAMES).join(", ");
+  const hidden = names.length - MAX_LISTED_NAMES;
+  return hidden > 0 ? `${listed} +${String(hidden)}` : listed;
+}
+
+/**
+ * Names a conversation after its topic or the other people in it, never after the signed-in user.
+ * `otherSenderNames` holds everyone else seen writing in the conversation.
+ */
+export function resolveTeamsConversationName(
+  conv: ParsedTeamsConversation,
+  otherSenderNames: ReadonlyArray<string>,
+): string {
+  if (conv.name !== undefined) return conv.name;
+  const isRosterNamed =
+    conv.memberNames.length > 0 && conv.memberNames.length >= conv.memberCount - 1;
+  const names = isRosterNamed
+    ? conv.memberNames
+    : [...new Set([...conv.memberNames, ...otherSenderNames])];
+  if (names.length === 0) return conv.isGroup ? "Group chat" : "Direct message";
+  return conv.isGroup ? joinNames(names) : (names[0] ?? "Direct message");
+}
