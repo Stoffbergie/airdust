@@ -8,10 +8,6 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { parseEmlxBuffer } from "../adapters/mail/emlxParser.ts";
-import {
-  captureSparseMailSnapshot,
-  diffSparseMailSnapshots,
-} from "../adapters/mail/envelopeReader.ts";
 import { syncNotesFromDisk } from "../adapters/syncNotesReminders.ts";
 import { DaemonServer } from "../server/DaemonServer.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
@@ -431,7 +427,7 @@ describe("Transactional safety, scoping, MIME parsing, and restart durability", 
     ndb.close();
   });
 
-  it("decodes nested multipart/alternative base64 MIME and compares label tuples numerically", () => {
+  it("decodes nested multipart/alternative base64 MIME", () => {
     const raw = [
       'Content-Type: multipart/mixed; boundary="OUTER"',
       "",
@@ -448,20 +444,5 @@ describe("Transactional safety, scoping, MIME parsing, and restart durability", 
     ].join("\r\n");
     const parsed = parseEmlxBuffer(Buffer.from(`${String(Buffer.byteLength(raw))}\n${raw}\n`));
     expect(parsed.textBody).toBe("Hello nested MIME world!");
-
-    const dir = makeTempDir("airdust-lbl-");
-    const envPath = NodePath.join(dir, "Envelope Index");
-    const db = new DatabaseSync(envPath);
-    db.exec(`
-      CREATE TABLE messages (ROWID INTEGER PRIMARY KEY, mailbox INTEGER, read INTEGER, deleted INTEGER, flagged INTEGER);
-      CREATE TABLE labels (message_id INTEGER, mailbox_id INTEGER);
-      INSERT INTO messages VALUES (9, 1, 1, 0, 0), (10, 1, 1, 0, 0);
-      INSERT INTO labels VALUES (9, 1), (10, 1);
-    `);
-    const snap1 = captureSparseMailSnapshot(envPath);
-    db.exec(`DELETE FROM labels WHERE message_id = 9`);
-    const snap2 = captureSparseMailSnapshot(envPath);
-    db.close();
-    expect(diffSparseMailSnapshots(snap1, snap2).labelChanges).toBe(1);
   });
 });

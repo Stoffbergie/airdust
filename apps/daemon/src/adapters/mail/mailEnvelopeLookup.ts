@@ -1,11 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { DatabaseSync } from "node:sqlite";
 
-import { sqlAll } from "../../store/queryRows.ts";
 import {
-  identifyEnvelopeRow,
-  type MailEnvelopeIdentity,
-  type RawEnvelopeIdentity,
+  type MailEnvelopeRecord,
+  readEnvelopesByMessageId,
+  readEnvelopesByRowId,
 } from "./envelopeReader.ts";
 import { isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
 import { decodeUrlSegment, findEnvelopeIndex, isInboxPath } from "./mailPaths.ts";
@@ -101,52 +100,11 @@ function readMailboxRoles(db: DatabaseSync): {
   return { inboxIds, accountsWithArchive: accountsWithArchive.difference(gmailAccounts) };
 }
 
-function readEnvelopeIdentities(
-  db: DatabaseSync,
-  condition: string,
-  values: ReadonlyArray<number | string>,
-): Array<MailEnvelopeIdentity> {
-  return sqlAll<RawEnvelopeIdentity>(
-    db,
-    `SELECT m.ROWID AS rowId, m.global_message_id AS globalId, m.date_received AS dateReceived,
-            mb.url AS mailboxUrl, coalesce(a.address, '') AS senderEmail,
-            coalesce(mgd.message_id_header, '') AS rfcMessageId
-     FROM messages m
-     JOIN mailboxes mb ON mb.ROWID = m.mailbox
-     LEFT JOIN addresses a ON a.ROWID = m.sender
-     LEFT JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id
-     WHERE m.deleted = 0 AND ${condition}`,
-    JSON.stringify(values),
-  ).flatMap((row) => identifyEnvelopeRow(row) ?? []);
-}
-
-/** Reads what Apple Mail has now under some numbers, whichever mailbox it is in. */
-function readEnvelopesByRowId(
-  db: DatabaseSync,
-  rowIds: ReadonlyArray<number>,
-): Array<MailEnvelopeIdentity> {
-  return readEnvelopeIdentities(db, `m.ROWID IN (SELECT value FROM json_each(?))`, rowIds);
-}
-
-/** Reads every copy Apple Mail has now of some messages, whichever mailbox it is in. */
-function readEnvelopesByMessageId(
-  db: DatabaseSync,
-  messageIds: ReadonlyArray<string>,
-): Array<MailEnvelopeIdentity> {
-  return readEnvelopeIdentities(
-    db,
-    `m.global_message_id IN (
-       SELECT ROWID FROM message_global_data
-       WHERE message_id_header IN (SELECT value FROM json_each(?)))`,
-    messageIds,
-  );
-}
-
 /** Everything in the index that may be one of the messages, by number or else by Message-ID. */
 function readCandidates(
   db: DatabaseSync,
   messages: ReadonlyArray<StoredMailIdentity>,
-): Array<MailEnvelopeIdentity> {
+): Array<MailEnvelopeRecord> {
   const numbered = readEnvelopesByRowId(
     db,
     messages.map((stored) => Number(stored.external_id)),

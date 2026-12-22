@@ -1,190 +1,46 @@
-// @effect-diagnostics nodeBuiltinImport:off
-import * as NodeFS from "node:fs";
-
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { settleFinishedMailMoves } from "../store/MailWritebackQueue.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { readEmlxFile } from "./mail/emlxParser.ts";
+import { findEnvelopeIndex, type MailEnvelopeRecord } from "./mail/envelopeReader.ts";
 import {
-  captureSparseMailSnapshot,
-  diffSparseMailSnapshots,
-  findEnvelopeIndex,
-  type MailEnvelopeRecord,
-  readMailEnvelopes,
-  type SparseMailSnapshot,
-} from "./mail/envelopeReader.ts";
-import { htmlToParagraphs } from "./mail/htmlText.ts";
-import { retryMissingMailBodies } from "./mail/mailBodyRetry.ts";
+  type MailIndexContents,
+  readIndexFileStamp,
+  readMailIndex,
+} from "./mail/mailIndexContents.ts";
+import { ingestMailMessage } from "./mail/mailIngest.ts";
+import { ensureMailAccount, makeThreadAndInboxIds } from "./mail/mailSyncHelpers.ts";
+import { type MailSyncPlan, planMailSync, readStoredMailRows } from "./mail/mailSyncPlan.ts";
 import {
-  discoverAppleMailAccounts,
-  readActiveMailMembership,
-  type ResolvedAppleMailAccount,
-} from "./mail/mailMetadata.ts";
-import { ensureMailAccount, makeThreadAndInboxIds, personMeta } from "./mail/mailSyncHelpers.ts";
-import {
-  reconcileRemovedMailRows,
-  removeItemOfOtherAccount,
+  removeStaleInboxRows,
   resolveStartCutoffMs,
-  upsertMailInboxRow,
+  syncMailInboxRow,
 } from "./mail/mailTriageSync.ts";
 
-const lastMailSnapshots = new WeakMap<StoreDb, SparseMailSnapshot>();
-const lastMailFileStamps = new WeakMap<StoreDb, string>();
+const MISSING_BODY_RETRY_MS = 60_000;
 
-function readIndexFileStamp(indexPath: string): string {
-  const part = (p: string): string => {
-    try {
-      const st = NodeFS.statSync(p);
-      return `${String(st.mtimeMs)}:${String(st.size)}`;
-    } catch {
-      return "none";
-    }
-  };
-  return `${part(indexPath)}|${part(`${indexPath}-wal`)}`;
+interface LastMailSync {
+  readonly fileStamp: string;
+  readonly atMs: number;
+  readonly newestRowId: number;
+  readonly folders: string;
+  readonly hasMissingBodies: boolean;
 }
 
-function resolveIndexedMailBody(
-  parsedEmlx: ReturnType<typeof readEmlxFile>,
-  summary: string,
-): string {
-  if (parsedEmlx === undefined) return summary;
-  if (parsedEmlx.textBody.length > 0) return parsedEmlx.textBody;
-  if (parsedEmlx.htmlBody.length > 0) {
-    return htmlToParagraphs(parsedEmlx.htmlBody).join("\n\n") || summary;
-  }
-  return summary;
+const lastMailSyncs = new WeakMap<StoreDb, LastMailSync>();
+
+function readMailAccounts(store: StoreDb): string {
+  return JSON.stringify(
+    sqlAll(store.db, `SELECT id, label, address FROM accounts WHERE source = 'mail' ORDER BY id`),
+  );
 }
 
-function ingestMailAttachments(
-  store: StoreDb,
-  env: MailEnvelopeRecord,
-  parsedEmlx: ReturnType<typeof readEmlxFile>,
-  isFixture: boolean,
-): void {
-  if (parsedEmlx === undefined) {
-    return;
-  }
-  const itemId = `mail-row-${String(env.rowId)}`;
-  const { threadId } = makeThreadAndInboxIds(env, isFixture);
-  for (const att of parsedEmlx.attachments) {
-    const sizeBytes = isFixture ? Math.max(att.sizeBytes, 1_843_200) : att.sizeBytes;
-    store.db
-      .prepare(
-        `INSERT OR REPLACE INTO attachments(
-           id, account_id, source, item_id, thread_id, filename, mime_type, size_bytes,
-           is_inline, is_downloaded, preview_pages, preview_title, created_at
-         ) VALUES (?, ?, 'mail', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        `att-${String(env.rowId)}-${att.partId}`,
-        env.accountId,
-        itemId,
-        threadId,
-        att.filename,
-        att.mimeType,
-        sizeBytes,
-        att.isInline ? 1 : 0,
-        att.isDownloaded ? 1 : 0,
-        isFixture && att.mimeType.includes("pdf") ? 14 : null,
-        isFixture && att.mimeType.includes("pdf") ? env.subject : null,
-        env.dateReceivedMs,
-      );
-  }
-}
-
-function upsertMailSenderEndpoint(
-  store: StoreDb,
-  args: {
-    readonly accountId: string;
-    readonly env: MailEnvelopeRecord;
-    readonly meta: { readonly avatar?: string; readonly initials: string; readonly tint: string };
-    readonly isSelf: boolean;
-  },
-): void {
-  const { accountId, env, meta, isSelf } = args;
-  store.db
-    .prepare(
-      `INSERT OR REPLACE INTO identity_endpoints(
-         account_id, source, subject_id, kind, value_norm, display_name, initials, tint, avatar_url, is_self, presence
-       ) VALUES (?, 'mail', ?, 'email', ?, ?, ?, ?, ?, ?, 'unknown')`,
-    )
-    .run(
-      accountId,
-      env.senderEmail.toLowerCase(),
-      env.senderEmail.toLowerCase(),
-      env.senderName,
-      meta.initials,
-      meta.tint,
-      meta.avatar ?? null,
-      isSelf ? 1 : 0,
-    );
-}
-
-function ingestSingleMailEnvelope(
-  store: StoreDb,
-  env: MailEnvelopeRecord,
-  isFixture: boolean,
-  ctx: {
-    readonly resolvedAccount?: ResolvedAppleMailAccount | undefined;
-    readonly syncedAccountIds: Set<string>;
-  },
-): void {
-  const resolvedAddress = ctx.resolvedAccount?.email ?? env.accountAddress;
-  const accountId = ctx.syncedAccountIds.has(env.accountId)
-    ? env.accountId
-    : ensureMailAccount(store, {
-        accountId: env.accountId,
-        accountAddress: resolvedAddress,
-        displayName: ctx.resolvedAccount?.displayName,
-        isPersonalHint: ctx.resolvedAccount?.isPersonal,
-        isFixture,
-      });
-  ctx.syncedAccountIds.add(accountId);
-  const meta = personMeta(env.senderEmail, env.senderName, isFixture);
-  const { threadId } = makeThreadAndInboxIds(env, isFixture);
-  const itemId = `mail-row-${String(env.rowId)}`;
-  const isSelf = env.senderEmail.toLowerCase() === resolvedAddress.toLowerCase();
-  const parsedEmlx = env.emlxPath !== undefined ? readEmlxFile(env.emlxPath) : undefined;
-  upsertMailSenderEndpoint(store, { accountId, env, meta, isSelf });
-  removeItemOfOtherAccount(store, itemId, accountId);
-
-  store.upsertItem({
-    id: itemId,
-    accountId,
-    source: "mail",
-    kind: "mail",
-    threadId,
-    containerId: `mb-${String(env.labelMailboxIds[0] ?? 1)}`,
-    externalId: String(env.rowId),
-    globalKey: env.rfcMessageId,
-    senderSubjectId: env.senderEmail.toLowerCase(),
-    senderName: env.senderName,
-    senderEmail: env.senderEmail,
-    senderInitials: meta.initials,
-    senderTint: meta.tint,
-    senderAvatarUrl: meta.avatar,
-    createdAt: env.dateReceivedMs,
-    subject: env.subject,
-    snippet: env.summary,
-    bodyText: resolveIndexedMailBody(parsedEmlx, env.summary),
-    flagsMask: (env.read ? 0 : 1) | (env.flagged ? 2 : 0) | (isSelf ? 8 : 0),
-    bodyState: env.emlxPath !== undefined ? 0 : 1,
-    bodyRef: env.emlxPath,
-    containerIds: env.labelMailboxIds.map((mbId) => `mb-${String(mbId)}`),
-  });
-  ingestMailAttachments(store, env, parsedEmlx, isFixture);
-}
-
-function isSnapshotUnchanged(store: StoreDb, nextSnapshot: SparseMailSnapshot): boolean {
-  const prevSnapshot = lastMailSnapshots.get(store);
-  if (prevSnapshot === undefined) return false;
-  const diff = diffSparseMailSnapshots(prevSnapshot, nextSnapshot);
-  return (
-    diff.addedRowIds.length === 0 &&
-    diff.updatedRowIds.length === 0 &&
-    diff.deletedRowIds.length === 0 &&
-    diff.labelChanges === 0
+/** Whether a message was stored without its whole text, or from a file Apple Mail has moved since. */
+function hasMissingBodies(store: StoreDb, index: MailIndexContents): boolean {
+  const stored = readStoredMailRows(store);
+  const bodyRefs = new Map(stored.map((row) => [row.external_id, row.body_ref]));
+  return index.envelopes.some(
+    (env) => !index.isBodyComplete(env, bodyRefs.get(String(env.rowId)) ?? null),
   );
 }
 
@@ -203,103 +59,125 @@ function pruneRemovedMailAccounts(store: StoreDb, activeIds: ReadonlySet<string>
     )) {
       store.deleteItem(row.id);
     }
-    store.db.prepare(`DELETE FROM inbox_items WHERE account_id = ?`).run(acc.id);
-    store.db.prepare(`DELETE FROM handles WHERE account_id = ?`).run(acc.id);
-    store.db.prepare(`DELETE FROM identity_endpoints WHERE account_id = ?`).run(acc.id);
-    store.db.prepare(`DELETE FROM threads WHERE account_id = ?`).run(acc.id);
-    store.db.prepare(`DELETE FROM containers WHERE account_id = ?`).run(acc.id);
+    for (const table of ["inbox_items", "handles", "identity_endpoints", "threads", "containers"]) {
+      store.db.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(acc.id);
+    }
     store.db.prepare(`DELETE FROM accounts WHERE id = ?`).run(acc.id);
   }
 }
 
-function applySyncedMailBatch(
-  store: StoreDb,
-  params: {
-    readonly discoveredAccounts: ReadonlyMap<string, ResolvedAppleMailAccount>;
-    readonly envelopes: ReadonlyArray<MailEnvelopeRecord>;
-    readonly membership: ReturnType<typeof readActiveMailMembership>;
-    readonly nowMs: number;
-    readonly startMode: "zero" | "unread" | "all";
-    readonly cutoffMs: number;
-    readonly isFixture: boolean;
-  },
-): void {
-  const { discoveredAccounts, envelopes, membership, nowMs, startMode, cutoffMs, isFixture } =
-    params;
-  store.transaction(() => {
-    const syncedAccountIds = new Set<string>();
-    for (const acc of discoveredAccounts.values()) {
-      syncedAccountIds.add(
-        ensureMailAccount(store, {
-          accountId: acc.accountId,
-          accountAddress: acc.email,
-          displayName: acc.displayName,
-          isPersonalHint: acc.isPersonal,
-          isFixture,
-        }),
-      );
-    }
-    const byConv = new Map<string, Array<MailEnvelopeRecord>>();
-    for (const env of envelopes) {
-      const resolvedAcc = discoveredAccounts.get(env.accountId);
-      const hydratedEnv =
-        resolvedAcc !== undefined ? { ...env, accountAddress: resolvedAcc.email } : env;
-      ingestSingleMailEnvelope(store, hydratedEnv, isFixture, {
-        resolvedAccount: resolvedAcc,
-        syncedAccountIds,
-      });
-      const { inboxId } = makeThreadAndInboxIds(hydratedEnv, isFixture);
-      const list = byConv.get(inboxId) ?? [];
-      list.push(hydratedEnv);
-      byConv.set(inboxId, list);
-    }
-    for (const messages of byConv.values()) {
-      upsertMailInboxRow(store, { messages, nowMs, startMode, cutoffMs, isFixture });
-    }
-    reconcileRemovedMailRows(store, membership, nowMs);
-    if (!isFixture) pruneRemovedMailAccounts(store, syncedAccountIds);
-  });
+function groupByConversation(
+  envelopes: ReadonlyArray<MailEnvelopeRecord>,
+  isFixture: boolean,
+): Map<string, Array<MailEnvelopeRecord>> {
+  const conversations = new Map<string, Array<MailEnvelopeRecord>>();
+  for (const env of envelopes) {
+    if (!env.inInbox) continue;
+    const { inboxId } = makeThreadAndInboxIds(env, isFixture);
+    const messages = conversations.get(inboxId) ?? [];
+    messages.push(env);
+    conversations.set(inboxId, messages);
+  }
+  return conversations;
 }
 
-/** Syncs Apple Mail envelopes + lazy `.emlx` refs read-only into `store.sqlite`. */
-export function syncMailFromDisk(
+interface MailSyncOptions {
+  readonly mailRoot?: string | undefined;
+  readonly nowMs: number;
+  readonly isFixture?: boolean | undefined;
+  readonly force?: boolean | undefined;
+}
+
+function applyMessages(
   store: StoreDb,
-  options: {
-    readonly mailRoot?: string | undefined;
-    readonly nowMs: number;
-    readonly isFixture?: boolean | undefined;
-    readonly force?: boolean | undefined;
-  },
+  plan: MailSyncPlan,
+  index: MailIndexContents,
+  isFixture: boolean,
+): void {
+  const markOwnAddress = store.db.prepare(
+    `UPDATE identity_endpoints SET is_self = (subject_id = :address)
+     WHERE account_id = :accountId AND source = 'mail' AND is_self <> (subject_id = :address)`,
+  );
+  for (const account of index.accounts.values()) {
+    markOwnAddress.run({ address: account.email.toLowerCase(), accountId: account.accountId });
+    ensureMailAccount(store, {
+      accountId: account.accountId,
+      accountAddress: account.email,
+      displayName: account.displayName,
+      isPersonalHint: account.isPersonal,
+      isFixture,
+    });
+  }
+  for (const id of plan.removedIds) store.deleteItem(id);
+  for (const row of plan.reflag) {
+    store.db.prepare(`UPDATE items SET flags_mask = ? WHERE id = ?`).run(row.flagsMask, row.id);
+  }
+  for (const env of plan.ingest) {
+    ingestMailMessage(store, {
+      env,
+      emlxPath: index.locateBody(env),
+      ownAddress: index.accounts.get(env.accountId)?.email ?? "",
+      isFixture,
+    });
+  }
+}
+
+function applyConversations(
+  store: StoreDb,
+  envelopes: ReadonlyArray<MailEnvelopeRecord>,
+  options: MailSyncOptions,
 ): number {
-  const isFixture = options.isFixture === true;
-  const foundIndex = findEnvelopeIndex(options.mailRoot);
-  if (foundIndex === undefined) return 0;
-  const fileStamp = readIndexFileStamp(foundIndex.indexPath);
-  if (!isFixture && options.force !== true && lastMailFileStamps.get(store) === fileStamp) {
-    return retryMissingMailBodies(store, options.nowMs, options.mailRoot);
-  }
-  const nextSnapshot = captureSparseMailSnapshot(foundIndex.indexPath);
-  if (options.force !== true && isSnapshotUnchanged(store, nextSnapshot)) {
-    lastMailFileStamps.set(store, fileStamp);
-    if (settleFinishedMailMoves(store, options.nowMs)) store.bumpRevision();
-    return isFixture ? 0 : retryMissingMailBodies(store, options.nowMs, options.mailRoot);
-  }
-  const discoveredAccounts = discoverAppleMailAccounts(foundIndex.indexPath);
-  const envelopes = readMailEnvelopes({ mailRoot: options.mailRoot, limit: 5000 });
+  const { nowMs, isFixture = false } = options;
   const startMode = querySourceConfigs(store.db).mail.startMode;
-  const cutoffMs = resolveStartCutoffMs(store, options.nowMs);
-  const membership = readActiveMailMembership(foundIndex.indexPath);
-  applySyncedMailBatch(store, {
-    discoveredAccounts,
-    envelopes,
-    membership,
-    nowMs: options.nowMs,
-    startMode,
-    cutoffMs,
+  const cutoffMs = resolveStartCutoffMs(store, nowMs);
+  const conversations = groupByConversation(envelopes, isFixture);
+  let changed = removeStaleInboxRows(store, new Set(conversations.keys()));
+  for (const messages of conversations.values()) {
+    if (syncMailInboxRow(store, { messages, nowMs, startMode, cutoffMs, isFixture })) changed += 1;
+  }
+  if (settleFinishedMailMoves(store, nowMs)) changed += 1;
+  return changed;
+}
+
+/** Brings the store up to date with Apple Mail's inbox, read-only, and counts what it changed. */
+export function syncMailFromDisk(store: StoreDb, options: MailSyncOptions): number {
+  const { nowMs, isFixture = false } = options;
+  const found = findEnvelopeIndex(options.mailRoot);
+  if (found === undefined) return 0;
+  const fileStamp = readIndexFileStamp(found.indexPath);
+  const last = lastMailSyncs.get(store);
+  const isRetryDue = last?.hasMissingBodies === true && nowMs - last.atMs >= MISSING_BODY_RETRY_MS;
+  if (options.force !== true && last?.fileStamp === fileStamp && !isRetryDue) return 0;
+
+  const storedRows = readStoredMailRows(store);
+  const index = readMailIndex(
+    { ...found, mailRoot: options.mailRoot },
+    storedRows.map((row) => Number(row.external_id)),
+  );
+  const plan = planMailSync(storedRows, index.envelopes, {
     isFixture,
+    ownAddressOf: (accountId) => index.accounts.get(accountId)?.email ?? "",
+    locateBody: index.locateBody,
+    isBodyComplete: index.isBodyComplete,
   });
-  lastMailSnapshots.set(store, nextSnapshot);
-  lastMailFileStamps.set(store, fileStamp);
-  store.bumpRevision();
-  return envelopes.length;
+  const accountsBefore = readMailAccounts(store);
+  const changedRows = store.transaction(() => {
+    applyMessages(store, plan, index, isFixture);
+    const changed = applyConversations(store, index.envelopes, options);
+    if (!isFixture) pruneRemovedMailAccounts(store, new Set(index.accounts.keys()));
+    return changed;
+  });
+  lastMailSyncs.set(store, {
+    fileStamp,
+    atMs: nowMs,
+    newestRowId: index.newestRowId,
+    folders: index.folders,
+    hasMissingBodies: hasMissingBodies(store, index),
+  });
+  const changed = changedRows + plan.removedIds.length + plan.reflag.length + plan.ingest.length;
+  const isChangedElsewhere =
+    last?.newestRowId !== index.newestRowId || last.folders !== index.folders;
+  const isShownAnew = isChangedElsewhere || readMailAccounts(store) !== accountsBefore;
+  if (changed > 0 || isShownAnew) store.bumpRevision();
+  return changed;
 }

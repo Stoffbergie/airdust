@@ -1,4 +1,4 @@
-import type { MailEnvelopeIdentity } from "./envelopeReader.ts";
+import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 
 /** What the store remembers of a message, enough to recognise it in Apple Mail's index. */
 export interface StoredMailIdentity {
@@ -14,7 +14,7 @@ export interface StoredMailIdentity {
  * rebuilt index gives the same numbers to other messages. A Message-ID alone does not either,
  * because scanners and report senders use the same one again.
  */
-export function isSameMessage(stored: StoredMailIdentity, env: MailEnvelopeIdentity): boolean {
+export function isSameMessage(stored: StoredMailIdentity, env: MailEnvelopeRecord): boolean {
   return (
     stored.account_id === env.accountId &&
     stored.global_key === env.rfcMessageId &&
