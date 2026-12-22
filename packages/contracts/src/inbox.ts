@@ -219,7 +219,7 @@ export type SnoozePresetView = typeof SnoozePresetView.Type;
 
 /** Live day availability bar and event-anchored presets for the Snooze popover. */
 export const SnoozeContextView = Schema.Struct({
-  nextFreeLabel: Schema.String,
+  nextFreeLabel: Schema.optional(Schema.String),
   windowStartHour: Schema.Number,
   windowEndHour: Schema.Number,
   busyBlocks: Schema.Array(

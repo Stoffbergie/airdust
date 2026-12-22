@@ -23,6 +23,7 @@ const ADDED_COLUMNS = [
   { table: "calendar_events", column: "is_recurring", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "local_calendar_overrides", column: "provider_base", type: "TEXT" },
   { table: "local_triage_intent", column: "seen_arrived_at", type: "INTEGER" },
+  { table: "local_triage_intent", column: "woke_at", type: "INTEGER" },
   { table: "reminders_index", column: "is_all_day", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "reminders_index", column: "notes", type: "TEXT NOT NULL DEFAULT ''" },
 ] as const;

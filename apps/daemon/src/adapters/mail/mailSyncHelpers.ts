@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 
@@ -15,51 +14,6 @@ const FIXTURE_AVATARS: Record<
   "kgomotso@apple-dev.example": { avatar: "/avatars/kgomotso.jpg", initials: "KD", tint: "g" },
   "dirk@tidewell.co": { initials: "DB", tint: "e" },
 };
-
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-const MONTH_NAMES = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
-
-export function formatShortTime(ts: number, useUtc = true): string {
-  const d = new Date(ts);
-  const h = useUtc ? d.getUTCHours() : d.getHours();
-  const m = useUtc ? d.getUTCMinutes() : d.getMinutes();
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
-export function formatDayGroup(ts: number, nowMs: number, useUtc = true): string {
-  const d = new Date(ts);
-  const now = new Date(nowMs);
-  const dayStart = useUtc
-    ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
-    : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const nowStart = useUtc
-    ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-    : new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const diffDays = Math.round((nowStart - dayStart) / 86_400_000);
-  if (diffDays <= 0) {
-    return "Today";
-  }
-  if (diffDays === 1) {
-    return "Yesterday";
-  }
-  const dow = DAY_NAMES[useUtc ? d.getUTCDay() : d.getDay()] ?? "Mon";
-  const mon = MONTH_NAMES[useUtc ? d.getUTCMonth() : d.getMonth()] ?? "Jan";
-  const dayNum = useUtc ? d.getUTCDate() : d.getDate();
-  return `${dow} ${String(dayNum)} ${mon}`;
-}
 
 const RFC2047_WORD_RE = /=\?([^?]+)\?([bq])\?([^?]*)\?=/gi;
 const RFC2047_RUN_RE = /(?:=\?[^?]+\?[bq]\?[^?]*\?=(?:\s+(?==\?))?)+/gi;

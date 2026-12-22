@@ -1,14 +1,11 @@
+import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
+
 import { forgetFinishedMailMove, settleFinishedMailMoves } from "../../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import type { MailMembershipSets } from "./mailMetadata.ts";
-import {
-  formatDayGroup,
-  formatShortTime,
-  makeThreadAndInboxIds,
-  personMeta,
-} from "./mailSyncHelpers.ts";
+import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
 
 export function resolveStartCutoffMs(store: StoreDb, nowMs: number): number {
   const existing = sqlGet<{ readonly cursor_value: string }>(
@@ -153,8 +150,8 @@ export function upsertMailInboxRow(store: StoreDb, options: MailThreadSync): voi
       newest.senderName,
       newest.subject,
       newest.summary,
-      formatShortTime(newest.dateReceivedMs, isFixture),
-      formatDayGroup(newest.dateReceivedMs, nowMs, isFixture),
+      formatClock(newest.dateReceivedMs, isFixture),
+      formatDayLabel(newest.dateReceivedMs, nowMs, isFixture),
       newest.dateReceivedMs,
       meta.initials,
       meta.tint,

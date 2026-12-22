@@ -1,6 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 import { useRef } from "react";
 
+import { formatReceivedAt } from "../lib/pastTime.ts";
 import { useMailTriageShortcuts } from "../lib/useMailTriageShortcuts.ts";
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
@@ -94,7 +95,7 @@ function LatestMailMessage(props: {
   const { item, detailLoaded, accountAddress, latest } = props;
   const senderName = latest?.senderName ?? item.sender;
   const senderEmail = latest?.senderEmail ?? item.senderEmail;
-  const dateLabel = `${item.group}, ${latest?.time ?? item.time}`;
+  const dateLabel = formatReceivedAt(latest?.createdAt ?? item.arrivedAt);
   const toList = latest?.toList ?? [accountAddress];
 
   return (

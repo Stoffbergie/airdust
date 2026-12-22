@@ -14,6 +14,7 @@ import {
 } from "../adapters/mail/envelopeReader.ts";
 import { syncNotesFromDisk } from "../adapters/syncNotesReminders.ts";
 import { DaemonServer } from "../server/DaemonServer.ts";
+import { setInboxItemState } from "./InboxMutations.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { runScopedSearch } from "./SearchEngine.ts";
 import { StoreDb } from "./StoreDb.ts";
@@ -304,10 +305,11 @@ describe("Transactional safety, scoping, MIME parsing, and restart durability", 
       );
       expect(edited?.account_id).toBe("calendar:work");
 
-      await server.runtime.dispatchUiRpc("inbox.snooze", {
+      setInboxItemState(server.runtime.store, {
         id: "mail-501",
-        label: "Expired",
-        wakeAt: server.runtime.nowMs() - 60_000,
+        state: "snoozed",
+        snoozeLabel: "Expired",
+        snoozedUntil: server.runtime.nowMs() - 60_000,
       });
       await server.runtime.dispatchUiRpc("workspace.snapshot", {});
       const woke = sqlGet<{ readonly state: string }>(

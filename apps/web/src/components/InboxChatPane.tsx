@@ -1,5 +1,6 @@
 import { Check, Clock } from "lucide-react";
 
+import { formatReceivedDay } from "../lib/pastTime.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
@@ -126,7 +127,7 @@ export function InboxChatPane({
       >
         <div className="mb-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
           <span className="h-px flex-1 bg-hairline" />
-          <span>{item.group}</span>
+          <span>{formatReceivedDay(item.arrivedAt)}</span>
           <span className="h-px flex-1 bg-hairline" />
         </div>
         <div className="flex flex-col gap-0.5">

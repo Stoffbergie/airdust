@@ -75,7 +75,7 @@ interface WorkspaceModalsProps {
     readonly attachments: ReadonlyArray<AttachedFileItem>;
   }) => Promise<boolean>;
   readonly onOpenSourceSetup: (source: SourceSetupId) => void;
-  readonly onSnoozeCurrent: (detail: string, wakeAt?: number) => void;
+  readonly onSnoozeCurrent: (label: string, wakeAt: number) => void;
 }
 
 /** Modal host connecting all overlays to live `airdustd` RPC queries and mutations. */
@@ -135,10 +135,9 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
       return (
         <SnoozeModal
           context={props.snoozeContext}
-          nowMs={props.nowMs}
           onClose={props.onClose}
-          onPick={(detail, wakeAt) => {
-            props.onSnoozeCurrent(detail, wakeAt);
+          onPick={(label, wakeAt) => {
+            props.onSnoozeCurrent(label, wakeAt);
             props.onClose();
           }}
         />

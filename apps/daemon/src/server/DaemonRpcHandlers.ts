@@ -7,10 +7,11 @@ import {
   updateAgentDraft,
 } from "../store/DraftMutations.ts";
 import { stageMailReply, stageNewMail, wakeDueSnoozedItems } from "../store/InboxMutations.ts";
-import { queryHoverPeek, querySnoozeContext } from "../store/InboxPeekQuery.ts";
+import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
 import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
+import { querySnoozeContext } from "../store/SnoozeContextQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
@@ -64,9 +65,14 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       nowMs: ctx.nowMs(),
       useUtc: ctx.mode === "local-fixtures",
     }) ?? null,
-  "inbox.snoozeContext": (ctx) => querySnoozeContext(ctx.store.db, ctx.nowMs()),
+  "inbox.snoozeContext": (ctx) =>
+    querySnoozeContext(ctx.store.db, {
+      nowMs: ctx.nowMs(),
+      useUtc: ctx.mode === "local-fixtures",
+    }),
   "mail.getDetail": (ctx, p) => queryMailThreadDetail(ctx.store.db, str(p, "inboxId")) ?? null,
-  "mail.listFolder": (ctx, p) => listMailFolderRpc(ctx.store, ctx.mode, p),
+  "mail.listFolder": (ctx, p) =>
+    listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
     const acc = resolveMailAccount(ctx.store, p, inboxId);
