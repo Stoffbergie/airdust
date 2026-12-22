@@ -9,7 +9,7 @@ import type {
 } from "@airdust/contracts";
 
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
-import { usePreferencesState } from "./usePreferencesState.ts";
+import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
 import {
   prefetchMailDetail,
   useChatLoader,
@@ -175,6 +175,14 @@ function createSelectionAndSearchHelpers(
   };
 }
 
+function resolveShortcuts(
+  snapshot: WorkspaceSnapshot | null,
+  setupStep: SourceSetupId | null,
+): AvailableShortcuts {
+  if (setupStep !== null) return "none";
+  return snapshot === null ? "settings-only" : "all";
+}
+
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
@@ -186,7 +194,7 @@ export function useAirdustWorkspace() {
     inspectedHistoryId: ui.inspectedHistoryId,
   });
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
-  const prefs = usePreferencesState(setupStep !== null, ui.setActiveModal);
+  const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), ui.setActiveModal);
   const activeChannelId =
     ui.activeChannelId || pickDefaultChannelId(slices.channels, slices.directMessages);
   const chatLoad = useChatLoader({

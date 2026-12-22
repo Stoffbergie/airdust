@@ -148,13 +148,10 @@ function registerDesktopIpcHandlers(args: {
 
   Electron.ipcMain.handle("airdust:set-launch-at-login", (_event, enabled: unknown) => {
     if (typeof enabled !== "boolean") return false;
+    Electron.app.setLoginItemSettings({ openAtLogin: enabled });
+    if (Electron.app.getLoginItemSettings().openAtLogin !== enabled) return false;
     args.updatePrefs({ launchAtLogin: enabled });
-    try {
-      Electron.app.setLoginItemSettings({ openAtLogin: enabled });
-      return true;
-    } catch {
-      return false;
-    }
+    return true;
   });
 
   Electron.ipcMain.handle("airdust:set-unload-on-close", (_event, enabled: unknown) => {

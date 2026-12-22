@@ -1,4 +1,5 @@
 import { useShortcut } from "@ui-sdk/react/shortcuts";
+import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
@@ -64,25 +65,31 @@ function useResolvedTheme(theme: ThemeId): ResolvedThemeId {
   return theme;
 }
 
-function useGlobalShortcuts(disabled: boolean, onOpenModal: (modal: ActiveModal) => void): void {
+/** Global shortcuts that may open something now; only Settings works without a workspace. */
+export type AvailableShortcuts = "all" | "settings-only" | "none";
+
+function useGlobalShortcuts(
+  available: AvailableShortcuts,
+  onOpenModal: (modal: ActiveModal) => void,
+): void {
   useShortcut(
     "mod+k",
     () => {
-      if (!disabled) onOpenModal("command-palette");
+      if (available === "all") onOpenModal("command-palette");
     },
     { description: "Search Airdust" },
   );
   useShortcut(
     "mod+n",
     () => {
-      if (!disabled) onOpenModal("compose");
+      if (available === "all") onOpenModal("compose");
     },
     { description: "New message" },
   );
   useShortcut(
     "mod+,",
     () => {
-      if (!disabled) onOpenModal("settings");
+      if (available !== "none") onOpenModal("settings");
     },
     { description: "Open Settings" },
   );
@@ -112,9 +119,15 @@ function useHydrateDesktopPrefs(args: {
   }, [setAppIconState, setUnloadState, setLaunchState]);
 }
 
+async function saveLaunchAtLogin(next: boolean): Promise<boolean> {
+  const saved = !isDesktopHost() || (await setDesktopLaunchAtLogin(next).catch(() => false));
+  if (saved) writeStored("airdust.launchAtLogin", String(next));
+  return saved;
+}
+
 /** Manages local shell appearance preferences and global keyboard shortcuts. */
 export function usePreferencesState(
-  shortcutsDisabled: boolean,
+  availableShortcuts: AvailableShortcuts,
   onOpenModal: (modal: ActiveModal) => void,
 ) {
   const [theme, setThemeState] = useState<ThemeId>(() =>
@@ -134,7 +147,7 @@ export function usePreferencesState(
     readStoredBool("airdust.launchAtLogin", false),
   );
   const resolvedTheme = useResolvedTheme(theme);
-  useGlobalShortcuts(shortcutsDisabled, onOpenModal);
+  useGlobalShortcuts(availableShortcuts, onOpenModal);
   useHydrateDesktopPrefs({ setAppIconState, setUnloadState, setLaunchState });
 
   return {
@@ -159,8 +172,13 @@ export function usePreferencesState(
     launchAtLogin,
     setLaunchAtLogin: (next: boolean) => {
       setLaunchState(next);
-      writeStored("airdust.launchAtLogin", String(next));
-      void setDesktopLaunchAtLogin(next);
+      void saveLaunchAtLogin(next).then((saved) => {
+        if (saved) return;
+        setLaunchState(!next);
+        toast("macOS did not change Launch at login", {
+          description: "Check Login Items in System Settings",
+        });
+      });
     },
   };
 }
