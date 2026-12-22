@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
+  findEnvelopeIndex,
   type MailEnvelopeRecord,
   readEnvelopesByRowId,
   readHighestRowId,
@@ -104,6 +105,19 @@ export function resolveIndexGeneration(
     isKnown: knownIdentity !== undefined,
     isUncertain: isChanged === undefined,
   };
+}
+
+/**
+ * Returns the inbox id the store has for a message's conversation, or nothing until the next sync
+ * when Apple Mail has rebuilt its index and the same number means another conversation.
+ */
+export function readInboxIdNaming(
+  store: Pick<StoreDb, "db">,
+): (env: MailEnvelopeRecord) => string | undefined {
+  const found = findEnvelopeIndex();
+  if (found === undefined || !isIndexOfLastSync(store, found)) return () => undefined;
+  const generation = Number(readMailCursor(store, "index_generation") ?? "0");
+  return (env) => makeThreadAndInboxIds(inGeneration(env, generation), false).inboxId;
 }
 
 /** Marks a message's conversation as belonging to a generation after the first. */

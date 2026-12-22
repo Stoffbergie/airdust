@@ -1,13 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
-import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
+import { findShownMessage, rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
-function findOpenedMessage(
+/**
+ * Finds the message that was opened or that a reply was started on by the id it had then, a link's
+ * without the ending. It is followed from there, also when it moves or when Mail fills in its
+ * sender or Message-ID, which changes its id.
+ */
+export function useFollowedMessage(
   messages: ReadonlyArray<MailThreadMessage>,
-  openedMessageId: string | null,
+  id: string | null | undefined,
 ): MailThreadMessage | undefined {
-  return messages.find((message) => rowIdOfShownMessage(message.id) === openedMessageId);
+  const [followed, setFollowed] = useState<{
+    readonly id: typeof id;
+    readonly message: MailThreadMessage;
+  }>();
+  const last = followed?.id === id ? followed?.message : undefined;
+  const found =
+    findShownMessage(messages, last?.id ?? id ?? "") ??
+    messages.find((message) =>
+      last === undefined
+        ? rowIdOfShownMessage(message.id) === id
+        : rowIdOfShownMessage(message.id) === rowIdOfShownMessage(last.id) &&
+          message.createdAt === last.createdAt,
+    );
+  if (found !== undefined && found !== last) setFollowed({ id, message: found });
+  return found;
 }
 
 /**
@@ -44,7 +63,7 @@ export function useOpenedMessage(
   pickCount: number,
 ) {
   const [keptInFullId, setKeptInFullId] = useState<string | null>(null);
-  const opened = findOpenedMessage(messages, openedMessageId);
+  const opened = useFollowedMessage(messages, openedMessageId);
   const isNewest = opened !== undefined && opened === messages.at(-1);
   if (isNewest && openedMessageId !== keptInFullId) setKeptInFullId(openedMessageId);
   const isFirstInFull = opened !== undefined && openedMessageId === keptInFullId;
