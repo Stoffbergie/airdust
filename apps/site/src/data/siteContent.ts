@@ -151,7 +151,7 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         checked: true,
         ariaLabel: "Work calendar for Inbox assistant",
       },
-      { icon: "personal", title: "dirk@stoffberg.dev", kind: "Personal mail", locked: true },
+      { icon: "personal", title: "dirk@home.example", kind: "Personal mail", locked: true },
     ],
   },
   {
@@ -184,7 +184,7 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         dimmedIcon: true,
         ariaLabel: "Work calendar for Research",
       },
-      { icon: "personal", title: "dirk@stoffberg.dev", kind: "Personal mail", locked: true },
+      { icon: "personal", title: "dirk@home.example", kind: "Personal mail", locked: true },
     ],
   },
   {
@@ -219,7 +219,7 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         checked: true,
         ariaLabel: "Work calendar for Calendar helper",
       },
-      { icon: "personal", title: "dirk@stoffberg.dev", kind: "Personal mail", locked: true },
+      { icon: "personal", title: "dirk@home.example", kind: "Personal mail", locked: true },
     ],
   },
 ];

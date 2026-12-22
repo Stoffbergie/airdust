@@ -156,7 +156,7 @@ function buildMailEnvelopeFixture(mailRoot: string, nowMs: number): void {
   db.exec(`
     INSERT INTO properties VALUES ('UUID', '${storeUuid}');
     INSERT INTO mailboxes VALUES (1, 'imap://dirk@tidewell.co/INBOX.mbox', 7, 1, 0);
-    INSERT INTO mailboxes VALUES (2, 'imap://dirk@stoffberg.dev/INBOX.mbox', 1, 0, 0);
+    INSERT INTO mailboxes VALUES (2, 'imap://dirk@home.example/INBOX.mbox', 1, 0, 0);
     INSERT INTO mailboxes VALUES (3, 'imap://dirk@tidewell.co/[Gmail]/Important.mbox', 2, 0, 0);
   `);
   const dayStart = nowMs - (nowMs % 86_400_000);

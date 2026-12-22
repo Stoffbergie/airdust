@@ -396,7 +396,7 @@ describe("DaemonServer loopback RPC and fail-closed Unix socket boundary", () =>
         }),
       });
       expect(scopedSearch.status).toBe(200);
-      expect(scopedSearch.body).not.toContain("dirk@stoffberg.dev");
+      expect(scopedSearch.body).not.toContain("dirk@home.example");
 
       server.runtime.store.db
         .prepare(`UPDATE connections SET mac = 'tampered-mac' WHERE id = 'inbox-assistant'`)
