@@ -1,5 +1,15 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeTimersPromises from "node:timers/promises";
+
+const PREVIOUS_DAEMON_EXIT_TIMEOUT_MS = 60_000;
+const LOCK_POLL_INTERVAL_MS = 100;
+
+export function daemonLockPath(dataDir: string): string {
+  return NodePath.join(dataDir, "daemon.lock");
+}
 
 function tryCreateLockFile(lockPath: string): boolean {
   try {
@@ -30,14 +40,34 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
-/** Acquires an exclusive PID lock file before modifying shared daemon socket or token files. */
+/** Finds the running daemon holding the lock, ignoring a lock left behind before the last reboot. */
+function findLockHolder(lockPath: string): number | null {
+  try {
+    const pid = Number(NodeFS.readFileSync(lockPath, "utf8").trim());
+    const bootedAtMs = Date.now() - NodeOS.uptime() * 1000;
+    const lockedSinceBoot = NodeFS.statSync(lockPath).mtimeMs >= bootedAtMs;
+    return lockedSinceBoot && isPidAlive(pid) ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Gives a daemon that is still finishing its last sync time to exit before it is replaced. */
+export async function waitForPreviousDaemonExit(dataDir: string): Promise<void> {
+  const deadline = Date.now() + PREVIOUS_DAEMON_EXIT_TIMEOUT_MS;
+  while (findLockHolder(daemonLockPath(dataDir)) !== null && Date.now() < deadline) {
+    await NodeTimersPromises.setTimeout(LOCK_POLL_INTERVAL_MS);
+  }
+}
+
+/** Claims the data directory for this process; must run before the store inside it is opened. */
 export function acquireDaemonInstanceLock(lockPath: string): void {
   if (tryCreateLockFile(lockPath)) {
     return;
   }
-  const pid = Number(NodeFS.readFileSync(lockPath, "utf8").trim());
-  if (isPidAlive(pid)) {
-    throw new Error(`Another airdustd instance (pid ${String(pid)}) is already running`);
+  const holder = findLockHolder(lockPath);
+  if (holder !== null) {
+    throw new Error(`Another airdustd instance (pid ${String(holder)}) is already running`);
   }
   NodeFS.rmSync(lockPath, { force: true });
   if (!tryCreateLockFile(lockPath)) {

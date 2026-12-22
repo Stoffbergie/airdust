@@ -15,15 +15,17 @@ import {
   sendJson,
   timingSafeTokenMatch,
 } from "./httpHelpers.ts";
-import { acquireDaemonInstanceLock } from "./instanceLock.ts";
+import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
+import { prepareDataDir } from "./prepareDataDir.ts";
 import { serveSenderIconHttpRequest } from "./senderIconHttp.ts";
 
 /**
  * Options for starting the dual-transport `airdustd` server (loopback HTTP/SSE + `0700` Unix
  * socket).
  */
-export interface DaemonServerOptions extends DaemonRuntimeOptions {
+export interface DaemonServerOptions extends Omit<DaemonRuntimeOptions, "dataDir"> {
+  readonly dataDir?: string | undefined;
   readonly port?: number | undefined;
   readonly socketPath?: string | undefined;
   readonly uiToken?: string | undefined;
@@ -50,14 +52,15 @@ export class DaemonServer {
   private readonly confirmationGate = new ConfirmationGate();
   private readonly lockPath: string;
   private readonly onShutdownRequest: (() => void) | undefined;
-  private ownsLock = false;
 
   constructor(options: DaemonServerOptions = {}) {
-    this.runtime = new DaemonRuntime(options);
+    const dataDir = prepareDataDir(options.dataDir);
+    this.lockPath = daemonLockPath(dataDir);
+    acquireDaemonInstanceLock(this.lockPath);
+    this.runtime = new DaemonRuntime({ ...options, dataDir });
     this.port = options.port ?? Number(process.env["AIRDUST_PORT"] ?? 4318);
     this.actualPort = this.port;
     this.socketPath = options.socketPath ?? NodePath.join(this.runtime.dataDir, "d.sock");
-    this.lockPath = NodePath.join(this.runtime.dataDir, "daemon.lock");
     this.onShutdownRequest = options.onShutdownRequest;
     this.uiToken =
       options.uiToken !== undefined && options.uiToken.trim().length > 0
@@ -256,9 +259,6 @@ export class DaemonServer {
     readonly uiToken: string;
     readonly confirmToken: string;
   }> {
-    NodeFS.chmodSync(this.runtime.dataDir, 0o700);
-    acquireDaemonInstanceLock(this.lockPath);
-    this.ownsLock = true;
     const uiTokenPath = NodePath.join(this.runtime.dataDir, "ui.token");
     NodeFS.writeFileSync(uiTokenPath, this.uiToken, { mode: 0o600 });
     NodeFS.chmodSync(uiTokenPath, 0o600);
@@ -306,16 +306,13 @@ export class DaemonServer {
     await new Promise<void>((resolve) => this.httpServer.close(() => resolve()));
     await new Promise<void>((resolve) => this.unixServer.close(() => resolve()));
     this.runtime.close();
-    if (this.ownsLock) {
-      for (const file of [
-        this.socketPath,
-        NodePath.join(this.runtime.dataDir, "ui.token"),
-        NodePath.join(this.runtime.dataDir, "confirm.token"),
-        this.lockPath,
-      ]) {
-        NodeFS.rmSync(file, { force: true });
-      }
-      this.ownsLock = false;
+    for (const file of [
+      this.socketPath,
+      NodePath.join(this.runtime.dataDir, "ui.token"),
+      NodePath.join(this.runtime.dataDir, "confirm.token"),
+      this.lockPath,
+    ]) {
+      NodeFS.rmSync(file, { force: true });
     }
   }
 }
