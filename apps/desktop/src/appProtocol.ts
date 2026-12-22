@@ -4,7 +4,7 @@ import * as NodeURL from "node:url";
 
 import * as Electron from "electron";
 
-import type { DaemonEndpoint } from "./daemonProcess.ts";
+import type { DaemonConnection } from "./DaemonConnection.ts";
 
 const APP_SCHEME = "airdust";
 export const APP_URL = `${APP_SCHEME}://app/`;
@@ -38,7 +38,14 @@ export function registerAppSchemePrivileges(): void {
   ]);
 }
 
-async function proxyDaemonApi(request: Request, daemon: DaemonEndpoint): Promise<Response> {
+function daemonUnavailable(): Response {
+  const error = "Airdust’s background service is not responding";
+  return Response.json({ ok: false, error }, { status: 503 });
+}
+
+async function proxyDaemonApi(request: Request, connection: DaemonConnection): Promise<Response> {
+  const daemon = connection.current();
+  if (daemon === null) return daemonUnavailable();
   const incoming = new URL(request.url);
   if (incoming.pathname === "/api/confirm" || incoming.pathname.startsWith("/api/confirm/")) {
     return new Response(JSON.stringify({ ok: false, error: "Forbidden confirmation route" }), {
@@ -67,7 +74,9 @@ async function proxyDaemonApi(request: Request, daemon: DaemonEndpoint): Promise
     method,
     headers,
     ...(body !== undefined ? { body } : {}),
-  });
+  }).catch(() => null);
+  if (upstream === null || upstream.status === 401) void connection.recover();
+  if (upstream === null) return daemonUnavailable();
   return new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
@@ -94,12 +103,12 @@ async function serveStaticWebAsset(pathname: string, root: string): Promise<Resp
  * Serves the bundled web UI over `airdust://app/` and proxies `/api/*` directly to loopback
  * `airdustd` while injecting `x-airdust-ui-token` strictly inside the Electron main process.
  */
-export function handleAppProtocol(webDirectory: string, daemon: DaemonEndpoint): void {
+export function handleAppProtocol(webDirectory: string, connection: DaemonConnection): void {
   const root = NodePath.resolve(webDirectory);
   Electron.protocol.handle(APP_SCHEME, async (request) => {
     const parsed = new URL(request.url);
     if (parsed.pathname.startsWith("/api/")) {
-      return proxyDaemonApi(request, daemon);
+      return proxyDaemonApi(request, connection);
     }
     return serveStaticWebAsset(parsed.pathname, root);
   });
