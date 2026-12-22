@@ -1,4 +1,4 @@
-import { Info, MessageSquare, Search } from "lucide-react";
+import { Info, Search } from "lucide-react";
 
 import type { DirectMessageThread } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -23,7 +23,7 @@ function ChatHeaderTitle(props: {
         <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap text-ink">
           {props.activeDm.name}
         </span>
-        <span className="truncate text-[12.5px] text-ink-muted">· Direct message</span>
+        <span className="truncate text-[12.5px] text-ink-muted">· {props.subtitle}</span>
       </>
     );
   }
@@ -43,15 +43,15 @@ function ChatHeaderTitle(props: {
   );
 }
 
-/** Header bar for `ChatStreamView` showing channel/DM title and right-pane inspector toggles. */
+/** Header bar for `ChatStreamView` showing channel/DM title and the details toggle. */
 export function ChatHeaderBar(props: {
   readonly activeDm: DirectMessageThread | null;
   readonly channelId: string;
   readonly channelName: string;
   readonly subtitle: string;
-  readonly rightPane: "none" | "thread" | "details";
+  readonly showsDetails: boolean;
   readonly onOpenSearch: () => void;
-  readonly onToggleRightPane: (pane: "thread" | "details") => void;
+  readonly onToggleDetails: () => void;
 }) {
   const btnCls = (active: boolean) =>
     `airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] ${
@@ -71,33 +71,23 @@ export function ChatHeaderBar(props: {
       </div>
       {props.channelId.length > 0 && (
         <div className="inline-flex shrink-0 items-center gap-1">
-          <IconTooltip label="Search channel" shortcut="⌘K">
+          <IconTooltip label="Search" shortcut="⌘K">
             <button
               type="button"
               onClick={props.onOpenSearch}
-              aria-label="Search channel"
+              aria-label="Search"
               className={btnCls(false)}
             >
               <Search size={15.5} strokeWidth={1.85} />
-            </button>
-          </IconTooltip>
-          <IconTooltip label="Toggle thread">
-            <button
-              type="button"
-              onClick={() => props.onToggleRightPane("thread")}
-              aria-label="Toggle thread"
-              className={btnCls(props.rightPane === "thread")}
-            >
-              <MessageSquare size={15.5} strokeWidth={1.85} />
             </button>
           </IconTooltip>
           {props.activeDm === null && (
             <IconTooltip label="Channel details">
               <button
                 type="button"
-                onClick={() => props.onToggleRightPane("details")}
+                onClick={props.onToggleDetails}
                 aria-label="Channel details"
-                className={btnCls(props.rightPane === "details")}
+                className={btnCls(props.showsDetails)}
               >
                 <Info size={15.5} strokeWidth={1.85} />
               </button>

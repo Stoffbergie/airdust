@@ -25,6 +25,16 @@ const UNSENT_SQL = `SELECT 1 FROM outbox u JOIN items unsent ON unsent.id = u.op
   WHERE u.state IN ('staged_no_send', 'failed', 'uncertain')`;
 const HAS_UNSENT_SQL = `EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id)`;
 
+/** Tells whether any reply of a thread is stored, leaving out those not sent yet. */
+export function hasStoredReplies(db: DatabaseSync, parentId: string): boolean {
+  const reply = sqlGet(
+    db,
+    `SELECT 1 FROM items WHERE parent_item_id = ? AND id NOT LIKE 'msg-local-%' LIMIT 1`,
+    parentId,
+  );
+  return reply !== undefined;
+}
+
 /** Reads all chat channels across Teams and Slack. */
 export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
   const rows = sqlAll<{
@@ -64,6 +74,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     readonly id: string;
     readonly account_id: string;
     readonly source: string;
+    readonly workspace_name: string;
     readonly name: string;
     readonly topic: string;
     readonly unread_count: number;
@@ -76,8 +87,8 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     readonly has_unsent: number;
   }>(
     db,
-    `SELECT c.id, c.account_id, c.source, c.name, c.topic, c.unread_count,
-            e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
+    `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic,
+            c.unread_count, e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
             COALESCE((SELECT MAX(i.created_at) FROM items i
                       WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0),
                      NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms,
@@ -91,6 +102,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     id: r.id,
     accountId: r.account_id,
     source: r.source as "teams" | "slack",
+    workspaceName: r.workspace_name,
     name: r.name,
     email: r.value_norm ?? undefined,
     initials: r.initials ?? r.name.slice(0, 2).toUpperCase(),
@@ -106,6 +118,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
 
 const DEFAULT_TIMELINE_LENGTH = 60;
 const LONGEST_REACH_BACK = 500;
+const ALSO_IN_CHANNEL_FLAG = 128;
 
 interface RawChatItemRow {
   readonly id: string;
@@ -224,46 +237,39 @@ function hydrateChatMessageRow(
   };
 }
 
-const COMPLETE_FROM_SQL = `COALESCE(
-  (SELECT json_extract(meta_json, '$.completeFromMs') FROM containers WHERE id = ?), 0)`;
-
-/** Leaves out stored messages older than a gap, until the messages in between are downloaded. */
+/**
+ * Leaves out stored messages older than a gap, until the messages in between are downloaded.
+ * Replies join the timeline when they were also sent to it or when their thread is not shown.
+ */
 function queryNewestTimelineRows(
   db: DatabaseSync,
   channelId: string,
-  reach: { readonly limit: number; readonly backToMs: number },
+  reach: { readonly limit: number; readonly backToMs: number; readonly messageId: string },
 ): ReadonlyArray<RawChatItemRow> {
+  const fromMs =
+    sqlGet<{ readonly from_ms: number | null }>(
+      db,
+      `SELECT json_extract(meta_json, '$.completeFromMs') AS from_ms FROM containers WHERE id = ?`,
+      channelId,
+    )?.from_ms ?? 0;
   return sqlAll<RawChatItemRow>(
     db,
     `${CHAT_ITEM_SELECT}
-     WHERE i.container_id = ? AND i.parent_item_id IS NULL
-       AND i.created_at >= ${COMPLETE_FROM_SQL}
+     WHERE i.container_id = ?1 AND i.created_at >= ?2
+       AND (i.parent_item_id IS NULL OR (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) != 0
+         OR NOT EXISTS (SELECT 1 FROM items p WHERE p.id = i.parent_item_id AND p.created_at >= ?2))
      ORDER BY i.created_at DESC, i.external_id DESC
-     LIMIT MAX(?, MIN(${String(LONGEST_REACH_BACK)}, (
-       SELECT count(*) FROM items
-       WHERE container_id = ? AND parent_item_id IS NULL AND created_at >= ?)))`,
+     LIMIT MAX(?3,
+       MIN(${String(LONGEST_REACH_BACK)},
+         (SELECT count(*) FROM items WHERE container_id = ?1 AND created_at >= ?4)),
+       1 + (SELECT count(*) FROM items WHERE container_id = ?1 AND created_at >=
+         (SELECT created_at FROM items WHERE id = ?5 AND container_id = ?1 AND created_at >= ?2)))`,
     channelId,
-    channelId,
+    fromMs,
     reach.limit,
-    channelId,
     reach.backToMs,
+    reach.messageId,
   ).toReversed();
-}
-
-/** Counts from a message to the newest one, or nothing when a gap lies in between. */
-function countTimelineBackTo(db: DatabaseSync, channelId: string, messageId: string): number {
-  const row = sqlGet<{ readonly count: number }>(
-    db,
-    `SELECT count(*) AS count FROM items
-     WHERE container_id = ? AND parent_item_id IS NULL
-       AND created_at >= (SELECT created_at FROM items WHERE id = ? AND container_id = ?
-                            AND created_at >= ${COMPLETE_FROM_SQL})`,
-    channelId,
-    messageId,
-    channelId,
-    channelId,
-  );
-  return row?.count ?? 0;
 }
 
 /** Reads messages for a channel, DM, or reply thread with strict channel ownership enforcement. */
@@ -272,6 +278,7 @@ export function queryChatMessages(
   options: {
     readonly channelId: string;
     readonly parentId?: string | undefined;
+    readonly includeParent?: boolean | undefined;
     readonly limit?: number | undefined;
     /** Goes past the limit, up to a point, when needed to include a message from this moment. */
     readonly reachesBackToMs?: number | undefined;
@@ -285,17 +292,17 @@ export function queryChatMessages(
       ? sqlAll<RawChatItemRow>(
           db,
           `${CHAT_ITEM_SELECT}
-           WHERE i.container_id = ? AND i.parent_item_id = ?
+           WHERE i.container_id = ? AND (i.parent_item_id = ? OR (? AND i.id = ?))
            ORDER BY i.created_at ASC, i.external_id ASC`,
           options.channelId,
           options.parentId,
+          options.includeParent === true ? 1 : 0,
+          options.parentId,
         )
       : queryNewestTimelineRows(db, options.channelId, {
-          limit: Math.max(
-            options.limit ?? DEFAULT_TIMELINE_LENGTH,
-            countTimelineBackTo(db, options.channelId, options.reachesMessageId ?? "") + 1,
-          ),
+          limit: options.limit ?? DEFAULT_TIMELINE_LENGTH,
           backToMs: options.reachesBackToMs ?? Infinity,
+          messageId: options.reachesMessageId ?? "",
         });
 
   let prevAuthor = "";

@@ -106,11 +106,12 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
       activeThreadParentId={ws.activeThreadParentId}
       focusedMessage={ws.focusedChatMessage}
       messages={ws.chatMessages}
-      threadReplies={ws.threadReplies}
+      threadMessages={ws.threadMessages}
       channelDetails={ws.channelDetails}
       hasOlderMessages={ws.hasOlderMessages}
       onLoadOlderMessages={ws.loadOlderMessages}
       allowSend={ws.snapshot?.allowSend ?? false}
+      revision={ws.revision}
       onSelectChannel={(id) => {
         ws.setActiveChannelId(id);
         ws.setActiveThreadParentId(null);

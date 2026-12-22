@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { refreshOpenedChat } from "../adapters/chatReading.ts";
+import { refreshOpenedChat, refreshOpenedThread } from "../adapters/chatReading.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
@@ -26,7 +26,12 @@ function readOutboxRow(store: StoreDb, outboxId: string): ChatOutboxRow | undefi
 async function checkWhetherItArrived(store: StoreDb, held: ChatOutboxRow): Promise<void> {
   const payload = parseJsonSafe<Record<string, unknown>>(held.payload_json, {});
   const channelId = String(payload["channelId"]);
-  const checkedFromMs = await refreshOpenedChat(store, channelId).then(
+  const { parentId } = payload;
+  const look =
+    typeof parentId === "string"
+      ? refreshOpenedThread(store, channelId, parentId)
+      : refreshOpenedChat(store, channelId);
+  const checkedFromMs = await look.then(
     (refresh) => refresh.completeFromMs,
     () => Number.POSITIVE_INFINITY,
   );

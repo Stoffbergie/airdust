@@ -17,6 +17,8 @@ export interface ParsedChatMessage {
   /** Id the sending app gave the message. */
   readonly clientMessageId?: string | undefined;
   readonly parentExternalId?: string | undefined;
+  /** True for a thread reply its author also sent to the channel. */
+  readonly isAlsoInChannel?: boolean | undefined;
   readonly senderSubjectId: string;
   readonly senderName: string;
   readonly senderInitials: string;

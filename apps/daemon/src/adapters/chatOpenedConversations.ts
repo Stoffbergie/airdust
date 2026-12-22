@@ -11,6 +11,7 @@ export interface ReachableChatConversation {
 }
 
 const reachable = new Map<string, ReachableChatConversation>();
+const awaited = new Set<string>();
 let lastOpened = { containerId: "", atMs: 0 };
 
 /** Remembers how to reach the conversations an account just listed. */
@@ -22,6 +23,26 @@ export function rememberChatListing(
     const { accountId, externalId } = listed.container;
     reachable.set(buildChatContainerId(accountId, externalId), { driver, listed });
   }
+}
+
+/** Remembers that a thread was opened in a conversation that cannot be read yet. */
+export function awaitChatConversation(containerId: string): void {
+  awaited.add(containerId);
+}
+
+/** Whether an opened thread still waits for this conversation to be listed again. */
+export function isChatConversationAwaited(containerId: string): boolean {
+  return awaited.has(containerId);
+}
+
+/** Whether a thread was waiting for one of these conversations. Each is told only once. */
+export function endWaitForChatConversations(
+  conversations: ReadonlyArray<ListedChatConversation>,
+): boolean {
+  const ended = conversations.filter(({ container }) =>
+    awaited.delete(buildChatContainerId(container.accountId, container.externalId)),
+  );
+  return ended.length > 0;
 }
 
 /** Finds a conversation that can be read right now. */

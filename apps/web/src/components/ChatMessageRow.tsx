@@ -1,4 +1,4 @@
-import { SmilePlus } from "lucide-react";
+import { MessageSquareReply, SmilePlus } from "lucide-react";
 
 import { describeReplies } from "../lib/chatReplyLabel.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
@@ -31,20 +31,34 @@ function ChatReactionsBar(props: {
   );
 }
 
-function AddReactionButton({
-  onToggleReaction,
-}: {
+const MESSAGE_ACTION =
+  "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-surface-hover hover:text-ink";
+
+function MessageActions(props: {
+  readonly onOpenThread: (() => void) | undefined;
   readonly onToggleReaction: (emoji: string) => void;
 }) {
   return (
-    <button
-      type="button"
-      aria-label="Add thumbs up reaction"
-      onClick={() => onToggleReaction("👍")}
-      className="absolute top-1 right-2 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--sheet-canvas)] text-ink-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-surface-hover hover:text-ink focus-visible:opacity-100"
-    >
-      <SmilePlus size={13} />
-    </button>
+    <div className="absolute top-1 right-2 inline-flex rounded-full bg-[var(--sheet-canvas)] opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+      <button
+        type="button"
+        aria-label="Add thumbs up reaction"
+        onClick={() => props.onToggleReaction("👍")}
+        className={MESSAGE_ACTION}
+      >
+        <SmilePlus size={13} />
+      </button>
+      {props.onOpenThread !== undefined && (
+        <button
+          type="button"
+          aria-label="Reply in thread"
+          onClick={props.onOpenThread}
+          className={MESSAGE_ACTION}
+        >
+          <MessageSquareReply size={13} />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -60,7 +74,8 @@ export function ChatMessageRow({
 }: {
   readonly msg: ChatEntry;
   readonly focused: boolean;
-  readonly onOpenThread: () => void;
+  /** Absent where messages have no threads of their own. */
+  readonly onOpenThread?: (() => void) | undefined;
   readonly onToggleReaction: (emoji: string) => void;
 }) {
   const repliesLabel = describeReplies(msg);
@@ -99,7 +114,7 @@ export function ChatMessageRow({
           {msg.reactions.length > 0 && (
             <ChatReactionsBar reactions={msg.reactions} onToggleReaction={onToggleReaction} />
           )}
-          {repliesLabel !== undefined && (
+          {repliesLabel !== undefined && onOpenThread !== undefined && (
             <button
               type="button"
               onClick={onOpenThread}
@@ -123,7 +138,9 @@ export function ChatMessageRow({
           )}
         </div>
       </div>
-      <AddReactionButton onToggleReaction={onToggleReaction} />
+      {msg.delivery === undefined && (
+        <MessageActions onOpenThread={onOpenThread} onToggleReaction={onToggleReaction} />
+      )}
     </div>
   );
 }
