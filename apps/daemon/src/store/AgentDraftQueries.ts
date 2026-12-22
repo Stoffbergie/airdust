@@ -129,6 +129,7 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
         r.source === "calendar" && typeof rawColor === "string" && rawColor.startsWith("#")
           ? rawColor
           : undefined,
+      readOnly: meta["readOnly"] === true ? true : undefined,
       icon: typeof rawIcon === "string" && rawIcon.length > 0 ? rawIcon : undefined,
     };
   });

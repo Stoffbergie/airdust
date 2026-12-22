@@ -1,6 +1,7 @@
 import { Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { formatEventWhen } from "../lib/calendarEventTimes.ts";
 import {
   MAX_DRAWER_WIDTH,
@@ -8,19 +9,21 @@ import {
   useResizableDrawerWidth,
 } from "../lib/useResizableDrawerWidth.ts";
 import type {
+  AccountSummary,
   CalendarEventItem,
   CalendarEventMutationInput,
   RsvpStatus,
 } from "../lib/workspaceTypes.ts";
 import { CalendarEventChanges, type EventChangeRequest } from "./CalendarEventChanges.tsx";
 import { CalendarEventDetailBody } from "./CalendarEventDetailBody.tsx";
-import { CalendarEventEditor } from "./CalendarEventEditor.tsx";
+import { CalendarEventEditor, type EventEditorTarget } from "./CalendarEventEditor.tsx";
 import { CalendarInviteAnswer } from "./CalendarInviteAnswer.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { DrawerResizeHandle } from "./ui/drawer-resize-handle.tsx";
 
 interface CalendarEventModalProps {
   readonly event: CalendarEventItem | null | undefined;
+  readonly accounts: ReadonlyArray<AccountSummary>;
   readonly useUtc: boolean;
   readonly canWrite: boolean;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
@@ -147,6 +150,21 @@ function MissingEventDrawer(props: { readonly widthPx: number; readonly onClose:
   );
 }
 
+/** Whether an older version kept the event in Airdust alone, so it has yet to get a calendar. */
+function isInNoCalendar(ev: CalendarEventItem): boolean {
+  return ev.onlyInAirdust && ev.id.startsWith("ev-local-");
+}
+
+function toEditorTarget(
+  event: CalendarEventItem,
+  accounts: ReadonlyArray<AccountSummary>,
+): EventEditorTarget {
+  if (!isInNoCalendar(event)) return { kind: "existing", event };
+  const { startAt, endAt, isAllDay, accountId } = event;
+  const calendars = accounts.filter(isWritableCalendar);
+  return { kind: "new", event, startAt, endAt, isAllDay, accountId, calendars };
+}
+
 /** Closes this drawer after a change, but not whatever was opened while the change was running. */
 function useCloseIfOpen(onClose: () => void): () => void {
   const isOpen = useRef(true);
@@ -174,9 +192,8 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
   const { onClose } = props;
   const closeIfOpen = useCloseIfOpen(onClose);
   const editorEvent = request === "edit" && props.canWrite ? editing : null;
-  const showsEditor = editorEvent !== null;
   useEffect(() => {
-    if (showsEditor) return;
+    if (editorEvent !== null) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -185,12 +202,12 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, showsEditor]);
+  }, [onClose, editorEvent]);
 
   if (editorEvent !== null) {
     return (
       <CalendarEventEditor
-        event={editorEvent}
+        target={toEditorTarget(editorEvent, props.accounts)}
         useUtc={props.useUtc}
         onSave={props.onSaveEvent}
         onCancel={() => setRequest(null)}
@@ -202,6 +219,10 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
   if (ev === undefined) return null;
   if (ev === null) return <MissingEventDrawer widthPx={widthPx} onClose={onClose} />;
   const inviteId = ev.inviteId;
+  const edit = () => {
+    setEditing(ev);
+    setRequest("edit");
+  };
   const organizerText = ev.organizerName?.trim() || "";
 
   return (
@@ -221,10 +242,7 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
       <EventDrawerHeader
         canEdit={ev.canEdit}
         busy={busy}
-        onEdit={() => {
-          setEditing(ev);
-          setRequest("edit");
-        }}
+        onEdit={edit}
         onDelete={() => setRequest("delete")}
         onClose={props.onClose}
       />
@@ -243,6 +261,7 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
           onAllowWriteback={props.onAllowWriteback}
           onDelete={() => props.onDeleteEvent(ev.id)}
           onDiscardKeptEdit={() => props.onDiscardKeptEdit(ev.id)}
+          onChooseCalendar={isInNoCalendar(ev) ? edit : undefined}
           onSaveToCalendar={() => props.onSaveEvent({ id: ev.id })}
           onDone={closeIfOpen}
         />

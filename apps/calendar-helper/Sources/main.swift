@@ -253,13 +253,8 @@ func runSnapshot(from start: Date, to end: Date) {
 }
 
 func resolveWritableCalendar(store: EKEventStore, calendarId: String?) -> EKCalendar? {
-    if let id = calendarId, !id.isEmpty, let cal = store.calendar(withIdentifier: id) {
-        return cal.allowsContentModifications ? cal : nil
-    }
-    if let def = store.defaultCalendarForNewEvents, def.allowsContentModifications {
-        return def
-    }
-    return store.calendars(for: .event).first(where: { $0.allowsContentModifications })
+    guard let id = calendarId, let cal = store.calendar(withIdentifier: id) else { return nil }
+    return cal.allowsContentModifications ? cal : nil
 }
 
 func applyFields(event: EKEvent, req: WriteEventRequest) {

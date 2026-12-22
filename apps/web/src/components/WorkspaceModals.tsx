@@ -146,6 +146,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
         <CalendarEventModal
           key={props.calendarEventId}
           event={props.calendarEvent}
+          accounts={props.accounts}
           useUtc={props.daemonMode === "local-fixtures"}
           canWrite={props.allowWriteback || props.daemonMode === "local-fixtures"}
           onAllowWriteback={() => props.onChangeSafetyMode({ allowWriteback: true })}

@@ -23,7 +23,8 @@ function toClock(ms: number, useUtc: boolean): string {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
-function toTimestamp(
+/** The instant of a date and clock time, such as `2026-12-22` and `09:00`. */
+export function toTimestamp(
   dateKey: string,
   clock: string,
   options: { readonly useUtc: boolean; readonly addDays?: number },

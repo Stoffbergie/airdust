@@ -1,4 +1,5 @@
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
+import { AllowCalendarChanges } from "./AllowCalendarChanges.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
 /** What the reader asked to do with the open event. */
@@ -14,6 +15,8 @@ interface CalendarEventChangesProps {
   readonly onAllowWriteback: () => Promise<boolean>;
   readonly onDelete: () => Promise<boolean>;
   readonly onDiscardKeptEdit: () => Promise<boolean>;
+  /** Asks where the event goes. Given when it is in no calendar yet. */
+  readonly onChooseCalendar: (() => void) | undefined;
   readonly onSaveToCalendar: () => Promise<boolean>;
   readonly onDone: () => void;
 }
@@ -37,23 +40,10 @@ export function CalendarEventChanges(props: CalendarEventChangesProps) {
   if (request !== null && !props.canWrite) {
     return (
       <div className={PANEL_CLASS}>
-        <span>
-          Airdust may not change Apple Calendar yet. Allowing it turns on “Update Mail, Calendar &
-          chat apps”, which also updates Apple Mail and marks chats read in Teams and Slack.
-        </span>
-        <div className="inline-flex gap-1.5">
-          <ActionButton
-            tone="primary"
-            size="sm"
-            disabled={busy}
-            onClick={() => void run(props.onAllowWriteback)}
-          >
-            Allow changes
-          </ActionButton>
-          <ActionButton tone="secondary" size="sm" onClick={() => props.onRequest(null)}>
-            Not now
-          </ActionButton>
-        </div>
+        <AllowCalendarChanges
+          onAllow={props.onAllowWriteback}
+          onCancel={() => props.onRequest(null)}
+        />
       </div>
     );
   }
@@ -108,7 +98,8 @@ export function CalendarEventChanges(props: CalendarEventChangesProps) {
         size="sm"
         disabled={busy}
         onClick={() => {
-          if (props.canWrite) void run(props.onSaveToCalendar, props.onDone);
+          if (props.onChooseCalendar !== undefined) props.onChooseCalendar();
+          else if (props.canWrite) void run(props.onSaveToCalendar, props.onDone);
           else props.onRequest("save-to-calendar");
         }}
       >

@@ -1,6 +1,6 @@
 import type { CalendarEventMutationInput } from "@airdust/contracts";
 
-import { mergeEventFields } from "../../store/CalendarMutations.ts";
+import { mergeEventFields, resolveCalendarAccount } from "../../store/CalendarMutations.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
@@ -30,7 +30,7 @@ const LOCAL_EVENT_PREFIX = "ev-local-";
 const FAILURE_MESSAGES: Record<string, string> = {
   calendar_permission_denied:
     "macOS does not let Airdust use your calendar. Allow it in System Settings, under Privacy & Security, Calendars.",
-  calendar_not_writable: "This calendar cannot be changed",
+  calendar_not_writable: "This calendar is gone or cannot be changed",
   event_not_found: "This event is no longer in Apple Calendar",
   calendar_helper_timeout:
     "Apple Calendar did not answer in time. Check the event before you try again.",
@@ -168,10 +168,11 @@ export class CalendarWriteback {
     };
     const spanNow = { fromMs: fields.startAt, toMs: fields.endAt };
     if (input.id === undefined || input.id.startsWith(LOCAL_EVENT_PREFIX)) {
+      const calendar = resolveCalendarAccount(this.store, input.accountId ?? fields.accountId);
       const payload = {
         ...toPayload(everything),
         reminderMinutes: fields.reminderMinutes ?? undefined,
-        calendarId: toNativeCalendarId(fields.accountId),
+        calendarId: toNativeCalendarId(calendar.accountId),
       };
       return this.write("create", payload, { eventId: input.id, spans: [spanNow] });
     }

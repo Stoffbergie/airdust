@@ -130,7 +130,8 @@ function loadEventFields(store: StoreDb, eventId: string): CalendarEventFields {
   };
 }
 
-function resolveCalendarAccount(
+/** The calendar an event can be saved in: the one asked for, or else the first that can be changed. */
+export function resolveCalendarAccount(
   store: StoreDb,
   accountId: string | undefined,
 ): Pick<CalendarEventFields, "accountId" | "calendarId" | "calendarLabel"> {
@@ -143,11 +144,12 @@ function resolveCalendarAccount(
     store.db,
     `SELECT id, source, display_name, is_personal FROM accounts
      WHERE source IN ('calendar', 'teams') AND id = COALESCE(?, id) AND enabled = 1
+       AND json_extract(meta_json, '$.readOnly') IS NOT 1
      ORDER BY source ASC, is_personal ASC, seq ASC LIMIT 1`,
     accountId ?? null,
   );
   if (account === undefined) {
-    throw new Error("Choose a calendar for this event");
+    throw new Error("This calendar is switched off, gone or cannot be changed");
   }
   let calendarId: CalendarTone = account.is_personal === 1 ? "personal" : "work";
   if (account.source === "teams") calendarId = "teams";
@@ -167,15 +169,21 @@ const NEW_EVENT_FIELDS: CalendarEventFields = {
   reminderMinutes: 15,
 };
 
+function startNewEvent(store: StoreDb, input: CalendarEventMutationInput): CalendarEventFields {
+  return {
+    ...NEW_EVENT_FIELDS,
+    ...resolveCalendarAccount(store, input.accountId),
+    reminderMinutes: input.isAllDay === true ? null : NEW_EVENT_FIELDS.reminderMinutes,
+  };
+}
+
 /** Completes a change with the current values of the event and checks that it makes sense. */
 export function mergeEventFields(
   store: StoreDb,
   input: CalendarEventMutationInput,
 ): CalendarEventFields {
   const current =
-    input.id === undefined
-      ? { ...NEW_EVENT_FIELDS, ...resolveCalendarAccount(store, input.accountId) }
-      : loadEventFields(store, input.id);
+    input.id === undefined ? startNewEvent(store, input) : loadEventFields(store, input.id);
   const given = Object.fromEntries(
     Object.entries(input).filter(([, value]) => value !== undefined),
   ) as Partial<CalendarEventFields>;
