@@ -23,6 +23,7 @@ import {
 import { ensureMailAccount, makeThreadAndInboxIds, personMeta } from "./mail/mailSyncHelpers.ts";
 import {
   reconcileRemovedMailRows,
+  removeItemOfOtherAccount,
   resolveStartCutoffMs,
   upsertMailInboxRow,
 } from "./mail/mailTriageSync.ts";
@@ -152,8 +153,8 @@ function ingestSingleMailEnvelope(
   const itemId = `mail-row-${String(env.rowId)}`;
   const isSelf = env.senderEmail.toLowerCase() === resolvedAddress.toLowerCase();
   const parsedEmlx = env.emlxPath !== undefined ? readEmlxFile(env.emlxPath) : undefined;
-  const bodyText = resolveIndexedMailBody(parsedEmlx, env.summary);
   upsertMailSenderEndpoint(store, { accountId, env, meta, isSelf });
+  removeItemOfOtherAccount(store, itemId, accountId);
 
   store.upsertItem({
     id: itemId,
@@ -173,7 +174,7 @@ function ingestSingleMailEnvelope(
     createdAt: env.dateReceivedMs,
     subject: env.subject,
     snippet: env.summary,
-    bodyText,
+    bodyText: resolveIndexedMailBody(parsedEmlx, env.summary),
     flagsMask: (env.read ? 0 : 1) | (env.flagged ? 2 : 0) | (isSelf ? 8 : 0),
     bodyState: env.emlxPath !== undefined ? 0 : 1,
     bodyRef: env.emlxPath,

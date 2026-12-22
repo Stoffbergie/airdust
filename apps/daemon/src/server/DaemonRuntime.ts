@@ -141,8 +141,6 @@ export class DaemonRuntime {
       connectionId: row.id,
       allowedAccountIds: JSON.parse(row.account_ids_json) as Array<string>,
       groups: JSON.parse(row.groups_json) as Array<string>,
-      sendPolicy: row.send_policy,
-      authGeneration: row.auth_generation,
     });
   }
 

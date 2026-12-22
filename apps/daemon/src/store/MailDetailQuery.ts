@@ -18,6 +18,7 @@ import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts"
 
 interface RawMailItemRow {
   readonly rowid: number;
+  readonly account_id: string;
   readonly id: string;
   readonly external_id: string;
   readonly sender_name: string;
@@ -67,6 +68,12 @@ function formatMessageTime(createdAt: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/** Whether a message file lies in the folder Apple Mail keeps for this account. */
+function isFileOfAccount(bodyRef: string, accountId: string): boolean {
+  const accountFolder = accountId.replace(/^mail:(?:uuid:)?/, "");
+  return bodyRef.toLowerCase().includes(`/${accountFolder.toLowerCase()}/`);
+}
+
 function resolveStoredOrDiskBody(db: DatabaseSync, row: RawMailItemRow, fallbackTo: string) {
   if (row.body_state === 1 && row.body_ref === null && /^\d+$/.test(row.external_id)) {
     const hasBlob =
@@ -77,12 +84,13 @@ function resolveStoredOrDiskBody(db: DatabaseSync, row: RawMailItemRow, fallback
       ) !== undefined;
     if (!hasBlob) {
       const env = readMailFolderEnvelopeById(Number(row.external_id));
-      if (env?.emlxPath !== undefined) {
+      if (env?.emlxPath !== undefined && env.accountId === row.account_id) {
         return hydrateMailBodyFromEmlx(env.emlxPath, row.snippet, fallbackTo);
       }
     }
   }
-  return hydrateStoredMailBody(db, row, fallbackTo);
+  const isForeignFile = row.body_ref !== null && !isFileOfAccount(row.body_ref, row.account_id);
+  return hydrateStoredMailBody(db, isForeignFile ? { ...row, body_ref: null } : row, fallbackTo);
 }
 
 function mapMailMessage(
@@ -235,6 +243,21 @@ function queryFolderMessageDetail(
   };
 }
 
+/** Loads every stored message of one mail thread in one account, oldest first. */
+export function queryMailThreadMessages(
+  db: DatabaseSync,
+  thread: { readonly threadId: string; readonly accountId: string; readonly fallbackTo: string },
+): Array<MailThreadMessage> {
+  return sqlAll<RawMailItemRow>(
+    db,
+    `SELECT rowid, account_id, id, external_id, sender_name, sender_email, sender_initials, sender_tint, sender_avatar_url,
+            created_at, subject, snippet, body_state, body_ref, flags_mask
+     FROM items WHERE thread_id = ? AND account_id = ? ORDER BY created_at ASC`,
+    thread.threadId,
+    thread.accountId,
+  ).map((row) => mapMailMessage(db, row, thread.fallbackTo));
+}
+
 /** Lazily loads full email thread detail from `.emlx` files on disk or Zstd `item_blobs`. */
 export function queryMailThreadDetail(
   db: DatabaseSync,
@@ -263,15 +286,11 @@ export function queryMailThreadDetail(
   }>(db, `SELECT address, signature_text, enabled FROM accounts WHERE id = ?`, inbox.account_id);
   if (account !== undefined && account.enabled !== 1) return undefined;
   const fallbackTo = account?.address ?? inbox.account_label;
-  const itemRows = sqlAll<RawMailItemRow>(
-    db,
-    `SELECT rowid, id, external_id, sender_name, sender_email, sender_initials, sender_tint, sender_avatar_url,
-            created_at, subject, snippet, body_state, body_ref, flags_mask
-     FROM items WHERE thread_id = ? AND account_id = ? ORDER BY created_at ASC`,
-    inbox.thread_id,
-    inbox.account_id,
-  );
-  const messages = itemRows.map((row) => mapMailMessage(db, row, fallbackTo));
+  const messages = queryMailThreadMessages(db, {
+    threadId: inbox.thread_id,
+    accountId: inbox.account_id,
+    fallbackTo,
+  });
   const lastMsg = messages[messages.length - 1];
   return {
     inboxId: inbox.id,

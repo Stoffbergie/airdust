@@ -1,0 +1,283 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import { queryMailThreadMessages } from "./MailDetailQuery.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
+import { findEvent } from "./ScopedEvents.ts";
+import {
+  type AccountFilter,
+  filterAccounts,
+  formatLocalIso,
+  type ScopedItem,
+} from "./ScopedItem.ts";
+import { queryNoteBody } from "./SnapshotExtrasQuery.ts";
+
+const MAIL_MESSAGE_LIMIT = 20;
+const CHAT_MESSAGES_BEFORE = 40;
+const CHAT_MESSAGES_AFTER = 10;
+
+interface ItemRow {
+  readonly id: string;
+  readonly account_id: string;
+  readonly source: string;
+  readonly thread_id: string;
+  readonly container_id: string | null;
+  readonly created_at: number;
+  readonly subject: string;
+  readonly snippet: string;
+}
+
+/** Finds the chats in the allowed accounts that the owner has not hidden. */
+export function queryIncludedChatIds(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+): Set<string> {
+  const accounts = filterAccounts(accountIds);
+  const rows = sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT id FROM containers WHERE ${accounts.sql} AND kind IN ('channel', 'dm') AND is_included = 1`,
+    ...accounts.ids,
+  );
+  return new Set(rows.map((row) => row.id));
+}
+
+/** Lists channels and direct messages in the allowed chat accounts, most recent first. */
+export function listScopedChats(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+): Array<Record<string, unknown>> {
+  const accounts = filterAccounts(accountIds);
+  return sqlAll<{
+    readonly id: string;
+    readonly account_id: string;
+    readonly kind: string;
+    readonly name: string;
+    readonly workspace_name: string;
+    readonly unread_count: number;
+    readonly last_at: number | null;
+  }>(
+    db,
+    `SELECT id, account_id, kind, name, workspace_name, unread_count,
+            (SELECT MAX(i.created_at) FROM items i WHERE i.container_id = containers.id) AS last_at
+     FROM containers WHERE ${accounts.sql} AND kind IN ('channel', 'dm') AND is_included = 1
+     ORDER BY last_at DESC`,
+    ...accounts.ids,
+  ).map((row) => ({
+    id: row.id,
+    accountId: row.account_id,
+    kind: row.kind === "dm" ? "direct message" : "channel",
+    name: row.name,
+    workspace: row.workspace_name || undefined,
+    unread: row.unread_count,
+    lastMessageAt: row.last_at === null ? undefined : formatLocalIso(row.last_at),
+  }));
+}
+
+function readChat(
+  db: DatabaseSync,
+  accounts: AccountFilter,
+  target: { readonly containerId: string; readonly aroundMs: number },
+): ScopedItem | undefined {
+  const container = sqlGet<{ readonly account_id: string; readonly name: string }>(
+    db,
+    `SELECT account_id, name FROM containers WHERE id = ? AND is_included = 1 AND ${accounts.sql}`,
+    target.containerId,
+    ...accounts.ids,
+  );
+  if (container === undefined) return undefined;
+  const readMessages = (condition: string, limit: number) =>
+    sqlAll<{
+      readonly id: string;
+      readonly sender_name: string;
+      readonly created_at: number;
+      readonly snippet: string;
+      readonly parent_item_id: string | null;
+    }>(
+      db,
+      `SELECT id, sender_name, created_at, snippet, parent_item_id FROM items
+       WHERE container_id = ? AND account_id = ? AND created_at ${condition} LIMIT ${String(limit)}`,
+      target.containerId,
+      container.account_id,
+      target.aroundMs,
+    );
+  const earlier = readMessages("<= ? ORDER BY created_at DESC", CHAT_MESSAGES_BEFORE + 1);
+  const later = readMessages("> ? ORDER BY created_at ASC", CHAT_MESSAGES_AFTER + 1);
+  const messages = [
+    ...earlier.slice(0, CHAT_MESSAGES_BEFORE).reverse(),
+    ...later.slice(0, CHAT_MESSAGES_AFTER),
+  ];
+  return {
+    kind: "chat",
+    id: target.containerId,
+    accountId: container.account_id,
+    title: container.name,
+    hasEarlierMessages: earlier.length > CHAT_MESSAGES_BEFORE,
+    hasLaterMessages: later.length > CHAT_MESSAGES_AFTER,
+    messages: messages.map((message) => ({
+      id: message.id,
+      from: message.sender_name,
+      at: formatLocalIso(message.created_at),
+      text: message.snippet,
+      replyTo: message.parent_item_id ?? undefined,
+    })),
+  };
+}
+
+function readMailThread(
+  db: DatabaseSync,
+  thread: { readonly threadId: string; readonly accountId: string; readonly subject: string },
+): ScopedItem | undefined {
+  const inbox = sqlGet<{ readonly id: string; readonly state: string }>(
+    db,
+    `SELECT id, state FROM inbox_items WHERE thread_id = ? AND account_id = ? AND kind = 'mail' LIMIT 1`,
+    thread.threadId,
+    thread.accountId,
+  );
+  const account = sqlGet<{ readonly address: string }>(
+    db,
+    `SELECT address FROM accounts WHERE id = ?`,
+    thread.accountId,
+  );
+  const messages = queryMailThreadMessages(db, {
+    ...thread,
+    fallbackTo: account?.address ?? "",
+  });
+  const latest = messages.at(-1);
+  if (latest === undefined) return undefined;
+  return {
+    kind: "mail",
+    id: inbox?.id ?? latest.id,
+    accountId: thread.accountId,
+    title: thread.subject,
+    inInbox: inbox?.state === "open",
+    earlierMessagesLeftOut: Math.max(0, messages.length - MAIL_MESSAGE_LIMIT),
+    messages: messages.slice(-MAIL_MESSAGE_LIMIT).map((message) => ({
+      from: `${message.senderName} <${message.senderEmail}>`,
+      to: message.toList,
+      cc: message.ccList,
+      at: formatLocalIso(message.createdAt),
+      text: message.bodyParagraphs.join("\n\n"),
+      quotedText: message.quotedText,
+      notFullyDownloaded: message.isPartial || undefined,
+      attachments: message.attachments.map((attachment) => attachment.name),
+    })),
+  };
+}
+
+function readStoredItem(
+  db: DatabaseSync,
+  accounts: AccountFilter,
+  item: ItemRow,
+): ScopedItem | undefined {
+  if (item.source === "mail") {
+    return readMailThread(db, {
+      threadId: item.thread_id,
+      accountId: item.account_id,
+      subject: item.subject,
+    });
+  }
+  if (item.source === "teams" || item.source === "slack") {
+    return readChat(db, accounts, {
+      containerId: item.container_id ?? "",
+      aroundMs: item.created_at,
+    });
+  }
+  const base = { id: item.id, accountId: item.account_id, title: item.subject };
+  if (item.source === "notes") {
+    const text = queryNoteBody(db, item.thread_id)?.bodyText ?? item.snippet;
+    return { kind: "note", ...base, text, updatedAt: formatLocalIso(item.created_at) };
+  }
+  if (item.source !== "reminders") return undefined;
+  const reminder = sqlGet<{ readonly due_at: number | null; readonly completed: number }>(
+    db,
+    `SELECT due_at, completed FROM reminders_index WHERE id = ?`,
+    item.thread_id,
+  );
+  const dueAt = reminder?.due_at ?? undefined;
+  return {
+    kind: "reminder",
+    ...base,
+    list: item.snippet,
+    dueAt: dueAt === undefined ? undefined : formatLocalIso(dueAt),
+    completed: reminder?.completed === 1,
+  };
+}
+
+function findStoredItem(
+  db: DatabaseSync,
+  accounts: AccountFilter,
+  ids: ReadonlyArray<string>,
+): ItemRow | undefined {
+  return sqlGet<ItemRow>(
+    db,
+    `SELECT id, account_id, source, thread_id, container_id, created_at, subject, snippet
+     FROM items WHERE id IN (${ids.map(() => "?").join(", ")}) AND ${accounts.sql} LIMIT 1`,
+    ...ids,
+    ...accounts.ids,
+  );
+}
+
+function readInboxEntry(
+  db: DatabaseSync,
+  accounts: AccountFilter,
+  id: string,
+): ScopedItem | undefined {
+  const entry = sqlGet<{
+    readonly id: string;
+    readonly account_id: string;
+    readonly kind: string;
+    readonly target_id: string;
+    readonly thread_id: string;
+    readonly channel_id: string | null;
+    readonly title: string;
+    readonly snippet: string;
+    readonly arrived_at: number;
+  }>(
+    db,
+    `SELECT id, account_id, kind, target_id, thread_id, channel_id, title, snippet, arrived_at
+     FROM inbox_items WHERE id = ? AND ${accounts.sql}`,
+    id,
+    ...accounts.ids,
+  );
+  if (entry === undefined) return undefined;
+  if (entry.kind === "mail") {
+    return readMailThread(db, {
+      threadId: entry.thread_id,
+      accountId: entry.account_id,
+      subject: entry.title,
+    });
+  }
+  if (entry.kind === "calendar") return findEvent(db, accounts, entry.target_id);
+  const isInHiddenChat =
+    entry.channel_id !== null && !queryIncludedChatIds(db, accounts.ids).has(entry.channel_id);
+  if (isInHiddenChat) return undefined;
+  if (entry.kind === "agent") {
+    return {
+      kind: "draft",
+      id: entry.id,
+      accountId: entry.account_id,
+      title: entry.title,
+      text: entry.snippet,
+    };
+  }
+  if (entry.channel_id !== null) {
+    return readChat(db, accounts, { containerId: entry.channel_id, aroundMs: entry.arrived_at });
+  }
+  const item = findStoredItem(db, accounts, [entry.target_id, `item-${entry.thread_id}`]);
+  return item === undefined ? undefined : readStoredItem(db, accounts, item);
+}
+
+/** Opens any id returned by the inbox, search, chat or calendar lists, or nothing when out of reach. */
+export function readScopedItem(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+  id: string,
+): ScopedItem | undefined {
+  const accounts = filterAccounts(accountIds);
+  const item = findStoredItem(db, accounts, [id]);
+  if (item !== undefined) return readStoredItem(db, accounts, item);
+  return (
+    readInboxEntry(db, accounts, id) ??
+    findEvent(db, accounts, id) ??
+    readChat(db, accounts, { containerId: id, aroundMs: Number.MAX_SAFE_INTEGER })
+  );
+}

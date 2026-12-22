@@ -27,6 +27,14 @@ interface RawAttachmentSearchRow {
   readonly inbox_id: string | null;
 }
 
+interface EntitySearchOptions {
+  readonly query: string;
+  readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
+  readonly skipHiddenChats?: boolean | undefined;
+}
+
+const VISIBLE_CHAT_IDS = "SELECT id FROM containers WHERE is_included = 1";
+
 /** Searches account-scoped calendar events matching a free-text query. */
 export function searchCalendarMatches(
   db: DatabaseSync,
@@ -74,10 +82,10 @@ export function searchCalendarMatches(
 
 function appendTrigramAttachments(
   db: DatabaseSync,
-  query: string,
-  allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>,
+  options: EntitySearchOptions,
   attRows: Array<RawAttachmentSearchRow>,
 ): void {
+  const { query, allowedAccounts, skipHiddenChats = false } = options;
   const safeTri = `"${query.trim().replace(/"/g, "")}"`;
   for (const acc of allowedAccounts) {
     const entTable = toPartitionTableName("ent", acc.seq);
@@ -89,7 +97,8 @@ function appendTrigramAttachments(
       readonly target_id: string;
     }>(
       db,
-      `SELECT label, sub, kind, target_section, target_id FROM ${entTable} WHERE ${entTable} MATCH ? LIMIT 4`,
+      `SELECT label, sub, kind, target_section, target_id FROM ${entTable} WHERE ${entTable} MATCH ?
+         ${skipHiddenChats ? `AND (target_section != 'chats' OR target_id IN (${VISIBLE_CHAT_IDS}))` : ""} LIMIT 4`,
       safeTri,
     );
     for (const hit of triHits) {
@@ -124,11 +133,8 @@ function mapAttachmentHit(a: RawAttachmentSearchRow) {
 }
 
 /** Searches account-scoped chat channels and attachment filenames (with trigram fallback). */
-export function searchEntityAttachmentsAndChannels(
-  db: DatabaseSync,
-  query: string,
-  allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>,
-) {
+export function searchEntityAttachmentsAndChannels(db: DatabaseSync, options: EntitySearchOptions) {
+  const { query, allowedAccounts, skipHiddenChats = false } = options;
   const accountIds = allowedAccounts.map((acc) => acc.id);
   if (accountIds.length === 0) {
     return { channels: [], attachments: [] };
@@ -143,7 +149,8 @@ export function searchEntityAttachmentsAndChannels(
   }>(
     db,
     `SELECT id, name, topic, workspace_name FROM containers
-     WHERE account_id IN (${ph}) AND kind = 'channel' AND (lower(name) LIKE ? OR lower(topic) LIKE ?) LIMIT 6`,
+     WHERE account_id IN (${ph}) AND kind = 'channel' AND (lower(name) LIKE ? OR lower(topic) LIKE ?)
+       ${skipHiddenChats ? "AND is_included = 1" : ""} LIMIT 6`,
     ...accountIds,
     like,
     like,
@@ -153,12 +160,14 @@ export function searchEntityAttachmentsAndChannels(
     `SELECT a.id, a.filename, a.mime_type, a.size_bytes, a.source, a.item_id, a.container_id,
             (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = a.thread_id LIMIT 1) AS inbox_id
      FROM attachments a
-     WHERE a.account_id IN (${ph}) AND lower(a.filename) LIKE ? ORDER BY a.created_at DESC LIMIT 6`,
+     WHERE a.account_id IN (${ph}) AND lower(a.filename) LIKE ?
+       ${skipHiddenChats ? `AND (a.source NOT IN ('teams', 'slack') OR a.container_id IN (${VISIBLE_CHAT_IDS}))` : ""}
+     ORDER BY a.created_at DESC LIMIT 6`,
     ...accountIds,
     like,
   );
   if (query.trim().length >= 3 && attRows.length === 0) {
-    appendTrigramAttachments(db, query, allowedAccounts, attRows);
+    appendTrigramAttachments(db, options, attRows);
   }
   return {
     channels: channelRows.map((c) => ({
