@@ -2,10 +2,14 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarEventView, RsvpHorizonView } from "@airdust/contracts";
-import { findOpenSlotHour, findOverlappingEvents } from "@airdust/shared/calendarLayout";
+import {
+  findOpenSlotHour,
+  findOverlappingEvents,
+  isSameOccurrence,
+} from "@airdust/shared/calendarLayout";
 
-import { startOfDay, toWallClock } from "./calendarDaySlices.ts";
-import { queryCalendarEvents } from "./CalendarQueries.ts";
+import { sliceEventByDay, startOfDay, toWallClock } from "./calendarDaySlices.ts";
+import { queryCalendarEvent, queryCalendarEvents } from "./CalendarQueries.ts";
 import { formatHour, sqlGet } from "./queryRows.ts";
 
 function computeOverlapMeta(target: CalendarEventView, conflict: CalendarEventView | undefined) {
@@ -87,6 +91,13 @@ function resolveSuggestedSlot(
   };
 }
 
+/** Where now falls on the day of the event. Below 0 or above 24 when that is another day. */
+function hoursIntoDay(eventStartMs: number, nowMs: number, useUtc: boolean): number {
+  const now = toWallClock(nowMs, useUtc);
+  if (now.dateKey === toWallClock(eventStartMs, useUtc).dateKey) return now.hour;
+  return nowMs < eventStartMs ? -1 : 25;
+}
+
 function buildHorizonContext(
   target: CalendarEventView,
   dayEvents: ReadonlyArray<CalendarEventView>,
@@ -94,9 +105,12 @@ function buildHorizonContext(
   useUtc: boolean,
 ): RsvpHorizonView {
   const conflict = findOverlappingEvents(target, dayEvents)[0];
-  const windowStartHour = Math.max(7, Math.floor(target.startHour) - 1);
-  const windowEndHour = Math.min(20, windowStartHour + 4);
-  const nowHour = toWallClock(nowMs, useUtc).hour;
+  const windowStartHour = Math.min(20, Math.max(0, Math.floor(target.startHour) - 1));
+  const windowEndHour = Math.min(
+    24,
+    Math.max(windowStartHour + 4, Math.ceil(target.startHour + target.durationMinutes / 60)),
+  );
+  const nowHour = hoursIntoDay(target.startAt, nowMs, useUtc);
   const suggestedSlot = resolveSuggestedSlot(target, dayEvents, {
     windowStartHour,
     windowEndHour,
@@ -111,7 +125,7 @@ function buildHorizonContext(
     dayLabel: target.dayLabel,
     dayNum: String(target.dayOfMonth),
     title: target.title,
-    subtitle: `${target.dayLabel}, ${String(target.dayOfMonth)} ${monthLabel} · ${target.timeRange} · ${target.calendarLabel} · Organized by ${target.organizerName ?? "Organizer"}`,
+    subtitle: `${target.dayLabel}, ${String(target.dayOfMonth)} ${monthLabel} · ${target.timeRange} · ${target.calendarLabel}${target.isRecurring ? " · Repeats" : ""} · Organized by ${target.organizerName ?? "Organizer"}`,
     description: target.description,
     rsvpStatus: target.rsvpStatus,
     proposedSlotLabel: target.proposedSlotLabel,
@@ -123,13 +137,11 @@ function buildHorizonContext(
     windowStartHour,
     windowEndHour,
     nowHour,
-    nowLabel: formatHour(nowHour),
+    nowLabel: formatHour(toWallClock(nowMs, useUtc).hour),
     hasOverlap: overlap.hasOverlap,
     overlapBannerTitle: overlap.bannerTitle,
     overlapBannerDetail:
-      suggestedSlot !== undefined
-        ? `You are open at ${suggestedSlot.label} (Personal title stays private)`
-        : undefined,
+      suggestedSlot !== undefined ? `You are open at ${suggestedSlot.label}` : undefined,
     overlapRange: overlap.overlapRange,
     suggestedSlot,
     laneBlocks: buildHorizonLaneBlocks(dayEvents, target.id, windowStartHour, windowEndHour),
@@ -144,23 +156,27 @@ export function queryRsvpHorizon(
   nowMs: number,
   useUtc = true,
 ): RsvpHorizonView | undefined {
-  const row = sqlGet<{ readonly id: string; readonly start_at: number }>(
+  const row = sqlGet<{ readonly id: string }>(
     db,
-    `SELECT id, start_at FROM calendar_events WHERE invite_id = ? LIMIT 1`,
+    `SELECT id FROM calendar_events WHERE invite_id = ?
+     ORDER BY id IS (SELECT target_id FROM inbox_items WHERE inbox_items.id = ?) DESC,
+              end_at <= ?, start_at LIMIT 1`,
     inviteId,
+    inviteId,
+    nowMs,
   );
-  if (row === undefined) {
+  const event = row && queryCalendarEvent(db, { id: row.id, nowMs, useUtc });
+  if (event === undefined) {
     return undefined;
   }
-  const dayEvents = queryCalendarEvents(db, {
-    rangeStartMs: startOfDay(row.start_at, useUtc),
-    rangeEndMs: startOfDay(row.start_at, useUtc, 1),
+  const startMs = startOfDay(event.startAt, useUtc);
+  const endMs = startOfDay(event.startAt, useUtc, 1);
+  const [target = event] = sliceEventByDay(event, { startMs, endMs, useUtc });
+  const others = queryCalendarEvents(db, {
+    rangeStartMs: startMs,
+    rangeEndMs: endMs,
     nowMs,
     useUtc,
-  });
-  const target = dayEvents.find((ev) => ev.inviteId === inviteId);
-  if (target === undefined) {
-    return undefined;
-  }
-  return buildHorizonContext(target, dayEvents, nowMs, useUtc);
+  }).filter((ev) => !isSameOccurrence(ev, event));
+  return { ...buildHorizonContext(target, [...others, target], nowMs, useUtc), inviteId };
 }

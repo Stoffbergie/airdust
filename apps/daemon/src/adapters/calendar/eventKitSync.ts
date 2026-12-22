@@ -3,12 +3,10 @@ import * as NodeCrypto from "node:crypto";
 
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { buildSenderVisual } from "../teams/teamsParser.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
-import {
-  classifyCalendarTone,
-  syncEventKitInviteProjection,
-  upsertEventKitCalendarAccount,
-} from "./eventKitProjection.ts";
+import { classifyCalendarTone, upsertEventKitCalendarAccount } from "./eventKitProjection.ts";
+import { toInviteId } from "./inviteInbox.ts";
 
 interface LocalCalendarOverrideRow {
   readonly deleted: number;
@@ -95,7 +93,16 @@ function assignRowIds(owners: Map<string, string>, events: ReadonlyArray<EventKi
 
 function deleteEventRow(store: StoreDb, eventRowId: string): void {
   store.db.prepare(`DELETE FROM calendar_events WHERE id = ?`).run(eventRowId);
-  store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(`invite-${eventRowId}`);
+}
+
+function describeAttendees(ev: EventKitExportedEvent): string {
+  return JSON.stringify(
+    ev.attendees.map(({ role, ...attendee }) => ({
+      ...attendee,
+      ...buildSenderVisual(attendee.name),
+      ...(role === "You" ? { role } : {}),
+    })),
+  );
 }
 
 function describeProviderCopy(ev: EventKitExportedEvent): string {
@@ -185,8 +192,6 @@ function upsertEvent(
     return;
   }
   const fields = resolveEventKitFields(ev, kept);
-  const isPending = ev.rsvpStatus === "pending";
-  const inviteId = `invite-${eventRowId}`;
   insert.run(
     eventRowId,
     ev.accountId,
@@ -207,24 +212,13 @@ function upsertEvent(
     ev.organizerName,
     ev.organizerEmail,
     ev.rsvpStatus,
-    isPending ? inviteId : null,
+    ev.rsvpStatus === "pending" ? toInviteId(ev) : null,
     fields.location,
     ev.url ?? null,
-    JSON.stringify(ev.attendees),
+    describeAttendees(ev),
     ev.isRecurring === true ? 1 : 0,
     ev.canEdit === false ? 0 : 1,
   );
-  if (!isPending) {
-    store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(inviteId);
-    return;
-  }
-  syncEventKitInviteProjection(store, ev, {
-    eventRowId,
-    inviteId,
-    title: fields.title,
-    startMs: fields.startMs,
-    notes: fields.notes,
-  });
 }
 
 function listStoredRows(store: StoreDb): Array<StoredEventRow> {

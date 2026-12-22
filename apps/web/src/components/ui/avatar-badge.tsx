@@ -24,6 +24,7 @@ interface AvatarBadgeProps {
   readonly senderEmail?: string | undefined;
   readonly channelId?: string | undefined;
   readonly calendarDay?: string | undefined;
+  readonly calendarMonth?: string | undefined;
   readonly size?: "sm" | "md" | "lg" | undefined;
 }
 
@@ -47,6 +48,7 @@ export function AvatarBadge({
   senderEmail,
   channelId,
   calendarDay = "15",
+  calendarMonth,
   size = "md",
 }: AvatarBadgeProps) {
   const domainIconUrl = useSenderIconUrl(avatarUrl === undefined ? senderEmail : undefined);
@@ -58,7 +60,14 @@ export function AvatarBadge({
   }
 
   if (kind === "calendar") {
-    return <SourceBrandIcon kind="calendar" size={CALENDAR_PX[size]} dayNum={calendarDay} />;
+    return (
+      <SourceBrandIcon
+        kind="calendar"
+        size={CALENDAR_PX[size]}
+        dayNum={calendarDay}
+        monthLabel={calendarMonth}
+      />
+    );
   }
 
   if (kind === "reminder") {

@@ -4,6 +4,7 @@ import {
   readEventKitEventsAsync,
 } from "../adapters/calendar/eventKitBridge.ts";
 import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
+import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { reportSyncError } from "../adapters/syncAllProviders.ts";
 import type { SyncHealth } from "../adapters/SyncHealth.ts";
 import { startOfDay } from "../store/calendarDaySlices.ts";
@@ -81,6 +82,7 @@ export class CalendarSync {
         toMs: startOfDay(Math.max(span.fromMs, span.toMs - 1), false, 1),
       });
     }
+    this.refreshInvites();
   }
 
   reapplyEverything(): void {
@@ -131,7 +133,14 @@ export class CalendarSync {
       this.nextWideReadAtMs =
         Date.now() + (wide?.ok === true ? WIDE_READ_EVERY_MS : WIDE_READ_RETRY_MS);
     }
+    this.refreshInvites();
     if (near !== undefined) this.recordHealth(near);
+  }
+
+  private refreshInvites(): void {
+    if (!this.stopped && refreshInviteInbox(this.options.store, Date.now())) {
+      this.options.onChanged();
+    }
   }
 
   private recordHealth(read: EventKitReadResult): void {
