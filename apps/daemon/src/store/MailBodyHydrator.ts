@@ -20,6 +20,7 @@ export interface HydratedMailBody {
   readonly toList: Array<string>;
   readonly ccList: Array<string>;
   readonly isPartial: boolean;
+  readonly isDeferred?: boolean | undefined;
   readonly parsedAttachments?: ReadonlyArray<AttachmentView> | undefined;
 }
 
@@ -50,6 +51,19 @@ export function missingMailBody(snippet: string, fallbackTo: string): HydratedMa
     toList: [fallbackTo],
     ccList: [],
     isPartial: true,
+  };
+}
+
+/** Stands in for a body that is only read once the message is opened. */
+export function deferredMailBody(fallbackTo: string): HydratedMailBody {
+  return {
+    paragraphs: [],
+    bodyHtml: undefined,
+    toList: [fallbackTo],
+    ccList: [],
+    isPartial: false,
+    isDeferred: true,
+    parsedAttachments: [],
   };
 }
 

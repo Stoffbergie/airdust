@@ -147,6 +147,7 @@ function readMailThread(
   const messages = queryThreadMessages(
     { db, fallbackTo: account?.address ?? "", nowMs: Date.now() },
     thread,
+    { newestWithBody: MAIL_MESSAGE_LIMIT },
   );
   if (messages.length === 0) return undefined;
   return {

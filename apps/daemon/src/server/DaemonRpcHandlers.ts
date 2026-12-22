@@ -18,9 +18,10 @@ import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
+import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
-import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
+import { optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
 
 /** Context passed into the daemon RPC method dispatcher. */
 export interface DaemonRpcContext {
@@ -72,8 +73,6 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     }),
   "mail.getDetail": (ctx, p) =>
     queryMailThreadDetail(ctx.store.db, str(p, "inboxId"), ctx.nowMs()) ?? null,
-  "mail.listFolder": (ctx, p) =>
-    listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
     const acc = resolveMailAccount(ctx.store, p, inboxId);
@@ -136,6 +135,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   ...CHAT_RPC_HANDLERS,
   ...CALENDAR_RPC_HANDLERS,
   ...OPEN_ITEM_RPC_HANDLERS,
+  ...MAIL_RPC_HANDLERS,
 };
 
 /** Dispatches a UI RPC method against `StoreDb` and `SearchLane`. */

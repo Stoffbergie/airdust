@@ -137,6 +137,7 @@ export const MailThreadMessage = Schema.Struct({
   bodyHtml: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
   isPartial: Schema.Boolean,
+  isDeferred: Schema.optional(Schema.Boolean),
   attachments: Schema.Array(AttachmentView),
 });
 export type MailThreadMessage = typeof MailThreadMessage.Type;
