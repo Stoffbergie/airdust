@@ -139,6 +139,9 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         events={ws.calendarEvents}
         accounts={ws.accounts}
         onSelectDate={ws.setSelectedDateKey}
+        canWrite={ws.snapshot?.allowWriteback === true || ws.snapshot?.mode === "local-fixtures"}
+        onAllowWriteback={() => ws.setSafetyMode({ allowWriteback: true })}
+        onSaveEvent={ws.saveCalendarEvent}
         onOpenEventModal={(eventId) => {
           ws.setSelectedEventId(eventId);
           ws.setActiveModal("calendar-event");

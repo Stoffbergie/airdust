@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 
 import { addDays, formatCalendarPeriodHeading } from "../lib/calendarDates.ts";
 import type { CalendarViewMode } from "../lib/workspaceTypes.ts";
@@ -13,6 +13,7 @@ interface CalendarHeaderBarProps {
   readonly onSelectDate: (dateKey: string) => void;
   readonly onChangeViewMode: (mode: CalendarViewMode) => void;
   readonly onOpenSearch: () => void;
+  readonly onNewEvent: (() => void) | undefined;
 }
 
 const VIEW_OPTIONS: ReadonlyArray<{ readonly value: CalendarViewMode; readonly label: string }> = [
@@ -31,55 +32,69 @@ export function CalendarHeaderBar(props: CalendarHeaderBarProps) {
   });
 
   return (
-    <header className="flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-hairline px-[26px]">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <h2 className="truncate text-[17px] font-[650] tracking-[-0.02em] whitespace-nowrap text-ink">
-          {heading}
-        </h2>
-        <div className="inline-flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => props.onSelectDate(addDays(props.selectedDateKey, -step))}
-            aria-label="Previous"
-            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
-          >
-            <ChevronLeft size={14} strokeWidth={2.1} />
-          </button>
-          <ActionButton
-            tone="secondary"
-            size="sm"
-            onClick={() => props.onSelectDate(props.todayDateKey)}
-          >
-            Today
-          </ActionButton>
-          <button
-            type="button"
-            onClick={() => props.onSelectDate(addDays(props.selectedDateKey, step))}
-            aria-label="Next"
-            className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
-          >
-            <ChevronRight size={14} strokeWidth={2.1} />
-          </button>
+    <header className="@container shrink-0 border-b border-hairline">
+      <div className="flex h-[53px] items-center justify-between gap-2 px-[26px] @max-[520px]:px-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <h2 className="truncate text-[17px] font-[650] tracking-[-0.02em] whitespace-nowrap text-ink @max-[520px]:hidden">
+            {heading}
+          </h2>
+          <div className="inline-flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => props.onSelectDate(addDays(props.selectedDateKey, -step))}
+              aria-label="Previous"
+              className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+            >
+              <ChevronLeft size={14} strokeWidth={2.1} />
+            </button>
+            <ActionButton
+              tone="secondary"
+              size="sm"
+              onClick={() => props.onSelectDate(props.todayDateKey)}
+            >
+              Today
+            </ActionButton>
+            <button
+              type="button"
+              onClick={() => props.onSelectDate(addDays(props.selectedDateKey, step))}
+              aria-label="Next"
+              className="inline-flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+            >
+              <ChevronRight size={14} strokeWidth={2.1} />
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className="inline-flex shrink-0 items-center gap-2">
-        <SegmentedTabs
-          value={props.viewMode}
-          onChange={props.onChangeViewMode}
-          options={VIEW_OPTIONS}
-          ariaLabel="Calendar view mode"
-        />
-        <IconTooltip label="Search calendar" shortcut="⌘K">
-          <button
-            type="button"
-            onClick={props.onOpenSearch}
-            aria-label="Search calendar"
-            className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
-          >
-            <Search size={15.5} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
+        <div className="inline-flex shrink-0 items-center gap-2">
+          <SegmentedTabs
+            value={props.viewMode}
+            onChange={props.onChangeViewMode}
+            options={VIEW_OPTIONS}
+            ariaLabel="Calendar view mode"
+          />
+          {props.onNewEvent !== undefined && (
+            <IconTooltip label="New event">
+              <button
+                type="button"
+                onClick={props.onNewEvent}
+                aria-label="New event"
+                className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+              >
+                <Plus size={16.5} strokeWidth={1.85} />
+              </button>
+            </IconTooltip>
+          )}
+          <IconTooltip label="Search calendar" shortcut="⌘K">
+            <button
+              type="button"
+              onClick={props.onOpenSearch}
+              aria-label="Search calendar"
+              className="airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+            >
+              <Search size={15.5} strokeWidth={1.85} />
+            </button>
+          </IconTooltip>
+        </div>
       </div>
     </header>
   );

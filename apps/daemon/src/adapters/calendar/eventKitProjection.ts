@@ -57,6 +57,9 @@ export function upsertEventKitCalendarAccount(store: StoreDb, cal: EventKitExpor
     freshness: "live",
     enabled: true,
     signatureText: "",
-    metaJson: cal.colorHex.startsWith("#") ? JSON.stringify({ color: cal.colorHex }) : "{}",
+    metaJson: JSON.stringify({
+      ...(cal.colorHex.startsWith("#") ? { color: cal.colorHex } : {}),
+      readOnly: cal.allowsContentModifications === false,
+    }),
   });
 }

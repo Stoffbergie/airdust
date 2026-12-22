@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { buildEventChange, buildNewEvent } from "../lib/calendarEventDraft.ts";
 import {
   type EventSpan,
   moveEventEnd,
@@ -8,9 +9,14 @@ import {
   toEventSpan,
   toEventTimeFields,
 } from "../lib/calendarEventTimes.ts";
-import type { CalendarEventItem, CalendarEventMutationInput } from "../lib/workspaceTypes.ts";
+import type {
+  AccountSummary,
+  CalendarEventItem,
+  CalendarEventMutationInput,
+} from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
+import { CustomSelect } from "./ui/custom-select.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 
 const FIELD_CLASS =
@@ -80,6 +86,12 @@ function DateTimeRow(props: {
   );
 }
 
+function nameCalendar(calendar: AccountSummary): string {
+  return calendar.label === "" || calendar.label === calendar.displayName
+    ? calendar.displayName
+    : `${calendar.displayName} · ${calendar.label}`;
+}
+
 function ScheduleFields(props: {
   readonly times: EventSpan;
   readonly useUtc: boolean;
@@ -121,28 +133,46 @@ function ScheduleFields(props: {
   );
 }
 
-function buildEventChange(
-  event: CalendarEventItem,
-  draft: {
-    readonly title: string;
-    readonly locationName: string;
-    readonly description: string;
-    readonly times: EventSpan;
-  },
-  useUtc: boolean,
-): CalendarEventMutationInput {
-  const original = toEditedTimes(event, useUtc);
-  const timesChanged = JSON.stringify(original) !== JSON.stringify(draft.times);
-  const title = draft.title.trim();
-  return {
-    id: event.id,
-    ...(title !== event.title ? { title } : {}),
-    ...(draft.locationName !== (event.locationName ?? "")
-      ? { locationName: draft.locationName.trim() }
-      : {}),
-    ...(draft.description !== event.description ? { description: draft.description } : {}),
-    ...(timesChanged ? toEventSpan(draft.times, useUtc) : {}),
-  };
+/** What the form is for: an event that exists, or a new one and what it starts from. */
+export type EventEditorTarget =
+  | { readonly kind: "existing"; readonly event: CalendarEventItem }
+  | {
+      readonly kind: "new";
+      /** One that an older version kept in Airdust alone, so it has yet to get a calendar. */
+      readonly event?: CalendarEventItem;
+      readonly startAt: number;
+      readonly endAt: number;
+      readonly isAllDay: boolean;
+      readonly accountId: string;
+      readonly calendars: ReadonlyArray<AccountSummary>;
+    };
+
+function CalendarRow(props: {
+  readonly target: EventEditorTarget;
+  readonly accountId: string;
+  readonly onChange: (accountId: string) => void;
+}) {
+  const { target } = props;
+  return (
+    <div className="flex items-center gap-2 text-[12.5px] text-ink-muted">
+      <span className="w-[52px] shrink-0">Calendar</span>
+      {target.kind === "existing" ? (
+        <span className="truncate text-ink">{target.event.calendarLabel || "Calendar"}</span>
+      ) : (
+        <CustomSelect
+          ariaLabel="Calendar"
+          className="min-w-0 flex-1"
+          value={props.accountId}
+          onChange={props.onChange}
+          options={target.calendars.map((calendar) => ({
+            value: calendar.id,
+            label: nameCalendar(calendar),
+            colorDot: calendar.color,
+          }))}
+        />
+      )}
+    </div>
+  );
 }
 
 function PlaceAndNotesFields(props: {
@@ -176,35 +206,47 @@ function PlaceAndNotesFields(props: {
 }
 
 /**
- * Event edit form. Sends only the fields that were changed. The form stays as it is while saving,
- * and stays open when that fails.
+ * Form for a new or existing event. An existing one sends only the fields that were changed. The
+ * form stays as it is while saving, and stays open when that fails.
  */
 export function CalendarEventEditor({
-  event,
+  target,
   useUtc,
   onSave,
   onCancel,
   onSaved,
 }: {
-  readonly event: CalendarEventItem;
+  readonly target: EventEditorTarget;
   readonly useUtc: boolean;
   readonly onSave: (input: CalendarEventMutationInput) => Promise<boolean>;
   readonly onCancel: () => void;
-  readonly onSaved: () => void;
+  readonly onSaved: (saved: CalendarEventMutationInput) => void;
 }) {
-  const [title, setTitle] = useState(event.title);
-  const [times, setTimes] = useState(() => toEditedTimes(event, useUtc));
-  const [locationName, setLocationName] = useState(event.locationName ?? "");
-  const [description, setDescription] = useState(event.description);
+  const { event } = target;
+  const [title, setTitle] = useState(event?.title ?? "");
+  const [times, setTimes] = useState(() =>
+    toEditedTimes(target.kind === "existing" ? target.event : target, useUtc),
+  );
+  const [locationName, setLocationName] = useState(event?.locationName ?? "");
+  const [description, setDescription] = useState(event?.description ?? "");
+  const [chosenId, setAccountId] = useState(target.kind === "new" ? target.accountId : "");
+  const isOffered = target.kind === "new" && target.calendars.some(({ id }) => id === chosenId);
+  const accountId = isOffered ? chosenId : "";
+  const needsCalendar = target.kind === "new" && !isOffered;
+  const heading = event === undefined ? "New event" : "Edit event";
   const [saving, setSaving] = useState(false);
   const span = toEventSpan(times, useUtc);
   const endsBeforeStart = span.endAt < span.startAt;
 
   const save = async () => {
     setSaving(true);
-    const change = buildEventChange(event, { title, times, locationName, description }, useUtc);
+    const draft = { title, times, locationName, description };
+    const change =
+      target.kind === "new"
+        ? { ...buildNewEvent(draft, accountId, useUtc), id: event?.id }
+        : buildEventChange(target.event, draft, useUtc);
     try {
-      if (await onSave(change)) onSaved();
+      if (await onSave(change)) onSaved(change);
     } finally {
       setSaving(false);
     }
@@ -213,7 +255,7 @@ export function CalendarEventEditor({
   return (
     <OverlayShell
       onClose={saving ? () => undefined : onCancel}
-      title="Edit event"
+      title={heading}
       widthClass="w-[440px]"
     >
       <form
@@ -224,7 +266,7 @@ export function CalendarEventEditor({
         }}
       >
         <fieldset disabled={saving} className="min-w-0 space-y-3 overflow-y-auto p-5">
-          <h2 className="text-[16px] font-semibold text-ink">Edit event</h2>
+          <h2 className="text-[16px] font-semibold text-ink">{heading}</h2>
           <input
             type="text"
             aria-label="Event title"
@@ -233,7 +275,7 @@ export function CalendarEventEditor({
             onChange={(e) => setTitle(e.target.value)}
             className="w-full rounded-[8px] border border-hairline-strong bg-surface-subtle px-3 py-2 text-[14px] font-medium text-ink outline-none"
           />
-          {event.isRecurring && (
+          {event?.isRecurring === true && (
             <p className="text-[12.5px] text-ink-secondary">
               This event repeats. Your changes apply to this one only.
             </p>
@@ -244,10 +286,7 @@ export function CalendarEventEditor({
             endsBeforeStart={endsBeforeStart}
             onChange={setTimes}
           />
-          <div className="flex items-center gap-2 text-[12.5px] text-ink-muted">
-            <span className="w-[52px] shrink-0">Calendar</span>
-            <span className="truncate text-ink">{event.calendarLabel || "Calendar"}</span>
-          </div>
+          <CalendarRow target={target} accountId={accountId} onChange={setAccountId} />
           <PlaceAndNotesFields
             locationName={locationName}
             description={description}
@@ -263,7 +302,7 @@ export function CalendarEventEditor({
             type="submit"
             tone="primary"
             size="sm"
-            disabled={title.trim().length === 0 || endsBeforeStart || saving}
+            disabled={title.trim().length === 0 || endsBeforeStart || needsCalendar || saving}
           >
             Save
           </ActionButton>

@@ -71,6 +71,7 @@ export const AccountSummary = Schema.Struct({
   enabled: Schema.Boolean,
   indexedCount: Schema.Number,
   color: Schema.optional(Schema.String),
+  readOnly: Schema.optional(Schema.Boolean),
   icon: Schema.optional(Schema.String),
 });
 export type AccountSummary = typeof AccountSummary.Type;
