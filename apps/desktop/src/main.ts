@@ -114,7 +114,7 @@ function registerSystemIpc(getDaemon: () => DaemonEndpoint | null): void {
   Electron.ipcMain.handle("airdust:relaunch-app", async () => {
     const daemon = getDaemon();
     if (daemon !== null) {
-      await requestAuthenticatedDaemonShutdown(daemon.dataDir, daemon.port, daemon.uiToken);
+      await requestAuthenticatedDaemonShutdown(daemon.port, daemon.uiToken);
     }
     Electron.app.relaunch();
     Electron.app.exit(0);
