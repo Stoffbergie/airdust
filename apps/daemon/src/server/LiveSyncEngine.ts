@@ -7,6 +7,7 @@ import {
   unlockAndSyncSlack,
   unlockAndSyncTeams,
 } from "../adapters/chatSyncCoordinator.ts";
+import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
 import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
 import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -35,6 +36,7 @@ export class LiveSyncEngine {
   private chatSyncInFlight = false;
   private lastChatSyncAtMs = 0;
   private eventKitStatus: LiveSyncState["eventKitStatus"] = "unknown";
+  private fullDiskAccess = probeFullDiskAccess("live");
   private firstSyncDone: boolean;
   private stopped = false;
 
@@ -59,9 +61,10 @@ export class LiveSyncEngine {
   }
 
   state(): LiveSyncState {
+    const canStillRead = this.options.intervalMs > 0 && this.fullDiskAccess !== "denied";
     return {
       eventKitStatus: this.eventKitStatus,
-      firstSyncPending: this.options.intervalMs > 0 && !this.firstSyncDone,
+      firstSyncPending: canStillRead && !this.firstSyncDone,
     };
   }
 
@@ -124,8 +127,10 @@ export class LiveSyncEngine {
     const { store, onChanged } = this.options;
     const reingestRequests = this.mailReingestRequests;
     let notifiedRevision = store.revision;
+    this.fullDiskAccess = probeFullDiskAccess("live");
     await runLiveSyncPass(store, {
       nowMs: Date.now(),
+      canReadProtectedSources: this.fullDiskAccess !== "denied",
       reingestMail: reingestRequests > this.mailReingestsDone,
       shouldStop: () => this.stopped,
       onMailRead: () => {
@@ -137,7 +142,7 @@ export class LiveSyncEngine {
         onChanged();
       },
     });
-    if (this.firstSyncDone || this.stopped) return;
+    if (this.firstSyncDone || this.stopped || this.fullDiskAccess === "denied") return;
     markFirstSyncFinished(store, Date.now());
     this.firstSyncDone = true;
     onChanged();

@@ -52,11 +52,15 @@ export function syncFixtureProviders(
   runSafely("snooze-wake", () => wakeDueSnoozedItems(store, nowMs));
 }
 
-/** Syncs each live source in turn, letting waiting requests through between sources. */
+/**
+ * Syncs each live source in turn, letting waiting requests through between sources. Without Full
+ * Disk Access the protected sources read as empty, so they are skipped to keep what is stored.
+ */
 export async function runLiveSyncPass(
   store: StoreDb,
   options: {
     readonly nowMs: number;
+    readonly canReadProtectedSources: boolean;
     readonly reingestMail: boolean;
     readonly shouldStop: () => boolean;
     readonly onMailRead: () => void;
@@ -64,10 +68,9 @@ export async function runLiveSyncPass(
   },
 ): Promise<void> {
   const { nowMs, reingestMail } = options;
-  const providers: ReadonlyArray<readonly [string, () => void]> = [
+  const protectedSources: ReadonlyArray<readonly [string, () => void]> = [
     ["notes", () => syncNotesFromDisk(store, undefined, false)],
     ["reminders", () => syncRemindersFromDisk(store, undefined, false)],
-    ["desktop-providers", () => syncLiveDesktopProviders(store)],
     [
       "mail",
       () => {
@@ -75,6 +78,10 @@ export async function runLiveSyncPass(
         if (findEnvelopeIndex() !== undefined) options.onMailRead();
       },
     ],
+  ];
+  const providers: ReadonlyArray<readonly [string, () => void]> = [
+    ["desktop-providers", () => syncLiveDesktopProviders(store)],
+    ...(options.canReadProtectedSources ? protectedSources : []),
     ["snooze-wake", () => wakeDueSnoozedItems(store, nowMs)],
   ];
   for (const [label, syncProvider] of providers) {
