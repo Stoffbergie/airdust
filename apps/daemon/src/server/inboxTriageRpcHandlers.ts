@@ -1,6 +1,6 @@
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
 
-import { withdrawApprovedDraft } from "../store/DraftMutations.ts";
+import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
 import {
   setInboxItemState,
   setInboxItemUnread,

@@ -15,7 +15,21 @@ SET agent_client = 'Airdust'
 WHERE id LIKE 'draft-local-%' AND agent_client = 'Claude Desktop';
 `;
 
-const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}`;
+/**
+ * A draft waits for approval, or its mail can go out or may have, never both. Stores written by
+ * 0.2.2 can hold both.
+ */
+const APPROVED_DRAFT_MIGRATION_SQL = `
+UPDATE drafts SET state = 'approved'
+WHERE state = 'pending_review' AND inbox_id IN (
+  SELECT json_extract(payload_json, '$.inboxId') FROM outbox
+  WHERE kind = 'agent_draft_approve' AND state NOT IN ('failed', 'cancelled'));
+UPDATE outbox SET state = 'cancelled'
+WHERE kind = 'agent_draft_approve' AND state = 'failed' AND json_extract(payload_json, '$.inboxId') IN (
+  SELECT inbox_id FROM drafts WHERE state = 'pending_review');
+`;
+
+const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}\n${APPROVED_DRAFT_MIGRATION_SQL}`;
 
 const ADDED_COLUMNS = [
   { table: "activity_log", column: "target_account_id", type: "TEXT" },

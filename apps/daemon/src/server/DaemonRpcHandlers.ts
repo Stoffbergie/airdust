@@ -4,6 +4,7 @@ import type { ChatUnlockRpcResult } from "../adapters/chatSyncCoordinator.ts";
 import { queryMailThreadWithReplyTargets } from "../outbox/replyContext.ts";
 import {
   createLocalAgentDraft,
+  hasDraftChanged,
   stageApproveAgentDraft,
   updateAgentDraft,
 } from "../store/DraftMutations.ts";
@@ -88,7 +89,12 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     return mutate(ctx);
   },
   "drafts.stageApprove": (ctx, p) => {
-    const res = stageApproveAgentDraft(ctx.store, str(p, "inboxId")) ?? null;
+    const inboxId = str(p, "inboxId");
+    const shownText = optStr(p, "shownText");
+    if (shownText !== undefined && hasDraftChanged(ctx.store, inboxId, shownText)) {
+      return { state: "changed" };
+    }
+    const res = stageApproveAgentDraft(ctx.store, inboxId) ?? null;
     if (res !== null) ctx.onOutboxStaged?.();
     return mutate(ctx, res);
   },

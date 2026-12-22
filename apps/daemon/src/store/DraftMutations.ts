@@ -1,8 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
+import { requireMailAddresses, withoutAddresses } from "../outbox/mailAddresses.ts";
+import { takeBackUnsentMail } from "./draftApprovals.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 interface DraftRow {
@@ -30,13 +32,20 @@ function patchDraftRecipients(
     toList = toList.filter((r) => r.email !== removeToEmail);
   }
   if (addToRecipient !== undefined) {
-    toList.push({
-      name: addToRecipient.name,
-      email: addToRecipient.email,
-      initials: addToRecipient.name.slice(0, 2).toUpperCase(),
-      tint: "b",
-      knownCorrespondent: true,
-    });
+    const added = requireMailAddresses(addToRecipient.email);
+    if (added.length === 0) throw new Error("Add at least one recipient");
+    const present = toList.map((r) => r.email);
+    for (const { name, address } of withoutAddresses(added, present)) {
+      const shownName = name || address;
+      const initials = shownName.slice(0, 2).toUpperCase();
+      toList.push({
+        name: shownName,
+        email: address,
+        initials,
+        tint: "b",
+        knownCorrespondent: true,
+      });
+    }
   }
   return JSON.stringify(toList);
 }
@@ -54,11 +63,12 @@ export function updateAgentDraft(
 ): void {
   const row = sqlGet<DraftRow>(
     store.db,
-    `SELECT id, closing_text, claims_json, to_json FROM drafts WHERE inbox_id = ?`,
+    `SELECT id, closing_text, claims_json, to_json FROM drafts
+     WHERE inbox_id = ? AND state = 'pending_review'`,
     options.inboxId,
   );
   if (row === undefined) {
-    return;
+    throw new Error("This draft was already approved or discarded");
   }
   const claims = parseJsonSafe<
     Array<{
@@ -91,6 +101,7 @@ export function updateAgentDraft(
 
 interface ApprovableDraftRow {
   readonly id: string;
+  readonly inbox_id: string;
   readonly kind: string;
   readonly account_id: string;
   readonly account_address: string;
@@ -104,6 +115,35 @@ interface ApprovableDraftRow {
   readonly closing_text: string;
   readonly attachments_json: string;
   readonly state: string;
+  readonly inbox_state: string | null;
+}
+
+function assertDraftRecipients(row: ApprovableDraftRow): void {
+  const readAddresses = (json: string) => {
+    const entries = parseJsonSafe<Array<{ readonly email: string }>>(json, []);
+    return requireMailAddresses(entries.map(({ email }) => email).join(", "));
+  };
+  if (readAddresses(row.to_json).length === 0) throw new Error("Add at least one recipient");
+  readAddresses(row.cc_json);
+}
+
+function prepareApproval(store: StoreDb, row: ApprovableDraftRow): void {
+  if (row.inbox_state === "deleted") throw new Error("That draft was deleted");
+  if (row.kind === "mail") assertDraftRecipients(row);
+  if (!takeBackUnsentMail(store, row.inbox_id)) {
+    throw new Error("This draft was approved before. Look in Unsent and in Sent for its mail");
+  }
+}
+
+/** Whether a draft that waits for approval says something else than the text a window shows. */
+export function hasDraftChanged(store: StoreDb, inboxId: string, shownText: string): boolean {
+  const changed = sqlGet(
+    store.db,
+    `SELECT 1 FROM drafts WHERE inbox_id = ? AND state = 'pending_review' AND closing_text <> ?`,
+    inboxId,
+    shownText,
+  );
+  return changed !== undefined;
 }
 
 /**
@@ -117,14 +157,16 @@ export function stageApproveAgentDraft(
   return store.transaction(() => {
     const row = sqlGet<ApprovableDraftRow>(
       store.db,
-      `SELECT id, kind, account_id, account_address, subject, draft_ref, channel_id, channel_name,
-              to_json, cc_json, body_paragraphs_json, closing_text, attachments_json, state
+      `SELECT id, inbox_id, kind, account_id, account_address, subject, draft_ref, channel_id, channel_name,
+              to_json, cc_json, body_paragraphs_json, closing_text, attachments_json, state,
+              (SELECT i.state FROM inbox_items i WHERE i.id = drafts.inbox_id) AS inbox_state
        FROM drafts WHERE inbox_id = ?`,
       inboxId,
     );
     if (row === undefined || row.state !== "pending_review") {
       return undefined;
     }
+    prepareApproval(store, row);
     const updated = store.db
       .prepare(
         `UPDATE drafts SET state = 'approved', updated_at = ? WHERE id = ? AND state = 'pending_review'`,
@@ -164,41 +206,6 @@ export function stageApproveAgentDraft(
     setInboxItemState(store, { id: inboxId, state: "settled" });
     return { outboxId: staged.id, state: staged.state };
   });
-}
-
-function readDraftApprovals(
-  store: StoreDb,
-  inboxId: string,
-): Array<{ readonly id: string; readonly state: string }> {
-  return sqlAll(
-    store.db,
-    `SELECT id, state FROM outbox
-     WHERE kind = 'agent_draft_approve' AND json_extract(payload_json, '$.inboxId') = ?`,
-    inboxId,
-  );
-}
-
-/** Has an approved draft wait for approval again, unless its mail went out or still may. */
-export function reopenUnsentDraft(store: StoreDb, inboxId: string): void {
-  const isUnsent = readDraftApprovals(store, inboxId).every(
-    (approval) => approval.state === "failed" || approval.state === "cancelled",
-  );
-  if (!isUnsent) return;
-  store.db
-    .prepare(
-      `UPDATE drafts SET state = 'pending_review', updated_at = ?
-       WHERE inbox_id = ? AND state = 'approved'`,
-    )
-    .run(Date.now(), inboxId);
-}
-
-/** Stops the mail of an approved draft that has not gone out yet and lets the draft wait again. */
-export function withdrawApprovedDraft(store: StoreDb, inboxId: string): void {
-  for (const approval of readDraftApprovals(store, inboxId)) {
-    if (approval.state === "dispatching") throw new Error("That mail is already being sent");
-    store.cancelOutboxEntry(approval.id);
-  }
-  reopenUnsentDraft(store, inboxId);
 }
 
 function insertDraftInboxRow(
@@ -254,7 +261,7 @@ export function createLocalAgentDraft(
     readonly accountAddress: string;
   },
 ): string {
-  const short = NodeCrypto.randomUUID().slice(0, 4);
+  const short = NodeCrypto.randomUUID().slice(-12);
   const inboxId = `draft-local-${short}`;
   const draftId = `dr-${short}`;
   const draftRef = `airdust:draft/${short}`;
