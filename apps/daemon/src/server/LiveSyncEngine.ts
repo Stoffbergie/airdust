@@ -10,6 +10,7 @@ import {
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
 import { runLiveSyncPass } from "../adapters/syncAllProviders.ts";
 import { SyncHealth } from "../adapters/SyncHealth.ts";
+import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 
@@ -38,11 +39,12 @@ export class LiveSyncEngine {
   private lastChatSyncAtMs = 0;
   private eventKitStatus: LiveSyncState["eventKitStatus"] = "unknown";
   private fullDiskAccess = probeFullDiskAccess("live");
-  private firstSyncDone = false;
+  private firstSyncDone: boolean;
   private stopped = false;
 
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
+    this.firstSyncDone = hasFinishedFirstSync(options.store);
   }
 
   /** Starts syncing shortly after launch, leaving the window time to load what is stored already. */
@@ -149,6 +151,7 @@ export class LiveSyncEngine {
     this.notifyWhenProblemsChange();
     if (this.firstSyncDone || this.stopped) return;
     this.firstSyncDone = true;
+    markFirstSyncFinished(store, Date.now());
     onChanged();
   }
 

@@ -48,7 +48,7 @@ export function InboxZeroPane({
   onOpenSources,
 }: InboxZeroPaneProps) {
   const unconfigured = !hasAccounts && totalIndexedItems === 0 && accountFilter === null;
-  if (readingFirstTime) {
+  if (readingFirstTime && accountFilter === null) {
     return (
       <main className="airdust-sheet-canvas flex min-w-0 items-center justify-center text-[13px] text-ink-muted">
         Reading your mail, notes and reminders for the first time…
