@@ -8,6 +8,7 @@ import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { MailActionHeader } from "./MailActionHeader.tsx";
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
+import { MailNotDownloadedNote } from "./MailNotDownloadedNote.tsx";
 import { MailSenderDetailsPopover } from "./MailSenderDetailsPopover.tsx";
 import { MailStagedReplies } from "./MailStagedReplies.tsx";
 import { PriorMailMessages } from "./PriorMailMessages.tsx";
@@ -17,6 +18,7 @@ interface MailDetailPaneProps {
   readonly item: InboxItem;
   readonly detail: MailThreadDetail | null;
   readonly openedMessageId: string | null;
+  readonly onRetryLoad?: (() => void) | undefined;
   readonly allowSend: boolean;
   readonly shortcutsDisabled?: boolean | undefined;
   readonly isSettledOrSnoozed?: boolean | undefined;
@@ -57,7 +59,22 @@ function MailBodyContent(props: {
   readonly item: InboxItem;
   readonly detailLoaded: boolean;
   readonly latest: MailThreadDetail["messages"][number] | undefined;
+  readonly onRetryLoad: (() => void) | undefined;
 }) {
+  if (!props.detailLoaded && props.onRetryLoad !== undefined) {
+    return (
+      <p className="mt-6 text-[13.5px] text-ink-muted">
+        This message could not be opened.{" "}
+        <button
+          type="button"
+          onClick={props.onRetryLoad}
+          className="cursor-pointer font-semibold text-ink hover:underline"
+        >
+          Try again
+        </button>
+      </p>
+    );
+  }
   if (!props.detailLoaded) {
     return (
       <div className="mt-6 max-w-[62ch] space-y-3" aria-busy="true" aria-label="Loading message">
@@ -82,6 +99,7 @@ function MailBodyContent(props: {
           {paragraph}
         </p>
       ))}
+      {props.latest?.isPartial === true && <MailNotDownloadedNote />}
     </div>
   );
 }
@@ -91,6 +109,7 @@ function LatestMailMessage(props: {
   readonly detailLoaded: boolean;
   readonly accountAddress: string;
   readonly latest: MailThreadDetail["messages"][number] | undefined;
+  readonly onRetryLoad: (() => void) | undefined;
 }) {
   const { item, detailLoaded, accountAddress, latest } = props;
   const senderName = latest?.senderName ?? item.sender;
@@ -140,7 +159,12 @@ function LatestMailMessage(props: {
         </div>
         <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">{dateLabel}</span>
       </div>
-      <MailBodyContent item={item} detailLoaded={detailLoaded} latest={latest} />
+      <MailBodyContent
+        item={item}
+        detailLoaded={detailLoaded}
+        latest={latest}
+        onRetryLoad={props.onRetryLoad}
+      />
       {latest !== undefined && (
         <MailAttachmentsSection itemId={latest.id} attachments={latest.attachments} />
       )}
@@ -153,6 +177,7 @@ export function MailDetailPane({
   item,
   detail,
   openedMessageId,
+  onRetryLoad,
   allowSend,
   shortcutsDisabled = false,
   isSettledOrSnoozed = false,
@@ -222,6 +247,7 @@ export function MailDetailPane({
             detailLoaded={detailLoaded}
             accountAddress={accountAddress}
             latest={latest}
+            onRetryLoad={onRetryLoad}
           />
           <MailStagedReplies
             inboxId={item.id}

@@ -12,15 +12,18 @@ import { memo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { isSameItem } from "../lib/inboxItems.ts";
 import { useHoverPeek } from "../lib/useHoverPeek.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
+import { InboxFeedEmpty, type OpenMailFolder } from "./InboxFeedEmpty.tsx";
 import { InboxHoverPeekContent } from "./InboxHoverPeekContent.tsx";
 import { InboxRowMenu } from "./InboxRowMenu.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
+import { MailFolderFailure } from "./MailFolderFailure.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
 
 interface InboxFeedPaneProps {
   readonly title?: string | undefined;
   readonly items: ReadonlyArray<InboxItem>;
+  readonly folder?: OpenMailFolder | undefined;
   readonly selectedId: string | null;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly accountFilterLabel?: string | null | undefined;
@@ -36,6 +39,8 @@ interface InboxFeedPaneProps {
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
 }
+
+const LOAD_MORE_DISTANCE = 600;
 
 function resolveRowSubtitle(item: InboxItem, rsvp: RsvpStatus | undefined): string {
   if (item.kind === "calendar" && rsvp === "proposed") return `Proposed new time · ${item.title}`;
@@ -138,37 +143,13 @@ const InboxFeedRow = memo(function InboxFeedRow({
   );
 }, isSameRow);
 
-function InboxFeedEmpty(props: {
-  readonly title: string;
-  readonly accountFilterLabel: string | null;
-  readonly onClearFilter?: (() => void) | undefined;
-}) {
-  return (
-    <div className="flex flex-1 flex-col items-start gap-2 px-4 py-4 text-[12.5px] text-ink-muted">
-      <span>
-        {props.accountFilterLabel !== null
-          ? `Nothing waiting in ${props.accountFilterLabel}`
-          : `No messages in ${props.title}`}
-      </span>
-      {props.accountFilterLabel !== null && (
-        <button
-          type="button"
-          onClick={props.onClearFilter}
-          className="cursor-pointer font-semibold text-ink hover:underline"
-        >
-          Show all accounts
-        </button>
-      )}
-    </div>
-  );
-}
-
 function InboxFeedList(props: {
   readonly items: ReadonlyArray<InboxItem>;
   readonly groupOrder: ReadonlyArray<string>;
   readonly selectedId: string | null;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly hoverController: HoverCardController<InboxItem>;
+  readonly onReachEnd?: (() => void) | undefined;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
   readonly onOpenContextMenu: (item: InboxItem, event: ReactMouseEvent) => void;
 }) {
@@ -184,6 +165,10 @@ function InboxFeedList(props: {
         const row = (event.target as Element).closest<HTMLElement>("[data-inbox-id]");
         const item = props.items.find((entry) => entry.id === row?.dataset["inboxId"]);
         if (item !== undefined) props.onOpenContextMenu(item, event);
+      }}
+      onScroll={(event) => {
+        const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+        if (scrollHeight - scrollTop - clientHeight < LOAD_MORE_DISTANCE) props.onReachEnd?.();
       }}
       className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 outline-none select-none focus-visible:outline-none"
     >
@@ -234,6 +219,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
       {items.length === 0 ? (
         <InboxFeedEmpty
           title={title}
+          folder={props.folder}
           accountFilterLabel={accountFilterLabel}
           onClearFilter={props.onClearFilter}
         />
@@ -252,6 +238,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
             selectedId={props.selectedId}
             rsvpById={props.rsvpById}
             hoverController={hoverPeek.controller}
+            onReachEnd={props.folder?.loadMore}
             onSelectItem={props.onSelectItem}
             onOpenContextMenu={(item, event) => {
               event.preventDefault();
@@ -276,6 +263,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
           </HoverCardContent>
         </HoverCard>
       )}
+      <MailFolderFailure title={title} folder={props.folder} />
       {contextMenu !== null && (
         <InboxRowMenu
           item={contextMenu.item}

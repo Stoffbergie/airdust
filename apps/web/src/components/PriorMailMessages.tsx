@@ -8,6 +8,7 @@ import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 import { useMailMessage } from "../lib/useMailMessage.ts";
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
+import { MailNotDownloadedNote } from "./MailNotDownloadedNote.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 function PriorMessageBody({ message }: { readonly message: MailThreadMessage }) {
@@ -25,6 +26,7 @@ function PriorMessageBody({ message }: { readonly message: MailThreadMessage }) 
           </p>
         ))
       )}
+      {message.isPartial && <MailNotDownloadedNote />}
       <MailAttachmentsSection itemId={message.id} attachments={message.attachments} />
     </>
   );

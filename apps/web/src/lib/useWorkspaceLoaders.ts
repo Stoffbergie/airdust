@@ -8,11 +8,10 @@ import type {
   RsvpHorizonView,
 } from "@airdust/contracts";
 
-import type { MailFolderSelection } from "./workspaceTypes.ts";
-
 interface InboxItemDetailState {
   readonly revision: number;
   readonly mailDetail: MailThreadDetail | null;
+  readonly failedMail: { readonly id: string; readonly attempt: number } | null;
   readonly rsvpHorizon: RsvpHorizonView | null;
   readonly chatChannelId: string;
   readonly chatMessages: ReadonlyArray<ChatMessageView>;
@@ -21,6 +20,7 @@ interface InboxItemDetailState {
 const EMPTY_INBOX_DETAIL: InboxItemDetailState = {
   revision: -1,
   mailDetail: null,
+  failedMail: null,
   rsvpHorizon: null,
   chatChannelId: "",
   chatMessages: [],
@@ -52,6 +52,7 @@ async function fetchInboxDetail(item: InboxItemView): Promise<Partial<InboxItemD
     const mailDetail = await callDaemonRpc<MailThreadDetail | null>("mail.getDetail", {
       inboxId: item.id,
     });
+    if (mailDetail === null) mailDetailCache.delete(item.id);
     cacheMailDetail(mailDetail);
     return { mailDetail };
   }
@@ -77,6 +78,7 @@ export function useInboxItemLoader(
   nextVisibleMailId?: string,
 ) {
   const [state, setState] = useState<InboxItemDetailState>(EMPTY_INBOX_DETAIL);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (nextVisibleMailId !== undefined) prefetchMailDetail(nextVisibleMailId);
@@ -85,16 +87,23 @@ export function useInboxItemLoader(
   useEffect(() => {
     if (selectedInboxItem === null) return;
     let active = true;
+    const failedMail = { id: selectedInboxItem.id, attempt };
     void fetchInboxDetail(selectedInboxItem)
       .then((patch) => {
-        if (active) setState((prev) => ({ ...prev, ...patch, revision }));
+        if (!active) return;
+        const failure = patch.mailDetail === null ? failedMail : null;
+        setState((prev) => ({ ...prev, ...patch, failedMail: failure, revision }));
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) setState((prev) => ({ ...prev, failedMail }));
+      });
     return () => {
       active = false;
     };
-  }, [selectedInboxItem, revision]);
+  }, [selectedInboxItem, revision, attempt]);
 
+  const hasFailed =
+    state.failedMail?.id === selectedInboxItem?.id && state.failedMail?.attempt === attempt;
   let activeMailDetail: MailThreadDetail | null = null;
   if (selectedInboxItem?.kind === "mail") {
     activeMailDetail =
@@ -105,6 +114,8 @@ export function useInboxItemLoader(
 
   return {
     mailDetail: activeMailDetail,
+    retryMailDetail:
+      activeMailDetail === null && hasFailed ? () => setAttempt((prev) => prev + 1) : undefined,
     setMailDetail: (mailDetail: MailThreadDetail | null) => {
       cacheMailDetail(mailDetail);
       setState((prev) => ({ ...prev, mailDetail }));
@@ -120,39 +131,4 @@ export function useInboxItemLoader(
         ? state.chatMessages
         : [],
   };
-}
-
-export function useMailFolderLoader(
-  activeFolder: MailFolderSelection | null,
-  revision: number,
-): ReadonlyArray<InboxItemView> {
-  const folderKey =
-    activeFolder === null
-      ? ""
-      : `${activeFolder.role}:${activeFolder.accountId ?? ""}:${activeFolder.folderId ?? ""}`;
-  const [loaded, setLoaded] = useState<{
-    readonly key: string;
-    readonly revision: number;
-    readonly items: ReadonlyArray<InboxItemView>;
-  }>({ key: "", revision: -1, items: [] });
-
-  useEffect(() => {
-    if (activeFolder === null) return;
-    let active = true;
-    const key = `${activeFolder.role}:${activeFolder.accountId ?? ""}:${activeFolder.folderId ?? ""}`;
-    void callDaemonRpc<ReadonlyArray<InboxItemView>>("mail.listFolder", {
-      role: activeFolder.role,
-      accountId: activeFolder.accountId,
-      folderId: activeFolder.folderId,
-    })
-      .then((items) => {
-        if (active) setLoaded({ key, revision, items });
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [activeFolder, revision]);
-
-  return activeFolder !== null && loaded.key === folderKey ? loaded.items : [];
 }

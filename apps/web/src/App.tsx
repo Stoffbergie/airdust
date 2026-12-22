@@ -32,8 +32,10 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       items={ws.visibleInboxItems}
       selectedItem={ws.selectedInboxItem}
       selectedKnowledgeItem={ws.selectedKnowledgeItem}
+      mailFolder={ws.mailFolder}
       mailDetail={ws.mailDetail}
       openedMessageId={ws.inspectedHistoryId}
+      onRetryMailDetail={ws.retryMailDetail}
       rsvpHorizon={ws.rsvpHorizon}
       drafts={ws.drafts}
       chatMessages={ws.chatMessages}
