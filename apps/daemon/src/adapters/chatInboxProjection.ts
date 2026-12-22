@@ -2,7 +2,7 @@
 import type { AvatarTint } from "@airdust/contracts";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
-import { sqlGet } from "../store/queryRows.ts";
+import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 const SNIPPET_LENGTH = 180;
@@ -22,7 +22,8 @@ const SHORT_MONTHS = [
   "Dec",
 ];
 
-function buildChatInboxId(containerId: string): string {
+/** Builds the id of the one inbox row a conversation has. */
+export function buildChatInboxId(containerId: string): string {
   return `chat-inbox:${containerId}`;
 }
 
@@ -55,43 +56,61 @@ export interface ChatInboxCandidate {
   readonly bodyText: string;
   readonly isMention: boolean;
   readonly isSelf: boolean;
+  readonly isUnread: boolean;
 }
 
-function resolveChatZeroCutoffMs(store: StoreDb, source: "teams" | "slack"): number | undefined {
-  const configs = querySourceConfigs(store.db);
-  const startMode = source === "teams" ? configs.teams.startMode : configs.slack.startMode;
-  if (startMode !== "zero") return undefined;
-  const key = `chat_zero_watermark:${source}`;
+/**
+ * Reads when a source or one of its accounts was first synced. For an account an older version
+ * synced, that is its newest stored message; for one never synced it is now.
+ */
+export function readConnectedAtMs(store: StoreDb, sourceOrAccountId: string): number {
+  const key = `chat_zero_watermark:${sourceOrAccountId}`;
   const row = sqlGet<{ readonly config_json: string }>(
     store.db,
     `SELECT config_json FROM source_settings WHERE id = ?`,
     key,
   );
-  if (row !== undefined) {
-    const parsed = Number(row.config_json);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
+  const stored = Number(row?.config_json ?? 0);
+  if (stored > 0) return stored;
   const now = Date.now();
+  const newest = sqlGet<{ readonly ms: number | null }>(
+    store.db,
+    `SELECT MAX(created_at) AS ms FROM items WHERE account_id = ?`,
+    sourceOrAccountId,
+  );
+  const connectedAtMs = newest?.ms ?? now;
   store.db
     .prepare(
       `INSERT INTO source_settings(id, config_json, updated_at)
        VALUES (?, ?, ?)
        ON CONFLICT(id) DO NOTHING`,
     )
-    .run(key, String(now), now);
-  return now;
+    .run(key, String(connectedAtMs), now);
+  return connectedAtMs;
+}
+
+/** Reads up to where a conversation counts as read when its provider does not say. */
+export function readAssumedReadMs(store: StoreDb, accountId: string, containerId: string): number {
+  const unreadRow = sqlGet<{ readonly arrived_at: number }>(
+    store.db,
+    `SELECT arrived_at FROM inbox_items WHERE id = ? AND unread = 1 AND state != 'settled'`,
+    buildChatInboxId(containerId),
+  );
+  const connectedAtMs = readConnectedAtMs(store, accountId);
+  return Math.min(connectedAtMs, (unreadRow?.arrived_at ?? Infinity) - 1);
 }
 
 function pickLatestQualifying(
   candidates: ReadonlyArray<ChatInboxCandidate>,
   containerKind: "channel" | "dm",
-  cutoffMs: number | undefined,
+  start: { readonly connectedAtMs: number; readonly bringUnread: boolean },
 ): ChatInboxCandidate | undefined {
   let latest: ChatInboxCandidate | undefined;
   for (const cand of candidates) {
     if (cand.isSelf) continue;
     if (containerKind !== "dm" && !cand.isMention) continue;
-    if (cutoffMs !== undefined && cand.createdAtMs <= cutoffMs) continue;
+    const isBacklog = cand.createdAtMs <= start.connectedAtMs;
+    if (isBacklog && !(start.bringUnread && cand.isUnread)) continue;
     if (latest === undefined || cand.createdAtMs > latest.createdAtMs) latest = cand;
   }
   return latest;
@@ -118,7 +137,7 @@ function insertChatInboxRow(
          id, account_id, account_label, source, kind, target_id, thread_id, channel_id,
          sender, title, snippet, time_label, group_label, arrived_at, initials, tint,
          state, unread, flagged
-       ) VALUES (?, ?, ?, ?, 'channel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1, 0)`,
+       ) VALUES (?, ?, ?, ?, 'channel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 0)`,
     )
     .run(
       args.inboxId,
@@ -136,6 +155,7 @@ function insertChatInboxRow(
       args.latest.createdAtMs,
       args.latest.senderInitials,
       args.latest.senderTint,
+      args.latest.isUnread ? 1 : 0,
     );
 }
 
@@ -155,7 +175,7 @@ function updateChatInboxRow(
       `UPDATE inbox_items
        SET target_id = ?, thread_id = ?, sender = ?, title = ?, snippet = ?,
            time_label = ?, group_label = ?, arrived_at = ?, initials = ?, tint = ?,
-           state = 'open', unread = 1, rev = rev + 1
+           state = 'open', unread = ?, rev = rev + 1
        WHERE id = ?`,
     )
     .run(
@@ -169,54 +189,63 @@ function updateChatInboxRow(
       args.latest.createdAtMs,
       args.latest.senderInitials,
       args.latest.senderTint,
+      args.latest.isUnread ? 1 : 0,
       args.inboxId,
     );
 }
 
-/** Stops an inbox row from quoting a message its author deleted. */
-export function markProjectedChatMessageDeleted(
-  store: StoreDb,
-  containerId: string,
-  itemId: string,
-): void {
+/** Shows the current names and text of its message in a conversation's inbox row. */
+export function refreshChatInboxRow(store: StoreDb, containerId: string): void {
+  const title = `CASE c.kind WHEN 'dm' THEN c.name ELSE '#' || c.name END`;
+  const snippet = `CASE i.snippet WHEN '' THEN inbox_items.snippet
+                   ELSE substr(i.snippet, 1, ${String(SNIPPET_LENGTH)}) END`;
   store.db
     .prepare(
       `UPDATE inbox_items
-       SET rev = rev + 1,
-           snippet = CASE target_id WHEN ?1 THEN 'Message deleted' ELSE snippet END
-       WHERE id = ?2`,
+       SET sender = i.sender_name, initials = i.sender_initials, tint = i.sender_tint,
+           title = ${title}, snippet = ${snippet}, rev = rev + 1
+       FROM items i JOIN containers c ON c.id = i.container_id
+       WHERE inbox_items.id = ? AND i.id = inbox_items.target_id
+         AND (inbox_items.sender, inbox_items.title, inbox_items.snippet)
+             IS NOT (i.sender_name, ${title}, ${snippet})`,
     )
-    .run(itemId, buildChatInboxId(containerId));
+    .run(buildChatInboxId(containerId));
 }
 
-function refreshProjectedSnippet(
-  store: StoreDb,
-  inboxId: string,
-  candidates: ReadonlyArray<ChatInboxCandidate>,
-  targetId: string,
-): void {
-  const shown = candidates.find((candidate) => candidate.itemId === targetId);
-  if (shown === undefined) return;
-  store.db
-    .prepare(`UPDATE inbox_items SET snippet = ?1, rev = rev + 1 WHERE id = ?2 AND snippet != ?1`)
-    .run(shown.bodyText.slice(0, SNIPPET_LENGTH), inboxId);
-}
-
-function refreshChatInboxLabels(
-  store: StoreDb,
-  inboxId: string,
-  existing: {
+/** Moves chat rows from "Today" to "Yesterday" and on, and returns whether any moved. */
+export function refreshChatInboxLabels(store: StoreDb): boolean {
+  const rows = sqlAll<{
+    readonly id: string;
     readonly arrived_at: number;
     readonly time_label: string;
     readonly group_label: string;
-  },
-  nowMs: number,
-): void {
-  const { timeLabel, groupLabel } = formatInboxTimeLabel(existing.arrived_at, nowMs);
-  if (timeLabel === existing.time_label && groupLabel === existing.group_label) return;
-  store.db
-    .prepare(`UPDATE inbox_items SET time_label = ?, group_label = ? WHERE id = ?`)
-    .run(timeLabel, groupLabel, inboxId);
+  }>(
+    store.db,
+    `SELECT id, arrived_at, time_label, group_label FROM inbox_items WHERE id LIKE 'chat-inbox:%'`,
+  );
+  const nowMs = Date.now();
+  let changed = false;
+  for (const row of rows) {
+    const { timeLabel, groupLabel } = formatInboxTimeLabel(row.arrived_at, nowMs);
+    if (timeLabel === row.time_label && groupLabel === row.group_label) continue;
+    store.db
+      .prepare(`UPDATE inbox_items SET time_label = ?, group_label = ? WHERE id = ?`)
+      .run(timeLabel, groupLabel, row.id);
+    changed = true;
+  }
+  return changed;
+}
+
+/** Marks a conversation's inbox row read once its message has been read, wherever that happened. */
+export function markChatInboxRead(
+  store: StoreDb,
+  containerId: string,
+  readUpToMs: number,
+): boolean {
+  const result = store.db
+    .prepare(`UPDATE inbox_items SET unread = 0 WHERE id = ? AND unread = 1 AND arrived_at <= ?`)
+    .run(buildChatInboxId(containerId), readUpToMs);
+  return Number(result.changes) > 0;
 }
 
 /** Projects the latest incoming DM or `@mention` in a synced chat container into `inbox_items`. */
@@ -236,24 +265,18 @@ export function projectChatConversationToInbox(
   const existing = sqlGet<{
     readonly target_id: string;
     readonly arrived_at: number;
-    readonly time_label: string;
-    readonly group_label: string;
-  }>(
-    store.db,
-    `SELECT target_id, arrived_at, time_label, group_label FROM inbox_items WHERE id = ?`,
-    inboxId,
-  );
-  const cutoffMs = resolveChatZeroCutoffMs(store, args.source);
-  const latest = pickLatestQualifying(args.candidates, args.containerKind, cutoffMs);
-  const nowMs = Date.now();
+  }>(store.db, `SELECT target_id, arrived_at FROM inbox_items WHERE id = ?`, inboxId);
+  const latest = pickLatestQualifying(args.candidates, args.containerKind, {
+    connectedAtMs: readConnectedAtMs(store, args.source),
+    bringUnread: querySourceConfigs(store.db)[args.source].startMode === "unread",
+  });
   const hasNewer = latest !== undefined && latest.createdAtMs > (existing?.arrived_at ?? 0);
   if (existing !== undefined && (!hasNewer || latest.itemId === existing.target_id)) {
-    refreshProjectedSnippet(store, inboxId, args.candidates, existing.target_id);
-    refreshChatInboxLabels(store, inboxId, existing, nowMs);
+    refreshChatInboxRow(store, args.containerId);
     return;
   }
   if (latest === undefined) return;
-  const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, nowMs);
+  const { timeLabel, groupLabel } = formatInboxTimeLabel(latest.createdAtMs, Date.now());
   const title = args.containerKind === "dm" ? args.containerName : `#${args.containerName}`;
   const snippet = latest.bodyText.slice(0, SNIPPET_LENGTH);
   if (existing === undefined) {
@@ -272,18 +295,4 @@ export function projectChatConversationToInbox(
     return;
   }
   updateChatInboxRow(store, { inboxId, title, snippet, timeLabel, groupLabel, latest });
-}
-
-/** Counts the replies stored under each message. Slack also sends a count, Teams does not. */
-export function refreshContainerReplyCounts(store: StoreDb, containerId: string): void {
-  store.db
-    .prepare(
-      `UPDATE items
-       SET reply_count = MAX(
-         CASE source WHEN 'teams' THEN 0 ELSE reply_count END,
-         (SELECT count(*) FROM items c WHERE c.parent_item_id = items.id)
-       )
-       WHERE container_id = ? AND parent_item_id IS NULL`,
-    )
-    .run(containerId);
 }

@@ -1,0 +1,47 @@
+import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+
+/** What the sync remembers about one Teams or Slack conversation, kept in `containers.meta_json`. */
+export interface ChatContainerMeta {
+  readonly workspaceTeamId?: string | undefined;
+  /** Provider's marker for the newest activity already downloaded. */
+  readonly activityKey?: string | undefined;
+  readonly latestMs?: number | undefined;
+  /** How far the person has read in Teams or Slack itself. */
+  readonly providerReadMs?: number | undefined;
+  /** How far the person has read in Airdust. */
+  readonly localReadMs?: number | undefined;
+  /** Taken as read while neither place says: everything from before the account was first synced. */
+  readonly assumedReadMs?: number | undefined;
+  /** Stored messages have no gaps between these two moments. */
+  readonly completeFromMs?: number | undefined;
+  readonly completeToMs?: number | undefined;
+}
+
+/** Reads what the sync remembers about a conversation. */
+export function readChatContainerMeta(store: StoreDb, containerId: string): ChatContainerMeta {
+  const row = sqlGet<{ readonly meta_json: string }>(
+    store.db,
+    `SELECT meta_json FROM containers WHERE id = ?`,
+    containerId,
+  );
+  return parseJsonSafe<ChatContainerMeta>(row?.meta_json, {});
+}
+
+/** Updates part of what the sync remembers about a conversation. */
+export function updateChatContainerMeta(
+  store: StoreDb,
+  containerId: string,
+  patch: ChatContainerMeta,
+): void {
+  const next = { ...readChatContainerMeta(store, containerId), ...patch };
+  store.db
+    .prepare(`UPDATE containers SET meta_json = ? WHERE id = ?`)
+    .run(JSON.stringify(next), containerId);
+}
+
+/** The latest moment the person has read up to, in either place, or else the assumed one. */
+export function chatReadUpToMs(meta: ChatContainerMeta): number | undefined {
+  const known = [meta.providerReadMs, meta.localReadMs].filter((ms) => ms !== undefined);
+  return known.length > 0 ? Math.max(...known) : meta.assumedReadMs;
+}

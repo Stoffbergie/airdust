@@ -69,8 +69,9 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     db,
     `SELECT c.id, c.account_id, c.source, c.name, c.topic, c.unread_count,
             e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
-            (SELECT MAX(i.created_at) FROM items i
-             WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0) AS last_activity_ms
+            COALESCE((SELECT MAX(i.created_at) FROM items i
+                      WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0),
+                     NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms
      FROM containers c
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
      WHERE c.kind = 'dm' AND c.is_included = 1

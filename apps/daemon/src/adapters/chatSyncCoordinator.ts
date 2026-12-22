@@ -1,5 +1,6 @@
 import type { StoreDb } from "../store/StoreDb.ts";
 export { syncLiveEventKitAsync } from "./syncLiveProviders.ts";
+import { refreshChatInboxLabels } from "./chatInboxProjection.ts";
 import type { SlackApiDeps } from "./slack/slackApi.ts";
 import {
   isSlackSessionUnlocked,
@@ -15,6 +16,15 @@ import {
   lockTeamsSession,
   unlockTeamsSession,
 } from "./teams/tokenStore.ts";
+
+let lastSync: Promise<unknown> = Promise.resolve();
+
+/** Lets one chat sync finish before the next starts, so two never download the same messages. */
+function afterLastSync<T>(sync: () => Promise<T>): Promise<T> {
+  const next = lastSync.then(sync, sync);
+  lastSync = next.catch(() => undefined);
+  return next;
+}
 
 /** Result returned to the UI after an explicit user-triggered chat session unlock. */
 export interface ChatUnlockRpcResult {
@@ -37,7 +47,7 @@ export async function unlockAndSyncTeams(store: StoreDb): Promise<ChatUnlockRpcR
       error: unlocked.error,
     };
   }
-  const synced = await syncLiveTeamsAsync(store);
+  const synced = await afterLastSync(() => syncLiveTeamsAsync(store));
   return {
     ok: true,
     accountsFound: unlocked.accounts.length,
@@ -64,10 +74,10 @@ export async function unlockAndSyncSlack(
       error: unlocked.error,
     };
   }
-  const synced = await syncLiveSlackAsync(store, deps?.apiDeps);
+  const synced = await afterLastSync(() => syncLiveSlackAsync(store, deps?.apiDeps));
   const syncError =
     synced.errors !== undefined && synced.errors.length > 0 ? synced.errors.join("; ") : undefined;
-  if (synced.workspacesSynced === 0 && syncError !== undefined) {
+  if (synced.channelsSynced === 0 && syncError !== undefined) {
     return {
       ok: false,
       accountsFound: unlocked.workspaces.length,
@@ -92,11 +102,12 @@ export async function syncUnlockedChatProviders(store: StoreDb): Promise<boolean
   }
   const before = store.revision;
   if (isTeamsSessionUnlocked()) {
-    await syncLiveTeamsAsync(store);
+    await afterLastSync(() => syncLiveTeamsAsync(store));
   }
   if (isSlackSessionUnlocked()) {
-    await syncLiveSlackAsync(store);
+    await afterLastSync(() => syncLiveSlackAsync(store));
   }
+  if (refreshChatInboxLabels(store)) store.bumpRevision();
   return store.revision !== before;
 }
 

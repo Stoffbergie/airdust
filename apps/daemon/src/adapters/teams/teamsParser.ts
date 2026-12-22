@@ -3,7 +3,7 @@ import type { AvatarTint, ChatBodyBlock, ChatReactionView } from "@airdust/contr
 
 import { parseJsonSafe } from "../../store/queryRows.ts";
 import { chatBodyToText } from "../chatBody.ts";
-import type { ParsedChatFile, ParsedChatMessage } from "../chatMessage.ts";
+import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { countTeamsImages, parseTeamsHtml } from "./teamsHtml.ts";
 import { teamsReactionKeyToEmoji } from "./teamsReactions.ts";
@@ -116,6 +116,11 @@ export function readTeamsMessageId(raw: Record<string, unknown>): string {
   return asString(raw["id"] ?? raw["sequenceId"]);
 }
 
+/** Reads when a Teams message was sent. */
+export function readTeamsMessageMs(raw: Record<string, unknown>): number {
+  return Date.parse(asString(raw["originalarrivaltime"] ?? raw["composetime"])) || Date.now();
+}
+
 /** Parses one Teams message payload, filtering out system/control events. */
 export function parseTeamsMessage(
   raw: Record<string, unknown>,
@@ -128,7 +133,7 @@ export function parseTeamsMessage(
   const blocks = readTeamsBlocks(raw);
   const files = readFiles(raw);
   if (externalId.length === 0 || (blocks.length === 0 && files.length === 0)) return undefined;
-  const senderName = asString(raw["imdisplayname"]) || "Teams user";
+  const senderName = asString(raw["imdisplayname"]) || UNNAMED_PERSON;
   const visual = buildSenderVisual(senderName);
   return {
     externalId,
@@ -137,8 +142,7 @@ export function parseTeamsMessage(
     senderName,
     senderInitials: visual.initials,
     senderTint: visual.tint,
-    createdAtMs:
-      Date.parse(asString(raw["originalarrivaltime"] ?? raw["composetime"])) || Date.now(),
+    createdAtMs: readTeamsMessageMs(raw),
     editedAtMs: Number(properties["edittime"] ?? 0) || undefined,
     bodyText: chatBodyToText(blocks),
     blocks,

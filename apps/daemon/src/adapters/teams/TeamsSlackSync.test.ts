@@ -343,6 +343,13 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
           ),
         );
       }
+      if (url.endsWith("/client.counts")) {
+        const latest = String(Date.now() / 1000);
+        const channels = [{ id: "C10", latest, last_read: "0", has_unreads: true }];
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, channels }), { status: 200 }),
+        );
+      }
       if (url.endsWith("/conversations.history")) {
         const longBody = `Deploy ready <@U1> ${"x".repeat(240)}`;
         return Promise.resolve(

@@ -1,0 +1,44 @@
+import type { SyncedChatContainer } from "./chatContainerStore.ts";
+import type { ParsedChatMessage } from "./chatMessage.ts";
+import type { ChatMessageTarget } from "./chatMessageStore.ts";
+
+/** A conversation as the provider lists it, before any of its messages are downloaded. */
+export interface ListedChatConversation {
+  readonly container: SyncedChatContainer;
+  /** Names a conversation the provider sends no name for, after the people writing in it. */
+  readonly nameFrom?: ((otherSenderNames: ReadonlyArray<string>) => string) | undefined;
+  /** Leaves out senders already named by the provider or no longer in the conversation. */
+  readonly needsNameOf?: ((senderSubjectId: string) => boolean) | undefined;
+  readonly workspaceTeamId?: string | undefined;
+  /** Changes whenever there is something new to download. Absent when the provider will not say. */
+  readonly activityKey?: string | undefined;
+  readonly latestMs: number;
+  readonly readUpToMs?: number | undefined;
+}
+
+/** Every conversation the provider returned. */
+export interface ChatListing {
+  readonly conversations: ReadonlyArray<ListedChatConversation>;
+  /** True when a conversation missing here is one the person has left. */
+  readonly isComplete: boolean;
+  readonly warnings: ReadonlyArray<string>;
+}
+
+/** Messages from one download, without gaps from `completeFromMs` on. */
+export interface ChatMessagePage {
+  readonly messages: ReadonlyArray<ParsedChatMessage>;
+  readonly completeFromMs: number;
+  readonly findDeleted: (target: ChatMessageTarget) => ReadonlyArray<string>;
+}
+
+/** One signed-in Teams tenant or Slack workspace the sync can read. */
+export interface ChatDriver {
+  readonly source: "teams" | "slack";
+  readonly accountId: string;
+  readonly isSelf: (senderSubjectId: string) => boolean;
+  readonly listConversations: () => Promise<ChatListing>;
+  readonly fetchMessages: (conversation: {
+    readonly externalId: string;
+    readonly workspaceTeamId?: string | undefined;
+  }) => Promise<ChatMessagePage>;
+}

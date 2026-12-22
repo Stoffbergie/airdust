@@ -4,11 +4,11 @@ import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   ensureTeamsSession,
-  pinnedTeamsFetch,
   TEAMS_USER_AGENT,
   type TeamsApiDeps,
   type TeamsAuthSession,
 } from "./teamsApi.ts";
+import { isTeamsApiError, pinnedTeamsFetch } from "./teamsHttp.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 
 function resolveChatBody(row: ClaimedOutboxRow): string {
@@ -159,7 +159,7 @@ async function postTeamsMessageDirect(
 
 function classifyTeamsError(err: unknown): OutboxDeliveryOutcome {
   const msg = err instanceof Error ? err.message : "teams_send_failed";
-  if (msg.includes("locked") || msg.includes("expired") || msg.includes("untrusted")) {
+  if (isTeamsApiError(err) || msg.includes("untrusted")) {
     return { status: "failed", reason: `error:${msg}` };
   }
   return { status: "uncertain", reason: msg };

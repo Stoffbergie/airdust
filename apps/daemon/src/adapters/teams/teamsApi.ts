@@ -2,13 +2,21 @@
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { parseTeamsConversations, type ParsedTeamsConversation } from "./teamsConversations.ts";
-import { isDeletedTeamsMessage, parseTeamsMessage, readTeamsMessageId } from "./teamsParser.ts";
+import { assertTeamsResponse, pinnedTeamsFetch, TeamsApiError } from "./teamsHttp.ts";
+import {
+  isDeletedTeamsMessage,
+  parseTeamsMessage,
+  readTeamsMessageId,
+  readTeamsMessageMs,
+} from "./teamsParser.ts";
 import { decodeJwtPayload, isTrustedTeamsUrl } from "./tokenCrypto.ts";
 import { getUnlockedTeamsAuthToken, type TeamsTokenStoreDeps } from "./tokenStore.ts";
 
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_CHAT_SERVICE = "https://emea.ng.msg.teams.microsoft.com";
-const REQUEST_TIMEOUT_MS = 15_000;
+const CONVERSATION_PAGE_SIZE = 100;
+const MAX_CONVERSATION_PAGES = 5;
+const MESSAGE_PAGE_SIZE = 50;
 
 /** User-Agent header matching Teams desktop web requests. */
 export const TEAMS_USER_AGENT =
@@ -38,26 +46,6 @@ const sessionCache = new Map<string, TeamsAuthSession>();
 /** Clears all in-memory Teams Chat Service sessions (e.g. on lock or daemon shutdown). */
 export function clearTeamsApiSessions(): void {
   sessionCache.clear();
-}
-
-/** Performs a pinned-host HTTPS fetch against Microsoft Teams endpoints with redirects refused. */
-export async function pinnedTeamsFetch(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch,
-): Promise<Response> {
-  if (!isTrustedTeamsUrl(url)) {
-    throw new Error("Refused untrusted Microsoft Teams endpoint URL.");
-  }
-  const response = await fetchImpl(url, {
-    ...init,
-    redirect: "error",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
-    throw new Error("Refused redirect from Microsoft Teams endpoint.");
-  }
-  return response;
 }
 
 function assertSkypeTokenMatchesTenant(
@@ -127,7 +115,7 @@ export async function ensureTeamsSession(
   }
   const authToken = getUnlockedTeamsAuthToken(tenantId, oid, deps?.tokenStoreDeps);
   if (authToken === undefined) {
-    throw new Error("Teams session is locked or expired for this tenant.");
+    throw new TeamsApiError({ operation: "sign-in", status: 401 });
   }
   const response = await pinnedTeamsFetch(
     AUTHZ_URL,
@@ -141,9 +129,7 @@ export async function ensureTeamsSession(
     },
     deps?.fetchImpl ?? fetch,
   );
-  if (!response.ok) {
-    throw new Error(`Teams authz failed with HTTP ${String(response.status)}.`);
-  }
+  assertTeamsResponse("sign-in", response);
   const session = buildAuthSessionFromPayload({
     body: asRecord(await response.json()),
     tenantId,
@@ -156,68 +142,81 @@ export async function ensureTeamsSession(
   return session;
 }
 
-/** Fetches active Teams conversations (channels and DMs) for one authenticated tenant session. */
+async function getTeamsJson(
+  session: TeamsAuthSession,
+  request: { readonly operation: string; readonly url: string },
+  deps?: TeamsApiDeps,
+): Promise<Record<string, unknown>> {
+  const send = (current: TeamsAuthSession) =>
+    pinnedTeamsFetch(
+      request.url,
+      {
+        method: "GET",
+        headers: {
+          Authentication: `skypetoken=${current.skypeToken}`,
+          "User-Agent": TEAMS_USER_AGENT,
+        },
+      },
+      deps?.fetchImpl ?? fetch,
+    );
+  const cacheKey = `${session.tenantId}:${session.oid}`;
+  let response = await send(sessionCache.get(cacheKey) ?? session);
+  if (response.status === 401) {
+    sessionCache.delete(cacheKey);
+    response = await send(await ensureTeamsSession(session.tenantId, session.oid, deps));
+  }
+  assertTeamsResponse(request.operation, response);
+  return asRecord(await response.json());
+}
+
+function readBackwardLink(data: Record<string, unknown>): string {
+  return asString(asRecord(data["_metadata"])["backwardLink"]);
+}
+
+/** Lists the tenant's Teams channels and chats, and whether that is all of them. */
 export async function fetchTeamsConversations(
   session: TeamsAuthSession,
   deps?: TeamsApiDeps,
-): Promise<ReadonlyArray<ParsedTeamsConversation>> {
-  const url = `${session.chatService}/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=60&startTime=0`;
-  const response = await pinnedTeamsFetch(
-    url,
-    {
-      method: "GET",
-      headers: {
-        Authentication: `skypetoken=${session.skypeToken}`,
-        "User-Agent": TEAMS_USER_AGENT,
-      },
-    },
-    deps?.fetchImpl ?? fetch,
-  );
-  if (!response.ok) {
-    throw new Error(`Teams conversations fetch failed with HTTP ${String(response.status)}.`);
+): Promise<{
+  readonly conversations: ReadonlyArray<ParsedTeamsConversation>;
+  readonly isComplete: boolean;
+}> {
+  const rows: Array<unknown> = [];
+  let url = `${session.chatService}/v1/users/ME/conversations?view=msnp24Equivalent&pageSize=${String(CONVERSATION_PAGE_SIZE)}&startTime=0`;
+  for (let page = 0; page < MAX_CONVERSATION_PAGES && url.length > 0; page += 1) {
+    const data = await getTeamsJson(session, { operation: "conversation list", url }, deps);
+    if (Array.isArray(data["conversations"])) rows.push(...data["conversations"]);
+    url = readBackwardLink(data);
   }
-  const data = asRecord(await response.json());
-  const rawList = Array.isArray(data["conversations"]) ? data["conversations"] : [];
-  return parseTeamsConversations(rawList, session);
+  return { conversations: parseTeamsConversations(rows, session), isComplete: url.length === 0 };
 }
 
 /** Messages from one Teams request, with the ids of those their author has deleted. */
 export interface TeamsMessagePage {
   readonly messages: ReadonlyArray<ParsedChatMessage>;
   readonly deletedExternalIds: ReadonlyArray<string>;
+  readonly completeFromMs: number;
 }
 
-/** Fetches recent messages for a single Teams conversation id. */
+/** Fetches the newest messages of one Teams conversation. */
 export async function fetchTeamsMessages(
   session: TeamsAuthSession,
   conversationId: string,
   deps?: TeamsApiDeps,
 ): Promise<TeamsMessagePage> {
   const encodedId = encodeURIComponent(conversationId);
-  const url = `${session.chatService}/v1/users/ME/conversations/${encodedId}/messages?view=msnp24Equivalent|supportsMessageProperties&pageSize=30&startTime=1`;
-  const response = await pinnedTeamsFetch(
-    url,
-    {
-      method: "GET",
-      headers: {
-        Authentication: `skypetoken=${session.skypeToken}`,
-        "User-Agent": TEAMS_USER_AGENT,
-      },
-    },
-    deps?.fetchImpl ?? fetch,
-  );
-  if (!response.ok) {
-    throw new Error(`Teams messages fetch failed with HTTP ${String(response.status)}.`);
-  }
-  const data = asRecord(await response.json());
+  const url = `${session.chatService}/v1/users/ME/conversations/${encodedId}/messages?view=msnp24Equivalent|supportsMessageProperties&pageSize=${String(MESSAGE_PAGE_SIZE)}&startTime=1`;
+  const data = await getTeamsJson(session, { operation: "messages", url }, deps);
   const rows = Array.isArray(data["messages"]) ? data["messages"].map(asRecord) : [];
   const messages: Array<ParsedChatMessage> = [];
   for (const raw of rows) {
     const message = parseTeamsMessage(raw, session.selfMri);
     if (message !== undefined) messages.push(message);
   }
+  const hasOlder = readBackwardLink(data).length > 0;
   return {
     messages,
     deletedExternalIds: rows.filter(isDeletedTeamsMessage).map(readTeamsMessageId),
+    completeFromMs: hasOlder ? Math.min(...rows.map(readTeamsMessageMs)) : 0,
   };
 }

@@ -2,7 +2,7 @@
 import type { ChatReactionView } from "@airdust/contracts";
 
 import { chatBodyToText } from "../chatBody.ts";
-import type { ParsedChatFile, ParsedChatMessage } from "../chatMessage.ts";
+import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { buildSenderVisual } from "../teams/teamsParser.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import {
@@ -76,8 +76,8 @@ async function resolveMentionNames(
     readonly workspaceTeamId?: string | undefined;
     readonly deps?: SlackApiDeps | undefined;
   },
-): Promise<ReadonlyMap<string, string>> {
-  const names = new Map<string, string>();
+): Promise<ReadonlyMap<string, string | undefined>> {
+  const names = new Map<string, string | undefined>();
   for (const userId of listSlackMentionIds(text)) {
     const name = await resolveSlackUserName(args.session, userId, args.deps, args.workspaceTeamId);
     names.set(userId, name);
@@ -117,12 +117,22 @@ async function resolveSenderName(args: {
   readonly userId: string;
   readonly workspaceTeamId?: string | undefined;
   readonly deps?: SlackApiDeps | undefined;
-}): Promise<string> {
+}): Promise<string | undefined> {
   const { msg } = args;
   const botName = asString(msg["username"]) || asString(asRecord(msg["bot_profile"])["name"]);
   if (botName.length > 0) return botName;
   if (asString(msg["user"]).length === 0) return "Slack app";
   return resolveSlackUserName(args.session, args.userId, args.deps, args.workspaceTeamId);
+}
+
+async function resolveNames(args: Parameters<typeof resolveSenderName>[0] & { text: string }) {
+  const senderName = await resolveSenderName(args);
+  const userNames = await resolveMentionNames(args.text, args);
+  return {
+    senderName: senderName ?? UNNAMED_PERSON,
+    userName: (id: string) => userNames.get(id) ?? UNNAMED_PERSON,
+    unnamedMarkup: [senderName, ...userNames.values()].includes(undefined) ? args.text : undefined,
+  };
 }
 
 function readParentTs(msg: Record<string, unknown>, ts: string): string | undefined {
@@ -150,10 +160,14 @@ export async function parseSlackMessage(args: {
   const files = readFiles(msg);
   if (text.length === 0 && files.length === 0) return undefined;
   const userId = asString(msg["user"]) || asString(msg["bot_id"]) || "slack-bot";
-  const senderName = await resolveSenderName({ ...args, msg, userId });
-  const userNames = await resolveMentionNames(text, args);
+  const { senderName, userName, unnamedMarkup } = await resolveNames({
+    ...args,
+    msg,
+    userId,
+    text,
+  });
   const blocks = parseSlackMarkup(text, {
-    userName: (id) => userNames.get(id),
+    userName,
     channelName: (id) => readSlackChannelName(args.session.teamId, id),
   });
   const visual = buildSenderVisual(senderName);
@@ -170,7 +184,9 @@ export async function parseSlackMessage(args: {
     blocks,
     isMention: text.includes(`<@${args.session.userId}>`) || EVERYONE_MENTION.test(text),
     replyCount: Number(msg["reply_count"] ?? 0) || 0,
+    latestReplyMs: slackTsToMs(asString(msg["latest_reply"])) || undefined,
     reactions: readReactions(msg, args.session.userId),
     files,
+    unnamedMarkup,
   };
 }

@@ -11,9 +11,12 @@ export interface ParsedTeamsConversation {
   readonly workspaceName: string;
   readonly name?: string | undefined;
   readonly memberNames: ReadonlyArray<string>;
+  /** Members Teams gives no name for. Absent when it does not list all members. */
+  readonly unnamedMemberIds?: ReadonlyArray<string> | undefined;
   readonly peerMri?: string | undefined;
   readonly topic: string;
-  readonly unreadCount: number;
+  readonly activityKey: string;
+  readonly readUpToMs?: number | undefined;
   readonly memberCount: number;
   readonly lastMessageMs: number;
 }
@@ -28,7 +31,8 @@ const IGNORED_ID_PREFIXES = ["48:", "19:meeting_"];
 const ONE_TO_ONE_THREAD_RE = /^19:([0-9a-f-]{36})_([0-9a-f-]{36})@unq\.gbl\.spaces$/i;
 const MAX_LISTED_NAMES = 3;
 
-function resolveTenantName(upn: string): string {
+/** Names a Teams tenant after the domain the person signs in with. */
+export function resolveTeamsTenantName(upn: string): string {
   const domain = upn.split("@")[1]?.split(".")[0];
   if (domain === undefined || domain.length === 0) return "Microsoft Teams";
   return `${domain.slice(0, 1).toUpperCase()}${domain.slice(1)}`;
@@ -93,18 +97,27 @@ function readPeerName(
   return asString(lastMessage["from"]).toLowerCase().endsWith(peerMri) ? [name] : [];
 }
 
-function readOtherMemberNames(
+function readOtherMembers(
   rawMembers: ReadonlyArray<unknown>,
-  selfOid: string,
-): ReadonlyArray<string> {
+  { selfOid, memberCount }: { readonly selfOid: string; readonly memberCount: number },
+) {
   const names: Array<string> = [];
+  const unnamedIds: Array<string> = [];
   for (const raw of rawMembers) {
     const member = asRecord(raw);
-    if (asString(member["id"]).toLowerCase().includes(selfOid.toLowerCase())) continue;
+    const id = asString(member["id"]).toLowerCase();
+    if (id.includes(selfOid.toLowerCase())) continue;
     const name = asString(member["displayName"]) || asString(member["friendlyName"]);
     if (name.length > 0) names.push(name);
+    else unnamedIds.push(id);
   }
-  return names;
+  const listsEveryone = rawMembers.length > 0 && rawMembers.length >= memberCount;
+  return { names, unnamedIds: listsEveryone ? unnamedIds : undefined };
+}
+
+function readConsumptionHorizonMs(properties: unknown): number | undefined {
+  const horizon = asString(asRecord(properties)["consumptionhorizon"]);
+  return Number(horizon.split(";")[0]) || undefined;
 }
 
 function parseSingleTeamsConversation(
@@ -121,10 +134,15 @@ function parseSingleTeamsConversation(
   const lastPreview = chatBodyToText(readTeamsBlocks(lastMsg)).slice(0, 140);
   const lastMessageMs =
     Date.parse(asString(lastMsg["originalarrivaltime"] ?? lastMsg["composetime"])) || 0;
-  const tenantName = resolveTenantName(identity.upn);
+  const tenantName = resolveTeamsTenantName(identity.upn);
   const members = Array.isArray(item["members"]) ? item["members"] : [];
   const memberCount = Number(threadProps["memberCount"]) || members.length;
-  const shared = { externalId, unreadCount: 0, lastMessageMs };
+  const shared = {
+    externalId,
+    lastMessageMs,
+    activityKey: `${asString(lastMsg["id"])}:${asString(lastMsg["version"])}`,
+    readUpToMs: readConsumptionHorizonMs(item["properties"]),
+  };
   if (isChannelThread(externalId, threadType)) {
     const teamName = resolveTeamName(externalId, threadProps, teamNames);
     return {
@@ -139,7 +157,7 @@ function parseSingleTeamsConversation(
     };
   }
   const peerMri = resolvePeerMri(externalId, identity.oid);
-  const memberNames = readOtherMemberNames(members, identity.oid);
+  const others = readOtherMembers(members, { selfOid: identity.oid, memberCount });
   return {
     ...shared,
     kind: "dm",
@@ -147,7 +165,8 @@ function parseSingleTeamsConversation(
     isGroup: peerMri === undefined,
     workspaceName: tenantName,
     name: asString(threadProps["topic"]) || undefined,
-    memberNames: memberNames.length > 0 ? memberNames : readPeerName(lastMsg, peerMri),
+    memberNames: others.names.length > 0 ? others.names : readPeerName(lastMsg, peerMri),
+    unnamedMemberIds: others.unnamedIds,
     peerMri,
     memberCount: peerMri === undefined ? memberCount : 2,
   };
@@ -175,18 +194,15 @@ function joinNames(names: ReadonlyArray<string>): string {
 
 /**
  * Names a conversation after its topic or the other people in it, never after the signed-in user.
- * `otherSenderNames` holds everyone else seen writing in the conversation.
+ * `otherSenderNames` holds the people Teams gives no name for, as seen writing in the
+ * conversation.
  */
 export function resolveTeamsConversationName(
   conv: ParsedTeamsConversation,
   otherSenderNames: ReadonlyArray<string>,
 ): string {
   if (conv.name !== undefined) return conv.name;
-  const isRosterNamed =
-    conv.memberNames.length > 0 && conv.memberNames.length >= conv.memberCount - 1;
-  const names = isRosterNamed
-    ? conv.memberNames
-    : [...new Set([...conv.memberNames, ...otherSenderNames])];
+  const names = [...new Set([...conv.memberNames, ...otherSenderNames])];
   if (names.length === 0) return conv.isGroup ? "Group chat" : "Direct message";
   return conv.isGroup ? joinNames(names) : (names[0] ?? "Direct message");
 }

@@ -1,0 +1,51 @@
+import { UNNAMED_PERSON } from "../chatMessage.ts";
+import type { ParsedSlackConversation, SlackApiDeps, SlackWorkspaceSession } from "./slackApi.ts";
+import {
+  isSlackNamingPaused,
+  readSlackGroupHandles,
+  resolveSlackGroupName,
+  resolveSlackUserName,
+} from "./slackHttp.ts";
+
+/** Slack allows about a hundred lookups a minute, and a pass runs four times a minute. */
+const MAX_NAMED_PER_PASS = 20;
+
+/** Names found so far. Holds nothing for a direct message whose people Slack would not name. */
+export type SlackDirectMessageNames = Map<string, string | undefined>;
+
+async function resolveName(
+  session: SlackWorkspaceSession,
+  conv: ParsedSlackConversation,
+  deps?: SlackApiDeps,
+): Promise<string | undefined> {
+  const { dmUserId, externalId: channelId, workspaceTeamId } = conv;
+  if (dmUserId === undefined) {
+    return resolveSlackGroupName({ session, channelId, workspaceTeamId, deps });
+  }
+  const name = await resolveSlackUserName(session, dmUserId, deps, workspaceTeamId);
+  return name === UNNAMED_PERSON ? undefined : name;
+}
+
+/** Looks up who is in a few more direct messages, given latest first. */
+export async function nameSlackDirectMessages(
+  session: SlackWorkspaceSession,
+  directMessages: ReadonlyArray<ParsedSlackConversation>,
+  names: SlackDirectMessageNames,
+  deps?: SlackApiDeps,
+): Promise<void> {
+  const unnamed = directMessages.filter((conv) => !names.has(conv.externalId));
+  for (const conv of unnamed.slice(0, MAX_NAMED_PER_PASS)) {
+    const name = await resolveName(session, conv, deps);
+    if (isSlackNamingPaused(session)) return;
+    names.set(conv.externalId, name);
+  }
+}
+
+/** What to call a direct message as long as nobody in it has a known name. */
+export function describeUnnamedSlackDm(
+  session: SlackWorkspaceSession,
+  conv: ParsedSlackConversation,
+): string {
+  if (conv.dmUserId !== undefined) return "Direct message";
+  return readSlackGroupHandles(session, conv.name);
+}

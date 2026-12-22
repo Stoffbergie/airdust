@@ -1,0 +1,170 @@
+// @effect-diagnostics globalDate:off
+import type { StoreDb } from "../store/StoreDb.ts";
+import { readChatContainerMeta } from "./chatContainerMeta.ts";
+import { buildChatContainerId, hideLeftChatContainers } from "./chatContainerStore.ts";
+import { storeChatPage, storeListedConversation } from "./chatConversationSync.ts";
+import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
+import {
+  type ChatProblemKind,
+  classifyChatProblem,
+  didProviderAnswer,
+  readRetryAfterMs,
+} from "./chatProblem.ts";
+
+/** Newly active conversations downloaded in one pass; the rest follow in the next passes. */
+const MAX_CHANGED_PER_PASS = 8;
+/** Quiet recent conversations looked at again in one pass, for edits, reactions and replies. */
+const MAX_RECHECKED_PER_PASS = 3;
+const MAX_RECHECKED_WITHOUT_ACTIVITY = 10;
+const RECHECK_WINDOW_MS = 7 * 86_400_000;
+
+const checkedAtMs = new Map<string, number>();
+const failedLastPass = new Set<string>();
+const refusedActivity = new Map<string, string>();
+const pausedUntilMs = new Map<string, number>();
+
+/** What one pass over a tenant or workspace did. */
+export interface ChatAccountSyncResult {
+  readonly changed: boolean;
+  readonly conversations: number;
+  readonly messages: number;
+  readonly warnings: ReadonlyArray<string>;
+  readonly problem?: { readonly kind: ChatProblemKind; readonly message: string } | undefined;
+}
+
+const NOTHING_SYNCED: ChatAccountSyncResult = {
+  changed: false,
+  conversations: 0,
+  messages: 0,
+  warnings: [],
+};
+
+const NOTHING_READ = { changed: false, messages: 0 };
+
+function containerIdOf(listed: ListedChatConversation): string {
+  return buildChatContainerId(listed.container.accountId, listed.container.externalId);
+}
+
+function hasNewActivity(store: StoreDb, listed: ListedChatConversation): boolean {
+  if (listed.activityKey === undefined) return false;
+  const containerId = containerIdOf(listed);
+  if (refusedActivity.get(containerId) === listed.activityKey) return false;
+  return readChatContainerMeta(store, containerId).activityKey !== listed.activityKey;
+}
+
+function pickConversationsToDownload(
+  store: StoreDb,
+  conversations: ReadonlyArray<ListedChatConversation>,
+): ReadonlyArray<ListedChatConversation> {
+  const changed = conversations
+    .filter((listed) => hasNewActivity(store, listed))
+    .sort((a, b) => b.latestMs - a.latestMs)
+    .slice(0, MAX_CHANGED_PER_PASS);
+  const knowsActivity = conversations.some((listed) => listed.activityKey !== undefined);
+  const recentSinceMs = Date.now() - RECHECK_WINDOW_MS;
+  const rechecked = conversations
+    .filter((listed) => !changed.includes(listed))
+    .filter((listed) => listed.activityKey === undefined || listed.latestMs > recentSinceMs)
+    .sort(
+      (a, b) => (checkedAtMs.get(containerIdOf(a)) ?? 0) - (checkedAtMs.get(containerIdOf(b)) ?? 0),
+    )
+    .slice(0, knowsActivity ? MAX_RECHECKED_PER_PASS : MAX_RECHECKED_WITHOUT_ACTIVITY);
+  return [...changed, ...rechecked];
+}
+
+/** Downloads one conversation again, and returns whether it changed and how much was read. */
+async function syncChatConversation(
+  store: StoreDb,
+  driver: ChatDriver,
+  listed: ListedChatConversation,
+): Promise<{ readonly changed: boolean; readonly messages: number }> {
+  const containerId = containerIdOf(listed);
+  checkedAtMs.set(containerId, Date.now());
+  try {
+    const page = await driver.fetchMessages({
+      externalId: listed.container.externalId,
+      workspaceTeamId: listed.workspaceTeamId,
+    });
+    return {
+      changed: storeChatPage(store, driver, { listed, page }),
+      messages: page.messages.length,
+    };
+  } catch (err) {
+    if (classifyChatProblem(err) !== "refused") throw err;
+    if (listed.activityKey !== undefined) refusedActivity.set(containerId, listed.activityKey);
+    return NOTHING_READ;
+  }
+}
+
+function readProblem(accountId: string, err: unknown): ChatAccountSyncResult["problem"] {
+  const kind = classifyChatProblem(err);
+  if (kind === "rate_limited") pausedUntilMs.set(accountId, Date.now() + readRetryAfterMs(err));
+  return { kind, message: err instanceof Error ? err.message : "Chat sync failed." };
+}
+
+/** Leaves a conversation that keeps failing out of the next pass, so the ones behind it get a turn. */
+async function syncOrSkipConversation(
+  store: StoreDb,
+  driver: ChatDriver,
+  listed: ListedChatConversation,
+): ReturnType<typeof syncChatConversation> {
+  try {
+    return await syncChatConversation(store, driver, listed);
+  } catch (err) {
+    if (classifyChatProblem(err) !== "unreachable") throw err;
+    failedLastPass.add(containerIdOf(listed));
+    if (!didProviderAnswer(err)) throw err;
+    return NOTHING_READ;
+  }
+}
+
+function storeListing(store: StoreDb, driver: ChatDriver, listing: ChatListing): boolean {
+  return store.transaction(() => {
+    const updated = listing.conversations.filter((listed) =>
+      storeListedConversation(store, driver, listed),
+    );
+    const externalIds = listing.conversations.map((listed) => listed.container.externalId);
+    const left = listing.isComplete && hideLeftChatContainers(store, driver.accountId, externalIds);
+    return updated.length > 0 || left;
+  });
+}
+
+/**
+ * Reads what changed in one tenant or workspace and downloads only that. Stops when the account
+ * cannot be read, keeps what already arrived, and picks up the rest in the next pass.
+ */
+export async function syncChatAccount(
+  store: StoreDb,
+  driver: ChatDriver,
+): Promise<ChatAccountSyncResult> {
+  if (Date.now() < (pausedUntilMs.get(driver.accountId) ?? 0)) return NOTHING_SYNCED;
+  let result = NOTHING_SYNCED;
+  try {
+    const listing = await driver.listConversations();
+    result = {
+      ...result,
+      changed: storeListing(store, driver, listing),
+      conversations: listing.conversations.length,
+      warnings: listing.warnings,
+    };
+    const eligible = listing.conversations.filter(
+      (listed) => !failedLastPass.delete(containerIdOf(listed)),
+    );
+    const picked = pickConversationsToDownload(store, eligible);
+    let failed = 0;
+    for (const listed of picked) {
+      const downloaded = await syncOrSkipConversation(store, driver, listed);
+      if (failedLastPass.has(containerIdOf(listed))) failed += 1;
+      result = {
+        ...result,
+        changed: result.changed || downloaded.changed,
+        messages: result.messages + downloaded.messages,
+      };
+    }
+    if (failed === 0 || failed < picked.length) return result;
+    const message = "No conversation could be read.";
+    return { ...result, problem: { kind: "unreachable", message } };
+  } catch (err) {
+    return { ...result, problem: readProblem(driver.accountId, err) };
+  }
+}

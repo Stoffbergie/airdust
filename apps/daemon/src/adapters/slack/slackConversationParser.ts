@@ -4,19 +4,14 @@ import {
   cacheSlackChannelName,
   cacheSlackUserName,
   isSlackWorkspaceId,
-  resolveSlackGroupName,
-  resolveSlackUserName,
-  type SlackApiDeps,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
-
-/** Maximum conversations collected per workspace sync pass. */
-export const MAX_CONVERSATIONS_FETCH = 60;
 
 /** Parsed Slack channel or direct message container. */
 export interface ParsedSlackConversation {
   readonly externalId: string;
   readonly kind: "channel" | "dm";
+  /** Slack's own name, which for a direct message is empty or a list of handles. */
   readonly name: string;
   readonly topic: string;
   readonly memberCount: number;
@@ -65,48 +60,23 @@ function readConversationMemberCount(ch: Record<string, unknown>, isIm: boolean)
   return isIm ? 2 : 0;
 }
 
-async function resolveSlackConvName(args: {
-  readonly session: SlackWorkspaceSession;
-  readonly id: string;
-  readonly rawName: string;
-  readonly isIm: boolean;
-  readonly isMpim: boolean;
-  readonly dmUserId?: string | undefined;
-  readonly workspaceTeamId?: string | undefined;
-  readonly deps?: SlackApiDeps | undefined;
-}): Promise<string> {
-  if (args.isMpim) return resolveSlackGroupName({ ...args, channelId: args.id });
-  if (!args.isIm) return args.rawName || args.id;
-  if (args.dmUserId === undefined) return "Direct message";
-  return resolveSlackUserName(args.session, args.dmUserId, args.deps, args.workspaceTeamId);
-}
-
-async function parseSlackConversationRow(args: {
-  readonly session: SlackWorkspaceSession;
-  readonly entry: RawConversationEntry;
-  readonly deps?: SlackApiDeps | undefined;
-}): Promise<ParsedSlackConversation | undefined> {
-  const ch = asRecord(args.entry.raw);
+function parseSlackConversationRow(
+  session: SlackWorkspaceSession,
+  entry: RawConversationEntry,
+): ParsedSlackConversation | undefined {
+  const ch = asRecord(entry.raw);
   const id = asString(ch["id"]);
   if (id.length === 0 || ch["is_archived"] === true) return undefined;
-  const isIm = args.entry.forceIm === true || ch["is_im"] === true;
-  const isMpim = args.entry.forceMpim === true || ch["is_mpim"] === true;
+  const isIm = entry.forceIm === true || ch["is_im"] === true;
+  const isMpim = entry.forceMpim === true || ch["is_mpim"] === true;
   const dmUserId = isIm ? asString(ch["user"]) || undefined : undefined;
-  const workspaceTeamId = resolveRowWorkspaceTeamId(ch, args.entry.workspaceTeamId);
-  const name = await resolveSlackConvName({
-    session: args.session,
-    id,
-    rawName: asString(ch["name"]),
-    isIm,
-    isMpim,
-    dmUserId,
-    workspaceTeamId,
-    deps: args.deps,
-  });
-  cacheSlackChannelName(args.session.teamId, id, name);
+  const workspaceTeamId = resolveRowWorkspaceTeamId(ch, entry.workspaceTeamId);
+  const kind = isIm || isMpim ? "dm" : "channel";
+  const name = asString(ch["name"]) || (kind === "dm" ? "" : id);
+  if (kind === "channel") cacheSlackChannelName(session.teamId, id, name);
   return {
     externalId: id,
-    kind: isIm || isMpim ? "dm" : "channel",
+    kind,
     name,
     topic: readConversationTopic(ch),
     memberCount: readConversationMemberCount(ch, isIm),
@@ -115,82 +85,18 @@ async function parseSlackConversationRow(args: {
   };
 }
 
-/** Parses and appends deduplicated non-archived conversations into a collection. */
-export async function appendParsedRows(args: {
+/** Adds the conversations not collected yet, leaving out archived ones. */
+export function mergeAndParseRawRows(args: {
   readonly session: SlackWorkspaceSession;
-  readonly rows: ReadonlyArray<unknown>;
+  readonly entries: ReadonlyArray<RawConversationEntry>;
   readonly collection: ConversationCollection;
-  readonly forceIm?: boolean | undefined;
-  readonly forceMpim?: boolean | undefined;
-  readonly workspaceTeamId?: string | undefined;
-  readonly deps?: SlackApiDeps | undefined;
-}): Promise<void> {
-  for (const raw of args.rows) {
-    if (args.collection.results.length >= MAX_CONVERSATIONS_FETCH) return;
-    const parsed = await parseSlackConversationRow({
-      session: args.session,
-      entry: {
-        raw,
-        forceIm: args.forceIm,
-        forceMpim: args.forceMpim,
-        workspaceTeamId: args.workspaceTeamId,
-      },
-      deps: args.deps,
-    });
-    if (parsed !== undefined && !args.collection.seen.has(parsed.externalId)) {
-      args.collection.seen.add(parsed.externalId);
-      args.collection.results.push(parsed);
-    }
-  }
-}
-
-function selectRawEntriesRoundRobin(
-  buckets: ReadonlyArray<ReadonlyArray<RawConversationEntry>>,
-  alreadySeen: ReadonlySet<string>,
-  maxCount: number,
-): ReadonlyArray<RawConversationEntry> {
-  const selected: Array<RawConversationEntry> = [];
-  const seenIds = new Set<string>(alreadySeen);
-  const maxLen = buckets.reduce((max, b) => Math.max(max, b.length), 0);
-  for (let idx = 0; idx < maxLen && selected.length < maxCount; idx += 1) {
-    for (const bucket of buckets) {
-      if (selected.length >= maxCount) break;
-      const entry = bucket[idx];
-      if (entry === undefined) continue;
-      const ch = asRecord(entry.raw);
-      const id = asString(ch["id"]);
-      if (id.length === 0 || ch["is_archived"] === true || seenIds.has(id)) continue;
-      seenIds.add(id);
-      selected.push(entry);
-    }
-  }
-  return selected;
-}
-
-/**
- * Round-robin merges raw per-workspace buckets, deduplicates by ID, caps to the sync limit, and
- * resolves DM display names only for the selected conversations.
- */
-export async function mergeAndParseRawBuckets(args: {
-  readonly session: SlackWorkspaceSession;
-  readonly buckets: ReadonlyArray<ReadonlyArray<RawConversationEntry>>;
-  readonly collection: ConversationCollection;
-  readonly maxResults?: number | undefined;
-  readonly deps?: SlackApiDeps | undefined;
-}): Promise<void> {
-  const limit = args.maxResults ?? MAX_CONVERSATIONS_FETCH;
-  const remaining = Math.max(0, limit - args.collection.results.length);
-  const selected = selectRawEntriesRoundRobin(args.buckets, args.collection.seen, remaining);
-  for (const entry of selected) {
-    const parsed = await parseSlackConversationRow({
-      session: args.session,
-      entry,
-      deps: args.deps,
-    });
-    if (parsed !== undefined && !args.collection.seen.has(parsed.externalId)) {
-      args.collection.seen.add(parsed.externalId);
-      args.collection.results.push(parsed);
-    }
+}): void {
+  const { session, collection } = args;
+  for (const entry of args.entries) {
+    const parsed = parseSlackConversationRow(session, entry);
+    if (parsed === undefined || collection.seen.has(parsed.externalId)) continue;
+    collection.seen.add(parsed.externalId);
+    collection.results.push(parsed);
   }
 }
 

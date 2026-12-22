@@ -1,3 +1,4 @@
+import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { buildSenderVisual } from "./teams/teamsParser.ts";
 
@@ -10,9 +11,7 @@ export interface SyncedChatContainer {
   readonly workspaceName: string;
   readonly name: string;
   readonly topic: string;
-  readonly unreadCount: number;
   readonly memberCount: number;
-  readonly metaJson: string;
   readonly identity: { readonly subjectId: string; readonly kind: string; readonly value: string };
 }
 
@@ -49,23 +48,40 @@ function upsertDmIdentity(store: StoreDb, conv: SyncedChatContainer, containerId
     );
 }
 
-/** Stores a conversation, and for a DM the person or group behind it, and returns its id. */
-export function upsertChatContainer(store: StoreDb, conv: SyncedChatContainer): string {
+function hasSameDisplayFields(store: StoreDb, conv: SyncedChatContainer, id: string): boolean {
+  const row = sqlGet<Record<string, string | number>>(
+    store.db,
+    `SELECT kind, workspace_name, name, topic, member_count, is_included FROM containers WHERE id = ?`,
+    id,
+  );
+  return (
+    row !== undefined &&
+    row["kind"] === conv.kind &&
+    row["workspace_name"] === conv.workspaceName &&
+    row["name"] === conv.name &&
+    row["topic"] === conv.topic &&
+    row["member_count"] === conv.memberCount &&
+    row["is_included"] === 1
+  );
+}
+
+/** Stores a conversation and the person behind a DM, and returns whether anything changed. */
+export function upsertChatContainer(store: StoreDb, conv: SyncedChatContainer): boolean {
   const containerId = buildChatContainerId(conv.accountId, conv.externalId);
+  if (hasSameDisplayFields(store, conv, containerId)) return false;
   store.db
     .prepare(
       `INSERT INTO containers(
          id, account_id, source, kind, external_id, workspace_name, name, topic,
-         unread_count, member_count, is_included, meta_json
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+         member_count, is_included
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
        ON CONFLICT(id) DO UPDATE SET
          kind = excluded.kind,
          workspace_name = excluded.workspace_name,
          name = excluded.name,
          topic = excluded.topic,
-         unread_count = excluded.unread_count,
          member_count = excluded.member_count,
-         meta_json = excluded.meta_json`,
+         is_included = 1`,
     )
     .run(
       containerId,
@@ -76,10 +92,33 @@ export function upsertChatContainer(store: StoreDb, conv: SyncedChatContainer): 
       conv.workspaceName,
       conv.name,
       conv.topic,
-      conv.unreadCount,
       conv.memberCount,
-      conv.metaJson,
     );
   if (conv.kind === "dm") upsertDmIdentity(store, conv, containerId);
-  return containerId;
+  return true;
+}
+
+/** Reads the name a conversation was last shown under. */
+export function readStoredChatName(store: StoreDb, containerId: string): string | undefined {
+  return sqlGet<{ readonly name: string }>(
+    store.db,
+    `SELECT name FROM containers WHERE id = ?`,
+    containerId,
+  )?.name;
+}
+
+/** Hides conversations the person has left, and returns whether any were showing. */
+export function hideLeftChatContainers(
+  store: StoreDb,
+  accountId: string,
+  listedExternalIds: ReadonlyArray<string>,
+): boolean {
+  const result = store.db
+    .prepare(
+      `UPDATE containers SET is_included = 0
+       WHERE account_id = ? AND is_included = 1
+         AND external_id NOT IN (SELECT value FROM json_each(?))`,
+    )
+    .run(accountId, JSON.stringify(listedExternalIds));
+  return Number(result.changes) > 0;
 }

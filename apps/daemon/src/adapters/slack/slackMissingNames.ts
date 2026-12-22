@@ -1,0 +1,89 @@
+import { decodeLosslessBlob } from "../../store/blobCodec.ts";
+import { sqlAll } from "../../store/queryRows.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import type { UpsertItemInput } from "../../store/StoreFtsHelpers.ts";
+import { chatBodyToSearchText, chatBodyToText } from "../chatBody.ts";
+import { refreshChatInboxRow } from "../chatInboxProjection.ts";
+import { UNNAMED_PERSON } from "../chatMessage.ts";
+import { UNNAMED_FLAG } from "../chatMessageStore.ts";
+import { buildSenderVisual } from "../teams/teamsParser.ts";
+import {
+  asString,
+  readSlackChannelName,
+  readSlackUserName,
+  resolveSlackUserName,
+  type SlackApiDeps,
+  type SlackWorkspaceSession,
+} from "./slackHttp.ts";
+import { listSlackMentionIds, parseSlackMarkup } from "./slackMarkup.ts";
+
+const MAX_LOOKUPS_PER_PASS = 20;
+
+const UNNAMED_MESSAGES_SQL = `
+  SELECT id, account_id AS accountId, source, kind, thread_id AS threadId, container_id AS containerId,
+    external_id AS externalId, global_key AS globalKey, sender_subject_id AS senderSubjectId,
+    sender_name AS senderName, sender_email AS senderEmail, sender_initials AS senderInitials,
+    sender_tint AS senderTint, created_at AS createdAt, subject, flags_mask AS flagsMask,
+    body_state AS bodyState, raw_codec AS markupCodec, source_raw_blob AS markup,
+    (SELECT json_extract(meta_json, '$.workspaceTeamId') FROM containers WHERE id = container_id) AS teamId
+  FROM items JOIN item_blobs ON item_rowid = items.rowid
+  WHERE account_id = ? AND (flags_mask & ${String(UNNAMED_FLAG)}) != 0 ORDER BY random() LIMIT 200`;
+
+interface UnnamedMessage extends UpsertItemInput {
+  readonly containerId: string;
+  readonly flagsMask: number;
+  readonly markupCodec: number;
+  readonly markup: Uint8Array;
+  /** The workspace inside an Enterprise Grid organisation. */
+  readonly teamId: string | null;
+}
+
+/** Puts names in one message once everyone in it is known, and returns who is not. */
+function nameMessage(store: StoreDb, teamId: string, row: UnnamedMessage): ReadonlyArray<string> {
+  const markup = asString(decodeLosslessBlob(row.markupCodec, row.markup));
+  const userName = (id: string) => readSlackUserName(teamId, id);
+  const isSenderUnnamed = row.senderName === UNNAMED_PERSON;
+  const unnamedSender = isSenderUnnamed ? [row.senderSubjectId] : [];
+  const people = [...unnamedSender, ...listSlackMentionIds(markup)];
+  const unknown = people.filter((id) => userName(id) === undefined);
+  if (unknown.length > 0) return unknown;
+  const channelName = (id: string) => readSlackChannelName(teamId, id);
+  const blocks = parseSlackMarkup(markup, { userName, channelName });
+  const text = chatBodyToText(blocks);
+  const resolvedName = isSenderUnnamed ? userName(row.senderSubjectId) : undefined;
+  const senderName = resolvedName ?? row.senderName;
+  const flagsMask = row.flagsMask & ~UNNAMED_FLAG;
+  store.upsertItem({
+    ...row,
+    senderName,
+    snippet: text,
+    bodyText: chatBodyToSearchText(blocks),
+    flagsMask,
+    richIr: { text, blocks },
+  });
+  const { initials, tint } = buildSenderVisual(senderName);
+  store.db
+    .prepare(`UPDATE items SET sender_name = ?, sender_initials = ?, sender_tint = ? WHERE id = ?`)
+    .run(senderName, initials, tint, row.id);
+  refreshChatInboxRow(store, row.containerId);
+  store.bumpRevision();
+  return [];
+}
+
+/** Fills in names that were missing when a message was stored, then looks up who is still unknown. */
+export async function fillMissingSlackNames(
+  store: StoreDb,
+  session: SlackWorkspaceSession,
+  deps?: SlackApiDeps,
+): Promise<void> {
+  const unknown = new Map<string, string | undefined>();
+  store.transaction(() => {
+    for (const row of sqlAll<UnnamedMessage>(store.db, UNNAMED_MESSAGES_SQL, session.accountId)) {
+      const ids = nameMessage(store, session.teamId, row);
+      ids.forEach((id) => unknown.set(id, row.teamId ?? undefined));
+    }
+  });
+  for (const [id, teamId] of [...unknown].slice(0, MAX_LOOKUPS_PER_PASS)) {
+    await resolveSlackUserName(session, id, deps, teamId);
+  }
+}

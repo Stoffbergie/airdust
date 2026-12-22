@@ -1,3 +1,4 @@
+import { slackTsToMs } from "../adapters/slack/slackMessage.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
@@ -6,7 +7,7 @@ function resolveCanonicalChatItemId(
   store: StoreDb,
   row: ClaimedOutboxRow,
   providerRef: string,
-): { readonly id: string; readonly externalId: string } | undefined {
+): { readonly id: string; readonly externalId: string; readonly sentAtMs: number } | undefined {
   const channelId = typeof row.payload["channelId"] === "string" ? row.payload["channelId"] : "";
   const container =
     channelId.length > 0
@@ -19,11 +20,19 @@ function resolveCanonicalChatItemId(
   if (container === undefined || row.accountId.length === 0) return undefined;
   if (providerRef.startsWith("teams:")) {
     const ext = providerRef.slice("teams:".length);
-    return { id: `teams-msg:${row.accountId}:${container.external_id}:${ext}`, externalId: ext };
+    return {
+      id: `teams-msg:${row.accountId}:${container.external_id}:${ext}`,
+      externalId: ext,
+      sentAtMs: Number(ext),
+    };
   }
   if (providerRef.startsWith("slack:")) {
     const ext = providerRef.slice("slack:".length);
-    return { id: `slack-msg:${row.accountId}:${container.external_id}:${ext}`, externalId: ext };
+    return {
+      id: `slack-msg:${row.accountId}:${container.external_id}:${ext}`,
+      externalId: ext,
+      sentAtMs: slackTsToMs(ext),
+    };
   }
   return undefined;
 }
@@ -54,7 +63,9 @@ export function reconcileChatOutboxItem(
   }
   store.db
     .prepare(
-      `UPDATE items SET id = ?, external_id = ?, global_key = ?, flags_mask = flags_mask & ~64 WHERE id = ?`,
+      `UPDATE items SET id = ?, external_id = ?, global_key = ?, created_at = ?,
+                        flags_mask = flags_mask & ~64
+       WHERE id = ?`,
     )
-    .run(canonical.id, canonical.externalId, canonical.id, itemId);
+    .run(canonical.id, canonical.externalId, canonical.id, canonical.sentAtMs, itemId);
 }

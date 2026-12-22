@@ -1,27 +1,23 @@
-// @effect-diagnostics globalDate:off
-import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { buildChatContainerId, type SyncedChatContainer } from "../chatContainerStore.ts";
-import { storeChatConversation } from "../chatConversationSync.ts";
-import type { ParsedChatMessage } from "../chatMessage.ts";
+import type { ChatDriver, ListedChatConversation } from "../chatDriver.ts";
+import { findStoredSenderName } from "../chatMessageStore.ts";
+import { type ChatAccountJob, syncChatSource } from "../chatSourceSync.ts";
 import {
   ensureTeamsSession,
   fetchTeamsConversations,
   fetchTeamsMessages,
   type TeamsApiDeps,
-  type TeamsMessagePage,
 } from "./teamsApi.ts";
 import {
   type ParsedTeamsConversation,
   resolveTeamsConversationName,
+  resolveTeamsTenantName,
 } from "./teamsConversations.ts";
 import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
   isTeamsSessionUnlocked,
 } from "./tokenStore.ts";
-
-const MAX_CONVERSATIONS_PER_TENANT = 25;
 
 /** Outcome summary of a live Microsoft Teams sync pass. */
 export interface TeamsSyncOutcome {
@@ -31,142 +27,99 @@ export interface TeamsSyncOutcome {
   readonly messagesSynced: number;
 }
 
-interface NamedTeamsConversation extends ParsedTeamsConversation {
-  readonly name: string;
-}
-
-function isSelfSender(account: DiscoveredTeamsAccount, senderSubjectId: string): boolean {
-  return senderSubjectId.toLowerCase().includes(account.oid.toLowerCase());
-}
-
-function findKnownSenderName(
-  store: StoreDb,
-  accountId: string,
-  mri: string | undefined,
-): string | undefined {
-  if (mri === undefined) return undefined;
-  return sqlGet<{ readonly sender_name: string }>(
-    store.db,
-    `SELECT sender_name FROM items
-     WHERE account_id = ? AND sender_subject_id LIKE ? ORDER BY created_at DESC LIMIT 1`,
-    accountId,
-    `%${mri}`,
-  )?.sender_name;
-}
-
-function listStoredSenderNames(
+function listConversation(
   store: StoreDb,
   account: DiscoveredTeamsAccount,
   conv: ParsedTeamsConversation,
-): ReadonlyArray<string> {
-  return sqlAll<{ readonly sender_name: string; readonly sender_subject_id: string }>(
-    store.db,
-    `SELECT sender_name, sender_subject_id FROM items
-     WHERE account_id = ? AND container_id = ? AND (flags_mask & 8) = 0
-     GROUP BY sender_subject_id ORDER BY MAX(created_at) DESC LIMIT 20`,
-    account.accountId,
-    buildChatContainerId(account.accountId, conv.externalId),
-  )
-    .filter((row) => !isSelfSender(account, row.sender_subject_id))
-    .map((row) => row.sender_name);
-}
-
-function nameTeamsConversation(
-  store: StoreDb,
-  account: DiscoveredTeamsAccount,
-  conv: ParsedTeamsConversation,
-  messages: ReadonlyArray<ParsedChatMessage>,
-): NamedTeamsConversation {
-  const otherSenders = [
-    ...messages
-      .filter((msg) => !isSelfSender(account, msg.senderSubjectId))
-      .map((msg) => msg.senderName),
-    ...listStoredSenderNames(store, account, conv),
-  ];
-  const knownPeer =
-    otherSenders.length === 0
-      ? findKnownSenderName(store, account.accountId, conv.peerMri)
-      : undefined;
-  const senders = knownPeer === undefined ? otherSenders : [knownPeer];
-  return { ...conv, name: resolveTeamsConversationName(conv, senders) };
-}
-
-function toChatContainer(
-  account: DiscoveredTeamsAccount,
-  conv: NamedTeamsConversation,
-): SyncedChatContainer {
+): ListedChatConversation {
+  const { accountId } = account;
+  const { unnamedMemberIds } = conv;
   return {
-    accountId: account.accountId,
+    container: {
+      accountId,
+      source: "teams",
+      kind: conv.kind,
+      externalId: conv.externalId,
+      workspaceName: conv.workspaceName,
+      name: conv.name ?? "",
+      topic: conv.topic,
+      memberCount: conv.memberCount,
+      identity: {
+        subjectId: conv.externalId,
+        kind: "mri",
+        value: conv.peerMri ?? conv.externalId,
+      },
+    },
+    nameFrom: (otherSenderNames) => {
+      const knownPeer =
+        otherSenderNames.length === 0
+          ? findStoredSenderName(store, accountId, conv.peerMri)
+          : undefined;
+      const names = knownPeer === undefined ? otherSenderNames : [knownPeer];
+      return resolveTeamsConversationName(conv, names);
+    },
+    needsNameOf: (senderSubjectId) =>
+      unnamedMemberIds?.some((id) => senderSubjectId.toLowerCase().endsWith(id)) ?? true,
+    activityKey: conv.activityKey,
+    latestMs: conv.lastMessageMs,
+    readUpToMs: conv.readUpToMs,
+  };
+}
+
+/** Reads one signed-in Teams tenant. */
+function createTeamsDriver(
+  store: StoreDb,
+  account: DiscoveredTeamsAccount,
+  deps?: TeamsApiDeps,
+): ChatDriver {
+  const openSession = () => ensureTeamsSession(account.tenantId, account.oid, deps);
+  return {
     source: "teams",
-    kind: conv.kind,
-    externalId: conv.externalId,
-    workspaceName: conv.workspaceName,
-    name: conv.name,
-    topic: conv.topic,
-    unreadCount: conv.unreadCount,
-    memberCount: conv.memberCount,
-    metaJson: "{}",
-    identity: {
-      subjectId: conv.externalId,
-      kind: "mri",
-      value: conv.peerMri ?? conv.externalId,
+    accountId: account.accountId,
+    isSelf: (senderSubjectId) => senderSubjectId.toLowerCase().includes(account.oid.toLowerCase()),
+    listConversations: async () => {
+      const listing = await fetchTeamsConversations(await openSession(), deps);
+      return {
+        conversations: listing.conversations.map((conv) => listConversation(store, account, conv)),
+        isComplete: listing.isComplete,
+        warnings: [],
+      };
+    },
+    fetchMessages: async (conversation) => {
+      const page = await fetchTeamsMessages(await openSession(), conversation.externalId, deps);
+      return { ...page, findDeleted: () => page.deletedExternalIds };
     },
   };
 }
 
-function isAccountEnabled(store: StoreDb, accountId: string): boolean {
-  const row = sqlGet<{ readonly enabled: number }>(
-    store.db,
-    `SELECT enabled FROM accounts WHERE id = ?`,
-    accountId,
-  );
-  return row === undefined || row.enabled === 1;
-}
-
-async function syncSingleTeamsTenant(
+function toAccountJob(
   store: StoreDb,
   account: DiscoveredTeamsAccount,
   deps?: TeamsApiDeps,
-): Promise<{ readonly channels: number; readonly messages: number }> {
-  store.upsertAccount({
-    id: account.accountId,
-    source: "teams",
-    displayName: account.displayName,
-    label: "Teams",
-    address: account.upn,
-    isPersonal: false,
-    freshness: "live",
-    enabled: true,
-    signatureText: "",
-    metaJson: JSON.stringify({ tenantId: account.tenantId, oid: account.oid }),
-  });
-  if (!isAccountEnabled(store, account.accountId)) {
-    return { channels: 0, messages: 0 };
+): ChatAccountJob {
+  return {
+    account: {
+      id: account.accountId,
+      source: "teams",
+      displayName: account.displayName,
+      label: resolveTeamsTenantName(account.upn),
+      address: account.upn,
+      isPersonal: false,
+      freshness: "live",
+      enabled: true,
+      signatureText: "",
+      metaJson: JSON.stringify({ tenantId: account.tenantId, oid: account.oid }),
+    },
+    driver: createTeamsDriver(store, account, deps),
+  };
+}
+
+function discoverAccounts(deps?: TeamsApiDeps): ReadonlyArray<DiscoveredTeamsAccount> {
+  try {
+    return discoverUnlockedTeamsAccounts(deps?.tokenStoreDeps);
+  } catch {
+    return [];
   }
-  const session = await ensureTeamsSession(account.tenantId, account.oid, deps);
-  const listed = await fetchTeamsConversations(session, deps);
-  const conversations = [
-    ...listed.filter((conv) => conv.lastMessageMs > 0).slice(0, MAX_CONVERSATIONS_PER_TENANT),
-    ...listed.filter((conv) => conv.lastMessageMs === 0),
-  ];
-  let messagesSynced = 0;
-  for (const parsedConv of conversations) {
-    let page: TeamsMessagePage = { messages: [], deletedExternalIds: [] };
-    try {
-      page = await fetchTeamsMessages(session, parsedConv.externalId, deps);
-    } catch {
-      page = { messages: [], deletedExternalIds: [] };
-    }
-    const conv = nameTeamsConversation(store, account, parsedConv, page.messages);
-    storeChatConversation(store, toChatContainer(account, conv), {
-      accountLabel: conv.workspaceName,
-      messages: page.messages,
-      findDeleted: () => page.deletedExternalIds,
-      isSelf: (senderSubjectId) => isSelfSender(account, senderSubjectId),
-    });
-    messagesSynced += page.messages.length;
-  }
-  return { channels: conversations.length, messages: messagesSynced };
 }
 
 /**
@@ -180,31 +133,15 @@ export async function syncLiveTeamsAsync(
   if (!isTeamsSessionUnlocked()) {
     return { unlocked: false, accountsSynced: 0, channelsSynced: 0, messagesSynced: 0 };
   }
-  let discovered: ReadonlyArray<DiscoveredTeamsAccount>;
-  try {
-    discovered = discoverUnlockedTeamsAccounts(deps?.tokenStoreDeps);
-  } catch {
-    return { unlocked: true, accountsSynced: 0, channelsSynced: 0, messagesSynced: 0 };
+  const jobs = discoverAccounts(deps).map((account) => toAccountJob(store, account, deps));
+  if (jobs.length > 0) {
+    store.db.prepare(`DELETE FROM accounts WHERE id = 'teams:local:detected'`).run();
   }
-  if (discovered.length === 0) {
-    return { unlocked: true, accountsSynced: 0, channelsSynced: 0, messagesSynced: 0 };
-  }
-  store.db.prepare(`DELETE FROM accounts WHERE id = 'teams:local:detected'`).run();
-  let accountsSynced = 0;
-  let channelsSynced = 0;
-  let messagesSynced = 0;
-  for (const account of discovered) {
-    try {
-      const res = await syncSingleTeamsTenant(store, account, deps);
-      accountsSynced += 1;
-      channelsSynced += res.channels;
-      messagesSynced += res.messages;
-    } catch {
-      continue;
-    }
-  }
-  if (accountsSynced > 0) {
-    store.bumpRevision();
-  }
-  return { unlocked: true, accountsSynced, channelsSynced, messagesSynced };
+  const result = await syncChatSource(store, jobs);
+  return {
+    unlocked: true,
+    accountsSynced: result.accountsSynced,
+    channelsSynced: result.channelsSynced,
+    messagesSynced: result.messagesSynced,
+  };
 }

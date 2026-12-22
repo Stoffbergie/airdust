@@ -1,7 +1,7 @@
 import {
-  appendParsedRows,
   collectBootWorkspaceIds,
   type ConversationCollection,
+  mergeAndParseRawRows,
   type RawConversationEntry,
   seedBootUsers,
 } from "./slackConversationParser.ts";
@@ -20,11 +20,14 @@ const MAX_COUNTS_ENRICH = 30;
 /** Shared status tracker across Enterprise Grid discovery and fallback strategies. */
 export interface EnterpriseFetchState {
   anySucceeded: boolean;
+  /** True when there may be more conversations than were read. */
+  isCut: boolean;
   lastError: unknown;
   readonly teamWarnings: Array<string>;
 }
 
-async function postBootOrCounts(
+/** Calls a Slack client bootstrap method, naming a workspace only when an org token needs it. */
+export async function postBootOrCounts(
   method: "client.userBoot" | "client.counts",
   session: SlackWorkspaceSession,
   fallbackTeamId: string | undefined,
@@ -151,14 +154,17 @@ export async function fetchViaClientCounts(args: {
         workspaceTeamId: args.fallbackTeamId,
         deps: args.deps,
       });
-      await appendParsedRows({
+      mergeAndParseRawRows({
         session: args.session,
-        rows: [enriched],
+        entries: [
+          {
+            raw: enriched,
+            forceIm: entry.forceIm,
+            forceMpim: entry.forceMpim,
+            workspaceTeamId: args.fallbackTeamId,
+          },
+        ],
         collection: args.collection,
-        forceIm: entry.forceIm,
-        forceMpim: entry.forceMpim,
-        workspaceTeamId: args.fallbackTeamId,
-        deps: args.deps,
       });
     }
   } catch (err) {

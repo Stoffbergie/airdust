@@ -89,7 +89,7 @@ export async function fetchSlackHistory(
   const data = await slackPostForWorkspace({
     method: "conversations.history",
     session,
-    params: { channel: channelId, limit: "30" },
+    params: { channel: channelId, limit: "50" },
     workspaceTeamId,
     deps,
   });
