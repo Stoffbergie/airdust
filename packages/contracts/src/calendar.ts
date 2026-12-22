@@ -114,15 +114,14 @@ export const RsvpHorizonView = Schema.Struct({
 });
 export type RsvpHorizonView = typeof RsvpHorizonView.Type;
 
-/** Input payload for creating or editing a local calendar event (no-send guarded). */
+/** Calendar event create or edit. When editing, a field left out stays as it is. */
 export const CalendarEventMutationInput = Schema.Struct({
   id: Schema.optional(Schema.String),
-  title: Schema.NonEmptyString,
-  dayOfMonth: Schema.Number,
-  dateKey: Schema.optional(Schema.String),
-  startHour: Schema.Number,
-  durationMinutes: Schema.Number,
-  calendarId: CalendarTone,
+  accountId: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.NonEmptyString),
+  startAt: Schema.optional(Schema.Number),
+  endAt: Schema.optional(Schema.Number),
+  isAllDay: Schema.optional(Schema.Boolean),
   locationName: Schema.optional(Schema.String),
   reminderMinutes: Schema.optional(Schema.Number),
   description: Schema.optional(Schema.String),

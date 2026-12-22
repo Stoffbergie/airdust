@@ -310,12 +310,23 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
       expect(imapRead).toEqual({ ok: true, applied: 1 });
       expect(scriptsRun[0]).toContain("whose id is 42");
 
-      const localEventId = upsertLocalCalendarEvent(
-        store,
-        { title: "Review", calendarId: "work", dayOfMonth: 17, startHour: 14, durationMinutes: 30 },
-        Date.UTC(2026, 11, 17, 10, 0),
-        true,
-      );
+      store.upsertAccount({
+        id: "calendar:CAL-WORK",
+        source: "calendar",
+        displayName: "Work",
+        label: "Work",
+        address: "CAL-WORK",
+        isPersonal: false,
+        freshness: "live",
+        enabled: true,
+        signatureText: "",
+      });
+      const localEventId = upsertLocalCalendarEvent(store, {
+        title: "Review",
+        accountId: "calendar:CAL-WORK",
+        startAt: Date.UTC(2026, 11, 17, 14, 0),
+        endAt: Date.UTC(2026, 11, 17, 14, 30),
+      });
       const calFixtureBlocked = await syncCalendarUpsertWriteback(store, {
         mode: "local-fixtures",
         eventId: localEventId,

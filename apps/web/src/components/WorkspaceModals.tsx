@@ -60,7 +60,7 @@ interface WorkspaceModalsProps {
     readonly allowWriteback?: boolean | undefined;
   }) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
-  readonly onSaveCalendarEvent: (input: CalendarEventMutationInput) => void;
+  readonly onSaveCalendarEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
   readonly onDeleteCalendarEvent: (eventId: string) => void;
   readonly onJumpTo: (section: NavSection, inboxId?: string, channelId?: string) => void;
   readonly onOpenChannel: (channelId: string) => void;
@@ -146,6 +146,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
       return (
         <CalendarEventModal
           event={selectedEvent}
+          useUtc={props.daemonMode === "local-fixtures"}
           rsvpById={props.rsvpById}
           onChangeRsvp={props.onChangeRsvp}
           onSaveEvent={props.onSaveCalendarEvent}

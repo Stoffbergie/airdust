@@ -77,18 +77,20 @@ export function resolveMailAccount(
   return { accountId: fallback.id, accountAddress: explicitAddress ?? fallback.address };
 }
 
+function optNum(p: Record<string, unknown>, key: string): number | undefined {
+  return typeof p[key] === "number" ? p[key] : undefined;
+}
+
 export function buildCalendarMutation(p: Record<string, unknown>): CalendarEventMutationInput {
-  const cal = p["calendarId"];
   return {
     id: optStr(p, "id"),
-    title: str(p, "title", "Untitled event"),
-    calendarId: cal === "personal" || cal === "teams" ? cal : "work",
-    dayOfMonth: Number(p["dayOfMonth"] ?? 8),
-    dateKey: optStr(p, "dateKey"),
-    startHour: Number(p["startHour"] ?? 10),
-    durationMinutes: Number(p["durationMinutes"] ?? 30),
+    accountId: optStr(p, "accountId"),
+    title: optStr(p, "title"),
+    startAt: optNum(p, "startAt"),
+    endAt: optNum(p, "endAt"),
+    isAllDay: typeof p["isAllDay"] === "boolean" ? p["isAllDay"] : undefined,
     locationName: optStr(p, "locationName"),
-    reminderMinutes: typeof p["reminderMinutes"] === "number" ? p["reminderMinutes"] : undefined,
+    reminderMinutes: optNum(p, "reminderMinutes"),
     description: optStr(p, "description"),
   };
 }

@@ -296,11 +296,7 @@ describe("Transactional safety, scoping, MIME parsing, and restart durability", 
 
       await server.runtime.dispatchUiRpc("calendar.upsertEvent", {
         id: "ev-arch",
-        title: "Architecture sync",
-        calendarId: "personal",
-        dayOfMonth: 8,
-        startHour: 10.5,
-        durationMinutes: 45,
+        accountId: "calendar:personal",
       });
       const moved = sqlGet<{ readonly account_id: string }>(
         server.runtime.store.db,
