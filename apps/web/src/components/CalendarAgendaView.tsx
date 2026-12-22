@@ -5,7 +5,7 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
-import { matchesVisibleCalendars, useCalendarVisibility } from "../lib/calendarVisibility.ts";
+import { matchesVisibleCalendars, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
@@ -26,6 +26,7 @@ interface CalendarAgendaViewProps {
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly accounts?: ReadonlyArray<AccountSummary> | undefined;
   readonly viewMode: CalendarViewMode;
+  readonly visibility: ReturnType<typeof useCalendarVisibility>;
   readonly onSelectDate: (dateKey: string) => void;
   readonly onChangeViewMode: (mode: CalendarViewMode) => void;
   readonly onOpenEventModal: (eventId: string) => void;
@@ -50,7 +51,7 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
   const { nowMs, useUtc, todayDateKey, selectedDateKey, viewMode, events, accounts } = props;
   const { onSelectDate, onChangeViewMode, onOpenEventModal } = props;
   const { visibleCals, hiddenAccountIds, toggleCal, toggleAccountCal, setAccountsVisible } =
-    useCalendarVisibility();
+    props.visibility;
   const [creating, setCreating] = useState(false);
   const accountList = accounts ?? [];
   const writableCalendars = accountList.filter(isWritableCalendar);

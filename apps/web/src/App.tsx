@@ -139,6 +139,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         events={ws.calendarEvents}
         accounts={ws.accounts}
         viewMode={ws.calendarViewMode}
+        visibility={ws.calendarVisibility}
         onSelectDate={ws.setSelectedDateKey}
         onChangeViewMode={ws.setCalendarViewMode}
         canWrite={ws.snapshot?.allowWriteback === true || ws.snapshot?.mode === "local-fixtures"}

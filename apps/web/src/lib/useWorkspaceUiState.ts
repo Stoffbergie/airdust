@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 
 import type { AgentConnectResult } from "@airdust/contracts";
 
-import { useCalendarViewMode } from "./calendarVisibility.ts";
+import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
 import type {
   ActiveModal,
   MailFolderSelection,
@@ -91,5 +91,9 @@ function useOverlayState() {
 
 /** Local selection, navigation, and overlay state for `useAirdustWorkspace`. */
 export function useWorkspaceUiState() {
-  return { ...useSelectionState(), ...useOverlayState() };
+  return {
+    ...useSelectionState(),
+    ...useOverlayState(),
+    calendarVisibility: useCalendarVisibility(),
+  };
 }
