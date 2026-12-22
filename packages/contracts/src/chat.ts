@@ -35,6 +35,7 @@ export type DirectMessageView = typeof DirectMessageView.Type;
 /** Reaction pill count on a chat message. */
 export const ChatReactionView = Schema.Struct({
   emoji: Schema.String,
+  key: Schema.optional(Schema.String),
   count: Schema.Number,
   meReacted: Schema.Boolean,
 });
@@ -55,6 +56,7 @@ export const ChatMessageView = Schema.Struct({
   dayLabel: Schema.String,
   compact: Schema.Boolean,
   body: Schema.String,
+  edited: Schema.optional(Schema.Boolean),
   highlighted: Schema.Boolean,
   replyCount: Schema.Number,
   replierAvatars: Schema.Array(

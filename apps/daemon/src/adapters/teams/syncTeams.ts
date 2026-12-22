@@ -1,23 +1,20 @@
 // @effect-diagnostics globalDate:off
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { buildChatContainerId, upsertChatContainer } from "../chatContainerStore.ts";
-import {
-  type ChatInboxCandidate,
-  projectChatConversationToInbox,
-  refreshContainerReplyCounts,
-} from "../chatInboxProjection.ts";
+import { buildChatContainerId, type SyncedChatContainer } from "../chatContainerStore.ts";
+import { storeChatConversation } from "../chatConversationSync.ts";
+import type { ParsedChatMessage } from "../chatMessage.ts";
 import {
   ensureTeamsSession,
   fetchTeamsConversations,
   fetchTeamsMessages,
   type TeamsApiDeps,
+  type TeamsMessagePage,
 } from "./teamsApi.ts";
 import {
   type ParsedTeamsConversation,
   resolveTeamsConversationName,
 } from "./teamsConversations.ts";
-import type { ParsedTeamsMessage } from "./teamsParser.ts";
 import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
@@ -32,10 +29,6 @@ export interface TeamsSyncOutcome {
   readonly accountsSynced: number;
   readonly channelsSynced: number;
   readonly messagesSynced: number;
-}
-
-function buildMessageId(accountId: string, convExternalId: string, externalId: string): string {
-  return `teams-msg:${accountId}:${convExternalId}:${externalId}`;
 }
 
 interface NamedTeamsConversation extends ParsedTeamsConversation {
@@ -82,7 +75,7 @@ function nameTeamsConversation(
   store: StoreDb,
   account: DiscoveredTeamsAccount,
   conv: ParsedTeamsConversation,
-  messages: ReadonlyArray<ParsedTeamsMessage>,
+  messages: ReadonlyArray<ParsedChatMessage>,
 ): NamedTeamsConversation {
   const otherSenders = [
     ...messages
@@ -98,12 +91,11 @@ function nameTeamsConversation(
   return { ...conv, name: resolveTeamsConversationName(conv, senders) };
 }
 
-function upsertTeamsContainer(
-  store: StoreDb,
+function toChatContainer(
   account: DiscoveredTeamsAccount,
   conv: NamedTeamsConversation,
-): string {
-  return upsertChatContainer(store, {
+): SyncedChatContainer {
+  return {
     accountId: account.accountId,
     source: "teams",
     kind: conv.kind,
@@ -119,89 +111,7 @@ function upsertTeamsContainer(
       kind: "mri",
       value: conv.peerMri ?? conv.externalId,
     },
-  });
-}
-
-function upsertOneTeamsMessage(
-  store: StoreDb,
-  args: {
-    readonly account: DiscoveredTeamsAccount;
-    readonly containerId: string;
-    readonly conv: NamedTeamsConversation;
-    readonly msg: ParsedTeamsMessage;
-  },
-): ChatInboxCandidate {
-  const { msg } = args;
-  const itemId = buildMessageId(args.account.accountId, args.conv.externalId, msg.externalId);
-  const parentId =
-    msg.parentExternalId !== undefined
-      ? buildMessageId(args.account.accountId, args.conv.externalId, msg.parentExternalId)
-      : undefined;
-  const threadId = parentId ?? args.containerId;
-  store.upsertItem({
-    id: itemId,
-    accountId: args.account.accountId,
-    source: "teams",
-    kind: parentId !== undefined ? "chat_reply" : "chat",
-    threadId,
-    containerId: args.containerId,
-    parentItemId: parentId,
-    externalId: msg.externalId,
-    globalKey: itemId,
-    senderSubjectId: msg.senderSubjectId,
-    senderName: msg.senderName,
-    senderEmail: msg.senderEmail,
-    senderInitials: msg.senderInitials,
-    senderTint: msg.senderTint,
-    createdAt: msg.createdAtMs,
-    subject: args.conv.name,
-    snippet: msg.bodyText,
-    bodyText: msg.bodyText,
-    flagsMask: msg.isMention ? 16 : 0,
-    bodyState: 1,
-    richIr: { text: msg.bodyText },
-  });
-  return {
-    itemId,
-    threadId,
-    senderName: msg.senderName,
-    senderInitials: msg.senderInitials,
-    senderTint: msg.senderTint,
-    createdAtMs: msg.createdAtMs,
-    bodyText: msg.bodyText,
-    isMention: msg.isMention,
-    isSelf: isSelfSender(args.account, msg.senderSubjectId),
   };
-}
-
-function upsertTeamsMessages(
-  store: StoreDb,
-  args: {
-    readonly account: DiscoveredTeamsAccount;
-    readonly containerId: string;
-    readonly conv: NamedTeamsConversation;
-    readonly messages: ReadonlyArray<ParsedTeamsMessage>;
-  },
-): number {
-  const inboxCandidates = args.messages.map((msg) =>
-    upsertOneTeamsMessage(store, {
-      account: args.account,
-      containerId: args.containerId,
-      conv: args.conv,
-      msg,
-    }),
-  );
-  refreshContainerReplyCounts(store, args.containerId);
-  projectChatConversationToInbox(store, {
-    source: "teams",
-    accountId: args.account.accountId,
-    accountLabel: args.conv.workspaceName,
-    containerId: args.containerId,
-    containerKind: args.conv.kind,
-    containerName: args.conv.name,
-    candidates: inboxCandidates,
-  });
-  return inboxCandidates.length;
 }
 
 function isAccountEnabled(store: StoreDb, accountId: string): boolean {
@@ -241,17 +151,20 @@ async function syncSingleTeamsTenant(
   ];
   let messagesSynced = 0;
   for (const parsedConv of conversations) {
-    let messages: ReadonlyArray<ParsedTeamsMessage> = [];
+    let page: TeamsMessagePage = { messages: [], deletedExternalIds: [] };
     try {
-      messages = await fetchTeamsMessages(session, parsedConv.externalId, deps);
+      page = await fetchTeamsMessages(session, parsedConv.externalId, deps);
     } catch {
-      messages = [];
+      page = { messages: [], deletedExternalIds: [] };
     }
-    store.transaction(() => {
-      const conv = nameTeamsConversation(store, account, parsedConv, messages);
-      const containerId = upsertTeamsContainer(store, account, conv);
-      messagesSynced += upsertTeamsMessages(store, { account, containerId, conv, messages });
+    const conv = nameTeamsConversation(store, account, parsedConv, page.messages);
+    storeChatConversation(store, toChatContainer(account, conv), {
+      accountLabel: conv.workspaceName,
+      messages: page.messages,
+      findDeleted: () => page.deletedExternalIds,
+      isSelf: (senderSubjectId) => isSelfSender(account, senderSubjectId),
     });
+    messagesSynced += page.messages.length;
   }
   return { channels: conversations.length, messages: messagesSynced };
 }

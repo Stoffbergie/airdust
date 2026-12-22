@@ -1,21 +1,10 @@
 // @effect-diagnostics globalDate:off
-import type { AvatarTint } from "@airdust/contracts";
+import type { AvatarTint, ChatReactionView } from "@airdust/contracts";
 
+import { parseJsonSafe } from "../../store/queryRows.ts";
+import type { ParsedChatFile, ParsedChatMessage } from "../chatMessage.ts";
 import { asRecord, asString } from "../jsonValue.ts";
-
-/** Parsed Teams chat message safe for local storage and FTS5 indexing. */
-export interface ParsedTeamsMessage {
-  readonly externalId: string;
-  readonly parentExternalId?: string | undefined;
-  readonly senderSubjectId: string;
-  readonly senderName: string;
-  readonly senderEmail: string;
-  readonly senderInitials: string;
-  readonly senderTint: AvatarTint;
-  readonly createdAtMs: number;
-  readonly bodyText: string;
-  readonly isMention: boolean;
-}
+import { teamsReactionKeyToEmoji } from "./teamsReactions.ts";
 
 const TINTS: ReadonlyArray<AvatarTint> = ["a", "b", "c", "d", "e"];
 const HTML_ENTITIES: Readonly<Record<string, string>> = {
@@ -65,6 +54,8 @@ const SUPPORTED_TEAMS_MESSAGE_TYPES = new Set([
   "RichText/Media_GenericFile",
 ]);
 
+const GROUP_MENTION_TYPES = new Set(["channel", "team", "everyone"]);
+
 function resolveTeamsParentId(
   raw: Record<string, unknown>,
   externalId: string,
@@ -73,30 +64,84 @@ function resolveTeamsParentId(
   return rootId.length > 0 && rootId !== externalId ? rootId : undefined;
 }
 
+function asRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
+  const list = typeof value === "string" ? parseJsonSafe<unknown>(value, []) : value;
+  return Array.isArray(list) ? list.map(asRecord) : [];
+}
+
+function readFiles(properties: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
+  return asRecords(properties["files"]).map((file, index) => ({
+    externalId: asString(file["id"]) || String(index),
+    name: asString(file["fileName"]) || asString(file["title"]) || "File",
+    mimeType: "application/octet-stream",
+    sizeBytes: Number(file["size"] ?? 0) || 0,
+  }));
+}
+
+function readReactions(
+  properties: Record<string, unknown>,
+  selfMri: string,
+): ReadonlyArray<ChatReactionView> {
+  return asRecords(properties["emotions"])
+    .map((emotion) => {
+      const key = asString(emotion["key"]);
+      const mris = asRecords(emotion["users"]).map((user) => asString(user["mri"]).toLowerCase());
+      return {
+        emoji: teamsReactionKeyToEmoji(key),
+        key,
+        count: mris.length,
+        meReacted: mris.includes(selfMri.toLowerCase()),
+      };
+    })
+    .filter((reaction) => reaction.key.length > 0 && reaction.count > 0);
+}
+
+function isMentioned(properties: Record<string, unknown>, selfMri: string): boolean {
+  return asRecords(properties["mentions"]).some((mention) => {
+    const mentionType = asString(mention["mentionType"]);
+    const mri = asString(mention["mri"]).toLowerCase();
+    return mri === selfMri.toLowerCase() || GROUP_MENTION_TYPES.has(mentionType);
+  });
+}
+
+/** Reports whether a Teams message was deleted by its author. */
+export function isDeletedTeamsMessage(raw: Record<string, unknown>): boolean {
+  return Number(asRecord(raw["properties"])["deletetime"] ?? 0) > 0;
+}
+
+/** Reads the id Teams gives a message inside its conversation. */
+export function readTeamsMessageId(raw: Record<string, unknown>): string {
+  return asString(raw["id"] ?? raw["sequenceId"]);
+}
+
 /** Parses one Teams message payload, filtering out system/control events. */
 export function parseTeamsMessage(
   raw: Record<string, unknown>,
   selfMri: string,
-): ParsedTeamsMessage | undefined {
+): ParsedChatMessage | undefined {
   if (!SUPPORTED_TEAMS_MESSAGE_TYPES.has(asString(raw["messagetype"]))) return undefined;
-  const externalId = asString(raw["id"] ?? raw["sequenceId"]);
+  if (isDeletedTeamsMessage(raw)) return undefined;
+  const externalId = readTeamsMessageId(raw);
+  const properties = asRecord(raw["properties"]);
   const bodyText = stripTeamsHtml(asString(raw["content"]));
-  if (externalId.length === 0 || bodyText.length === 0) return undefined;
+  const files = readFiles(properties);
+  if (externalId.length === 0 || (bodyText.length === 0 && files.length === 0)) return undefined;
   const senderName = asString(raw["imdisplayname"]) || "Teams user";
   const visual = buildSenderVisual(senderName);
-  const createdAtMs =
-    Date.parse(asString(raw["originalarrivaltime"] ?? raw["composetime"])) || Date.now();
-  const mentionsRaw = asString(asRecord(raw["properties"])["mentions"]);
   return {
     externalId,
     parentExternalId: resolveTeamsParentId(raw, externalId),
     senderSubjectId: asString(raw["from"]) || senderName.toLowerCase(),
     senderName,
-    senderEmail: "",
     senderInitials: visual.initials,
     senderTint: visual.tint,
-    createdAtMs,
+    createdAtMs:
+      Date.parse(asString(raw["originalarrivaltime"] ?? raw["composetime"])) || Date.now(),
+    editedAtMs: Number(properties["edittime"] ?? 0) || undefined,
     bodyText,
-    isMention: selfMri.length > 0 && mentionsRaw.toLowerCase().includes(selfMri.toLowerCase()),
+    isMention: isMentioned(properties, selfMri),
+    replyCount: 0,
+    reactions: readReactions(properties, selfMri),
+    files,
   };
 }

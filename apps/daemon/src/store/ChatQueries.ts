@@ -100,6 +100,7 @@ interface RawChatItemRow {
   readonly sender_tint: string;
   readonly sender_avatar_url: string | null;
   readonly created_at: number;
+  readonly edited_at: number | null;
   readonly snippet: string;
   readonly flags_mask: number;
   readonly reply_count: number;
@@ -155,6 +156,7 @@ function hydrateChatMessageRow(
     dayLabel: formatChatDayLabel(row.created_at, clock),
     compact,
     body: row.snippet,
+    edited: row.edited_at !== null ? true : undefined,
     highlighted: (row.flags_mask & 16) !== 0,
     replyCount: row.reply_count,
     replierAvatars: replierRows.map((rep) => ({
@@ -168,7 +170,7 @@ function hydrateChatMessageRow(
       name: a.filename,
       mimeType: a.mime_type,
       sizeBytes: a.size_bytes,
-      sizeLabel: formatBytesLabel(a.size_bytes),
+      sizeLabel: a.size_bytes > 0 ? formatBytesLabel(a.size_bytes) : "",
       isInline: a.is_inline === 1,
       isDownloaded: a.is_downloaded === 1,
     })),
@@ -190,7 +192,7 @@ export function queryChatMessages(
       ? sqlAll<RawChatItemRow>(
           db,
           `SELECT id, container_id, parent_item_id, sender_name, sender_email, sender_initials,
-                  sender_tint, sender_avatar_url, created_at, snippet, flags_mask, reply_count, reactions_json
+                  sender_tint, sender_avatar_url, created_at, edited_at, snippet, flags_mask, reply_count, reactions_json
            FROM items WHERE container_id = ? AND parent_item_id = ? ORDER BY created_at ASC, external_id ASC`,
           options.channelId,
           options.parentId,
@@ -198,7 +200,7 @@ export function queryChatMessages(
       : sqlAll<RawChatItemRow>(
           db,
           `SELECT id, container_id, parent_item_id, sender_name, sender_email, sender_initials,
-                  sender_tint, sender_avatar_url, created_at, snippet, flags_mask, reply_count, reactions_json
+                  sender_tint, sender_avatar_url, created_at, edited_at, snippet, flags_mask, reply_count, reactions_json
            FROM items WHERE container_id = ? AND parent_item_id IS NULL ORDER BY created_at ASC, external_id ASC`,
           options.channelId,
         );
