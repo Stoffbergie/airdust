@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS local_triage_intent (
   snoozed_until INTEGER,
   snooze_label TEXT,
   snooze_event_ref TEXT,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  seen_arrived_at INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS inbox_items (

@@ -17,13 +17,15 @@ export function setInboxItemState(
   store.transaction(() => {
     store.db
       .prepare(
-        `INSERT INTO local_triage_intent(inbox_id, state, snoozed_until, snooze_label, updated_at)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO local_triage_intent(
+           inbox_id, state, snoozed_until, snooze_label, updated_at, seen_arrived_at
+         ) VALUES (?, ?, ?, ?, ?, (SELECT arrived_at FROM inbox_items WHERE id = ?))
          ON CONFLICT(inbox_id) DO UPDATE SET
            state = excluded.state,
            snoozed_until = excluded.snoozed_until,
            snooze_label = excluded.snooze_label,
-           updated_at = excluded.updated_at`,
+           updated_at = excluded.updated_at,
+           seen_arrived_at = excluded.seen_arrived_at`,
       )
       .run(
         options.id,
@@ -31,6 +33,7 @@ export function setInboxItemState(
         options.snoozedUntil ?? null,
         options.snoozeLabel ?? null,
         now,
+        options.id,
       );
     store.db
       .prepare(`UPDATE inbox_items SET state = ?, rev = rev + 1 WHERE id = ?`)
@@ -67,22 +70,25 @@ export function wakeDueSnoozedItems(store: StoreDb, nowMs: number): number {
   return woken;
 }
 
-/** Marks an inbox item as read locally and persists the override across syncs. */
-export function markInboxItemRead(store: StoreDb, id: string): void {
-  const now = Date.now();
-  store.transaction(() => {
-    store.db
-      .prepare(
-        `INSERT INTO local_triage_intent(inbox_id, state, unread_override, updated_at)
-         VALUES (?, 'open', 0, ?)
-         ON CONFLICT(inbox_id) DO UPDATE SET unread_override = 0, updated_at = excluded.updated_at`,
-      )
-      .run(id, now);
-    store.db
+/** Marks an unread inbox item as read and keeps it read across syncs. Returns whether it changed. */
+export function markInboxItemRead(store: StoreDb, id: string): boolean {
+  const changed = store.transaction(() => {
+    const updated = store.db
       .prepare(`UPDATE inbox_items SET unread = 0, rev = rev + 1 WHERE id = ? AND unread = 1`)
       .run(id);
+    if (updated.changes === 0) return false;
+    store.db
+      .prepare(
+        `INSERT INTO local_triage_intent(inbox_id, state, unread_override, updated_at, seen_arrived_at)
+         SELECT id, state, unread, ?, arrived_at FROM inbox_items WHERE id = ?
+         ON CONFLICT(inbox_id) DO UPDATE SET unread_override = excluded.unread_override,
+           updated_at = excluded.updated_at, seen_arrived_at = excluded.seen_arrived_at`,
+      )
+      .run(Date.now(), id);
+    return true;
   });
-  store.bumpRevision();
+  if (changed) store.bumpRevision();
+  return changed;
 }
 
 /** Toggles the local flag on an inbox item and persists the override across syncs. */
@@ -96,9 +102,10 @@ export function toggleInboxItemFlag(store: StoreDb, id: string): void {
       .run(id);
     store.db
       .prepare(
-        `INSERT INTO local_triage_intent(inbox_id, state, flagged_override, updated_at)
-         SELECT id, state, flagged, ? FROM inbox_items WHERE id = ?
-         ON CONFLICT(inbox_id) DO UPDATE SET flagged_override = excluded.flagged_override, updated_at = excluded.updated_at`,
+        `INSERT INTO local_triage_intent(inbox_id, state, flagged_override, updated_at, seen_arrived_at)
+         SELECT id, state, flagged, ?, arrived_at FROM inbox_items WHERE id = ?
+         ON CONFLICT(inbox_id) DO UPDATE SET flagged_override = excluded.flagged_override,
+           updated_at = excluded.updated_at, seen_arrived_at = excluded.seen_arrived_at`,
       )
       .run(now, id);
   });

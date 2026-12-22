@@ -89,7 +89,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   },
   "inbox.markRead": (ctx, p) => {
     const id = str(p, "id");
-    markInboxItemRead(ctx.store, id);
+    if (!markInboxItemRead(ctx.store, id)) return { ok: true };
     ctx.onMailWriteback?.(id, "markRead");
     return mutate(ctx);
   },

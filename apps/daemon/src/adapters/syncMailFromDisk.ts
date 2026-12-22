@@ -252,11 +252,8 @@ function applySyncedMailBatch(
       list.push(hydratedEnv);
       byConv.set(inboxId, list);
     }
-    for (const list of byConv.values()) {
-      const newest = [...list].sort((a, b) => b.dateReceivedMs - a.dateReceivedMs)[0];
-      if (newest !== undefined) {
-        upsertMailInboxRow(store, { newest, nowMs, startMode, cutoffMs, isFixture });
-      }
+    for (const messages of byConv.values()) {
+      upsertMailInboxRow(store, { messages, nowMs, startMode, cutoffMs, isFixture });
     }
     reconcileRemovedMailRows(store, membership);
     if (!isFixture) pruneRemovedMailAccounts(store, syncedAccountIds);
