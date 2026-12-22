@@ -14,6 +14,7 @@ import { discoverMailFolders } from "../adapters/mail/mailFolders.ts";
 import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/permissionsProbe.ts";
 import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
+import { findNextEvent } from "./calendarDaySlices.ts";
 import { queryCalendarEvents } from "./CalendarQueries.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatQueries.ts";
 import { queryInboxItems, queryMailBucketCounts } from "./InboxQueries.ts";
@@ -166,7 +167,6 @@ export function queryWorkspaceSnapshot(
   });
   const collections = querySnapshotCollections(db, enabledAccounts, calendarEvents, options);
   const mailFolders = listMailFolders(accounts, options.mode, permissions);
-  const nextEv = calendarEvents.find((ev) => !ev.past && ev.rsvpStatus !== "declined");
   return {
     daemonVersion: options.daemonVersion,
     mode: options.mode,
@@ -191,9 +191,10 @@ export function queryWorkspaceSnapshot(
     calendarEvents,
     agents: queryAgents(store),
     ...collections,
-    nextUpcomingEvent:
-      nextEv !== undefined
-        ? { title: nextEv.title, timeLabel: nextEv.timeRange.split("–")[0]?.trim() ?? "" }
-        : undefined,
+    nextUpcomingEvent: findNextEvent(
+      calendarEvents,
+      options.nowMs,
+      options.mode === "local-fixtures",
+    ),
   };
 }

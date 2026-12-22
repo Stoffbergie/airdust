@@ -1,6 +1,8 @@
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
 
+import { isAllDayLike } from "@airdust/shared/calendarLayout";
+
 import {
   formatCalendarPeriodHeading,
   formatDateKeyParts,
@@ -194,9 +196,9 @@ export function CalendarAgendaView({
     matchesVisibleCalendars(ev, visibleCals, hiddenAccountIds, useRealCalendars),
   );
   const selectedDayEvents = filteredEvents.filter((ev) => ev.dateKey === selectedDateKey);
-  const allDayEvents = selectedDayEvents.filter((ev) => ev.isAllDay);
+  const allDayEvents = selectedDayEvents.filter(isAllDayLike);
   const timedEvents = recomputeVisibleOverlapColumns(
-    selectedDayEvents.filter((ev) => !ev.isAllDay),
+    selectedDayEvents.filter((ev) => !isAllDayLike(ev)),
   );
   const dayEvents = [...allDayEvents, ...timedEvents];
 
