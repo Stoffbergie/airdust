@@ -31,14 +31,29 @@ export interface ChatMessagePage {
   readonly findDeleted: (target: ChatMessageTarget) => ReadonlyArray<string>;
 }
 
+/** Names a conversation to the provider. */
+export interface ChatConversationRef {
+  readonly externalId: string;
+  readonly workspaceTeamId?: string | undefined;
+}
+
+/** A message's place in the timeline. */
+export interface ChatPosition {
+  readonly externalId?: string | undefined;
+  readonly ms: number;
+}
+
 /** One signed-in Teams tenant or Slack workspace the sync can read. */
 export interface ChatDriver {
   readonly source: "teams" | "slack";
   readonly accountId: string;
   readonly isSelf: (senderSubjectId: string) => boolean;
   readonly listConversations: () => Promise<ChatListing>;
-  readonly fetchMessages: (conversation: {
-    readonly externalId: string;
-    readonly workspaceTeamId?: string | undefined;
-  }) => Promise<ChatMessagePage>;
+  readonly fetchMessages: (conversation: ChatConversationRef) => Promise<ChatMessagePage>;
+  readonly fetchOlderMessages: (
+    conversation: ChatConversationRef,
+    before: ChatPosition,
+  ) => Promise<ChatMessagePage>;
+  /** Tells the provider how far the person has read. */
+  readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
 }

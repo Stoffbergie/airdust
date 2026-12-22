@@ -53,7 +53,9 @@ export function updateSafetyPolicy(
 ): SafetyPolicyState {
   if (mode === "local-fixtures") {
     if (patch.allowSend === true || patch.allowWriteback === true) {
-      throw new Error("Outbound sending and native writeback cannot be enabled in fixture mode");
+      throw new Error(
+        "Outbound sending and updates to Mail, Calendar and chat apps cannot be enabled in fixture mode",
+      );
     }
     store.setSafetyPolicy({ allowSend: false, allowWriteback: false });
     return { allowSend: false, allowWriteback: false };

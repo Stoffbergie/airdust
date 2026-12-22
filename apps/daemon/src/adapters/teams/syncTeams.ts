@@ -13,6 +13,7 @@ import {
   resolveTeamsConversationName,
   resolveTeamsTenantName,
 } from "./teamsConversations.ts";
+import { fetchOlderTeamsMessages, markTeamsConversationRead } from "./teamsHistory.ts";
 import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
@@ -89,6 +90,17 @@ function createTeamsDriver(
       const page = await fetchTeamsMessages(await openSession(), conversation.externalId, deps);
       return { ...page, findDeleted: () => page.deletedExternalIds };
     },
+    fetchOlderMessages: async (conversation, before) => {
+      const page = await fetchOlderTeamsMessages(
+        await openSession(),
+        conversation.externalId,
+        before,
+        deps,
+      );
+      return { ...page, findDeleted: () => page.deletedExternalIds };
+    },
+    markRead: async (conversation, upTo) =>
+      markTeamsConversationRead(await openSession(), conversation.externalId, upTo, deps),
   };
 }
 

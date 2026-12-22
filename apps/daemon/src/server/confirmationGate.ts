@@ -159,13 +159,15 @@ function evaluateSafetyModeConfirmation(
     return { required: false };
   }
   if (mode === "local-fixtures") {
-    throw new Error("Outbound sending and native writeback cannot be enabled in fixture mode");
+    throw new Error(
+      "Outbound sending and updates to Mail, Calendar and chat apps cannot be enabled in fixture mode",
+    );
   }
   const fingerprint = JSON.stringify([wantsSend, wantsWriteback]);
   if (wantsSend && wantsWriteback) {
     return {
       required: true,
-      reason: "enable outbound sending and native Mail/Calendar writeback",
+      reason: "enable outbound sending and update Mail, Calendar and chat apps",
       fingerprint,
     };
   }
@@ -174,7 +176,7 @@ function evaluateSafetyModeConfirmation(
   }
   return {
     required: true,
-    reason: "enable native Mail and Calendar writeback",
+    reason: "update Mail, Calendar and chat apps",
     fingerprint,
   };
 }

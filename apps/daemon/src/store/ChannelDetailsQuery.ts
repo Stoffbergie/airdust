@@ -56,9 +56,12 @@ export function queryChannelDetails(
     readonly name: string;
     readonly topic: string;
     readonly member_count: number;
+    readonly complete_from_ms: number | null;
   }>(
     db,
-    `SELECT id, account_id, source, workspace_name, name, topic, member_count FROM containers WHERE id = ?`,
+    `SELECT id, account_id, source, workspace_name, name, topic, member_count,
+            json_extract(meta_json, '$.completeFromMs') AS complete_from_ms
+     FROM containers WHERE id = ?`,
     channelId,
   );
   if (ch === undefined) {
@@ -94,5 +97,6 @@ export function queryChannelDetails(
       isDownloaded: f.is_downloaded === 1,
     })),
     members,
+    hasOlderMessages: (ch.complete_from_ms ?? 0) > 0,
   };
 }

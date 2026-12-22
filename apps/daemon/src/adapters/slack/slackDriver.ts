@@ -2,7 +2,14 @@
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { buildChatContainerId, readStoredChatName } from "../chatContainerStore.ts";
-import type { ChatDriver, ChatListing, ListedChatConversation } from "../chatDriver.ts";
+import type {
+  ChatConversationRef,
+  ChatDriver,
+  ChatListing,
+  ChatMessagePage,
+  ChatPosition,
+  ListedChatConversation,
+} from "../chatDriver.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import {
   buildChatMessageId,
@@ -27,7 +34,7 @@ import {
   nameSlackDirectMessages,
   type SlackDirectMessageNames,
 } from "./slackDirectMessageNames.ts";
-import { isEnterpriseOrgSession } from "./slackHttp.ts";
+import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
 import { fillMissingSlackNames } from "./slackMissingNames.ts";
 
 const DIRECTORY_TTL_MS = 10 * 60_000;
@@ -124,6 +131,10 @@ async function listConversations(
   };
 }
 
+function toSlackTs(ms: number): string {
+  return (ms / 1000).toFixed(6);
+}
+
 function isThreadStale(
   store: StoreDb,
   target: Pick<ChatMessageTarget, "source" | "accountId" | "containerExternalId">,
@@ -143,7 +154,7 @@ function isThreadStale(
 async function fetchStaleThreads(args: {
   readonly store: StoreDb;
   readonly session: SlackWorkspaceSession;
-  readonly channel: { readonly externalId: string; readonly workspaceTeamId?: string | undefined };
+  readonly channel: ChatConversationRef;
   readonly messages: ReadonlyArray<ParsedChatMessage>;
   readonly deps?: SlackApiDeps | undefined;
 }): Promise<ReadonlyArray<FetchedSlackPage>> {
@@ -188,13 +199,13 @@ function findDeletedMessages(
   store: StoreDb,
   target: ChatMessageTarget,
   pages: ReadonlyArray<FetchedSlackPage>,
-  fetchStartedMs: number,
+  checkedUntilMs: number,
 ): ReadonlyArray<string> {
   return pages.flatMap((page) =>
     findMissingChatMessages(store, target, {
       parentExternalId: page.parentExternalId,
       fromMs: page.completeFromMs,
-      beforeMs: fetchStartedMs - JUST_SENT_MARGIN_MS,
+      beforeMs: checkedUntilMs,
       externalIds: new Set(page.messages.map((message) => message.externalId)),
     }),
   );
@@ -210,31 +221,46 @@ export function createSlackDriver(
     ...apiDeps,
     storedUserName: (userId) => findStoredSenderName(store, session.accountId, userId),
   };
+  const fetchPage = async (
+    channel: ChatConversationRef,
+    before?: ChatPosition,
+  ): Promise<ChatMessagePage> => {
+    const checkedUntilMs = before?.ms ?? Date.now() - JUST_SENT_MARGIN_MS;
+    const beforeTs = before === undefined ? undefined : toSlackTs(before.ms + 1);
+    const history = await fetchSlackHistory(
+      {
+        session,
+        channelId: channel.externalId,
+        workspaceTeamId: channel.workspaceTeamId,
+        beforeTs,
+      },
+      deps,
+    );
+    const messages = history.messages;
+    const threads = await fetchStaleThreads({ store, session, channel, messages, deps });
+    const withoutReplies = toEmptyThreadPages(messages);
+    const pages: ReadonlyArray<FetchedSlackPage> = [history, ...threads, ...withoutReplies];
+    return {
+      messages: pages.flatMap((page) => page.messages),
+      completeFromMs: history.completeFromMs,
+      findDeleted: (target) => findDeletedMessages(store, target, pages, checkedUntilMs),
+    };
+  };
   return {
     source: "slack",
     accountId: session.accountId,
     isSelf: (senderSubjectId) => senderSubjectId === session.userId,
     listConversations: () => listConversations(store, session, deps),
-    fetchMessages: async (channel) => {
-      const fetchStartedMs = Date.now();
-      const history = await fetchSlackHistory(
+    fetchMessages: (channel) => fetchPage(channel),
+    fetchOlderMessages: fetchPage,
+    markRead: async (channel, upTo) => {
+      await slackPostForWorkspace({
+        method: "conversations.mark",
         session,
-        channel.externalId,
+        params: { channel: channel.externalId, ts: upTo.externalId ?? toSlackTs(upTo.ms) },
+        workspaceTeamId: channel.workspaceTeamId,
         deps,
-        channel.workspaceTeamId,
-      );
-      const messages = history.messages;
-      const threads = await fetchStaleThreads({ store, session, channel, messages, deps });
-      const pages: ReadonlyArray<FetchedSlackPage> = [
-        history,
-        ...threads,
-        ...toEmptyThreadPages(messages),
-      ];
-      return {
-        messages: pages.flatMap((page) => page.messages),
-        completeFromMs: history.completeFromMs,
-        findDeleted: (target) => findDeletedMessages(store, target, pages, fetchStartedMs),
-      };
+      });
     },
   };
 }

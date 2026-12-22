@@ -2,6 +2,7 @@ import { MessageSquare } from "lucide-react";
 
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatMessageRow } from "./ChatMessageRow.tsx";
+import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { EmptyState } from "./ui/empty-state.tsx";
 
@@ -10,10 +11,18 @@ export function ChatMessagesTimeline(props: {
   readonly channelId: string;
   readonly channelName: string;
   readonly messages: ReadonlyArray<ChatEntry>;
+  readonly hasConversations: boolean;
+  readonly hasOlderMessages: boolean;
+  readonly onLoadOlder: () => Promise<void>;
   readonly onOpenThread: (parentId: string) => void;
   readonly onToggleReaction: (itemId: string, emoji: string) => void;
   readonly onOpenSources?: (() => void) | undefined;
 }) {
+  if (props.channelId.length === 0 && props.hasConversations) {
+    return (
+      <div className="flex-1 px-7 py-10 text-[13.5px] text-ink-muted">Pick a conversation.</div>
+    );
+  }
   if (props.channelId.length === 0) {
     const cta = props.onOpenSources;
     return (
@@ -43,25 +52,32 @@ export function ChatMessagesTimeline(props: {
     );
   }
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="flex min-h-full w-full flex-col justify-end gap-0.5 px-7 py-5">
-        {props.messages.map((msg, idx) => (
-          <div key={msg.id}>
-            {(idx === 0 || props.messages[idx - 1]?.dayLabel !== msg.dayLabel) && (
-              <div className="my-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
-                <span className="h-px flex-1 bg-hairline" />
-                <span>{msg.dayLabel}</span>
-                <span className="h-px flex-1 bg-hairline" />
-              </div>
-            )}
+    <ChatScrollArea
+      key={props.channelId}
+      channelId={props.channelId}
+      messages={props.messages}
+      hasOlderMessages={props.hasOlderMessages}
+      onLoadOlder={props.onLoadOlder}
+      className="flex min-h-full w-full flex-col justify-end gap-0.5 px-7 py-5"
+    >
+      {props.messages.map((msg, idx) => (
+        <div key={msg.id}>
+          {(idx === 0 || props.messages[idx - 1]?.dayLabel !== msg.dayLabel) && (
+            <div className="my-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
+              <span className="h-px flex-1 bg-hairline" />
+              <span>{msg.dayLabel}</span>
+              <span className="h-px flex-1 bg-hairline" />
+            </div>
+          )}
+          <div data-chat-message>
             <ChatMessageRow
               msg={msg}
               onOpenThread={() => props.onOpenThread(msg.id)}
               onToggleReaction={(emoji) => props.onToggleReaction(msg.id, emoji)}
             />
           </div>
-        ))}
-      </div>
-    </div>
+        </div>
+      ))}
+    </ChatScrollArea>
   );
 }

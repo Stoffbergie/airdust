@@ -142,20 +142,30 @@ export async function ensureTeamsSession(
   return session;
 }
 
-async function getTeamsJson(
+interface TeamsRequest {
+  readonly operation: string;
+  readonly url: string;
+  readonly method?: "GET" | "PUT" | "DELETE" | undefined;
+  readonly body?: Record<string, unknown> | undefined;
+}
+
+/** Sends a request to a Teams tenant, renewing its session once when Teams asks for that. */
+export async function requestTeams(
   session: TeamsAuthSession,
-  request: { readonly operation: string; readonly url: string },
+  request: TeamsRequest,
   deps?: TeamsApiDeps,
-): Promise<Record<string, unknown>> {
+): Promise<Response> {
   const send = (current: TeamsAuthSession) =>
     pinnedTeamsFetch(
       request.url,
       {
-        method: "GET",
+        method: request.method ?? "GET",
         headers: {
           Authentication: `skypetoken=${current.skypeToken}`,
           "User-Agent": TEAMS_USER_AGENT,
+          ...(request.body !== undefined ? { "Content-Type": "application/json" } : {}),
         },
+        ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
       },
       deps?.fetchImpl ?? fetch,
     );
@@ -166,7 +176,15 @@ async function getTeamsJson(
     response = await send(await ensureTeamsSession(session.tenantId, session.oid, deps));
   }
   assertTeamsResponse(request.operation, response);
-  return asRecord(await response.json());
+  return response;
+}
+
+async function getTeamsJson(
+  session: TeamsAuthSession,
+  request: TeamsRequest,
+  deps?: TeamsApiDeps,
+): Promise<Record<string, unknown>> {
+  return asRecord(await (await requestTeams(session, request, deps)).json());
 }
 
 function readBackwardLink(data: Record<string, unknown>): string {
@@ -196,16 +214,20 @@ export interface TeamsMessagePage {
   readonly messages: ReadonlyArray<ParsedChatMessage>;
   readonly deletedExternalIds: ReadonlyArray<string>;
   readonly completeFromMs: number;
+  /** Where the messages before these are, or empty when there are none. */
+  readonly olderUrl: string;
 }
 
-/** Fetches the newest messages of one Teams conversation. */
+/** Fetches the newest messages of one Teams conversation, or those behind an `olderUrl`. */
 export async function fetchTeamsMessages(
   session: TeamsAuthSession,
   conversationId: string,
   deps?: TeamsApiDeps,
+  olderUrl?: string,
 ): Promise<TeamsMessagePage> {
-  const encodedId = encodeURIComponent(conversationId);
-  const url = `${session.chatService}/v1/users/ME/conversations/${encodedId}/messages?view=msnp24Equivalent|supportsMessageProperties&pageSize=${String(MESSAGE_PAGE_SIZE)}&startTime=1`;
+  const url =
+    olderUrl ??
+    `${session.chatService}/v1/users/ME/conversations/${encodeURIComponent(conversationId)}/messages?view=msnp24Equivalent|supportsMessageProperties&pageSize=${String(MESSAGE_PAGE_SIZE)}&startTime=1`;
   const data = await getTeamsJson(session, { operation: "messages", url }, deps);
   const rows = Array.isArray(data["messages"]) ? data["messages"].map(asRecord) : [];
   const messages: Array<ParsedChatMessage> = [];
@@ -213,10 +235,11 @@ export async function fetchTeamsMessages(
     const message = parseTeamsMessage(raw, session.selfMri);
     if (message !== undefined) messages.push(message);
   }
-  const hasOlder = readBackwardLink(data).length > 0;
+  const nextUrl = readBackwardLink(data);
   return {
     messages,
     deletedExternalIds: rows.filter(isDeletedTeamsMessage).map(readTeamsMessageId),
-    completeFromMs: hasOlder ? Math.min(...rows.map(readTeamsMessageMs)) : 0,
+    completeFromMs: nextUrl.length > 0 ? Math.min(...rows.map(readTeamsMessageMs)) : 0,
+    olderUrl: nextUrl,
   };
 }
