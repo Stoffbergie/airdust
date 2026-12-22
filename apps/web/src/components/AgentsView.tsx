@@ -12,6 +12,11 @@ import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { EmptyState } from "./ui/empty-state.tsx";
 
+interface AccessChange {
+  readonly agentId: string;
+  readonly action: "revoke" | "remove";
+}
+
 interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
   readonly accounts: ReadonlyArray<AccountSummary>;
@@ -20,21 +25,12 @@ interface AgentsViewProps {
   readonly onDismissToken: () => void;
   readonly onSelectAgent: (id: string) => void;
   readonly onChangeAccount: (agentId: string, accountId: string, enabled: boolean) => void;
-  readonly onSetRevoked: (agentId: string, revoked: boolean) => void;
+  readonly onSetRevoked: (agentId: string, revoked: boolean) => Promise<boolean>;
+  readonly onRemoveAgent: (agentId: string) => Promise<boolean>;
   readonly onConnectAgent: () => void;
   readonly onOpenSearch: () => void;
   readonly canOpenActivity: (entry: AgentConnection["activity"][number]) => boolean;
   readonly onNavigateActivity: (section: NavSection, targetId?: string, channelId?: string) => void;
-}
-
-function resolveRevokeStep(
-  isRevoked: boolean,
-  confirming: boolean,
-): "idle" | "confirm" | "revoked" {
-  if (isRevoked) {
-    return "revoked";
-  }
-  return confirming ? "confirm" : "idle";
 }
 
 function AgentsListSidebar(props: {
@@ -108,11 +104,27 @@ function AgentsListSidebar(props: {
 
 /** Agents section showing connected local CLI/MCP agents, scopes, and one-time minted tokens. */
 export function AgentsView(props: AgentsViewProps) {
-  const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+  const [confirming, setConfirming] = useState<AccessChange | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
   const activeAgent =
     props.agents.find((agent) => agent.id === props.selectedAgentId) ?? props.agents[0];
   const isRevoked = activeAgent?.revoked ?? false;
-  const revokeStep = resolveRevokeStep(isRevoked, confirmingRevoke);
+  const action = isRevoked ? "remove" : "revoke";
+
+  const confirmAccessChange = async (change: AccessChange) => {
+    setIsBusy(true);
+    try {
+      if (change.action === "remove") {
+        await props.onRemoveAgent(change.agentId);
+      } else {
+        await props.onSetRevoked(change.agentId, true);
+      }
+    } finally {
+      setIsBusy(false);
+      setConfirming(null);
+    }
+  };
+
   return (
     <>
       <AgentsListSidebar
@@ -120,7 +132,7 @@ export function AgentsView(props: AgentsViewProps) {
         activeAgentId={activeAgent?.id}
         onSelectAgent={(id) => {
           props.onSelectAgent(id);
-          setConfirmingRevoke(false);
+          setConfirming(null);
         }}
         onConnectAgent={props.onConnectAgent}
         onOpenSearch={props.onOpenSearch}
@@ -138,14 +150,12 @@ export function AgentsView(props: AgentsViewProps) {
             agent={activeAgent}
             accounts={props.accounts}
             revoked={isRevoked}
-            revokeStep={revokeStep}
-            onStartConfirm={() => setConfirmingRevoke(true)}
-            onCancelConfirm={() => setConfirmingRevoke(false)}
-            onConfirmRevoke={() => {
-              setConfirmingRevoke(false);
-              props.onSetRevoked(activeAgent.id, true);
-            }}
-            onRestore={() => props.onSetRevoked(activeAgent.id, false)}
+            isConfirming={confirming?.agentId === activeAgent.id && confirming.action === action}
+            isBusy={isBusy}
+            onStartConfirm={() => setConfirming({ agentId: activeAgent.id, action })}
+            onCancelConfirm={() => setConfirming(null)}
+            onConfirm={() => void confirmAccessChange({ agentId: activeAgent.id, action })}
+            onRestore={() => void props.onSetRevoked(activeAgent.id, false)}
             onChangeAccount={(accountId, enabled) =>
               props.onChangeAccount(activeAgent.id, accountId, enabled)
             }

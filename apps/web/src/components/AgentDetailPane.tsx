@@ -5,52 +5,69 @@ import type { AccountSummary, AgentConnection, NavSection } from "../lib/workspa
 import { AgentAccountList } from "./AgentAccountList.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
+type AccessStep = "idle" | "confirm-revoke" | "revoked" | "confirm-remove";
+
 interface AgentDetailPaneProps {
   readonly agent: AgentConnection;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly revoked: boolean;
-  readonly revokeStep: "idle" | "confirm" | "revoked";
+  readonly isConfirming: boolean;
+  readonly isBusy: boolean;
   readonly onStartConfirm: () => void;
   readonly onCancelConfirm: () => void;
-  readonly onConfirmRevoke: () => void;
+  readonly onConfirm: () => void;
   readonly onRestore: () => void;
   readonly onChangeAccount: (accountId: string, enabled: boolean) => void;
   readonly canOpenActivity: (entry: AgentConnection["activity"][number]) => boolean;
   readonly onNavigateActivity: (section: NavSection, targetId?: string, channelId?: string) => void;
 }
 
-function RevokeControls({
+function resolveAccessStep(isRevoked: boolean, isConfirming: boolean): AccessStep {
+  if (isRevoked) {
+    return isConfirming ? "confirm-remove" : "revoked";
+  }
+  return isConfirming ? "confirm-revoke" : "idle";
+}
+
+function AccessControls({
   step,
+  isBusy,
   canRestore,
   onStartConfirm,
   onCancelConfirm,
-  onConfirmRevoke,
+  onConfirm,
   onRestore,
 }: {
-  readonly step: "idle" | "confirm" | "revoked";
+  readonly step: AccessStep;
+  readonly isBusy: boolean;
   readonly canRestore: boolean;
   readonly onStartConfirm: () => void;
   readonly onCancelConfirm: () => void;
-  readonly onConfirmRevoke: () => void;
+  readonly onConfirm: () => void;
   readonly onRestore: () => void;
 }) {
-  if (step === "confirm") {
+  if (step === "confirm-revoke" || step === "confirm-remove") {
+    const isRemoving = step === "confirm-remove";
     return (
       <div className="inline-flex items-center gap-2">
-        <span className="text-[12px] text-ink-secondary">Revoke all access?</span>
-        <ActionButton tone="secondary" size="sm" onClick={onCancelConfirm}>
+        <span className="text-[12px] text-ink-secondary">
+          {isRemoving ? "Remove this connection?" : "Revoke all access?"}
+        </span>
+        <ActionButton tone="secondary" size="sm" disabled={isBusy} onClick={onCancelConfirm}>
           Cancel
         </ActionButton>
-        <ActionButton tone="danger" size="sm" onClick={onConfirmRevoke}>
-          Confirm revoke
+        <ActionButton tone="danger" size="sm" disabled={isBusy} onClick={onConfirm}>
+          {isRemoving ? "Confirm remove" : "Confirm revoke"}
         </ActionButton>
       </div>
     );
   }
   if (step === "revoked") {
     return (
-      <div className="inline-flex items-center gap-2.5 text-[12.5px] font-medium text-ink-secondary">
-        <span>Access revoked</span>
+      <div className="inline-flex items-center gap-2">
+        <ActionButton tone="secondary" size="sm" onClick={onStartConfirm}>
+          Remove
+        </ActionButton>
         {canRestore && (
           <ActionButton tone="secondary" size="sm" onClick={onRestore}>
             Restore
@@ -120,10 +137,11 @@ export function AgentDetailPane({
   agent,
   accounts,
   revoked,
-  revokeStep,
+  isConfirming,
+  isBusy,
   onStartConfirm,
   onCancelConfirm,
-  onConfirmRevoke,
+  onConfirm,
   onRestore,
   onChangeAccount,
   canOpenActivity,
@@ -135,12 +153,13 @@ export function AgentDetailPane({
         <span className="text-[12.5px] text-ink-secondary">
           {revoked ? "Access revoked" : `Connected ${formatPastDate(agent.connectedAt)}`}
         </span>
-        <RevokeControls
-          step={revokeStep}
+        <AccessControls
+          step={resolveAccessStep(revoked, isConfirming)}
+          isBusy={isBusy}
           canRestore={!agent.isAltered}
           onStartConfirm={onStartConfirm}
           onCancelConfirm={onCancelConfirm}
-          onConfirmRevoke={onConfirmRevoke}
+          onConfirm={onConfirm}
           onRestore={onRestore}
         />
       </header>

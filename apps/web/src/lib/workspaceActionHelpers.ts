@@ -193,14 +193,19 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         requiresConfirmation: enabled,
       });
     },
-    setAgentRevoked: (agentId: string, revoked: boolean) => {
-      void runPrivilegedAction(ctx, {
+    setAgentRevoked: (agentId: string, revoked: boolean): Promise<boolean> =>
+      runPrivilegedAction(ctx, {
         method: "agents.setRevoked",
         params: { agentId, revoked },
         requiresConfirmation: !revoked,
         toastText: revoked ? "Revoked agent access" : "Restored agent access",
-      });
-    },
+      }),
+    removeAgent: (agentId: string): Promise<boolean> =>
+      runPrivilegedAction(ctx, {
+        method: "agents.remove",
+        params: { agentId },
+        requiresConfirmation: false,
+      }),
     connectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>): Promise<boolean> =>
       runConnectAgentAction(ctx, clientLabel, accountIds),
     setSafetyMode: (patch: {

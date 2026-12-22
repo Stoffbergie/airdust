@@ -88,6 +88,18 @@ export function setAgentRevoked(
   saveSignedConnection(store, row, { revoked: options.revoked });
 }
 
+/** Forgets a revoked connection and its activity. */
+export function removeAgent(store: StoreDb, agentId: string): void {
+  store.transaction(() => {
+    if (loadConnectionRow(store, agentId).revoked === 0) {
+      throw new Error("Revoke this connection before removing it");
+    }
+    store.db.prepare(`DELETE FROM activity_log WHERE connection_id = ?`).run(agentId);
+    store.db.prepare(`DELETE FROM connections WHERE id = ?`).run(agentId);
+  });
+  store.bumpRevision();
+}
+
 function nameNewConnection(store: StoreDb, clientLabel: string): string {
   const taken = new Set(
     sqlAll<{ readonly name: string }>(store.db, `SELECT name FROM connections`).map(
