@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { indent, lines, mailboxPathText, quoteText } from "../adapters/mail/appleScriptText.ts";
 import { findImportedMailboxPath } from "../adapters/mail/mailEnvelopeLookup.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "../adapters/mail/mailScripting.ts";
+import { runScriptWithMailOpen } from "../adapters/mail/openMail.ts";
 import { readMailBelow } from "./originalMail.ts";
 import { type OutgoingFile, readOutgoingFiles } from "./outgoingFiles.ts";
 import { buildRfc822PlainTextMessage, toMbox } from "./rfc822Mbox.ts";
@@ -46,6 +47,8 @@ export type MailSendOutcome =
 export interface MailSendDeps {
   readonly dataDir: string;
   readonly runner: MailScriptRunner;
+  /** Says why the mail may not go out any more. Asked right before Mail gets it. */
+  readonly findRefusal: () => string | undefined;
   readonly findImported?: ((packageName: string) => ReadonlyArray<string> | undefined) | undefined;
   readonly pollIntervalMs?: number | undefined;
   readonly pollAttempts?: number | undefined;
@@ -122,7 +125,11 @@ function buildDeleteImportedScript(importedPath: ReadonlyArray<string>): string 
 
 function classifySendScriptFailure(
   result: Extract<MailScriptRunResult, { ok: false }>,
+  refusal: string | undefined,
 ): MailSendOutcome {
+  if (result.reason === "outdated") {
+    return { status: "failed", reason: refusal ?? "failed_before_send" };
+  }
   if (
     result.reason === "not_darwin" ||
     result.reason === "mail_not_running" ||
@@ -154,12 +161,14 @@ async function importTempMbox(
   NodeFS.mkdirSync(packagePath, { recursive: true, mode: 0o700 });
   try {
     NodeFS.writeFileSync(NodePath.join(packagePath, "mbox"), mboxBytes, { mode: 0o600 });
-    const importRes = await deps.runner.runAppleScript(
+    const importRes = await runScriptWithMailOpen(
+      deps.runner,
       buildImportScript(packagePath),
       SEND_SCRIPT_TIMEOUT_MS,
+      () => deps.findRefusal() === undefined,
     );
     if (!importRes.ok) {
-      return { error: importRes.reason };
+      return { error: deps.findRefusal() ?? importRes.reason };
     }
     const lookup = deps.findImported ?? findImportedMailboxPath;
     const attempts = deps.pollAttempts ?? IMPORT_POLL_ATTEMPTS;
@@ -224,9 +233,13 @@ export async function sendMailViaAppleMail(
     cc: input.cc ?? [],
     bcc: input.bcc ?? [],
   });
-  const sendRes = await deps.runner.runAppleScript(sendScript, SEND_SCRIPT_TIMEOUT_MS);
+  const sendRes = await deps.runner.runAppleScript(
+    sendScript,
+    SEND_SCRIPT_TIMEOUT_MS,
+    () => deps.findRefusal() === undefined,
+  );
   if (!sendRes.ok) {
-    const outcome = classifySendScriptFailure(sendRes);
+    const outcome = classifySendScriptFailure(sendRes, deps.findRefusal());
     if (outcome.status === "failed") {
       await deps.runner.runAppleScript(buildDeleteImportedScript(imported.importedPath), 10_000);
     }

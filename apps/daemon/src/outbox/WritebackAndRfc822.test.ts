@@ -121,6 +121,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
       },
       {
         dataDir: dir,
+        findRefusal: () => undefined,
         findImported: () => ["Import", "AirdustPkg"],
         pollAttempts: 1,
         pollIntervalMs: 1,
@@ -152,6 +153,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
       },
       {
         dataDir: dir,
+        findRefusal: () => undefined,
         findImported: () => ["Import", "AirdustPkg"],
         pollAttempts: 1,
         pollIntervalMs: 1,
@@ -183,6 +185,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
       },
       {
         dataDir: dir,
+        findRefusal: () => undefined,
         findImported: () => ["Import", "AirdustPkg"],
         pollAttempts: 1,
         pollIntervalMs: 1,

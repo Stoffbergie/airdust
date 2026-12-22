@@ -58,6 +58,7 @@ export class StoreDb {
   readonly dbPath: string;
   readonly macSecret: string;
   private allowSendFlag: boolean;
+  private sendingStopCount = 0;
   private allowWritebackFlag: boolean;
   private revCounter = 1;
   private inTx = false;
@@ -139,7 +140,13 @@ export class StoreDb {
     return this.allowWritebackFlag;
   }
 
+  /** How often sending was turned off, so that a mail on its way notices a moment without it. */
+  get sendingStops(): number {
+    return this.sendingStopCount;
+  }
+
   setSafetyPolicy(policy: { readonly allowSend: boolean; readonly allowWriteback: boolean }): void {
+    if (!policy.allowSend) this.sendingStopCount += 1;
     this.allowSendFlag = policy.allowSend;
     this.allowWritebackFlag = policy.allowWriteback;
   }
@@ -295,6 +302,7 @@ export class StoreDb {
   }
 
   close(): void {
+    this.sendingStopCount += 1;
     this.db.close();
   }
 }
