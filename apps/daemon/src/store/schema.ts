@@ -22,6 +22,8 @@ const ADDED_COLUMNS = [
   { table: "calendar_events", column: "can_edit", type: "INTEGER NOT NULL DEFAULT 1" },
   { table: "calendar_events", column: "is_recurring", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "local_calendar_overrides", column: "provider_base", type: "TEXT" },
+  { table: "reminders_index", column: "is_all_day", type: "INTEGER NOT NULL DEFAULT 0" },
+  { table: "reminders_index", column: "notes", type: "TEXT NOT NULL DEFAULT ''" },
 ] as const;
 
 /** Adds columns introduced after a table first shipped, so stores from older versions keep working. */

@@ -9,6 +9,7 @@ import type {
 } from "@airdust/contracts";
 
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { formatDueLong, resolveDueTime } from "./reminderDue.ts";
 import { formatSearchRecencyTime } from "./searchScoring.ts";
 import { foldKeepingSymbols } from "./searchText.ts";
 
@@ -41,32 +42,45 @@ export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteS
 }
 
 /** Lists reminders for the workspace snapshot, open ones first by due date. */
-export function queryReminderSummaries(db: DatabaseSync): Array<ReminderSummaryView> {
-  return sqlAll<{
+export function queryReminderSummaries(
+  db: DatabaseSync,
+  nowMs: number,
+): Array<ReminderSummaryView> {
+  const summaries = sqlAll<{
     readonly id: string;
     readonly list_name: string;
     readonly title: string;
     readonly due_at: number | null;
-    readonly due_label: string | null;
+    readonly is_all_day: number;
+    readonly notes: string;
     readonly flagged: number;
     readonly completed: number;
     readonly tags_json: string;
     readonly section_name: string | null;
   }>(
     db,
-    `SELECT id, list_name, title, due_at, due_label, flagged, completed, tags_json, section_name
-     FROM reminders_index ORDER BY completed ASC, COALESCE(due_at, 9999999999999) ASC, id ASC`,
-  ).map((r) => ({
-    id: r.id,
-    listName: r.list_name,
-    title: r.title,
-    dueAt: r.due_at ?? undefined,
-    dueLabel: r.due_label ?? undefined,
-    flagged: r.flagged === 1,
-    completed: r.completed === 1,
-    tags: parseJsonSafe<Array<string>>(r.tags_json, []),
-    sectionName: r.section_name ?? undefined,
-  }));
+    `SELECT id, list_name, title, notes, due_at, is_all_day, flagged, completed, tags_json, section_name
+     FROM reminders_index ORDER BY id ASC`,
+  ).map((r) => {
+    const due = r.due_at === null ? undefined : { dueAt: r.due_at, isAllDay: r.is_all_day === 1 };
+    return {
+      id: r.id,
+      listName: r.list_name,
+      title: r.title,
+      notes: r.notes,
+      dueAt: due === undefined ? undefined : resolveDueTime(due),
+      dueLabel: due === undefined ? undefined : formatDueLong(due, nowMs, r.completed === 1),
+      flagged: r.flagged === 1,
+      completed: r.completed === 1,
+      tags: parseJsonSafe<Array<string>>(r.tags_json, []),
+      sectionName: r.section_name ?? undefined,
+    };
+  });
+  return summaries.sort(
+    (a, b) =>
+      Number(a.completed) - Number(b.completed) ||
+      (a.dueAt ?? Number.MAX_SAFE_INTEGER) - (b.dueAt ?? Number.MAX_SAFE_INTEGER),
+  );
 }
 
 /** Loads the complete untruncated body text for one unlocked Apple Note. */

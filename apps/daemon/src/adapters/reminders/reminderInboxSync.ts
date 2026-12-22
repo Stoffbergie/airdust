@@ -1,104 +1,143 @@
 // @effect-diagnostics globalDate:off
-import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
+import {
+  formatDueShort,
+  isReminderOverdue,
+  type ReminderDue,
+  resolveDueTime,
+} from "../../store/reminderDue.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ReminddRecord } from "./reminddReader.ts";
 
-function formatReminderDueLabel(dueAtMs: number, nowMs: number, useUtc: boolean): string {
-  const d = new Date(dueAtMs);
-  const now = new Date(nowMs);
-  const sameDay = useUtc
-    ? d.getUTCFullYear() === now.getUTCFullYear() &&
-      d.getUTCMonth() === now.getUTCMonth() &&
-      d.getUTCDate() === now.getUTCDate()
-    : d.getFullYear() === now.getFullYear() &&
-      d.getMonth() === now.getMonth() &&
-      d.getDate() === now.getDate();
-  if (sameDay) {
-    const h = useUtc ? d.getUTCHours() : d.getHours();
-    const m = useUtc ? d.getUTCMinutes() : d.getMinutes();
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-  }
-  return d.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(useUtc ? { timeZone: "UTC" } : {}),
-  });
+const DUE_SOON_MS = 7 * DAY_MS;
+
+/** Loads what is stored about each reminder, to compare it with what was read. */
+export function loadIndexedReminders(store: StoreDb) {
+  const rows = sqlAll<{
+    readonly id: string;
+    readonly list_key: string;
+    readonly due_at: number | null;
+    readonly provider_rev: string;
+  }>(store.db, `SELECT id, list_key, due_at, provider_rev FROM reminders_index`);
+  return new Map(rows.map((row) => [row.id, row]));
 }
 
-function upsertReminderInboxRow(
-  store: StoreDb,
-  rem: ReminddRecord,
-  nowMs: number,
-  useUtc: boolean,
-): string {
-  const inboxId = `rem-${rem.id}`;
+function toInboxId(reminderId: string): string {
+  return `rem-${reminderId}`;
+}
+
+function resolveArrivedAt(store: StoreDb, reminder: ReminddRecord, nowMs: number): number {
+  if (reminder.due !== undefined && resolveDueTime(reminder.due) <= nowMs) {
+    return resolveDueTime(reminder.due);
+  }
+  const existing = sqlGet<{ readonly arrived_at: number }>(
+    store.db,
+    `SELECT arrived_at FROM inbox_items WHERE id = ?`,
+    toInboxId(reminder.id),
+  );
+  return existing?.arrived_at ?? nowMs;
+}
+
+/** Writes one reminder into the inbox and returns whether anything about it changed. */
+function upsertReminderInboxRow(store: StoreDb, reminder: ReminddRecord, nowMs: number): boolean {
+  const inboxId = toInboxId(reminder.id);
   const triage = sqlGet<{ readonly state: string; readonly flagged_override: number | null }>(
     store.db,
     `SELECT state, flagged_override FROM local_triage_intent WHERE inbox_id = ?`,
     inboxId,
   );
-  const dueLabel =
-    rem.dueAtMs !== undefined ? formatReminderDueLabel(rem.dueAtMs, nowMs, useUtc) : "Flagged";
-  const snippetParts = [rem.listName, rem.sectionName, ...rem.tags].filter(
-    (part): part is string => part !== undefined && part.length > 0,
-  );
-  const existingRow = sqlGet<{ readonly arrived_at: number }>(
-    store.db,
-    `SELECT arrived_at FROM inbox_items WHERE id = ?`,
-    inboxId,
-  );
-  const isDue = rem.dueAtMs !== undefined && rem.dueAtMs <= nowMs;
-  const arrivedAt = isDue ? rem.dueAtMs : (existingRow?.arrived_at ?? nowMs);
-  store.db
+  const snippet = [reminder.sectionName, ...reminder.tags.map((tag) => `#${tag}`), reminder.notes]
+    .filter((part) => part !== undefined && part.length > 0)
+    .join(" · ");
+  const result = store.db
     .prepare(
-      `INSERT OR REPLACE INTO inbox_items(
+      `INSERT INTO inbox_items(
          id, account_id, account_label, source, kind, target_id, thread_id, sender, title,
          snippet, time_label, group_label, arrived_at, initials, tint, state, unread, flagged
-       ) VALUES (?, 'reminders:icloud', 'Reminders', 'reminders', 'reminder', ?, ?, ?, ?, ?, ?, 'Reminders', ?, 'RM', 'c', ?, 0, ?)`,
+       ) VALUES (?, 'reminders:icloud', 'Reminders', 'reminders', 'reminder', ?, ?, ?, ?, ?, ?, 'Reminders', ?, 'RM', 'c', ?, 0, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         sender = excluded.sender, title = excluded.title, snippet = excluded.snippet,
+         time_label = excluded.time_label, arrived_at = excluded.arrived_at,
+         flagged = excluded.flagged, rev = rev + 1
+       WHERE (sender, title, snippet, time_label, arrived_at, flagged) IS NOT
+         (excluded.sender, excluded.title, excluded.snippet, excluded.time_label,
+          excluded.arrived_at, excluded.flagged)`,
     )
     .run(
       inboxId,
-      `item-${rem.id}`,
-      rem.id,
-      rem.listName,
-      rem.title,
-      snippetParts.join(" · "),
-      dueLabel,
-      arrivedAt,
+      `item-${reminder.id}`,
+      reminder.id,
+      reminder.listName,
+      reminder.title,
+      snippet,
+      reminder.due === undefined ? "Flagged" : formatDueShort(reminder.due, nowMs),
+      resolveArrivedAt(store, reminder, nowMs),
       triage?.state ?? "open",
-      triage?.flagged_override ?? (rem.flagged ? 1 : 0),
+      triage?.flagged_override ?? (reminder.flagged ? 1 : 0),
     );
-  return inboxId;
+  return Number(result.changes) > 0;
 }
 
-/** Projects open due-soon or flagged reminders into Unified Inbox when `surfaceInInbox` is enabled. */
+function belongsInInbox(reminder: ReminddRecord, nowMs: number): boolean {
+  if (reminder.completed) return false;
+  if (reminder.flagged) return true;
+  if (reminder.due === undefined) return false;
+  return (
+    isReminderOverdue(reminder.due, nowMs) || resolveDueTime(reminder.due) <= nowMs + DUE_SOON_MS
+  );
+}
+
+/**
+ * Brings a settled, archived or snoozed reminder back once its new due date arrives. One deleted
+ * from the inbox stays away.
+ */
+export function returnReminderWhenDue(store: StoreDb, reminderId: string, due: ReminderDue): void {
+  const inboxId = toInboxId(reminderId);
+  const nowMs = Date.now();
+  const dueTime = resolveDueTime(due);
+  const isDue = dueTime <= nowMs;
+  const state = isDue ? "open" : "snoozed";
+  store.db
+    .prepare(
+      `UPDATE local_triage_intent
+       SET state = ?, snoozed_until = ?, snooze_label = ? WHERE inbox_id = ? AND state NOT IN ('open', 'deleted')`,
+    )
+    .run(state, isDue ? null : dueTime, isDue ? null : formatDueShort(due, nowMs), inboxId);
+  store.db
+    .prepare(
+      `UPDATE inbox_items SET state = ?, rev = rev + 1 WHERE id = ? AND state NOT IN ('open', 'deleted')`,
+    )
+    .run(state, inboxId);
+}
+
+/** Shows open reminders that are flagged or due soon in the inbox. Returns whether it changed. */
 export function syncReminderInboxRows(
   store: StoreDb,
   reminders: ReadonlyArray<ReminddRecord>,
-  surfaceInInbox: boolean,
-  useUtc: boolean,
-): void {
-  if (!surfaceInInbox) {
-    store.db
-      .prepare(`DELETE FROM inbox_items WHERE source = 'reminders' AND kind = 'reminder'`)
-      .run();
-    return;
-  }
-  const activeInboxIds = new Set<string>();
+  options: {
+    readonly surfaceInInbox: boolean;
+    /** Stored reminders whose store could not be read this time. */
+    readonly unreadIds: ReadonlyArray<string>;
+  },
+): boolean {
   const nowMs = Date.now();
-  const dueHorizonMs = nowMs + 7 * 86_400_000;
-  for (const rem of reminders) {
-    if (rem.completed) continue;
-    const isDueSoon = rem.dueAtMs !== undefined && rem.dueAtMs <= dueHorizonMs;
-    if (!isDueSoon && !rem.flagged) continue;
-    activeInboxIds.add(upsertReminderInboxRow(store, rem, nowMs, useUtc));
+  const shown = options.surfaceInInbox
+    ? reminders.filter((reminder) => belongsInInbox(reminder, nowMs))
+    : [];
+  let hasChanged = false;
+  for (const reminder of shown) {
+    hasChanged = upsertReminderInboxRow(store, reminder, nowMs) || hasChanged;
   }
-  for (const row of sqlAll<{ readonly id: string }>(
+  const shownIds = new Set(shown.map((reminder) => toInboxId(reminder.id)));
+  const unreadIds = new Set(options.unreadIds.map(toInboxId));
+  const existing = sqlAll<{ readonly id: string }>(
     store.db,
     `SELECT id FROM inbox_items WHERE source = 'reminders' AND kind = 'reminder'`,
-  )) {
-    if (!activeInboxIds.has(row.id)) {
-      store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(row.id);
-    }
+  );
+  for (const { id } of existing) {
+    if (shownIds.has(id) || (options.surfaceInInbox && unreadIds.has(id))) continue;
+    store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(id);
+    hasChanged = true;
   }
+  return hasChanged;
 }

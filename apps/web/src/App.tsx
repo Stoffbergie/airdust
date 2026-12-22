@@ -169,6 +169,8 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
     return (
       <RemindersView
         reminders={ws.reminders}
+        selectedReminderId={ws.selectedReminderId}
+        onSelectReminder={ws.setSelectedReminderId}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onOpenCompose={() => ws.setActiveModal("compose")}
       />

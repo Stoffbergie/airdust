@@ -16,7 +16,8 @@ import { InboxFeedPane } from "./InboxFeedPane.tsx";
 import { InboxZeroPane } from "./InboxZeroPane.tsx";
 import { InviteRsvpPane } from "./InviteRsvpPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
-import { useFullNoteBody } from "./NotesLibraryView.tsx";
+import { NoteDetailPane } from "./NoteDetailPane.tsx";
+import { ReminderDetailPane } from "./ReminderDetailPane.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
 interface InboxWorkspaceViewProps {
@@ -72,8 +73,6 @@ interface InboxWorkspaceViewProps {
 }
 
 function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnowledgeItem> }) {
-  const fullBody = useFullNoteBody(item.kind === "note" ? item.note : undefined);
-
   if (item.kind === "loading") return <main className="airdust-sheet-canvas" />;
   if (item.kind === "missing") {
     return (
@@ -82,38 +81,8 @@ function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnow
       </main>
     );
   }
-  if (item.kind === "note") {
-    const body =
-      fullBody !== null && fullBody.length > 0 ? fullBody : item.note.bodyText || item.note.snippet;
-    return (
-      <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-8 py-7">
-        <div className="text-[12px] font-medium text-ink-muted">
-          Apple Notes · {item.note.folderName} · {item.note.updatedTime}
-        </div>
-        <h1 className="mt-1.5 text-[20px] font-[650] tracking-[-0.02em] text-ink">
-          {item.note.title}
-        </h1>
-        <p className="mt-4 max-w-[68ch] text-[14px] leading-6 whitespace-pre-wrap text-ink-secondary">
-          {item.note.locked ? "Locked note (contents stay private in Apple Notes)." : body}
-        </p>
-      </main>
-    );
-  }
-  return (
-    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-8 py-7">
-      <div className="text-[12px] font-medium text-ink-muted">
-        Apple Reminders · {item.reminder.listName}
-        {item.reminder.dueLabel !== undefined ? ` · ${item.reminder.dueLabel}` : ""}
-      </div>
-      <h1 className="mt-1.5 text-[20px] font-[650] tracking-[-0.02em] text-ink">
-        {item.reminder.title}
-      </h1>
-      <div className="mt-3 text-[13px] text-ink-secondary">
-        {item.reminder.completed ? "Completed" : "Open"}
-        {item.reminder.sectionName !== undefined ? ` · ${item.reminder.sectionName}` : ""}
-      </div>
-    </main>
-  );
+  if (item.kind === "note") return <NoteDetailPane note={item.note} />;
+  return <ReminderDetailPane reminder={item.reminder} />;
 }
 
 function ReminderInboxDetailPane(props: {
@@ -122,7 +91,7 @@ function ReminderInboxDetailPane(props: {
   readonly onSettle: (id: string) => void;
   readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onOpenSnooze: () => void;
-  readonly onOpenReminders: () => void;
+  readonly onNavigateCitation: InboxWorkspaceViewProps["onNavigateCitation"];
 }) {
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-10 py-8">
@@ -152,7 +121,11 @@ function ReminderInboxDetailPane(props: {
         <ActionButton tone="secondary" size="md" onClick={props.onOpenSnooze}>
           Snooze
         </ActionButton>
-        <ActionButton tone="ghost" size="md" onClick={props.onOpenReminders}>
+        <ActionButton
+          tone="ghost"
+          size="md"
+          onClick={() => props.onNavigateCitation("reminders", props.item.id.replace(/^rem-/, ""))}
+        >
           Open Reminders
         </ActionButton>
       </div>
@@ -255,14 +228,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
       />
     );
   }
-  return (
-    <ReminderInboxDetailPane
-      {...props}
-      item={selectedItem}
-      isOutOfInbox={isOutOfInbox}
-      onOpenReminders={() => props.onNavigateCitation("reminders")}
-    />
-  );
+  return <ReminderInboxDetailPane {...props} item={selectedItem} isOutOfInbox={isOutOfInbox} />;
 }
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */

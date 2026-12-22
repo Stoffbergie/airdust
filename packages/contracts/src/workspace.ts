@@ -27,6 +27,7 @@ export const ReminderSummaryView = Schema.Struct({
   id: Schema.String,
   listName: Schema.String,
   title: Schema.String,
+  notes: Schema.String,
   dueAt: Schema.optional(Schema.Number),
   dueLabel: Schema.optional(Schema.String),
   flagged: Schema.Boolean,
