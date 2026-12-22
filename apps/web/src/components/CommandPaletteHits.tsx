@@ -4,6 +4,7 @@ import {
   computePaletteOffsets,
   type PaletteActionEntry,
   type PaletteUtilityEntry,
+  type PaletteUtilityMatches,
 } from "../lib/paletteActions.ts";
 import type { GlobalSearchResponse } from "../lib/workspaceTypes.ts";
 import { PaletteItemIcon } from "./PaletteItemIcon.tsx";
@@ -30,7 +31,7 @@ function UtilityGroup(props: {
             key={util.id}
             type="button"
             data-palette-active={props.activeIndex === idx ? "true" : undefined}
-            onMouseEnter={() => props.onHoverIndex(idx)}
+            onMouseMove={() => props.onHoverIndex(idx)}
             onClick={() => props.onRunIndex(idx)}
             className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
           >
@@ -39,7 +40,6 @@ function UtilityGroup(props: {
               <span className="truncate font-semibold text-ink">{util.label}</span>
               <span className="truncate text-[12px] text-ink-muted">{util.subtitle}</span>
             </span>
-            <span className="shrink-0 text-[11.5px] text-ink-muted">{util.hint}</span>
           </button>
         );
       })}
@@ -65,7 +65,7 @@ function BestMatchRow(props: {
       <button
         type="button"
         data-palette-active={props.active ? "true" : undefined}
-        onMouseEnter={props.onHover}
+        onMouseMove={props.onHover}
         onClick={props.onSelect}
         className={`${ITEM_CLASS} ${props.active ? "bg-surface-selected" : ""}`}
       >
@@ -109,7 +109,7 @@ function RelatedHitsGroup(props: {
             key={hit.id}
             type="button"
             data-palette-active={props.activeIndex === idx ? "true" : undefined}
-            onMouseEnter={() => props.onHoverIndex(idx)}
+            onMouseMove={() => props.onHoverIndex(idx)}
             onClick={() => props.onRunIndex(idx)}
             className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
           >
@@ -157,7 +157,7 @@ function ChannelsAndAttachmentsGroups(props: {
                 key={ch.id}
                 type="button"
                 data-palette-active={props.activeIndex === idx ? "true" : undefined}
-                onMouseEnter={() => props.onHoverIndex(idx)}
+                onMouseMove={() => props.onHoverIndex(idx)}
                 onClick={() => props.onRunIndex(idx)}
                 className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
               >
@@ -183,7 +183,7 @@ function ChannelsAndAttachmentsGroups(props: {
                 key={att.id}
                 type="button"
                 data-palette-active={props.activeIndex === idx ? "true" : undefined}
-                onMouseEnter={() => props.onHoverIndex(idx)}
+                onMouseMove={() => props.onHoverIndex(idx)}
                 onClick={() => props.onRunIndex(idx)}
                 className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
               >
@@ -209,12 +209,12 @@ export function CommandPaletteHits(props: {
   readonly loading: boolean;
   readonly error: boolean;
   readonly result: GlobalSearchResponse | null;
-  readonly utilities: ReadonlyArray<PaletteUtilityEntry>;
+  readonly utilities: PaletteUtilityMatches;
   readonly activeIndex: number;
   readonly onHoverIndex: (idx: number) => void;
   readonly flatActions: ReadonlyArray<PaletteActionEntry>;
 }) {
-  if (props.error && props.utilities.length === 0) {
+  if (props.error && props.flatActions.length === 0) {
     return (
       <div className="px-5 py-7 text-center text-[13px] text-ink-muted">
         Search unavailable right now.
@@ -225,20 +225,18 @@ export function CommandPaletteHits(props: {
   if (props.flatActions.length === 0) {
     return (
       <div className="px-5 py-7 text-center text-[13.5px] text-ink-muted">
-        {props.loading
-          ? `Searching “${props.query}”…`
-          : `No local matches found for “${props.query}”`}
+        {props.loading ? `Searching “${props.query}”…` : `No matches for “${props.query}”`}
       </div>
     );
   }
 
-  const offsets = computePaletteOffsets(result, utilities.length);
+  const offsets = computePaletteOffsets(result, utilities);
   const runAt = (idx: number) => props.flatActions[idx]?.run();
   return (
     <div className={props.loading ? "opacity-75 transition-opacity" : ""}>
       <UtilityGroup
-        utilities={utilities}
-        startIdx={offsets.utilitiesStart}
+        utilities={utilities.named}
+        startIdx={0}
         activeIndex={props.activeIndex}
         onHoverIndex={props.onHoverIndex}
         onRunIndex={runAt}
@@ -271,11 +269,18 @@ export function CommandPaletteHits(props: {
           />
         </>
       )}
+      <UtilityGroup
+        utilities={utilities.related}
+        startIdx={offsets.relatedUtilitiesStart}
+        activeIndex={props.activeIndex}
+        onHoverIndex={props.onHoverIndex}
+        onRunIndex={runAt}
+      />
       <div className="mt-1 border-t border-hairline pt-1">
         <button
           type="button"
           data-palette-active={props.activeIndex === offsets.composeIdx ? "true" : undefined}
-          onMouseEnter={() => props.onHoverIndex(offsets.composeIdx)}
+          onMouseMove={() => props.onHoverIndex(offsets.composeIdx)}
           onClick={() => runAt(offsets.composeIdx)}
           className={`${ITEM_CLASS} ${props.activeIndex === offsets.composeIdx ? "bg-surface-selected" : ""}`}
         >
@@ -283,7 +288,6 @@ export function CommandPaletteHits(props: {
             <SquarePen size={14} className="shrink-0 text-ink-secondary" />
             <span className="font-medium text-ink">New email</span>
           </span>
-          <kbd className="text-[11px] text-ink-muted">⌘N</kbd>
         </button>
       </div>
     </div>

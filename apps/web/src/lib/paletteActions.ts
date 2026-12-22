@@ -8,6 +8,7 @@ export type JumpTo = (
   threadParentId?: string,
 ) => void;
 
+/** A keyboard-navigable row. Its key stays the same wherever the row moves in the list. */
 export interface PaletteActionEntry {
   readonly key: string;
   readonly run: () => void;
@@ -17,7 +18,6 @@ export interface PaletteUtilityEntry {
   readonly id: string;
   readonly label: string;
   readonly subtitle: string;
-  readonly hint: string;
   readonly iconKind: NavSection | "compose";
   readonly keywords: ReadonlyArray<string>;
   readonly section?: NavSection | undefined;
@@ -31,12 +31,19 @@ export interface PaletteCallbacks {
   readonly onClose: () => void;
 }
 
+/** Commands named by the query go above the results, looser synonyms below them. */
+export interface PaletteUtilityMatches {
+  readonly named: ReadonlyArray<PaletteUtilityEntry>;
+  readonly related: ReadonlyArray<PaletteUtilityEntry>;
+  readonly offersCompose: boolean;
+}
+
 export interface PaletteOffsets {
-  readonly utilitiesStart: number;
   readonly bestIdx: number;
   readonly relatedStart: number;
   readonly channelsStart: number;
   readonly attachmentsStart: number;
+  readonly relatedUtilitiesStart: number;
   readonly composeIdx: number;
 }
 
@@ -45,7 +52,6 @@ const UTILITY_COMMANDS: ReadonlyArray<PaletteUtilityEntry> = [
     id: "util-calendar",
     label: "Open Calendar",
     subtitle: "Switch to Calendar view",
-    hint: "View",
     iconKind: "calendar",
     keywords: ["calendar", "schedule", "events", "meetings", "week", "today"],
     section: "calendar",
@@ -54,7 +60,6 @@ const UTILITY_COMMANDS: ReadonlyArray<PaletteUtilityEntry> = [
     id: "util-inbox",
     label: "Open Inbox",
     subtitle: "Switch to Unified Inbox",
-    hint: "View",
     iconKind: "inbox",
     keywords: ["inbox", "mail", "email", "triage"],
     section: "inbox",
@@ -63,7 +68,6 @@ const UTILITY_COMMANDS: ReadonlyArray<PaletteUtilityEntry> = [
     id: "util-chats",
     label: "Open Chats",
     subtitle: "Switch to Teams & Slack chats",
-    hint: "View",
     iconKind: "chats",
     keywords: ["chats", "teams", "slack", "messages", "channels", "dm"],
     section: "chats",
@@ -72,7 +76,6 @@ const UTILITY_COMMANDS: ReadonlyArray<PaletteUtilityEntry> = [
     id: "util-notes",
     label: "Open Notes",
     subtitle: "Switch to Apple Notes library",
-    hint: "View",
     iconKind: "notes",
     keywords: ["notes", "apple notes"],
     section: "notes",
@@ -81,7 +84,6 @@ const UTILITY_COMMANDS: ReadonlyArray<PaletteUtilityEntry> = [
     id: "util-reminders",
     label: "Open Reminders",
     subtitle: "Switch to Apple Reminders",
-    hint: "View",
     iconKind: "reminders",
     keywords: ["reminders", "tasks", "todo"],
     section: "reminders",
@@ -90,7 +92,6 @@ const UTILITY_COMMANDS: ReadonlyArray<PaletteUtilityEntry> = [
     id: "util-agents",
     label: "Open Agents",
     subtitle: "Manage connected AI assistants",
-    hint: "View",
     iconKind: "agents",
     keywords: ["agents", "claude", "codex", "mcp", "assistant"],
     section: "agents",
@@ -99,57 +100,59 @@ const UTILITY_COMMANDS: ReadonlyArray<PaletteUtilityEntry> = [
     id: "util-compose",
     label: "New email",
     subtitle: "Compose a new email",
-    hint: "⌘N",
     iconKind: "compose",
     keywords: ["compose", "new email", "new message", "write", "send"],
     isCompose: true,
   },
 ];
 
-function scoreUtility(entry: PaletteUtilityEntry, queryLower: string): number {
-  if (queryLower.length === 0) return 0;
-  const labelLower = entry.label.toLowerCase();
-  if (labelLower === queryLower || entry.keywords.includes(queryLower)) return 100;
-  if (labelLower.startsWith(queryLower) || entry.keywords.some((k) => k.startsWith(queryLower))) {
-    return 80;
-  }
-  if (labelLower.includes(queryLower) || entry.keywords.some((k) => k.includes(queryLower))) {
-    return 50;
-  }
-  return 0;
+const MIN_NAME_LENGTH = 2;
+
+/** Whether a query spells out a command: past its verb, or by the name of the view it opens. */
+function isNamedByQuery(entry: PaletteUtilityEntry, query: string): boolean {
+  const label = entry.label.toLowerCase();
+  const verbLength = label.indexOf(" ") + 1;
+  if (label.startsWith(query)) return query.length > verbLength;
+  if (entry.isCompose || query.length < MIN_NAME_LENGTH) return false;
+  return label.slice(verbLength).startsWith(query);
 }
 
-/** Matches utility views and commands strongly against a palette query (e.g., `"calendar"`). */
-export function matchPaletteUtilities(query: string): Array<PaletteUtilityEntry> {
+/** Whether a query only touches on a command, by its verb or by a synonym. */
+function isRelatedToQuery(entry: PaletteUtilityEntry, query: string): boolean {
+  if (entry.keywords.includes(query)) return true;
+  return query.length >= MIN_NAME_LENGTH && entry.label.toLowerCase().startsWith(query);
+}
+
+/** Matches app views and commands against a palette query such as `calendar`. */
+export function matchPaletteUtilities(query: string): PaletteUtilityMatches {
   const q = query.trim().toLowerCase();
-  if (q.length === 0) return [];
-  return UTILITY_COMMANDS.map((entry) => ({ entry, score: scoreUtility(entry, q) }))
-    .filter((item) => item.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
-    .map((item) => item.entry);
+  const named = UTILITY_COMMANDS.filter((entry) => isNamedByQuery(entry, q));
+  const related = UTILITY_COMMANDS.filter(
+    (entry) => !named.includes(entry) && isRelatedToQuery(entry, q),
+  );
+  return {
+    named,
+    related: related.filter((entry) => !entry.isCompose),
+    offersCompose: related.some((entry) => entry.isCompose),
+  };
 }
 
 export function computePaletteOffsets(
   result: GlobalSearchResponse | null,
-  utilityCount: number,
+  utilities: PaletteUtilityMatches,
 ): PaletteOffsets {
-  const bestCount = result?.bestMatch !== undefined ? 1 : 0;
-  const relatedLen = result?.related.length ?? 0;
-  const channelsLen = result?.channels.length ?? 0;
-  const attachmentsLen = result?.attachments.length ?? 0;
-  const bestIdx = utilityCount;
-  const relatedStart = bestIdx + bestCount;
-  const channelsStart = relatedStart + relatedLen;
-  const attachmentsStart = channelsStart + channelsLen;
-  const composeIdx = attachmentsStart + attachmentsLen;
+  const bestIdx = utilities.named.length;
+  const relatedStart = bestIdx + (result?.bestMatch !== undefined ? 1 : 0);
+  const channelsStart = relatedStart + (result?.related.length ?? 0);
+  const attachmentsStart = channelsStart + (result?.channels.length ?? 0);
+  const relatedUtilitiesStart = attachmentsStart + (result?.attachments.length ?? 0);
   return {
-    utilitiesStart: 0,
     bestIdx,
     relatedStart,
     channelsStart,
     attachmentsStart,
-    composeIdx,
+    relatedUtilitiesStart,
+    composeIdx: relatedUtilitiesStart + utilities.related.length,
   };
 }
 
@@ -180,12 +183,12 @@ function runUtilityEntry(cb: PaletteCallbacks, entry: PaletteUtilityEntry): void
 
 /** Builds flat keyboard-navigable actions for empty-query defaults (`CommandPaletteDefaults`). */
 export function buildDefaultPaletteActions(
-  allInboxItems: ReadonlyArray<InboxItem>,
+  recentItems: ReadonlyArray<InboxItem>,
   channels: ReadonlyArray<ChatChannel>,
   cb: PaletteCallbacks,
 ): Array<PaletteActionEntry> {
   const actions: Array<PaletteActionEntry> = [];
-  for (const item of allInboxItems.slice(0, 6)) {
+  for (const item of recentItems.slice(0, 6)) {
     actions.push({
       key: `def-inbox:${item.id}`,
       run: () => {
@@ -223,21 +226,23 @@ export function buildDefaultPaletteActions(
 /** Builds flat keyboard-navigable actions for search results + matched utilities. */
 export function buildFlatPaletteActions(
   result: GlobalSearchResponse | null,
-  utilities: ReadonlyArray<PaletteUtilityEntry>,
+  utilities: PaletteUtilityMatches,
   cb: PaletteCallbacks,
 ): Array<PaletteActionEntry> {
   const actions: Array<PaletteActionEntry> = [];
-  for (const util of utilities) {
+  const toHitAction = (hit: GlobalSearchResponse["related"][number]): PaletteActionEntry => ({
+    key: `hit:${hit.id}`,
+    run: () => jumpPaletteHit(cb, hit),
+  });
+  for (const util of utilities.named) {
     actions.push({ key: util.id, run: () => runUtilityEntry(cb, util) });
   }
   if (result !== null) {
     if (result.bestMatch !== undefined) {
       const hit = result.bestMatch;
-      actions.push({ key: `best:${hit.id}`, run: () => jumpPaletteHit(cb, hit) });
+      actions.push(toHitAction(hit));
     }
-    for (const hit of result.related) {
-      actions.push({ key: `rel:${hit.id}`, run: () => jumpPaletteHit(cb, hit) });
-    }
+    actions.push(...result.related.map(toHitAction));
     for (const ch of result.channels) {
       actions.push({
         key: `ch:${ch.id}`,
@@ -254,7 +259,10 @@ export function buildFlatPaletteActions(
       });
     }
   }
-  if (actions.length > 0) {
+  for (const util of utilities.related) {
+    actions.push({ key: util.id, run: () => runUtilityEntry(cb, util) });
+  }
+  if (actions.length > 0 || utilities.offersCompose) {
     actions.push({
       key: "action:compose",
       run: () => {

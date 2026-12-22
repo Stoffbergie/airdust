@@ -1,11 +1,13 @@
 import { Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import {
   buildDefaultPaletteActions,
   buildFlatPaletteActions,
   type JumpTo,
   matchPaletteUtilities,
+  type PaletteActionEntry,
+  type PaletteCallbacks,
 } from "../lib/paletteActions.ts";
 import type { ChatChannel, GlobalSearchResponse, InboxItem } from "../lib/workspaceTypes.ts";
 import { CommandPaletteDefaults } from "./CommandPaletteDefaults.tsx";
@@ -13,8 +15,9 @@ import { CommandPaletteHits } from "./CommandPaletteHits.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 
 interface CommandPaletteModalProps {
-  readonly allInboxItems: ReadonlyArray<InboxItem>;
+  readonly recentItems: ReadonlyArray<InboxItem>;
   readonly channels: ReadonlyArray<ChatChannel>;
+  readonly revision: number;
   readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
   readonly onJumpTo: JumpTo;
@@ -22,16 +25,29 @@ interface CommandPaletteModalProps {
   readonly onOpenCompose: () => void;
 }
 
-function useDebouncedPaletteSearch(
-  trimmed: string,
-  onSearch: (query: string) => Promise<GlobalSearchResponse>,
-) {
+const ARROW_STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
+
+function scrollActiveIntoView(listRef: React.RefObject<HTMLDivElement | null>): void {
+  window.requestAnimationFrame(() => {
+    const activeEl = listRef.current?.querySelector<HTMLElement>('[data-palette-active="true"]');
+    activeEl?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function useDebouncedPaletteSearch(options: {
+  readonly trimmed: string;
+  readonly revision: number;
+  readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
+  readonly onLoaded: (result: GlobalSearchResponse | null) => void;
+}) {
+  const { trimmed, revision, onSearch } = options;
   const [searchState, setSearchState] = useState<{
     readonly query: string;
+    readonly revision: number;
     readonly result: GlobalSearchResponse | null;
     readonly error: boolean;
-  }>({ query: "", result: null, error: false });
-  const [activeIndex, setActiveIndex] = useState(0);
+  }>({ query: "", revision, result: null, error: false });
+  const notifyLoaded = useEffectEvent(options.onLoaded);
 
   useEffect(() => {
     if (trimmed.length === 0) return;
@@ -40,14 +56,14 @@ function useDebouncedPaletteSearch(
       void onSearch(trimmed)
         .then((res) => {
           if (!cancelled) {
-            setSearchState({ query: trimmed, result: res, error: false });
-            setActiveIndex(0);
+            setSearchState({ query: trimmed, revision, result: res, error: false });
+            notifyLoaded(res);
           }
         })
         .catch(() => {
           if (!cancelled) {
-            setSearchState((prev) => ({ query: trimmed, result: prev.result, error: true }));
-            setActiveIndex(0);
+            setSearchState({ query: trimmed, revision, result: null, error: true });
+            notifyLoaded(null);
           }
         });
     }, 55);
@@ -55,15 +71,105 @@ function useDebouncedPaletteSearch(
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [trimmed, onSearch]);
+  }, [trimmed, revision, onSearch]);
 
-  return { searchState, activeIndex, setActiveIndex };
+  return searchState;
 }
 
-/** Global `⌘K` search palette with steady sizing, fuzzy hits, utility jumps, and arrow navigation. */
+/** Finds the selected row, which is the first one until another was selected. */
+function findActiveIndex(
+  actions: ReadonlyArray<PaletteActionEntry>,
+  selectedKey: string | undefined,
+): number {
+  const selectedIndex = actions.findIndex((action) => action.key === selectedKey);
+  return Math.max(0, selectedIndex);
+}
+
+interface PaletteRowsOptions {
+  readonly trimmed: string;
+  readonly revision: number;
+  readonly defaultActions: ReadonlyArray<PaletteActionEntry>;
+  readonly callbacks: PaletteCallbacks;
+  readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
+}
+
+/**
+ * The rows of the palette and the selected one, which stays selected wherever it moves. Enter opens
+ * the row the reader chose, or a command the query names. Without either it opens the first result,
+ * and waits for it while the query is still being searched.
+ */
+function usePaletteRows(options: PaletteRowsOptions) {
+  const { trimmed, revision, defaultActions, callbacks, onSearch } = options;
+  const utilities = matchPaletteUtilities(trimmed);
+  const [selectedKey, setSelectedKey] = useState(defaultActions[0]?.key);
+  const waitingEnter = useRef(false);
+  const searchState = useDebouncedPaletteSearch({
+    trimmed,
+    revision,
+    onSearch,
+    onLoaded: (result) => {
+      const isEnterWaiting = waitingEnter.current;
+      waitingEnter.current = false;
+      if (result === null) return;
+      const actions = buildFlatPaletteActions(result, utilities, callbacks);
+      const isStillShown = actions.some((action) => action.key === selectedKey);
+      if (!isStillShown) setSelectedKey(actions[0]?.key);
+      if (isEnterWaiting && result.correctedQuery === undefined) actions[0]?.run();
+    },
+  });
+
+  const isLoading = trimmed.length > 0 && searchState.query !== trimmed;
+  const displayedResult = trimmed.length > 0 ? searchState.result : null;
+  const flatActions =
+    trimmed.length > 0
+      ? buildFlatPaletteActions(displayedResult, utilities, callbacks)
+      : defaultActions;
+  const activeIndex = findActiveIndex(flatActions, selectedKey);
+  const chooseIndex = (index: number) => {
+    waitingEnter.current = false;
+    setSelectedKey(flatActions[index]?.key);
+  };
+
+  const hoverIndex = (index: number) => {
+    if (!waitingEnter.current || index !== activeIndex) chooseIndex(index);
+  };
+
+  const runActive = () => {
+    const hasChosenRow = selectedKey !== undefined || utilities.named.length > 0;
+    if (isLoading && !hasChosenRow) waitingEnter.current = true;
+    else flatActions[activeIndex]?.run();
+  };
+
+  const startQuery = (next: string) => {
+    const nextTrimmed = next.trim();
+    if (nextTrimmed === trimmed) return;
+    waitingEnter.current = false;
+    setSelectedKey(nextTrimmed === "" ? defaultActions[0]?.key : undefined);
+  };
+
+  const moveSelection = (step: number) => {
+    chooseIndex((activeIndex + step + flatActions.length) % flatActions.length);
+  };
+
+  return {
+    utilities,
+    flatActions,
+    activeIndex,
+    displayedResult,
+    isLoading,
+    hasFailed: searchState.query === trimmed && searchState.error,
+    hoverIndex,
+    moveSelection,
+    runActive,
+    startQuery,
+  };
+}
+
+/** Global `⌘K` search palette with steady sizing, matching commands, and arrow navigation. */
 export function CommandPaletteModal({
-  allInboxItems,
+  recentItems,
   channels,
+  revision,
   onSearch,
   onClose,
   onJumpTo,
@@ -74,43 +180,26 @@ export function CommandPaletteModal({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const trimmed = query.trim();
-  const { searchState, activeIndex, setActiveIndex } = useDebouncedPaletteSearch(trimmed, onSearch);
+  const callbacks = { onJumpTo, onOpenChannel, onOpenCompose, onClose };
+  const defaultActions = buildDefaultPaletteActions(recentItems, channels, callbacks);
+  const rows = usePaletteRows({ trimmed, revision, defaultActions, callbacks, onSearch });
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
-  const callbacks = { onJumpTo, onOpenChannel, onOpenCompose, onClose };
-  const isLoading = trimmed.length > 0 && searchState.query !== trimmed;
-  const utilities = matchPaletteUtilities(trimmed);
-  const displayedResult = trimmed.length > 0 ? searchState.result : null;
-  const flatActions =
-    trimmed.length > 0
-      ? buildFlatPaletteActions(displayedResult, utilities, callbacks)
-      : buildDefaultPaletteActions(allInboxItems, channels, callbacks);
-  const clampedIndex = flatActions.length > 0 ? Math.min(activeIndex, flatActions.length - 1) : 0;
-
-  const scrollActiveIntoView = () => {
-    window.requestAnimationFrame(() => {
-      const activeEl = listRef.current?.querySelector<HTMLElement>('[data-palette-active="true"]');
-      activeEl?.scrollIntoView({ block: "nearest" });
-    });
-  };
-
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (flatActions.length === 0) return;
-    if (event.key === "ArrowDown") {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter") {
       event.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % flatActions.length);
-      scrollActiveIntoView();
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setActiveIndex((prev) => (prev - 1 + flatActions.length) % flatActions.length);
-      scrollActiveIntoView();
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      flatActions[clampedIndex]?.run();
+      rows.runActive();
+      return;
     }
+    const step = ARROW_STEPS[event.key];
+    if (step === undefined || rows.flatActions.length === 0) return;
+    event.preventDefault();
+    rows.moveSelection(step);
+    scrollActiveIntoView(listRef);
   };
 
   return (
@@ -123,7 +212,7 @@ export function CommandPaletteModal({
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setActiveIndex(0);
+            rows.startQuery(e.target.value);
           }}
           onKeyDown={handleKeyDown}
           aria-label="Search mail, chats, calendar, notes, and reminders"
@@ -135,20 +224,20 @@ export function CommandPaletteModal({
         {trimmed.length > 0 ? (
           <CommandPaletteHits
             query={trimmed}
-            loading={isLoading}
-            error={searchState.query === trimmed && searchState.error}
-            result={displayedResult}
-            utilities={utilities}
-            activeIndex={clampedIndex}
-            onHoverIndex={setActiveIndex}
-            flatActions={flatActions}
+            loading={rows.isLoading}
+            error={rows.hasFailed}
+            result={rows.displayedResult}
+            utilities={rows.utilities}
+            activeIndex={rows.activeIndex}
+            onHoverIndex={rows.hoverIndex}
+            flatActions={rows.flatActions}
           />
         ) : (
           <CommandPaletteDefaults
-            allInboxItems={allInboxItems}
+            recentItems={recentItems}
             channels={channels}
-            activeIndex={clampedIndex}
-            onHoverIndex={setActiveIndex}
+            activeIndex={rows.activeIndex}
+            onHoverIndex={rows.hoverIndex}
             onJumpTo={onJumpTo}
             onOpenChannel={onOpenChannel}
             onOpenCompose={onOpenCompose}
@@ -156,12 +245,6 @@ export function CommandPaletteModal({
           />
         )}
       </div>
-      <footer className="flex h-9 shrink-0 items-center justify-between border-t border-hairline bg-surface-subtle px-5 text-[11.5px] text-ink-muted">
-        <div className="inline-flex items-center gap-3">
-          <span>↑↓ Navigate</span>
-          <span>↩ Open</span>
-        </div>
-      </footer>
     </OverlayShell>
   );
 }
