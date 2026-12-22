@@ -59,6 +59,7 @@ function buildDaemonSeaBinary(): string {
     output: outBin,
     disableExperimentalSEAWarning: true,
     useCodeCache: false,
+    assets: { "searchLaneWorker.mjs": NodePath.join(daemonDir, "dist/searchLaneWorker.mjs") },
   });
   run("build standalone Node 26 SEA daemon (airdustd)", process.execPath, [
     "--build-sea",

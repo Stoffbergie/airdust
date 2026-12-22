@@ -107,7 +107,7 @@ function appendTrigramAttachments(
     for (const hit of triHits) {
       if (hit.kind === "attachment") {
         attRows.push({
-          id: `tri-${hit.target_id}`,
+          id: `tri-${hit.target_id}-${hit.label}`,
           filename: hit.label,
           mime_type: hit.sub,
           size_bytes: 0,
@@ -152,8 +152,7 @@ export function searchEntityAttachmentsAndChannels(db: DatabaseSync, options: En
   }>(
     db,
     `SELECT id, name, topic, workspace_name FROM containers
-     WHERE account_id IN (${ph}) AND kind = 'channel' AND (lower(name) LIKE ? OR lower(topic) LIKE ?)
-       ${skipHiddenChats ? "AND is_included = 1" : ""} LIMIT 6`,
+     WHERE account_id IN (${ph}) AND kind = 'channel' AND is_included = 1 AND (lower(name) LIKE ? OR lower(topic) LIKE ?) LIMIT 6`,
     ...accountIds,
     like,
     like,

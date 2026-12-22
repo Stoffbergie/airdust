@@ -5,6 +5,10 @@
     "type": true
   },
   "workspaces": {
+    "apps/daemon": {
+      "entry": ["src/bin.ts", "src/store/searchLaneWorker.ts", "vite.searchWorker.config.ts"],
+      "project": ["src/**/*.ts"]
+    },
     "apps/desktop": {
       "project": ["src/**/*.ts"],
       "ignoreDependencies": ["electron-builder"]

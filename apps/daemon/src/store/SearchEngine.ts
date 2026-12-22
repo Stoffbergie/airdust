@@ -22,6 +22,7 @@ export interface ScopedSearchOptions {
   readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
   readonly limit?: number | undefined;
   readonly skipHiddenChats?: boolean | undefined;
+  readonly isSuperseded?: (() => boolean) | undefined;
 }
 
 interface RawFtsRow {
@@ -52,6 +53,10 @@ interface SearchContext {
 
 const VISIBLE_CHATS_ONLY = `AND (i.source NOT IN ('teams', 'slack')
   OR i.container_id IN (SELECT id FROM containers WHERE is_included = 1))`;
+
+function buildChatFilter(options: ScopedSearchOptions): string {
+  return options.skipHiddenChats === true ? VISIBLE_CHATS_ONLY : "";
+}
 
 function buildFtsMatchExpression(rawQuery: string): string | undefined {
   const tokens = rawQuery
@@ -215,6 +220,14 @@ function searchFuzzyFallback(
   return scored.slice(0, 6);
 }
 
+function pickBestHits(hits: ReadonlyArray<SearchHitView>, limit: number): Array<SearchHitView> {
+  const byId = new Map<string, SearchHitView>();
+  for (const hit of [...hits].sort((a, b) => b.score - a.score)) {
+    if (!byId.has(hit.id)) byId.set(hit.id, hit);
+  }
+  return [...byId.values()].slice(0, limit);
+}
+
 /** Runs an isolated per-account cross-source search with zero cross-account BM25 leakage. */
 export function runScopedSearch(
   db: DatabaseSync,
@@ -224,52 +237,45 @@ export function runScopedSearch(
   const limit = options.limit ?? 12;
   const trimmed = options.query.trim();
   const accountIds = options.allowedAccounts.map((acc) => acc.id);
-  if (trimmed.length === 0 || accountIds.length === 0) {
-    return {
-      query: options.query,
-      durationMs: Number((performance.now() - t0).toFixed(2)),
-      sourceCount: accountIds.length,
-      related: [],
-      channels: [],
-      attachments: [],
-    };
-  }
+  const isSuperseded = options.isSuperseded ?? (() => false);
+  const emptyResponse: GlobalSearchResponse = {
+    query: options.query,
+    durationMs: 0,
+    sourceCount: accountIds.length,
+    related: [],
+    channels: [],
+    attachments: [],
+  };
+  if (trimmed.length === 0 || accountIds.length === 0) return emptyResponse;
   const ctx: SearchContext = {
     db,
     nowMs: Date.now(),
     queryLower: trimmed.toLowerCase(),
-    chatFilter: options.skipHiddenChats === true ? VISIBLE_CHATS_ONLY : "",
+    chatFilter: buildChatFilter(options),
   };
   const ftsExpr = buildFtsMatchExpression(trimmed);
   const hits: Array<SearchHitView> = [];
   if (ftsExpr !== undefined) {
     for (const acc of options.allowedAccounts) {
+      if (isSuperseded()) return emptyResponse;
       hits.push(...searchSinglePartition(ctx, acc, ftsExpr));
     }
   }
+  if (isSuperseded()) return emptyResponse;
   hits.push(...searchCalendarMatches(db, trimmed, accountIds, ctx.nowMs));
   if (hits.length < 4) {
     hits.push(
       ...searchFuzzyFallback(ctx, accountIds, new Set(hits.map((h) => h.id)), hits.length > 0),
     );
   }
-  hits.sort((a, b) => b.score - a.score);
-  const uniqueHits: Array<SearchHitView> = [];
-  const seenIds = new Set<string>();
-  for (const hit of hits) {
-    if (!seenIds.has(hit.id)) {
-      seenIds.add(hit.id);
-      uniqueHits.push(hit);
-    }
-    if (uniqueHits.length >= limit) break;
-  }
+  const bestHits = pickBestHits(hits, limit);
   const extras = searchEntityAttachmentsAndChannels(db, options);
   return {
     query: options.query,
     durationMs: Number((performance.now() - t0).toFixed(2)),
     sourceCount: options.allowedAccounts.length,
-    bestMatch: uniqueHits[0],
-    related: uniqueHits.slice(1),
+    bestMatch: bestHits[0],
+    related: bestHits.slice(1),
     channels: extras.channels,
     attachments: extras.attachments,
   };
