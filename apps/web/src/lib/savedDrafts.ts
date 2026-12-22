@@ -15,6 +15,8 @@ interface SavedReply {
   readonly mayHaveBeenSent?: boolean | undefined;
   /** The mails this text was taken from, so that taking one out again does not add it twice. */
   readonly outboxIds?: ReadonlyArray<string> | undefined;
+  /** Who it goes to, for lists that show the reply without its message. */
+  readonly recipients?: string | undefined;
   /** An unfinished reply to other people in the same thread, which comes back after this one. */
   readonly setAside?: SavedReply | undefined;
 }
@@ -38,10 +40,16 @@ export type CancelledMail =
       readonly mayHaveBeenSent?: boolean | undefined;
     };
 
+interface SavedDrafts {
+  readonly emails: ReadonlyArray<SavedEmail>;
+  readonly replies: ReadonlyArray<SavedReply & { readonly inboxId: string }>;
+}
+
 const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all" };
 const listeners = new Set<() => void>();
 const memory = new Map<string, string>();
 const sending = new Set<string>();
+let listed: SavedDrafts | undefined;
 
 function readRaw(key: string): string {
   const held = memory.get(key);
@@ -65,6 +73,7 @@ function writeRaw(key: string, raw: string): void {
 }
 
 function notify(): void {
+  listed = undefined;
   for (const listener of listeners) listener();
 }
 
@@ -112,10 +121,14 @@ function saveReply(key: string, reply: SavedReply): void {
   writeRaw(key, isBlank ? "" : JSON.stringify(reply));
 }
 
+function readStartedReply(key: string): SavedReply {
+  const reply = readReply(key);
+  return isStarted(reply) ? reply : (reply.setAside ?? reply);
+}
+
 /** Brings back the reply that was set aside when nothing is written in the current one. */
 export function releaseEmptyReply(key: string): void {
-  const reply = readReply(key);
-  if (!isStarted(reply) && reply.setAside !== undefined) saveReply(key, reply.setAside);
+  if (readReply(key).setAside !== undefined) saveReply(key, readStartedReply(key));
 }
 
 /** Keeps the unfinished text of one reply or chat box across navigation and restarts. */
@@ -177,6 +190,43 @@ function isSameReply(a: SavedReply, b: SavedReply): boolean {
 function hasTextOf(reply: SavedReply, outboxIds: ReadonlySet<string>): boolean {
   if (reply.outboxIds?.some((id) => outboxIds.has(id)) === true) return true;
   return reply.setAside !== undefined && hasTextOf(reply.setAside, outboxIds);
+}
+
+function listReplyIds(): ReadonlyArray<string> {
+  const prefix = "mail:";
+  let stored: Array<string> = [];
+  try {
+    stored = Object.keys(window.localStorage)
+      .filter((key) => key.startsWith(STORAGE_PREFIX))
+      .map((key) => key.slice(STORAGE_PREFIX.length));
+  } catch {
+    void 0;
+  }
+  return [...new Set([...stored, ...memory.keys()])]
+    .filter((key) => key.startsWith(prefix) && !sending.has(key))
+    .map((key) => key.slice(prefix.length));
+}
+
+function listDrafts(): SavedDrafts {
+  listed ??= {
+    emails: readEmails().filter((email) => !sending.has(email.id)),
+    replies: listReplyIds()
+      .map((inboxId) => ({ ...readStartedReply(`mail:${inboxId}`), inboxId }))
+      .filter(isStarted),
+  };
+  return listed;
+}
+
+/** Lists unfinished new emails and replies. */
+export function useSavedDrafts(): SavedDrafts {
+  return useSyncExternalStore(subscribe, listDrafts);
+}
+
+/** Forgets the unfinished reply to one mail and returns what was in it. */
+export function removeSavedReply(inboxId: string): CancelledMail {
+  const { setAside, ...reply } = readStartedReply(`mail:${inboxId}`);
+  saveReply(`mail:${inboxId}`, setAside ?? EMPTY_REPLY);
+  return { kind: "reply", inboxId, ...reply };
 }
 
 /**

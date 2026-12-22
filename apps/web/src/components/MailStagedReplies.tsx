@@ -1,7 +1,9 @@
 import { ShieldOff, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { describeHeldMail } from "../lib/heldMailActions.ts";
+import type { UnsentMailView } from "@airdust/contracts";
+
+import { describeHeldMail, SEND_LABELS } from "../lib/heldMailActions.ts";
 import type { MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { MailSenderDetailsPopover } from "./MailSenderDetailsPopover.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -26,11 +28,9 @@ export interface StagedReplyActions {
 
 type StagedReply = MailThreadDetail["stagedReplies"][number];
 
-const SEND_LABELS: Record<string, string> = {
-  staged_no_send: "Send",
-  failed: "Try again",
-  uncertain: "Send again",
-};
+function isHeld(state: string | undefined): state is UnsentMailView["state"] {
+  return state !== undefined && Object.hasOwn(SEND_LABELS, state);
+}
 
 function ReplyButton(props: { readonly onClick: () => void; readonly children: ReactNode }) {
   return (
@@ -48,7 +48,6 @@ function StagedReplyButtons(
   props: StagedReplyActions & { readonly inboxId: string; readonly reply: StagedReply },
 ) {
   const { inboxId, reply } = props;
-  const sendLabel = SEND_LABELS[reply.outboxState ?? ""];
   if (reply.outboxState === "pending_undo") {
     return (
       <ReplyButton onClick={() => props.onCancelOutbox(reply.id, inboxId)}>
@@ -57,13 +56,13 @@ function StagedReplyButtons(
       </ReplyButton>
     );
   }
-  if (sendLabel === undefined) return null;
+  if (!isHeld(reply.outboxState)) return null;
   return (
     <>
       <ReplyButton onClick={() => props.onEditHeldMail(reply.id, inboxId)}>Edit</ReplyButton>
       {props.allowSend ? (
         <ReplyButton onClick={() => props.onSendHeldMail(reply.id, inboxId)}>
-          {sendLabel}
+          {SEND_LABELS[reply.outboxState]}
         </ReplyButton>
       ) : (
         <ReplyButton onClick={props.onEnableSend}>

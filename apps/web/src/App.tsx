@@ -8,6 +8,7 @@ import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
 import { RemindersView } from "./components/RemindersView.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
+import { UnsentMailModal } from "./components/UnsentMailModal.tsx";
 import { WorkspaceNotice, type WorkspaceProblem } from "./components/WorkspaceNotice.tsx";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
@@ -256,6 +257,7 @@ export function App() {
       )}
       <WorkspaceNotice problem={resolveWorkspaceProblem(ws)} />
       <AppOverlays ws={ws} />
+      {ws.activeModal === "unsent" && <UnsentMailModal ws={ws} />}
       <ToastHost />
     </div>
   );

@@ -56,6 +56,20 @@ export const OutboxEntryView = Schema.Struct({
 });
 export type OutboxEntryView = typeof OutboxEntryView.Type;
 
+/** A mail in the outbox that was held back, failed, or may not have arrived. */
+export const UnsentMailView = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["new", "reply", "agent-draft"]),
+  state: Schema.Literals(["staged_no_send", "failed", "uncertain"]),
+  reason: Schema.optional(Schema.String),
+  inboxId: Schema.optional(Schema.String),
+  accountAddress: Schema.String,
+  recipients: Schema.String,
+  subject: Schema.String,
+  preview: Schema.String,
+});
+export type UnsentMailView = typeof UnsentMailView.Type;
+
 /** Real macOS permission and first-run onboarding state reported by `airdustd`. */
 export const SystemPermissionsState = Schema.Struct({
   fullDiskAccess: Schema.Literals(["granted", "denied", "not_applicable"]),
@@ -92,6 +106,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   reminders: Schema.Array(ReminderSummaryView),
   contacts: Schema.Array(ContactSuggestionView),
   outbox: Schema.Array(OutboxEntryView),
+  unsentMail: Schema.optional(Schema.Array(UnsentMailView)),
   nextUpcomingEvent: Schema.optional(
     Schema.Struct({
       title: Schema.String,

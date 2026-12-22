@@ -1,6 +1,7 @@
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { CollapsedSidebarRail } from "./CollapsedSidebarRail.tsx";
 import { SidebarRail } from "./SidebarRail.tsx";
+import { UnsentMailEntry } from "./UnsentMailEntry.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -49,6 +50,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   if (!ws.sidebarOpen) {
     return (
       <CollapsedSidebarRail
+        unsentEntry={<UnsentMailEntry ws={ws} collapsed />}
         activeSection={ws.section}
         activeAccountFilter={ws.accountFilter}
         accounts={ws.accounts}
@@ -74,6 +76,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   );
   return (
     <SidebarRail
+      unsentEntry={<UnsentMailEntry ws={ws} />}
       activeSection={ws.section}
       activeAccountFilter={ws.accountFilter}
       activeMailFolder={ws.activeMailFolder}

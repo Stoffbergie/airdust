@@ -23,6 +23,7 @@ interface ComposeFormViewProps {
   readonly onSend: () => void;
   readonly onCancel: () => void;
   readonly onDiscard: () => void;
+  readonly onStartAnother?: (() => void) | undefined;
 }
 
 function ComposeToRow(props: {
@@ -131,10 +132,25 @@ function ComposeFromRow(props: {
   );
 }
 
-function ComposeHeaderBar({ onCancel }: { readonly onCancel: () => void }) {
+function ComposeHeaderBar({
+  onCancel,
+  onStartAnother,
+}: {
+  readonly onCancel: () => void;
+  readonly onStartAnother?: (() => void) | undefined;
+}) {
   return (
     <header className="flex h-[44px] shrink-0 items-center justify-between border-b border-hairline px-5">
       <span className="text-[13.5px] font-semibold text-ink">New email</span>
+      {onStartAnother !== undefined && (
+        <button
+          type="button"
+          onClick={onStartAnother}
+          className="mr-2 ml-auto cursor-pointer text-[12.5px] text-ink-muted hover:text-ink"
+        >
+          Start another
+        </button>
+      )}
       <button
         type="button"
         aria-label="Close compose"
@@ -153,7 +169,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
 
   return (
     <>
-      <ComposeHeaderBar onCancel={props.onCancel} />
+      <ComposeHeaderBar onCancel={props.onCancel} onStartAnother={props.onStartAnother} />
       {props.current.mayHaveBeenSent === true && (
         <p className="border-b border-hairline px-5 py-2 text-[12.5px] text-danger">
           {MAY_HAVE_BEEN_SENT}

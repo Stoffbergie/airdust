@@ -1,5 +1,5 @@
 import { PanelLeft, Settings } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
 import type {
@@ -113,6 +113,7 @@ function CollapsedNavButtons(props: {
 
 /** Narrow icon-only sidebar rail rendered when the full sidebar is collapsed. */
 export function CollapsedSidebarRail(props: {
+  readonly unsentEntry: ReactNode;
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly accounts: ReadonlyArray<AccountSummary>;
@@ -163,6 +164,7 @@ export function CollapsedSidebarRail(props: {
           onSelectSection={props.onSelectSection}
           onOpenInboxMenu={(x, y) => setMenu({ kind: "inbox", x, y })}
         />
+        {props.unsentEntry}
         <CollapsedAccountsList
           mailAccounts={mailAccounts}
           activeSection={props.activeSection}

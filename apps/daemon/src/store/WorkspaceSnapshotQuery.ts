@@ -26,6 +26,7 @@ import {
 } from "./SnapshotExtrasQuery.ts";
 import { summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
+import { queryUnsentMail } from "./UnsentMailQuery.ts";
 
 /** What the live sync engine currently knows, projected into the snapshot. */
 export interface LiveSyncState {
@@ -87,6 +88,7 @@ function querySnapshotCollections(
     reminders: queryReminderSummaries(db, options.nowMs),
     contacts,
     outbox,
+    unsentMail: queryUnsentMail(db),
     snoozedCount,
     settledCount,
     totalIndexedItems:

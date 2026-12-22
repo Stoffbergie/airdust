@@ -20,6 +20,7 @@ export function describeMail(
       inboxId: text("inboxId"),
       text: text("body"),
       replyMode,
+      recipients: text("recipients"),
       outboxIds: [id],
       ...held,
     };

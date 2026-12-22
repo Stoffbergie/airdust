@@ -5,7 +5,12 @@ import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
 import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { cancelOutboxMail } from "../outbox/cancelOutboxMail.ts";
-import { discardHeldMail, readHeldMailForEdit, sendHeldMail } from "../outbox/heldMail.ts";
+import {
+  discardHeldMail,
+  readHeldMailForEdit,
+  restoreHeldMail,
+  sendHeldMail,
+} from "../outbox/heldMail.ts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
@@ -119,5 +124,6 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "outbox.edit": (ctx, p) =>
     mutate(ctx, readHeldMailForEdit(ctx.store, str(p, "outboxId"), hasSentCopy)),
+  "outbox.restore": (ctx, p) => mutate(ctx, restoreHeldMail(ctx.store, str(p, "outboxId"))),
   "outbox.discard": (ctx, p) => mutate(ctx, discardHeldMail(ctx.store, str(p, "outboxId"))),
 };

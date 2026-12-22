@@ -1,10 +1,26 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { UnsentMailView } from "@airdust/contracts";
 
-import { type CancelledMail, restoreCancelledMail } from "./savedDrafts.ts";
+import {
+  type CancelledMail,
+  removeSavedEmail,
+  removeSavedReply,
+  restoreCancelledMail,
+  type SavedEmail,
+  saveEmail,
+} from "./savedDrafts.ts";
+import type { UnsentMail } from "./unsentMail.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
+
+/** What the button that sends a held mail says. */
+export const SEND_LABELS: Record<UnsentMailView["state"], string> = {
+  staged_no_send: "Send",
+  failed: "Try again",
+  uncertain: "Send again",
+};
 
 const SEND_FAILURES: Record<string, string> = {
   mail_not_running: "Mail could not be opened.",
@@ -45,6 +61,88 @@ async function editOnce(id: string, edit: () => Promise<void>): Promise<void> {
   }
 }
 
+/**
+ * Puts a mail that left the outbox back where it was written, also when that was a drafted mail.
+ * Returns it when it was a new email.
+ */
+export async function putBackMail(
+  mail: CancelledMail | undefined,
+  inboxId: string | undefined,
+  outboxId: string,
+): Promise<SavedEmail | undefined> {
+  if (mail !== undefined) return restoreCancelledMail(mail);
+  await callDaemonRpc("inbox.undo", { id: inboxId, outboxId });
+  return undefined;
+}
+
+/** Saves a held mail as a draft before it leaves the outbox, so that it is always in one of them. */
+async function takeOutToEdit(
+  outboxId: string,
+  inboxId: string | undefined,
+): Promise<SavedEmail | undefined> {
+  const { mail, mayHaveBeenSent } = await callDaemonRpc<{
+    readonly mail?: CancelledMail;
+    readonly mayHaveBeenSent: boolean;
+  }>("outbox.edit", { outboxId });
+  const email = mail && restoreCancelledMail(mail);
+  await callDaemonRpc("outbox.discard", { outboxId });
+  if (mail === undefined) {
+    await putBackMail(mail, inboxId, outboxId);
+    if (mayHaveBeenSent) toast(MAY_HAVE_BEEN_SENT);
+  }
+  return email;
+}
+
+async function removeUnsent(mail: UnsentMail): Promise<() => Promise<unknown> | void> {
+  if (mail.email !== undefined) {
+    const { email } = mail;
+    removeSavedEmail(email.id);
+    return () => saveEmail(email);
+  }
+  if (mail.held === undefined) {
+    const reply = removeSavedReply(mail.inboxId ?? "");
+    return () => void restoreCancelledMail(reply);
+  }
+  const { id: outboxId } = mail.held;
+  await callDaemonRpc("outbox.discard", { outboxId });
+  return () => callDaemonRpc("outbox.restore", { outboxId });
+}
+
+function createUnsentMailActions(ctx: WorkspaceActionContext) {
+  return {
+    editUnsentMail: (mail: UnsentMail): Promise<void> =>
+      editOnce(mail.id, async () => {
+        try {
+          const { held } = mail;
+          const taken = held && (await takeOutToEdit(held.id, held.inboxId));
+          const email = taken ?? mail.email;
+          if (email !== undefined) ctx.openCompose(email);
+          else if (mail.inboxId !== undefined) ctx.openMail(mail.inboxId);
+        } catch (err) {
+          toastRpcError(err, "Could not open this message");
+        }
+        await ctx.refreshSnapshot();
+      }),
+    discardUnsentMail: async (mail: UnsentMail): Promise<void> => {
+      try {
+        const putBack = await removeUnsent(mail);
+        const undo = async () => {
+          try {
+            await putBack();
+          } catch (err) {
+            toastRpcError(err, "Could not bring this message back");
+          }
+          await ctx.refreshSnapshot();
+        };
+        toast("Discarded", { action: { label: "Undo", onAction: () => void undo() } });
+      } catch (err) {
+        toastRpcError(err, "Could not discard this message");
+      }
+      await ctx.refreshSnapshot();
+    },
+  };
+}
+
 /** Actions on mail that was held back, failed or may not have arrived. */
 export function createHeldMailActions(
   ctx: WorkspaceActionContext,
@@ -56,6 +154,7 @@ export function createHeldMailActions(
     if (inboxId !== undefined) await reloadMail(inboxId);
   };
   return {
+    ...createUnsentMailActions(ctx),
     sendHeldMail: async (outboxId: string, inboxId?: string): Promise<void> => {
       try {
         const res = await callDaemonRpc<{ readonly state: string }>("outbox.send", { outboxId });
@@ -73,12 +172,7 @@ export function createHeldMailActions(
     editHeldMail: (outboxId: string, inboxId?: string): Promise<void> =>
       editOnce(outboxId, async () => {
         try {
-          const res = await callDaemonRpc<{ readonly mail?: CancelledMail }>("outbox.edit", {
-            outboxId,
-          });
-          if (res.mail === undefined) return;
-          const email = restoreCancelledMail(res.mail);
-          await callDaemonRpc("outbox.discard", { outboxId });
+          const email = await takeOutToEdit(outboxId, inboxId);
           if (email !== undefined) ctx.openCompose(email);
         } catch (err) {
           toastRpcError(err, "Could not open this message");

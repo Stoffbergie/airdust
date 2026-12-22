@@ -84,6 +84,7 @@ interface WorkspaceModalsProps {
 export function WorkspaceModals(props: WorkspaceModalsProps) {
   switch (props.activeModal) {
     case null:
+    case "unsent":
       return null;
     case "command-palette":
       return (
