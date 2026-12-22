@@ -1,3 +1,5 @@
+import { isAllDayLike } from "@airdust/shared/calendarLayout";
+
 import {
   allDayChipClass,
   calendarEventCardStyle,
@@ -87,8 +89,8 @@ export function CalendarDayGrid({
   onOpenEventModal,
 }: CalendarDayGridProps) {
   const meta = getCalendarMonthMeta(nowMs, useUtc);
-  const allDayEvents = dayEvents.filter((ev) => ev.isAllDay);
-  const timedEvents = dayEvents.filter((ev) => !ev.isAllDay);
+  const allDayEvents = dayEvents.filter(isAllDayLike);
+  const timedEvents = dayEvents.filter((ev) => !isAllDayLike(ev));
   const { startHour, endHour } = computeCalendarHourRange(timedEvents);
   const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i);
   const totalHeight = (endHour - startHour) * CALENDAR_HOUR_HEIGHT + 4;

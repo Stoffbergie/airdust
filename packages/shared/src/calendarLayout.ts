@@ -1,5 +1,14 @@
 import type { CalendarEventView } from "@airdust/contracts";
 
+const DAY_MS = 86_400_000;
+
+/** All-day events, and timed ones of a day or longer, belong in the all-day strip. */
+export function isAllDayLike(
+  event: Pick<CalendarEventView, "startAt" | "endAt" | "isAllDay">,
+): boolean {
+  return event.isAllDay || event.endAt - event.startAt >= DAY_MS;
+}
+
 /**
  * Visually collapses duplicate `(icalUid, occurrenceKey)` copies across accounts while preserving
  * owners.
@@ -61,7 +70,7 @@ export function layoutCalendarDayEvents(
   let clusterEnd = -Infinity;
 
   for (const event of sorted) {
-    if (event.isAllDay) {
+    if (isAllDayLike(event)) {
       result.push({ ...event, conflictColumn: 0, conflictColumns: 1 });
       continue;
     }

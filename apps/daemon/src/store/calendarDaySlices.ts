@@ -1,0 +1,120 @@
+// @effect-diagnostics globalDate:off
+import type { CalendarEventView } from "@airdust/contracts";
+import { isAllDayLike } from "@airdust/shared/calendarLayout";
+
+import { formatHour } from "./queryRows.ts";
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/** Calendar date and clock position of an instant in the zone the calendar is shown in. */
+export function toWallClock(ts: number, useUtc: boolean) {
+  const d = new Date(ts);
+  const year = useUtc ? d.getUTCFullYear() : d.getFullYear();
+  const monthIndex = useUtc ? d.getUTCMonth() : d.getMonth();
+  const day = useUtc ? d.getUTCDate() : d.getDate();
+  const hour =
+    (useUtc ? d.getUTCHours() : d.getHours()) + (useUtc ? d.getUTCMinutes() : d.getMinutes()) / 60;
+  return {
+    year,
+    monthIndex,
+    day,
+    hour,
+    monthLabel: MONTH_NAMES[monthIndex] ?? "Jan",
+    dayLabel: DAY_NAMES[useUtc ? d.getUTCDay() : d.getDay()] ?? "Sun",
+    dateKey: `${String(year)}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+  };
+}
+
+/** Midnight at the start of the day holding `ts`, moved by whole calendar days. */
+export function startOfDay(ts: number, useUtc: boolean, addDays = 0): number {
+  const { year, monthIndex, day } = toWallClock(ts, useUtc);
+  return useUtc
+    ? Date.UTC(year, monthIndex, day + addDays)
+    : new Date(year, monthIndex, day + addDays).getTime();
+}
+
+/** Labels the times of a whole event. The start date is always shown next to this label. */
+export function formatEventTimeRange(
+  ev: Pick<CalendarEventView, "startAt" | "endAt" | "isAllDay">,
+  useUtc: boolean,
+): string {
+  if (ev.isAllDay) return "All day";
+  const end = toWallClock(ev.endAt, useUtc);
+  const endDate = isAllDayLike(ev) ? `${end.dayLabel} ${String(end.day)} ${end.monthLabel} ` : "";
+  return `${formatHour(toWallClock(ev.startAt, useUtc).hour)} – ${endDate}${formatHour(end.hour)}`;
+}
+
+function sliceForDay(
+  ev: CalendarEventView,
+  dayStart: number,
+  dayEnd: number,
+  useUtc: boolean,
+): CalendarEventView {
+  const date = toWallClock(dayStart, useUtc);
+  const startHour = toWallClock(Math.max(ev.startAt, dayStart), useUtc).hour;
+  const endHour = ev.endAt < dayEnd ? toWallClock(ev.endAt, useUtc).hour : 24;
+  const runsOnFromNightBefore = ev.startAt < dayStart && !isAllDayLike(ev);
+  return {
+    ...ev,
+    dayOfMonth: date.day,
+    dateKey: date.dateKey,
+    dayLabel: date.dayLabel,
+    startHour,
+    durationMinutes: Math.max(0, Math.round((endHour - startHour) * 60)),
+    timeRange: runsOnFromNightBefore ? `until ${formatHour(endHour)}` : ev.timeRange,
+  };
+}
+
+/** Cuts an event into one piece per calendar day inside the range. */
+export function sliceEventByDay(
+  ev: CalendarEventView,
+  range: { readonly startMs: number; readonly endMs: number; readonly useUtc: boolean },
+): Array<CalendarEventView> {
+  const { useUtc } = range;
+  const lastInstant = Math.min(Math.max(ev.startAt, ev.endAt - 1), range.endMs - 1);
+  const slices: Array<CalendarEventView> = [];
+  let dayStart = startOfDay(Math.max(ev.startAt, range.startMs), useUtc);
+  while (dayStart <= lastInstant) {
+    const dayEnd = startOfDay(dayStart, useUtc, 1);
+    slices.push(sliceForDay(ev, dayStart, dayEnd, useUtc));
+    dayStart = dayEnd;
+  }
+  return slices;
+}
+
+/** The next timed event that has yet to start, with the day named when it is not today. */
+export function findNextEvent(
+  events: ReadonlyArray<CalendarEventView>,
+  nowMs: number,
+  useUtc: boolean,
+): { readonly title: string; readonly timeLabel: string } | undefined {
+  const next = events.find(
+    (ev) => ev.startAt > nowMs && ev.rsvpStatus !== "declined" && !ev.isAllDay,
+  );
+  if (next === undefined) return undefined;
+  const start = toWallClock(next.startAt, useUtc);
+  const time = formatHour(start.hour);
+  if (start.dateKey === toWallClock(nowMs, useUtc).dateKey) {
+    return { title: next.title, timeLabel: time };
+  }
+  const tomorrow = toWallClock(startOfDay(nowMs, useUtc, 1), useUtc);
+  const day =
+    start.dateKey === tomorrow.dateKey
+      ? "tomorrow"
+      : `on ${start.dayLabel} ${String(start.day)} ${start.monthLabel}`;
+  return { title: next.title, timeLabel: `${time} ${day}` };
+}

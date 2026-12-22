@@ -1,4 +1,12 @@
+import { isAllDayLike } from "@airdust/shared/calendarLayout";
+
 import type { CalendarEventItem } from "./workspaceTypes.ts";
+
+const MIN_BLOCK_HOURS = 0.25;
+
+function findVisibleEnd(ev: CalendarEventItem): number {
+  return ev.startHour + Math.max(MIN_BLOCK_HOURS, ev.durationMinutes / 60);
+}
 
 /** Computes the clamped `[startHour, endHour]` timeline bounds covering all timed events. */
 export function computeCalendarHourRange(timedEvents: ReadonlyArray<CalendarEventItem>): {
@@ -9,11 +17,11 @@ export function computeCalendarHourRange(timedEvents: ReadonlyArray<CalendarEven
   let maxEvHour = 17;
   for (const ev of timedEvents) {
     minEvHour = Math.min(minEvHour, Math.floor(ev.startHour));
-    maxEvHour = Math.max(maxEvHour, Math.ceil(ev.startHour + ev.durationMinutes / 60));
+    maxEvHour = Math.max(maxEvHour, Math.ceil(findVisibleEnd(ev)));
   }
   return {
     startHour: Math.max(0, Math.min(8, minEvHour)),
-    endHour: Math.min(23, Math.max(17, maxEvHour)),
+    endHour: Math.min(24, Math.max(17, maxEvHour)),
   };
 }
 
@@ -28,7 +36,7 @@ export function recomputeVisibleOverlapColumns(
   let current: Array<CalendarEventItem> = [];
   let clusterEnd = -1;
   for (const ev of sorted) {
-    const end = ev.startHour + ev.durationMinutes / 60;
+    const end = findVisibleEnd(ev);
     if (current.length > 0 && ev.startHour < clusterEnd) {
       current.push(ev);
       clusterEnd = Math.max(clusterEnd, end);
@@ -48,9 +56,9 @@ export function recomputeVisibleOverlapColumns(
       let col = colEnds.findIndex((end) => end <= ev.startHour);
       if (col === -1) {
         col = colEnds.length;
-        colEnds.push(ev.startHour + ev.durationMinutes / 60);
+        colEnds.push(findVisibleEnd(ev));
       } else {
-        colEnds[col] = ev.startHour + ev.durationMinutes / 60;
+        colEnds[col] = findVisibleEnd(ev);
       }
       assigned.push({ ev, col });
     }
@@ -78,7 +86,7 @@ export function partitionPeriodEvents(
 
   for (const ev of events) {
     if (!colDateKeys.has(ev.dateKey)) continue;
-    if (ev.isAllDay) {
+    if (isAllDayLike(ev)) {
       hasAllDay = true;
       const list = allDayByDate.get(ev.dateKey) ?? [];
       list.push(ev);

@@ -4,23 +4,9 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CalendarEventView, RsvpHorizonView } from "@airdust/contracts";
 import { findOpenSlotHour, findOverlappingEvents } from "@airdust/shared/calendarLayout";
 
+import { startOfDay, toWallClock } from "./calendarDaySlices.ts";
 import { queryCalendarEvents } from "./CalendarQueries.ts";
-import { DAY_MS, formatHour, sqlGet } from "./queryRows.ts";
-
-const MONTH_NAMES = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
+import { formatHour, sqlGet } from "./queryRows.ts";
 
 function computeOverlapMeta(target: CalendarEventView, conflict: CalendarEventView | undefined) {
   if (conflict === undefined) {
@@ -78,11 +64,12 @@ function resolveSuggestedSlot(
   },
 ): RsvpHorizonView["suggestedSlot"] {
   const earliestFutureHour = Math.ceil(window.nowHour);
+  const durationMinutes = Math.round((target.endAt - target.startAt) / 60_000);
   const openHour = findOpenSlotHour({
     busy: dayEvents
       .filter((ev) => ev.id !== target.id && ev.rsvpStatus !== "declined" && !ev.isAllDay)
       .map((ev) => ({ startHour: ev.startHour, durationMinutes: ev.durationMinutes })),
-    durationMinutes: target.durationMinutes,
+    durationMinutes,
     windowStartHour: Math.max(earliestFutureHour, window.windowStartHour),
     windowEndHour: window.windowEndHour,
     excludeHour: target.startHour,
@@ -90,10 +77,10 @@ function resolveSuggestedSlot(
   if (openHour === undefined) {
     return undefined;
   }
-  const endLabel = formatHour(openHour + target.durationMinutes / 60);
+  const endLabel = formatHour(openHour + durationMinutes / 60);
   return {
     startHour: openHour,
-    durationMinutes: target.durationMinutes,
+    durationMinutes,
     label: `${formatHour(openHour)} – ${endLabel}`,
     availabilitySource:
       target.rsvpCapability === "teams_native" ? "teams_schedule" : "local_calendars",
@@ -109,19 +96,14 @@ function buildHorizonContext(
   const conflict = findOverlappingEvents(target, dayEvents)[0];
   const windowStartHour = Math.max(7, Math.floor(target.startHour) - 1);
   const windowEndHour = Math.min(20, windowStartHour + 4);
-  const nowDate = new Date(nowMs);
-  const nowHour =
-    (useUtc ? nowDate.getUTCHours() : nowDate.getHours()) +
-    (useUtc ? nowDate.getUTCMinutes() : nowDate.getMinutes()) / 60;
+  const nowHour = toWallClock(nowMs, useUtc).hour;
   const suggestedSlot = resolveSuggestedSlot(target, dayEvents, {
     windowStartHour,
     windowEndHour,
     nowHour,
   });
   const overlap = computeOverlapMeta(target, conflict);
-  const targetDate = new Date(target.startAt);
-  const monthLabel =
-    MONTH_NAMES[useUtc ? targetDate.getUTCMonth() : targetDate.getMonth()] ?? "Jan";
+  const { monthLabel } = toWallClock(target.startAt, useUtc);
 
   return {
     inviteId: target.inviteId ?? target.id,
@@ -170,13 +152,9 @@ export function queryRsvpHorizon(
   if (row === undefined) {
     return undefined;
   }
-  const d = new Date(row.start_at);
-  const dayStart = useUtc
-    ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
-    : new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const dayEvents = queryCalendarEvents(db, {
-    rangeStartMs: dayStart,
-    rangeEndMs: dayStart + DAY_MS,
+    rangeStartMs: startOfDay(row.start_at, useUtc),
+    rangeEndMs: startOfDay(row.start_at, useUtc, 1),
     nowMs,
     useUtc,
   });
