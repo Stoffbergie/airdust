@@ -29,6 +29,7 @@ import { SnoozeModal } from "./SnoozeModal.tsx";
 
 interface WorkspaceModalsProps {
   readonly activeModal: ActiveModal;
+  readonly workspaceLoaded: boolean;
   readonly theme: ThemeId;
   readonly appIcon: AppIconTheme;
   readonly unloadOnClose: boolean;
@@ -101,6 +102,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
     case "settings":
       return (
         <SettingsModal
+          workspaceLoaded={props.workspaceLoaded}
           theme={props.theme}
           appIcon={props.appIcon}
           unloadOnClose={props.unloadOnClose}

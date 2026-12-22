@@ -130,6 +130,25 @@ function TeamsChannelsCard(props: {
   );
 }
 
+function QuietTeamsCard(props: {
+  readonly checked: boolean;
+  readonly onChange: (next: boolean) => void;
+}) {
+  return (
+    <>
+      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Quiet Microsoft Teams</div>
+      <div className="flex items-center justify-between rounded-[11px] border border-hairline-strong bg-surface-subtle px-4 py-2.5 text-[13px] text-ink">
+        <span>Silence duplicate Teams notifications</span>
+        <ToggleSwitch
+          checked={props.checked}
+          onChange={props.onChange}
+          label="Silence duplicate Teams notifications"
+        />
+      </div>
+    </>
+  );
+}
+
 /** Microsoft Teams setup panel reflecting live local desktop session detection. */
 export function SourceTeamsPanel({
   daemonMode,
@@ -208,17 +227,7 @@ export function SourceTeamsPanel({
           </button>
         ))}
       </div>
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Quiet Microsoft Teams</div>
-      <div className="overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
-        <div className="flex items-center justify-between px-4 py-2.5 text-[13px] text-ink">
-          <span>Silence duplicate Teams notifications</span>
-          <ToggleSwitch
-            checked={silenceBanners}
-            onChange={setSilenceBanners}
-            label="Silence duplicate Teams notifications"
-          />
-        </div>
-      </div>
+      {!isLive && <QuietTeamsCard checked={silenceBanners} onChange={setSilenceBanners} />}
       <SetupFooter
         onBack={onBack}
         onSaveReturn={() => onSaveReturn(currentConfig)}
