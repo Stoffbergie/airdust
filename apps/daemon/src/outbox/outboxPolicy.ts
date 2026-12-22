@@ -32,6 +32,7 @@ export interface NormalizedMailPayload {
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
   readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
+  readonly quote?: OutgoingFile | undefined;
 }
 
 interface DraftPolicyRow {
@@ -274,6 +275,7 @@ export function buildMailRequestFromOutbox(
       ...buildMailReplyPayload(store, row),
       bodyText: payloadText(row, "body"),
       messageId,
+      quote: parseOutgoingFiles([row.payload["original"]])[0],
     };
   }
   if (row.kind === "agent_draft_approve" && row.payload["kind"] === "mail") {

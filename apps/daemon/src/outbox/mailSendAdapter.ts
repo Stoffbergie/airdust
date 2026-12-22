@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { indent, lines, mailboxPathText, quoteText } from "../adapters/mail/appleScriptText.ts";
 import { findImportedMailboxPath } from "../adapters/mail/mailEnvelopeLookup.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "../adapters/mail/mailScripting.ts";
+import { readQuote } from "./originalMail.ts";
 import { type OutgoingFile, readOutgoingFiles } from "./outgoingFiles.ts";
 import { buildRfc822PlainTextMessage, toMbox } from "./rfc822Mbox.ts";
 
@@ -31,6 +32,7 @@ export interface MailSendRequest {
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
   readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
+  readonly quote?: OutgoingFile | undefined;
 }
 
 /** Delivery outcome distinguishing guaranteed pre-send failures from uncertain in-flight states. */
@@ -196,6 +198,7 @@ export async function sendMailViaAppleMail(
       inReplyTo: input.inReplyTo,
       references: input.references,
       attachments: readOutgoingFiles(deps.dataDir, input.attachments ?? []),
+      original: readQuote(deps.dataDir, input.quote),
       date: now,
     });
     mboxBytes = toMbox(raw, now);

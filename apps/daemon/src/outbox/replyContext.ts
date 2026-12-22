@@ -31,7 +31,11 @@ export interface ReplyThreading {
   readonly references: string;
 }
 
-function headerAddresses(headers: ReadonlyMap<string, string>, name: string): Array<MailAddress> {
+/** Parses one address header, without its group labels and comments, and decodes the names. */
+export function headerAddresses(
+  headers: ReadonlyMap<string, string>,
+  name: string,
+): Array<MailAddress> {
   const list = (headers.get(name) ?? "").replace(
     LABELS_AND_COMMENTS_RE,
     (_match, quoted: string | undefined) => quoted ?? "",
