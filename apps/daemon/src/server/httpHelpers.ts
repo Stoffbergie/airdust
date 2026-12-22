@@ -32,6 +32,11 @@ export function readJsonBody(req: NodeHttp.IncomingMessage): Promise<Record<stri
   });
 }
 
+/** Parses the address of a request, or returns null when it is malformed. */
+export function parseRequestUrl(req: NodeHttp.IncomingMessage): URL | null {
+  return URL.parse(req.url ?? "/", "http://127.0.0.1");
+}
+
 /** Sends a non-cached JSON response with explicit content-length. */
 export function sendJson(res: NodeHttp.ServerResponse, status: number, payload: unknown): void {
   const body = JSON.stringify(payload);
