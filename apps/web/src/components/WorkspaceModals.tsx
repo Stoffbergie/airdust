@@ -44,6 +44,7 @@ interface WorkspaceModalsProps {
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly outbox: ReadonlyArray<OutboxEntryView>;
   readonly allInboxItems: ReadonlyArray<InboxItem>;
+  readonly calendarEventId: string;
   readonly calendarEvent: CalendarEventItem | null | undefined;
   readonly nowMs: number;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
@@ -60,7 +61,8 @@ interface WorkspaceModalsProps {
   }) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onSaveCalendarEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
-  readonly onDeleteCalendarEvent: (eventId: string) => void;
+  readonly onDeleteCalendarEvent: (eventId: string) => Promise<boolean>;
+  readonly onDiscardKeptEdit: (eventId: string) => Promise<boolean>;
   readonly onJumpTo: (section: NavSection, inboxId?: string, channelId?: string) => void;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCompose: () => void;
@@ -142,12 +144,16 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
     case "calendar-event":
       return (
         <CalendarEventModal
+          key={props.calendarEventId}
           event={props.calendarEvent}
           useUtc={props.daemonMode === "local-fixtures"}
+          canWrite={props.allowWriteback || props.daemonMode === "local-fixtures"}
           rsvpById={props.rsvpById}
+          onAllowWriteback={() => props.onChangeSafetyMode({ allowWriteback: true })}
           onChangeRsvp={props.onChangeRsvp}
           onSaveEvent={props.onSaveCalendarEvent}
           onDeleteEvent={props.onDeleteCalendarEvent}
+          onDiscardKeptEdit={props.onDiscardKeptEdit}
           onClose={props.onClose}
         />
       );

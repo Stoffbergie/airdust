@@ -57,6 +57,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         reminders={ws.reminders}
         outbox={ws.outbox}
         allInboxItems={ws.allInboxItems}
+        calendarEventId={ws.selectedEventId}
         calendarEvent={ws.openedCalendarEvent}
         nowMs={ws.nowMs}
         rsvpById={ws.rsvpById}
@@ -71,6 +72,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onChangeRsvp={ws.setInviteRsvp}
         onSaveCalendarEvent={ws.saveCalendarEvent}
         onDeleteCalendarEvent={ws.deleteCalendarEvent}
+        onDiscardKeptEdit={ws.discardKeptEdit}
         onJumpTo={ws.navigateTo}
         onOpenChannel={(id) => {
           ws.setActiveChannelId(id);

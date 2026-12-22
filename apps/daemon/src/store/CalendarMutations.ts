@@ -167,22 +167,27 @@ const NEW_EVENT_FIELDS: CalendarEventFields = {
   reminderMinutes: 15,
 };
 
-function mergeEventFields(store: StoreDb, input: CalendarEventMutationInput): CalendarEventFields {
-  const current = input.id !== undefined ? loadEventFields(store, input.id) : NEW_EVENT_FIELDS;
+/** Completes a change with the current values of the event and checks that it makes sense. */
+export function mergeEventFields(
+  store: StoreDb,
+  input: CalendarEventMutationInput,
+): CalendarEventFields {
+  const current =
+    input.id === undefined
+      ? { ...NEW_EVENT_FIELDS, ...resolveCalendarAccount(store, input.accountId) }
+      : loadEventFields(store, input.id);
   const given = Object.fromEntries(
     Object.entries(input).filter(([, value]) => value !== undefined),
   ) as Partial<CalendarEventFields>;
-  const merged = { ...current, ...given };
+  const merged = { ...current, ...given, accountId: current.accountId };
   if (merged.title.trim().length === 0) {
     throw new Error("Give the event a title");
   }
   if (!(merged.endAt >= merged.startAt)) {
     throw new Error("The event has to end after it starts");
   }
-  const keepsCalendar = input.id !== undefined && merged.accountId === current.accountId;
   return {
     ...merged,
-    ...(keepsCalendar ? {} : resolveCalendarAccount(store, input.accountId)),
     title: merged.title.trim(),
     locationName: merged.locationName === "" ? null : merged.locationName,
   };
@@ -226,18 +231,15 @@ function recordEditOverride(store: StoreDb, eventId: string, fields: CalendarEve
     );
 }
 
-/** Creates an event, or changes only the given fields of an existing one, without a provider call. */
+/** Creates or changes an event in the store alone. Used with the UTC sample data. */
 export function upsertLocalCalendarEvent(
   store: StoreDb,
   input: CalendarEventMutationInput,
-  useUtc = true,
 ): string {
   const fields = mergeEventFields(store, input);
   const id = input.id ?? `ev-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const start = new Date(fields.startAt);
-  const startHour =
-    (useUtc ? start.getUTCHours() : start.getHours()) +
-    (useUtc ? start.getUTCMinutes() : start.getMinutes()) / 60;
+  const startHour = start.getUTCHours() + start.getUTCMinutes() / 60;
   store.transaction(() => {
     store.db
       .prepare(UPSERT_LOCAL_EVENT_SQL)
@@ -253,7 +255,7 @@ export function upsertLocalCalendarEvent(
         fields.description,
         fields.startAt,
         fields.endAt,
-        useUtc ? start.getUTCDate() : start.getDate(),
+        start.getUTCDate(),
         startHour,
         Math.max(0, Math.round((fields.endAt - fields.startAt) / 60_000)),
         fields.isAllDay ? 1 : 0,

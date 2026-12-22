@@ -1,16 +1,24 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeCrypto from "node:crypto";
 
-import { sqlAll } from "../../store/queryRows.ts";
+import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
 import {
   classifyCalendarTone,
-  ensureEventKitAccount,
-  type LocalCalendarOverrideRow,
   syncEventKitInviteProjection,
   upsertEventKitCalendarAccount,
 } from "./eventKitProjection.ts";
+
+interface LocalCalendarOverrideRow {
+  readonly deleted: number;
+  readonly title: string | null;
+  readonly description: string | null;
+  readonly start_at: number | null;
+  readonly end_at: number | null;
+  readonly location_name: string | null;
+  readonly provider_base: string | null;
+}
 
 /** Stretch of time read from Apple Calendar in one go. */
 export interface CalendarWindow {
@@ -31,8 +39,8 @@ const EVENTKIT_UPSERT_SQL = `INSERT INTO calendar_events(
   id, account_id, source, calendar_id, calendar_label, provider_event_id, occurrence_key, ical_uid,
   title, description, start_at, end_at, day_of_month, start_hour, duration_minutes, is_all_day, is_long,
   organizer_name, organizer_email, rsvp_status, proposed_slot_label, rsvp_capability, invite_id,
-  location_name, join_url, attendees_json
-) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'calendar_handoff', ?, ?, ?, ?)
+  location_name, join_url, attendees_json, is_recurring, can_edit
+) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'calendar_handoff', ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   account_id = excluded.account_id, calendar_id = excluded.calendar_id, calendar_label = excluded.calendar_label,
   title = excluded.title, description = excluded.description, start_at = excluded.start_at,
@@ -42,7 +50,8 @@ ON CONFLICT(id) DO UPDATE SET
   ical_uid = excluded.ical_uid, rsvp_status = excluded.rsvp_status,
   proposed_slot_label = excluded.proposed_slot_label,
   invite_id = excluded.invite_id, location_name = excluded.location_name,
-  join_url = excluded.join_url, attendees_json = excluded.attendees_json`;
+  join_url = excluded.join_url, attendees_json = excluded.attendees_json,
+  is_recurring = excluded.is_recurring, can_edit = excluded.can_edit`;
 
 const CALENDARS_KEY = "calendars";
 
@@ -59,15 +68,21 @@ interface StoredEventRow {
   readonly account_id: string;
   readonly provider_event_id: string;
   readonly occurrence_key: string;
-  readonly start_at: number;
+  readonly provider_start_at: number;
+}
+
+/** Names the calendar behind every row id in use. A hidden event has no row, only its kept edit. */
+function listRowOwners(store: StoreDb, rows: ReadonlyArray<StoredEventRow>): Map<string, string> {
+  const kept = sqlAll<{ readonly id: string; readonly account_id: string }>(
+    store.db,
+    `SELECT event_id AS id, json_extract(provider_base, '$[5]') AS account_id
+     FROM local_calendar_overrides WHERE provider_base IS NOT NULL`,
+  );
+  return new Map([...kept, ...rows].map((row) => [row.id, row.account_id]));
 }
 
 /** Gives every event its row. A copy of the same event in a second calendar gets one of its own. */
-function assignRowIds(
-  rows: ReadonlyArray<StoredEventRow>,
-  events: ReadonlyArray<EventKitExportedEvent>,
-) {
-  const owners = new Map(rows.map((row) => [row.id, row.account_id]));
+function assignRowIds(owners: Map<string, string>, events: ReadonlyArray<EventKitExportedEvent>) {
   return events.map((ev) => {
     const sharedId = toEventRowId(ev);
     const ownId = `${sharedId}@${ev.accountId}`;
@@ -83,50 +98,96 @@ function deleteEventRow(store: StoreDb, eventRowId: string): void {
   store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(`invite-${eventRowId}`);
 }
 
+function describeProviderCopy(ev: EventKitExportedEvent): string {
+  return JSON.stringify([
+    ev.title,
+    ev.notes,
+    ev.startMs,
+    ev.endMs,
+    ev.location ?? "",
+    ev.accountId,
+  ]);
+}
+
+/** Older versions kept one edit for all copies of an event. Each copy gets it once, on upgrade. */
+function shareKeptEdits(
+  store: StoreDb,
+  entries: ReadonlyArray<{ readonly ev: EventKitExportedEvent; readonly id: string }>,
+): void {
+  const share = store.db.prepare(
+    `INSERT OR IGNORE INTO local_calendar_overrides(
+       event_id, deleted, title, description, start_at, end_at, location_name, updated_at
+     ) SELECT ?, deleted, title, description, start_at, end_at, location_name, updated_at
+       FROM local_calendar_overrides
+       WHERE event_id = ? AND provider_base IS NULL AND (deleted = 1 OR title IS NOT NULL)`,
+  );
+  for (const { ev, id } of entries) {
+    const sharedId = toEventRowId(ev);
+    if (id !== sharedId) share.run(id, sharedId);
+  }
+}
+
+/**
+ * Older versions kept edits in Airdust when Apple Calendar did not take them. Such an edit still
+ * shows until the event is changed in Apple Calendar, which then wins.
+ */
+function resolveKeptEdit(
+  store: StoreDb,
+  eventRowId: string,
+  ev: EventKitExportedEvent,
+): LocalCalendarOverrideRow | undefined {
+  const kept = sqlGet<LocalCalendarOverrideRow>(
+    store.db,
+    `SELECT deleted, title, description, start_at, end_at, location_name, provider_base
+     FROM local_calendar_overrides WHERE event_id = ? AND (deleted = 1 OR title IS NOT NULL)`,
+    eventRowId,
+  );
+  if (kept === undefined) return undefined;
+  const providerCopy = describeProviderCopy(ev);
+  if (kept.provider_base === null) {
+    store.db
+      .prepare(`UPDATE local_calendar_overrides SET provider_base = ? WHERE event_id = ?`)
+      .run(providerCopy, eventRowId);
+    return kept;
+  }
+  if (kept.provider_base === providerCopy) return kept;
+  store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(eventRowId);
+  return undefined;
+}
+
 function resolveEventKitFields(
   ev: EventKitExportedEvent,
-  override: LocalCalendarOverrideRow | undefined,
+  kept: LocalCalendarOverrideRow | undefined,
 ) {
-  const startMs = override?.start_at ?? ev.startMs;
-  const endMs = override?.end_at ?? ev.endMs;
+  const startMs = kept?.start_at ?? ev.startMs;
+  const endMs = kept?.end_at ?? ev.endMs;
   return {
-    tone:
-      (override?.calendar_id as "personal" | "work" | "teams" | null) ?? classifyCalendarTone(ev),
+    tone: classifyCalendarTone(ev),
     startMs,
     endMs,
-    title: override?.title ?? ev.title,
-    notes: override?.description ?? ev.notes,
-    rsvpStatus: override?.rsvp_status ?? ev.rsvpStatus,
-    proposedSlotLabel: override?.proposed_slot_label ?? null,
-    location: override?.location_name ?? ev.location ?? null,
+    title: kept?.title ?? ev.title,
+    notes: kept?.description ?? ev.notes,
+    location: (kept === undefined ? ev.location : kept.location_name) ?? null,
     start: new Date(startMs),
-    durMin: Math.max(15, Math.round((endMs - startMs) / 60_000)),
+    durationMinutes: Math.round((endMs - startMs) / 60_000),
   };
 }
 
-function upsertSingleEventKitEvent(
+function upsertEvent(
   store: StoreDb,
-  insEv: ReturnType<StoreDb["db"]["prepare"]>,
+  insert: ReturnType<StoreDb["db"]["prepare"]>,
   ev: EventKitExportedEvent,
-  ctx: {
-    readonly eventRowId: string;
-    readonly override: LocalCalendarOverrideRow | undefined;
-    readonly syncedAccounts: Set<string>;
-  },
+  eventRowId: string,
 ): void {
-  const { eventRowId } = ctx;
-  if (ctx.override?.deleted === 1) {
+  const kept = resolveKeptEdit(store, eventRowId, ev);
+  if (kept?.deleted === 1) {
     deleteEventRow(store, eventRowId);
     return;
   }
-  const fields = resolveEventKitFields(ev, ctx.override);
-  if (!ctx.syncedAccounts.has(ev.accountId)) {
-    ensureEventKitAccount(store, ev, fields.tone);
-    ctx.syncedAccounts.add(ev.accountId);
-  }
-  const inviteId =
-    fields.rsvpStatus === "pending" || ev.rsvpStatus === "pending" ? `invite-${eventRowId}` : null;
-  insEv.run(
+  const fields = resolveEventKitFields(ev, kept);
+  const isPending = ev.rsvpStatus === "pending";
+  const inviteId = `invite-${eventRowId}`;
+  insert.run(
     eventRowId,
     ev.accountId,
     fields.tone,
@@ -140,46 +201,39 @@ function upsertSingleEventKitEvent(
     fields.endMs,
     fields.start.getDate(),
     fields.start.getHours() + fields.start.getMinutes() / 60,
-    fields.durMin,
+    fields.durationMinutes,
     ev.isAllDay ? 1 : 0,
-    fields.endMs - fields.startMs > 86_400_000 ? 1 : 0,
+    fields.endMs - fields.startMs > DAY_MS ? 1 : 0,
     ev.organizerName,
     ev.organizerEmail,
-    fields.rsvpStatus,
-    fields.proposedSlotLabel,
-    inviteId,
+    ev.rsvpStatus,
+    isPending ? inviteId : null,
     fields.location,
     ev.url ?? null,
     JSON.stringify(ev.attendees),
+    ev.isRecurring === true ? 1 : 0,
+    ev.canEdit === false ? 0 : 1,
   );
-  if (inviteId !== null && fields.rsvpStatus === "pending") {
-    syncEventKitInviteProjection(store, ev, {
-      eventRowId,
-      inviteId,
-      title: fields.title,
-      startMs: fields.startMs,
-      notes: fields.notes,
-    });
-  } else {
-    store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(`invite-${eventRowId}`);
+  if (!isPending) {
+    store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(inviteId);
+    return;
   }
-}
-
-function readOverrides(store: StoreDb): Map<string, LocalCalendarOverrideRow> {
-  const rows = sqlAll<LocalCalendarOverrideRow>(
-    store.db,
-    `SELECT event_id, rsvp_status, proposed_slot_label, deleted, title, description,
-            start_at, end_at, calendar_id, location_name
-     FROM local_calendar_overrides`,
-  );
-  return new Map(rows.map((row) => [row.event_id, row]));
+  syncEventKitInviteProjection(store, ev, {
+    eventRowId,
+    inviteId,
+    title: fields.title,
+    startMs: fields.startMs,
+    notes: fields.notes,
+  });
 }
 
 function listStoredRows(store: StoreDb): Array<StoredEventRow> {
   return sqlAll<StoredEventRow>(
     store.db,
-    `SELECT id, account_id, provider_event_id, occurrence_key, start_at
-     FROM calendar_events WHERE id LIKE 'ek-%'`,
+    `SELECT id, account_id, provider_event_id, occurrence_key,
+            COALESCE(json_extract(kept.provider_base, '$[2]'), calendar_events.start_at) AS provider_start_at
+     FROM calendar_events LEFT JOIN local_calendar_overrides kept ON kept.event_id = id
+     WHERE id LIKE 'ek-%'`,
   );
 }
 
@@ -203,7 +257,7 @@ function findRemovedRowIds(
     const eventKey = toEventKey(row.account_id, row.provider_event_id);
     if (present.has(`${eventKey} ${row.occurrence_key}`)) return false;
     if (!calendarIds.has(row.account_id)) return true;
-    const wasRead = row.start_at >= window.fromMs && row.start_at < window.toMs;
+    const wasRead = row.provider_start_at >= window.fromMs && row.provider_start_at < window.toMs;
     return singleEvents.has(eventKey) || wasRead;
   });
   return new Set(removed.map((row) => row.id));
@@ -241,24 +295,17 @@ export function applyEventKitRead(
   const storedRows = listStoredRows(store);
   const removedIds = findRemovedRowIds(storedRows, read, window);
   const keptRows = storedRows.filter((row) => !removedIds.has(row.id));
-  const changed = assignRowIds(keptRows, read.events).filter(
+  const changed = assignRowIds(listRowOwners(store, keptRows), read.events).filter(
     (entry) => removedIds.has(entry.id) || applied.get(entry.id) !== entry.print,
   );
   if (!calendarsChanged && changed.length === 0 && removedIds.size === 0) return NOTHING_APPLIED;
 
-  const overrides = readOverrides(store);
-  const syncedAccounts = new Set(read.calendars.map((calendar) => calendar.accountId));
   store.transaction(() => {
     if (calendarsChanged) replaceCalendars(store, read);
     const insert = store.db.prepare(EVENTKIT_UPSERT_SQL);
     for (const id of removedIds) deleteEventRow(store, id);
-    for (const { ev, id } of changed) {
-      upsertSingleEventKitEvent(store, insert, ev, {
-        eventRowId: id,
-        override: overrides.get(id),
-        syncedAccounts,
-      });
-    }
+    shareKeptEdits(store, changed);
+    for (const { ev, id } of changed) upsertEvent(store, insert, ev, id);
   });
   applied.set(CALENDARS_KEY, calendarsPrint);
   for (const id of removedIds) applied.delete(id);

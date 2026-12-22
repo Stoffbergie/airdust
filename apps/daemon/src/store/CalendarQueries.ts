@@ -29,6 +29,9 @@ interface CalendarRowSql {
   readonly start_at: number;
   readonly end_at: number;
   readonly is_all_day: number;
+  readonly is_recurring: number;
+  readonly can_edit: number;
+  readonly only_in_airdust: number;
   readonly organizer_name: string;
   readonly organizer_email: string;
   readonly rsvp_status: string;
@@ -68,6 +71,9 @@ function mapCalendarRow(row: CalendarRowSql, nowMs: number, useUtc: boolean): Ca
     startHour: start.hour,
     durationMinutes: Math.round((row.end_at - row.start_at) / 60_000),
     isAllDay,
+    isRecurring: row.is_recurring === 1,
+    canEdit: row.can_edit === 1,
+    onlyInAirdust: !useUtc && row.only_in_airdust === 1,
     past: row.end_at < nowMs,
     pending: row.rsvp_status === "pending",
     rsvpStatus: row.rsvp_status as RsvpStatus,
@@ -110,13 +116,16 @@ function attachOverlapSummaries(
 const CAL_SELECT = `SELECT id, account_id, calendar_id, calendar_label, provider_event_id, occurrence_key,
   ical_uid, title, description, start_at, end_at, is_all_day, organizer_name, organizer_email, rsvp_status,
   proposed_slot_label, rsvp_capability, invite_id, location_name, location_address, join_url,
-  linked_thread_id, reminder_minutes, attendees_json FROM calendar_events`;
+  linked_thread_id, reminder_minutes, attendees_json, is_recurring, can_edit,
+  (id LIKE 'ev-local-%' OR EXISTS (
+    SELECT 1 FROM local_calendar_overrides kept WHERE kept.event_id = id AND kept.title IS NOT NULL
+  )) AS only_in_airdust FROM calendar_events`;
 
 /** Finds an event a connection read before it was moved, which changed its id. */
 function findMovedEvent(db: DatabaseSync, oldId: string): CalendarRowSql | undefined {
   const rows = sqlAll<CalendarRowSql>(
     db,
-    `${CAL_SELECT} WHERE 'ek-' || provider_event_id = ? AND account_id = (
+    `${CAL_SELECT} WHERE is_recurring = 0 AND 'ek-' || provider_event_id = ? AND account_id = (
        SELECT target_account_id FROM activity_log WHERE target_inbox_id = ?
        ORDER BY created_at DESC LIMIT 1
      )`,

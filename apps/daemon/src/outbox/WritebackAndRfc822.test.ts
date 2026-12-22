@@ -6,10 +6,8 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import {
-  syncCalendarDeleteWriteback,
-  syncCalendarUpsertWriteback,
-} from "../adapters/calendar/calendarWriteback.ts";
+import { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
+import type { EventKitWriteResult } from "../adapters/calendar/eventKitBridge.ts";
 import { messageSpecifier, quoteText } from "../adapters/mail/appleScriptText.ts";
 import { hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
@@ -321,72 +319,59 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         enabled: true,
         signatureText: "",
       });
-      const localEventId = upsertLocalCalendarEvent(store, {
+      const calendarWrites: Array<{ readonly op: string; readonly payload: object }> = [];
+      let calendarAnswer: EventKitWriteResult = {
+        ok: true,
+        providerEventId: "EK-123",
+        occurrenceKey: "orig:1797516000000",
+      };
+      const calendar = new CalendarWriteback({
+        store,
+        readBack: () => Promise.resolve(),
+        execute: (op, payload) => {
+          calendarWrites.push({ op, payload });
+          return Promise.resolve(calendarAnswer);
+        },
+      });
+      const review = {
         title: "Review",
         accountId: "calendar:CAL-WORK",
         startAt: Date.UTC(2026, 11, 17, 14, 0),
         endAt: Date.UTC(2026, 11, 17, 14, 30),
-      });
-      const calFixtureBlocked = await syncCalendarUpsertWriteback(store, {
-        mode: "local-fixtures",
-        eventId: localEventId,
-        isNew: true,
-        executor: () =>
-          Promise.resolve({ ok: true, providerEventId: "EK-1", occurrenceKey: "orig:1" }),
-      });
-      expect(calFixtureBlocked.error).toBe("writeback_disabled");
+      };
+      store.setSafetyPolicy({ allowSend: false, allowWriteback: false });
+      await expect(calendar.save(review)).rejects.toThrow("not allowed to change");
+      expect(calendarWrites).toEqual([]);
 
-      const calCreated = await syncCalendarUpsertWriteback(store, {
-        mode: "live",
-        eventId: localEventId,
-        isNew: true,
-        executor: () =>
-          Promise.resolve({
-            ok: true,
-            providerEventId: "EK-123",
-            icalUid: "UID-123",
-            calendarId: "CAL-WORK",
-            calendarTitle: "Work",
-            occurrenceKey: "orig:1797516000000",
-          }),
+      store.setSafetyPolicy({ allowSend: false, allowWriteback: true });
+      await calendar.save(review);
+      expect(calendarWrites[0]).toMatchObject({
+        op: "create",
+        payload: { calendarId: "CAL-WORK", title: "Review", reminderMinutes: 15 },
       });
-      expect(calCreated.ok).toBe(true);
-      const reconciledEv = sqlGet<{ readonly id: string; readonly provider_event_id: string }>(
-        store.db,
-        `SELECT id, provider_event_id FROM calendar_events WHERE provider_event_id = 'EK-123'`,
+
+      const eventId = upsertLocalCalendarEvent(store, review);
+      store.db
+        .prepare(
+          `UPDATE calendar_events SET id = 'ek-1', provider_event_id = 'EK-123' WHERE id = ?`,
+        )
+        .run(eventId);
+      await calendar.save({ id: "ek-1", title: "Review moved" });
+      expect(calendarWrites[1]).toMatchObject({
+        op: "update",
+        payload: { providerEventId: "EK-123", title: "Review moved" },
+      });
+      expect(calendarWrites[1]?.payload).toMatchObject({ startMs: undefined, notes: undefined });
+
+      calendarAnswer = { ok: false, error: "calendar_not_writable" };
+      await expect(calendar.save({ id: "ek-1", title: "Refused" })).rejects.toThrow(
+        "cannot be changed",
       );
-      expect(reconciledEv?.id).toBe("ek-EK-123-orig:1797516000000");
-
-      let capturedUpdate: Record<string, unknown> = {};
-      await syncCalendarUpsertWriteback(store, {
-        mode: "live",
-        eventId: "ek-EK-123-orig:1797516000000",
-        isNew: false,
-        executor: (_op, payload) => {
-          capturedUpdate = { ...payload };
-          return Promise.resolve({
-            ok: true,
-            providerEventId: "EK-123",
-            occurrenceKey: "orig:1797519600000",
-          });
-        },
-      });
-      expect(capturedUpdate["calendarId"]).toBeUndefined();
-      expect(capturedUpdate["reminderMinutes"]).toBeUndefined();
-      expect(capturedUpdate["location"]).toBe("");
-      const movedEv = sqlGet<{ readonly id: string }>(
+      const kept = sqlGet<{ readonly title: string }>(
         store.db,
-        `SELECT id FROM calendar_events WHERE provider_event_id = 'EK-123'`,
+        `SELECT title FROM calendar_events WHERE id = 'ek-1'`,
       );
-      expect(movedEv?.id).toBe("ek-EK-123-orig:1797519600000");
-
-      const calDeleted = await syncCalendarDeleteWriteback(store, {
-        mode: "live",
-        providerEventId: "EK-123",
-        executor: (op, payload) =>
-          Promise.resolve({ ok: op === "delete" && payload.providerEventId === "EK-123" }),
-      });
-      expect(calDeleted.ok).toBe(true);
+      expect(kept?.title).toBe("Review");
 
       const envPath = NodePath.join(dir, "Envelope Index");
       const envDb = new DatabaseSync(envPath);

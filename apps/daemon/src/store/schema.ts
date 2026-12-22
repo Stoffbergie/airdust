@@ -19,6 +19,9 @@ export const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\
 
 const ADDED_COLUMNS = [
   { table: "activity_log", column: "target_account_id", type: "TEXT" },
+  { table: "calendar_events", column: "can_edit", type: "INTEGER NOT NULL DEFAULT 1" },
+  { table: "calendar_events", column: "is_recurring", type: "INTEGER NOT NULL DEFAULT 0" },
+  { table: "local_calendar_overrides", column: "provider_base", type: "TEXT" },
 ] as const;
 
 /** Adds columns introduced after a table first shipped, so stores from older versions keep working. */

@@ -11,7 +11,6 @@ import {
   setCalendarRsvp,
   upsertLocalCalendarEvent,
 } from "../store/ChatCalendarMutations.ts";
-import { sqlGet } from "../store/queryRows.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { buildCalendarMutation, optStr, str } from "./rpcHelpers.ts";
 
@@ -42,7 +41,7 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
     const eventId = str(p, "eventId");
     return (
       queryCalendarEventById(ctx.store.db, {
-        eventId: ctx.resolveCalendarEventId?.(eventId) ?? eventId,
+        eventId,
         mode: ctx.mode,
         nowMs: ctx.nowMs(),
       }) ?? null
@@ -66,31 +65,19 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
     return mutate(ctx);
   },
   "calendar.upsertEvent": async (ctx, p) => {
-    const rawId = typeof p["id"] === "string" ? p["id"].trim() : "";
-    const isNew = rawId.length === 0;
-    const mutation = buildCalendarMutation(
-      isNew ? p : { ...p, id: ctx.resolveCalendarEventId?.(rawId) ?? rawId },
-    );
-    const eventId = upsertLocalCalendarEvent(ctx.store, mutation, ctx.mode === "local-fixtures");
-    ctx.onMutate();
-    const writeback = await ctx.onCalendarUpsertWriteback?.(eventId, isNew);
-    const finalEventId = ctx.resolveCalendarEventId?.(eventId) ?? eventId;
-    return mutate(ctx, {
-      eventId: finalEventId,
-      ...(writeback !== undefined ? { writeback } : {}),
-    });
+    const change = buildCalendarMutation(p);
+    if (ctx.calendarWriteback === undefined) upsertLocalCalendarEvent(ctx.store, change);
+    else await ctx.calendarWriteback.save(change);
+    return mutate(ctx);
   },
   "calendar.deleteEvent": async (ctx, p) => {
-    const rawId = str(p, "eventId");
-    const eventId = ctx.resolveCalendarEventId?.(rawId) ?? rawId;
-    const existing = sqlGet<{ readonly provider_event_id: string }>(
-      ctx.store.db,
-      `SELECT provider_event_id FROM calendar_events WHERE id = ?`,
-      eventId,
-    );
-    deleteLocalCalendarEvent(ctx.store, eventId);
-    ctx.onMutate();
-    const writeback = await ctx.onCalendarDeleteWriteback?.(eventId, existing?.provider_event_id);
-    return mutate(ctx, { ok: true, ...(writeback !== undefined ? { writeback } : {}) });
+    const eventId = str(p, "eventId");
+    if (ctx.calendarWriteback === undefined) deleteLocalCalendarEvent(ctx.store, eventId);
+    else await ctx.calendarWriteback.remove(eventId);
+    return mutate(ctx);
+  },
+  "calendar.discardKeptEdit": async (ctx, p) => {
+    await ctx.calendarWriteback?.discardKeptEdit(str(p, "eventId"));
+    return mutate(ctx);
   },
 };

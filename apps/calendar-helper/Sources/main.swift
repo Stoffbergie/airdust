@@ -37,6 +37,7 @@ struct ExportedEvent: Encodable {
     let endMs: Int64
     let isAllDay: Bool
     let isRecurring: Bool
+    let canEdit: Bool
     let organizerName: String
     let organizerEmail: String
     let rsvpStatus: String
@@ -52,6 +53,9 @@ struct ExportPayload: Encodable {
 
 struct WriteEventRequest: Decodable {
     let providerEventId: String?
+    let occurrenceKey: String?
+    let occurrenceStartMs: Int64?
+    let currentCalendarId: String?
     let calendarId: String?
     let title: String?
     let notes: String?
@@ -59,6 +63,7 @@ struct WriteEventRequest: Decodable {
     let startMs: Int64?
     let endMs: Int64?
     let isAllDay: Bool?
+    let isRecurring: Bool?
     let reminderMinutes: Int?
 }
 
@@ -134,6 +139,39 @@ func printJson<T: Encodable>(_ value: T) {
     }
 }
 
+let occurrenceKeyPrefix = "orig:"
+
+func occurrenceKey(of event: EKEvent) -> String {
+    let date: Date = event.occurrenceDate ?? event.startDate ?? Date()
+    return "\(occurrenceKeyPrefix)\(Int64(date.timeIntervalSince1970 * 1000))"
+}
+
+/// Finds the exact occurrence that was asked for. Looking a repeating event up by its identifier
+/// alone returns the first one of the series, and two calendars can hold it under one identifier.
+func findEvent(store: EKEventStore, req: WriteEventRequest) -> EKEvent? {
+    guard let id = req.providerEventId, !id.isEmpty else { return nil }
+    guard let calendarId = req.currentCalendarId else { return nil }
+    if let key = req.occurrenceKey {
+        let originalStartMs = Int64(key.dropFirst(occurrenceKeyPrefix.count))
+        for startMs in [req.occurrenceStartMs, originalStartMs].compactMap({ $0 }) {
+            let day = Date(timeIntervalSince1970: Double(startMs) / 1000.0)
+            let predicate = store.predicateForEvents(
+                withStart: day.addingTimeInterval(-86400),
+                end: day.addingTimeInterval(86400),
+                calendars: nil
+            )
+            let match = store.events(matching: predicate).first { event in
+                event.eventIdentifier == id && occurrenceKey(of: event) == key
+                    && event.calendar?.calendarIdentifier == calendarId
+            }
+            if let match { return match }
+        }
+    }
+    guard req.isRecurring != true else { return nil }
+    guard let event = store.event(withIdentifier: id), !event.hasRecurrenceRules else { return nil }
+    return event.calendar?.calendarIdentifier == calendarId ? event : nil
+}
+
 func runSnapshot(from start: Date, to end: Date) {
     guard let store = requestEventStore() else {
         print("{\"error\":\"calendar_permission_denied\"}")
@@ -164,8 +202,6 @@ func runSnapshot(from start: Date, to end: Date) {
             guard let startDate = ev.startDate, let endDate = ev.endDate else { continue }
             let startMs = Int64(startDate.timeIntervalSince1970 * 1000)
             let endMs = Int64(endDate.timeIntervalSince1970 * 1000)
-            let occDate: Date = ev.occurrenceDate ?? startDate
-            let occKey = "orig:\(Int64(occDate.timeIntervalSince1970 * 1000))"
             let attendees = (ev.attendees ?? []).map { att in
                 let rawUrl = att.url.absoluteString.replacingOccurrences(of: "mailto:", with: "")
                 return ExportedAttendee(
@@ -185,7 +221,7 @@ func runSnapshot(from start: Date, to end: Date) {
                 calendarTitle: ev.calendar.title,
                 colorHex: hexColor(ev.calendar.cgColor),
                 providerEventId: ev.eventIdentifier ?? UUID().uuidString,
-                occurrenceKey: occKey,
+                occurrenceKey: occurrenceKey(of: ev),
                 icalUid: ev.calendarItemExternalIdentifier ?? ev.eventIdentifier ?? UUID().uuidString,
                 title: ev.title ?? "Untitled",
                 notes: ev.notes ?? "",
@@ -193,6 +229,7 @@ func runSnapshot(from start: Date, to end: Date) {
                 endMs: endMs,
                 isAllDay: ev.isAllDay,
                 isRecurring: ev.hasRecurrenceRules || ev.isDetached,
+                canEdit: ev.calendar.allowsContentModifications && (ev.organizer?.isCurrentUser ?? true),
                 organizerName: ev.organizer?.name ?? orgEmail,
                 organizerEmail: orgEmail,
                 rsvpStatus: selfAtt.map { mapStatus($0.participantStatus) } ?? "accepted",
@@ -221,13 +258,13 @@ func applyFields(event: EKEvent, req: WriteEventRequest) {
     if let title = req.title { event.title = title }
     if let notes = req.notes { event.notes = notes }
     if let location = req.location { event.location = location }
+    if let isAllDay = req.isAllDay { event.isAllDay = isAllDay }
     if let startMs = req.startMs {
         event.startDate = Date(timeIntervalSince1970: Double(startMs) / 1000.0)
     }
     if let endMs = req.endMs {
         event.endDate = Date(timeIntervalSince1970: Double(endMs) / 1000.0)
     }
-    if let isAllDay = req.isAllDay { event.isAllDay = isAllDay }
     if let mins = req.reminderMinutes, mins >= 0 {
         event.alarms = [EKAlarm(relativeOffset: TimeInterval(-mins * 60))]
     }
@@ -265,8 +302,6 @@ func runWriteCommand(mode: String) {
         applyFields(event: ev, req: req)
         do {
             try store.save(ev, span: .thisEvent, commit: true)
-            let occDate: Date = ev.occurrenceDate ?? ev.startDate ?? Date()
-            let occMs = Int64(occDate.timeIntervalSince1970 * 1000)
             printJson(WriteEventResponse(
                 ok: true,
                 error: nil,
@@ -274,23 +309,19 @@ func runWriteCommand(mode: String) {
                 icalUid: ev.calendarItemExternalIdentifier ?? ev.eventIdentifier,
                 calendarId: cal.calendarIdentifier,
                 calendarTitle: cal.title,
-                occurrenceKey: "orig:\(occMs)"
+                occurrenceKey: occurrenceKey(of: ev)
             ))
         } catch {
             writeFailure("eventkit_save_failed")
         }
         return
     }
-    guard let pid = req.providerEventId, !pid.isEmpty, let ev = store.event(withIdentifier: pid) else {
+    guard let ev = findEvent(store: store, req: req) else {
         writeFailure("event_not_found")
         return
     }
     guard ev.calendar.allowsContentModifications else {
         writeFailure("calendar_not_writable")
-        return
-    }
-    if ev.hasRecurrenceRules {
-        writeFailure("recurring_event_unsupported")
         return
     }
     if mode == "--delete" {
@@ -301,7 +332,7 @@ func runWriteCommand(mode: String) {
             printJson(WriteEventResponse(
                 ok: true,
                 error: nil,
-                providerEventId: pid,
+                providerEventId: req.providerEventId,
                 icalUid: nil,
                 calendarId: deletedCalId,
                 calendarTitle: deletedCalTitle,
@@ -312,18 +343,9 @@ func runWriteCommand(mode: String) {
         }
         return
     }
-    if let targetCalId = req.calendarId, !targetCalId.isEmpty, targetCalId != ev.calendar.calendarIdentifier {
-        guard let nextCal = store.calendar(withIdentifier: targetCalId), nextCal.allowsContentModifications else {
-            writeFailure("calendar_not_writable")
-            return
-        }
-        ev.calendar = nextCal
-    }
     applyFields(event: ev, req: req)
     do {
         try store.save(ev, span: .thisEvent, commit: true)
-        let occDate: Date = ev.occurrenceDate ?? ev.startDate ?? Date()
-        let occMs = Int64(occDate.timeIntervalSince1970 * 1000)
         printJson(WriteEventResponse(
             ok: true,
             error: nil,
@@ -331,7 +353,7 @@ func runWriteCommand(mode: String) {
             icalUid: ev.calendarItemExternalIdentifier ?? ev.eventIdentifier,
             calendarId: ev.calendar.calendarIdentifier,
             calendarTitle: ev.calendar.title,
-            occurrenceKey: "orig:\(occMs)"
+            occurrenceKey: occurrenceKey(of: ev)
         ))
     } catch {
         writeFailure("eventkit_save_failed")

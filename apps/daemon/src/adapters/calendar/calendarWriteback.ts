@@ -1,4 +1,7 @@
-import { sqlGet } from "../../store/queryRows.ts";
+import type { CalendarEventMutationInput } from "@airdust/contracts";
+
+import { mergeEventFields } from "../../store/CalendarMutations.ts";
+import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   type EventKitWritePayload,
@@ -6,169 +9,210 @@ import {
   resolveCalendarHelperPath,
   writeEventKitEventAsync,
 } from "./eventKitBridge.ts";
+import type { CalendarWindow } from "./eventKitSync.ts";
 
-/** Injectable writer used to test Calendar writeback gating without running EventKit. */
+/** Runs one write against EventKit. Tests pass their own. */
 export type EventKitWriteExecutor = (
   op: "create" | "update" | "delete",
   payload: EventKitWritePayload,
 ) => Promise<EventKitWriteResult>;
 
-function defaultExecutor(
-  op: "create" | "update" | "delete",
-  payload: EventKitWritePayload,
-): Promise<EventKitWriteResult> {
-  return writeEventKitEventAsync(resolveCalendarHelperPath(), op, payload);
+/** Reads the days of a change back from Apple Calendar, whether it was accepted or refused. */
+export type ReadBack = (
+  eventId: string | undefined,
+  spans: ReadonlyArray<CalendarWindow>,
+) => Promise<void>;
+
+const NATIVE_ACCOUNT_PREFIX = "calendar:";
+const LOCAL_EVENT_PREFIX = "ev-local-";
+
+const FAILURE_MESSAGES: Record<string, string> = {
+  calendar_permission_denied:
+    "macOS does not let Airdust change your calendar. Allow it in System Settings, under Privacy & Security, Calendars.",
+  calendar_not_writable: "This calendar cannot be changed",
+  event_not_found: "This event is no longer in Apple Calendar",
+  calendar_helper_timeout:
+    "Apple Calendar did not answer in time. Check the event before you try again.",
+};
+
+interface StoredEvent {
+  readonly account_id: string;
+  readonly provider_event_id: string;
+  readonly occurrence_key: string;
+  readonly start_at: number;
+  readonly end_at: number;
+  readonly provider_start_at: number;
+  readonly can_edit: number;
+  readonly is_recurring: number;
+  readonly has_kept_edit: number;
 }
 
-function extractNativeCalendarId(accountId: string): string | undefined {
-  if (!accountId.startsWith("calendar:")) return undefined;
-  const raw = accountId.slice("calendar:".length);
-  if (raw === "work" || raw === "personal" || raw === "teams") return undefined;
-  return raw;
+function loadStoredEvent(store: StoreDb, eventId: string): StoredEvent {
+  const row = sqlGet<StoredEvent>(
+    store.db,
+    `SELECT account_id, provider_event_id, occurrence_key, calendar_events.start_at,
+            calendar_events.end_at, can_edit, is_recurring, kept.title IS NOT NULL AS has_kept_edit,
+            COALESCE(json_extract(kept.provider_base, '$[2]'), calendar_events.start_at) AS provider_start_at
+     FROM calendar_events LEFT JOIN local_calendar_overrides kept ON kept.event_id = id
+     WHERE id = ?`,
+    eventId,
+  );
+  if (row === undefined) throw new Error("This event is no longer in your calendar");
+  if (row.can_edit === 0) throw new Error("This event cannot be changed in Airdust");
+  return row;
 }
 
-function reconcileCalendarInboxLinks(store: StoreDb, eventId: string, nextId: string): void {
-  if (nextId === eventId) return;
-  const oldInviteId = `invite-${eventId}`;
-  const nextInviteId = `invite-${nextId}`;
-  store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(nextInviteId);
-  store.db
-    .prepare(
-      `UPDATE inbox_items
-       SET id = ?, target_id = ?, thread_id = CASE WHEN thread_id = ? THEN ? ELSE thread_id END
-       WHERE id = ?`,
-    )
-    .run(nextInviteId, nextId, eventId, nextId, oldInviteId);
-  store.db.prepare(`UPDATE inbox_items SET target_id = ? WHERE target_id = ?`).run(nextId, eventId);
+function locateOccurrence(event: StoredEvent): EventKitWritePayload {
+  return {
+    currentCalendarId: toNativeCalendarId(event.account_id),
+    providerEventId: event.provider_event_id,
+    occurrenceKey: event.occurrence_key,
+    occurrenceStartMs: event.provider_start_at,
+    isRecurring: event.is_recurring === 1,
+  };
 }
 
-function reconcileNativeCalendarEvent(
-  store: StoreDb,
-  args: {
-    readonly eventId: string;
-    readonly fallbackAccountId: string;
-    readonly isLocalOnly: boolean;
-    readonly res: EventKitWriteResult;
-  },
-): void {
-  const providerEventId = args.res.providerEventId;
-  if (!args.res.ok || providerEventId === undefined) {
-    return;
+function toNativeCalendarId(accountId: string): string {
+  if (!accountId.startsWith(NATIVE_ACCOUNT_PREFIX)) {
+    throw new Error("Choose a calendar for this event");
   }
-  const nextAccountId =
-    args.res.calendarId !== undefined ? `calendar:${args.res.calendarId}` : args.fallbackAccountId;
-  const nextId =
-    args.res.occurrenceKey !== undefined
-      ? `ek-${providerEventId}-${args.res.occurrenceKey}`
-      : args.eventId;
-  const oldInviteId = `invite-${args.eventId}`;
-  const nextInviteId = `invite-${nextId}`;
+  return accountId.slice(NATIVE_ACCOUNT_PREFIX.length);
+}
+
+function toPayload(input: CalendarEventMutationInput): EventKitWritePayload {
+  return {
+    title: input.title?.trim(),
+    notes: input.description,
+    location: input.locationName,
+    startMs: input.startAt,
+    endMs: input.endAt,
+    isAllDay: input.isAllDay,
+    reminderMinutes: input.reminderMinutes,
+  };
+}
+
+function forgetLocalCopy(store: StoreDb, eventId: string): void {
   store.transaction(() => {
-    store.db
-      .prepare(
-        `UPDATE calendar_events
-         SET id = ?, account_id = ?, provider_event_id = ?, ical_uid = COALESCE(?, ical_uid),
-             occurrence_key = COALESCE(?, occurrence_key),
-             calendar_label = COALESCE(?, calendar_label),
-             invite_id = CASE WHEN invite_id = ? THEN ? ELSE invite_id END
-         WHERE id = ?`,
-      )
-      .run(
-        nextId,
-        nextAccountId,
-        providerEventId,
-        args.res.icalUid ?? null,
-        args.res.occurrenceKey ?? null,
-        args.res.calendarTitle ?? null,
-        oldInviteId,
-        nextInviteId,
-        args.eventId,
-      );
-    reconcileCalendarInboxLinks(store, args.eventId, nextId);
-    store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(args.eventId);
-    if (nextId !== args.eventId) {
-      store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(nextId);
+    store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(eventId);
+    if (eventId.startsWith(LOCAL_EVENT_PREFIX)) {
+      store.db.prepare(`DELETE FROM calendar_events WHERE id = ?`).run(eventId);
     }
   });
   store.bumpRevision();
 }
 
 /**
- * Mirrors a local calendar event create/update to macOS EventKit when `mode === "live"` and
- * `store.allowWriteback === true`. Reconciles the native `provider_event_id` on creation.
+ * Changes Apple Calendar first and then reads the result back. When Apple Calendar does not accept
+ * a change nothing is kept, so what Airdust shows is always what the calendar holds.
  */
-export async function syncCalendarUpsertWriteback(
-  store: StoreDb,
-  options: {
-    readonly mode: "live" | "local-fixtures";
-    readonly eventId: string;
-    readonly isNew: boolean;
-    readonly executor?: EventKitWriteExecutor | undefined;
-  },
-): Promise<EventKitWriteResult> {
-  if (options.mode !== "live" || !store.allowWriteback) {
-    return { ok: false, error: "writeback_disabled" };
-  }
-  const row = sqlGet<{
-    readonly account_id: string;
-    readonly provider_event_id: string;
-    readonly title: string;
-    readonly description: string;
-    readonly start_at: number;
-    readonly end_at: number;
-    readonly is_all_day: number;
-    readonly location_name: string | null;
-    readonly reminder_minutes: number | null;
-  }>(
-    store.db,
-    `SELECT account_id, provider_event_id, title, description, start_at, end_at, is_all_day,
-            location_name, reminder_minutes
-     FROM calendar_events WHERE id = ?`,
-    options.eventId,
-  );
-  if (row === undefined) {
-    return { ok: false, error: "event_not_found" };
-  }
-  const isLocalOnly = row.provider_event_id === options.eventId || options.isNew;
-  const exec = options.executor ?? defaultExecutor;
-  const res = await exec(isLocalOnly ? "create" : "update", {
-    providerEventId: isLocalOnly ? undefined : row.provider_event_id,
-    calendarId: isLocalOnly ? extractNativeCalendarId(row.account_id) : undefined,
-    title: row.title,
-    notes: row.description,
-    location: row.location_name ?? "",
-    startMs: row.start_at,
-    endMs: row.end_at,
-    isAllDay: row.is_all_day === 1,
-    reminderMinutes: isLocalOnly ? (row.reminder_minutes ?? undefined) : undefined,
-  });
-  reconcileNativeCalendarEvent(store, {
-    eventId: options.eventId,
-    fallbackAccountId: row.account_id,
-    isLocalOnly,
-    res,
-  });
-  return res;
-}
+export class CalendarWriteback {
+  private readonly store: StoreDb;
+  private readonly readBack: ReadBack;
+  private readonly execute: EventKitWriteExecutor;
+  private chain: Promise<unknown> = Promise.resolve();
 
-/**
- * Mirrors a local calendar event deletion to macOS EventKit when `mode === "live"` and
- * `store.allowWriteback === true`.
- */
-export async function syncCalendarDeleteWriteback(
-  store: StoreDb,
-  options: {
-    readonly mode: "live" | "local-fixtures";
-    readonly providerEventId: string | undefined;
-    readonly executor?: EventKitWriteExecutor | undefined;
-  },
-): Promise<EventKitWriteResult> {
-  if (options.mode !== "live" || !store.allowWriteback) {
-    return { ok: false, error: "writeback_disabled" };
+  constructor(args: {
+    readonly store: StoreDb;
+    readonly readBack: ReadBack;
+    readonly execute?: EventKitWriteExecutor | undefined;
+  }) {
+    this.store = args.store;
+    this.readBack = args.readBack;
+    this.execute =
+      args.execute ??
+      ((op, payload) => writeEventKitEventAsync(resolveCalendarHelperPath(), op, payload));
   }
-  if (options.providerEventId === undefined || options.providerEventId.startsWith("ev-local-")) {
-    return { ok: false, error: "local_only_event" };
+
+  save(input: CalendarEventMutationInput): Promise<void> {
+    return this.enqueue(() => this.saveNow(input));
   }
-  const exec = options.executor ?? defaultExecutor;
-  return exec("delete", { providerEventId: options.providerEventId });
+
+  remove(eventId: string): Promise<void> {
+    return this.enqueue(() => this.removeNow(eventId));
+  }
+
+  discardKeptEdit(eventId: string): Promise<void> {
+    return this.enqueue(() => this.discardKeptEditNow(eventId));
+  }
+
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(task);
+    this.chain = next.catch(() => undefined);
+    return next;
+  }
+
+  private async saveNow(input: CalendarEventMutationInput): Promise<void> {
+    const fields = mergeEventFields(this.store, input);
+    const everything = {
+      ...fields,
+      endAt: fields.isAllDay ? Math.max(fields.startAt, fields.endAt - 1000) : fields.endAt,
+      locationName: fields.locationName ?? "",
+      reminderMinutes: undefined,
+    };
+    const spanNow = { fromMs: fields.startAt, toMs: fields.endAt };
+    if (input.id === undefined || input.id.startsWith(LOCAL_EVENT_PREFIX)) {
+      const payload = {
+        ...toPayload(everything),
+        reminderMinutes: fields.reminderMinutes ?? undefined,
+        calendarId: toNativeCalendarId(fields.accountId),
+      };
+      return this.write("create", payload, { eventId: input.id, spans: [spanNow] });
+    }
+    const event = loadStoredEvent(this.store, input.id);
+    const change = event.has_kept_edit === 1 ? everything : input;
+    return this.write(
+      "update",
+      { ...toPayload(change), ...locateOccurrence(event) },
+      { eventId: input.id, spans: [{ fromMs: event.start_at, toMs: event.end_at }, spanNow] },
+    );
+  }
+
+  private async removeNow(eventId: string): Promise<void> {
+    if (eventId.startsWith(LOCAL_EVENT_PREFIX)) {
+      forgetLocalCopy(this.store, eventId);
+      return;
+    }
+    const event = loadStoredEvent(this.store, eventId);
+    await this.write("delete", locateOccurrence(event), {
+      eventId,
+      spans: [{ fromMs: event.start_at, toMs: event.end_at }],
+    });
+  }
+
+  private async discardKeptEditNow(eventId: string): Promise<void> {
+    const copies = sqlAll<CalendarWindow & { readonly id: string }>(
+      this.store.db,
+      `SELECT copy.id, COALESCE(json_extract(kept.provider_base, '$[2]'), copy.start_at) AS fromMs,
+              COALESCE(json_extract(kept.provider_base, '$[3]'), copy.end_at) AS toMs
+       FROM calendar_events asked
+       JOIN calendar_events copy ON copy.provider_event_id = asked.provider_event_id
+         AND copy.occurrence_key = asked.occurrence_key
+       JOIN local_calendar_overrides kept ON kept.event_id = copy.id
+       WHERE asked.id = ?`,
+      eventId,
+    );
+    for (const copy of copies) forgetLocalCopy(this.store, copy.id);
+    for (const copy of copies) await this.readBack(copy.id, [copy]);
+  }
+
+  private async write(
+    op: "create" | "update" | "delete",
+    payload: EventKitWritePayload,
+    target: {
+      readonly eventId: string | undefined;
+      readonly spans: ReadonlyArray<CalendarWindow>;
+    },
+  ): Promise<void> {
+    if (!this.store.allowWriteback) {
+      throw new Error("Airdust is not allowed to change Apple Calendar yet");
+    }
+    const result = await this.execute(op, payload);
+    if (result.ok && target.eventId !== undefined) forgetLocalCopy(this.store, target.eventId);
+    await this.readBack(target.eventId, target.spans);
+    if (!result.ok) {
+      throw new Error(
+        FAILURE_MESSAGES[result.error ?? ""] ?? "Apple Calendar did not accept this change",
+      );
+    }
+  }
 }
