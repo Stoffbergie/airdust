@@ -45,7 +45,8 @@ function pickDefaultChannelId(
   channels: ReadonlyArray<{ readonly id: string; readonly unread: number }>,
   dms: ReadonlyArray<{ readonly id: string }>,
 ): string {
-  return [...channels].sort((a, b) => b.unread - a.unread)[0]?.id ?? dms[0]?.id ?? "";
+  const firstDmId = dms.map((dm) => dm.id).sort()[0];
+  return [...channels].sort((a, b) => b.unread - a.unread)[0]?.id ?? firstDmId ?? "";
 }
 
 function resolveEffectiveSetupStep(

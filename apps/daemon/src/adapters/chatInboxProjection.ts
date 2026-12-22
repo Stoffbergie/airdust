@@ -199,10 +199,15 @@ export function projectChatConversationToInbox(
 ): void {
   const inboxId = `chat-inbox:${args.containerId}`;
   const existing = sqlGet<{
+    readonly target_id: string;
     readonly arrived_at: number;
     readonly time_label: string;
     readonly group_label: string;
-  }>(store.db, `SELECT arrived_at, time_label, group_label FROM inbox_items WHERE id = ?`, inboxId);
+  }>(
+    store.db,
+    `SELECT target_id, arrived_at, time_label, group_label FROM inbox_items WHERE id = ?`,
+    inboxId,
+  );
   const cutoffMs = resolveChatZeroCutoffMs(store, args.source);
   const latest = pickLatestQualifying(args.candidates, args.containerKind, cutoffMs);
   const nowMs = Date.now();
@@ -210,7 +215,10 @@ export function projectChatConversationToInbox(
     if (existing !== undefined) refreshChatInboxLabels(store, inboxId, existing, nowMs);
     return;
   }
-  if (existing !== undefined && latest.createdAtMs <= existing.arrived_at) {
+  const alreadyProjected =
+    existing !== undefined &&
+    (latest.itemId === existing.target_id || latest.createdAtMs <= existing.arrived_at);
+  if (alreadyProjected) {
     refreshChatInboxLabels(store, inboxId, existing, nowMs);
     return;
   }

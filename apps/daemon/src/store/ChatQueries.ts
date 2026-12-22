@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
 import type {
@@ -9,14 +8,15 @@ import type {
   DirectMessageView,
 } from "@airdust/contracts";
 
+import {
+  type ChatClock,
+  formatChatActivityTime,
+  formatChatDayLabel,
+  formatChatMessageTime,
+} from "./chatTimeLabels.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll } from "./queryRows.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
-
-function formatTime(ts: number): string {
-  const d = new Date(ts);
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-}
 
 /** Reads all chat channels across Teams and Slack. */
 export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
@@ -49,7 +49,7 @@ export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
 }
 
 /** Reads direct message conversations joined with account-scoped identity presence. */
-export function queryDirectMessages(db: DatabaseSync): Array<DirectMessageView> {
+export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<DirectMessageView> {
   const rows = sqlAll<{
     readonly id: string;
     readonly account_id: string;
@@ -62,14 +62,17 @@ export function queryDirectMessages(db: DatabaseSync): Array<DirectMessageView> 
     readonly tint: string | null;
     readonly avatar_url: string | null;
     readonly presence: string | null;
+    readonly last_activity_ms: number | null;
   }>(
     db,
     `SELECT c.id, c.account_id, c.source, c.name, c.topic, c.unread_count,
-            e.value_norm, e.initials, e.tint, e.avatar_url, e.presence
+            e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
+            (SELECT MAX(i.created_at) FROM items i
+             WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0) AS last_activity_ms
      FROM containers c
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
      WHERE c.kind = 'dm' AND c.is_included = 1
-     ORDER BY c.id ASC`,
+     ORDER BY last_activity_ms DESC NULLS LAST, c.id ASC`,
   );
   return rows.map((r) => ({
     id: r.id,
@@ -81,7 +84,7 @@ export function queryDirectMessages(db: DatabaseSync): Array<DirectMessageView> 
     tint: (r.tint ?? "a") as AvatarTint,
     avatarUrl: r.avatar_url ?? undefined,
     preview: r.topic,
-    time: "Yesterday",
+    time: formatChatActivityTime(r.last_activity_ms, clock),
     unread: r.unread_count,
     presence: (r.presence ?? "unknown") as DirectMessageView["presence"],
   }));
@@ -131,36 +134,10 @@ function loadChatRowExtras(db: DatabaseSync, itemId: string, replyCount: number)
   return { attRows, replierRows };
 }
 
-const SHORT_MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-function formatChatDayLabel(createdAt: number, nowMs: number): string {
-  const dayMs = 86_400_000;
-  const diffDays = Math.floor(
-    (nowMs - (nowMs % dayMs) - (createdAt - (createdAt % dayMs))) / dayMs,
-  );
-  if (diffDays <= 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  const d = new Date(createdAt);
-  return `${String(d.getUTCDate())} ${SHORT_MONTHS[d.getUTCMonth()] ?? "Dec"}`;
-}
-
 function hydrateChatMessageRow(
   db: DatabaseSync,
   row: RawChatItemRow,
-  nowMs: number,
+  clock: ChatClock,
   compact: boolean,
 ): ChatMessageView {
   const { attRows, replierRows } = loadChatRowExtras(db, row.id, row.reply_count);
@@ -173,9 +150,9 @@ function hydrateChatMessageRow(
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,
     avatarUrl: row.sender_avatar_url ?? undefined,
-    time: formatTime(row.created_at),
+    time: formatChatMessageTime(row.created_at, clock),
     createdAt: row.created_at,
-    dayLabel: formatChatDayLabel(row.created_at, nowMs),
+    dayLabel: formatChatDayLabel(row.created_at, clock),
     compact,
     body: row.snippet,
     highlighted: (row.flags_mask & 16) !== 0,
@@ -205,7 +182,7 @@ export function queryChatMessages(
   options: {
     readonly channelId: string;
     readonly parentId?: string | undefined;
-    readonly nowMs: number;
+    readonly clock: ChatClock;
   },
 ): Array<ChatMessageView> {
   const rows =
@@ -214,7 +191,7 @@ export function queryChatMessages(
           db,
           `SELECT id, container_id, parent_item_id, sender_name, sender_email, sender_initials,
                   sender_tint, sender_avatar_url, created_at, snippet, flags_mask, reply_count, reactions_json
-           FROM items WHERE container_id = ? AND parent_item_id = ? ORDER BY created_at ASC`,
+           FROM items WHERE container_id = ? AND parent_item_id = ? ORDER BY created_at ASC, external_id ASC`,
           options.channelId,
           options.parentId,
         )
@@ -222,20 +199,24 @@ export function queryChatMessages(
           db,
           `SELECT id, container_id, parent_item_id, sender_name, sender_email, sender_initials,
                   sender_tint, sender_avatar_url, created_at, snippet, flags_mask, reply_count, reactions_json
-           FROM items WHERE container_id = ? AND parent_item_id IS NULL ORDER BY created_at ASC`,
+           FROM items WHERE container_id = ? AND parent_item_id IS NULL ORDER BY created_at ASC, external_id ASC`,
           options.channelId,
         );
 
   let prevAuthor = "";
   let prevCreatedAt = 0;
+  let prevDayLabel = "";
 
   return rows.map((row) => {
+    const dayLabel = formatChatDayLabel(row.created_at, options.clock);
     const compact =
       row.sender_name === prevAuthor &&
+      dayLabel === prevDayLabel &&
       row.created_at - prevCreatedAt <= 5 * 60_000 &&
       row.created_at >= prevCreatedAt;
     prevAuthor = row.sender_name;
     prevCreatedAt = row.created_at;
-    return hydrateChatMessageRow(db, row, options.nowMs, compact);
+    prevDayLabel = dayLabel;
+    return hydrateChatMessageRow(db, row, options.clock, compact);
   });
 }
