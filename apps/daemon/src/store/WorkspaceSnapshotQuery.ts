@@ -84,7 +84,7 @@ function querySnapshotCollections(
   const { snoozedCount, settledCount } = queryMailBucketCounts(db);
   return {
     notes: queryNoteSummaries(db, options.nowMs),
-    reminders: queryReminderSummaries(db),
+    reminders: queryReminderSummaries(db, options.nowMs),
     contacts,
     outbox,
     snoozedCount,

@@ -1,0 +1,54 @@
+// @effect-diagnostics globalDate:off
+import { DAY_MS } from "./queryRows.ts";
+
+/** When a reminder is due. For an all-day reminder `dueAt` is midnight UTC of the calendar day. */
+export interface ReminderDue {
+  readonly dueAt: number;
+  readonly isAllDay: boolean;
+}
+
+/** Returns the moment a reminder becomes due here, which is local midnight for an all-day one. */
+export function resolveDueTime(due: ReminderDue): number {
+  if (!due.isAllDay) return due.dueAt;
+  const day = new Date(due.dueAt);
+  return new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()).getTime();
+}
+
+/** An all-day reminder is overdue once its day has passed. */
+export function isReminderOverdue(due: ReminderDue, nowMs: number): boolean {
+  const today = new Date(nowMs).setHours(0, 0, 0, 0);
+  return due.isAllDay ? resolveDueTime(due) < today : due.dueAt <= nowMs;
+}
+
+function formatDay(time: number, nowMs: number): string {
+  const today = new Date(nowMs).setHours(0, 0, 0, 0);
+  const daysAhead = Math.round((new Date(time).setHours(0, 0, 0, 0) - today) / DAY_MS);
+  if (daysAhead === 0) return "Today";
+  if (daysAhead === 1) return "Tomorrow";
+  if (daysAhead === -1) return "Yesterday";
+  const isThisYear = new Date(time).getFullYear() === new Date(nowMs).getFullYear();
+  return new Date(time).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(isThisYear ? {} : { year: "numeric" }),
+  });
+}
+
+function formatClock(time: number): string {
+  return new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Formats a due date for a narrow column: the time today, the day otherwise. */
+export function formatDueShort(due: ReminderDue, nowMs: number): string {
+  const time = resolveDueTime(due);
+  const day = formatDay(time, nowMs);
+  return day === "Today" && !due.isAllDay ? formatClock(time) : day;
+}
+
+/** Formats a due date with its day and time, saying so when an open reminder is overdue. */
+export function formatDueLong(due: ReminderDue, nowMs: number, isCompleted: boolean): string {
+  const time = resolveDueTime(due);
+  const day = formatDay(time, nowMs);
+  const label = due.isAllDay ? day : `${day} ${formatClock(time)}`;
+  return !isCompleted && isReminderOverdue(due, nowMs) ? `Overdue, ${label}` : label;
+}

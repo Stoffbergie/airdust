@@ -253,21 +253,56 @@ function buildRemindersFixture(remindersDir: string, nowMs: number): void {
   NodeFS.mkdirSync(remindersDir, { recursive: true });
   const db = new DatabaseSync(dbPath);
   db.exec(`
-    CREATE TABLE ZREMCDBASELIST (Z_PK INTEGER PRIMARY KEY, ZNAME TEXT);
-    CREATE TABLE ZREMCDREMINDER (
-      Z_PK INTEGER PRIMARY KEY, ZCKIDENTIFIER TEXT, ZTITLE TEXT, ZLIST INTEGER,
-      ZDUEDATE REAL, ZFLAGGED INTEGER, ZCOMPLETED INTEGER, ZTAGS_CSV TEXT,
-      ZSECTION_NAME TEXT, Z_OPT INTEGER, ZMARKEDFORDELETION INTEGER
+    CREATE TABLE ZREMCDBASELIST (
+      Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, ZNAME TEXT, ZCKIDENTIFIER TEXT,
+      ZMARKEDFORDELETION INTEGER, ZMEMBERSHIPSOFREMINDERSINSECTIONSASDATA BLOB
     );
-    INSERT INTO ZREMCDBASELIST VALUES (1, 'Work tasks'), (2, 'Follow-ups'), (3, 'Personal');
+    CREATE TABLE ZREMCDBASESECTION (
+      Z_PK INTEGER PRIMARY KEY, ZDISPLAYNAME TEXT, ZCKIDENTIFIER TEXT, ZMARKEDFORDELETION INTEGER
+    );
+    CREATE TABLE ZREMCDREMINDER (
+      Z_PK INTEGER PRIMARY KEY, ZACCOUNT INTEGER, ZLIST INTEGER, ZCKIDENTIFIER TEXT, ZTITLE TEXT,
+      ZNOTES TEXT, ZDUEDATE REAL, ZCREATIONDATE REAL, ZCOMPLETIONDATE REAL, ZALLDAY INTEGER,
+      ZFLAGGED INTEGER, ZCOMPLETED INTEGER, ZMARKEDFORDELETION INTEGER
+    );
+    CREATE TABLE ZREMCDHASHTAGLABEL (Z_PK INTEGER PRIMARY KEY, ZNAME TEXT);
+    CREATE TABLE ZREMCDOBJECT (
+      Z_PK INTEGER PRIMARY KEY, ZREMINDER3 INTEGER, ZHASHTAGLABEL INTEGER, ZMARKEDFORDELETION INTEGER
+    );
+    INSERT INTO ZREMCDBASESECTION VALUES
+      (1, 'Launch week', 'section-launch', 0), (2, 'Contracts', 'section-contracts', 0);
+    INSERT INTO ZREMCDBASELIST VALUES
+      (1, 3, 'Work tasks', 'list-work', 0,
+       '{"memberships":[{"memberID":"rem-notarize","groupID":"section-launch","modifiedOn":1}]}'),
+      (2, 3, 'Follow-ups', 'list-followups', 0,
+       '{"memberships":[{"memberID":"rem-kessler","groupID":"section-contracts","modifiedOn":1}]}'),
+      (3, 3, 'Personal', 'list-personal', 0, NULL);
+    INSERT INTO ZREMCDHASHTAGLABEL VALUES (1, 'release'), (2, 'macos'), (3, 'legal');
+    INSERT INTO ZREMCDOBJECT VALUES (1, 1, 1, 0), (2, 1, 2, 0), (3, 2, 3, 0);
   `);
-  const dueSec = (nowMs + 3 * 3_600_000 - CORE_DATA_EPOCH_MS) / 1000;
-  db.prepare(
-    `INSERT INTO ZREMCDREMINDER VALUES (1, 'rem-notarize', 'Verify notarization staple on release DMG', 1, ?, 1, 0, 'release,macos', 'Launch week', 2, 0)`,
-  ).run(dueSec);
-  db.prepare(
-    `INSERT INTO ZREMCDREMINDER VALUES (2, 'rem-kessler', 'Follow up with Daniel Kessler on §4.2 counter-signature', 2, ?, 0, 0, 'legal', 'Contracts', 1, 0)`,
-  ).run(dueSec + 86400);
+  const createdSec = (nowMs - CORE_DATA_EPOCH_MS) / 1000;
+  const dueSec = createdSec + 3 * 3600;
+  const insert = db.prepare(
+    `INSERT INTO ZREMCDREMINDER VALUES (?, 1, ?, ?, ?, NULL, ?, ?, NULL, 0, ?, 0, 0)`,
+  );
+  insert.run(
+    1,
+    1,
+    "rem-notarize",
+    "Verify notarization staple on release DMG",
+    dueSec,
+    createdSec,
+    1,
+  );
+  insert.run(
+    2,
+    2,
+    "rem-kessler",
+    "Follow up with Daniel Kessler on §4.2 counter-signature",
+    dueSec + 86_400,
+    createdSec,
+    0,
+  );
   db.close();
 }
 

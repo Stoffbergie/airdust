@@ -185,7 +185,9 @@ CREATE TABLE IF NOT EXISTS reminders_index (
   completed INTEGER NOT NULL DEFAULT 0,
   tags_json TEXT NOT NULL DEFAULT '[]',
   section_name TEXT,
-  provider_rev TEXT NOT NULL DEFAULT '1'
+  provider_rev TEXT NOT NULL DEFAULT '1',
+  is_all_day INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS handles (

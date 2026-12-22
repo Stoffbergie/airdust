@@ -6,6 +6,7 @@ import type { SourceConfigMap } from "@airdust/contracts";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { resolveDueTime } from "../store/reminderDue.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type AppleNoteSummary,
@@ -13,15 +14,17 @@ import {
   DEFAULT_NOTES_DB,
   readAppleNotes,
 } from "./notes/noteStoreReader.ts";
-import { type ReminddRecord, readReminddStores } from "./reminders/reminddReader.ts";
-import { syncReminderInboxRows } from "./reminders/reminderInboxSync.ts";
-
-function formatShortTime(ts: number, useUtc: boolean): string {
-  const d = new Date(ts);
-  const h = useUtc ? d.getUTCHours() : d.getHours();
-  const m = useUtc ? d.getUTCMinutes() : d.getMinutes();
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
+import {
+  DEFAULT_REMINDERS_DIR,
+  fingerprintReminder,
+  type ReminddRecord,
+  readReminddStores,
+} from "./reminders/reminddReader.ts";
+import {
+  loadIndexedReminders,
+  returnReminderWhenDue,
+  syncReminderInboxRows,
+} from "./reminders/reminderInboxSync.ts";
 
 function isNoteFolderIncluded(
   folderName: string,
@@ -179,52 +182,51 @@ function hasMoreText(store: StoreDb, note: DecodedAppleNote): boolean {
   return !note.isAttachmentMissing || withStoredBody(store, note).bodyText !== note.bodyText;
 }
 
-function indexReminderRow(
-  store: StoreDb,
-  accountId: string,
-  rem: ReminddRecord,
-  useUtc: boolean,
-): void {
-  const dueLabel = rem.dueAtMs !== undefined ? formatShortTime(rem.dueAtMs, useUtc) : null;
+const REMINDERS_ACCOUNT_ID = "reminders:icloud";
+
+function indexReminderRow(store: StoreDb, reminder: ReminddRecord): void {
+  const { due, sectionName } = reminder;
   store.db
     .prepare(
       `INSERT OR REPLACE INTO reminders_index(
-         id, account_id, list_key, list_name, title, due_at, due_label, flagged,
-         completed, tags_json, section_name, provider_rev
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         id, account_id, list_key, list_name, title, due_at, is_all_day, flagged,
+         completed, tags_json, section_name, notes, provider_rev
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
-      rem.id,
-      accountId,
-      rem.listKey,
-      rem.listName,
-      rem.title,
-      rem.dueAtMs ?? null,
-      dueLabel,
-      rem.flagged ? 1 : 0,
-      rem.completed ? 1 : 0,
-      JSON.stringify(rem.tags),
-      rem.sectionName ?? null,
-      rem.providerRev,
+      reminder.id,
+      REMINDERS_ACCOUNT_ID,
+      reminder.listKey,
+      reminder.listName,
+      reminder.title,
+      due?.dueAt ?? null,
+      due?.isAllDay === true ? 1 : 0,
+      reminder.flagged ? 1 : 0,
+      reminder.completed ? 1 : 0,
+      JSON.stringify(reminder.tags),
+      sectionName ?? null,
+      reminder.notes,
+      fingerprintReminder(reminder),
     );
+  store.deleteItem(`item-${reminder.id}`);
   store.upsertItem({
-    id: `item-${rem.id}`,
-    accountId,
+    id: `item-${reminder.id}`,
+    accountId: REMINDERS_ACCOUNT_ID,
     source: "reminders",
     kind: "reminder",
-    threadId: rem.id,
-    containerId: rem.listKey,
-    externalId: rem.id,
-    globalKey: rem.id,
+    threadId: reminder.id,
+    containerId: reminder.listKey,
+    externalId: reminder.id,
+    globalKey: reminder.id,
     senderSubjectId: "reminders:self",
-    senderName: rem.listName,
+    senderName: reminder.listName,
     senderEmail: "",
     senderInitials: "RM",
     senderTint: "c",
-    createdAt: rem.dueAtMs ?? Date.now(),
-    subject: rem.title,
-    snippet: `${rem.listName}${rem.sectionName !== undefined ? ` · ${rem.sectionName}` : ""}`,
-    bodyText: `${rem.title} ${rem.tags.join(" ")}`,
+    createdAt: due === undefined ? reminder.createdAtMs : resolveDueTime(due),
+    subject: reminder.title,
+    snippet: [sectionName, reminder.notes].filter(Boolean).join(" · ").slice(0, 140),
+    bodyText: [sectionName, reminder.notes, ...reminder.tags].filter(Boolean).join("\n"),
     bodyState: 1,
   });
 }
@@ -266,37 +268,53 @@ export function syncNotesFromDisk(
   });
 }
 
-/** Syncs Apple Reminders read-only from `remindd` SQLite into `reminders_index` and FTS5. */
+/**
+ * Brings the stored reminders in line with Apple Reminders and shows due ones in the inbox. Throws
+ * after storing what it could read when one of the stores is unreadable, or when all are gone.
+ */
 export function syncRemindersFromDisk(
   store: StoreDb,
-  remindersDir?: string,
+  remindersDir = DEFAULT_REMINDERS_DIR,
   isFixture = false,
-): number {
+): void {
+  const indexed = loadIndexedReminders(store);
+  const readout = readReminddStores(remindersDir);
+  if (readout === undefined) {
+    if (indexed.size === 0) return;
+    throw new Error("The Apple Reminders stores were read before but cannot be found now.");
+  }
   const cfg = querySourceConfigs(store.db).reminders;
-  const reminders = readReminddStores(remindersDir).filter((rem) =>
-    isReminderListIncluded(rem.listName, cfg, isFixture),
+  const reminders = readout.reminders.filter((reminder) =>
+    isReminderListIncluded(reminder.listName, cfg, isFixture),
   );
+  const changed = reminders.filter(
+    (reminder) => indexed.get(reminder.id)?.provider_rev !== fingerprintReminder(reminder),
+  );
+  const currentIds = new Set(reminders.map((reminder) => reminder.id));
+  const missing = [...indexed.values()].filter((row) => !currentIds.has(row.id));
+  const isUnread = (row: { readonly list_key: string }) =>
+    readout.readError !== undefined && !readout.listKeys.has(row.list_key);
+  const unreadIds = missing.filter(isUnread).map((row) => row.id);
+  const removedIds = missing.filter((row) => !isUnread(row)).map((row) => row.id);
   store.transaction(() => {
-    const activeIds = new Set(reminders.map((r) => r.id));
-    if (reminders.length > 0) {
-      ensureSystemAccount(store, "reminders:icloud", "reminders", "Apple Reminders");
-      for (const rem of reminders) {
-        indexReminderRow(store, "reminders:icloud", rem, isFixture);
-      }
+    if (changed.length > 0) {
+      ensureSystemAccount(store, REMINDERS_ACCOUNT_ID, "reminders", "Apple Reminders");
     }
-    const existing = sqlAll<{ readonly id: string }>(store.db, `SELECT id FROM reminders_index`);
-    let removed = 0;
-    for (const row of existing) {
-      if (!activeIds.has(row.id)) {
-        store.db.prepare(`DELETE FROM reminders_index WHERE id = ?`).run(row.id);
-        store.deleteItem(`item-${row.id}`);
-        removed += 1;
-      }
+    for (const reminder of changed) {
+      const { id, due } = reminder;
+      const hasNewDate = indexed.has(id) && indexed.get(id)?.due_at !== due?.dueAt;
+      indexReminderRow(store, reminder);
+      if (due !== undefined && hasNewDate) returnReminderWhenDue(store, id, due);
     }
-    syncReminderInboxRows(store, reminders, cfg.surfaceInInbox, isFixture);
-    if (reminders.length > 0 || removed > 0) {
-      store.bumpRevision();
+    for (const id of removedIds) {
+      store.db.prepare(`DELETE FROM reminders_index WHERE id = ?`).run(id);
+      store.deleteItem(`item-${id}`);
     }
+    const hasInboxChanged = syncReminderInboxRows(store, reminders, {
+      surfaceInInbox: cfg.surfaceInInbox,
+      unreadIds,
+    });
+    if (changed.length + removedIds.length > 0 || hasInboxChanged) store.bumpRevision();
   });
-  return reminders.length;
+  if (readout.readError !== undefined) throw readout.readError;
 }

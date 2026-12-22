@@ -120,9 +120,12 @@ function useOverlayState() {
 
 /** Local selection, navigation, and overlay state for `useAirdustWorkspace`. */
 export function useWorkspaceUiState() {
+  const [selectedReminderId, setSelectedReminderId] = useState<string | null>(null);
   return {
     ...useSelectionState(),
     ...useOverlayState(),
     calendarVisibility: useCalendarVisibility(),
+    selectedReminderId,
+    setSelectedReminderId,
   };
 }

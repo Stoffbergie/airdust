@@ -176,6 +176,9 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
       } else if (targetSection === "calendar" && targetId !== undefined) {
         ctx.openCalendarEvent(targetId);
       }
+      if (targetSection === "reminders" && targetId !== undefined) {
+        ctx.setSelectedReminderId(targetId);
+      }
       if (channelId !== undefined) ctx.setActiveChannelId(channelId);
       if (targetSection === "chats" && targetId !== undefined) {
         ctx.focusChatMessage(targetId, threadParentId ?? null);

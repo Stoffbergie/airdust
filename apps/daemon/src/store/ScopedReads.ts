@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { queryMailThreadMessages } from "./MailDetailQuery.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { resolveDueTime } from "./reminderDue.ts";
 import { findEvent } from "./ScopedEvents.ts";
 import {
   type AccountFilter,
@@ -189,17 +190,25 @@ function readStoredItem(
     return { kind: "note", ...base, text, updatedAt: formatLocalIso(item.created_at) };
   }
   if (item.source !== "reminders") return undefined;
-  const reminder = sqlGet<{ readonly due_at: number | null; readonly completed: number }>(
+  const reminder = sqlGet<{
+    readonly list_name: string;
+    readonly due_at: number | null;
+    readonly is_all_day: number;
+    readonly completed: number;
+  }>(
     db,
-    `SELECT due_at, completed FROM reminders_index WHERE id = ?`,
+    `SELECT list_name, due_at, is_all_day, completed FROM reminders_index WHERE id = ?`,
     item.thread_id,
   );
   const dueAt = reminder?.due_at ?? undefined;
+  const allDay = reminder?.is_all_day === 1;
   return {
     kind: "reminder",
     ...base,
-    list: item.snippet,
-    dueAt: dueAt === undefined ? undefined : formatLocalIso(dueAt),
+    list: reminder?.list_name,
+    dueAt:
+      dueAt === undefined ? undefined : formatLocalIso(resolveDueTime({ dueAt, isAllDay: allDay })),
+    allDay,
     completed: reminder?.completed === 1,
   };
 }
