@@ -1,4 +1,5 @@
-import { CalendarDays, CheckSquare, FileText } from "lucide-react";
+import { CalendarDays, CheckSquare, FileText, Unplug } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
@@ -45,6 +46,46 @@ function AccountSourceIcon({ account }: { readonly account: AccountSummary }) {
   }
 }
 
+function AgentAccountRow({
+  icon,
+  name,
+  details,
+  allowed,
+  disabled,
+  onChange,
+}: {
+  readonly icon: ReactNode;
+  readonly name: string;
+  readonly details: string;
+  readonly allowed: boolean;
+  readonly disabled: boolean;
+  readonly onChange: (enabled: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-hairline py-[13px] last:border-b-0">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {icon}
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span
+            className={`truncate text-[14px] font-medium ${allowed && !disabled ? "text-ink" : "text-ink-muted"}`}
+          >
+            {name}
+          </span>
+          {details.length > 0 && (
+            <span className="truncate text-[12.5px] text-ink-muted">{details}</span>
+          )}
+        </div>
+      </div>
+      <ToggleSwitch
+        checked={allowed}
+        disabled={disabled}
+        onChange={onChange}
+        label={details.length > 0 ? `${name} ${details}` : name}
+      />
+    </div>
+  );
+}
+
 interface AgentAccountListProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly allowedIds: ReadonlyArray<string>;
@@ -67,44 +108,42 @@ export function AgentAccountList({
     ...available.filter((acc) => !acc.isPersonal),
     ...available.filter((acc) => acc.isPersonal),
   ];
-  if (ordered.length === 0) {
+  const goneIds = allowedIds.filter((id) => !available.some((acc) => acc.id === id));
+  if (ordered.length === 0 && goneIds.length === 0) {
     return <div className="py-3 text-[13px] text-ink-muted">No accounts are set up yet.</div>;
   }
-  return ordered.map((acc) => {
-    const allowed = !disabled && allowedSet.has(acc.id);
-    const { primary, secondary } = describeAccount(acc);
-    const details = [
-      secondary,
-      acc.isPersonal ? "Private" : undefined,
-      acc.enabled ? undefined : "Off now",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    return (
-      <div
-        key={acc.id}
-        className="flex items-center justify-between gap-3 border-b border-hairline py-[13px] last:border-b-0"
-      >
-        <div className="flex min-w-0 items-center gap-2.5">
-          <AccountSourceIcon account={acc} />
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span
-              className={`truncate text-[14px] font-medium ${allowed ? "text-ink" : "text-ink-muted"}`}
-            >
-              {primary}
-            </span>
-            {details.length > 0 && (
-              <span className="truncate text-[12.5px] text-ink-muted">{details}</span>
-            )}
-          </div>
-        </div>
-        <ToggleSwitch
-          checked={allowed}
+  return (
+    <>
+      {ordered.map((acc) => {
+        const { primary, secondary } = describeAccount(acc);
+        const details = [
+          secondary,
+          acc.isPersonal ? "Private" : undefined,
+          acc.enabled ? undefined : "Off now",
+        ];
+        return (
+          <AgentAccountRow
+            key={acc.id}
+            icon={<AccountSourceIcon account={acc} />}
+            name={primary}
+            details={details.filter(Boolean).join(" · ")}
+            allowed={allowedSet.has(acc.id)}
+            disabled={disabled}
+            onChange={(enabled) => onChange(acc.id, enabled)}
+          />
+        );
+      })}
+      {goneIds.map((id) => (
+        <AgentAccountRow
+          key={id}
+          icon={<Unplug size={15} strokeWidth={1.85} className="shrink-0 text-ink-muted" />}
+          name={id}
+          details="No longer set up"
+          allowed
           disabled={disabled}
-          onChange={(enabled) => onChange(acc.id, enabled)}
-          label={details.length > 0 ? `${primary} ${details}` : primary}
+          onChange={(enabled) => onChange(id, enabled)}
         />
-      </div>
-    );
-  });
+      ))}
+    </>
+  );
 }

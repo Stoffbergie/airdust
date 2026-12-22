@@ -194,7 +194,9 @@ export function AgentDetailPane({
 
           <div className="mb-7">
             <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
-              Accounts this agent can read
+              {revoked && !agent.isAltered
+                ? "Restoring gives back"
+                : "Accounts this agent can read"}
             </div>
             <AgentAccountList
               accounts={accounts}

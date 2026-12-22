@@ -1,8 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeCrypto from "node:crypto";
 
-import { type GrantableAccount, queryGrantableAccounts } from "../store/AgentConnectionQueries.ts";
-import { sqlGet } from "../store/queryRows.ts";
+import {
+  type GrantableAccount,
+  queryGrantableAccounts,
+  queryKnownAccounts,
+} from "../store/AgentConnectionQueries.ts";
+import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { timingSafeTokenMatch } from "./httpHelpers.ts";
 
@@ -55,9 +59,24 @@ function loadConnectionSummary(store: StoreDb, agentId: string) {
   }>(store.db, `SELECT name, account_ids_json, revoked FROM connections WHERE id = ?`, agentId);
 }
 
+const STATE_NOTES = { on: "", off: " (off now)", gone: " (no longer set up)" };
+
 function describeAccount(account: GrantableAccount): string {
-  const name = sanitizeLabel(account.name, account.id);
+  const name = sanitizeLabel(account.name, account.id) + STATE_NOTES[account.state];
   return account.isPrivate ? `private ${name}` : name;
+}
+
+function summarizeAccess(granted: ReadonlyArray<GrantableAccount>): string {
+  if (granted.length === 0) {
+    return "no account access";
+  }
+  const mustBeNamed = (acc: GrantableAccount) => acc.isPrivate || acc.state !== "on";
+  const named = granted.filter(mustBeNamed);
+  const ordered = [...named, ...granted.filter((acc) => !mustBeNamed(acc))];
+  const visibleCount = Math.max(3, named.length);
+  const shown = ordered.slice(0, visibleCount).map(describeAccount).join(", ");
+  const hiddenCount = granted.length - visibleCount;
+  return `access to ${shown}${hiddenCount > 0 ? ` (+${String(hiddenCount)} more)` : ""}`;
 }
 
 function evaluateConnectConfirmation(
@@ -69,26 +88,10 @@ function evaluateConnectConfirmation(
     ? new Set(params["accountIds"].filter((v): v is string => typeof v === "string"))
     : new Set<string>();
   const granted = queryGrantableAccounts(store.db).filter((acc) => requested.has(acc.id));
-  const fingerprint = JSON.stringify(granted);
-  if (granted.length === 0) {
-    return {
-      required: true,
-      reason: `connect agent ${clientLabel} with no account access`,
-      fingerprint,
-    };
-  }
-  const privateFirst = [
-    ...granted.filter((acc) => acc.isPrivate),
-    ...granted.filter((acc) => !acc.isPrivate),
-  ];
-  const visibleCount = Math.max(3, granted.filter((acc) => acc.isPrivate).length);
-  const shown = privateFirst.slice(0, visibleCount).map(describeAccount).join(", ");
-  const hiddenCount = granted.length - visibleCount;
-  const summary = hiddenCount > 0 ? `${shown} (+${String(hiddenCount)} more)` : shown;
   return {
     required: true,
-    reason: `connect agent ${clientLabel} with access to ${summary}`,
-    fingerprint,
+    reason: `connect agent ${clientLabel} with ${summarizeAccess(granted)}`,
+    fingerprint: JSON.stringify(granted),
   };
 }
 
@@ -115,6 +118,17 @@ function evaluateSetAccountConfirmation(
   };
 }
 
+/**
+ * Reads a connection's saved accounts, including ones that would be readable again if they came
+ * back.
+ */
+function querySavedAccounts(store: StoreDb, accountIdsJson: string): Array<GrantableAccount> {
+  const known = new Map(queryKnownAccounts(store.db).map((acc) => [acc.id, acc]));
+  return parseJsonSafe<Array<string>>(accountIdsJson, []).map(
+    (id) => known.get(id) ?? { id, name: id, isPrivate: false, state: "gone" },
+  );
+}
+
 function evaluateSetRevokedConfirmation(
   store: StoreDb,
   params: Record<string, unknown>,
@@ -127,10 +141,11 @@ function evaluateSetRevokedConfirmation(
   if (conn === undefined || conn.revoked === 0) {
     return { required: false };
   }
+  const granted = querySavedAccounts(store, conn.account_ids_json);
   return {
     required: true,
-    reason: `restore access for ${sanitizeLabel(conn.name, "agent")}`,
-    fingerprint: JSON.stringify([agentId, conn.revoked]),
+    reason: `restore ${sanitizeLabel(conn.name, "agent")} with ${summarizeAccess(granted)}`,
+    fingerprint: JSON.stringify([agentId, conn.revoked, conn.account_ids_json, granted]),
   };
 }
 
