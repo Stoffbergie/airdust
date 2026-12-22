@@ -28,6 +28,7 @@ interface OnboardingOverlayProps {
   readonly daemonMode: "live" | "local-fixtures";
   readonly permissions: SystemPermissionsState;
   readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly firstSyncPending: boolean;
   readonly sources: ReadonlyArray<SourceStatusSummary>;
   readonly notes: ReadonlyArray<NoteSummaryView>;
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
@@ -130,6 +131,7 @@ function CoreSourceStep(
         daemonMode={props.daemonMode}
         permissions={props.permissions}
         accounts={props.accounts}
+        firstSyncPending={props.firstSyncPending}
         initialConfig={props.sourceConfigs.mail}
         fromSettings={props.fromSettings}
         onBack={() => props.onBack("choose")}

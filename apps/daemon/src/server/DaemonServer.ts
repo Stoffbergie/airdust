@@ -178,9 +178,7 @@ export class DaemonServer {
     parsedUrl: URL,
   ): void {
     const qTok = parsedUrl.searchParams.get("uiToken") ?? undefined;
-    if (!this.verifyUiRequestBoundary(req, res, false, qTok)) {
-      return;
-    }
+    if (!this.verifyUiRequestBoundary(req, res, false, qTok)) return;
     res.writeHead(200, {
       "content-type": "text/event-stream",
       "cache-control": "no-cache",
@@ -293,6 +291,7 @@ export class DaemonServer {
     } finally {
       process.umask(prevUmask);
     }
+    this.runtime.startLiveSync();
     return {
       port: this.actualPort,
       socketPath: this.socketPath,
@@ -302,6 +301,7 @@ export class DaemonServer {
   }
 
   async stop(): Promise<void> {
+    this.runtime.stopLiveSync();
     for (const client of this.sseClients) {
       client.end();
     }

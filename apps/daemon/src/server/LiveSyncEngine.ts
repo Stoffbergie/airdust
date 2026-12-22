@@ -1,0 +1,160 @@
+// @effect-diagnostics globalDate:off globalTimers:off
+import {
+  type ChatUnlockRpcResult,
+  lockAllChatSessions,
+  syncLiveEventKitAsync,
+  syncUnlockedChatProviders,
+  unlockAndSyncSlack,
+  unlockAndSyncTeams,
+} from "../adapters/chatSyncCoordinator.ts";
+import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
+import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
+
+const FIRST_SYNC_DELAY_MS = 3000;
+const CHAT_SYNC_INTERVAL_MS = 60_000;
+
+interface LiveSyncEngineOptions {
+  readonly store: StoreDb;
+  readonly intervalMs: number;
+  readonly onChanged: () => void;
+  readonly runOutboxTick: () => Promise<void>;
+}
+
+/** Keeps the store in step with local macOS sources while the daemon keeps answering requests. */
+export class LiveSyncEngine {
+  private readonly options: LiveSyncEngineOptions;
+  private firstSyncTimer: ReturnType<typeof setTimeout> | undefined;
+  private syncTimer: ReturnType<typeof setInterval> | undefined;
+  private runningPass: Promise<void> | undefined;
+  private queuedPass: Promise<void> | undefined;
+  private mailReingestRequests = 0;
+  private mailReingestsDone = 0;
+  private eventKitInFlight = false;
+  private chatSyncInFlight = false;
+  private lastChatSyncAtMs = 0;
+  private eventKitStatus: LiveSyncState["eventKitStatus"] = "unknown";
+  private firstSyncDone: boolean;
+  private stopped = false;
+
+  constructor(options: LiveSyncEngineOptions) {
+    this.options = options;
+    this.firstSyncDone = hasFinishedFirstSync(options.store);
+  }
+
+  /** Starts syncing shortly after launch, leaving the window time to load what is stored already. */
+  start(): void {
+    if (this.options.intervalMs <= 0) return;
+    this.firstSyncTimer = setTimeout(() => void this.tick(), FIRST_SYNC_DELAY_MS);
+    this.syncTimer = setInterval(() => void this.tick(), this.options.intervalMs);
+    this.syncTimer.unref();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    clearTimeout(this.firstSyncTimer);
+    clearInterval(this.syncTimer);
+    lockAllChatSessions();
+  }
+
+  state(): LiveSyncState {
+    return {
+      eventKitStatus: this.eventKitStatus,
+      firstSyncPending: this.options.intervalMs > 0 && !this.firstSyncDone,
+    };
+  }
+
+  /** Resolves once a provider pass that began after this call has finished. */
+  requestProviderSync(options: { readonly reingestMail: boolean }): Promise<void> {
+    if (options.reingestMail) this.mailReingestRequests += 1;
+    if (this.runningPass === undefined) return this.startPass();
+    this.queuedPass ??= this.runningPass.then(() => {
+      this.queuedPass = undefined;
+      return this.runningPass ?? this.startPass();
+    });
+    return this.queuedPass;
+  }
+
+  async refreshEventKit(): Promise<void> {
+    if (this.stopped || this.eventKitInFlight) return;
+    this.eventKitInFlight = true;
+    try {
+      const outcome = await syncLiveEventKitAsync(this.options.store);
+      const status = outcome.status === "unavailable" ? this.eventKitStatus : outcome.status;
+      const statusChanged = status !== this.eventKitStatus;
+      this.eventKitStatus = status;
+      if ((outcome.changed || statusChanged) && !this.stopped) this.options.onChanged();
+    } catch (err) {
+      reportSyncError("calendar", err);
+    } finally {
+      this.eventKitInFlight = false;
+    }
+  }
+
+  async unlockTeams(): Promise<ChatUnlockRpcResult> {
+    const result = await unlockAndSyncTeams(this.options.store);
+    if (result.ok) this.options.onChanged();
+    return result;
+  }
+
+  async unlockSlack(): Promise<ChatUnlockRpcResult> {
+    const result = await unlockAndSyncSlack(this.options.store);
+    if (result.ok) this.options.onChanged();
+    return result;
+  }
+
+  private async tick(): Promise<void> {
+    void this.refreshEventKit();
+    void this.refreshChat();
+    await this.requestProviderSync({ reingestMail: false });
+    if (!this.stopped) await this.options.runOutboxTick();
+  }
+
+  private startPass(): Promise<void> {
+    this.runningPass = this.runProviderSync()
+      .catch((err: unknown) => reportSyncError("provider", err))
+      .finally(() => {
+        this.runningPass = undefined;
+      });
+    return this.runningPass;
+  }
+
+  private async runProviderSync(): Promise<void> {
+    const { store, onChanged } = this.options;
+    const reingestRequests = this.mailReingestRequests;
+    let notifiedRevision = store.revision;
+    await runLiveSyncPass(store, {
+      nowMs: Date.now(),
+      reingestMail: reingestRequests > this.mailReingestsDone,
+      shouldStop: () => this.stopped,
+      onMailRead: () => {
+        this.mailReingestsDone = reingestRequests;
+      },
+      onProviderSynced: () => {
+        if (store.revision === notifiedRevision) return;
+        notifiedRevision = store.revision;
+        onChanged();
+      },
+    });
+    if (this.firstSyncDone || this.stopped) return;
+    markFirstSyncFinished(store, Date.now());
+    this.firstSyncDone = true;
+    onChanged();
+  }
+
+  private async refreshChat(): Promise<void> {
+    const now = Date.now();
+    if (this.chatSyncInFlight || now - this.lastChatSyncAtMs < CHAT_SYNC_INTERVAL_MS) return;
+    this.chatSyncInFlight = true;
+    this.lastChatSyncAtMs = now;
+    try {
+      const changed = await syncUnlockedChatProviders(this.options.store);
+      if (changed && !this.stopped) this.options.onChanged();
+    } catch (err) {
+      reportSyncError("chat", err);
+    } finally {
+      this.chatSyncInFlight = false;
+    }
+  }
+}

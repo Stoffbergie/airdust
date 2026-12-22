@@ -32,6 +32,7 @@ interface InboxWorkspaceViewProps {
   readonly peekCache: Readonly<Record<string, HoverPeekView>>;
   readonly totalIndexedItems: number;
   readonly hasAccounts?: boolean | undefined;
+  readonly readingFirstTime: boolean;
   readonly nextUpcomingEvent?: { readonly title: string; readonly timeLabel: string } | undefined;
   readonly allowSend: boolean;
   readonly shortcutsDisabled?: boolean | undefined;
@@ -148,6 +149,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         accountFilter={props.accountFilter}
         totalIndexedItems={props.totalIndexedItems}
         hasAccounts={props.hasAccounts}
+        readingFirstTime={props.readingFirstTime}
         nextUpcomingEvent={props.nextUpcomingEvent}
         onClearFilter={props.onClearFilter}
         onOpenSources={props.onOpenSources}
