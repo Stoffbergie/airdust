@@ -128,7 +128,11 @@ function useOverlayState() {
   const [{ activeModal, composedEmail }, setModal] = useState<OpenModal>({ activeModal: null });
   const setActiveModal = useCallback((next: ActiveModal) => setModal({ activeModal: next }), []);
   const openCompose = useCallback(
-    (email: SavedEmail) => setModal({ activeModal: "compose", composedEmail: email }),
+    (email: SavedEmail, options?: { readonly onlyIfNothingIsOpen: boolean }) =>
+      setModal((open) => {
+        if (options?.onlyIfNothingIsOpen === true && open.activeModal !== null) return open;
+        return { activeModal: "compose", composedEmail: email };
+      }),
     [],
   );
   const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);

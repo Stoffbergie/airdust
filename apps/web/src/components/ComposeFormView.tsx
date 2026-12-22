@@ -17,6 +17,7 @@ interface ComposeFormViewProps {
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly current: EmailDraft;
   readonly canSend: boolean;
+  readonly targetRef: RefObject<HTMLInputElement | null>;
   readonly textareaRef: RefObject<HTMLTextAreaElement | null>;
   readonly fileInputRef: RefObject<HTMLInputElement | null>;
   readonly onChangeFrom: (address: string) => void;
@@ -31,6 +32,7 @@ interface ComposeFormViewProps {
 }
 
 function ComposeRecipientRows(props: {
+  readonly targetRef: RefObject<HTMLInputElement | null>;
   readonly draft: EmailDraft;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly onUpdate: (patch: Partial<EmailDraft>) => void;
@@ -43,6 +45,7 @@ function ComposeRecipientRows(props: {
       <ComposeRecipientRow
         label="To"
         value={draft.target}
+        inputRef={props.targetRef}
         contacts={contacts}
         onChange={(target) => onUpdate({ target })}
       >
@@ -100,6 +103,27 @@ function ComposeFromRow(props: {
       ) : (
         <span className="text-ink-muted">No mail account configured</span>
       )}
+    </div>
+  );
+}
+
+function ComposeAttachments(props: {
+  readonly files: EmailDraft["attachments"];
+  readonly isAttaching: boolean;
+  readonly onChange: (files: EmailDraft["attachments"]) => void;
+}) {
+  if (props.files.length === 0 && !props.isAttaching) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      {props.files.map((file) => (
+        <AttachmentChip
+          key={file.id}
+          name={file.name}
+          size={formatFileSize(file.sizeBytes)}
+          onRemove={() => props.onChange(props.files.filter(({ id }) => id !== file.id))}
+        />
+      ))}
+      {props.isAttaching && <span className="text-[12.5px] text-ink-muted">Attaching…</span>}
     </div>
   );
 }
@@ -166,6 +190,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
 
       <ComposeRecipientRows
         key={props.draftId}
+        targetRef={props.targetRef}
         draft={props.current}
         contacts={props.contacts}
         onUpdate={props.onUpdateCurrent}
@@ -201,6 +226,11 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         {activeAccount !== undefined && (
           <div className="pt-1 text-[12px] text-ink-muted">{activeAccount.displayName}</div>
         )}
+        {props.current.original !== undefined && (
+          <blockquote className="mt-3 border-l border-hairline-strong pl-3 text-[12.5px] leading-[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-muted">
+            {props.current.original.preview}
+          </blockquote>
+        )}
         <input
           ref={props.fileInputRef}
           type="file"
@@ -211,23 +241,11 @@ export function ComposeFormView(props: ComposeFormViewProps) {
             e.target.value = "";
           }}
         />
-        {(props.current.attachments.length > 0 || props.isAttaching) && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {props.current.attachments.map((file) => (
-              <AttachmentChip
-                key={file.id}
-                name={file.name}
-                size={formatFileSize(file.sizeBytes)}
-                onRemove={() =>
-                  props.onUpdateCurrent({
-                    attachments: props.current.attachments.filter((i) => i.id !== file.id),
-                  })
-                }
-              />
-            ))}
-            {props.isAttaching && <span className="text-[12.5px] text-ink-muted">Attaching…</span>}
-          </div>
-        )}
+        <ComposeAttachments
+          files={props.current.attachments}
+          isAttaching={props.isAttaching}
+          onChange={(attachments) => props.onUpdateCurrent({ attachments })}
+        />
       </div>
 
       <ComposeFooterBar

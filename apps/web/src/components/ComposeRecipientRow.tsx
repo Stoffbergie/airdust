@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { completeRecipient, currentRecipientQuery } from "../lib/recipientInput.ts";
@@ -26,13 +26,15 @@ export function ComposeRecipientRow(props: {
   readonly value: string;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly onChange: (next: string) => void;
+  readonly inputRef?: RefObject<HTMLInputElement | null> | undefined;
   readonly children?: ReactNode;
 }) {
   const [showList, setShowList] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const [movedCursor, setCursor] = useState<number>();
   const cursor = movedCursor ?? props.value.length;
-  const inputRef = useRef<HTMLInputElement>(null);
+  const ownRef = useRef<HTMLInputElement>(null);
+  const inputRef = props.inputRef ?? ownRef;
   const query = currentRecipientQuery(props.value, cursor);
   const matches = showList ? findContacts(props.contacts, query) : [];
 

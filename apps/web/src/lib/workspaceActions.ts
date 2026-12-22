@@ -9,6 +9,8 @@ import type {
   RsvpHorizonView,
 } from "@airdust/contracts";
 
+import type { ForwardedOriginal } from "./composeHelpers.ts";
+import { createForwardMailAction } from "./forwardMailAction.ts";
 import { createHeldMailActions, putBackMail } from "./heldMailActions.ts";
 import {
   describeWakeTime,
@@ -55,7 +57,10 @@ export interface WorkspaceActionContext {
   readonly setActiveChannelId: (id: string) => void;
   readonly focusChatMessage: (messageId: string, threadParentId: string | null) => void;
   readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;
-  readonly openCompose: (email: SavedEmail) => void;
+  readonly openCompose: (
+    email: SavedEmail,
+    options?: { readonly onlyIfNothingIsOpen: boolean },
+  ) => void;
   readonly openMail: (inboxId: string) => void;
 }
 
@@ -81,6 +86,7 @@ export interface StageNewMailInput {
   readonly subject: string;
   readonly body: string;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
+  readonly original?: ForwardedOriginal | undefined;
 }
 
 async function reloadMailDetail(ctx: WorkspaceActionContext, inboxId: string): Promise<void> {
@@ -246,6 +252,7 @@ export function createWorkspaceActions(ctx: WorkspaceActionContext) {
     ...createChatActions(ctx),
     ...createCalendarActions(ctx),
     ...createDraftActions(ctx),
+    ...createForwardMailAction(ctx),
     ...createHeldMailActions(
       ctx,
       (inboxId) => reloadMailDetail(ctx, inboxId),

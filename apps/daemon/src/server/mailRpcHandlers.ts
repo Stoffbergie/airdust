@@ -1,3 +1,4 @@
+import { prepareForward } from "../outbox/forwardMail.ts";
 import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { stageReplyToThread } from "../outbox/stageReply.ts";
 import { stageNewMail } from "../store/InboxMutations.ts";
@@ -13,7 +14,7 @@ function reportStaged(ctx: DaemonRpcContext, staged: unknown): unknown {
   return staged;
 }
 
-/** RPC handlers that read mail and queue written mail, registered on `DaemonRpcHandlers`. */
+/** RPC handlers that read, prepare and queue mail, registered on `DaemonRpcHandlers`. */
 export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "mail.getMessage": (ctx, p) =>
     queryMailThreadMessage(ctx.store.db, str(p, "inboxId"), str(p, "messageId"), ctx.nowMs()) ??
@@ -38,6 +39,8 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
     });
     return reportStaged(ctx, staged);
   },
+  "mail.prepareForward": (ctx, p) =>
+    prepareForward(ctx.store, ctx.dataDir, str(p, "inboxId"), optStr(p, "itemId")),
   "mail.stageNew": (ctx, p) => {
     const staged = stageNewMail(ctx.store, {
       ...resolveMailAccount(ctx.store, p),
@@ -47,6 +50,7 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
       subject: str(p, "subject"),
       body: str(p, "body"),
       attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
+      original: requireOutgoingFiles(ctx.dataDir, p["original"] && [p["original"]])[0],
     });
     return reportStaged(ctx, staged);
   },

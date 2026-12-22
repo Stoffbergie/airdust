@@ -227,6 +227,7 @@ export function stageNewMail(
     readonly subject: string;
     readonly body: string;
     readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
+    readonly original?: OutgoingFile | undefined;
   },
 ): { readonly outboxId: string; readonly state: string } {
   const to = requireMailAddresses(options.to);

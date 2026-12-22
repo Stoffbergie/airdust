@@ -97,7 +97,7 @@ function buildBodyParts(
   readonly contentTypeHeader: string;
   readonly body: string;
 } {
-  const plainText = original === undefined ? bodyText : `${bodyText}\n\n${original.text}`;
+  const plainText = [bodyText, original?.text ?? ""].filter((text) => text !== "").join("\n\n");
   const plainB64 = foldBase64(Buffer.from(plainText, "utf8").toString("base64"));
   const renderedHtml = renderMailHtmlFromMarkdown(bodyText, original?.html);
   if (renderedHtml === null) {
@@ -165,7 +165,7 @@ function attachmentNameParameters(name: string): {
   };
 }
 
-function buildAttachmentPart(attachment: Rfc822Attachment): string {
+function buildAttachmentPart(attachment: Rfc822Attachment, contentId?: string): string {
   const nameParameters = attachmentNameParameters(attachment.name);
   const mimeType = NOT_BASE64_TYPE_RE.test(attachment.mimeType)
     ? "application/octet-stream"
@@ -173,25 +173,37 @@ function buildAttachmentPart(attachment: Rfc822Attachment): string {
   return [
     `Content-Type: ${mimeType};\r\n ${nameParameters.type}`,
     "Content-Transfer-Encoding: base64",
-    `Content-Disposition: attachment;\r\n ${nameParameters.disposition}`,
+    ...(contentId === undefined ? [] : [`Content-ID: <${contentId}>`]),
+    `Content-Disposition: ${contentId === undefined ? "attachment" : "inline"};\r\n ${nameParameters.disposition}`,
     "",
     foldBase64(Buffer.from(attachment.bytes).toString("base64")),
   ].join("\r\n");
 }
 
-function buildMessageParts(input: Rfc822MessageInput): ReturnType<typeof buildBodyParts> {
-  const text = buildBodyParts(input.bodyText, input.original);
-  const attachments = input.attachments ?? [];
-  if (attachments.length === 0) return text;
-  const boundary = `airdust-mix-${NodeCrypto.randomBytes(12).toString("hex")}`;
-  const parts = [
-    `${text.contentTypeHeader}\r\n\r\n${text.body}`,
-    ...attachments.map(buildAttachmentPart),
-  ];
+type BodyPart = ReturnType<typeof buildBodyParts>;
+
+function joinParts(
+  kind: "mixed" | "related",
+  first: BodyPart,
+  others: ReadonlyArray<string>,
+): BodyPart {
+  if (others.length === 0) return first;
+  const boundary = `airdust-${kind}-${NodeCrypto.randomBytes(12).toString("hex")}`;
+  const parts = [`${first.contentTypeHeader}\r\n\r\n${first.body}`, ...others];
+  const rootType = kind === "related" ? ' type="multipart/alternative";' : "";
   return {
-    contentTypeHeader: `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    contentTypeHeader: `Content-Type: multipart/${kind};${rootType} boundary="${boundary}"`,
     body: `${parts.map((part) => `--${boundary}\r\n${part}\r\n`).join("")}--${boundary}--`,
   };
+}
+
+function buildMessageParts(input: Rfc822MessageInput): BodyPart {
+  const images = (input.original?.inlineImages ?? []).map((image) =>
+    buildAttachmentPart({ ...image, bytes: Buffer.from(image.base64, "base64") }, image.contentId),
+  );
+  const text = joinParts("related", buildBodyParts(input.bodyText, input.original), images);
+  const files = (input.attachments ?? []).map((file) => buildAttachmentPart(file));
+  return joinParts("mixed", text, files);
 }
 
 function buildThreadingHeaders(input: Rfc822MessageInput): Array<string> {

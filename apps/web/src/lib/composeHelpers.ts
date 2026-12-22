@@ -2,6 +2,11 @@ import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 export type FormatKind = "bold" | "italic" | "underline" | "bullet" | "quote" | "link";
 
+/** The message being forwarded, as kept by the daemon. */
+export interface ForwardedOriginal extends AttachedFileItem {
+  readonly preview: string;
+}
+
 export interface EmailDraft {
   readonly mayHaveBeenSent?: boolean | undefined;
   readonly target: string;
@@ -10,6 +15,7 @@ export interface EmailDraft {
   readonly subject: string;
   readonly body: string;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
+  readonly original?: ForwardedOriginal | undefined;
 }
 
 export const EMPTY_EMAIL_DRAFT: EmailDraft = {
