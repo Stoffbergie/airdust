@@ -12,6 +12,7 @@ import { WorkspaceNotice, type WorkspaceProblem } from "./components/WorkspaceNo
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
+import { canOpenActivity } from "./lib/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -179,6 +180,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         ws.setSetupStep("agent");
       }}
       onOpenSearch={() => ws.setActiveModal("command-palette")}
+      canOpenActivity={(entry) => canOpenActivity(ws, entry)}
       onNavigateActivity={ws.navigateTo}
     />
   );

@@ -7,8 +7,7 @@ import { AttachmentView, AvatarTint } from "./inbox.ts";
 export const AgentActivityView = Schema.Struct({
   id: Schema.String,
   description: Schema.String,
-  time: Schema.String,
-  durationMs: Schema.optional(Schema.Number),
+  at: Schema.Number,
   targetSection: Schema.Literals(["inbox", "chats", "calendar", "agents"]),
   targetInboxId: Schema.optional(Schema.String),
   targetChannelId: Schema.optional(Schema.String),
@@ -21,11 +20,11 @@ export const AgentConnectionView = Schema.Struct({
   name: Schema.String,
   client: Schema.String,
   summary: Schema.String,
-  lastActive: Schema.optional(Schema.String),
+  lastActive: Schema.optional(Schema.Number),
   revoked: Schema.Boolean,
   isAltered: Schema.Boolean,
   authGeneration: Schema.Number,
-  approvedDate: Schema.String,
+  connectedAt: Schema.Number,
   accountIds: Schema.Array(Schema.String),
   activity: Schema.Array(AgentActivityView),
 });

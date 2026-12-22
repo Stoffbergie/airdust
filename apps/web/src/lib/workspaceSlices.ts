@@ -1,4 +1,5 @@
 import type {
+  AgentActivityView,
   InboxItemView,
   NoteSummaryView,
   ReminderSummaryView,
@@ -47,7 +48,7 @@ const EMPTY_SNAPSHOT_SLICES = {
 };
 
 function findKnowledgeHit(
-  snapshot: WorkspaceSnapshot,
+  snapshot: Pick<WorkspaceSnapshot, "notes" | "reminders">,
   targetId: string | null,
 ): SelectedKnowledgeItem {
   if (targetId === null) {
@@ -63,6 +64,38 @@ function findKnowledgeHit(
     return { kind: "reminder", reminder };
   }
   return null;
+}
+
+/** Whether the item a connection read is still loaded, so that opening it lands on the right thing. */
+export function canOpenActivity(
+  snapshot: Pick<
+    WorkspaceSnapshot,
+    | "inboxItems"
+    | "allInboxItems"
+    | "notes"
+    | "reminders"
+    | "calendarEvents"
+    | "channels"
+    | "directMessages"
+  >,
+  entry: AgentActivityView,
+): boolean {
+  const targetId = entry.targetChannelId ?? entry.targetInboxId;
+  if (targetId === undefined) {
+    return false;
+  }
+  const isTarget = ({ id }: { readonly id: string }) => id === targetId;
+  if (entry.targetSection === "chats") {
+    return snapshot.channels.some(isTarget) || snapshot.directMessages.some(isTarget);
+  }
+  if (entry.targetSection === "calendar") {
+    return snapshot.calendarEvents.some(isTarget);
+  }
+  return (
+    snapshot.inboxItems.some(isTarget) ||
+    snapshot.allInboxItems.some(isTarget) ||
+    findKnowledgeHit(snapshot, targetId) !== null
+  );
 }
 
 function resolveInboxSelection(

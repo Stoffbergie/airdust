@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 
+import { formatPastDate, formatPastTime } from "../lib/pastTime.ts";
 import type { AccountSummary, AgentConnection, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentAccountList } from "./AgentAccountList.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -14,7 +15,8 @@ interface AgentDetailPaneProps {
   readonly onConfirmRevoke: () => void;
   readonly onRestore: () => void;
   readonly onChangeAccount: (accountId: string, enabled: boolean) => void;
-  readonly onNavigateActivity: (section: NavSection, inboxId?: string) => void;
+  readonly canOpenActivity: (entry: AgentConnection["activity"][number]) => boolean;
+  readonly onNavigateActivity: (section: NavSection, targetId?: string, channelId?: string) => void;
 }
 
 function RevokeControls({
@@ -73,10 +75,12 @@ function describeAccess(agent: AgentConnection): string {
 
 function AgentActivityList({
   activity,
+  canOpenActivity,
   onNavigateActivity,
 }: {
   readonly activity: AgentConnection["activity"];
-  readonly onNavigateActivity: (section: NavSection, inboxId?: string) => void;
+  readonly canOpenActivity: (entry: AgentConnection["activity"][number]) => boolean;
+  readonly onNavigateActivity: (section: NavSection, targetId?: string, channelId?: string) => void;
 }) {
   if (activity.length === 0) {
     return null;
@@ -84,26 +88,30 @@ function AgentActivityList({
   return (
     <div>
       <div className="mb-1 text-[12px] font-semibold text-ink-muted">Recent activity</div>
-      {activity.map((entry, idx) => (
-        <button
-          key={entry.id}
-          type="button"
-          onClick={() => onNavigateActivity(entry.targetSection, entry.targetInboxId)}
-          className="flex w-full cursor-pointer items-center justify-between gap-4 border-b border-hairline py-2.5 text-left last:border-b-0 hover:opacity-80"
-        >
-          <span
-            className={`text-[13.5px] ${
-              idx === activity.length - 1 && activity.length > 1 ? "text-ink-secondary" : "text-ink"
-            }`}
+      {activity.map((entry) => {
+        const canOpen = canOpenActivity(entry);
+        return (
+          <button
+            key={entry.id}
+            type="button"
+            disabled={!canOpen}
+            onClick={() =>
+              onNavigateActivity(entry.targetSection, entry.targetInboxId, entry.targetChannelId)
+            }
+            className="flex w-full items-center justify-between gap-4 border-b border-hairline py-2.5 text-left last:border-b-0 enabled:cursor-pointer enabled:hover:opacity-80"
           >
-            {entry.description}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-ink-muted tabular-nums">
-            <span>{entry.time}</span>
-            <ChevronRight size={13} strokeWidth={1.8} />
-          </span>
-        </button>
-      ))}
+            <span className="min-w-0 truncate text-[13.5px] text-ink">{entry.description}</span>
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-ink-muted tabular-nums">
+              <span>{formatPastTime(entry.at)}</span>
+              {canOpen ? (
+                <ChevronRight size={13} strokeWidth={1.8} />
+              ) : (
+                <span className="w-[13px]" />
+              )}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -118,13 +126,14 @@ export function AgentDetailPane({
   onConfirmRevoke,
   onRestore,
   onChangeAccount,
+  canOpenActivity,
   onNavigateActivity,
 }: AgentDetailPaneProps) {
   return (
     <main className="airdust-sheet-canvas flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-7">
         <span className="text-[12.5px] text-ink-secondary">
-          {revoked ? "Access revoked" : agent.approvedDate}
+          {revoked ? "Access revoked" : `Connected ${formatPastDate(agent.connectedAt)}`}
         </span>
         <RevokeControls
           step={revokeStep}
@@ -176,7 +185,11 @@ export function AgentDetailPane({
             />
           </div>
 
-          <AgentActivityList activity={agent.activity} onNavigateActivity={onNavigateActivity} />
+          <AgentActivityList
+            activity={agent.activity}
+            canOpenActivity={canOpenActivity}
+            onNavigateActivity={onNavigateActivity}
+          />
         </div>
       </div>
     </main>

@@ -3,6 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { Copy, Sun, X } from "lucide-react";
 import { useState } from "react";
 
+import { formatPastTime } from "../lib/pastTime.ts";
 import type { AccountSummary, AgentConnection, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDetailPane } from "./AgentDetailPane.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
@@ -20,7 +21,8 @@ interface AgentsViewProps {
   readonly onSetRevoked: (agentId: string, revoked: boolean) => void;
   readonly onConnectAgent: () => void;
   readonly onOpenSearch: () => void;
-  readonly onNavigateActivity: (section: NavSection, inboxId?: string) => void;
+  readonly canOpenActivity: (entry: AgentConnection["activity"][number]) => boolean;
+  readonly onNavigateActivity: (section: NavSection, targetId?: string, channelId?: string) => void;
 }
 
 function resolveRevokeStep(
@@ -98,8 +100,8 @@ function AgentsListSidebar(props: {
             className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto outline-none focus-visible:outline-none"
           >
             {props.agents.map((agent) => {
-              const isPaused =
-                agent.revoked || (agent.lastActive ?? "").toLowerCase().includes("paused");
+              const lastUsed =
+                agent.lastActive === undefined ? "" : formatPastTime(agent.lastActive);
               return (
                 <ListboxItem
                   key={agent.id}
@@ -109,13 +111,13 @@ function AgentsListSidebar(props: {
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`text-[13.5px] font-semibold ${
-                        isPaused ? "text-ink-muted" : "text-ink"
+                        agent.revoked ? "text-ink-muted" : "text-ink"
                       }`}
                     >
                       {agent.name}
                     </span>
                     <span className="text-[11.5px] text-ink-muted tabular-nums">
-                      {agent.revoked ? "Revoked" : agent.lastActive}
+                      {agent.revoked ? "Revoked" : lastUsed}
                     </span>
                   </div>
                   <span className="text-[12.5px] text-ink-muted">{agent.summary}</span>
@@ -189,6 +191,7 @@ export function AgentsView(props: AgentsViewProps) {
             onChangeAccount={(accountId, enabled) =>
               props.onChangeAccount(activeAgent.id, accountId, enabled)
             }
+            canOpenActivity={props.canOpenActivity}
             onNavigateActivity={props.onNavigateActivity}
           />
         </div>
