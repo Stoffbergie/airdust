@@ -246,14 +246,14 @@ describe("Live mode isolation & loopback security boundary", () => {
 
       const other = (await server.runtime.dispatchUiRpc("agents.connect", {
         clientLabel: "Private Test",
-        accountIds: ["mail:dirk@stoffberg.dev"],
+        accountIds: ["mail:dirk@home.example"],
       })) as { readonly agentId: string };
       const granted = sqlGet<{ readonly account_ids_json: string }>(
         server.runtime.store.db,
         `SELECT account_ids_json FROM connections WHERE id = ?`,
         other.agentId,
       );
-      expect(granted?.account_ids_json).toBe('["mail:dirk@stoffberg.dev"]');
+      expect(granted?.account_ids_json).toBe('["mail:dirk@home.example"]');
     } finally {
       await server.stop();
     }

@@ -38,7 +38,7 @@ export const WORKSPACE_ACCOUNTS_SEED = [
     source: "calendar",
     displayName: "Personal · iCloud",
     label: "Personal",
-    address: "dirk@stoffberg.dev",
+    address: "dirk@home.example",
     isPersonal: true,
     freshness: "live",
     enabled: true,

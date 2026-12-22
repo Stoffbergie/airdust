@@ -222,7 +222,7 @@ export function ensureMailAccount(
 ): string {
   const { accountId, accountAddress, isFixture } = options;
   const isPersonal = isFixture
-    ? accountAddress.includes("stoffberg.dev")
+    ? accountAddress.includes("home.example")
     : (options.isPersonalHint ?? isLikelyPersonalMailAddress(accountAddress));
   let displayName = options.displayName ?? accountAddress;
   let label = options.displayName ?? accountAddress;
