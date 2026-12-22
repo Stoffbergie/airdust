@@ -258,6 +258,17 @@ export function markChatThreadRead(store: StoreDb, containerId: string, parentId
   return true;
 }
 
+/** Takes messages from before the source was connected out of the inbox. */
+export function settleChatBacklog(store: StoreDb, source: "teams" | "slack"): void {
+  store.db
+    .prepare(
+      `UPDATE inbox_items SET state = 'settled'
+       WHERE id LIKE 'chat-inbox:%' AND source = ? AND state = 'open' AND arrived_at <= ?`,
+    )
+    .run(source, readConnectedAtMs(store, source));
+  store.bumpRevision();
+}
+
 /** Projects the latest incoming DM or `@mention` in a synced chat container into `inbox_items`. */
 export function projectChatConversationToInbox(
   store: StoreDb,

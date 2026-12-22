@@ -1,8 +1,9 @@
 import { useState } from "react";
 
+import { useChatAccountEdits } from "../lib/useChatAccountEdits.ts";
 import type { AccountSummary, ChatChannel, TeamsSourceConfig } from "../lib/workspaceTypes.ts";
+import { ChatAccountsCard } from "./ChatAccountsCard.tsx";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
-import { ActionButton } from "./ui/action-button.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
@@ -15,6 +16,10 @@ interface SourceTeamsPanelProps {
   readonly initialConfig: TeamsSourceConfig;
   readonly fromSettings: boolean;
   readonly onUnlockSession: () => Promise<boolean>;
+  readonly onUpdateAccount: (patch: {
+    readonly accountId: string;
+    readonly enabled: boolean;
+  }) => void;
   readonly onBack: () => void;
   readonly onSaveReturn: (config: TeamsSourceConfig) => void;
   readonly onContinue: (config: TeamsSourceConfig) => void;
@@ -41,73 +46,10 @@ const START_OPTIONS = [
   },
 ];
 
-function unlockButtonLabel(unlocking: boolean, unlocked: boolean): string {
-  if (unlocking) return "Unlocking…";
-  return unlocked ? "Sync now" : "Unlock & sync";
-}
-
-function emptyTeamsHint(hasAccount: boolean, unlocked: boolean): string {
-  if (!hasAccount) return "Sign in to Microsoft Teams desktop on this Mac to connect it here.";
-  if (unlocked) return "No active Teams channels found for this tenant.";
-  return "Click Unlock & sync above to load your Microsoft Teams channels and direct messages.";
-}
-
-function TeamsChannelsCard(props: {
-  readonly isLive: boolean;
-  readonly teamsAccount: AccountSummary | undefined;
-  readonly isUnlocked: boolean;
-  readonly unlocking: boolean;
-  readonly liveChannels: ReadonlyArray<ChatChannel>;
+function FixtureChannelsCard(props: {
   readonly channels: TeamsSourceConfig["channels"];
-  readonly onUnlock: () => void;
   readonly onToggle: (key: keyof TeamsSourceConfig["channels"]) => void;
 }) {
-  if (props.isLive) {
-    return (
-      <div className="mb-3.5 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
-        {props.teamsAccount !== undefined && (
-          <div className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-2.5">
-            <div className="min-w-0">
-              <div className="truncate text-[13px] font-medium text-ink">
-                {props.teamsAccount.displayName}
-              </div>
-              <div className="text-[11.5px] text-ink-muted">
-                {props.isUnlocked
-                  ? "Session unlocked in memory. Tokens are never saved to disk."
-                  : "Prompts macOS Keychain once for this session; tokens stay in memory only."}
-              </div>
-            </div>
-            <ActionButton
-              tone={props.isUnlocked ? "secondary" : "primary"}
-              size="sm"
-              disabled={props.unlocking}
-              onClick={props.onUnlock}
-            >
-              {unlockButtonLabel(props.unlocking, props.isUnlocked)}
-            </ActionButton>
-          </div>
-        )}
-        {props.liveChannels.length === 0 ? (
-          <div className="px-4 py-3 text-[13px] text-ink-muted">
-            {emptyTeamsHint(props.teamsAccount !== undefined, props.isUnlocked)}
-          </div>
-        ) : (
-          props.liveChannels.slice(0, 8).map((ch) => (
-            <div
-              key={ch.id}
-              className="flex items-center justify-between border-b border-hairline px-4 py-2 text-[13px] last:border-b-0"
-            >
-              <span className="inline-flex items-center gap-2 text-ink">
-                <ChannelEmblem channelId={ch.id} size="sm" />
-                <span>{ch.name}</span>
-              </span>
-              <span className="text-[12px] text-ink-muted">Synced</span>
-            </div>
-          ))
-        )}
-      </div>
-    );
-  }
   return (
     <div className="mb-3.5 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
       {FIXTURE_TEAM_ITEMS.map((item) => (
@@ -157,23 +99,20 @@ export function SourceTeamsPanel({
   initialConfig,
   fromSettings,
   onUnlockSession,
+  onUpdateAccount,
   onBack,
   onSaveReturn,
   onContinue,
 }: SourceTeamsPanelProps) {
   const isLive = daemonMode === "live";
-  const liveTeamsAccounts = accounts.filter((a) => a.source === "teams" && a.freshness === "live");
-  const teamsAccount = liveTeamsAccounts[0] ?? accounts.find((a) => a.source === "teams");
-  const isUnlocked = liveTeamsAccounts.length > 0;
-  const liveTeamsChannels = syncedChannels.filter((c) => c.source === "teams");
-  const [unlocking, setUnlocking] = useState(false);
+  const chatAccounts = useChatAccountEdits("teams", accounts, onUpdateAccount);
   const [channels, setChannels] = useState(initialConfig.channels);
   const [startMode, setStartMode] = useState<"zero" | "unread">(initialConfig.startMode);
   const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
   const currentConfig: TeamsSourceConfig = { channels, startMode, silenceBanners };
-  const handleUnlock = () => {
-    setUnlocking(true);
-    void onUnlockSession().finally(() => setUnlocking(false));
+  const save = (proceed: (config: TeamsSourceConfig) => void) => {
+    chatAccounts.saveAccounts();
+    proceed(currentConfig);
   };
 
   return (
@@ -186,29 +125,22 @@ export function SourceTeamsPanel({
       </h1>
       <p className="mt-1.5 mb-3.5 text-[13.5px] leading-5 text-ink-secondary">
         {isLive
-          ? "Connects to your local Microsoft Teams session on this Mac without asking for your password."
+          ? "Uses the Microsoft Teams sign-in on this Mac. No password needed."
           : "Reuses your signed-in Tidewell session on this Mac. Pick which channels reach your inbox."}
       </p>
-      <div className="mb-1.5 flex items-center justify-between text-[12px]">
-        <span className="font-semibold text-ink-muted">
-          {isLive ? "Local Teams session" : "Deliver to Unified Inbox"}
-        </span>
-        <span className={`font-semibold ${teamsAccount ? "text-ok" : "text-ink-muted"}`}>
-          {isLive
-            ? (teamsAccount?.displayName ?? "No local session detected")
-            : "Tidewell connected"}
-        </span>
-      </div>
-      <TeamsChannelsCard
-        isLive={isLive}
-        teamsAccount={teamsAccount}
-        isUnlocked={isUnlocked}
-        unlocking={unlocking}
-        liveChannels={liveTeamsChannels}
-        channels={channels}
-        onUnlock={handleUnlock}
-        onToggle={(key) => setChannels((prev) => ({ ...prev, [key]: !prev[key] }))}
-      />
+      {isLive ? (
+        <ChatAccountsCard
+          appName="Microsoft Teams"
+          {...chatAccounts}
+          channels={syncedChannels}
+          onConnect={onUnlockSession}
+        />
+      ) : (
+        <FixtureChannelsCard
+          channels={channels}
+          onToggle={(key) => setChannels((prev) => ({ ...prev, [key]: !prev[key] }))}
+        />
+      )}
       <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Inbox starting point</div>
       <div className="mb-3.5 grid grid-cols-2 gap-2">
         {START_OPTIONS.map((opt) => (
@@ -230,8 +162,8 @@ export function SourceTeamsPanel({
       {!isLive && <QuietTeamsCard checked={silenceBanners} onChange={setSilenceBanners} />}
       <SetupFooter
         onBack={onBack}
-        onSaveReturn={() => onSaveReturn(currentConfig)}
-        onContinue={() => onContinue(currentConfig)}
+        onSaveReturn={() => save(onSaveReturn)}
+        onContinue={() => save(onContinue)}
         continueLabel="Continue"
         fromSettings={fromSettings}
       />

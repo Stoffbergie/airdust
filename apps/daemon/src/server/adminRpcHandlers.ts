@@ -3,6 +3,7 @@ import * as NodePath from "node:path";
 
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
+import { applyChatStartMode } from "../adapters/chatStartMode.ts";
 import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { cancelOutboxMail } from "../outbox/cancelOutboxMail.ts";
 import {
@@ -67,15 +68,21 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "sources.saveConfig": (ctx, p) => {
     const { sourceId, patch } = parseSourceConfigPatch(p);
-    const previousStartMode = querySourceConfigs(ctx.store.db).mail.startMode;
+    const previous = querySourceConfigs(ctx.store.db);
     saveSourceConfig(
       ctx.store,
       sourceId as ConfiguredSourceId,
       patch as SourceConfigMap[ConfiguredSourceId],
       ctx.mode,
     );
-    const nextStartMode = querySourceConfigs(ctx.store.db).mail.startMode;
-    ctx.onSourcesChanged?.(nextStartMode !== previousStartMode);
+    const next = querySourceConfigs(ctx.store.db);
+    if (sourceId === "teams" || sourceId === "slack") {
+      const { startMode } = next[sourceId];
+      if (startMode !== previous[sourceId].startMode) {
+        applyChatStartMode(ctx.store, sourceId, startMode);
+      }
+    }
+    ctx.onSourcesChanged?.(next.mail.startMode !== previous.mail.startMode);
     return mutate(ctx);
   },
   "accounts.update": (ctx, p) => {
