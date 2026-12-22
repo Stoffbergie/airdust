@@ -1,12 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off
-import * as NodePath from "node:path";
-import * as NodeURL from "node:url";
-
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   type EventKitWritePayload,
   type EventKitWriteResult,
+  resolveCalendarHelperPath,
   writeEventKitEventAsync,
 } from "./eventKitBridge.ts";
 
@@ -15,23 +12,6 @@ export type EventKitWriteExecutor = (
   op: "create" | "update" | "delete",
   payload: EventKitWritePayload,
 ) => Promise<EventKitWriteResult>;
-
-function resolveCalendarHelperPath(): string {
-  const envPath = process.env["AIRDUST_CALENDAR_HELPER"];
-  if (envPath !== undefined && envPath.length > 0) return envPath;
-  const moduleDir = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
-  return NodePath.resolve(
-    moduleDir,
-    "..",
-    "..",
-    "..",
-    "..",
-    "calendar-helper",
-    ".build",
-    "release",
-    "airdust-calendar-helper",
-  );
-}
 
 function defaultExecutor(
   op: "create" | "update" | "delete",

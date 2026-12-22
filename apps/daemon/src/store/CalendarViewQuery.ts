@@ -35,29 +35,25 @@ export function queryVisibleCalendarEvents(
   });
 }
 
-/** Reads the events of `dayCount` days from `fromDateKey` (`YYYY-MM-DD`). */
-export function queryCalendarDays(
-  db: DatabaseSync,
-  options: CalendarViewContext & { readonly fromDateKey: string; readonly dayCount: number },
-): Array<CalendarEventView> {
+/** The stretch of time covered by `dayCount` days from `fromDateKey` (`YYYY-MM-DD`). */
+export function resolveDayWindow(options: {
+  readonly fromDateKey: string;
+  readonly dayCount: number;
+  readonly useUtc: boolean;
+}): { readonly fromMs: number; readonly toMs: number } {
   const [year = Number.NaN, month = Number.NaN, day = Number.NaN] = options.fromDateKey
     .split("-")
     .map(Number);
   const midnight = (dayNumber: number) =>
-    options.mode === "local-fixtures"
+    options.useUtc
       ? Date.UTC(year, month - 1, dayNumber)
       : new Date(year, month - 1, dayNumber).getTime();
-  const rangeStartMs = midnight(day);
-  const rangeEndMs = midnight(day + options.dayCount);
-  if (!Number.isFinite(rangeStartMs) || !Number.isFinite(rangeEndMs)) {
+  const fromMs = midnight(day);
+  const toMs = midnight(day + options.dayCount);
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
     throw new Error("fromDateKey must be a date such as 2026-12-22");
   }
-  return queryVisibleCalendarEvents(db, {
-    mode: options.mode,
-    nowMs: options.nowMs,
-    rangeStartMs,
-    rangeEndMs,
-  });
+  return { fromMs, toMs };
 }
 
 /** Reads one whole event, with its overlaps, whatever its date. */

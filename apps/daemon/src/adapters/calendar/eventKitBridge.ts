@@ -1,6 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+
+const READ_TIMEOUT_MS = 15_000;
+const MAX_READ_BYTES = 128 * 1024 * 1024;
 
 /** One macOS EventKit calendar metadata entry returned by `airdust-calendar-helper`. */
 export interface EventKitExportedCalendar {
@@ -30,6 +35,7 @@ export interface EventKitExportedEvent {
   readonly startMs: number;
   readonly endMs: number;
   readonly isAllDay: boolean;
+  readonly isRecurring?: boolean | undefined;
   readonly organizerName: string;
   readonly organizerEmail: string;
   readonly rsvpStatus: "pending" | "accepted" | "maybe" | "declined";
@@ -51,11 +57,15 @@ export interface EventKitReadResult {
   readonly events: Array<EventKitExportedEvent>;
 }
 
+function sortAttendees(ev: EventKitExportedEvent): EventKitExportedEvent {
+  const attendees = ev.attendees.toSorted(
+    (a, b) => a.email.localeCompare(b.email) || a.name.localeCompare(b.name),
+  );
+  return { ...ev, attendees };
+}
+
 function parseEventKitOutput(raw: string): EventKitReadResult {
   const parsed = JSON.parse(raw.trim()) as unknown;
-  if (Array.isArray(parsed)) {
-    return { ok: true, calendars: [], events: parsed as Array<EventKitExportedEvent> };
-  }
   if (typeof parsed === "object" && parsed !== null) {
     const obj = parsed as {
       readonly error?: unknown;
@@ -66,9 +76,11 @@ function parseEventKitOutput(raw: string): EventKitReadResult {
       return {
         ok: true,
         calendars: Array.isArray(obj.calendars)
-          ? (obj.calendars as Array<EventKitExportedCalendar>)
+          ? (obj.calendars as Array<EventKitExportedCalendar>).toSorted((a, b) =>
+              a.calendarId.localeCompare(b.calendarId),
+            )
           : [],
-        events: obj.events as Array<EventKitExportedEvent>,
+        events: (obj.events as Array<EventKitExportedEvent>).map(sortAttendees),
       };
     }
     return {
@@ -81,16 +93,36 @@ function parseEventKitOutput(raw: string): EventKitReadResult {
   return { ok: false, calendars: [], events: [] };
 }
 
-/** Invokes the signed Swift `EventKit` helper asynchronously without blocking daemon RPC requests. */
-export function readEventKitEventsAsync(helperPath?: string): Promise<EventKitReadResult> {
-  if (process.platform !== "darwin" || helperPath === undefined || !NodeFS.existsSync(helperPath)) {
+/** Path of the signed Swift helper that talks to EventKit. */
+export function resolveCalendarHelperPath(): string {
+  const envPath = process.env["AIRDUST_CALENDAR_HELPER"];
+  if (envPath !== undefined && envPath.length > 0) return envPath;
+  const moduleDir = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
+  return NodePath.resolve(
+    moduleDir,
+    "../../../../calendar-helper/.build/release/airdust-calendar-helper",
+  );
+}
+
+/** Reads every calendar, and the events inside a window, without blocking other requests. */
+export function readEventKitEventsAsync(window: {
+  readonly fromMs: number;
+  readonly toMs: number;
+}): Promise<EventKitReadResult> {
+  const helperPath = resolveCalendarHelperPath();
+  if (process.platform !== "darwin" || !NodeFS.existsSync(helperPath)) {
     return Promise.resolve({ ok: false, calendars: [], events: [] });
   }
   return new Promise((resolve) => {
     NodeChildProcess.execFile(
       helperPath,
-      [],
-      { encoding: "utf8", timeout: 15_000, maxBuffer: 32 * 1024 * 1024 },
+      ["--from", String(window.fromMs), "--to", String(window.toMs)],
+      {
+        encoding: "utf8",
+        timeout: READ_TIMEOUT_MS,
+        killSignal: "SIGKILL",
+        maxBuffer: MAX_READ_BYTES,
+      },
       (error, stdout) => {
         if (error !== null) {
           resolve({ ok: false, calendars: [], events: [] });

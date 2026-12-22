@@ -9,6 +9,7 @@ import type { WorkspaceSnapshot } from "@airdust/contracts";
 
 const DISCONNECT_NOTICE_DELAY_MS = 2000;
 const LOAD_RETRY_DELAY_MS = 2000;
+const CLOCK_RELOAD_MS = 60_000;
 const NO_REVISION = -1;
 
 interface LoadedSnapshot {
@@ -100,7 +101,10 @@ function useSnapshotLoader() {
   return { ...loaded, loadError, loader };
 }
 
-/** Holds the latest workspace snapshot, reloading whenever the daemon connects or changes. */
+/**
+ * Holds the latest workspace snapshot, reloading whenever the daemon connects or changes, and once
+ * a minute so that dates and times on screen keep up with the clock.
+ */
 export function useDaemonSnapshot() {
   const { snapshot, loadCount, loadError, loader } = useSnapshotLoader();
   const [connected, setConnected] = useState(true);
@@ -122,6 +126,13 @@ export function useDaemonSnapshot() {
       unsubscribe();
       loader.abandonLoads();
     };
+  }, [loader]);
+
+  useEffect(() => {
+    const clock = setInterval(() => {
+      if (document.visibilityState === "visible") loader.startOver();
+    }, CLOCK_RELOAD_MS);
+    return () => clearInterval(clock);
   }, [loader]);
 
   useEffect(() => {

@@ -35,11 +35,12 @@ interface EntitySearchOptions {
 
 const VISIBLE_CHAT_IDS = "SELECT id FROM containers WHERE is_included = 1";
 
-/** Searches account-scoped calendar events matching a free-text query. */
+/** Searches account-scoped calendar events: the next ones first, then the latest past ones. */
 export function searchCalendarMatches(
   db: DatabaseSync,
   query: string,
   accountIds: ReadonlyArray<string>,
+  nowMs: number,
 ): Array<SearchHitView> {
   if (accountIds.length === 0) {
     return [];
@@ -52,12 +53,14 @@ export function searchCalendarMatches(
      FROM calendar_events
      WHERE account_id IN (${placeholders})
        AND (lower(title) LIKE ? OR lower(description) LIKE ? OR lower(organizer_name) LIKE ?)
-     ORDER BY start_at ASC
+     ORDER BY end_at < ?, abs(start_at - ?)
      LIMIT 6`,
     ...accountIds,
     like,
     like,
     like,
+    nowMs,
+    nowMs,
   );
 
   return rows.map((row, idx) => {

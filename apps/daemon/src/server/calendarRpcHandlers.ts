@@ -1,7 +1,11 @@
 import type { RsvpStatus } from "@airdust/contracts";
 
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
-import { queryCalendarDays, queryCalendarEventById } from "../store/CalendarViewQuery.ts";
+import {
+  queryCalendarEventById,
+  queryVisibleCalendarEvents,
+  resolveDayWindow,
+} from "../store/CalendarViewQuery.ts";
 import {
   deleteLocalCalendarEvent,
   setCalendarRsvp,
@@ -20,13 +24,20 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
 
 /** Calendar RPC handlers registered on `DaemonRpcHandlers`. */
 export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
-  "calendar.listDays": (ctx, p) =>
-    queryCalendarDays(ctx.store.db, {
+  "calendar.listDays": (ctx, p) => {
+    const window = resolveDayWindow({
       fromDateKey: str(p, "fromDateKey"),
       dayCount: typeof p["dayCount"] === "number" ? p["dayCount"] : 1,
+      useUtc: ctx.mode === "local-fixtures",
+    });
+    ctx.onCalendarViewed?.(window);
+    return queryVisibleCalendarEvents(ctx.store.db, {
+      rangeStartMs: window.fromMs,
+      rangeEndMs: window.toMs,
       mode: ctx.mode,
       nowMs: ctx.nowMs(),
-    }),
+    });
+  },
   "calendar.getEvent": (ctx, p) => {
     const eventId = str(p, "eventId");
     return (

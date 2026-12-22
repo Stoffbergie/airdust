@@ -54,6 +54,19 @@ export async function runRpcWithToast(
   }
 }
 
+let runningRecheck: Promise<void> | undefined;
+
+/** Shares one recheck between everyone who asks, because it stays open while macOS asks for access. */
+function recheckPermissions(ctx: WorkspaceActionContext): Promise<void> {
+  runningRecheck ??= callDaemonRpc("system.recheckPermissions", {})
+    .then(() => ctx.refreshSnapshot())
+    .catch((err: unknown) => toastRpcError(err, "Failed to re-check permissions"))
+    .finally(() => {
+      runningRecheck = undefined;
+    });
+  return runningRecheck;
+}
+
 export async function undoInboxItem(
   ctx: WorkspaceActionContext,
   inboxId: string,
@@ -157,14 +170,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
         requiresConfirmation: false,
       });
     },
-    recheckPermissions: async (): Promise<void> => {
-      try {
-        await callDaemonRpc("system.recheckPermissions", {});
-        await ctx.refreshSnapshot();
-      } catch (err) {
-        toastRpcError(err, "Failed to re-check permissions");
-      }
-    },
+    recheckPermissions: () => recheckPermissions(ctx),
     completeOnboarding: () => {
       void runRpcWithToast(ctx, { method: "system.completeOnboarding", params: {} });
     },

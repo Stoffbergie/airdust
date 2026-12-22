@@ -247,7 +247,7 @@ export function runScopedSearch(
       hits.push(...searchSinglePartition(ctx, acc, ftsExpr));
     }
   }
-  hits.push(...searchCalendarMatches(db, trimmed, accountIds));
+  hits.push(...searchCalendarMatches(db, trimmed, accountIds, ctx.nowMs));
   if (hits.length < 4) {
     hits.push(
       ...searchFuzzyFallback(ctx, accountIds, new Set(hits.map((h) => h.id)), hits.length > 0),

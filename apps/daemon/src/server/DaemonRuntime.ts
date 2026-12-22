@@ -69,7 +69,7 @@ export class DaemonRuntime {
       dataDir: this.dataDir,
       onNotify: () => this.notifyListeners(),
       onRefreshEventKit: () => {
-        void this.liveSync?.refreshEventKit();
+        void this.liveSync?.calendar.refreshAfterWrite();
       },
     });
     if (this.mode === "live") {
@@ -130,6 +130,7 @@ export class DaemonRuntime {
         mode: this.mode,
         nowMs: () => this.nowMs(),
         liveSyncState: () => this.liveSync?.state(),
+        onCalendarViewed: (window) => this.liveSync?.calendar.noteViewed(window),
         onSourcesChanged: (mailStartModeChanged) => {
           if (this.liveSync === undefined) this.syncFixtures();
           else void this.liveSync.requestProviderSync({ reingestMail: mailStartModeChanged });
@@ -137,7 +138,7 @@ export class DaemonRuntime {
         onRecheckPermissions: async () => {
           await Promise.all([
             this.liveSync?.requestProviderSync({ reingestMail: false }),
-            this.liveSync?.refreshEventKit(),
+            this.liveSync?.calendar.refresh(),
           ]);
           this.store.bumpRevision();
           this.notifyListeners();
