@@ -17,6 +17,7 @@ export function probeFullDiskAccess(
     NodePath.join(home, "Library", "Mail"),
     NodePath.join(home, "Library", "Accounts", "Accounts4.sqlite"),
     NodePath.join(home, "Library", "Group Containers", "group.com.apple.notes"),
+    NodePath.join(home, "Library", "Group Containers", "group.com.apple.reminders"),
   ];
   for (const target of candidates) {
     try {
