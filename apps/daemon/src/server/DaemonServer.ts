@@ -9,7 +9,6 @@ import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmatio
 import { handleConfirmHttpRequest } from "./confirmationHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
 import {
-  answerWhenHandlerFails,
   isAllowedLoopbackHost,
   isAllowedLoopbackOrigin,
   readJsonBody,
@@ -72,10 +71,10 @@ export class DaemonServer {
       options.requireHostConfirmation ?? process.env["AIRDUST_REQUIRE_CONFIRMATION"] === "1";
 
     this.httpServer = NodeHttp.createServer((req, res) => {
-      void answerWhenHandlerFails(res, this.handleUiHttp(req, res));
+      void this.handleUiHttp(req, res);
     });
     this.unixServer = NodeHttp.createServer((req, res) => {
-      void answerWhenHandlerFails(res, handleLocalSocketRequest(this.runtime, req, res));
+      void handleLocalSocketRequest(this.runtime, req, res);
     });
 
     this.runtime.subscribe((revision) => {
@@ -213,7 +212,7 @@ export class DaemonServer {
     }
     if (pathname === "/api/sender-icon") {
       if (this.verifyUiRequestBoundary(req, res, false)) {
-        void answerWhenHandlerFails(res, serveSenderIconHttpRequest(parsedUrl, res));
+        void serveSenderIconHttpRequest(parsedUrl, res);
       }
       return true;
     }
@@ -224,7 +223,11 @@ export class DaemonServer {
     req: NodeHttp.IncomingMessage,
     res: NodeHttp.ServerResponse,
   ): Promise<void> {
-    const parsedUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+    const parsedUrl = URL.parse(req.url ?? "/", "http://127.0.0.1");
+    if (parsedUrl === null) {
+      sendJson(res, 400, { ok: false, error: "Malformed request address" });
+      return;
+    }
     if (req.method === "GET" && this.handleUiGetRequest(req, res, parsedUrl)) return;
     if (req.method === "POST" && parsedUrl.pathname === "/api/rpc") {
       await this.handleUiRpcRequest(req, res);

@@ -83,17 +83,3 @@ export function isAllowedLoopbackOrigin(originHeader: string | undefined): boole
     return false;
   }
 }
-
-/** Answers a request whose handler failed, so that no single request can stop the daemon. */
-export async function answerWhenHandlerFails(
-  res: NodeHttp.ServerResponse,
-  handling: Promise<void>,
-): Promise<void> {
-  try {
-    await handling;
-  } catch (err) {
-    process.stderr.write(`[airdustd] request failed: ${String(err)}\n`);
-    if (res.headersSent) res.end();
-    else sendJson(res, 400, { ok: false, error: "Request could not be handled" });
-  }
-}
