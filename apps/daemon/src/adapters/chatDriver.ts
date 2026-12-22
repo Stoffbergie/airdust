@@ -43,6 +43,12 @@ export interface ChatPosition {
   readonly ms: number;
 }
 
+/** The person's own reaction, being added or taken away. */
+export interface ChatReactionChange {
+  readonly key: string;
+  readonly isOn: boolean;
+}
+
 /** One signed-in Teams tenant or Slack workspace the sync can read. */
 export interface ChatDriver {
   readonly source: "teams" | "slack";
@@ -61,4 +67,11 @@ export interface ChatDriver {
   ) => Promise<ChatMessagePage>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
+  /** The provider's own name for an emoji, or nothing when it has none. */
+  readonly reactionKeyOf: (emoji: string) => string | undefined;
+  readonly setReaction: (
+    conversation: ChatConversationRef,
+    messageExternalId: string,
+    reaction: ChatReactionChange,
+  ) => Promise<void>;
 }

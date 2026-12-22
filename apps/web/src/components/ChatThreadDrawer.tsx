@@ -10,6 +10,7 @@ import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
+import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 interface ChatThreadDrawerProps {
@@ -21,6 +22,7 @@ interface ChatThreadDrawerProps {
   readonly focusedMessage: FocusedChatMessage | null;
   readonly workspaceLabel: string;
   readonly revision: number;
+  readonly onToggleReaction: (itemId: string, emoji: string) => void;
   readonly onAddReply: (body: string) => Promise<boolean> | void;
   readonly onClose: () => void;
 }
@@ -80,12 +82,48 @@ function ThreadComposerInput(props: {
   );
 }
 
+function ThreadParent({
+  parentMessage,
+  onToggleReaction,
+}: {
+  readonly parentMessage: ChatEntry;
+  readonly onToggleReaction: (emoji: string) => void;
+}) {
+  return (
+    <div className="mb-4 border-b border-hairline pb-4">
+      <div className="flex items-start gap-2.5">
+        <AvatarBadge
+          initials={parentMessage.initials}
+          tint={parentMessage.tint}
+          avatarUrl={parentMessage.avatarUrl}
+          size="md"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2">
+            <span className="text-[13.5px] font-semibold text-ink">{parentMessage.author}</span>
+            <span className="text-[11.5px] text-ink-muted tabular-nums">{parentMessage.time}</span>
+          </div>
+          <div className="mt-1 text-[13.5px] leading-[1.52] text-ink">
+            <ChatMessageContent msg={parentMessage} />
+          </div>
+          <ChatReactionsBar
+            reactions={parentMessage.reactions}
+            onToggleReaction={onToggleReaction}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ThreadReplyRow({
   reply,
   focused,
+  onToggleReaction,
 }: {
   readonly reply: ChatEntry;
   readonly focused: boolean;
+  readonly onToggleReaction: (emoji: string) => void;
 }) {
   return (
     <div
@@ -107,6 +145,7 @@ function ThreadReplyRow({
           <ChatMessageContent msg={reply} />
         </div>
         <ChatDeliveryNote msg={reply} />
+        <ChatReactionsBar reactions={reply.reactions} onToggleReaction={onToggleReaction} />
       </div>
     </div>
   );
@@ -179,29 +218,10 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
       >
         <div ref={scroll.contentRef} className="px-5 py-4">
           {parentMessage !== undefined && (
-            <div className="mb-4 border-b border-hairline pb-4">
-              <div className="flex items-start gap-2.5">
-                <AvatarBadge
-                  initials={parentMessage.initials}
-                  tint={parentMessage.tint}
-                  avatarUrl={parentMessage.avatarUrl}
-                  size="md"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-[13.5px] font-semibold text-ink">
-                      {parentMessage.author}
-                    </span>
-                    <span className="text-[11.5px] text-ink-muted tabular-nums">
-                      {parentMessage.time}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-[13.5px] leading-[1.52] text-ink">
-                    <ChatMessageContent msg={parentMessage} />
-                  </div>
-                </div>
-              </div>
-            </div>
+            <ThreadParent
+              parentMessage={parentMessage}
+              onToggleReaction={(emoji) => props.onToggleReaction(parentMessage.id, emoji)}
+            />
           )}
           {missingReplies > 0 && (isLoading || hasProblem) && (
             <div className="mb-4 text-[12.5px] text-ink-muted">
@@ -214,6 +234,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
                 key={reply.id}
                 reply={reply}
                 focused={reply.id === focusedMessage?.messageId}
+                onToggleReaction={(emoji) => props.onToggleReaction(reply.id, emoji)}
               />
             ))}
           </div>

@@ -17,3 +17,8 @@ export function teamsReactionKeyToEmoji(key: string): string {
   if (codePoints === undefined) return key;
   return String.fromCodePoint(...codePoints.split("-").map((hex) => Number.parseInt(hex, 16)));
 }
+
+/** Finds the Teams reaction key of an emoji. */
+export function teamsEmojiToReactionKey(emoji: string): string | undefined {
+  return Object.entries(EMOJI_BY_KEY).find(([, known]) => known === emoji)?.[0];
+}

@@ -137,6 +137,7 @@ function ChatMainCanvas(props: {
           focusedMessage={view.focusedMessage}
           workspaceLabel={meta.workspaceName}
           revision={view.revision}
+          onToggleReaction={view.onToggleReaction}
           onAddReply={(body) => view.onAddThreadReply(meta.channelId, openThread.parentId, body)}
           onClose={props.onCloseThread}
         />

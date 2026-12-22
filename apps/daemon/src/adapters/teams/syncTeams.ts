@@ -13,7 +13,12 @@ import {
   resolveTeamsConversationName,
   resolveTeamsTenantName,
 } from "./teamsConversations.ts";
-import { fetchOlderTeamsMessages, markTeamsConversationRead } from "./teamsHistory.ts";
+import {
+  fetchOlderTeamsMessages,
+  markTeamsConversationRead,
+  setTeamsReaction,
+} from "./teamsHistory.ts";
+import { teamsEmojiToReactionKey } from "./teamsReactions.ts";
 import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
@@ -101,6 +106,9 @@ function createTeamsDriver(
     },
     markRead: async (conversation, upTo) =>
       markTeamsConversationRead(await openSession(), conversation.externalId, upTo, deps),
+    reactionKeyOf: teamsEmojiToReactionKey,
+    setReaction: async ({ externalId: conversationId }, externalId, reaction) =>
+      setTeamsReaction(await openSession(), { conversationId, externalId }, reaction, deps),
   };
 }
 

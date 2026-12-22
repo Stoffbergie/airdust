@@ -35,8 +35,10 @@ import {
   nameSlackDirectMessages,
   type SlackDirectMessageNames,
 } from "./slackDirectMessageNames.ts";
+import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
 import { fillMissingSlackNames } from "./slackMissingNames.ts";
+import { setSlackReaction } from "./slackReactions.ts";
 
 const DIRECTORY_TTL_MS = 10 * 60_000;
 const MAX_THREADS_PER_DOWNLOAD = 5;
@@ -239,6 +241,21 @@ async function fetchWholeThread(args: {
   };
 }
 
+async function markSlackRead(
+  session: SlackWorkspaceSession,
+  channel: ChatConversationRef,
+  upTo: ChatPosition,
+  deps?: SlackApiDeps,
+): Promise<void> {
+  await slackPostForWorkspace({
+    method: "conversations.mark",
+    session,
+    params: { channel: channel.externalId, ts: upTo.externalId ?? toSlackTs(upTo.ms) },
+    workspaceTeamId: channel.workspaceTeamId,
+    deps,
+  });
+}
+
 /** Reads one signed-in Slack workspace or Enterprise Grid organisation. */
 export function createSlackDriver(
   store: StoreDb,
@@ -283,14 +300,9 @@ export function createSlackDriver(
     fetchOlderMessages: fetchPage,
     fetchThread: (channel, rootExternalId) =>
       fetchWholeThread({ store, session, channel, rootExternalId, deps }),
-    markRead: async (channel, upTo) => {
-      await slackPostForWorkspace({
-        method: "conversations.mark",
-        session,
-        params: { channel: channel.externalId, ts: upTo.externalId ?? toSlackTs(upTo.ms) },
-        workspaceTeamId: channel.workspaceTeamId,
-        deps,
-      });
-    },
+    markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
+    reactionKeyOf: slackEmojiToShortcode,
+    setReaction: (channel, ts, reaction) =>
+      setSlackReaction(session, { channel, ts }, reaction, deps),
   };
 }

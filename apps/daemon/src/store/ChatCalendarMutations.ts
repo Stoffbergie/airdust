@@ -234,38 +234,3 @@ export function cancelStagedChatMessage(
     return { cancelled: true, body };
   });
 }
-
-/** Toggles an emoji reaction locally on a chat message. */
-export function toggleChatReaction(
-  store: StoreDb,
-  options: { readonly itemId: string; readonly emoji: string },
-): void {
-  const row = sqlGet<{ readonly reactions_json: string }>(
-    store.db,
-    `SELECT reactions_json FROM items WHERE id = ?`,
-    options.itemId,
-  );
-  if (row === undefined) {
-    return;
-  }
-  const reactions = parseJsonSafe<
-    Array<{ readonly emoji: string; readonly count: number; readonly meReacted: boolean }>
-  >(row.reactions_json, []);
-  const idx = reactions.findIndex((r) => r.emoji === options.emoji);
-  const existing = idx >= 0 ? reactions[idx] : undefined;
-  if (existing !== undefined) {
-    if (existing.meReacted && existing.count <= 1) {
-      reactions.splice(idx, 1);
-    } else if (existing.meReacted) {
-      reactions[idx] = { emoji: existing.emoji, count: existing.count - 1, meReacted: false };
-    } else {
-      reactions[idx] = { emoji: existing.emoji, count: existing.count + 1, meReacted: true };
-    }
-  } else {
-    reactions.push({ emoji: options.emoji, count: 1, meReacted: true });
-  }
-  store.db
-    .prepare(`UPDATE items SET reactions_json = ? WHERE id = ?`)
-    .run(JSON.stringify(reactions), options.itemId);
-  store.bumpRevision();
-}
