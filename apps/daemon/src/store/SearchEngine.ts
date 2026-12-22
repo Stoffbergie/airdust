@@ -11,17 +11,23 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 
 import { sqlAll } from "./queryRows.ts";
 import {
+  buildVisibleChatCondition,
+  searchAttachments,
   searchCalendarMatches,
-  searchEntityAttachmentsAndChannels,
+  searchChannels,
 } from "./SearchEntityQueries.ts";
-import { formatSearchRecencyTime, scoreFuzzyCandidate, scoreSearchHit } from "./searchScoring.ts";
+import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
+import { correctSpelling } from "./SearchSpelling.ts";
+import { buildFtsExpression, foldText, parseSearchTerms, type SearchTerm } from "./searchText.ts";
+
+const MAX_RANKED_MATCHES = 500;
+const DEFAULT_HIT_LIMIT = 20;
 
 /** Options for executing a strictly account-scoped search query. */
 export interface ScopedSearchOptions {
   readonly query: string;
   readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
   readonly limit?: number | undefined;
-  readonly skipHiddenChats?: boolean | undefined;
   readonly isSuperseded?: (() => boolean) | undefined;
 }
 
@@ -44,28 +50,11 @@ interface RawFtsRow {
   readonly score?: number | undefined;
 }
 
-interface SearchContext {
+/** Shared inputs for every part of one search. */
+export interface SearchContext {
   readonly db: DatabaseSync;
   readonly nowMs: number;
-  readonly queryLower: string;
-  readonly chatFilter: string;
-}
-
-const VISIBLE_CHATS_ONLY = `AND (i.source NOT IN ('teams', 'slack')
-  OR i.container_id IN (SELECT id FROM containers WHERE is_included = 1))`;
-
-function buildChatFilter(options: ScopedSearchOptions): string {
-  return options.skipHiddenChats === true ? VISIBLE_CHATS_ONLY : "";
-}
-
-function buildFtsMatchExpression(rawQuery: string): string | undefined {
-  const tokens = rawQuery
-    .trim()
-    .split(/\s+/)
-    .map((tok) => tok.replace(/["'*():^]/g, ""))
-    .filter((tok) => tok.length > 0);
-  if (tokens.length === 0) return undefined;
-  return tokens.map((tok) => (tok.length >= 3 ? `"${tok}"*` : `"${tok}"`)).join(" AND ");
+  readonly foldedTerms: ReadonlyArray<string>;
 }
 
 function inferHitKind(source: string): SearchHitView["kind"] {
@@ -75,14 +64,7 @@ function inferHitKind(source: string): SearchHitView["kind"] {
   return "mail";
 }
 
-function mapFtsRowToHit(args: {
-  readonly row: RawFtsRow;
-  readonly rankIndex: number;
-  readonly nowMs: number;
-  readonly queryLower: string;
-  readonly overrideScore?: number | undefined;
-}): SearchHitView {
-  const { row, rankIndex, nowMs, queryLower, overrideScore } = args;
+function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): SearchHitView {
   const isChat = row.source === "teams" || row.source === "slack";
   const targetSection = isChat ? "chats" : "inbox";
   const title = row.subject.length > 0 ? row.subject : row.snippet.slice(0, 60);
@@ -94,7 +76,7 @@ function mapFtsRowToHit(args: {
     title,
     subtitle: `${row.sender_name} · ${row.source}`,
     snippet: row.snippet,
-    time: formatSearchRecencyTime(row.created_at, nowMs),
+    time: formatSearchRecencyTime(row.created_at, ctx.nowMs),
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,
     avatarUrl: row.sender_avatar_url ?? undefined,
@@ -102,17 +84,15 @@ function mapFtsRowToHit(args: {
     channelId: row.container_id ?? undefined,
     targetSection,
     targetId: isChat ? (row.container_id ?? row.id) : (row.inbox_id ?? row.id),
-    score:
-      overrideScore ??
-      scoreSearchHit({
-        rankIndex,
-        bm25: row.score,
-        createdAt: row.created_at,
-        nowMs,
-        queryLower,
-        title,
-        sender: row.sender_name,
-      }),
+    score: scoreSearchHit({
+      rankIndex,
+      bm25: row.score,
+      createdAt: row.created_at,
+      nowMs: ctx.nowMs,
+      foldedTerms: ctx.foldedTerms,
+      title,
+      sender: row.sender_name,
+    }),
   };
 }
 
@@ -121,103 +101,77 @@ const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.container_id
   i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
   i.subject, i.snippet, i.created_at`;
 
-function queryLargePartitionRows(
-  { db, chatFilter }: SearchContext,
-  accountId: string,
-  tables: { readonly head: string; readonly body: string },
+function queryNewestRows(
+  ctx: SearchContext,
+  table: string,
+  ftsExpr: string,
+  limit: number,
+): Array<RawFtsRow> {
+  return sqlAll<RawFtsRow>(
+    ctx.db,
+    `SELECT ${ITEM_COLS} FROM ${table} CROSS JOIN items i ON i.rowid = ${table}.rowid
+     WHERE ${table} MATCH ? AND ${buildVisibleChatCondition("i")}
+     ORDER BY ${table}.rowid DESC LIMIT ?`,
+    ftsExpr,
+    limit,
+  );
+}
+
+function queryMostRelevantRows(
+  ctx: SearchContext,
+  bodyTable: string,
   ftsExpr: string,
 ): Array<RawFtsRow> {
-  const headRows = sqlAll<RawFtsRow>(
-    db,
-    `SELECT ${ITEM_COLS} FROM ${tables.head} JOIN items i ON i.rowid = ${tables.head}.rowid
-     WHERE ${tables.head} MATCH ? AND i.account_id = ? ${chatFilter} ORDER BY ${tables.head}.rowid DESC LIMIT 20`,
+  const matches = sqlAll<{ readonly rowid: number }>(
+    ctx.db,
+    `SELECT rowid FROM ${bodyTable} WHERE ${bodyTable} MATCH ? LIMIT ?`,
     ftsExpr,
-    accountId,
+    MAX_RANKED_MATCHES + 1,
   );
-  const bodyRows = sqlAll<RawFtsRow>(
-    db,
-    `SELECT ${ITEM_COLS} FROM ${tables.body} JOIN items i ON i.rowid = ${tables.body}.rowid
-     WHERE ${tables.body} MATCH ? AND i.account_id = ? ${chatFilter} ORDER BY ${tables.body}.rowid DESC LIMIT 40`,
+  if (matches.length > MAX_RANKED_MATCHES) return [];
+  return sqlAll<RawFtsRow>(
+    ctx.db,
+    `SELECT ${ITEM_COLS}, bm25(${bodyTable}) AS score FROM ${bodyTable}
+     CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
+     WHERE ${bodyTable} MATCH ? AND ${buildVisibleChatCondition("i")} ORDER BY score LIMIT 20`,
     ftsExpr,
-    accountId,
   );
-  const seen = new Set<number>();
-  const merged: Array<RawFtsRow> = [];
-  for (const candidate of [...headRows, ...bodyRows]) {
-    if (!seen.has(candidate.rowid)) {
-      seen.add(candidate.rowid);
-      merged.push(candidate);
-    }
-  }
-  merged.sort((a, b) => b.created_at - a.created_at);
-  return merged.slice(0, 40);
 }
 
 function searchSinglePartition(
   ctx: SearchContext,
   account: { readonly id: string; readonly seq: number },
-  ftsExpr: string,
+  terms: ReadonlyArray<SearchTerm>,
 ): Array<SearchHitView> {
   const bodyTable = toPartitionTableName("body", account.seq);
   const headTable = toPartitionTableName("head", account.seq);
-  const probe = sqlAll<{ readonly rowid: number }>(
-    ctx.db,
-    `SELECT rowid FROM ${bodyTable} WHERE ${bodyTable} MATCH ? LIMIT 501`,
-    ftsExpr,
-  );
-  const rows =
-    probe.length <= 500
-      ? sqlAll<RawFtsRow>(
-          ctx.db,
-          `SELECT ${ITEM_COLS}, bm25(${bodyTable}) AS score FROM ${bodyTable}
-           JOIN items i ON i.rowid = ${bodyTable}.rowid
-           WHERE ${bodyTable} MATCH ? AND i.account_id = ? ${ctx.chatFilter} ORDER BY score LIMIT 20`,
-          ftsExpr,
-          account.id,
-        )
-      : queryLargePartitionRows(ctx, account.id, { head: headTable, body: bodyTable }, ftsExpr);
-  return rows.map((row, rankIndex) =>
-    mapFtsRowToHit({ row, rankIndex, nowMs: ctx.nowMs, queryLower: ctx.queryLower }),
-  );
+  const ftsExpr = buildFtsExpression(terms);
+  const rows = new Map<number, RawFtsRow>();
+  for (const row of [
+    ...queryMostRelevantRows(ctx, bodyTable, ftsExpr),
+    ...queryNewestRows(ctx, headTable, ftsExpr, 20),
+    ...queryNewestRows(ctx, bodyTable, ftsExpr, 40),
+  ]) {
+    if (row.account_id === account.id && !rows.has(row.rowid)) rows.set(row.rowid, row);
+  }
+  return [...rows.values()].map((row, rankIndex) => mapFtsRowToHit(ctx, row, rankIndex));
 }
 
-function searchFuzzyFallback(
+function searchWithCorrectedSpelling(
   ctx: SearchContext,
-  accountIds: ReadonlyArray<string>,
-  excludeIds: ReadonlySet<string>,
-  requireStrongMatch: boolean,
-): Array<SearchHitView> {
-  if (accountIds.length === 0) return [];
-  const ph = accountIds.map(() => "?").join(", ");
-  const recent = sqlAll<RawFtsRow>(
-    ctx.db,
-    `SELECT ${ITEM_COLS} FROM items i WHERE i.account_id IN (${ph}) ${ctx.chatFilter} ORDER BY i.created_at DESC LIMIT 120`,
-    ...accountIds,
-  );
-  const scored: Array<SearchHitView> = [];
-  for (let i = 0; i < recent.length; i += 1) {
-    const row = recent[i];
-    if (row === undefined || excludeIds.has(row.id)) continue;
-    const overrideScore = scoreFuzzyCandidate({
-      queryLower: ctx.queryLower,
-      haystack: `${row.subject} ${row.sender_name} ${row.sender_email} ${row.snippet}`,
-      createdAt: row.created_at,
-      nowMs: ctx.nowMs,
-      requireStrongMatch,
-    });
-    if (overrideScore === null) continue;
-    scored.push(
-      mapFtsRowToHit({
-        row,
-        rankIndex: i,
-        nowMs: ctx.nowMs,
-        queryLower: ctx.queryLower,
-        overrideScore,
-      }),
-    );
-  }
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, 6);
+  accounts: ScopedSearchOptions["allowedAccounts"],
+  terms: ReadonlyArray<SearchTerm>,
+): { readonly hits: Array<SearchHitView>; readonly correctedQuery: string | undefined } {
+  const spellings = new Set<string>();
+  const hits = accounts.flatMap((account) => {
+    const corrected = correctSpelling(ctx.db, account.seq, terms);
+    if (corrected === undefined) return [];
+    const foldedTerms = corrected.map((term) => foldText(term.text));
+    const found = searchSinglePartition({ ...ctx, foldedTerms }, account, corrected);
+    if (found.length > 0) spellings.add(corrected.map((term) => term.text).join(" "));
+    return found;
+  });
+  return { hits, correctedQuery: spellings.size > 0 ? [...spellings].join(" or ") : undefined };
 }
 
 function pickBestHits(hits: ReadonlyArray<SearchHitView>, limit: number): Array<SearchHitView> {
@@ -234,8 +188,7 @@ export function runScopedSearch(
   options: ScopedSearchOptions,
 ): GlobalSearchResponse {
   const t0 = performance.now();
-  const limit = options.limit ?? 12;
-  const trimmed = options.query.trim();
+  const limit = options.limit ?? DEFAULT_HIT_LIMIT;
   const accountIds = options.allowedAccounts.map((acc) => acc.id);
   const isSuperseded = options.isSuperseded ?? (() => false);
   const emptyResponse: GlobalSearchResponse = {
@@ -246,37 +199,35 @@ export function runScopedSearch(
     channels: [],
     attachments: [],
   };
-  if (trimmed.length === 0 || accountIds.length === 0) return emptyResponse;
+  const terms = parseSearchTerms(options.query);
+  if (terms.length === 0 || accountIds.length === 0) return emptyResponse;
+  const foldedTerms = terms.map((term) => foldText(term.text));
   const ctx: SearchContext = {
     db,
     nowMs: Date.now(),
-    queryLower: trimmed.toLowerCase(),
-    chatFilter: buildChatFilter(options),
+    foldedTerms,
   };
-  const ftsExpr = buildFtsMatchExpression(trimmed);
-  const hits: Array<SearchHitView> = [];
-  if (ftsExpr !== undefined) {
-    for (const acc of options.allowedAccounts) {
-      if (isSuperseded()) return emptyResponse;
-      hits.push(...searchSinglePartition(ctx, acc, ftsExpr));
-    }
+  const hits = searchCalendarMatches(ctx, accountIds);
+  for (const account of options.allowedAccounts) {
+    if (isSuperseded()) return emptyResponse;
+    hits.push(...searchSinglePartition(ctx, account, terms));
   }
   if (isSuperseded()) return emptyResponse;
-  hits.push(...searchCalendarMatches(db, trimmed, accountIds, ctx.nowMs));
-  if (hits.length < 4) {
-    hits.push(
-      ...searchFuzzyFallback(ctx, accountIds, new Set(hits.map((h) => h.id)), hits.length > 0),
-    );
-  }
-  const bestHits = pickBestHits(hits, limit);
-  const extras = searchEntityAttachmentsAndChannels(db, options);
+  const channels = searchChannels(ctx, accountIds);
+  const attachments = searchAttachments(ctx, accountIds);
+  const corrected =
+    hits.length + channels.length + attachments.length === 0
+      ? searchWithCorrectedSpelling(ctx, options.allowedAccounts, terms)
+      : undefined;
+  const bestHits = pickBestHits(corrected?.hits ?? hits, limit);
   return {
     query: options.query,
+    correctedQuery: corrected?.correctedQuery,
     durationMs: Number((performance.now() - t0).toFixed(2)),
-    sourceCount: options.allowedAccounts.length,
+    sourceCount: accountIds.length,
     bestMatch: bestHits[0],
     related: bestHits.slice(1),
-    channels: extras.channels,
-    attachments: extras.attachments,
+    channels,
+    attachments,
   };
 }

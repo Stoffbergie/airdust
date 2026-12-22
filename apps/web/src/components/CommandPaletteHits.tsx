@@ -49,6 +49,7 @@ function UtilityGroup(props: {
 
 function BestMatchRow(props: {
   readonly hit: NonNullable<GlobalSearchResponse["bestMatch"]>;
+  readonly correctedQuery: string | undefined;
   readonly active: boolean;
   readonly onHover: () => void;
   readonly onSelect: () => void;
@@ -56,7 +57,11 @@ function BestMatchRow(props: {
   const { hit } = props;
   return (
     <div>
-      <div className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">Best match</div>
+      <div className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">
+        {props.correctedQuery === undefined
+          ? "Best match"
+          : `Results for “${props.correctedQuery}”`}
+      </div>
       <button
         type="button"
         data-palette-active={props.active ? "true" : undefined}
@@ -241,6 +246,7 @@ export function CommandPaletteHits(props: {
       {result?.bestMatch !== undefined && (
         <BestMatchRow
           hit={result.bestMatch}
+          correctedQuery={result.correctedQuery}
           active={props.activeIndex === offsets.bestIdx}
           onHover={() => props.onHoverIndex(offsets.bestIdx)}
           onSelect={() => runAt(offsets.bestIdx)}

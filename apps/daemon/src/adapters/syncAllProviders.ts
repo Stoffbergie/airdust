@@ -5,6 +5,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 import type { ConfiguredSourceId } from "@airdust/contracts";
 
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
+import { reindexQueuedItems } from "../store/SearchReindex.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { syncChatPresence } from "./chatPresence.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
@@ -89,6 +90,10 @@ export async function runLiveSyncPass(
   const providers: ReadonlyArray<readonly [string, () => void]> = [
     ["desktop-providers", () => syncChatPresence(store)],
     ...(options.canReadProtectedSources ? trackedSources : []),
+    [
+      "search-reindex",
+      () => reindexQueuedItems(store, { canReadMailFiles: options.canReadProtectedSources }),
+    ],
     ["snooze-wake", () => wakeDueSnoozedItems(store, nowMs)],
   ];
   for (const [label, syncProvider] of providers) {

@@ -184,17 +184,12 @@ export function reconcileRemovedMailRows(store: StoreDb, membership: MailMembers
   }
   const existingInbox = sqlAll<{
     readonly id: string;
-    readonly account_id: string;
     readonly thread_id: string;
-  }>(
-    store.db,
-    `SELECT id, account_id, thread_id FROM inbox_items WHERE source = 'mail' AND kind = 'mail'`,
-  );
+  }>(store.db, `SELECT id, thread_id FROM inbox_items WHERE source = 'mail' AND kind = 'mail'`);
   for (const row of existingInbox) {
     if (!survivingInboxThreads.has(row.thread_id)) {
       store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(row.id);
       store.db.prepare(`DELETE FROM handles WHERE handle = ?`).run(`airdust:mail/${row.id}`);
-      store.deleteEntityTrigrams(row.account_id, "attachment", row.id);
     }
   }
 }

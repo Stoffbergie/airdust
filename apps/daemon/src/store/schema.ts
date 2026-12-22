@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
+import { sqlGet } from "./queryRows.ts";
 import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
 import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
 
@@ -14,8 +15,7 @@ SET agent_client = 'Airdust'
 WHERE id LIKE 'draft-local-%' AND agent_client = 'Claude Desktop';
 `;
 
-/** Full single-file WAL `store.sqlite` DDL (`synchronous = FULL`). */
-export const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}`;
+const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}`;
 
 const ADDED_COLUMNS = [
   { table: "activity_log", column: "target_account_id", type: "TEXT" },
@@ -25,7 +25,7 @@ const ADDED_COLUMNS = [
 ] as const;
 
 /** Adds columns introduced after a table first shipped, so stores from older versions keep working. */
-export function ensureAddedColumns(db: DatabaseSync): void {
+function ensureAddedColumns(db: DatabaseSync): void {
   for (const { table, column, type } of ADDED_COLUMNS) {
     const exists = db
       .prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = ?`)
@@ -34,11 +34,29 @@ export function ensureAddedColumns(db: DatabaseSync): void {
   }
 }
 
-/** Ensures isolated per-account `detail=full` FTS5 and trigram partitions exist for `seq`. */
+const SEARCH_REINDEX_MIGRATION_SQL = `
+BEGIN;
+CREATE TABLE search_reindex_queue (item_rowid INTEGER PRIMARY KEY);
+INSERT INTO search_reindex_queue
+  SELECT rowid FROM items WHERE source NOT IN ('notes', 'reminders') AND rowid BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER};
+COMMIT;
+`;
+
+/**
+ * Creates missing tables and columns, and queues items indexed by older versions for a search
+ * rebuild.
+ */
+export function applyStoreSchema(db: DatabaseSync): void {
+  db.exec(CORE_SCHEMA_SQL);
+  ensureAddedColumns(db);
+  const queue = sqlGet(db, `SELECT 1 FROM sqlite_master WHERE name = 'search_reindex_queue'`);
+  if (queue === undefined) db.exec(SEARCH_REINDEX_MIGRATION_SQL);
+}
+
+/** Ensures isolated per-account `detail=full` FTS5 partitions exist for `seq`. */
 export function ensureAccountPartitions(db: DatabaseSync, seq: number): void {
   const bodyTable = toPartitionTableName("body", seq);
   const headTable = toPartitionTableName("head", seq);
-  const entTable = toPartitionTableName("ent", seq);
   db.exec(`
     CREATE VIRTUAL TABLE IF NOT EXISTS ${bodyTable} USING fts5(
       subject, sender, body,
@@ -49,10 +67,6 @@ export function ensureAccountPartitions(db: DatabaseSync, seq: number): void {
       subject, sender,
       content='', contentless_delete=1, detail=full,
       tokenize='unicode61 remove_diacritics 2', prefix='2 3'
-    );
-    CREATE VIRTUAL TABLE IF NOT EXISTS ${entTable} USING fts5(
-      label, sub, kind UNINDEXED, target_section UNINDEXED, target_id UNINDEXED,
-      tokenize='trigram'
     );
   `);
 }

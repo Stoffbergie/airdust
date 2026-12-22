@@ -117,13 +117,5 @@ export function syncChatData(store: StoreDb, nowMs: number): void {
        VALUES ('att-dmg-240', 'teams:tidewell:dirk', 'teams', 'm2', 'product-launch', 'product-launch', 'Tidewell-2.4.0-arm64.dmg', 'application/x-apple-diskimage', 44_040_192, 0, 1, ?)`,
     )
     .run(dayStart + 9 * 3_600_000 + 39 * 60_000);
-  store.indexEntityTrigram({
-    accountId: "teams:tidewell:dirk",
-    label: "Tidewell-2.4.0-arm64.dmg",
-    sub: "application/x-apple-diskimage",
-    kind: "attachment",
-    targetSection: "chats",
-    targetId: "product-launch",
-  });
   seedChatInboxRows(store, dayStart);
 }
