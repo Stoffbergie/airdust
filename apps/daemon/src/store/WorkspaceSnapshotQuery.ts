@@ -30,6 +30,7 @@ import { summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
 export interface LiveSyncState {
   readonly eventKitStatus: "unknown" | "granted" | "denied";
   readonly firstSyncPending: boolean;
+  readonly failingSources: ReadonlyArray<string>;
 }
 
 function collectRsvpById(
@@ -148,6 +149,16 @@ function projectAccountsWithChatLockState(
   });
 }
 
+function listMailFolders(
+  accounts: ReadonlyArray<AccountSummary>,
+  mode: "live" | "local-fixtures",
+  permissions: SystemPermissionsState,
+): WorkspaceSnapshot["mailFolders"] {
+  if (mode !== "live" || permissions.fullDiskAccess === "denied") return [];
+  const mailAccounts = accounts.filter((a) => a.source === "mail" && a.enabled);
+  return discoverMailFolders(undefined, new Set(mailAccounts.map((a) => a.id)));
+}
+
 /** Reads complete workspace snapshot served by `airdustd` to `apps/web`. */
 export function queryWorkspaceSnapshot(
   db: DatabaseSync,
@@ -173,13 +184,7 @@ export function queryWorkspaceSnapshot(
     monthWindow,
   });
   const collections = querySnapshotCollections(db, enabledAccounts, calendarEvents);
-  const enabledMailIds = new Set(
-    accounts.filter((a) => a.source === "mail" && a.enabled).map((a) => a.id),
-  );
-  const mailFolders =
-    options.mode === "live" && permissions.fullDiskAccess !== "denied"
-      ? discoverMailFolders(undefined, enabledMailIds)
-      : [];
+  const mailFolders = listMailFolders(accounts, options.mode, permissions);
   const nextEv = calendarEvents.find((ev) => !ev.past && ev.rsvpStatus !== "declined");
   return {
     daemonVersion: options.daemonVersion,
@@ -197,6 +202,7 @@ export function queryWorkspaceSnapshot(
       accounts,
       mode: options.mode,
       permissions,
+      failingSources: options.liveSync?.failingSources ?? [],
       liveNoteFolders: new Set(collections.notes.map((n) => n.folderName)).size,
       liveReminderLists: new Set(collections.reminders.map((r) => r.listName)).size,
     }),

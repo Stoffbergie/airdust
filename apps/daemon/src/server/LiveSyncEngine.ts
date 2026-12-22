@@ -7,7 +7,9 @@ import {
   unlockAndSyncSlack,
   unlockAndSyncTeams,
 } from "../adapters/chatSyncCoordinator.ts";
-import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
+import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
+import { runLiveSyncPass } from "../adapters/syncAllProviders.ts";
+import { SyncHealth } from "../adapters/SyncHealth.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
 
@@ -24,6 +26,8 @@ interface LiveSyncEngineOptions {
 /** Keeps the store in step with local macOS sources while the daemon keeps answering requests. */
 export class LiveSyncEngine {
   private readonly options: LiveSyncEngineOptions;
+  private readonly health = new SyncHealth();
+  private notifiedProblems = "";
   private firstSyncTimer: ReturnType<typeof setTimeout> | undefined;
   private syncTimer: ReturnType<typeof setInterval> | undefined;
   private providerSyncInFlight = false;
@@ -33,6 +37,7 @@ export class LiveSyncEngine {
   private chatSyncInFlight = false;
   private lastChatSyncAtMs = 0;
   private eventKitStatus: LiveSyncState["eventKitStatus"] = "unknown";
+  private fullDiskAccess = probeFullDiskAccess("live");
   private firstSyncDone = false;
   private stopped = false;
 
@@ -59,6 +64,7 @@ export class LiveSyncEngine {
     return {
       eventKitStatus: this.eventKitStatus,
       firstSyncPending: this.options.intervalMs > 0 && !this.firstSyncDone,
+      failingSources: this.health.failingLabels(),
     };
   }
 
@@ -74,14 +80,18 @@ export class LiveSyncEngine {
     this.eventKitInFlight = true;
     try {
       const outcome = await syncLiveEventKitAsync(this.options.store);
-      const status = outcome.status === "unavailable" ? this.eventKitStatus : outcome.status;
-      const statusChanged = status !== this.eventKitStatus;
-      this.eventKitStatus = status;
-      if ((outcome.changed || statusChanged) && !this.stopped) this.options.onChanged();
+      if (outcome.status === "unavailable") {
+        this.health.recordFailure("calendar", "The calendar helper gave no usable answer");
+      } else {
+        this.eventKitStatus = outcome.status;
+        this.health.recordSuccess("calendar");
+      }
+      if (outcome.changed && !this.stopped) this.options.onChanged();
     } catch (err) {
-      reportSyncError("calendar", err);
+      this.health.recordFailure("calendar", err);
     } finally {
       this.eventKitInFlight = false;
+      this.notifyWhenProblemsChange();
     }
   }
 
@@ -118,8 +128,11 @@ export class LiveSyncEngine {
   private async runProviderSync(reingestMail: boolean): Promise<void> {
     const { store, onChanged } = this.options;
     let notifiedRevision = store.revision;
+    this.fullDiskAccess = probeFullDiskAccess("live");
     await runLiveSyncPass(store, {
       nowMs: Date.now(),
+      health: this.health,
+      canReadProtectedSources: this.fullDiskAccess !== "denied",
       reingestMail,
       shouldStop: () => this.stopped,
       onProviderSynced: () => {
@@ -128,9 +141,19 @@ export class LiveSyncEngine {
         onChanged();
       },
     });
+    this.notifyWhenProblemsChange();
     if (this.firstSyncDone || this.stopped) return;
     this.firstSyncDone = true;
     onChanged();
+  }
+
+  /** Reaches the window when access is lost or a source starts failing, which changes no data. */
+  private notifyWhenProblemsChange(): void {
+    const problems = [this.fullDiskAccess, this.eventKitStatus, ...this.health.failingLabels()];
+    const summary = problems.join(" ");
+    if (summary === this.notifiedProblems || this.stopped) return;
+    this.notifiedProblems = summary;
+    this.options.onChanged();
   }
 
   private async refreshChat(): Promise<void> {
@@ -140,9 +163,10 @@ export class LiveSyncEngine {
     this.lastChatSyncAtMs = now;
     try {
       const changed = await syncUnlockedChatProviders(this.options.store);
+      this.health.recordSuccess("chat");
       if (changed && !this.stopped) this.options.onChanged();
     } catch (err) {
-      reportSyncError("chat", err);
+      this.health.recordFailure("chat", err);
     } finally {
       this.chatSyncInFlight = false;
     }

@@ -6,10 +6,11 @@ import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
 import { RemindersView } from "./components/RemindersView.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
-import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
+import { WorkspaceNotice, type WorkspaceProblem } from "./components/WorkspaceNotice.tsx";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
+import type { SourceSetupId } from "./lib/workspaceTypes.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -191,10 +192,33 @@ function describeConnectionProblem(ws: Workspace): string | null {
   return ws.loadError !== null ? `Airdust could not refresh. ${ws.loadError}` : null;
 }
 
+function resolveWorkspaceProblem(ws: Workspace): WorkspaceProblem | null {
+  const connectionProblem = describeConnectionProblem(ws);
+  if (connectionProblem !== null) return { message: connectionProblem };
+  const source = ws.sources.find((entry) => entry.notice !== undefined);
+  if (source?.notice === undefined) return null;
+  const openSetup = (step: SourceSetupId) => {
+    ws.setSetupOrigin("settings");
+    ws.setSetupStep(step);
+  };
+  if (source.freshness === "permission_required") {
+    return {
+      message: source.notice,
+      fix: { label: "Fix access", onSelect: () => openSetup("permissions") },
+    };
+  }
+  if (source.freshness === "reconnect_required") {
+    return {
+      message: source.notice,
+      fix: { label: "Reconnect", onSelect: () => openSetup(source.id) },
+    };
+  }
+  return { message: source.notice };
+}
+
 /** Root UI shell for Airdust powered live by `airdustd` over RPC + SSE push. */
 export function App() {
   const ws = useAirdustWorkspace();
-  const problem = describeConnectionProblem(ws);
   return (
     <div
       data-theme={ws.resolvedTheme}
@@ -208,7 +232,7 @@ export function App() {
       ) : (
         <ActiveWorkspacePane ws={ws} />
       )}
-      <WorkspaceNotice message={problem} />
+      <WorkspaceNotice problem={resolveWorkspaceProblem(ws)} />
       <AppOverlays ws={ws} />
       <ToastHost />
     </div>

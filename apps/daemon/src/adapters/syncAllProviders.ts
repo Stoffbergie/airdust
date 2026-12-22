@@ -5,30 +5,19 @@ import * as NodeTimersPromises from "node:timers/promises";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
-import { probeFullDiskAccess } from "./permissionsProbe.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
+import { SyncHealth } from "./SyncHealth.ts";
 import { syncLiveDesktopProviders } from "./syncLiveProviders.ts";
 import { syncMailFromDisk } from "./syncMailFromDisk.ts";
 import { syncNotesFromDisk, syncRemindersFromDisk } from "./syncNotesReminders.ts";
 
-const lastSyncErrorByLabel = new Map<string, string>();
-
-/** Logs a provider failure once per distinct message so a broken source does not flood the log. */
-export function reportSyncError(label: string, err: unknown): void {
-  const message = err instanceof Error ? err.message : String(err);
-  if (lastSyncErrorByLabel.get(label) === message) return;
-  lastSyncErrorByLabel.set(label, message);
-  const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
-  process.stderr.write(`[airdustd] ${label} sync failed: ${detail}\n`);
-}
-
-function runSafely(label: string, task: () => void): void {
+function runSafely(health: SyncHealth, label: string, task: () => void): void {
   try {
     task();
-    lastSyncErrorByLabel.delete(label);
+    health.recordSuccess(label);
   } catch (err) {
-    reportSyncError(label, err);
+    health.recordFailure(label, err);
   }
 }
 
@@ -38,18 +27,21 @@ export function syncFixtureProviders(
   options: { readonly dataDir: string; readonly nowMs: number },
 ): void {
   const { nowMs } = options;
+  const health = new SyncHealth();
   const fixtures = ensureLocalProviderFixtures(
     NodePath.join(options.dataDir, "local-fixtures"),
     nowMs,
   );
-  runSafely("fixture-mail", () =>
+  runSafely(health, "fixture-mail", () =>
     syncMailFromDisk(store, { mailRoot: fixtures.mailRoot, nowMs, isFixture: true }),
   );
-  runSafely("fixture-notes", () => syncNotesFromDisk(store, fixtures.notesDbPath, true));
-  runSafely("fixture-reminders", () => syncRemindersFromDisk(store, fixtures.remindersDir, true));
-  runSafely("fixture-chat", () => syncChatData(store, nowMs));
-  runSafely("fixture-calendar", () => syncCalendarAndAgents(store, nowMs));
-  runSafely("snooze-wake", () => wakeDueSnoozedItems(store, nowMs));
+  runSafely(health, "fixture-notes", () => syncNotesFromDisk(store, fixtures.notesDbPath, true));
+  runSafely(health, "fixture-reminders", () =>
+    syncRemindersFromDisk(store, fixtures.remindersDir, true),
+  );
+  runSafely(health, "fixture-chat", () => syncChatData(store, nowMs));
+  runSafely(health, "fixture-calendar", () => syncCalendarAndAgents(store, nowMs));
+  runSafely(health, "snooze-wake", () => wakeDueSnoozedItems(store, nowMs));
 }
 
 /**
@@ -60,6 +52,8 @@ export async function runLiveSyncPass(
   store: StoreDb,
   options: {
     readonly nowMs: number;
+    readonly health: SyncHealth;
+    readonly canReadProtectedSources: boolean;
     readonly reingestMail: boolean;
     readonly shouldStop: () => boolean;
     readonly onProviderSynced: () => void;
@@ -71,16 +65,15 @@ export async function runLiveSyncPass(
     ["reminders", () => syncRemindersFromDisk(store, undefined, false)],
     ["mail", () => syncMailFromDisk(store, { nowMs, isFixture: false, force: reingestMail })],
   ];
-  const canReadProtectedSources = probeFullDiskAccess("live") !== "denied";
   const providers: ReadonlyArray<readonly [string, () => void]> = [
     ["desktop-providers", () => syncLiveDesktopProviders(store)],
-    ...(canReadProtectedSources ? protectedSources : []),
+    ...(options.canReadProtectedSources ? protectedSources : []),
     ["snooze-wake", () => wakeDueSnoozedItems(store, nowMs)],
   ];
   for (const [label, syncProvider] of providers) {
     await NodeTimersPromises.setImmediate();
     if (options.shouldStop()) return;
-    runSafely(label, syncProvider);
+    runSafely(options.health, label, syncProvider);
     options.onProviderSynced();
   }
 }
