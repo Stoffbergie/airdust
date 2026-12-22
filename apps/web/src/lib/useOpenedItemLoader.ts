@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView } from "@airdust/contracts";
@@ -10,24 +10,16 @@ export interface OpenedItem {
   readonly item: InboxItemView | null;
 }
 
-/** Loads the item behind a search result or link and marks it read, as a click in the list does. */
+/** Loads the item behind a search result or link, again whenever the store changes. */
 export function useOpenedItemLoader(id: string | null, revision: number): OpenedItem | null {
   const [opened, setOpened] = useState<OpenedItem | null>(null);
-  const markedReadId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (id === null) {
-      markedReadId.current = null;
-      return;
-    }
+    if (id === null) return;
     let active = true;
     void callDaemonRpc<InboxItemView | null>("inbox.getItem", { id })
       .then((item) => {
-        if (!active) return undefined;
-        setOpened({ id, revision, item });
-        if (item?.unread !== true || markedReadId.current === id) return undefined;
-        markedReadId.current = id;
-        return callDaemonRpc("inbox.markRead", { id: item.id });
+        if (active) setOpened({ id, revision, item });
       })
       .catch(() => undefined);
     return () => {

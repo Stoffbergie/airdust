@@ -38,8 +38,6 @@ interface InboxFeedPaneProps {
   readonly onOpenCompose: () => void;
 }
 
-const PRIORITY_GROUPS = ["Today", "Yesterday"];
-
 function resolveRowSubtitle(item: InboxItem, rsvp: RsvpStatus | undefined): string {
   if (item.kind === "calendar" && rsvp === "proposed") return `Proposed new time · ${item.title}`;
   if (item.kind === "calendar" && rsvp === "declined") return `Declined · ${item.title}`;
@@ -225,9 +223,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
     readonly x: number;
     readonly y: number;
   } | null>(null);
-  const extraGroups = items
-    .map((i) => i.group)
-    .filter((g, idx, arr) => !PRIORITY_GROUPS.includes(g) && arr.indexOf(g) === idx);
+  const groupOrder = [...new Set(items.map((item) => item.group))];
 
   return (
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
@@ -257,7 +253,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
         >
           <InboxFeedList
             items={items}
-            groupOrder={[...PRIORITY_GROUPS, ...extraGroups]}
+            groupOrder={groupOrder}
             selectedId={props.selectedId}
             rsvpById={props.rsvpById}
             hoverController={hoverController}

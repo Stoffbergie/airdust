@@ -9,7 +9,14 @@ import type {
   RsvpHorizonView,
 } from "@airdust/contracts";
 
-import { describeWakeTime, type InboxMove, moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
+import {
+  describeWakeTime,
+  type InboxMove,
+  moveInboxItem,
+  restoreInboxItem,
+  undoInboxMove,
+} from "./inboxMoves.ts";
+import type { LeavingItem } from "./useInboxFeed.ts";
 import {
   createAgentAndSourceActions,
   createCalendarActions,
@@ -30,7 +37,9 @@ export interface WorkspaceActionContext {
   readonly setSelectedInboxId: (
     next: string | null | ((prev: string | null) => string | null),
   ) => void;
-  readonly getNextSelectionAfterRemove: (removedId: string) => string | null;
+  readonly isListed: (id: string) => boolean;
+  readonly leaveList: (id: string) => LeavingItem;
+  readonly watchOpenings: () => () => boolean;
   readonly setInspectedHistoryId: (
     next: string | null | ((prev: string | null) => string | null),
   ) => void;
@@ -144,23 +153,16 @@ async function runStageNewMail(
   }
 }
 
-function clearRemovedSelection(ctx: WorkspaceActionContext, removedId: string): void {
-  const nextId = ctx.getNextSelectionAfterRemove(removedId);
-  ctx.setInspectedHistoryId((prev) => (prev === removedId ? null : prev));
-  ctx.setSelectedInboxId((prev) => (prev === removedId ? nextId : prev));
-}
-
 function createInboxAndMailActions(ctx: WorkspaceActionContext) {
-  const runMove = (id: string, move: InboxMove) => {
-    void moveInboxItem(ctx, id, move).then((ok) => {
-      if (ok) clearRemovedSelection(ctx, id);
-    });
-  };
+  const runMove = (id: string, move: InboxMove) => void moveInboxItem(ctx, id, move);
   return {
     settleItem: (id: string) => runMove(id, { method: "inbox.settle", doneText: "Settled" }),
     archiveItem: (id: string) => runMove(id, { method: "inbox.archive", doneText: "Archived" }),
     deleteItem: (id: string) => runMove(id, { method: "inbox.delete", doneText: "Deleted" }),
-    restoreToInbox: (id: string) => void undoInboxMove(ctx, { id }),
+    restoreToInbox: (id: string) =>
+      void (ctx.isListed(id)
+        ? restoreInboxItem(ctx, id)
+        : runRpcWithToast(ctx, { method: "inbox.undo", params: { id } })),
     toggleFlag: (id: string) => void runRpcWithToast(ctx, { method: "inbox.flag", params: { id } }),
     snoozeItem: (id: string, label: string, wakeAt: number) =>
       runMove(id, {
@@ -196,8 +198,9 @@ function createDraftActions(ctx: WorkspaceActionContext) {
             await ctx.refreshSnapshot();
             return;
           }
-          clearRemovedSelection(ctx, inboxId);
+          const leaving = ctx.leaveList(inboxId);
           await ctx.refreshSnapshot();
+          leaving.finish();
           const queued = res.state === "pending_undo";
           toast(
             queued

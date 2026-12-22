@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type { AgentConnectResult } from "@airdust/contracts";
 
@@ -47,6 +47,20 @@ function useOpenPlace() {
   };
 }
 
+/** Counts what the user opens or asks to open, so work that finishes later can tell they moved on. */
+function useOpenings() {
+  const count = useRef(0);
+  const countOpening = useCallback(() => {
+    count.current += 1;
+  }, []);
+  const watchOpenings = useCallback(() => {
+    count.current += 1;
+    const own = count.current;
+    return () => count.current !== own;
+  }, []);
+  return { countOpening, watchOpenings };
+}
+
 function useSelectionState() {
   const place = useOpenPlace();
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -54,20 +68,26 @@ function useSelectionState() {
   const [activeMailFolder, setActiveMailFolderRaw] = useState<MailFolderSelection | null>(null);
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(null);
   const [inspectedHistoryId, setInspectedHistoryId] = useState<string | null>(null);
+  const { countOpening, watchOpenings } = useOpenings();
   const setAccountFilter = useCallback(
     (next: string | null | ((prev: string | null) => string | null)) => {
+      countOpening();
       setInspectedHistoryId(null);
       setActiveMailFolderRaw(null);
       setAccountFilterRaw(next);
     },
-    [],
+    [countOpening],
   );
-  const setActiveMailFolder = useCallback((next: MailFolderSelection | null) => {
-    setInspectedHistoryId(null);
-    setAccountFilterRaw(null);
-    setSelectedInboxId(null);
-    setActiveMailFolderRaw(next);
-  }, []);
+  const setActiveMailFolder = useCallback(
+    (next: MailFolderSelection | null) => {
+      countOpening();
+      setInspectedHistoryId(null);
+      setAccountFilterRaw(null);
+      setSelectedInboxId(null);
+      setActiveMailFolderRaw(next);
+    },
+    [countOpening],
+  );
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const { viewMode, changeViewMode } = useCalendarViewMode();
   const [selectedEventId, setSelectedEventId] = useState<string>("");
@@ -84,6 +104,8 @@ function useSelectionState() {
     setSelectedInboxId,
     inspectedHistoryId,
     setInspectedHistoryId,
+    countOpening,
+    watchOpenings,
     selectedDateKey,
     setSelectedDateKey,
     calendarViewMode: viewMode,

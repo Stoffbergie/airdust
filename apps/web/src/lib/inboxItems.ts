@@ -11,3 +11,16 @@ export function isSameItem(a: InboxItem, b: InboxItem): boolean {
   const keys = Object.keys(a) as Array<keyof InboxItem>;
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
+
+const LEADING_GROUPS = ["Today", "Yesterday"];
+
+/** Orders items the way the list shows them, group by group, so "next" always means the row below. */
+export function orderForDisplay(items: ReadonlyArray<InboxItem>): ReadonlyArray<InboxItem> {
+  const groups = new Map<string, Array<InboxItem>>(LEADING_GROUPS.map((group) => [group, []]));
+  for (const item of items) {
+    const group = groups.get(item.group);
+    if (group === undefined) groups.set(item.group, [item]);
+    else group.push(item);
+  }
+  return [...groups.values()].flat();
+}
