@@ -45,6 +45,7 @@ export class DaemonRuntime {
   readonly searchLane: SearchLane;
   readonly daemonVersion = "0.2.2";
   private readonly listeners = new Set<(revision: number) => void>();
+  private windowRevision = -1;
   private readonly writeback: WritebackCoordinator;
   private syncTimer: ReturnType<typeof setInterval> | undefined;
   private eventKitInFlight = false;
@@ -228,16 +229,19 @@ export class DaemonRuntime {
 
   subscribe(listener: (revision: number) => void): () => void {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => void this.listeners.delete(listener);
+  }
+
+  /** The store revision to hand to a window, remembered so that later news carries a newer one. */
+  revisionForWindow(): number {
+    this.windowRevision = this.store.revision;
+    return this.windowRevision;
   }
 
   private notifyListeners(): void {
-    const rev = this.store.revision;
-    for (const listener of this.listeners) {
-      listener(rev);
-    }
+    if (this.store.revision === this.windowRevision) this.store.bumpRevision();
+    const revision = this.revisionForWindow();
+    for (const listener of this.listeners) listener(revision);
   }
 
   async dispatchUiRpc(method: string, params: Record<string, unknown>): Promise<unknown> {

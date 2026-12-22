@@ -179,6 +179,7 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
         { id },
         ctx.allowWriteback ? "Deleted (syncing to Mail)" : "Removed from inbox",
       ),
+    restoreToInbox: (id: string) => void undoInboxItem(ctx, id),
     toggleFlag: (id: string) => void runRpcWithToast(ctx, { method: "inbox.flag", params: { id } }),
     snoozeItem: (id: string, label: string, wakeAt?: number) =>
       runRemoval(id, "inbox.snooze", { id, label, wakeAt }, `Snoozed until ${label}`),

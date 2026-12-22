@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { callDaemonRpc, subscribeDaemonEvents } from "@airdust/client-runtime/daemonClient";
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   ChannelDetailsView,
   ChatMessageView,
@@ -8,54 +8,9 @@ import type {
   MailThreadDetail,
   RsvpHorizonView,
   SnoozeContextView,
-  WorkspaceSnapshot,
 } from "@airdust/contracts";
 
 import type { ActiveModal, MailFolderSelection, NavSection } from "./workspaceTypes.ts";
-
-export function useDaemonSnapshot() {
-  const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
-  const [daemonError, setDaemonError] = useState<string | null>(null);
-  const [revision, setRevision] = useState(0);
-
-  const refreshSnapshot = useCallback(async () => {
-    try {
-      const next = await callDaemonRpc<WorkspaceSnapshot>("workspace.snapshot");
-      setSnapshot(next);
-      setDaemonError(null);
-    } catch (err) {
-      setDaemonError(err instanceof Error ? err.message : "Unable to reach airdustd");
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        const next = await callDaemonRpc<WorkspaceSnapshot>("workspace.snapshot");
-        if (active) {
-          setSnapshot(next);
-          setDaemonError(null);
-        }
-      } catch (err) {
-        if (active) {
-          setDaemonError(err instanceof Error ? err.message : "Unable to reach airdustd");
-        }
-      }
-    };
-    void load();
-    const unsub = subscribeDaemonEvents((rev) => {
-      if (active) setRevision(rev);
-      void load();
-    });
-    return () => {
-      active = false;
-      unsub();
-    };
-  }, []);
-
-  return { snapshot, daemonError, revision, refreshSnapshot };
-}
 
 interface InboxItemDetailState {
   readonly revision: number;
@@ -135,9 +90,7 @@ export function useInboxItemLoader(
       .then((patch) => {
         if (active) setState((prev) => ({ ...prev, ...patch, revision }));
       })
-      .catch(() => {
-        if (active) setState(EMPTY_INBOX_DETAIL);
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -235,12 +188,8 @@ export function useChatLoader(options: {
       setLoaded(EMPTY_CHAT);
       return;
     }
-    try {
-      const bundle = await fetchActiveChatBundle(channelId, parentId, -1);
-      if (activeChannelRef.current === channelId) setLoaded(bundle);
-    } catch {
-      if (activeChannelRef.current === channelId) setLoaded(EMPTY_CHAT);
-    }
+    const bundle = await fetchActiveChatBundle(channelId, parentId, -1).catch(() => null);
+    if (bundle !== null && activeChannelRef.current === channelId) setLoaded(bundle);
   }, []);
 
   useEffect(() => {
@@ -254,9 +203,7 @@ export function useChatLoader(options: {
       .then((bundle) => {
         if (active) setLoaded(bundle);
       })
-      .catch(() => {
-        if (active) setLoaded(EMPTY_CHAT);
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -320,9 +267,7 @@ export function useMailFolderLoader(
       .then((items) => {
         if (active) setLoaded({ key, revision, items });
       })
-      .catch(() => {
-        if (active) setLoaded({ key, revision, items: [] });
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };

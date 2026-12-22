@@ -8,11 +8,11 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
+import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { usePreferencesState } from "./usePreferencesState.ts";
 import {
   prefetchMailDetail,
   useChatLoader,
-  useDaemonSnapshot,
   useInboxItemLoader,
   useMailFolderLoader,
   useSnoozeLoader,
@@ -160,17 +160,15 @@ function buildActionsForWorkspace(args: {
 
 function createSelectionAndSearchHelpers(
   ui: ReturnType<typeof useWorkspaceUiState>,
-  refreshSnapshot: () => Promise<void>,
+  visibleInboxItems: ReadonlyArray<InboxItemView>,
 ) {
   return {
-    restoreToInbox: (id: string) => {
-      void callDaemonRpc("inbox.undo", { id }).then(() => refreshSnapshot());
-    },
     selectInboxItem: (id: string) => {
       ui.setInspectedHistoryId(null);
       ui.setSelectedInboxId(id);
-      if (!id.startsWith("folder-row-")) {
-        void callDaemonRpc("inbox.markRead", { id }).then(() => refreshSnapshot());
+      const alreadyRead = visibleInboxItems.find((item) => item.id === id)?.unread === false;
+      if (!alreadyRead && !id.startsWith("folder-row-")) {
+        void callDaemonRpc("inbox.markRead", { id }).catch(() => undefined);
       }
     },
     searchGlobal: (query: string) => callDaemonRpc<GlobalSearchResponse>("search.query", { query }),
@@ -181,7 +179,7 @@ function createSelectionAndSearchHelpers(
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
   const { peekCache, requestHoverPeek } = useHoverPeekCache();
-  const { snapshot, daemonError, revision, refreshSnapshot } = useDaemonSnapshot();
+  const { snapshot, revision, connectionLost, loadError, refreshSnapshot } = useDaemonSnapshot();
   const slices = deriveSnapshotSlices(snapshot, {
     accountFilter: ui.accountFilter,
     selectedInboxId: ui.selectedInboxId,
@@ -219,14 +217,15 @@ export function useAirdustWorkspace() {
     ...actions,
     ...slices,
     ...feed,
-    ...createSelectionAndSearchHelpers(ui, refreshSnapshot),
+    ...createSelectionAndSearchHelpers(ui, feed.visibleInboxItems),
     setupStep,
     activeChannelId,
     selectedAgentId: ui.selectedAgentId || slices.agents[0]?.id || "",
     selectedEventId: ui.selectedEventId || slices.calendarEvents[0]?.id || "",
     selectedCalendarDay: ui.selectedCalendarDayOverride ?? slices.todayDayOfMonth,
     snapshot,
-    daemonError,
+    connectionLost,
+    loadError,
     mailDetail: inboxLoad.mailDetail,
     rsvpHorizon: inboxLoad.rsvpHorizon,
     chatMessages,

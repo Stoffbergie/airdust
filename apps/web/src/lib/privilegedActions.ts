@@ -1,6 +1,6 @@
 import { toast } from "@ui-sdk/react/toast";
 
-import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import { callDaemonRpc, fetchDaemonHealth } from "@airdust/client-runtime/daemonClient";
 
 import { confirmDesktopPrivilegedAction, isDesktopHost } from "./desktopHost.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -23,6 +23,7 @@ async function callPossiblyConfirmedRpc(
           error: outcome.error ?? "Touch ID confirmation failed",
         };
       }
+      void fetchDaemonHealth().catch(() => undefined);
       return { ok: true, result: outcome.result };
     }
     const result = await callDaemonRpc<unknown>(method, params);
