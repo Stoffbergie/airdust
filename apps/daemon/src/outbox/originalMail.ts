@@ -10,7 +10,6 @@ import { escapeHtml, renderPlainText } from "./markdownMailHtml.ts";
 import { type OutgoingFile, readOutgoingFiles, saveOutgoingFile } from "./outgoingFiles.ts";
 import { headerAddresses } from "./replyContext.ts";
 
-const PREVIEW_LENGTH = 1500;
 const QUOTE_STYLE = "margin:0 0 0 0.8ex;border-left:1px solid #ccc;padding-left:1ex";
 
 /** Styles of the quoted message would also change the new text above it. */
@@ -132,17 +131,13 @@ export function readForwardedMail(store: StoreDb, itemId: string): ForwardedMail
   };
 }
 
-function saveAsFile(dataDir: string, original: OriginalMail): OutgoingFile {
+/** Keeps the original with the outgoing files, so it can still be sent once the mail has moved. */
+export function saveOriginalMail(dataDir: string, original: OriginalMail): OutgoingFile {
   return saveOutgoingFile(dataDir, {
     name: "The original message",
     mimeType: "application/json",
     bytes: new TextEncoder().encode(JSON.stringify(original)),
   });
-}
-
-/** Keeps the original with the outgoing files, so it can still be sent once the mail has moved. */
-export function saveOriginalMail(dataDir: string, original: OriginalMail): OutgoingFile {
-  return { ...saveAsFile(dataDir, original), preview: original.text.slice(0, PREVIEW_LENGTH) };
 }
 
 /**
@@ -156,7 +151,7 @@ export function saveQuote(
 ): OutgoingFile | undefined {
   try {
     const quote = quoteOriginalMail(store, itemId);
-    return quote && saveAsFile(dataDir, quote);
+    return quote && saveOriginalMail(dataDir, quote);
   } catch {
     return undefined;
   }
