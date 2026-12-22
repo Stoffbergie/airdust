@@ -8,6 +8,7 @@ import {
 } from "./chatContainerMeta.ts";
 import {
   buildChatContainerId,
+  showListedChatContainer,
   type SyncedChatContainer,
   upsertChatContainer,
 } from "./chatContainerStore.ts";
@@ -101,7 +102,8 @@ export function storeListedConversation(
 ): boolean {
   const container = nameFromStoredMessages(store, driver, listed);
   const containerId = buildChatContainerId(container.accountId, container.externalId);
-  const containerChanged = upsertChatContainer(store, container);
+  const isShownAgain = showListedChatContainer(store, containerId);
+  const containerChanged = upsertChatContainer(store, container) || isShownAgain;
   if (containerChanged) refreshChatInboxRow(store, containerId);
   const known = storeListedMeta(store, containerId, listed);
   const isBehind = listed.activityKey !== undefined && known.activityKey !== listed.activityKey;
