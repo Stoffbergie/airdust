@@ -28,10 +28,15 @@ function sqlPlaceholders(values: ReadonlyArray<string>): string {
   return values.map(() => "?").join(", ");
 }
 
-/** SQL that leaves out chats that are switched off or were left, before a limit applies. */
-export function buildVisibleChatCondition(table: "i" | "a"): string {
+/**
+ * SQL that leaves out deleted mail, and chats that are switched off or were left, before a limit
+ * applies.
+ */
+export function buildVisibleItemCondition(table: "i" | "a"): string {
   return `(${table}.source NOT IN ('teams', 'slack')
-    OR ${table}.container_id IN (SELECT id FROM containers WHERE is_included = 1))`;
+    OR ${table}.container_id IN (SELECT id FROM containers WHERE is_included = 1))
+    AND NOT (${table}.source = 'mail' AND ${table}.thread_id IN (
+      SELECT thread_id FROM inbox_items WHERE state = 'deleted'))`;
 }
 
 function matchesEvent(row: CalendarSearchRow, foldedTerms: ReadonlyArray<string>): boolean {
@@ -149,9 +154,7 @@ function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>
     ctx.db,
     `SELECT a.id, a.filename FROM attachments a
      WHERE a.account_id IN (${sqlPlaceholders(accountIds)}) AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
-       AND ${buildVisibleChatCondition("a")}
-       AND NOT (a.source = 'mail' AND a.thread_id IN (
-         SELECT thread_id FROM inbox_items WHERE state = 'deleted'))
+       AND ${buildVisibleItemCondition("a")}
      ORDER BY a.created_at DESC`,
     ...accountIds,
   )
