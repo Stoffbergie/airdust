@@ -24,6 +24,14 @@ function readIndexIdentity(found: {
   return `${NodePath.basename(found.versionRoot)}:${String(ino)}`;
 }
 
+/** Whether the last sync read the index Apple Mail uses now, so stored numbers still count. */
+export function isIndexOfLastSync(
+  store: Pick<StoreDb, "db">,
+  found: { readonly versionRoot: string; readonly indexPath: string },
+): boolean {
+  return readMailCursor(store, "index_identity") === readIndexIdentity(found);
+}
+
 /** Which numbering of Apple Mail's index the stored conversation ids belong to. */
 export interface IndexGeneration {
   readonly identity: string;

@@ -8,7 +8,7 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import { decodeAttachmentBytes, type ParsedEmlxAttachment } from "./emlxParser.ts";
 import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
 import { shownMessageId } from "./mailIdentity.ts";
-import { locateStoredMailFiles, readMessageFile, type StoredMailFile } from "./storedMailFiles.ts";
+import { locateStoredMailFile, readMessageFile, type StoredMailFile } from "./storedMailFiles.ts";
 
 /** Decoded mail attachment payload returned over loopback `/api/attachments`. */
 export interface DecodedMailAttachment {
@@ -68,7 +68,7 @@ function resolveMailSource(store: StoreDb, shownId: string): MessageSource | und
     rowIdOfShownMessage(shownId),
   );
   if (row === undefined || shownMessageId(row) !== shownId) return undefined;
-  const emlxPath = locateStoredMailFiles([row])(row);
+  const emlxPath = locateStoredMailFile(row);
   if (emlxPath === undefined) return undefined;
   return { emlxPath, rowId: Number(row.external_id), messageId: row.global_key };
 }

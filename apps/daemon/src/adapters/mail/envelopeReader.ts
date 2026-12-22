@@ -17,6 +17,7 @@ export { findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
 export interface MailEnvelopeRecord {
   readonly rowId: number;
   readonly rfcMessageId: string;
+  /** Apple Mail's number of the conversation, or `0` and the row id for a message in none. */
   readonly conversationId: string;
   readonly accountId: string;
   readonly mailboxUrl: string;
@@ -74,7 +75,7 @@ function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
   return {
     rowId: row.rowId,
     rfcMessageId: row.rfcMessageId || `<global-${String(row.globalId)}@airdust.local>`,
-    conversationId: String(row.convId),
+    conversationId: row.convId > 0 ? String(row.convId) : `0${String(row.rowId)}`,
     accountId,
     mailboxUrl: row.mailboxUrl,
     senderName: decodeMimeHeaderWord(row.senderName),
@@ -138,6 +139,23 @@ function readNewestRowIds(
   ).map((row) => row.rowId);
 }
 
+/**
+ * The condition for messages outside trash, junk and drafts, by location and by Gmail label: Gmail
+ * keeps a draft among all other mail and only labels it.
+ */
+function isShownMail(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox>): string {
+  const idsOf = (shown: boolean): string =>
+    mailboxes
+      .filter(({ role }) => UNSYNCED_ROLES.has(role) !== shown)
+      .map(({ rowId }) => rowId)
+      .join(",");
+  const labelled = hasTable(db, "labels")
+    ? ` AND NOT EXISTS (SELECT 1 FROM labels l
+          WHERE l.message_id = m.ROWID AND l.mailbox_id IN (${idsOf(false)}))`
+    : "";
+  return `m.deleted = 0 AND m.mailbox IN (${idsOf(true)})${labelled}`;
+}
+
 /** Finds the other inbox messages of the same conversations, however old they are. */
 function readRestOfConversations(
   db: DatabaseSync,
@@ -167,7 +185,6 @@ export function readMailEnvelopes(
   awaited: ReadonlyArray<StoredMailIdentity>,
 ): Array<MailEnvelopeRecord> {
   const mailboxes = readMailboxCatalog(db);
-  const keptIds = mailboxes.filter(({ role }) => !UNSYNCED_ROLES.has(role)).map((mb) => mb.rowId);
   const inboxes = mailboxes.filter(({ role }) => role === "inbox");
   const newestIds = inboxes.flatMap((inbox) =>
     readNewestRowIds(db, [inbox.rowId], PER_ACCOUNT_LIMIT),
@@ -187,8 +204,7 @@ export function readMailEnvelopes(
   const envelopes = sqlAll<RawEnvelopeRow>(
     db,
     `${envelopeSelect(db, inInbox)}
-     WHERE m.ROWID IN (SELECT value FROM json_each(?))
-       AND m.deleted = 0 AND m.mailbox IN (${keptIds.join(",")})
+     WHERE m.ROWID IN (SELECT value FROM json_each(?)) AND ${isShownMail(db, mailboxes)}
      ORDER BY m.date_received DESC`,
     JSON.stringify([...newest, ...storedByRowId.keys(), ...awaitedRowIds]),
   ).flatMap((row) => toEnvelopeRecord(row) ?? []);
@@ -277,6 +293,31 @@ export function readFolderEnvelopes(
     `${envelopeSelect(db, "0")}
      WHERE m.ROWID IN (SELECT value FROM json_each(?)) ORDER BY m.date_received DESC`,
     JSON.stringify(readNewestRowIds(db, mailboxIds, limit)),
+  ).flatMap((row) => toEnvelopeRecord(row) ?? []);
+}
+
+/** Reads the conversation a message is in, within its account and outside trash, junk and drafts. */
+export function readConversationEnvelopes(
+  db: DatabaseSync,
+  rowId: number,
+): Array<MailEnvelopeRecord> {
+  const mailboxes = readMailboxCatalog(db);
+  const home = sqlGet<{ readonly mailbox: number }>(
+    db,
+    `SELECT mailbox FROM messages WHERE ROWID = ?`,
+    rowId,
+  )?.mailbox;
+  const accountId = mailboxes.find((mailbox) => mailbox.rowId === home)?.accountId;
+  const ofAccount = mailboxes.filter((mailbox) => mailbox.accountId === accountId);
+  return sqlAll<RawEnvelopeRow>(
+    db,
+    `${envelopeSelect(db, "0")}
+     WHERE (m.ROWID = ? OR m.conversation_id =
+         (SELECT conversation_id FROM messages WHERE ROWID = ? AND conversation_id > 0))
+       AND ${isShownMail(db, ofAccount)}
+     ORDER BY m.date_received ASC`,
+    rowId,
+    rowId,
   ).flatMap((row) => toEnvelopeRecord(row) ?? []);
 }
 

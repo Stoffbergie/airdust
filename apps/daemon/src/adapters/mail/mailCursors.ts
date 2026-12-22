@@ -3,7 +3,7 @@ import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 
 /** Reads one value the mail sync remembers between runs. */
-export function readMailCursor(store: StoreDb, name: string): string | undefined {
+export function readMailCursor(store: Pick<StoreDb, "db">, name: string): string | undefined {
   return sqlGet<{ readonly cursor_value: string }>(
     store.db,
     `SELECT cursor_value FROM sync_cursors WHERE account_id = 'mail:config' AND container_id = ?`,
