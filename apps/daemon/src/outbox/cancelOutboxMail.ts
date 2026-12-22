@@ -3,6 +3,7 @@ import { labelRecipients } from "@airdust/shared/mailRecipients";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { parseMailAddresses } from "./mailAddresses.ts";
+import { parseOutgoingFiles } from "./outgoingFiles.ts";
 
 /** Describes a mail outbox row the way the composer needs it to edit the mail again. */
 export function describeMail(
@@ -37,6 +38,8 @@ export function describeMail(
     bcc: text("bcc"),
     subject: text("subject"),
     body: text("body"),
+    attachments: parseOutgoingFiles(payload["attachments"]),
+    missingFiles: payload["attachmentNames"] ?? [],
     ...held,
   };
 }

@@ -1,6 +1,7 @@
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { requireMailAddresses } from "./mailAddresses.ts";
+import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
 import { isValidEmailAddress } from "./rfc822Mbox.ts";
 
 /** Claimed outbox row handed to a transport outside the `BEGIN IMMEDIATE` transaction. */
@@ -30,6 +31,7 @@ export interface NormalizedMailPayload {
   readonly messageId: string;
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
+  readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
 }
 
 interface DraftPolicyRow {
@@ -262,6 +264,7 @@ export function buildMailRequestFromOutbox(
       subject: payloadText(row, "subject"),
       bodyText: payloadText(row, "body"),
       messageId,
+      attachments: parseOutgoingFiles(row.payload["attachments"]),
     };
   }
   if (row.kind === "mail_reply") {

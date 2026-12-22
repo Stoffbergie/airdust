@@ -1,0 +1,67 @@
+// @effect-diagnostics globalFetch:off
+import { toast } from "@ui-sdk/react/toast";
+
+import type { DaemonRpcEnvelope } from "@airdust/client-runtime/daemonClient";
+
+import { isDraftSending, readUploads, setUploads } from "./savedDrafts.ts";
+import type { AttachedFileItem } from "./workspaceTypes.ts";
+
+const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+
+async function uploadFile(file: File): Promise<AttachedFileItem> {
+  const response = await fetch(`/api/outgoing-files?name=${encodeURIComponent(file.name)}`, {
+    method: "POST",
+    headers: { "content-type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  const payload = (await response.json()) as DaemonRpcEnvelope<AttachedFileItem>;
+  if (!response.ok || payload.result === undefined) {
+    throw new Error(payload.error ?? `Could not attach ${file.name}`);
+  }
+  return payload.result;
+}
+
+/** Formats a file size the way Finder does for small files. */
+export function formatFileSize(sizeBytes: number): string {
+  const kb = Math.max(1, Math.round(sizeBytes / 1024));
+  return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${String(kb)} KB`;
+}
+
+/**
+ * Copies picked, dropped or pasted files to the daemon for one draft. The draft is kept from the
+ * start, so that the files reach it when it is no longer on screen, or nobody when it is gone.
+ */
+export async function attachFiles(
+  draft: { readonly id: string; readonly attachments: ReadonlyArray<AttachedFileItem> },
+  picked: ReadonlyArray<File>,
+  actions: {
+    readonly keepDraft: () => void;
+    readonly addFiles: (files: ReadonlyArray<AttachedFileItem>) => void;
+  },
+): Promise<void> {
+  if (picked.length === 0 || isDraftSending(draft.id)) return;
+  const waiting = [...readUploads(draft.id), ...picked];
+  const sizes = [
+    ...waiting.map((file) => file.size),
+    ...draft.attachments.map((file) => file.sizeBytes),
+  ];
+  if (sizes.reduce((sum, size) => sum + size, 0) > MAX_TOTAL_BYTES) {
+    toast("Attachments can be 20 MB together at most");
+    return;
+  }
+  setUploads(draft.id, waiting);
+  actions.keepDraft();
+  const uploads = await Promise.allSettled(picked.map(uploadFile));
+  actions.addFiles(
+    uploads.flatMap((upload) => (upload.status === "fulfilled" ? upload.value : [])),
+  );
+  const finished = new Set(picked);
+  setUploads(
+    draft.id,
+    readUploads(draft.id).filter((file) => !finished.has(file)),
+  );
+  for (const upload of uploads) {
+    if (upload.status === "fulfilled") continue;
+    toast(upload.reason instanceof Error ? upload.reason.message : "Could not attach a file");
+  }
+}

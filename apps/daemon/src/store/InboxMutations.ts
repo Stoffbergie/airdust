@@ -8,6 +8,7 @@ import {
   type MailAddress,
   requireMailAddresses,
 } from "../outbox/mailAddresses.ts";
+import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -224,7 +225,7 @@ export function stageNewMail(
     readonly bcc?: string | undefined;
     readonly subject: string;
     readonly body: string;
-    readonly attachmentNames?: ReadonlyArray<string> | undefined;
+    readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
   },
 ): { readonly outboxId: string; readonly state: string } {
   const to = requireMailAddresses(options.to);
@@ -233,9 +234,6 @@ export function stageNewMail(
   requireSomeone(to, cc, bcc);
   const opId = `mail-new-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const messageId = buildStampedMessageId(options.accountAddress);
-  const hasAttachments =
-    options.attachmentNames !== undefined &&
-    options.attachmentNames.some((name) => name.trim().length > 0);
   return store.transaction(() => {
     const staged = store.stageOutboxAction({
       opId,
@@ -250,7 +248,6 @@ export function stageNewMail(
         bcc: formatMailAddresses(bcc),
         messageId,
       },
-      forceNoSend: hasAttachments,
     });
     return { outboxId: staged.id, state: staged.state };
   });

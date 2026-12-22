@@ -1,7 +1,10 @@
 import { toast } from "@ui-sdk/react/toast";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import type { EmailDraft } from "./composeHelpers.ts";
+import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const STORAGE_PREFIX = "airdust.draft.";
 const EMAILS_KEY = "emails";
@@ -41,6 +44,8 @@ export type CancelledMail =
       readonly subject: string;
       readonly body: string;
       readonly mayHaveBeenSent?: boolean | undefined;
+      readonly attachments: ReadonlyArray<AttachedFileItem>;
+      readonly missingFiles?: ReadonlyArray<string> | undefined;
     };
 
 interface SavedDrafts {
@@ -52,6 +57,7 @@ const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all" };
 const listeners = new Set<() => void>();
 const memory = new Map<string, string>();
 const sending = new Set<string>();
+const uploads = new Map<string, ReadonlyArray<File>>();
 let listed: SavedDrafts | undefined;
 
 function readRaw(key: string): string {
@@ -106,9 +112,29 @@ export async function sendDraft<T>(id: string, send: () => Promise<T>): Promise<
   }
 }
 
+export function isDraftSending(id: string): boolean {
+  return sending.has(id);
+}
+
 /** Whether a draft is being handed over. */
 export function useIsSending(id: string): boolean {
   return useSyncExternalStore(subscribe, () => sending.has(id));
+}
+
+/** The files that are still being attached to a draft, on screen or not. */
+export function readUploads(id: string): ReadonlyArray<File> {
+  return uploads.get(id) ?? [];
+}
+
+export function setUploads(id: string, files: ReadonlyArray<File>): void {
+  if (files.length === 0) uploads.delete(id);
+  else uploads.set(id, files);
+  notify();
+}
+
+/** Whether files are still being attached to a draft. */
+export function useIsAttaching(id: string): boolean {
+  return useSyncExternalStore(subscribe, () => uploads.has(id));
 }
 
 function readReply(key: string): SavedReply {
@@ -155,7 +181,8 @@ export function useSavedReply(key: string) {
 }
 
 function readEmails(): ReadonlyArray<SavedEmail> {
-  return parseSaved<ReadonlyArray<SavedEmail>>(readRaw(EMAILS_KEY), []);
+  const emails = parseSaved<ReadonlyArray<SavedEmail>>(readRaw(EMAILS_KEY), []);
+  return emails.filter((email) => !isEmptyEmail(email));
 }
 
 function writeEmails(emails: ReadonlyArray<SavedEmail>): void {
@@ -170,7 +197,16 @@ export function latestSavedEmail(): SavedEmail | undefined {
 /** Whether nothing is left in an email that would be worth keeping. */
 export function isEmptyEmail(email: SavedEmail): boolean {
   const written = `${email.target}${email.cc}${email.bcc}${email.subject}${email.body}`;
-  return written.trim().length === 0 && email.attachments.length === 0;
+  return written.trim().length === 0 && email.attachments.length === 0 && !uploads.has(email.id);
+}
+
+/** Keeps one unfinished email as it was last saved, also when a late file was added to it. */
+export function useSavedEmail(id: string): SavedEmail | undefined {
+  const raw = useSyncExternalStore(subscribe, () => readRaw(EMAILS_KEY));
+  return useMemo(
+    () => parseSaved<ReadonlyArray<SavedEmail>>(raw, []).find((email) => email.id === id),
+    [raw, id],
+  );
 }
 
 /** Returns the address the user last sent a new email from. */
@@ -189,8 +225,15 @@ export function removeSavedEmail(id: string): void {
 /** Saves an unfinished email, or forgets it once nothing is left in it. */
 export function saveEmail(email: SavedEmail): void {
   const others = readEmails().filter((entry) => entry.id !== email.id);
-  const attachments = email.attachments.map(({ id, name, size }) => ({ id, name, size }));
-  writeEmails(isEmptyEmail(email) ? others : [...others, { ...email, attachments }]);
+  writeEmails(isEmptyEmail(email) ? others : [...others, email]);
+}
+
+/** Adds files to an unfinished email whose uploads ended, unless it was sent or discarded. */
+export function addFilesToEmail(id: string, files: ReadonlyArray<AttachedFileItem>): void {
+  const emails = readEmails().map((email) =>
+    email.id === id ? { ...email, attachments: [...email.attachments, ...files] } : email,
+  );
+  writeEmails(emails);
 }
 
 /** Whether two replies go to the same people, so that their texts may be joined. */
@@ -229,6 +272,16 @@ function listDrafts(): SavedDrafts {
   return listed;
 }
 
+/** Tells the daemon which files are still wanted, so that it does not clear them away as unused. */
+export function useKeepSavedFiles(isLoaded: boolean): void {
+  useEffect(() => {
+    if (!isLoaded) return;
+    const { emails } = listDrafts();
+    const ids = emails.flatMap(({ attachments }) => attachments.map((file) => file.id));
+    if (ids.length > 0) void callDaemonRpc("mail.keepFiles", { ids }).catch(() => undefined);
+  }, [isLoaded]);
+}
+
 /** Lists unfinished new emails and replies. */
 export function useSavedDrafts(): SavedDrafts {
   return useSyncExternalStore(subscribe, listDrafts);
@@ -258,7 +311,7 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
       bcc: mail.bcc,
       subject: mail.subject,
       body: mail.body,
-      attachments: [],
+      attachments: mail.attachments,
       mayHaveBeenSent: mail.mayHaveBeenSent,
     };
     saveEmail(email);

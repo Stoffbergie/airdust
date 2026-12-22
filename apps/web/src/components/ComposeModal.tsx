@@ -3,13 +3,14 @@ import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useRef, useState } from "react";
 
 import {
-  createAttachmentFromFile,
   EMPTY_EMAIL_DRAFT,
   INITIAL_EMAIL_DRAFT,
   wrapSelection,
   type FormatKind,
 } from "../lib/composeHelpers.ts";
+import { attachFiles } from "../lib/outgoingFiles.ts";
 import {
+  addFilesToEmail,
   isEmptyEmail,
   lastFromAddress,
   latestSavedEmail,
@@ -18,7 +19,9 @@ import {
   type SavedEmail,
   saveEmail,
   sendDraft,
+  useIsAttaching,
   useIsSending,
+  useSavedEmail,
 } from "../lib/savedDrafts.ts";
 import type {
   AccountSummary,
@@ -70,23 +73,31 @@ function createEmailDraft(
 function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<AccountSummary>) {
   const createDraft = (mode: ComposeModalProps["daemonMode"]) =>
     createEmailDraft(mode, mailAccounts, props.accountId);
-  const [draft, setDraft] = useState(
+  const [written, setWritten] = useState(
     () => props.openedEmail ?? latestSavedEmail() ?? createDraft(props.daemonMode),
   );
   const [isReopened, setIsReopened] = useState(
-    () => props.openedEmail !== undefined || latestSavedEmail()?.id === draft.id,
+    () => props.openedEmail !== undefined || latestSavedEmail()?.id === written.id,
   );
+  const { id } = written;
+  const attachments = useSavedEmail(id)?.attachments ?? written.attachments;
+  const draft = { ...written, attachments };
   const startAnother = () => {
-    setDraft(createDraft("live"));
+    setWritten(createDraft("live"));
     setIsReopened(false);
   };
   return {
     draft,
     updateDraft: (patch: Partial<SavedEmail>) => {
       const next = { ...draft, ...patch };
-      setDraft(next);
+      setWritten(next);
       saveEmail(next);
     },
+    attach: (files: ReadonlyArray<File>) =>
+      void attachFiles(draft, files, {
+        keepDraft: () => saveEmail(draft),
+        addFiles: (added) => addFilesToEmail(id, added),
+      }),
     startAnother: isReopened ? startAnother : undefined,
   };
 }
@@ -94,7 +105,7 @@ function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<Acc
 /** Compose New Message modal matching Doop `12` (`600px`, clean From/To/Subject/body/footer). */
 export function ComposeModal(props: ComposeModalProps) {
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
-  const { draft, updateDraft, startAnother } = useEmailDraft(props, mailAccounts);
+  const { draft, updateDraft, attach, startAnother } = useEmailDraft(props, mailAccounts);
   const isSending = useIsSending(draft.id);
   const isShown = useRef(true);
   useEffect(() => {
@@ -104,11 +115,12 @@ export function ComposeModal(props: ComposeModalProps) {
     };
   }, []);
   const { fromAddress } = draft;
+  const isAttaching = useIsAttaching(draft.id);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const nextAttachId = useRef(0);
   const canSend =
     !isSending &&
+    !isAttaching &&
     mailAccounts.some((account) => account.address === fromAddress) &&
     `${draft.target}${draft.cc}${draft.bcc}`.trim().length > 0 &&
     draft.body.trim().length > 0;
@@ -156,16 +168,6 @@ export function ComposeModal(props: ComposeModalProps) {
     });
   };
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file === undefined) return;
-    nextAttachId.current += 1;
-    updateDraft({
-      attachments: [...draft.attachments, createAttachmentFromFile(file, nextAttachId.current)],
-    });
-    event.target.value = "";
-  };
-
   return (
     <OverlayShell onClose={props.onClose} title="New email" widthClass="w-[600px]">
       <fieldset disabled={isSending} className="contents">
@@ -181,7 +183,8 @@ export function ComposeModal(props: ComposeModalProps) {
           onChangeFrom={(address) => updateDraft({ fromAddress: address })}
           onUpdateCurrent={updateDraft}
           onFormat={handleFormat}
-          onFileChange={handleFileChange}
+          isAttaching={isAttaching}
+          onAttachFiles={attach}
           onSend={handleSend}
           onCancel={props.onClose}
           onDiscard={handleDiscard}

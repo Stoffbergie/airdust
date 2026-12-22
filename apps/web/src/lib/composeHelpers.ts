@@ -26,8 +26,8 @@ export const INITIAL_EMAIL_DRAFT: EmailDraft = {
   cc: "",
   bcc: "",
   subject: "Q4 runway numbers before Thursday's board call",
-  body: "Attached the runway notes alongside the final deck. Slide 6 matches finance now, so we are ready for Thursday.",
-  attachments: [{ id: "deck", name: "Board-deck-Q4-v6.pdf", size: "2.4 MB" }],
+  body: "The runway notes are in the shared folder with the final deck. Slide 6 matches finance now, so we are ready for Thursday.",
+  attachments: [],
 };
 
 const FORMAT_WRAPPERS: Record<
@@ -55,10 +55,4 @@ export function wrapSelection(
     nextBody: `${body.slice(0, start)}${wrapped}${body.slice(end)}`,
     nextPos: start + wrapped.length,
   };
-}
-
-export function createAttachmentFromFile(file: File, seq: number): AttachedFileItem {
-  const kb = Math.max(1, Math.round(file.size / 1024));
-  const size = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${String(kb)} KB`;
-  return { id: `f-${String(seq)}`, name: file.name, size, file };
 }

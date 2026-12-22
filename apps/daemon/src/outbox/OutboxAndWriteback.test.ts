@@ -301,9 +301,12 @@ describe("Single outbox dispatcher invariants", () => {
         to: "c@tidewell.co",
         subject: "With att",
         body: "Body 3",
-        attachmentNames: ["contract.pdf"],
       });
-      expect(withAtt.state).toBe("staged_no_send");
+      store.db
+        .prepare(
+          `UPDATE outbox SET state = 'staged_no_send', payload_json = json_set(payload_json, '$.attachmentNames', json('["contract.pdf"]')) WHERE id = ?`,
+        )
+        .run(withAtt.outboxId);
 
       const sentOrder: Array<string> = [];
       const res = await dispatchPendingOutbox(store, {
