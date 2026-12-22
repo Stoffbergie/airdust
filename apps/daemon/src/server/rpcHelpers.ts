@@ -153,7 +153,7 @@ export function listMailFolderRpc(
     folderId,
     enabledAccountIds,
     accountLabels: labels,
-    limit: 150,
+    limit: typeof p["limit"] === "number" ? p["limit"] : 150,
   });
 }
 

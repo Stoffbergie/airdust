@@ -11,6 +11,7 @@ import type {
 import {
   type FolderEnvelopeDetailRow,
   readMailFolderEnvelopeById,
+  readShownFolderMessage,
 } from "../adapters/mail/mailFolderEnvelope.ts";
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
@@ -98,7 +99,7 @@ function resolveStoredOrDiskBody(db: DatabaseSync, row: RawMailItemRow, fallback
     if (!hasBlob) {
       const env = readMailFolderEnvelopeById(Number(row.external_id));
       if (env?.emlxPath !== undefined && env.accountId === row.account_id) {
-        return hydrateMailBodyFromEmlx(env.emlxPath, row.snippet, fallbackTo);
+        return hydrateMailBodyFromEmlx(env.emlxPath, row.global_key, row.snippet, fallbackTo);
       }
     }
   }
@@ -185,7 +186,7 @@ function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
 
 function resolveFolderBody(env: FolderEnvelopeDetailRow, fallbackTo: string) {
   if (env.emlxPath !== undefined) {
-    return hydrateMailBodyFromEmlx(env.emlxPath, env.summary, fallbackTo);
+    return hydrateMailBodyFromEmlx(env.emlxPath, env.rfcMessageId, env.summary, fallbackTo);
   }
   return {
     paragraphs: [env.summary || "(message body not downloaded)"],
@@ -198,12 +199,8 @@ function resolveFolderBody(env: FolderEnvelopeDetailRow, fallbackTo: string) {
   };
 }
 
-function queryFolderMessageDetail(
-  db: DatabaseSync,
-  inboxId: string,
-  rowId: number,
-): MailThreadDetail | undefined {
-  const env = readMailFolderEnvelopeById(rowId);
+function queryFolderMessageDetail(db: DatabaseSync, inboxId: string): MailThreadDetail | undefined {
+  const env = readShownFolderMessage(inboxId);
   if (env === undefined) return undefined;
   const account = sqlGet<{
     readonly address: string;
@@ -227,7 +224,7 @@ function queryFolderMessageDetail(
     accountId: env.accountId,
     accountAddress: fallbackTo,
     accountSignature: account.signature_text,
-    subject: env.subject,
+    subject: env.subject || "(no subject)",
     replyAllCount: Math.max(1, body.toList.length + body.ccList.length),
     messages: [
       {
@@ -274,10 +271,7 @@ export function queryMailThreadDetail(
   db: DatabaseSync,
   inboxId: string,
 ): MailThreadDetail | undefined {
-  const folderMatch = /^folder-row-(\d+)$/.exec(inboxId);
-  if (folderMatch?.[1] !== undefined) {
-    return queryFolderMessageDetail(db, inboxId, Number(folderMatch[1]));
-  }
+  if (inboxId.startsWith("folder-row-")) return queryFolderMessageDetail(db, inboxId);
   const inbox = sqlGet<{
     readonly id: string;
     readonly account_id: string;

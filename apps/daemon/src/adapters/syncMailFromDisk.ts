@@ -3,6 +3,7 @@ import { settleFinishedMailMoves } from "../store/MailWritebackQueue.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { findEnvelopeIndex, type MailEnvelopeRecord } from "./mail/envelopeReader.ts";
+import { renameFolderReplies } from "./mail/mailFolderEnvelope.ts";
 import {
   type MailIndexContents,
   readIndexFileStamp,
@@ -176,7 +177,11 @@ export function syncMailFromDisk(store: StoreDb, options: MailSyncOptions): numb
   });
   const accountsBefore = readMailAccounts(store);
   const changedRows = store.transaction(() => {
-    if (!isFixture) rememberMovedConversations(store, storedRows, envelopes, generation);
+    if (!isFixture) {
+      if (!generation.isKnown && !generation.isRebuilt)
+        renameFolderReplies(store, found.indexPath, generation);
+      rememberMovedConversations(store, storedRows, envelopes, generation);
+    }
     applyMessages(store, plan, index, isFixture);
     const changed = applyConversations(store, envelopes, options);
     if (!isFixture) pruneRemovedMailAccounts(store, new Set(index.accounts.keys()));

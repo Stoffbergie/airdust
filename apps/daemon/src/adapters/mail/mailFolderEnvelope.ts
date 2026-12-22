@@ -1,71 +1,20 @@
-// @effect-diagnostics nodeBuiltinImport:off
-import * as NodePath from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
-import { sqlGet } from "../../store/queryRows.ts";
-import { decodeUrlSegment, findEnvelopeIndex, resolveEmlxPath } from "./envelopeReader.ts";
+import { sqlAll } from "../../store/queryRows.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import {
+  findEnvelopeIndex,
+  type MailEnvelopeRecord,
+  readEnvelopesByRowId,
+  readMailStoreUuid,
+  withEnvelopeIndex,
+} from "./envelopeReader.ts";
+import { shownFolderMessageId } from "./mailIdentity.ts";
+import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
 
-interface FolderEnvelopeRow {
-  readonly rowId: number;
-  readonly dateReceived: number;
-  readonly mailboxUrl: string;
-  readonly senderEmail: string;
-  readonly senderName: string;
-  readonly subject: string;
-  readonly summary: string;
-}
-
-/** Envelope metadata for a single message read directly from an Apple Mail folder. */
-export interface FolderEnvelopeDetailRow {
-  readonly rowId: number;
-  readonly accountId: string;
-  readonly mailboxUrl: string;
-  readonly senderName: string;
-  readonly senderEmail: string;
-  readonly subject: string;
-  readonly summary: string;
-  readonly dateReceivedMs: number;
+/** A message read directly from an Apple Mail folder, with its file when Mail keeps one. */
+export interface FolderEnvelopeDetailRow extends MailEnvelopeRecord {
   readonly emlxPath?: string | undefined;
-}
-
-function buildFolderEnvelopeDetail(
-  row: FolderEnvelopeRow,
-  versionRoot: string,
-  storeUuid: string,
-): FolderEnvelopeDetailRow | undefined {
-  const match = /^([a-z0-9+.-]+):\/\/([^/]+)\/(.+)$/i.exec(row.mailboxUrl);
-  if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) {
-    return undefined;
-  }
-  if (match[1].toLowerCase() === "local") return undefined;
-  const rawAccount = decodeUrlSegment(match[2]);
-  const accountId = rawAccount.includes("@")
-    ? `mail:${rawAccount.toLowerCase()}`
-    : `mail:uuid:${rawAccount}`;
-  const segments = match[3]
-    .split("/")
-    .filter((s) => s.length > 0)
-    .map((s) => {
-      const decoded = decodeUrlSegment(s);
-      return decoded.endsWith(".mbox") ? decoded : `${decoded}.mbox`;
-    });
-  const emlxPath = resolveEmlxPath({
-    versionRoot,
-    mailboxRelPath: NodePath.join(rawAccount, ...segments),
-    storeUuid,
-    rowId: row.rowId,
-  });
-  return {
-    rowId: row.rowId,
-    accountId,
-    mailboxUrl: row.mailboxUrl,
-    senderName: row.senderName.trim() || row.senderEmail.trim() || "Unknown",
-    senderEmail: row.senderEmail,
-    subject: row.subject || "(no subject)",
-    summary: row.summary || row.subject || "",
-    dateReceivedMs: row.dateReceived > 1e11 ? row.dateReceived : row.dateReceived * 1000,
-    emlxPath,
-  };
 }
 
 /** Reads a single Apple Mail envelope + `.emlx` path by ROWID for folder message detail view. */
@@ -76,34 +25,75 @@ export function readMailFolderEnvelopeById(
   try {
     const found = findEnvelopeIndex(mailRoot);
     if (found === undefined) return undefined;
-    const db = new DatabaseSync(found.indexPath, { readOnly: true, timeout: 2000 });
-    try {
-      const uuidRow = sqlGet<{ readonly value: string }>(
-        db,
-        `SELECT value FROM properties WHERE key = 'UUID'`,
-      );
-      const row = sqlGet<FolderEnvelopeRow>(
-        db,
-        `SELECT m.ROWID AS rowId, m.date_received AS dateReceived,
-                mb.url AS mailboxUrl,
-                coalesce(a.address, '') AS senderEmail,
-                coalesce(nullif(trim(a.comment), ''), nullif(trim(a.address), ''), 'Unknown') AS senderName,
-                coalesce(s.subject, '') AS subject, coalesce(sum.summary, '') AS summary
-         FROM messages m
-         JOIN mailboxes mb ON mb.ROWID = m.mailbox
-         LEFT JOIN addresses a ON a.ROWID = m.sender
-         LEFT JOIN subjects s ON s.ROWID = m.subject
-         LEFT JOIN summaries sum ON sum.ROWID = m.summary
-         WHERE m.ROWID = ? AND m.deleted = 0`,
-        rowId,
-      );
-      return row !== undefined
-        ? buildFolderEnvelopeDetail(row, found.versionRoot, uuidRow?.value ?? "STORE")
-        : undefined;
-    } finally {
-      db.close();
-    }
+    return withEnvelopeIndex(found.indexPath, (db) => {
+      const env = readEnvelopesByRowId(db, [rowId])[0];
+      if (env === undefined) return undefined;
+      return {
+        ...env,
+        emlxPath: resolveEmlxPath({
+          versionRoot: found.versionRoot,
+          mailboxRelPath: mailboxDirectory(env.mailboxUrl),
+          storeUuid: readMailStoreUuid(db),
+          rowId,
+        }),
+      };
+    });
   } catch {
     return undefined;
   }
+}
+
+/** Whether recipients, which 0.2.2 saved as display names, include the sender of a message. */
+function isAddressedToSender(recipients: string, env: MailEnvelopeRecord): boolean {
+  const addressed = recipients.toLowerCase();
+  return [env.senderName, env.senderEmail].some(
+    (sender) => sender !== "" && addressed.includes(sender.toLowerCase()),
+  );
+}
+
+/**
+ * Gives replies waiting under a folder message's bare number, as 0.2.2 saved them, the id the app
+ * knows that message by now. Only for an index that still has the numbers of that time. When that
+ * is uncertain, only a reply from the message's account to its sender gets the id.
+ */
+export function renameFolderReplies(
+  store: StoreDb,
+  indexPath: string,
+  options: { readonly isUncertain: boolean },
+): void {
+  const replies = sqlAll<{
+    readonly id: string;
+    readonly accountId: string;
+    readonly rowId: number;
+    readonly recipients: string;
+  }>(
+    store.db,
+    `SELECT id, account_id AS accountId, CAST(substr(json_extract(payload_json, '$.inboxId'), 12) AS INTEGER) AS rowId,
+            coalesce(json_extract(payload_json, '$.recipients'), '') AS recipients
+     FROM outbox
+     WHERE kind = 'mail_reply' AND json_extract(payload_json, '$.inboxId') LIKE 'folder-row-%'
+       AND json_extract(payload_json, '$.inboxId') NOT LIKE 'folder-row-%-%'`,
+  );
+  if (replies.length === 0) return;
+  const rowIds = replies.map((reply) => reply.rowId);
+  const current = withEnvelopeIndex(indexPath, (db) => readEnvelopesByRowId(db, rowIds));
+  const messages = new Map(current.map((env) => [env.rowId, env]));
+  const rename = store.db.prepare(
+    `UPDATE outbox SET payload_json = json_set(payload_json, '$.inboxId', ?) WHERE id = ?`,
+  );
+  for (const { id, accountId, rowId, recipients } of replies) {
+    const env = messages.get(rowId);
+    if (env === undefined) continue;
+    const isLikely = accountId === env.accountId && isAddressedToSender(recipients, env);
+    if (options.isUncertain && !isLikely) continue;
+    rename.run(shownFolderMessageId(env), id);
+  }
+}
+
+/** Reads the message a folder listed as `shownId`, unless its row is another message's by now. */
+export function readShownFolderMessage(shownId: string): FolderEnvelopeDetailRow | undefined {
+  const rowId = /^folder-row-(\d+)$/.exec(rowIdOfShownMessage(shownId))?.[1];
+  if (rowId === undefined) return undefined;
+  const env = readMailFolderEnvelopeById(Number(rowId));
+  return env !== undefined && shownFolderMessageId(env) === shownId ? env : undefined;
 }

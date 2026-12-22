@@ -58,6 +58,10 @@ function encodeNoteProtobufGzip(text: string, todos: ReadonlyArray<boolean>): Bu
   return NodeZlib.gzipSync(encodeLengthDelimited(2, encodeLengthDelimited(3, note)));
 }
 
+function messageIdOf(seed: MailFixtureSeed): string {
+  return `<msg-${String(seed.rowId)}@${seed.acc.split("@")[1] ?? "tidewell.co"}>`;
+}
+
 function writeEmlxMessage(versionRoot: string, storeUuid: string, seed: MailFixtureSeed): void {
   const thousands = Math.floor(seed.rowId / 1000);
   const digits = thousands > 0 ? String(thousands).split("").reverse() : [];
@@ -77,7 +81,7 @@ function writeEmlxMessage(versionRoot: string, storeUuid: string, seed: MailFixt
     `To: ${seed.to}`,
     ...(seed.cc !== undefined ? [`Cc: ${seed.cc}`] : []),
     `Subject: ${seed.subject}`,
-    `Message-ID: <msg-${String(seed.rowId)}@tidewell.co>`,
+    `Message-ID: ${messageIdOf(seed)}`,
     `MIME-Version: 1.0`,
   ];
   const rfc822 =
@@ -183,10 +187,7 @@ function buildMailEnvelopeFixture(mailRoot: string, nowMs: number): void {
     db.prepare(`INSERT INTO addresses VALUES (?, ?, ?)`).run(idx, m.email, m.sender);
     db.prepare(`INSERT INTO subjects VALUES (?, ?)`).run(idx, m.subject);
     db.prepare(`INSERT INTO summaries VALUES (?, ?)`).run(idx, m.summary);
-    db.prepare(`INSERT INTO message_global_data VALUES (?, ?)`).run(
-      m.rowId,
-      `<msg-${String(m.rowId)}@${m.acc.split("@")[1] ?? "tidewell.co"}>`,
-    );
+    db.prepare(`INSERT INTO message_global_data VALUES (?, ?)`).run(m.rowId, messageIdOf(m));
     db.prepare(`INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`).run(
       m.rowId,
       m.rowId,

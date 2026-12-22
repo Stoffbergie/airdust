@@ -37,7 +37,10 @@ export function formatClock(ts: number, useUtc = false): string {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
-/** Names a day relative to now: `Yesterday`, `Today`, `Tomorrow`, or `Thu 8 Jan`. */
+/**
+ * Names a day relative to now: `Yesterday`, `Today`, `Tomorrow`, `Thu 8 Jan`, or `Thu 8 Jan 2026`
+ * in another year.
+ */
 export function formatDayLabel(ts: number, nowMs: number, useUtc = false): string {
   const dayDistance = Math.round(
     (timeOnDay(ts, {}, useUtc) - timeOnDay(nowMs, {}, useUtc)) / DAY_MS,
@@ -46,7 +49,11 @@ export function formatDayLabel(ts: number, nowMs: number, useUtc = false): strin
   if (dayDistance === -1) return "Yesterday";
   if (dayDistance === 1) return "Tomorrow";
   const d = new Date(ts);
+  const now = new Date(nowMs);
+  const year = useUtc ? d.getUTCFullYear() : d.getFullYear();
+  const isThisYear = year === (useUtc ? now.getUTCFullYear() : now.getFullYear());
   const dayName = DAY_NAMES[useUtc ? d.getUTCDay() : d.getDay()] ?? "Mon";
   const monthName = MONTH_NAMES[useUtc ? d.getUTCMonth() : d.getMonth()] ?? "Jan";
-  return `${dayName} ${String(useUtc ? d.getUTCDate() : d.getDate())} ${monthName}`;
+  const label = `${dayName} ${String(useUtc ? d.getUTCDate() : d.getDate())} ${monthName}`;
+  return isThisYear ? label : `${label} ${String(year)}`;
 }
