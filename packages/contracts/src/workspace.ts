@@ -66,6 +66,7 @@ export type SystemPermissionsState = typeof SystemPermissionsState.Type;
 export const WorkspaceSnapshot = Schema.Struct({
   daemonVersion: Schema.String,
   mode: Schema.Literals(["live", "local-fixtures"]),
+  firstSyncPending: Schema.Boolean,
   allowSend: Schema.Boolean,
   allowWriteback: Schema.Boolean,
   totalIndexedItems: Schema.Number,

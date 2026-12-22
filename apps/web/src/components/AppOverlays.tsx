@@ -102,6 +102,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           daemonMode={ws.daemonMode}
           permissions={ws.permissions}
           accounts={ws.accounts}
+          firstSyncPending={ws.snapshot?.firstSyncPending ?? false}
           sources={ws.sources}
           notes={ws.notes}
           reminders={ws.reminders}
@@ -115,9 +116,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           onUnlockSlackSession={ws.unlockSlackSession}
           onConnectAgent={(clientLabel, accountIds) => {
             void ws.connectAgent(clientLabel, accountIds).then((ok) => {
-              if (ok) {
-                finishOnboardingOverlay(ws, ws.setupOrigin === "agents" ? "agents" : "inbox");
-              }
+              if (ok) finishOnboardingOverlay(ws, ws.setupOrigin === "agents" ? "agents" : "inbox");
             });
           }}
           onReturnToSettings={() => {

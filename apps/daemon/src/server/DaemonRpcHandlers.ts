@@ -31,7 +31,7 @@ import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import { queryNoteBody, searchNoteIds } from "../store/SnapshotExtrasQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
+import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import {
   applyInboxUndo,
@@ -49,11 +49,11 @@ export interface DaemonRpcContext {
   readonly daemonVersion: string;
   readonly mode: "live" | "local-fixtures";
   readonly nowMs: () => number;
-  readonly lastEventKitStatus?: (() => "unknown" | "granted" | "denied") | undefined;
-  readonly onSourcesChanged?: (() => void) | undefined;
+  readonly liveSyncState?: (() => LiveSyncState | undefined) | undefined;
+  readonly onSourcesChanged?: ((mailStartModeChanged: boolean) => void) | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
-  readonly onUnlockTeamsSession?: (() => Promise<ChatUnlockRpcResult>) | undefined;
-  readonly onUnlockSlackSession?: (() => Promise<ChatUnlockRpcResult>) | undefined;
+  readonly onUnlockTeamsSession?: (() => Promise<ChatUnlockRpcResult> | undefined) | undefined;
+  readonly onUnlockSlackSession?: (() => Promise<ChatUnlockRpcResult> | undefined) | undefined;
   readonly onMailWriteback?: ((inboxId: string, action: MailWritebackAction) => void) | undefined;
   readonly onCancelMailWriteback?: ((inboxId: string) => boolean) | undefined;
   readonly resolveCalendarEventId?: ((eventId: string) => string) | undefined;
@@ -87,7 +87,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       allowSend: ctx.store.allowSend,
       allowWriteback: ctx.store.allowWriteback,
       nowMs: now,
-      lastEventKitStatus: ctx.lastEventKitStatus?.(),
+      liveSync: ctx.liveSyncState?.(),
     });
   },
   "inbox.settle": (ctx, p) => {

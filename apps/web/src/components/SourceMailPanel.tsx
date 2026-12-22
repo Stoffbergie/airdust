@@ -29,6 +29,7 @@ interface SourceMailPanelProps {
   readonly daemonMode: "live" | "local-fixtures";
   readonly permissions: SystemPermissionsState;
   readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly firstSyncPending: boolean;
   readonly initialConfig: MailSourceConfig;
   readonly fromSettings: boolean;
   readonly onBack: () => void;
@@ -59,6 +60,7 @@ function DynamicMailAccountsCard(props: {
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
   readonly edits: Readonly<Record<string, AccountEditState>>;
   readonly fdaDenied: boolean;
+  readonly findingAccounts: boolean;
   readonly onChangeEdit: (id: string, patch: Partial<AccountEditState>) => void;
 }) {
   if (props.fdaDenied) {
@@ -89,7 +91,9 @@ function DynamicMailAccountsCard(props: {
   if (props.mailAccounts.length === 0) {
     return (
       <div className="mb-4 rounded-[11px] border border-hairline-strong bg-surface-subtle px-4 py-3 text-[13px] text-ink-muted">
-        No Apple Mail accounts found on this Mac yet. Open Apple Mail once to sync your accounts.
+        {props.findingAccounts
+          ? "Reading Apple Mail for the first time. Your accounts will appear here."
+          : "No Apple Mail accounts found on this Mac yet. Open Apple Mail once to sync your accounts."}
       </div>
     );
   }
@@ -200,6 +204,7 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
   const { daemonMode, permissions, accounts, initialConfig, fromSettings, onBack } = props;
   const mailAccounts = accounts.filter((a) => a.source === "mail");
   const fdaDenied = daemonMode === "live" && permissions.fullDiskAccess === "denied";
+  const findingAccounts = props.firstSyncPending && !fdaDenied && mailAccounts.length === 0;
   const [edits, setEdits] = useState<Record<string, AccountEditState>>(() =>
     Object.fromEntries(
       mailAccounts.map((acc) => [
@@ -271,6 +276,7 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
         mailAccounts={mailAccounts}
         edits={edits}
         fdaDenied={fdaDenied}
+        findingAccounts={findingAccounts}
         onChangeEdit={updateEdit}
       />
       {!fromSettings && <MailStartModePicker value={startMode} onChange={setStartMode} />}
@@ -287,6 +293,8 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
         onSaveReturn={() => props.onSaveReturn(commitChanges())}
         onContinue={() => props.onContinue(commitChanges())}
         continueLabel="Continue to Calendar"
+        isDisabled={findingAccounts}
+        disabledLabel="Finding accounts…"
         fromSettings={fromSettings}
       />
     </SourceSetupShell>
