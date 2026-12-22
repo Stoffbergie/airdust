@@ -5,6 +5,11 @@ export function isPutAway(item: InboxItem): boolean {
   return item.triageState !== undefined && item.triageState !== "open";
 }
 
+/** Whether a row comes straight from an Apple Mail folder, so Airdust cannot triage it. */
+export function isFolderRow(item: InboxItem): boolean {
+  return item.id.startsWith("folder-row-");
+}
+
 /** Whether two versions of an item look the same, so a long list redraws only the rows that changed. */
 export function isSameItem(a: InboxItem, b: InboxItem): boolean {
   if (a === b) return true;

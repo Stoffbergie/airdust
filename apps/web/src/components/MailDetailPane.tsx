@@ -2,7 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { useRef } from "react";
 
 import { formatReceivedAt } from "../lib/pastTime.ts";
-import { useMailTriageShortcuts } from "../lib/useMailTriageShortcuts.ts";
+import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { MailActionHeader } from "./MailActionHeader.tsx";
@@ -185,16 +185,9 @@ export function MailDetailPane({
     }
   };
 
-  useMailTriageShortcuts({
-    enabled: !shortcutsDisabled,
-    isFolderRow,
-    isSettledOrSnoozed,
-    onSettle: () => onSettle(item.id),
-    onArchive: () => onArchive(item.id),
-    onOpenSnooze,
-    onToggleFlag: () => onToggleFlag(item.id),
-    onForward: () => composerRef.current?.focus(),
-    onCopyRef: () => void handleCopyRef(),
+  useSingleKeyShortcuts(!shortcutsDisabled, {
+    f: () => composerRef.current?.focus(),
+    c: () => void handleCopyRef(),
   });
 
   return (

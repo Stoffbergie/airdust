@@ -2,8 +2,8 @@ import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/c
 
 import { withdrawApprovedDraft } from "../store/DraftMutations.ts";
 import {
-  markInboxItemRead,
   setInboxItemState,
+  setInboxItemUnread,
   toggleInboxItemFlag,
 } from "../store/InboxMutations.ts";
 import { dropWaitingMailMove } from "../store/MailWritebackQueue.ts";
@@ -63,6 +63,16 @@ function refuseOutdatedUndo(ctx: DaemonRpcContext, id: string, expected: string 
   throw new Error("That message has changed since, so it stays where it is");
 }
 
+function markInboxItem(ctx: DaemonRpcContext, id: string, unread: boolean): { readonly ok: true } {
+  const changed = ctx.store.transaction(() => {
+    if (!setInboxItemUnread(ctx.store, id, unread)) return false;
+    ctx.mailTriage?.record(id, unread ? "markUnread" : "markRead");
+    return true;
+  });
+  if (changed) ctx.onMutate();
+  return { ok: true };
+}
+
 /** Inbox triage RPCs: every way an inbox item moves, is marked, or is brought back. */
 export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   "inbox.settle": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "settled" }),
@@ -81,16 +91,8 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       snoozedUntil: wakeAt,
     });
   },
-  "inbox.markRead": (ctx, p) => {
-    const id = str(p, "id");
-    const changed = ctx.store.transaction(() => {
-      if (!markInboxItemRead(ctx.store, id)) return false;
-      ctx.mailTriage?.record(id, "markRead");
-      return true;
-    });
-    if (changed) ctx.onMutate();
-    return { ok: true };
-  },
+  "inbox.markRead": (ctx, p) => markInboxItem(ctx, str(p, "id"), false),
+  "inbox.markUnread": (ctx, p) => markInboxItem(ctx, str(p, "id"), true),
   "inbox.flag": (ctx, p) => {
     const id = str(p, "id");
     ctx.store.transaction(() => {

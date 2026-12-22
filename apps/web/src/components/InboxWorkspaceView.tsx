@@ -1,4 +1,5 @@
 import { isPutAway } from "../lib/inboxItems.ts";
+import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
 import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
@@ -41,7 +42,7 @@ interface InboxWorkspaceViewProps {
   readonly accountFilter?: string | null | undefined;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onClearFilter?: (() => void) | undefined;
-  readonly onSelectItem: (id: string) => void;
+  readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
   readonly onRequestPeek: (id: string, rev: number) => void;
   readonly onSettle: (id: string) => void;
   readonly onRestoreToInbox: (id: string) => void;
@@ -56,6 +57,7 @@ interface InboxWorkspaceViewProps {
     readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
   }) => void;
   readonly onToggleFlag: (id: string) => void;
+  readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => void;
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
   readonly onSendChatMessage: (channelKey: string, body: string) => Promise<boolean>;
@@ -233,6 +235,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
 export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
+  useInboxShortcuts({ ...props, enabled: props.shortcutsDisabled !== true });
   return (
     <>
       <InboxFeedPane
@@ -250,6 +253,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onArchive={props.onArchive}
         onDelete={props.onDelete}
         onToggleFlag={props.onToggleFlag}
+        onSetUnread={props.onSetUnread}
         onOpenSnoozeFor={props.onOpenSnoozeFor}
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}

@@ -59,6 +59,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       onApproveDraft={ws.approveDraft}
       onUpdateDraft={ws.updateDraft}
       onToggleFlag={ws.toggleFlag}
+      onSetUnread={ws.setUnread}
       onChangeRsvp={ws.setInviteRsvp}
       onSendMailReply={ws.stageMailReply}
       onSendChatMessage={(ch, body) => ws.stageChatMessage(ch, body)}
