@@ -80,7 +80,6 @@ export const WorkspaceSnapshot = Schema.Struct({
   sources: Schema.Array(SourceStatusSummary),
   sourceConfigs: SourceConfigMap,
   inboxItems: Schema.Array(InboxItemView),
-  allInboxItems: Schema.Array(InboxItemView),
   rsvpById: Schema.Record(Schema.String, RsvpStatus),
   channels: Schema.Array(ChatChannelView),
   directMessages: Schema.Array(DirectMessageView),

@@ -62,12 +62,13 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         allowWriteback={ws.snapshot?.allowWriteback ?? false}
         accounts={ws.accounts}
         channels={ws.channels}
+        revision={ws.revision}
         contacts={ws.contacts}
         sources={ws.sources}
         notes={ws.notes}
         reminders={ws.reminders}
         outbox={ws.outbox}
-        allInboxItems={ws.allInboxItems}
+        recentItems={ws.inboxItems}
         calendarEventId={ws.selectedEventId}
         calendarEvent={ws.openedCalendarEvent}
         nowMs={ws.nowMs}

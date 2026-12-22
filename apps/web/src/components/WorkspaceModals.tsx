@@ -38,12 +38,13 @@ interface WorkspaceModalsProps {
   readonly allowWriteback: boolean;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly channels: ReadonlyArray<ChatChannel>;
+  readonly revision: number;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly sources: ReadonlyArray<SourceStatusSummary>;
   readonly notes: ReadonlyArray<NoteSummaryView>;
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly outbox: ReadonlyArray<OutboxEntryView>;
-  readonly allInboxItems: ReadonlyArray<InboxItem>;
+  readonly recentItems: ReadonlyArray<InboxItem>;
   readonly calendarEventId: string;
   readonly calendarEvent: CalendarEventItem | null | undefined;
   readonly nowMs: number;
@@ -85,8 +86,9 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
     case "command-palette":
       return (
         <CommandPaletteModal
-          allInboxItems={props.allInboxItems}
+          recentItems={props.recentItems}
           channels={props.channels}
+          revision={props.revision}
           onSearch={props.onSearch}
           onClose={props.onClose}
           onJumpTo={props.onJumpTo}

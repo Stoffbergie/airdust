@@ -25,7 +25,7 @@ function DefaultInboxGroup(props: {
           key={item.id}
           type="button"
           data-palette-active={props.activeIndex === idx ? "true" : undefined}
-          onMouseEnter={() => props.onHoverIndex(idx)}
+          onMouseMove={() => props.onHoverIndex(idx)}
           onClick={() => {
             props.onJumpTo("inbox", item.id);
             props.onClose();
@@ -54,7 +54,7 @@ function DefaultInboxGroup(props: {
 
 /** Default empty-query quick jumps with full keyboard selection highlight. */
 export function CommandPaletteDefaults(props: {
-  readonly allInboxItems: ReadonlyArray<InboxItem>;
+  readonly recentItems: ReadonlyArray<InboxItem>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly activeIndex: number;
   readonly onHoverIndex: (idx: number) => void;
@@ -63,7 +63,7 @@ export function CommandPaletteDefaults(props: {
   readonly onOpenCompose: () => void;
   readonly onClose: () => void;
 }) {
-  const recentItems = props.allInboxItems.slice(0, 6);
+  const recentItems = props.recentItems.slice(0, 6);
   const recentChannels = props.channels.slice(0, 4);
   const channelsStart = recentItems.length;
   const calendarIdx = channelsStart + recentChannels.length;
@@ -88,7 +88,7 @@ export function CommandPaletteDefaults(props: {
             key={ch.id}
             type="button"
             data-palette-active={props.activeIndex === idx ? "true" : undefined}
-            onMouseEnter={() => props.onHoverIndex(idx)}
+            onMouseMove={() => props.onHoverIndex(idx)}
             onClick={() => {
               props.onOpenChannel(ch.id);
               props.onClose();
@@ -107,7 +107,7 @@ export function CommandPaletteDefaults(props: {
       <button
         type="button"
         data-palette-active={props.activeIndex === calendarIdx ? "true" : undefined}
-        onMouseEnter={() => props.onHoverIndex(calendarIdx)}
+        onMouseMove={() => props.onHoverIndex(calendarIdx)}
         onClick={() => {
           props.onJumpTo("calendar");
           props.onClose();
@@ -118,12 +118,11 @@ export function CommandPaletteDefaults(props: {
           <CalendarDays size={15} className="text-ink-secondary" />
           <span>Open Calendar</span>
         </span>
-        <span className="text-[12px] text-ink-muted">View</span>
       </button>
       <button
         type="button"
         data-palette-active={props.activeIndex === composeIdx ? "true" : undefined}
-        onMouseEnter={() => props.onHoverIndex(composeIdx)}
+        onMouseMove={() => props.onHoverIndex(composeIdx)}
         onClick={() => {
           props.onClose();
           props.onOpenCompose();
@@ -134,7 +133,6 @@ export function CommandPaletteDefaults(props: {
           <SquarePen size={15} className="text-ink-secondary" />
           <span>New email</span>
         </span>
-        <span className="text-[12px] text-ink-muted">⌘N</span>
       </button>
     </>
   );

@@ -155,7 +155,7 @@ function buildActionsForWorkspace(args: {
   });
 }
 
-function createSelectionAndSearchHelpers(
+function createSelectionHelpers(
   ui: ReturnType<typeof useWorkspaceUiState>,
   visibleInboxItems: ReadonlyArray<InboxItemView>,
 ) {
@@ -168,7 +168,6 @@ function createSelectionAndSearchHelpers(
         void callDaemonRpc("inbox.markRead", { id }).catch(() => undefined);
       }
     },
-    searchGlobal: (query: string) => callDaemonRpc<GlobalSearchResponse>("search.query", { query }),
   };
 }
 
@@ -178,6 +177,10 @@ function resolveShortcuts(
 ): AvailableShortcuts {
   if (setupStep !== null) return "none";
   return snapshot === null ? "settings-only" : "all";
+}
+
+function searchGlobal(query: string): Promise<GlobalSearchResponse> {
+  return callDaemonRpc<GlobalSearchResponse>("search.query", { query });
 }
 
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
@@ -218,11 +221,13 @@ export function useAirdustWorkspace() {
     ...actions,
     ...slices,
     ...feed,
-    ...createSelectionAndSearchHelpers(ui, feed.visibleInboxItems),
+    ...createSelectionHelpers(ui, feed.visibleInboxItems),
+    searchGlobal,
     setupStep,
     selectedAgentId: ui.selectedAgentId || slices.agents[0]?.id || "",
     ...calendar,
     snapshot,
+    revision,
     connectionLost,
     loadError,
     mailDetail: inboxLoad.mailDetail,

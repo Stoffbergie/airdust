@@ -30,7 +30,6 @@ const EMPTY_SNAPSHOT_SLICES = {
   visibleInboxItems: [] as WorkspaceSnapshot["inboxItems"],
   selectedInboxItem: null as InboxItemView | null,
   selectedKnowledgeItem: null as SelectedKnowledgeItem,
-  allInboxItems: [] as WorkspaceSnapshot["allInboxItems"],
   rsvpById: {} as WorkspaceSnapshot["rsvpById"],
   channels: [] as WorkspaceSnapshot["channels"],
   directMessages: [] as WorkspaceSnapshot["directMessages"],
@@ -68,30 +67,15 @@ function findKnowledgeHit(
   return null;
 }
 
-/** Whether the item a connection read can be opened. Calendar events are looked up when opened. */
+/** Whether what a connection read can be opened. Everything but chats is looked up when opened. */
 export function canOpenActivity(
-  snapshot: Pick<
-    WorkspaceSnapshot,
-    "inboxItems" | "allInboxItems" | "notes" | "reminders" | "channels" | "directMessages"
-  >,
+  snapshot: Pick<WorkspaceSnapshot, "channels" | "directMessages">,
   entry: AgentActivityView,
 ): boolean {
   const targetId = entry.targetChannelId ?? entry.targetInboxId;
-  if (targetId === undefined) {
-    return false;
-  }
-  const isTarget = ({ id }: { readonly id: string }) => id === targetId;
-  if (entry.targetSection === "chats") {
-    return snapshot.channels.some(isTarget) || snapshot.directMessages.some(isTarget);
-  }
-  if (entry.targetSection === "calendar") {
-    return true;
-  }
-  return (
-    snapshot.inboxItems.some(isTarget) ||
-    snapshot.allInboxItems.some(isTarget) ||
-    findKnowledgeHit(snapshot, targetId) !== null
-  );
+  if (targetId === undefined) return false;
+  if (entry.targetSection !== "chats") return true;
+  return [...snapshot.channels, ...snapshot.directMessages].some(({ id }) => id === targetId);
 }
 
 function resolveInboxSelection(
@@ -167,7 +151,6 @@ export function deriveSnapshotSlices(
     visibleInboxItems,
     selectedInboxItem,
     selectedKnowledgeItem,
-    allInboxItems: snapshot.allInboxItems,
     rsvpById: snapshot.rsvpById,
     channels: snapshot.channels,
     directMessages: snapshot.directMessages,
