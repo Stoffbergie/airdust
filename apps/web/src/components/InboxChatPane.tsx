@@ -1,7 +1,9 @@
 import { Check, Clock } from "lucide-react";
 
+import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
+import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
@@ -28,6 +30,7 @@ function InboxChatMessageRow(props: {
   const { msg } = props;
   return (
     <div
+      data-chat-message
       className={`rounded-[8px] px-2.5 py-[7px] transition-colors ${
         msg.highlighted ? "bg-surface-hover" : ""
       }`}
@@ -81,6 +84,7 @@ export function InboxChatPane({
   onSendMessage,
 }: InboxChatPaneProps) {
   const channelId = item.channelId ?? item.sender;
+  useOpenedConversation(channelId);
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
@@ -113,25 +117,29 @@ export function InboxChatPane({
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[740px] px-9 py-4">
-          <div className="mb-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
-            <span className="h-px flex-1 bg-hairline" />
-            <span>{item.group}</span>
-            <span className="h-px flex-1 bg-hairline" />
-          </div>
-          <div className="flex flex-col gap-0.5">
-            {messages.map((msg) => (
-              <InboxChatMessageRow
-                key={msg.id}
-                msg={msg}
-                channelId={channelId}
-                onOpenChannelStream={onOpenChannelStream}
-              />
-            ))}
-          </div>
+      <ChatScrollArea
+        key={channelId}
+        channelId={channelId}
+        messages={messages}
+        isOpened={!item.unread}
+        className="mx-auto w-full max-w-[740px] px-9 py-4"
+      >
+        <div className="mb-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
+          <span className="h-px flex-1 bg-hairline" />
+          <span>{item.group}</span>
+          <span className="h-px flex-1 bg-hairline" />
         </div>
-      </div>
+        <div className="flex flex-col gap-0.5">
+          {messages.map((msg) => (
+            <InboxChatMessageRow
+              key={msg.id}
+              msg={msg}
+              channelId={channelId}
+              onOpenChannelStream={onOpenChannelStream}
+            />
+          ))}
+        </div>
+      </ChatScrollArea>
 
       <LockedComposerBar
         key={item.id}

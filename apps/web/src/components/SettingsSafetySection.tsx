@@ -15,24 +15,24 @@ export function SettingsSafetySection(props: SettingsSafetySectionProps) {
   const isFixtures = props.daemonMode === "local-fixtures";
   return (
     <>
-      <div className="mt-4 mb-1.5 text-[12px] font-semibold text-ink-muted">Safety & writeback</div>
+      <div className="mt-4 mb-1.5 text-[12px] font-semibold text-ink-muted">Safety</div>
       <div className="border-t border-hairline">
         <div className="flex items-center justify-between gap-4 border-b border-hairline py-2.5">
           <div>
             <div className="text-[13.5px] font-medium text-ink">
-              Native Mail & Calendar writeback
+              Update Mail, Calendar & chat apps
             </div>
             <div className="text-[12px] text-ink-muted">
               {isFixtures
                 ? "Disabled in local-fixtures mode"
-                : "Mirror archive, delete, read, flag, and calendar edits to Apple Mail & Calendar"}
+                : "Archive, delete, read and flag mail, edit events, and mark chats read in Teams & Slack"}
             </div>
           </div>
           <ToggleSwitch
             checked={props.allowWriteback}
             disabled={isFixtures}
             onChange={(next) => void props.onChangeSafetyMode({ allowWriteback: next })}
-            label="Native Mail & Calendar writeback"
+            label="Update Mail, Calendar & chat apps"
           />
         </div>
         <div className="flex items-center justify-between gap-4 py-2.5">

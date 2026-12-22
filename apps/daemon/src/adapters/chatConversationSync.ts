@@ -53,7 +53,7 @@ function nameFromStoredMessages(
 }
 
 /** Updates the unread count and inbox row to match how far the person has read. */
-function refreshChatUnread(
+export function refreshChatUnread(
   store: StoreDb,
   containerId: string,
   hasUndownloadedMessages: boolean,
@@ -153,13 +153,17 @@ function extendCompleteRange(meta: ChatContainerMeta, page: ChatMessagePage): Ch
   };
 }
 
-/** Stores one download of a conversation in a single transaction, and returns what changed. */
+/** Stores one download of a conversation in a single transaction, and returns whether it changed. */
 export function storeChatPage(
   store: StoreDb,
   driver: ChatDriver,
-  args: { readonly listed: ListedChatConversation; readonly page: ChatMessagePage },
+  args: {
+    readonly listed: ListedChatConversation;
+    readonly page: ChatMessagePage;
+    readonly isOlderPage?: boolean | undefined;
+  },
 ): boolean {
-  const { listed, page } = args;
+  const { listed, page, isOlderPage = false } = args;
   return store.transaction(() => {
     const target = buildTarget(driver, nameFromStoredMessages(store, driver, listed));
     const removed = removeChatMessages(store, target, page.findDeleted(target));
@@ -172,6 +176,7 @@ export function storeChatPage(
     const renamed = upsertChatContainer(store, container);
     const meta = readChatContainerMeta(store, target.containerId);
     updateChatContainerMeta(store, target.containerId, extendCompleteRange(meta, page));
+    if (isOlderPage) return removed || stored || recounted;
     if (listed.activityKey !== undefined) {
       updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
     }

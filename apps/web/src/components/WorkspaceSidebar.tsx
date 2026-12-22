@@ -63,7 +63,10 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
     );
   }
   const pendingInvites = Object.values(ws.rsvpById).filter((s) => s === "pending").length;
-  const unreadChats = ws.channels.reduce((sum, ch) => sum + ch.unread, 0);
+  const unreadChats = [...ws.channels, ...ws.directMessages].reduce(
+    (sum, chat) => sum + chat.unread,
+    0,
+  );
   return (
     <SidebarRail
       activeSection={ws.section}

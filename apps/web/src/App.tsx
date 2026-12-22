@@ -109,6 +109,8 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         messages={ws.chatMessages}
         threadReplies={ws.threadReplies}
         channelDetails={ws.channelDetails}
+        hasOlderMessages={ws.hasOlderMessages}
+        onLoadOlderMessages={ws.loadOlderMessages}
         allowSend={allowSend}
         onSelectChannel={(id) => {
           ws.setActiveChannelId(id);

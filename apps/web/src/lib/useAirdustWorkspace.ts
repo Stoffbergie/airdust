@@ -8,11 +8,11 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
+import { useChatLoader } from "./useChatLoader.ts";
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
 import {
   prefetchMailDetail,
-  useChatLoader,
   useInboxItemLoader,
   useMailFolderLoader,
   useSnoozeLoader,
@@ -39,14 +39,6 @@ function useHoverPeekCache() {
     [peekCache],
   );
   return { peekCache, requestHoverPeek };
-}
-
-function pickDefaultChannelId(
-  channels: ReadonlyArray<{ readonly id: string; readonly unread: number }>,
-  dms: ReadonlyArray<{ readonly id: string }>,
-): string {
-  const firstDmId = dms.map((dm) => dm.id).sort()[0];
-  return [...channels].sort((a, b) => b.unread - a.unread)[0]?.id ?? firstDmId ?? "";
 }
 
 function resolveEffectiveSetupStep(
@@ -196,11 +188,9 @@ export function useAirdustWorkspace() {
   });
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
   const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), ui.setActiveModal);
-  const activeChannelId =
-    ui.activeChannelId || pickDefaultChannelId(slices.channels, slices.directMessages);
   const chatLoad = useChatLoader({
     section: ui.section,
-    activeChannelId,
+    activeChannelId: ui.activeChannelId,
     activeThreadParentId: ui.activeThreadParentId,
     revision,
   });
@@ -228,7 +218,6 @@ export function useAirdustWorkspace() {
     ...feed,
     ...createSelectionAndSearchHelpers(ui, feed.visibleInboxItems),
     setupStep,
-    activeChannelId,
     selectedAgentId: ui.selectedAgentId || slices.agents[0]?.id || "",
     selectedEventId: ui.selectedEventId || slices.calendarEvents[0]?.id || "",
     selectedCalendarDay: ui.selectedCalendarDayOverride ?? slices.todayDayOfMonth,
@@ -237,9 +226,8 @@ export function useAirdustWorkspace() {
     loadError,
     mailDetail: inboxLoad.mailDetail,
     rsvpHorizon: inboxLoad.rsvpHorizon,
+    ...chatLoad,
     chatMessages,
-    threadReplies: chatLoad.threadReplies,
-    channelDetails: chatLoad.channelDetails,
     snoozeContext,
     peekCache,
     requestHoverPeek,

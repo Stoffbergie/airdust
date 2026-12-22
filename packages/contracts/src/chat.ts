@@ -116,5 +116,7 @@ export const ChannelDetailsView = Schema.Struct({
   memberCount: Schema.Number,
   sharedFiles: Schema.Array(AttachmentView),
   members: Schema.Array(ChannelMemberView),
+  /** True while Teams or Slack has messages from before the ones stored here. */
+  hasOlderMessages: Schema.Boolean,
 });
 export type ChannelDetailsView = typeof ChannelDetailsView.Type;

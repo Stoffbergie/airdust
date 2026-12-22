@@ -91,17 +91,25 @@ async function parseSlackMessagePage(
   return { messages, completeFromMs: data["has_more"] === true ? Math.min(...times) : 0 };
 }
 
-/** Fetches recent messages from one Slack channel or DM. */
+/** Fetches the newest messages of one Slack channel or DM, or those before a message. */
 export async function fetchSlackHistory(
-  session: SlackWorkspaceSession,
-  channelId: string,
+  args: {
+    readonly session: SlackWorkspaceSession;
+    readonly channelId: string;
+    readonly beforeTs?: string | undefined;
+    readonly workspaceTeamId?: string | undefined;
+  },
   deps?: SlackApiDeps,
-  workspaceTeamId?: string,
 ): Promise<SlackMessagePage> {
+  const { session, channelId, beforeTs, workspaceTeamId } = args;
   const data = await slackPostForWorkspace({
     method: "conversations.history",
     session,
-    params: { channel: channelId, limit: "50" },
+    params: {
+      channel: channelId,
+      limit: "50",
+      ...(beforeTs !== undefined ? { latest: beforeTs } : {}),
+    },
     workspaceTeamId,
     deps,
   });

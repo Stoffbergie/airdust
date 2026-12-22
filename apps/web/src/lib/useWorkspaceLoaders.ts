@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
-  ChannelDetailsView,
   ChatMessageView,
   InboxItemView,
   MailThreadDetail,
@@ -10,7 +9,7 @@ import type {
   SnoozeContextView,
 } from "@airdust/contracts";
 
-import type { ActiveModal, MailFolderSelection, NavSection } from "./workspaceTypes.ts";
+import type { ActiveModal, MailFolderSelection } from "./workspaceTypes.ts";
 
 interface InboxItemDetailState {
   readonly revision: number;
@@ -66,6 +65,7 @@ async function fetchInboxDetail(item: InboxItemView): Promise<Partial<InboxItemD
   if (item.kind === "channel" && item.channelId !== undefined) {
     const chatMessages = await callDaemonRpc<ReadonlyArray<ChatMessageView>>("chat.getStream", {
       channelId: item.channelId,
+      reachesBackToMs: item.arrivedAt,
     });
     return { chatChannelId: item.channelId, chatMessages };
   }
@@ -120,102 +120,6 @@ export function useInboxItemLoader(
       selectedInboxItem?.kind === "channel" && selectedInboxItem.channelId === state.chatChannelId
         ? state.chatMessages
         : [],
-  };
-}
-
-interface LoadedChatBundle {
-  readonly revision: number;
-  readonly channelId: string;
-  readonly messages: ReadonlyArray<ChatMessageView>;
-  readonly replies: ReadonlyArray<ChatMessageView>;
-  readonly details: ChannelDetailsView | null;
-}
-
-const EMPTY_CHAT: LoadedChatBundle = {
-  revision: -1,
-  channelId: "",
-  messages: [],
-  replies: [],
-  details: null,
-};
-
-/** Resolves the active thread parent consistently across the chat loader and thread drawer. */
-export function resolveThreadParent(
-  selectedParentId: string | null,
-  messages: ReadonlyArray<{ readonly id: string; readonly replyCount: number }>,
-): string | null {
-  if (selectedParentId !== null && messages.some((m) => m.id === selectedParentId)) {
-    return selectedParentId;
-  }
-  return messages.find((m) => m.replyCount > 0)?.id ?? messages[0]?.id ?? null;
-}
-
-async function fetchActiveChatBundle(
-  channelId: string,
-  parentId: string | null,
-  revision: number,
-): Promise<LoadedChatBundle> {
-  const [messages, details] = await Promise.all([
-    callDaemonRpc<ReadonlyArray<ChatMessageView>>("chat.getStream", { channelId }),
-    callDaemonRpc<ChannelDetailsView | null>("chat.getDetails", { channelId }),
-  ]);
-  const threadTarget = resolveThreadParent(parentId, messages);
-  const replies =
-    threadTarget !== null
-      ? await callDaemonRpc<ReadonlyArray<ChatMessageView>>("chat.getThread", {
-          channelId,
-          parentId: threadTarget,
-        })
-      : [];
-  return { revision, channelId, messages, details, replies };
-}
-
-export function useChatLoader(options: {
-  readonly section: NavSection;
-  readonly activeChannelId: string;
-  readonly activeThreadParentId: string | null;
-  readonly revision: number;
-}) {
-  const [loaded, setLoaded] = useState<LoadedChatBundle>(EMPTY_CHAT);
-  const activeChannelRef = useRef(options.activeChannelId);
-
-  useEffect(() => {
-    activeChannelRef.current = options.activeChannelId;
-  }, [options.activeChannelId]);
-
-  const refreshActiveChat = useCallback(async (channelId: string, parentId: string | null) => {
-    if (channelId.length === 0) {
-      setLoaded(EMPTY_CHAT);
-      return;
-    }
-    const bundle = await fetchActiveChatBundle(channelId, parentId, -1).catch(() => null);
-    if (bundle !== null && activeChannelRef.current === channelId) setLoaded(bundle);
-  }, []);
-
-  useEffect(() => {
-    if (options.section !== "chats" || options.activeChannelId.length === 0) return;
-    let active = true;
-    void fetchActiveChatBundle(
-      options.activeChannelId,
-      options.activeThreadParentId,
-      options.revision,
-    )
-      .then((bundle) => {
-        if (active) setLoaded(bundle);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [options.section, options.activeChannelId, options.activeThreadParentId, options.revision]);
-
-  const isCurrent =
-    options.activeChannelId.length > 0 && loaded.channelId === options.activeChannelId;
-  return {
-    chatMessages: isCurrent ? loaded.messages : [],
-    threadReplies: isCurrent ? loaded.replies : [],
-    channelDetails: isCurrent ? loaded.details : null,
-    refreshActiveChat,
   };
 }
 

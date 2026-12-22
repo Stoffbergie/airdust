@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
-import { resolveThreadParent } from "../lib/useWorkspaceLoaders.ts";
+import { resolveThreadParent } from "../lib/useChatLoader.ts";
+import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import type {
   ChannelDetailsView,
   ChatChannel,
@@ -23,6 +24,8 @@ interface ChatStreamViewProps {
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly threadReplies: ReadonlyArray<ChatEntry>;
   readonly channelDetails: ChannelDetailsView | null;
+  readonly hasOlderMessages: boolean;
+  readonly onLoadOlderMessages: () => Promise<void>;
   readonly allowSend: boolean;
   readonly onSelectChannel: (id: string) => void;
   readonly onSelectThreadParent: (parentId: string | null) => void;
@@ -40,8 +43,7 @@ interface ChatStreamViewProps {
 
 function resolveActiveChatMeta(props: ChatStreamViewProps) {
   const activeDm = props.directMessages.find((dm) => dm.id === props.activeChannelId) ?? null;
-  const activeChannel =
-    props.channels.find((ch) => ch.id === props.activeChannelId) ?? props.channels[0];
+  const activeChannel = props.channels.find((ch) => ch.id === props.activeChannelId);
   const detailsSubtitle =
     props.channelDetails !== null
       ? `${props.channelDetails.sourceLabel} · ${String(props.channelDetails.memberCount)} members`
@@ -92,6 +94,9 @@ function ChatMainCanvas(props: {
               onToggleReaction={(itemId, emoji) =>
                 view.onToggleReaction(meta.channelId, itemId, emoji)
               }
+              hasConversations={view.channels.length + view.directMessages.length > 0}
+              hasOlderMessages={view.hasOlderMessages}
+              onLoadOlder={view.onLoadOlderMessages}
               onOpenSources={view.onOpenSources}
             />
             {meta.channelId.length > 0 && (
@@ -138,6 +143,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const meta = resolveActiveChatMeta(props);
+  useOpenedConversation(meta.channelId);
   const resolvedParentId = resolveThreadParent(props.activeThreadParentId, props.messages);
   const parentMessage =
     resolvedParentId !== null ? props.messages.find((m) => m.id === resolvedParentId) : undefined;
@@ -153,10 +159,14 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     if (rightPane === "thread") setRightPane("none");
     props.onSelectChannel(id);
   };
+  const writeInConversation = (id: string) => {
+    selectConversation(id);
+    window.requestAnimationFrame(() => composerRef.current?.focus());
+  };
   const handleNewChatMessage = () => {
-    const count = props.channels.length + props.directMessages.length;
-    if (count === 0) props.onOpenSources?.();
-    else if (count === 1) composerRef.current?.focus();
+    const [first, second] = [...props.channels, ...props.directMessages];
+    if (first === undefined) props.onOpenSources?.();
+    else if (second === undefined) writeInConversation(first.id);
     else setPickerOpen(true);
   };
 
@@ -194,9 +204,8 @@ export function ChatStreamView(props: ChatStreamViewProps) {
           channels={props.channels}
           directMessages={props.directMessages}
           onPick={(id) => {
-            selectConversation(id);
+            writeInConversation(id);
             setPickerOpen(false);
-            window.requestAnimationFrame(() => composerRef.current?.focus());
           }}
           onClose={() => setPickerOpen(false)}
         />

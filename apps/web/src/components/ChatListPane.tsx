@@ -66,9 +66,10 @@ function DirectMessagesList(props: {
               key={dm.id}
               type="button"
               onClick={() => props.onSelectDm(dm.id)}
-              className={`airdust-row flex h-[34px] cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 text-left ${
-                selected ? "bg-surface-selected font-semibold text-ink" : "text-ink-secondary"
-              }`}
+              className={`airdust-row flex h-[34px] cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 text-left ${channelRowTone(
+                selected,
+                dm.unread,
+              )}`}
             >
               <span className="inline-flex min-w-0 items-center gap-2">
                 <div className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center">
@@ -88,7 +89,9 @@ function DirectMessagesList(props: {
                 </div>
                 <span className="truncate text-[13px]">{dm.name}</span>
               </span>
-              <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">{dm.time}</span>
+              <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">
+                {dm.unread > 0 ? dm.unread : dm.time}
+              </span>
             </button>
           );
         })}
