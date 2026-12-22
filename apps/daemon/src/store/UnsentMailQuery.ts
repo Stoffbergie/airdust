@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { UnsentMailView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
+import { listFileNames } from "../outbox/outgoingFiles.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 
 const MAX_UNSENT = 200;
@@ -51,7 +52,7 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
     accountAddress: row.account_address,
     recipients: labelRecipients(recipients),
     subject: text("subject"),
-    preview: body.replace(/\s+/g, " ").trim().slice(0, PREVIEW_LENGTH),
+    preview: (body.trim() || listFileNames(payload)).replace(/\s+/g, " ").slice(0, PREVIEW_LENGTH),
   };
 }
 

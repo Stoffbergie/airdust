@@ -1,4 +1,4 @@
-import { ArrowUp, Bold, Italic, Link2, List, Quote, ShieldOff } from "lucide-react";
+// @effect-diagnostics globalDate:off
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
@@ -6,13 +6,19 @@ import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
+import { attachFiles, fileDropHandlers } from "../lib/outgoingFiles.ts";
 import {
   releaseEmptyReply,
   type ReplyMode,
+  type SavedReply,
   sendDraft,
+  useIsAttaching,
   useIsSending,
   useSavedReply,
 } from "../lib/savedDrafts.ts";
+import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
+import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
+import { ComposerFooterRow } from "./ComposerFooterRow.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
 interface ComposerRecipients {
@@ -29,11 +35,16 @@ interface LockedComposerBarProps {
   readonly disabled?: boolean | undefined;
   readonly showFormatting?: boolean | undefined;
   readonly sendWithModifier?: boolean | undefined;
+  readonly acceptsFiles?: boolean | undefined;
   readonly replyTargets?: MailReplyTargets | undefined;
   readonly sendBlocked?: boolean | undefined;
   readonly inputRef?: RefObject<HTMLTextAreaElement | null> | undefined;
   readonly onEnableSend?: (() => void) | undefined;
-  readonly onSend: (text: string, recipients?: ComposerRecipients) => Promise<boolean> | void;
+  readonly onSend: (
+    text: string,
+    recipients?: ComposerRecipients,
+    attachments?: ReadonlyArray<AttachedFileItem>,
+  ) => Promise<boolean> | void;
 }
 
 function ReplyScopeHeader(props: {
@@ -69,87 +80,6 @@ function ReplyScopeHeader(props: {
   );
 }
 
-function ComposerFormatButtons({ onFormat }: { readonly onFormat: (kind: FormatKind) => void }) {
-  const cls =
-    "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink-muted hover:bg-surface-selected hover:text-ink";
-  return (
-    <div className="inline-flex items-center gap-0.5">
-      <button type="button" aria-label="Bold" onClick={() => onFormat("bold")} className={cls}>
-        <Bold size={13} strokeWidth={2.1} />
-      </button>
-      <button type="button" aria-label="Italic" onClick={() => onFormat("italic")} className={cls}>
-        <Italic size={13} strokeWidth={2.1} />
-      </button>
-      <button
-        type="button"
-        aria-label="Bullet list"
-        onClick={() => onFormat("bullet")}
-        className={cls}
-      >
-        <List size={13} strokeWidth={2} />
-      </button>
-      <button type="button" aria-label="Quote" onClick={() => onFormat("quote")} className={cls}>
-        <Quote size={13} strokeWidth={2} />
-      </button>
-      <button
-        type="button"
-        aria-label="Insert link"
-        onClick={() => onFormat("link")}
-        className={cls}
-      >
-        <Link2 size={13} strokeWidth={2} />
-      </button>
-    </div>
-  );
-}
-
-function ComposerFooterRow(props: {
-  readonly showFormatting: boolean;
-  readonly hasReplyRecips: boolean;
-  readonly lockedAccount: string;
-  readonly allowSend: boolean;
-  readonly canSubmit: boolean;
-  readonly onFormat: (kind: FormatKind) => void;
-  readonly onEnableSend?: (() => void) | undefined;
-  readonly onSubmit: () => void;
-}) {
-  return (
-    <div className="mt-2 flex items-center justify-between gap-2">
-      <div className="inline-flex min-w-0 items-center gap-2">
-        {props.showFormatting && <ComposerFormatButtons onFormat={props.onFormat} />}
-        {!props.showFormatting && !props.hasReplyRecips && props.lockedAccount.length > 0 && (
-          <span className="truncate text-[11.5px] text-ink-muted">{props.lockedAccount}</span>
-        )}
-      </div>
-      <div className="inline-flex shrink-0 items-center gap-2">
-        {!props.allowSend && props.onEnableSend !== undefined && (
-          <button
-            type="button"
-            onClick={props.onEnableSend}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-hairline bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink"
-          >
-            <ShieldOff size={11} aria-hidden="true" />
-            <span>Sending off · Enable…</span>
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={!props.canSubmit}
-          onClick={props.onSubmit}
-          aria-label={props.allowSend ? "Send message" : "Stage message locally"}
-          className={`airdust-press inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-            props.canSubmit
-              ? "cursor-pointer bg-accent text-accent-fg"
-              : "cursor-not-allowed bg-[var(--composer-idle-send)] text-ink-muted"
-          }`}
-        >
-          <ArrowUp size={14} strokeWidth={2.2} />
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function resolveActiveRecipients(
   targets: MailReplyTargets,
   replyMode: ReplyMode,
@@ -164,6 +94,49 @@ function resizeTextarea(el: HTMLTextAreaElement | null): void {
   el.style.height = `${String(Math.min(160, Math.max(24, el.scrollHeight)))}px`;
 }
 
+function formatSelection(
+  el: HTMLTextAreaElement | null,
+  draft: string,
+  kind: FormatKind,
+  onChange: (nextText: string) => void,
+): void {
+  const { nextBody, nextPos } = wrapSelection(
+    draft,
+    el?.selectionStart ?? draft.length,
+    el?.selectionEnd ?? draft.length,
+    kind,
+  );
+  onChange(nextBody);
+  window.requestAnimationFrame(() => {
+    if (el !== null) {
+      el.focus();
+      el.setSelectionRange(nextPos, nextPos);
+    }
+  });
+}
+
+/** The unfinished reply in this box: its text, files and recipients, and whether it is on its way. */
+function useReplyDraft(draftKey: string, targets: MailReplyTargets | undefined) {
+  const saved = useSavedReply(draftKey);
+  const submitting = useIsSending(draftKey);
+  const isAttaching = useIsAttaching(saved.id ?? "");
+  useEffect(() => releaseEmptyReply(draftKey), [draftKey]);
+
+  const updateReply = (patch: Partial<SavedReply>) => {
+    const chosen = targets && resolveActiveRecipients(targets, patch.replyMode ?? saved.replyMode);
+    saved.update(chosen ? { ...patch, recipients: labelRecipients(chosen) } : patch);
+  };
+  const handleFiles = (files: ReadonlyArray<File>) => {
+    if (submitting) return;
+    const id = saved.id ?? `reply-${String(Date.now())}`;
+    void attachFiles({ id, attachments: saved.attachments }, files, {
+      keepDraft: () => updateReply({ id }),
+      addFiles: (added) => saved.addFiles(id, added),
+    });
+  };
+  return { saved, submitting, isAttaching, updateReply, handleFiles };
+}
+
 /** Account-locked multi-line reply & chat composer with inline formatting and send-gate toggle. */
 export function LockedComposerBar({
   draftKey,
@@ -173,6 +146,7 @@ export function LockedComposerBar({
   disabled = false,
   showFormatting = false,
   sendWithModifier = false,
+  acceptsFiles = false,
   replyTargets,
   sendBlocked = false,
   inputRef,
@@ -181,35 +155,16 @@ export function LockedComposerBar({
 }: LockedComposerBarProps) {
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const textareaRef = inputRef ?? internalRef;
-  const saved = useSavedReply(draftKey);
-  const { text: draft, replyMode } = saved;
-  const submitting = useIsSending(draftKey);
-  const updateReply = (patch: { readonly text?: string; readonly replyMode?: ReplyMode }) => {
-    const chosen =
-      replyTargets && resolveActiveRecipients(replyTargets, patch.replyMode ?? replyMode);
-    saved.update({ ...patch, recipients: chosen && labelRecipients(chosen) });
-  };
-  const canSubmit = !disabled && !sendBlocked && !submitting && draft.trim().length > 0;
+  const { saved, submitting, isAttaching, updateReply, handleFiles } = useReplyDraft(
+    draftKey,
+    replyTargets,
+  );
+  const { text: draft, replyMode, attachments } = saved;
+  const onAttachFiles = acceptsFiles ? handleFiles : undefined;
+  const isBlocked = disabled || sendBlocked || submitting || isAttaching;
+  const canSubmit = !isBlocked && (draft.trim().length > 0 || attachments.length > 0);
 
   useLayoutEffect(() => resizeTextarea(textareaRef.current));
-  useEffect(() => releaseEmptyReply(draftKey), [draftKey]);
-
-  const handleFormat = (kind: FormatKind) => {
-    const el = textareaRef.current;
-    const { nextBody, nextPos } = wrapSelection(
-      draft,
-      el?.selectionStart ?? draft.length,
-      el?.selectionEnd ?? draft.length,
-      kind,
-    );
-    updateReply({ text: nextBody });
-    window.requestAnimationFrame(() => {
-      if (el !== null) {
-        el.focus();
-        el.setSelectionRange(nextPos, nextPos);
-      }
-    });
-  };
 
   const handleSubmit = () => {
     if (!canSubmit) return;
@@ -217,8 +172,9 @@ export function LockedComposerBar({
       const ok = await onSend(
         draft.trim(),
         replyTargets && resolveActiveRecipients(replyTargets, replyMode),
+        attachments,
       );
-      if (ok !== false) saved.clearSent(draft);
+      if (ok !== false) saved.clearSent({ text: draft, attachments });
     });
   };
 
@@ -232,7 +188,10 @@ export function LockedComposerBar({
             onModeChange={(mode) => updateReply({ replyMode: mode })}
           />
         )}
-        <div className="px-3.5 pt-2.5 pb-2">
+        <div
+          className="px-3.5 pt-2.5 pb-2"
+          {...(onAttachFiles !== undefined && fileDropHandlers(onAttachFiles))}
+        >
           {saved.mayHaveBeenSent === true && (
             <p className="mb-2 text-[12.5px] text-danger">{MAY_HAVE_BEEN_SENT}</p>
           )}
@@ -252,13 +211,21 @@ export function LockedComposerBar({
             placeholder={placeholder}
             className="block max-h-[160px] min-h-[24px] w-full resize-none border-0 bg-transparent text-[14px] leading-[21px] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none disabled:opacity-50"
           />
+          <AttachedFilesRow
+            files={attachments}
+            isAttaching={isAttaching}
+            onChange={(files) => updateReply({ attachments: files })}
+          />
           <ComposerFooterRow
+            onAttachFiles={onAttachFiles}
             showFormatting={showFormatting}
             hasReplyRecips={replyTargets !== undefined}
             lockedAccount={lockedAccount}
             allowSend={allowSend}
             canSubmit={canSubmit}
-            onFormat={handleFormat}
+            onFormat={(kind) =>
+              formatSelection(textareaRef.current, draft, kind, (text) => updateReply({ text }))
+            }
             onEnableSend={onEnableSend}
             onSubmit={handleSubmit}
           />

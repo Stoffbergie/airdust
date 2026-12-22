@@ -13,9 +13,13 @@ const LAST_FROM_KEY = "last-from";
 /** Whether a reply goes to everyone or only to the sender. */
 export type ReplyMode = "all" | "single";
 
-interface SavedReply {
+/** An unfinished reply, or the text typed in a chat. */
+export interface SavedReply {
+  /** Names the reply once files are attached to it, so that late ones find it. */
+  readonly id?: string | undefined;
   readonly text: string;
   readonly replyMode: ReplyMode;
+  readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly mayHaveBeenSent?: boolean | undefined;
   /** The mails this text was taken from, so that taking one out again does not add it twice. */
   readonly outboxIds?: ReadonlyArray<string> | undefined;
@@ -57,7 +61,8 @@ interface SavedDrafts {
   readonly replies: ReadonlyArray<SavedReply & { readonly inboxId: string }>;
 }
 
-const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all" };
+const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all", attachments: [] };
+const NOT_FROM_OUTBOX = { mayHaveBeenSent: undefined, outboxIds: undefined };
 const listeners = new Set<() => void>();
 const memory = new Map<string, string>();
 const sending = new Set<string>();
@@ -146,7 +151,7 @@ function readReply(key: string): SavedReply {
 }
 
 function isStarted(reply: SavedReply): boolean {
-  return reply.text.length > 0;
+  return reply.text.length > 0 || reply.attachments.length > 0 || uploads.has(reply.id ?? "");
 }
 
 function saveReply(key: string, reply: SavedReply): void {
@@ -164,6 +169,17 @@ export function releaseEmptyReply(key: string): void {
   if (readReply(key).setAside !== undefined) saveReply(key, readStartedReply(key));
 }
 
+/** Adds files whose uploads ended to the reply they were meant for, also when it is set aside. */
+function addFilesToReply(
+  reply: SavedReply,
+  id: string,
+  files: ReadonlyArray<AttachedFileItem>,
+): SavedReply {
+  if (reply.id === id) return { ...reply, attachments: [...reply.attachments, ...files] };
+  const { setAside } = reply;
+  return setAside ? { ...reply, setAside: addFilesToReply(setAside, id, files) } : reply;
+}
+
 /** Keeps the unfinished text of one reply or chat box across navigation and restarts. */
 export function useSavedReply(key: string) {
   const raw = useSyncExternalStore(subscribe, () => readRaw(key));
@@ -172,14 +188,17 @@ export function useSavedReply(key: string) {
     ...reply,
     update: (patch: Partial<SavedReply>) => {
       const next = { ...readReply(key), ...patch };
-      saveReply(
-        key,
-        isStarted(next) ? next : { ...next, mayHaveBeenSent: undefined, outboxIds: undefined },
-      );
+      saveReply(key, isStarted(next) ? next : { ...next, ...NOT_FROM_OUTBOX });
     },
-    clearSent: (sentText: string) => {
+    addFiles: (id: string, files: ReadonlyArray<AttachedFileItem>) =>
+      saveReply(key, addFilesToReply(readReply(key), id, files)),
+    clearSent: (sent: Pick<SavedReply, "text" | "attachments">) => {
       const current = readReply(key);
-      if (current.text === sentText) saveReply(key, current.setAside ?? EMPTY_REPLY);
+      const sentIds = new Set(sent.attachments.map((file) => file.id));
+      const text = current.text === sent.text ? "" : current.text;
+      const attachments = current.attachments.filter((file) => !sentIds.has(file.id));
+      const rest = { ...current, text, attachments, ...NOT_FROM_OUTBOX };
+      saveReply(key, isStarted(rest) ? rest : (current.setAside ?? EMPTY_REPLY));
     },
   };
 }
@@ -293,13 +312,19 @@ function listDrafts(): SavedDrafts {
   return listed;
 }
 
+function withSetAside(reply: SavedReply): ReadonlyArray<SavedReply> {
+  return reply.setAside === undefined ? [reply] : [reply, ...withSetAside(reply.setAside)];
+}
+
 /** Tells the daemon which files are still wanted, so that it does not clear them away as unused. */
 export function useKeepSavedFiles(isLoaded: boolean): void {
   useEffect(() => {
     if (!isLoaded) return;
     const { emails } = listDrafts();
-    const files = emails.flatMap(({ attachments, original }) => [...attachments, original ?? []]);
-    const ids = files.flat().map((file) => file.id);
+    const replies = listReplyIds().flatMap((id) => withSetAside(readReply(`mail:${id}`)));
+    const files = [...emails, ...replies].flatMap(({ attachments }) => attachments);
+    const originals = emails.flatMap(({ original }) => original ?? []);
+    const ids = [...files, ...originals].map((file) => file.id);
     if (ids.length > 0) void callDaemonRpc("mail.keepFiles", { ids }).catch(() => undefined);
   }, [isLoaded]);
 }
@@ -338,7 +363,8 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
   else if (isSameReply(current, cancelled)) {
     saveReply(key, {
       ...current,
-      text: `${cancelled.text}\n\n${current.text}`,
+      text: [cancelled.text, current.text].filter((part) => part.length > 0).join("\n\n"),
+      attachments: [...cancelled.attachments, ...current.attachments],
       outboxIds: [...(cancelled.outboxIds ?? []), ...(current.outboxIds ?? [])],
       mayHaveBeenSent: cancelled.mayHaveBeenSent === true || current.mayHaveBeenSent,
     });

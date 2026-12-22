@@ -1,5 +1,6 @@
 // @effect-diagnostics globalFetch:off
 import { toast } from "@ui-sdk/react/toast";
+import type { ClipboardEvent, DragEvent, SyntheticEvent } from "react";
 
 import type { DaemonRpcEnvelope } from "@airdust/client-runtime/daemonClient";
 
@@ -25,6 +26,20 @@ async function uploadFile(file: File): Promise<AttachedFileItem> {
 export function formatFileSize(sizeBytes: number): string {
   const kb = Math.max(1, Math.round(sizeBytes / 1024));
   return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${String(kb)} KB`;
+}
+
+/** Event handlers that take files dropped or pasted onto an element. */
+export function fileDropHandlers(onFiles: (files: ReadonlyArray<File>) => void) {
+  const takeFiles = (event: SyntheticEvent, files: FileList): void => {
+    if (files.length === 0) return;
+    event.preventDefault();
+    onFiles([...files]);
+  };
+  return {
+    onDragOver: (event: DragEvent) => event.preventDefault(),
+    onDrop: (event: DragEvent) => takeFiles(event, event.dataTransfer.files),
+    onPaste: (event: ClipboardEvent) => takeFiles(event, event.clipboardData.files),
+  };
 }
 
 /**

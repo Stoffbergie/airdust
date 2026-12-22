@@ -277,6 +277,7 @@ export function buildMailRequestFromOutbox(
       ...buildMailReplyPayload(store, row),
       bodyText: payloadText(row, "body"),
       messageId,
+      attachments: parseOutgoingFiles(row.payload["attachments"]),
       quote: parseOutgoingFiles([row.payload["original"]])[0],
     };
   }

@@ -97,6 +97,13 @@ export function parseOutgoingFiles(raw: unknown): Array<OutgoingFile> {
   );
 }
 
+/** Names the files of a queued mail, to show what it is when it has no text. */
+export function listFileNames(payload: { readonly attachments?: unknown }): string {
+  return parseOutgoingFiles(payload.attachments)
+    .map((file) => file.name)
+    .join(", ");
+}
+
 function assertFilesCanBeSent(dataDir: string, files: ReadonlyArray<OutgoingFile>): void {
   let totalBytes = 0;
   for (const file of files) {
