@@ -1,183 +1,196 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { GlobalSearchResponse, SearchHitView } from "@airdust/contracts";
 
-import type { SearchHitView } from "@airdust/contracts";
-import { toPartitionTableName } from "@airdust/shared/accountKey";
+import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
+import { formatBytesLabel, sqlAll } from "./queryRows.ts";
+import type { SearchContext } from "./SearchEngine.ts";
+import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
+import { foldText, matchesEveryTerm } from "./searchText.ts";
 
-import { sqlAll } from "./queryRows.ts";
+const MAX_ENTITY_HITS = 6;
+const WORDS_BEFORE_MATCH = 5;
 
-interface RawCalendarSearchRow {
+interface CalendarSearchRow {
   readonly id: string;
   readonly account_id: string;
+  readonly ical_uid: string;
   readonly title: string;
   readonly description: string;
   readonly organizer_name: string;
+  readonly location_name: string | null;
   readonly day_of_month: number;
-  readonly start_hour: number;
   readonly duration_minutes: number;
+  readonly is_all_day: number;
+  readonly start_at: number;
+  readonly end_at: number;
 }
 
-interface RawAttachmentSearchRow {
-  readonly id: string;
-  readonly filename: string;
-  readonly mime_type: string;
-  readonly size_bytes: number;
-  readonly source: string;
-  readonly item_id: string;
-  readonly container_id: string | null;
-  readonly inbox_id: string | null;
+function sqlPlaceholders(values: ReadonlyArray<string>): string {
+  return values.map(() => "?").join(", ");
 }
 
-interface EntitySearchOptions {
-  readonly query: string;
-  readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
-  readonly skipHiddenChats?: boolean | undefined;
+/** SQL that leaves out chats that are switched off or were left, before a limit applies. */
+export function buildVisibleChatCondition(table: "i" | "a"): string {
+  return `(${table}.source NOT IN ('teams', 'slack')
+    OR ${table}.container_id IN (SELECT id FROM containers WHERE is_included = 1))`;
 }
 
-const VISIBLE_CHAT_IDS = "SELECT id FROM containers WHERE is_included = 1";
+function matchesEvent(row: CalendarSearchRow, foldedTerms: ReadonlyArray<string>): boolean {
+  const text = [row.title, row.organizer_name, row.location_name ?? "", row.description].join("\n");
+  return matchesEveryTerm(foldText(text), foldedTerms);
+}
 
-/** Searches account-scoped calendar events: the next ones first, then the latest past ones. */
-export function searchCalendarMatches(
-  db: DatabaseSync,
-  query: string,
-  accountIds: ReadonlyArray<string>,
-  nowMs: number,
-): Array<SearchHitView> {
-  if (accountIds.length === 0) {
-    return [];
-  }
-  const like = `%${query.trim().toLowerCase()}%`;
-  const placeholders = accountIds.map(() => "?").join(", ");
-  const rows = sqlAll<RawCalendarSearchRow>(
-    db,
-    `SELECT id, account_id, title, description, organizer_name, day_of_month, start_hour, duration_minutes
-     FROM calendar_events
-     WHERE account_id IN (${placeholders})
-       AND (lower(title) LIKE ? OR lower(description) LIKE ? OR lower(organizer_name) LIKE ?)
-     ORDER BY end_at < ?, abs(start_at - ?)
-     LIMIT 6`,
-    ...accountIds,
-    like,
-    like,
-    like,
-    nowMs,
-    nowMs,
+/** Orders events that are not over first, each group nearest to now first. */
+function compareToNow(a: CalendarSearchRow, b: CalendarSearchRow, nowMs: number): number {
+  const isOverA = a.end_at < nowMs;
+  const isOverB = b.end_at < nowMs;
+  if (isOverA !== isOverB) return isOverA ? 1 : -1;
+  return Math.abs(a.start_at - nowMs) - Math.abs(b.start_at - nowMs);
+}
+
+/** Shows where an event takes place, or the part of its description that only the search found. */
+function describeEventMatch(row: CalendarSearchRow, foldedTerms: ReadonlyArray<string>): string {
+  const location = row.location_name ?? "";
+  const visibleText = foldText([row.title, row.organizer_name, location].join("\n"));
+  const hiddenTerms = foldedTerms.filter((term) => !matchesEveryTerm(visibleText, [term]));
+  if (hiddenTerms.length === 0) return location.length > 0 ? location : row.description;
+  const words = row.description.split(/\s+/);
+  const matchIndex = words.findIndex((_, index) =>
+    hiddenTerms.some((term) => {
+      const wordsToCompare = words.slice(index, index + term.split(" ").length);
+      return matchesEveryTerm(foldText(wordsToCompare.join(" ")), [term]);
+    }),
   );
-
-  return rows.map((row, idx) => {
-    const hh = String(Math.floor(row.start_hour)).padStart(2, "0");
-    const mm = String(Math.round((row.start_hour % 1) * 60)).padStart(2, "0");
-    return {
-      id: row.id,
-      kind: "calendar",
-      source: "calendar",
-      accountId: row.account_id,
-      title: row.title,
-      subtitle: `${row.organizer_name} · ${String(row.duration_minutes)} min`,
-      snippet: row.description,
-      time: `Day ${String(row.day_of_month)} · ${hh}:${mm}`,
-      calendarDayNum: row.day_of_month,
-      targetSection: "calendar",
-      targetId: row.id,
-      score: 0.11 - idx * 0.002,
-    };
-  });
+  const start = Math.max(0, matchIndex - WORDS_BEFORE_MATCH);
+  return start === 0 ? row.description : `…${words.slice(start).join(" ")}`;
 }
 
-function appendTrigramAttachments(
-  db: DatabaseSync,
-  options: EntitySearchOptions,
-  attRows: Array<RawAttachmentSearchRow>,
-): void {
-  const { query, allowedAccounts, skipHiddenChats = false } = options;
-  const safeTri = `"${query.trim().replace(/"/g, "")}"`;
-  for (const acc of allowedAccounts) {
-    const entTable = toPartitionTableName("ent", acc.seq);
-    const triHits = sqlAll<{
-      readonly label: string;
-      readonly sub: string;
-      readonly kind: string;
-      readonly target_section: string;
-      readonly target_id: string;
-    }>(
-      db,
-      `SELECT label, sub, kind, target_section, target_id FROM ${entTable} WHERE ${entTable} MATCH ?
-         ${skipHiddenChats ? `AND (target_section != 'chats' OR target_id IN (${VISIBLE_CHAT_IDS}))` : ""} LIMIT 4`,
-      safeTri,
-    );
-    for (const hit of triHits) {
-      if (hit.kind === "attachment") {
-        attRows.push({
-          id: `tri-${hit.target_id}-${hit.label}`,
-          filename: hit.label,
-          mime_type: hit.sub,
-          size_bytes: 0,
-          source: hit.target_section === "chats" ? "teams" : "mail",
-          item_id: hit.target_id,
-          container_id: hit.target_id,
-          inbox_id: null,
-        });
-      }
+function toEventHit(ctx: SearchContext, row: CalendarSearchRow, score: number): SearchHitView {
+  const isAllDay = row.is_all_day === 1;
+  const duration = isAllDay ? "All day" : `${String(row.duration_minutes)} min`;
+  return {
+    id: row.id,
+    kind: "calendar",
+    source: "calendar",
+    accountId: row.account_id,
+    title: row.title,
+    subtitle: [row.organizer_name, duration].filter((part) => part.length > 0).join(" · "),
+    snippet: describeEventMatch(row, ctx.foldedTerms),
+    time: formatEventStart(row.start_at, isAllDay, ctx.nowMs),
+    calendarDayNum: row.day_of_month,
+    targetSection: "calendar",
+    targetId: row.id,
+    score,
+  };
+}
+
+/**
+ * Searches calendar events: the next ones first, then the latest past ones. A repeating event shows
+ * once, at its next occurrence. An event scores at least as high as every event listed after it.
+ */
+export function searchCalendarMatches(
+  ctx: SearchContext,
+  accountIds: ReadonlyArray<string>,
+): Array<SearchHitView> {
+  const rows = sqlAll<CalendarSearchRow>(
+    ctx.db,
+    `SELECT id, account_id, ical_uid, title, description, organizer_name, location_name,
+            day_of_month, duration_minutes, is_all_day, start_at, end_at
+     FROM calendar_events WHERE account_id IN (${sqlPlaceholders(accountIds)})`,
+    ...accountIds,
+  );
+  const bySeries = new Map<string, CalendarSearchRow>();
+  for (const row of rows) {
+    if (!matchesEvent(row, ctx.foldedTerms)) continue;
+    const seriesKey = `${row.account_id}|${dropOccurrenceMark(row.ical_uid)}|${row.title}`;
+    const current = bySeries.get(seriesKey);
+    if (current === undefined || compareToNow(row, current, ctx.nowMs) < 0) {
+      bySeries.set(seriesKey, row);
     }
   }
-}
-
-function mapAttachmentHit(a: RawAttachmentSearchRow) {
-  const isChat = a.source === "teams" || a.source === "slack";
-  const kb = Math.max(1, Math.round(a.size_bytes / 1024));
-  const targetSection: "inbox" | "chats" = isChat ? "chats" : "inbox";
-  return {
-    id: a.id,
-    name: a.filename,
-    sizeLabel: kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${String(kb)} KB`,
-    mimeType: a.mime_type,
-    targetSection,
-    targetId: isChat ? (a.container_id ?? a.item_id) : (a.inbox_id ?? a.item_id),
-  };
-}
-
-/** Searches account-scoped chat channels and attachment filenames (with trigram fallback). */
-export function searchEntityAttachmentsAndChannels(db: DatabaseSync, options: EntitySearchOptions) {
-  const { query, allowedAccounts, skipHiddenChats = false } = options;
-  const accountIds = allowedAccounts.map((acc) => acc.id);
-  if (accountIds.length === 0) {
-    return { channels: [], attachments: [] };
+  const nextFirst = [...bySeries.values()]
+    .sort((a, b) => compareToNow(a, b, ctx.nowMs))
+    .slice(0, MAX_ENTITY_HITS);
+  const hits: Array<SearchHitView> = [];
+  let highestLaterScore = 0;
+  for (const row of nextFirst.toReversed()) {
+    const ownScore = scoreSearchHit({
+      rankIndex: 0,
+      createdAt: row.start_at,
+      nowMs: ctx.nowMs,
+      foldedTerms: ctx.foldedTerms,
+      title: row.title,
+      sender: row.organizer_name,
+    });
+    const score = Math.max(ownScore, highestLaterScore);
+    hits.unshift(toEventHit(ctx, row, score));
+    highestLaterScore = score;
   }
-  const like = `%${query.trim().toLowerCase()}%`;
-  const ph = accountIds.map(() => "?").join(", ");
-  const channelRows = sqlAll<{
-    readonly id: string;
-    readonly name: string;
-    readonly topic: string;
-    readonly workspace_name: string;
-  }>(
-    db,
-    `SELECT id, name, topic, workspace_name FROM containers
-     WHERE account_id IN (${ph}) AND kind = 'channel' AND is_included = 1 AND (lower(name) LIKE ? OR lower(topic) LIKE ?) LIMIT 6`,
+  return hits;
+}
+
+/** Searches included chat channels by name and topic. */
+export function searchChannels(
+  ctx: SearchContext,
+  accountIds: ReadonlyArray<string>,
+): GlobalSearchResponse["channels"] {
+  return sqlAll<GlobalSearchResponse["channels"][number]>(
+    ctx.db,
+    `SELECT id, name, topic, workspace_name AS workspaceName FROM containers
+     WHERE account_id IN (${sqlPlaceholders(accountIds)}) AND kind = 'channel' AND is_included = 1
+     ORDER BY name`,
     ...accountIds,
-    like,
-    like,
-  );
-  const attRows = sqlAll<RawAttachmentSearchRow>(
-    db,
+  )
+    .filter((row) => matchesEveryTerm(foldText(`${row.name}\n${row.topic}`), ctx.foldedTerms))
+    .slice(0, MAX_ENTITY_HITS);
+}
+
+function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>): Array<string> {
+  return sqlAll<{ readonly id: string; readonly filename: string }>(
+    ctx.db,
+    `SELECT a.id, a.filename FROM attachments a
+     WHERE a.account_id IN (${sqlPlaceholders(accountIds)}) AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
+       AND ${buildVisibleChatCondition("a")}
+     ORDER BY a.created_at DESC`,
+    ...accountIds,
+  )
+    .filter((row) => {
+      const filename = foldText(row.filename);
+      return ctx.foldedTerms.every((term) => filename.includes(term));
+    })
+    .slice(0, MAX_ENTITY_HITS)
+    .map((row) => row.id);
+}
+
+/** Searches attachment file names, newest first, leaving out images embedded in a message. */
+export function searchAttachments(
+  ctx: SearchContext,
+  accountIds: ReadonlyArray<string>,
+): GlobalSearchResponse["attachments"] {
+  const ids = findAttachmentIds(ctx, accountIds);
+  return sqlAll<{
+    readonly id: string;
+    readonly filename: string;
+    readonly mime_type: string;
+    readonly size_bytes: number;
+    readonly source: string;
+    readonly item_id: string;
+    readonly container_id: string | null;
+    readonly inbox_id: string | null;
+  }>(
+    ctx.db,
     `SELECT a.id, a.filename, a.mime_type, a.size_bytes, a.source, a.item_id, a.container_id,
             (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = a.thread_id LIMIT 1) AS inbox_id
-     FROM attachments a
-     WHERE a.account_id IN (${ph}) AND lower(a.filename) LIKE ?
-       ${skipHiddenChats ? `AND (a.source NOT IN ('teams', 'slack') OR a.container_id IN (${VISIBLE_CHAT_IDS}))` : ""}
-     ORDER BY a.created_at DESC LIMIT 6`,
-    ...accountIds,
-    like,
-  );
-  if (query.trim().length >= 3 && attRows.length === 0) {
-    appendTrigramAttachments(db, options, attRows);
-  }
-  return {
-    channels: channelRows.map((c) => ({
-      id: c.id,
-      name: c.name,
-      topic: c.topic,
-      workspaceName: c.workspace_name,
-    })),
-    attachments: attRows.slice(0, 6).map(mapAttachmentHit),
-  };
+     FROM attachments a WHERE a.id IN (${sqlPlaceholders(ids)}) ORDER BY a.created_at DESC`,
+    ...ids,
+  ).map((row) => {
+    const isChat = row.source === "teams" || row.source === "slack";
+    return {
+      id: row.id,
+      name: row.filename,
+      sizeLabel: formatBytesLabel(row.size_bytes),
+      mimeType: row.mime_type,
+      targetSection: isChat ? "chats" : "inbox",
+      targetId: (isChat ? row.container_id : row.inbox_id) ?? row.item_id,
+    };
+  });
 }

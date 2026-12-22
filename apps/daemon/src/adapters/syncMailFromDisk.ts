@@ -65,7 +65,7 @@ function ingestMailAttachments(
     return;
   }
   const itemId = `mail-row-${String(env.rowId)}`;
-  const { threadId, inboxId } = makeThreadAndInboxIds(env, isFixture);
+  const { threadId } = makeThreadAndInboxIds(env, isFixture);
   for (const att of parsedEmlx.attachments) {
     const sizeBytes = isFixture ? Math.max(att.sizeBytes, 1_843_200) : att.sizeBytes;
     store.db
@@ -89,14 +89,6 @@ function ingestMailAttachments(
         isFixture && att.mimeType.includes("pdf") ? env.subject : null,
         env.dateReceivedMs,
       );
-    store.indexEntityTrigram({
-      accountId: env.accountId,
-      label: att.filename,
-      sub: att.mimeType,
-      kind: "attachment",
-      targetSection: "inbox",
-      targetId: inboxId,
-    });
   }
 }
 

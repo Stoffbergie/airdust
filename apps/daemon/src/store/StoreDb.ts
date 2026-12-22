@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { packEventRowid, toPartitionTableName } from "@airdust/shared/accountKey";
+import { packEventRowid } from "@airdust/shared/accountKey";
 
 import {
   type ConnectionMacRecord,
@@ -14,13 +14,12 @@ import {
   tightenSqliteFilePermissions,
 } from "./connectionMac.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { CORE_SCHEMA_SQL, ensureAccountPartitions, ensureAddedColumns } from "./schema.ts";
+import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
 import { upsertAccountRecord } from "./storeAccountHelper.ts";
 import {
   deleteAccountFtsItem,
   indexAccountFtsItem,
   persistItemRow,
-  resetLastInsertRowid,
   type UpsertItemInput,
 } from "./StoreFtsHelpers.ts";
 
@@ -81,8 +80,7 @@ export class StoreDb {
       PRAGMA cache_size = -16000;
       PRAGMA foreign_keys = ON;
     `);
-    this.db.exec(CORE_SCHEMA_SQL);
-    ensureAddedColumns(this.db);
+    applyStoreSchema(this.db);
     if (options.dbPath !== ":memory:") {
       tightenSqliteFilePermissions(options.dbPath);
     }
@@ -213,6 +211,7 @@ export class StoreDb {
         rowid,
         subject: input.subject,
         senderName: input.senderName,
+        senderEmail: input.senderEmail,
         bodyText: input.bodyText,
         isUpdate: existing !== undefined,
       });
@@ -243,41 +242,6 @@ export class StoreDb {
       }
       return true;
     });
-  }
-
-  deleteEntityTrigrams(accountId: string, kind: string, targetId: string): void {
-    const seq = this.seqByAccount.get(accountId);
-    if (seq === undefined) return;
-    const stmt = this.db.prepare(
-      `DELETE FROM ${toPartitionTableName("ent", seq)} WHERE kind = ? AND target_id = ?`,
-    );
-    stmt.setReadBigInts(true);
-    stmt.run(kind, targetId);
-    resetLastInsertRowid(this.db);
-  }
-
-  indexEntityTrigram(options: {
-    readonly accountId: string;
-    readonly label: string;
-    readonly sub: string;
-    readonly kind: string;
-    readonly targetSection: string;
-    readonly targetId: string;
-  }): void {
-    const seq = this.seqByAccount.get(options.accountId);
-    if (seq === undefined) return;
-    const entTable = toPartitionTableName("ent", seq);
-    const del = this.db.prepare(
-      `DELETE FROM ${entTable} WHERE kind = ? AND target_id = ? AND label = ?`,
-    );
-    del.setReadBigInts(true);
-    del.run(options.kind, options.targetId, options.label);
-    const ins = this.db.prepare(
-      `INSERT INTO ${entTable}(label, sub, kind, target_section, target_id) VALUES (?, ?, ?, ?, ?)`,
-    );
-    ins.setReadBigInts(true);
-    ins.run(options.label, options.sub, options.kind, options.targetSection, options.targetId);
-    resetLastInsertRowid(this.db);
   }
 
   stageOutboxAction(options: {

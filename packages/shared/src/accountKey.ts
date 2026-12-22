@@ -24,7 +24,7 @@ export function toAccountIndexKey(accountId: AccountId): string {
 }
 
 /** Builds a validated, collision-free per-account FTS5 table identifier from `accounts.seq`. */
-export function toPartitionTableName(kind: "body" | "head" | "ent", seq: number): string {
+export function toPartitionTableName(kind: "body" | "head", seq: number): string {
   if (!Number.isSafeInteger(seq) || seq <= 0) {
     throw new RangeError(`Invalid account partition sequence: ${String(seq)}`);
   }

@@ -5,6 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
 import { encodeLosslessBlob } from "./blobCodec.ts";
+import { toIndexText } from "./searchText.ts";
 
 /** Input record for inserting an item with event-time-packed rowid and lossless blob. */
 export interface UpsertItemInput {
@@ -41,7 +42,7 @@ export interface UpsertItemInput {
  * Resets SQLite's `last_insert_rowid()` after FTS5 shadow-table writes that exceed
  * `MAX_SAFE_INTEGER`.
  */
-export function resetLastInsertRowid(db: DatabaseSync): void {
+function resetLastInsertRowid(db: DatabaseSync): void {
   const stmt = db.prepare(`INSERT OR REPLACE INTO _rowid_reset(id) VALUES (1)`);
   stmt.setReadBigInts(true);
   stmt.run();
@@ -68,6 +69,7 @@ export function indexAccountFtsItem(
     readonly rowid: number | bigint;
     readonly subject: string;
     readonly senderName: string;
+    readonly senderEmail: string;
     readonly bodyText: string;
     readonly isUpdate: boolean;
   },
@@ -77,15 +79,17 @@ export function indexAccountFtsItem(
   if (options.isUpdate) {
     deleteAccountFtsItem(db, options.seq, options.rowid);
   }
+  const subject = toIndexText(options.subject);
+  const sender = toIndexText(`${options.senderName} ${options.senderEmail}`);
   const insBody = db.prepare(
     `INSERT INTO ${bodyTable}(rowid, subject, sender, body) VALUES (?, ?, ?, ?)`,
   );
   insBody.setReadBigInts(true);
-  insBody.run(options.rowid, options.subject, options.senderName, options.bodyText);
+  insBody.run(options.rowid, subject, sender, toIndexText(options.bodyText));
 
   const insHead = db.prepare(`INSERT INTO ${headTable}(rowid, subject, sender) VALUES (?, ?, ?)`);
   insHead.setReadBigInts(true);
-  insHead.run(options.rowid, options.subject, options.senderName);
+  insHead.run(options.rowid, subject, sender);
   resetLastInsertRowid(db);
 }
 

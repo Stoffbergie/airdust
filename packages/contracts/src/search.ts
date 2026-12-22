@@ -28,6 +28,7 @@ export type SearchHitView = typeof SearchHitView.Type;
 /** Complete Command Palette response with grouped hits and live query latency. */
 export const GlobalSearchResponse = Schema.Struct({
   query: Schema.String,
+  correctedQuery: Schema.optional(Schema.String),
   durationMs: Schema.Number,
   sourceCount: Schema.Number,
   bestMatch: Schema.optional(SearchHitView),

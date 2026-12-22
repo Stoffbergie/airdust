@@ -21,6 +21,11 @@ export interface SearchLaneRequest {
   readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
 }
 
+/** The worker's answer to one request. A failed search carries its error and no response. */
+export type SearchLaneReply =
+  | { readonly id: number; readonly response: GlobalSearchResponse }
+  | { readonly id: number; readonly error: string };
+
 interface PendingSearch {
   readonly resolve: (res: GlobalSearchResponse) => void;
   readonly reject: (err: Error) => void;
@@ -56,10 +61,11 @@ export class SearchLane {
   private spawnWorker(sab: SharedArrayBuffer): void {
     const workerData: SearchLaneWorkerData = { dbPath: this.store.dbPath, genSab: sab };
     const w = new NodeWorkerThreads.Worker(resolveWorkerUrl(), { workerData });
-    w.on("message", (msg: { readonly id: number; readonly response: GlobalSearchResponse }) => {
-      const entry = this.pending.get(msg.id);
-      this.pending.delete(msg.id);
-      entry?.resolve(msg.response);
+    w.on("message", (reply: SearchLaneReply) => {
+      const entry = this.pending.get(reply.id);
+      this.pending.delete(reply.id);
+      if ("error" in reply) entry?.reject(new Error(reply.error));
+      else entry?.resolve(reply.response);
     });
     const failAll = (reason: string) => {
       this.worker = undefined;
