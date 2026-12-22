@@ -23,25 +23,6 @@ interface MailThreadSync {
   readonly isFixture: boolean;
 }
 
-function initialMailState(
-  store: StoreDb,
-  options: MailThreadSync & { readonly inboxId: string; readonly newest: MailEnvelopeRecord },
-  isUnread: boolean,
-): string {
-  const { newest, startMode } = options;
-  if (options.isFixture || startMode === "all") return "open";
-  const isNewMail = newest.dateReceivedMs >= options.cutoffMs;
-  if (startMode === "zero") return isNewMail ? "open" : "settled";
-  if (isUnread) return "open";
-  const known = sqlGet<{ readonly state: string; readonly arrived_at: number }>(
-    store.db,
-    `SELECT state, arrived_at FROM inbox_items WHERE id = ?`,
-    options.inboxId,
-  );
-  if (known !== undefined && known.arrived_at >= newest.dateReceivedMs) return known.state;
-  return isNewMail ? "open" : "settled";
-}
-
 interface StoredTriage {
   readonly state: string;
   readonly unread_override: number | null;
@@ -75,6 +56,25 @@ function dropMatchedOverrides(
     .run(provider.unread, provider.flagged, inboxId, provider.unread, provider.flagged);
 }
 
+/** Decides where a conversation belongs that the user has not acted on in Airdust. */
+function untouchedMailState(
+  store: StoreDb,
+  options: MailThreadSync & { readonly inboxId: string; readonly newest: MailEnvelopeRecord },
+): string {
+  const { messages, newest, startMode } = options;
+  if (options.isFixture || startMode === "all") return "open";
+  const isNewMail = newest.dateReceivedMs >= options.cutoffMs;
+  if (startMode === "zero") return isNewMail ? "open" : "settled";
+  if (messages.some((message) => !message.read)) return "open";
+  const known = sqlGet<{ readonly state: string; readonly arrived_at: number }>(
+    store.db,
+    `SELECT state, arrived_at FROM inbox_items WHERE id = ?`,
+    options.inboxId,
+  );
+  if (known !== undefined && known.arrived_at >= newest.dateReceivedMs) return known.state;
+  return isNewMail ? "open" : "settled";
+}
+
 function resolveMailTriageState(
   store: StoreDb,
   options: MailThreadSync & { readonly inboxId: string; readonly newest: MailEnvelopeRecord },
@@ -94,7 +94,7 @@ function resolveMailTriageState(
     flagged: messages.some((message) => message.flagged) ? 1 : 0,
   };
   if (triage === undefined) {
-    return { state: initialMailState(store, options, provider.unread === 1), ...provider };
+    return { state: untouchedMailState(store, options), ...provider };
   }
   const flagged = triage.flagged_override ?? provider.flagged;
   dropMatchedOverrides(store, inboxId, provider);

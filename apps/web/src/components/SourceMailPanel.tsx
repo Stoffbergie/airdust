@@ -17,7 +17,6 @@ import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
-import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface AccountEditState {
   readonly enabled: boolean;
@@ -138,37 +137,6 @@ function DynamicMailAccountsCard(props: {
   );
 }
 
-function QuietAppleMailCard(props: {
-  readonly hideDock: boolean;
-  readonly silenceBanners: boolean;
-  readonly onHideDock: (v: boolean) => void;
-  readonly onSilenceBanners: (v: boolean) => void;
-}) {
-  return (
-    <>
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Quiet Apple Mail</div>
-      <div className="overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
-        <div className="flex items-center justify-between border-b border-hairline px-4 py-2.5 text-[13.5px] text-ink">
-          <span>Hide Apple Mail from Dock while syncing</span>
-          <ToggleSwitch
-            checked={props.hideDock}
-            onChange={props.onHideDock}
-            label="Hide Apple Mail"
-          />
-        </div>
-        <div className="flex items-center justify-between px-4 py-2.5 text-[13.5px] text-ink">
-          <span>Silence duplicate Mail notifications</span>
-          <ToggleSwitch
-            checked={props.silenceBanners}
-            onChange={props.onSilenceBanners}
-            label="Silence duplicate Mail notifications"
-          />
-        </div>
-      </div>
-    </>
-  );
-}
-
 function MailStartModePicker(props: {
   readonly value: "zero" | "unread";
   readonly onChange: (next: "zero" | "unread") => void;
@@ -214,8 +182,6 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
     ),
   );
   const [startMode, setStartMode] = useState<"zero" | "unread">(initialConfig.startMode);
-  const [hideDock, setHideDock] = useState(initialConfig.hideDock);
-  const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
 
   const updateEdit = (id: string, patch: Partial<AccountEditState>) => {
     setEdits((prev) => {
@@ -246,7 +212,7 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
         });
       }
     }
-    return { ...initialConfig, startMode, hideDock, silenceBanners };
+    return { ...initialConfig, startMode };
   };
 
   const accountCountLabel =
@@ -280,14 +246,6 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
         onChangeEdit={updateEdit}
       />
       {!fromSettings && <MailStartModePicker value={startMode} onChange={setStartMode} />}
-      {daemonMode !== "live" && (
-        <QuietAppleMailCard
-          hideDock={hideDock}
-          silenceBanners={silenceBanners}
-          onHideDock={setHideDock}
-          onSilenceBanners={setSilenceBanners}
-        />
-      )}
       <SetupFooter
         onBack={onBack}
         onSaveReturn={() => props.onSaveReturn(commitChanges())}

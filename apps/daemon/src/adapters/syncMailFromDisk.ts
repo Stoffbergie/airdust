@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeTimersPromises from "node:timers/promises";
 
+import { formatDayLabel } from "@airdust/shared/inboxTime";
+
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { settleFinishedMailMoves } from "../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
@@ -254,6 +256,12 @@ function* applyPlan(
   return changedItems.reduce((count, items) => count + items.length, changedRows + rereadCount);
 }
 
+/** Whether mail is read again without a change: for missing files, and for the names of the days. */
+function isDueAnyway(last: LastMailSync, nowMs: number): boolean {
+  if (formatDayLabel(last.atMs, nowMs) !== "Today") return true;
+  return last.hasMissingBodies && nowMs - last.atMs >= MISSING_BODY_RETRY_MS;
+}
+
 /**
  * Brings the store up to date with Apple Mail's inbox, read-only, and returns how much it changed.
  * Each step leaves the store consistent; when the steps are not run to the end, the next sync finds
@@ -266,8 +274,8 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
   if (found === undefined) return 0;
   const fileStamp = readIndexFileStamp(found.indexPath);
   const last = lastMailSyncs.get(store);
-  const isRetryDue = last?.hasMissingBodies === true && nowMs - last.atMs >= MISSING_BODY_RETRY_MS;
-  if (options.force !== true && last?.fileStamp === fileStamp && !isRetryDue) return 0;
+  const isUpToDate = last?.fileStamp === fileStamp && !isDueAnyway(last, nowMs);
+  if (options.force !== true && isUpToDate) return 0;
 
   const storedRows = readStoredMailRows(store);
   const generation = resolveIndexGeneration(store, found, isFixture);
