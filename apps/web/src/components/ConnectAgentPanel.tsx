@@ -3,15 +3,14 @@ import { Check, Copy, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { AccountSummary } from "../lib/workspaceTypes.ts";
+import { AgentAccountList } from "./AgentAccountList.tsx";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
-import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface ConnectAgentPanelProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly showSteps?: boolean | undefined;
-  readonly onUnlockPersonalAccount: (accountId: string) => void;
   readonly onBack: () => void;
   readonly onSkip: () => void;
   readonly onApprove: (clientLabel: string, accountIds: ReadonlyArray<string>) => void;
@@ -103,132 +102,21 @@ function ClientConnectionCard({ client }: { readonly client: AgentClientId }) {
   );
 }
 
-const UUID_LIKE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function formatAgentAccountLabels(acc: AccountSummary): {
-  readonly primary: string;
-  readonly secondary: string | undefined;
-} {
-  const cleanLabel = acc.label.trim();
-  const cleanDisplay = acc.displayName.trim();
-  const cleanAddress = acc.address.trim();
-  const safeAddress = UUID_LIKE_RE.test(cleanAddress) ? "" : cleanAddress;
-  const primary = cleanLabel || cleanDisplay || safeAddress || "Account";
-  if (acc.source === "calendar") {
-    const secondary =
-      cleanDisplay.length > 0 && cleanDisplay.toLowerCase() !== primary.toLowerCase()
-        ? cleanDisplay
-        : "Calendar";
-    return { primary, secondary };
-  }
-  const secondary =
-    safeAddress.includes("@") && safeAddress.toLowerCase() !== primary.toLowerCase()
-      ? safeAddress
-      : undefined;
-  return { primary, secondary };
-}
-
-function ConnectAccountListCard(props: {
-  readonly workAccounts: ReadonlyArray<AccountSummary>;
-  readonly personalAccounts: ReadonlyArray<AccountSummary>;
-  readonly selectedIds: ReadonlySet<string>;
-  readonly onToggle: (id: string) => void;
-  readonly onUnlockPersonal: (id: string) => void;
-}) {
-  if (props.workAccounts.length === 0 && props.personalAccounts.length === 0) {
-    return (
-      <div className="overflow-hidden rounded-[12px] border border-hairline bg-surface-subtle px-4 py-4 text-[13px] text-ink-muted">
-        No enabled accounts configured yet. Connecting now grants zero account access until you
-        enable scopes in Agents.
-      </div>
-    );
-  }
-  return (
-    <div className="max-h-[210px] overflow-y-auto rounded-[12px] border border-hairline bg-surface-subtle">
-      {props.workAccounts.map((acc) => {
-        const checked = props.selectedIds.has(acc.id);
-        const accessLabel = acc.source === "mail" ? "Read & draft" : "Read only";
-        const { primary, secondary } = formatAgentAccountLabels(acc);
-        return (
-          <div
-            key={acc.id}
-            className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3 last:border-b-0"
-          >
-            <span className="inline-flex min-w-0 items-baseline gap-2">
-              <span className="truncate text-[14px] font-semibold text-ink">{primary}</span>
-              {secondary !== undefined && (
-                <span className="shrink-0 truncate text-[12.5px] text-ink-muted">{secondary}</span>
-              )}
-            </span>
-            <div className="inline-flex shrink-0 items-center gap-3">
-              <span
-                className={`text-[12px] font-medium ${
-                  checked && acc.source === "mail" ? "text-ink" : "text-ink-muted"
-                }`}
-              >
-                {checked ? accessLabel : "Off"}
-              </span>
-              <ToggleSwitch
-                checked={checked}
-                onChange={() => props.onToggle(acc.id)}
-                label={primary}
-              />
-            </div>
-          </div>
-        );
-      })}
-      {props.personalAccounts.map((acc) => {
-        const { primary } = formatAgentAccountLabels(acc);
-        return (
-          <div
-            key={acc.id}
-            className="flex items-center justify-between gap-3 border-t border-hairline bg-surface-sunk/60 px-4 py-3"
-          >
-            <div className="min-w-0">
-              <span className="inline-flex max-w-full items-baseline gap-2">
-                <span className="truncate text-[14px] font-medium text-ink-muted">{primary}</span>
-                <span className="shrink-0 text-[12.5px] text-ink-muted">Private</span>
-              </span>
-              <div className="text-[11.5px] text-ink-muted">
-                Protected by default · Unlock with Touch ID to allow agents
-              </div>
-            </div>
-            <ActionButton tone="secondary" size="sm" onClick={() => props.onUnlockPersonal(acc.id)}>
-              Allow…
-            </ActionButton>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export function ConnectAgentPanel({
   accounts,
   showSteps = true,
-  onUnlockPersonalAccount,
   onBack,
   onSkip,
   onApprove,
 }: ConnectAgentPanelProps) {
   const [client, setClient] = useState<AgentClientId>("claude");
-  const enabledAccounts = accounts.filter((a) => a.enabled);
-  const workAccounts = enabledAccounts.filter((a) => !a.isPersonal);
-  const personalAccounts = enabledAccounts.filter((a) => a.isPersonal);
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [selectedIds, setSelectedIds] = useState<ReadonlyArray<string>>([]);
 
-  const toggleAccount = (accountId: string) => {
+  const changeAccount = (accountId: string, enabled: boolean) => {
     setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(accountId)) next.delete(accountId);
-      else next.add(accountId);
-      return next;
+      const others = prev.filter((id) => id !== accountId);
+      return enabled ? [...others, accountId] : others;
     });
-  };
-
-  const handleApprove = () => {
-    const accountIds = workAccounts.filter((a) => selectedIds.has(a.id)).map((a) => a.id);
-    onApprove(CLIENT_CONFIG[client].label, accountIds);
   };
 
   return (
@@ -241,7 +129,7 @@ export function ConnectAgentPanel({
       </h1>
       <p className="mt-1.5 mb-4 text-[13.5px] leading-5 text-ink-secondary">
         Airdust has no built-in AI. Plug in Claude Desktop, Codex, or another local assistant and
-        choose which accounts it can touch.
+        choose which accounts it can read.
       </p>
       <div
         role="tablist"
@@ -270,13 +158,9 @@ export function ConnectAgentPanel({
         })}
       </div>
       <ClientConnectionCard client={client} />
-      <ConnectAccountListCard
-        workAccounts={workAccounts}
-        personalAccounts={personalAccounts}
-        selectedIds={selectedIds}
-        onToggle={toggleAccount}
-        onUnlockPersonal={onUnlockPersonalAccount}
-      />
+      <div className="max-h-[260px] overflow-y-auto rounded-[12px] border border-hairline bg-surface-subtle px-4">
+        <AgentAccountList accounts={accounts} allowedIds={selectedIds} onChange={changeAccount} />
+      </div>
       <div className="mt-6 flex items-center justify-between">
         <div className="inline-flex items-center gap-2">
           {showSteps && (
@@ -288,7 +172,11 @@ export function ConnectAgentPanel({
             Cancel
           </ActionButton>
         </div>
-        <ActionButton tone="primary" size="lg" onClick={handleApprove}>
+        <ActionButton
+          tone="primary"
+          size="lg"
+          onClick={() => onApprove(CLIENT_CONFIG[client].label, selectedIds)}
+        >
           <ShieldCheck size={15} strokeWidth={2} />
           <span>Connect agent</span>
         </ActionButton>

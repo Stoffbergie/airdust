@@ -5,8 +5,8 @@ import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
   connectNewAgent,
   saveSourceConfig,
+  setAgentAccount,
   setAgentRevoked,
-  toggleAgentScope,
 } from "../store/AgentSourceMutations.ts";
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
@@ -23,8 +23,12 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
 
 /** Agent, account, source, safety, and outbox RPC handlers registered on `DaemonRpcHandlers`. */
 export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
-  "agents.toggleScope": (ctx, p) => {
-    toggleAgentScope(ctx.store, { agentId: str(p, "agentId"), scopeId: str(p, "scopeId") });
+  "agents.setAccount": (ctx, p) => {
+    setAgentAccount(ctx.store, {
+      agentId: str(p, "agentId"),
+      accountId: str(p, "accountId"),
+      enabled: p["enabled"] === true,
+    });
     return mutate(ctx);
   },
   "agents.setRevoked": (ctx, p) => {
@@ -61,7 +65,6 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
       accountId: str(p, "accountId"),
       enabled: typeof p["enabled"] === "boolean" ? p["enabled"] : undefined,
       label: optStr(p, "label"),
-      isPersonal: typeof p["isPersonal"] === "boolean" ? p["isPersonal"] : undefined,
       icon: optStr(p, "icon"),
     });
     return mutate(ctx);

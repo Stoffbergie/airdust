@@ -13,7 +13,6 @@ export {
   AgentActivityView,
   AgentConnectionView,
   AgentDraftDetailView,
-  AgentScopeView,
   DraftCitationView,
   DraftClaimView,
 } from "./agents.ts";

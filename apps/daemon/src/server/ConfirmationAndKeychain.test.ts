@@ -182,7 +182,7 @@ describe("Daemon-enforced host confirmation boundary", () => {
     }
   });
 
-  it("blocks TOCTOU account-state mutation between prepare and complete and gates removing personal lock", async () => {
+  it("blocks TOCTOU account-state mutation between prepare and complete", async () => {
     const dir = makeTempDir("airdust-toctou-");
     const server = new DaemonServer({
       dataDir: dir,
@@ -193,17 +193,6 @@ describe("Daemon-enforced host confirmation boundary", () => {
     });
     const addr = await server.start();
     try {
-      const unlockPersonalBlocked = await sendJsonHttp({
-        port: addr.port,
-        path: "/api/rpc",
-        headers: { "x-airdust-ui-token": addr.uiToken },
-        body: {
-          method: "accounts.update",
-          params: { accountId: "mail:dirk@stoffberg.dev", isPersonal: false },
-        },
-      });
-      expect(unlockPersonalBlocked.status).toBe(403);
-
       const disableWork = await sendJsonHttp({
         port: addr.port,
         path: "/api/rpc",

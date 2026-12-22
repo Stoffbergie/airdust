@@ -11,40 +11,30 @@ function resolveNextMetaJson(existingJson: string, icon: string | undefined): st
   return JSON.stringify(updated);
 }
 
-/** Updates one specific account's enabled flag, label, icon, or personal classification. */
+/** Updates one specific account's enabled flag, label, or icon. */
 export function updateAccountSettings(
   store: StoreDb,
   input: {
     readonly accountId: string;
     readonly enabled?: boolean | undefined;
     readonly label?: string | undefined;
-    readonly isPersonal?: boolean | undefined;
     readonly icon?: string | undefined;
   },
 ): void {
   const existing = sqlGet<{
     readonly enabled: number;
     readonly label: string;
-    readonly is_personal: number;
     readonly meta_json: string;
-  }>(
-    store.db,
-    `SELECT enabled, label, is_personal, meta_json FROM accounts WHERE id = ?`,
-    input.accountId,
-  );
+  }>(store.db, `SELECT enabled, label, meta_json FROM accounts WHERE id = ?`, input.accountId);
   if (existing === undefined) return;
   let nextEnabled = existing.enabled;
   if (input.enabled !== undefined) nextEnabled = input.enabled ? 1 : 0;
   const nextLabel =
     (input.label !== undefined ? input.label.trim() : existing.label) || existing.label;
-  let nextPersonal = existing.is_personal;
-  if (input.isPersonal !== undefined) nextPersonal = input.isPersonal ? 1 : 0;
   const nextMetaJson = resolveNextMetaJson(existing.meta_json, input.icon);
   store.db
-    .prepare(
-      `UPDATE accounts SET enabled = ?, label = ?, is_personal = ?, meta_json = ? WHERE id = ?`,
-    )
-    .run(nextEnabled, nextLabel, nextPersonal, nextMetaJson, input.accountId);
+    .prepare(`UPDATE accounts SET enabled = ?, label = ?, meta_json = ? WHERE id = ?`)
+    .run(nextEnabled, nextLabel, nextMetaJson, input.accountId);
   if (nextLabel !== existing.label) {
     store.db
       .prepare(`UPDATE inbox_items SET account_label = ? WHERE account_id = ?`)

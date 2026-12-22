@@ -43,21 +43,20 @@ export function createScopedDb(
     readonly authGeneration: number;
   },
 ): ScopedDb {
+  const activeIds = activeEnabledAccountIds(store, grant.allowedAccountIds);
   return {
     connectionId: grant.connectionId,
-    allowedAccountIds: [...grant.allowedAccountIds],
+    allowedAccountIds: activeIds,
     groups: [...grant.groups],
     sendPolicy: grant.sendPolicy,
     authGeneration: grant.authGeneration,
     listInbox: () => {
-      const activeIds = activeEnabledAccountIds(store, grant.allowedAccountIds);
       if (activeIds.length === 0) {
         return [];
       }
       return queryInboxItems(store.db, { accountIds: activeIds });
     },
     search: (query: string, limit?: number) => {
-      const activeIds = activeEnabledAccountIds(store, grant.allowedAccountIds);
       const activePartitions = activeIds
         .map((id) => {
           const seq = store.getAccountSeq(id);
@@ -79,13 +78,12 @@ export function createScopedDb(
       return runScopedSearch(store.db, { query, allowedAccounts: activePartitions, limit });
     },
     resolveHandle: (handle: string) => {
-      const activeSet = new Set(activeEnabledAccountIds(store, grant.allowedAccountIds));
       const row = sqlGet<{
         readonly kind: string;
         readonly account_id: string;
         readonly target_id: string;
       }>(store.db, `SELECT kind, account_id, target_id FROM handles WHERE handle = ?`, handle);
-      if (row === undefined || !activeSet.has(row.account_id)) {
+      if (row === undefined || !activeIds.includes(row.account_id)) {
         return undefined;
       }
       return { kind: row.kind, targetId: row.target_id };

@@ -3,18 +3,6 @@ import * as Schema from "effect/Schema";
 import { SourceKind } from "./accounts.ts";
 import { AttachmentView, AvatarTint } from "./inbox.ts";
 
-/** One scoped source row in Agents & Account Access. */
-export const AgentScopeView = Schema.Struct({
-  id: Schema.String,
-  accountId: Schema.String,
-  primary: Schema.String,
-  sourceKind: Schema.String,
-  accessLabel: Schema.String,
-  enabled: Schema.Boolean,
-  privateLocked: Schema.optional(Schema.Boolean),
-});
-export type AgentScopeView = typeof AgentScopeView.Type;
-
 /** Clickable audit log row linking back to the touched item or channel. */
 export const AgentActivityView = Schema.Struct({
   id: Schema.String,
@@ -35,11 +23,10 @@ export const AgentConnectionView = Schema.Struct({
   summary: Schema.String,
   lastActive: Schema.optional(Schema.String),
   revoked: Schema.Boolean,
+  isAltered: Schema.Boolean,
   authGeneration: Schema.Number,
   approvedDate: Schema.String,
-  can: Schema.String,
-  cannot: Schema.String,
-  scopes: Schema.Array(AgentScopeView),
+  accountIds: Schema.Array(Schema.String),
   activity: Schema.Array(AgentActivityView),
 });
 export type AgentConnectionView = typeof AgentConnectionView.Type;

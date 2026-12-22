@@ -13,12 +13,8 @@ import type {
 import { getLiveChatUnlockState } from "../adapters/chatSyncCoordinator.ts";
 import { discoverMailFolders } from "../adapters/mail/mailFolders.ts";
 import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/permissionsProbe.ts";
-import {
-  queryAccounts,
-  queryAgents,
-  queryDrafts,
-  querySourceConfigs,
-} from "./AgentDraftQueries.ts";
+import { queryAgents } from "./AgentConnectionQueries.ts";
+import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { queryCalendarEvents } from "./CalendarQueries.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatQueries.ts";
 import { queryInboxItems, queryMailBucketCounts } from "./InboxQueries.ts";
@@ -26,6 +22,7 @@ import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { DAY_MS, sqlGet } from "./queryRows.ts";
 import { queryContactsAndOutbox, queryNotesAndReminders } from "./SnapshotExtrasQuery.ts";
 import { summarizeWorkspaceSources } from "./SourceSummaryQuery.ts";
+import type { StoreDb } from "./StoreDb.ts";
 
 /** What the live sync engine currently knows, projected into the snapshot. */
 export interface LiveSyncState {
@@ -127,7 +124,6 @@ function querySnapshotCollections(
     rsvpById: collectRsvpById(calendarEvents),
     channels: queryChatChannels(db),
     directMessages: queryDirectMessages(db),
-    agents: queryAgents(db),
     drafts: queryDrafts(db),
   };
 }
@@ -162,16 +158,15 @@ function listMailFolders(
 
 /** Reads complete workspace snapshot served by `airdustd` to `apps/web`. */
 export function queryWorkspaceSnapshot(
-  db: DatabaseSync,
+  store: StoreDb,
   options: {
     readonly daemonVersion: string;
     readonly mode: "live" | "local-fixtures";
-    readonly allowSend: boolean;
-    readonly allowWriteback: boolean;
     readonly nowMs: number;
     readonly liveSync: LiveSyncState | undefined;
   },
 ): WorkspaceSnapshot {
+  const { db } = store;
   const accounts = projectAccountsWithChatLockState(db, options.mode);
   const sourceConfigs = querySourceConfigs(db);
   const permissions = buildPermissionsState(db, options.mode, accounts, options.liveSync);
@@ -191,8 +186,8 @@ export function queryWorkspaceSnapshot(
     daemonVersion: options.daemonVersion,
     mode: options.mode,
     firstSyncPending: options.liveSync?.firstSyncPending ?? false,
-    allowSend: options.allowSend,
-    allowWriteback: options.allowWriteback,
+    allowSend: store.allowSend,
+    allowWriteback: store.allowWriteback,
     nowMs: options.nowMs,
     todayDayOfMonth: monthWindow.todayDayOfMonth,
     permissions,
@@ -209,6 +204,7 @@ export function queryWorkspaceSnapshot(
     }),
     sourceConfigs,
     calendarEvents,
+    agents: queryAgents(store),
     ...collections,
     nextUpcomingEvent:
       nextEv !== undefined
