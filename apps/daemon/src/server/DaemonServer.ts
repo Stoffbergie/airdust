@@ -11,6 +11,7 @@ import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
 import {
   isAllowedLoopbackHost,
   isAllowedLoopbackOrigin,
+  parseRequestUrl,
   readJsonBody,
   sendJson,
   timingSafeTokenMatch,
@@ -223,7 +224,7 @@ export class DaemonServer {
     req: NodeHttp.IncomingMessage,
     res: NodeHttp.ServerResponse,
   ): Promise<void> {
-    const parsedUrl = URL.parse(req.url ?? "/", "http://127.0.0.1");
+    const parsedUrl = parseRequestUrl(req);
     if (parsedUrl === null) {
       sendJson(res, 400, { ok: false, error: "Malformed request address" });
       return;
