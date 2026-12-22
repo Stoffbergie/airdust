@@ -55,6 +55,13 @@ export const InboxTriageResult = Schema.Struct({
 });
 export type InboxTriageResult = typeof InboxTriageResult.Type;
 
+/** An archive or delete Apple Mail would not make, so its thread is back in the inbox. */
+export const RefusedMailMove = Schema.Struct({
+  action: Schema.Literals(["archive", "trash"]),
+  sender: Schema.String,
+});
+export type RefusedMailMove = typeof RefusedMailMove.Type;
+
 /** Narrow hot row projected into the Unified Inbox list. */
 export const InboxItemView = Schema.Struct({
   id: Schema.String,

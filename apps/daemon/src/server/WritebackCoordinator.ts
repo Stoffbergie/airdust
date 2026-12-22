@@ -31,6 +31,7 @@ export class WritebackCoordinator {
       store: args.store,
       mode: args.mode,
       runner: this.mailRunner,
+      onNotify: args.onNotify,
     });
   }
 

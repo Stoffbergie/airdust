@@ -6,7 +6,7 @@ import {
   setInboxItemUnread,
   toggleInboxItemFlag,
 } from "../store/InboxMutations.ts";
-import { dropWaitingMailMove } from "../store/MailWritebackQueue.ts";
+import { dropWaitingMailMove, takeRefusedMailMoves } from "../store/MailWritebackQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { applyInboxUndo, optStr, str } from "./rpcHelpers.ts";
@@ -91,6 +91,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       snoozedUntil: wakeAt,
     });
   },
+  "inbox.takeRefusedMoves": (ctx) => takeRefusedMailMoves(ctx.store),
   "inbox.markRead": (ctx, p) => markInboxItem(ctx, str(p, "id"), false),
   "inbox.markUnread": (ctx, p) => markInboxItem(ctx, str(p, "id"), true),
   "inbox.flag": (ctx, p) => {

@@ -43,6 +43,7 @@ export {
   InboxPlace,
   InboxTriageResult,
   InboxTriageState,
+  RefusedMailMove,
   MailFolderKind,
   MailFolderSummary,
   MailThreadDetail,

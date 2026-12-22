@@ -29,6 +29,7 @@ export class MailTriageWriteback {
   private readonly store: StoreDb;
   private readonly mode: "live" | "local-fixtures";
   private readonly runner: MailScriptRunner;
+  private readonly onNotify: () => void;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pausedUntil = 0;
   private automationDenied = false;
@@ -39,10 +40,12 @@ export class MailTriageWriteback {
     readonly store: StoreDb;
     readonly mode: "live" | "local-fixtures";
     readonly runner: MailScriptRunner;
+    readonly onNotify: () => void;
   }) {
     this.store = args.store;
     this.mode = args.mode;
     this.runner = args.runner;
+    this.onNotify = args.onNotify;
     resumeInterruptedMailWriteback(this.store);
     this.schedule();
   }
@@ -121,8 +124,12 @@ export class MailTriageWriteback {
       retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts });
       return false;
     }
-    if (entry.attempts + 1 >= MAX_ATTEMPTS) giveUpMailWriteback(this.store, entry);
-    else retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts + 1 });
+    if (entry.attempts + 1 >= MAX_ATTEMPTS) {
+      giveUpMailWriteback(this.store, entry);
+      this.onNotify();
+      return true;
+    }
+    retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts + 1 });
     return true;
   }
 

@@ -1,6 +1,8 @@
+import type { RefusedMailMove } from "@airdust/contracts";
+
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
-import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Supported native Apple Mail triage writeback operations. */
@@ -128,17 +130,41 @@ export function completeMailWriteback(
   dropMailWriteback(store, entry);
 }
 
-/** Gives up on a running change. A move puts its thread back in the inbox. */
-export function giveUpMailWriteback(store: StoreDb, entry: QueuedMailWriteback): void {
-  if (entry.aspect === "move") setInboxItemState(store, { id: entry.inboxId, state: "open" });
-  dropMailWriteback(store, entry);
-}
-
 /** Forgets a change Apple Mail was given, whether or not it went through. */
 export function dropMailWriteback(store: StoreDb, entry: QueuedMailWriteback): void {
   store.db
     .prepare(`DELETE FROM mail_writeback WHERE inbox_id = ? AND aspect = ? AND state = 'running'`)
     .run(entry.inboxId, entry.aspect);
+}
+
+/** Gives up on a running change. A move puts its thread back in the inbox until the user is told. */
+export function giveUpMailWriteback(store: StoreDb, entry: QueuedMailWriteback): void {
+  if (entry.aspect !== "move") {
+    dropMailWriteback(store, entry);
+    return;
+  }
+  store.transaction(() => {
+    setInboxItemState(store, { id: entry.inboxId, state: "open" });
+    store.db
+      .prepare(
+        `UPDATE mail_writeback SET state = 'refused'
+         WHERE inbox_id = ? AND aspect = 'move' AND state = 'running'`,
+      )
+      .run(entry.inboxId);
+  });
+}
+
+/** Hands over the refused moves the user has not been told about, each of them once. */
+export function takeRefusedMailMoves(store: StoreDb): Array<RefusedMailMove> {
+  return store.transaction(() => {
+    const refused = sqlAll<RefusedMailMove>(
+      store.db,
+      `SELECT w.action, i.sender FROM mail_writeback w
+       JOIN inbox_items i ON i.id = w.inbox_id WHERE w.state = 'refused'`,
+    );
+    store.db.prepare(`DELETE FROM mail_writeback WHERE state = 'refused'`).run();
+    return refused;
+  });
 }
 
 /** Puts a running change back to be tried again at `runAt`. */
@@ -175,14 +201,15 @@ export function nextMailWritebackAt(store: StoreDb): number | undefined {
 }
 
 /**
- * Cancels a waiting archive or delete, unless a reply has brought its thread back since. Returns
- * false when Apple Mail already has it.
+ * Cancels an archive or delete that has not happened, unless a reply has brought its thread back
+ * since. Returns false when Apple Mail already has it.
  */
 export function cancelMailMove(store: StoreDb, inboxId: string): boolean {
   store.db
     .prepare(
-      `DELETE FROM mail_writeback WHERE inbox_id = ? AND aspect = 'move' AND state = 'waiting'
-         AND inbox_id IN (SELECT id FROM inbox_items WHERE state IN ('archived', 'deleted'))`,
+      `DELETE FROM mail_writeback WHERE inbox_id = ? AND aspect = 'move'
+         AND (state = 'refused' OR state = 'waiting'
+           AND inbox_id IN (SELECT id FROM inbox_items WHERE state IN ('archived', 'deleted')))`,
     )
     .run(inboxId);
   const remaining = sqlGet<{ readonly state: string }>(
