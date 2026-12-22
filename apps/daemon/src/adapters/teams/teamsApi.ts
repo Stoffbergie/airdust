@@ -1,10 +1,7 @@
 // @effect-diagnostics globalFetch:off globalDate:off
-import {
-  parseTeamsConversations,
-  parseTeamsMessage,
-  type ParsedTeamsConversation,
-  type ParsedTeamsMessage,
-} from "./teamsParser.ts";
+import { asRecord, asString } from "../jsonValue.ts";
+import { parseTeamsConversations, type ParsedTeamsConversation } from "./teamsConversations.ts";
+import { parseTeamsMessage, type ParsedTeamsMessage } from "./teamsParser.ts";
 import { decodeJwtPayload, isTrustedTeamsUrl } from "./tokenCrypto.ts";
 import { getUnlockedTeamsAuthToken, type TeamsTokenStoreDeps } from "./tokenStore.ts";
 
@@ -40,14 +37,6 @@ const sessionCache = new Map<string, TeamsAuthSession>();
 /** Clears all in-memory Teams Chat Service sessions (e.g. on lock or daemon shutdown). */
 export function clearTeamsApiSessions(): void {
   sessionCache.clear();
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
-
-function asString(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
 }
 
 /** Performs a pinned-host HTTPS fetch against Microsoft Teams endpoints with redirects refused. */
@@ -188,7 +177,7 @@ export async function fetchTeamsConversations(
   }
   const data = asRecord(await response.json());
   const rawList = Array.isArray(data["conversations"]) ? data["conversations"] : [];
-  return parseTeamsConversations(rawList, session.upn);
+  return parseTeamsConversations(rawList, session);
 }
 
 /** Fetches recent messages for a single Teams conversation id. */

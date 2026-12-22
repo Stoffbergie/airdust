@@ -28,6 +28,25 @@ function channelRowTone(selected: boolean, unread: number): string {
   return "font-normal text-ink-secondary";
 }
 
+interface WorkspaceChannelGroup {
+  readonly key: string;
+  readonly name: string;
+  readonly channels: Array<ChatChannel>;
+}
+
+function groupChannelsByWorkspace(
+  channels: ReadonlyArray<ChatChannel>,
+): ReadonlyArray<WorkspaceChannelGroup> {
+  const groups = new Map<string, WorkspaceChannelGroup>();
+  for (const channel of channels) {
+    const key = `${channel.accountId}:${channel.workspaceName}`;
+    const group = groups.get(key) ?? { key, name: channel.workspaceName, channels: [] };
+    group.channels.push(channel);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 function DirectMessagesList(props: {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly activeDmId: string | null;
@@ -92,7 +111,7 @@ export function ChatListPane({
   onOpenSearch,
   onOpenCompose,
 }: ChatListPaneProps) {
-  const workspaces = Array.from(new Set(channels.map((ch) => ch.workspaceName)));
+  const workspaces = groupChannelsByWorkspace(channels);
   const isEmpty = channels.length === 0 && directMessages.length === 0;
 
   return (
@@ -104,36 +123,36 @@ export function ChatListPane({
         </div>
       ) : (
         <div className="flex flex-1 flex-col overflow-y-auto px-2 py-2.5">
-          {workspaces.map((wsName, idx) => (
-            <div key={wsName} className={idx === 0 ? "" : "mt-4"}>
-              <div className="px-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">{wsName}</div>
+          {workspaces.map((workspace, idx) => (
+            <div key={workspace.key} className={idx === 0 ? "" : "mt-4"}>
+              <div className="px-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">
+                {workspace.name}
+              </div>
               <div className="flex flex-col gap-0.5">
-                {channels
-                  .filter((ch) => ch.workspaceName === wsName)
-                  .map((ch) => {
-                    const selected = activeDmId === null && ch.id === activeChannelId;
-                    return (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        onClick={() => onSelectChannel(ch.id)}
-                        className={`airdust-row flex h-[31px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] ${channelRowTone(
-                          selected,
-                          ch.unread,
-                        )}`}
-                      >
-                        <span className="inline-flex min-w-0 items-center gap-2">
-                          <ChannelEmblem channelId={ch.id} size="sm" />
-                          <span className="truncate">{ch.name}</span>
+                {workspace.channels.map((ch) => {
+                  const selected = activeDmId === null && ch.id === activeChannelId;
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => onSelectChannel(ch.id)}
+                      className={`airdust-row flex h-[31px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] ${channelRowTone(
+                        selected,
+                        ch.unread,
+                      )}`}
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <ChannelEmblem channelId={ch.id} size="sm" />
+                        <span className="truncate">{ch.name}</span>
+                      </span>
+                      {ch.unread > 0 && (
+                        <span className="text-[11.5px] font-medium text-ink-muted tabular-nums">
+                          {ch.unread}
                         </span>
-                        {ch.unread > 0 && (
-                          <span className="text-[11.5px] font-medium text-ink-muted tabular-nums">
-                            {ch.unread}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ))}

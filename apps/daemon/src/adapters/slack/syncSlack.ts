@@ -1,11 +1,11 @@
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { upsertChatContainer } from "../chatContainerStore.ts";
 import {
   type ChatInboxCandidate,
   projectChatConversationToInbox,
   refreshContainerReplyCounts,
 } from "../chatInboxProjection.ts";
-import { buildSenderVisual } from "../teams/teamsParser.ts";
 import {
   fetchSlackConversations,
   fetchSlackHistory,
@@ -29,10 +29,6 @@ export interface SlackSyncOutcome {
   readonly errors?: ReadonlyArray<string> | undefined;
 }
 
-function buildContainerId(accountId: string, externalId: string): string {
-  return `${accountId}:${externalId}`;
-}
-
 function buildMessageId(accountId: string, channelExternalId: string, ts: string): string {
   return `slack-msg:${accountId}:${channelExternalId}:${ts}`;
 }
@@ -42,57 +38,22 @@ function upsertSlackContainer(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
 ): string {
-  const containerId = buildContainerId(session.accountId, conv.externalId);
-  const containerMetaJson = JSON.stringify(
-    conv.workspaceTeamId !== undefined ? { workspaceTeamId: conv.workspaceTeamId } : {},
-  );
-  store.db
-    .prepare(
-      `INSERT INTO containers(
-         id, account_id, source, kind, external_id, workspace_name, name, topic,
-         unread_count, member_count, is_included, meta_json
-       ) VALUES (?, ?, 'slack', ?, ?, ?, ?, ?, 0, ?, 1, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         workspace_name = excluded.workspace_name,
-         name = excluded.name,
-         topic = excluded.topic,
-         member_count = excluded.member_count,
-         meta_json = excluded.meta_json`,
-    )
-    .run(
-      containerId,
-      session.accountId,
-      conv.kind,
-      conv.externalId,
-      session.teamName,
-      conv.name,
-      conv.topic,
-      conv.memberCount,
-      containerMetaJson,
-    );
-  if (conv.kind === "dm") {
-    const visual = buildSenderVisual(conv.name);
-    store.db
-      .prepare(
-        `INSERT INTO identity_endpoints(
-           account_id, source, subject_id, kind, value_norm, display_name,
-           initials, tint, presence, dm_id
-         ) VALUES (?, 'slack', ?, 'slack_user', ?, ?, ?, ?, 'unknown', ?)
-         ON CONFLICT(account_id, source, subject_id) DO UPDATE SET
-           display_name = excluded.display_name,
-           dm_id = excluded.dm_id`,
-      )
-      .run(
-        session.accountId,
-        conv.dmUserId ?? conv.externalId,
-        conv.dmUserId ?? conv.externalId,
-        conv.name,
-        visual.initials,
-        visual.tint,
-        containerId,
-      );
-  }
-  return containerId;
+  const identityValue = conv.dmUserId ?? conv.externalId;
+  return upsertChatContainer(store, {
+    accountId: session.accountId,
+    source: "slack",
+    kind: conv.kind,
+    externalId: conv.externalId,
+    workspaceName: session.teamName,
+    name: conv.name,
+    topic: conv.topic,
+    unreadCount: 0,
+    memberCount: conv.memberCount,
+    metaJson: JSON.stringify(
+      conv.workspaceTeamId !== undefined ? { workspaceTeamId: conv.workspaceTeamId } : {},
+    ),
+    identity: { subjectId: identityValue, kind: "slack_user", value: identityValue },
+  });
 }
 
 function upsertOneSlackMessage(
