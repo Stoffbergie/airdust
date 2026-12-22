@@ -5,6 +5,8 @@ export type FormatKind = "bold" | "italic" | "underline" | "bullet" | "quote" | 
 export interface EmailDraft {
   readonly mayHaveBeenSent?: boolean | undefined;
   readonly target: string;
+  readonly cc: string;
+  readonly bcc: string;
   readonly subject: string;
   readonly body: string;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
@@ -12,6 +14,8 @@ export interface EmailDraft {
 
 export const EMPTY_EMAIL_DRAFT: EmailDraft = {
   target: "",
+  cc: "",
+  bcc: "",
   subject: "",
   body: "",
   attachments: [],
@@ -19,6 +23,8 @@ export const EMPTY_EMAIL_DRAFT: EmailDraft = {
 
 export const INITIAL_EMAIL_DRAFT: EmailDraft = {
   target: "Annelie Kruger <annelie@tidewell.co>",
+  cc: "",
+  bcc: "",
   subject: "Q4 runway numbers before Thursday's board call",
   body: "Attached the runway notes alongside the final deck. Slide 6 matches finance now, so we are ready for Thursday.",
   attachments: [{ id: "deck", name: "Board-deck-Q4-v6.pdf", size: "2.4 MB" }],

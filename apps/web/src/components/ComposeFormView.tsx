@@ -5,10 +5,12 @@ import type { EmailDraft, FormatKind } from "../lib/composeHelpers.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { ComposeFooterBar } from "./ComposeFooterBar.tsx";
+import { ComposeRecipientRow } from "./ComposeRecipientRow.tsx";
 import { AttachmentChip } from "./ui/attachment-chip.tsx";
 import { CustomSelect } from "./ui/custom-select.tsx";
 
 interface ComposeFormViewProps {
+  readonly draftId: string;
   readonly fromAddress: string;
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
@@ -26,81 +28,49 @@ interface ComposeFormViewProps {
   readonly onStartAnother?: (() => void) | undefined;
 }
 
-function ComposeToRow(props: {
-  readonly target: string;
+function ComposeRecipientRows(props: {
+  readonly draft: EmailDraft;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
-  readonly onChange: (next: string) => void;
+  readonly onUpdate: (patch: Partial<EmailDraft>) => void;
 }) {
-  const [showList, setShowList] = useState(false);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const query = props.target.trim().toLowerCase();
-  const matches =
-    query.length === 0
-      ? []
-      : props.contacts
-          .filter(
-            (c) => c.name.toLowerCase().includes(query) || c.email.toLowerCase().includes(query),
-          )
-          .slice(0, 4);
-
+  const { draft, contacts, onUpdate } = props;
+  const [isExpanded, setIsExpanded] = useState(false);
+  const showsCopies = isExpanded || draft.cc !== "" || draft.bcc !== "";
   return (
-    <div className="relative">
-      <div className="flex h-[40px] items-center gap-3 border-b border-hairline px-5 text-[13px]">
-        <span className="w-12 shrink-0 text-ink-muted">To</span>
-        <input
-          type="text"
-          aria-label="To recipients"
-          value={props.target}
-          onFocus={() => setShowList(true)}
-          onBlur={() => setShowList(false)}
-          onChange={(e) => {
-            props.onChange(e.target.value);
-            setShowList(true);
-            setActiveIdx(0);
-          }}
-          onKeyDown={(e) => {
-            if (!showList || matches.length === 0) return;
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setActiveIdx((prev) => (prev + 1) % matches.length);
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setActiveIdx((prev) => (prev - 1 + matches.length) % matches.length);
-            } else if (e.key === "Enter") {
-              e.preventDefault();
-              const chosen = matches[activeIdx];
-              if (chosen !== undefined) {
-                props.onChange(`${chosen.name} <${chosen.email}>`);
-                setShowList(false);
-              }
-            }
-          }}
-          placeholder="Recipient name or email..."
-          className="min-w-0 flex-1 border-0 bg-transparent text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
-        />
-      </div>
-      {showList && matches.length > 0 && (
-        <div className="absolute right-5 left-[72px] z-20 mt-1 overflow-hidden rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] shadow-[var(--shadow-popover)]">
-          {matches.map((c, idx) => (
-            <button
-              key={c.id}
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                props.onChange(`${c.name} <${c.email}>`);
-                setShowList(false);
-              }}
-              className={`flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[12.5px] ${
-                idx === activeIdx ? "bg-surface-selected" : "hover:bg-surface-hover"
-              }`}
-            >
-              <span className="font-medium text-ink">{c.name}</span>
-              <span className="text-ink-muted">{c.email}</span>
-            </button>
-          ))}
-        </div>
+    <>
+      <ComposeRecipientRow
+        label="To"
+        value={draft.target}
+        contacts={contacts}
+        onChange={(target) => onUpdate({ target })}
+      >
+        {!showsCopies && (
+          <button
+            type="button"
+            onClick={() => setIsExpanded(true)}
+            className="shrink-0 cursor-pointer text-[12.5px] text-ink-muted hover:text-ink"
+          >
+            Cc, Bcc
+          </button>
+        )}
+      </ComposeRecipientRow>
+      {showsCopies && (
+        <>
+          <ComposeRecipientRow
+            label="Cc"
+            value={draft.cc}
+            contacts={contacts}
+            onChange={(cc) => onUpdate({ cc })}
+          />
+          <ComposeRecipientRow
+            label="Bcc"
+            value={draft.bcc}
+            contacts={contacts}
+            onChange={(bcc) => onUpdate({ bcc })}
+          />
+        </>
       )}
-    </div>
+    </>
   );
 }
 
@@ -181,10 +151,11 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         onChangeFrom={props.onChangeFrom}
       />
 
-      <ComposeToRow
-        target={props.current.target}
+      <ComposeRecipientRows
+        key={props.draftId}
+        draft={props.current}
         contacts={props.contacts}
-        onChange={(target) => props.onUpdateCurrent({ target })}
+        onUpdate={props.onUpdateCurrent}
       />
 
       <label className="flex h-[40px] items-center gap-3 border-b border-hairline px-5 text-[13px]">

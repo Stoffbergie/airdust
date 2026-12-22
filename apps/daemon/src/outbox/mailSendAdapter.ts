@@ -23,6 +23,7 @@ export interface MailSendRequest {
   readonly from: string;
   readonly to: ReadonlyArray<string>;
   readonly cc?: ReadonlyArray<string> | undefined;
+  readonly bcc?: ReadonlyArray<string> | undefined;
   readonly subject: string;
   readonly bodyText: string;
   readonly messageId: string;
@@ -51,7 +52,10 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function recipientLines(kind: "to" | "cc", addresses: ReadonlyArray<string>): Array<string> {
+function recipientLines(
+  kind: "to" | "cc" | "bcc",
+  addresses: ReadonlyArray<string>,
+): Array<string> {
   return addresses.map(
     (address) =>
       `tell r to make new ${kind} recipient at end of ${kind} recipients with properties {address:${quoteText(address)}}`,
@@ -63,6 +67,7 @@ function buildRedirectAndSendScript(options: {
   readonly sender: string;
   readonly to: ReadonlyArray<string>;
   readonly cc: ReadonlyArray<string>;
+  readonly bcc: ReadonlyArray<string>;
 }): string {
   const sender = quoteText(options.sender);
   return lines(
@@ -74,6 +79,7 @@ function buildRedirectAndSendScript(options: {
         "set r to redirect src without opening window",
         ...recipientLines("to", options.to),
         ...recipientLines("cc", options.cc),
+        ...recipientLines("bcc", options.bcc),
         `set sender of r to ${sender}`,
         "set senderUsed to sender of r",
         "set senderAddressUsed to extract address from senderUsed",
@@ -181,6 +187,7 @@ export async function sendMailViaAppleMail(
       from: input.from,
       to: input.to,
       cc: input.cc,
+      bcc: input.bcc,
       subject: input.subject,
       bodyText: input.bodyText,
       messageId: input.messageId,
@@ -208,6 +215,7 @@ export async function sendMailViaAppleMail(
     sender: input.from,
     to: input.to,
     cc: input.cc ?? [],
+    bcc: input.bcc ?? [],
   });
   const sendRes = await deps.runner.runAppleScript(sendScript, SEND_SCRIPT_TIMEOUT_MS);
   if (!sendRes.ok) {

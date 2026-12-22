@@ -24,6 +24,7 @@ export interface NormalizedMailPayload {
   readonly from: string;
   readonly to: ReadonlyArray<string>;
   readonly cc?: ReadonlyArray<string> | undefined;
+  readonly bcc?: ReadonlyArray<string> | undefined;
   readonly subject: string;
   readonly bodyText: string;
   readonly messageId: string;
@@ -256,6 +257,8 @@ export function buildMailRequestFromOutbox(
       outboxId: row.id,
       from,
       to: payloadAddresses(row, "to"),
+      cc: payloadAddresses(row, "cc"),
+      bcc: payloadAddresses(row, "bcc"),
       subject: payloadText(row, "subject"),
       bodyText: payloadText(row, "body"),
       messageId,

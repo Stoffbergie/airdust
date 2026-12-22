@@ -8,7 +8,8 @@
     "./calendarLinks": "./src/calendarLinks.ts",
     "./dataDir": "./src/dataDir.ts",
     "./inboxTime": "./src/inboxTime.ts",
-    "./mailMessageId": "./src/mailMessageId.ts"
+    "./mailMessageId": "./src/mailMessageId.ts",
+    "./mailRecipients": "./src/mailRecipients.ts"
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit"

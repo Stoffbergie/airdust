@@ -11,6 +11,8 @@ function stageComposedEmail(
   input: {
     readonly accountAddress: string;
     readonly target: string;
+    readonly cc: string;
+    readonly bcc: string;
     readonly subject: string;
     readonly body: string;
     readonly attachments: ReadonlyArray<{ readonly name: string }>;
@@ -23,6 +25,8 @@ function stageComposedEmail(
     accountId: matched?.id,
     accountAddress: input.accountAddress,
     to: input.target,
+    cc: input.cc,
+    bcc: input.bcc,
     subject: input.subject,
     body: input.body,
     attachmentNames: input.attachments.map((a) => a.name),
@@ -62,6 +66,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         allowSend={ws.snapshot?.allowSend ?? false}
         allowWriteback={ws.snapshot?.allowWriteback ?? false}
         accounts={ws.accounts}
+        accountId={ws.activeMailFolder?.accountId ?? ws.accountFilter}
         channels={ws.channels}
         revision={ws.revision}
         contacts={ws.contacts}

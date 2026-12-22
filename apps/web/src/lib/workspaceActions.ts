@@ -74,6 +74,8 @@ export interface StageNewMailInput {
   readonly accountId?: string | undefined;
   readonly accountAddress: string;
   readonly to: string;
+  readonly cc: string;
+  readonly bcc: string;
   readonly subject: string;
   readonly body: string;
   readonly attachmentNames?: ReadonlyArray<string> | undefined;

@@ -5,6 +5,7 @@ import type { EmailDraft } from "./composeHelpers.ts";
 
 const STORAGE_PREFIX = "airdust.draft.";
 const EMAILS_KEY = "emails";
+const LAST_FROM_KEY = "last-from";
 
 /** Whether a reply goes to everyone or only to the sender. */
 export type ReplyMode = "all" | "single";
@@ -35,6 +36,8 @@ export type CancelledMail =
       readonly id: string;
       readonly accountAddress: string;
       readonly to: string;
+      readonly cc: string;
+      readonly bcc: string;
       readonly subject: string;
       readonly body: string;
       readonly mayHaveBeenSent?: boolean | undefined;
@@ -166,8 +169,17 @@ export function latestSavedEmail(): SavedEmail | undefined {
 
 /** Whether nothing is left in an email that would be worth keeping. */
 export function isEmptyEmail(email: SavedEmail): boolean {
-  const written = `${email.target}${email.subject}${email.body}`;
+  const written = `${email.target}${email.cc}${email.bcc}${email.subject}${email.body}`;
   return written.trim().length === 0 && email.attachments.length === 0;
+}
+
+/** Returns the address the user last sent a new email from. */
+export function lastFromAddress(): string {
+  return readRaw(LAST_FROM_KEY);
+}
+
+export function rememberFromAddress(address: string): void {
+  writeRaw(LAST_FROM_KEY, address);
 }
 
 export function removeSavedEmail(id: string): void {
@@ -242,6 +254,8 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
       id: mail.id,
       fromAddress: mail.accountAddress,
       target: mail.to,
+      cc: mail.cc,
+      bcc: mail.bcc,
       subject: mail.subject,
       body: mail.body,
       attachments: [],

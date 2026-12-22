@@ -2,6 +2,7 @@ import { ArrowUp, Bold, Italic, Link2, List, Quote, ShieldOff } from "lucide-rea
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
+import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
@@ -42,7 +43,7 @@ function ReplyScopeHeader(props: {
 }) {
   const { targets, replyMode } = props;
   const { to, cc } = resolveActiveRecipients(targets, replyMode);
-  const summary = `To ${describeRecipients({ to, cc })}`;
+  const summary = labelRecipients({ to, cc });
   const hasReplyAll = targets.replyAllCc.length > 0 || targets.replyAllTo !== targets.reply;
   return (
     <div className="flex items-center gap-3 border-b border-[var(--composer-divider)] bg-[var(--composer-strip)] px-3 py-1.5 text-[12px]">
@@ -149,10 +150,6 @@ function ComposerFooterRow(props: {
   );
 }
 
-function describeRecipients({ to, cc }: Pick<ComposerRecipients, "to" | "cc">): string {
-  return cc.length > 0 ? `${to} · Cc ${cc}` : to;
-}
-
 function resolveActiveRecipients(
   targets: MailReplyTargets,
   replyMode: ReplyMode,
@@ -190,7 +187,7 @@ export function LockedComposerBar({
   const updateReply = (patch: { readonly text?: string; readonly replyMode?: ReplyMode }) => {
     const chosen =
       replyTargets && resolveActiveRecipients(replyTargets, patch.replyMode ?? replyMode);
-    saved.update({ ...patch, recipients: chosen && describeRecipients(chosen) });
+    saved.update({ ...patch, recipients: chosen && labelRecipients(chosen) });
   };
   const canSubmit = !disabled && !sendBlocked && !submitting && draft.trim().length > 0;
 

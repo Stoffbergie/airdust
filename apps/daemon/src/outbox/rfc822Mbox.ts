@@ -32,6 +32,8 @@ export interface Rfc822MessageInput {
   readonly from: string;
   readonly to: ReadonlyArray<string>;
   readonly cc?: ReadonlyArray<string> | undefined;
+  /** Never written into the message. It only counts as someone the message goes to. */
+  readonly bcc?: ReadonlyArray<string> | undefined;
   readonly subject: string;
   readonly bodyText: string;
   readonly messageId: string;
@@ -112,28 +114,38 @@ function buildBodyParts(bodyText: string): {
   };
 }
 
+function buildRecipientHeaders(input: Rfc822MessageInput): Array<string> {
+  if ([input.to, input.cc, input.bcc].every((list) => list === undefined || list.length === 0)) {
+    throw new Error("At least one recipient is required");
+  }
+  const to = input.to.map((addr) => assertCleanHeaderValue("To", addr));
+  if (to.some((addr) => !isValidEmailAddress(addr))) {
+    throw new Error("Invalid To recipient address");
+  }
+  const cc = (input.cc ?? []).map((addr) => assertCleanHeaderValue("Cc", addr));
+  if (cc.some((addr) => !isValidEmailAddress(addr))) {
+    throw new Error("Invalid Cc recipient address");
+  }
+  return [
+    `To: ${to.length > 0 ? to.join(", ") : "undisclosed-recipients:;"}`,
+    ...(cc.length > 0 ? [`Cc: ${cc.join(", ")}`] : []),
+  ];
+}
+
 /** Builds a safe CRLF-delimited RFC 5322 UTF-8 message (plain text or multipart/alternative HTML). */
 export function buildRfc822PlainTextMessage(input: Rfc822MessageInput): Uint8Array {
   const from = assertCleanHeaderValue("From", input.from);
   if (!isValidEmailAddress(from)) {
     throw new Error(`Invalid sender address: ${from}`);
   }
-  const to = input.to.map((addr) => assertCleanHeaderValue("To", addr));
-  if (to.length === 0 || to.some((addr) => !isValidEmailAddress(addr))) {
-    throw new Error("At least one valid To recipient is required");
-  }
-  const cc = (input.cc ?? []).map((addr) => assertCleanHeaderValue("Cc", addr));
-  if (cc.some((addr) => !isValidEmailAddress(addr))) {
-    throw new Error("Invalid Cc recipient address");
-  }
+  const recipients = buildRecipientHeaders(input);
   const messageId = assertCleanHeaderValue("Message-ID", input.messageId);
   if (!/^<[^<>\s]+>$/.test(messageId)) {
     throw new Error("Message-ID must be enclosed in angle brackets");
   }
   const headers: Array<string> = [
     `From: ${from}`,
-    `To: ${to.join(", ")}`,
-    ...(cc.length > 0 ? [`Cc: ${cc.join(", ")}`] : []),
+    ...recipients,
     `Subject: ${encodeSubjectHeader(input.subject)}`,
     `Date: ${formatRfc2822UtcDate(input.date ?? new Date())}`,
     `Message-ID: ${messageId}`,
