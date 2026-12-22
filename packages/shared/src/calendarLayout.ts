@@ -9,6 +9,11 @@ export function isAllDayLike(
   return event.isAllDay || event.endAt - event.startAt >= DAY_MS;
 }
 
+/** Whether two events are copies of one occurrence, in the same or in different calendars. */
+export function isSameOccurrence(a: CalendarEventView, b: CalendarEventView): boolean {
+  return a.icalUid === b.icalUid && a.occurrenceKey === b.occurrenceKey;
+}
+
 /**
  * Visually collapses duplicate `(icalUid, occurrenceKey)` copies across accounts while preserving
  * owners.

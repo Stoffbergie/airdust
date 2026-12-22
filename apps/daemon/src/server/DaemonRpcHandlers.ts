@@ -1,14 +1,6 @@
-import type { RsvpStatus } from "@airdust/contracts";
-
 import type { EventKitWriteResult } from "../adapters/calendar/eventKitBridge.ts";
 import type { ChatUnlockRpcResult } from "../adapters/chatSyncCoordinator.ts";
 import type { MailWritebackAction } from "../adapters/mail/mailWriteback.ts";
-import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
-import {
-  deleteLocalCalendarEvent,
-  setCalendarRsvp,
-  upsertLocalCalendarEvent,
-} from "../store/ChatCalendarMutations.ts";
 import {
   createLocalAgentDraft,
   stageApproveAgentDraft,
@@ -30,10 +22,10 @@ import { queryNoteBody, searchNoteIds } from "../store/SnapshotExtrasQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
+import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
 import {
   applyInboxUndo,
-  buildCalendarMutation,
   listMailFolderRpc,
   optStr,
   resolveMailAccount,
@@ -170,51 +162,6 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     ctx.onOutboxStaged?.();
     return mutate(ctx, res);
   },
-  "calendar.getHorizon": (ctx, p) =>
-    queryRsvpHorizon(
-      ctx.store.db,
-      str(p, "inviteId"),
-      ctx.nowMs(),
-      ctx.mode === "local-fixtures",
-    ) ?? null,
-  "calendar.setRsvp": (ctx, p) => {
-    setCalendarRsvp(ctx.store, {
-      inviteId: str(p, "inviteId"),
-      status: str(p, "status", "pending") as RsvpStatus,
-      proposedSlotLabel: optStr(p, "proposedSlotLabel"),
-      nowMs: ctx.nowMs(),
-      useUtc: ctx.mode === "local-fixtures",
-    });
-    return mutate(ctx);
-  },
-  "calendar.upsertEvent": async (ctx, p) => {
-    const rawId = typeof p["id"] === "string" ? p["id"].trim() : "";
-    const isNew = rawId.length === 0;
-    const mutation = buildCalendarMutation(
-      isNew ? p : { ...p, id: ctx.resolveCalendarEventId?.(rawId) ?? rawId },
-    );
-    const eventId = upsertLocalCalendarEvent(ctx.store, mutation, ctx.mode === "local-fixtures");
-    ctx.onMutate();
-    const writeback = await ctx.onCalendarUpsertWriteback?.(eventId, isNew);
-    const finalEventId = ctx.resolveCalendarEventId?.(eventId) ?? eventId;
-    return mutate(ctx, {
-      eventId: finalEventId,
-      ...(writeback !== undefined ? { writeback } : {}),
-    });
-  },
-  "calendar.deleteEvent": async (ctx, p) => {
-    const rawId = str(p, "eventId");
-    const eventId = ctx.resolveCalendarEventId?.(rawId) ?? rawId;
-    const existing = sqlGet<{ readonly provider_event_id: string }>(
-      ctx.store.db,
-      `SELECT provider_event_id FROM calendar_events WHERE id = ?`,
-      eventId,
-    );
-    deleteLocalCalendarEvent(ctx.store, eventId);
-    ctx.onMutate();
-    const writeback = await ctx.onCalendarDeleteWriteback?.(eventId, existing?.provider_event_id);
-    return mutate(ctx, { ok: true, ...(writeback !== undefined ? { writeback } : {}) });
-  },
   "drafts.update": (ctx, p) => {
     updateAgentDraft(ctx.store, {
       inboxId: str(p, "inboxId"),
@@ -247,6 +194,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   },
   ...ADMIN_RPC_HANDLERS,
   ...CHAT_RPC_HANDLERS,
+  ...CALENDAR_RPC_HANDLERS,
 };
 
 /** Dispatches a UI RPC method against `StoreDb` and `SearchLane`. */

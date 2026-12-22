@@ -14,7 +14,7 @@ import {
   tightenSqliteFilePermissions,
 } from "./connectionMac.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
-import { CORE_SCHEMA_SQL, ensureAccountPartitions } from "./schema.ts";
+import { CORE_SCHEMA_SQL, ensureAccountPartitions, ensureAddedColumns } from "./schema.ts";
 import { upsertAccountRecord } from "./storeAccountHelper.ts";
 import {
   deleteAccountFtsItem,
@@ -82,6 +82,7 @@ export class StoreDb {
       PRAGMA foreign_keys = ON;
     `);
     this.db.exec(CORE_SCHEMA_SQL);
+    ensureAddedColumns(this.db);
     if (options.dbPath !== ":memory:") {
       tightenSqliteFilePermissions(options.dbPath);
     }

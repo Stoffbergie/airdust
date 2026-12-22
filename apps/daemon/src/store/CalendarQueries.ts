@@ -14,7 +14,7 @@ import {
 } from "@airdust/shared/calendarLayout";
 
 import { formatEventTimeRange, sliceEventByDay, toWallClock } from "./calendarDaySlices.ts";
-import { DAY_MS, parseJsonSafe, sqlAll } from "./queryRows.ts";
+import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 interface CalendarRowSql {
   readonly id: string;
@@ -111,6 +111,31 @@ const CAL_SELECT = `SELECT id, account_id, calendar_id, calendar_label, provider
   ical_uid, title, description, start_at, end_at, is_all_day, organizer_name, organizer_email, rsvp_status,
   proposed_slot_label, rsvp_capability, invite_id, location_name, location_address, join_url,
   linked_thread_id, reminder_minutes, attendees_json FROM calendar_events`;
+
+/** Finds an event a connection read before it was moved, which changed its id. */
+function findMovedEvent(db: DatabaseSync, oldId: string): CalendarRowSql | undefined {
+  const rows = sqlAll<CalendarRowSql>(
+    db,
+    `${CAL_SELECT} WHERE 'ek-' || provider_event_id = ? AND account_id = (
+       SELECT target_account_id FROM activity_log WHERE target_inbox_id = ?
+       ORDER BY created_at DESC LIMIT 1
+     )`,
+    oldId.replace(/-orig:\d+$/, ""),
+    oldId,
+  );
+  return rows.length === 1 ? rows[0] : undefined;
+}
+
+/** Reads one event as a whole, not cut into days. */
+export function queryCalendarEvent(
+  db: DatabaseSync,
+  options: { readonly id: string; readonly nowMs: number; readonly useUtc: boolean },
+): CalendarEventView | undefined {
+  const row =
+    sqlGet<CalendarRowSql>(db, `${CAL_SELECT} WHERE id = ?`, options.id) ??
+    findMovedEvent(db, options.id);
+  return row === undefined ? undefined : mapCalendarRow(row, options.nowMs, options.useUtc);
+}
 
 /** Queries calendar events using the Two-Tier partial B-Tree index, deduplicating visually. */
 export function queryCalendarEvents(

@@ -33,7 +33,7 @@ function useSelectionState() {
   }, []);
   const [activeChannelId, setActiveChannelId] = useState("");
   const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
-  const [selectedCalendarDayOverride, setSelectedCalendarDay] = useState<number | null>(null);
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [selectedAgentId, setSelectedAgentId] = useState<string>("");
   return {
@@ -53,8 +53,8 @@ function useSelectionState() {
     setActiveChannelId,
     activeThreadParentId,
     setActiveThreadParentId,
-    selectedCalendarDayOverride,
-    setSelectedCalendarDay,
+    selectedDateKey,
+    setSelectedDateKey,
     selectedEventId,
     setSelectedEventId,
     selectedAgentId,

@@ -30,9 +30,7 @@ const EMPTY_SNAPSHOT_SLICES = {
   rsvpById: {} as WorkspaceSnapshot["rsvpById"],
   channels: [] as WorkspaceSnapshot["channels"],
   directMessages: [] as WorkspaceSnapshot["directMessages"],
-  calendarEvents: [] as WorkspaceSnapshot["calendarEvents"],
   nowMs: Date.UTC(2026, 11, 8, 9, 45),
-  todayDayOfMonth: 8,
   agents: [] as WorkspaceSnapshot["agents"],
   drafts: [] as WorkspaceSnapshot["drafts"],
   sources: [] as WorkspaceSnapshot["sources"],
@@ -66,17 +64,11 @@ function findKnowledgeHit(
   return null;
 }
 
-/** Whether the item a connection read is still loaded, so that opening it lands on the right thing. */
+/** Whether the item a connection read can be opened. Calendar events are looked up when opened. */
 export function canOpenActivity(
   snapshot: Pick<
     WorkspaceSnapshot,
-    | "inboxItems"
-    | "allInboxItems"
-    | "notes"
-    | "reminders"
-    | "calendarEvents"
-    | "channels"
-    | "directMessages"
+    "inboxItems" | "allInboxItems" | "notes" | "reminders" | "channels" | "directMessages"
   >,
   entry: AgentActivityView,
 ): boolean {
@@ -89,7 +81,7 @@ export function canOpenActivity(
     return snapshot.channels.some(isTarget) || snapshot.directMessages.some(isTarget);
   }
   if (entry.targetSection === "calendar") {
-    return snapshot.calendarEvents.some(isTarget);
+    return true;
   }
   return (
     snapshot.inboxItems.some(isTarget) ||
@@ -171,9 +163,7 @@ export function deriveSnapshotSlices(
     rsvpById: snapshot.rsvpById,
     channels: snapshot.channels,
     directMessages: snapshot.directMessages,
-    calendarEvents: snapshot.calendarEvents,
     nowMs: snapshot.nowMs,
-    todayDayOfMonth: snapshot.todayDayOfMonth,
     agents: snapshot.agents,
     drafts: snapshot.drafts,
     sources: snapshot.sources,

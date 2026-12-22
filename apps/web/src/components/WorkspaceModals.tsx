@@ -44,10 +44,9 @@ interface WorkspaceModalsProps {
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly outbox: ReadonlyArray<OutboxEntryView>;
   readonly allInboxItems: ReadonlyArray<InboxItem>;
-  readonly calendarEvents: ReadonlyArray<CalendarEventItem>;
+  readonly calendarEvent: CalendarEventItem | null | undefined;
   readonly nowMs: number;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
-  readonly selectedEventId: string;
   readonly snoozeContext: SnoozeContextView | null;
   readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
@@ -78,8 +77,6 @@ interface WorkspaceModalsProps {
 
 /** Modal host connecting all overlays to live `airdustd` RPC queries and mutations. */
 export function WorkspaceModals(props: WorkspaceModalsProps) {
-  const selectedEvent = props.calendarEvents.find((ev) => ev.id === props.selectedEventId);
-
   switch (props.activeModal) {
     case null:
       return null;
@@ -145,7 +142,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
     case "calendar-event":
       return (
         <CalendarEventModal
-          event={selectedEvent}
+          event={props.calendarEvent}
           useUtc={props.daemonMode === "local-fixtures"}
           rsvpById={props.rsvpById}
           onChangeRsvp={props.onChangeRsvp}
