@@ -10,6 +10,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { syncChatPresence } from "./chatPresence.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
 import { findEnvelopeIndex } from "./mail/mailPaths.ts";
+import { applyNoteAndReminderSettings } from "./noteReminderSettings.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
 import type { SyncHealth } from "./SyncHealth.ts";
@@ -90,6 +91,7 @@ export async function runLiveSyncPass(
   const providers: ReadonlyArray<readonly [string, () => void]> = [
     ["desktop-providers", () => syncChatPresence(store)],
     ...(options.canReadProtectedSources ? trackedSources : []),
+    ["note-reminder-settings", () => applyNoteAndReminderSettings(store)],
     [
       "search-reindex",
       () => reindexQueuedItems(store, { canReadMailFiles: options.canReadProtectedSources }),

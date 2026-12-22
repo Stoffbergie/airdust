@@ -2,12 +2,15 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
 
-import type { SourceConfigMap } from "@airdust/contracts";
-
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { resolveDueTime } from "../store/reminderDue.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import {
+  isNoteFolderIncluded,
+  isReminderListIncluded,
+  removeStoredRows,
+} from "./noteReminderSettings.ts";
 import {
   type AppleNoteSummary,
   type DecodedAppleNote,
@@ -25,38 +28,6 @@ import {
   returnReminderWhenDue,
   syncReminderInboxRows,
 } from "./reminders/reminderInboxSync.ts";
-
-function isNoteFolderIncluded(
-  folderName: string,
-  cfg: SourceConfigMap["notes"],
-  isFixture: boolean,
-): boolean {
-  const lower = folderName.toLowerCase();
-  if (lower.includes("personal") || lower.includes("private")) {
-    return cfg.folders.personal;
-  }
-  if (!isFixture) return true;
-  if (lower.includes("meeting")) {
-    return cfg.folders.meetings;
-  }
-  return cfg.folders.work;
-}
-
-function isReminderListIncluded(
-  listName: string,
-  cfg: SourceConfigMap["reminders"],
-  isFixture: boolean,
-): boolean {
-  const lower = listName.toLowerCase();
-  if (lower.includes("personal") || lower.includes("private")) {
-    return cfg.lists.personal;
-  }
-  if (!isFixture) return true;
-  if (lower.includes("follow")) {
-    return cfg.lists.followups;
-  }
-  return cfg.lists.work;
-}
 
 function ensureSystemAccount(
   store: StoreDb,
@@ -260,10 +231,7 @@ export function syncNotesFromDisk(
   store.transaction(() => {
     ensureSystemAccount(store, NOTES_ACCOUNT_ID, "notes", "Apple Notes");
     for (const note of changed) indexNoteRow(store, note);
-    for (const id of removedIds) {
-      store.db.prepare(`DELETE FROM notes_index WHERE id = ?`).run(id);
-      store.deleteItem(`item-${id}`);
-    }
+    removeStoredRows(store, "notes_index", removedIds);
     store.bumpRevision();
   });
 }
@@ -306,10 +274,7 @@ export function syncRemindersFromDisk(
       indexReminderRow(store, reminder);
       if (due !== undefined && hasNewDate) returnReminderWhenDue(store, id, due);
     }
-    for (const id of removedIds) {
-      store.db.prepare(`DELETE FROM reminders_index WHERE id = ?`).run(id);
-      store.deleteItem(`item-${id}`);
-    }
+    removeStoredRows(store, "reminders_index", removedIds);
     const hasInboxChanged = syncReminderInboxRows(store, reminders, {
       surfaceInInbox: cfg.surfaceInInbox,
       unreadIds,
