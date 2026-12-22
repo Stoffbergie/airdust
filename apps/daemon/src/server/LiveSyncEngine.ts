@@ -9,6 +9,7 @@ import {
 } from "../adapters/chatSyncCoordinator.ts";
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
 import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
+import { SyncHealth } from "../adapters/SyncHealth.ts";
 import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
@@ -26,6 +27,8 @@ interface LiveSyncEngineOptions {
 /** Keeps the store in step with local macOS sources while the daemon keeps answering requests. */
 export class LiveSyncEngine {
   private readonly options: LiveSyncEngineOptions;
+  private readonly health = new SyncHealth();
+  private notifiedProblems = "";
   private firstSyncTimer: ReturnType<typeof setTimeout> | undefined;
   private syncTimer: ReturnType<typeof setInterval> | undefined;
   private runningPass: Promise<void> | undefined;
@@ -65,6 +68,7 @@ export class LiveSyncEngine {
     return {
       eventKitStatus: this.eventKitStatus,
       firstSyncPending: canStillRead && !this.firstSyncDone,
+      failingSources: this.health.failingSources(),
     };
   }
 
@@ -84,14 +88,18 @@ export class LiveSyncEngine {
     this.eventKitInFlight = true;
     try {
       const outcome = await syncLiveEventKitAsync(this.options.store);
-      const status = outcome.status === "unavailable" ? this.eventKitStatus : outcome.status;
-      const statusChanged = status !== this.eventKitStatus;
-      this.eventKitStatus = status;
-      if ((outcome.changed || statusChanged) && !this.stopped) this.options.onChanged();
+      if (outcome.status === "unavailable") {
+        throw new Error("The calendar helper gave no usable answer");
+      }
+      this.eventKitStatus = outcome.status;
+      this.health.recordSuccess("calendar");
+      if (outcome.changed && !this.stopped) this.options.onChanged();
     } catch (err) {
       reportSyncError("calendar", err);
+      this.health.recordFailure("calendar");
     } finally {
       this.eventKitInFlight = false;
+      this.notifyWhenProblemsChange();
     }
   }
 
@@ -130,6 +138,7 @@ export class LiveSyncEngine {
     this.fullDiskAccess = probeFullDiskAccess("live");
     await runLiveSyncPass(store, {
       nowMs: Date.now(),
+      health: this.health,
       canReadProtectedSources: this.fullDiskAccess !== "denied",
       reingestMail: reingestRequests > this.mailReingestsDone,
       shouldStop: () => this.stopped,
@@ -142,10 +151,20 @@ export class LiveSyncEngine {
         onChanged();
       },
     });
+    this.notifyWhenProblemsChange();
     if (this.firstSyncDone || this.stopped || this.fullDiskAccess === "denied") return;
     markFirstSyncFinished(store, Date.now());
     this.firstSyncDone = true;
     onChanged();
+  }
+
+  /** Reaches the window when access is lost or a source starts failing, which changes no data. */
+  private notifyWhenProblemsChange(): void {
+    const problems = [this.fullDiskAccess, this.eventKitStatus, ...this.health.failingSources()];
+    const summary = problems.join(" ");
+    if (summary === this.notifiedProblems || this.stopped) return;
+    this.notifiedProblems = summary;
+    this.options.onChanged();
   }
 
   private async refreshChat(): Promise<void> {

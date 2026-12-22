@@ -2,12 +2,15 @@
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
 
+import type { ConfiguredSourceId } from "@airdust/contracts";
+
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { ensureLocalProviderFixtures } from "./devFixtures/fixtureBuilder.ts";
 import { findEnvelopeIndex } from "./mail/mailPaths.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
+import type { SyncHealth } from "./SyncHealth.ts";
 import { syncLiveDesktopProviders } from "./syncLiveProviders.ts";
 import { syncMailFromDisk } from "./syncMailFromDisk.ts";
 import { syncNotesFromDisk, syncRemindersFromDisk } from "./syncNotesReminders.ts";
@@ -60,6 +63,7 @@ export async function runLiveSyncPass(
   store: StoreDb,
   options: {
     readonly nowMs: number;
+    readonly health: SyncHealth;
     readonly canReadProtectedSources: boolean;
     readonly reingestMail: boolean;
     readonly shouldStop: () => boolean;
@@ -67,8 +71,8 @@ export async function runLiveSyncPass(
     readonly onProviderSynced: () => void;
   },
 ): Promise<void> {
-  const { nowMs, reingestMail } = options;
-  const protectedSources: ReadonlyArray<readonly [string, () => void]> = [
+  const { nowMs, health, reingestMail } = options;
+  const protectedSources: ReadonlyArray<readonly [ConfiguredSourceId, () => void]> = [
     ["notes", () => syncNotesFromDisk(store, undefined, false)],
     ["reminders", () => syncRemindersFromDisk(store, undefined, false)],
     [
@@ -79,9 +83,12 @@ export async function runLiveSyncPass(
       },
     ],
   ];
+  const trackedSources = protectedSources.map(
+    ([source, syncSource]) => [source, () => health.track(source, syncSource)] as const,
+  );
   const providers: ReadonlyArray<readonly [string, () => void]> = [
     ["desktop-providers", () => syncLiveDesktopProviders(store)],
-    ...(options.canReadProtectedSources ? protectedSources : []),
+    ...(options.canReadProtectedSources ? trackedSources : []),
     ["snooze-wake", () => wakeDueSnoozedItems(store, nowMs)],
   ];
   for (const [label, syncProvider] of providers) {
