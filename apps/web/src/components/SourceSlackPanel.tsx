@@ -240,15 +240,17 @@ export function SourceSlackPanel({
             </button>
           ))}
         </div>
-        <div className="flex items-center justify-between rounded-[11px] border border-hairline-strong bg-surface-subtle px-4 py-2 text-[13px] text-ink">
-          <span>Silence duplicate Slack notifications</span>
-          <ToggleSwitch
-            checked={silenceBanners}
-            onChange={setSilenceBanners}
-            label="Silence duplicate Slack notifications"
-            disabled={!connected}
-          />
-        </div>
+        {!isLive && (
+          <div className="flex items-center justify-between rounded-[11px] border border-hairline-strong bg-surface-subtle px-4 py-2 text-[13px] text-ink">
+            <span>Silence duplicate Slack notifications</span>
+            <ToggleSwitch
+              checked={silenceBanners}
+              onChange={setSilenceBanners}
+              label="Silence duplicate Slack notifications"
+              disabled={!connected}
+            />
+          </div>
+        )}
       </div>
       <SetupFooter
         onBack={onBack}

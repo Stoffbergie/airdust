@@ -1,4 +1,5 @@
 import { useShortcut } from "@ui-sdk/react/shortcuts";
+import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
@@ -112,6 +113,12 @@ function useHydrateDesktopPrefs(args: {
   }, [setAppIconState, setUnloadState, setLaunchState]);
 }
 
+async function saveLaunchAtLogin(next: boolean): Promise<boolean> {
+  const saved = !isDesktopHost() || (await setDesktopLaunchAtLogin(next).catch(() => false));
+  if (saved) writeStored("airdust.launchAtLogin", String(next));
+  return saved;
+}
+
 /** Manages local shell appearance preferences and global keyboard shortcuts. */
 export function usePreferencesState(
   shortcutsDisabled: boolean,
@@ -159,8 +166,13 @@ export function usePreferencesState(
     launchAtLogin,
     setLaunchAtLogin: (next: boolean) => {
       setLaunchState(next);
-      writeStored("airdust.launchAtLogin", String(next));
-      void setDesktopLaunchAtLogin(next);
+      void saveLaunchAtLogin(next).then((saved) => {
+        if (saved) return;
+        setLaunchState(!next);
+        toast("macOS did not change Launch at login", {
+          description: "Check Login Items in System Settings",
+        });
+      });
     },
   };
 }
