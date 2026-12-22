@@ -13,7 +13,7 @@ function formatOutboxStatusLabel(state: string): string {
   if (state === "confirmed") return "Sent";
   if (state === "failed") return "Send failed";
   if (state === "uncertain") return "Delivery unconfirmed";
-  return "Staged (no-send)";
+  return "Not sent";
 }
 
 function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
@@ -22,10 +22,11 @@ function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
     readonly account_id: string;
     readonly account_address: string;
     readonly state: string;
+    readonly provider_ref: string | null;
     readonly payload_json: string;
   }>(
     db,
-    `SELECT id, account_id, account_address, state, payload_json FROM outbox
+    `SELECT id, account_id, account_address, state, provider_ref, payload_json FROM outbox
      WHERE kind = 'mail_reply' AND state != 'cancelled' AND payload_json LIKE ?
      ORDER BY created_at ASC`,
     `%"inboxId":"${inboxId}"%`,
@@ -50,6 +51,7 @@ function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
       recipients: parsed.recipients,
       stagedNoSend: r.state === "staged_no_send",
       outboxState: r.state,
+      reason: ["failed", "uncertain"].includes(r.state) ? (r.provider_ref ?? undefined) : undefined,
     };
   });
 }

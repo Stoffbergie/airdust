@@ -12,6 +12,9 @@ export type ReplyMode = "all" | "single";
 interface SavedReply {
   readonly text: string;
   readonly replyMode: ReplyMode;
+  readonly mayHaveBeenSent?: boolean | undefined;
+  /** The mails this text was taken from, so that taking one out again does not add it twice. */
+  readonly outboxIds?: ReadonlyArray<string> | undefined;
   /** An unfinished reply to other people in the same thread, which comes back after this one. */
   readonly setAside?: SavedReply | undefined;
 }
@@ -32,6 +35,7 @@ export type CancelledMail =
       readonly to: string;
       readonly subject: string;
       readonly body: string;
+      readonly mayHaveBeenSent?: boolean | undefined;
     };
 
 const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all" };
@@ -120,7 +124,13 @@ export function useSavedReply(key: string) {
   const reply = useMemo(() => ({ ...EMPTY_REPLY, ...parseSaved(raw, EMPTY_REPLY) }), [raw]);
   return {
     ...reply,
-    update: (patch: Partial<SavedReply>) => saveReply(key, { ...readReply(key), ...patch }),
+    update: (patch: Partial<SavedReply>) => {
+      const next = { ...readReply(key), ...patch };
+      saveReply(
+        key,
+        isStarted(next) ? next : { ...next, mayHaveBeenSent: undefined, outboxIds: undefined },
+      );
+    },
     clearSent: (sentText: string) => {
       const current = readReply(key);
       if (current.text === sentText) saveReply(key, current.setAside ?? EMPTY_REPLY);
@@ -163,12 +173,21 @@ function isSameReply(a: SavedReply, b: SavedReply): boolean {
   return a.replyMode === b.replyMode;
 }
 
+/** Whether a reply, or one set aside behind it, already has the text of one of these mails. */
+function hasTextOf(reply: SavedReply, outboxIds: ReadonlySet<string>): boolean {
+  if (reply.outboxIds?.some((id) => outboxIds.has(id)) === true) return true;
+  return reply.setAside !== undefined && hasTextOf(reply.setAside, outboxIds);
+}
+
 /**
  * Puts a cancelled mail back where it was written, and returns it when it was a new email. A reply
- * goes in front of text typed since for the same people. A reply to other people is set aside.
+ * goes in front of text typed since for the same people. A reply to other people is set aside. A
+ * mail that is back already is left as it is now.
  */
 export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefined {
   if (mail.kind === "new") {
+    const saved = readEmails().find((entry) => entry.id === mail.id);
+    if (saved !== undefined) return saved;
     const email: SavedEmail = {
       id: mail.id,
       fromAddress: mail.accountAddress,
@@ -176,6 +195,7 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
       subject: mail.subject,
       body: mail.body,
       attachments: [],
+      mayHaveBeenSent: mail.mayHaveBeenSent,
     };
     saveEmail(email);
     return email;
@@ -184,9 +204,15 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
   const key = `mail:${inboxId}`;
   releaseEmptyReply(key);
   const current = readReply(key);
+  if (hasTextOf(current, new Set(cancelled.outboxIds))) return undefined;
   if (!isStarted(current)) saveReply(key, cancelled);
   else if (isSameReply(current, cancelled)) {
-    saveReply(key, { ...current, text: `${cancelled.text}\n\n${current.text}` });
+    saveReply(key, {
+      ...current,
+      text: `${cancelled.text}\n\n${current.text}`,
+      outboxIds: [...(cancelled.outboxIds ?? []), ...(current.outboxIds ?? [])],
+      mayHaveBeenSent: cancelled.mayHaveBeenSent === true || current.mayHaveBeenSent,
+    });
   } else {
     saveReply(key, { ...cancelled, setAside: current });
     toast("Your other reply comes back after this one");

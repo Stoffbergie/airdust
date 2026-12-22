@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { MailReplyTargets } from "@airdust/contracts";
 
 import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
+import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import {
   releaseEmptyReply,
   type ReplyMode,
@@ -226,6 +227,9 @@ export function LockedComposerBar({
           />
         )}
         <div className="px-3.5 pt-2.5 pb-2">
+          {saved.mayHaveBeenSent === true && (
+            <p className="mb-2 text-[12.5px] text-danger">{MAY_HAVE_BEEN_SENT}</p>
+          )}
           <textarea
             ref={textareaRef}
             rows={1}

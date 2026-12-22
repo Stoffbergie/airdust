@@ -175,6 +175,7 @@ export const MailThreadDetail = Schema.Struct({
       recipients: Schema.optional(Schema.String),
       stagedNoSend: Schema.Boolean,
       outboxState: Schema.optional(Schema.String),
+      reason: Schema.optional(Schema.String),
     }),
   ),
 });

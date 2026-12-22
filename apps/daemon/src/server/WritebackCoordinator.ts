@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off
-import { hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
+import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -48,6 +48,7 @@ export class WritebackCoordinator {
           mode: this.mode,
           dataDir: this.dataDir,
           runner: this.mailRunner,
+          hasSentCopy,
         });
       }
       if (this.store.revision !== before && !this.closed) {

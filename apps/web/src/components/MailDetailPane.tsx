@@ -11,7 +11,7 @@ import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
 import { MailNotDownloadedNote } from "./MailNotDownloadedNote.tsx";
 import { MailSenderDetailsPopover } from "./MailSenderDetailsPopover.tsx";
-import { MailStagedReplies } from "./MailStagedReplies.tsx";
+import { MailStagedReplies, type StagedReplyActions } from "./MailStagedReplies.tsx";
 import { PriorMailMessages } from "./PriorMailMessages.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
@@ -27,7 +27,6 @@ interface MailDetailPaneProps {
   readonly detail: MailThreadDetail | null;
   readonly openedMessageId: string | null;
   readonly onRetryLoad?: (() => void) | undefined;
-  readonly allowSend: boolean;
   readonly shortcutsDisabled?: boolean | undefined;
   readonly isSettledOrSnoozed?: boolean | undefined;
   readonly onSettle: (id: string) => void;
@@ -36,8 +35,7 @@ interface MailDetailPaneProps {
   readonly onDelete: (id: string) => void;
   readonly onToggleFlag: (id: string) => void;
   readonly onOpenSnooze: () => void;
-  readonly onCancelOutbox: (outboxId: string, inboxId: string) => void;
-  readonly onEnableSend: () => void;
+  readonly replyActions: StagedReplyActions;
   readonly onSendReply: (body: string, target: MailReplyTarget) => Promise<boolean>;
 }
 
@@ -164,7 +162,6 @@ export function MailDetailPane({
   detail,
   openedMessageId,
   onRetryLoad,
-  allowSend,
   shortcutsDisabled = false,
   isSettledOrSnoozed = false,
   onSettle,
@@ -173,8 +170,7 @@ export function MailDetailPane({
   onDelete,
   onToggleFlag,
   onOpenSnooze,
-  onCancelOutbox,
-  onEnableSend,
+  replyActions,
   onSendReply,
 }: MailDetailPaneProps) {
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -237,8 +233,7 @@ export function MailDetailPane({
           <MailStagedReplies
             inboxId={item.id}
             replies={detailLoaded ? detail.stagedReplies : []}
-            onCancelOutbox={onCancelOutbox}
-            onEnableSend={onEnableSend}
+            {...replyActions}
           />
         </div>
       </div>
@@ -250,11 +245,11 @@ export function MailDetailPane({
         inputRef={composerRef}
         placeholder="Write a reply..."
         lockedAccount={accountAddress}
-        allowSend={allowSend}
+        allowSend={replyActions.allowSend}
         showFormatting
         replyTargets={detailLoaded ? detail.replyTargets : undefined}
         sendBlocked={!detailLoaded}
-        onEnableSend={onEnableSend}
+        onEnableSend={replyActions.onEnableSend}
         onSend={(body, recipients) =>
           onSendReply(body, { ...recipients, replyToItemId: latest?.id })
         }

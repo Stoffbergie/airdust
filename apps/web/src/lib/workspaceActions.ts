@@ -9,6 +9,7 @@ import type {
   RsvpHorizonView,
 } from "@airdust/contracts";
 
+import { createHeldMailActions } from "./heldMailActions.ts";
 import {
   describeWakeTime,
   type InboxMove,
@@ -98,13 +99,19 @@ async function cancelStagedReply(
   try {
     const res = await callDaemonRpc<{
       readonly cancelled?: boolean;
+      readonly isHeld?: boolean;
       readonly mail?: CancelledMail;
     }>("outbox.cancel", { outboxId });
     const email = res.mail && restoreCancelledMail(res.mail);
     if (email !== undefined) ctx.openCompose(email);
     await ctx.refreshSnapshot();
     if (inboxId !== undefined) await reloadMailDetail(ctx, inboxId);
-    toast(res.cancelled === true ? "Cancelled queued send" : "Message is already sending or sent");
+    if (res.isHeld === true) toast("Not sent again. It may have been sent before");
+    else {
+      toast(
+        res.cancelled === true ? "Cancelled queued send" : "Message is already sending or sent",
+      );
+    }
   } catch (err) {
     toastRpcError(err, "Failed to cancel staged message");
   }
@@ -244,6 +251,11 @@ export function createWorkspaceActions(ctx: WorkspaceActionContext) {
     ...createChatActions(ctx),
     ...createCalendarActions(ctx),
     ...createDraftActions(ctx),
+    ...createHeldMailActions(
+      ctx,
+      (inboxId) => reloadMailDetail(ctx, inboxId),
+      (inboxId, outboxId) => cancelStagedReply(ctx, inboxId, outboxId),
+    ),
     ...createAgentAndSourceActions(ctx),
   };
 }

@@ -2,13 +2,27 @@ import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { parseMailAddresses } from "./mailAddresses.ts";
 
-function describeMail(id: string, kind: string, payload: Record<string, unknown>) {
+/** Describes a mail outbox row the way the composer needs it to edit the mail again. */
+export function describeMail(
+  id: string,
+  kind: string,
+  payload: Record<string, unknown>,
+  mayHaveBeenSent = false,
+) {
+  const held = mayHaveBeenSent ? { mayHaveBeenSent } : {};
   const text = (key: string) => (typeof payload[key] === "string" ? payload[key] : "");
   if (kind === "mail_reply") {
     const { addresses, invalid } = parseMailAddresses(text("recipients"));
     const legacyMode = addresses.length + invalid.length > 1 ? "all" : "single";
     const replyMode = text("replyMode") || legacyMode;
-    return { kind: "reply", inboxId: text("inboxId"), text: text("body"), replyMode };
+    return {
+      kind: "reply",
+      inboxId: text("inboxId"),
+      text: text("body"),
+      replyMode,
+      outboxIds: [id],
+      ...held,
+    };
   }
   if (kind !== "mail_new") return undefined;
   return {
@@ -18,18 +32,23 @@ function describeMail(id: string, kind: string, payload: Record<string, unknown>
     to: text("to"),
     subject: text("subject"),
     body: text("body"),
+    ...held,
   };
 }
 
-/** Cancels a queued message and returns what was written, so it can be edited again. */
+/**
+ * Cancels a queued message and returns what was written, so it can be edited again. A mail that may
+ * have been sent before is held again instead.
+ */
 export function cancelOutboxMail(store: StoreDb, outboxId: string) {
   const cancelled = store.cancelOutboxEntry(outboxId);
-  const row = sqlGet<{ readonly kind: string; readonly payload_json: string }>(
-    store.db,
-    `SELECT kind, payload_json FROM outbox WHERE id = ?`,
-    outboxId,
-  );
+  const row = sqlGet<{
+    readonly state: string;
+    readonly kind: string;
+    readonly payload_json: string;
+  }>(store.db, `SELECT state, kind, payload_json FROM outbox WHERE id = ?`, outboxId);
   if (!cancelled || row === undefined) return { cancelled };
+  if (row.state !== "cancelled") return { cancelled, isHeld: true };
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   return { cancelled, mail: describeMail(outboxId, row.kind, payload) };
 }

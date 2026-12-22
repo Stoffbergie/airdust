@@ -3,7 +3,9 @@ import * as NodePath from "node:path";
 
 import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
+import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { cancelOutboxMail } from "../outbox/cancelOutboxMail.ts";
+import { discardHeldMail, readHeldMailForEdit, sendHeldMail } from "../outbox/heldMail.ts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
@@ -110,4 +112,12 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "chat.cancelMessage": (ctx, p) =>
     mutate(ctx, cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") })),
   "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),
+  "outbox.send": (ctx, p) => {
+    const result = sendHeldMail(ctx.store, str(p, "outboxId"), hasSentCopy);
+    ctx.onOutboxStaged?.();
+    return mutate(ctx, result);
+  },
+  "outbox.edit": (ctx, p) =>
+    mutate(ctx, readHeldMailForEdit(ctx.store, str(p, "outboxId"), hasSentCopy)),
+  "outbox.discard": (ctx, p) => mutate(ctx, discardHeldMail(ctx.store, str(p, "outboxId"))),
 };

@@ -66,6 +66,8 @@ interface InboxWorkspaceViewProps {
   readonly onOpenSnooze: () => void;
   readonly onOpenSnoozeFor: (id: string) => void;
   readonly onCancelOutbox: (outboxId: string, inboxId: string) => void;
+  readonly onSendHeldMail: (outboxId: string, inboxId: string) => void;
+  readonly onEditHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEnableSend: () => void;
   readonly onOpenSources?: (() => void) | undefined;
   readonly onOpenChannel: (channelId: string) => void;
@@ -140,7 +142,13 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       detail={props.mailDetail}
       openedMessageId={props.openedMessageId}
       onRetryLoad={props.onRetryMailDetail}
-      allowSend={props.allowSend}
+      replyActions={{
+        allowSend: props.allowSend,
+        onCancelOutbox: props.onCancelOutbox,
+        onSendHeldMail: props.onSendHeldMail,
+        onEditHeldMail: props.onEditHeldMail,
+        onEnableSend: props.onEnableSend,
+      }}
       shortcutsDisabled={props.shortcutsDisabled}
       isSettledOrSnoozed={isPutAway(item)}
       onSettle={props.onSettle}
@@ -149,8 +157,6 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       onDelete={props.onDelete}
       onToggleFlag={props.onToggleFlag}
       onOpenSnooze={props.onOpenSnooze}
-      onCancelOutbox={props.onCancelOutbox}
-      onEnableSend={props.onEnableSend}
       onSendReply={(body, target) =>
         props.onSendMailReply({
           inboxId: item.id,

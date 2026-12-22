@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
+import { heldStateSql } from "../store/heldState.ts";
 import { loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { SearchLane } from "../store/SearchLane.ts";
 import { loadOrCreateMacSecret, StoreDb } from "../store/StoreDb.ts";
@@ -61,7 +62,8 @@ export class DaemonRuntime {
     if (!resolvedSafety.allowSend) {
       this.store.db
         .prepare(
-          `UPDATE outbox SET state = 'staged_no_send', updated_at = ? WHERE state = 'pending_undo'`,
+          `UPDATE outbox SET state = ${heldStateSql("staged_no_send")}, updated_at = ?
+           WHERE state = 'pending_undo'`,
         )
         .run(Date.now());
     }

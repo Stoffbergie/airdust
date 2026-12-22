@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+import { heldStateSql } from "./heldState.ts";
 import { discardWaitingMailWriteback } from "./MailWritebackQueue.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -78,7 +79,8 @@ export function updateSafetyPolicy(
     if (!next.allowSend) {
       store.db
         .prepare(
-          `UPDATE outbox SET state = 'staged_no_send', updated_at = ? WHERE state = 'pending_undo'`,
+          `UPDATE outbox SET state = ${heldStateSql("staged_no_send")}, updated_at = ?
+           WHERE state = 'pending_undo'`,
         )
         .run(now);
     }

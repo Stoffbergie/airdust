@@ -52,7 +52,7 @@ export function MailSenderDetailsPopover(props: MailSenderDetailsPopoverProps) {
 
   return (
     <Popover>
-      <PopoverTrigger className="inline-flex max-w-full cursor-pointer items-center rounded-[5px] text-left transition-colors hover:text-ink hover:underline">
+      <PopoverTrigger className="inline-flex max-w-full min-w-0 cursor-pointer items-center rounded-[5px] text-left transition-colors hover:text-ink hover:underline">
         {props.trigger}
       </PopoverTrigger>
       <PopoverContent

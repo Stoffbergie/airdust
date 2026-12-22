@@ -74,6 +74,8 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setActiveModal("snooze");
       }}
       onCancelOutbox={(outboxId, inboxId) => void ws.cancelOutboxItem(outboxId, inboxId)}
+      onSendHeldMail={(outboxId, inboxId) => void ws.sendHeldMail(outboxId, inboxId)}
+      onEditHeldMail={(outboxId, inboxId) => void ws.editHeldMail(outboxId, inboxId)}
       onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
       onOpenSources={() => {
         ws.setSetupOrigin("onboarding");
