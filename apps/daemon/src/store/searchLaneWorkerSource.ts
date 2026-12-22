@@ -121,7 +121,7 @@ parentPort.on("message", (msg) => {
   const like = "%" + qLower + "%";
   const ph = accIds.map(() => "?").join(", ");
   const calRows = accIds.length
-    ? db.prepare("SELECT id, account_id, title, description, organizer_name, day_of_month, start_hour, duration_minutes FROM calendar_events WHERE account_id IN (" + ph + ") AND (lower(title) LIKE ? OR lower(description) LIKE ? OR lower(organizer_name) LIKE ?) ORDER BY start_at ASC LIMIT 6").all(...accIds, like, like, like)
+    ? db.prepare("SELECT id, account_id, title, description, organizer_name, day_of_month, start_hour, duration_minutes FROM calendar_events WHERE account_id IN (" + ph + ") AND (lower(title) LIKE ? OR lower(description) LIKE ? OR lower(organizer_name) LIKE ?) ORDER BY end_at < ?, abs(start_at - ?) LIMIT 6").all(...accIds, like, like, like, nowMs, nowMs)
     : [];
   for (let i = 0; i < calRows.length; i++) {
     const c = calRows[i];

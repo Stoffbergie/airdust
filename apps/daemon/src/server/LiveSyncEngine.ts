@@ -3,7 +3,6 @@ import {
   type ChatUnlockRpcResult,
   lockAllChatSessions,
   syncChatProviders,
-  syncLiveEventKitAsync,
   unlockAndSyncSlack,
   unlockAndSyncTeams,
 } from "../adapters/chatSyncCoordinator.ts";
@@ -13,6 +12,8 @@ import { SyncHealth } from "../adapters/SyncHealth.ts";
 import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
+import { CalendarSync } from "./CalendarSync.ts";
+import { SystemTimeZone } from "./systemTimeZone.ts";
 
 const FIRST_SYNC_DELAY_MS = 3000;
 const CHAT_SYNC_INTERVAL_MS = 10_000;
@@ -26,19 +27,19 @@ interface LiveSyncEngineOptions {
 
 /** Keeps the store in step with local macOS sources while the daemon keeps answering requests. */
 export class LiveSyncEngine {
+  readonly calendar: CalendarSync;
   private readonly options: LiveSyncEngineOptions;
   private readonly health = new SyncHealth();
   private notifiedProblems = "";
+  private readonly timeZone = new SystemTimeZone();
   private firstSyncTimer: ReturnType<typeof setTimeout> | undefined;
   private syncTimer: ReturnType<typeof setInterval> | undefined;
   private runningPass: Promise<void> | undefined;
   private queuedPass: Promise<void> | undefined;
   private mailReingestRequests = 0;
   private mailReingestsDone = 0;
-  private eventKitInFlight = false;
   private chatSyncInFlight = false;
   private lastChatSyncAtMs = 0;
-  private eventKitStatus: LiveSyncState["eventKitStatus"] = "unknown";
   private fullDiskAccess = probeFullDiskAccess("live");
   private firstSyncDone: boolean;
   private stopped = false;
@@ -46,6 +47,12 @@ export class LiveSyncEngine {
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
     this.firstSyncDone = hasFinishedFirstSync(options.store);
+    this.calendar = new CalendarSync({
+      store: options.store,
+      health: this.health,
+      onChanged: options.onChanged,
+      onPassFinished: () => this.notifyWhenProblemsChange(),
+    });
   }
 
   /** Starts syncing shortly after launch, leaving the window time to load what is stored already. */
@@ -58,6 +65,7 @@ export class LiveSyncEngine {
 
   stop(): void {
     this.stopped = true;
+    this.calendar.stop();
     clearTimeout(this.firstSyncTimer);
     clearInterval(this.syncTimer);
     lockAllChatSessions();
@@ -66,7 +74,7 @@ export class LiveSyncEngine {
   state(): LiveSyncState {
     const canStillRead = this.options.intervalMs > 0 && this.fullDiskAccess !== "denied";
     return {
-      eventKitStatus: this.eventKitStatus,
+      eventKitStatus: this.calendar.permission,
       firstSyncPending: canStillRead && !this.firstSyncDone,
       failingSources: this.health.failingSources(),
     };
@@ -83,26 +91,6 @@ export class LiveSyncEngine {
     return this.queuedPass;
   }
 
-  async refreshEventKit(): Promise<void> {
-    if (this.stopped || this.eventKitInFlight) return;
-    this.eventKitInFlight = true;
-    try {
-      const outcome = await syncLiveEventKitAsync(this.options.store);
-      if (outcome.status === "unavailable") {
-        throw new Error("The calendar helper gave no usable answer");
-      }
-      this.eventKitStatus = outcome.status;
-      this.health.recordSuccess("calendar");
-      if (outcome.changed && !this.stopped) this.options.onChanged();
-    } catch (err) {
-      reportSyncError("calendar", err);
-      this.health.recordFailure("calendar");
-    } finally {
-      this.eventKitInFlight = false;
-      this.notifyWhenProblemsChange();
-    }
-  }
-
   async unlockTeams(): Promise<ChatUnlockRpcResult> {
     const result = await unlockAndSyncTeams(this.options.store);
     this.options.onChanged();
@@ -116,7 +104,8 @@ export class LiveSyncEngine {
   }
 
   private async tick(): Promise<void> {
-    void this.refreshEventKit();
+    if (this.timeZone.followChange()) this.calendar.reapplyEverything();
+    void this.calendar.refresh();
     void this.refreshChat();
     await this.requestProviderSync({ reingestMail: false });
     if (!this.stopped) await this.options.runOutboxTick();
@@ -165,7 +154,11 @@ export class LiveSyncEngine {
 
   /** Reaches the window when access is lost or a source starts failing, which changes no data. */
   private notifyWhenProblemsChange(): void {
-    const problems = [this.fullDiskAccess, this.eventKitStatus, ...this.health.failingSources()];
+    const problems = [
+      this.fullDiskAccess,
+      this.calendar.permission,
+      ...this.health.failingSources(),
+    ];
     const summary = problems.join(" ");
     if (summary === this.notifiedProblems || this.stopped) return;
     this.notifiedProblems = summary;

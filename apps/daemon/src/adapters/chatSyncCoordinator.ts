@@ -1,5 +1,4 @@
 import type { StoreDb } from "../store/StoreDb.ts";
-export { syncLiveEventKitAsync } from "./syncLiveProviders.ts";
 import { listConnectedChatAccountIds, recordMissingChatSessions } from "./chatAccountHealth.ts";
 import { refreshChatInboxLabels } from "./chatInboxProjection.ts";
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";

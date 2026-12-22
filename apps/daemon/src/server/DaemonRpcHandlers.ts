@@ -1,4 +1,5 @@
 import type { EventKitWriteResult } from "../adapters/calendar/eventKitBridge.ts";
+import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatUnlockRpcResult } from "../adapters/chatSyncCoordinator.ts";
 import type { MailWritebackAction } from "../adapters/mail/mailWriteback.ts";
 import {
@@ -40,6 +41,7 @@ export interface DaemonRpcContext {
   readonly mode: "live" | "local-fixtures";
   readonly nowMs: () => number;
   readonly liveSyncState?: (() => LiveSyncState | undefined) | undefined;
+  readonly onCalendarViewed?: ((window: CalendarWindow) => void) | undefined;
   readonly onSourcesChanged?: ((mailStartModeChanged: boolean) => void) | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
   readonly onUnlockTeamsSession?: (() => Promise<ChatUnlockRpcResult> | undefined) | undefined;

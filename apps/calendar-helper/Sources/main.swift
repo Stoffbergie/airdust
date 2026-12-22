@@ -36,6 +36,7 @@ struct ExportedEvent: Encodable {
     let startMs: Int64
     let endMs: Int64
     let isAllDay: Bool
+    let isRecurring: Bool
     let organizerName: String
     let organizerEmail: String
     let rsvpStatus: String
@@ -127,12 +128,13 @@ func requestEventStore() -> EKEventStore? {
 
 func printJson<T: Encodable>(_ value: T) {
     let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
     if let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) {
         print(text)
     }
 }
 
-func runSnapshot(daysBack: Int, daysAhead: Int) {
+func runSnapshot(from start: Date, to end: Date) {
     guard let store = requestEventStore() else {
         print("{\"error\":\"calendar_permission_denied\"}")
         return
@@ -151,9 +153,6 @@ func runSnapshot(daysBack: Int, daysAhead: Int) {
         )
     }
 
-    let now = Date()
-    let start = Calendar.current.date(byAdding: .day, value: -daysBack, to: now) ?? now
-    let end = Calendar.current.date(byAdding: .day, value: daysAhead, to: now) ?? now
     var cursor = start
     var exported: [ExportedEvent] = []
     let maxChunkSeconds: TimeInterval = 365 * 3 * 86400
@@ -193,6 +192,7 @@ func runSnapshot(daysBack: Int, daysAhead: Int) {
                 startMs: startMs,
                 endMs: endMs,
                 isAllDay: ev.isAllDay,
+                isRecurring: ev.hasRecurrenceRules || ev.isDetached,
                 organizerName: ev.organizer?.name ?? orgEmail,
                 organizerEmail: orgEmail,
                 rsvpStatus: selfAtt.map { mapStatus($0.participantStatus) } ?? "accepted",
@@ -338,11 +338,22 @@ func runWriteCommand(mode: String) {
     }
 }
 
+func dateArgument(_ name: String, defaultDaysFromNow: Double) -> Date {
+    let args = CommandLine.arguments
+    if let index = args.firstIndex(of: name), index + 1 < args.count, let ms = Double(args[index + 1]) {
+        return Date(timeIntervalSince1970: ms / 1000)
+    }
+    return Date(timeIntervalSinceNow: defaultDaysFromNow * 86400)
+}
+
 let args = CommandLine.arguments
 if args.count >= 2 && (args[1] == "--create" || args[1] == "--update" || args[1] == "--delete") {
     runWriteCommand(mode: args[1])
 } else {
-    runSnapshot(daysBack: 30, daysAhead: 90)
+    runSnapshot(
+        from: dateArgument("--from", defaultDaysFromNow: -30),
+        to: dateArgument("--to", defaultDaysFromNow: 90)
+    )
 }
 #else
 print("{\"calendars\":[],\"events\":[]}")

@@ -120,7 +120,7 @@ function findMovedEvent(db: DatabaseSync, oldId: string): CalendarRowSql | undef
        SELECT target_account_id FROM activity_log WHERE target_inbox_id = ?
        ORDER BY created_at DESC LIMIT 1
      )`,
-    oldId.replace(/-orig:\d+$/, ""),
+    oldId.replace(/-orig:\d+(@.*)?$/, ""),
     oldId,
   );
   return rows.length === 1 ? rows[0] : undefined;
