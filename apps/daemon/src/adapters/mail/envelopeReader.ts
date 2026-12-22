@@ -82,7 +82,7 @@ function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
     senderName: decodeMimeHeaderWord(row.senderName),
     senderEmail: row.senderEmail,
     subject: decodeMimeHeaderWord(`${row.subjectPrefix}${row.subject}`),
-    summary: row.summary,
+    summary: row.summary.trim(),
     dateReceivedMs: isPlausibleDate ? rawDateMs : 0,
     read: row.read === 1,
     flagged: row.flagged === 1,

@@ -29,6 +29,11 @@ function bodyTextOf(parsed: ParsedEmlxMessage | undefined, summary: string): str
   return htmlToParagraphs(parsed.htmlBody).join("\n\n") || summary;
 }
 
+function previewOf(bodyText: string): string {
+  const line = bodyText.slice(0, 1_000).replace(/\s+/g, " ").trim().slice(0, 200);
+  return line.replace(/[\ud800-\udbff]$/, "");
+}
+
 function ingestAttachments(store: StoreDb, ingest: MailIngest, parsed: ParsedEmlxMessage): void {
   const { env, isFixture } = ingest;
   const { threadId } = makeThreadAndInboxIds(env, isFixture);
@@ -86,6 +91,7 @@ export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
   const parsed = emlxPath !== undefined ? readEmlxFile(emlxPath) : undefined;
   const meta = personMeta(env.senderEmail, env.senderName, isFixture);
   const itemId = mailItemId(env.rowId);
+  const bodyText = bodyTextOf(parsed, env.summary);
   store.deleteItem(itemId);
   upsertSenderEndpoint(store, ingest);
   store.upsertItem({
@@ -104,8 +110,8 @@ export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
     senderAvatarUrl: meta.avatar,
     createdAt: env.dateReceivedMs,
     subject: env.subject,
-    snippet: env.summary,
-    bodyText: bodyTextOf(parsed, env.summary),
+    snippet: env.summary || previewOf(bodyText),
+    bodyText,
     flagsMask: mailFlagsMask(env, ingest.ownAddress),
     bodyState: emlxPath !== undefined ? 0 : 1,
     bodyRef: emlxPath,

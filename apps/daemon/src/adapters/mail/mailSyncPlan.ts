@@ -45,7 +45,7 @@ function hasSameContent(stored: StoredMailRow, env: MailEnvelopeRecord, threadId
     stored.sender_name === env.senderName &&
     stored.created_at === env.dateReceivedMs &&
     stored.subject === env.subject &&
-    stored.snippet === env.summary
+    (env.summary === "" || stored.snippet === env.summary)
   );
 }
 
