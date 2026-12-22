@@ -107,18 +107,18 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
         }
       })();
     },
-    saveCalendarEvent: (input: CalendarEventMutationInput) => {
-      void (async () => {
-        try {
-          const res = await callDaemonRpc<{
-            readonly writeback?: { readonly ok: boolean; readonly error?: string | undefined };
-          }>("calendar.upsertEvent", { ...input });
-          await ctx.refreshSnapshot();
-          toastCalendarWriteback(input.id !== undefined ? "updated" : "created", res.writeback);
-        } catch (err) {
-          toastRpcError(err, "Failed to save calendar event");
-        }
-      })();
+    saveCalendarEvent: async (input: CalendarEventMutationInput): Promise<boolean> => {
+      try {
+        const res = await callDaemonRpc<{
+          readonly writeback?: { readonly ok: boolean; readonly error?: string | undefined };
+        }>("calendar.upsertEvent", { ...input });
+        await ctx.refreshSnapshot();
+        toastCalendarWriteback(input.id !== undefined ? "updated" : "created", res.writeback);
+        return true;
+      } catch (err) {
+        toastRpcError(err, "Failed to save calendar event");
+        return false;
+      }
     },
     deleteCalendarEvent: (eventId: string) => {
       void (async () => {

@@ -193,12 +193,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     const mutation = buildCalendarMutation(
       isNew ? p : { ...p, id: ctx.resolveCalendarEventId?.(rawId) ?? rawId },
     );
-    const eventId = upsertLocalCalendarEvent(
-      ctx.store,
-      mutation,
-      ctx.nowMs(),
-      ctx.mode === "local-fixtures",
-    );
+    const eventId = upsertLocalCalendarEvent(ctx.store, mutation, ctx.mode === "local-fixtures");
     ctx.onMutate();
     const writeback = await ctx.onCalendarUpsertWriteback?.(eventId, isNew);
     const finalEventId = ctx.resolveCalendarEventId?.(eventId) ?? eventId;

@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
-import type { CalendarEventMutationInput, RsvpStatus } from "@airdust/contracts";
+import type { CalendarEventMutationInput, CalendarTone, RsvpStatus } from "@airdust/contracts";
 
 import { queryRsvpHorizon } from "./CalendarHorizonQuery.ts";
 import { DAY_MS, sqlGet } from "./queryRows.ts";
@@ -81,51 +81,111 @@ export function setCalendarRsvp(
   });
 }
 
-function resolveCalendarTarget(
-  store: StoreDb,
-  tone: CalendarEventMutationInput["calendarId"],
-): { readonly accountId: string; readonly label: string } {
-  const wantPersonal = tone === "personal" ? 1 : 0;
-  const source = tone === "teams" ? "teams" : "calendar";
-  const matched = sqlGet<{ readonly id: string; readonly display_name: string }>(
+interface CalendarEventFields {
+  readonly accountId: string;
+  readonly calendarId: CalendarTone;
+  readonly calendarLabel: string;
+  readonly title: string;
+  readonly description: string;
+  readonly startAt: number;
+  readonly endAt: number;
+  readonly isAllDay: boolean;
+  readonly locationName: string | null;
+  readonly reminderMinutes: number | null;
+}
+
+function loadEventFields(store: StoreDb, eventId: string): CalendarEventFields {
+  const row = sqlGet<{
+    readonly account_id: string;
+    readonly calendar_id: string;
+    readonly calendar_label: string;
+    readonly title: string;
+    readonly description: string;
+    readonly start_at: number;
+    readonly end_at: number;
+    readonly is_all_day: number;
+    readonly location_name: string | null;
+    readonly reminder_minutes: number | null;
+  }>(
     store.db,
-    `SELECT id, display_name FROM accounts
-     WHERE source = ? AND is_personal = ? AND enabled = 1
-     ORDER BY seq ASC LIMIT 1`,
-    source,
-    wantPersonal,
+    `SELECT account_id, calendar_id, calendar_label, title, description, start_at, end_at,
+            is_all_day, location_name, reminder_minutes
+     FROM calendar_events WHERE id = ?`,
+    eventId,
   );
-  if (matched !== undefined) {
-    return { accountId: matched.id, label: matched.display_name };
+  if (row === undefined) {
+    throw new Error("This event is no longer in your calendar");
   }
-  const fallbackLabels: Record<string, string> = {
-    work: "Work",
-    personal: "Personal",
-    teams: "Teams meetings",
-  };
   return {
-    accountId: `calendar:${tone}`,
-    label: fallbackLabels[tone] ?? "Work",
+    accountId: row.account_id,
+    calendarId: row.calendar_id as CalendarTone,
+    calendarLabel: row.calendar_label,
+    title: row.title,
+    description: row.description,
+    startAt: row.start_at,
+    endAt: row.end_at,
+    isAllDay: row.is_all_day === 1,
+    locationName: row.location_name,
+    reminderMinutes: row.reminder_minutes,
   };
 }
 
-function validateEventInput(input: CalendarEventMutationInput): void {
-  if (input.title.trim().length === 0) {
-    throw new Error("Calendar event title cannot be empty");
+function resolveCalendarAccount(
+  store: StoreDb,
+  accountId: string | undefined,
+): Pick<CalendarEventFields, "accountId" | "calendarId" | "calendarLabel"> {
+  const account = sqlGet<{
+    readonly id: string;
+    readonly source: string;
+    readonly display_name: string;
+    readonly is_personal: number;
+  }>(
+    store.db,
+    `SELECT id, source, display_name, is_personal FROM accounts
+     WHERE source IN ('calendar', 'teams') AND id = COALESCE(?, id) AND enabled = 1
+     ORDER BY source ASC, is_personal ASC, seq ASC LIMIT 1`,
+    accountId ?? null,
+  );
+  if (account === undefined) {
+    throw new Error("Choose a calendar for this event");
   }
-  if (!Number.isInteger(input.dayOfMonth) || input.dayOfMonth < 1 || input.dayOfMonth > 31) {
-    throw new Error("dayOfMonth must be an integer between 1 and 31");
+  let calendarId: CalendarTone = account.is_personal === 1 ? "personal" : "work";
+  if (account.source === "teams") calendarId = "teams";
+  return { accountId: account.id, calendarId, calendarLabel: account.display_name };
+}
+
+const NEW_EVENT_FIELDS: CalendarEventFields = {
+  accountId: "",
+  calendarId: "work",
+  calendarLabel: "",
+  title: "",
+  description: "",
+  startAt: Number.NaN,
+  endAt: Number.NaN,
+  isAllDay: false,
+  locationName: null,
+  reminderMinutes: 15,
+};
+
+function mergeEventFields(store: StoreDb, input: CalendarEventMutationInput): CalendarEventFields {
+  const current = input.id !== undefined ? loadEventFields(store, input.id) : NEW_EVENT_FIELDS;
+  const given = Object.fromEntries(
+    Object.entries(input).filter(([, value]) => value !== undefined),
+  ) as Partial<CalendarEventFields>;
+  const merged = { ...current, ...given };
+  if (merged.title.trim().length === 0) {
+    throw new Error("Give the event a title");
   }
-  if (!Number.isFinite(input.startHour) || input.startHour < 0 || input.startHour >= 24) {
-    throw new Error("startHour must be between 0 and 23.99");
+  if (!(merged.endAt >= merged.startAt)) {
+    throw new Error("The event has to end after it starts");
   }
-  if (
-    !Number.isFinite(input.durationMinutes) ||
-    input.durationMinutes < 5 ||
-    input.durationMinutes > 1440
-  ) {
-    throw new Error("durationMinutes must be between 5 and 1440");
-  }
+  const keepsCalendar = input.id !== undefined && merged.accountId === current.accountId;
+  return {
+    ...merged,
+    ...(keepsCalendar ? {} : resolveCalendarAccount(store, input.accountId)),
+    title: merged.title.trim(),
+    locationName: merged.locationName === "" ? null : merged.locationName,
+  };
 }
 
 const UPSERT_LOCAL_EVENT_SQL = `INSERT INTO calendar_events(
@@ -133,59 +193,17 @@ const UPSERT_LOCAL_EVENT_SQL = `INSERT INTO calendar_events(
   ical_uid, title, description, start_at, end_at, day_of_month, start_hour,
   duration_minutes, is_all_day, is_long, organizer_name, organizer_email,
   rsvp_status, rsvp_capability, location_name, reminder_minutes
-) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'You', '', 'accepted', 'calendar_handoff', ?, ?)
+) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'You', '', 'accepted', 'calendar_handoff', ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   account_id = excluded.account_id, occurrence_key = excluded.occurrence_key,
   title = excluded.title, calendar_id = excluded.calendar_id, calendar_label = excluded.calendar_label,
   start_at = excluded.start_at, end_at = excluded.end_at, day_of_month = excluded.day_of_month,
   start_hour = excluded.start_hour, duration_minutes = excluded.duration_minutes,
-  is_long = excluded.is_long, location_name = excluded.location_name,
-  reminder_minutes = excluded.reminder_minutes, description = excluded.description`;
+  is_all_day = excluded.is_all_day, is_long = excluded.is_long,
+  location_name = excluded.location_name, reminder_minutes = excluded.reminder_minutes,
+  description = excluded.description`;
 
-function resolveTargetYearMonth(
-  store: StoreDb,
-  input: CalendarEventMutationInput,
-  referenceNowMs: number,
-  useUtc: boolean,
-): { readonly year: number; readonly monthIndex: number; readonly day: number } {
-  const parsedKey =
-    input.dateKey !== undefined ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.dateKey) : null;
-  if (parsedKey !== null) {
-    return {
-      year: Number(parsedKey[1]),
-      monthIndex: Number(parsedKey[2]) - 1,
-      day: input.dayOfMonth,
-    };
-  }
-  if (input.id !== undefined) {
-    const existing = sqlGet<{ readonly start_at: number }>(
-      store.db,
-      `SELECT start_at FROM calendar_events WHERE id = ? LIMIT 1`,
-      input.id,
-    );
-    if (existing !== undefined) {
-      const d = new Date(existing.start_at);
-      return {
-        year: useUtc ? d.getUTCFullYear() : d.getFullYear(),
-        monthIndex: useUtc ? d.getUTCMonth() : d.getMonth(),
-        day: input.dayOfMonth,
-      };
-    }
-  }
-  const ref = new Date(referenceNowMs);
-  return {
-    year: useUtc ? ref.getUTCFullYear() : ref.getFullYear(),
-    monthIndex: useUtc ? ref.getUTCMonth() : ref.getMonth(),
-    day: input.dayOfMonth,
-  };
-}
-
-function recordEditOverride(
-  store: StoreDb,
-  eventId: string,
-  input: CalendarEventMutationInput,
-  times: { readonly startAt: number; readonly endAt: number },
-): void {
+function recordEditOverride(store: StoreDb, eventId: string, fields: CalendarEventFields): void {
   store.db
     .prepare(
       `INSERT INTO local_calendar_overrides(
@@ -198,81 +216,55 @@ function recordEditOverride(
     )
     .run(
       eventId,
-      input.title.trim(),
-      input.description ?? "",
-      times.startAt,
-      times.endAt,
-      input.calendarId,
-      input.locationName ?? null,
+      fields.title,
+      fields.description,
+      fields.startAt,
+      fields.endAt,
+      fields.calendarId,
+      fields.locationName,
       Date.now(),
     );
 }
 
-function resolveEventAccountTarget(
-  store: StoreDb,
-  input: CalendarEventMutationInput,
-): { readonly accountId: string; readonly label: string } {
-  if (input.id !== undefined) {
-    const existing = sqlGet<{
-      readonly account_id: string;
-      readonly calendar_id: string;
-      readonly calendar_label: string;
-    }>(
-      store.db,
-      `SELECT account_id, calendar_id, calendar_label FROM calendar_events WHERE id = ? LIMIT 1`,
-      input.id,
-    );
-    if (existing !== undefined && existing.calendar_id === input.calendarId) {
-      return { accountId: existing.account_id, label: existing.calendar_label };
-    }
-  }
-  return resolveCalendarTarget(store, input.calendarId);
-}
-
-/** Creates or updates a local calendar event (`06d`/`06f`) without mutating upstream servers. */
+/** Creates an event, or changes only the given fields of an existing one, without a provider call. */
 export function upsertLocalCalendarEvent(
   store: StoreDb,
   input: CalendarEventMutationInput,
-  referenceNowMs: number,
   useUtc = true,
 ): string {
-  validateEventInput(input);
+  const fields = mergeEventFields(store, input);
   const id = input.id ?? `ev-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
-  const { year, monthIndex, day } = resolveTargetYearMonth(store, input, referenceNowMs, useUtc);
-  const hour = Math.floor(input.startHour);
-  const minute = Math.round((input.startHour % 1) * 60);
-  const startAt = useUtc
-    ? Date.UTC(year, monthIndex, day, hour, minute)
-    : new Date(year, monthIndex, day, hour, minute).getTime();
-  const endAt = startAt + input.durationMinutes * 60_000;
-  const isLong = endAt - startAt > DAY_MS ? 1 : 0;
-  const { accountId, label } = resolveEventAccountTarget(store, input);
+  const start = new Date(fields.startAt);
+  const startHour =
+    (useUtc ? start.getUTCHours() : start.getHours()) +
+    (useUtc ? start.getUTCMinutes() : start.getMinutes()) / 60;
   store.transaction(() => {
     store.db
       .prepare(UPSERT_LOCAL_EVENT_SQL)
       .run(
         id,
-        accountId,
-        input.calendarId,
-        label,
+        fields.accountId,
+        fields.calendarId,
+        fields.calendarLabel,
         id,
-        `orig:${String(startAt)}`,
+        `orig:${String(fields.startAt)}`,
         `${id}@airdust.local`,
-        input.title.trim(),
-        input.description ?? "",
-        startAt,
-        endAt,
-        input.dayOfMonth,
-        input.startHour,
-        input.durationMinutes,
-        isLong,
-        input.locationName ?? null,
-        input.reminderMinutes ?? 15,
+        fields.title,
+        fields.description,
+        fields.startAt,
+        fields.endAt,
+        useUtc ? start.getUTCDate() : start.getDate(),
+        startHour,
+        Math.max(0, Math.round((fields.endAt - fields.startAt) / 60_000)),
+        fields.isAllDay ? 1 : 0,
+        fields.endAt - fields.startAt > DAY_MS ? 1 : 0,
+        fields.locationName,
+        fields.reminderMinutes,
       );
-    recordEditOverride(store, id, input, { startAt, endAt });
+    recordEditOverride(store, id, fields);
     store.db
       .prepare(`UPDATE inbox_items SET account_id = ?, account_label = ? WHERE target_id = ?`)
-      .run(accountId, label, id);
+      .run(fields.accountId, fields.calendarLabel, id);
   });
   store.bumpRevision();
   return id;

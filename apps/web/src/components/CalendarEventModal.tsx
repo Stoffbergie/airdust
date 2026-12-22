@@ -1,7 +1,7 @@
 import { Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { formatDateKeyDisplay } from "../lib/calendarDates.ts";
+import { formatEventWhen } from "../lib/calendarEventTimes.ts";
 import type {
   CalendarEventItem,
   CalendarEventMutationInput,
@@ -14,9 +14,10 @@ import { DrawerResizeHandle } from "./ui/drawer-resize-handle.tsx";
 
 interface CalendarEventModalProps {
   readonly event?: CalendarEventItem | undefined;
+  readonly useUtc: boolean;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
-  readonly onSaveEvent: (input: CalendarEventMutationInput) => void;
+  readonly onSaveEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
   readonly onDeleteEvent: (eventId: string) => void;
   readonly onClose: () => void;
 }
@@ -175,26 +176,36 @@ function EventDrawerHeader(props: {
  * description, and Edit/Delete actions.
  */
 export function CalendarEventModal(props: CalendarEventModalProps) {
-  const [editingFor, setEditingFor] = useState<string | null>(null);
+  const [editing, setEditing] = useState<CalendarEventItem | null>(null);
   const [confirmDeleteFor, setConfirmDeleteFor] = useState<string | null>(null);
   const { widthPx, startResize, stepResize } = useResizableDrawerWidth();
 
+  const { onClose } = props;
   useEffect(() => {
+    if (editing !== null) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        props.onClose();
+        onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [props]);
+  }, [onClose, editing]);
 
+  if (editing !== null) {
+    return (
+      <CalendarEventEditor
+        event={editing}
+        useUtc={props.useUtc}
+        onSave={props.onSaveEvent}
+        onCancel={() => setEditing(null)}
+        onSaved={onClose}
+      />
+    );
+  }
   const ev = props.event;
   if (ev === undefined) return null;
-  if (editingFor === ev.id) {
-    return <CalendarEventEditor event={ev} onSave={props.onSaveEvent} onClose={props.onClose} />;
-  }
   const confirmDelete = confirmDeleteFor === ev.id;
   const inviteId = ev.inviteId;
   const rsvpStatus =
@@ -216,14 +227,14 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
         onStepResize={stepResize}
       />
       <EventDrawerHeader
-        onEdit={() => setEditingFor(ev.id)}
+        onEdit={() => setEditing(ev)}
         onDelete={() => setConfirmDeleteFor(ev.id)}
         onClose={props.onClose}
       />
       <div className="flex-1 overflow-y-auto p-5">
         <h2 className="text-[19px] leading-6 font-[650] tracking-[-0.02em] text-ink">{ev.title}</h2>
         <div className="mt-1 text-[13px] text-ink-secondary tabular-nums">
-          {formatDateKeyDisplay(ev.dateKey)} · {ev.timeRange}
+          {formatEventWhen(ev, props.useUtc)}
         </div>
         {confirmDelete && (
           <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12.5px]">
