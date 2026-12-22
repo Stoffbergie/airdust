@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
-import { sqlGet } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
 import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
 
@@ -46,13 +46,24 @@ INSERT INTO search_reindex_queue
 COMMIT;
 `;
 
+/** Drops the attachment name indexes of older versions, which nothing reads or cleans up any more. */
+function dropOldAttachmentIndexes(db: DatabaseSync): void {
+  const tables = sqlAll<{ readonly name: string }>(
+    db,
+    `SELECT name FROM sqlite_master
+     WHERE name GLOB 'fts_ent_[0-9]*' AND sql LIKE 'CREATE VIRTUAL TABLE%'`,
+  );
+  for (const { name } of tables) db.exec(`DROP TABLE ${name}`);
+}
+
 /**
- * Creates missing tables and columns, and queues items indexed by older versions for a search
- * rebuild.
+ * Creates missing tables and columns, drops indexes that are no longer used, and queues items
+ * indexed by older versions for a search rebuild.
  */
 export function applyStoreSchema(db: DatabaseSync): void {
   db.exec(CORE_SCHEMA_SQL);
   ensureAddedColumns(db);
+  dropOldAttachmentIndexes(db);
   const queue = sqlGet(db, `SELECT 1 FROM sqlite_master WHERE name = 'search_reindex_queue'`);
   if (queue === undefined) db.exec(SEARCH_REINDEX_MIGRATION_SQL);
 }
