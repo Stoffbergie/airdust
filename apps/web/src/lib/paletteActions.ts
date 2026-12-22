@@ -1,5 +1,13 @@
 import type { ChatChannel, GlobalSearchResponse, InboxItem, NavSection } from "./workspaceTypes.ts";
 
+/** Opens a section, and in it one item, conversation or thread reply. */
+export type JumpTo = (
+  section: NavSection,
+  targetId?: string,
+  channelId?: string,
+  threadParentId?: string,
+) => void;
+
 export interface PaletteActionEntry {
   readonly key: string;
   readonly run: () => void;
@@ -17,7 +25,7 @@ export interface PaletteUtilityEntry {
 }
 
 export interface PaletteCallbacks {
-  readonly onJumpTo: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onJumpTo: JumpTo;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCompose: () => void;
   readonly onClose: () => void;
@@ -151,13 +159,10 @@ function jumpPaletteHit(
     readonly targetSection: NavSection;
     readonly targetId: string;
     readonly channelId?: string | undefined;
+    readonly threadParentId?: string | undefined;
   },
 ): void {
-  cb.onJumpTo(
-    hit.targetSection,
-    hit.targetSection === "inbox" || hit.targetSection === "calendar" ? hit.targetId : undefined,
-    hit.channelId,
-  );
+  cb.onJumpTo(hit.targetSection, hit.targetId, hit.channelId, hit.threadParentId);
   cb.onClose();
 }
 
@@ -245,14 +250,7 @@ export function buildFlatPaletteActions(
     for (const att of result.attachments) {
       actions.push({
         key: `att:${att.id}`,
-        run: () => {
-          cb.onJumpTo(
-            att.targetSection,
-            att.targetSection === "inbox" ? att.targetId : undefined,
-            att.targetSection === "chats" ? att.targetId : undefined,
-          );
-          cb.onClose();
-        },
+        run: () => jumpPaletteHit(cb, att),
       });
     }
   }

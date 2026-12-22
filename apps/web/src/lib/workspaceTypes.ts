@@ -91,6 +91,12 @@ export type ActiveModal =
   | "snooze"
   | "calendar-event";
 
+/** Chat message opened from elsewhere, to be scrolled to and marked in its conversation. */
+export interface FocusedChatMessage {
+  readonly messageId: string;
+  readonly threadParentId: string | null;
+}
+
 export interface MailFolderSelection {
   readonly role: MailFolderKind;
   readonly label: string;

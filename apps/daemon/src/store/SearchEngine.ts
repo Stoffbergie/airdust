@@ -12,6 +12,7 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 import { sqlAll } from "./queryRows.ts";
 import {
   buildVisibleChatCondition,
+  resolveSearchTargetId,
   searchAttachments,
   searchCalendarMatches,
   searchChannels,
@@ -37,8 +38,11 @@ interface RawFtsRow {
   readonly account_id: string;
   readonly source: string;
   readonly kind: string;
+  readonly external_id: string;
   readonly container_id: string | null;
+  readonly parent_item_id: string | null;
   readonly inbox_id: string | null;
+  readonly inbox_state: string | null;
   readonly sender_name: string;
   readonly sender_email: string;
   readonly sender_initials: string;
@@ -82,8 +86,9 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
     avatarUrl: row.sender_avatar_url ?? undefined,
     senderEmail: row.sender_email.length > 0 ? row.sender_email : undefined,
     channelId: row.container_id ?? undefined,
+    threadParentId: row.parent_item_id ?? undefined,
     targetSection,
-    targetId: isChat ? (row.container_id ?? row.id) : (row.inbox_id ?? row.id),
+    targetId: resolveSearchTargetId({ ...row, item_id: row.id }),
     score: scoreSearchHit({
       rankIndex,
       bm25: row.score,
@@ -96,8 +101,10 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
   };
 }
 
-const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.container_id,
+const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id, i.container_id,
+  i.parent_item_id,
   (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id,
+  (SELECT inb.state FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_state,
   i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
   i.subject, i.snippet, i.created_at`;
 
@@ -152,7 +159,9 @@ function searchSinglePartition(
     ...queryNewestRows(ctx, headTable, ftsExpr, 20),
     ...queryNewestRows(ctx, bodyTable, ftsExpr, 40),
   ]) {
-    if (row.account_id === account.id && !rows.has(row.rowid)) rows.set(row.rowid, row);
+    const isDeletedMail = row.source === "mail" && row.inbox_state === "deleted";
+    if (row.account_id !== account.id || isDeletedMail) continue;
+    if (!rows.has(row.rowid)) rows.set(row.rowid, row);
   }
   return [...rows.values()].map((row, rankIndex) => mapFtsRowToHit(ctx, row, rankIndex));
 }

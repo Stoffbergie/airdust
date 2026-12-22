@@ -36,6 +36,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       selectedItem={ws.selectedInboxItem}
       selectedKnowledgeItem={ws.selectedKnowledgeItem}
       mailDetail={ws.mailDetail}
+      openedMessageId={ws.inspectedHistoryId}
       rsvpHorizon={ws.rsvpHorizon}
       drafts={ws.drafts}
       chatMessages={ws.chatMessages}
@@ -92,42 +93,44 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
   );
 }
 
+function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
+  return (
+    <ChatStreamView
+      channels={ws.channels}
+      directMessages={ws.directMessages}
+      activeChannelId={ws.activeChannelId}
+      activeThreadParentId={ws.activeThreadParentId}
+      focusedMessage={ws.focusedChatMessage}
+      messages={ws.chatMessages}
+      threadReplies={ws.threadReplies}
+      channelDetails={ws.channelDetails}
+      hasOlderMessages={ws.hasOlderMessages}
+      onLoadOlderMessages={ws.loadOlderMessages}
+      allowSend={ws.snapshot?.allowSend ?? false}
+      onSelectChannel={(id) => {
+        ws.setActiveChannelId(id);
+        ws.setActiveThreadParentId(null);
+      }}
+      onSelectThreadParent={ws.setActiveThreadParentId}
+      onSendChatMessage={(ch, body) => ws.stageChatMessage(ch, body)}
+      onAddThreadReply={(ch, parentId, body) => ws.stageChatMessage(ch, body, undefined, parentId)}
+      onToggleReaction={ws.toggleChatReaction}
+      onOpenSearch={() => ws.setActiveModal("command-palette")}
+      onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
+      onOpenSources={() => {
+        ws.setSetupOrigin("settings");
+        ws.setSetupStep("teams");
+      }}
+    />
+  );
+}
+
 function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
-  const allowSend = ws.snapshot?.allowSend ?? false;
   if (ws.section === "inbox") {
     return <InboxSectionView ws={ws} />;
   }
   if (ws.section === "chats") {
-    return (
-      <ChatStreamView
-        channels={ws.channels}
-        directMessages={ws.directMessages}
-        activeChannelId={ws.activeChannelId}
-        activeThreadParentId={ws.activeThreadParentId}
-        messages={ws.chatMessages}
-        threadReplies={ws.threadReplies}
-        channelDetails={ws.channelDetails}
-        hasOlderMessages={ws.hasOlderMessages}
-        onLoadOlderMessages={ws.loadOlderMessages}
-        allowSend={allowSend}
-        onSelectChannel={(id) => {
-          ws.setActiveChannelId(id);
-          ws.setActiveThreadParentId(null);
-        }}
-        onSelectThreadParent={ws.setActiveThreadParentId}
-        onSendChatMessage={(ch, body) => ws.stageChatMessage(ch, body)}
-        onAddThreadReply={(ch, parentId, body) =>
-          ws.stageChatMessage(ch, body, undefined, parentId)
-        }
-        onToggleReaction={ws.toggleChatReaction}
-        onOpenSearch={() => ws.setActiveModal("command-palette")}
-        onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
-        onOpenSources={() => {
-          ws.setSetupOrigin("settings");
-          ws.setSetupStep("teams");
-        }}
-      />
-    );
+    return <ChatsSectionView ws={ws} />;
   }
   if (ws.section === "calendar") {
     return (

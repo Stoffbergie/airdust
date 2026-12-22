@@ -160,7 +160,12 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
     completeOnboarding: () => {
       void runRpcWithToast(ctx, { method: "system.completeOnboarding", params: {} });
     },
-    navigateTo: (targetSection: NavSection, targetId?: string, channelId?: string) => {
+    navigateTo: (
+      targetSection: NavSection,
+      targetId?: string,
+      channelId?: string,
+      threadParentId?: string,
+    ) => {
       ctx.setSection(targetSection);
       if (targetSection === "inbox") {
         ctx.setAccountFilter(null);
@@ -172,6 +177,9 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
         ctx.openCalendarEvent(targetId);
       }
       if (channelId !== undefined) ctx.setActiveChannelId(channelId);
+      if (targetSection === "chats" && targetId !== undefined) {
+        ctx.focusChatMessage(targetId, threadParentId ?? null);
+      }
     },
   };
 }

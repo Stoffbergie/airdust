@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import type { FocusedChatMessage } from "./workspaceTypes.ts";
+
 const NEWEST_MARGIN_PX = 40;
 const LOAD_OLDER_MARGIN_PX = 240;
 
@@ -39,27 +41,58 @@ function followHeldRow(viewport: HTMLElement, content: Element, held: HeldRow | 
   viewport.scrollTop = (wasCutOff ? held.scrollTop : viewport.scrollTop) + shift;
 }
 
-/** Opens a timeline at its newest message and holds the reading position while it grows. */
+/** Finds the row of an opened message that has not been shown yet. */
+function findOpenedRow(
+  content: Element,
+  opened: FocusedChatMessage | null,
+  shown: FocusedChatMessage | null,
+): Element | null {
+  if (opened === null || opened === shown) return null;
+  return content.querySelector(`[data-chat-message="${CSS.escape(opened.messageId)}"]`);
+}
+
+/** Puts a row in the middle of the timeline, or at its top when the row is taller. */
+function showRow(viewport: HTMLElement, row: Element): void {
+  const spareHeight = viewport.clientHeight - row.getBoundingClientRect().height;
+  viewport.scrollTop += measureTop(viewport, row) - Math.max(0, spareHeight / 2);
+}
+
+/**
+ * Opens a timeline at its newest message, or at one opened from elsewhere, and holds the reading
+ * position while it grows.
+ */
 export function useTimelineScroll(options: {
   readonly oldestMessageId: string;
   readonly newestMessageId: string;
+  readonly openedMessage: FocusedChatMessage | null;
   readonly onNearStart?: (() => void) | undefined;
 }) {
-  const { oldestMessageId, newestMessageId, onNearStart } = options;
+  const { oldestMessageId, newestMessageId, openedMessage, onNearStart } = options;
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const followsNewestRef = useRef(true);
   const heldRowRef = useRef<HeldRow | null>(null);
-  const [isNewestVisible, setIsNewestVisible] = useState(true);
+  const shownMessageRef = useRef<FocusedChatMessage | null>(null);
+  const [isNewestVisible, setIsNewestVisible] = useState(openedMessage === null);
 
   const settle = useCallback(() => {
     const viewport = viewportRef.current;
     const content = contentRef.current;
     if (viewport === null || content === null) return;
-    if (followsNewestRef.current) viewport.scrollTop = viewport.scrollHeight;
-    else followHeldRow(viewport, content, heldRowRef.current);
+    const openedRow = findOpenedRow(content, openedMessage, shownMessageRef.current);
+    if (openedRow !== null) {
+      shownMessageRef.current = openedMessage;
+      followsNewestRef.current = false;
+      showRow(viewport, openedRow);
+      setIsNewestVisible(distanceToEnd(viewport) < NEWEST_MARGIN_PX);
+    } else if (followsNewestRef.current) {
+      viewport.scrollTop = viewport.scrollHeight;
+      setIsNewestVisible(true);
+    } else {
+      followHeldRow(viewport, content, heldRowRef.current);
+    }
     heldRowRef.current = holdVisibleRow(viewport, content);
-  }, []);
+  }, [openedMessage]);
 
   useLayoutEffect(settle, [oldestMessageId, newestMessageId, settle]);
 

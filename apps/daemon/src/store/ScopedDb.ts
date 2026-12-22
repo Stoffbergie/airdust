@@ -92,11 +92,11 @@ function searchAccounts(
     attachments: found.attachments
       .filter(
         (attachment) =>
-          attachment.targetSection !== "chats" || includedChats.has(attachment.targetId),
+          attachment.targetSection !== "chats" || includedChats.has(attachment.channelId ?? ""),
       )
       .map((attachment) => ({
         name: attachment.name,
-        foundIn: attachment.targetId,
+        foundIn: attachment.channelId ?? attachment.itemId,
       })),
   };
 }

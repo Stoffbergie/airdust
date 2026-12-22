@@ -1,6 +1,6 @@
 import { MessageSquare } from "lucide-react";
 
-import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatMessageRow } from "./ChatMessageRow.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -14,6 +14,7 @@ export function ChatMessagesTimeline(props: {
   readonly hasConversations: boolean;
   readonly hasOlderMessages: boolean;
   readonly onLoadOlder: () => Promise<void>;
+  readonly focusedMessage: FocusedChatMessage | null;
   readonly onOpenThread: (parentId: string) => void;
   readonly onToggleReaction: (itemId: string, emoji: string) => void;
   readonly onOpenSources?: (() => void) | undefined;
@@ -58,6 +59,7 @@ export function ChatMessagesTimeline(props: {
       messages={props.messages}
       hasOlderMessages={props.hasOlderMessages}
       onLoadOlder={props.onLoadOlder}
+      openedMessage={props.focusedMessage}
       className="flex min-h-full w-full flex-col justify-end gap-0.5 px-7 py-5"
     >
       {props.messages.map((msg, idx) => (
@@ -69,9 +71,10 @@ export function ChatMessagesTimeline(props: {
               <span className="h-px flex-1 bg-hairline" />
             </div>
           )}
-          <div data-chat-message>
+          <div data-chat-message={msg.id}>
             <ChatMessageRow
               msg={msg}
+              focused={msg.id === props.focusedMessage?.messageId}
               onOpenThread={() => props.onOpenThread(msg.id)}
               onToggleReaction={(emoji) => props.onToggleReaction(msg.id, emoji)}
             />

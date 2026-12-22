@@ -60,17 +60,19 @@ function AddReactionButton({
  */
 export function ChatMessageRow({
   msg,
+  focused,
   onOpenThread,
   onToggleReaction,
 }: {
   readonly msg: ChatEntry;
+  readonly focused: boolean;
   readonly onOpenThread: () => void;
   readonly onToggleReaction: (emoji: string) => void;
 }) {
   return (
     <div
       className={`group relative rounded-[8px] px-2.5 py-[7px] transition-colors ${
-        msg.highlighted ? "bg-surface-hover" : "hover:bg-surface-subtle/70"
+        focused || msg.highlighted ? "bg-surface-hover" : "hover:bg-surface-subtle/70"
       } ${msg.compact ? "pt-0.5" : ""}`}
     >
       <div className="flex items-start gap-2.5">

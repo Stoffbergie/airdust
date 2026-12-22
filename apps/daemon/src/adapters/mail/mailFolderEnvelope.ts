@@ -94,7 +94,7 @@ export function readMailFolderEnvelopeById(
          LEFT JOIN addresses a ON a.ROWID = m.sender
          LEFT JOIN subjects s ON s.ROWID = m.subject
          LEFT JOIN summaries sum ON sum.ROWID = m.summary
-         WHERE m.ROWID = ?`,
+         WHERE m.ROWID = ? AND m.deleted = 0`,
         rowId,
       );
       return row !== undefined

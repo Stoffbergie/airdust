@@ -1,6 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AvatarTint, InboxItemKind, InboxItemView, SourceKind } from "@airdust/contracts";
+import type {
+  AvatarTint,
+  InboxItemKind,
+  InboxItemView,
+  InboxTriageState,
+  SourceKind,
+} from "@airdust/contracts";
 
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -161,4 +167,21 @@ export function queryMailBucketCounts(db: DatabaseSync): {
        WHERE i.kind = 'mail' AND i.state IN ('settled', 'archived')`,
     )?.c ?? 0;
   return { snoozedCount, settledCount };
+}
+
+/**
+ * Reads one inbox item in any triage state by its own id or the id of a message in it, as long as
+ * its account is turned on.
+ */
+export function queryInboxItemById(db: DatabaseSync, id: string): InboxItemView | undefined {
+  const row = sqlGet<InboxRowSql & { readonly state: InboxTriageState }>(
+    db,
+    `SELECT i.*, (SELECT it.sender_email FROM items it WHERE it.id = i.target_id AND it.account_id = i.account_id LIMIT 1) AS sender_email
+     FROM inbox_items i
+     JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
+     WHERE i.id = ? OR i.thread_id = (SELECT thread_id FROM items WHERE id = ?)`,
+    id,
+    id,
+  );
+  return row === undefined ? undefined : { ...mapInboxRow(row), triageState: row.state };
 }

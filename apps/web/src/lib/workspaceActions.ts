@@ -26,8 +26,6 @@ export interface WorkspaceActionContext {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly agents: ReadonlyArray<AgentConnectionView>;
   readonly refreshSnapshot: () => Promise<void>;
-  readonly refreshActiveChat: (channelId: string, parentId: string | null) => Promise<void>;
-  readonly activeThreadParentId: string | null;
   readonly setMailDetail: (detail: MailThreadDetail | null) => void;
   readonly setRsvpHorizon: (horizon: RsvpHorizonView | null) => void;
   readonly setSelectedInboxId: (
@@ -42,6 +40,7 @@ export interface WorkspaceActionContext {
   readonly setSelectedAgentId: (id: string) => void;
   readonly openCalendarEvent: (eventId: string) => void;
   readonly setActiveChannelId: (id: string) => void;
+  readonly focusChatMessage: (messageId: string, threadParentId: string | null) => void;
   readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;
 }
 

@@ -1,13 +1,15 @@
 import { ArrowUp, X } from "lucide-react";
 import { useState } from "react";
 
-import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { useScrollToMessage } from "../lib/useScrollToMessage.ts";
+import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 interface ChatThreadDrawerProps {
   readonly parentMessage: ChatEntry | undefined;
   readonly replies: ReadonlyArray<ChatEntry>;
+  readonly focusedMessage: FocusedChatMessage | null;
   readonly workspaceLabel: string;
   readonly onAddReply: (body: string) => Promise<boolean> | void;
   readonly onClose: () => void;
@@ -64,12 +66,14 @@ function ThreadComposerInput(props: {
 export function ChatThreadDrawer({
   parentMessage,
   replies,
+  focusedMessage,
   workspaceLabel,
   onAddReply,
   onClose,
 }: ChatThreadDrawerProps) {
   const [replyText, setReplyText] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const focusedRef = useScrollToMessage(focusedMessage, replies);
   const canSubmit = !submitting && replyText.trim().length > 0;
 
   const handleSend = async () => {
@@ -125,9 +129,13 @@ export function ChatThreadDrawer({
             </div>
           </div>
         )}
-        <div className="space-y-4">
+        <div className="space-y-2">
           {replies.map((reply) => (
-            <div key={reply.id} className="flex items-start gap-2.5">
+            <div
+              key={reply.id}
+              ref={reply.id === focusedMessage?.messageId ? focusedRef : undefined}
+              className={`-mx-2 flex items-start gap-2.5 rounded-[8px] px-2 py-1 ${reply.id === focusedMessage?.messageId ? "bg-surface-hover" : ""}`}
+            >
               <AvatarBadge
                 initials={reply.initials}
                 tint={reply.tint}

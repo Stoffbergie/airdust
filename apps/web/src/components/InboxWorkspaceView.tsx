@@ -26,6 +26,7 @@ interface InboxWorkspaceViewProps {
   readonly selectedItem: InboxItem | null;
   readonly selectedKnowledgeItem?: SelectedKnowledgeItem | undefined;
   readonly mailDetail: MailThreadDetail | null;
+  readonly openedMessageId: string | null;
   readonly rsvpHorizon: RsvpHorizonView | null;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
   readonly chatMessages: ReadonlyArray<ChatEntry>;
@@ -73,6 +74,14 @@ interface InboxWorkspaceViewProps {
 function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnowledgeItem> }) {
   const fullBody = useFullNoteBody(item.kind === "note" ? item.note : undefined);
 
+  if (item.kind === "loading") return <main className="airdust-sheet-canvas" />;
+  if (item.kind === "missing") {
+    return (
+      <main className="airdust-sheet-canvas flex min-w-0 items-center justify-center text-[13px] text-ink-muted">
+        This item is no longer available.
+      </main>
+    );
+  }
   if (item.kind === "note") {
     const body =
       fullBody !== null && fullBody.length > 0 ? fullBody : item.note.bodyText || item.note.snippet;
@@ -109,7 +118,9 @@ function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnow
 
 function ReminderInboxDetailPane(props: {
   readonly item: InboxItem;
+  readonly isOutOfInbox: boolean;
   readonly onSettle: (id: string) => void;
+  readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onOpenSnooze: () => void;
   readonly onOpenReminders: () => void;
 }) {
@@ -125,9 +136,19 @@ function ReminderInboxDetailPane(props: {
         <div className="mt-3 text-[13.5px] text-ink-secondary">{props.item.snippet}</div>
       )}
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        <ActionButton tone="primary" size="md" onClick={() => props.onSettle(props.item.id)}>
-          Settle
-        </ActionButton>
+        {props.isOutOfInbox ? (
+          <ActionButton
+            tone="primary"
+            size="md"
+            onClick={() => props.onRestoreToInbox?.(props.item.id)}
+          >
+            Move to Inbox
+          </ActionButton>
+        ) : (
+          <ActionButton tone="primary" size="md" onClick={() => props.onSettle(props.item.id)}>
+            Settle
+          </ActionButton>
+        )}
         <ActionButton tone="secondary" size="md" onClick={props.onOpenSnooze}>
           Snooze
         </ActionButton>
@@ -137,6 +158,10 @@ function ReminderInboxDetailPane(props: {
       </div>
     </main>
   );
+}
+
+function hasLeftInbox(item: InboxItem): boolean {
+  return item.triageState !== undefined && item.triageState !== "open";
 }
 
 function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
@@ -157,14 +182,16 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
       />
     );
   }
+  const isOutOfInbox = props.isSettledOrSnoozed || hasLeftInbox(selectedItem);
   if (selectedItem.kind === "mail") {
     return (
       <MailDetailPane
         item={selectedItem}
         detail={props.mailDetail}
+        openedMessageId={props.openedMessageId}
         allowSend={props.allowSend}
         shortcutsDisabled={props.shortcutsDisabled}
-        isSettledOrSnoozed={props.isSettledOrSnoozed}
+        isSettledOrSnoozed={isOutOfInbox}
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onArchive={props.onArchive}
@@ -217,11 +244,10 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     );
   }
   if (selectedItem.kind === "agent") {
-    const activeDraft = props.drafts.find((d) => d.inboxId === selectedItem.id);
     return (
       <AgentDraftPane
         item={selectedItem}
-        draft={activeDraft}
+        draft={props.drafts.find((draft) => draft.inboxId === selectedItem.id)}
         onUpdateDraft={props.onUpdateDraft}
         onDiscard={props.onDelete}
         onApproveDraft={props.onApproveDraft}
@@ -231,9 +257,9 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
   }
   return (
     <ReminderInboxDetailPane
+      {...props}
       item={selectedItem}
-      onSettle={props.onSettle}
-      onOpenSnooze={props.onOpenSnooze}
+      isOutOfInbox={isOutOfInbox}
       onOpenReminders={() => props.onNavigateCitation("reminders")}
     />
   );

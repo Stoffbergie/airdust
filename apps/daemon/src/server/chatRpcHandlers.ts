@@ -28,6 +28,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
       channelId: str(p, "channelId"),
       limit: typeof p["limit"] === "number" ? p["limit"] : undefined,
       reachesBackToMs: typeof p["reachesBackToMs"] === "number" ? p["reachesBackToMs"] : undefined,
+      reachesMessageId: optStr(p, "reachesMessageId"),
       clock: chatClock(ctx),
     }),
   "chat.getThread": (ctx, p) =>
