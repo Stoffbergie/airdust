@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
 
+import { findAttachmentSidecar } from "./attachmentSidecar.ts";
 import { htmlToParagraphs, withoutComments } from "./htmlText.ts";
 import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 import {
@@ -29,6 +30,7 @@ export interface ParsedEmlxAttachment {
   readonly sizeBytes: number;
   readonly isDownloaded: boolean;
   readonly rawSlice: Buffer;
+  readonly sidecarPath?: string | undefined;
 }
 
 /** Parsed RFC 822 message extracted lazily from an Apple Mail `.emlx` or `.partial.emlx` file. */
@@ -110,12 +112,6 @@ function readText(part: MimePart): ReadableBody {
   return { text: (isFlowed ? unflowText(text, removeSpace) : text).trim(), html: "" };
 }
 
-function isInlinePart(part: MimePart): boolean {
-  if (part.disposition.value === "attachment") return false;
-  if (part.disposition.value === "inline") return true;
-  return part.type.value.startsWith("image/") && part.headers.has("content-id");
-}
-
 function defaultFileName(part: MimePart): string {
   if (part.type.value === "message/rfc822") {
     const subject = splitHeadersAndBody(part.body).headers.get("subject");
@@ -124,16 +120,20 @@ function defaultFileName(part: MimePart): string {
   return DEFAULT_FILE_NAMES.get(part.type.value) ?? `attachment-${part.id}`;
 }
 
+function isBlank(body: Buffer): boolean {
+  return body.length <= 64 && body.toString("latin1").trim().length === 0;
+}
+
 function toAttachment(part: MimePart): ParsedEmlxAttachment {
   const omittedLength = Number(part.headers.get("x-apple-content-length") ?? "0");
-  const isOmitted = omittedLength > 0 && part.body.toString("latin1").trim().length === 0;
+  const isOmitted = omittedLength > 0 && isBlank(part.body);
   return {
     partId: part.id,
     filename: fileNameOf(part) ?? defaultFileName(part),
     mimeType: part.type.value,
     encoding: part.encoding,
     contentId: part.headers.get("content-id")?.replace(/^<|>$/g, ""),
-    isInline: isInlinePart(part),
+    isInline: false,
     sizeBytes: isOmitted ? omittedLength : decodeTransfer(part.body, part.encoding).length,
     isDownloaded: !isOmitted,
     rawSlice: part.body,
@@ -245,6 +245,23 @@ function withoutRepeatedInvite(
   return id !== undefined && isRepeated ? attachments.filter((att) => att !== extra) : attachments;
 }
 
+const PICTURE_LINK_RE =
+  /(?:(?<![\w-])(?:src|background)\s*=|url\()\s*(?:["']\s*)?cid:(<?[^"'\s)<>]+)/gi;
+
+/** Pictures the HTML shows in place. Anything else, however it was marked, stays a file. */
+function markShownPictures(
+  attachments: ReadonlyArray<ParsedEmlxAttachment>,
+  html: string,
+): ReadonlyArray<ParsedEmlxAttachment> {
+  const shown = new Set(
+    Array.from(withoutComments(html).matchAll(PICTURE_LINK_RE), ([, id = ""]) => contentIdKey(id)),
+  );
+  return attachments.map((att) => {
+    const isShown = att.contentId !== undefined && shown.has(contentIdKey(att.contentId));
+    return isShown && att.mimeType.startsWith("image/") ? { ...att, isInline: true } : att;
+  });
+}
+
 function messageBytes(raw: Buffer): Buffer {
   const lineEnd = raw.indexOf(0x0a);
   const declared = Number(raw.toString("latin1", 0, Math.max(0, lineEnd)).trim());
@@ -266,17 +283,29 @@ export function parseEmlxBuffer(raw: Buffer, isPartial = false): ParsedEmlxMessa
     textBody: text,
     htmlBody: html,
     isPartial,
-    attachments: withoutRepeatedInvite(attachments),
+    attachments: markShownPictures(withoutRepeatedInvite(attachments), html),
   };
 }
 
-/** Decodes a lazy parsed `.emlx` attachment slice according to its transfer encoding. */
+/** Reads a parsed attachment's bytes from the message file or from where Apple Mail saved them. */
 export function decodeAttachmentBytes(att: ParsedEmlxAttachment): Buffer {
+  if (att.sidecarPath !== undefined) return NodeFS.readFileSync(att.sidecarPath);
   return decodeTransfer(att.rawSlice, att.encoding);
+}
+
+function withSidecar(emlxPath: string, att: ParsedEmlxAttachment): ParsedEmlxAttachment {
+  if (!isBlank(att.rawSlice)) return att;
+  const sidecarPath = findAttachmentSidecar(emlxPath, att);
+  if (sidecarPath === undefined) {
+    return emlxPath.endsWith(".partial.emlx") ? { ...att, isDownloaded: false } : att;
+  }
+  const sizeBytes = NodeFS.statSync(sidecarPath).size;
+  return { ...att, isDownloaded: true, sidecarPath, sizeBytes };
 }
 
 /** Lazily reads and parses an `.emlx` or `.partial.emlx` file from disk. */
 export function readEmlxFile(filePath: string): ParsedEmlxMessage | undefined {
   if (!NodeFS.existsSync(filePath)) return undefined;
-  return parseEmlxBuffer(NodeFS.readFileSync(filePath), filePath.endsWith(".partial.emlx"));
+  const parsed = parseEmlxBuffer(NodeFS.readFileSync(filePath), filePath.endsWith(".partial.emlx"));
+  return { ...parsed, attachments: parsed.attachments.map((att) => withSidecar(filePath, att)) };
 }

@@ -1,11 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+
+import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { decodeAttachmentBytes, type ParsedEmlxAttachment, readEmlxFile } from "./emlxParser.ts";
 import { readMailFolderEnvelopeById } from "./mailFolderEnvelope.ts";
+import { shownMessageId } from "./mailIdentity.ts";
+import { locateStoredMailFiles, type StoredMailFile } from "./storedMailFiles.ts";
 
 /** Decoded mail attachment payload returned over loopback `/api/attachments`. */
 export interface DecodedMailAttachment {
@@ -13,8 +16,6 @@ export interface DecodedMailAttachment {
   readonly mimeType: string;
   readonly bytes: Buffer;
 }
-
-const PART_ID_RE = /^\d+(?:\.\d+)*$/;
 
 function truncateUtf8Bytes(input: string, maxBytes: number): string {
   let out = "";
@@ -40,43 +41,11 @@ function sanitizeAttachmentFilename(raw: string): string {
   return safe;
 }
 
-function isPathInsideRoot(rootReal: string, candidateReal: string): boolean {
-  return candidateReal === rootReal || candidateReal.startsWith(`${rootReal}${NodePath.sep}`);
-}
-
-function readAppleMailSidecar(
-  emlxPath: string,
-  rowId: number,
-  partId: string,
-  preferredName: string,
-): Buffer | undefined {
-  if (!PART_ID_RE.test(partId)) return undefined;
-  const attachmentsRoot = NodePath.resolve(NodePath.dirname(emlxPath), "..", "Attachments");
-  if (!NodeFS.existsSync(attachmentsRoot)) return undefined;
-  try {
-    const rootReal = NodeFS.realpathSync(attachmentsRoot);
-    const partDir = NodePath.resolve(rootReal, String(rowId), partId);
-    if (!NodeFS.existsSync(partDir)) return undefined;
-    const partDirReal = NodeFS.realpathSync(partDir);
-    if (!isPathInsideRoot(rootReal, partDirReal)) return undefined;
-    const entries = NodeFS.readdirSync(partDirReal).filter((name) => !name.startsWith("."));
-    const targetName = entries.includes(preferredName) ? preferredName : entries[0];
-    if (targetName === undefined) return undefined;
-    const filePath = NodePath.resolve(partDirReal, targetName);
-    const fileReal = NodeFS.realpathSync(filePath);
-    if (!isPathInsideRoot(partDirReal, fileReal)) return undefined;
-    if (!NodeFS.statSync(fileReal).isFile()) return undefined;
-    return NodeFS.readFileSync(fileReal);
-  } catch {
-    return undefined;
-  }
-}
-
 function resolveMailSource(
   store: StoreDb,
-  itemId: string,
+  shownId: string,
 ): { readonly emlxPath: string; readonly rowId: number } | undefined {
-  const folderMatch = /^folder-row-(\d+)$/.exec(itemId);
+  const folderMatch = /^folder-row-(\d+)$/.exec(shownId);
   if (folderMatch?.[1] !== undefined) {
     const rowId = Number(folderMatch[1]);
     const env = readMailFolderEnvelopeById(rowId);
@@ -89,26 +58,17 @@ function resolveMailSource(
     if (acc === undefined || acc.enabled !== 1) return undefined;
     return { emlxPath: env.emlxPath, rowId };
   }
-  const row = sqlGet<{
-    readonly external_id: string;
-    readonly account_id: string;
-    readonly body_ref: string | null;
-  }>(
+  const row = sqlGet<StoredMailFile & { readonly id: string }>(
     store.db,
-    `SELECT i.external_id, i.account_id, i.body_ref
+    `SELECT i.id, i.external_id, i.account_id, i.global_key, i.sender_email, i.created_at, i.body_ref
      FROM items i
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
      WHERE i.id = ? AND i.source = 'mail'`,
-    itemId,
+    rowIdOfShownMessage(shownId),
   );
-  if (row === undefined) return undefined;
-  const rowId = /^\d+$/.test(row.external_id) ? Number(row.external_id) : undefined;
-  if (row.body_ref !== null && NodeFS.existsSync(row.body_ref)) {
-    return { emlxPath: row.body_ref, rowId: rowId ?? 0 };
-  }
-  if (rowId === undefined) return undefined;
-  const env = readMailFolderEnvelopeById(rowId);
-  return env?.emlxPath !== undefined ? { emlxPath: env.emlxPath, rowId } : undefined;
+  if (row === undefined || shownMessageId(row) !== shownId) return undefined;
+  const emlxPath = locateStoredMailFiles([row])(row);
+  return emlxPath === undefined ? undefined : { emlxPath, rowId: Number(row.external_id) };
 }
 
 function findMatchingAttachment(
@@ -125,27 +85,21 @@ function findMatchingAttachment(
   );
 }
 
-/** Reads and decodes one mail attachment from `.emlx` or Apple Mail's sidecar folder. */
+/** Reads and decodes one attachment of the message the app knows as `shownId`. */
 export function readMailAttachmentBytes(
   store: StoreDb,
-  itemId: string,
+  shownId: string,
   partId: string,
 ): DecodedMailAttachment | undefined {
   try {
-    const source = resolveMailSource(store, itemId);
+    const source = resolveMailSource(store, shownId);
     if (source === undefined) return undefined;
     const parsed = readEmlxFile(source.emlxPath);
     if (parsed === undefined) return undefined;
     const match = findMatchingAttachment(parsed.attachments, source.rowId, partId);
-    if (match === undefined) return undefined;
+    if (match === undefined || !match.isDownloaded) return undefined;
     const filename = sanitizeAttachmentFilename(match.filename);
-    let bytes: Buffer | undefined;
-    if (match.isDownloaded && match.rawSlice.length > 0) {
-      bytes = decodeAttachmentBytes(match);
-    } else if (source.rowId > 0) {
-      bytes = readAppleMailSidecar(source.emlxPath, source.rowId, match.partId, filename);
-    }
-    if (bytes === undefined) return undefined;
+    const bytes = decodeAttachmentBytes(match);
     return { filename, mimeType: match.mimeType || "application/octet-stream", bytes };
   } catch {
     return undefined;

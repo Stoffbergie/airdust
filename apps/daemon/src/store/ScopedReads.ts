@@ -125,7 +125,12 @@ function readChat(
 
 function readMailThread(
   db: DatabaseSync,
-  thread: { readonly threadId: string; readonly accountId: string; readonly subject: string },
+  thread: {
+    readonly storedId: string;
+    readonly threadId: string;
+    readonly accountId: string;
+    readonly subject: string;
+  },
 ): ScopedItem | undefined {
   const inbox = sqlGet<{ readonly id: string; readonly state: string }>(
     db,
@@ -142,11 +147,10 @@ function readMailThread(
     ...thread,
     fallbackTo: account?.address ?? "",
   });
-  const latest = messages.at(-1);
-  if (latest === undefined) return undefined;
+  if (messages.length === 0) return undefined;
   return {
     kind: "mail",
-    id: inbox?.id ?? latest.id,
+    id: inbox?.id ?? thread.storedId,
     accountId: thread.accountId,
     title: thread.subject,
     inInbox: inbox?.state === "open",
@@ -171,6 +175,7 @@ function readStoredItem(
 ): ScopedItem | undefined {
   if (item.source === "mail") {
     return readMailThread(db, {
+      storedId: item.id,
       threadId: item.thread_id,
       accountId: item.account_id,
       subject: item.subject,
@@ -252,6 +257,7 @@ function readInboxEntry(
   if (entry === undefined) return undefined;
   if (entry.kind === "mail") {
     return readMailThread(db, {
+      storedId: entry.id,
       threadId: entry.thread_id,
       accountId: entry.account_id,
       subject: entry.title,
