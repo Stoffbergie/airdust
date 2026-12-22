@@ -2,6 +2,12 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import {
+  identityOfCurrent,
+  identityOfStored,
+  isCompletedMessage,
+  type StoredMailIdentity,
+} from "./mailIdentity.ts";
 import { decodeUrlSegment, isInboxPath } from "./mailPaths.ts";
 import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 
@@ -11,7 +17,7 @@ export { decodeUrlSegment, findEnvelopeIndex, resolveEmlxPath } from "./mailPath
 export interface MailEnvelopeRecord {
   readonly rowId: number;
   readonly rfcMessageId: string;
-  readonly conversationId: number;
+  readonly conversationId: string;
   readonly accountId: string;
   readonly mailboxUrl: string;
   readonly senderName: string;
@@ -70,7 +76,7 @@ function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
   return {
     rowId: row.rowId,
     rfcMessageId: row.rfcMessageId || `<global-${String(row.globalId)}@airdust.local>`,
-    conversationId: row.convId,
+    conversationId: String(row.convId),
     accountId: account.includes("@") ? `mail:${account.toLowerCase()}` : `mail:uuid:${account}`,
     mailboxUrl: row.mailboxUrl,
     senderName: decodeMimeHeaderWord(row.senderName),
@@ -168,16 +174,18 @@ function readRestOfConversations(
 
 /**
  * Reads the newest inbox messages of every account with the rest of their conversations, plus every
- * message in `storedRowIds` Mail still keeps, so a stored message keeps following Apple Mail after
- * newer mail has pushed it out of the newest ones. Newest first.
+ * stored message Mail still keeps under its number, so it keeps following Apple Mail after newer
+ * mail has pushed it out of the newest ones. Those in `awaited` have a new number by now and are
+ * found by what they are. Newest first.
  */
 export function readMailEnvelopes(
   db: DatabaseSync,
-  storedRowIds: ReadonlyArray<number>,
+  storedRows: ReadonlyArray<StoredMailIdentity>,
+  awaited: ReadonlyArray<StoredMailIdentity>,
 ): Array<MailEnvelopeRecord> {
   const { keptIds, inboxIdsByAccount } = readSyncedMailboxes(db);
   const hasLabels = hasTable(db, "labels");
-  const newest = [...inboxIdsByAccount.values()].flatMap((inboxIds) =>
+  const newestIds = [...inboxIdsByAccount.values()].flatMap((inboxIds) =>
     readNewestInboxRowIds(db, inboxIds, hasLabels),
   );
   const allInboxIds = [...inboxIdsByAccount.values()].flat().join(",");
@@ -186,19 +194,49 @@ export function readMailEnvelopes(
           WHERE l.message_id = m.ROWID AND l.mailbox_id IN (${allInboxIds}))`
     : "";
   const inInbox = `(m.mailbox IN (${allInboxIds})${labelled})`;
-  const wanted = new Set([
-    ...newest,
-    ...readRestOfConversations(db, newest, inInbox),
-    ...storedRowIds,
-  ]);
-  return sqlAll<RawEnvelopeRow>(
+  const newest = new Set([...newestIds, ...readRestOfConversations(db, newestIds, inInbox)]);
+  const storedByRowId = new Map(storedRows.map((row) => [Number(row.external_id), row]));
+  const awaitedRowIds = readEnvelopesByMessageId(
+    db,
+    awaited.map((row) => row.global_key),
+  ).map((env) => env.rowId);
+  const envelopes = sqlAll<RawEnvelopeRow>(
     db,
     `${envelopeSelect(db, inInbox)}
      WHERE m.ROWID IN (SELECT value FROM json_each(?))
        AND m.deleted = 0 AND m.mailbox IN (${keptIds.join(",")})
      ORDER BY m.date_received DESC`,
-    JSON.stringify([...wanted]),
+    JSON.stringify([...newest, ...storedByRowId.keys(), ...awaitedRowIds]),
   ).flatMap((row) => toEnvelopeRecord(row) ?? []);
+  const tracked = envelopes.filter((env) => {
+    const stored = storedByRowId.get(env.rowId);
+    return newest.has(env.rowId) || (stored !== undefined && isCompletedMessage(stored, env));
+  });
+  const found = new Set(tracked);
+  for (const env of findAwaitedMessages(envelopes, tracked, awaited)) found.add(env);
+  return envelopes.filter((env) => found.has(env));
+}
+
+/** Picks one copy, in the inbox if there is one, of every awaited message not tracked already. */
+function findAwaitedMessages(
+  envelopes: ReadonlyArray<MailEnvelopeRecord>,
+  tracked: ReadonlyArray<MailEnvelopeRecord>,
+  awaited: ReadonlyArray<StoredMailIdentity>,
+): ReadonlyArray<MailEnvelopeRecord> {
+  const missing = new Set(awaited.map(identityOfStored));
+  for (const env of tracked) missing.delete(identityOfCurrent(env));
+  return envelopes
+    .toSorted((a, b) => Number(b.inInbox) - Number(a.inInbox))
+    .filter((env) => missing.delete(identityOfCurrent(env)));
+}
+
+/** The highest number the index has given a message, or nothing when it does not keep that. */
+export function readHighestRowId(db: DatabaseSync): number | undefined {
+  if (!hasTable(db, "sqlite_sequence")) return undefined;
+  return sqlGet<{ readonly seq: number }>(
+    db,
+    `SELECT seq FROM sqlite_sequence WHERE name = 'messages'`,
+  )?.seq;
 }
 
 function readEnvelopesWhere(

@@ -4,24 +4,14 @@ import { forgetFinishedMailMove } from "../../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
+import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
 import { mailItemId } from "./mailIngest.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
 
 export function resolveStartCutoffMs(store: StoreDb, nowMs: number): number {
-  const existing = sqlGet<{ readonly cursor_value: string }>(
-    store.db,
-    `SELECT cursor_value FROM sync_cursors WHERE account_id = 'mail:config' AND container_id = 'start_cutoff'`,
-  );
-  if (existing !== undefined) {
-    const parsed = Number(existing.cursor_value);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  store.db
-    .prepare(
-      `INSERT OR REPLACE INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
-       VALUES ('mail:config', 'start_cutoff', ?, ?)`,
-    )
-    .run(String(nowMs), nowMs);
+  const known = Number(readMailCursor(store, "start_cutoff"));
+  if (Number.isFinite(known) && known > 0) return known;
+  writeMailCursor(store, "start_cutoff", String(nowMs));
   return nowMs;
 }
 

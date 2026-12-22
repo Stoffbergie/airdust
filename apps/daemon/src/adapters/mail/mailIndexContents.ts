@@ -10,6 +10,7 @@ import {
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
 import { discoverMailFolders } from "./mailFolders.ts";
+import type { StoredMailIdentity } from "./mailIdentity.ts";
 import { discoverAppleMailAccounts, type ResolvedAppleMailAccount } from "./mailMetadata.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
 
@@ -32,11 +33,12 @@ export function readMailIndex(
     readonly indexPath: string;
     readonly mailRoot: string | undefined;
   },
-  storedRowIds: ReadonlyArray<number>,
+  storedRows: ReadonlyArray<StoredMailIdentity>,
+  awaited: ReadonlyArray<StoredMailIdentity>,
 ): MailIndexContents {
   const contents = withEnvelopeIndex(found.indexPath, (db) => ({
     accounts: discoverAppleMailAccounts(db),
-    envelopes: readMailEnvelopes(db, storedRowIds),
+    envelopes: readMailEnvelopes(db, storedRows, awaited),
     newestRowId: readNewestRowId(db),
     storeUuid: readMailStoreUuid(db),
   }));

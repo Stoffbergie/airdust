@@ -1,7 +1,7 @@
 import type { RefusedMailMove } from "@airdust/contracts";
 
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import { setInboxItemState } from "./InboxMutations.ts";
+import { setAbsentInboxItemState, setInboxItemState } from "./InboxMutations.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -18,7 +18,7 @@ type WritebackAspect = "read" | "readOthers" | "flag" | "move";
 
 /** One Apple Mail change waiting to be made, naming the exact messages it was asked for. */
 export interface QueuedMailWriteback {
-  readonly inboxId: string;
+  readonly rowid: number;
   readonly aspect: WritebackAspect;
   readonly action: MailWritebackAction;
   readonly messages: ReadonlyArray<StoredMailIdentity>;
@@ -88,23 +88,21 @@ export function claimDueMailWriteback(
   nowMs: number,
 ): QueuedMailWriteback | undefined {
   const row = sqlGet<{
-    readonly inbox_id: string;
+    readonly rowid: number;
     readonly aspect: string;
     readonly action: string;
     readonly row_ids_json: string;
     readonly attempts: number;
   }>(
     store.db,
-    `SELECT inbox_id, aspect, action, row_ids_json, attempts FROM mail_writeback
+    `SELECT rowid, aspect, action, row_ids_json, attempts FROM mail_writeback
      WHERE state = 'waiting' AND run_at <= ? ORDER BY run_at ASC LIMIT 1`,
     nowMs,
   );
   if (row === undefined) return undefined;
-  store.db
-    .prepare(`UPDATE mail_writeback SET state = 'running' WHERE inbox_id = ? AND aspect = ?`)
-    .run(row.inbox_id, row.aspect);
+  store.db.prepare(`UPDATE mail_writeback SET state = 'running' WHERE rowid = ?`).run(row.rowid);
   return {
-    inboxId: row.inbox_id,
+    rowid: row.rowid,
     aspect: row.aspect as WritebackAspect,
     action: row.action as MailWritebackAction,
     messages: parseJsonSafe<Array<StoredMailIdentity>>(row.row_ids_json, []),
@@ -121,20 +119,20 @@ export function completeMailWriteback(
   store.db
     .prepare(
       `UPDATE mail_writeback SET state = 'moved', run_at = ?
-       WHERE inbox_id = ? AND aspect = 'move' AND aspect = ? AND state = 'running'
+       WHERE rowid = ? AND aspect = 'move' AND state = 'running'
          AND inbox_id IN (
            SELECT inbox_id FROM local_triage_intent WHERE state IN ('archived', 'deleted')
          )`,
     )
-    .run(finishedAt, entry.inboxId, entry.aspect);
+    .run(finishedAt, entry.rowid);
   dropMailWriteback(store, entry);
 }
 
 /** Forgets a change Apple Mail was given, whether or not it went through. */
 export function dropMailWriteback(store: StoreDb, entry: QueuedMailWriteback): void {
   store.db
-    .prepare(`DELETE FROM mail_writeback WHERE inbox_id = ? AND aspect = ? AND state = 'running'`)
-    .run(entry.inboxId, entry.aspect);
+    .prepare(`DELETE FROM mail_writeback WHERE rowid = ? AND state = 'running'`)
+    .run(entry.rowid);
 }
 
 /** Gives up on a running change. A move puts its thread back in the inbox until the user is told. */
@@ -144,17 +142,22 @@ export function giveUpMailWriteback(store: StoreDb, entry: QueuedMailWriteback):
     return;
   }
   store.transaction(() => {
-    setInboxItemState(store, { id: entry.inboxId, state: "open" });
-    store.db
-      .prepare(
-        `UPDATE mail_writeback SET state = 'refused'
-         WHERE inbox_id = ? AND aspect = 'move' AND state = 'running'`,
-      )
-      .run(entry.inboxId);
+    const refused = sqlGet<{ readonly inbox_id: string }>(
+      store.db,
+      `UPDATE mail_writeback SET state = 'refused'
+       WHERE rowid = ? AND state = 'running' RETURNING inbox_id`,
+      entry.rowid,
+    );
+    if (refused === undefined) return;
+    const place = { id: refused.inbox_id, state: "open" } as const;
+    if (setInboxItemState(store, place) === undefined) setAbsentInboxItemState(store, place);
   });
 }
 
-/** Hands over the refused moves the user has not been told about, each of them once. */
+/**
+ * Hands over the refused moves the user has not been told about, each of them once. One whose
+ * thread Apple Mail has yet to read into a rebuilt index is kept until the thread is back.
+ */
 export function takeRefusedMailMoves(store: StoreDb): Array<RefusedMailMove> {
   return store.transaction(() => {
     const refused = sqlAll<RefusedMailMove>(
@@ -162,9 +165,27 @@ export function takeRefusedMailMoves(store: StoreDb): Array<RefusedMailMove> {
       `SELECT w.action, i.sender FROM mail_writeback w
        JOIN inbox_items i ON i.id = w.inbox_id WHERE w.state = 'refused'`,
     );
-    store.db.prepare(`DELETE FROM mail_writeback WHERE state = 'refused'`).run();
+    store.db
+      .prepare(
+        `DELETE FROM mail_writeback WHERE state = 'refused'
+           AND (inbox_id IN (SELECT id FROM inbox_items)
+             OR inbox_id NOT IN (SELECT inbox_id FROM mail_moved_conversations))`,
+      )
+      .run();
     return refused;
   });
+}
+
+/** Whether a change is for a thread Apple Mail has yet to read into a rebuilt index. */
+export function isAwaitingThread(store: StoreDb, entry: QueuedMailWriteback): boolean {
+  const awaited = sqlGet(
+    store.db,
+    `SELECT 1 FROM mail_writeback
+     WHERE rowid = ? AND inbox_id IN (SELECT inbox_id FROM mail_moved_conversations)
+       AND inbox_id NOT IN (SELECT id FROM inbox_items)`,
+    entry.rowid,
+  );
+  return awaited !== undefined;
 }
 
 /** Puts a running change back to be tried again at `runAt`. */
@@ -176,9 +197,9 @@ export function retryMailWriteback(
   store.db
     .prepare(
       `UPDATE mail_writeback SET state = 'waiting', run_at = ?, attempts = ?
-       WHERE inbox_id = ? AND aspect = ? AND state = 'running'`,
+       WHERE rowid = ? AND state = 'running'`,
     )
-    .run(next.runAt, next.attempts, entry.inboxId, entry.aspect);
+    .run(next.runAt, next.attempts, entry.rowid);
 }
 
 /** Requeues changes a previous run was in the middle of when it stopped. */
@@ -209,7 +230,8 @@ export function cancelMailMove(store: StoreDb, inboxId: string): boolean {
     .prepare(
       `DELETE FROM mail_writeback WHERE inbox_id = ? AND aspect = 'move'
          AND (state = 'refused' OR state = 'waiting'
-           AND inbox_id IN (SELECT id FROM inbox_items WHERE state IN ('archived', 'deleted')))`,
+           AND inbox_id NOT IN (
+             SELECT id FROM inbox_items WHERE state NOT IN ('archived', 'deleted')))`,
     )
     .run(inboxId);
   const remaining = sqlGet<{ readonly state: string }>(

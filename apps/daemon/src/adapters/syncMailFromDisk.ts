@@ -8,6 +8,14 @@ import {
   readIndexFileStamp,
   readMailIndex,
 } from "./mail/mailIndexContents.ts";
+import {
+  inGeneration,
+  readAwaitedMessages,
+  readMovedConversations,
+  rememberMovedConversations,
+  resolveIndexGeneration,
+  restoreMovedConversation,
+} from "./mail/mailIndexGeneration.ts";
 import { ingestMailMessage } from "./mail/mailIngest.ts";
 import { ensureMailAccount, makeThreadAndInboxIds } from "./mail/mailSyncHelpers.ts";
 import { type MailSyncPlan, planMailSync, readStoredMailRows } from "./mail/mailSyncPlan.ts";
@@ -72,7 +80,6 @@ function groupByConversation(
 ): Map<string, Array<MailEnvelopeRecord>> {
   const conversations = new Map<string, Array<MailEnvelopeRecord>>();
   for (const env of envelopes) {
-    if (!env.inInbox) continue;
     const { inboxId } = makeThreadAndInboxIds(env, isFixture);
     const messages = conversations.get(inboxId) ?? [];
     messages.push(env);
@@ -131,10 +138,17 @@ function applyConversations(
   const startMode = querySourceConfigs(store.db).mail.startMode;
   const cutoffMs = resolveStartCutoffMs(store, nowMs);
   const conversations = groupByConversation(envelopes, isFixture);
-  let changed = removeStaleInboxRows(store, new Set(conversations.keys()));
-  for (const messages of conversations.values()) {
+  const moved = readMovedConversations(store);
+  const currentIds = new Set<string>();
+  let changed = 0;
+  for (const [inboxId, allMessages] of conversations) {
+    restoreMovedConversation(store, moved, inboxId, allMessages);
+    const messages = allMessages.filter((message) => message.inInbox);
+    if (messages.length === 0) continue;
+    currentIds.add(inboxId);
     if (syncMailInboxRow(store, { messages, nowMs, startMode, cutoffMs, isFixture })) changed += 1;
   }
+  changed += removeStaleInboxRows(store, currentIds);
   if (settleFinishedMailMoves(store, nowMs)) changed += 1;
   return changed;
 }
@@ -150,11 +164,11 @@ export function syncMailFromDisk(store: StoreDb, options: MailSyncOptions): numb
   if (options.force !== true && last?.fileStamp === fileStamp && !isRetryDue) return 0;
 
   const storedRows = readStoredMailRows(store);
-  const index = readMailIndex(
-    { ...found, mailRoot: options.mailRoot },
-    storedRows.map((row) => Number(row.external_id)),
-  );
-  const plan = planMailSync(storedRows, index.envelopes, {
+  const generation = resolveIndexGeneration(store, found, isFixture);
+  const awaited = generation.isRebuilt ? storedRows : readAwaitedMessages(store);
+  const index = readMailIndex({ ...found, mailRoot: options.mailRoot }, storedRows, awaited);
+  const envelopes = index.envelopes.map((env) => inGeneration(env, generation.number));
+  const plan = planMailSync(storedRows, envelopes, {
     isFixture,
     ownAddressOf: (accountId) => index.accounts.get(accountId)?.email ?? "",
     locateBody: index.locateBody,
@@ -162,8 +176,9 @@ export function syncMailFromDisk(store: StoreDb, options: MailSyncOptions): numb
   });
   const accountsBefore = readMailAccounts(store);
   const changedRows = store.transaction(() => {
+    if (!isFixture) rememberMovedConversations(store, storedRows, envelopes, generation);
     applyMessages(store, plan, index, isFixture);
-    const changed = applyConversations(store, index.envelopes, options);
+    const changed = applyConversations(store, envelopes, options);
     if (!isFixture) pruneRemovedMailAccounts(store, new Set(index.accounts.keys()));
     return changed;
   });

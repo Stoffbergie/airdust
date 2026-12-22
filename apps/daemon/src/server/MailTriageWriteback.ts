@@ -11,6 +11,7 @@ import {
   dropMailWriteback,
   enqueueMailWriteback,
   giveUpMailWriteback,
+  isAwaitingThread,
   type MailWritebackAction,
   nextMailWritebackAt,
   type QueuedMailWriteback,
@@ -124,12 +125,13 @@ export class MailTriageWriteback {
       retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts });
       return false;
     }
-    if (entry.attempts + 1 >= MAX_ATTEMPTS) {
+    const attempts = isAwaitingThread(this.store, entry) ? entry.attempts : entry.attempts + 1;
+    if (attempts >= MAX_ATTEMPTS) {
       giveUpMailWriteback(this.store, entry);
       this.onNotify();
       return true;
     }
-    retryMailWriteback(this.store, entry, { runAt, attempts: entry.attempts + 1 });
+    retryMailWriteback(this.store, entry, { runAt, attempts });
     return true;
   }
 

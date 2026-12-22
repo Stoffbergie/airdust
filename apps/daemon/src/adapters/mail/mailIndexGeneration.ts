@@ -1,0 +1,212 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+import { sqlAll } from "../../store/queryRows.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import {
+  type MailEnvelopeRecord,
+  readEnvelopesByRowId,
+  readHighestRowId,
+  withEnvelopeIndex,
+} from "./envelopeReader.ts";
+import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
+import { isNumberedMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
+import { inboxIdOfThread, makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
+import type { StoredMailRow } from "./mailSyncPlan.ts";
+
+/** Tells two index files apart, so a rebuilt index is noticed even at the same path. */
+function readIndexIdentity(found: {
+  readonly versionRoot: string;
+  readonly indexPath: string;
+}): string {
+  const { ino } = NodeFS.statSync(found.indexPath);
+  return `${NodePath.basename(found.versionRoot)}:${String(ino)}`;
+}
+
+/** Which numbering of Apple Mail's index the stored conversation ids belong to. */
+export interface IndexGeneration {
+  readonly identity: string;
+  readonly number: number;
+  readonly isRebuilt: boolean;
+}
+
+/**
+ * Whether Apple Mail numbers its messages differently than at the last sync, for a store that does
+ * not say which index that sync read. Only looks at what that sync itself showed: other rows may be
+ * left from an earlier rebuild, after which the user went on with the numbering there is now. An
+ * index that has not given out all of those numbers yet is a new one Mail is still filling.
+ */
+function isNumberedAnew(store: StoreDb, indexPath: string): boolean {
+  const shown = sqlAll<{
+    readonly rowId: number;
+    readonly account_id: string;
+    readonly arrived_at: number;
+  }>(
+    store.db,
+    `SELECT CAST(m.external_id AS INTEGER) AS rowId, i.account_id, i.arrived_at
+     FROM inbox_items i
+     JOIN items m ON m.id = i.target_id
+     JOIN handles h ON h.handle = 'airdust:mail/' || i.id
+     WHERE i.source = 'mail' AND i.kind = 'mail'
+       AND h.updated_at = (SELECT max(updated_at) FROM handles WHERE kind = 'mail')`,
+  );
+  if (shown.length === 0) return false;
+  const rowIds = shown.map((row) => row.rowId);
+  const { current, highestRowId } = withEnvelopeIndex(indexPath, (db) => ({
+    current: readEnvelopesByRowId(db, rowIds),
+    highestRowId: readHighestRowId(db),
+  }));
+  if (highestRowId !== undefined && highestRowId < Math.max(...rowIds)) return true;
+  const shownByRowId = new Map(shown.map((row) => [row.rowId, row]));
+  const isUnmoved = (env: MailEnvelopeRecord): boolean => {
+    const row = shownByRowId.get(env.rowId);
+    return row?.account_id === env.accountId && row.arrived_at === env.dateReceivedMs;
+  };
+  return current.length === 0 || !current.every(isUnmoved);
+}
+
+/**
+ * Numbers the index Apple Mail currently uses. Row and conversation ids start over when Mail
+ * rebuilds its index, so conversations of a later generation get ids of their own and nothing the
+ * user did to one conversation can end up on another.
+ */
+export function resolveIndexGeneration(
+  store: StoreDb,
+  found: { readonly versionRoot: string; readonly indexPath: string },
+  isFixture: boolean,
+): IndexGeneration {
+  const number = Number(readMailCursor(store, "index_generation") ?? "0");
+  const identity = readIndexIdentity(found);
+  const knownIdentity = readMailCursor(store, "index_identity");
+  const isRebuilt =
+    knownIdentity === undefined
+      ? !isFixture && isNumberedAnew(store, found.indexPath)
+      : knownIdentity !== identity;
+  return { identity, number: isRebuilt ? number + 1 : number, isRebuilt };
+}
+
+/** Marks a message's conversation as belonging to a generation after the first. */
+export function inGeneration(env: MailEnvelopeRecord, generation: number): MailEnvelopeRecord {
+  if (generation === 0) return env;
+  return { ...env, conversationId: `${String(generation)}.${env.conversationId}` };
+}
+
+/**
+ * Names a message across conversations by its Message-ID, sender and time, as `isSameMessage` does.
+ * One without a Message-ID only has the number Apple Mail gave it, which starts over on a rebuild,
+ * so it is never taken for a message of another generation.
+ */
+function messageKey(
+  env: Pick<MailEnvelopeRecord, "rfcMessageId" | "senderEmail" | "dateReceivedMs">,
+  inboxId: string,
+): string {
+  const key = [env.rfcMessageId, env.senderEmail.toLowerCase(), env.dateReceivedMs];
+  if (!isNumberedMessageId(env.rfcMessageId)) return JSON.stringify(key);
+  const generation = /:(\d+)\.\d+$/.exec(inboxId)?.[1] ?? "0";
+  return JSON.stringify([...key, generation]);
+}
+
+/** Remembers by message which conversation the user's decisions belong to before its id goes away. */
+export function rememberMovedConversations(
+  store: StoreDb,
+  storedRows: ReadonlyArray<StoredMailRow>,
+  envelopes: ReadonlyArray<MailEnvelopeRecord>,
+  generation: IndexGeneration,
+): void {
+  writeMailCursor(store, "index_identity", generation.identity);
+  writeMailCursor(store, "index_generation", String(generation.number));
+  const currentIds = new Set<string>();
+  const currentKeys = new Set<string>();
+  for (const env of envelopes) {
+    const { inboxId } = makeThreadAndInboxIds(env, false);
+    currentIds.add(inboxId);
+    currentKeys.add(`${env.accountId} ${messageKey(env, inboxId)}`);
+  }
+  const remember = store.db.prepare(
+    `INSERT OR IGNORE INTO mail_moved_conversations(account_id, message_key, inbox_id)
+     VALUES (?, ?, ?)`,
+  );
+  for (const row of storedRows) {
+    const inboxId = inboxIdOfThread(row.thread_id);
+    if (currentIds.has(inboxId)) continue;
+    const key = messageKey(
+      {
+        rfcMessageId: row.global_key,
+        senderEmail: row.sender_email,
+        dateReceivedMs: row.created_at,
+      },
+      inboxId,
+    );
+    const canReturn = generation.isRebuilt && !isNumberedMessageId(row.global_key);
+    if (canReturn || currentKeys.has(`${row.account_id} ${key}`)) {
+      remember.run(row.account_id, key, inboxId);
+    }
+  }
+}
+
+/** Lists the messages of earlier conversations that Apple Mail has yet to read into its new index. */
+export function readAwaitedMessages(store: StoreDb): Array<StoredMailIdentity> {
+  return sqlAll<StoredMailIdentity>(
+    store.db,
+    `SELECT DISTINCT '' AS external_id, account_id, message_key ->> 0 AS global_key,
+            message_key ->> 1 AS sender_email, message_key ->> 2 AS created_at
+     FROM mail_moved_conversations`,
+  );
+}
+
+/** Every earlier conversation id still waiting for its messages, by account and message. */
+export function readMovedConversations(store: StoreDb): Map<string, Array<string>> {
+  const rows = sqlAll<{
+    readonly account_id: string;
+    readonly message_key: string;
+    readonly inbox_id: string;
+  }>(store.db, `SELECT account_id, message_key, inbox_id FROM mail_moved_conversations`);
+  const moved = new Map<string, Array<string>>();
+  for (const row of rows) {
+    const key = `${row.account_id} ${row.message_key}`;
+    const previousIds = moved.get(key) ?? [];
+    previousIds.push(row.inbox_id);
+    moved.set(key, previousIds);
+  }
+  return moved;
+}
+
+/** Hands a conversation the latest triage and everything queued for it under its earlier ids. */
+export function restoreMovedConversation(
+  store: StoreDb,
+  moved: ReadonlyMap<string, ReadonlyArray<string>>,
+  inboxId: string,
+  messages: ReadonlyArray<MailEnvelopeRecord>,
+): void {
+  const previousIds = new Set<string>();
+  for (const env of messages) {
+    const key = messageKey(env, inboxId);
+    for (const previousId of moved.get(`${env.accountId} ${key}`) ?? []) {
+      previousIds.add(previousId);
+    }
+    store.db
+      .prepare(`DELETE FROM mail_moved_conversations WHERE account_id = ? AND message_key = ?`)
+      .run(env.accountId, key);
+  }
+  for (const previousId of previousIds) {
+    store.db
+      .prepare(
+        `DELETE FROM local_triage_intent WHERE inbox_id = ? AND updated_at <
+           (SELECT updated_at FROM local_triage_intent WHERE inbox_id = ?)`,
+      )
+      .run(inboxId, previousId);
+    store.db
+      .prepare(`UPDATE OR IGNORE local_triage_intent SET inbox_id = ? WHERE inbox_id = ?`)
+      .run(inboxId, previousId);
+    store.db
+      .prepare(`UPDATE OR IGNORE mail_writeback SET inbox_id = ? WHERE inbox_id = ?`)
+      .run(inboxId, previousId);
+    store.db
+      .prepare(
+        `UPDATE outbox SET payload_json = json_set(payload_json, '$.inboxId', ?)
+         WHERE json_extract(payload_json, '$.inboxId') = ?`,
+      )
+      .run(inboxId, previousId);
+  }
+}
