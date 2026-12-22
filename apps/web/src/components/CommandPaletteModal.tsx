@@ -4,14 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import {
   buildDefaultPaletteActions,
   buildFlatPaletteActions,
+  type JumpTo,
   matchPaletteUtilities,
 } from "../lib/paletteActions.ts";
-import type {
-  ChatChannel,
-  GlobalSearchResponse,
-  InboxItem,
-  NavSection,
-} from "../lib/workspaceTypes.ts";
+import type { ChatChannel, GlobalSearchResponse, InboxItem } from "../lib/workspaceTypes.ts";
 import { CommandPaletteDefaults } from "./CommandPaletteDefaults.tsx";
 import { CommandPaletteHits } from "./CommandPaletteHits.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
@@ -21,7 +17,7 @@ interface CommandPaletteModalProps {
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
-  readonly onJumpTo: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onJumpTo: JumpTo;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCompose: () => void;
 }

@@ -7,6 +7,7 @@ import type {
   ChatChannel,
   ChatEntry,
   DirectMessageThread,
+  FocusedChatMessage,
 } from "../lib/workspaceTypes.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
@@ -21,6 +22,7 @@ interface ChatStreamViewProps {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly activeChannelId: string;
   readonly activeThreadParentId: string | null;
+  readonly focusedMessage: FocusedChatMessage | null;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly threadReplies: ReadonlyArray<ChatEntry>;
   readonly channelDetails: ChannelDetailsView | null;
@@ -35,7 +37,7 @@ interface ChatStreamViewProps {
     parentId: string,
     body: string,
   ) => Promise<boolean>;
-  readonly onToggleReaction: (channelId: string, itemId: string, emoji: string) => void;
+  readonly onToggleReaction: (itemId: string, emoji: string) => void;
   readonly onOpenSearch: () => void;
   readonly onEnableSend: () => void;
   readonly onOpenSources?: (() => void) | undefined;
@@ -90,10 +92,9 @@ function ChatMainCanvas(props: {
               channelId={meta.channelId}
               channelName={meta.channelName}
               messages={view.messages}
+              focusedMessage={view.focusedMessage}
               onOpenThread={props.onOpenThread}
-              onToggleReaction={(itemId, emoji) =>
-                view.onToggleReaction(meta.channelId, itemId, emoji)
-              }
+              onToggleReaction={view.onToggleReaction}
               hasConversations={view.channels.length + view.directMessages.length > 0}
               hasOlderMessages={view.hasOlderMessages}
               onLoadOlder={view.onLoadOlderMessages}
@@ -126,6 +127,7 @@ function ChatMainCanvas(props: {
           key={`${meta.channelId}:${props.resolvedParentId}`}
           parentMessage={props.parentMessage}
           replies={view.threadReplies}
+          focusedMessage={view.focusedMessage}
           workspaceLabel={meta.lockedWorkspace}
           onAddReply={(body) =>
             view.onAddThreadReply(meta.channelId, props.resolvedParentId ?? "", body)
@@ -140,6 +142,21 @@ function ChatMainCanvas(props: {
 /** Live Teams & Slack chat workspace with chat-native New Message picker and composer focus. */
 export function ChatStreamView(props: ChatStreamViewProps) {
   const [rightPane, setRightPane] = useState<"none" | "thread" | "details">("details");
+  const { activeChannelId, activeThreadParentId, focusedMessage } = props;
+  const [shown, setShown] = useState<{
+    readonly channelId: string;
+    readonly threadParentId: string | null;
+    readonly focusedMessage: FocusedChatMessage | null;
+  }>({ channelId: activeChannelId, threadParentId: activeThreadParentId, focusedMessage: null });
+  if (
+    shown.channelId !== activeChannelId ||
+    shown.threadParentId !== activeThreadParentId ||
+    shown.focusedMessage !== focusedMessage
+  ) {
+    setShown({ channelId: activeChannelId, threadParentId: activeThreadParentId, focusedMessage });
+    if (activeThreadParentId !== null) setRightPane("thread");
+    else if (rightPane === "thread") setRightPane("none");
+  }
   const [pickerOpen, setPickerOpen] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const meta = resolveActiveChatMeta(props);
@@ -156,7 +173,6 @@ export function ChatStreamView(props: ChatStreamViewProps) {
 
   const selectConversation = (id: string) => {
     props.onSelectThreadParent(null);
-    if (rightPane === "thread") setRightPane("none");
     props.onSelectChannel(id);
   };
   const writeInConversation = (id: string) => {

@@ -5,14 +5,50 @@ import type { AgentConnectResult } from "@airdust/contracts";
 import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
 import type {
   ActiveModal,
+  FocusedChatMessage,
   MailFolderSelection,
   NavSection,
   SetupOrigin,
   SourceSetupId,
 } from "./workspaceTypes.ts";
 
+/**
+ * The open section and chat, with the thread open in it and the message opened from a search
+ * result. Leaving Chats closes both.
+ */
+function useOpenPlace() {
+  const [section, setSectionRaw] = useState<NavSection>("inbox");
+  const [focusedChatMessage, setFocusedChatMessage] = useState<FocusedChatMessage | null>(null);
+  const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
+  const setSection = useCallback((next: NavSection) => {
+    if (next !== "chats") {
+      setFocusedChatMessage(null);
+      setActiveThreadParentId(null);
+    }
+    setSectionRaw(next);
+  }, []);
+  const [activeChannelId, setActiveChannelIdRaw] = useState("");
+  const setActiveChannelId = useCallback(
+    (id: string) => {
+      if (id !== activeChannelId) setFocusedChatMessage(null);
+      setActiveChannelIdRaw(id);
+    },
+    [activeChannelId],
+  );
+  return {
+    section,
+    setSection,
+    activeChannelId,
+    setActiveChannelId,
+    focusedChatMessage,
+    setFocusedChatMessage,
+    activeThreadParentId,
+    setActiveThreadParentId,
+  };
+}
+
 function useSelectionState() {
-  const [section, setSection] = useState<NavSection>("inbox");
+  const place = useOpenPlace();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [accountFilter, setAccountFilterRaw] = useState<string | null>(null);
   const [activeMailFolder, setActiveMailFolderRaw] = useState<MailFolderSelection | null>(null);
@@ -32,15 +68,12 @@ function useSelectionState() {
     setSelectedInboxId(null);
     setActiveMailFolderRaw(next);
   }, []);
-  const [activeChannelId, setActiveChannelId] = useState("");
-  const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const { viewMode, changeViewMode } = useCalendarViewMode();
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [selectedAgentId, setSelectedAgentId] = useState<string>("");
   return {
-    section,
-    setSection,
+    ...place,
     sidebarOpen,
     setSidebarOpen,
     accountFilter,
@@ -51,10 +84,6 @@ function useSelectionState() {
     setSelectedInboxId,
     inspectedHistoryId,
     setInspectedHistoryId,
-    activeChannelId,
-    setActiveChannelId,
-    activeThreadParentId,
-    setActiveThreadParentId,
     selectedDateKey,
     setSelectedDateKey,
     calendarViewMode: viewMode,

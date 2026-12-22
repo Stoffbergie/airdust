@@ -1,3 +1,4 @@
+import type { JumpTo } from "../lib/paletteActions.ts";
 import type {
   AccountSummary,
   ActiveModal,
@@ -9,7 +10,6 @@ import type {
   ContactSuggestionView,
   GlobalSearchResponse,
   InboxItem,
-  NavSection,
   NoteSummaryView,
   OutboxEntryView,
   ReminderSummaryView,
@@ -63,7 +63,7 @@ interface WorkspaceModalsProps {
   readonly onDeleteCalendarEvent: (eventId: string) => Promise<boolean>;
   readonly onDiscardKeptEdit: (eventId: string) => Promise<boolean>;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
-  readonly onJumpTo: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onJumpTo: JumpTo;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCompose: () => void;
   readonly onStageEmail: (input: {

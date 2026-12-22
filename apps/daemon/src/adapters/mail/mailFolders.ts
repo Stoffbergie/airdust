@@ -134,7 +134,8 @@ export function discoverMailFolders(
   }
 }
 
-function formatRowTime(dateMs: number): { readonly group: string; readonly time: string } {
+/** Labels a folder message with the day it belongs to and its time. */
+export function formatRowTime(dateMs: number): { readonly group: string; readonly time: string } {
   const date = new Date(dateMs);
   const now = new Date();
   const sameDay =

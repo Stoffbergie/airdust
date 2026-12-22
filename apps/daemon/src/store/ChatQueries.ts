@@ -16,7 +16,7 @@ import {
   formatChatDayLabel,
   formatChatMessageTime,
 } from "./chatTimeLabels.ts";
-import { formatBytesLabel, parseJsonSafe, sqlAll } from "./queryRows.ts";
+import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
 
@@ -203,6 +203,9 @@ function hydrateChatMessageRow(
   };
 }
 
+const COMPLETE_FROM_SQL = `COALESCE(
+  (SELECT json_extract(meta_json, '$.completeFromMs') FROM containers WHERE id = ?), 0)`;
+
 /** Leaves out stored messages older than a gap, until the messages in between are downloaded. */
 function queryNewestTimelineRows(
   db: DatabaseSync,
@@ -213,8 +216,7 @@ function queryNewestTimelineRows(
     db,
     `${CHAT_ITEM_SELECT}
      WHERE i.container_id = ? AND i.parent_item_id IS NULL
-       AND i.created_at >= COALESCE(
-         (SELECT json_extract(meta_json, '$.completeFromMs') FROM containers WHERE id = ?), 0)
+       AND i.created_at >= ${COMPLETE_FROM_SQL}
      ORDER BY i.created_at DESC, i.external_id DESC
      LIMIT MAX(?, MIN(${String(LONGEST_REACH_BACK)}, (
        SELECT count(*) FROM items
@@ -227,6 +229,22 @@ function queryNewestTimelineRows(
   ).toReversed();
 }
 
+/** Counts from a message to the newest one, or nothing when a gap lies in between. */
+function countTimelineBackTo(db: DatabaseSync, channelId: string, messageId: string): number {
+  const row = sqlGet<{ readonly count: number }>(
+    db,
+    `SELECT count(*) AS count FROM items
+     WHERE container_id = ? AND parent_item_id IS NULL
+       AND created_at >= (SELECT created_at FROM items WHERE id = ? AND container_id = ?
+                            AND created_at >= ${COMPLETE_FROM_SQL})`,
+    channelId,
+    messageId,
+    channelId,
+    channelId,
+  );
+  return row?.count ?? 0;
+}
+
 /** Reads messages for a channel, DM, or reply thread with strict channel ownership enforcement. */
 export function queryChatMessages(
   db: DatabaseSync,
@@ -236,6 +254,8 @@ export function queryChatMessages(
     readonly limit?: number | undefined;
     /** Goes past the limit, up to a point, when needed to include a message from this moment. */
     readonly reachesBackToMs?: number | undefined;
+    /** Goes past the limit, however far, to include a message the user opened and the one before. */
+    readonly reachesMessageId?: string | undefined;
     readonly clock: ChatClock;
   },
 ): Array<ChatMessageView> {
@@ -250,7 +270,10 @@ export function queryChatMessages(
           options.parentId,
         )
       : queryNewestTimelineRows(db, options.channelId, {
-          limit: options.limit ?? DEFAULT_TIMELINE_LENGTH,
+          limit: Math.max(
+            options.limit ?? DEFAULT_TIMELINE_LENGTH,
+            countTimelineBackTo(db, options.channelId, options.reachesMessageId ?? "") + 1,
+          ),
           backToMs: options.reachesBackToMs ?? Infinity,
         });
 

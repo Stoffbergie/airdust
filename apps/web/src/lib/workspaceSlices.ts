@@ -7,10 +7,14 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
-/** Read-only note or reminder opened from global search when no inbox row exists. */
+import type { OpenedItem } from "./useOpenedItemLoader.ts";
+
+/** What fills the reading pane when the opened item has no inbox row of its own. */
 export type SelectedKnowledgeItem =
   | { readonly kind: "note"; readonly note: NoteSummaryView }
   | { readonly kind: "reminder"; readonly reminder: ReminderSummaryView }
+  | { readonly kind: "loading" }
+  | { readonly kind: "missing" }
   | null;
 
 const DEFAULT_PERMISSIONS: SystemPermissionsState = {
@@ -97,6 +101,7 @@ function resolveInboxSelection(
     readonly accountFilter: string | null;
     readonly selectedInboxId: string | null;
     readonly inspectedHistoryId: string | null;
+    readonly openedItem: OpenedItem | null;
   },
 ): {
   readonly selectedInboxItem: InboxItemView | null;
@@ -116,14 +121,16 @@ function resolveInboxSelection(
       ? selection.inspectedHistoryId
       : null;
   if (historyId !== null) {
-    const matchedHistory = snapshot.allInboxItems.find((item) => item.id === historyId);
-    if (matchedHistory !== undefined) {
-      return { selectedInboxItem: matchedHistory, selectedKnowledgeItem: null };
-    }
     const knowledge = findKnowledgeHit(snapshot, historyId);
     if (knowledge !== null) {
       return { selectedInboxItem: null, selectedKnowledgeItem: knowledge };
     }
+    if (selection.openedItem === null) {
+      return { selectedInboxItem: null, selectedKnowledgeItem: { kind: "loading" } };
+    }
+    return selection.openedItem.item === null
+      ? { selectedInboxItem: null, selectedKnowledgeItem: { kind: "missing" } }
+      : { selectedInboxItem: selection.openedItem.item, selectedKnowledgeItem: null };
   }
   return { selectedInboxItem: visibleInboxItems[0] ?? null, selectedKnowledgeItem: null };
 }
@@ -135,6 +142,7 @@ export function deriveSnapshotSlices(
     readonly accountFilter: string | null;
     readonly selectedInboxId: string | null;
     readonly inspectedHistoryId: string | null;
+    readonly openedItem: OpenedItem | null;
   },
 ) {
   if (snapshot === null) {

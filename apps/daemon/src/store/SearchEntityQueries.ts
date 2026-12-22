@@ -150,6 +150,8 @@ function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>
     `SELECT a.id, a.filename FROM attachments a
      WHERE a.account_id IN (${sqlPlaceholders(accountIds)}) AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
        AND ${buildVisibleChatCondition("a")}
+       AND NOT (a.source = 'mail' AND a.thread_id IN (
+         SELECT thread_id FROM inbox_items WHERE state = 'deleted'))
      ORDER BY a.created_at DESC`,
     ...accountIds,
   )
@@ -159,6 +161,18 @@ function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>
     })
     .slice(0, MAX_ENTITY_HITS)
     .map((row) => row.id);
+}
+
+/** Mail opens at the message itself, straight from its Apple Mail folder without an inbox row. */
+export function resolveSearchTargetId(row: {
+  readonly source: string;
+  readonly item_id: string;
+  readonly external_id: string;
+  readonly inbox_id: string | null;
+}): string {
+  if (row.source === "teams" || row.source === "slack") return row.item_id;
+  if (row.source !== "mail") return row.inbox_id ?? row.item_id;
+  return row.inbox_id === null ? `folder-row-${row.external_id}` : row.item_id;
 }
 
 /** Searches attachment file names, newest first, leaving out images embedded in a message. */
@@ -176,11 +190,14 @@ export function searchAttachments(
     readonly item_id: string;
     readonly container_id: string | null;
     readonly inbox_id: string | null;
+    readonly external_id: string;
+    readonly parent_item_id: string | null;
   }>(
     ctx.db,
     `SELECT a.id, a.filename, a.mime_type, a.size_bytes, a.source, a.item_id, a.container_id,
+            i.external_id, i.parent_item_id,
             (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = a.thread_id LIMIT 1) AS inbox_id
-     FROM attachments a WHERE a.id IN (${sqlPlaceholders(ids)}) ORDER BY a.created_at DESC`,
+     FROM attachments a JOIN items i ON i.id = a.item_id WHERE a.id IN (${sqlPlaceholders(ids)}) ORDER BY a.created_at DESC`,
     ...ids,
   ).map((row) => {
     const isChat = row.source === "teams" || row.source === "slack";
@@ -190,7 +207,10 @@ export function searchAttachments(
       sizeLabel: formatBytesLabel(row.size_bytes),
       mimeType: row.mime_type,
       targetSection: isChat ? "chats" : "inbox",
-      targetId: (isChat ? row.container_id : row.inbox_id) ?? row.item_id,
+      targetId: resolveSearchTargetId(row),
+      itemId: row.item_id,
+      channelId: row.container_id ?? undefined,
+      threadParentId: row.parent_item_id ?? undefined,
     };
   });
 }

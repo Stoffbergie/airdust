@@ -28,9 +28,20 @@ export const AttachmentView = Schema.Struct({
 });
 export type AttachmentView = typeof AttachmentView.Type;
 
+/** Where the user put an item. Only known for an item opened by id. */
+export const InboxTriageState = Schema.Literals([
+  "open",
+  "snoozed",
+  "settled",
+  "archived",
+  "deleted",
+]);
+export type InboxTriageState = typeof InboxTriageState.Type;
+
 /** Narrow hot row projected into the Unified Inbox list. */
 export const InboxItemView = Schema.Struct({
   id: Schema.String,
+  triageState: Schema.optional(InboxTriageState),
   kind: InboxItemKind,
   source: SourceKind,
   accountId: Schema.String,

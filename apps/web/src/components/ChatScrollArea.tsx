@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 
 import { useConversationReading } from "../lib/useConversationReading.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
-import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 
 interface ChatScrollAreaProps {
   readonly channelId: string;
@@ -12,6 +12,7 @@ interface ChatScrollAreaProps {
   readonly isOpened?: boolean | undefined;
   readonly hasOlderMessages?: boolean | undefined;
   readonly onLoadOlder?: (() => Promise<void>) | undefined;
+  readonly openedMessage?: FocusedChatMessage | null | undefined;
   readonly children: ReactNode;
 }
 
@@ -23,6 +24,7 @@ export function ChatScrollArea({
   isOpened = true,
   hasOlderMessages = false,
   onLoadOlder,
+  openedMessage = null,
   children,
 }: ChatScrollAreaProps) {
   const newestMessageId = messages.at(-1)?.id ?? "";
@@ -40,6 +42,7 @@ export function ChatScrollArea({
   const scroll = useTimelineScroll({
     oldestMessageId: messages[0]?.id ?? "",
     newestMessageId,
+    openedMessage,
     onNearStart: loadOlder,
   });
   useConversationReading({

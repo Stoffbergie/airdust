@@ -13,6 +13,7 @@ import { toDateKey } from "./calendarDates.ts";
 import { useCalendarData } from "./useCalendarLoaders.ts";
 import { useChatLoader } from "./useChatLoader.ts";
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
+import { useOpenedItemLoader } from "./useOpenedItemLoader.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
 import {
   prefetchMailDetail,
@@ -122,27 +123,16 @@ function buildActionsForWorkspace(args: {
   readonly slices: ReturnType<typeof deriveSnapshotSlices>;
   readonly visibleInboxItems: ReadonlyArray<InboxItemView>;
   readonly refreshSnapshot: () => Promise<void>;
-  readonly chatLoad: ReturnType<typeof useChatLoader>;
   readonly inboxLoad: ReturnType<typeof useInboxItemLoader>;
 }) {
-  const {
-    allowSend,
-    allowWriteback,
-    ui,
-    slices,
-    visibleInboxItems,
-    refreshSnapshot,
-    chatLoad,
-    inboxLoad,
-  } = args;
+  const { allowSend, allowWriteback, ui, slices, visibleInboxItems, refreshSnapshot, inboxLoad } =
+    args;
   return createWorkspaceActions({
     allowSend,
     allowWriteback,
     accounts: slices.accounts,
     agents: slices.agents,
     refreshSnapshot,
-    refreshActiveChat: chatLoad.refreshActiveChat,
-    activeThreadParentId: ui.activeThreadParentId,
     setMailDetail: inboxLoad.setMailDetail,
     setRsvpHorizon: inboxLoad.setRsvpHorizon,
     setSelectedInboxId: ui.setSelectedInboxId,
@@ -156,6 +146,10 @@ function buildActionsForWorkspace(args: {
     setActiveChannelId: (id) => {
       ui.setActiveChannelId(id);
       ui.setActiveThreadParentId(null);
+    },
+    focusChatMessage: (messageId, threadParentId) => {
+      ui.setActiveThreadParentId(threadParentId);
+      ui.setFocusedChatMessage({ messageId, threadParentId });
     },
     setLastConnectedToken: ui.setLastConnectedToken,
   });
@@ -191,17 +185,15 @@ export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
   const { peekCache, requestHoverPeek } = useHoverPeekCache();
   const { snapshot, revision, connectionLost, loadError, refreshSnapshot } = useDaemonSnapshot();
-  const slices = deriveSnapshotSlices(snapshot, {
-    accountFilter: ui.accountFilter,
-    selectedInboxId: ui.selectedInboxId,
-    inspectedHistoryId: ui.inspectedHistoryId,
-  });
+  const openedItem = useOpenedItemLoader(ui.inspectedHistoryId, revision);
+  const slices = deriveSnapshotSlices(snapshot, { ...ui, openedItem });
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
   const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), ui.setActiveModal);
   const chatLoad = useChatLoader({
     section: ui.section,
     activeChannelId: ui.activeChannelId,
     activeThreadParentId: ui.activeThreadParentId,
+    openedMessage: ui.focusedChatMessage,
     revision,
   });
   const folderItems = useMailFolderLoader(ui.activeMailFolder, revision);
@@ -217,7 +209,6 @@ export function useAirdustWorkspace() {
     slices,
     visibleInboxItems: feed.visibleInboxItems,
     refreshSnapshot,
-    chatLoad,
     inboxLoad,
   });
   const chatMessages = ui.section === "chats" ? chatLoad.chatMessages : inboxLoad.inboxChatMessages;

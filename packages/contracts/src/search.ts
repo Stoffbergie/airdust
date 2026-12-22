@@ -18,6 +18,7 @@ export const SearchHitView = Schema.Struct({
   avatarUrl: Schema.optional(Schema.String),
   senderEmail: Schema.optional(Schema.String),
   channelId: Schema.optional(Schema.String),
+  threadParentId: Schema.optional(Schema.String),
   calendarDayNum: Schema.optional(Schema.Number),
   targetSection: Schema.Literals(["inbox", "chats", "calendar", "agents"]),
   targetId: Schema.String,
@@ -49,6 +50,9 @@ export const GlobalSearchResponse = Schema.Struct({
       mimeType: Schema.String,
       targetSection: Schema.Literals(["inbox", "chats"]),
       targetId: Schema.String,
+      itemId: Schema.String,
+      channelId: Schema.optional(Schema.String),
+      threadParentId: Schema.optional(Schema.String),
     }),
   ),
 });

@@ -44,20 +44,12 @@ async function runChatSessionUnlock(
   }
 }
 
-async function cancelStagedChat(
-  ctx: WorkspaceActionContext,
-  args: {
-    readonly channelId: string;
-    readonly parentId?: string | undefined;
-    readonly outboxId: string;
-  },
-): Promise<void> {
+async function cancelStagedChat(ctx: WorkspaceActionContext, outboxId: string): Promise<void> {
   try {
     const res = await callDaemonRpc<{ readonly cancelled?: boolean }>("chat.cancelMessage", {
-      outboxId: args.outboxId,
+      outboxId,
     });
     await ctx.refreshSnapshot();
-    await ctx.refreshActiveChat(args.channelId, args.parentId ?? ctx.activeThreadParentId);
     toast(res.cancelled === false ? "Message already sent" : "Message cancelled");
   } catch (err) {
     toastRpcError(err, "Failed to cancel message");
@@ -84,14 +76,13 @@ export function createChatActions(ctx: WorkspaceActionContext) {
           attachmentNames: attachments?.map((a) => a.name),
         });
         await ctx.refreshSnapshot();
-        await ctx.refreshActiveChat(channelId, parentId ?? ctx.activeThreadParentId);
         if (res.state === "pending_undo" && res.outboxId !== undefined) {
           const outboxId = res.outboxId;
           toast(parentId !== undefined ? "Sending thread reply…" : "Sending message…", {
             action: {
               label: "Undo",
               onAction: () => {
-                void cancelStagedChat(ctx, { channelId, parentId, outboxId });
+                void cancelStagedChat(ctx, outboxId);
               },
             },
           });
@@ -104,11 +95,10 @@ export function createChatActions(ctx: WorkspaceActionContext) {
         return false;
       }
     },
-    toggleChatReaction: (channelId: string, itemId: string, emoji: string) => {
+    toggleChatReaction: (itemId: string, emoji: string) => {
       void (async () => {
         try {
           await callDaemonRpc("chat.toggleReaction", { itemId, emoji });
-          await ctx.refreshActiveChat(channelId, ctx.activeThreadParentId);
         } catch (err) {
           toastRpcError(err, "Failed to update reaction");
         }
