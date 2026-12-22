@@ -1,0 +1,58 @@
+const STORAGE_PREFIX = "airdust.draft.";
+const listeners = new Set<() => void>();
+const memory = new Map<string, string>();
+
+/** Reads what is stored for a draft, or an empty text. */
+export function readRaw(key: string): string {
+  const held = memory.get(key);
+  if (held !== undefined) return held;
+  try {
+    return window.localStorage.getItem(STORAGE_PREFIX + key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Stores a draft, also when the browser refuses to, for as long as the window is open. */
+export function writeRaw(key: string, raw: string): void {
+  memory.set(key, raw);
+  try {
+    if (raw.length === 0) window.localStorage.removeItem(STORAGE_PREFIX + key);
+    else window.localStorage.setItem(STORAGE_PREFIX + key, raw);
+  } catch {
+    void 0;
+  }
+  notify();
+}
+
+/** Tells everything on screen that drafts changed. */
+export function notify(): void {
+  for (const listener of listeners) listener();
+}
+
+export function parseSaved<T>(raw: string, fallback: T): T {
+  if (raw.length === 0) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Lists the keys that start with this text, stored now or in an earlier session. */
+export function listSavedKeys(prefix: string): ReadonlyArray<string> {
+  let stored: Array<string> = [];
+  try {
+    stored = Object.keys(window.localStorage)
+      .filter((key) => key.startsWith(STORAGE_PREFIX))
+      .map((key) => key.slice(STORAGE_PREFIX.length));
+  } catch {
+    void 0;
+  }
+  return [...new Set([...stored, ...memory.keys()])].filter((key) => key.startsWith(prefix));
+}

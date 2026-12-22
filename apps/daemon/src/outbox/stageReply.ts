@@ -1,13 +1,10 @@
 import { stageMailReply } from "../store/InboxMutations.ts";
+import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { saveQuote } from "./originalMail.ts";
 import { toReplySubject } from "./outboxPolicy.ts";
 import type { OutgoingFile } from "./outgoingFiles.ts";
-import {
-  findThreadMessage,
-  queryMailThreadWithReplyTargets,
-  queryReplyThreading,
-} from "./replyContext.ts";
+import { findThreadMessage, queryReplyTargets, queryReplyThreading } from "./replyContext.ts";
 
 /** A reply as written, before it is tied to the message it answers. */
 export interface ReplyInput {
@@ -29,15 +26,16 @@ export function stageReplyToThread(
   input: ReplyInput,
 ): { readonly outboxId: string; readonly state: string } {
   const { replyToItemId, ...reply } = input;
-  const detail = queryMailThreadWithReplyTargets(store, input.inboxId);
+  const detail = queryMailThreadDetail(store.db, input.inboxId);
   const answered = findThreadMessage(detail?.messages, replyToItemId);
   const threading = queryReplyThreading(store, answered.id, detail?.subject ?? "");
   return stageMailReply(store, {
     ...reply,
-    to: input.to ?? detail?.replyTargets?.reply ?? "",
+    to: input.to ?? queryReplyTargets(store, answered)?.reply ?? "",
     subject: toReplySubject(threading.subject),
     inReplyTo: threading.inReplyTo,
     references: threading.references,
+    answeredItemId: answered.id,
     original: saveQuote(store, dataDir, answered.id),
   });
 }

@@ -1,10 +1,10 @@
 import type { MailReplyTargets, MailThreadDetail, MailThreadMessage } from "@airdust/contracts";
-import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
+import { findShownMessage, rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readShownMessage } from "../adapters/mail/attachmentReader.ts";
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
-import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
+import { queryMailThreadDetail, queryMailThreadMessage } from "../store/MailDetailQuery.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
@@ -80,27 +80,45 @@ function resolveReplyTargets(
   };
 }
 
-/** Works out who a reply to the newest message goes to, from its own headers. */
-function queryReplyTargets(store: StoreDb, detail: MailThreadDetail): MailReplyTargets | undefined {
-  const latest = detail.messages.at(-1);
-  if (latest === undefined) return undefined;
-  const headers = readMessageHeaders(store, latest.id);
+/** Works out who a reply to this message goes to, from its own headers. */
+export function queryReplyTargets(
+  store: StoreDb,
+  message: MailThreadMessage,
+): MailReplyTargets | undefined {
+  const headers = readMessageHeaders(store, message.id);
   const fromHeader = headerAddresses(headers, "from")[0];
-  const sender = fromHeader ?? parseMailAddresses(latest.senderEmail).addresses[0];
+  const sender = fromHeader ?? parseMailAddresses(message.senderEmail).addresses[0];
   if (sender === undefined) return undefined;
   const targets = resolveReplyTargets(headers, sender, ownMailAddresses(store));
-  return { ...targets, isSenderOnly: headers.size === 0 && latest.isPartial };
+  return { ...targets, isSenderOnly: headers.size === 0 && message.isPartial };
 }
 
-/** Loads a mail thread together with the recipients of a reply to it. */
+function withReplyTargets(store: StoreDb, message: MailThreadMessage): MailThreadMessage {
+  if (message.isDeferred === true) return message;
+  return { ...message, replyTargets: queryReplyTargets(store, message) };
+}
+
+/** Loads a mail thread with the recipients of a reply to each message that carries its body. */
 export function queryMailThreadWithReplyTargets(
   store: StoreDb,
   inboxId: string,
-  nowMs?: number,
+  nowMs: number,
 ): MailThreadDetail | undefined {
   const detail = queryMailThreadDetail(store.db, inboxId, nowMs);
   if (detail === undefined) return undefined;
-  return { ...detail, replyTargets: queryReplyTargets(store, detail) };
+  const messages = detail.messages.map((message) => withReplyTargets(store, message));
+  return { ...detail, messages };
+}
+
+/** Loads one message the thread left out, with the recipients of a reply to it. */
+export function queryMailMessageWithReplyTargets(
+  store: StoreDb,
+  inboxId: string,
+  messageId: string,
+  nowMs: number,
+): MailThreadMessage | undefined {
+  const message = queryMailThreadMessage(store.db, inboxId, messageId, nowMs);
+  return message && withReplyTargets(store, message);
 }
 
 /** Returns the message with this id, or the newest one when none was asked for. */
@@ -108,8 +126,7 @@ export function findThreadMessage(
   messages: ReadonlyArray<MailThreadMessage> = [],
   itemId: string | undefined,
 ): MailThreadMessage {
-  const message =
-    itemId === undefined ? messages.at(-1) : messages.find((entry) => entry.id === itemId);
+  const message = itemId === undefined ? messages.at(-1) : findShownMessage(messages, itemId);
   if (message === undefined) throw new Error("This message is no longer available");
   return message;
 }

@@ -119,6 +119,17 @@ export const MailFolderSummary = Schema.Struct({
 });
 export type MailFolderSummary = typeof MailFolderSummary.Type;
 
+/** Recipients of a reply and a reply-all, as `Name <address>` lists. */
+export const MailReplyTargets = Schema.Struct({
+  reply: Schema.String,
+  replyAllTo: Schema.String,
+  replyAllCc: Schema.String,
+  replyAllCount: Schema.Number,
+  /** The message is not on this Mac, so whom it asks to answer and who else got it is unknown. */
+  isSenderOnly: Schema.optional(Schema.Boolean),
+});
+export type MailReplyTargets = typeof MailReplyTargets.Type;
+
 /** One parsed message inside an email thread (lazy-loaded from `.emlx`). */
 export const MailThreadMessage = Schema.Struct({
   id: Schema.String,
@@ -139,19 +150,9 @@ export const MailThreadMessage = Schema.Struct({
   isPartial: Schema.Boolean,
   isDeferred: Schema.optional(Schema.Boolean),
   attachments: Schema.Array(AttachmentView),
+  replyTargets: Schema.optional(MailReplyTargets),
 });
 export type MailThreadMessage = typeof MailThreadMessage.Type;
-
-/** Recipients of a reply and a reply-all, as `Name <address>` lists. */
-export const MailReplyTargets = Schema.Struct({
-  reply: Schema.String,
-  replyAllTo: Schema.String,
-  replyAllCc: Schema.String,
-  replyAllCount: Schema.Number,
-  /** The message is not on this Mac, so whom it asks to answer and who else got it is unknown. */
-  isSenderOnly: Schema.optional(Schema.Boolean),
-});
-export type MailReplyTargets = typeof MailReplyTargets.Type;
 
 /** Full thread payload rendered by the Mail detail pane. */
 export const MailThreadDetail = Schema.Struct({
@@ -163,7 +164,6 @@ export const MailThreadDetail = Schema.Struct({
   accountSignature: Schema.String,
   subject: Schema.String,
   replyAllCount: Schema.Number,
-  replyTargets: Schema.optional(MailReplyTargets),
   messages: Schema.Array(MailThreadMessage),
   stagedReplies: Schema.Array(
     Schema.Struct({
