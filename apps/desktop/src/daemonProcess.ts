@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalTimers:off
+// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalTimers:off globalDate:off
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -22,9 +22,10 @@ interface DaemonHealth {
 }
 
 const DEFAULT_PORT = 4318;
-const HEALTH_POLL_ATTEMPTS = 80;
+const HEALTH_TIMEOUT_MS = 15_000;
 const HEALTH_POLL_INTERVAL_MS = 100;
-const STOP_POLL_ATTEMPTS = 30;
+const READY_TIMEOUT_MS = 75_000;
+const SHUTDOWN_REQUEST_ATTEMPTS = 3;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -56,7 +57,9 @@ function computeBinaryBuildId(binaryPath: string): string | null {
 
 async function fetchDaemonHealth(port: number): Promise<DaemonHealth> {
   try {
-    const res = await fetch(`http://127.0.0.1:${String(port)}/api/health`);
+    const res = await fetch(`http://127.0.0.1:${String(port)}/api/health`, {
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+    });
     if (!res.ok) {
       return { ok: false, buildId: "", requireHostConfirmation: false };
     }
@@ -74,30 +77,31 @@ async function fetchDaemonHealth(port: number): Promise<DaemonHealth> {
   }
 }
 
-/** Gracefully stops an owned local `airdustd` and waits for its socket and lock to clear. */
+function isConnectionRefused(err: unknown): boolean {
+  const cause = err instanceof Error ? err.cause : undefined;
+  return cause instanceof Error && "code" in cause && cause.code === "ECONNREFUSED";
+}
+
+/**
+ * Asks an owned local `airdustd` to stop. It may finish running work first, and the next daemon
+ * waits for it to let go of the data directory. A refused connection means it is already gone.
+ */
 export async function requestAuthenticatedDaemonShutdown(
-  dataDir: string,
   port: number,
   uiToken: string,
 ): Promise<boolean> {
-  try {
-    const res = await fetch(`http://127.0.0.1:${String(port)}/api/shutdown`, {
-      method: "POST",
-      headers: { "x-airdust-ui-token": uiToken },
-    });
-    if (!res.ok) {
-      return false;
+  for (let attempt = 0; attempt < SHUTDOWN_REQUEST_ATTEMPTS; attempt += 1) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${String(port)}/api/shutdown`, {
+        method: "POST",
+        headers: { "x-airdust-ui-token": uiToken },
+        signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+      });
+      return res.ok;
+    } catch (err) {
+      if (isConnectionRefused(err)) return true;
+      await sleep(HEALTH_POLL_INTERVAL_MS);
     }
-  } catch {
-    return false;
-  }
-  const lockPath = NodePath.join(dataDir, "daemon.lock");
-  for (let attempt = 0; attempt < STOP_POLL_ATTEMPTS; attempt += 1) {
-    const health = await fetchDaemonHealth(port);
-    if (!health.ok && !NodeFS.existsSync(lockPath)) {
-      return true;
-    }
-    await sleep(HEALTH_POLL_INTERVAL_MS);
   }
   return false;
 }
@@ -122,7 +126,7 @@ function spawnDetachedDaemon(options: {
   readonly dataDir: string;
   readonly port: number;
   readonly buildId: string | null;
-}): void {
+}): NodeChildProcess.ChildProcess {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     AIRDUST_DATA_DIR: options.dataDir,
@@ -140,7 +144,9 @@ function spawnDetachedDaemon(options: {
       detached: true,
       stdio: ["ignore", "ignore", logFd],
     });
+    child.on("error", (err) => process.stderr.write(`airdustd did not start: ${err.message}\n`));
     child.unref();
+    return child;
   } finally {
     if (typeof logFd === "number") {
       NodeFS.closeSync(logFd);
@@ -155,21 +161,35 @@ function isMatchingHealth(health: DaemonHealth, expectedBuildId: string | null):
   );
 }
 
+function hasExited(child: NodeChildProcess.ChildProcess): boolean {
+  return child.pid === undefined || child.exitCode !== null || child.signalCode !== null;
+}
+
 async function waitForReadyDaemon(
+  child: NodeChildProcess.ChildProcess,
   dataDir: string,
   port: number,
   expectedBuildId: string | null,
 ): Promise<DaemonEndpoint> {
-  for (let attempt = 0; attempt < HEALTH_POLL_ATTEMPTS; attempt += 1) {
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  while (Date.now() < deadline) {
     const token = readTokenFile(dataDir, "ui.token");
     const confirmToken = readTokenFile(dataDir, "confirm.token");
     const nextHealth = await fetchDaemonHealth(port);
     if (token !== null && confirmToken !== null && isMatchingHealth(nextHealth, expectedBuildId)) {
       return { port, uiToken: token, confirmToken, dataDir };
     }
+    if (hasExited(child)) {
+      throw new Error(
+        `Airdust’s background service stopped while starting. Details are in ${NodePath.join(dataDir, "daemon.log")}`,
+      );
+    }
     await sleep(HEALTH_POLL_INTERVAL_MS);
   }
-  throw new Error(`Timed out waiting for airdustd on 127.0.0.1:${String(port)}`);
+  child.kill();
+  throw new Error(
+    "Airdust’s background service took too long to start. Try opening Airdust again.",
+  );
 }
 
 /**
@@ -191,11 +211,11 @@ export async function ensureDaemonRunning(options: {
   const existingToken = readTokenFile(dataDir, "ui.token");
   const existingConfirmToken = readTokenFile(dataDir, "confirm.token");
   const health = await fetchDaemonHealth(port);
-  if (existingToken !== null && health.ok) {
+  if (existingToken !== null) {
     if (existingConfirmToken !== null && isMatchingHealth(health, expectedBuildId)) {
       return { port, uiToken: existingToken, confirmToken: existingConfirmToken, dataDir };
     }
-    const stopped = await requestAuthenticatedDaemonShutdown(dataDir, port, existingToken);
+    const stopped = await requestAuthenticatedDaemonShutdown(port, existingToken);
     if (!stopped) {
       if (process.platform === "darwin" || existingConfirmToken === null) {
         throw new Error("Could not replace outdated airdustd instance on loopback port");
@@ -207,12 +227,12 @@ export async function ensureDaemonRunning(options: {
   if (!NodeFS.existsSync(options.daemonBinaryPath)) {
     throw new Error(`Bundled airdustd binary not found at ${options.daemonBinaryPath}`);
   }
-  spawnDetachedDaemon({
+  const child = spawnDetachedDaemon({
     daemonBinaryPath: options.daemonBinaryPath,
     calendarHelperPath: options.calendarHelperPath,
     dataDir,
     port,
     buildId: expectedBuildId,
   });
-  return waitForReadyDaemon(dataDir, port, expectedBuildId);
+  return waitForReadyDaemon(child, dataDir, port, expectedBuildId);
 }
