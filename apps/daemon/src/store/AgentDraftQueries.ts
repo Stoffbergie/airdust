@@ -4,10 +4,7 @@ import type {
   AccountId,
   AccountSummary,
   AdapterFreshness,
-  AgentActivityView,
-  AgentConnectionView,
   AgentDraftDetailView,
-  AgentScopeView,
   AttachmentView,
   AvatarTint,
   DraftCitationView,
@@ -133,86 +130,6 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
           ? rawColor
           : undefined,
       icon: typeof rawIcon === "string" && rawIcon.length > 0 ? rawIcon : undefined,
-    };
-  });
-}
-
-function summarizeAgentStatus(
-  client: string,
-  revoked: boolean,
-  scopes: ReadonlyArray<AgentScopeView>,
-): string {
-  if (revoked) {
-    return "Access revoked";
-  }
-  const enabledCount = scopes.filter((s) => s.enabled && s.privateLocked !== true).length;
-  if (enabledCount === 0) {
-    return "No sources enabled";
-  }
-  return `${client} · ${String(enabledCount)} ${enabledCount === 1 ? "source" : "sources"}`;
-}
-
-function queryAgentActivity(db: DatabaseSync, connectionId: string): Array<AgentActivityView> {
-  const actRows = sqlAll<{
-    readonly id: string;
-    readonly description: string;
-    readonly time_label: string;
-    readonly duration_ms: number | null;
-    readonly target_section: string;
-    readonly target_inbox_id: string | null;
-    readonly target_channel_id: string | null;
-  }>(
-    db,
-    `SELECT id, description, time_label, duration_ms, target_section, target_inbox_id, target_channel_id
-     FROM activity_log WHERE connection_id = ? ORDER BY created_at DESC LIMIT 12`,
-    connectionId,
-  );
-  return actRows.map((a) => ({
-    id: a.id,
-    description: a.description,
-    time: a.time_label,
-    durationMs: a.duration_ms ?? undefined,
-    targetSection: a.target_section as AgentActivityView["targetSection"],
-    targetInboxId: a.target_inbox_id ?? undefined,
-    targetChannelId: a.target_channel_id ?? undefined,
-  }));
-}
-
-/** Reads MAC-signed agent connections and their recent audit trail. */
-export function queryAgents(db: DatabaseSync): Array<AgentConnectionView> {
-  const rows = sqlAll<{
-    readonly id: string;
-    readonly name: string;
-    readonly client: string;
-    readonly scopes_json: string;
-    readonly last_active: string | null;
-    readonly revoked: number;
-    readonly auth_generation: number;
-    readonly approved_date: string;
-    readonly can_text: string;
-    readonly cannot_text: string;
-  }>(
-    db,
-    `SELECT id, name, client, scopes_json, last_active, revoked, auth_generation,
-            approved_date, can_text, cannot_text
-     FROM connections ORDER BY created_at DESC`,
-  );
-
-  return rows.map((r) => {
-    const scopes = parseJsonSafe<Array<AgentScopeView>>(r.scopes_json, []);
-    return {
-      id: r.id,
-      name: r.name,
-      client: r.client,
-      summary: summarizeAgentStatus(r.client, r.revoked === 1, scopes),
-      lastActive: r.last_active ?? undefined,
-      revoked: r.revoked === 1,
-      authGeneration: r.auth_generation,
-      approvedDate: r.approved_date,
-      can: r.can_text,
-      cannot: r.cannot_text,
-      scopes,
-      activity: queryAgentActivity(db, r.id),
     };
   });
 }

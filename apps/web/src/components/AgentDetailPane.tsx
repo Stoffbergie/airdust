@@ -1,49 +1,32 @@
-import { Briefcase, CalendarDays, ChevronRight, User } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
-import type { AgentConnection, NavSection } from "../lib/workspaceTypes.ts";
+import type { AccountSummary, AgentConnection, NavSection } from "../lib/workspaceTypes.ts";
+import { AgentAccountList } from "./AgentAccountList.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
-import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface AgentDetailPaneProps {
   readonly agent: AgentConnection;
+  readonly accounts: ReadonlyArray<AccountSummary>;
   readonly revoked: boolean;
   readonly revokeStep: "idle" | "confirm" | "revoked";
   readonly onStartConfirm: () => void;
   readonly onCancelConfirm: () => void;
   readonly onConfirmRevoke: () => void;
   readonly onRestore: () => void;
-  readonly onToggleScope: (scopeId: string) => void;
+  readonly onChangeAccount: (accountId: string, enabled: boolean) => void;
   readonly onNavigateActivity: (section: NavSection, inboxId?: string) => void;
-}
-
-function ScopeLeadingIcon({
-  accountId,
-  privateLocked,
-}: {
-  readonly accountId: string;
-  readonly privateLocked?: boolean | undefined;
-}) {
-  if (accountId.startsWith("teams:")) {
-    return <SourceBrandIcon kind="teams" size={16} />;
-  }
-  if (accountId.startsWith("calendar:")) {
-    return <CalendarDays size={15} strokeWidth={1.85} className="shrink-0 text-ink-muted" />;
-  }
-  if (privateLocked === true) {
-    return <User size={15} strokeWidth={1.85} className="shrink-0 text-ink-muted" />;
-  }
-  return <Briefcase size={15} strokeWidth={1.85} className="shrink-0 text-ink-muted" />;
 }
 
 function RevokeControls({
   step,
+  canRestore,
   onStartConfirm,
   onCancelConfirm,
   onConfirmRevoke,
   onRestore,
 }: {
   readonly step: "idle" | "confirm" | "revoked";
+  readonly canRestore: boolean;
   readonly onStartConfirm: () => void;
   readonly onCancelConfirm: () => void;
   readonly onConfirmRevoke: () => void;
@@ -52,7 +35,7 @@ function RevokeControls({
   if (step === "confirm") {
     return (
       <div className="inline-flex items-center gap-2">
-        <span className="text-[12px] text-ink-secondary">Revoke enabled sources?</span>
+        <span className="text-[12px] text-ink-secondary">Revoke all access?</span>
         <ActionButton tone="secondary" size="sm" onClick={onCancelConfirm}>
           Cancel
         </ActionButton>
@@ -66,9 +49,11 @@ function RevokeControls({
     return (
       <div className="inline-flex items-center gap-2.5 text-[12.5px] font-medium text-ink-secondary">
         <span>Access revoked</span>
-        <ActionButton tone="secondary" size="sm" onClick={onRestore}>
-          Restore
-        </ActionButton>
+        {canRestore && (
+          <ActionButton tone="secondary" size="sm" onClick={onRestore}>
+            Restore
+          </ActionButton>
+        )}
       </div>
     );
   }
@@ -79,33 +64,11 @@ function RevokeControls({
   );
 }
 
-function ScopeControl({
-  scope,
-  revoked,
-  onToggle,
-}: {
-  readonly scope: AgentConnection["scopes"][number];
-  readonly revoked: boolean;
-  readonly onToggle: () => void;
-}) {
-  if (scope.privateLocked) {
-    return <span className="text-[12px] font-medium text-ink-muted">Private</span>;
+function describeAccess(agent: AgentConnection): string {
+  if (agent.isAltered) {
+    return "Nothing, because this connection was changed outside Airdust. Connect the assistant again.";
   }
-  const active = !revoked && scope.enabled;
-  const labelClass = active && scope.accessLabel.includes("draft") ? "text-ink" : "text-ink-muted";
-  return (
-    <div className="inline-flex items-center gap-3.5">
-      <span className={`text-[12px] font-medium ${labelClass}`}>
-        {active ? scope.accessLabel : "Off"}
-      </span>
-      <ToggleSwitch
-        checked={active}
-        disabled={revoked}
-        onChange={onToggle}
-        label={`Toggle ${scope.primary}`}
-      />
-    </div>
-  );
+  return agent.revoked ? "Nothing while access is revoked" : "Read and search the accounts below";
 }
 
 function AgentActivityList({
@@ -147,23 +110,25 @@ function AgentActivityList({
 
 export function AgentDetailPane({
   agent,
+  accounts,
   revoked,
   revokeStep,
   onStartConfirm,
   onCancelConfirm,
   onConfirmRevoke,
   onRestore,
-  onToggleScope,
+  onChangeAccount,
   onNavigateActivity,
 }: AgentDetailPaneProps) {
   return (
     <main className="airdust-sheet-canvas flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-7">
         <span className="text-[12.5px] text-ink-secondary">
-          {revoked ? "Access revoked · All local scopes paused" : agent.approvedDate}
+          {revoked ? "Access revoked" : agent.approvedDate}
         </span>
         <RevokeControls
           step={revokeStep}
+          canRestore={!agent.isAltered}
           onStartConfirm={onStartConfirm}
           onCancelConfirm={onCancelConfirm}
           onConfirmRevoke={onConfirmRevoke}
@@ -189,50 +154,26 @@ export function AgentDetailPane({
           <div className="mb-7 border-y border-hairline">
             <div className="grid grid-cols-[88px_1fr] gap-3.5 border-b border-hairline py-2.5 text-[14px]">
               <span className="font-semibold text-ink-muted">Can</span>
-              <span className="text-ink">
-                {revoked ? "No active local access while revoked" : agent.can}
-              </span>
+              <span className="text-ink">{describeAccess(agent)}</span>
             </div>
             <div className="grid grid-cols-[88px_1fr] gap-3.5 py-2.5 text-[14px]">
               <span className="font-semibold text-ink-muted">Cannot</span>
-              <span className="text-ink-secondary">{agent.cannot}</span>
+              <span className="text-ink-secondary">
+                Send, change or delete anything, or see an account that is off
+              </span>
             </div>
           </div>
 
           <div className="mb-7">
             <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
-              Sources this agent can see
+              Accounts this agent can read
             </div>
-            {agent.scopes.map((scope) => (
-              <div
-                key={scope.id}
-                className="flex items-center justify-between border-b border-hairline py-[13px] last:border-b-0"
-              >
-                <div className="flex items-center gap-2.5">
-                  <ScopeLeadingIcon
-                    accountId={scope.accountId}
-                    privateLocked={scope.privateLocked}
-                  />
-                  <div className="flex items-baseline gap-2">
-                    <span
-                      className={`text-[14px] font-medium ${
-                        scope.privateLocked || !scope.enabled || revoked
-                          ? "text-ink-muted"
-                          : "text-ink"
-                      }`}
-                    >
-                      {scope.primary}
-                    </span>
-                    <span className="text-[12.5px] text-ink-muted">{scope.sourceKind}</span>
-                  </div>
-                </div>
-                <ScopeControl
-                  scope={scope}
-                  revoked={revoked}
-                  onToggle={() => onToggleScope(scope.id)}
-                />
-              </div>
-            ))}
+            <AgentAccountList
+              accounts={accounts}
+              allowedIds={agent.accountIds}
+              disabled={revoked || agent.isAltered}
+              onChange={onChangeAccount}
+            />
           </div>
 
           <AgentActivityList activity={agent.activity} onNavigateActivity={onNavigateActivity} />

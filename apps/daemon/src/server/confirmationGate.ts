@@ -1,9 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeCrypto from "node:crypto";
 
-import type { AgentScopeView } from "@airdust/contracts";
-
-import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
+import { type GrantableAccount, queryGrantableAccounts } from "../store/AgentConnectionQueries.ts";
+import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { timingSafeTokenMatch } from "./httpHelpers.ts";
 
@@ -51,9 +50,14 @@ function canonicalParamsHash(params: Record<string, unknown>): string {
 function loadConnectionSummary(store: StoreDb, agentId: string) {
   return sqlGet<{
     readonly name: string;
-    readonly scopes_json: string;
+    readonly account_ids_json: string;
     readonly revoked: number;
-  }>(store.db, `SELECT name, scopes_json, revoked FROM connections WHERE id = ?`, agentId);
+  }>(store.db, `SELECT name, account_ids_json, revoked FROM connections WHERE id = ?`, agentId);
+}
+
+function describeAccount(account: GrantableAccount): string {
+  const name = sanitizeLabel(account.name, account.id);
+  return account.isPrivate ? `private ${name}` : name;
 }
 
 function evaluateConnectConfirmation(
@@ -64,16 +68,8 @@ function evaluateConnectConfirmation(
   const requested = Array.isArray(params["accountIds"])
     ? new Set(params["accountIds"].filter((v): v is string => typeof v === "string"))
     : new Set<string>();
-  const eligible = sqlAll<{
-    readonly id: string;
-    readonly address: string;
-    readonly display_name: string;
-  }>(
-    store.db,
-    `SELECT id, address, display_name FROM accounts WHERE enabled = 1 AND is_personal = 0 ORDER BY seq ASC`,
-  );
-  const granted = eligible.filter((acc) => requested.has(acc.id));
-  const fingerprint = JSON.stringify(granted.map((acc) => acc.id));
+  const granted = queryGrantableAccounts(store.db).filter((acc) => requested.has(acc.id));
+  const fingerprint = JSON.stringify(granted);
   if (granted.length === 0) {
     return {
       required: true,
@@ -81,11 +77,14 @@ function evaluateConnectConfirmation(
       fingerprint,
     };
   }
-  const labels = granted.map((acc) => sanitizeLabel(acc.address || acc.display_name, acc.id));
-  const summary =
-    labels.length <= 3
-      ? labels.join(", ")
-      : `${labels.slice(0, 3).join(", ")} (+${String(labels.length - 3)} more)`;
+  const privateFirst = [
+    ...granted.filter((acc) => acc.isPrivate),
+    ...granted.filter((acc) => !acc.isPrivate),
+  ];
+  const visibleCount = Math.max(3, granted.filter((acc) => acc.isPrivate).length);
+  const shown = privateFirst.slice(0, visibleCount).map(describeAccount).join(", ");
+  const hiddenCount = granted.length - visibleCount;
+  const summary = hiddenCount > 0 ? `${shown} (+${String(hiddenCount)} more)` : shown;
   return {
     required: true,
     reason: `connect agent ${clientLabel} with access to ${summary}`,
@@ -93,29 +92,26 @@ function evaluateConnectConfirmation(
   };
 }
 
-function evaluateToggleScopeConfirmation(
+function evaluateSetAccountConfirmation(
   store: StoreDb,
   params: Record<string, unknown>,
 ): ConfirmationRequirement {
-  const agentId = typeof params["agentId"] === "string" ? params["agentId"] : "";
-  const scopeId = typeof params["scopeId"] === "string" ? params["scopeId"] : "";
-  const conn = loadConnectionSummary(store, agentId);
-  if (conn === undefined) return { required: false };
-  const scopes = parseJsonSafe<Array<AgentScopeView>>(conn.scopes_json, []);
-  const target = scopes.find((s) => s.id === scopeId);
-  if (target === undefined) return { required: false };
-  if (target.privateLocked === true) {
-    throw new Error("Protected scope cannot be toggled directly");
-  }
-  if (target.enabled) {
+  if (params["enabled"] !== true) {
     return { required: false };
   }
-  const agentName = sanitizeLabel(conn.name, "agent");
-  const scopeLabel = sanitizeLabel(target.primary, "account");
+  const agentId = typeof params["agentId"] === "string" ? params["agentId"] : "";
+  const conn = loadConnectionSummary(store, agentId);
+  if (conn === undefined) {
+    throw new Error("This connection no longer exists");
+  }
+  const target = queryGrantableAccounts(store.db).find((acc) => acc.id === params["accountId"]);
+  if (target === undefined) {
+    throw new Error("This account is not available");
+  }
   return {
     required: true,
-    reason: `grant ${agentName} access to ${scopeLabel}`,
-    fingerprint: JSON.stringify([target.accountId, target.enabled]),
+    reason: `give ${sanitizeLabel(conn.name, "agent")} access to ${describeAccount(target)}`,
+    fingerprint: JSON.stringify([target, conn.account_ids_json]),
   };
 }
 
@@ -135,30 +131,6 @@ function evaluateSetRevokedConfirmation(
     required: true,
     reason: `restore access for ${sanitizeLabel(conn.name, "agent")}`,
     fingerprint: JSON.stringify([agentId, conn.revoked]),
-  };
-}
-
-function evaluateAccountUpdateConfirmation(
-  store: StoreDb,
-  params: Record<string, unknown>,
-): ConfirmationRequirement {
-  if (params["isPersonal"] !== false) {
-    return { required: false };
-  }
-  const accountId = typeof params["accountId"] === "string" ? params["accountId"] : "";
-  const acc = sqlGet<{
-    readonly address: string;
-    readonly display_name: string;
-    readonly is_personal: number;
-  }>(store.db, `SELECT address, display_name, is_personal FROM accounts WHERE id = ?`, accountId);
-  if (acc === undefined || acc.is_personal === 0) {
-    return { required: false };
-  }
-  const label = sanitizeLabel(acc.address || acc.display_name, accountId);
-  return {
-    required: true,
-    reason: `mark personal account ${label} as eligible for agent access`,
-    fingerprint: JSON.stringify([accountId, acc.is_personal]),
   };
 }
 
@@ -205,12 +177,10 @@ export function evaluateConfirmationRequirement(
   switch (method) {
     case "agents.connect":
       return evaluateConnectConfirmation(store, params);
-    case "agents.toggleScope":
-      return evaluateToggleScopeConfirmation(store, params);
+    case "agents.setAccount":
+      return evaluateSetAccountConfirmation(store, params);
     case "agents.setRevoked":
       return evaluateSetRevokedConfirmation(store, params);
-    case "accounts.update":
-      return evaluateAccountUpdateConfirmation(store, params);
     case "system.setSafetyMode":
       return evaluateSafetyModeConfirmation(mode, params);
     default:

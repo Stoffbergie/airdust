@@ -40,3 +40,8 @@ export function packEventRowid(createdAtMs: number, tie: number): number {
   const sec = Math.min(MAX_SAFE_EVENT_SEC, Math.max(0, rawSec));
   return sec * TIE_BITS_MULTIPLIER + (tie & TIE_MASK);
 }
+
+/** True for the stand-in row shown for a chat app that has not been unlocked yet. */
+export function isPlaceholderAccount(accountId: string): boolean {
+  return accountId.endsWith(":detected");
+}

@@ -1,119 +1,91 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
-import type { AgentScopeView, ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
+import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 
+import {
+  hasValidSignature,
+  queryGrantableAccounts,
+  type SignedConnectionRow,
+  toMacRecord,
+} from "./AgentConnectionQueries.ts";
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import { hashBearerToken, type StoreDb } from "./StoreDb.ts";
 
-interface ConnAuthRow {
-  readonly id: string;
-  readonly token_hash: string;
-  readonly account_ids_json: string;
-  readonly groups_json: string;
-  readonly send_policy: string;
-  readonly scopes_json: string;
-  readonly revoked: number;
-  readonly auth_generation: number;
-}
-
-function loadConnectionRow(store: StoreDb, agentId: string): ConnAuthRow | undefined {
-  return sqlGet<ConnAuthRow>(
+function loadConnectionRow(store: StoreDb, agentId: string): SignedConnectionRow {
+  const row = sqlGet<SignedConnectionRow>(
     store.db,
-    `SELECT id, token_hash, account_ids_json, groups_json, send_policy, scopes_json, revoked, auth_generation
+    `SELECT id, token_hash, account_ids_json, groups_json, send_policy, revoked, auth_generation, mac
      FROM connections WHERE id = ?`,
     agentId,
   );
+  if (row === undefined) {
+    throw new Error("This connection no longer exists");
+  }
+  return row;
 }
 
-/** Toggles one non-locked scope on an agent connection and re-signs the full MAC. */
-export function toggleAgentScope(
+function saveSignedConnection(
   store: StoreDb,
-  options: { readonly agentId: string; readonly scopeId: string },
+  row: SignedConnectionRow,
+  change: { readonly accountIds?: ReadonlyArray<string>; readonly revoked?: boolean },
 ): void {
-  const row = loadConnectionRow(store, options.agentId);
-  if (row === undefined) return;
-  const parsed = parseJsonSafe<Array<AgentScopeView>>(row.scopes_json, []);
-  const target = parsed.find((s) => s.id === options.scopeId);
-  if (target === undefined || target.privateLocked === true) {
-    throw new Error("Protected scope cannot be toggled directly");
+  if (!hasValidSignature(store, row)) {
+    throw new Error("This connection was changed outside Airdust. Connect the assistant again.");
   }
-  const scopes = parsed.map((s) => (s.id === options.scopeId ? { ...s, enabled: !s.enabled } : s));
-  const nextGen = row.auth_generation + 1;
-  const accountIdsJson = JSON.stringify(scopes.filter((s) => s.enabled).map((s) => s.accountId));
-  const mac = store.signConnectionRecord({
-    id: row.id,
-    authGeneration: nextGen,
-    revoked: row.revoked,
-    tokenHash: row.token_hash,
-    accountIdsJson,
-    groupsJson: row.groups_json,
-    sendPolicy: row.send_policy,
-  });
+  const next: SignedConnectionRow = {
+    ...row,
+    account_ids_json:
+      change.accountIds === undefined ? row.account_ids_json : JSON.stringify(change.accountIds),
+    revoked: change.revoked === undefined ? row.revoked : Number(change.revoked),
+    auth_generation: row.auth_generation + 1,
+  };
   store.db
     .prepare(
-      `UPDATE connections SET scopes_json = ?, account_ids_json = ?, auth_generation = ?, mac = ? WHERE id = ?`,
+      `UPDATE connections SET account_ids_json = ?, revoked = ?, auth_generation = ?, mac = ? WHERE id = ?`,
     )
-    .run(JSON.stringify(scopes), accountIdsJson, nextGen, mac, options.agentId);
+    .run(
+      next.account_ids_json,
+      next.revoked,
+      next.auth_generation,
+      store.signConnectionRecord(toMacRecord(next)),
+      row.id,
+    );
   store.bumpRevision();
 }
 
-/** Revokes or restores an agent connection, bumping `auth_generation` and re-signing the full MAC. */
+/** Gives or takes away one account on a connection and re-signs its account list. */
+export function setAgentAccount(
+  store: StoreDb,
+  options: { readonly agentId: string; readonly accountId: string; readonly enabled: boolean },
+): void {
+  const row = loadConnectionRow(store, options.agentId);
+  const others = parseJsonSafe<Array<string>>(row.account_ids_json, []).filter(
+    (id) => id !== options.accountId,
+  );
+  if (!options.enabled) {
+    saveSignedConnection(store, row, { accountIds: others });
+    return;
+  }
+  if (!queryGrantableAccounts(store.db).some((acc) => acc.id === options.accountId)) {
+    throw new Error("This account is not available");
+  }
+  saveSignedConnection(store, row, { accountIds: [...others, options.accountId] });
+}
+
+/** Revokes or restores a connection. An altered connection can be revoked but never restored. */
 export function setAgentRevoked(
   store: StoreDb,
   options: { readonly agentId: string; readonly revoked: boolean },
 ): void {
   const row = loadConnectionRow(store, options.agentId);
-  if (row === undefined) return;
-  const nextGen = row.auth_generation + 1;
-  const nextRevoked = options.revoked ? 1 : 0;
-  const mac = store.signConnectionRecord({
-    id: row.id,
-    authGeneration: nextGen,
-    revoked: nextRevoked,
-    tokenHash: row.token_hash,
-    accountIdsJson: row.account_ids_json,
-    groupsJson: row.groups_json,
-    sendPolicy: row.send_policy,
-  });
-  store.db
-    .prepare(`UPDATE connections SET revoked = ?, auth_generation = ?, mac = ? WHERE id = ?`)
-    .run(nextRevoked, nextGen, mac, options.agentId);
-  store.bumpRevision();
-}
-
-function buildScopesFromAccounts(
-  store: StoreDb,
-  id: string,
-  accountIds: ReadonlyArray<string>,
-): Array<AgentScopeView> {
-  const accounts = sqlAll<{
-    readonly id: string;
-    readonly source: string;
-    readonly display_name: string;
-    readonly address: string;
-    readonly is_personal: number;
-  }>(
-    store.db,
-    `SELECT id, source, display_name, address, is_personal FROM accounts WHERE enabled = 1 ORDER BY seq ASC`,
-  );
-  const explicitSet = new Set(accountIds);
-  return accounts.map((acc, idx) => {
-    const isPersonal = acc.is_personal === 1;
-    let accessLabel = "Read only";
-    if (isPersonal) accessLabel = "Private";
-    else if (acc.source === "mail") accessLabel = "Read & draft";
-    return {
-      id: `${id}-s${String(idx)}`,
-      accountId: acc.id,
-      primary: acc.address || acc.display_name,
-      sourceKind: isPersonal ? `Personal ${acc.source}` : acc.display_name,
-      accessLabel,
-      enabled: !isPersonal && explicitSet.has(acc.id),
-      privateLocked: isPersonal ? true : undefined,
-    };
-  });
+  if (options.revoked && !hasValidSignature(store, row)) {
+    store.db.prepare(`UPDATE connections SET revoked = 1, mac = '' WHERE id = ?`).run(row.id);
+    store.bumpRevision();
+    return;
+  }
+  saveSignedConnection(store, row, { revoked: options.revoked });
 }
 
 /** Mints a new HMAC-signed local agent connection and returns its one-time bearer token. */
@@ -125,41 +97,37 @@ export function connectNewAgent(
   },
 ): { readonly agentId: string; readonly token: string } {
   const id = `agent-${NodeCrypto.randomUUID().slice(0, 6)}`;
-  const scopes = buildScopesFromAccounts(store, id, options.accountIds);
-  const accountIdsJson = JSON.stringify(scopes.filter((s) => s.enabled).map((s) => s.accountId));
   const rawToken = `ad_${NodeCrypto.randomBytes(24).toString("hex")}`;
-  const tokenHash = hashBearerToken(rawToken);
-  const groupsJson = '["read","draft"]';
-  const sendPolicy = "known-only";
-  const mac = store.signConnectionRecord({
+  const requested = new Set(options.accountIds);
+  const record = {
     id,
-    authGeneration: 1,
+    tokenHash: hashBearerToken(rawToken),
+    accountIdsJson: JSON.stringify(
+      queryGrantableAccounts(store.db)
+        .map((acc) => acc.id)
+        .filter((accountId) => requested.has(accountId)),
+    ),
+    groupsJson: '["read"]',
+    sendPolicy: "known-only",
     revoked: 0,
-    tokenHash,
-    accountIdsJson,
-    groupsJson,
-    sendPolicy,
-  });
-
+    authGeneration: 1,
+  };
   store.db
     .prepare(
       `INSERT INTO connections(
-         id, name, client, token_hash, account_ids_json, groups_json, send_policy, scopes_json,
+         id, name, client, token_hash, account_ids_json, groups_json, send_policy,
          last_active, revoked, auth_generation, approved_date, can_text, cannot_text, mac, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Just now', 0, 1, 'Approved locally · Today',
-         'Read enabled local sources and prepare draft replies for your review',
-         'Send messages on its own, change calendar events, or read private accounts', ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Just now', 0, 1, 'Approved locally · Today', '', '', ?, ?)`,
     )
     .run(
       id,
       `${options.clientLabel} workspace`,
       options.clientLabel,
-      tokenHash,
-      accountIdsJson,
-      groupsJson,
-      sendPolicy,
-      JSON.stringify(scopes),
-      mac,
+      record.tokenHash,
+      record.accountIdsJson,
+      record.groupsJson,
+      record.sendPolicy,
+      store.signConnectionRecord(record),
       Date.now(),
     );
   store.bumpRevision();

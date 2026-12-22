@@ -107,9 +107,9 @@ function seedAgentConnections(store: StoreDb, nowMs: number): void {
   if (existing > 0) return;
   const insConn = store.db.prepare(
     `INSERT INTO connections(
-       id, name, client, token_hash, account_ids_json, groups_json, send_policy, scopes_json,
+       id, name, client, token_hash, account_ids_json, groups_json, send_policy,
        last_active, revoked, auth_generation, approved_date, can_text, cannot_text, mac, created_at
-     ) VALUES (?, ?, ?, ?, ?, ?, 'known-only', ?, ?, 0, 1, ?, ?, ?, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, 'known-only', ?, 0, 1, ?, '', '', ?, ?)`,
   );
   AGENT_CONNECTIONS_SEED.forEach((c, idx) => {
     const accJson = JSON.stringify(c.accounts);
@@ -130,11 +130,8 @@ function seedAgentConnections(store: StoreDb, nowMs: number): void {
       tokenHash,
       accJson,
       c.groups,
-      JSON.stringify(c.scopes),
       c.lastActive,
       c.approvedDate,
-      c.canText,
-      c.cannotText,
       mac,
       nowMs - (idx + 1) * 1000,
     );

@@ -43,7 +43,6 @@ interface OnboardingOverlayProps {
     readonly accountId: string;
     readonly enabled?: boolean | undefined;
     readonly label?: string | undefined;
-    readonly isPersonal?: boolean | undefined;
     readonly icon?: string | undefined;
   }) => void;
   readonly onRecheckPermissions: () => Promise<void>;
@@ -272,9 +271,6 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
         <ConnectAgentPanel
           accounts={props.accounts}
           showSteps={props.origin === "onboarding"}
-          onUnlockPersonalAccount={(accountId) =>
-            props.onUpdateAccount({ accountId, isPersonal: false })
-          }
           onBack={() => handleBack(openedFromChoose ? "choose" : "teams")}
           onSkip={props.origin === "agents" ? props.onCloseToAgents : props.onFinishOnboarding}
           onApprove={props.onConnectAgent}

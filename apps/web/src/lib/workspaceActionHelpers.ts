@@ -149,15 +149,12 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
       readonly accountId: string;
       readonly enabled?: boolean | undefined;
       readonly label?: string | undefined;
-      readonly isPersonal?: boolean | undefined;
       readonly icon?: string | undefined;
     }) => {
-      const existing = ctx.accounts.find((acc) => acc.id === input.accountId);
-      const unlockingPersonal = input.isPersonal === false && existing?.isPersonal === true;
       void runPrivilegedAction(ctx, {
         method: "accounts.update",
         params: { ...input },
-        requiresConfirmation: unlockingPersonal,
+        requiresConfirmation: false,
       });
     },
     recheckPermissions: async (): Promise<void> => {
@@ -189,15 +186,11 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
 
 export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
   return {
-    toggleAgentScope: (agentId: string, scopeId: string) => {
-      const agent = ctx.agents.find((a) => a.id === agentId);
-      const scope = agent?.scopes.find((s) => s.id === scopeId);
-      const widening = scope !== undefined && !scope.enabled;
+    setAgentAccount: (agentId: string, accountId: string, enabled: boolean) => {
       void runPrivilegedAction(ctx, {
-        method: "agents.toggleScope",
-        params: { agentId, scopeId },
-        requiresConfirmation: widening,
-        toastText: "Updated agent scope",
+        method: "agents.setAccount",
+        params: { agentId, accountId, enabled },
+        requiresConfirmation: enabled,
       });
     },
     setAgentRevoked: (agentId: string, revoked: boolean) => {

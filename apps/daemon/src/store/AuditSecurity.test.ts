@@ -175,7 +175,7 @@ describe("Live mode isolation & loopback security boundary", () => {
     }
   });
 
-  it("mints usable one-time hashed agent tokens, verifies full 7-field MAC, and locks private scopes", async () => {
+  it("mints usable one-time hashed agent tokens, verifies full 7-field MAC, and signs a private account the user chose", async () => {
     const dir = makeTempDir("airdust-agent-");
     const server = new DaemonServer({
       dataDir: dir,
@@ -237,11 +237,23 @@ describe("Live mode isolation & loopback security boundary", () => {
       expect(tampered.status).toBe(403);
 
       await expect(
-        server.runtime.dispatchUiRpc("agents.toggleScope", {
-          agentId: "inbox-assistant",
-          scopeId: "s-personal",
+        server.runtime.dispatchUiRpc("agents.setAccount", {
+          agentId: minted.agentId,
+          accountId: "mail:dirk@tidewell.co",
+          enabled: false,
         }),
-      ).rejects.toThrow(/Protected scope/);
+      ).rejects.toThrow(/changed outside Airdust/);
+
+      const other = (await server.runtime.dispatchUiRpc("agents.connect", {
+        clientLabel: "Private Test",
+        accountIds: ["mail:dirk@stoffberg.dev"],
+      })) as { readonly agentId: string };
+      const granted = sqlGet<{ readonly account_ids_json: string }>(
+        server.runtime.store.db,
+        `SELECT account_ids_json FROM connections WHERE id = ?`,
+        other.agentId,
+      );
+      expect(granted?.account_ids_json).toBe('["mail:dirk@stoffberg.dev"]');
     } finally {
       await server.stop();
     }

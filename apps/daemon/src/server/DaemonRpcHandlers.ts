@@ -81,11 +81,9 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   "workspace.snapshot": (ctx) => {
     const now = ctx.nowMs();
     wakeDueSnoozedItems(ctx.store, now);
-    return queryWorkspaceSnapshot(ctx.store.db, {
+    return queryWorkspaceSnapshot(ctx.store, {
       daemonVersion: ctx.daemonVersion,
       mode: ctx.mode,
-      allowSend: ctx.store.allowSend,
-      allowWriteback: ctx.store.allowWriteback,
       nowMs: now,
       liveSync: ctx.liveSyncState?.(),
     });

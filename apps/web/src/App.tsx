@@ -167,11 +167,12 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   return (
     <AgentsView
       agents={ws.agents}
+      accounts={ws.accounts}
       selectedAgentId={ws.selectedAgentId}
       lastConnectedToken={ws.lastConnectedToken}
       onDismissToken={() => ws.setLastConnectedToken(null)}
       onSelectAgent={ws.setSelectedAgentId}
-      onToggleScope={ws.toggleAgentScope}
+      onChangeAccount={ws.setAgentAccount}
       onSetRevoked={ws.setAgentRevoked}
       onConnectAgent={() => {
         ws.setSetupOrigin("agents");

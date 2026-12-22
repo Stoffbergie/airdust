@@ -3,7 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { Copy, Sun, X } from "lucide-react";
 import { useState } from "react";
 
-import type { AgentConnection, NavSection } from "../lib/workspaceTypes.ts";
+import type { AccountSummary, AgentConnection, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDetailPane } from "./AgentDetailPane.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -11,11 +11,12 @@ import { EmptyState } from "./ui/empty-state.tsx";
 
 interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
+  readonly accounts: ReadonlyArray<AccountSummary>;
   readonly selectedAgentId: string;
   readonly lastConnectedToken?: { readonly agentId: string; readonly token: string } | null;
   readonly onDismissToken?: () => void;
   readonly onSelectAgent: (id: string) => void;
-  readonly onToggleScope: (agentId: string, scopeId: string) => void;
+  readonly onChangeAccount: (agentId: string, accountId: string, enabled: boolean) => void;
   readonly onSetRevoked: (agentId: string, revoked: boolean) => void;
   readonly onConnectAgent: () => void;
   readonly onOpenSearch: () => void;
@@ -117,9 +118,7 @@ function AgentsListSidebar(props: {
                       {agent.revoked ? "Revoked" : agent.lastActive}
                     </span>
                   </div>
-                  <span className="text-[12.5px] text-ink-muted">
-                    {agent.revoked ? "No sources enabled" : agent.summary}
-                  </span>
+                  <span className="text-[12.5px] text-ink-muted">{agent.summary}</span>
                 </ListboxItem>
               );
             })}
@@ -177,6 +176,7 @@ export function AgentsView(props: AgentsViewProps) {
           )}
           <AgentDetailPane
             agent={activeAgent}
+            accounts={props.accounts}
             revoked={isRevoked}
             revokeStep={revokeStep}
             onStartConfirm={() => setConfirmingRevoke(true)}
@@ -186,7 +186,9 @@ export function AgentsView(props: AgentsViewProps) {
               props.onSetRevoked(activeAgent.id, true);
             }}
             onRestore={() => props.onSetRevoked(activeAgent.id, false)}
-            onToggleScope={(scopeId) => props.onToggleScope(activeAgent.id, scopeId)}
+            onChangeAccount={(accountId, enabled) =>
+              props.onChangeAccount(activeAgent.id, accountId, enabled)
+            }
             onNavigateActivity={props.onNavigateActivity}
           />
         </div>
