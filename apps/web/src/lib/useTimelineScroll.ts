@@ -82,9 +82,9 @@ export function useTimelineScroll(options: {
     const openedRow = findOpenedRow(content, openedMessage, shownMessageRef.current);
     if (openedRow !== null) {
       shownMessageRef.current = openedMessage;
-      followsNewestRef.current = false;
       showRow(viewport, openedRow);
-      setIsNewestVisible(distanceToEnd(viewport) < NEWEST_MARGIN_PX);
+      followsNewestRef.current = distanceToEnd(viewport) < NEWEST_MARGIN_PX;
+      setIsNewestVisible(followsNewestRef.current);
     } else if (followsNewestRef.current) {
       viewport.scrollTop = viewport.scrollHeight;
       setIsNewestVisible(true);

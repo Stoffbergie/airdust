@@ -11,7 +11,7 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 
 import { sqlAll } from "./queryRows.ts";
 import {
-  buildVisibleChatCondition,
+  buildVisibleItemCondition,
   resolveSearchTargetId,
   searchAttachments,
   searchCalendarMatches,
@@ -47,7 +47,6 @@ interface RawFtsRow {
   readonly container_id: string | null;
   readonly parent_item_id: string | null;
   readonly inbox_id: string | null;
-  readonly inbox_state: string | null;
   readonly sender_name: string;
   readonly sender_email: string;
   readonly sender_initials: string;
@@ -110,15 +109,14 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
 const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id, i.container_id,
   i.parent_item_id,
   (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id,
-  (SELECT inb.state FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_state,
   i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
   i.subject, i.snippet, i.created_at`;
 
 const NOT_A_LOCKED_NOTE = `i.id NOT IN (SELECT 'item-' || id FROM notes_index WHERE locked = 1)`;
 
 function buildVisibleCondition(ctx: SearchContext): string {
-  const visibleChat = buildVisibleChatCondition("i");
-  return ctx.isConnectionSearch ? `${visibleChat} AND ${NOT_A_LOCKED_NOTE}` : visibleChat;
+  const visibleItem = buildVisibleItemCondition("i");
+  return ctx.isConnectionSearch ? `${visibleItem} AND ${NOT_A_LOCKED_NOTE}` : visibleItem;
 }
 
 function queryNewestRows(
@@ -172,8 +170,7 @@ function searchSinglePartition(
     ...queryNewestRows(ctx, headTable, ftsExpr, 20),
     ...queryNewestRows(ctx, bodyTable, ftsExpr, 40),
   ]) {
-    const isDeletedMail = row.source === "mail" && row.inbox_state === "deleted";
-    if (row.account_id !== account.id || isDeletedMail) continue;
+    if (row.account_id !== account.id) continue;
     if (!rows.has(row.rowid)) rows.set(row.rowid, row);
   }
   return [...rows.values()].map((row, rankIndex) => mapFtsRowToHit(ctx, row, rankIndex));
