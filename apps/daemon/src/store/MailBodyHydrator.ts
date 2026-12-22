@@ -50,7 +50,7 @@ export function hydrateMailBodyFromEmlx(
       bodyHtml: undefined,
       toList: [fallbackTo],
       ccList: [],
-      isPartial: false,
+      isPartial: true,
       quotedText: undefined,
     };
   }
@@ -132,7 +132,7 @@ export function hydrateStoredMailBody(
     bodyHtml: undefined,
     toList: [fallbackTo],
     ccList: [],
-    isPartial: false,
+    isPartial: true,
     quotedText: undefined,
   };
 }

@@ -96,7 +96,9 @@ export function retryMissingMailBodies(store: StoreDb, nowMs: number, mailRoot?:
   for (const row of missing) {
     if (!/^\d+$/.test(row.external_id)) continue;
     const env = readMailFolderEnvelopeById(Number(row.external_id), mailRoot);
-    if (env?.emlxPath !== undefined) resolved.push({ row, emlxPath: env.emlxPath });
+    if (env?.emlxPath !== undefined && env.accountId === row.account_id) {
+      resolved.push({ row, emlxPath: env.emlxPath });
+    }
   }
   nextBodyOffsetByStore.set(
     store,

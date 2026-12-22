@@ -151,6 +151,18 @@ export function upsertMailInboxRow(
     );
 }
 
+/** Apple Mail reuses row numbers after an index rebuild, possibly for another account's message. */
+export function removeItemOfOtherAccount(store: StoreDb, itemId: string, accountId: string): void {
+  const stored = sqlGet<{ readonly account_id: string }>(
+    store.db,
+    `SELECT account_id FROM items WHERE id = ?`,
+    itemId,
+  );
+  if (stored !== undefined && stored.account_id !== accountId) {
+    store.deleteItem(itemId);
+  }
+}
+
 export function reconcileRemovedMailRows(store: StoreDb, membership: MailMembershipSets): void {
   const existingItems = sqlAll<{ readonly id: string; readonly external_id: string }>(
     store.db,

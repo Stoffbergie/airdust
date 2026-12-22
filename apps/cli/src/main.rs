@@ -144,27 +144,55 @@ fn read_data(reply: &str) -> Result<String, String> {
     Ok(parsed["data"].to_string())
 }
 
+fn describe_tool(name: &str, description: &str, properties: Value, required: Value) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "annotations": { "readOnlyHint": true },
+        "inputSchema": { "type": "object", "properties": properties, "required": required }
+    })
+}
+
 fn tool_manifest() -> Value {
+    let limit = json!({ "type": "integer", "description": "How many to return, 50 unless given, 200 at most" });
+    let date = |meaning: &str| json!({ "type": "string", "description": format!("{meaning}, like 2026-12-08 or 2026-12-08T14:00") });
     json!([
-        {
-            "name": "whoami",
-            "description": "Show which accounts this connection may read",
-            "inputSchema": { "type": "object", "properties": {} }
-        },
-        {
-            "name": "inbox_list",
-            "description": "List open inbox items in the allowed accounts",
-            "inputSchema": { "type": "object", "properties": {} }
-        },
-        {
-            "name": "search",
-            "description": "Search mail, chat, calendar, notes and reminders in the allowed accounts",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "query": { "type": "string" } },
-                "required": ["query"]
-            }
-        }
+        describe_tool(
+            "whoami",
+            "Show which accounts this connection may read",
+            json!({}),
+            json!([])
+        ),
+        describe_tool(
+            "inbox_list",
+            "List open inbox items in the allowed accounts, newest first",
+            json!({ "limit": limit }),
+            json!([])
+        ),
+        describe_tool(
+            "search",
+            "Search mail, chat, calendar, notes and reminders in the allowed accounts",
+            json!({ "query": { "type": "string" }, "limit": limit }),
+            json!(["query"])
+        ),
+        describe_tool(
+            "read",
+            "Read one mail thread, chat, event, note or reminder, using an id from another tool. A chat gives its newest messages; read the id of the first one to go further back",
+            json!({ "id": { "type": "string" } }),
+            json!(["id"])
+        ),
+        describe_tool(
+            "chats_list",
+            "List channels and direct messages, most recent first",
+            json!({}),
+            json!([])
+        ),
+        describe_tool(
+            "calendar_list",
+            "List calendar events, for the next seven days unless dates are given",
+            json!({ "from": date("Start"), "to": date("End, not included") }),
+            json!([])
+        )
     ])
 }
 
@@ -173,6 +201,9 @@ fn tool_method(tool: &str) -> Option<&'static str> {
         "whoami" => Some("whoami"),
         "inbox_list" => Some("inbox.list"),
         "search" => Some("search"),
+        "read" => Some("read"),
+        "chats_list" => Some("chats.list"),
+        "calendar_list" => Some("calendar.list"),
         _ => None,
     }
 }
@@ -258,6 +289,10 @@ fn usage() -> String {
          whoami            Show which accounts this token may read\n  \
          inbox             List open inbox items\n  \
          search <words>    Search the allowed accounts\n  \
+         read <id>         Read a mail thread, chat, event, note or reminder\n  \
+         chats             List channels and direct messages\n  \
+         calendar [from] [to]\n                    \
+         List events, for the next seven days unless dates are given\n  \
          mcp               Serve these as MCP tools over stdio\n  \
          health            Check that Airdust is running\n\n\
          The token is read from AIRDUST_TOKEN when --token is not given.",
@@ -295,6 +330,23 @@ fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
     (connection, positional)
 }
 
+fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, Value)> {
+    let operand = |index: usize| operands.get(index).map(String::as_str).unwrap_or_default();
+    let request = match command {
+        "whoami" => ("whoami", json!({})),
+        "inbox" => ("inbox.list", json!({})),
+        "search" => ("search", json!({ "query": operands.join(" ") })),
+        "read" => ("read", json!({ "id": operand(0) })),
+        "chats" => ("chats.list", json!({})),
+        "calendar" => (
+            "calendar.list",
+            json!({ "from": operand(0), "to": operand(1) }),
+        ),
+        _ => return None,
+    };
+    Some(request)
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--version" || arg == "-V") {
@@ -303,6 +355,7 @@ fn main() {
     }
     let (connection, positional) = parse_arguments(args);
     let command = positional.first().map(String::as_str).unwrap_or("help");
+    let operands = positional.get(1..).unwrap_or_default();
     let result = match command {
         "help" | "--help" | "-h" => {
             println!("{}", usage());
@@ -312,17 +365,17 @@ fn main() {
             run_mcp_stdio(&connection);
             return;
         }
-        "health" => send_unix_http(&connection.socket_path, "GET", "/local/health", None, None),
-        "whoami" => call_daemon(&connection, "whoami", &json!({})),
-        "inbox" => call_daemon(&connection, "inbox.list", &json!({})),
-        "search" => {
-            let query = positional[1..].join(" ");
-            if query.trim().is_empty() {
-                exit_with("Usage: airdust search <words>", 2);
-            }
-            call_daemon(&connection, "search", &json!({ "query": query }))
+        "search" if operands.concat().trim().is_empty() => {
+            exit_with("Usage: airdust search <words>", 2)
         }
-        _ => exit_with(&format!("Unknown command: {command}\n\n{}", usage()), 2),
+        "read" if operands.is_empty() => exit_with("Usage: airdust read <id>", 2),
+        "health" => send_unix_http(&connection.socket_path, "GET", "/local/health", None, None),
+        _ => {
+            let Some((method, params)) = command_request(command, operands) else {
+                exit_with(&format!("Unknown command: {command}\n\n{}", usage()), 2);
+            };
+            call_daemon(&connection, method, &params)
+        }
     };
 
     match result {

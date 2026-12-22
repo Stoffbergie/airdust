@@ -1,35 +1,102 @@
-import type { GlobalSearchResponse, InboxItemView } from "@airdust/contracts";
+import type { InboxItemView, SearchHitView } from "@airdust/contracts";
 
+import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
-import { sqlAll, sqlGet } from "./queryRows.ts";
+import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
+import { formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
+import { listScopedChats, queryIncludedChatIds, readScopedItem } from "./ScopedReads.ts";
 import { runScopedSearch } from "./SearchEngine.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** Fail-closed, account-scoped database facade exposed to `localAccess` handlers. */
 export interface ScopedDb {
   readonly connectionId: string;
-  readonly allowedAccountIds: ReadonlyArray<string>;
+  readonly accounts: ReadonlyArray<GrantableAccount>;
   readonly groups: ReadonlyArray<string>;
-  readonly sendPolicy: string;
-  readonly authGeneration: number;
-  listInbox(): ReadonlyArray<InboxItemView>;
-  search(query: string, limit?: number): GlobalSearchResponse;
-  resolveHandle(handle: string): { readonly kind: string; readonly targetId: string } | undefined;
+  listInbox(limit: number): ReadonlyArray<Record<string, unknown>>;
+  search(query: string, limit: number): ScopedSearchResult;
+  read(id: string): ScopedItem | undefined;
+  listChats(): ReadonlyArray<Record<string, unknown>>;
+  listEvents(range: { readonly fromMs: number; readonly toMs: number }): ScopedEventList;
 }
 
-function activeEnabledAccountIds(
+/** Search results with ids that `read` accepts. */
+export interface ScopedSearchResult {
+  readonly query: string;
+  readonly results: ReadonlyArray<Record<string, unknown>>;
+  readonly channels: ReadonlyArray<Record<string, unknown>>;
+  readonly attachments: ReadonlyArray<Record<string, unknown>>;
+}
+
+function describeInboxItem(item: InboxItemView): Record<string, unknown> {
+  const isInvite = item.kind === "calendar";
+  return {
+    id: item.id,
+    kind: item.kind,
+    accountId: item.accountId,
+    from: isInvite ? item.title : item.sender,
+    fromEmail: item.senderEmail,
+    title: isInvite ? item.sender : item.title,
+    snippet: item.snippet,
+    at: formatLocalIso(item.arrivedAt),
+    unread: item.unread,
+    flagged: item.flagged,
+  };
+}
+
+function describeSearchHit(hit: SearchHitView): Record<string, unknown> {
+  return {
+    id: hit.id,
+    kind: hit.kind,
+    accountId: hit.accountId,
+    title: hit.title,
+    from: hit.subtitle,
+    fromEmail: hit.senderEmail,
+    snippet: hit.snippet,
+    time: hit.time,
+  };
+}
+
+function isVisible(
+  item: { readonly kind: string; readonly channelId?: string | undefined },
+  includedChats: ReadonlySet<string>,
+): boolean {
+  return item.kind !== "channel" || includedChats.has(item.channelId ?? "");
+}
+
+function searchAccounts(
   store: StoreDb,
-  granted: ReadonlyArray<string>,
-): ReadonlyArray<string> {
-  if (granted.length === 0) {
-    return [];
-  }
-  const enabledRows = sqlAll<{ readonly id: string }>(
-    store.db,
-    `SELECT id FROM accounts WHERE enabled = 1`,
-  );
-  const enabledSet = new Set(enabledRows.map((row) => row.id));
-  return granted.filter((id) => enabledSet.has(id));
+  accountIds: ReadonlyArray<string>,
+  query: string,
+  limit: number,
+): ScopedSearchResult {
+  const allowedAccounts = accountIds.flatMap((id) => {
+    const seq = store.getAccountSeq(id);
+    return seq === undefined ? [] : [{ id, seq }];
+  });
+  const found = runScopedSearch(store.db, { query, allowedAccounts, limit, skipHiddenChats: true });
+  const includedChats = queryIncludedChatIds(store.db, accountIds);
+  const hits = found.bestMatch === undefined ? [] : [found.bestMatch, ...found.related];
+  return {
+    query,
+    results: hits.filter((hit) => isVisible(hit, includedChats)).map(describeSearchHit),
+    channels: found.channels
+      .filter((channel) => includedChats.has(channel.id))
+      .map((channel) => ({
+        id: channel.id,
+        name: channel.name,
+        workspace: channel.workspaceName,
+      })),
+    attachments: found.attachments
+      .filter(
+        (attachment) =>
+          attachment.targetSection !== "chats" || includedChats.has(attachment.targetId),
+      )
+      .map((attachment) => ({
+        name: attachment.name,
+        foundIn: attachment.targetId,
+      })),
+  };
 }
 
 /** Creates a fail-closed `ScopedDb` bound to currently enabled accounts inside an authorized grant. */
@@ -39,54 +106,22 @@ export function createScopedDb(
     readonly connectionId: string;
     readonly allowedAccountIds: ReadonlyArray<string>;
     readonly groups: ReadonlyArray<string>;
-    readonly sendPolicy: string;
-    readonly authGeneration: number;
   },
 ): ScopedDb {
-  const activeIds = activeEnabledAccountIds(store, grant.allowedAccountIds);
+  const granted = new Set(grant.allowedAccountIds);
+  const accounts = queryGrantableAccounts(store.db).filter((account) => granted.has(account.id));
+  const accountIds = accounts.map((account) => account.id);
   return {
     connectionId: grant.connectionId,
-    allowedAccountIds: activeIds,
+    accounts,
     groups: [...grant.groups],
-    sendPolicy: grant.sendPolicy,
-    authGeneration: grant.authGeneration,
-    listInbox: () => {
-      if (activeIds.length === 0) {
-        return [];
-      }
-      return queryInboxItems(store.db, { accountIds: activeIds });
-    },
-    search: (query: string, limit?: number) => {
-      const activePartitions = activeIds
-        .map((id) => {
-          const seq = store.getAccountSeq(id);
-          return seq === undefined ? undefined : { id, seq };
-        })
-        .filter(
-          (entry): entry is { readonly id: string; readonly seq: number } => entry !== undefined,
-        );
-      if (activePartitions.length === 0) {
-        return {
-          query,
-          durationMs: 0,
-          sourceCount: 0,
-          related: [],
-          channels: [],
-          attachments: [],
-        };
-      }
-      return runScopedSearch(store.db, { query, allowedAccounts: activePartitions, limit });
-    },
-    resolveHandle: (handle: string) => {
-      const row = sqlGet<{
-        readonly kind: string;
-        readonly account_id: string;
-        readonly target_id: string;
-      }>(store.db, `SELECT kind, account_id, target_id FROM handles WHERE handle = ?`, handle);
-      if (row === undefined || !activeIds.includes(row.account_id)) {
-        return undefined;
-      }
-      return { kind: row.kind, targetId: row.target_id };
-    },
+    listInbox: (limit) =>
+      queryInboxItems(store.db, { accountIds, skipHiddenChats: true })
+        .slice(0, limit)
+        .map(describeInboxItem),
+    search: (query, limit) => searchAccounts(store, accountIds, query, limit),
+    read: (id) => readScopedItem(store.db, accountIds, id),
+    listChats: () => listScopedChats(store.db, accountIds),
+    listEvents: (range) => listScopedEvents(store.db, accountIds, range),
   };
 }

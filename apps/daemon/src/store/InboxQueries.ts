@@ -67,7 +67,11 @@ function mapInboxRow(row: InboxRowSql): InboxItemView {
 /** Reads Unified Inbox items using the covering index `idx_inbox_feed_covering`. */
 export function queryInboxItems(
   db: DatabaseSync,
-  options: { readonly includeSettled?: boolean; readonly accountIds?: ReadonlyArray<string> },
+  options: {
+    readonly includeSettled?: boolean;
+    readonly accountIds?: ReadonlyArray<string>;
+    readonly skipHiddenChats?: boolean;
+  },
 ): Array<InboxItemView> {
   const whereParts: Array<string> = [];
   const params: Array<string> = [];
@@ -81,12 +85,19 @@ export function queryInboxItems(
     whereParts.push(`account_id IN (${options.accountIds.map(() => "?").join(", ")})`);
     params.push(...options.accountIds);
   }
+  if (options.skipHiddenChats === true) {
+    whereParts.push(
+      `((channel_id IS NULL AND kind != 'channel') OR EXISTS (
+         SELECT 1 FROM containers c
+         WHERE c.id = channel_id AND c.account_id = inbox_items.account_id AND c.is_included = 1))`,
+    );
+  }
   const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : "";
   const rows = sqlAll<InboxRowSql>(
     db,
     `SELECT id, account_id, account_label, source, kind, target_id, thread_id, channel_id,
             calendar_day, calendar_day_num, draft_ref, agent_client, sender,
-            (SELECT it.sender_email FROM items it WHERE it.id = inbox_items.target_id LIMIT 1) AS sender_email,
+            (SELECT it.sender_email FROM items it WHERE it.id = inbox_items.target_id AND it.account_id = inbox_items.account_id LIMIT 1) AS sender_email,
             title, snippet,
             time_label, group_label, arrived_at, event_start_at, initials, tint, avatar_url,
             unread, flagged, overlap_cue, rev
@@ -114,7 +125,7 @@ export function queryMailItemsByStates(
     db,
     `SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id, i.channel_id,
             i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender,
-            (SELECT it.sender_email FROM items it WHERE it.id = i.target_id LIMIT 1) AS sender_email,
+            (SELECT it.sender_email FROM items it WHERE it.id = i.target_id AND it.account_id = i.account_id LIMIT 1) AS sender_email,
             i.title, i.snippet,
             i.time_label, i.group_label, i.arrived_at, i.event_start_at, i.initials, i.tint, i.avatar_url,
             i.unread, i.flagged, i.overlap_cue, i.rev

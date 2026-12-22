@@ -21,6 +21,7 @@ export interface ScopedSearchOptions {
   readonly query: string;
   readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
   readonly limit?: number | undefined;
+  readonly skipHiddenChats?: boolean | undefined;
 }
 
 interface RawFtsRow {
@@ -46,7 +47,11 @@ interface SearchContext {
   readonly db: DatabaseSync;
   readonly nowMs: number;
   readonly queryLower: string;
+  readonly chatFilter: string;
 }
+
+const VISIBLE_CHATS_ONLY = `AND (i.source NOT IN ('teams', 'slack')
+  OR i.container_id IN (SELECT id FROM containers WHERE is_included = 1))`;
 
 function buildFtsMatchExpression(rawQuery: string): string | undefined {
   const tokens = rawQuery
@@ -112,7 +117,7 @@ const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.container_id
   i.subject, i.snippet, i.created_at`;
 
 function queryLargePartitionRows(
-  db: DatabaseSync,
+  { db, chatFilter }: SearchContext,
   accountId: string,
   tables: { readonly head: string; readonly body: string },
   ftsExpr: string,
@@ -120,14 +125,14 @@ function queryLargePartitionRows(
   const headRows = sqlAll<RawFtsRow>(
     db,
     `SELECT ${ITEM_COLS} FROM ${tables.head} JOIN items i ON i.rowid = ${tables.head}.rowid
-     WHERE ${tables.head} MATCH ? AND i.account_id = ? ORDER BY ${tables.head}.rowid DESC LIMIT 20`,
+     WHERE ${tables.head} MATCH ? AND i.account_id = ? ${chatFilter} ORDER BY ${tables.head}.rowid DESC LIMIT 20`,
     ftsExpr,
     accountId,
   );
   const bodyRows = sqlAll<RawFtsRow>(
     db,
     `SELECT ${ITEM_COLS} FROM ${tables.body} JOIN items i ON i.rowid = ${tables.body}.rowid
-     WHERE ${tables.body} MATCH ? AND i.account_id = ? ORDER BY ${tables.body}.rowid DESC LIMIT 40`,
+     WHERE ${tables.body} MATCH ? AND i.account_id = ? ${chatFilter} ORDER BY ${tables.body}.rowid DESC LIMIT 40`,
     ftsExpr,
     accountId,
   );
@@ -161,11 +166,11 @@ function searchSinglePartition(
           ctx.db,
           `SELECT ${ITEM_COLS}, bm25(${bodyTable}) AS score FROM ${bodyTable}
            JOIN items i ON i.rowid = ${bodyTable}.rowid
-           WHERE ${bodyTable} MATCH ? AND i.account_id = ? ORDER BY score LIMIT 20`,
+           WHERE ${bodyTable} MATCH ? AND i.account_id = ? ${ctx.chatFilter} ORDER BY score LIMIT 20`,
           ftsExpr,
           account.id,
         )
-      : queryLargePartitionRows(ctx.db, account.id, { head: headTable, body: bodyTable }, ftsExpr);
+      : queryLargePartitionRows(ctx, account.id, { head: headTable, body: bodyTable }, ftsExpr);
   return rows.map((row, rankIndex) =>
     mapFtsRowToHit({ row, rankIndex, nowMs: ctx.nowMs, queryLower: ctx.queryLower }),
   );
@@ -181,7 +186,7 @@ function searchFuzzyFallback(
   const ph = accountIds.map(() => "?").join(", ");
   const recent = sqlAll<RawFtsRow>(
     ctx.db,
-    `SELECT ${ITEM_COLS} FROM items i WHERE i.account_id IN (${ph}) ORDER BY i.created_at DESC LIMIT 120`,
+    `SELECT ${ITEM_COLS} FROM items i WHERE i.account_id IN (${ph}) ${ctx.chatFilter} ORDER BY i.created_at DESC LIMIT 120`,
     ...accountIds,
   );
   const scored: Array<SearchHitView> = [];
@@ -229,7 +234,12 @@ export function runScopedSearch(
       attachments: [],
     };
   }
-  const ctx: SearchContext = { db, nowMs: Date.now(), queryLower: trimmed.toLowerCase() };
+  const ctx: SearchContext = {
+    db,
+    nowMs: Date.now(),
+    queryLower: trimmed.toLowerCase(),
+    chatFilter: options.skipHiddenChats === true ? VISIBLE_CHATS_ONLY : "",
+  };
   const ftsExpr = buildFtsMatchExpression(trimmed);
   const hits: Array<SearchHitView> = [];
   if (ftsExpr !== undefined) {
@@ -253,7 +263,7 @@ export function runScopedSearch(
     }
     if (uniqueHits.length >= limit) break;
   }
-  const extras = searchEntityAttachmentsAndChannels(db, trimmed, options.allowedAccounts);
+  const extras = searchEntityAttachmentsAndChannels(db, options);
   return {
     query: options.query,
     durationMs: Number((performance.now() - t0).toFixed(2)),
