@@ -8,7 +8,7 @@ import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
 import { RemindersView } from "./components/RemindersView.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
-import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
+import { WorkspaceNotice, type WorkspaceProblem } from "./components/WorkspaceNotice.tsx";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
@@ -197,10 +197,24 @@ function describeConnectionProblem({ snapshot, connectionLost, loadError }: Work
   return loadError !== null ? `Airdust could not refresh. ${loadError}` : null;
 }
 
+function resolveWorkspaceProblem(ws: Workspace): WorkspaceProblem | null {
+  const connectionProblem = describeConnectionProblem(ws);
+  if (connectionProblem !== null) return { message: connectionProblem };
+  const troubled = ws.sources.filter((entry) => entry.notice !== undefined);
+  const lostAccess = troubled.find((entry) => entry.freshness === "permission_required");
+  const source = lostAccess ?? troubled[0];
+  if (source?.notice === undefined) return null;
+  if (source.freshness !== "permission_required") return { message: source.notice };
+  const openPermissions = () => {
+    ws.setSetupOrigin("settings");
+    ws.setSetupStep("permissions");
+  };
+  return { message: source.notice, fix: { label: "Fix access", onSelect: openPermissions } };
+}
+
 /** Root UI shell for Airdust powered live by `airdustd` over RPC + SSE push. */
 export function App() {
   const ws = useAirdustWorkspace();
-  const problem = describeConnectionProblem(ws);
   return (
     <div
       data-theme={ws.resolvedTheme}
@@ -214,7 +228,7 @@ export function App() {
       ) : (
         <ActiveWorkspacePane ws={ws} />
       )}
-      <WorkspaceNotice message={problem} />
+      <WorkspaceNotice problem={resolveWorkspaceProblem(ws)} />
       <AppOverlays ws={ws} />
       <ToastHost />
     </div>

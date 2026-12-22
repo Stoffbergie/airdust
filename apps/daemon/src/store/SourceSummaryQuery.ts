@@ -1,6 +1,7 @@
 import type {
   AccountSummary,
   AdapterFreshness,
+  ConfiguredSourceId,
   SourceConfigMap,
   SourceKind,
   SourceStatusSummary,
@@ -13,6 +14,7 @@ export interface SourceSummaryContext {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly mode: "live" | "local-fixtures";
   readonly permissions: SystemPermissionsState;
+  readonly failingSources: ReadonlyArray<ConfiguredSourceId>;
   readonly liveNoteFolders: number;
   readonly liveReminderLists: number;
 }
@@ -61,11 +63,15 @@ function buildCalendarSourceSummary(ctx: SourceSummaryContext): SourceStatusSumm
         ctx.configs.calendar.cals.personal,
         ctx.configs.calendar.cals.teams,
       ]);
+  const calUnchecked = isLive && ctx.permissions.calendar === "unknown";
   const calGranted = isLive ? ctx.permissions.calendar === "granted" : ctx.configs.calendar.granted;
+  let summary = "Calendar access required";
+  if (calGranted) summary = plural(calN, "calendar");
+  else if (calUnchecked) summary = "Not checked yet";
   return {
     id: "calendar",
     name: "Apple Calendar",
-    summary: calGranted ? plural(calN, "calendar") : "Calendar access required",
+    summary,
     configured: calGranted && calN > 0,
     freshness: calGranted ? freshnessFor(ctx, "calendar") : "permission_required",
   };
@@ -119,6 +125,34 @@ function buildRemindersSourceSummary(
   };
 }
 
+function describeLostAccess(
+  ctx: SourceSummaryContext,
+  sourceId: ConfiguredSourceId,
+  hasEnabledAccount: boolean,
+): string | undefined {
+  const hasLocalItems = ctx.liveNoteFolders > 0 || ctx.liveReminderLists > 0;
+  if (sourceId === "mail" && (hasEnabledAccount || hasLocalItems)) {
+    return "Airdust cannot read Mail, Notes and Reminders while Full Disk Access is off.";
+  }
+  if (sourceId === "calendar" && ctx.permissions.calendar === "denied" && hasEnabledAccount) {
+    return "Calendar access was turned off, so your calendar is no longer updating.";
+  }
+  return undefined;
+}
+
+function withProblem(ctx: SourceSummaryContext, source: SourceStatusSummary): SourceStatusSummary {
+  if (ctx.mode !== "live") return source;
+  const accounts = ctx.accounts.filter((a) => a.source === source.id);
+  const hasEnabledAccount = accounts.some((a) => a.enabled);
+  if (source.freshness === "permission_required") {
+    return { ...source, notice: describeLostAccess(ctx, source.id, hasEnabledAccount) };
+  }
+  const isSwitchedOff = accounts.length > 0 && !hasEnabledAccount;
+  if (isSwitchedOff || !ctx.failingSources.includes(source.id)) return source;
+  const notice = `${source.name} has stopped updating. Airdust keeps trying.`;
+  return { ...source, notice, summary: "Not updating", freshness: "degraded" };
+}
+
 /** Projects all 6 source status rows from live daemon accounts, notes, reminders, and permissions. */
 export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<SourceStatusSummary> {
   const fdaDenied = ctx.mode === "live" && ctx.permissions.fullDiskAccess === "denied";
@@ -145,7 +179,7 @@ export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<Sour
     slackSummary = `Acme Studio · ${plural(slackN, "channel")}`;
   }
 
-  return [
+  const sources: Array<SourceStatusSummary> = [
     buildMailSourceSummary(ctx, fdaDenied),
     {
       id: "teams",
@@ -165,4 +199,5 @@ export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<Sour
       freshness: freshnessFor(ctx, "slack"),
     },
   ];
+  return sources.map((source) => withProblem(ctx, source));
 }
