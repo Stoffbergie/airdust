@@ -109,7 +109,7 @@ function seedAgentConnections(store: StoreDb, nowMs: number): void {
     `INSERT INTO connections(
        id, name, client, token_hash, account_ids_json, groups_json, send_policy,
        last_active, revoked, auth_generation, approved_date, can_text, cannot_text, mac, created_at
-     ) VALUES (?, ?, ?, ?, ?, ?, 'known-only', ?, 0, 1, ?, '', '', ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, 'known-only', ?, 0, 1, '', '', '', ?, ?)`,
   );
   AGENT_CONNECTIONS_SEED.forEach((c, idx) => {
     const accJson = JSON.stringify(c.accounts);
@@ -130,28 +130,17 @@ function seedAgentConnections(store: StoreDb, nowMs: number): void {
       tokenHash,
       accJson,
       c.groups,
-      c.lastActive,
-      c.approvedDate,
+      c.lastActiveMinutesAgo === null ? null : String(nowMs - c.lastActiveMinutesAgo * 60_000),
       mac,
-      nowMs - (idx + 1) * 1000,
+      nowMs - (idx + 1) * 86_400_000,
     );
   });
   const insAct = store.db.prepare(
-    `INSERT OR REPLACE INTO activity_log(id, connection_id, description, time_label, duration_ms, target_section, target_inbox_id, target_channel_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO activity_log(id, connection_id, description, time_label, target_section, target_inbox_id, target_channel_id, created_at)
+     VALUES (?, ?, ?, '', ?, ?, ?, ?)`,
   );
   for (const act of AGENT_ACTIVITY_SEED) {
-    insAct.run(
-      act.id,
-      act.connId,
-      act.desc,
-      act.time,
-      act.ms,
-      act.sec,
-      act.inb,
-      act.ch,
-      nowMs + act.offMs,
-    );
+    insAct.run(act.id, act.connId, act.desc, act.sec, act.inb, act.ch, nowMs + act.offMs);
   }
 }
 

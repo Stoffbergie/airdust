@@ -116,8 +116,8 @@ export function connectNewAgent(
     .prepare(
       `INSERT INTO connections(
          id, name, client, token_hash, account_ids_json, groups_json, send_policy,
-         last_active, revoked, auth_generation, approved_date, can_text, cannot_text, mac, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Just now', 0, 1, 'Approved locally · Today', '', '', ?, ?)`,
+         revoked, auth_generation, approved_date, can_text, cannot_text, mac, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, '', '', '', ?, ?)`,
     )
     .run(
       id,

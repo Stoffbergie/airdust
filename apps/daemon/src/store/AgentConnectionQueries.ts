@@ -1,8 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AgentActivityView, AgentConnectionView } from "@airdust/contracts";
+import type { AgentConnectionView } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
+import { queryAgentActivity } from "./AgentActivity.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -93,30 +94,9 @@ function summarizeAgentStatus(client: string, revoked: boolean, accountCount: nu
   return `${client} · ${String(accountCount)} ${accountCount === 1 ? "account" : "accounts"}`;
 }
 
-function queryAgentActivity(db: DatabaseSync, connectionId: string): Array<AgentActivityView> {
-  const actRows = sqlAll<{
-    readonly id: string;
-    readonly description: string;
-    readonly time_label: string;
-    readonly duration_ms: number | null;
-    readonly target_section: string;
-    readonly target_inbox_id: string | null;
-    readonly target_channel_id: string | null;
-  }>(
-    db,
-    `SELECT id, description, time_label, duration_ms, target_section, target_inbox_id, target_channel_id
-     FROM activity_log WHERE connection_id = ? ORDER BY created_at DESC LIMIT 12`,
-    connectionId,
-  );
-  return actRows.map((a) => ({
-    id: a.id,
-    description: a.description,
-    time: a.time_label,
-    durationMs: a.duration_ms ?? undefined,
-    targetSection: a.target_section as AgentActivityView["targetSection"],
-    targetInboxId: a.target_inbox_id ?? undefined,
-    targetChannelId: a.target_channel_id ?? undefined,
-  }));
+function parseLastActive(stored: string | null): number | undefined {
+  const timestampMs = Number(stored);
+  return timestampMs > 0 ? timestampMs : undefined;
 }
 
 /** Reads MAC-signed agent connections and their recent audit trail. */
@@ -127,12 +107,12 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       readonly name: string;
       readonly client: string;
       readonly last_active: string | null;
-      readonly approved_date: string;
+      readonly created_at: number;
     }
   >(
     db,
     `SELECT id, name, client, token_hash, account_ids_json, groups_json, send_policy, last_active,
-            revoked, auth_generation, mac, approved_date
+            revoked, auth_generation, mac, created_at
      FROM connections ORDER BY created_at DESC`,
   );
 
@@ -148,11 +128,11 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       summary: isAltered
         ? "Changed outside Airdust"
         : summarizeAgentStatus(r.client, r.revoked === 1, readableCount),
-      lastActive: r.last_active ?? undefined,
+      lastActive: parseLastActive(r.last_active),
       revoked: r.revoked === 1,
       isAltered,
       authGeneration: r.auth_generation,
-      approvedDate: r.approved_date,
+      connectedAt: r.created_at,
       accountIds,
       activity: queryAgentActivity(db, r.id),
     };

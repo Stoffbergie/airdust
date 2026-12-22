@@ -1,5 +1,6 @@
 import type { InboxItemView, SearchHitView } from "@airdust/contracts";
 
+import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
 import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
@@ -13,6 +14,7 @@ export interface ScopedDb {
   readonly connectionId: string;
   readonly accounts: ReadonlyArray<GrantableAccount>;
   readonly groups: ReadonlyArray<string>;
+  recordUse(use?: AgentUse): void;
   listInbox(limit: number): ReadonlyArray<Record<string, unknown>>;
   search(query: string, limit: number): ScopedSearchResult;
   read(id: string): ScopedItem | undefined;
@@ -115,6 +117,7 @@ export function createScopedDb(
     connectionId: grant.connectionId,
     accounts,
     groups: [...grant.groups],
+    recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     listInbox: (limit) =>
       queryInboxItems(store.db, { accountIds, skipHiddenChats: true })
         .slice(0, limit)

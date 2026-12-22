@@ -7,8 +7,7 @@ export const AGENT_CONNECTIONS_SEED = [
     token: "tok-inbox-demo",
     accounts: ["mail:dirk@tidewell.co", "teams:tidewell:dirk", "calendar:work"],
     groups: '["read"]',
-    lastActive: "09:42",
-    approvedDate: "Approved with Touch ID · 2 Dec 2026",
+    lastActiveMinutesAgo: 1,
   },
   {
     id: "research",
@@ -17,8 +16,7 @@ export const AGENT_CONNECTIONS_SEED = [
     token: "tok-research-demo",
     accounts: ["mail:dirk@tidewell.co", "teams:tidewell:dirk"],
     groups: '["read"]',
-    lastActive: null,
-    approvedDate: "Approved with Touch ID · 11 Dec 2026",
+    lastActiveMinutesAgo: null,
   },
   {
     id: "calendar-helper",
@@ -27,8 +25,7 @@ export const AGENT_CONNECTIONS_SEED = [
     token: "tok-cal-demo",
     accounts: [],
     groups: '["read"]',
-    lastActive: "Paused",
-    approvedDate: "Paused · 8 Dec 2026",
+    lastActiveMinutesAgo: null,
   },
 ] as const;
 
@@ -36,9 +33,7 @@ export const AGENT_ACTIVITY_SEED = [
   {
     id: "act-1",
     connId: "inbox-assistant",
-    desc: "Read 3 threads for “Annelie board deck” (Claude Desktop · 12 ms)",
-    time: "09:42",
-    ms: 12,
+    desc: "Read 3 threads for “Annelie board deck”",
     sec: "inbox",
     inb: "mail-501",
     ch: null,
@@ -48,8 +43,6 @@ export const AGENT_ACTIVITY_SEED = [
     id: "act-2",
     connId: "inbox-assistant",
     desc: "Prepared draft reply to Daniel Kessler (awaiting approval)",
-    time: "08:52",
-    ms: 9,
     sec: "inbox",
     inb: "draft-daniel",
     ch: null,
@@ -59,8 +52,6 @@ export const AGENT_ACTIVITY_SEED = [
     id: "act-3",
     connId: "inbox-assistant",
     desc: "Read product-launch · 42 messages",
-    time: "Yesterday",
-    ms: 6,
     sec: "chats",
     inb: null,
     ch: "product-launch",
