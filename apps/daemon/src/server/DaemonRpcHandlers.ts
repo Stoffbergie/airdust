@@ -7,11 +7,8 @@ import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import {
   deleteLocalCalendarEvent,
   setCalendarRsvp,
-  stageChatMessage,
-  toggleChatReaction,
   upsertLocalCalendarEvent,
 } from "../store/ChatCalendarMutations.ts";
-import { queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
 import {
   createLocalAgentDraft,
   stageApproveAgentDraft,
@@ -33,6 +30,7 @@ import { queryNoteBody, searchNoteIds } from "../store/SnapshotExtrasQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
+import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
 import {
   applyInboxUndo,
   buildCalendarMutation,
@@ -172,31 +170,6 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     ctx.onOutboxStaged?.();
     return mutate(ctx, res);
   },
-  "chat.getStream": (ctx, p) =>
-    queryChatMessages(ctx.store.db, { channelId: str(p, "channelId"), nowMs: ctx.nowMs() }),
-  "chat.getThread": (ctx, p) =>
-    queryChatMessages(ctx.store.db, {
-      channelId: str(p, "channelId"),
-      parentId: str(p, "parentId"),
-      nowMs: ctx.nowMs(),
-    }),
-  "chat.getDetails": (ctx, p) => queryChannelDetails(ctx.store.db, str(p, "channelId")) ?? null,
-  "chat.stageMessage": (ctx, p) => {
-    const res = stageChatMessage(ctx.store, {
-      channelId: str(p, "channelId"),
-      parentId: optStr(p, "parentId"),
-      body: str(p, "body"),
-      attachmentNames: Array.isArray(p["attachmentNames"])
-        ? (p["attachmentNames"] as Array<string>)
-        : undefined,
-    });
-    if (res.state === "pending_undo") ctx.onOutboxStaged?.();
-    return mutate(ctx, res);
-  },
-  "chat.toggleReaction": (ctx, p) => {
-    toggleChatReaction(ctx.store, { itemId: str(p, "itemId"), emoji: str(p, "emoji", "👍") });
-    return mutate(ctx);
-  },
   "calendar.getHorizon": (ctx, p) =>
     queryRsvpHorizon(
       ctx.store.db,
@@ -278,6 +251,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     });
   },
   ...ADMIN_RPC_HANDLERS,
+  ...CHAT_RPC_HANDLERS,
 };
 
 /** Dispatches a UI RPC method against `StoreDb` and `SearchLane`. */

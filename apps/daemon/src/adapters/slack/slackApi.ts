@@ -104,7 +104,7 @@ async function parseSlackMessageRow(args: {
     deps: args.deps,
   });
   const visual = buildSenderVisual(senderName);
-  const seconds = Number(ts.split(".")[0] ?? "0");
+  const sentAtMs = Math.floor(Number(ts) * 1000);
   const threadTs = asString(msg["thread_ts"]);
   const replyCount = Number(msg["reply_count"] ?? 0) || 0;
   return {
@@ -114,7 +114,7 @@ async function parseSlackMessageRow(args: {
     senderName,
     senderInitials: visual.initials,
     senderTint: visual.tint,
-    createdAtMs: Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : Date.now(),
+    createdAtMs: sentAtMs > 0 ? sentAtMs : Date.now(),
     bodyText: text,
     isMention: text.includes(`<@${args.session.userId}>`),
     replyCount,

@@ -106,6 +106,7 @@ function querySnapshotCollections(
   db: DatabaseSync,
   enabledAccounts: ReadonlyArray<string>,
   calendarEvents: WorkspaceSnapshot["calendarEvents"],
+  options: { readonly mode: "live" | "local-fixtures"; readonly nowMs: number },
 ) {
   const { notes, reminders } = queryNotesAndReminders(db);
   const { contacts, outbox } = queryContactsAndOutbox(db);
@@ -123,7 +124,10 @@ function querySnapshotCollections(
     allInboxItems: queryInboxItems(db, { includeSettled: true, accountIds: enabledAccounts }),
     rsvpById: collectRsvpById(calendarEvents),
     channels: queryChatChannels(db),
-    directMessages: queryDirectMessages(db),
+    directMessages: queryDirectMessages(db, {
+      nowMs: options.nowMs,
+      useUtc: options.mode === "local-fixtures",
+    }),
     drafts: queryDrafts(db),
   };
 }
@@ -179,7 +183,7 @@ export function queryWorkspaceSnapshot(
     nowMs: options.nowMs,
     monthWindow,
   });
-  const collections = querySnapshotCollections(db, enabledAccounts, calendarEvents);
+  const collections = querySnapshotCollections(db, enabledAccounts, calendarEvents, options);
   const mailFolders = listMailFolders(accounts, options.mode, permissions);
   const nextEv = calendarEvents.find((ev) => !ev.past && ev.rsvpStatus !== "declined");
   return {
