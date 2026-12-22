@@ -125,9 +125,15 @@ export class LiveSyncEngine {
     this.providerSyncInFlight = false;
   }
 
+  /** Shows each source as it arrives on the first pass, and all changes together on later ones. */
   private async runProviderSync(reingestMail: boolean): Promise<void> {
     const { store, onChanged } = this.options;
     let notifiedRevision = store.revision;
+    const notifyWhenStoreChanged = () => {
+      if (store.revision === notifiedRevision || this.stopped) return;
+      notifiedRevision = store.revision;
+      onChanged();
+    };
     this.fullDiskAccess = probeFullDiskAccess("live");
     await runLiveSyncPass(store, {
       nowMs: Date.now(),
@@ -136,11 +142,10 @@ export class LiveSyncEngine {
       reingestMail,
       shouldStop: () => this.stopped,
       onProviderSynced: () => {
-        if (store.revision === notifiedRevision) return;
-        notifiedRevision = store.revision;
-        onChanged();
+        if (!this.firstSyncDone) notifyWhenStoreChanged();
       },
     });
+    notifyWhenStoreChanged();
     this.notifyWhenProblemsChange();
     if (this.firstSyncDone || this.stopped) return;
     this.firstSyncDone = true;
