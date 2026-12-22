@@ -27,7 +27,7 @@ export interface CalendarWindow {
 /** What one read of Apple Calendar did to the store. */
 export interface AppliedRead {
   readonly changed: boolean;
-  /** Other dates than the ones read may have changed too, such as where a removed event moved to. */
+  /** Other dates may have changed too: the rest of a series, or where a removed event moved to. */
   readonly mayReachFurther: boolean;
 }
 
@@ -305,5 +305,6 @@ export function applyEventKitRead(
   for (const id of removedIds) applied.delete(id);
   for (const { id, print } of changed) applied.set(id, print);
   store.bumpRevision();
-  return { changed: true, mayReachFurther: removedIds.size > 0 };
+  const seriesChanged = changed.some(({ ev }) => ev.isRecurring === true);
+  return { changed: true, mayReachFurther: seriesChanged || removedIds.size > 0 };
 }

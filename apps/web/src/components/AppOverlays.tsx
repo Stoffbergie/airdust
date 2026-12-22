@@ -60,7 +60,6 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         calendarEventId={ws.selectedEventId}
         calendarEvent={ws.openedCalendarEvent}
         nowMs={ws.nowMs}
-        rsvpById={ws.rsvpById}
         snoozeContext={ws.snoozeContext}
         onSearch={ws.searchGlobal}
         onClose={() => ws.setActiveModal(null)}
@@ -73,6 +72,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onSaveCalendarEvent={ws.saveCalendarEvent}
         onDeleteCalendarEvent={ws.deleteCalendarEvent}
         onDiscardKeptEdit={ws.discardKeptEdit}
+        onAnswerInCalendar={ws.openEventInCalendar}
         onJumpTo={ws.navigateTo}
         onOpenChannel={(id) => {
           ws.setActiveChannelId(id);

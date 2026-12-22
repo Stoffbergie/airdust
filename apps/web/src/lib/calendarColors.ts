@@ -72,6 +72,11 @@ export function resolveEventCalendarColor(
   return resolveAccountCalendarColor(accountsById.get(primaryId), primaryId, ev.calendarId);
 }
 
+/** Whether an event may or may not happen for the reader: unanswered, or answered with maybe. */
+export function isTentative(ev: CalendarEventItem): boolean {
+  return ev.rsvpStatus === "pending" || ev.rsvpStatus === "maybe";
+}
+
 /** Computes theme-adaptive background, border, and text styles from a calendar's hex color. */
 export function calendarEventCardStyle(
   colorHex: string,

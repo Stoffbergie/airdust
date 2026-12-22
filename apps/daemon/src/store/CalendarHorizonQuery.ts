@@ -111,11 +111,10 @@ function buildHorizonContext(
     Math.max(windowStartHour + 4, Math.ceil(target.startHour + target.durationMinutes / 60)),
   );
   const nowHour = hoursIntoDay(target.startAt, nowMs, useUtc);
-  const suggestedSlot = resolveSuggestedSlot(target, dayEvents, {
-    windowStartHour,
-    windowEndHour,
-    nowHour,
-  });
+  const suggestedSlot =
+    conflict === undefined
+      ? undefined
+      : resolveSuggestedSlot(target, dayEvents, { windowStartHour, windowEndHour, nowHour });
   const overlap = computeOverlapMeta(target, conflict);
   const { monthLabel } = toWallClock(target.startAt, useUtc);
 

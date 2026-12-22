@@ -139,7 +139,7 @@ export function readEventKitEventsAsync(window: {
   });
 }
 
-/** Outcome of a native EventKit `--create`, `--update`, or `--delete` command. */
+/** Outcome of a command for one event. */
 export interface EventKitWriteResult {
   readonly ok: boolean;
   readonly error?: string | undefined;
@@ -149,6 +149,9 @@ export interface EventKitWriteResult {
   readonly calendarTitle?: string | undefined;
   readonly occurrenceKey?: string | undefined;
 }
+
+/** What the helper can do with one event. */
+export type EventKitCommand = "create" | "update" | "delete" | "open";
 
 /** Input payload delivered over stdin JSON to `airdust-calendar-helper` write subcommands. */
 export interface EventKitWritePayload {
@@ -167,10 +170,10 @@ export interface EventKitWritePayload {
   readonly reminderMinutes?: number | undefined;
 }
 
-/** Invokes `airdust-calendar-helper --create|--update|--delete` with payload on stdin. */
-export function writeEventKitEventAsync(
+/** Creates, changes or deletes an event, or shows it in Calendar.app. */
+export function runEventKitCommandAsync(
   helperPath: string | undefined,
-  op: "create" | "update" | "delete",
+  op: EventKitCommand,
   payload: EventKitWritePayload,
 ): Promise<EventKitWriteResult> {
   if (process.platform !== "darwin") {

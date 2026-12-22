@@ -107,6 +107,13 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
         }
       })();
     },
+    openEventInCalendar: async (eventId: string): Promise<void> => {
+      try {
+        await callDaemonRpc("calendar.openEvent", { eventId });
+      } catch (err) {
+        toastRpcError(err, "Calendar did not open");
+      }
+    },
     saveCalendarEvent: (input: CalendarEventMutationInput): Promise<boolean> =>
       runRpcWithToast(ctx, {
         method: "calendar.upsertEvent",

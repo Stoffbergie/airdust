@@ -15,6 +15,7 @@ import type {
 import { CalendarEventChanges, type EventChangeRequest } from "./CalendarEventChanges.tsx";
 import { CalendarEventDetailBody } from "./CalendarEventDetailBody.tsx";
 import { CalendarEventEditor } from "./CalendarEventEditor.tsx";
+import { CalendarInviteAnswer } from "./CalendarInviteAnswer.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { DrawerResizeHandle } from "./ui/drawer-resize-handle.tsx";
 
@@ -22,8 +23,8 @@ interface CalendarEventModalProps {
   readonly event: CalendarEventItem | null | undefined;
   readonly useUtc: boolean;
   readonly canWrite: boolean;
-  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
+  readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onSaveEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
   readonly onAllowWriteback: () => Promise<boolean>;
   readonly onDeleteEvent: (eventId: string) => Promise<boolean>;
@@ -45,7 +46,7 @@ const HEADER_BUTTON_CLASS =
 function EventRsvpControls(props: {
   readonly inviteId: string;
   readonly hasOverlap: boolean;
-  readonly rsvpStatus: RsvpStatus | undefined;
+  readonly rsvpStatus: RsvpStatus;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
 }) {
   return (
@@ -201,8 +202,6 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
   if (ev === undefined) return null;
   if (ev === null) return <MissingEventDrawer widthPx={widthPx} onClose={onClose} />;
   const inviteId = ev.inviteId;
-  const rsvpStatus =
-    inviteId !== undefined ? (props.rsvpById[inviteId] ?? ev.rsvpStatus) : undefined;
   const organizerText = ev.organizerName?.trim() || "";
 
   return (
@@ -248,11 +247,14 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
           onDone={closeIfOpen}
         />
         <CalendarEventDetailBody ev={ev} />
-        {inviteId !== undefined && (
+        {ev.rsvpCapability === "calendar_handoff" && (
+          <CalendarInviteAnswer event={ev} onAnswerInCalendar={props.onAnswerInCalendar} />
+        )}
+        {inviteId !== undefined && ev.rsvpCapability === "teams_native" && (
           <EventRsvpControls
             inviteId={inviteId}
             hasOverlap={ev.overlapSummary !== undefined}
-            rsvpStatus={rsvpStatus}
+            rsvpStatus={ev.rsvpStatus}
             onChangeRsvp={props.onChangeRsvp}
           />
         )}

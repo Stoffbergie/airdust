@@ -66,6 +66,7 @@ interface InboxWorkspaceViewProps {
   readonly onOpenSources?: (() => void) | undefined;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCalendar: (eventId?: string) => void;
+  readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
 }
 
@@ -211,6 +212,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onSettle={props.onSettle}
         onOpenSnooze={props.onOpenSnooze}
         onOpenCalendar={() => props.onOpenCalendar(props.rsvpHorizon?.eventId)}
+        onAnswerInCalendar={props.onAnswerInCalendar}
       />
     );
   }

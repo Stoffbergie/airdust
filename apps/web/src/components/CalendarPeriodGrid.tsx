@@ -1,6 +1,7 @@
 import {
   allDayChipClass,
   calendarEventCardStyle,
+  isTentative,
   resolveEventCalendarColor,
 } from "../lib/calendarColors.ts";
 import {
@@ -16,12 +17,7 @@ import {
   recomputeVisibleOverlapColumns,
 } from "../lib/calendarGridLayout.ts";
 import { useCalendarScroll } from "../lib/useCalendarScroll.ts";
-import type {
-  AccountSummary,
-  CalendarEventItem,
-  CalendarViewMode,
-  RsvpStatus,
-} from "../lib/workspaceTypes.ts";
+import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "../lib/workspaceTypes.ts";
 import { CALENDAR_WEEK_HOUR_HEIGHT, CalendarEventBlock } from "./CalendarEventBlock.tsx";
 
 interface CalendarPeriodGridProps {
@@ -34,7 +30,6 @@ interface CalendarPeriodGridProps {
   readonly datesWithEvents: ReadonlySet<string>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly hiddenAccountIds: ReadonlySet<string>;
-  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
   readonly onSelectDate: (dateKey: string) => void;
 }
@@ -89,7 +84,6 @@ function PeriodAllDayStrip(props: {
   readonly allDayByDate: ReadonlyMap<string, ReadonlyArray<CalendarEventItem>>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly hiddenAccountIds: ReadonlySet<string>;
-  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly gridColsClass: string;
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
@@ -111,10 +105,8 @@ function PeriodAllDayStrip(props: {
                   props.accountsById,
                   props.hiddenAccountIds,
                 );
-                const rsvp = ev.inviteId !== undefined ? props.rsvpById[ev.inviteId] : undefined;
-                const declined = ev.inviteId !== undefined && rsvp === "declined";
-                const pending =
-                  ev.inviteId !== undefined && (rsvp === undefined || rsvp === "pending");
+                const declined = ev.rsvpStatus === "declined";
+                const pending = isTentative(ev);
                 return (
                   <button
                     key={ev.id}
@@ -176,7 +168,6 @@ function PeriodDayColumn(props: {
   readonly events: ReadonlyArray<CalendarEventItem>;
   readonly accountsById: ReadonlyMap<string, AccountSummary>;
   readonly hiddenAccountIds: ReadonlySet<string>;
-  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onOpenEventModal: (eventId: string) => void;
 }) {
   const timed = recomputeVisibleOverlapColumns(props.events);
@@ -213,7 +204,6 @@ function PeriodDayColumn(props: {
             )}
             hourHeight={CALENDAR_WEEK_HOUR_HEIGHT}
             compact
-            rsvp={ev.inviteId !== undefined ? props.rsvpById[ev.inviteId] : undefined}
             onClick={() => props.onOpenEventModal(ev.id)}
           />
         ))}
@@ -261,7 +251,6 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
           allDayByDate={allDayByDate}
           accountsById={props.accountsById}
           hiddenAccountIds={props.hiddenAccountIds}
-          rsvpById={props.rsvpById}
           gridColsClass={gridColsClass}
           onOpenEventModal={props.onOpenEventModal}
         />
@@ -284,7 +273,6 @@ export function CalendarPeriodGrid(props: CalendarPeriodGridProps) {
                 events={timedByDate.get(col.dateKey) ?? []}
                 accountsById={props.accountsById}
                 hiddenAccountIds={props.hiddenAccountIds}
-                rsvpById={props.rsvpById}
                 onOpenEventModal={props.onOpenEventModal}
               />
             ))}

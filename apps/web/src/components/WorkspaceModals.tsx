@@ -47,7 +47,6 @@ interface WorkspaceModalsProps {
   readonly calendarEventId: string;
   readonly calendarEvent: CalendarEventItem | null | undefined;
   readonly nowMs: number;
-  readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly snoozeContext: SnoozeContextView | null;
   readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
@@ -63,6 +62,7 @@ interface WorkspaceModalsProps {
   readonly onSaveCalendarEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
   readonly onDeleteCalendarEvent: (eventId: string) => Promise<boolean>;
   readonly onDiscardKeptEdit: (eventId: string) => Promise<boolean>;
+  readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onJumpTo: (section: NavSection, inboxId?: string, channelId?: string) => void;
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCompose: () => void;
@@ -148,12 +148,12 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           event={props.calendarEvent}
           useUtc={props.daemonMode === "local-fixtures"}
           canWrite={props.allowWriteback || props.daemonMode === "local-fixtures"}
-          rsvpById={props.rsvpById}
           onAllowWriteback={() => props.onChangeSafetyMode({ allowWriteback: true })}
           onChangeRsvp={props.onChangeRsvp}
           onSaveEvent={props.onSaveCalendarEvent}
           onDeleteEvent={props.onDeleteCalendarEvent}
           onDiscardKeptEdit={props.onDiscardKeptEdit}
+          onAnswerInCalendar={props.onAnswerInCalendar}
           onClose={props.onClose}
         />
       );

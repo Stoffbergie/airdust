@@ -1,7 +1,7 @@
 import { Video } from "lucide-react";
 
-import { calendarEventCardStyle } from "../lib/calendarColors.ts";
-import type { CalendarEventItem, RsvpStatus } from "../lib/workspaceTypes.ts";
+import { calendarEventCardStyle, isTentative } from "../lib/calendarColors.ts";
+import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 
 export const CALENDAR_HOUR_HEIGHT = 84;
 export const CALENDAR_WEEK_HOUR_HEIGHT = 60;
@@ -32,16 +32,14 @@ function resolveEventTimeParts(ev: CalendarEventItem, isProposed: boolean) {
 
 function computeEventBlockState(
   ev: CalendarEventItem,
-  rsvp: RsvpStatus | undefined,
   options: {
     readonly hourHeight: number;
     readonly compact: boolean;
   },
 ) {
-  const hasInvite = ev.inviteId !== undefined;
-  const isDeclined = hasInvite && rsvp === "declined";
-  const isPending = hasInvite && (rsvp === undefined || rsvp === "pending");
-  const isProposed = hasInvite && rsvp === "proposed";
+  const isDeclined = ev.rsvpStatus === "declined";
+  const isPending = isTentative(ev);
+  const isProposed = ev.rsvpStatus === "proposed";
   const topPx = Math.max(0, ev.startHour * options.hourHeight);
   const minHeight = options.compact ? 18 : 22;
   const heightPx = Math.max(minHeight, (ev.durationMinutes / 60) * options.hourHeight - 2);
@@ -107,10 +105,19 @@ function EventStatusTrailing({
   if (compact) return null;
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
-      {ev.joinUrl !== undefined && !isPending && (
-        <Video size={12} strokeWidth={2} className="opacity-65" aria-hidden="true" />
+      {ev.joinUrl !== undefined && ev.rsvpStatus !== "pending" && (
+        <Video
+          size={12}
+          strokeWidth={2}
+          className={`opacity-65 ${isPending ? "@max-[140px]:hidden" : ""}`}
+          aria-hidden="true"
+        />
       )}
-      {isPending && <span className="text-[11px] font-semibold opacity-80">Pending</span>}
+      {isPending && (
+        <span className="text-[11px] font-semibold opacity-80">
+          {ev.rsvpStatus === "maybe" ? "Maybe" : "Pending"}
+        </span>
+      )}
       {isProposed && <span className="text-[11px] font-semibold">Proposed</span>}
     </span>
   );
@@ -125,17 +132,15 @@ export function CalendarEventBlock({
   calendarColor,
   hourHeight = CALENDAR_HOUR_HEIGHT,
   compact = false,
-  rsvp,
   onClick,
 }: {
   readonly ev: CalendarEventItem;
   readonly calendarColor: string;
   readonly hourHeight?: number | undefined;
   readonly compact?: boolean | undefined;
-  readonly rsvp: RsvpStatus | undefined;
   readonly onClick: () => void;
 }) {
-  const st = computeEventBlockState(ev, rsvp, { hourHeight, compact });
+  const st = computeEventBlockState(ev, { hourHeight, compact });
   const cardStyle = calendarEventCardStyle(calendarColor, {
     past: ev.past,
     pending: st.isPending,
@@ -153,7 +158,7 @@ export function CalendarEventBlock({
         ...eventColumnStyle(ev),
         ...cardStyle,
       }}
-      className={`absolute cursor-pointer overflow-hidden rounded-[7px] text-left transition-all duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass}`}
+      className={`@container absolute cursor-pointer overflow-hidden rounded-[7px] text-left transition-all duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass}`}
     >
       <div
         className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}
