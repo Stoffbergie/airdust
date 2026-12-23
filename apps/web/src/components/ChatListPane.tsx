@@ -1,3 +1,4 @@
+import { groupChannelsByWorkspace } from "../lib/chatWorkspaces.ts";
 import type { ChatChannel, DirectMessageThread } from "../lib/workspaceTypes.ts";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -31,25 +32,6 @@ function channelRowTone(selected: boolean, unread: number): string {
 function describeRowNote(chat: { readonly unread: number; readonly hasUnsent: boolean }): string {
   if (chat.hasUnsent) return "Not sent";
   return chat.unread > 0 ? String(chat.unread) : "";
-}
-
-interface WorkspaceChannelGroup {
-  readonly key: string;
-  readonly name: string;
-  readonly channels: Array<ChatChannel>;
-}
-
-function groupChannelsByWorkspace(
-  channels: ReadonlyArray<ChatChannel>,
-): ReadonlyArray<WorkspaceChannelGroup> {
-  const groups = new Map<string, WorkspaceChannelGroup>();
-  for (const channel of channels) {
-    const key = `${channel.accountId}:${channel.workspaceName}`;
-    const group = groups.get(key) ?? { key, name: channel.workspaceName, channels: [] };
-    group.channels.push(channel);
-    groups.set(key, group);
-  }
-  return [...groups.values()];
 }
 
 /** Names that need their workspace beside them, because two conversations carry the same one. */
