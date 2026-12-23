@@ -174,6 +174,12 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         params: { agentId },
         requiresConfirmation: false,
       }),
+    retryAgentKey: (): Promise<boolean> =>
+      runPrivilegedAction(ctx, {
+        method: "agents.retryKey",
+        params: {},
+        requiresConfirmation: false,
+      }),
     connectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>): Promise<boolean> =>
       runConnectAgentAction(ctx, clientLabel, accountIds),
     setSafetyMode: (patch: Partial<SafetySwitches>): Promise<boolean> =>

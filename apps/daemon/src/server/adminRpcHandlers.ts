@@ -24,6 +24,7 @@ import {
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
+import { retryAgentKey } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { optStr, parseSourceConfigPatch, str } from "./rpcHelpers.ts";
@@ -52,6 +53,10 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   "agents.remove": (ctx, p) => {
     removeAgent(ctx.store, str(p, "agentId"));
     return mutate(ctx);
+  },
+  "agents.retryKey": async (ctx) => {
+    await retryAgentKey(ctx).finally(ctx.onMutate);
+    return { ok: true };
   },
   "agents.connect": (ctx, p) => {
     const accountIds = Array.isArray(p["accountIds"])

@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { AccountSummary, SourceConfigMap, SourceStatusSummary } from "./accounts.ts";
-import { AgentConnectionView, AgentDraftDetailView } from "./agents.ts";
+import { AgentConnectionView, AgentDraftDetailView, AgentKeyProblem } from "./agents.ts";
 import { CalendarEventView } from "./calendar.ts";
 import { ChatChannelView, DirectMessageView } from "./chat.ts";
 import { InboxItemView, MailFolderSummary, RsvpStatus } from "./inbox.ts";
@@ -109,6 +109,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   directMessages: Schema.Array(DirectMessageView),
   calendarEvents: Schema.Array(CalendarEventView),
   agents: Schema.Array(AgentConnectionView),
+  agentKeyProblem: Schema.optional(AgentKeyProblem),
   drafts: Schema.Array(AgentDraftDetailView),
   notes: Schema.Array(NoteSummaryView),
   reminders: Schema.Array(ReminderSummaryView),

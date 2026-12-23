@@ -4,13 +4,12 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import type { SafetySwitches } from "@airdust/contracts";
+import type { AgentKeyProblem, SafetySwitches } from "@airdust/contracts";
 import { packEventRowid } from "@airdust/shared/accountKey";
 
 import {
   type ConnectionMacRecord,
   hashBearerToken,
-  type MacKeyProblem,
   type MacKeyState,
   serializeMacRecord,
   tightenSqliteFilePermissions,
@@ -177,7 +176,7 @@ export class StoreDb {
   }
 
   /** Why agents are paused, or undefined while the key that signs their connections is there. */
-  get macKeyProblem(): MacKeyProblem | undefined {
+  get macKeyProblem(): AgentKeyProblem | undefined {
     return "problem" in this.macKey ? this.macKey.problem : undefined;
   }
 

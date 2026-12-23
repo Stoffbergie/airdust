@@ -2,11 +2,12 @@ import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import { Sun } from "lucide-react";
 import { useState } from "react";
 
-import type { AgentConnectResult } from "@airdust/contracts";
+import type { AgentConnectResult, AgentKeyProblem } from "@airdust/contracts";
 
 import { formatPastTime } from "../lib/pastTime.ts";
 import type { AccountSummary, AgentConnection, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDetailPane } from "./AgentDetailPane.tsx";
+import { AgentKeyNotice } from "./AgentKeyNotice.tsx";
 import { AgentSetupCard } from "./AgentSetupCard.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -19,6 +20,8 @@ interface AccessChange {
 
 interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
+  readonly keyProblem: AgentKeyProblem | undefined;
+  readonly onRetryKey: () => Promise<boolean>;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly selectedAgentId: string;
   readonly lastConnectedToken: AgentConnectResult | null;
@@ -36,6 +39,7 @@ interface AgentsViewProps {
 function AgentsListSidebar(props: {
   readonly agents: ReadonlyArray<AgentConnection>;
   readonly activeAgentId: string | undefined;
+  readonly canConnect: boolean;
   readonly onSelectAgent: (id: string) => void;
   readonly onConnectAgent: () => void;
   readonly onOpenSearch: () => void;
@@ -84,7 +88,7 @@ function AgentsListSidebar(props: {
               );
             })}
           </Listbox>
-          {props.agents.length > 0 && (
+          {props.canConnect && (
             <div className="mt-2 shrink-0 border-t border-hairline pt-2.5">
               <ActionButton
                 tone="secondary"
@@ -125,18 +129,31 @@ export function AgentsView(props: AgentsViewProps) {
     }
   };
 
+  const list = (
+    <AgentsListSidebar
+      agents={props.agents}
+      activeAgentId={activeAgent?.id}
+      canConnect={props.keyProblem === undefined}
+      onSelectAgent={(id) => {
+        props.onSelectAgent(id);
+        setConfirming(null);
+      }}
+      onConnectAgent={props.onConnectAgent}
+      onOpenSearch={props.onOpenSearch}
+    />
+  );
+  if (props.keyProblem !== undefined) {
+    return (
+      <>
+        {list}
+        <AgentKeyNotice problem={props.keyProblem} onRetry={props.onRetryKey} />
+      </>
+    );
+  }
+
   return (
     <>
-      <AgentsListSidebar
-        agents={props.agents}
-        activeAgentId={activeAgent?.id}
-        onSelectAgent={(id) => {
-          props.onSelectAgent(id);
-          setConfirming(null);
-        }}
-        onConnectAgent={props.onConnectAgent}
-        onOpenSearch={props.onOpenSearch}
-      />
+      {list}
       {activeAgent !== undefined ? (
         <div className="airdust-sheet-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {props.lastConnectedToken?.agentId === activeAgent.id && (

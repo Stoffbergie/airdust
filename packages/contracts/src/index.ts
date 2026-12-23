@@ -14,6 +14,7 @@ export {
   AgentConnectionView,
   AgentConnectResult,
   AgentDraftDetailView,
+  AgentKeyProblem,
   DraftCitationView,
   DraftClaimView,
 } from "./agents.ts";
