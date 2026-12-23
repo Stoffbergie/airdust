@@ -28,7 +28,8 @@ function findEmoji(name: string): string | undefined {
  * company made itself, such as `party_blob;0-weu-d10-3b68`, as `:party_blob:`.
  */
 export function teamsReactionKeyToEmoji(key: string): string {
-  const [name = key] = key.split(";");
+  const [name = key, companyEmojiId] = key.split(";");
+  if (companyEmojiId !== undefined) return `:${name}:`;
   const [, base = name, tone] = SKIN_TONE_KEY.exec(name) ?? [];
   const emoji = findEmoji(base);
   if (emoji === undefined) return `:${name}:`;
