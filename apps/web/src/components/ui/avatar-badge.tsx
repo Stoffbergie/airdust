@@ -18,6 +18,8 @@ const TINT_CLASSES: Record<AvatarTint, string> = {
 
 const UNKNOWN_CLASS = "bg-avatar-blank text-ink-secondary";
 
+type AvatarSize = "2xs" | "xs" | "sm" | "md" | "lg";
+
 interface AvatarBadgeProps {
   readonly kind?: InboxItemKind | undefined;
   readonly initials?: string | undefined;
@@ -28,16 +30,20 @@ interface AvatarBadgeProps {
   readonly presence?: DirectMessageThread["presence"] | undefined;
   readonly calendarDay?: string | undefined;
   readonly calendarMonth?: string | undefined;
-  readonly size?: "sm" | "md" | "lg" | undefined;
+  readonly size?: AvatarSize | undefined;
 }
 
-const SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
+const SIZE_CLASSES: Record<AvatarSize, string> = {
+  "2xs": "h-[15px] w-[15px] text-[7px]",
+  xs: "h-[18px] w-[18px] text-[8px]",
   sm: "h-6 w-6 text-[10px]",
   md: "h-7 w-7 text-[11px]",
   lg: "h-9 w-9 text-[12.5px]",
 };
 
-const CALENDAR_PX: Record<"sm" | "md" | "lg", number> = {
+const CALENDAR_PX: Record<AvatarSize, number> = {
+  "2xs": 15,
+  xs: 18,
   sm: 20,
   md: 28,
   lg: 32,
@@ -75,7 +81,11 @@ function PersonCircle(props: {
         />
       )}
       <AvatarFallback className="inline-flex h-full w-full items-center justify-center">
-        {initials.length > 0 ? initials : <UserRound size={15} strokeWidth={2.2} />}
+        {initials.length > 0 ? (
+          initials
+        ) : (
+          <UserRound size={size === "xs" || size === "2xs" ? 10 : 15} strokeWidth={2.2} />
+        )}
       </AvatarFallback>
     </Avatar>
   );

@@ -1,38 +1,82 @@
 import { UsersRound } from "lucide-react";
 
+import type { ChatFace } from "../../lib/chatHeading.ts";
 import type { ChatChannel, DirectMessageThread } from "../../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./avatar-badge.tsx";
-import { AvatarMarks } from "./avatar-marks.tsx";
+import { type AvatarApp, AvatarMarks } from "./avatar-marks.tsx";
 import { ChannelEmblem } from "./channel-emblem.tsx";
 
-/** The person, group or channel a conversation is with, marked with the app it is in. */
-export function ChatAvatar(props: {
-  readonly chat: ChatChannel | DirectMessageThread;
-  readonly size?: "sm" | "md";
+type ChatAvatarSize = "sm" | "md";
+
+const GROUP_BOX: Record<ChatAvatarSize, string> = { sm: "h-6 w-6", md: "h-7 w-7" };
+
+const MEMBER_SIZE = { sm: "2xs", md: "xs" } as const;
+
+const UNKNOWN_MEMBER = { initials: "" };
+
+function GroupPicture(props: {
+  readonly faces: NonNullable<ChatFace["groupAvatars"]>;
+  readonly size: ChatAvatarSize;
 }) {
-  const { chat, size = "md" } = props;
-  if (!("isGroup" in chat)) return <ChannelEmblem app={chat.source} size={size} />;
-  if (chat.isGroup) {
+  const { faces, size } = props;
+  const [front, back = UNKNOWN_MEMBER] = faces;
+  const hasPicture = faces.some((face) => face.avatarUrl !== undefined);
+  if (!hasPicture || front === undefined) {
     return (
-      <AvatarMarks app={chat.source}>
-        <span
-          className={`inline-flex shrink-0 items-center justify-center rounded-full bg-surface-selected text-ink-secondary ${
-            size === "sm" ? "h-6 w-6" : "h-7 w-7"
-          }`}
-        >
-          <UsersRound size={size === "sm" ? 13 : 15} strokeWidth={2.2} aria-hidden="true" />
-        </span>
+      <span
+        className={`inline-flex shrink-0 items-center justify-center rounded-full bg-avatar-blank text-ink-secondary ${GROUP_BOX[size]}`}
+      >
+        <UsersRound size={size === "sm" ? 13 : 15} strokeWidth={2.2} aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <span className={`relative inline-flex shrink-0 ${GROUP_BOX[size]}`}>
+      <span className="absolute top-0 right-0 inline-flex">
+        <AvatarBadge {...back} size={MEMBER_SIZE[size]} />
+      </span>
+      <span className="absolute bottom-0 left-0 inline-flex rounded-full bg-[var(--avatar-ground,var(--sheet-canvas))] ring-[1.5px] ring-[var(--avatar-ground,var(--sheet-canvas))]">
+        <AvatarBadge {...front} size={MEMBER_SIZE[size]} />
+      </span>
+    </span>
+  );
+}
+
+/** The person or group a conversation is with: their pictures, or initials without one. */
+export function ChatFaceAvatar(props: {
+  readonly face: ChatFace;
+  readonly app?: AvatarApp | undefined;
+  readonly size?: ChatAvatarSize;
+}) {
+  const { face, app, size = "md" } = props;
+  if (face.isGroup === true) {
+    return (
+      <AvatarMarks app={app}>
+        <GroupPicture faces={face.groupAvatars ?? []} size={size} />
       </AvatarMarks>
     );
   }
   return (
     <AvatarBadge
-      initials={chat.initials}
-      tint={chat.tint}
-      avatarUrl={chat.avatarUrl}
-      app={chat.source}
-      presence={chat.presence}
+      initials={face.initials}
+      tint={face.tint}
+      avatarUrl={face.avatarUrl}
+      app={app}
+      presence={face.presence}
       size={size}
     />
+  );
+}
+
+/** The person, group or channel a conversation is with, marked with the app it is in. */
+export function ChatAvatar(props: {
+  readonly chat: ChatChannel | DirectMessageThread;
+  readonly size?: ChatAvatarSize;
+}) {
+  const { chat, size = "md" } = props;
+  return "isGroup" in chat ? (
+    <ChatFaceAvatar face={chat} app={chat.source} size={size} />
+  ) : (
+    <ChannelEmblem app={chat.source} size={size} />
   );
 }

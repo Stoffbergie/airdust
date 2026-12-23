@@ -4,7 +4,6 @@ import type { ReactNode, RefObject } from "react";
 import type { ChannelDetailsView } from "../lib/workspaceTypes.ts";
 import { ChatSidePane } from "./ChatSidePane.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { PresenceMark } from "./ui/presence-mark.tsx";
 
 function DetailsSection(props: { readonly title: string; readonly children: ReactNode }) {
   return (
@@ -23,15 +22,13 @@ function PersonRow(props: {
   const { dmId } = person;
   return (
     <li className="flex h-10 items-center gap-3">
-      <span className="relative inline-flex shrink-0">
-        <AvatarBadge
-          initials={person.initials}
-          tint={person.tint}
-          avatarUrl={person.avatarUrl}
-          size="md"
-        />
-        <PresenceMark presence={person.presence} />
-      </span>
+      <AvatarBadge
+        initials={person.initials}
+        tint={person.tint}
+        avatarUrl={person.avatarUrl}
+        presence={person.presence}
+        size="md"
+      />
       <span className="min-w-0 flex-1 truncate text-[14px] text-ink">
         {person.isSelf ? "You" : person.name}
       </span>

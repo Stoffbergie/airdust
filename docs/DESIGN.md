@@ -29,10 +29,11 @@ Airdust intentionally rejects third-party UI plugins. Every source adapter rende
 
 Direct messages, group chats and channels that mentioned the user stand in one list without headings, newest first. A channel counts from its last mention. One with a message that was not sent is listed too, so the message is not forgotten. Every other channel is reached through search and the picker, and opens without a row.
 
-- **A row** is a picture with the mark of its app, a name, the last message, its time and the unread number. A channel has its team beside the name. A chat has its workspace there only when another chat has the same name.
+- **A row** is a picture with the mark of its app, a name, the last message, its time and the unread number. A channel has its team beside the name. A chat has its workspace there only when another chat has the same name, or its account when the workspace is the same too.
 - **Unread** is weight and a number, not a colour.
-- **Nothing moves by itself.** Rows on screen keep their place while others arrive. Only at the top, with the pointer off the list, a new message brings its chat up.
-- **Presence** is a dot on the upper corner of a person's picture, because the app mark has the lower one.
+- **Nothing moves by itself.** Rows on screen keep their place while others arrive. Only at the top, with the pointer off the list, a new message brings its chat up. A chat that arrived late goes to its place when the pointer leaves the list at the top.
+- **The picture** is the person's own, or initials without one. A group shows two of its people, or the group sign. A channel has a square with a `#`, so it is never taken for a person.
+- **Presence** is a dot on the upper corner of the picture, because the app mark has the lower one.
 
 ## Conversations
 

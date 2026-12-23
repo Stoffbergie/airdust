@@ -1,28 +1,12 @@
-import { Hash, UserRound } from "lucide-react";
+import { Hash } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { CHAT_COLUMN_START } from "../lib/chatColumn.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { PresenceMark } from "./ui/presence-mark.tsx";
+import { ChatFaceAvatar } from "./ui/chat-avatar.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 const APP_NAME = { teams: "Microsoft Teams", slack: "Slack" };
-
-function HeadingFace({ face }: { readonly face: ChatHeading["face"] }) {
-  if (face === undefined) {
-    return <Hash size={17} strokeWidth={2.2} aria-hidden="true" className="text-ink-muted" />;
-  }
-  if (face.initials === "" && face.avatarUrl === undefined) {
-    return <UserRound size={17} strokeWidth={2} aria-hidden="true" className="text-ink-muted" />;
-  }
-  return (
-    <>
-      <AvatarBadge initials={face.initials} tint={face.tint} avatarUrl={face.avatarUrl} size="md" />
-      <PresenceMark presence={face.presence} />
-    </>
-  );
-}
 
 /** Top line of a conversation. Its name stands on the same edge as the messages under it. */
 export function ChatHeaderBar(props: {
@@ -39,7 +23,11 @@ export function ChatHeaderBar(props: {
         <div className="grid min-w-0 flex-1 grid-cols-[40px_repeat(2,minmax(0,max-content))] items-center">
           <span className="flex items-center">
             <span className="relative inline-flex h-7 w-7 items-center justify-center">
-              <HeadingFace face={heading.face} />
+              {heading.face === undefined ? (
+                <Hash size={17} strokeWidth={2.2} aria-hidden="true" className="text-ink-muted" />
+              ) : (
+                <ChatFaceAvatar face={heading.face} />
+              )}
             </span>
           </span>
           <h2 className="truncate text-[15px] font-semibold text-ink">{heading.name}</h2>

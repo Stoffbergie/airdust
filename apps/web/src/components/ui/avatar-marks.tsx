@@ -17,7 +17,7 @@ const APP_NAME: Record<AvatarApp, string> = { teams: "Teams", slack: "Slack", cl
 type Presence = DirectMessageThread["presence"];
 
 /**
- * Puts the app in the lower corner of an avatar and the person's presence in the upper one. Set
+ * Puts the app in the lower corner of an avatar. Presence is there too, or above the app. Set
  * `--avatar-ground` on a parent whose background is not the list's, so both stand free of the
  * avatar.
  */
@@ -40,7 +40,7 @@ export function AvatarMarks(props: {
           <SourceBrandIcon kind={app} size={12} isBare />
         </span>
       )}
-      <PresenceMark presence={presence} corner="upper" />
+      <PresenceMark presence={presence} corner={app === undefined ? "lower" : "upper"} />
     </span>
   );
 }

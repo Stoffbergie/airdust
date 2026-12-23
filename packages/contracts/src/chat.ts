@@ -40,6 +40,16 @@ export const DirectMessageView = Schema.Struct({
   initials: Schema.String,
   tint: AvatarTint,
   avatarUrl: Schema.optional(Schema.String),
+  /** The two others who wrote last in a group. */
+  groupAvatars: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        initials: Schema.String,
+        tint: AvatarTint,
+        avatarUrl: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
   lastMessage: ChatActivityView,
   unread: Schema.Number,
   /** True while a message written here was not delivered. */

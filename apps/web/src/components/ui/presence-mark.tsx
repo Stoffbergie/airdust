@@ -17,7 +17,7 @@ const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
   ],
 ]);
 
-const CORNER = { lower: "-right-0.5 -bottom-0.5", upper: "-top-px -right-px" };
+const CORNER = { lower: "-right-0.5 -bottom-0.5", upper: "-top-0.5 -right-0.5" };
 
 /** Dot on the right of a face. Draws nothing while presence is not known. */
 export function PresenceMark(props: {
