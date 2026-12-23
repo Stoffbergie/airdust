@@ -1,10 +1,14 @@
+// @effect-diagnostics globalTimers:off
 import { DatabaseSync } from "node:sqlite";
 import * as NodeWorkerThreads from "node:worker_threads";
 
 import { runScopedSearch } from "./SearchEngine.ts";
 import type { SearchLaneReply, SearchLaneRequest, SearchLaneWorkerData } from "./SearchLane.ts";
+import { prepareMailSearch } from "./SearchMailQuery.ts";
 
-const { dbPath, genSab } = NodeWorkerThreads.workerData as SearchLaneWorkerData;
+const MAIL_REFRESH_INTERVAL_MS = 15_000;
+
+const { dbPath, genSab, preparesMail } = NodeWorkerThreads.workerData as SearchLaneWorkerData;
 const latestSeqBySlot = new Int32Array(genSab);
 const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 100 });
 db.exec("PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000; PRAGMA mmap_size = 0;");
@@ -26,3 +30,8 @@ function answer(request: SearchLaneRequest): SearchLaneReply {
 NodeWorkerThreads.parentPort?.on("message", (request: SearchLaneRequest) => {
   NodeWorkerThreads.parentPort?.postMessage(answer(request));
 });
+
+if (preparesMail) {
+  prepareMailSearch(db);
+  setInterval(() => prepareMailSearch(db), MAIL_REFRESH_INTERVAL_MS);
+}

@@ -10,6 +10,8 @@ import type { StoreDb } from "./StoreDb.ts";
 export interface SearchLaneWorkerData {
   readonly dbPath: string;
   readonly genSab: SharedArrayBuffer;
+  /** Whether to read Apple Mail ahead of the first search. Off for the sample data. */
+  readonly preparesMail: boolean;
 }
 
 /** One search request posted to the search worker. */
@@ -43,14 +45,16 @@ function resolveWorkerUrl(): URL {
 /** Dedicated read-only Search Worker lane with per-client cancellation and error recovery. */
 export class SearchLane {
   private readonly store: StoreDb;
+  private readonly preparesMail: boolean;
   private readonly genArr: Int32Array;
   private readonly clientSlots = new Map<string, number>();
   private readonly pending = new Map<number, PendingSearch>();
   private nextReqId = 1;
   private worker: NodeWorkerThreads.Worker | undefined;
 
-  constructor(store: StoreDb) {
+  constructor(store: StoreDb, options: { readonly preparesMail: boolean }) {
     this.store = store;
+    this.preparesMail = options.preparesMail;
     const sab = new SharedArrayBuffer(4 * 32);
     this.genArr = new Int32Array(sab);
     if (store.dbPath !== ":memory:") {
@@ -60,7 +64,11 @@ export class SearchLane {
 
   /** Starts the worker, and another one when it stops after it has worked. */
   private spawnWorker(sab: SharedArrayBuffer): void {
-    const workerData: SearchLaneWorkerData = { dbPath: this.store.dbPath, genSab: sab };
+    const workerData: SearchLaneWorkerData = {
+      dbPath: this.store.dbPath,
+      genSab: sab,
+      preparesMail: this.preparesMail,
+    };
     const w = new NodeWorkerThreads.Worker(resolveWorkerUrl(), { workerData });
     let hasAnswered = false;
     w.on("message", (reply: SearchLaneReply) => {

@@ -92,7 +92,7 @@ export class DaemonRuntime {
     } else {
       this.syncFixtures();
     }
-    this.searchLane = new SearchLane(this.store);
+    this.searchLane = new SearchLane(this.store, { preparesMail: this.mode === "live" });
     this.agentCalls = new LocalAgentCalls(this.store, () => this.notifyListeners());
   }
 

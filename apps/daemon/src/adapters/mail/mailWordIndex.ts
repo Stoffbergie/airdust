@@ -102,6 +102,13 @@ function indexChangedTexts(db: DatabaseSync): void {
   db.exec(`INSERT OR IGNORE INTO prefixes SELECT DISTINCT ${subjectPrefixOf(db)} FROM messages m`);
 }
 
+/** Frees the word index, for when there is no Apple Mail to search. */
+export function dropMailWordIndex(): void {
+  wordIndex?.close();
+  wordIndex = undefined;
+  indexedVersion = undefined;
+}
+
 /**
  * Reads Apple Mail's index, opened read-only, next to a word index of its texts that is up to date
  * with it: `words_subjects`, `words_summaries` and `words_addresses` by row number, and the
