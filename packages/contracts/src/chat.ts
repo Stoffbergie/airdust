@@ -55,6 +55,8 @@ export const ChatTextSpan = Schema.Struct({
   code: Schema.optional(Schema.Boolean),
   mention: Schema.optional(Schema.Boolean),
   href: Schema.optional(Schema.String),
+  /** The channel this text names, to open it in Airdust. */
+  channelId: Schema.optional(Schema.String),
 });
 export type ChatTextSpan = typeof ChatTextSpan.Type;
 
