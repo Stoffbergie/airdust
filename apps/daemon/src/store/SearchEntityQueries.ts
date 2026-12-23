@@ -1,4 +1,7 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import type { GlobalSearchResponse, SearchHitView } from "@airdust/contracts";
+import { readTeamName } from "@airdust/shared/chatPlace";
 
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
 import {
@@ -158,6 +161,21 @@ export function searchChannels(
     matches(`${row.name}\n${row.topic}\n${row.workspaceName}`),
   );
   return [...new Set([...named, ...byTopic, ...byTeam])].slice(0, MAX_CHANNEL_HITS);
+}
+
+/** Team names that more than one organisation has, so they only tell a team apart with both. */
+export function readSharedTeamNames(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+): ReadonlySet<string> {
+  const names = sqlAll<{ readonly workspaceName: string }>(
+    db,
+    `SELECT DISTINCT workspace_name AS workspaceName FROM containers
+     WHERE account_id IN (${sqlPlaceholders(accountIds)}) AND source = 'teams'
+       AND kind = 'channel' AND is_included = 1`,
+    ...accountIds,
+  ).map((row) => readTeamName("teams", row.workspaceName));
+  return new Set(names.filter((name, index) => names.indexOf(name) !== index));
 }
 
 function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>): Array<string> {
