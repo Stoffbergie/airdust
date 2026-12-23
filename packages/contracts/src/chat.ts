@@ -82,6 +82,7 @@ export const ChatMessageView = Schema.Struct({
   channelId: Schema.String,
   parentId: Schema.optional(Schema.String),
   author: Schema.String,
+  isSelf: Schema.Boolean,
   authorEmail: Schema.optional(Schema.String),
   initials: Schema.String,
   tint: AvatarTint,

@@ -190,6 +190,7 @@ function hydrateChatMessageRow(
     channelId: row.container_id,
     parentId: row.parent_item_id ?? undefined,
     author: row.sender_name,
+    isSelf: (row.flags_mask & 8) !== 0,
     authorEmail: row.sender_email || undefined,
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,

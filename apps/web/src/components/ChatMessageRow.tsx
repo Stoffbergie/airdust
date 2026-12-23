@@ -76,7 +76,9 @@ function RowHeading(props: {
   const { msg, isSending } = props;
   return (
     <div className="flex items-baseline gap-2 leading-5">
-      <span className="truncate text-[14px] font-semibold text-ink">{msg.author}</span>
+      <span className="truncate text-[14px] font-semibold text-ink">
+        {msg.isSelf ? "You" : msg.author}
+      </span>
       <span
         className={`shrink-0 text-[12px] tabular-nums group-hover:text-ink-secondary ${props.isMarked ? "text-ink-secondary" : "text-ink-muted"}`}
       >
