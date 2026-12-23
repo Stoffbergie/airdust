@@ -21,9 +21,18 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 Airdust intentionally rejects third-party UI plugins. Every source adapter renders inside one of four hardcoded, sub-millisecond archetypes:
 
 1. **Unified Inbox (Notifications & Triage):** Three panes (Sidebar -> virtualised notification list -> polymorphic native right pane). Incoming emails, DMs, channel messages/mentions, calendar invites, and agent approval drafts land in one feed with one universal verb (`E` settle, `H` snooze, `S` flag, `R` reply). The right pane swaps cleanly to Mail reader, Chat stream, Invite RSVP card, or Agent draft approval based on the focused row.
-2. **Chat Stream (Teams, Slack, WhatsApp):** Conversation list, one column of messages with a docked composer, and a pane beside it for a thread or for details on request. See "Conversations".
+2. **Chat Stream (Teams, Slack, WhatsApp):** Conversation list, one column of messages with a docked composer, and a pane beside it for a thread or for details on request. See "Chat list" and "Conversations".
 3. **Calendar Agenda (Apple Calendar + Teams Profiles):** Flat `max-w-[880px]` day-grouped agenda merging all accounts in the human view (collapsing matching `ical_uid`s visually only), with fixed time column, inline Accept / Maybe / Decline, Join, and jump-to-thread.
 4. **Global Search & Agent Activity (`⌘K`):** Single-column `max-w-[880px]` instant cross-source search filterable by account/source/person, plus a live Agent Activity & Approval queue showing what scoped tokens read, drafted, or queued.
+
+## Chat list
+
+Direct messages, group chats and channels that mentioned the user stand in one list without headings, newest first. A channel counts from its last mention. One with a message that was not sent is listed too, so the message is not forgotten. Every other channel is reached through search and the picker, and opens without a row.
+
+- **A row** is a picture with the mark of its app, a name, the last message, its time and the unread number. A channel has its team beside the name. A chat has its workspace there only when another chat has the same name.
+- **Unread** is weight and a number, not a colour.
+- **Nothing moves by itself.** Rows on screen keep their place while others arrive. Only at the top, with the pointer off the list, a new message brings its chat up.
+- **Presence** is a dot on the upper corner of a person's picture, because the app mark has the lower one.
 
 ## Conversations
 
