@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
+import { useIsCovered } from "../lib/useIsCovered.ts";
 import { useIsWideWindow } from "../lib/useIsWideWindow.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type {
@@ -78,9 +79,14 @@ function ChatMainCanvas(props: {
   readonly onCloseThread: () => void;
 }) {
   const { view, meta, openThread } = props;
+  const conversationRef = useRef<HTMLDivElement>(null);
+  const isCovered = useIsCovered(conversationRef, openThread !== undefined);
   return (
-    <main className="airdust-sheet-canvas flex min-w-0 overflow-hidden">
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+    <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
+      <div
+        ref={conversationRef}
+        className={`flex min-w-0 flex-1 flex-col overflow-hidden ${openThread === undefined ? "" : "@max-[700px]/chat:invisible"}`}
+      >
         <ChatHeaderBar
           activeDm={meta.activeDm}
           channelId={meta.channelId}
@@ -95,6 +101,7 @@ function ChatMainCanvas(props: {
             <ChatMessagesTimeline
               channelId={meta.channelId}
               isLoaded={view.channelDetails?.channelId === meta.channelId}
+              isCovered={isCovered}
               messages={view.messages}
               focusedMessage={view.focusedMessage}
               actions={props.actions}
@@ -131,11 +138,14 @@ function ChatMainCanvas(props: {
         <ChatThreadDrawer
           key={openThread.parentId}
           channelId={meta.channelId}
+          channelName={meta.channelName}
           {...openThread}
           focusedMessage={view.focusedMessage}
-          workspaceLabel={meta.workspaceName}
           revision={view.revision}
+          allowSend={view.allowSend}
           actions={props.actions}
+          messageBoxRef={props.composerRef}
+          onEnableSend={view.onEnableSend}
           onSendReply={view.onSendChatMessage}
           onClose={props.onCloseThread}
         />

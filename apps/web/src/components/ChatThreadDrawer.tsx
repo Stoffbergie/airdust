@@ -1,85 +1,32 @@
-import { ArrowUp, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
-import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
+import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
-import { resizeTextarea } from "../lib/resizeTextarea.ts";
-import { sendDraft, useIsSending, useSavedReply } from "../lib/savedDrafts.ts";
 import { useConversationReading, useOpenedThread } from "../lib/useConversationReading.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
+import { ChatSidePane } from "./ChatSidePane.tsx";
+import { LockedComposerBar } from "./LockedComposerBar.tsx";
 
 interface ChatThreadDrawerProps {
   readonly channelId: string;
+  readonly channelName: string;
   readonly parentId: string;
   /** Absent when only its replies were downloaded. */
   readonly parentMessage: ChatEntry | undefined;
   readonly replies: ReadonlyArray<ChatEntry>;
   readonly focusedMessage: FocusedChatMessage | null;
-  readonly workspaceLabel: string;
   readonly revision: number;
+  readonly allowSend: boolean;
   readonly actions: ChatMessageActions;
+  readonly messageBoxRef: RefObject<HTMLTextAreaElement | null>;
+  readonly onEnableSend: () => void;
   readonly onSendReply: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onClose: () => void;
-}
-
-function ThreadComposerInput(props: {
-  readonly replyText: string;
-  readonly canSubmit: boolean;
-  readonly workspaceLabel: string;
-  readonly onChange: (value: string) => void;
-  readonly onSubmit: () => void;
-}) {
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => resizeTextarea(inputRef.current));
-  useEffect(() => {
-    const input = inputRef.current;
-    input?.focus();
-    input?.setSelectionRange(input.value.length, input.value.length);
-  }, []);
-  return (
-    <div className="px-4 pt-2 pb-[18px]">
-      <div className="flex items-end gap-2 rounded-[11px] border border-[var(--composer-border)] bg-[var(--composer-bg)] px-3 py-2 focus-within:border-ink/40">
-        <textarea
-          ref={inputRef}
-          rows={1}
-          value={props.replyText}
-          onChange={(event) => props.onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              props.onSubmit();
-            }
-          }}
-          aria-label="Reply in thread"
-          placeholder="Reply in thread..."
-          className="min-w-0 flex-1 resize-none border-0 bg-transparent py-[2px] text-[13.5px] leading-[20px] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
-        />
-        {props.workspaceLabel.length > 0 && (
-          <span className="hidden text-[11px] leading-[24px] text-ink-muted xl:inline">
-            {props.workspaceLabel}
-          </span>
-        )}
-        <button
-          type="button"
-          disabled={!props.canSubmit}
-          onClick={props.onSubmit}
-          aria-label="Send thread reply"
-          className={`airdust-press inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
-            props.canSubmit
-              ? "cursor-pointer bg-accent text-accent-fg"
-              : "cursor-not-allowed bg-[var(--composer-idle-send)] text-ink-muted"
-          }`}
-        >
-          <ArrowUp size={13} strokeWidth={2.2} />
-        </button>
-      </div>
-    </div>
-  );
 }
 
 /** Holds the reading place in a thread and marks its mention read once the end is on screen. */
@@ -102,78 +49,85 @@ function useThreadScroll(props: ChatThreadDrawerProps) {
   return scroll;
 }
 
-/** Right-side Thread Drawer matching Doop `05b` (392px white sheet, 54px header, parent card). */
+/** What the thread says about replies that are not here. */
+function describeMissingReplies(
+  props: ChatThreadDrawerProps,
+  loadStatus: ReturnType<typeof useOpenedThread>,
+): string | undefined {
+  const { parentMessage, replies } = props;
+  const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
+  const isStartMissing = parentMessage === undefined && loadStatus !== "loading";
+  const isMissingSome = isStartMissing || (parentMessage?.replyCount ?? 0) > deliveredCount;
+  if (!isMissingSome) return undefined;
+  if (loadStatus === "loading") return "Loading replies…";
+  if (loadStatus === "loaded" && deliveredCount === 0) return "Loading replies…";
+  return ["unreachable", "failed"].includes(loadStatus)
+    ? "Not all replies could be loaded."
+    : undefined;
+}
+
+function useFocusedInput() {
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const input = inputRef.current;
+    input?.focus();
+    input?.setSelectionRange(input.value.length, input.value.length);
+  }, []);
+  return inputRef;
+}
+
+/** A message and its replies, beside the conversation it is in. */
 export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
-  const { channelId, parentId, parentMessage, replies, focusedMessage } = props;
-  const draftKey = chatDraftKey(channelId, parentId);
-  const saved = useSavedReply(draftKey);
-  const replyText = saved.text;
+  const { channelId, parentId, parentMessage, replies } = props;
   const loadStatus = useOpenedThread(channelId, parentId, props.revision);
   const scroll = useThreadScroll(props);
-  const delivered = replies.filter((reply) => reply.delivery === undefined);
-  const replyCount = parentMessage?.replyCount ?? 0;
-  const missingReplies = replyCount - delivered.length;
-  const replyTotal = Math.max(replyCount, delivered.length);
-  const isLoading = loadStatus === "loading" || (loadStatus === "loaded" && delivered.length === 0);
-  const hasProblem = loadStatus === "unreachable" || loadStatus === "failed";
-  const isStartMissing = parentMessage === undefined && loadStatus !== "loading";
-  const isMissingSome = isStartMissing || missingReplies > 0;
-  const submitting = useIsSending(draftKey);
-  const canSubmit = !submitting && replyText.trim().length > 0;
-
-  const actions = { ...props.actions, onOpenThread: undefined };
-  const handleSend = () => {
-    if (!canSubmit) return;
-    void sendDraft(draftKey, async () => {
-      const body = replyText.trim();
-      const ok = await props.onSendReply({ sendId: saved.id, channelId, parentId, body });
-      if (ok) saved.clearSent({ text: replyText, attachments: [] });
-    });
-  };
+  const inputRef = useFocusedInput();
+  const missingNote = describeMissingReplies(props, loadStatus);
+  const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;
+  const replyTotal = Math.max(parentMessage?.replyCount ?? 0, deliveredCount);
+  const threadActions = { ...props.actions, onOpenThread: undefined };
 
   return (
-    <aside className="flex w-[392px] max-w-[46%] shrink-0 flex-col border-l border-hairline bg-[var(--sheet-canvas)]">
-      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-5">
-        <span className="text-[14px] font-semibold text-ink">Thread</span>
-        <button
-          type="button"
-          onClick={props.onClose}
-          aria-label="Close thread"
-          className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
-        >
-          <X size={15} strokeWidth={2} />
-        </button>
-      </header>
+    <ChatSidePane
+      title="Thread"
+      note={props.channelName}
+      closeLabel="Close thread"
+      messageBoxRef={props.messageBoxRef}
+      onClose={props.onClose}
+    >
       <div
         ref={scroll.viewportRef}
         onScroll={scroll.onScroll}
         className="flex-1 overflow-y-auto [overflow-anchor:none]"
       >
-        <div ref={scroll.contentRef} className="px-5 pb-4">
+        <div ref={scroll.contentRef} className={`pb-3 ${CHAT_COLUMN}`}>
           {parentMessage !== undefined && (
-            <ChatMessageList messages={[parentMessage]} actions={actions} />
+            <ChatMessageList messages={[parentMessage]} actions={threadActions} />
           )}
           {replyTotal > 0 && <ChatDividerLine label={formatReplyCount(replyTotal)} />}
-          {isMissingSome && (isLoading || hasProblem) && (
-            <div className={`mt-3 text-[13px] text-ink-muted ${CHAT_TEXT_EDGE}`}>
-              {isLoading ? "Loading replies…" : "Not all replies could be loaded."}
-            </div>
+          {missingNote !== undefined && (
+            <p className="mt-3 pl-10 text-[13px] text-ink-muted">{missingNote}</p>
           )}
           <ChatMessageList
             messages={replies}
             shownDay={parentMessage?.dayLabel}
-            focusedMessageId={focusedMessage?.messageId}
-            actions={actions}
+            focusedMessageId={props.focusedMessage?.messageId}
+            actions={threadActions}
           />
         </div>
       </div>
-      <ThreadComposerInput
-        replyText={replyText}
-        canSubmit={canSubmit}
-        workspaceLabel={props.workspaceLabel}
-        onChange={(text) => saved.update({ text })}
-        onSubmit={handleSend}
+      <LockedComposerBar
+        isChat
+        draftKey={chatDraftKey(channelId, parentId)}
+        inputRef={inputRef}
+        placeholder="Reply in thread..."
+        lockedAccount=""
+        allowSend={props.allowSend}
+        onEnableSend={props.onEnableSend}
+        onSend={(body, _recipients, _files, sendId) =>
+          props.onSendReply({ sendId, channelId, parentId, body })
+        }
       />
-    </aside>
+    </ChatSidePane>
   );
 }
