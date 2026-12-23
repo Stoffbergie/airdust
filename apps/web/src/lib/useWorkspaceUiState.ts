@@ -69,6 +69,8 @@ function useSelectionState() {
   const [activeMailFolder, setActiveMailFolderRaw] = useState<MailFolderSelection | null>(null);
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(null);
   const [inspectedHistoryId, setInspectedHistoryId] = useState<string | null>(null);
+  const [pickCount, setPickCount] = useState(0);
+  const countPick = useCallback(() => setPickCount((count) => count + 1), []);
   const { countOpening, watchOpenings } = useOpenings();
   const setAccountFilter = useCallback(
     (next: string | null | ((prev: string | null) => string | null)) => {
@@ -105,6 +107,8 @@ function useSelectionState() {
     setSelectedInboxId,
     inspectedHistoryId,
     setInspectedHistoryId,
+    pickCount,
+    countPick,
     countOpening,
     watchOpenings,
     selectedDateKey,

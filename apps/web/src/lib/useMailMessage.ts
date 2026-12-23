@@ -10,7 +10,8 @@ interface LoadResult {
 
 /**
  * Loads a thread message whose body was left out, once it is opened. It is loaded again whenever
- * the conversation is, and stays readable meanwhile.
+ * the conversation is, and stays readable meanwhile, also when newer mail is the reason its body is
+ * left out now.
  */
 export function useMailMessage(
   inboxId: string,
@@ -20,6 +21,9 @@ export function useMailMessage(
   const [latest, setLatest] = useState<LoadResult>();
   const result = latest?.requested.id === message?.id ? latest : undefined;
   const isDeferred = message?.isDeferred === true;
+  if (message !== undefined && !isDeferred && latest?.loaded !== message) {
+    setLatest({ requested: message, loaded: message });
+  }
   const isWanted = isOpen && isDeferred && result?.requested !== message;
 
   useEffect(() => {

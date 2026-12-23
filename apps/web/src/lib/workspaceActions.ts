@@ -51,6 +51,7 @@ export interface WorkspaceActionContext {
   ) => void;
   readonly isListed: (id: string) => boolean;
   readonly leaveList: (id: string) => LeavingItem;
+  readonly countPick: () => void;
   readonly watchOpenings: () => () => boolean;
   readonly setInspectedHistoryId: (
     next: string | null | ((prev: string | null) => string | null),

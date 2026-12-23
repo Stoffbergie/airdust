@@ -4,6 +4,7 @@ import { looksStyledHtml, showMailInFrame } from "../lib/mailFrame.ts";
 
 interface MailHtmlFrameProps {
   readonly html: string;
+  readonly onSettled?: (() => void) | undefined;
 }
 
 function readDarkTheme(): boolean {
@@ -18,7 +19,7 @@ function readDarkTheme(): boolean {
  * Sandboxed auto-sizing iframe rendering sanitized HTML emails with settled paint and remote images
  * enabled.
  */
-export function MailHtmlFrame({ html }: MailHtmlFrameProps) {
+export function MailHtmlFrame({ html, onSettled }: MailHtmlFrameProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [frameState, setFrameState] = useState<{
     readonly html: string;
@@ -46,6 +47,9 @@ export function MailHtmlFrame({ html }: MailHtmlFrameProps) {
 
   const isSettled = frameState.html === html && frameState.settled;
   const height = frameState.html === html ? frameState.height : 180;
+  useEffect(() => {
+    if (isSettled) onSettled?.();
+  }, [isSettled, onSettled]);
 
   return (
     <div className="mt-5">

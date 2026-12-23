@@ -135,6 +135,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
         if (targetId !== undefined) {
           ctx.setSelectedInboxId(targetId);
           ctx.setInspectedHistoryId(targetId);
+          ctx.countPick();
         }
       } else if (targetSection === "calendar" && targetId !== undefined) {
         ctx.openCalendarEvent(targetId);

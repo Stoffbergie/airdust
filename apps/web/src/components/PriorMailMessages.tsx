@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
 
-import { isMessageOpened } from "../lib/openedMessage.ts";
 import { useMailMessage } from "../lib/useMailMessage.ts";
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
@@ -37,20 +36,18 @@ function PriorMessageRow(props: {
   readonly message: MailThreadMessage;
   readonly defaultOpen: boolean;
   readonly isOpened: boolean;
+  readonly scrollToOpened: (row: HTMLElement | null) => void;
 }) {
-  const { inboxId, message, defaultOpen, isOpened } = props;
+  const { inboxId, message, defaultOpen, isOpened, scrollToOpened } = props;
   const rowRef = useRef<HTMLDivElement>(null);
   const [chosenOpen, setChosenOpen] = useState<boolean>();
   if (defaultOpen && chosenOpen === undefined) setChosenOpen(true);
   const isOpen = chosenOpen ?? defaultOpen;
   const opened = useMailMessage(inboxId, message, isOpen);
   const isLoaded = opened.message !== undefined || opened.hasFailed;
-  const hasScrolled = useRef(false);
   useEffect(() => {
-    if (!isOpened || !isLoaded || hasScrolled.current) return;
-    hasScrolled.current = true;
-    rowRef.current?.scrollIntoView({ block: "start" });
-  }, [isOpened, isLoaded]);
+    if (isOpened && isLoaded) scrollToOpened(rowRef.current);
+  }, [isOpened, isLoaded, scrollToOpened]);
   return (
     <Collapsible
       ref={rowRef}
@@ -106,11 +103,12 @@ function PriorMessageRow(props: {
 export function PriorMailMessages(props: {
   readonly inboxId: string;
   readonly messages: ReadonlyArray<MailThreadMessage>;
-  readonly openedMessageId: string | null;
+  readonly openedMessageId: string | undefined;
   readonly messageToAnswerId: string | undefined;
+  readonly scrollToOpened: (row: HTMLElement | null) => void;
 }) {
-  return props.messages.slice(0, -1).map((message) => {
-    const isOpened = isMessageOpened(message, props.openedMessageId);
+  return props.messages.map((message) => {
+    const isOpened = message.id === props.openedMessageId;
     return (
       <PriorMessageRow
         key={`${message.id}:${String(isOpened)}`}
@@ -118,6 +116,7 @@ export function PriorMailMessages(props: {
         message={message}
         defaultOpen={isOpened || message.id === props.messageToAnswerId}
         isOpened={isOpened}
+        scrollToOpened={props.scrollToOpened}
       />
     );
   });

@@ -30,6 +30,7 @@ interface InboxWorkspaceViewProps {
   readonly mailFolder?: OpenMailFolder | undefined;
   readonly mailDetail: MailThreadDetail | null;
   readonly openedMessageId: string | null;
+  readonly pickCount: number;
   readonly onRetryMailDetail?: (() => void) | undefined;
   readonly rsvpHorizon: RsvpHorizonView | null;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
@@ -142,6 +143,7 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       item={item}
       detail={props.mailDetail}
       openedMessageId={props.openedMessageId}
+      pickCount={props.pickCount}
       onRetryLoad={props.onRetryMailDetail}
       replyActions={{
         allowSend: props.allowSend,
