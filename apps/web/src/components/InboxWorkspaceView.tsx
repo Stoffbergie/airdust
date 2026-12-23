@@ -1,3 +1,4 @@
+import { findChatHeading } from "../lib/chatHeading.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
@@ -7,7 +8,9 @@ import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
   AgentDraftDetailView,
+  ChatChannel,
   ChatEntry,
+  DirectMessageThread,
   InboxItem,
   MailThreadDetail,
   NavSection,
@@ -38,6 +41,8 @@ interface InboxWorkspaceViewProps {
   readonly onRetryMailDetail?: (() => void) | undefined;
   readonly rsvpHorizon: RsvpHorizonView | null;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
+  readonly channels: ReadonlyArray<ChatChannel>;
+  readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly chatMessages: ReadonlyArray<ChatEntry>;
   readonly revision: number;
   readonly totalIndexedItems: number;
@@ -207,9 +212,11 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     return <InboxMailPane {...props} item={selectedItem} />;
   }
   if (selectedItem.kind === "channel") {
+    const channelId = selectedItem.channelId ?? selectedItem.sender;
     return (
       <InboxChatPane
         item={selectedItem}
+        listedHeading={findChatHeading(props, channelId)}
         openedMention={props.openedMention}
         onShowNewerMention={() => props.onSelectItem(selectedItem.id, { markRead: true })}
         messages={props.chatMessages}
@@ -222,7 +229,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onSendMessage={(body, sendId) =>
           props.onSendChatMessage({
             sendId,
-            channelId: selectedItem.channelId ?? selectedItem.sender,
+            channelId,
             parentId: selectedItem.threadParentId,
             body,
           })

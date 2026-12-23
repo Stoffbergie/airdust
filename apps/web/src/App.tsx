@@ -41,6 +41,8 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       onRetryMailDetail={ws.retryMailDetail}
       rsvpHorizon={ws.rsvpHorizon}
       drafts={ws.drafts}
+      channels={ws.channels}
+      directMessages={ws.directMessages}
       chatMessages={ws.chatMessages}
       revision={ws.revision}
       totalIndexedItems={ws.snapshot?.totalIndexedItems ?? 0}

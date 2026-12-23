@@ -2,6 +2,7 @@ import { Info, Search } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
+import { findChatHeading } from "../lib/chatHeading.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { useIsCovered } from "../lib/useIsCovered.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
@@ -52,7 +53,7 @@ function resolveActiveChat(props: ChatStreamViewProps) {
     channelId: active?.id ?? "",
     channelName: active?.name ?? "",
     isDirectMessage: activeDm !== undefined,
-    heading: active === undefined ? undefined : { ...active, face: activeDm },
+    heading: findChatHeading(props, props.activeChannelId),
     hasThreads: activeChannel !== undefined || activeDm?.source === "slack",
     details:
       props.channelDetails?.channelId === active?.id
