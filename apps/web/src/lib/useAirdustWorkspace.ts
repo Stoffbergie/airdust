@@ -95,6 +95,7 @@ function buildActionsForWorkspace(args: {
     isListed,
     leaveList,
     setInspectedHistoryId: ui.setInspectedHistoryId,
+    countPick: ui.countPick,
     watchOpenings: ui.watchOpenings,
     setAccountFilter: ui.setAccountFilter,
     setSection: ui.setSection,
