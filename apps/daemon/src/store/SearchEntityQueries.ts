@@ -12,6 +12,7 @@ import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
 import { foldText, matchesEveryTerm } from "./searchText.ts";
 
 const MAX_ENTITY_HITS = 6;
+const MAX_CHANNEL_HITS = 20;
 const WORDS_BEFORE_MATCH = 5;
 
 interface CalendarSearchRow {
@@ -138,20 +139,25 @@ export function searchCalendarMatches(
   return hits;
 }
 
-/** Searches included chat channels by name and topic. */
+/** Searches included chat channels: matches in the name first, then the topic, then the team. */
 export function searchChannels(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
 ): GlobalSearchResponse["channels"] {
-  return sqlAll<GlobalSearchResponse["channels"][number]>(
+  const channels = sqlAll<GlobalSearchResponse["channels"][number]>(
     ctx.db,
-    `SELECT id, name, topic, workspace_name AS workspaceName FROM containers
+    `SELECT id, source, name, topic, workspace_name AS workspaceName FROM containers
      WHERE account_id IN (${sqlPlaceholders(accountIds)}) AND kind = 'channel' AND is_included = 1
-     ORDER BY name`,
+     ORDER BY name, workspace_name`,
     ...accountIds,
-  )
-    .filter((row) => matchesEveryTerm(foldText(`${row.name}\n${row.topic}`), ctx.foldedTerms))
-    .slice(0, MAX_ENTITY_HITS);
+  );
+  const matches = (text: string) => matchesEveryTerm(foldText(text), ctx.foldedTerms);
+  const named = channels.filter((row) => matches(row.name));
+  const byTopic = channels.filter((row) => matches(`${row.name}\n${row.topic}`));
+  const byTeam = channels.filter((row) =>
+    matches(`${row.name}\n${row.topic}\n${row.workspaceName}`),
+  );
+  return [...new Set([...named, ...byTopic, ...byTeam])].slice(0, MAX_CHANNEL_HITS);
 }
 
 function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>): Array<string> {
