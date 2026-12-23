@@ -163,8 +163,8 @@ function ChannelsAndAttachmentsGroups(props: {
                 className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <ChannelEmblem size="sm" />
-                  <span className="truncate font-medium text-ink">#{ch.name}</span>
+                  <ChannelEmblem app={ch.source} size="sm" />
+                  <span className="truncate font-medium text-ink">{ch.name}</span>
                   <span className="truncate text-[12px] text-ink-muted">{ch.workspaceName}</span>
                 </span>
               </button>

@@ -37,6 +37,7 @@ export const GlobalSearchResponse = Schema.Struct({
   channels: Schema.Array(
     Schema.Struct({
       id: Schema.String,
+      source: Schema.Literals(["teams", "slack"]),
       name: Schema.String,
       topic: Schema.String,
       workspaceName: Schema.String,
