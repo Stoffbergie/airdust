@@ -49,6 +49,25 @@ const UNREAD_MENTIONS_SQL = `(SELECT count(*) FROM items i
     LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
     WHERE i.container_id = c.id AND ${IS_MENTION_SQL} AND ${IS_UNREAD_SQL})`;
 
+/**
+ * Moment up to which direct message `c`, with inbox row `n`, was read, there or in the inbox. A row
+ * that shows a thread says nothing about the messages outside it.
+ */
+const DM_READ_UP_TO_SQL = `MAX(${READ_UP_TO_SQL}, IFNULL(c.meta_json ->> '$.inboxReadMs', 0),
+  IIF(n.thread_id = c.id AND (n.unread = 0 OR n.state NOT IN ('open', 'snoozed')), n.arrived_at, 0))`;
+
+/**
+ * Unread messages of direct message `c`. At least one while its inbox row is unread or a newer
+ * message is not downloaded yet. The stored count is for a chat that was never synced.
+ */
+const DM_UNREAD_SQL = `MAX(
+  IIF(n.unread = 1 AND n.thread_id = c.id AND n.state IN ('open', 'snoozed'), 1, 0),
+  IIF(c.meta_json ->> '$.undownloadedMs' > ${DM_READ_UP_TO_SQL}, 1, 0),
+  IIF(c.meta_json ->> '$.assumedReadMs' IS NULL, c.unread_count, (
+    SELECT count(*) FROM items i
+    WHERE i.container_id = c.id AND i.parent_item_id IS NULL AND (i.flags_mask & 8) = 0
+      AND i.created_at > ${DM_READ_UP_TO_SQL})))`;
+
 const LAST_MESSAGE_COLUMNS_SQL = `m.created_at AS last_ms, m.sender_name AS last_sender,
   (m.flags_mask & 8) != 0 AS last_is_own,
   COALESCE(NULLIF(m.snippet, ''), (SELECT group_concat(filename, ', ') FROM attachments
@@ -149,13 +168,14 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
   >(
     db,
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic,
-            c.unread_count, e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
+            ${DM_UNREAD_SQL} AS unread_count, e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
             e.value_norm = c.external_id AND ${IS_GROUP_ID_SQL} AS is_group, ${LAST_MESSAGE_COLUMNS_SQL},
             COALESCE(m.created_at,
                      NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms,
             ${HAS_UNSENT_SQL} AS has_unsent
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
+     LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
      LEFT JOIN items m ON m.rowid = (
        SELECT i.rowid FROM items i WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0

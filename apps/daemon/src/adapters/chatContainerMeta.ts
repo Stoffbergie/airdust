@@ -8,6 +8,8 @@ export interface ChatContainerMeta {
   /** Provider's marker for the newest activity already downloaded. */
   readonly activityKey?: string | undefined;
   readonly latestMs?: number | undefined;
+  /** Moment of the newest message while it is known from the list but not downloaded yet. */
+  readonly undownloadedMs?: number | undefined;
   /** How far the person has read in Teams or Slack itself. */
   readonly providerReadMs?: number | undefined;
   /** How far the person has read in Airdust. */
@@ -18,6 +20,8 @@ export interface ChatContainerMeta {
   readonly inboxDoneMs?: number | undefined;
   /** Moment of the last message whose inbox row was put away before a newer one came. */
   readonly inboxPutAwayMs?: number | undefined;
+  /** Moment of the last message outside a thread whose inbox row was done before a newer one came. */
+  readonly inboxReadMs?: number | undefined;
   /** Stored messages have no gaps between these two moments. */
   readonly completeFromMs?: number | undefined;
   readonly completeToMs?: number | undefined;
@@ -54,11 +58,13 @@ export function noteInboxRowLeft(store: StoreDb, containerId: string, inboxId: s
   const row = sqlGet<{
     readonly target_id: string;
     readonly arrived_at: number;
+    readonly thread_id: string;
     readonly unread: number;
     readonly is_put_away: number;
   }>(
     store.db,
-    `SELECT target_id, arrived_at, unread, state NOT IN ('open', 'snoozed') AS is_put_away
+    `SELECT target_id, arrived_at, thread_id, unread,
+            state NOT IN ('open', 'snoozed') AS is_put_away
      FROM inbox_items WHERE id = ?`,
     inboxId,
   );
@@ -71,6 +77,9 @@ export function noteInboxRowLeft(store: StoreDb, containerId: string, inboxId: s
   updateChatContainerMeta(store, containerId, { inboxDoneMs: row.arrived_at });
   if (row.is_put_away === 1) {
     updateChatContainerMeta(store, containerId, { inboxPutAwayMs: row.arrived_at });
+  }
+  if (row.thread_id === containerId) {
+    updateChatContainerMeta(store, containerId, { inboxReadMs: row.arrived_at });
   }
 }
 

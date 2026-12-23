@@ -27,7 +27,7 @@ Airdust intentionally rejects third-party UI plugins. Every source adapter rende
 
 ## Chat list
 
-Direct messages, group chats and channels that mentioned the user stand in one list without headings, newest first. A channel counts from its last mention. One with a message that was not sent is listed too, so the message is not forgotten. Every other channel is reached through search and the picker, and opens without a row.
+Direct messages, group chats and channels that mentioned the user stand in one list without headings, newest first. A channel stands at its last mention, or at a message of the user there that was not sent when that is newer. One with a message that was not sent is listed too, so the message is not forgotten. Every other channel is reached through search and the picker, and opens without a row.
 
 - **A row** is a picture with the mark of its app, a name, the last message, its time and the unread number. A channel has its team beside the name. A chat has its workspace there only when another chat has the same name, or its account when the workspace is the same too.
 - **Unread** is weight and a number, not a colour.

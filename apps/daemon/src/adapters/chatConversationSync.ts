@@ -74,11 +74,14 @@ export function refreshChatUnread(
   const isBehind = hasUndownloadedMessages && (meta.latestMs ?? 0) > readUpToMs;
   const stored = countChatMessagesSince(store, containerId, readUpToMs);
   const unread = isBehind ? Math.max(1, stored) : stored;
+  const undownloadedMs = isBehind ? meta.latestMs : undefined;
+  const isUndownloadedNews = undownloadedMs !== meta.undownloadedMs;
+  if (isUndownloadedNews) updateChatContainerMeta(store, containerId, { undownloadedMs });
   const result = store.db
     .prepare(`UPDATE containers SET unread_count = ? WHERE id = ? AND unread_count != ?`)
     .run(unread, containerId, unread);
   const inboxChanged = markChatInboxRead(store, containerId, readUpToMs);
-  return Number(result.changes) > 0 || inboxChanged;
+  return Number(result.changes) > 0 || isUndownloadedNews || inboxChanged;
 }
 
 function storeListedMeta(
