@@ -1,5 +1,9 @@
 import type { ChatDeliveryView } from "@airdust/contracts";
 
+/** SQL listing the messages `unsent` that were written here and not delivered. */
+export const UNSENT_SQL = `SELECT 1 FROM outbox u JOIN items unsent ON unsent.id = u.op_id
+  WHERE u.state IN ('staged_no_send', 'failed', 'uncertain')`;
+
 const FAILURE_REASONS: Record<string, string> = {
   account_disabled: "This account is turned off in Settings.",
   attachments_unsupported: "Files cannot be sent from here yet.",
