@@ -4,13 +4,12 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import type { SafetySwitches } from "@airdust/contracts";
+import type { AgentKeyProblem, SafetySwitches } from "@airdust/contracts";
 import { packEventRowid } from "@airdust/shared/accountKey";
 
 import {
   type ConnectionMacRecord,
   hashBearerToken,
-  type MacKeyProblem,
   type MacKeyState,
   serializeMacRecord,
   tightenSqliteFilePermissions,
@@ -50,8 +49,11 @@ export interface UpsertAccountInput {
   readonly metaJson?: string | undefined;
 }
 
-const NO_MAC_KEY_MESSAGE =
-  "Airdust cannot read its key in the Mac’s Keychain, so agents are paused.";
+const NO_MAC_KEY_MESSAGES: Record<AgentKeyProblem, string> = {
+  unreadable: "Airdust cannot read its key in the Mac’s Keychain, so agents are paused.",
+  missing: "Airdust’s key in the Mac’s Keychain is gone, so agents are paused.",
+  conflict: "Airdust found two different keys on this Mac, so agents are paused.",
+};
 
 function computeHmac(secret: string, payload: string): string {
   return NodeCrypto.createHmac("sha256", secret).update(payload).digest("hex");
@@ -177,13 +179,13 @@ export class StoreDb {
   }
 
   /** Why agents are paused, or undefined while the key that signs their connections is there. */
-  get macKeyProblem(): MacKeyProblem | undefined {
+  get macKeyProblem(): AgentKeyProblem | undefined {
     return "problem" in this.macKey ? this.macKey.problem : undefined;
   }
 
   /** Returns the key, or refuses the action that needs it. */
   requireMacSecret(): string {
-    if ("problem" in this.macKey) throw new Error(NO_MAC_KEY_MESSAGE);
+    if ("problem" in this.macKey) throw new Error(NO_MAC_KEY_MESSAGES[this.macKey.problem]);
     return this.macKey.secret;
   }
 

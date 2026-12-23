@@ -14,6 +14,13 @@ export const AgentActivityView = Schema.Struct({
 });
 export type AgentActivityView = typeof AgentActivityView.Type;
 
+/**
+ * Why no connection can be trusted: the key that signs them cannot be read right now, is gone, or
+ * two different ones were found.
+ */
+export const AgentKeyProblem = Schema.Literals(["unreadable", "missing", "conflict"]);
+export type AgentKeyProblem = typeof AgentKeyProblem.Type;
+
 /** MAC-signed local agent connection displayed in Agents view. */
 export const AgentConnectionView = Schema.Struct({
   id: Schema.String,

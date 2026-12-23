@@ -163,6 +163,7 @@ export function queryWorkspaceSnapshot(
     sourceConfigs,
     calendarEvents,
     agents: queryAgents(store),
+    agentKeyProblem: store.macKeyProblem,
     ...collections,
     nextUpcomingEvent: findNextEvent(
       calendarEvents,

@@ -5,11 +5,13 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import type { AgentKeyProblem } from "@airdust/contracts";
 import { defaultDataDir } from "@airdust/shared/dataDir";
 
 const KEYCHAIN_SERVICE = "dev.stoff.airdust.mac";
 const DEFAULT_KEYCHAIN_ACCOUNT = "airdustd";
 const ERR_SEC_ITEM_NOT_FOUND = 44;
+const KEYCHAIN_PROMPT_TIMEOUT_MS = 45_000;
 const MIGRATED_SENTINEL = "mac.keychain-migrated";
 
 /** Complete authorization fields bound by the connection HMAC. */
@@ -36,14 +38,8 @@ export interface MacKeychainAdapter {
   readonly write: (accountName: string, secret: string) => void;
 }
 
-/**
- * Why the key is not there: `unreadable` while the Keychain is locked, refuses or does not answer,
- * `missing` once it is gone for good, `conflict` when a different key is still in `mac.key`.
- */
-export type MacKeyProblem = "unreadable" | "missing" | "conflict";
-
 /** The key that signs agent connections, or why there is none. */
-export type MacKeyState = { readonly secret: string } | { readonly problem: MacKeyProblem };
+export type MacKeyState = { readonly secret: string } | { readonly problem: AgentKeyProblem };
 
 /** Where the key belongs, and whether connections exist that only the old key can verify. */
 export interface MacKeyOptions {
@@ -51,6 +47,8 @@ export interface MacKeyOptions {
   readonly mode: "live" | "local-fixtures";
   readonly hasConnections: boolean;
   readonly keychain?: MacKeychainAdapter | undefined;
+  /** What the Keychain already answered, so that macOS does not have to ask twice. */
+  readonly lookup?: KeychainLookupResult | undefined;
 }
 
 /** Hashes a raw bearer token with SHA-256 before storage or lookup. */
@@ -98,6 +96,10 @@ function resolveLoginKeychainPath(): string | undefined {
   return NodeFS.existsSync(loginKeychain) ? loginKeychain : undefined;
 }
 
+function findMacKeyArgs(accountName: string, loginKeychain: string): Array<string> {
+  return ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", accountName, "-w", loginKeychain];
+}
+
 function readSystemKeychainMacKey(accountName: string): KeychainLookupResult {
   const loginKeychain = resolveLoginKeychainPath();
   if (loginKeychain === undefined) {
@@ -105,20 +107,27 @@ function readSystemKeychainMacKey(accountName: string): KeychainLookupResult {
   }
   const res = NodeChildProcess.spawnSync(
     "/usr/bin/security",
-    ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", accountName, "-w", loginKeychain],
+    findMacKeyArgs(accountName, loginKeychain),
     { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "pipe"] },
   );
   if (res.error !== undefined) {
     return { status: "error", message: res.error.message };
   }
-  if (res.status === ERR_SEC_ITEM_NOT_FOUND) {
-    return { status: "not_found" };
-  }
-  if (res.status !== 0) {
-    const detail = (res.stderr || "").trim() || `security exited with status ${String(res.status)}`;
+  return parseKeychainAnswer(res);
+}
+
+type KeychainAnswer = Pick<
+  NodeChildProcess.SpawnSyncReturns<string>,
+  "status" | "stdout" | "stderr"
+>;
+
+function parseKeychainAnswer(answer: KeychainAnswer): KeychainLookupResult {
+  if (answer.status === ERR_SEC_ITEM_NOT_FOUND) return { status: "not_found" };
+  if (answer.status !== 0) {
+    const detail = answer.stderr.trim() || `security exited with status ${String(answer.status)}`;
     return { status: "error", message: detail };
   }
-  const secret = (res.stdout || "").trim();
+  const secret = answer.stdout.trim();
   if (secret.length < 32) {
     return { status: "not_found" };
   }
@@ -264,7 +273,7 @@ function loadOrCreateMacKey(options: MacKeyOptions): MacKeyState {
   const sentinelPath = NodePath.join(dataDir, MIGRATED_SENTINEL);
   const alreadyMigrated = NodeFS.existsSync(sentinelPath);
   const accountName = resolveKeychainAccountName(dataDir);
-  const lookup = adapter.read(accountName);
+  const lookup = options.lookup ?? adapter.read(accountName);
 
   if (lookup.status === "found") {
     return reconcileFoundKeychainSecret(lookup.secret, keyPath, sentinelPath);
@@ -300,6 +309,23 @@ export function loadMacKey(options: MacKeyOptions): MacKeyState {
     process.stderr.write(`[airdustd] agents are paused: ${String(err)}\n`);
     return { problem: "unreadable" };
   }
+}
+
+/** Reads the key while macOS may ask for access, without holding up the daemon. */
+export async function askForMacKey(dataDir: string): Promise<KeychainLookupResult> {
+  const loginKeychain = resolveLoginKeychainPath();
+  if (loginKeychain === undefined) return { status: "unavailable" };
+  return new Promise((resolve) => {
+    const child = NodeChildProcess.execFile(
+      "/usr/bin/security",
+      findMacKeyArgs(resolveKeychainAccountName(dataDir), loginKeychain),
+      { timeout: KEYCHAIN_PROMPT_TIMEOUT_MS },
+      (_error, stdout, stderr) => {
+        const status = child.killed ? null : child.exitCode;
+        resolve(parseKeychainAnswer({ status, stdout, stderr }));
+      },
+    );
+  });
 }
 
 /** Tightens SQLite directory (`0700`) and database/WAL/SHM file (`0600`) permissions. */
