@@ -147,9 +147,10 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       id: r.id,
       name: r.name,
       client: r.client,
-      summary: isAltered
-        ? "Changed outside Airdust"
-        : summarizeAgentStatus({ isRevoked: r.revoked === 1, isPaused, readableCount }),
+      summary:
+        isAltered && r.revoked === 0
+          ? "Changed outside Airdust"
+          : summarizeAgentStatus({ isRevoked: r.revoked === 1, isPaused, readableCount }),
       lastActive: parseLastActive(r.last_active),
       revoked: r.revoked === 1,
       isAltered,

@@ -84,6 +84,9 @@ function AccessControls({
 }
 
 function describeAccess(agent: AgentConnection): string {
+  if (agent.isAltered && agent.revoked) {
+    return "Nothing. Connect the assistant again to use it.";
+  }
   if (agent.isAltered) {
     return "Nothing, because this connection was changed outside Airdust. Connect the assistant again.";
   }

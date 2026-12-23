@@ -12,12 +12,12 @@ import {
   hashBearerToken,
   type MacKeyState,
   serializeMacRecord,
-  tightenSqliteFilePermissions,
 } from "./connectionMac.ts";
 import { heldStateSql } from "./heldState.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { ALL_OFF } from "./SafetyPolicy.ts";
 import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
+import { tightenSqliteFilePermissions } from "./sqliteFilePermissions.ts";
 import { upsertAccountRecord } from "./storeAccountHelper.ts";
 import {
   deleteAccountFtsItem,

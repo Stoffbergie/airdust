@@ -22,6 +22,7 @@ interface AgentsViewProps {
   readonly agents: ReadonlyArray<AgentConnection>;
   readonly keyProblem: AgentKeyProblem | undefined;
   readonly onRetryKey: () => Promise<boolean>;
+  readonly onStartOver: () => Promise<boolean>;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly selectedAgentId: string;
   readonly lastConnectedToken: AgentConnectResult | null;
@@ -146,7 +147,11 @@ export function AgentsView(props: AgentsViewProps) {
     return (
       <>
         {list}
-        <AgentKeyNotice problem={props.keyProblem} onRetry={props.onRetryKey} />
+        <AgentKeyNotice
+          problem={props.keyProblem}
+          onRetry={props.onRetryKey}
+          onStartOver={props.onStartOver}
+        />
       </>
     );
   }

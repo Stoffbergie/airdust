@@ -190,6 +190,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       agents={ws.agents}
       keyProblem={ws.snapshot?.agentKeyProblem}
       onRetryKey={ws.retryAgentKey}
+      onStartOver={ws.startAgentsOver}
       accounts={ws.accounts}
       selectedAgentId={ws.selectedAgentId}
       lastConnectedToken={ws.lastConnectedToken}
