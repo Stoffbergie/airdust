@@ -122,7 +122,7 @@ export function ChatMessageRow(props: {
       <div className="min-w-0 flex-1">
         {isGroupStart && <RowHeading msg={msg} isMarked={props.isMarked} />}
         <div className="text-[14px] leading-[22px] text-ink">
-          <ChatMessageContent msg={msg} />
+          <ChatMessageContent msg={msg} onOpenChannel={actions.onOpenChannel} />
         </div>
         <ChatDeliveryNote msg={msg} />
         <ChatReactionsBar reactions={msg.reactions} onToggleReaction={react} />

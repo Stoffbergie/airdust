@@ -14,6 +14,7 @@ import type {
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
 import { ChatListPane } from "./ChatListPane.tsx";
+import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
 import { ChatPickerModal } from "./ChatPickerModal.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
@@ -70,6 +71,7 @@ function ChatMainCanvas(props: {
   readonly meta: ReturnType<typeof resolveActiveChatMeta>;
   readonly showsDetails: boolean;
   readonly openThread: ReturnType<typeof resolveOpenThread>;
+  readonly actions: ChatMessageActions;
   readonly composerRef: React.RefObject<HTMLTextAreaElement | null>;
   readonly onSelectConversation: (id: string) => void;
   readonly onToggleDetails: () => void;
@@ -94,10 +96,8 @@ function ChatMainCanvas(props: {
               channelId={meta.channelId}
               channelName={meta.channelName}
               messages={view.messages}
-              hasThreads={meta.hasThreads}
               focusedMessage={view.focusedMessage}
-              onOpenThread={view.onSelectThreadParent}
-              onToggleReaction={view.onToggleReaction}
+              actions={props.actions}
               hasConversations={view.channels.length + view.directMessages.length > 0}
               hasOlderMessages={view.hasOlderMessages}
               onLoadOlder={view.onLoadOlderMessages}
@@ -136,7 +136,7 @@ function ChatMainCanvas(props: {
           focusedMessage={view.focusedMessage}
           workspaceLabel={meta.workspaceName}
           revision={view.revision}
-          onToggleReaction={view.onToggleReaction}
+          actions={props.actions}
           onSendReply={view.onSendChatMessage}
           onClose={props.onCloseThread}
         />
@@ -174,6 +174,11 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     else if (second === undefined) writeInConversation(first.id);
     else setPickerOpen(true);
   };
+  const actions: ChatMessageActions = {
+    onOpenThread: meta.hasThreads ? props.onSelectThreadParent : undefined,
+    onToggleReaction: props.onToggleReaction,
+    onOpenChannel: writeInConversation,
+  };
 
   return (
     <>
@@ -192,6 +197,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         meta={meta}
         showsDetails={showsDetails}
         openThread={openThread}
+        actions={actions}
         composerRef={composerRef}
         onSelectConversation={selectConversation}
         onToggleDetails={() => {

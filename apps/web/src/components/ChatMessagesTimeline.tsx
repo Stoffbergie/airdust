@@ -1,7 +1,7 @@
 import { MessageSquare } from "lucide-react";
 
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
-import { ChatMessageList } from "./ChatMessageList.tsx";
+import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { EmptyState } from "./ui/empty-state.tsx";
@@ -15,9 +15,7 @@ export function ChatMessagesTimeline(props: {
   readonly hasOlderMessages: boolean;
   readonly onLoadOlder: () => Promise<void>;
   readonly focusedMessage: FocusedChatMessage | null;
-  readonly hasThreads: boolean;
-  readonly onOpenThread: (parentId: string) => void;
-  readonly onToggleReaction: (itemId: string, emoji: string) => void;
+  readonly actions: ChatMessageActions;
   readonly onOpenSources?: (() => void) | undefined;
 }) {
   if (props.channelId.length === 0 && props.hasConversations) {
@@ -66,10 +64,7 @@ export function ChatMessagesTimeline(props: {
       <ChatMessageList
         messages={props.messages}
         focusedMessageId={props.focusedMessage?.messageId}
-        actions={{
-          onOpenThread: props.hasThreads ? props.onOpenThread : undefined,
-          onToggleReaction: props.onToggleReaction,
-        }}
+        actions={props.actions}
       />
     </ChatScrollArea>
   );

@@ -6,6 +6,7 @@ import { ChatMessageRow } from "./ChatMessageRow.tsx";
 export interface ChatMessageActions {
   readonly onOpenThread?: ((parentId: string) => void) | undefined;
   readonly onToggleReaction?: ((messageId: string, emoji: string) => void) | undefined;
+  readonly onOpenChannel: (channelId: string) => void;
 }
 
 /** Messages of a conversation or thread, with a line where a day starts. */
