@@ -5,7 +5,6 @@ import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
   AgentDraftDetailView,
   ChatEntry,
-  HoverPeekView,
   InboxItem,
   MailThreadDetail,
   NavSection,
@@ -32,7 +31,6 @@ interface InboxWorkspaceViewProps {
   readonly rsvpHorizon: RsvpHorizonView | null;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
   readonly chatMessages: ReadonlyArray<ChatEntry>;
-  readonly peekCache: Readonly<Record<string, HoverPeekView>>;
   readonly totalIndexedItems: number;
   readonly hasAccounts?: boolean | undefined;
   readonly readingFirstTime: boolean;
@@ -43,7 +41,6 @@ interface InboxWorkspaceViewProps {
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
-  readonly onRequestPeek: (id: string, rev: number) => void;
   readonly onSettle: (id: string) => void;
   readonly onRestoreToInbox: (id: string) => void;
   readonly onArchive: (id: string) => void;
@@ -243,11 +240,9 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         items={props.items}
         selectedId={props.selectedItem?.id ?? null}
         rsvpById={props.rsvpById}
-        peekCache={props.peekCache}
         accountFilterLabel={props.accountFilter}
         onClearFilter={props.onClearFilter}
         onSelectItem={props.onSelectItem}
-        onRequestPeek={props.onRequestPeek}
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onArchive={props.onArchive}

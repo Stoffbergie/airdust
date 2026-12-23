@@ -1,10 +1,7 @@
-import { useCallback, useState } from "react";
-
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   CalendarEventView,
   GlobalSearchResponse,
-  HoverPeekView,
   InboxItemView,
   WorkspaceSnapshot,
 } from "@airdust/contracts";
@@ -17,31 +14,12 @@ import { useInboxFeed } from "./useInboxFeed.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
 import { useReadState } from "./useReadState.ts";
 import { useSnoozeContext } from "./useSnoozeContext.ts";
-import { prefetchMailDetail, useInboxItemLoader } from "./useWorkspaceLoaders.ts";
+import { useInboxItemLoader } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import { createWorkspaceActions, type WorkspaceActionContext } from "./workspaceActions.ts";
 import { deriveSnapshotSlices } from "./workspaceSlices.ts";
 import type { SourceSetupId } from "./workspaceTypes.ts";
-
-function useHoverPeekCache() {
-  const [peekCache, setPeekCache] = useState<Record<string, HoverPeekView>>({});
-  const requestHoverPeek = useCallback(
-    async (inboxId: string, rev: number) => {
-      prefetchMailDetail(inboxId);
-      const key = `${inboxId}:${String(rev)}`;
-      if (peekCache[key] !== undefined) return;
-      try {
-        const res = await callDaemonRpc<HoverPeekView | null>("inbox.hoverPeek", { id: inboxId });
-        if (res !== null) setPeekCache((prev) => ({ ...prev, [key]: res }));
-      } catch {
-        void 0;
-      }
-    },
-    [peekCache],
-  );
-  return { peekCache, requestHoverPeek };
-}
 
 function resolveEffectiveSetupStep(
   snapshot: WorkspaceSnapshot | null,
@@ -159,7 +137,6 @@ function searchGlobal(query: string): Promise<GlobalSearchResponse> {
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
-  const { peekCache, requestHoverPeek } = useHoverPeekCache();
   const { snapshot, revision, connectionLost, loadError, refreshSnapshot } = useDaemonSnapshot();
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
@@ -209,7 +186,5 @@ export function useAirdustWorkspace() {
     ...chatLoad,
     chatMessages,
     snoozeContext,
-    peekCache,
-    requestHoverPeek,
   };
 }
