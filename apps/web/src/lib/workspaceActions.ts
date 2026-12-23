@@ -11,7 +11,7 @@ import type {
 
 import type { ForwardedOriginal } from "./composeHelpers.ts";
 import { createForwardMailAction } from "./forwardMailAction.ts";
-import { createHeldMailActions, putBackMail } from "./heldMailActions.ts";
+import { createHeldMailActions, describeHeldMail, putBackMail } from "./heldMailActions.ts";
 import {
   describeWakeTime,
   type InboxMove,
@@ -31,6 +31,12 @@ import { createChatActions } from "./workspaceChatActions.ts";
 import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
 
 const NOT_SENT_LABEL = "Kept in Unsent, sending is off";
+
+function describeStagedMail(state: string, queuedText: string): string {
+  if (state === "pending_undo") return queuedText;
+  if (state === "staged_no_send") return NOT_SENT_LABEL;
+  return describeHeldMail(state) ?? "This is already being sent or has been sent";
+}
 
 /** Context needed to create daemon-backed workspace action dispatchers. */
 export interface WorkspaceActionContext {
@@ -66,6 +72,7 @@ export interface WorkspaceActionContext {
 
 /** Input payload for staging a local no-send mail reply. */
 export interface StageMailReplyInput {
+  readonly sendId?: string | undefined;
   readonly inboxId: string;
   readonly accountId: string;
   readonly accountAddress: string;
@@ -79,6 +86,7 @@ export interface StageMailReplyInput {
 
 /** Input payload for staging a brand-new composed email locally (no-send). */
 export interface StageNewMailInput {
+  readonly sendId: string;
   readonly accountId?: string | undefined;
   readonly accountAddress: string;
   readonly to: string;
@@ -136,7 +144,7 @@ async function runStageMailReply(
       { ...input },
     );
     void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
-    toast(res.state === "pending_undo" ? "Reply queued to send" : NOT_SENT_LABEL, {
+    toast(describeStagedMail(res.state, "Reply queued to send"), {
       action: {
         label: "Cancel",
         onAction: () => {
@@ -161,7 +169,7 @@ async function runStageNewMail(
       { ...input },
     );
     void ctx.refreshSnapshot();
-    toast(res.state === "pending_undo" ? "Email queued to send" : NOT_SENT_LABEL, {
+    toast(describeStagedMail(res.state, "Email queued to send"), {
       action: {
         label: "Cancel",
         onAction: () => {

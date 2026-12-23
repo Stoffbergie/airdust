@@ -15,6 +15,7 @@ import { ActionButton } from "./ui/action-button.tsx";
 
 /** Who a reply goes to, and the message it answers. */
 export interface MailReplyTarget {
+  readonly sendId?: string | undefined;
   readonly to?: string | undefined;
   readonly cc?: string | undefined;
   readonly replyToItemId?: string | undefined;
@@ -106,8 +107,8 @@ export function MailReplyBar(props: {
         </>
       }
       onEnableSend={props.onEnableSend}
-      onSend={(body, recipients, attachments) =>
-        props.onSendReply(body, { ...recipients, attachments, replyToItemId: answered?.id })
+      onSend={(body, recipients, attachments, sendId) =>
+        props.onSendReply(body, { ...recipients, attachments, sendId, replyToItemId: answered?.id })
       }
     />
   );

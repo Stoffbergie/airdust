@@ -1,3 +1,4 @@
+// @effect-diagnostics cryptoRandomUUID:off
 import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
@@ -16,7 +17,7 @@ export type ReplyMode = "all" | "single";
 
 /** An unfinished reply, or the text typed in a chat. */
 export interface SavedReply {
-  /** Names the reply once files are attached to it, so that late ones find it. */
+  /** Names the reply, for files that arrive late and for sending it once. */
   readonly id?: string | undefined;
   readonly text: string;
   readonly replyMode: ReplyMode;
@@ -119,6 +120,10 @@ export function isStarted(reply: SavedReply): boolean {
   return reply.text.length > 0 || reply.attachments.length > 0 || uploads.has(reply.id ?? "");
 }
 
+export function newDraftId(kind: "email" | "reply"): string {
+  return `${kind}-${crypto.randomUUID()}`;
+}
+
 function saveReply(key: string, reply: SavedReply): void {
   const isBlank =
     !isStarted(reply) &&
@@ -126,7 +131,8 @@ function saveReply(key: string, reply: SavedReply): void {
     reply.replyMode === "all" &&
     reply.answeredItemId === undefined &&
     reply.setAside === undefined;
-  writeRaw(key, isBlank ? "" : JSON.stringify(reply));
+  const id = reply.id ?? newDraftId("reply");
+  writeRaw(key, isBlank ? "" : JSON.stringify({ ...reply, id }));
 }
 
 /** Adds files whose uploads ended to the reply they were meant for, also when it is set aside. */
@@ -146,8 +152,9 @@ function readStartedReply(key: string): SavedReply {
 }
 
 /**
- * Lets a reply without any text answer the newest message again. It keeps its id, because another
- * window may still be attaching a file to it.
+ * Lets a reply without any text answer the newest message again. It keeps its id until it was
+ * accepted: its text may only have been cut to paste it back, and another window may still be
+ * attaching a file to it.
  */
 export function releaseEmptyReply(key: string): void {
   const reply = readStartedReply(key);
@@ -189,7 +196,7 @@ export function useSavedReply(key: string, openItemId?: string) {
       const sentIds = new Set(sent.attachments.map((file) => file.id));
       const text = current.text === sent.text ? "" : current.text;
       const attachments = current.attachments.filter((file) => !sentIds.has(file.id));
-      const rest = { ...current, text, attachments, ...NOT_FROM_OUTBOX };
+      const rest = { ...current, id: undefined, text, attachments, ...NOT_FROM_OUTBOX };
       saveReply(key, isStarted(rest) ? rest : (current.setAside ?? EMPTY_REPLY));
     },
   };
@@ -327,23 +334,30 @@ export function removeSavedReply(inboxId: string): CancelledMail {
   return { kind: "reply", inboxId, ...reply };
 }
 
+function restoreEmail(mail: PreparedEmail): SavedEmail {
+  const saved = readEmails().find((entry) => entry.id === mail.id) ?? toEmailDraft(mail);
+  const email = { ...saved, mayHaveBeenSent: mail.mayHaveBeenSent ?? saved.mayHaveBeenSent };
+  saveEmail(email);
+  return email;
+}
+
 /**
  * Puts a cancelled mail back where it was written, and returns it when it was a new email. A reply
  * goes in front of text typed since for the same message and people. Any other text is set aside. A
  * mail that is back already is left as it is now.
  */
 export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefined {
-  if (mail.kind === "new") {
-    const saved = readEmails().find((entry) => entry.id === mail.id);
-    if (saved !== undefined) return saved;
-    const email = toEmailDraft(mail);
-    saveEmail(email);
-    return email;
-  }
+  if (mail.kind === "new") return restoreEmail(mail);
   const { kind: _kind, inboxId, ...cancelled } = mail;
   const key = `mail:${inboxId}`;
   releaseEmptyReply(key);
   const current = readReply(key);
+  const isStillThere = cancelled.id !== undefined && cancelled.id === current.id;
+  if (isStillThere && isStarted(current)) {
+    const mayHaveBeenSent = cancelled.mayHaveBeenSent ?? current.mayHaveBeenSent;
+    saveReply(key, { ...current, mayHaveBeenSent });
+    return undefined;
+  }
   if (hasTextOf(current, new Set(cancelled.outboxIds))) return undefined;
   if (!isStarted(current)) saveReply(key, cancelled);
   else if (isSameReply(current, cancelled)) {

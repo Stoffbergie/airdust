@@ -23,6 +23,7 @@ export function describeMail(
     const replyMode = text("replyMode") || legacyMode;
     return {
       kind: "reply",
+      id: text("sendId") || undefined,
       inboxId: text("inboxId"),
       text: text("body"),
       replyMode,
@@ -36,7 +37,7 @@ export function describeMail(
   if (kind !== "mail_new") return undefined;
   return {
     kind: "new",
-    id,
+    id: text("sendId") || id,
     accountAddress: text("accountAddress"),
     to: text("to"),
     cc: text("cc"),

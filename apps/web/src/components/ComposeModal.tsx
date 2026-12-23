@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off
 import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useRef, useState } from "react";
 
@@ -15,6 +14,7 @@ import {
   isEmptyEmail,
   lastFromAddress,
   latestSavedEmail,
+  newDraftId,
   rememberFromAddress,
   removeSavedEmail,
   type SavedEmail,
@@ -40,6 +40,7 @@ interface ComposeModalProps {
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly openedEmail?: SavedEmail | undefined;
   readonly onStageEmail: (input: {
+    readonly sendId: string;
     readonly accountAddress: string;
     readonly target: string;
     readonly cc: string;
@@ -50,10 +51,6 @@ interface ComposeModalProps {
     readonly original?: ForwardedOriginal | undefined;
   }) => Promise<boolean>;
   readonly onClose: () => void;
-}
-
-function newEmailId(): string {
-  return `email-${String(Date.now())}`;
 }
 
 function createEmailDraft(
@@ -67,7 +64,7 @@ function createEmailDraft(
     accounts[0];
   return {
     ...(daemonMode === "local-fixtures" ? INITIAL_EMAIL_DRAFT : EMPTY_EMAIL_DRAFT),
-    id: newEmailId(),
+    id: newDraftId("email"),
     fromAddress: fromAccount?.address ?? "",
   };
 }
@@ -155,6 +152,7 @@ export function ComposeModal(props: ComposeModalProps) {
     if (!canSend) return;
     void sendDraft(draft.id, async () => {
       const ok = await props.onStageEmail({
+        sendId: draft.id,
         accountAddress: fromAddress,
         target: draft.target.trim(),
         cc: draft.cc.trim(),
