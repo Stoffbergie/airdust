@@ -9,7 +9,7 @@ import type {
   RsvpHorizonView,
 } from "@airdust/contracts";
 
-import { type InboxMove, moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
+import { describeWakeTime, type InboxMove, moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
 import {
   createAgentAndSourceActions,
   createCalendarActions,
@@ -162,10 +162,10 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     deleteItem: (id: string) => runMove(id, { method: "inbox.delete", doneText: "Deleted" }),
     restoreToInbox: (id: string) => void undoInboxMove(ctx, { id }),
     toggleFlag: (id: string) => void runRpcWithToast(ctx, { method: "inbox.flag", params: { id } }),
-    snoozeItem: (id: string, label: string, wakeAt?: number) =>
+    snoozeItem: (id: string, label: string, wakeAt: number) =>
       runMove(id, {
         method: "inbox.snooze",
-        doneText: `Snoozed until ${label}`,
+        doneText: `Snoozed until ${describeWakeTime(wakeAt)}`,
         params: { label, wakeAt },
       }),
     stageMailReply: (input: StageMailReplyInput): Promise<boolean> => runStageMailReply(ctx, input),

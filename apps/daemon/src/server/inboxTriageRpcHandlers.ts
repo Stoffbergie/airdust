@@ -66,13 +66,19 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   "inbox.settle": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "settled" }),
   "inbox.archive": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "archived" }),
   "inbox.delete": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "deleted" }),
-  "inbox.snooze": (ctx, p) =>
-    moveInboxItem(ctx, {
+  "inbox.snooze": (ctx, p) => {
+    const wakeAt = p["wakeAt"];
+    if (typeof wakeAt !== "number" || !Number.isFinite(wakeAt)) {
+      throw new Error("Choose when it should come back");
+    }
+    if (wakeAt <= ctx.nowMs()) throw new Error("That time has passed. Choose a later one");
+    return moveInboxItem(ctx, {
       id: str(p, "id"),
       state: "snoozed",
-      snoozeLabel: str(p, "label", "Later today"),
-      snoozedUntil: typeof p["wakeAt"] === "number" ? p["wakeAt"] : undefined,
-    }),
+      snoozeLabel: optStr(p, "label"),
+      snoozedUntil: wakeAt,
+    });
+  },
   "inbox.markRead": (ctx, p) => {
     const id = str(p, "id");
     const changed = ctx.store.transaction(() => {

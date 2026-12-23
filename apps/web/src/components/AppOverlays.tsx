@@ -98,9 +98,9 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           ws.setSetupOrigin(src === "choose" ? "onboarding" : "settings");
           ws.setSetupStep(src);
         }}
-        onSnoozeCurrent={(detail, wakeAt) => {
+        onSnoozeCurrent={(label, wakeAt) => {
           const targetId = ws.snoozeTargetId ?? ws.selectedInboxItem?.id ?? null;
-          if (targetId !== null) ws.snoozeItem(targetId, detail, wakeAt);
+          if (targetId !== null) ws.snoozeItem(targetId, label, wakeAt);
           ws.setSnoozeTargetId(null);
         }}
       />

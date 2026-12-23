@@ -115,7 +115,7 @@ const FOLDER_ROLES = new Set<string>([
 
 export function listMailFolderRpc(
   store: StoreDb,
-  mode: "live" | "local-fixtures",
+  liveNowMs: number | undefined,
   p: Record<string, unknown>,
 ): Array<InboxItemView> {
   const rawRole = str(p, "role", "inbox");
@@ -123,12 +123,16 @@ export function listMailFolderRpc(
   const accountId = optStr(p, "accountId");
   const folderId = optStr(p, "folderId");
   if (role === "snoozed") {
-    return queryMailItemsByStates(store.db, ["snoozed"], accountId);
+    return queryMailItemsByStates(store.db, { states: ["snoozed"], accountId, liveNowMs });
   }
   if (role === "settled") {
-    return queryMailItemsByStates(store.db, ["settled", "archived"], accountId);
+    return queryMailItemsByStates(store.db, {
+      states: ["settled", "archived"],
+      accountId,
+      liveNowMs,
+    });
   }
-  if (mode !== "live") {
+  if (liveNowMs === undefined) {
     return [];
   }
   const accRows = sqlAll<{

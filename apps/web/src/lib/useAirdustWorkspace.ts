@@ -15,11 +15,11 @@ import { useChatLoader } from "./useChatLoader.ts";
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { useOpenedItemLoader } from "./useOpenedItemLoader.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
+import { useSnoozeContext } from "./useSnoozeContext.ts";
 import {
   prefetchMailDetail,
   useInboxItemLoader,
   useMailFolderLoader,
-  useSnoozeLoader,
 } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
@@ -201,7 +201,7 @@ export function useAirdustWorkspace() {
   const feed = resolveEffectiveFeed(ui.activeMailFolder, folderItems, ui.selectedInboxId, slices);
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
-  const snoozeContext = useSnoozeLoader(ui.activeModal, revision);
+  const snoozeContext = useSnoozeContext(ui.activeModal === "snooze");
   const calendar = useCalendarData(ui, slices, revision);
   const actions = buildActionsForWorkspace({
     allowSend: snapshot?.allowSend ?? false,

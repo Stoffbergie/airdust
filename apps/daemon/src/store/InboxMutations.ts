@@ -78,10 +78,11 @@ export function wakeDueSnoozedItems(store: StoreDb, nowMs: number): number {
     store.db
       .prepare(
         `UPDATE local_triage_intent
-         SET state = 'open', snoozed_until = NULL, snooze_label = NULL, updated_at = ?
+         SET state = 'open', snoozed_until = NULL, snooze_label = NULL, woke_at = ?,
+             updated_at = ?
          WHERE state = 'snoozed' AND snoozed_until IS NOT NULL AND snoozed_until <= ?`,
       )
-      .run(nowMs, nowMs);
+      .run(nowMs, nowMs, nowMs);
     return Number(res.changes);
   });
   if (woken > 0) {

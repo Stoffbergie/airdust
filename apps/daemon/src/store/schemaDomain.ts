@@ -72,7 +72,8 @@ CREATE TABLE IF NOT EXISTS local_triage_intent (
   snooze_label TEXT,
   snooze_event_ref TEXT,
   updated_at INTEGER NOT NULL,
-  seen_arrived_at INTEGER
+  seen_arrived_at INTEGER,
+  woke_at INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS mail_writeback (

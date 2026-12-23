@@ -40,10 +40,13 @@ function readFolderMessage(db: DatabaseSync, rowId: number): InboxItemView | und
 }
 
 /** Finds the item behind a link, wherever it now lives. `undefined` once it was deleted. */
-export function queryOpenedItem(db: DatabaseSync, id: string): InboxItemView | undefined {
-  const inboxItem = queryInboxItemById(db, id);
+export function queryOpenedItem(
+  db: DatabaseSync,
+  options: { readonly id: string; readonly liveNowMs: number | undefined },
+): InboxItemView | undefined {
+  const inboxItem = queryInboxItemById(db, options);
   if (inboxItem?.triageState === "deleted") return undefined;
   if (inboxItem !== undefined) return inboxItem;
-  const mailRowId = /^(?:folder|mail)-row-(\d+)$/.exec(id)?.[1];
+  const mailRowId = /^(?:folder|mail)-row-(\d+)$/.exec(options.id)?.[1];
   return mailRowId === undefined ? undefined : readFolderMessage(db, Number(mailRowId));
 }

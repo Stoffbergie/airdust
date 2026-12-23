@@ -91,7 +91,10 @@ function querySnapshotCollections(
     settledCount,
     totalIndexedItems:
       sqlGet<{ readonly c: number }>(db, `SELECT count(*) AS c FROM items`)?.c ?? 0,
-    inboxItems: queryInboxItems(db, { includeSettled: false, accountIds: enabledAccounts }),
+    inboxItems: queryInboxItems(db, {
+      accountIds: enabledAccounts,
+      liveNowMs: options.mode === "live" ? options.nowMs : undefined,
+    }),
     rsvpById: collectRsvpById(calendarEvents),
     channels: queryChatChannels(db),
     directMessages: queryDirectMessages(db, {

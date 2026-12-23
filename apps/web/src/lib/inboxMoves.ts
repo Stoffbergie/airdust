@@ -1,7 +1,9 @@
+// @effect-diagnostics globalDate:off
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
+import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -13,6 +15,13 @@ export interface InboxMove {
   readonly method: "inbox.settle" | "inbox.archive" | "inbox.delete" | "inbox.snooze";
   readonly doneText: string;
   readonly params?: Record<string, unknown> | undefined;
+}
+
+/** Says when a snoozed item comes back: `14:00`, `tomorrow 09:00`, or `Thu 8 Jan 15:30`. */
+export function describeWakeTime(wakeAt: number): string {
+  const day = formatDayLabel(wakeAt, Date.now());
+  if (day === "Today") return formatClock(wakeAt);
+  return `${day === "Tomorrow" ? "tomorrow" : day} ${formatClock(wakeAt)}`;
 }
 
 function describeMove(doneText: string, mail: InboxTriageResult["mail"]): string {

@@ -7,6 +7,7 @@ import type {
   InboxTriageState,
   SourceKind,
 } from "@airdust/contracts";
+import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -38,21 +39,53 @@ interface InboxRowSql {
   readonly flagged: number;
   readonly overlap_cue: string | null;
   readonly rev: number;
+  readonly state: string;
+  readonly snoozed_until: number | null;
+  readonly woke_at: number | null;
 }
 
-function mapInboxRow(row: InboxRowSql): InboxItemView {
+const KINDS_DATED_BY_ARRIVAL = new Set(["mail", "channel", "agent"]);
+const DATED_BY_ARRIVAL_SQL = [...KINDS_DATED_BY_ARRIVAL].map((kind) => `'${kind}'`).join(", ");
+const CAME_AT_SQL = `CASE WHEN kind IN (${DATED_BY_ARRIVAL_SQL}, 'reminder')
+  THEN MAX(arrived_at, IFNULL(woke_at, 0)) ELSE IFNULL(woke_at, arrived_at) END`;
+
+function describeInboxTime(
+  row: InboxRowSql,
+  nowMs: number | undefined,
+): { readonly group: string; readonly time: string } {
+  if (nowMs === undefined) return { group: row.group_label, time: row.time_label };
+  if (row.state === "snoozed" && row.snoozed_until !== null) {
+    return {
+      group: formatDayLabel(row.snoozed_until, nowMs),
+      time: formatClock(row.snoozed_until),
+    };
+  }
+  const wokeAt = row.state === "open" ? row.woke_at : null;
+  if (KINDS_DATED_BY_ARRIVAL.has(row.kind)) {
+    const shownAt = Math.min(nowMs, Math.max(row.arrived_at, wokeAt ?? 0));
+    return { group: formatDayLabel(shownAt, nowMs), time: formatClock(shownAt) };
+  }
+  if (wokeAt !== null) {
+    const cameAt = row.kind === "reminder" ? Math.max(row.arrived_at, wokeAt) : wokeAt;
+    return { group: formatDayLabel(cameAt, nowMs), time: row.time_label };
+  }
+  return { group: row.group_label, time: row.time_label };
+}
+
+function mapInboxRow(row: InboxRowSql, liveNowMs: number | undefined): InboxItemView {
+  const shown = describeInboxTime(row, liveNowMs);
   return {
     id: row.id,
     kind: row.kind as InboxItemKind,
     source: row.source as SourceKind,
     accountId: row.account_id,
     account: row.account_label,
-    group: row.group_label,
+    group: shown.group,
     sender: row.sender,
     senderEmail: row.sender_email ?? undefined,
     title: row.title,
     snippet: row.snippet,
-    time: row.time_label,
+    time: shown.time,
     arrivedAt: row.arrived_at,
     eventStartAt: row.event_start_at ?? undefined,
     initials: row.initials ?? undefined,
@@ -70,79 +103,79 @@ function mapInboxRow(row: InboxRowSql): InboxItemView {
   };
 }
 
-/** Reads Unified Inbox items using the covering index `idx_inbox_feed_covering`. */
+const INBOX_SELECT = `
+  SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id,
+         i.channel_id, i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender,
+         (SELECT it.sender_email FROM items it WHERE it.id = i.target_id AND it.account_id = i.account_id LIMIT 1) AS sender_email,
+         i.title, i.snippet, i.time_label, i.group_label, i.arrived_at, i.event_start_at,
+         i.initials, i.tint, i.avatar_url, i.unread, i.flagged, i.overlap_cue, i.rev, i.state,
+         t.snoozed_until, t.woke_at
+  FROM inbox_items i LEFT JOIN local_triage_intent t ON t.inbox_id = i.id`;
+
+/** Reads Unified Inbox items newest first, counting a woken item as new when it came back. */
 export function queryInboxItems(
   db: DatabaseSync,
   options: {
     readonly includeSettled?: boolean;
     readonly accountIds?: ReadonlyArray<string>;
     readonly skipHiddenChats?: boolean;
+    readonly liveNowMs?: number | undefined;
   },
 ): Array<InboxItemView> {
   const whereParts: Array<string> = [];
   const params: Array<string> = [];
   if (options.includeSettled !== true) {
-    whereParts.push("state = 'open'");
+    whereParts.push("i.state = 'open'");
   }
   if (options.accountIds !== undefined) {
     if (options.accountIds.length === 0) {
       return [];
     }
-    whereParts.push(`account_id IN (${options.accountIds.map(() => "?").join(", ")})`);
+    whereParts.push(`i.account_id IN (${options.accountIds.map(() => "?").join(", ")})`);
     params.push(...options.accountIds);
   }
   if (options.skipHiddenChats === true) {
     whereParts.push(
-      `((channel_id IS NULL AND kind != 'channel') OR EXISTS (
+      `((i.channel_id IS NULL AND i.kind != 'channel') OR EXISTS (
          SELECT 1 FROM containers c
-         WHERE c.id = channel_id AND c.account_id = inbox_items.account_id AND c.is_included = 1))`,
+         WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 1))`,
     );
   }
   const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : "";
   const rows = sqlAll<InboxRowSql>(
     db,
-    `SELECT id, account_id, account_label, source, kind, target_id, thread_id, channel_id,
-            calendar_day, calendar_day_num, draft_ref, agent_client, sender,
-            (SELECT it.sender_email FROM items it WHERE it.id = inbox_items.target_id AND it.account_id = inbox_items.account_id LIMIT 1) AS sender_email,
-            title, snippet,
-            time_label, group_label, arrived_at, event_start_at, initials, tint, avatar_url,
-            unread, flagged, overlap_cue, rev
-     FROM inbox_items
-     ${whereClause}
-     ORDER BY arrived_at DESC
+    `${INBOX_SELECT} ${whereClause}
+     ORDER BY ${CAME_AT_SQL} DESC
      LIMIT 200`,
     ...params,
   );
-  return rows.map(mapInboxRow);
+  return rows.map((row) => mapInboxRow(row, options.liveNowMs));
 }
 
-/** Reads mail items in specific triage states (e.g. `snoozed`, `settled`, `archived`). */
+/** Reads mail items in specific triage states, with snoozed items in the order they come back. */
 export function queryMailItemsByStates(
   db: DatabaseSync,
-  states: ReadonlyArray<string>,
-  accountId?: string,
+  options: {
+    readonly states: ReadonlyArray<string>;
+    readonly accountId?: string | undefined;
+    readonly liveNowMs?: number | undefined;
+  },
 ): Array<InboxItemView> {
+  const { states, accountId } = options;
   if (states.length === 0) return [];
-  const stateClause = states.map(() => "?").join(", ");
   const params: Array<string> = [...states];
   const accountClause = accountId !== undefined ? " AND i.account_id = ?" : "";
   if (accountId !== undefined) params.push(accountId);
   const rows = sqlAll<InboxRowSql>(
     db,
-    `SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id, i.channel_id,
-            i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender,
-            (SELECT it.sender_email FROM items it WHERE it.id = i.target_id AND it.account_id = i.account_id LIMIT 1) AS sender_email,
-            i.title, i.snippet,
-            i.time_label, i.group_label, i.arrived_at, i.event_start_at, i.initials, i.tint, i.avatar_url,
-            i.unread, i.flagged, i.overlap_cue, i.rev
-     FROM inbox_items i
+    `${INBOX_SELECT}
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-     WHERE i.kind = 'mail' AND i.state IN (${stateClause})${accountClause}
-     ORDER BY i.arrived_at DESC
+     WHERE i.kind = 'mail' AND i.state IN (${states.map(() => "?").join(", ")})${accountClause}
+     ORDER BY CASE WHEN i.state = 'snoozed' THEN t.snoozed_until END ASC, i.arrived_at DESC
      LIMIT 200`,
     ...params,
   );
-  return rows.map(mapInboxRow);
+  return rows.map((row) => mapInboxRow(row, options.liveNowMs));
 }
 
 /** Counts snoozed and settled/archived mail items for sidebar badges. */
@@ -173,15 +206,19 @@ export function queryMailBucketCounts(db: DatabaseSync): {
  * Reads one inbox item in any triage state by its own id or the id of a message in it, as long as
  * its account is turned on.
  */
-export function queryInboxItemById(db: DatabaseSync, id: string): InboxItemView | undefined {
+export function queryInboxItemById(
+  db: DatabaseSync,
+  options: { readonly id: string; readonly liveNowMs: number | undefined },
+): InboxItemView | undefined {
   const row = sqlGet<InboxRowSql & { readonly state: InboxTriageState }>(
     db,
-    `SELECT i.*, (SELECT it.sender_email FROM items it WHERE it.id = i.target_id AND it.account_id = i.account_id LIMIT 1) AS sender_email
-     FROM inbox_items i
+    `${INBOX_SELECT}
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
      WHERE i.id = ? OR i.thread_id = (SELECT thread_id FROM items WHERE id = ?)`,
-    id,
-    id,
+    options.id,
+    options.id,
   );
-  return row === undefined ? undefined : { ...mapInboxRow(row), triageState: row.state };
+  return row === undefined
+    ? undefined
+    : { ...mapInboxRow(row, options.liveNowMs), triageState: row.state };
 }

@@ -6,10 +6,9 @@ import type {
   InboxItemView,
   MailThreadDetail,
   RsvpHorizonView,
-  SnoozeContextView,
 } from "@airdust/contracts";
 
-import type { ActiveModal, MailFolderSelection } from "./workspaceTypes.ts";
+import type { MailFolderSelection } from "./workspaceTypes.ts";
 
 interface InboxItemDetailState {
   readonly revision: number;
@@ -121,28 +120,6 @@ export function useInboxItemLoader(
         ? state.chatMessages
         : [],
   };
-}
-
-export function useSnoozeLoader(activeModal: ActiveModal, revision: number) {
-  const [loaded, setLoaded] = useState<{
-    readonly revision: number;
-    readonly ctx: SnoozeContextView | null;
-  }>({ revision: -1, ctx: null });
-  useEffect(() => {
-    if (activeModal !== "snooze") return;
-    let active = true;
-    void callDaemonRpc<SnoozeContextView>("inbox.snoozeContext")
-      .then((ctx) => {
-        if (active) setLoaded({ revision, ctx });
-      })
-      .catch(() => {
-        void 0;
-      });
-    return () => {
-      active = false;
-    };
-  }, [activeModal, revision]);
-  return loaded.ctx;
 }
 
 export function useMailFolderLoader(

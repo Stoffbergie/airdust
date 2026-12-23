@@ -1,4 +1,4 @@
-import { formatDayGroup, formatShortTime } from "../adapters/mail/mailSyncHelpers.ts";
+import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 /** The moment chat labels are relative to, and whether to read clocks in UTC or local time. */
 export interface ChatClock {
@@ -8,12 +8,12 @@ export interface ChatClock {
 
 /** Clock time beside one message. */
 export function formatChatMessageTime(createdAt: number, clock: ChatClock): string {
-  return formatShortTime(createdAt, clock.useUtc);
+  return formatClock(createdAt, clock.useUtc);
 }
 
 /** Divider label above the first message of a day. */
 export function formatChatDayLabel(createdAt: number, clock: ChatClock): string {
-  return formatDayGroup(createdAt, clock.nowMs, clock.useUtc);
+  return formatDayLabel(Math.min(createdAt, clock.nowMs), clock.nowMs, clock.useUtc);
 }
 
 /** Last activity beside a conversation in a list. */

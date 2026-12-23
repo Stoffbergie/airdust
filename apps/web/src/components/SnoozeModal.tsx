@@ -1,31 +1,65 @@
 // @effect-diagnostics globalDate:off
+import { toast } from "@ui-sdk/react/toast";
 import { Calendar } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+
+import { timeOnDay } from "@airdust/shared/inboxTime";
 
 import type { SnoozeContextView } from "../lib/workspaceTypes.ts";
 
 interface SnoozeModalProps {
   readonly context: SnoozeContextView | null;
-  readonly nowMs: number;
-  readonly onPick: (label: string, wakeAt?: number) => void;
+  readonly onPick: (label: string, wakeAt: number) => void;
   readonly onClose: () => void;
 }
 
-function computeLocalCustomWakeAt(customTime: string, nowMs: number): number {
-  const [hStr, mStr] = customTime.split(":");
-  const h = Number(hStr ?? 15);
-  const m = Number(mStr ?? 30);
-  const base = new Date(nowMs);
-  const candidate = new Date(
-    base.getFullYear(),
-    base.getMonth(),
-    base.getDate(),
-    Number.isFinite(h) ? h : 15,
-    Number.isFinite(m) ? m : 30,
-    0,
-    0,
-  ).getTime();
-  return candidate > nowMs ? candidate : candidate + 86_400_000;
+function toDateTimeInputValue(ts: number): string {
+  const local = new Date(ts - new Date(ts).getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
+function CustomSnoozeTime({ onPick }: { readonly onPick: SnoozeModalProps["onPick"] }) {
+  const [openedAt] = useState(() => Date.now());
+  const [customTime, setCustomTime] = useState(() =>
+    toDateTimeInputValue(timeOnDay(openedAt, { dayOffset: 1, hour: 9 })),
+  );
+  const wakeAt = new Date(customTime).getTime();
+  const isUsable = Number.isFinite(wakeAt) && wakeAt > openedAt;
+  return (
+    <form
+      className="flex items-center justify-between gap-2 px-2 py-1"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isUsable) return;
+        if (wakeAt <= Date.now()) {
+          toast("That time has passed. Choose a later one");
+          return;
+        }
+        onPick("Custom", wakeAt);
+      }}
+    >
+      <input
+        type="datetime-local"
+        aria-label="Snooze until date and time"
+        value={customTime}
+        onChange={(event) => setCustomTime(event.target.value)}
+        className="min-w-0 flex-1 rounded-[6px] border border-hairline-strong bg-[var(--sheet-canvas)] px-2 py-1 text-[12px] text-ink"
+      />
+      <button
+        type="submit"
+        disabled={!isUsable}
+        className="cursor-pointer rounded-[6px] bg-accent px-2.5 py-1 text-[12px] font-semibold text-accent-fg disabled:cursor-default disabled:opacity-40"
+      >
+        Snooze
+      </button>
+    </form>
+  );
+}
+
+function moveFocus(dialog: HTMLDialogElement, step: number): void {
+  const options = [...dialog.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+  const current = options.findIndex((option) => option === document.activeElement);
+  options[(current + step + options.length) % options.length]?.focus();
 }
 
 function SnoozeBusyStrip({ context }: { readonly context: SnoozeContextView | null }) {
@@ -69,12 +103,19 @@ function SnoozeBusyStrip({ context }: { readonly context: SnoozeContextView | nu
 
 /**
  * Anchored Snooze popover (`01d`, `11`) pinned below the reader Snooze clock with no dimmed
- * backdrop scrim, a compact 6px availability strip, and `Pick date & time… ⌘T`.
+ * backdrop scrim, a compact 6px availability strip, and `Pick date & time…`.
  */
-export function SnoozeModal({ context, nowMs, onPick, onClose }: SnoozeModalProps) {
+export function SnoozeModal({ context, onPick, onClose }: SnoozeModalProps) {
   const [pickingCustom, setPickingCustom] = useState(false);
-  const [customTime, setCustomTime] = useState("15:30");
   const popoverRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const openedFrom = document.activeElement;
+    popoverRef.current?.focus();
+    return () => {
+      if (openedFrom instanceof HTMLElement) openedFrom.focus({ preventScroll: true });
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -84,6 +125,10 @@ export function SnoozeModal({ context, nowMs, onPick, onClose }: SnoozeModalProp
       } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "t") {
         event.preventDefault();
         setPickingCustom(true);
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (popoverRef.current === null || event.target instanceof HTMLInputElement) return;
+        event.preventDefault();
+        moveFocus(popoverRef.current, event.key === "ArrowDown" ? 1 : -1);
       }
     };
     const onPointerDown = (event: MouseEvent) => {
@@ -100,30 +145,34 @@ export function SnoozeModal({ context, nowMs, onPick, onClose }: SnoozeModalProp
   }, [onClose]);
 
   const presets = context?.presets ?? [];
+  const isLoaded = context !== null;
+
+  useEffect(() => {
+    if (isLoaded && !pickingCustom) popoverRef.current?.querySelector("button")?.focus();
+  }, [isLoaded, pickingCustom]);
 
   return (
     <dialog
       ref={popoverRef}
       open
+      tabIndex={-1}
       aria-label="Snooze until"
-      className="airdust-popover-enter fixed top-[52px] right-[44px] left-auto z-50 m-0 w-[310px] overflow-hidden rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-popover)]"
+      className="airdust-popover-enter fixed top-[52px] right-[44px] left-auto z-50 m-0 w-[310px] overflow-hidden rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-popover)] outline-none"
     >
       <div className="flex items-center justify-between px-3.5 pt-3 pb-2">
         <span className="text-[12.5px] font-semibold text-ink">Snooze until</span>
         <span className="text-[11.5px] text-ink-muted tabular-nums">
-          {context?.nextFreeLabel ?? "Checking calendar..."}
+          {context === null ? "Checking calendar..." : context.nextFreeLabel}
         </span>
       </div>
       <SnoozeBusyStrip context={context} />
       <div className="p-1.5">
-        {presets.map((opt, idx) => (
+        {presets.map((opt) => (
           <button
             key={opt.id}
             type="button"
-            onClick={() => onPick(`${opt.label} (${opt.detail})`, opt.wakeAt)}
-            className={`airdust-row flex h-[38px] w-full cursor-pointer items-center justify-between rounded-[8px] px-2.5 text-[13px] ${
-              idx === 0 ? "bg-surface-selected" : ""
-            }`}
+            onClick={() => onPick(opt.label, opt.wakeAt)}
+            className="airdust-row flex h-[38px] w-full cursor-pointer items-center justify-between rounded-[8px] px-2.5 text-[13px] outline-none focus:bg-surface-selected"
           >
             <span className="font-medium text-ink">{opt.label}</span>
             <span className="text-[12px] text-ink-muted tabular-nums">{opt.detail}</span>
@@ -132,38 +181,17 @@ export function SnoozeModal({ context, nowMs, onPick, onClose }: SnoozeModalProp
       </div>
       <div className="border-t border-hairline p-1.5">
         {pickingCustom ? (
-          <div className="flex items-center justify-between gap-2 px-2 py-1">
-            <input
-              type="time"
-              aria-label="Custom snooze time"
-              value={customTime}
-              onChange={(event) => setCustomTime(event.target.value)}
-              className="rounded-[6px] border border-hairline-strong bg-[var(--sheet-canvas)] px-2 py-1 text-[12px] text-ink"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const wakeAt = computeLocalCustomWakeAt(customTime, nowMs);
-                const prefix =
-                  new Date(wakeAt).getDate() === new Date(nowMs).getDate() ? "Today" : "Tomorrow";
-                onPick(`${prefix} ${customTime}`, wakeAt);
-              }}
-              className="cursor-pointer rounded-[6px] bg-accent px-2.5 py-1 text-[12px] font-semibold text-accent-fg"
-            >
-              Snooze
-            </button>
-          </div>
+          <CustomSnoozeTime onPick={onPick} />
         ) : (
           <button
             type="button"
             onClick={() => setPickingCustom(true)}
-            className="airdust-row flex h-[36px] w-full cursor-pointer items-center justify-between rounded-[8px] px-2.5 text-[13px] text-ink-secondary hover:text-ink"
+            className="airdust-row flex h-[36px] w-full cursor-pointer items-center justify-between rounded-[8px] px-2.5 text-[13px] text-ink-secondary outline-none hover:text-ink focus:bg-surface-selected"
           >
             <span className="inline-flex items-center gap-2 font-medium">
               <Calendar size={14} strokeWidth={1.85} className="text-ink-muted" />
               <span>Pick date &amp; time…</span>
             </span>
-            <kbd className="text-[11px] font-medium text-ink-muted">⌘T</kbd>
           </button>
         )}
       </div>
