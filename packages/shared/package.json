@@ -6,6 +6,7 @@
     "./accountKey": "./src/accountKey.ts",
     "./calendarLayout": "./src/calendarLayout.ts",
     "./calendarLinks": "./src/calendarLinks.ts",
+    "./chatPlace": "./src/chatPlace.ts",
     "./dataDir": "./src/dataDir.ts",
     "./inboxTime": "./src/inboxTime.ts",
     "./mailMessageId": "./src/mailMessageId.ts",
