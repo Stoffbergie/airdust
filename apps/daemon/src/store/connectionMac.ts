@@ -252,15 +252,21 @@ function resolveCandidateSecret(item: MissingKeychainItem): string | undefined {
 
 function migrateOrCreateKeychainSecret(item: MissingKeychainItem): MacKeyState {
   const candidate = resolveCandidateSecret(item);
-  if (candidate === undefined) return { problem: "missing" };
-  item.adapter.write(item.accountName, candidate);
+  return candidate === undefined ? { problem: "missing" } : storeKeychainSecret(item, candidate);
+}
+
+function storeKeychainSecret(
+  item: Pick<MissingKeychainItem, "accountName" | "keyPath" | "sentinelPath" | "adapter">,
+  secret: string,
+): MacKeyState {
+  item.adapter.write(item.accountName, secret);
   const verified = item.adapter.read(item.accountName);
-  if (verified.status !== "found" || verified.secret !== candidate) {
+  if (verified.status !== "found" || verified.secret !== secret) {
     const detail = verified.status === "error" ? verified.message : verified.status;
     throw new Error(`Keychain MAC secret readback verification failed (${detail})`);
   }
   persistKeychainSentinel(item.sentinelPath, item.keyPath);
-  return { secret: candidate };
+  return { secret };
 }
 
 function loadOrCreateMacKey(options: MacKeyOptions): MacKeyState {
@@ -311,6 +317,19 @@ export function loadMacKey(options: MacKeyOptions): MacKeyState {
   }
 }
 
+/** Puts a fresh key where the old one was, so nothing that the old one signed is valid any more. */
+export function replaceMacKey(dataDir: string): MacKeyState {
+  return storeKeychainSecret(
+    {
+      accountName: resolveKeychainAccountName(dataDir),
+      keyPath: NodePath.join(dataDir, "mac.key"),
+      sentinelPath: NodePath.join(dataDir, MIGRATED_SENTINEL),
+      adapter: DEFAULT_KEYCHAIN_ADAPTER,
+    },
+    NodeCrypto.randomBytes(32).toString("hex"),
+  );
+}
+
 /** Reads the key while macOS may ask for access, without holding up the daemon. */
 export async function askForMacKey(dataDir: string): Promise<KeychainLookupResult> {
   const loginKeychain = resolveLoginKeychainPath();
@@ -326,15 +345,4 @@ export async function askForMacKey(dataDir: string): Promise<KeychainLookupResul
       },
     );
   });
-}
-
-/** Tightens SQLite directory (`0700`) and database/WAL/SHM file (`0600`) permissions. */
-export function tightenSqliteFilePermissions(dbPath: string): void {
-  const dir = NodePath.dirname(dbPath);
-  NodeFS.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  NodeFS.chmodSync(dir, 0o700);
-  for (const suffix of ["", "-wal", "-shm"]) {
-    const file = `${dbPath}${suffix}`;
-    if (NodeFS.existsSync(file)) NodeFS.chmodSync(file, 0o600);
-  }
 }

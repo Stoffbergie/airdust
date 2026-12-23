@@ -24,7 +24,7 @@ import {
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import { markOnboardingCompleted } from "../store/OnboardingState.ts";
 import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
-import { retryAgentKey } from "./agentKey.ts";
+import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { optStr, parseSourceConfigPatch, str } from "./rpcHelpers.ts";
@@ -56,6 +56,10 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "agents.retryKey": async (ctx) => {
     await retryAgentKey(ctx).finally(ctx.onMutate);
+    return { ok: true };
+  },
+  "agents.startOver": async (ctx) => {
+    await startAgentsOver(ctx).finally(ctx.onMutate);
     return { ok: true };
   },
   "agents.connect": (ctx, p) => {

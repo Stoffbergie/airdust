@@ -89,6 +89,12 @@ export function setAgentRevoked(
   saveSignedConnection(store, row, { revoked: options.revoked });
 }
 
+/** Revokes every connection for good, so that none can be restored with any key. */
+export function disconnectAllAgents(store: StoreDb): void {
+  store.db.exec(`UPDATE connections SET revoked = 1, mac = ''`);
+  store.bumpRevision();
+}
+
 /** Forgets a revoked connection and its activity. */
 export function removeAgent(store: StoreDb, agentId: string): void {
   store.transaction(() => {

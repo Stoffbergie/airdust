@@ -180,6 +180,12 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         params: {},
         requiresConfirmation: false,
       }),
+    startAgentsOver: (): Promise<boolean> =>
+      runPrivilegedAction(ctx, {
+        method: "agents.startOver",
+        params: {},
+        requiresConfirmation: true,
+      }),
     connectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>): Promise<boolean> =>
       runConnectAgentAction(ctx, clientLabel, accountIds),
     setSafetyMode: (patch: Partial<SafetySwitches>): Promise<boolean> =>

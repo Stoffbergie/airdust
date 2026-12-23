@@ -8,7 +8,7 @@ import {
   queryGrantableAccounts,
   queryKnownAccounts,
 } from "../store/AgentConnectionQueries.ts";
-import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import { SAMPLE_MODE_REFUSAL } from "../store/SafetyPolicy.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { timingSafeTokenMatch } from "./httpHelpers.ts";
@@ -161,6 +161,21 @@ const SAFETY_PROMPTS: Readonly<Record<keyof SafetySwitches, string>> = {
   allowChatReadMarks: "turn on marking chats read in Teams and Slack",
 };
 
+function evaluateStartOverConfirmation(store: StoreDb): ConfirmationRequirement {
+  if (store.macKeyProblem === undefined || store.macKeyProblem === "unreadable") {
+    throw new Error("Starting over is only possible when the key is gone");
+  }
+  const connections = sqlAll<{ readonly id: string }>(
+    store.db,
+    `SELECT id FROM connections ORDER BY id`,
+  );
+  return {
+    required: true,
+    reason: "disconnect every agent and make a new key",
+    fingerprint: JSON.stringify([store.macKeyProblem, connections]),
+  };
+}
+
 function evaluateSafetyModeConfirmation(
   mode: "live" | "local-fixtures",
   params: Record<string, unknown>,
@@ -191,6 +206,8 @@ export function evaluateConfirmationRequirement(
       return evaluateSetAccountConfirmation(store, params);
     case "agents.setRevoked":
       return evaluateSetRevokedConfirmation(store, params);
+    case "agents.startOver":
+      return evaluateStartOverConfirmation(store);
     case "system.setSafetyMode":
       return evaluateSafetyModeConfirmation(mode, params);
     default:
