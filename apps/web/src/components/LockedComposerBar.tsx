@@ -191,7 +191,7 @@ function ReplyTextarea(props: {
       onKeyDown={(e) => {
         if (!isSendKey(e, props.sendWithModifier)) return;
         e.preventDefault();
-        props.onSubmit();
+        if (!e.repeat) props.onSubmit();
       }}
       aria-label={props.placeholder}
       placeholder={props.placeholder}
