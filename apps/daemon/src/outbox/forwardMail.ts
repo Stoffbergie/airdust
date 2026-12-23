@@ -49,7 +49,8 @@ export function prepareForward(
 ) {
   const detail = queryMailThreadDetail(store.db, inboxId);
   const opened = detail?.messages.find(({ id }) => rowIdOfShownMessage(id) === openedItemId);
-  const openedMailId = openedItemId === inboxId ? undefined : openedItemId;
+  const isOneMail = openedItemId === inboxId || inboxId.startsWith("folder-row-");
+  const openedMailId = isOneMail ? undefined : openedItemId;
   const message = findThreadMessage(detail, itemId ?? opened?.id ?? openedMailId);
   const forwarded = readForwardedMail(store, message.id);
   if (forwarded === undefined) {

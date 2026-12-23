@@ -1,6 +1,6 @@
 import { toast } from "@ui-sdk/react/toast";
 
-import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import { callDaemonRpc, DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
 import type {
   AccountSummary,
   AgentConnectionView,
@@ -202,13 +202,26 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
 
 function createDraftActions(ctx: WorkspaceActionContext) {
   return {
-    updateDraft: (patch: {
+    /**
+     * Changes a draft. Returns whether it is as asked, which it also is when an address to add is
+     * refused: there is nothing left to save then.
+     */
+    updateDraft: async (patch: {
       readonly inboxId: string;
       readonly closingText?: string | undefined;
       readonly toggleClaimId?: string | undefined;
       readonly removeToEmail?: string | undefined;
       readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
-    }) => void runRpcWithToast(ctx, { method: "drafts.update", params: { ...patch } }),
+    }): Promise<boolean> => {
+      try {
+        await callDaemonRpc("drafts.update", patch);
+        return true;
+      } catch (err) {
+        toastRpcError(err, "Failed to change the draft");
+        const isRefused = err instanceof Error && err.message !== DAEMON_UNREACHABLE_MESSAGE;
+        return isRefused && patch.addToRecipient !== undefined;
+      }
+    },
     /** Approves a draft as it is shown. Returns whether it says something else by now. */
     approveDraft: async (inboxId: string, shownText: string): Promise<boolean> => {
       try {

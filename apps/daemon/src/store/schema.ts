@@ -23,9 +23,9 @@ const APPROVED_DRAFT_MIGRATION_SQL = `
 UPDATE drafts SET state = 'approved'
 WHERE state = 'pending_review' AND inbox_id IN (
   SELECT json_extract(payload_json, '$.inboxId') FROM outbox
-  WHERE kind = 'agent_draft_approve' AND state NOT IN ('failed', 'cancelled'));
+  WHERE kind = 'agent_draft_approve' AND state NOT IN ('staged_no_send', 'failed', 'cancelled'));
 UPDATE outbox SET state = 'cancelled'
-WHERE kind = 'agent_draft_approve' AND state = 'failed' AND json_extract(payload_json, '$.inboxId') IN (
+WHERE kind = 'agent_draft_approve' AND state IN ('staged_no_send', 'failed') AND json_extract(payload_json, '$.inboxId') IN (
   SELECT inbox_id FROM drafts WHERE state = 'pending_review');
 `;
 

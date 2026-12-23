@@ -75,7 +75,11 @@ export function ComposeRecipientRow(props: {
           value={props.value}
           onFocus={() => setShowList(true)}
           onBlur={() => setShowList(false)}
-          onSelect={(e) => setCursor(e.currentTarget.selectionStart ?? props.value.length)}
+          onSelect={(e) => {
+            const next = e.currentTarget.selectionStart ?? props.value.length;
+            if (next !== cursor) setActiveIdx(0);
+            setCursor(next);
+          }}
           onChange={(e) => {
             props.onChange(e.target.value);
             setCursor(e.target.selectionStart ?? e.target.value.length);
@@ -94,6 +98,7 @@ export function ComposeRecipientRow(props: {
             <button
               key={contact.id}
               type="button"
+              tabIndex={-1}
               onMouseDown={(e) => {
                 e.preventDefault();
                 choose(contact);

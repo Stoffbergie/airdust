@@ -54,6 +54,11 @@ function finishOnboardingOverlay(ws: Workspace, section: "inbox" | "agents"): vo
   ws.setSection(section);
 }
 
+/** The account whose mail is on screen, which a new email is written from. */
+function findOpenAccount(ws: Workspace): string | null {
+  return ws.section === "inbox" ? (ws.activeMailFolder?.accountId ?? ws.accountFilter) : null;
+}
+
 /** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
 export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   useKeepSavedFiles(ws.snapshot !== null);
@@ -72,7 +77,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         allowSend={ws.snapshot?.allowSend ?? false}
         allowWriteback={ws.snapshot?.allowWriteback ?? false}
         accounts={ws.accounts}
-        accountId={ws.activeMailFolder?.accountId ?? ws.accountFilter}
+        accountId={findOpenAccount(ws)}
         channels={ws.channels}
         revision={ws.revision}
         contacts={ws.contacts}

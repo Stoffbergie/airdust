@@ -41,6 +41,7 @@ function PriorMessageRow(props: {
   const { inboxId, message, defaultOpen, isOpened } = props;
   const rowRef = useRef<HTMLDivElement>(null);
   const [chosenOpen, setChosenOpen] = useState<boolean>();
+  if (defaultOpen && chosenOpen === undefined) setChosenOpen(true);
   const isOpen = chosenOpen ?? defaultOpen;
   const opened = useMailMessage(inboxId, message, isOpen);
   const isLoaded = opened.message !== undefined || opened.hasFailed;

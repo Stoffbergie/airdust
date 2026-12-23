@@ -38,7 +38,7 @@ function ComposeRecipientRows(props: {
   readonly onUpdate: (patch: Partial<EmailDraft>) => void;
 }) {
   const { draft, contacts, onUpdate } = props;
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(draft.cc !== "" || draft.bcc !== "");
   const showsCopies = isExpanded || draft.cc !== "" || draft.bcc !== "";
   return (
     <>

@@ -54,7 +54,8 @@ function readBody(
 ): OriginalMail {
   const text = parsed.textBody || htmlToParagraphs(parsed.htmlBody).join("\n");
   const html = sanitizeMailHtml(parsed.htmlBody, keptImages);
-  return { text, html: html || renderPlainText(text) };
+  const hasContent = html.includes("<img") || htmlToParagraphs(html).length > 0;
+  return { text, html: hasContent ? html : renderPlainText(text) };
 }
 
 /** Quotes a received message for a reply, or returns nothing when there is no text to quote. */
@@ -102,7 +103,9 @@ export function readForwardedMail(store: StoreDb, itemId: string): ForwardedMail
   const parsed = readShownMessage(store, itemId);
   if (parsed === undefined) return undefined;
   const { headers } = parsed;
-  if (parsed.isPartial && `${parsed.textBody}${parsed.htmlBody}`.trim() === "") return undefined;
+  const hasText = `${parsed.textBody}${parsed.htmlBody}`.trim() !== "";
+  const hasFile = parsed.attachments.some(({ isDownloaded }) => isDownloaded);
+  if (parsed.isPartial && !hasText && (parsed.isTextOmitted || !hasFile)) return undefined;
   const subject = decodeMimeHeaderWord(headers.get("subject") ?? "");
   const details = [
     ["From", formatMailAddresses(headerAddresses(headers, "from"))],

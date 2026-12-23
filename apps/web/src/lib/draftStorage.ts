@@ -1,6 +1,15 @@
 const STORAGE_PREFIX = "airdust.draft.";
 const listeners = new Set<() => void>();
 const memory = new Map<string, string>();
+const refused = new Set<string>();
+
+globalThis.addEventListener?.("storage", ({ key }) => {
+  if (key?.startsWith(STORAGE_PREFIX) !== true) return;
+  const draftKey = key.slice(STORAGE_PREFIX.length);
+  if (refused.has(draftKey)) return;
+  memory.delete(draftKey);
+  notify();
+});
 
 /** Reads what is stored for a draft, or an empty text. */
 export function readRaw(key: string): string {
@@ -19,8 +28,9 @@ export function writeRaw(key: string, raw: string): void {
   try {
     if (raw.length === 0) window.localStorage.removeItem(STORAGE_PREFIX + key);
     else window.localStorage.setItem(STORAGE_PREFIX + key, raw);
+    refused.delete(key);
   } catch {
-    void 0;
+    refused.add(key);
   }
   notify();
 }

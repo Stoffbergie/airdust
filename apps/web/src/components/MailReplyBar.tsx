@@ -1,7 +1,11 @@
-import type { RefObject } from "react";
+import { type RefObject, useState } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
-import { findShownMessage } from "@airdust/shared/mailMessageId";
+import {
+  findShownMessage,
+  isSameShownMessage,
+  rowIdOfShownMessage,
+} from "@airdust/shared/mailMessageId";
 
 import { type ReplyMode, useSavedReply } from "../lib/savedDrafts.ts";
 import { useMailMessage } from "../lib/useMailMessage.ts";
@@ -33,6 +37,27 @@ function ReplyNotice(props: {
   );
 }
 
+/**
+ * Finds the message a reply was started on, also when Mail fills in its sender or Message-ID while
+ * the reply is being written, which changes its id.
+ */
+function useAnsweredMessage(
+  messages: ReadonlyArray<MailThreadMessage>,
+  id: string | undefined,
+): MailThreadMessage | undefined {
+  const found = findShownMessage(messages, id ?? "");
+  const [known, setKnown] = useState(found);
+  if (found !== undefined && found !== known) setKnown(found);
+  if (found !== undefined || known === undefined || !isSameShownMessage(known.id, id ?? "")) {
+    return found;
+  }
+  return messages.find(
+    (message) =>
+      rowIdOfShownMessage(message.id) === rowIdOfShownMessage(known.id) &&
+      message.createdAt === known.createdAt,
+  );
+}
+
 /** The reply box of a mail thread, tied to the message the reply was started on. */
 export function MailReplyBar(props: {
   readonly inboxId: string;
@@ -47,8 +72,7 @@ export function MailReplyBar(props: {
   const draftKey = `mail:${props.inboxId}`;
   const { answeredItemId, update } = useSavedReply(draftKey);
   const newest = props.messages.find((message) => message.id === props.messageToAnswerId);
-  const answered =
-    answeredItemId === undefined ? newest : findShownMessage(props.messages, answeredItemId);
+  const answered = useAnsweredMessage(props.messages, answeredItemId ?? newest?.id);
   const opened = useMailMessage(props.inboxId, answered, true);
   return (
     <LockedComposerBar

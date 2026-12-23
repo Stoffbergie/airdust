@@ -28,10 +28,10 @@ export async function runScriptWithMailOpen(
   timeoutMs: number,
   isCurrent: () => boolean,
 ): Promise<MailScriptRunResult> {
-  const deadline = Date.now() + START_TIMEOUT_MS;
   let result = await runner.runAppleScript(source, timeoutMs, isCurrent);
   if (result.ok || result.reason !== "mail_not_running") return result;
   if (!(await openMailInBackground())) return result;
+  const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, START_INTERVAL_MS));
     result = await runner.runAppleScript(source, timeoutMs, isCurrent);

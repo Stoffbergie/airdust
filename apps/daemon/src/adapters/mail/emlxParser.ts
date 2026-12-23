@@ -44,6 +44,8 @@ export interface ParsedEmlxMessage {
   readonly textBody: string;
   readonly htmlBody: string;
   readonly isPartial: boolean;
+  /** Whether the file says that there is text which Apple Mail has not downloaded. */
+  readonly isTextOmitted: boolean;
   readonly attachments: ReadonlyArray<ParsedEmlxAttachment>;
 }
 
@@ -68,6 +70,7 @@ interface MimePart {
 interface ReadableBody {
   readonly text: string;
   readonly html: string;
+  readonly isOmitted?: boolean;
 }
 
 const NOTHING_TO_READ: ReadableBody = { text: "", html: "" };
@@ -104,7 +107,13 @@ function charsetOf(part: MimePart, bytes: Buffer): string | undefined {
   return /<meta\s(?:[^>]*[\s;"'])?charset\s*=\s*["']?([\w-]+)/i.exec(start)?.[1];
 }
 
+/** The size of a part that Apple Mail has not downloaded, or 0 when it is here. */
+function omittedLengthOf(part: MimePart): number {
+  return isBlank(part.body) ? Number(part.headers.get("x-apple-content-length") ?? "0") : 0;
+}
+
 function readText(part: MimePart): ReadableBody {
+  if (omittedLengthOf(part) > 0) return { ...NOTHING_TO_READ, isOmitted: true };
   const bytes = decodeTransfer(part.body, part.encoding);
   const text = decodeText(bytes, charsetOf(part, bytes)).replace(/\r\n?/g, "\n");
   if (part.type.value === "text/html") return { text: "", html: text.trim() };
@@ -126,8 +135,8 @@ function isBlank(body: Buffer): boolean {
 }
 
 function toAttachment(part: MimePart): ParsedEmlxAttachment {
-  const omittedLength = Number(part.headers.get("x-apple-content-length") ?? "0");
-  const isOmitted = omittedLength > 0 && isBlank(part.body);
+  const omittedLength = omittedLengthOf(part);
+  const isOmitted = omittedLength > 0;
   return {
     partId: part.id,
     filename: fileNameOf(part) ?? defaultFileName(part),
@@ -204,8 +213,10 @@ function readMultipart(
     attachments.push(toAttachment(child));
     return NOTHING_TO_READ;
   });
-  if (part.type.value !== "multipart/alternative") return joinBodies(bodies);
+  const isOmitted = bodies.some((body) => body.isOmitted);
+  if (part.type.value !== "multipart/alternative") return { ...joinBodies(bodies), isOmitted };
   return {
+    isOmitted,
     text: bodies.find((body) => body.text.length > 0)?.text ?? "",
     html: bodies.findLast((body) => body.html.length > 0)?.html ?? "",
   };
@@ -274,7 +285,7 @@ function messageBytes(raw: Buffer): Buffer {
 export function parseEmlxBuffer(raw: Buffer, isPartial = false): ParsedEmlxMessage {
   const root = toMimePart("1", messageBytes(raw));
   const attachments: Array<ParsedEmlxAttachment> = [];
-  const { text, html } = readPart(root, attachments, 0);
+  const { text, html, isOmitted = false } = readPart(root, attachments, 0);
   return {
     headers: root.headers,
     messageId: root.headers.get("message-id") ?? "",
@@ -285,6 +296,7 @@ export function parseEmlxBuffer(raw: Buffer, isPartial = false): ParsedEmlxMessa
     textBody: text,
     htmlBody: html,
     isPartial,
+    isTextOmitted: isOmitted,
     attachments: markShownPictures(withoutRepeatedInvite(attachments), html),
   };
 }

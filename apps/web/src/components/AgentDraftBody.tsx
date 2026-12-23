@@ -187,6 +187,7 @@ function DraftParentCard({
 export function AgentDraftBody(props: {
   readonly item: InboxItem;
   readonly draft: AgentDraftDetailView | undefined;
+  readonly isLocked: boolean;
   readonly closingText: string;
   readonly onTypeClosing: (text: string) => void;
   readonly activeClaims: ReadonlyArray<DraftClaimView>;
@@ -214,11 +215,13 @@ export function AgentDraftBody(props: {
 
       <div className="mt-5 overflow-hidden rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)]">
         {!isChatDraft && draft !== undefined && (
-          <DraftCardHeaderStrip
-            inboxId={item.id}
-            draft={draft}
-            onUpdateDraft={props.onUpdateDraft}
-          />
+          <fieldset disabled={props.isLocked} className="contents">
+            <DraftCardHeaderStrip
+              inboxId={item.id}
+              draft={draft}
+              onUpdateDraft={props.onUpdateDraft}
+            />
+          </fieldset>
         )}
         <div className="space-y-3.5 px-5 py-4 text-[14.5px] leading-[1.6] text-ink">
           {draft !== undefined && (
@@ -239,7 +242,7 @@ export function AgentDraftBody(props: {
             aria-label="Edit draft closing"
             rows={3}
             value={props.closingText}
-            readOnly={draft === undefined}
+            readOnly={props.isLocked}
             onChange={(e) => {
               props.onTypeClosing(e.target.value);
               props.onUpdateDraft({ inboxId: item.id, closingText: e.target.value });
@@ -254,12 +257,14 @@ export function AgentDraftBody(props: {
             ))}
           </div>
         )}
-        <DraftClaimsBar
-          claims={draft?.claims ?? []}
-          onToggleClaim={(claimId) =>
-            props.onUpdateDraft({ inboxId: item.id, toggleClaimId: claimId })
-          }
-        />
+        <fieldset disabled={props.isLocked} className="contents">
+          <DraftClaimsBar
+            claims={draft?.claims ?? []}
+            onToggleClaim={(claimId) =>
+              props.onUpdateDraft({ inboxId: item.id, toggleClaimId: claimId })
+            }
+          />
+        </fieldset>
       </div>
 
       {citations.length > 0 && (
