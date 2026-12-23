@@ -1,5 +1,6 @@
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
 import { isChatConversationAwaited } from "../adapters/chatOpenedConversations.ts";
+import { toggleProviderReaction } from "../adapters/chatReactions.ts";
 import {
   findUsableConversation,
   loadOlderChatMessages,
@@ -10,8 +11,9 @@ import {
   retryOpenedThreadLater,
 } from "../adapters/chatReading.ts";
 import { sendHeldChat } from "../outbox/heldChat.ts";
-import { stageChatMessage, toggleChatReaction } from "../store/ChatCalendarMutations.ts";
+import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
 import { hasStoredReplies, queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
+import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { optStr, str } from "./rpcHelpers.ts";
@@ -108,8 +110,15 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     if (result.state === "pending_undo") ctx.onOutboxStaged?.();
     return mutate(ctx, result);
   },
-  "chat.toggleReaction": (ctx, p) => {
-    toggleChatReaction(ctx.store, { itemId: str(p, "itemId"), emoji: str(p, "emoji", "👍") });
+  "chat.toggleReaction": async (ctx, p) => {
+    const itemId = str(p, "itemId");
+    const emoji = str(p, "emoji", "👍");
+    if (ctx.mode === "live") {
+      await toggleProviderReaction(ctx.store, { itemId, emoji });
+    } else {
+      const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
+      setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
+    }
     return mutate(ctx);
   },
 };

@@ -11,13 +11,15 @@ import {
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
 
-function toRef(listed: ListedChatConversation): ChatConversationRef {
+/** Names a listed conversation to its provider. */
+export function toConversationRef(listed: ListedChatConversation): ChatConversationRef {
   return {
     externalId: listed.container.externalId,
     workspaceTeamId: listed.workspaceTeamId,
   };
 }
 
+/** Finds a conversation that can be reached now, or nothing while its account is paused. */
 export function findUsableConversation(containerId: string): ReachableChatConversation | undefined {
   const conversation = findReachableChatConversation(containerId);
   if (conversation === undefined) return undefined;
@@ -72,7 +74,7 @@ export async function refreshOpenedThread(
     containerId,
   );
   if (root === undefined) return NOT_REFRESHED;
-  const page = await driver.fetchThread(toRef(listed), root.external_id);
+  const page = await driver.fetchThread(toConversationRef(listed), root.external_id);
   const changed = storeChatThread(store, driver, { listed, page });
   if (changed) store.bumpRevision();
   return { changed, completeFromMs: page.completeFromMs };
@@ -97,7 +99,7 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
   const fromMs = readChatContainerMeta(store, containerId).completeFromMs;
   if (fromMs === undefined) return (await refreshOpenedChat(store, containerId)).changed;
   if (fromMs === 0) return false;
-  const page = await driver.fetchOlderMessages(toRef(listed), { ms: fromMs });
+  const page = await driver.fetchOlderMessages(toConversationRef(listed), { ms: fromMs });
   const changed = storeChatPage(store, driver, { listed, page, isOlderPage: true });
   if (changed) store.bumpRevision();
   return changed;
@@ -123,6 +125,6 @@ export async function markProviderChatRead(store: StoreDb, containerId: string):
   if (conversation === undefined || newest === undefined) return;
   const { providerReadMs } = readChatContainerMeta(store, containerId);
   if (providerReadMs !== undefined && providerReadMs >= newest.ms) return;
-  await conversation.driver.markRead(toRef(conversation.listed), newest);
+  await conversation.driver.markRead(toConversationRef(conversation.listed), newest);
   updateChatContainerMeta(store, containerId, { providerReadMs: newest.ms });
 }

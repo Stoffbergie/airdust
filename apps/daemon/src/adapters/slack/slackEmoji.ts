@@ -64,3 +64,8 @@ export function slackShortcodeToEmoji(shortcode: string): string {
   const emoji = EMOJI_BY_SHORTCODE.get(base) ?? `:${base}:`;
   return tone === undefined ? emoji : applySkinTone(emoji, Number(tone));
 }
+
+/** Finds the Slack shortcode of an emoji. */
+export function slackEmojiToShortcode(emoji: string): string | undefined {
+  return [...EMOJI_BY_SHORTCODE].find(([, known]) => known === emoji)?.[0];
+}

@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import type { ChatPosition } from "../chatDriver.ts";
+import type { ChatPosition, ChatReactionChange } from "../chatDriver.ts";
 import {
   fetchTeamsMessages,
   requestTeams,
@@ -59,6 +59,26 @@ export async function markTeamsConversationRead(
       body: {
         consumptionhorizon: `${String(upTo.ms)};${String(Date.now())};${lastRead}`,
       },
+    },
+    deps,
+  );
+}
+
+/** Adds or removes the person's reaction on a Teams message. */
+export async function setTeamsReaction(
+  session: TeamsAuthSession,
+  message: { readonly conversationId: string; readonly externalId: string },
+  { key, isOn }: ChatReactionChange,
+  deps?: TeamsApiDeps,
+): Promise<void> {
+  const conversation = encodeURIComponent(message.conversationId);
+  await requestTeams(
+    session,
+    {
+      operation: "reaction",
+      method: isOn ? "PUT" : "DELETE",
+      url: `${session.chatService}/v1/users/ME/conversations/${conversation}/messages/${encodeURIComponent(message.externalId)}/properties?name=emotions`,
+      body: { emotions: isOn ? { key, value: Date.now() } : { key } },
     },
     deps,
   );

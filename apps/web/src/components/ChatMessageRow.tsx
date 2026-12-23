@@ -4,32 +4,8 @@ import { describeReplies } from "../lib/chatReplyLabel.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
+import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-
-function ChatReactionsBar(props: {
-  readonly reactions: ChatEntry["reactions"];
-  readonly onToggleReaction: (emoji: string) => void;
-}) {
-  return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-      {props.reactions.map((rx) => (
-        <button
-          key={rx.emoji}
-          type="button"
-          onClick={() => props.onToggleReaction(rx.emoji)}
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11.5px] transition-colors ${
-            rx.meReacted
-              ? "border-accent/40 bg-surface-selected font-semibold text-ink"
-              : "border-hairline bg-surface-subtle text-ink-secondary hover:border-hairline-strong"
-          }`}
-        >
-          <span>{rx.emoji}</span>
-          <span className="tabular-nums">{rx.count}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
 
 const MESSAGE_ACTION =
   "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-surface-hover hover:text-ink";
@@ -111,9 +87,7 @@ export function ChatMessageRow({
             <ChatMessageContent msg={msg} />
           </div>
           <ChatDeliveryNote msg={msg} />
-          {msg.reactions.length > 0 && (
-            <ChatReactionsBar reactions={msg.reactions} onToggleReaction={onToggleReaction} />
-          )}
+          <ChatReactionsBar reactions={msg.reactions} onToggleReaction={onToggleReaction} />
           {repliesLabel !== undefined && onOpenThread !== undefined && (
             <button
               type="button"
