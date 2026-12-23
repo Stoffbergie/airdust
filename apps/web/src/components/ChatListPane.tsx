@@ -2,6 +2,7 @@ import { Listbox } from "@ui-sdk/react/listbox";
 import { useMemo } from "react";
 
 import { listChatRows } from "../lib/chatRows.ts";
+import { useSteadyChats } from "../lib/useSteadyChats.ts";
 import type { ChatChannel, DirectMessageThread } from "../lib/workspaceTypes.ts";
 import { ChatListRow } from "./ChatListRow.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
@@ -39,6 +40,7 @@ function ChatListEmpty(props: {
 export function ChatListPane(props: ChatListPaneProps) {
   const { channels, directMessages, activeChatId } = props;
   const rows = useMemo(() => listChatRows(channels, directMessages), [channels, directMessages]);
+  const { chats, listProps } = useSteadyChats(rows, activeChatId);
   const isListed = rows.some((row) => row.id === activeChatId);
 
   return (
@@ -52,15 +54,16 @@ export function ChatListPane(props: ChatListPaneProps) {
         <ChatListEmpty hasChannels={channels.length > 0} onOpenPicker={props.onOpenCompose} />
       ) : (
         <Listbox
+          {...listProps}
           aria-label="Chats"
           activation="automatic"
           value={isListed ? activeChatId : null}
           onValueChange={(id) => {
             if (id !== null) props.onSelectChat(id);
           }}
-          className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 outline-none select-none"
+          className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 outline-none select-none [overflow-anchor:none]"
         >
-          {rows.map((row) => (
+          {chats.map(({ row }) => (
             <ChatListRow key={row.id} row={row} />
           ))}
         </Listbox>
