@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import { renderMailHtmlFromMarkdown } from "./markdownMailHtml.ts";
+import type { OriginalMail } from "./originalMail.ts";
 
 const NOT_BASE64_TYPE_RE = /^(?:message|multipart)\//i;
 const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n][^\s@<>",;\r\n.]*\.[^\s@<>",;\r\n]+$/;
@@ -47,6 +48,7 @@ export interface Rfc822MessageInput {
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
   readonly attachments?: ReadonlyArray<Rfc822Attachment> | undefined;
+  readonly original?: OriginalMail | undefined;
   readonly date?: Date | undefined;
 }
 
@@ -88,12 +90,16 @@ function foldBase64(b64: string): string {
   return lines.join("\r\n");
 }
 
-function buildBodyParts(bodyText: string): {
+function buildBodyParts(
+  bodyText: string,
+  original: OriginalMail | undefined,
+): {
   readonly contentTypeHeader: string;
   readonly body: string;
 } {
-  const plainB64 = foldBase64(Buffer.from(bodyText, "utf8").toString("base64"));
-  const renderedHtml = renderMailHtmlFromMarkdown(bodyText);
+  const plainText = original === undefined ? bodyText : `${bodyText}\n\n${original.text}`;
+  const plainB64 = foldBase64(Buffer.from(plainText, "utf8").toString("base64"));
+  const renderedHtml = renderMailHtmlFromMarkdown(bodyText, original?.html);
   if (renderedHtml === null) {
     return {
       contentTypeHeader:
@@ -173,11 +179,9 @@ function buildAttachmentPart(attachment: Rfc822Attachment): string {
   ].join("\r\n");
 }
 
-function buildMessageParts(
-  bodyText: string,
-  attachments: ReadonlyArray<Rfc822Attachment>,
-): ReturnType<typeof buildBodyParts> {
-  const text = buildBodyParts(bodyText);
+function buildMessageParts(input: Rfc822MessageInput): ReturnType<typeof buildBodyParts> {
+  const text = buildBodyParts(input.bodyText, input.original);
+  const attachments = input.attachments ?? [];
   if (attachments.length === 0) return text;
   const boundary = `airdust-mix-${NodeCrypto.randomBytes(12).toString("hex")}`;
   const parts = [
@@ -216,7 +220,7 @@ export function buildRfc822PlainTextMessage(input: Rfc822MessageInput): Uint8Arr
     `Message-ID: ${messageId}`,
     ...buildThreadingHeaders(input),
   ];
-  const payload = buildMessageParts(input.bodyText, input.attachments ?? []);
+  const payload = buildMessageParts(input);
   headers.push("MIME-Version: 1.0", payload.contentTypeHeader);
   return new TextEncoder().encode(`${headers.join("\r\n")}\r\n\r\n${payload.body}\r\n`);
 }

@@ -1,5 +1,6 @@
 import { stageMailReply } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { saveQuote } from "./originalMail.ts";
 import { toReplySubject } from "./outboxPolicy.ts";
 import {
   findThreadMessage,
@@ -22,6 +23,7 @@ export interface ReplyInput {
 /** Stages a reply with its recipients, subject and threading fixed to the message on screen. */
 export function stageReplyToThread(
   store: StoreDb,
+  dataDir: string,
   input: ReplyInput,
 ): { readonly outboxId: string; readonly state: string } {
   const { replyToItemId, ...reply } = input;
@@ -34,5 +36,6 @@ export function stageReplyToThread(
     subject: toReplySubject(threading.subject),
     inReplyTo: threading.inReplyTo,
     references: threading.references,
+    original: saveQuote(store, dataDir, answered.id),
   });
 }

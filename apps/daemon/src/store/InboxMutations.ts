@@ -188,6 +188,7 @@ export function stageMailReply(
     readonly inReplyTo?: string | undefined;
     readonly references: string;
     readonly replyMode?: string | undefined;
+    readonly original?: OutgoingFile | undefined;
   },
 ): { readonly outboxId: string; readonly state: string } {
   const to = requireMailAddresses(options.to);

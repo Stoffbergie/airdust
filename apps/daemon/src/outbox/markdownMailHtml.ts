@@ -1,7 +1,8 @@
 const FORMATTING_MARKER_RE =
   /(\*\*[^*\n]+\*\*|(?:^|[\s(])_[^_\n]+_(?:$|[\s).,!?;:])|<u>[^<\n]+<\/u>|\[[^\]\n]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|(?:^|\n)(?:- |> ))/;
 
-function escapeHtml(text: string): string {
+/** Escapes text for use in HTML content or attributes. */
+export function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -58,12 +59,24 @@ function flushParagraph(lines: Array<string>, blocks: Array<string>): void {
   lines.length = 0;
 }
 
+/** Shows text in HTML with its own spaces, indents and empty lines. */
+export function renderPlainText(text: string): string {
+  return `<div style="margin:0 0 12px;white-space:pre-wrap;">${escapeHtml(text)}</div>`;
+}
+
 /**
  * Renders composer Markdown (`**bold**`, `_italic_`, `<u>underline</u>`, `- bullets`, `> quotes`,
- * `[label](https://...)`) to sanitized HTML, or returns `null` when the body is plain text.
+ * `[label](https://...)`) to sanitized HTML with `originalHtml` below it, or returns `null` when
+ * plain text says it all.
  */
-export function renderMailHtmlFromMarkdown(bodyText: string): string | null {
-  if (!FORMATTING_MARKER_RE.test(bodyText)) return null;
+export function renderMailHtmlFromMarkdown(bodyText: string, originalHtml = ""): string | null {
+  const isPlain = !FORMATTING_MARKER_RE.test(bodyText);
+  if (isPlain && originalHtml === "") return null;
+  const written = isPlain ? renderPlainText(bodyText) : renderFormattedText(bodyText);
+  return `<!doctype html><html><body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.5;">${written}${originalHtml}</body></html>`;
+}
+
+function renderFormattedText(bodyText: string): string {
   const blocks: Array<string> = [];
   const paragraphLines: Array<string> = [];
   const listItems: Array<string> = [];
@@ -92,5 +105,5 @@ export function renderMailHtmlFromMarkdown(bodyText: string): string | null {
   flushList(listItems, blocks);
   flushQuote(quoteLines, blocks);
 
-  return `<!doctype html><html><body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.5;">${blocks.join("")}</body></html>`;
+  return blocks.join("");
 }

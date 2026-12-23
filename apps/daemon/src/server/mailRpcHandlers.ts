@@ -27,7 +27,7 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
-    const staged = stageReplyToThread(ctx.store, {
+    const staged = stageReplyToThread(ctx.store, ctx.dataDir, {
       inboxId,
       ...resolveMailAccount(ctx.store, p, inboxId),
       body: str(p, "body"),
