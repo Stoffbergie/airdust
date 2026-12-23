@@ -186,7 +186,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
               e.preventDefault();
-              props.onSend();
+              if (!e.repeat) props.onSend();
             }
           }}
           placeholder="Write your message..."

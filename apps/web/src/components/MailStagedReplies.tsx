@@ -61,11 +61,11 @@ function StagedReplyButtons(
     <>
       <ReplyButton onClick={() => props.onEditHeldMail(reply.id, inboxId)}>Edit</ReplyButton>
       {props.allowSend ? (
-        <ReplyButton onClick={() => props.onSendHeldMail(reply.id, inboxId)}>
+        <ReplyButton key="send" onClick={() => props.onSendHeldMail(reply.id, inboxId)}>
           {SEND_LABELS[reply.outboxState]}
         </ReplyButton>
       ) : (
-        <ReplyButton onClick={props.onEnableSend}>
+        <ReplyButton key="enable-send" onClick={props.onEnableSend}>
           <ShieldOff size={10.5} aria-hidden="true" />
           <span>Enable sending…</span>
         </ReplyButton>
