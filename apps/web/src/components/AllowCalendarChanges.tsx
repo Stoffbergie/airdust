@@ -21,8 +21,8 @@ export function AllowCalendarChanges(props: {
   return (
     <>
       <span>
-        Airdust may not change Apple Calendar yet. Allowing it turns on “Update Mail, Calendar &
-        chat apps”, which also updates Apple Mail and marks chats read in Teams and Slack.
+        Airdust may not change Apple Calendar yet. Allowing it turns on “Change Apple Calendar” in
+        Settings, so Airdust can add, edit and delete events.
       </span>
       <div className="inline-flex gap-1.5">
         <ActionButton tone="primary" size="sm" disabled={busy} onClick={() => void allow()}>

@@ -8,10 +8,14 @@ const SAFETY_SWITCHES: ReadonlyArray<{
   readonly description: string;
 }> = [
   {
+    name: "allowCalendarChanges",
+    title: "Change Apple Calendar",
+    description: "Add, edit and delete events",
+  },
+  {
     name: "allowWriteback",
-    title: "Update Mail, Calendar & chat apps",
-    description:
-      "Archive, delete, read and flag mail, edit events, and mark chats read in Teams & Slack",
+    title: "Update Mail & chat apps",
+    description: "Archive, delete, read and flag mail, and mark chats read in Teams & Slack",
   },
   {
     name: "allowSend",
@@ -26,7 +30,7 @@ interface SettingsSafetySectionProps {
   readonly onChangeSafetyMode: (patch: Partial<SafetySwitches>) => Promise<boolean>;
 }
 
-/** What Airdust may do outside itself (Touch ID required to turn on). */
+/** One switch for each thing Airdust may do outside itself (turning one on asks for Touch ID). */
 export function SettingsSafetySection(props: SettingsSafetySectionProps) {
   const isFixtures = props.daemonMode === "local-fixtures";
   return (

@@ -156,8 +156,10 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           event={props.calendarEvent}
           accounts={props.accounts}
           useUtc={props.daemonMode === "local-fixtures"}
-          canWrite={props.safety?.allowWriteback === true || props.daemonMode === "local-fixtures"}
-          onAllowWriteback={() => props.onChangeSafetyMode({ allowWriteback: true })}
+          canWrite={
+            props.safety?.allowCalendarChanges === true || props.daemonMode === "local-fixtures"
+          }
+          onAllowWriteback={() => props.onChangeSafetyMode({ allowCalendarChanges: true })}
           onChangeRsvp={props.onChangeRsvp}
           onSaveEvent={props.onSaveCalendarEvent}
           onDeleteEvent={props.onDeleteCalendarEvent}
