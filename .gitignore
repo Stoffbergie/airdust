@@ -13,3 +13,4 @@ apps/cli/target/
 .agents/skills/
 apps/site/.wrangler/
 apps/calendar-helper/.build/
+apps/password-prompt/.build/

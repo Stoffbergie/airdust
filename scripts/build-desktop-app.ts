@@ -69,11 +69,20 @@ function buildDaemonSeaBinary(): string {
   return outBin;
 }
 
-function buildNativeArtifacts(): {
+interface NativeArtifacts {
   readonly daemonBin: string;
   readonly cliBin: string;
   readonly helperBin: string;
-} {
+  readonly passwordPromptBin: string;
+}
+
+function buildSwiftBinary(name: string, packageDir: string, binaryName: string): string {
+  const packagePath = NodePath.join(repoRoot, packageDir);
+  run(name, "swift", ["build", "-c", "release", "--package-path", packagePath]);
+  return NodePath.join(packagePath, ".build/release", binaryName);
+}
+
+function buildNativeArtifacts(): NativeArtifacts {
   run("build daemon, web, and desktop bundles", "pnpm", ["run", "build"]);
   const daemonBin = buildDaemonSeaBinary();
   run("build Rust CLI binary", "cargo", [
@@ -83,32 +92,28 @@ function buildNativeArtifacts(): {
     "--manifest-path",
     NodePath.join(repoRoot, "apps/cli/Cargo.toml"),
   ]);
-  run("build Swift EventKit calendar helper", "swift", [
-    "build",
-    "-c",
-    "release",
-    "--package-path",
-    NodePath.join(repoRoot, "apps/calendar-helper"),
-  ]);
   return {
     daemonBin,
     cliBin: NodePath.join(repoRoot, "apps/cli/target/release/airdust"),
-    helperBin: NodePath.join(
-      repoRoot,
-      "apps/calendar-helper/.build/release/airdust-calendar-helper",
+    helperBin: buildSwiftBinary(
+      "build Swift EventKit calendar helper",
+      "apps/calendar-helper",
+      "airdust-calendar-helper",
+    ),
+    passwordPromptBin: buildSwiftBinary(
+      "build Swift password prompt",
+      "apps/password-prompt",
+      "Airdust",
     ),
   };
 }
 
-function buildExtraResources(artifacts: {
-  readonly daemonBin: string;
-  readonly cliBin: string;
-  readonly helperBin: string;
-}) {
+function buildExtraResources(artifacts: NativeArtifacts) {
   return [
     { from: artifacts.daemonBin, to: "daemon/airdustd" },
     { from: artifacts.cliBin, to: "cli/airdust" },
     { from: artifacts.helperBin, to: "calendar-helper/airdust-calendar-helper" },
+    { from: artifacts.passwordPromptBin, to: "password-prompt/Airdust" },
     { from: NodePath.join(repoRoot, "apps/web/dist"), to: "web", filter: ["**/*", "!**/*.map"] },
     { from: NodePath.join(desktopDir, "resources"), to: "icons", filter: ["icon-*.png"] },
     { from: NodePath.join(repoRoot, "LICENSE"), to: "LICENSE" },
@@ -119,11 +124,7 @@ function buildElectronBuilderConfig(options: {
   readonly electronVersion: string;
   readonly packDir: string;
   readonly afterPackPath: string;
-  readonly artifacts: {
-    readonly daemonBin: string;
-    readonly cliBin: string;
-    readonly helperBin: string;
-  };
+  readonly artifacts: NativeArtifacts;
   readonly developerIdentity: string | null;
 }) {
   return {
@@ -169,7 +170,7 @@ function buildElectronBuilderConfig(options: {
 }
 
 function stageElectronApp(
-  artifacts: { readonly daemonBin: string; readonly cliBin: string; readonly helperBin: string },
+  artifacts: NativeArtifacts,
   developerIdentity: string | null,
 ): { readonly packDir: string; readonly configPath: string } {
   NodeFS.rmSync(releaseDir, { recursive: true, force: true });

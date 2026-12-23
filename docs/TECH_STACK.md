@@ -11,6 +11,7 @@ Every choice below is grounded in measured results from Maildust, Teamdust, and 
 | Build & tooling       | Vite+ (`vp`) + pnpm       | `vite-plus@1.10.0`, `pnpm@12.29.0` | One unified toolchain for formatting (Oxfmt), linting (Oxlint + type-aware `tsrs` + custom JS plugin), testing (Vitest), and bundling.                                                                                      |
 | CLI & MCP pipe        | Rust (Cargo)              | Edition `2024`, Rust `1.100+`      | Sub-millisecond startup for `airdust <cmd>` and `airdust mcp` stdio piping over the `0700` Unix socket, with embedded command manifest and zero Node boot tax.                                                              |
 | Apple Calendar bridge | Swift helper (`EventKit`) | Bundled macOS arm64 binary         | Official `EKEventStore` access for recurrence expansion, time zones, iCloud/Exchange/CalDAV sync, and `EKEventStoreChanged` push notifications without reverse-engineering CoreData SQLite tables.                          |
+| Password prompt       | Swift (`LAContext`)       | Bundled macOS arm64 binary         | Has macOS ask for the login password in its own window when Touch ID is not available, which Electron cannot do.                                                                                                            |
 
 ## Storage & Performance
 
