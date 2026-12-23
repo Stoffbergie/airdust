@@ -2,32 +2,103 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ChatChannelView, DirectMessageView } from "@airdust/contracts";
 
-import { UNSENT_SQL } from "./chatDelivery.ts";
+import { UNSENT_SQL, UNSENT_STATES_SQL } from "./chatDelivery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
 import { sqlAll } from "./queryRows.ts";
+import { IS_THREAD_REPLY_SQL, READ_FLAG } from "./shownInChannel.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
+
+const NEVER_READ_MS = Number.MAX_SAFE_INTEGER;
+
+const IS_MENTION_SQL = `(i.flags_mask & 24) = 16`;
+
+const NEWEST_MENTION_SQL = `SELECT i.rowid AS row, i.created_at FROM items i
+  WHERE i.container_id = c.id AND ${IS_MENTION_SQL} ORDER BY i.created_at DESC LIMIT 1`;
+
+const NEWEST_UNSENT_SQL = `SELECT unsent.rowid AS row, unsent.created_at
+  FROM outbox u JOIN items unsent ON unsent.id = u.op_id
+  WHERE u.state IN (${UNSENT_STATES_SQL}) AND unsent.container_id = c.id
+  ORDER BY unsent.created_at DESC LIMIT 1`;
+
+/** Moment up to which a conversation was read, as `chatReadUpToMs` tells it. */
+const READ_UP_TO_SQL = `COALESCE(
+  MAX(IFNULL(c.meta_json ->> '$.providerReadMs', c.meta_json ->> '$.localReadMs'),
+      IFNULL(c.meta_json ->> '$.localReadMs', c.meta_json ->> '$.providerReadMs')),
+  c.meta_json ->> '$.assumedReadMs', ${String(NEVER_READ_MS)})`;
+
+/** Moment up to which the mentions of a conversation were settled in the inbox. */
+const SETTLED_UP_TO_SQL = `MAX(IFNULL(c.meta_json ->> '$.inboxPutAwayMs', 0),
+  IIF(n.state NOT IN ('open', 'snoozed'), n.arrived_at, 0))`;
+
+/**
+ * SQL that is true for a mention `i` in conversation `c`, with inbox row `n`, that is unread. A
+ * reply is unread until it is marked read, the rest until the person has read up to it.
+ */
+const IS_UNREAD_SQL = `CASE
+  WHEN n.target_id = i.id AND n.unread = 0 THEN 0
+  WHEN i.created_at <= ${SETTLED_UP_TO_SQL} THEN 0
+  WHEN n.target_id = i.id AND ${IS_THREAD_REPLY_SQL} THEN 1
+  WHEN (i.flags_mask & ${String(READ_FLAG)}) != 0 THEN 0
+  ELSE ${IS_THREAD_REPLY_SQL} OR i.created_at > ${READ_UP_TO_SQL} END`;
+
+/** Unread mentions of the user in conversation `c`. */
+const UNREAD_MENTIONS_SQL = `(SELECT count(*) FROM items i
+    LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
+    WHERE i.container_id = c.id AND ${IS_MENTION_SQL} AND ${IS_UNREAD_SQL})`;
+
+const LAST_MESSAGE_COLUMNS_SQL = `m.created_at AS last_ms, m.sender_name AS last_sender,
+  (m.flags_mask & 8) != 0 AS last_is_own,
+  COALESCE(NULLIF(m.snippet, ''), (SELECT group_concat(filename, ', ') FROM attachments
+                                   WHERE item_id = m.id), '') AS last_text`;
+
+interface LastMessageRow {
+  readonly last_ms: number | null;
+  readonly last_sender: string | null;
+  readonly last_is_own: number | null;
+  readonly last_text: string;
+}
+
+function readFirstName(name: string): string {
+  return name.includes(",") ? name : (name.split(" ")[0] ?? name);
+}
+
+function describeLastMessage(row: LastMessageRow, namesSender: boolean): string {
+  if (row.last_is_own === 1) return `You: ${row.last_text}`;
+  return namesSender ? `${readFirstName(row.last_sender ?? "")}: ${row.last_text}` : row.last_text;
+}
+
+/** Older versions stored a Teams chat with one person as if it were a group. */
+const IS_GROUP_ID_SQL = `c.external_id NOT LIKE '%@unq.gbl.spaces'`;
 
 const HAS_UNSENT_SQL = `EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id)`;
 
 /** Reads all chat channels across Teams and Slack. */
-export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
-  const rows = sqlAll<{
-    readonly id: string;
-    readonly account_id: string;
-    readonly source: string;
-    readonly workspace_name: string;
-    readonly name: string;
-    readonly topic: string;
-    readonly unread_count: number;
-    readonly member_count: number;
-    readonly has_unsent: number;
-  }>(
+export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<ChatChannelView> {
+  const rows = sqlAll<
+    LastMessageRow & {
+      readonly id: string;
+      readonly account_id: string;
+      readonly source: string;
+      readonly workspace_name: string;
+      readonly name: string;
+      readonly topic: string;
+      readonly unread_count: number;
+      readonly member_count: number;
+      readonly has_unsent: number;
+      readonly unread_mentions: number;
+    }
+  >(
     db,
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic, c.unread_count,
-            c.member_count, ${HAS_UNSENT_SQL} AS has_unsent
+            c.member_count, ${HAS_UNSENT_SQL} AS has_unsent,
+            ${UNREAD_MENTIONS_SQL} AS unread_mentions, ${LAST_MESSAGE_COLUMNS_SQL}
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
+     LEFT JOIN items m ON m.rowid = (
+       SELECT row FROM (SELECT * FROM (${NEWEST_MENTION_SQL})
+                        UNION ALL SELECT * FROM (${NEWEST_UNSENT_SQL}))
+       ORDER BY created_at DESC LIMIT 1)
      WHERE c.kind = 'channel' AND c.is_included = 1
      ORDER BY c.source ASC, c.name ASC`,
   );
@@ -39,6 +110,15 @@ export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
     name: r.name,
     topic: r.topic,
     unread: r.unread_count,
+    unreadMentions: r.unread_mentions,
+    lastForUser:
+      r.last_ms === null
+        ? undefined
+        : {
+            atMs: r.last_ms,
+            time: formatChatActivityTime(r.last_ms, clock),
+            preview: describeLastMessage(r, true),
+          },
     hasUnsent: r.has_unsent === 1,
     memberCount: r.member_count,
   }));
@@ -46,32 +126,38 @@ export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
 
 /** Reads direct message conversations joined with account-scoped identity presence. */
 export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<DirectMessageView> {
-  const rows = sqlAll<{
-    readonly id: string;
-    readonly account_id: string;
-    readonly source: string;
-    readonly workspace_name: string;
-    readonly name: string;
-    readonly topic: string;
-    readonly unread_count: number;
-    readonly value_norm: string | null;
-    readonly initials: string | null;
-    readonly tint: string | null;
-    readonly avatar_url: string | null;
-    readonly presence: string | null;
-    readonly last_activity_ms: number | null;
-    readonly has_unsent: number;
-  }>(
+  const rows = sqlAll<
+    LastMessageRow & {
+      readonly id: string;
+      readonly account_id: string;
+      readonly source: string;
+      readonly workspace_name: string;
+      readonly name: string;
+      readonly topic: string;
+      readonly unread_count: number;
+      readonly value_norm: string | null;
+      readonly initials: string | null;
+      readonly tint: string | null;
+      readonly avatar_url: string | null;
+      readonly presence: string | null;
+      readonly last_activity_ms: number | null;
+      readonly is_group: number | null;
+      readonly has_unsent: number;
+    }
+  >(
     db,
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic,
             c.unread_count, e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
-            COALESCE((SELECT MAX(i.created_at) FROM items i
-                      WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0),
+            e.value_norm = c.external_id AND ${IS_GROUP_ID_SQL} AS is_group, ${LAST_MESSAGE_COLUMNS_SQL},
+            COALESCE(m.created_at,
                      NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms,
             ${HAS_UNSENT_SQL} AS has_unsent
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
+     LEFT JOIN items m ON m.rowid = (
+       SELECT i.rowid FROM items i WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0
+       ORDER BY i.created_at DESC LIMIT 1)
      WHERE c.kind = 'dm' AND c.is_included = 1
      ORDER BY last_activity_ms DESC NULLS LAST, c.id ASC`,
   );
@@ -81,12 +167,16 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     source: r.source as "teams" | "slack",
     workspaceName: r.workspace_name,
     name: r.name,
+    isGroup: r.is_group === 1,
     email: r.value_norm ?? undefined,
     initials: isUnnamedChat(r.name) ? "" : (r.initials ?? r.name.slice(0, 2).toUpperCase()),
     tint: (r.tint ?? "a") as AvatarTint,
     avatarUrl: r.avatar_url ?? undefined,
-    preview: r.topic,
-    time: formatChatActivityTime(r.last_activity_ms, clock),
+    lastMessage: {
+      atMs: r.last_activity_ms ?? 0,
+      time: formatChatActivityTime(r.last_activity_ms, clock),
+      preview: r.last_ms === null ? r.topic : describeLastMessage(r, r.is_group === 1),
+    },
     unread: r.unread_count,
     hasUnsent: r.has_unsent === 1,
     presence:

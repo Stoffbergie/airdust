@@ -6,6 +6,7 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 
 import { encodeLosslessBlob } from "./blobCodec.ts";
 import { toIndexText } from "./searchText.ts";
+import { READ_FLAG } from "./shownInChannel.ts";
 
 /** Input record for inserting an item with event-time-packed rowid and lossless blob. */
 export interface UpsertItemInput {
@@ -134,7 +135,8 @@ export function persistItemRow(
        flags_mask, reply_count, reactions_json, body_state, body_ref
      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
-       subject = excluded.subject, snippet = excluded.snippet, flags_mask = excluded.flags_mask,
+       subject = excluded.subject, snippet = excluded.snippet,
+       flags_mask = excluded.flags_mask | (items.flags_mask & ${String(READ_FLAG)}),
        reply_count = MAX(items.reply_count, excluded.reply_count),
        reactions_json = CASE WHEN items.reactions_json != '[]' THEN items.reactions_json ELSE excluded.reactions_json END,
        body_state = excluded.body_state, body_ref = excluded.body_ref`,

@@ -1,4 +1,10 @@
 const ALSO_IN_CHANNEL_FLAG = 128;
+/** Set on a message for the person that was read in its thread, in the channel or in the inbox. */
+export const READ_FLAG = 512;
+
+/** SQL that is true for a reply `i` that was not also sent to its channel. */
+export const IS_THREAD_REPLY_SQL = `(i.parent_item_id IS NOT NULL
+  AND (i.flags_mask & ${String(ALSO_IN_CHANNEL_FLAG)}) = 0)`;
 
 /**
  * SQL that is true for a message `i` that its conversation shows. Replies are only in their thread,

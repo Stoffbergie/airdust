@@ -3,9 +3,10 @@ import type { AvatarTint } from "@airdust/contracts";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
-import { SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
+import { IS_THREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { noteInboxRowDone } from "./chatContainerMeta.ts";
+import { noteInboxRowLeft } from "./chatContainerMeta.ts";
+import { markThreadRepliesRead } from "./chatReadMarks.ts";
 
 const SNIPPET_LENGTH = 180;
 
@@ -240,8 +241,7 @@ export function refreshChatInboxLabels(store: StoreDb): boolean {
 
 /**
  * Marks a conversation's inbox row read once its message has been read, wherever that happened.
- * Leaves a reply alone that is only in its thread, because reading the conversation does not show
- * it.
+ * Leaves a reply alone that was not read yet, because the conversation may not have shown it.
  */
 export function markChatInboxRead(
   store: StoreDb,
@@ -253,18 +253,20 @@ export function markChatInboxRead(
       `UPDATE inbox_items SET unread = 0
        WHERE id = ? AND unread = 1 AND arrived_at <= ?
          AND NOT EXISTS (SELECT 1 FROM items i
-                         WHERE i.id = inbox_items.target_id AND NOT ${SHOWN_IN_CHANNEL_SQL})`,
+                         WHERE i.id = inbox_items.target_id AND ${IS_THREAD_REPLY_SQL}
+                           AND (i.flags_mask & ${String(READ_FLAG)}) = 0)`,
     )
     .run(buildChatInboxId(containerId), readUpToMs);
   return Number(result.changes) > 0;
 }
 
-/** Marks a conversation's inbox row read when its message is in the thread that was read. */
+/** Marks the mentions in a thread read, and the inbox row of its conversation when it shows one. */
 export function markChatThreadRead(store: StoreDb, containerId: string, parentId: string): boolean {
   const result = store.db
     .prepare(`UPDATE inbox_items SET unread = 0 WHERE id = ? AND unread = 1 AND thread_id = ?`)
     .run(buildChatInboxId(containerId), parentId);
-  if (Number(result.changes) === 0) return false;
+  const isNews = markThreadRepliesRead(store, containerId, parentId);
+  if (Number(result.changes) === 0 && !isNews) return false;
   store.bumpRevision();
   return true;
 }
@@ -326,6 +328,6 @@ export function projectChatConversationToInbox(
     });
     return;
   }
-  noteInboxRowDone(store, args.containerId, inboxId);
+  noteInboxRowLeft(store, args.containerId, inboxId);
   updateChatInboxRow(store, { inboxId, title, snippet, timeLabel, groupLabel, latest });
 }

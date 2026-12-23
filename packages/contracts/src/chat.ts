@@ -2,6 +2,13 @@ import * as Schema from "effect/Schema";
 
 import { AvatarTint, AttachmentView } from "./inbox.ts";
 
+/** The message a conversation is listed by. */
+const ChatActivityView = Schema.Struct({
+  atMs: Schema.Number,
+  time: Schema.String,
+  /** Starts with who wrote it, unless that is the other person in a one-to-one chat. */
+  preview: Schema.String,
+});
 /** Chat channel rendered in Sidebar and Chat List (Teams or Slack). */
 export const ChatChannelView = Schema.Struct({
   id: Schema.String,
@@ -11,6 +18,10 @@ export const ChatChannelView = Schema.Struct({
   name: Schema.String,
   topic: Schema.String,
   unread: Schema.Number,
+  /** Unread messages that mention the user, also those that are only in a thread. */
+  unreadMentions: Schema.Number,
+  /** Newest message that mentions the user, or one they wrote here that was not delivered. */
+  lastForUser: Schema.optional(ChatActivityView),
   /** True while a message written here was not delivered. */
   hasUnsent: Schema.Boolean,
   memberCount: Schema.Number,
@@ -24,12 +35,12 @@ export const DirectMessageView = Schema.Struct({
   source: Schema.Literals(["teams", "slack"]),
   workspaceName: Schema.String,
   name: Schema.String,
+  isGroup: Schema.Boolean,
   email: Schema.optional(Schema.String),
   initials: Schema.String,
   tint: AvatarTint,
   avatarUrl: Schema.optional(Schema.String),
-  preview: Schema.String,
-  time: Schema.String,
+  lastMessage: ChatActivityView,
   unread: Schema.Number,
   /** True while a message written here was not delivered. */
   hasUnsent: Schema.Boolean,
