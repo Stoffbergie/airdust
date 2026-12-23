@@ -1,142 +1,107 @@
 import { FileText, MessageSquare } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
 
 import type { ChannelDetailsView } from "../lib/workspaceTypes.ts";
+import { ChatSidePane } from "./ChatSidePane.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { PresenceMark } from "./ui/presence-mark.tsx";
 
-interface ChatDetailsInspectorProps {
-  readonly details: ChannelDetailsView;
-  readonly onStartDm: (dmId: string) => void;
-}
-
-const PRESENCE_DOT: Record<string, string> = {
-  online: "bg-ok",
-  idle: "bg-overlap",
-  dnd: "bg-danger",
-  offline: "bg-ink-faint",
-  unknown: "bg-hairline-strong",
-};
-
-const PRESENCE_LABEL: Record<string, string> = {
-  online: "Active",
-  idle: "Away",
-  dnd: "Do not disturb",
-  offline: "Offline",
-  unknown: "",
-};
-
-function RecentWritersSection(props: {
-  readonly writers: ChannelDetailsView["recentWriters"];
-  readonly onStartDm: (dmId: string) => void;
-}) {
-  if (props.writers.length === 0) return null;
+function DetailsSection(props: { readonly title: string; readonly children: ReactNode }) {
   return (
-    <section className="border-t border-hairline pt-4">
-      <div className="mb-2 text-[11.5px] font-medium text-ink-muted">Recently wrote here</div>
-      <div className="space-y-1">
-        {props.writers.map((member) => {
-          const statusText = PRESENCE_LABEL[member.presence] ?? "";
-          return (
-            <div
-              key={member.id}
-              className="flex items-center justify-between gap-2 rounded-[7px] px-1.5 py-1.5 hover:bg-surface-hover"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <div className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center">
-                  <AvatarBadge
-                    initials={member.initials}
-                    tint={member.tint}
-                    avatarUrl={member.avatarUrl}
-                    size="sm"
-                  />
-                  {member.presence !== "unknown" && (
-                    <span
-                      title={statusText}
-                      className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-[var(--sheet-canvas)] ${
-                        PRESENCE_DOT[member.presence] ?? "bg-hairline-strong"
-                      }`}
-                    />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <div className="truncate text-[12.5px] font-medium text-ink">
-                    {member.name}
-                    {member.isSelf && (
-                      <span className="ml-1 text-[11px] font-normal text-ink-muted">(you)</span>
-                    )}
-                  </div>
-                  {statusText.length > 0 && (
-                    <div className="truncate text-[11px] text-ink-muted">{statusText}</div>
-                  )}
-                </div>
-              </div>
-              {!member.isSelf && member.dmId !== undefined && (
-                <button
-                  type="button"
-                  aria-label={`Message ${member.name}`}
-                  onClick={() => props.onStartDm(member.dmId ?? "")}
-                  className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-ink-muted hover:bg-surface-selected hover:text-ink"
-                >
-                  <MessageSquare size={12.5} />
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
+    <section>
+      <h4 className="mb-1.5 text-[12px] font-medium text-ink-muted">{props.title}</h4>
+      {props.children}
     </section>
   );
 }
 
-function formatMemberCount(count: number): string {
-  return count === 1 ? "1 member" : `${String(count)} members`;
+function PersonRow(props: {
+  readonly person: ChannelDetailsView["recentWriters"][number];
+  readonly onOpenChat: (chatId: string) => void;
+}) {
+  const { person } = props;
+  const { dmId } = person;
+  return (
+    <li className="flex h-10 items-center gap-3">
+      <span className="relative inline-flex shrink-0">
+        <AvatarBadge
+          initials={person.initials}
+          tint={person.tint}
+          avatarUrl={person.avatarUrl}
+          size="md"
+        />
+        <PresenceMark presence={person.presence} />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[14px] text-ink">
+        {person.isSelf ? "You" : person.name}
+      </span>
+      {!person.isSelf && dmId !== undefined && (
+        <button
+          type="button"
+          aria-label={`Message ${person.name}`}
+          onClick={() => props.onOpenChat(dmId)}
+          className="inline-flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
+        >
+          <MessageSquare size={15} strokeWidth={2} />
+        </button>
+      )}
+    </li>
+  );
 }
 
-/**
- * Right-side Channel Details inspector matching Doop `05` (268px white sheet sitting below the
- * shared 54px chat header).
- */
-export function ChatDetailsInspector({ details, onStartDm }: ChatDetailsInspectorProps) {
+function describeSize(details: ChannelDetailsView): string {
+  const { memberCount, sourceLabel } = details;
+  if (memberCount === 0) return sourceLabel;
+  return `${sourceLabel} · ${memberCount === 1 ? "1 member" : `${String(memberCount)} members`}`;
+}
+
+/** What a channel is for, who writes in it and its files. Opened on request. */
+export function ChatDetailsInspector(props: {
+  readonly details: ChannelDetailsView;
+  readonly messageBoxRef: RefObject<HTMLTextAreaElement | null>;
+  readonly onOpenChat: (chatId: string) => void;
+  readonly onClose: () => void;
+}) {
+  const { details } = props;
   return (
-    <aside className="flex w-[268px] shrink-0 flex-col border-l border-hairline bg-[var(--sheet-canvas)] max-[1080px]:absolute max-[1080px]:inset-y-0 max-[1080px]:right-0 max-[1080px]:z-10">
-      <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
-        <section>
-          <div className="text-[11.5px] font-medium text-ink-muted">About</div>
-          <div className="mt-1 text-[13.5px] font-semibold text-ink">#{details.name}</div>
-          {details.topic.length > 0 && (
-            <p className="mt-1 text-[12.5px] leading-[1.45] text-ink-secondary">{details.topic}</p>
-          )}
-          <div className="mt-1.5 text-[11.5px] text-ink-muted">
-            {details.sourceLabel}
-            {details.memberCount > 0 && ` · ${formatMemberCount(details.memberCount)}`}
-          </div>
-        </section>
-
-        <section className="border-t border-hairline pt-4">
-          <div className="mb-2 text-[11.5px] font-medium text-ink-muted">Recent files</div>
-          {details.sharedFiles.length === 0 ? (
-            <div className="text-[12px] text-ink-muted">No recent files.</div>
-          ) : (
-            <div className="space-y-1.5">
-              {details.sharedFiles.map((file) => (
-                <div
-                  key={file.id}
-                  className="flex items-center gap-2 rounded-[8px] border border-hairline bg-surface-subtle px-2.5 py-2"
-                >
-                  <FileText size={14} className="shrink-0 text-ink-secondary" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12.5px] font-medium text-ink">{file.name}</div>
-                    {file.sizeLabel.length > 0 && (
-                      <div className="text-[11px] text-ink-muted">{file.sizeLabel}</div>
-                    )}
-                  </div>
-                </div>
+    <ChatSidePane
+      title="Details"
+      closeLabel="Close details"
+      messageBoxRef={props.messageBoxRef}
+      onClose={props.onClose}
+    >
+      <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+        <div className="text-[14px] leading-[22px]">
+          {details.topic.length > 0 && <p className="text-ink">{details.topic}</p>}
+          <p className="text-[13px] text-ink-muted">{describeSize(details)}</p>
+        </div>
+        {details.recentWriters.length > 0 && (
+          <DetailsSection title="Recently wrote here">
+            <ul>
+              {details.recentWriters.map((person) => (
+                <PersonRow key={person.id} person={person} onOpenChat={props.onOpenChat} />
               ))}
-            </div>
-          )}
-        </section>
-
-        <RecentWritersSection writers={details.recentWriters} onStartDm={onStartDm} />
+            </ul>
+          </DetailsSection>
+        )}
+        {details.sharedFiles.length > 0 && (
+          <DetailsSection title="Files">
+            <ul>
+              {details.sharedFiles.map((file) => (
+                <li key={file.id} className="flex h-9 items-center gap-3 text-[14px]">
+                  <span className="flex w-7 shrink-0 justify-center text-ink-muted">
+                    <FileText size={16} strokeWidth={2} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-ink">{file.name}</span>
+                  <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">
+                    {file.sizeLabel}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </DetailsSection>
+        )}
       </div>
-    </aside>
+    </ChatSidePane>
   );
 }

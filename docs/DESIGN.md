@@ -33,3 +33,4 @@ A conversation is one centred column with a single left edge. Its name, the name
 - **Reads from the top.** A short conversation starts under its name, so a new message never moves the ones above it. A long one opens at its newest message.
 - **Fills mean something is yours or meant for you:** a reaction of your own, a mention, a message that mentions you. Reactions of others stand on the ground.
 - **Sending** dims the words and says so in place of the time, so nothing moves on delivery. A message that did not go says why in one line under it, with the ways out.
+- **Details** are closed until asked for, and leave out what a channel does not have.
