@@ -10,6 +10,7 @@ import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
 import type { CurrentMailMessage, StoredMailFile } from "../adapters/mail/storedMailFiles.ts";
 import {
   type HydratedMailBody,
+  deferredMailBody,
   hydrateMailBodyFromEmlx,
   hydrateStoredMailBody,
   missingMailBody,
@@ -74,6 +75,12 @@ function resolveAttachments(
   });
 }
 
+/** Which conversation to show, within its account. */
+export interface MailThreadKey {
+  readonly threadId: string;
+  readonly accountId: string;
+}
+
 function formatMessageTime(createdAt: number, nowMs: number): string {
   const time = formatClock(createdAt);
   const day = formatDayLabel(createdAt, nowMs);
@@ -92,15 +99,18 @@ function summariseRecipients(body: HydratedMailBody): string {
   return `to ${names.join(", ")}`;
 }
 
+function readLiveBody(env: FolderEnvelopeDetailRow, fallbackTo: string): HydratedMailBody {
+  if (env.emlxPath === undefined) return missingMailBody(env.summary, fallbackTo);
+  return hydrateMailBodyFromEmlx(env.emlxPath, env.rfcMessageId, env.summary, fallbackTo);
+}
+
 /** Shows a message straight from Apple Mail that the store does not hold. */
 export function mapLiveMessage(
   { fallbackTo, nowMs }: MailDetailContext,
   env: FolderEnvelopeDetailRow,
+  withBody = true,
 ): MailThreadMessage {
-  const body =
-    env.emlxPath === undefined
-      ? missingMailBody(env.summary, fallbackTo)
-      : hydrateMailBodyFromEmlx(env.emlxPath, env.rfcMessageId, env.summary, fallbackTo);
+  const body = withBody ? readLiveBody(env, fallbackTo) : deferredMailBody(fallbackTo);
   const meta = personMeta(env.senderEmail, env.senderName, false);
   return {
     id: shownFolderMessageId(env),
@@ -118,6 +128,7 @@ export function mapLiveMessage(
     bodyHtml: body.bodyHtml,
     isSelf: env.senderEmail.toLowerCase() === fallbackTo.toLowerCase(),
     isPartial: body.isPartial,
+    isDeferred: body.isDeferred,
     attachments: [...(body.parsedAttachments ?? [])],
   };
 }
@@ -125,8 +136,9 @@ export function mapLiveMessage(
 function mapStoredMessage(
   { db, fallbackTo, nowMs }: MailDetailContext,
   row: RawMailItemRow,
+  withBody: boolean,
 ): MailThreadMessage {
-  const body = hydrateStoredMailBody(db, row, fallbackTo);
+  const body = withBody ? hydrateStoredMailBody(db, row, fallbackTo) : deferredMailBody(fallbackTo);
   const attachments = resolveAttachments(db, row, body.parsedAttachments);
   return {
     id: shownMessageId(row),
@@ -145,6 +157,7 @@ function mapStoredMessage(
     bodyHtml: body.bodyHtml,
     isSelf: (row.flags_mask & 8) !== 0,
     isPartial: body.isPartial,
+    isDeferred: body.isDeferred,
     attachments,
   };
 }
@@ -169,11 +182,23 @@ function pickCopies(
   return copies;
 }
 
-/** The thread's messages, oldest first: the stored ones and the rest Apple Mail keeps elsewhere. */
-export function queryThreadMessages(
-  context: MailDetailContext,
-  thread: { readonly threadId: string; readonly accountId: string },
-): Array<MailThreadMessage> {
+interface ThreadEntry {
+  readonly id: string;
+  readonly createdAt: number;
+  readonly isSelf: boolean;
+  readonly read: (withBody: boolean) => MailThreadMessage;
+}
+
+function toLiveEntry(context: MailDetailContext, live: CurrentMailMessage): ThreadEntry {
+  return {
+    id: shownFolderMessageId(live),
+    createdAt: live.dateReceivedMs,
+    isSelf: live.senderEmail.toLowerCase() === context.fallbackTo.toLowerCase(),
+    read: (withBody) => mapLiveMessage(context, live, withBody),
+  };
+}
+
+function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): Array<ThreadEntry> {
   const rows = sqlAll<RawMailItemRow>(
     context.db,
     `SELECT rowid, id, external_id, account_id, global_key, sender_name, sender_email, sender_initials,
@@ -182,12 +207,48 @@ export function queryThreadMessages(
     thread.threadId,
     thread.accountId,
   );
-  const { messages: conversation, locateFile } = readMailConversation(context, rows);
-  const copies = pickCopies(conversation);
-  const messages = rows.map((row) =>
-    mapStoredMessage(context, withCurrentFile(row, locateFile(row))),
-  );
+  const { messages, locateFile } = readMailConversation(context, rows);
+  const copies = pickCopies(messages);
+  const entries = rows.map((row): ThreadEntry => ({
+    id: shownMessageId(row),
+    createdAt: row.created_at,
+    isSelf: (row.flags_mask & 8) !== 0,
+    read: (withBody) => {
+      const shown = withBody ? withCurrentFile(row, locateFile(row)) : row;
+      return mapStoredMessage(context, shown, withBody);
+    },
+  }));
   for (const row of rows) copies.delete(row.global_key);
-  for (const live of copies.values()) messages.push(mapLiveMessage(context, live));
-  return messages.sort((a, b) => a.createdAt - b.createdAt);
+  for (const live of copies.values()) entries.push(toLiveEntry(context, live));
+  return entries.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/**
+ * The thread's messages, oldest first: the stored ones and the rest Apple Mail keeps elsewhere.
+ * Only the newest message, the newest one received and as many of the newest as asked for carry
+ * their body; the others are deferred.
+ */
+export function queryThreadMessages(
+  context: MailDetailContext,
+  thread: MailThreadKey,
+  options: { readonly newestWithBody: number } = { newestWithBody: 0 },
+): Array<MailThreadMessage> {
+  const entries = listThreadEntries(context, thread);
+  const newest = entries.at(-1);
+  const newestReceived = entries.findLast((entry) => !entry.isSelf);
+  const firstWithBody = entries.length - options.newestWithBody;
+  return entries.map((entry, index) =>
+    entry.read(index >= firstWithBody || entry === newest || entry === newestReceived),
+  );
+}
+
+/** One message of a thread with its body. */
+export function queryThreadMessage(
+  context: MailDetailContext,
+  thread: MailThreadKey,
+  messageId: string,
+): MailThreadMessage | undefined {
+  return listThreadEntries(context, thread)
+    .find((entry) => entry.id === messageId)
+    ?.read(true);
 }

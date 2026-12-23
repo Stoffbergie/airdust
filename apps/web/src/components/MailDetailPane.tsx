@@ -169,7 +169,6 @@ export function MailDetailPane({
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const detailLoaded = detail !== null && detail.inboxId === item.id;
   const messages = detailLoaded ? detail.messages : [];
-  const priorMessages = messages.slice(0, -1);
   const latest = messages[messages.length - 1];
   const accountAddress = detailLoaded ? detail.accountAddress : item.account;
   const replyRecipients = deriveReplyRecipients(latest, item.sender, accountAddress);
@@ -213,7 +212,11 @@ export function MailDetailPane({
           <h2 className="text-[26px] leading-8 font-[650] tracking-[-0.025em] text-ink">
             {detailLoaded ? detail.subject : item.title}
           </h2>
-          <PriorMailMessages messages={priorMessages} openedMessageId={openedMessageId} />
+          <PriorMailMessages
+            inboxId={item.id}
+            messages={messages}
+            openedMessageId={openedMessageId}
+          />
           <LatestMailMessage
             item={item}
             detailLoaded={detailLoaded}

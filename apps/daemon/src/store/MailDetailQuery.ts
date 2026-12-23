@@ -1,10 +1,10 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
-import type { MailThreadDetail } from "@airdust/contracts";
+import type { MailThreadDetail, MailThreadMessage } from "@airdust/contracts";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
-import { mapLiveMessage, queryThreadMessages } from "./MailThreadMessages.ts";
+import { mapLiveMessage, queryThreadMessage, queryThreadMessages } from "./MailThreadMessages.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 function formatOutboxStatusLabel(state: string): string {
@@ -88,6 +88,26 @@ function queryFolderMessageDetail(
   };
 }
 
+interface InboxThreadRow {
+  readonly id: string;
+  readonly account_id: string;
+  readonly account_label: string;
+  readonly thread_id: string;
+  readonly title: string;
+  readonly address: string | null;
+  readonly signature_text: string | null;
+}
+
+function queryInboxThread(db: DatabaseSync, inboxId: string): InboxThreadRow | undefined {
+  return sqlGet<InboxThreadRow>(
+    db,
+    `SELECT i.id, i.account_id, i.account_label, i.thread_id, i.title, a.address, a.signature_text
+     FROM inbox_items i LEFT JOIN accounts a ON a.id = i.account_id
+     WHERE i.id = ? AND i.kind = 'mail' AND coalesce(a.enabled, 1) = 1`,
+    inboxId,
+  );
+}
+
 /** Lazily loads full email thread detail from `.emlx` files on disk or Zstd `item_blobs`. */
 export function queryMailThreadDetail(
   db: DatabaseSync,
@@ -95,25 +115,9 @@ export function queryMailThreadDetail(
   nowMs = Date.now(),
 ): MailThreadDetail | undefined {
   if (inboxId.startsWith("folder-row-")) return queryFolderMessageDetail(db, inboxId, nowMs);
-  const inbox = sqlGet<{
-    readonly id: string;
-    readonly account_id: string;
-    readonly account_label: string;
-    readonly thread_id: string;
-    readonly title: string;
-  }>(
-    db,
-    `SELECT id, account_id, account_label, thread_id, title FROM inbox_items WHERE id = ? AND kind = 'mail'`,
-    inboxId,
-  );
+  const inbox = queryInboxThread(db, inboxId);
   if (inbox === undefined) return undefined;
-  const account = sqlGet<{
-    readonly address: string;
-    readonly signature_text: string;
-    readonly enabled: number;
-  }>(db, `SELECT address, signature_text, enabled FROM accounts WHERE id = ?`, inbox.account_id);
-  if (account !== undefined && account.enabled !== 1) return undefined;
-  const fallbackTo = account?.address ?? inbox.account_label;
+  const fallbackTo = inbox.address ?? inbox.account_label;
   const messages = queryThreadMessages(
     { db, fallbackTo, nowMs },
     { threadId: inbox.thread_id, accountId: inbox.account_id },
@@ -125,10 +129,26 @@ export function queryMailThreadDetail(
     handle: `airdust:mail/${inbox.id}`,
     accountId: inbox.account_id,
     accountAddress: fallbackTo,
-    accountSignature: account?.signature_text ?? "",
+    accountSignature: inbox.signature_text ?? "",
     subject: inbox.title,
     replyAllCount: Math.max(1, (lastMsg?.toList.length ?? 1) + (lastMsg?.ccList.length ?? 0)),
     messages,
     stagedReplies: queryStagedMailReplies(db, inboxId),
   };
+}
+
+/** Loads one message of a thread whose body the thread left out. */
+export function queryMailThreadMessage(
+  db: DatabaseSync,
+  inboxId: string,
+  messageId: string,
+  nowMs: number,
+): MailThreadMessage | undefined {
+  const inbox = queryInboxThread(db, inboxId);
+  if (inbox === undefined) return undefined;
+  return queryThreadMessage(
+    { db, fallbackTo: inbox.address ?? inbox.account_label, nowMs },
+    { threadId: inbox.thread_id, accountId: inbox.account_id },
+    messageId,
+  );
 }
