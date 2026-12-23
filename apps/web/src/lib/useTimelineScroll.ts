@@ -12,6 +12,14 @@ interface HeldRow {
   readonly scrollTop: number;
 }
 
+/** Whether the timeline moves along with new messages, and the last one that was at its end. */
+interface Following {
+  readonly isOn: boolean;
+  readonly lastSeenId: string;
+}
+
+const TO_THE_END: Following = { isOn: true, lastSeenId: "" };
+
 function distanceToEnd(viewport: HTMLElement): number {
   return viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
 }
@@ -41,6 +49,14 @@ function followHeldRow(viewport: HTMLElement, content: Element, held: HeldRow | 
   viewport.scrollTop = (wasCutOff ? held.scrollTop : viewport.scrollTop) + shift;
 }
 
+function readFollowing(viewport: HTMLElement, newestMessageId: string): Following {
+  return { isOn: distanceToEnd(viewport) < NEWEST_MARGIN_PX, lastSeenId: newestMessageId };
+}
+
+function findRow(content: Element, messageId: string): Element | null {
+  return content.querySelector(`[data-chat-message="${CSS.escape(messageId)}"]`);
+}
+
 /** Finds the row of an opened message that has not been shown yet. */
 function findOpenedRow(
   content: Element,
@@ -48,7 +64,16 @@ function findOpenedRow(
   shown: FocusedChatMessage | null,
 ): Element | null {
   if (opened === null || opened === shown) return null;
-  return content.querySelector(`[data-chat-message="${CSS.escape(opened.messageId)}"]`);
+  return findRow(content, opened.messageId);
+}
+
+/** Scrolls to the end, but not past the row that was last there when many come in at once. */
+function showEnd(viewport: HTMLElement, lastSeenRow: Element | null): void {
+  viewport.scrollTop = viewport.scrollHeight;
+  if (lastSeenRow === null) return;
+  const { height } = lastSeenRow.getBoundingClientRect();
+  const hiddenHeight = Math.max(0, height - viewport.clientHeight);
+  viewport.scrollTop += Math.min(0, measureTop(viewport, lastSeenRow) + hiddenHeight);
 }
 
 /** Puts a row in the middle of the timeline, or at its top when the row is taller. */
@@ -86,33 +111,32 @@ export function useTimelineScroll(options: {
   const { oldestMessageId, newestMessageId, openedMessage, isNewestSending, onNearStart } = options;
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const followsNewestRef = useRef(true);
+  const followingRef = useRef(TO_THE_END);
   const heldRowRef = useRef<HeldRow | null>(null);
   const shownMessageRef = useRef<FocusedChatMessage | null>(null);
-  const [isNewestVisible, setIsNewestVisible] = useState(openedMessage === null);
+  const [idAtEnd, setIdAtEnd] = useState(openedMessage === null ? newestMessageId : "");
 
   const settle = useCallback(() => {
     const viewport = viewportRef.current;
     const content = contentRef.current;
     if (viewport === null || content === null || newestMessageId.length === 0) return;
     const openedRow = findOpenedRow(content, openedMessage, shownMessageRef.current);
-    if (openedRow !== null) {
-      shownMessageRef.current = openedMessage;
-      showRow(viewport, openedRow);
-      followsNewestRef.current = distanceToEnd(viewport) < NEWEST_MARGIN_PX;
-      setIsNewestVisible(followsNewestRef.current);
-    } else if (followsNewestRef.current) {
-      viewport.scrollTop = viewport.scrollHeight;
-      setIsNewestVisible(true);
-    } else {
+    if (openedRow === null && !followingRef.current.isOn) {
       followHeldRow(viewport, content, heldRowRef.current);
+    } else {
+      const { lastSeenId } = followingRef.current;
+      if (openedRow !== null) showRow(viewport, openedRow);
+      else showEnd(viewport, openedMessage === null ? null : findRow(content, lastSeenId));
+      if (openedRow !== null) shownMessageRef.current = openedMessage;
+      followingRef.current = readFollowing(viewport, newestMessageId);
+      setIdAtEnd(followingRef.current.isOn ? newestMessageId : "");
     }
     heldRowRef.current = holdVisibleRow(viewport, content);
   }, [openedMessage, newestMessageId]);
 
   const justWrittenId = isNewestSending ? newestMessageId : "";
   useLayoutEffect(() => {
-    if (justWrittenId.length > 0) followsNewestRef.current = true;
+    if (justWrittenId.length > 0) followingRef.current = TO_THE_END;
   }, [justWrittenId]);
 
   useLayoutEffect(settle, [oldestMessageId, justWrittenId, settle]);
@@ -121,20 +145,19 @@ export function useTimelineScroll(options: {
   return {
     viewportRef,
     contentRef,
-    isNewestVisible,
+    isNewestVisible: newestMessageId.length === 0 || idAtEnd === newestMessageId,
     showNewest: () => {
-      followsNewestRef.current = true;
-      setIsNewestVisible(true);
+      followingRef.current = TO_THE_END;
+      setIdAtEnd(newestMessageId);
       settle();
     },
     onScroll: () => {
       const viewport = viewportRef.current;
       const content = contentRef.current;
       if (viewport === null || content === null) return;
-      if (!followsNewestRef.current) followHeldRow(viewport, content, heldRowRef.current);
-      const isAtEnd = distanceToEnd(viewport) < NEWEST_MARGIN_PX;
-      followsNewestRef.current = isAtEnd;
-      setIsNewestVisible(isAtEnd);
+      if (!followingRef.current.isOn) followHeldRow(viewport, content, heldRowRef.current);
+      followingRef.current = readFollowing(viewport, newestMessageId);
+      setIdAtEnd(followingRef.current.isOn ? newestMessageId : "");
       heldRowRef.current = holdVisibleRow(viewport, content);
       if (viewport.scrollTop < LOAD_OLDER_MARGIN_PX) onNearStart?.();
     },

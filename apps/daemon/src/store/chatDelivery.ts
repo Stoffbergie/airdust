@@ -9,6 +9,7 @@ const FAILURE_REASONS: Record<string, string> = {
   offline: "There is no connection.",
   rate_limited: "Too many messages were sent at once.",
   restricted_action: "You are not allowed to post here.",
+  sending_off: "Sending was turned off.",
   signed_out: "The sign-in has expired.",
 };
 

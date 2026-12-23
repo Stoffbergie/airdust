@@ -52,6 +52,7 @@ export async function sendHeldChat(
     await checkWhetherItArrived(store, held);
     const state = readOutboxRow(store, outboxId)?.state ?? "cancelled";
     if (state !== "uncertain") return { state };
+    if (!store.allowSend) throw new Error("Turn on sending first");
   }
   const now = Date.now();
   store.transaction(() => {

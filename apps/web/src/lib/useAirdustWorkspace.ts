@@ -166,7 +166,7 @@ export function useAirdustWorkspace() {
   });
   const { isListed, leaveList, showNewestThread, ...feed } = useInboxFeed(ui, slices, revision);
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
-  const isItemOnScreen = isInboxOnScreen && !feed.hasNewerMention;
+  const isItemOnScreen = isInboxOnScreen && !feed.openedMention.hasNewer;
   const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null);
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);

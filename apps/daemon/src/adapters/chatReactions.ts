@@ -14,6 +14,7 @@ const FAILURES: Record<ChatProblemKind, string> = {
   refused: "The reaction was not saved. It is not allowed on this message.",
 };
 
+const SENDING_IS_OFF = "Turn on sending to react to messages.";
 const MAY_NOT_BE_SAVED = "The reaction may not have been saved. The connection was lost.";
 
 /** Tells a reaction that was certainly not saved from one whose answer got lost. */
@@ -29,10 +30,12 @@ export async function toggleProviderReaction(
   target: { readonly itemId: string; readonly emoji: string },
 ): Promise<void> {
   const { itemId, emoji } = target;
-  if (!store.allowSend) throw new Error("Turn on sending to react to messages.");
+  if (!store.allowSend) throw new Error(SENDING_IS_OFF);
   const message = sqlGet<{ readonly container_id: string; readonly external_id: string }>(
     store.db,
-    `SELECT container_id, external_id FROM items WHERE id = ? AND id NOT LIKE 'msg-local-%'`,
+    `SELECT i.container_id, i.external_id FROM items i
+     JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
+     WHERE i.id = ? AND i.id NOT LIKE 'msg-local-%'`,
     itemId,
   );
   const conversation =
@@ -49,6 +52,7 @@ export async function toggleProviderReaction(
   try {
     await driver.setReaction(toConversationRef(listed), message.external_id, { key, isOn });
   } catch (err) {
+    if (!store.allowSend) throw new Error(SENDING_IS_OFF, { cause: err });
     throw new Error(describeReactionFailure(err), { cause: err });
   }
   setOwnChatReaction(store, itemId, { emoji, key, isOn });

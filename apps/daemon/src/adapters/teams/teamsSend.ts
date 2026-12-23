@@ -79,12 +79,15 @@ function validateTeamsTarget(
   };
 }
 
+/** Teams shows a tab or several spaces in a row as one space, and none at the start of a line. */
 function toTeamsHtml(text: string): string {
   const escaped = text
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
+    .replaceAll("\t", "    ")
+    .replaceAll(/^ | (?= )/gm, "&nbsp;")
     .replaceAll(/\r?\n/g, "<br>");
   return `<p>${escaped}</p>`;
 }
@@ -162,6 +165,7 @@ export async function sendTeamsOutboxRow(
   } catch (err) {
     return describeSignInFailure(err);
   }
+  if (!store.allowSend) return { status: "failed", reason: "error:sending_off" };
   try {
     return await postTeamsMessageDirect(
       session,

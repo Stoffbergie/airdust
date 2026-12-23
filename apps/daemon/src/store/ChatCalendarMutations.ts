@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import { findChatThreadRoot } from "./chatThreadRoot.ts";
-import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 export {
@@ -138,7 +138,7 @@ function loadChatContainer(store: StoreDb, channelId: string) {
  * takes the place of one that is about to go out, and leaves any other message as it is.
  */
 function findQueuedChatMessage(store: StoreDb, sendId: string, body: string) {
-  const queued = sqlGet<{
+  const newestFirst = sqlAll<{
     readonly itemId: string;
     readonly outboxId: string;
     readonly state: string;
@@ -147,18 +147,26 @@ function findQueuedChatMessage(store: StoreDb, sendId: string, body: string) {
     store.db,
     `SELECT op_id AS itemId, id AS outboxId, state, json_extract(payload_json, '$.body') AS body
      FROM outbox WHERE json_extract(payload_json, '$.sendId') = ? AND state != 'cancelled'
-       AND kind IN ('chat_message', 'chat_thread_reply')`,
+       AND kind IN ('chat_message', 'chat_thread_reply')
+     ORDER BY rowid DESC`,
     sendId,
   );
-  if (queued === undefined) return undefined;
-  const isSameText = queued.body === body;
-  const isHeld = queued.state === "staged_no_send" || queued.state === "failed";
-  if (isSameText && !isHeld) return queued;
-  if (isSameText || queued.state === "pending_undo") cancelStagedChatMessage(store, queued);
+  for (const queued of newestFirst) {
+    const isSameText = queued.body === body;
+    const isHeld = queued.state === "staged_no_send" || queued.state === "failed";
+    const isWaiting = queued.state === "pending_undo";
+    if (isSameText && !isHeld) return queued;
+    if (isSameText || isWaiting) cancelStagedChatMessage(store, queued);
+    if (isHeld) forgetSendId(store, queued.outboxId);
+    if (!isHeld && !isWaiting) return undefined;
+  }
+  return undefined;
+}
+
+function forgetSendId(store: StoreDb, outboxId: string): void {
   store.db
     .prepare(`UPDATE outbox SET payload_json = json_remove(payload_json, '$.sendId') WHERE id = ?`)
-    .run(queued.outboxId);
-  return undefined;
+    .run(outboxId);
 }
 
 /** Stages a chat message or thread reply atomically with parent ownership validation. */

@@ -1,5 +1,7 @@
 import { isPutAway } from "../lib/inboxItems.ts";
+import { showNewerFirst } from "../lib/showNewerFirst.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
+import type { OpenedMention } from "../lib/useOpenInboxThread.ts";
 import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
@@ -27,7 +29,7 @@ interface InboxWorkspaceViewProps {
   readonly folderLabel: string | null;
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
-  readonly hasNewerMention: boolean;
+  readonly openedMention: OpenedMention;
   readonly selectedKnowledgeItem?: SelectedKnowledgeItem | undefined;
   readonly mailFolder?: OpenMailFolder | undefined;
   readonly mailDetail: MailThreadDetail | null;
@@ -208,7 +210,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     return (
       <InboxChatPane
         item={selectedItem}
-        hasNewerMention={props.hasNewerMention}
+        openedMention={props.openedMention}
         onShowNewerMention={() => props.onSelectItem(selectedItem.id, { markRead: true })}
         messages={props.chatMessages}
         revision={props.revision}
@@ -264,19 +266,12 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
 export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
-  const { hasNewerMention, onSelectItem } = props;
-  const showNewerFirst = (putAway: (id: string) => void) =>
-    hasNewerMention ? (id: string) => onSelectItem(id, { markRead: false }) : putAway;
-  const openItemActions = {
-    onSettle: showNewerFirst(props.onSettle),
-    onArchive: showNewerFirst(props.onArchive),
-    onDelete: showNewerFirst(props.onDelete),
-  };
-  useInboxShortcuts({
-    ...props,
-    ...openItemActions,
-    enabled: props.shortcutsDisabled !== true,
-  });
+  const { selectedItem, openedMention, onSelectItem } = props;
+  const openItemProps =
+    selectedItem !== null && openedMention.hasNewer
+      ? { ...props, ...showNewerFirst(() => onSelectItem(selectedItem.id, { markRead: false })) }
+      : props;
+  useInboxShortcuts({ ...openItemProps, enabled: props.shortcutsDisabled !== true });
   return (
     <>
       <InboxFeedPane
@@ -298,7 +293,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={props.onOpenCompose}
       />
-      <ActiveInboxDetailPane {...props} {...openItemActions} />
+      <ActiveInboxDetailPane {...openItemProps} />
     </>
   );
 }
