@@ -24,7 +24,6 @@ export interface DesktopShellPrefsView {
 
 export interface DesktopConfirmationResult {
   readonly ok: boolean;
-  readonly cancelled?: boolean | undefined;
   readonly result?: unknown;
   readonly error?: string | undefined;
 }

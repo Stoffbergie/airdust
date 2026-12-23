@@ -12,17 +12,13 @@ async function callPossiblyConfirmedRpc(
   requiresConfirmation: boolean,
 ): Promise<
   | { readonly ok: true; readonly result: unknown }
-  | { readonly ok: false; readonly cancelled: boolean; readonly error: string }
+  | { readonly ok: false; readonly error: string }
 > {
   try {
     if (requiresConfirmation && isDesktopHost()) {
       const outcome = await confirmDesktopPrivilegedAction(method, params);
       if (!outcome.ok) {
-        return {
-          ok: false,
-          cancelled: outcome.cancelled === true,
-          error: outcome.error ?? "Confirmation failed",
-        };
+        return { ok: false, error: outcome.error ?? "Confirmation failed" };
       }
       void fetchDaemonHealth().catch(() => undefined);
       return { ok: true, result: outcome.result };
@@ -32,7 +28,6 @@ async function callPossiblyConfirmedRpc(
   } catch (err) {
     return {
       ok: false,
-      cancelled: false,
       error: err instanceof Error ? err.message : `Action ${method} failed`,
     };
   }
@@ -54,9 +49,7 @@ export async function runPrivilegedAction(
     options.requiresConfirmation,
   );
   if (!res.ok) {
-    if (!res.cancelled) {
-      toast(res.error);
-    }
+    toast(res.error);
     return false;
   }
   await ctx.refreshSnapshot();
@@ -74,9 +67,7 @@ export async function runConnectAgentAction(
 ): Promise<boolean> {
   const res = await callPossiblyConfirmedRpc("agents.connect", { clientLabel, accountIds }, true);
   if (!res.ok) {
-    if (!res.cancelled) {
-      toast(res.error);
-    }
+    toast(res.error);
     return false;
   }
   const minted = res.result as AgentConnectResult;

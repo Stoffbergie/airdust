@@ -6,7 +6,6 @@ import type { DaemonEndpoint } from "./daemonProcess.ts";
 /** Outcome returned to the renderer after a daemon-enforced confirmation flow. */
 export interface DesktopConfirmationOutcome {
   readonly ok: boolean;
-  readonly cancelled?: boolean | undefined;
   readonly result?: unknown;
   readonly error?: string | undefined;
 }
@@ -65,7 +64,7 @@ async function executeConfirmedAction(
     try {
       await Electron.systemPreferences.promptTouchID(reason);
     } catch {
-      return { ok: false, cancelled: true, error: "Confirmation cancelled" };
+      return { ok: false, error: "Not confirmed on this Mac, so nothing was changed." };
     }
   }
 
