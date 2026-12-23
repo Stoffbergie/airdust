@@ -250,6 +250,7 @@ export function createSlackDriver(
   return {
     source: "slack",
     accountId: session.accountId,
+    selfId: session.userId,
     isSelf: (senderSubjectId) => senderSubjectId === session.userId,
     listConversations: () => listConversations(store, session, deps),
     fetchMessages: (channel) => fetchPage({ store, session, channel, deps }),
@@ -257,6 +258,7 @@ export function createSlackDriver(
     fetchThread: (channel, rootExternalId) =>
       fetchThread({ store, session, channel, deps }, rootExternalId),
     fetchPresence: (userIds, question) => fetchSlackPresence(session, userIds, question, deps),
+    fetchPicture: () => Promise.resolve(undefined),
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
     reactionKeyOf: slackEmojiToShortcode,
     setReaction: (channel, ts, reaction) =>

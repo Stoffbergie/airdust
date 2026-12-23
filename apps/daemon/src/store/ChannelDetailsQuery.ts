@@ -3,24 +3,23 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AvatarTint, ChannelDetailsView, ChannelMemberView } from "@airdust/contracts";
 
 import { type ChatContainerMeta, chatReadUpToMs } from "../adapters/chatContainerMeta.ts";
+import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const RECENT_WRITERS_LIMIT = 12;
 
 /** Lists who wrote in a conversation, latest first, with the direct message to each if known. */
 function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelMemberView> {
-  return sqlAll<{
-    readonly sender_subject_id: string;
+  interface WriterRow extends ChatSenderRow {
     readonly sender_name: string;
     readonly sender_initials: string;
     readonly sender_tint: string;
-    readonly sender_avatar_url: string | null;
-    readonly is_self: number;
     readonly presence: string | null;
     readonly presence_observed_at: number | null;
     readonly dm_id: string | null;
     readonly last_written_ms: number;
-  }>(
+  }
+  return sqlAll<WriterRow>(
     db,
     `WITH writers AS MATERIALIZED (
        SELECT account_id, source, sender_subject_id, sender_name, sender_initials, sender_tint,
@@ -44,7 +43,7 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
     name: writer.sender_name,
     initials: writer.sender_initials,
     tint: writer.sender_tint as AvatarTint,
-    avatarUrl: writer.sender_avatar_url ?? undefined,
+    avatarUrl: readSenderAvatarUrl(db, writer),
     isSelf: writer.is_self === 1,
     presence: (writer.presence ?? "unknown") as ChannelMemberView["presence"],
     presenceObservedAt: writer.presence_observed_at ?? undefined,

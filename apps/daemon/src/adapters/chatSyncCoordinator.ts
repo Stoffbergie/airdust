@@ -2,6 +2,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { listConnectedChatAccountIds, recordMissingChatSessions } from "./chatAccountHealth.ts";
 import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection.ts";
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";
+import { refreshPeoplePictures } from "./chatPeoplePictures.ts";
 import { refreshPeoplePresence } from "./chatPeoplePresence.ts";
 import { listEnabledJobs, storeSignedInAccounts } from "./chatSourceSync.ts";
 import {
@@ -145,8 +146,8 @@ export async function syncChatProviders(store: StoreDb, onChanged: () => void): 
   onChanged();
 }
 
-/** Reads whether the people in one-to-one chats are there, for as long as someone wants to know. */
-export async function refreshChatPresence(
+/** Reads who is there and what people look like, for as long as someone wants to know. */
+export async function refreshChatPeople(
   store: StoreDb,
   isWanted: () => boolean,
   onChanged: () => void,
@@ -154,9 +155,11 @@ export async function refreshChatPresence(
   const unlocked = Object.values(SOURCES).filter(({ isUnlocked }) => isUnlocked());
   const drivers = unlocked.flatMap(({ listJobs }) => listJobs(store).jobs.map((job) => job.driver));
   await Promise.all(
-    drivers.map(async (driver) => {
-      if (await refreshPeoplePresence(store, driver, isWanted)) onChanged();
-    }),
+    drivers.flatMap((driver) =>
+      [refreshPeoplePresence, refreshPeoplePictures].map(async (refresh) => {
+        if (await refresh(store, driver, isWanted)) onChanged();
+      }),
+    ),
   );
 }
 

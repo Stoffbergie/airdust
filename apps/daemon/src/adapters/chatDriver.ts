@@ -1,4 +1,5 @@
 import type { PersonPresence } from "../store/peoplePresence.ts";
+import type { PersonPicture } from "../store/personPictures.ts";
 import type { SyncedChatContainer } from "./chatContainerStore.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
 import type { ChatMessageTarget } from "./chatMessageStore.ts";
@@ -69,6 +70,8 @@ export interface PresenceQuestion {
 export interface ChatDriver {
   readonly source: "teams" | "slack";
   readonly accountId: string;
+  /** The person's own id with the provider. */
+  readonly selfId: string;
   readonly isSelf: (senderSubjectId: string) => boolean;
   readonly listConversations: () => Promise<ChatListing>;
   readonly fetchMessages: (conversation: ChatConversationRef) => Promise<ChatMessagePage>;
@@ -91,6 +94,8 @@ export interface ChatDriver {
     people: ReadonlyArray<string>,
     question: PresenceQuestion,
   ) => Promise<void>;
+  /** Reads someone's small picture, or nothing when they have none. */
+  readonly fetchPicture: (person: string) => Promise<PersonPicture | undefined>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */

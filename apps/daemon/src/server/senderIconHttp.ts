@@ -97,7 +97,11 @@ async function loadCachedDomainIcon(domain: string): Promise<CachedSenderIcon | 
   return promise;
 }
 
-function writeIconResponse(res: NodeHttp.ServerResponse, icon: CachedSenderIcon | null): void {
+/** Sends a small picture the window can only show, or an empty answer when there is none. */
+export function writeIconResponse(
+  res: NodeHttp.ServerResponse,
+  icon: Pick<CachedSenderIcon, "contentType" | "bytes"> | null,
+): void {
   if (res.writableEnded) return;
   if (icon === null) {
     res.writeHead(204, { "cache-control": "private, max-age=1800" });

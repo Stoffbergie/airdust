@@ -2,9 +2,11 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ChatChannelView, DirectMessageView } from "@airdust/contracts";
 
+import { queryGroupAvatars } from "./chatAvatars.ts";
 import { UNSENT_SQL, UNSENT_STATES_SQL } from "./chatDelivery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
+import { readPersonPictureUrl } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "./shownInChannel.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
@@ -171,7 +173,8 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     email: r.value_norm ?? undefined,
     initials: isUnnamedChat(r.name) ? "" : (r.initials ?? r.name.slice(0, 2).toUpperCase()),
     tint: (r.tint ?? "a") as AvatarTint,
-    avatarUrl: r.avatar_url ?? undefined,
+    avatarUrl: r.avatar_url ?? readPersonPictureUrl(db, r.account_id, r.value_norm ?? ""),
+    groupAvatars: r.is_group === 1 ? queryGroupAvatars(db, r.id) : undefined,
     lastMessage: {
       atMs: r.last_activity_ms ?? 0,
       time: formatChatActivityTime(r.last_activity_ms, clock),

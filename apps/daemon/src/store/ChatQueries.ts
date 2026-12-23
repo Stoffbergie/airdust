@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ChatMessageView } from "@airdust/contracts";
 
+import { type ChatSenderRow, queryReplierAvatars, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { createChannelLinker } from "./chatChannelLinks.ts";
 import { describeChatDelivery, UNSENT_SQL } from "./chatDelivery.ts";
 import { readBodyBlocks } from "./chatMessageBody.ts";
@@ -15,16 +16,14 @@ const DEFAULT_TIMELINE_LENGTH = 60;
 const LONGEST_REACH_BACK = 500;
 const ALSO_IN_CHANNEL_FLAG = 128;
 
-interface RawChatItemRow {
+interface RawChatItemRow extends ChatSenderRow {
   readonly id: string;
   readonly container_id: string;
   readonly parent_item_id: string | null;
-  readonly sender_subject_id: string;
   readonly sender_name: string;
   readonly sender_email: string;
   readonly sender_initials: string;
   readonly sender_tint: string;
-  readonly sender_avatar_url: string | null;
   readonly created_at: number;
   readonly edited_at: number | null;
   readonly snippet: string;
@@ -40,8 +39,9 @@ interface RawChatItemRow {
 }
 
 const CHAT_ITEM_SELECT = `
-  SELECT i.id, i.container_id, i.parent_item_id, i.sender_subject_id, i.sender_name, i.sender_email,
-         i.sender_initials, i.sender_tint, i.sender_avatar_url, i.created_at, i.edited_at, i.snippet, i.flags_mask,
+  SELECT i.id, i.account_id, i.sender_subject_id, (i.flags_mask & 8) != 0 AS is_self,
+         i.container_id, i.parent_item_id, i.sender_name, i.sender_email, i.sender_initials,
+         i.sender_tint, i.sender_avatar_url, i.created_at, i.edited_at, i.snippet, i.flags_mask,
          i.reply_count, i.reactions_json, b.rich_codec, b.rich_ir_blob,
          EXISTS (${UNSENT_SQL} AND unsent.parent_item_id = i.id) AS has_unsent_reply,
          o.id AS outbox_id, o.state AS outbox_state, o.provider_ref AS outbox_ref
@@ -62,20 +62,7 @@ function loadChatRowExtras(db: DatabaseSync, itemId: string, replyCount: number)
     `SELECT id, filename, mime_type, size_bytes, is_inline, is_downloaded FROM attachments WHERE item_id = ?`,
     itemId,
   );
-  const replierRows =
-    replyCount > 0
-      ? sqlAll<{
-          readonly sender_initials: string;
-          readonly sender_tint: string;
-          readonly sender_avatar_url: string | null;
-        }>(
-          db,
-          `SELECT DISTINCT sender_initials, sender_tint, sender_avatar_url FROM items
-           WHERE parent_item_id = ? AND id NOT LIKE 'msg-local-%' LIMIT 3`,
-          itemId,
-        )
-      : [];
-  return { attRows, replierRows };
+  return { attRows, replierAvatars: replyCount > 0 ? queryReplierAvatars(db, itemId) : [] };
 }
 
 function hydrateChatMessageRow(
@@ -84,7 +71,7 @@ function hydrateChatMessageRow(
   clock: ChatClock,
   compact: boolean,
 ): ChatMessageView {
-  const { attRows, replierRows } = loadChatRowExtras(db, row.id, row.reply_count);
+  const { attRows, replierAvatars } = loadChatRowExtras(db, row.id, row.reply_count);
   return {
     id: row.id,
     channelId: row.container_id,
@@ -94,7 +81,7 @@ function hydrateChatMessageRow(
     authorEmail: row.sender_email || undefined,
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,
-    avatarUrl: row.sender_avatar_url ?? undefined,
+    avatarUrl: readSenderAvatarUrl(db, row),
     time: formatChatMessageTime(row.created_at, clock),
     createdAt: row.created_at,
     dayLabel: formatChatDayLabel(row.created_at, clock),
@@ -105,11 +92,7 @@ function hydrateChatMessageRow(
     highlighted: (row.flags_mask & 16) !== 0,
     replyCount: row.reply_count,
     hasUnsentReply: row.has_unsent_reply === 1 ? true : undefined,
-    replierAvatars: replierRows.map((rep) => ({
-      initials: rep.sender_initials,
-      tint: rep.sender_tint as AvatarTint,
-      avatarUrl: rep.sender_avatar_url ?? undefined,
-    })),
+    replierAvatars,
     reactions: parseChatReactions(row.reactions_json),
     attachments: attRows.map((a) => ({
       id: a.id,

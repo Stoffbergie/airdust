@@ -38,7 +38,7 @@ export async function fetchTeamsPresence(
       url: `${session.presenceService}/v1/presence/getpresence/`,
       method: "POST",
       body: mris.map((mri) => ({ mri })),
-      isForPeople: true,
+      signIn: "people",
     },
     deps,
   );

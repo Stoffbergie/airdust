@@ -46,6 +46,11 @@ export function isSignInGone(err: unknown): boolean {
   return classifyChatProblem(err) === "signed_out";
 }
 
+/** Whether Teams said that there is no such person or thing, and did not just refuse. */
+export function isNotFound(err: unknown): boolean {
+  return isTeamsApiError(err) && err.status === 404;
+}
+
 /** Whether Teams or Slack answered at all, as opposed to a lost connection. */
 export function didProviderAnswer(err: unknown): boolean {
   return isSlackApiError(err) || isTeamsApiError(err);

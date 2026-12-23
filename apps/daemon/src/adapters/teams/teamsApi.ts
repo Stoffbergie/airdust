@@ -16,6 +16,7 @@ import {
   type TeamsTokenStoreDeps,
 } from "./tokenStore.ts";
 
+const TEAMS_ORIGIN = "https://teams.microsoft.com";
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_MIDDLE_TIER = "https://teams.microsoft.com/api/mt/emea";
 const DEFAULT_PRESENCE_SERVICE = "https://presence.teams.microsoft.com";
@@ -164,22 +165,32 @@ interface TeamsRequest {
   readonly url: string;
   readonly method?: "GET" | "PUT" | "DELETE" | "POST" | undefined;
   readonly body?: Record<string, unknown> | ReadonlyArray<unknown> | undefined;
-  /** The people service wants the Teams sign-in itself next to the chat token. */
-  readonly isForPeople?: boolean | undefined;
+  /**
+   * How to sign in when it is not the chat service that is asked. The people service wants the
+   * Teams sign-in itself next to the chat token, and pictures want it the way a browser sends it.
+   */
+  readonly signIn?: "people" | "picture" | undefined;
 }
 
 function buildSignInHeaders(
   { tenantId, oid, skypeToken }: TeamsAuthSession,
-  isForPeople: boolean,
+  signIn: TeamsRequest["signIn"],
   deps?: TeamsApiDeps,
 ): Record<string, string> {
-  if (!isForPeople) return { Authentication: `skypetoken=${skypeToken}` };
+  if (signIn === undefined) return { Authentication: `skypetoken=${skypeToken}` };
   const authToken = getUnlockedTeamsAuthToken(tenantId, oid, deps?.tokenStoreDeps);
   if (authToken === undefined) throw new TeamsApiError({ operation: "sign-in", status: 401 });
-  return { Authorization: `Bearer ${authToken.token}`, "X-Skypetoken": skypeToken };
+  if (signIn === "people") {
+    return { Authorization: `Bearer ${authToken.token}`, "X-Skypetoken": skypeToken };
+  }
+  const cookie = encodeURIComponent(`Bearer=${authToken.token}&Origin=${TEAMS_ORIGIN}`);
+  return { Cookie: `authtoken=${cookie}`, Referer: `${TEAMS_ORIGIN}/` };
 }
 
-/** Sends a request to a Teams tenant, renewing its session once when Teams asks for that. */
+/**
+ * Sends a request to a Teams tenant, renewing its session once when Teams asks for that. Pictures
+ * do not use the chat token, so a new one would not help there.
+ */
 export async function requestTeams(
   session: TeamsAuthSession,
   request: TeamsRequest,
@@ -191,7 +202,7 @@ export async function requestTeams(
       {
         method: request.method ?? "GET",
         headers: {
-          ...buildSignInHeaders(current, request.isForPeople === true, deps),
+          ...buildSignInHeaders(current, request.signIn, deps),
           "User-Agent": TEAMS_USER_AGENT,
           ...(request.body !== undefined ? { "Content-Type": "application/json" } : {}),
         },
@@ -201,7 +212,8 @@ export async function requestTeams(
     );
   const cacheKey = `${session.tenantId}:${session.oid}`;
   let response = await send(sessionCache.get(cacheKey) ?? session);
-  if (response.status === 401) {
+  const usesChatToken = request.signIn !== "picture";
+  if (response.status === 401 && usesChatToken) {
     sessionCache.delete(cacheKey);
     response = await send(await ensureTeamsSession(session.tenantId, session.oid, deps));
   }

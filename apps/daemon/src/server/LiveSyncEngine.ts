@@ -3,7 +3,7 @@ import {
   type ChatConnectResult,
   connectChatSource,
   lockAllChatSessions,
-  refreshChatPresence,
+  refreshChatPeople,
   syncChatProviders,
 } from "../adapters/chatSyncCoordinator.ts";
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
@@ -111,8 +111,7 @@ export class LiveSyncEngine {
     void this.calendar.refresh();
     void this.refreshChat();
     const isWanted = () => !this.stopped && this.options.isWindowOpen();
-    if (isWanted())
-      void refreshChatPresence(this.options.store, isWanted, this.notifyUnlessStopped);
+    if (isWanted()) void refreshChatPeople(this.options.store, isWanted, this.notifyUnlessStopped);
     await this.requestProviderSync({ reingestMail: false });
     if (!this.stopped) await this.options.runOutboxTick();
   }
