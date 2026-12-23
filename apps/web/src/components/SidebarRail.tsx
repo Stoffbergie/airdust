@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type {
   AccountSummary,
@@ -25,6 +25,7 @@ interface SidebarCounts {
 }
 
 interface SidebarRailProps {
+  readonly unsentEntry: ReactNode;
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
@@ -202,6 +203,7 @@ export function SidebarRail(props: SidebarRailProps) {
           onSelectSection={props.onSelectSection}
           onOpenInboxMenu={(x, y) => setMenu({ kind: "inbox", x, y })}
         />
+        {props.unsentEntry}
         <SidebarAccountsList
           activeSection={props.activeSection}
           activeAccountFilter={props.activeAccountFilter}

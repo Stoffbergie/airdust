@@ -84,15 +84,33 @@ export function readHeldMailForEdit(store: StoreDb, outboxId: string, hasSentCop
     confirmHeldMail(store, outboxId, copy.messageId);
     throw new Error("This was already sent");
   }
-  return { mail: describeMail(outboxId, row.kind, row.payload, row.state === "uncertain") };
+  const mayHaveBeenSent = row.state === "uncertain";
+  return { mail: describeMail(outboxId, row.kind, row.payload, mayHaveBeenSent), mayHaveBeenSent };
+}
+
+/** Puts a discarded mail back the way it was held. */
+export function restoreHeldMail(store: StoreDb, outboxId: string): { readonly ok: true } {
+  const restored = store.db
+    .prepare(
+      `UPDATE outbox SET state = json_extract(payload_json, '$.heldAs'), updated_at = ?
+       WHERE id = ? AND state = 'cancelled' AND json_extract(payload_json, '$.heldAs') IS NOT NULL`,
+    )
+    .run(Date.now(), outboxId);
+  if (restored.changes === 0) throw new Error("This message can no longer be brought back");
+  store.bumpRevision();
+  return { ok: true };
 }
 
 /** Takes a held mail out of the outbox. */
 export function discardHeldMail(store: StoreDb, outboxId: string): { readonly cancelled: true } {
-  readHeldMail(store, outboxId);
+  const { state } = readHeldMail(store, outboxId);
   store.db
-    .prepare(`UPDATE outbox SET state = 'cancelled', updated_at = ? WHERE id = ?`)
-    .run(Date.now(), outboxId);
+    .prepare(
+      `UPDATE outbox SET state = 'cancelled', updated_at = ?,
+         payload_json = json_set(payload_json, '$.heldAs', ?)
+       WHERE id = ?`,
+    )
+    .run(Date.now(), state, outboxId);
   store.bumpRevision();
   return { cancelled: true };
 }

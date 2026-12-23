@@ -65,6 +65,15 @@ async function openEventById(
   }
 }
 
+function openMailById(ui: ReturnType<typeof useWorkspaceUiState>, inboxId: string): void {
+  ui.setActiveModal(null);
+  ui.setActiveMailFolder(null);
+  ui.setAccountFilter(null);
+  ui.setSection("inbox");
+  ui.setSelectedInboxId(inboxId);
+  ui.setInspectedHistoryId(inboxId);
+}
+
 function buildActionsForWorkspace(args: {
   readonly allowSend: boolean;
   readonly ui: ReturnType<typeof useWorkspaceUiState>;
@@ -103,6 +112,7 @@ function buildActionsForWorkspace(args: {
     },
     setLastConnectedToken: ui.setLastConnectedToken,
     openCompose: ui.openCompose,
+    openMail: (inboxId) => openMailById(ui, inboxId),
   });
 }
 

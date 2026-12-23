@@ -9,7 +9,7 @@ import type {
   RsvpHorizonView,
 } from "@airdust/contracts";
 
-import { createHeldMailActions } from "./heldMailActions.ts";
+import { createHeldMailActions, putBackMail } from "./heldMailActions.ts";
 import {
   describeWakeTime,
   type InboxMove,
@@ -17,12 +17,7 @@ import {
   restoreInboxItem,
   undoInboxMove,
 } from "./inboxMoves.ts";
-import {
-  type CancelledMail,
-  type ReplyMode,
-  restoreCancelledMail,
-  type SavedEmail,
-} from "./savedDrafts.ts";
+import type { CancelledMail, ReplyMode, SavedEmail } from "./savedDrafts.ts";
 import type { LeavingItem } from "./useInboxFeed.ts";
 import {
   createAgentAndSourceActions,
@@ -59,6 +54,7 @@ export interface WorkspaceActionContext {
   readonly focusChatMessage: (messageId: string, threadParentId: string | null) => void;
   readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;
   readonly openCompose: (email: SavedEmail) => void;
+  readonly openMail: (inboxId: string) => void;
 }
 
 /** Input payload for staging a local no-send mail reply. */
@@ -102,8 +98,10 @@ async function cancelStagedReply(
       readonly isHeld?: boolean;
       readonly mail?: CancelledMail;
     }>("outbox.cancel", { outboxId });
-    const email = res.mail && restoreCancelledMail(res.mail);
-    if (email !== undefined) ctx.openCompose(email);
+    if (res.cancelled === true && res.isHeld !== true) {
+      const email = await putBackMail(res.mail, inboxId, outboxId);
+      if (email !== undefined) ctx.openCompose(email);
+    }
     await ctx.refreshSnapshot();
     if (inboxId !== undefined) await reloadMailDetail(ctx, inboxId);
     if (res.isHeld === true) toast("Not sent again. It may have been sent before");

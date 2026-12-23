@@ -59,6 +59,7 @@ export {
   DaemonRpcRequest,
   NoteSummaryView,
   OutboxEntryView,
+  UnsentMailView,
   ReminderSummaryView,
   SystemPermissionsState,
   WorkspaceSnapshot,

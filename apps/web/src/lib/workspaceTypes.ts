@@ -88,6 +88,7 @@ export type ActiveModal =
   | "command-palette"
   | "settings"
   | "compose"
+  | "unsent"
   | "snooze"
   | "calendar-event";
 

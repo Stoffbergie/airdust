@@ -1,0 +1,98 @@
+import { useEffect, useState } from "react";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { InboxItemView, UnsentMailView } from "@airdust/contracts";
+
+import { describeHeldMail } from "./heldMailActions.ts";
+import { type SavedEmail, useSavedDrafts } from "./savedDrafts.ts";
+import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
+
+/** One mail that has not gone out: queued mail that is held, or text that was never sent. */
+export interface UnsentMail {
+  readonly id: string;
+  readonly title: string;
+  readonly recipients: string;
+  readonly preview: string;
+  readonly status: string;
+  readonly isProblem: boolean;
+  readonly canEdit: boolean;
+  readonly inboxId?: string | undefined;
+  readonly held?: UnsentMailView | undefined;
+  readonly email?: SavedEmail | undefined;
+}
+
+type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+/** Looks up the mails that unsent replies belong to, also when they have left the inbox. */
+function useRepliedItems(inboxIds: ReadonlyArray<string>): ReadonlyArray<InboxItemView> {
+  const [items, setItems] = useState<ReadonlyArray<InboxItemView>>([]);
+  const idList = [...new Set(inboxIds)].join("\n");
+  useEffect(() => {
+    let active = true;
+    const ids = idList.split("\n").filter((id) => id.length > 0);
+    const lookups = ids.map((id) =>
+      callDaemonRpc<InboxItemView | null>("inbox.getItem", { id }).catch(() => null),
+    );
+    void Promise.all(lookups).then((found) => {
+      if (active) setItems(found.filter((item) => item !== null));
+    });
+    return () => {
+      active = false;
+    };
+  }, [idList]);
+  return items;
+}
+
+function describeHeld(held: UnsentMailView, items: ReadonlyArray<InboxItemView>): UnsentMail {
+  const item = items.find((entry) => entry.id === held.inboxId);
+  return {
+    id: held.id,
+    title: held.subject || (item === undefined ? "(no subject)" : `Re: ${item.title}`),
+    recipients: held.recipients,
+    preview: held.preview,
+    status: describeHeldMail(held.state, held.reason) ?? "Written while sending was off.",
+    isProblem: held.state !== "staged_no_send",
+    canEdit: held.kind === "new" || item !== undefined,
+    inboxId: held.inboxId,
+    held,
+  };
+}
+
+/** Everything written but not sent, leaving out the text that is on screen right now. */
+export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
+  const { emails, replies } = useSavedDrafts();
+  const isListOpen = ws.activeModal === "unsent";
+  const openReplyId = ws.section === "inbox" ? ws.selectedInboxItem?.id : undefined;
+  const shownEmails = ws.activeModal === "compose" ? [] : emails;
+  const shownReplies = replies.filter((reply) => isListOpen || reply.inboxId !== openReplyId);
+  const heldMail = ws.snapshot?.unsentMail ?? [];
+  const items = useRepliedItems(
+    [...heldMail, ...shownReplies].flatMap(({ inboxId }) => inboxId ?? []),
+  );
+  return [
+    ...heldMail.map((held) => describeHeld(held, items)),
+    ...shownEmails.map((email) => ({
+      id: `draft-${email.id}`,
+      title: email.subject || "(no subject)",
+      recipients: email.target,
+      preview: email.body,
+      status: "Not finished.",
+      isProblem: false,
+      canEdit: true,
+      email,
+    })),
+    ...shownReplies.map((reply) => {
+      const item = items.find((entry) => entry.id === reply.inboxId);
+      return {
+        id: `reply-${reply.inboxId}`,
+        title: item === undefined ? "Reply" : `Re: ${item.title}`,
+        recipients: reply.recipients ?? item?.sender ?? "",
+        preview: reply.text,
+        status: "Not finished.",
+        isProblem: false,
+        canEdit: item !== undefined,
+        inboxId: reply.inboxId,
+      };
+    }),
+  ];
+}

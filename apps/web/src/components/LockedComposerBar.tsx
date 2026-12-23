@@ -42,7 +42,7 @@ function ReplyScopeHeader(props: {
 }) {
   const { targets, replyMode } = props;
   const { to, cc } = resolveActiveRecipients(targets, replyMode);
-  const summary = cc.length > 0 ? `To ${to} · Cc ${cc}` : `To ${to}`;
+  const summary = `To ${describeRecipients({ to, cc })}`;
   const hasReplyAll = targets.replyAllCc.length > 0 || targets.replyAllTo !== targets.reply;
   return (
     <div className="flex items-center gap-3 border-b border-[var(--composer-divider)] bg-[var(--composer-strip)] px-3 py-1.5 text-[12px]">
@@ -149,6 +149,10 @@ function ComposerFooterRow(props: {
   );
 }
 
+function describeRecipients({ to, cc }: Pick<ComposerRecipients, "to" | "cc">): string {
+  return cc.length > 0 ? `${to} · Cc ${cc}` : to;
+}
+
 function resolveActiveRecipients(
   targets: MailReplyTargets,
   replyMode: ReplyMode,
@@ -183,6 +187,11 @@ export function LockedComposerBar({
   const saved = useSavedReply(draftKey);
   const { text: draft, replyMode } = saved;
   const submitting = useIsSending(draftKey);
+  const updateReply = (patch: { readonly text?: string; readonly replyMode?: ReplyMode }) => {
+    const chosen =
+      replyTargets && resolveActiveRecipients(replyTargets, patch.replyMode ?? replyMode);
+    saved.update({ ...patch, recipients: chosen && describeRecipients(chosen) });
+  };
   const canSubmit = !disabled && !sendBlocked && !submitting && draft.trim().length > 0;
 
   useLayoutEffect(() => resizeTextarea(textareaRef.current));
@@ -196,7 +205,7 @@ export function LockedComposerBar({
       el?.selectionEnd ?? draft.length,
       kind,
     );
-    saved.update({ text: nextBody });
+    updateReply({ text: nextBody });
     window.requestAnimationFrame(() => {
       if (el !== null) {
         el.focus();
@@ -223,7 +232,7 @@ export function LockedComposerBar({
           <ReplyScopeHeader
             targets={replyTargets}
             replyMode={replyMode}
-            onModeChange={(mode) => saved.update({ replyMode: mode })}
+            onModeChange={(mode) => updateReply({ replyMode: mode })}
           />
         )}
         <div className="px-3.5 pt-2.5 pb-2">
@@ -235,7 +244,7 @@ export function LockedComposerBar({
             rows={1}
             disabled={disabled}
             value={draft}
-            onChange={(e) => saved.update({ text: e.target.value })}
+            onChange={(e) => updateReply({ text: e.target.value })}
             onKeyDown={(e) => {
               const sends = sendWithModifier ? e.metaKey || e.ctrlKey : !e.shiftKey;
               if (e.key === "Enter" && sends && !e.nativeEvent.isComposing) {
