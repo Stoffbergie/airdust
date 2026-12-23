@@ -143,7 +143,8 @@ async function validateOneToken(
       if (session !== undefined) return session;
     } catch (err) {
       if (classifyChatProblem(err) === "rate_limited") {
-        profile.askedToWaitUntilMs = Date.now() + readRetryAfterMs(err);
+        const untilMs = Date.now() + readRetryAfterMs(err);
+        profile.askedToWaitUntilMs = Math.max(profile.askedToWaitUntilMs, untilMs);
       }
       return "unreachable";
     }
@@ -158,9 +159,13 @@ async function scanSlackProfile(profile: UnlockedSlackProfile): Promise<void> {
   const { tokens, enterpriseTeamHints } = extractSlackLocalStorageData(profile.root);
   const found = new Set<string>();
   let isUnreachable = false;
-  for (const token of tokens) {
-    if ([...profile.sessions.values()].some((session) => session.xoxcToken === token)) continue;
-    const session = await validateOneToken(profile, token, dCookies);
+  const knownTokens = new Set([...profile.sessions.values()].map((session) => session.xoxcToken));
+  const checkedSessions = await Promise.all(
+    tokens
+      .filter((token) => !knownTokens.has(token))
+      .map((token) => validateOneToken(profile, token, dCookies)),
+  );
+  for (const session of checkedSessions) {
     if (session === "unreachable") isUnreachable = true;
     if (session === undefined || session === "unreachable" || found.has(session.accountId))
       continue;

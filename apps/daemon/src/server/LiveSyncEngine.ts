@@ -177,8 +177,9 @@ export class LiveSyncEngine {
     this.chatSyncInFlight = true;
     this.lastChatSyncAtMs = now;
     try {
-      const changed = await syncChatProviders(this.options.store);
-      if (changed && !this.stopped) this.options.onChanged();
+      await syncChatProviders(this.options.store, () => {
+        if (!this.stopped) this.options.onChanged();
+      });
     } catch (err) {
       reportSyncError("chat", err);
     } finally {

@@ -1,5 +1,5 @@
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { type ChatAccountJob, syncChatSource } from "../chatSourceSync.ts";
+import { type ChatAccountJob, type ChatSourceJobs, syncChatSource } from "../chatSourceSync.ts";
 import type { SlackApiDeps, SlackWorkspaceSession } from "./slackApi.ts";
 import { createSlackDriver } from "./slackDriver.ts";
 import {
@@ -45,6 +45,15 @@ function toAccountJob(
   };
 }
 
+/** Lists the signed-in workspaces of the unlocked Slack session. */
+function listSlackJobs(store: StoreDb, deps?: SlackApiDeps): ChatSourceJobs {
+  return {
+    source: "slack",
+    jobs: listUnlockedSlackSessions().map((session) => toAccountJob(store, session, deps)),
+    missingProblem: readMissingSlackSessionProblem(),
+  };
+}
+
 /**
  * Syncs unlocked Slack Desktop workspaces, channels, DMs, and recent messages into isolated
  * per-workspace partitions. Never prompts Keychain when locked.
@@ -52,17 +61,13 @@ function toAccountJob(
 export async function syncLiveSlackAsync(
   store: StoreDb,
   deps?: SlackApiDeps,
+  onChanged?: () => void,
 ): Promise<SlackSyncOutcome> {
   if (!isSlackSessionUnlocked()) {
     return { unlocked: false, workspacesSynced: 0, channelsSynced: 0, messagesSynced: 0 };
   }
   refreshSlackSessions();
-  const jobs = listUnlockedSlackSessions().map((session) => toAccountJob(store, session, deps));
-  const result = await syncChatSource(store, {
-    source: "slack",
-    jobs,
-    missingProblem: readMissingSlackSessionProblem(),
-  });
+  const result = await syncChatSource(store, listSlackJobs(store, deps), onChanged);
   return {
     unlocked: true,
     workspacesSynced: result.accountsSynced,
