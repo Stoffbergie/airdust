@@ -1,4 +1,5 @@
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import { READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 /** What the sync remembers about one Teams or Slack conversation, kept in `containers.meta_json`. */
@@ -15,6 +16,8 @@ export interface ChatContainerMeta {
   readonly assumedReadMs?: number | undefined;
   /** Moment of the last message whose inbox row was read or put away before a newer one came. */
   readonly inboxDoneMs?: number | undefined;
+  /** Moment of the last message whose inbox row was put away before a newer one came. */
+  readonly inboxPutAwayMs?: number | undefined;
   /** Stored messages have no gaps between these two moments. */
   readonly completeFromMs?: number | undefined;
   readonly completeToMs?: number | undefined;
@@ -46,16 +49,29 @@ export function updateChatContainerMeta(
     .run(JSON.stringify(next), containerId);
 }
 
-/** Remembers that an inbox row was read or put away, before it moves on to a newer message. */
-export function noteInboxRowDone(store: StoreDb, containerId: string, inboxId: string): void {
-  const done = sqlGet<{ readonly arrived_at: number }>(
+/** Remembers whether an inbox row was read or put away, before it moves on to a newer message. */
+export function noteInboxRowLeft(store: StoreDb, containerId: string, inboxId: string): void {
+  const row = sqlGet<{
+    readonly target_id: string;
+    readonly arrived_at: number;
+    readonly unread: number;
+    readonly is_put_away: number;
+  }>(
     store.db,
-    `SELECT arrived_at FROM inbox_items
-     WHERE id = ? AND (unread = 0 OR state NOT IN ('open', 'snoozed'))`,
+    `SELECT target_id, arrived_at, unread, state NOT IN ('open', 'snoozed') AS is_put_away
+     FROM inbox_items WHERE id = ?`,
     inboxId,
   );
-  if (done === undefined) return;
-  updateChatContainerMeta(store, containerId, { inboxDoneMs: done.arrived_at });
+  if (row === undefined) return;
+  const isUnread = row.is_put_away === 0 && row.unread === 1;
+  store.db
+    .prepare(`UPDATE items SET flags_mask = (flags_mask & ~?1) | IIF(?2, 0, ?1) WHERE id = ?3`)
+    .run(READ_FLAG, isUnread ? 1 : 0, row.target_id);
+  if (isUnread) return;
+  updateChatContainerMeta(store, containerId, { inboxDoneMs: row.arrived_at });
+  if (row.is_put_away === 1) {
+    updateChatContainerMeta(store, containerId, { inboxPutAwayMs: row.arrived_at });
+  }
 }
 
 /** The latest moment the person has read up to, in either place, or else the assumed one. */

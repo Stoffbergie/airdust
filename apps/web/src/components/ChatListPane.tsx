@@ -78,7 +78,7 @@ function DirectMessagesList(props: {
                 </span>
               </span>
               <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">
-                {describeRowNote(dm) || dm.time}
+                {describeRowNote(dm) || dm.lastMessage.time}
               </span>
             </button>
           );

@@ -12,6 +12,7 @@ import {
   noteChatConversationOpened,
   type ReachableChatConversation,
 } from "./chatOpenedConversations.ts";
+import { markShownRepliesRead } from "./chatReadMarks.ts";
 
 /** Names a listed conversation to its provider. */
 export function toConversationRef(listed: ListedChatConversation): ChatConversationRef {
@@ -135,7 +136,7 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
   return changed;
 }
 
-/** Marks a conversation read here, and returns whether it was unread. */
+/** Marks a conversation read here, and returns whether it or a mention in it was unread. */
 export function markChatRead(store: StoreDb, containerId: string): boolean {
   const newest = readNewestMessage(store, containerId);
   if (newest === undefined) return false;
@@ -143,7 +144,8 @@ export function markChatRead(store: StoreDb, containerId: string): boolean {
   if (newest.ms > readMs) {
     updateChatContainerMeta(store, containerId, { localReadMs: newest.ms });
   }
-  const changed = refreshChatUnread(store, containerId, false);
+  const repliesChanged = markShownRepliesRead(store, containerId, newest.ms);
+  const changed = refreshChatUnread(store, containerId, false) || repliesChanged;
   if (changed) store.bumpRevision();
   return changed;
 }

@@ -82,6 +82,7 @@ function querySnapshotCollections(
   options: { readonly mode: "live" | "local-fixtures"; readonly nowMs: number },
 ) {
   const { contacts, outbox } = queryContactsAndOutbox(db);
+  const chatClock = { nowMs: options.nowMs, useUtc: options.mode === "local-fixtures" };
   const { snoozedCount, settledCount } = queryPutAwayCounts(db);
   return {
     notes: queryNoteSummaries(db, options.nowMs),
@@ -98,11 +99,8 @@ function querySnapshotCollections(
       liveNowMs: options.mode === "live" ? options.nowMs : undefined,
     }),
     rsvpById: collectRsvpById(calendarEvents),
-    channels: queryChatChannels(db),
-    directMessages: queryDirectMessages(db, {
-      nowMs: options.nowMs,
-      useUtc: options.mode === "local-fixtures",
-    }),
+    channels: queryChatChannels(db, chatClock),
+    directMessages: queryDirectMessages(db, chatClock),
     drafts: queryDrafts(db),
   };
 }
