@@ -58,21 +58,26 @@ export class SearchLane {
     }
   }
 
+  /** Starts the worker, and another one when it stops after it has worked. */
   private spawnWorker(sab: SharedArrayBuffer): void {
     const workerData: SearchLaneWorkerData = { dbPath: this.store.dbPath, genSab: sab };
     const w = new NodeWorkerThreads.Worker(resolveWorkerUrl(), { workerData });
+    let hasAnswered = false;
     w.on("message", (reply: SearchLaneReply) => {
+      hasAnswered = true;
       const entry = this.pending.get(reply.id);
       this.pending.delete(reply.id);
       if ("error" in reply) entry?.reject(new Error(reply.error));
       else entry?.resolve(reply.response);
     });
     const failAll = (reason: string) => {
+      if (this.worker !== w) return;
       this.worker = undefined;
       for (const entry of this.pending.values()) {
         entry.reject(new Error(reason));
       }
       this.pending.clear();
+      if (hasAnswered) this.spawnWorker(sab);
     };
     w.on("error", (err) =>
       failAll(`Search worker error: ${err instanceof Error ? err.message : String(err)}`),

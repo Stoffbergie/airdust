@@ -62,6 +62,7 @@ interface RawFtsRow extends StoredMailIdentity {
 export interface SearchContext {
   readonly db: DatabaseSync;
   readonly nowMs: number;
+  readonly terms: ReadonlyArray<SearchTerm>;
   readonly foldedTerms: ReadonlyArray<string>;
   readonly isConnectionSearch: boolean;
 }
@@ -224,6 +225,7 @@ export function runScopedSearch(
   const ctx: SearchContext = {
     db,
     nowMs: Date.now(),
+    terms,
     foldedTerms,
     isConnectionSearch: options.isConnectionSearch === true,
   };

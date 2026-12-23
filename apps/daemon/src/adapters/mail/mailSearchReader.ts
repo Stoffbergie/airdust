@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { foldText, matchesEveryTerm } from "../../store/searchText.ts";
+import { foldText, type SearchTerm } from "../../store/searchText.ts";
 import {
   BACKGROUND_LOCK_WAIT_MS,
   findEnvelopeIndex,
@@ -22,8 +22,9 @@ const MAX_TEXT_LENGTH = 2000;
 
 /** Search over the mail Apple Mail keeps, leaving out what the caller already has or hides. */
 export interface MailSearchQuery {
-  readonly foldedTerms: ReadonlyArray<string>;
+  readonly terms: ReadonlyArray<SearchTerm>;
   readonly accountIds: ReadonlyArray<string>;
+  readonly ownAddresses: ReadonlySet<string>;
   readonly isLeftOut: (env: MailEnvelopeRecord) => boolean;
   readonly isSuperseded: () => boolean;
 }
@@ -52,16 +53,37 @@ function areCopies(a: MailEnvelopeRecord, b: MailEnvelopeRecord): boolean {
   );
 }
 
-/** Sent messages with the terms found in the people they went to. */
-function recipientsWithTerms(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox>): string {
+/** Folds a term so that it is found where a word starts. A quoted one also ends with a word. */
+function toFoldedTerm({ text, isPhrase }: SearchTerm): string {
+  return isPhrase ? `${foldText(text)} ` : foldText(text);
+}
+
+/**
+ * Mail I sent, with the terms found in the people it went to. It lies in a Sent mailbox, or it is
+ * from one of my own addresses and was filed since.
+ */
+function recipientsWithTerms(
+  db: DatabaseSync,
+  mailboxes: ReadonlyArray<CatalogMailbox>,
+  ownAddresses: ReadonlySet<string>,
+): string {
   if (!hasTable(db, "recipients")) return "SELECT 0 AS id, 0 AS terms";
   const sentIds = mailboxes
     .filter(({ role }) => role === "sent")
     .map(({ rowId }) => rowId)
     .join(",");
+  const ownIds = db
+    .prepare(
+      `SELECT ROWID AS id FROM addresses
+       WHERE lower(address) IN (SELECT value FROM json_each(?))`,
+    )
+    .all(JSON.stringify([...ownAddresses]))
+    .map((row) => Number(row["id"]))
+    .join(",");
   const labelled = `UNION SELECT message_id FROM labels WHERE mailbox_id IN (${sentIds})`;
   return `SELECT sent.id, combine_terms(person.terms) AS terms
-          FROM (SELECT ROWID AS id FROM messages WHERE mailbox IN (${sentIds})
+          FROM (SELECT ROWID AS id FROM messages
+                WHERE mailbox IN (${sentIds}) OR sender IN (${ownIds})
                 ${hasTable(db, "labels") ? labelled : ""}) sent
           CROSS JOIN recipients r ON r.message = sent.id
           CROSS JOIN person_terms person ON person.id = r.address
@@ -74,12 +96,12 @@ function findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Array<num
   const mailboxes = readMailboxCatalog(db).filter(({ accountId }) =>
     query.accountIds.includes(accountId),
   );
-  const terms = [...new Set(query.foldedTerms)].slice(0, MAX_TERMS);
+  const terms = [...new Set(query.terms.map(toFoldedTerm))].slice(0, MAX_TERMS);
   db.function("find_terms", (text) => {
     if (query.isSuperseded()) return 0;
-    const foldedText = foldText(String(text));
+    const foldedText = ` ${foldText(String(text))} `;
     return terms.reduce(
-      (found, term, index) => found + (matchesEveryTerm(foldedText, [term]) ? 2 ** index : 0),
+      (found, term, index) => found + (foldedText.includes(` ${term}`) ? 2 ** index : 0),
       0,
     );
   });
@@ -95,7 +117,7 @@ function findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Array<num
          FROM (SELECT DISTINCT ${prefix} AS prefix FROM messages m) WHERE terms > 0),
        summary_terms AS MATERIALIZED (${rowsWithTerms("summaries", "summary", terms.length)}),
        person_terms AS MATERIALIZED (${rowsWithTerms("addresses", "concat_ws(' ', comment, address)", terms.length)}),
-       recipient_terms AS MATERIALIZED (${recipientsWithTerms(db, mailboxes)})
+       recipient_terms AS MATERIALIZED (${recipientsWithTerms(db, mailboxes, query.ownAddresses)})
      SELECT m.ROWID AS rowId FROM messages m
      LEFT JOIN subject_terms subject ON subject.id = m.subject
      LEFT JOIN prefix_terms prefix ON prefix.prefix = ${prefix}

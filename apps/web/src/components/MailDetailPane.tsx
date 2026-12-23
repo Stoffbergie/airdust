@@ -109,7 +109,10 @@ function FullMailMessage(props: FullMailMessageProps) {
 
   return (
     <>
-      <div ref={headerRef} className="flex items-center justify-between gap-3 pt-6">
+      <div
+        ref={headerRef}
+        className="flex items-center justify-between gap-3 pt-6 [h2+&]:scroll-mt-96"
+      >
         <div className="flex min-w-0 items-center gap-3">
           <AvatarBadge
             initials={message?.initials ?? item.initials ?? "AK"}
@@ -255,6 +258,7 @@ export function MailDetailPane({
             inboxId={item.id}
             messages={folded}
             openedMessageId={opened?.id}
+            pickCount={pickCount}
             messageToAnswerId={detail?.messageToAnswerId}
             scrollToOpened={scrollToOpened}
           />
@@ -262,7 +266,7 @@ export function MailDetailPane({
             {...fullMessageProps}
             message={firstInFull}
             scrollToOpened={
-              folded.length > 0 && firstInFull === opened ? scrollToOpened : undefined
+              opened !== undefined && firstInFull === opened ? scrollToOpened : undefined
             }
           />
           {newerInFull.map((message) => (

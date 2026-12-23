@@ -10,6 +10,7 @@ import {
 import { readInboxIdNaming } from "../adapters/mail/mailIndexGeneration.ts";
 import { searchAppleMail } from "../adapters/mail/mailSearchReader.ts";
 import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
@@ -77,8 +78,9 @@ export function searchUnstoredMail(
   try {
     const isDeleted = readDeletedCheck(ctx);
     return searchAppleMail({
-      foldedTerms: ctx.foldedTerms,
+      terms: ctx.terms,
       accountIds,
+      ownAddresses: queryOwnMailAddresses(ctx.db),
       isLeftOut: (env) => known.has(identityOfCurrent(env)) || isDeleted(env),
       isSuperseded,
     }).map((env, rankIndex) => toMailHit(ctx, env, rankIndex));
