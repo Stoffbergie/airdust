@@ -9,7 +9,6 @@ export const WORKSPACE_ACCOUNTS_SEED = [
     isPersonal: false,
     freshness: "live",
     enabled: true,
-    signatureText: "",
   },
   {
     id: "slack:acme:ws1:dirk",
@@ -20,7 +19,6 @@ export const WORKSPACE_ACCOUNTS_SEED = [
     isPersonal: false,
     freshness: "live",
     enabled: true,
-    signatureText: "",
   },
   {
     id: "calendar:work",
@@ -31,7 +29,6 @@ export const WORKSPACE_ACCOUNTS_SEED = [
     isPersonal: false,
     freshness: "live",
     enabled: true,
-    signatureText: "",
   },
   {
     id: "calendar:personal",
@@ -42,7 +39,6 @@ export const WORKSPACE_ACCOUNTS_SEED = [
     isPersonal: true,
     freshness: "live",
     enabled: true,
-    signatureText: "",
   },
 ] as const;
 

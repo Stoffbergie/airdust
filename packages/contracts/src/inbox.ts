@@ -162,7 +162,6 @@ export const MailThreadDetail = Schema.Struct({
   handle: Schema.String,
   accountId: Schema.String,
   accountAddress: Schema.String,
-  accountSignature: Schema.String,
   subject: Schema.String,
   replyAllCount: Schema.Number,
   messages: Schema.Array(MailThreadMessage),

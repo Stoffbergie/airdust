@@ -13,7 +13,6 @@ export interface UpsertAccountFields {
   readonly isPersonal: boolean;
   readonly freshness: string;
   readonly enabled: boolean;
-  readonly signatureText: string;
   readonly metaJson?: string | undefined;
 }
 
@@ -29,8 +28,8 @@ export function upsertAccountRecord(
     input.id,
   );
   db.prepare(
-    `INSERT INTO accounts(id, source, display_name, label, address, is_personal, freshness, enabled, signature_text, meta_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO accounts(id, source, display_name, label, address, is_personal, freshness, enabled, meta_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        display_name = excluded.display_name,
        address = excluded.address,
@@ -40,10 +39,6 @@ export function upsertAccountRecord(
          ELSE accounts.label
        END,
        freshness = excluded.freshness,
-       signature_text = CASE
-         WHEN excluded.signature_text != '' THEN excluded.signature_text
-         ELSE accounts.signature_text
-       END,
        meta_json = CASE
          WHEN excluded.meta_json != '{}' THEN excluded.meta_json
          ELSE accounts.meta_json
@@ -57,7 +52,6 @@ export function upsertAccountRecord(
     input.isPersonal ? 1 : 0,
     input.freshness,
     input.enabled ? 1 : 0,
-    input.signatureText,
     input.metaJson ?? "{}",
   );
   const updated = sqlGet<{ readonly seq: number; readonly label: string }>(

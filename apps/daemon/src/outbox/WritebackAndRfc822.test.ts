@@ -218,7 +218,6 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         isPersonal: false,
         freshness: "live",
         enabled: true,
-        signatureText: "",
       });
       store.upsertItem({
         id: "mail-row-42",
@@ -313,7 +312,6 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         isPersonal: false,
         freshness: "live",
         enabled: true,
-        signatureText: "",
       });
       const calendarWrites: Array<{ readonly op: string; readonly payload: object }> = [];
       let calendarAnswer: EventKitWriteResult = {

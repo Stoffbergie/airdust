@@ -47,7 +47,6 @@ function ensureSystemAccount(
     isPersonal: false,
     freshness: "live",
     enabled: true,
-    signatureText: "",
   });
 }
 

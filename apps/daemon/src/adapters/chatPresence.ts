@@ -29,7 +29,6 @@ function syncTeamsPresence(store: StoreDb): void {
     isPersonal: false,
     freshness: "unavailable",
     enabled: true,
-    signatureText: "",
   });
 }
 
@@ -46,7 +45,6 @@ function syncSlackPresence(store: StoreDb): void {
     isPersonal: false,
     freshness: "unavailable",
     enabled: true,
-    signatureText: "",
   });
 }
 

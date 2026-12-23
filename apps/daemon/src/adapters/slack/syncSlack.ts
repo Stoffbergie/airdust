@@ -24,7 +24,6 @@ function toAccountJob(
       address: session.userName,
       isPersonal: false,
       enabled: true,
-      signatureText: "",
       metaJson: JSON.stringify({
         teamId: session.teamId,
         userId: session.userId,

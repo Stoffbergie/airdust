@@ -45,7 +45,6 @@ export interface UpsertAccountInput {
   readonly isPersonal: boolean;
   readonly freshness: string;
   readonly enabled: boolean;
-  readonly signatureText: string;
   readonly metaJson?: string | undefined;
 }
 

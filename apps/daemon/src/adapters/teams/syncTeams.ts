@@ -129,7 +129,6 @@ function toAccountJob(
       address: account.upn,
       isPersonal: false,
       enabled: true,
-      signatureText: "",
       metaJson: JSON.stringify({ tenantId: account.tenantId, oid: account.oid }),
     },
     driver: createTeamsDriver(store, account, deps),

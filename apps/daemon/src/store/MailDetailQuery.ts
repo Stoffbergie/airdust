@@ -95,13 +95,8 @@ function queryFolderMessageDetail(
   const account = sqlGet<{
     readonly address: string;
     readonly label: string;
-    readonly signature_text: string;
     readonly enabled: number;
-  }>(
-    db,
-    `SELECT address, label, signature_text, enabled FROM accounts WHERE id = ?`,
-    env.accountId,
-  );
+  }>(db, `SELECT address, label, enabled FROM accounts WHERE id = ?`, env.accountId);
   if (account === undefined || account.enabled !== 1) return undefined;
   const fallbackTo = account.address || account.label || env.accountId;
   const author = resolveMailAuthor(env, fallbackTo, queryOwnMailAddresses(db));
@@ -112,7 +107,6 @@ function queryFolderMessageDetail(
     handle: `airdust:mail/${inboxId}`,
     accountId: env.accountId,
     accountAddress: fallbackTo,
-    accountSignature: account.signature_text,
     subject: env.subject || "(no subject)",
     replyAllCount: Math.max(1, message.toList.length + message.ccList.length),
     messages: [message],
@@ -128,13 +122,12 @@ interface InboxThreadRow {
   readonly thread_id: string;
   readonly title: string;
   readonly address: string | null;
-  readonly signature_text: string | null;
 }
 
 function queryInboxThread(db: DatabaseSync, inboxId: string): InboxThreadRow | undefined {
   return sqlGet<InboxThreadRow>(
     db,
-    `SELECT i.id, i.account_id, i.account_label, i.thread_id, i.title, a.address, a.signature_text
+    `SELECT i.id, i.account_id, i.account_label, i.thread_id, i.title, a.address
      FROM inbox_items i LEFT JOIN accounts a ON a.id = i.account_id
      WHERE i.id = ? AND i.kind = 'mail' AND coalesce(a.enabled, 1) = 1`,
     inboxId,
@@ -162,7 +155,6 @@ export function queryMailThreadDetail(
     handle: `airdust:mail/${inbox.id}`,
     accountId: inbox.account_id,
     accountAddress: fallbackTo,
-    accountSignature: inbox.signature_text ?? "",
     subject: inbox.title,
     replyAllCount: Math.max(1, (lastMsg?.toList.length ?? 1) + (lastMsg?.ccList.length ?? 0)),
     messages,
