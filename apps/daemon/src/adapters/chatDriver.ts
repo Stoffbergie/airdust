@@ -29,6 +29,10 @@ export interface ChatMessagePage {
   readonly messages: ReadonlyArray<ParsedChatMessage>;
   readonly completeFromMs: number;
   readonly findDeleted: (target: ChatMessageTarget) => ReadonlyArray<string>;
+  /** True when changed threads were left for the next download. */
+  readonly hasMoreThreads?: boolean | undefined;
+  /** Called once these messages are stored and the deleted ones are removed. */
+  readonly onStored?: ((target: ChatMessageTarget) => void) | undefined;
 }
 
 /** Names a conversation to the provider. */

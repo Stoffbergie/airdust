@@ -13,8 +13,15 @@ const ALSO_IN_CHANNEL_FLAG = 128;
 /** Set on a message with someone in it who still has to be named. */
 export const UNNAMED_FLAG = 256;
 
-/** The revision of a message sent from here until it is downloaded for the first time. */
-export const NOT_DOWNLOADED_REV = "1";
+const NOT_DOWNLOADED_REV = "1";
+const CAME_WITH_CHANNEL = "channel:";
+
+/**
+ * Picks the replies, with their blob as `b`, that were downloaded with their thread. One sent from
+ * here or downloaded with the channel does not tell whether the replies before it are here too.
+ */
+export const CAME_WITH_THREAD_SQL = `b.provider_rev != '${NOT_DOWNLOADED_REV}'
+  AND b.provider_rev NOT LIKE '${CAME_WITH_CHANNEL}%'`;
 
 /** The stored conversation a batch of messages belongs to. */
 export interface ChatMessageTarget {
@@ -36,17 +43,30 @@ export function buildChatMessageId(
 
 function fingerprintMessage(target: ChatMessageTarget, message: ParsedChatMessage): string {
   return NodeCrypto.createHash("sha256")
-    .update(JSON.stringify([target.containerName, message]))
+    .update(JSON.stringify([target.containerName, { ...message, cameWithChannel: undefined }]))
     .digest("hex")
     .slice(0, 16);
 }
 
-function readStoredFingerprint(store: StoreDb, itemId: string): string | undefined {
+function readStoredRevision(store: StoreDb, itemId: string): string | undefined {
   return sqlGet<{ readonly provider_rev: string }>(
     store.db,
     `SELECT b.provider_rev FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid WHERE i.id = ?`,
     itemId,
   )?.provider_rev;
+}
+
+function buildRevision(
+  target: ChatMessageTarget,
+  message: ParsedChatMessage,
+  storedRevision = NOT_DOWNLOADED_REV,
+): string {
+  const fingerprint = fingerprintMessage(target, message);
+  const hasNotComeWithThread =
+    storedRevision === NOT_DOWNLOADED_REV || storedRevision.startsWith(CAME_WITH_CHANNEL);
+  return message.cameWithChannel === true && hasNotComeWithThread
+    ? `${CAME_WITH_CHANNEL}${fingerprint}`
+    : fingerprint;
 }
 
 function replaceMessageFiles(
@@ -81,7 +101,7 @@ function replaceMessageFiles(
 function applyProviderFields(
   store: StoreDb,
   message: ParsedChatMessage,
-  ids: { readonly itemId: string; readonly fingerprint: string },
+  ids: { readonly itemId: string; readonly revision: string },
 ): void {
   store.db
     .prepare(
@@ -106,7 +126,7 @@ function applyProviderFields(
       `UPDATE item_blobs SET provider_rev = ?
        WHERE item_rowid = (SELECT rowid FROM items WHERE id = ?)`,
     )
-    .run(ids.fingerprint, ids.itemId);
+    .run(ids.revision, ids.itemId);
 }
 
 function buildFlags(message: ParsedChatMessage, isSelf: boolean): number {
@@ -122,8 +142,9 @@ function storeChatMessage(
   message: ParsedChatMessage,
 ): boolean {
   const itemId = buildChatMessageId(target, message.externalId);
-  const fingerprint = fingerprintMessage(target, message);
-  if (readStoredFingerprint(store, itemId) === fingerprint) return false;
+  const storedRevision = readStoredRevision(store, itemId);
+  const revision = buildRevision(target, message, storedRevision);
+  if (storedRevision === revision) return false;
   const parentId =
     message.parentExternalId !== undefined
       ? buildChatMessageId(target, message.parentExternalId)
@@ -154,7 +175,7 @@ function storeChatMessage(
     richIr: { text: message.bodyText, blocks: message.blocks },
     sourceRaw: message.unnamedMarkup,
   });
-  applyProviderFields(store, message, { itemId, fingerprint });
+  applyProviderFields(store, message, { itemId, revision });
   replaceMessageFiles(store, target, message, { itemId, threadId });
   return true;
 }

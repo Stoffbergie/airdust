@@ -175,11 +175,13 @@ export function storeChatThread(
   args: { readonly listed: ListedChatConversation; readonly page: ChatMessagePage },
 ): boolean {
   const target = buildTarget(driver, nameFromStoredMessages(store, driver, args.listed));
-  return store.transaction(() => {
+  const isChanged = store.transaction(() => {
     const messagesChanged = storeMessages(store, target, args.page);
     const recounted = refreshReplyCounts(store, target, args.page.messages);
     return messagesChanged || recounted;
   });
+  args.page.onStored?.(target);
+  return isChanged;
 }
 
 /** Stores one download of a conversation in a single transaction, and returns whether it changed. */
@@ -193,8 +195,8 @@ export function storeChatPage(
   },
 ): boolean {
   const { listed, page, isOlderPage = false } = args;
-  return store.transaction(() => {
-    const target = buildTarget(driver, nameFromStoredMessages(store, driver, listed));
+  const target = buildTarget(driver, nameFromStoredMessages(store, driver, listed));
+  const isChanged = store.transaction(() => {
     const messagesChanged = storeMessages(store, target, page);
     const container = nameFromStoredMessages(store, driver, listed);
     if (container.name !== target.containerName) {
@@ -217,4 +219,6 @@ export function storeChatPage(
     const unreadChanged = refreshChatUnread(store, target.containerId, false);
     return messagesChanged || recounted || renamed || unreadChanged;
   });
+  page.onStored?.(target);
+  return isChanged;
 }

@@ -16,6 +16,8 @@ export interface ChatContainerMeta {
   /** Stored messages have no gaps between these two moments. */
   readonly completeFromMs?: number | undefined;
   readonly completeToMs?: number | undefined;
+  /** When no changed thread was left to read. */
+  readonly threadsReadAtMs?: number | undefined;
 }
 
 /** Reads what the sync remembers about a conversation. */

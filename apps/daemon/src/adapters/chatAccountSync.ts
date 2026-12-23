@@ -69,7 +69,7 @@ function hasNewActivity(store: StoreDb, listed: ListedChatConversation): boolean
   return readChatContainerMeta(store, containerId).activityKey !== listed.activityKey;
 }
 
-/** The conversation on screen first, then the one looked at longest ago. */
+/** The conversation on screen first, then those with threads left, then by longest ago. */
 function recheckOrder(containerId: string): number {
   return wasChatConversationJustOpened(containerId) ? -1 : (checkedAtMs.get(containerId) ?? 0);
 }
@@ -118,7 +118,9 @@ async function fetchNewMessages(
   return {
     messages: pages.flatMap((page) => page.messages),
     completeFromMs: fromMs,
+    hasMoreThreads: newest.hasMoreThreads,
     findDeleted: (target) => pages.flatMap((page) => page.findDeleted(target)),
+    onStored: (target) => pages.forEach((page) => page.onStored?.(target)),
   };
 }
 
@@ -137,6 +139,7 @@ export async function syncChatConversation(
   try {
     const page = await fetchNewMessages(store, driver, listed);
     const changed = storeChatPage(store, driver, { listed, page });
+    if (page.hasMoreThreads === true) checkedAtMs.delete(containerId);
     const { completeFromMs } = readChatContainerMeta(store, containerId);
     return {
       changed,

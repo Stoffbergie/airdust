@@ -1,0 +1,37 @@
+// @effect-diagnostics globalDate:off
+import type { StoreDb } from "../../store/StoreDb.ts";
+import { readChatContainerMeta, updateChatContainerMeta } from "../chatContainerMeta.ts";
+import type { ParsedChatMessage } from "../chatMessage.ts";
+
+const PAGE_SIZE = 50;
+const DEEP_PAGE_SIZE = 200;
+const DEEP_READ_INTERVAL_MS = 15 * 60_000;
+
+const caughtUpSinceStart = new Set<string>();
+
+/**
+ * Plans how much of a channel to read. Slack does not say when an older thread gets a reply, so
+ * after a start, and every now and then, a download looks further back until none is left.
+ */
+export function planChannelRead(store: StoreDb, containerId: string, isOlderPage: boolean) {
+  const now = Date.now();
+  const { completeToMs, threadsReadAtMs = completeToMs ?? now } = readChatContainerMeta(
+    store,
+    containerId,
+  );
+  const isDue =
+    !caughtUpSinceStart.has(containerId) || now - threadsReadAtMs >= DEEP_READ_INTERVAL_MS;
+  const isDeep = isDue && !isOlderPage && completeToMs !== undefined;
+  const newRepliesFromMs = threadsReadAtMs - DEEP_READ_INTERVAL_MS;
+  return {
+    pageSize: isDeep ? DEEP_PAGE_SIZE : PAGE_SIZE,
+    mayHaveNewReplies: (root: ParsedChatMessage, index: number) =>
+      index < PAGE_SIZE || (root.latestReplyMs ?? 0) > newRepliesFromMs,
+    noteThreadsRead: (isCaughtUp: boolean) => {
+      if (isOlderPage) return;
+      if (isCaughtUp) caughtUpSinceStart.add(containerId);
+      const next = isDeep && isCaughtUp ? now : threadsReadAtMs;
+      updateChatContainerMeta(store, containerId, { threadsReadAtMs: next });
+    },
+  };
+}
