@@ -24,6 +24,7 @@ interface InboxFeedPaneProps {
   readonly title?: string | undefined;
   readonly items: ReadonlyArray<InboxItem>;
   readonly folder?: OpenMailFolder | undefined;
+  readonly readingFirstTime: boolean;
   readonly selectedId: string | null;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly accountFilterLabel?: string | null | undefined;
@@ -223,6 +224,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
         <InboxFeedEmpty
           title={title}
           folder={props.folder}
+          readingFirstTime={props.readingFirstTime}
           accountFilterLabel={accountFilterLabel}
           onClearFilter={props.onClearFilter}
         />

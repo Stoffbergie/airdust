@@ -11,10 +11,13 @@ export interface OpenMailFolder {
 export function InboxFeedEmpty(props: {
   readonly title: string;
   readonly folder: OpenMailFolder | undefined;
+  readonly readingFirstTime: boolean;
   readonly accountFilterLabel: string | null;
   readonly onClearFilter?: (() => void) | undefined;
 }) {
-  if (props.folder?.status === "loading") return <div className="flex-1" aria-busy="true" />;
+  const isInbox = props.folder === undefined && props.accountFilterLabel === null;
+  const isReading = props.folder?.status === "loading" || (props.readingFirstTime && isInbox);
+  if (isReading) return <div className="flex-1" aria-busy="true" />;
   if (props.folder?.status === "failed") return null;
   return (
     <div className="flex flex-1 flex-col items-start gap-2 px-4 py-4 text-[12.5px] text-ink-muted">

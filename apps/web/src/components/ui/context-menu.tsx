@@ -24,6 +24,7 @@ interface ContextMenuProps {
 }
 
 const MENU_WIDTH = 208;
+const MAX_ROW_HEIGHT = 31;
 
 function moveMenuFocus(container: HTMLElement | null, step: number | "first" | "last"): void {
   if (container === null) return;
@@ -148,9 +149,9 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
 
   const activeTheme =
     document.querySelector<HTMLElement>("[data-theme]")?.getAttribute("data-theme") ?? undefined;
-  const estimatedHeight = Math.min(360, items.length * 30 + 16);
+  const tallestHeight = items.length * MAX_ROW_HEIGHT + 16;
   const clampedX = Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8));
-  const clampedY = Math.max(8, Math.min(y, window.innerHeight - estimatedHeight - 8));
+  const clampedY = Math.max(8, Math.min(y, window.innerHeight - tallestHeight - 8));
 
   return createPortal(
     <div
@@ -164,8 +165,9 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
         left: `${String(clampedX)}px`,
         top: `${String(clampedY)}px`,
         width: `${String(MENU_WIDTH)}px`,
+        maxHeight: `calc(100vh - ${String(clampedY + 8)}px)`,
       }}
-      className="airdust-no-drag airdust-popover-enter fixed z-50 max-h-[360px] overflow-y-auto rounded-[10px] border border-hairline bg-[var(--sheet-canvas)] p-1.5 text-ink shadow-[var(--shadow-popover)]"
+      className="airdust-no-drag airdust-popover-enter fixed z-50 overflow-y-auto rounded-[10px] border border-hairline bg-[var(--sheet-canvas)] p-1.5 text-ink shadow-[var(--shadow-popover)]"
     >
       {items.map((entry) => (
         <ContextMenuRow key={entry.id} entry={entry} onClose={onClose} />

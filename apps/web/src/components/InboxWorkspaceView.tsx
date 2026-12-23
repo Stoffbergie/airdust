@@ -278,6 +278,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         title={props.folderLabel ?? "Inbox"}
         items={props.items}
         folder={props.mailFolder}
+        readingFirstTime={props.readingFirstTime}
         selectedId={props.selectedItem?.id ?? null}
         rsvpById={props.rsvpById}
         accountFilterLabel={props.accountFilter}
