@@ -12,7 +12,7 @@ const EMOJI_BY_KEY: Readonly<Record<string, string>> = {
   likewithfacemser: "👍",
 };
 
-const CODE_POINT_KEY = /^((?:[0-9a-f]{4,5}-)*[0-9a-f]{4,5})_/i;
+const CODE_POINT_KEY = /^([0-9][0-9a-f]{3,4}(?:(?:-|_200d_)[0-9a-f]{4,5})*)_/i;
 const SKIN_TONE_KEY = /^(.+)-tone([1-5])$/;
 
 function findEmoji(name: string): string | undefined {
@@ -20,7 +20,7 @@ function findEmoji(name: string): string | undefined {
   if (known !== undefined) return known;
   const codePoints = CODE_POINT_KEY.exec(name)?.[1];
   if (codePoints === undefined) return undefined;
-  return String.fromCodePoint(...codePoints.split("-").map((hex) => Number.parseInt(hex, 16)));
+  return String.fromCodePoint(...codePoints.split(/[-_]/).map((hex) => Number.parseInt(hex, 16)));
 }
 
 /**

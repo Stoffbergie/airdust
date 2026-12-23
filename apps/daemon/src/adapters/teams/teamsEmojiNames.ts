@@ -21,7 +21,7 @@ wasntme 🙄 call 🤙 highfive ✋ hi 👋 rock 🤘 sarcastic 👏 selfie 🤳
 wait ✋ whew 😅 facepalm 🤦 fingerscrossed 🤞 clap 👏 thewave1 🙌 thewave2 🙌 thewave3 🙌 thewave4 🙌
 thewave5 🙌 vulcansalute 🖖 rightwardshand 🫱 leftwardshand 🫲 palmdownhand 🫳 palmuphand 🫴
 pushright 🫸 pushleft 🫷 ok 👌 pinchedfingers 🤌 victory ✌️ crossedfingers 🤞 fingerheart 🫰
-pointleftindex 👈 pointrightindex 👉 pointdownindex 👇 pointupindex ☝️ poke ☝️ yes 👍 no 👎
+pointleftindex 👈 pointrightindex 👉 pointdownindex 👇 pointupindex ☝️ poke 🫵 yes 👍 no 👎
 raisedfist ✊ clappinghands 👏 handsinair 🙌 hearthands 🫶 handshake 🤝 praying 🙏 selfiehand 🤳
 muscle 💪 anatomicalheart 🫀 lungs 🫁 bitinglip 🫦 dropthemic 🎤 fistbump 🤜🤛 smilebaby 👶 smileboy 👦
 smilegirl 👧 person 🧑 smileman 👨 manbeard 🧔‍♂️ womanbeard 🧔‍♀️ smilewoman 👩 womancurlyhair 👩‍🦱
@@ -73,8 +73,8 @@ foxhug 🦊 racoon 🦝 cat 🐈 blackcat 🐈‍⬛ lion 🦁 moose 🫎 donkey
 pig 🐖 lamb 🐑 elephant 🐘 mammoth 🦣 bunnyhug 🐰 bunny 🐇 beaver 🦫 hedgehoghug 🦔 batsmile 🦇
 polarbear 🐻‍❄️ koala 🐨 panda 🐼 sloth 🦥 penguin 🐧 dodo 🦤 feather 🪶 wingleft 🪽 wing 🪽
 birdblack 🐦‍⬛ goose 🪿 tortoise 🐢 lizard 🦎 snake 🐍 win10 🦖 spoutingwhale 🐳 whale 🐋 dolphin 🐬
-seal 🦦 fish 🐟 tropicalfish 🐠 octopus 🐙 coral 🪸 jellyfish 🪼 snail 🐌 butterfly 🦋 bug 🐛 bee 🐝
-beetle 🪲 cricket 🦗 cockroach 🪳 spider 🕷️ fly 🪰 worm 🪱 hendance 🐔 penguinkiss 😘 stingray 🙂
+seal 🦭 fish 🐟 tropicalfish 🐠 octopus 🐙 coral 🪸 jellyfish 🪼 snail 🐌 butterfly 🦋 bug 🐛 bee 🐝
+beetle 🪲 cricket 🦗 cockroach 🪳 spider 🕷️ fly 🪰 worm 🪱 hendance 🐔 penguinkiss 🐧 stingray 🙂
 werewolfhowl 🐺 snowangel 🐵 cherryblossom 🌸 lotus 🪷 rose 🌹 wiltedflower 🥀 sunflower 🌻 flower 🌼
 tulip 🌷 hyacinth 🪻 seedling 🌱 pottedplant 🪴 evergreentree 🌲 deciduoustree 🌳 palmtree 🌴 cactus 🌵
 goodluck 🍀 fallingleaf 🍃 nest 🪹 nestwitheggs 🪺 grapes 🍇 watermelon 🍉 orange 🍊 lemon 🍋 banana 🍌
@@ -101,7 +101,16 @@ knot 🪢 ribbonred 🎗️ khanda 🪯 wifi 🛜 transgendersymbol ⚧️ equal
 cash 💲 recycle ♻️ keycapnumbersign #️⃣ keycapnumberasterisk *️⃣ keycapdigitzero 0️⃣
 keycapdigitone 1️⃣ keycapdigittwo 2️⃣ keycapdigitthree 3️⃣ keycapdigitfour 4️⃣
 keycapdigitfive 5️⃣ keycapdigitsix 6️⃣ keycapdigitseven 7️⃣ keycapdigiteight 8️⃣
-keycapdigitnine 9️⃣`
+keycapdigitnine 9️⃣
+headshakingvertically2 🙂‍↕️ headshakinghorizontally2 🙂‍↔️ rainbowheart2 ❤️
+personwalkingfacingright2 🚶‍➡️ personkneelingfacingright2 🧎‍➡️
+personmotorwheelchairright2 🧑‍🦼‍➡️ personmanualwheelchairright2 🧑‍🦽‍➡️
+personrunningfacingright2 🏃‍➡️ phoenix3 🐦‍🔥 trex 🦖 lime4 🍋‍🟩 brownmushroom4 🍄‍🟫
+brokenchain8 ⛓️‍💥 50th_50 5️⃣0️⃣ 50th_butterfly 🦋 50th_card 5️⃣0️⃣♥️ 50th_chess ♟️
+50th_cloud ☁️ 50th_cursor 🖱️ 50th_floppy 💾 50th_mail ✉️ 50th_paint 🎨 50th_rainbow 🌈
+50th_slate 🎬 50th_win98 💽 50th_tree 🌳 50th_sun ☀️ 50th_smile 🙂 50th_search 🔍
+50th_paintbucket 🎨 50th_msnbutterfly 🦋 50th_folder 📁 50th_explorer 🌐 50th_clippy 📎
+50th_cd 💿 50th_camera 📷 1f9b0_redhaired 🧑‍🦰 1f9b1_curlyhaired 🧑‍🦱 1f9b2_bald 🧑‍🦲 face_massage 💆‍♀️`
     .split(/\s+/)
     .reduce<Array<[string, string]>>((pairs, token, index, tokens) => {
       if (index % 2 === 0) pairs.push([token, tokens[index + 1] ?? token]);
