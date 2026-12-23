@@ -9,7 +9,7 @@ export function formatPastDate(timestampMs: number): string {
 }
 
 /** Formats the day a message came in, e.g. `Yesterday`. */
-export function formatReceivedDay(timestampMs: number): string {
+function formatReceivedDay(timestampMs: number): string {
   return formatDayLabel(timestampMs, Date.now());
 }
 
