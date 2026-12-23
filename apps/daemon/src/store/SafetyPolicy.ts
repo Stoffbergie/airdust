@@ -18,7 +18,8 @@ export const SAMPLE_MODE_REFUSAL = "This cannot be turned on in fixture mode";
 export const ALL_OFF: SafetySwitches = {
   allowSend: false,
   allowCalendarChanges: false,
-  allowWriteback: false,
+  allowMailChanges: false,
+  allowChatReadMarks: false,
 };
 
 function readSwitches(
@@ -32,13 +33,14 @@ function readSwitches(
   return {
     allowSend: read("allowSend"),
     allowCalendarChanges: read("allowCalendarChanges"),
-    allowWriteback: read("allowWriteback"),
+    allowMailChanges: read("allowMailChanges"),
+    allowChatReadMarks: read("allowChatReadMarks"),
   };
 }
 
 /**
- * Reads the stored safety switches, all off in fixture mode. A store from before the calendar had
- * its own switch keeps what was chosen for everything at once.
+ * Reads the stored safety switches, all off in fixture mode. A store from when one switch covered
+ * calendar, mail and chats keeps that choice for all three.
  */
 export function loadSafetyPolicy(
   db: DatabaseSync,
@@ -58,7 +60,8 @@ export function loadSafetyPolicy(
   return readSwitches(stored, {
     allowSend: defaults.allowSend,
     allowCalendarChanges: changes,
-    allowWriteback: changes,
+    allowMailChanges: changes,
+    allowChatReadMarks: changes,
   });
 }
 
@@ -94,7 +97,7 @@ export function updateSafetyPolicy(
         )
         .run(now);
     }
-    if (!next.allowWriteback) discardWaitingMailWriteback(store);
+    if (!next.allowMailChanges) discardWaitingMailWriteback(store);
   });
   store.setSafetyPolicy(next);
   store.bumpRevision();

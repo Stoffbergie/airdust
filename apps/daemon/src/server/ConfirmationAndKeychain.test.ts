@@ -259,7 +259,7 @@ describe("Daemon-enforced host confirmation boundary", () => {
         port: addr1.port,
         path: "/api/rpc",
         headers: { "x-airdust-ui-token": addr1.uiToken },
-        body: { method: "system.setSafetyMode", params: { allowWriteback: true } },
+        body: { method: "system.setSafetyMode", params: { allowMailChanges: true } },
       });
       expect(blocked.status).toBe(403);
 
@@ -267,7 +267,7 @@ describe("Daemon-enforced host confirmation boundary", () => {
         port: addr1.port,
         path: "/api/confirm/prepare",
         headers: { "x-airdust-confirm-token": addr1.confirmToken },
-        body: { method: "system.setSafetyMode", params: { allowWriteback: true } },
+        body: { method: "system.setSafetyMode", params: { allowMailChanges: true } },
       });
       expect(prep.status).toBe(200);
       const done = await sendJsonHttp({
@@ -277,11 +277,11 @@ describe("Daemon-enforced host confirmation boundary", () => {
         body: {
           confirmId: prep.json["confirmId"],
           method: "system.setSafetyMode",
-          params: { allowWriteback: true },
+          params: { allowMailChanges: true },
         },
       });
       expect(done.status).toBe(200);
-      expect(server1.runtime.store.safety.allowWriteback).toBe(true);
+      expect(server1.runtime.store.safety.allowMailChanges).toBe(true);
       expect(server1.runtime.store.allowSend).toBe(false);
     } finally {
       await server1.stop();
@@ -297,15 +297,15 @@ describe("Daemon-enforced host confirmation boundary", () => {
     });
     const addr2 = await server2.start();
     try {
-      expect(server2.runtime.store.safety.allowWriteback).toBe(true);
+      expect(server2.runtime.store.safety.allowMailChanges).toBe(true);
       const disableInstant = await sendJsonHttp({
         port: addr2.port,
         path: "/api/rpc",
         headers: { "x-airdust-ui-token": addr2.uiToken },
-        body: { method: "system.setSafetyMode", params: { allowWriteback: false } },
+        body: { method: "system.setSafetyMode", params: { allowMailChanges: false } },
       });
       expect(disableInstant.status).toBe(200);
-      expect(server2.runtime.store.safety.allowWriteback).toBe(false);
+      expect(server2.runtime.store.safety.allowMailChanges).toBe(false);
     } finally {
       await server2.stop();
     }
@@ -319,7 +319,7 @@ describe("Daemon-enforced host confirmation boundary", () => {
       syncIntervalMs: 0,
     });
     expect(fixServer.runtime.store.allowSend).toBe(false);
-    expect(fixServer.runtime.store.safety.allowWriteback).toBe(false);
+    expect(fixServer.runtime.store.safety.allowMailChanges).toBe(false);
     await expect(
       fixServer.runtime.dispatchUiRpc("system.setSafetyMode", { allowSend: true }),
     ).rejects.toThrow(/fixture mode/);

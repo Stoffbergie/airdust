@@ -13,9 +13,14 @@ const SAFETY_SWITCHES: ReadonlyArray<{
     description: "Add, edit and delete events",
   },
   {
-    name: "allowWriteback",
-    title: "Update Mail & chat apps",
-    description: "Archive, delete, read and flag mail, and mark chats read in Teams & Slack",
+    name: "allowMailChanges",
+    title: "Change Apple Mail",
+    description: "Archive, delete and flag mail, and mark it read or unread",
+  },
+  {
+    name: "allowChatReadMarks",
+    title: "Mark chats read in Teams & Slack",
+    description: "Tell Teams and Slack which chats you have read here",
   },
   {
     name: "allowSend",

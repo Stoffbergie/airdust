@@ -82,7 +82,8 @@ export type SystemPermissionsState = typeof SystemPermissionsState.Type;
 export const SafetySwitches = Schema.Struct({
   allowSend: Schema.Boolean,
   allowCalendarChanges: Schema.Boolean,
-  allowWriteback: Schema.Boolean,
+  allowMailChanges: Schema.Boolean,
+  allowChatReadMarks: Schema.Boolean,
 });
 export type SafetySwitches = typeof SafetySwitches.Type;
 
