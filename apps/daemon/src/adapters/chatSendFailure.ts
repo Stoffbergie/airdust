@@ -1,0 +1,40 @@
+import type { OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
+
+/** Errors raised before a connection exists, so nothing can have been delivered. */
+const NEVER_CONNECTED_CODES = new Set([
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+/** Errors that say the same while connecting, but can also end a request that was already sent. */
+const NETWORK_LOST_CODES = new Set(["EHOSTUNREACH", "ENETDOWN", "ENETUNREACH"]);
+const CONNECTING_CALLS = new Set<unknown>(["connect", "getaddrinfo"]);
+
+function wasNeverConnected(err: unknown): boolean {
+  const cause = err instanceof Error ? err.cause : undefined;
+  if (typeof cause !== "object" || cause === null || !("code" in cause)) return false;
+  const code = String(cause.code);
+  if (NEVER_CONNECTED_CODES.has(code)) return true;
+  const isConnecting =
+    cause instanceof AggregateError || ("syscall" in cause && CONNECTING_CALLS.has(cause.syscall));
+  return NETWORK_LOST_CODES.has(code) && isConnecting;
+}
+
+/** Tells a message that certainly did not leave this Mac from one that may have arrived. */
+export function classifyChatSendError(err: unknown): OutboxDeliveryOutcome {
+  if (wasNeverConnected(err)) return { status: "failed", reason: "error:offline" };
+  return { status: "uncertain", reason: err instanceof Error ? err.message : "send_failed" };
+}
+
+/** Sorts an HTTP error answer; only a server fault leaves open whether the message was stored. */
+export function classifyChatSendStatus(status: number): OutboxDeliveryOutcome {
+  if (status === 429) return { status: "failed", reason: "error:rate_limited" };
+  if (status === 401) return { status: "failed", reason: "error:signed_out" };
+  const reason = `http_${String(status)}`;
+  if (status >= 400 && status < 500 && status !== 408) {
+    return { status: "failed", reason: `error:${reason}` };
+  }
+  return { status: "uncertain", reason };
+}

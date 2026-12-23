@@ -341,6 +341,13 @@ function restoreEmail(mail: PreparedEmail): SavedEmail {
   return email;
 }
 
+/** Puts text back in the box it was written in, in front of any text typed since. */
+export function restoreReplyText(key: string, text: string): void {
+  const current = readReply(key);
+  const parts = [text, current.text].filter((part) => part.length > 0);
+  saveReply(key, { ...current, text: parts.join("\n\n") });
+}
+
 /**
  * Puts a cancelled mail back where it was written, and returns it when it was a new email. A reply
  * goes in front of text typed since for the same message and people. Any other text is set aside. A

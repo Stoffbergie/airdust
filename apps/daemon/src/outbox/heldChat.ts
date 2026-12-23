@@ -1,0 +1,65 @@
+// @effect-diagnostics globalDate:off
+import { refreshOpenedChat } from "../adapters/chatReading.ts";
+import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+
+const HELD_CHAT_FILTER = `state IN ('staged_no_send', 'failed', 'uncertain')
+  AND kind IN ('chat_message', 'chat_thread_reply')`;
+
+interface ChatOutboxRow {
+  readonly state: string;
+  readonly is_held: number;
+  readonly payload_json: string;
+  readonly created_at: number;
+}
+
+function readOutboxRow(store: StoreDb, outboxId: string): ChatOutboxRow | undefined {
+  return sqlGet<ChatOutboxRow>(
+    store.db,
+    `SELECT state, (${HELD_CHAT_FILTER}) AS is_held, payload_json, created_at
+     FROM outbox WHERE id = ?`,
+    outboxId,
+  );
+}
+
+/** Looks for the message in Teams or Slack, and fails when that does not reach back to its send. */
+async function checkWhetherItArrived(store: StoreDb, held: ChatOutboxRow): Promise<void> {
+  const payload = parseJsonSafe<Record<string, unknown>>(held.payload_json, {});
+  const channelId = String(payload["channelId"]);
+  const checkedFromMs = await refreshOpenedChat(store, channelId).then(
+    (refresh) => refresh.completeFromMs,
+    () => Number.POSITIVE_INFINITY,
+  );
+  if (checkedFromMs > held.created_at) {
+    throw new Error("Airdust cannot check yet whether this message arrived. Try again later.");
+  }
+}
+
+/** Queues a chat message that was held back or failed, unless it turns out to have moved on. */
+export async function sendHeldChat(
+  store: StoreDb,
+  outboxId: string,
+): Promise<{ readonly state: string }> {
+  if (!store.allowSend) throw new Error("Turn on sending first");
+  const held = readOutboxRow(store, outboxId);
+  if (held?.is_held !== 1) throw new Error("This message is already being sent or has been sent");
+  if (held.state === "uncertain") {
+    await checkWhetherItArrived(store, held);
+    const state = readOutboxRow(store, outboxId)?.state ?? "cancelled";
+    if (state !== "uncertain") return { state };
+  }
+  const now = Date.now();
+  store.transaction(() => {
+    store.db
+      .prepare(
+        `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, created_at = ?, updated_at = ?
+         WHERE id = ? AND ${HELD_CHAT_FILTER}`,
+      )
+      .run(now, now, outboxId);
+    store.db
+      .prepare(`UPDATE items SET created_at = ? WHERE id = (SELECT op_id FROM outbox WHERE id = ?)`)
+      .run(now, outboxId);
+  });
+  store.bumpRevision();
+  return { state: "pending_undo" };
+}

@@ -11,6 +11,8 @@ export const ChatChannelView = Schema.Struct({
   name: Schema.String,
   topic: Schema.String,
   unread: Schema.Number,
+  /** True while a message written here was not delivered. */
+  hasUnsent: Schema.Boolean,
   memberCount: Schema.Number,
 });
 export type ChatChannelView = typeof ChatChannelView.Type;
@@ -28,6 +30,8 @@ export const DirectMessageView = Schema.Struct({
   preview: Schema.String,
   time: Schema.String,
   unread: Schema.Number,
+  /** True while a message written here was not delivered. */
+  hasUnsent: Schema.Boolean,
   presence: Schema.Literals(["online", "idle", "offline", "unknown"]),
 });
 export type DirectMessageView = typeof DirectMessageView.Type;
@@ -60,6 +64,14 @@ export const ChatBodyBlock = Schema.Struct({
 });
 export type ChatBodyBlock = typeof ChatBodyBlock.Type;
 
+/** How far a message written in Airdust has come. Absent once Teams or Slack has it. */
+export const ChatDeliveryView = Schema.Struct({
+  outboxId: Schema.String,
+  state: Schema.Literals(["sending", "held", "failed", "uncertain"]),
+  reason: Schema.optional(Schema.String),
+});
+export type ChatDeliveryView = typeof ChatDeliveryView.Type;
+
 /** Single chat message inside a channel, DM, or thread drawer. */
 export const ChatMessageView = Schema.Struct({
   id: Schema.String,
@@ -78,7 +90,9 @@ export const ChatMessageView = Schema.Struct({
   blocks: Schema.Array(ChatBodyBlock),
   edited: Schema.optional(Schema.Boolean),
   highlighted: Schema.Boolean,
+  /** Counts delivered replies only. */
   replyCount: Schema.Number,
+  hasUnsentReply: Schema.optional(Schema.Boolean),
   replierAvatars: Schema.Array(
     Schema.Struct({
       initials: Schema.String,
@@ -88,7 +102,7 @@ export const ChatMessageView = Schema.Struct({
   ),
   reactions: Schema.Array(ChatReactionView),
   attachments: Schema.Array(AttachmentView),
-  stagedNoSend: Schema.optional(Schema.Boolean),
+  delivery: Schema.optional(ChatDeliveryView),
 });
 export type ChatMessageView = typeof ChatMessageView.Type;
 

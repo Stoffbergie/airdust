@@ -28,6 +28,11 @@ function channelRowTone(selected: boolean, unread: number): string {
   return "font-normal text-ink-secondary";
 }
 
+function describeRowNote(chat: { readonly unread: number; readonly hasUnsent: boolean }): string {
+  if (chat.hasUnsent) return "Not sent";
+  return chat.unread > 0 ? String(chat.unread) : "";
+}
+
 interface WorkspaceChannelGroup {
   readonly key: string;
   readonly name: string;
@@ -90,7 +95,7 @@ function DirectMessagesList(props: {
                 <span className="truncate text-[13px]">{dm.name}</span>
               </span>
               <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">
-                {dm.unread > 0 ? dm.unread : dm.time}
+                {describeRowNote(dm) || dm.time}
               </span>
             </button>
           );
@@ -148,11 +153,9 @@ export function ChatListPane({
                         <ChannelEmblem channelId={ch.id} size="sm" />
                         <span className="truncate">{ch.name}</span>
                       </span>
-                      {ch.unread > 0 && (
-                        <span className="text-[11.5px] font-medium text-ink-muted tabular-nums">
-                          {ch.unread}
-                        </span>
-                      )}
+                      <span className="shrink-0 text-[11.5px] font-medium text-ink-muted tabular-nums">
+                        {describeRowNote(ch)}
+                      </span>
                     </button>
                   );
                 })}

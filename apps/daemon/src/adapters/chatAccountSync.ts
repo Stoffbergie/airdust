@@ -47,7 +47,7 @@ const NOTHING_SYNCED: ChatAccountSyncResult = {
   warnings: [],
 };
 
-const NOTHING_READ = { changed: false, messages: 0 };
+const NOTHING_READ = { changed: false, messages: 0, completeFromMs: Number.POSITIVE_INFINITY };
 
 function containerIdOf(listed: ListedChatConversation): string {
   return buildChatContainerId(listed.container.accountId, listed.container.externalId);
@@ -123,14 +123,21 @@ export async function syncChatConversation(
   store: StoreDb,
   driver: ChatDriver,
   listed: ListedChatConversation,
-): Promise<{ readonly changed: boolean; readonly messages: number }> {
+): Promise<{
+  readonly changed: boolean;
+  readonly messages: number;
+  readonly completeFromMs: number;
+}> {
   const containerId = containerIdOf(listed);
   checkedAtMs.set(containerId, Date.now());
   try {
     const page = await fetchNewMessages(store, driver, listed);
+    const changed = storeChatPage(store, driver, { listed, page });
+    const { completeFromMs } = readChatContainerMeta(store, containerId);
     return {
-      changed: storeChatPage(store, driver, { listed, page }),
+      changed,
       messages: page.messages.length,
+      completeFromMs: completeFromMs ?? page.completeFromMs,
     };
   } catch (err) {
     if (classifyChatProblem(err) !== "refused") throw err;

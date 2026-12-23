@@ -1,16 +1,10 @@
 import { SmilePlus } from "lucide-react";
 
+import { describeReplies } from "../lib/chatReplyLabel.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
+import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-
-function NotSentBadge() {
-  return (
-    <span className="shrink-0 rounded-[5px] border border-hairline-strong bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
-      Not sent
-    </span>
-  );
-}
 
 function ChatReactionsBar(props: {
   readonly reactions: ChatEntry["reactions"];
@@ -69,6 +63,7 @@ export function ChatMessageRow({
   readonly onOpenThread: () => void;
   readonly onToggleReaction: (emoji: string) => void;
 }) {
+  const repliesLabel = describeReplies(msg);
   return (
     <div
       className={`group relative rounded-[8px] px-2.5 py-[7px] transition-colors ${
@@ -95,19 +90,16 @@ export function ChatMessageRow({
             <div className="flex items-baseline gap-2">
               <span className="text-[13.5px] font-semibold text-ink">{msg.author}</span>
               <span className="text-[11.5px] text-ink-muted tabular-nums">{msg.time}</span>
-              {msg.stagedNoSend === true && <NotSentBadge />}
             </div>
           )}
-          <div className="mt-0.5 flex items-baseline gap-2">
-            <div className="min-w-0 flex-1 text-[14px] leading-[1.52] text-ink">
-              <ChatMessageContent msg={msg} />
-            </div>
-            {msg.compact && msg.stagedNoSend === true && <NotSentBadge />}
+          <div className="mt-0.5 text-[14px] leading-[1.52] text-ink">
+            <ChatMessageContent msg={msg} />
           </div>
+          <ChatDeliveryNote msg={msg} />
           {msg.reactions.length > 0 && (
             <ChatReactionsBar reactions={msg.reactions} onToggleReaction={onToggleReaction} />
           )}
-          {msg.replyCount > 0 && (
+          {repliesLabel !== undefined && (
             <button
               type="button"
               onClick={onOpenThread}
@@ -126,9 +118,7 @@ export function ChatMessageRow({
                   ))}
                 </span>
               )}
-              <span>
-                {String(msg.replyCount)} {msg.replyCount === 1 ? "reply" : "replies"}
-              </span>
+              <span>{repliesLabel}</span>
             </button>
           )}
         </div>

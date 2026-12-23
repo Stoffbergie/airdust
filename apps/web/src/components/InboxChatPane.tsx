@@ -1,6 +1,9 @@
+import { chatDraftKey } from "../lib/chatDelivery.ts";
+import { describeReplies } from "../lib/chatReplyLabel.ts";
 import { formatReceivedDay } from "../lib/pastTime.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
+import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
@@ -25,6 +28,7 @@ function InboxChatMessageRow(props: {
   readonly onOpenChannelStream: (channelId: string) => void;
 }) {
   const { msg } = props;
+  const repliesLabel = describeReplies(msg);
   return (
     <div
       data-chat-message
@@ -42,6 +46,7 @@ function InboxChatMessageRow(props: {
           <div className="mt-0.5 text-[14px] leading-[1.52] text-ink">
             <ChatMessageContent msg={msg} />
           </div>
+          <ChatDeliveryNote msg={msg} />
           {msg.reactions.length > 0 && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1">
               {msg.reactions.map((r) => (
@@ -55,13 +60,13 @@ function InboxChatMessageRow(props: {
               ))}
             </div>
           )}
-          {msg.replyCount > 0 && (
+          {repliesLabel !== undefined && (
             <button
               type="button"
               onClick={() => props.onOpenChannelStream(props.channelId)}
               className="mt-2 inline-flex cursor-pointer items-center gap-1.5 border-l border-hairline-strong pl-2.5 text-[12px] font-medium text-ink-secondary hover:text-ink"
             >
-              {String(msg.replyCount)} replies
+              {repliesLabel}
             </button>
           )}
         </div>
@@ -125,7 +130,7 @@ export function InboxChatPane({
 
       <LockedComposerBar
         key={item.id}
-        draftKey={`chat:${channelId}`}
+        draftKey={chatDraftKey(channelId)}
         placeholder={`Message ${item.sender}...`}
         lockedAccount={item.account}
         allowSend={allowSend}

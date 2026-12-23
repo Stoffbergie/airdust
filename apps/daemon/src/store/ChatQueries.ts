@@ -10,6 +10,7 @@ import type {
 } from "@airdust/contracts";
 
 import { decodeLosslessBlob } from "./blobCodec.ts";
+import { describeChatDelivery } from "./chatDelivery.ts";
 import {
   type ChatClock,
   formatChatActivityTime,
@@ -19,6 +20,10 @@ import {
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
+
+const UNSENT_SQL = `SELECT 1 FROM outbox u JOIN items unsent ON unsent.id = u.op_id
+  WHERE u.state IN ('staged_no_send', 'failed', 'uncertain')`;
+const HAS_UNSENT_SQL = `EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id)`;
 
 /** Reads all chat channels across Teams and Slack. */
 export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
@@ -31,12 +36,14 @@ export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
     readonly topic: string;
     readonly unread_count: number;
     readonly member_count: number;
+    readonly has_unsent: number;
   }>(
     db,
-    `SELECT id, account_id, source, workspace_name, name, topic, unread_count, member_count
-     FROM containers
-     WHERE kind = 'channel' AND is_included = 1
-     ORDER BY source ASC, name ASC`,
+    `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic, c.unread_count,
+            c.member_count, ${HAS_UNSENT_SQL} AS has_unsent
+     FROM containers c
+     WHERE c.kind = 'channel' AND c.is_included = 1
+     ORDER BY c.source ASC, c.name ASC`,
   );
   return rows.map((r) => ({
     id: r.id,
@@ -46,6 +53,7 @@ export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
     name: r.name,
     topic: r.topic,
     unread: r.unread_count,
+    hasUnsent: r.has_unsent === 1,
     memberCount: r.member_count,
   }));
 }
@@ -65,13 +73,15 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     readonly avatar_url: string | null;
     readonly presence: string | null;
     readonly last_activity_ms: number | null;
+    readonly has_unsent: number;
   }>(
     db,
     `SELECT c.id, c.account_id, c.source, c.name, c.topic, c.unread_count,
             e.value_norm, e.initials, e.tint, e.avatar_url, e.presence,
             COALESCE((SELECT MAX(i.created_at) FROM items i
                       WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0),
-                     NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms
+                     NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms,
+            ${HAS_UNSENT_SQL} AS has_unsent
      FROM containers c
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
      WHERE c.kind = 'dm' AND c.is_included = 1
@@ -89,6 +99,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     preview: r.topic,
     time: formatChatActivityTime(r.last_activity_ms, clock),
     unread: r.unread_count,
+    hasUnsent: r.has_unsent === 1,
     presence: (r.presence ?? "unknown") as DirectMessageView["presence"],
   }));
 }
@@ -113,13 +124,21 @@ interface RawChatItemRow {
   readonly reactions_json: string;
   readonly rich_codec: number | null;
   readonly rich_ir_blob: Uint8Array | null;
+  readonly has_unsent_reply: number;
+  readonly outbox_id: string | null;
+  readonly outbox_state: string | null;
+  readonly outbox_ref: string | null;
 }
 
 const CHAT_ITEM_SELECT = `
   SELECT i.id, i.container_id, i.parent_item_id, i.sender_name, i.sender_email, i.sender_initials,
          i.sender_tint, i.sender_avatar_url, i.created_at, i.edited_at, i.snippet, i.flags_mask,
-         i.reply_count, i.reactions_json, b.rich_codec, b.rich_ir_blob
-  FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid`;
+         i.reply_count, i.reactions_json, b.rich_codec, b.rich_ir_blob,
+         EXISTS (${UNSENT_SQL} AND unsent.parent_item_id = i.id) AS has_unsent_reply,
+         o.id AS outbox_id, o.state AS outbox_state, o.provider_ref AS outbox_ref
+  FROM items i
+  LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
+  LEFT JOIN outbox o ON o.op_id = i.id`;
 
 function readBodyBlocks(row: RawChatItemRow): ReadonlyArray<ChatBodyBlock> {
   if (row.rich_codec !== null && row.rich_ir_blob !== null) {
@@ -152,7 +171,8 @@ function loadChatRowExtras(db: DatabaseSync, itemId: string, replyCount: number)
           readonly sender_avatar_url: string | null;
         }>(
           db,
-          `SELECT DISTINCT sender_initials, sender_tint, sender_avatar_url FROM items WHERE parent_item_id = ? LIMIT 3`,
+          `SELECT DISTINCT sender_initials, sender_tint, sender_avatar_url FROM items
+           WHERE parent_item_id = ? AND id NOT LIKE 'msg-local-%' LIMIT 3`,
           itemId,
         )
       : [];
@@ -184,6 +204,7 @@ function hydrateChatMessageRow(
     edited: row.edited_at !== null ? true : undefined,
     highlighted: (row.flags_mask & 16) !== 0,
     replyCount: row.reply_count,
+    hasUnsentReply: row.has_unsent_reply === 1 ? true : undefined,
     replierAvatars: replierRows.map((rep) => ({
       initials: rep.sender_initials,
       tint: rep.sender_tint as AvatarTint,
@@ -199,7 +220,7 @@ function hydrateChatMessageRow(
       isInline: a.is_inline === 1,
       isDownloaded: a.is_downloaded === 1,
     })),
-    stagedNoSend: (row.flags_mask & 64) !== 0 ? true : undefined,
+    delivery: describeChatDelivery(row),
   };
 }
 

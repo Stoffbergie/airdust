@@ -29,6 +29,7 @@ export {
   ChannelMemberView,
   ChatBodyBlock,
   ChatChannelView,
+  ChatDeliveryView,
   ChatMessageView,
   ChatReactionView,
   ChatTextSpan,

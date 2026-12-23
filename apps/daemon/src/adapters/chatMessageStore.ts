@@ -219,7 +219,8 @@ export function refreshReplyCounts(
   target: ChatMessageTarget,
   messages: ReadonlyArray<ParsedChatMessage>,
 ): boolean {
-  const stored = `(SELECT count(*) FROM items c WHERE c.parent_item_id = items.id)`;
+  const stored = `(SELECT count(*) FROM items c
+    WHERE c.parent_item_id = items.id AND c.id NOT LIKE 'msg-local-%')`;
   const recountDownloaded = store.db.prepare(
     `UPDATE items SET reply_count = MAX(?1, ${stored})
      WHERE id = ?2 AND reply_count != MAX(?1, ${stored})`,

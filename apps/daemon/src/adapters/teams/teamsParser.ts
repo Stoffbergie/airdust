@@ -137,6 +137,7 @@ export function parseTeamsMessage(
   const visual = buildSenderVisual(senderName);
   return {
     externalId,
+    clientMessageId: asString(raw["clientmessageid"]) || undefined,
     parentExternalId: resolveTeamsParentId(raw, externalId),
     senderSubjectId: asString(raw["from"]) || senderName.toLowerCase(),
     senderName,

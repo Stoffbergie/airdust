@@ -1,7 +1,10 @@
 // @effect-diagnostics globalFetch:off
+import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { SLACK_OUTAGE_CODES, SLACK_SIGNED_OUT_CODES } from "../chatProblem.ts";
+import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
 import {
   isSlackWorkspaceId,
   isTrustedSlackUrl,
@@ -112,23 +115,30 @@ function validateSlackTarget(
   };
 }
 
-function classifySlackHttpStatus(status: number): OutboxDeliveryOutcome {
-  const definiteReject = status >= 400 && status < 500 && status !== 408 && status !== 429;
-  const reason = `slack_http_${String(status)}`;
-  return definiteReject
-    ? { status: "failed", reason: `error:${reason}` }
-    : { status: "uncertain", reason };
+function escapeSlackText(text: string): string {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+/** Slack may have stored the message when it answers with an outage or without a reason. */
+function classifySlackSendCode(slackCode: string): OutboxDeliveryOutcome {
+  if (slackCode.length === 0 || SLACK_OUTAGE_CODES.has(slackCode)) {
+    return { status: "uncertain", reason: slackCode || "slack_api_error" };
+  }
+  if (SLACK_SIGNED_OUT_CODES.has(slackCode)) {
+    return { status: "failed", reason: "error:signed_out" };
+  }
+  const code = slackCode === "ratelimited" ? "rate_limited" : slackCode;
+  return { status: "failed", reason: `error:${code}` };
 }
 
 async function parseSlackPostResponse(response: Response): Promise<OutboxDeliveryOutcome> {
   if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
     return { status: "failed", reason: "error:slack_redirect_refused" };
   }
-  if (!response.ok) return classifySlackHttpStatus(response.status);
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) return classifyChatSendStatus(response.status);
+  const data = (await response.json()) as Record<string, unknown>;
   if (data["ok"] !== true) {
-    const rawErr = typeof data["error"] === "string" ? data["error"].trim() : "";
-    return { status: "failed", reason: `error:${rawErr || "slack_api_error"}` };
+    return classifySlackSendCode(typeof data["error"] === "string" ? data["error"].trim() : "");
   }
   const ts = typeof data["ts"] === "string" ? data["ts"].trim() : "";
   return ts.length > 0
@@ -166,6 +176,7 @@ async function postSlackMessageDirect(
   args: {
     readonly channelId: string;
     readonly text: string;
+    readonly clientMessageId: string;
     readonly threadTs?: string | undefined;
     readonly workspaceTeamId?: string | undefined;
   },
@@ -174,7 +185,11 @@ async function postSlackMessageDirect(
   if (!isTrustedSlackUrl(SLACK_POST_URL)) {
     return { status: "failed", reason: "error:untrusted_slack_url" };
   }
-  const baseParams: Record<string, string> = { channel: args.channelId, text: args.text };
+  const baseParams: Record<string, string> = {
+    channel: args.channelId,
+    text: escapeSlackText(args.text),
+    client_msg_id: args.clientMessageId,
+  };
   if (args.threadTs !== undefined && args.threadTs.length > 0) {
     baseParams["thread_ts"] = args.threadTs;
   }
@@ -204,7 +219,7 @@ export async function sendSlackOutboxRow(
     return { status: "failed", reason: "error:attachments_unsupported" };
   }
   const session = getUnlockedSlackSession(row.accountId);
-  if (session === undefined) return { status: "failed", reason: "error:slack_session_locked" };
+  if (session === undefined) return { status: "failed", reason: "error:signed_out" };
   const target = validateSlackTarget(store, row);
   if (!target.ok) return { status: "failed", reason: target.reason };
   try {
@@ -213,15 +228,13 @@ export async function sendSlackOutboxRow(
       {
         channelId: target.externalId,
         text: target.text,
+        clientMessageId: buildChatClientMessageId("slack", row.id),
         threadTs: target.threadTs,
         workspaceTeamId: target.workspaceTeamId,
       },
       deps,
     );
   } catch (err) {
-    return {
-      status: "uncertain",
-      reason: err instanceof Error ? err.message : "slack_send_failed",
-    };
+    return classifyChatSendError(err);
   }
 }

@@ -140,6 +140,10 @@ function readParentTs(msg: Record<string, unknown>, ts: string): string | undefi
   return threadTs.length > 0 && threadTs !== ts ? threadTs : undefined;
 }
 
+function readClientMessageId(msg: Record<string, unknown>): string | undefined {
+  return asString(msg["client_msg_id"]) || undefined;
+}
+
 /** Reads the time a Slack `ts` names, in milliseconds. */
 export function slackTsToMs(ts: string): number {
   return Math.floor(Number(ts) * 1000);
@@ -173,6 +177,7 @@ export async function parseSlackMessage(args: {
   const visual = buildSenderVisual(senderName);
   return {
     externalId: ts,
+    clientMessageId: readClientMessageId(msg),
     parentExternalId: readParentTs(msg, ts),
     senderSubjectId: userId,
     senderName,

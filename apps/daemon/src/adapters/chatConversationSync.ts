@@ -1,3 +1,4 @@
+import { settleArrivedChatMessages } from "../outbox/chatOutboxReconcile.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   chatReadUpToMs,
@@ -153,6 +154,13 @@ function extendCompleteRange(meta: ChatContainerMeta, page: ChatMessagePage): Ch
   };
 }
 
+function storeMessages(store: StoreDb, target: ChatMessageTarget, page: ChatMessagePage): boolean {
+  const removed = removeChatMessages(store, target, page.findDeleted(target));
+  const stored = storeChatMessages(store, target, page.messages);
+  const settled = settleArrivedChatMessages(store, { ...target, messages: page.messages });
+  return removed || stored || settled;
+}
+
 /** Stores one download of a conversation in a single transaction, and returns whether it changed. */
 export function storeChatPage(
   store: StoreDb,
@@ -166,8 +174,7 @@ export function storeChatPage(
   const { listed, page, isOlderPage = false } = args;
   return store.transaction(() => {
     const target = buildTarget(driver, nameFromStoredMessages(store, driver, listed));
-    const removed = removeChatMessages(store, target, page.findDeleted(target));
-    const stored = storeChatMessages(store, target, page.messages);
+    const messagesChanged = storeMessages(store, target, page);
     const container = nameFromStoredMessages(store, driver, listed);
     if (container.name !== target.containerName) {
       storeChatMessages(store, buildTarget(driver, container), page.messages);
@@ -176,7 +183,7 @@ export function storeChatPage(
     const renamed = upsertChatContainer(store, container);
     const meta = readChatContainerMeta(store, target.containerId);
     updateChatContainerMeta(store, target.containerId, extendCompleteRange(meta, page));
-    if (isOlderPage) return removed || stored || recounted;
+    if (isOlderPage) return messagesChanged || recounted;
     if (listed.activityKey !== undefined) {
       updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
     }
@@ -187,6 +194,6 @@ export function storeChatPage(
       readUpToMs: chatReadUpToMs(meta) ?? 0,
     });
     const unreadChanged = refreshChatUnread(store, target.containerId, false);
-    return removed || stored || recounted || renamed || unreadChanged;
+    return messagesChanged || recounted || renamed || unreadChanged;
   });
 }

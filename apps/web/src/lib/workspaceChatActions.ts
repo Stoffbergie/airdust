@@ -2,6 +2,7 @@ import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
+import { announceChatSend, chatDraftKey } from "./chatDelivery.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
@@ -44,18 +45,6 @@ async function runChatSessionUnlock(
   }
 }
 
-async function cancelStagedChat(ctx: WorkspaceActionContext, outboxId: string): Promise<void> {
-  try {
-    const res = await callDaemonRpc<{ readonly cancelled?: boolean }>("chat.cancelMessage", {
-      outboxId,
-    });
-    await ctx.refreshSnapshot();
-    toast(res.cancelled === false ? "Message already sent" : "Message cancelled");
-  } catch (err) {
-    toastRpcError(err, "Failed to cancel message");
-  }
-}
-
 /** Chat message staging, reaction toggle, and explicit Teams/Slack session unlock actions. */
 export function createChatActions(ctx: WorkspaceActionContext) {
   return {
@@ -75,23 +64,16 @@ export function createChatActions(ctx: WorkspaceActionContext) {
           body,
           attachmentNames: attachments?.map((a) => a.name),
         });
-        await ctx.refreshSnapshot();
         if (res.state === "pending_undo" && res.outboxId !== undefined) {
-          const outboxId = res.outboxId;
-          toast(parentId !== undefined ? "Sending thread reply…" : "Sending message…", {
-            action: {
-              label: "Undo",
-              onAction: () => {
-                void cancelStagedChat(ctx, outboxId);
-              },
-            },
-          });
+          const label = parentId !== undefined ? "Sending thread reply…" : "Sending message…";
+          announceChatSend(res.outboxId, chatDraftKey(channelId, parentId), label);
         } else {
-          toast(parentId !== undefined ? "Thread reply staged locally" : "Message staged locally");
+          toast("Sending is off, so this message was not sent");
         }
+        void ctx.refreshSnapshot();
         return true;
       } catch (err) {
-        toastRpcError(err, "Failed to stage chat message");
+        toastRpcError(err, "Could not send the message");
         return false;
       }
     },

@@ -4,6 +4,7 @@ import {
   markProviderChatRead,
   refreshOpenedChat,
 } from "../adapters/chatReading.ts";
+import { sendHeldChat } from "../outbox/heldChat.ts";
 import { stageChatMessage, toggleChatReaction } from "../store/ChatCalendarMutations.ts";
 import { queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
@@ -39,7 +40,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     }),
   "chat.getDetails": (ctx, p) => queryChannelDetails(ctx.store.db, str(p, "channelId")) ?? null,
   "chat.open": async (ctx, p) => {
-    const changed = await refreshOpenedChat(ctx.store, str(p, "channelId"));
+    const { changed } = await refreshOpenedChat(ctx.store, str(p, "channelId"));
     return changed ? mutate(ctx) : { ok: true };
   },
   "chat.loadOlder": async (ctx, p) => {
@@ -63,6 +64,11 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     });
     if (res.state === "pending_undo") ctx.onOutboxStaged?.();
     return mutate(ctx, res);
+  },
+  "chat.sendAgain": async (ctx, p) => {
+    const result = await sendHeldChat(ctx.store, str(p, "outboxId"));
+    if (result.state === "pending_undo") ctx.onOutboxStaged?.();
+    return mutate(ctx, result);
   },
   "chat.toggleReaction": (ctx, p) => {
     toggleChatReaction(ctx.store, { itemId: str(p, "itemId"), emoji: str(p, "emoji", "👍") });
