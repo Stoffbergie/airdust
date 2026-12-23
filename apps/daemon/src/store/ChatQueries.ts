@@ -2,14 +2,14 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type {
   AvatarTint,
-  ChatBodyBlock,
   ChatChannelView,
   ChatMessageView,
   DirectMessageView,
 } from "@airdust/contracts";
 
-import { decodeLosslessBlob } from "./blobCodec.ts";
+import { createChannelLinker } from "./chatChannelLinks.ts";
 import { describeChatDelivery } from "./chatDelivery.ts";
+import { readBodyBlocks } from "./chatMessageBody.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import {
   type ChatClock,
@@ -155,16 +155,6 @@ const CHAT_ITEM_SELECT = `
   LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
   LEFT JOIN outbox o ON o.op_id = i.id`;
 
-function readBodyBlocks(row: RawChatItemRow): ReadonlyArray<ChatBodyBlock> {
-  if (row.rich_codec !== null && row.rich_ir_blob !== null) {
-    const stored = decodeLosslessBlob(row.rich_codec, row.rich_ir_blob) as {
-      readonly blocks?: ReadonlyArray<ChatBodyBlock>;
-    };
-    if (stored.blocks !== undefined) return stored.blocks;
-  }
-  return row.snippet.length > 0 ? [{ kind: "text", spans: [{ text: row.snippet }] }] : [];
-}
-
 function loadChatRowExtras(db: DatabaseSync, itemId: string, replyCount: number) {
   const attRows = sqlAll<{
     readonly id: string;
@@ -307,6 +297,7 @@ export function queryChatMessages(
           messageId: options.reachesMessageId ?? "",
         });
 
+  const linkChannels = createChannelLinker(db, options.channelId);
   let prevAuthor = "";
   let prevCreatedAt = 0;
   let prevDayLabel = "";
@@ -321,6 +312,7 @@ export function queryChatMessages(
     prevAuthor = row.sender_name;
     prevCreatedAt = row.created_at;
     prevDayLabel = dayLabel;
-    return hydrateChatMessageRow(db, row, options.clock, compact);
+    const message = hydrateChatMessageRow(db, row, options.clock, compact);
+    return { ...message, blocks: linkChannels(message.blocks) };
   });
 }
