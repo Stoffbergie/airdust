@@ -89,26 +89,30 @@ function failPreClaimRow(
   return undefined;
 }
 
+/** Says why a message may not go out: its account is off, or its agent has lost permission. */
+function findRefusal(
+  store: StoreDb,
+  message: Pick<ClaimedOutboxRow, "accountId" | "kind" | "payload">,
+): string | undefined {
+  const account = sqlGet<{ readonly enabled: number }>(
+    store.db,
+    `SELECT enabled FROM accounts WHERE id = ?`,
+    message.accountId,
+  );
+  if (account?.enabled !== 1) return "error:account_disabled";
+  if (message.kind !== "agent_draft_approve") return undefined;
+  const policyCheck = verifyAgentDraftPolicy(store, message.payload);
+  return policyCheck.ok ? undefined : (policyCheck.reason ?? "error:send_policy_denied");
+}
+
 function tryClaimCandidate(
   store: StoreDb,
   row: RawOutboxRow,
   nowMs: number,
 ): ClaimedOutboxRow | undefined {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
-  const account = sqlGet<{ readonly enabled: number }>(
-    store.db,
-    `SELECT enabled FROM accounts WHERE id = ?`,
-    row.account_id,
-  );
-  if (account === undefined || account.enabled !== 1) {
-    return failPreClaimRow(store, row, payload, "error:account_disabled");
-  }
-  if (row.kind === "agent_draft_approve") {
-    const policyCheck = verifyAgentDraftPolicy(store, payload);
-    if (!policyCheck.ok) {
-      return failPreClaimRow(store, row, payload, policyCheck.reason ?? "error:send_policy_denied");
-    }
-  }
+  const refusal = findRefusal(store, { accountId: row.account_id, kind: row.kind, payload });
+  if (refusal !== undefined) return failPreClaimRow(store, row, payload, refusal);
   const updated = store.db
     .prepare(
       `UPDATE outbox SET state = 'dispatching', updated_at = ? WHERE id = ? AND state = 'pending_undo'`,
@@ -191,6 +195,15 @@ function checkEarlierSend(
   return isFound ? { status: "confirmed", providerRef: messageId } : undefined;
 }
 
+/** Mail can take a while to start, so permission is asked again right before it gets the mail. */
+function watchPermission(store: StoreDb, row: ClaimedOutboxRow): () => string | undefined {
+  const { sendingStops } = store;
+  return () =>
+    store.sendingStops === sendingStops
+      ? findRefusal(store, row)
+      : "Sending was turned off before this went out";
+}
+
 async function deliverSingleClaimedRow(
   store: StoreDb,
   row: ClaimedOutboxRow,
@@ -208,7 +221,11 @@ async function deliverSingleClaimedRow(
     const sender =
       options.mailSender ??
       ((mailReq: MailSendRequest) =>
-        sendMailViaAppleMail(mailReq, { dataDir: options.dataDir, runner: options.runner }));
+        sendMailViaAppleMail(mailReq, {
+          dataDir: options.dataDir,
+          runner: options.runner,
+          findRefusal: watchPermission(store, row),
+        }));
     return sender(req);
   }
   const isChat =
