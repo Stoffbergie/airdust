@@ -36,6 +36,23 @@ export interface MacKeychainAdapter {
   readonly write: (accountName: string, secret: string) => void;
 }
 
+/**
+ * Why the key is not there: `unreadable` while the Keychain is locked, refuses or does not answer,
+ * `missing` once it is gone for good, `conflict` when a different key is still in `mac.key`.
+ */
+export type MacKeyProblem = "unreadable" | "missing" | "conflict";
+
+/** The key that signs agent connections, or why there is none. */
+export type MacKeyState = { readonly secret: string } | { readonly problem: MacKeyProblem };
+
+/** Where the key belongs, and whether connections exist that only the old key can verify. */
+export interface MacKeyOptions {
+  readonly dataDir: string;
+  readonly mode: "live" | "local-fixtures";
+  readonly hasConnections: boolean;
+  readonly keychain?: MacKeychainAdapter | undefined;
+}
+
 /** Hashes a raw bearer token with SHA-256 before storage or lookup. */
 export function hashBearerToken(rawToken: string): string {
   return NodeCrypto.createHash("sha256").update(rawToken).digest("hex");
@@ -103,7 +120,7 @@ function readSystemKeychainMacKey(accountName: string): KeychainLookupResult {
   }
   const secret = (res.stdout || "").trim();
   if (secret.length < 32) {
-    return { status: "error", message: "Keychain MAC secret is empty or truncated" };
+    return { status: "not_found" };
   }
   return { status: "found", secret };
 }
@@ -191,32 +208,34 @@ function reconcileFoundKeychainSecret(
   secret: string,
   keyPath: string,
   sentinelPath: string,
-): string {
+): MacKeyState {
   if (NodeFS.existsSync(keyPath)) {
     const fileKey = NodeFS.readFileSync(keyPath, "utf8").trim();
     if (fileKey.length > 0 && fileKey !== secret) {
-      throw new Error(
-        "Keychain MAC secret conflicts with unmigrated local mac.key; refusing to delete local key",
-      );
+      return { problem: "conflict" };
     }
   }
   persistKeychainSentinel(sentinelPath, keyPath);
-  return secret;
+  return { secret };
 }
 
-function resolveCandidateSecret(
-  dataDir: string,
-  accountName: string,
-  keyPath: string,
-  adapter: MacKeychainAdapter,
-): string {
-  const fileKey = readValidFileKey(keyPath);
+interface MissingKeychainItem {
+  readonly dataDir: string;
+  readonly accountName: string;
+  readonly keyPath: string;
+  readonly sentinelPath: string;
+  readonly hasConnections: boolean;
+  readonly adapter: MacKeychainAdapter;
+}
+
+function resolveCandidateSecret(item: MissingKeychainItem): string | undefined {
+  const fileKey = readValidFileKey(item.keyPath);
   if (fileKey !== undefined) {
     return fileKey;
   }
-  const hasExistingStore = NodeFS.existsSync(NodePath.join(dataDir, "store.sqlite"));
-  if (accountName !== DEFAULT_KEYCHAIN_ACCOUNT && hasExistingStore) {
-    const legacy = adapter.read(DEFAULT_KEYCHAIN_ACCOUNT);
+  const hasExistingStore = NodeFS.existsSync(NodePath.join(item.dataDir, "store.sqlite"));
+  if (item.accountName !== DEFAULT_KEYCHAIN_ACCOUNT && hasExistingStore) {
+    const legacy = item.adapter.read(DEFAULT_KEYCHAIN_ACCOUNT);
     if (legacy.status === "error") {
       throw new Error(`macOS Keychain error reading legacy Airdust MAC key: ${legacy.message}`);
     }
@@ -224,50 +243,33 @@ function resolveCandidateSecret(
       return legacy.secret;
     }
   }
-  return NodeCrypto.randomBytes(32).toString("hex");
+  return item.hasConnections ? undefined : NodeCrypto.randomBytes(32).toString("hex");
 }
 
-function migrateOrCreateKeychainSecret(args: {
-  readonly dataDir: string;
-  readonly accountName: string;
-  readonly keyPath: string;
-  readonly sentinelPath: string;
-  readonly adapter: MacKeychainAdapter;
-}): string {
-  const candidate = resolveCandidateSecret(
-    args.dataDir,
-    args.accountName,
-    args.keyPath,
-    args.adapter,
-  );
-  args.adapter.write(args.accountName, candidate);
-  const verified = args.adapter.read(args.accountName);
+function migrateOrCreateKeychainSecret(item: MissingKeychainItem): MacKeyState {
+  const candidate = resolveCandidateSecret(item);
+  if (candidate === undefined) return { problem: "missing" };
+  item.adapter.write(item.accountName, candidate);
+  const verified = item.adapter.read(item.accountName);
   if (verified.status !== "found" || verified.secret !== candidate) {
     const detail = verified.status === "error" ? verified.message : verified.status;
     throw new Error(`Keychain MAC secret readback verification failed (${detail})`);
   }
-  persistKeychainSentinel(args.sentinelPath, args.keyPath);
-  return candidate;
+  persistKeychainSentinel(item.sentinelPath, item.keyPath);
+  return { secret: candidate };
 }
 
-/**
- * Loads a Keychain-backed (on macOS live mode) or `0600` file-backed 32-byte MAC key for `StoreDb`.
- * Scopes the Keychain account per data directory and fails closed on Keychain lock/errors,
- * unmigrated key conflicts, or post-migration missing items.
- */
-export function loadOrCreateMacSecret(
-  dataDir: string,
-  mode: "live" | "local-fixtures",
-  keychain: MacKeychainAdapter = DEFAULT_KEYCHAIN_ADAPTER,
-): string {
-  if (mode === "local-fixtures") {
-    return loadOrCreateFileKey(NodePath.join(dataDir, "fixtures-mac.key"));
+function loadOrCreateMacKey(options: MacKeyOptions): MacKeyState {
+  const { dataDir, hasConnections } = options;
+  const adapter = options.keychain ?? DEFAULT_KEYCHAIN_ADAPTER;
+  if (options.mode === "local-fixtures") {
+    return { secret: loadOrCreateFileKey(NodePath.join(dataDir, "fixtures-mac.key")) };
   }
   const keyPath = NodePath.join(dataDir, "mac.key");
   const sentinelPath = NodePath.join(dataDir, MIGRATED_SENTINEL);
   const alreadyMigrated = NodeFS.existsSync(sentinelPath);
   const accountName = resolveKeychainAccountName(dataDir);
-  const lookup = keychain.read(accountName);
+  const lookup = adapter.read(accountName);
 
   if (lookup.status === "found") {
     return reconcileFoundKeychainSecret(lookup.secret, keyPath, sentinelPath);
@@ -276,25 +278,34 @@ export function loadOrCreateMacSecret(
     throw new Error(`macOS Keychain error loading Airdust MAC key: ${lookup.message}`);
   }
   if (lookup.status === "not_found") {
-    if (alreadyMigrated) {
-      throw new Error(
-        `Airdust Keychain MAC key (${KEYCHAIN_SERVICE}/${accountName}) is missing after migration; refusing to regenerate`,
-      );
-    }
+    if (alreadyMigrated && hasConnections) return { problem: "missing" };
     return migrateOrCreateKeychainSecret({
       dataDir,
       accountName,
       keyPath,
       sentinelPath,
-      adapter: keychain,
+      hasConnections,
+      adapter,
     });
   }
-  if (alreadyMigrated) {
-    throw new Error(
-      `macOS Keychain is unavailable after Airdust MAC key migration; refusing to fall back to plaintext key`,
-    );
+  if (alreadyMigrated || (hasConnections && readValidFileKey(keyPath) === undefined)) {
+    throw new Error("macOS Keychain is unavailable and may hold the Airdust MAC key");
   }
-  return loadOrCreateFileKey(keyPath);
+  return { secret: loadOrCreateFileKey(keyPath) };
+}
+
+/**
+ * Loads the key that signs agent connections, from the Keychain on a Mac and from a `0600` file
+ * elsewhere. Never throws, so mail opens without the key, and never makes a new key while
+ * connections exist that were signed with an old one.
+ */
+export function loadMacKey(options: MacKeyOptions): MacKeyState {
+  try {
+    return loadOrCreateMacKey(options);
+  } catch (err) {
+    process.stderr.write(`[airdustd] agents are paused: ${String(err)}\n`);
+    return { problem: "unreadable" };
+  }
 }
 
 /** Tightens SQLite directory (`0700`) and database/WAL/SHM file (`0600`) permissions. */

@@ -55,6 +55,7 @@ function canonicalParamsHash(params: Record<string, unknown>): string {
 }
 
 function loadConnectionSummary(store: StoreDb, agentId: string) {
+  store.requireMacSecret();
   return sqlGet<{
     readonly name: string;
     readonly account_ids_json: string;
@@ -86,6 +87,7 @@ function evaluateConnectConfirmation(
   store: StoreDb,
   params: Record<string, unknown>,
 ): ConfirmationRequirement {
+  store.requireMacSecret();
   const clientLabel = sanitizeLabel(params["clientLabel"], "Local agent");
   const requested = Array.isArray(params["accountIds"])
     ? new Set(params["accountIds"].filter((v): v is string => typeof v === "string"))

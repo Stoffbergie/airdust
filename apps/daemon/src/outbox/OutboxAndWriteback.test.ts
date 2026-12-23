@@ -129,7 +129,11 @@ describe("Single outbox dispatcher invariants", () => {
 
   it("enforces disabled-account and agent send_policy checks inside BEGIN IMMEDIATE and never retries uncertain rows", async () => {
     const dir = makeTempDir("airdust-policy-outbox-");
-    const store = new StoreDb({ dbPath: NodePath.join(dir, "store.sqlite"), allowSend: true });
+    const store = new StoreDb({
+      dbPath: NodePath.join(dir, "store.sqlite"),
+      allowSend: true,
+      macSecret: "1".repeat(64),
+    });
     try {
       store.upsertAccount({
         id: "mail:work@tidewell.co",
