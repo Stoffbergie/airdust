@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 
 import { renderMailHtmlFromMarkdown } from "./markdownMailHtml.ts";
 
+const NOT_BASE64_TYPE_RE = /^(?:message|multipart)\//i;
 const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n][^\s@<>",;\r\n.]*\.[^\s@<>",;\r\n]+$/;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTHS = [
@@ -27,6 +28,12 @@ const FROM_SPACE = new TextEncoder().encode("From ");
 const ESCAPE = new TextEncoder().encode(">");
 const NEWLINE = new TextEncoder().encode("\n");
 
+interface Rfc822Attachment {
+  readonly name: string;
+  readonly mimeType: string;
+  readonly bytes: Uint8Array;
+}
+
 /** Structured plain-text email inputs for RFC 5322 serialization. */
 export interface Rfc822MessageInput {
   readonly from: string;
@@ -39,6 +46,7 @@ export interface Rfc822MessageInput {
   readonly messageId: string;
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
+  readonly attachments?: ReadonlyArray<Rfc822Attachment> | undefined;
   readonly date?: Date | undefined;
 }
 
@@ -54,8 +62,8 @@ export function isValidEmailAddress(address: string): boolean {
   return EMAIL_ADDRESS_RE.test(address.trim());
 }
 
-function encodeSubjectHeader(subject: string): string {
-  const cleaned = subject.replace(/[\r\n\0]+/g, " ").trim();
+function encodeHeaderText(text: string): string {
+  const cleaned = text.replace(/[\r\n\0]+/g, " ").trim();
   if (/^[\x20-\x7e]*$/.test(cleaned)) {
     return cleaned;
   }
@@ -132,6 +140,63 @@ function buildRecipientHeaders(input: Rfc822MessageInput): Array<string> {
   ];
 }
 
+function attachmentNameParameters(name: string): {
+  readonly type: string;
+  readonly disposition: string;
+} {
+  const isPlain = /^[\x20-\x7e]*$/.test(name);
+  const quoted = `"${name.replace(/["\\]/g, "_")}"`;
+  if (isPlain && quoted === `"${name}"`) {
+    return { type: `name=${quoted}`, disposition: `filename=${quoted}` };
+  }
+  const percentEncoded = encodeURIComponent(name).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return {
+    type: isPlain ? `name=${quoted}` : `name="${encodeHeaderText(name)}"`,
+    disposition: `filename*=UTF-8''${percentEncoded}`,
+  };
+}
+
+function buildAttachmentPart(attachment: Rfc822Attachment): string {
+  const nameParameters = attachmentNameParameters(attachment.name);
+  const mimeType = NOT_BASE64_TYPE_RE.test(attachment.mimeType)
+    ? "application/octet-stream"
+    : attachment.mimeType;
+  return [
+    `Content-Type: ${mimeType};\r\n ${nameParameters.type}`,
+    "Content-Transfer-Encoding: base64",
+    `Content-Disposition: attachment;\r\n ${nameParameters.disposition}`,
+    "",
+    foldBase64(Buffer.from(attachment.bytes).toString("base64")),
+  ].join("\r\n");
+}
+
+function buildMessageParts(
+  bodyText: string,
+  attachments: ReadonlyArray<Rfc822Attachment>,
+): ReturnType<typeof buildBodyParts> {
+  const text = buildBodyParts(bodyText);
+  if (attachments.length === 0) return text;
+  const boundary = `airdust-mix-${NodeCrypto.randomBytes(12).toString("hex")}`;
+  const parts = [
+    `${text.contentTypeHeader}\r\n\r\n${text.body}`,
+    ...attachments.map(buildAttachmentPart),
+  ];
+  return {
+    contentTypeHeader: `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    body: `${parts.map((part) => `--${boundary}\r\n${part}\r\n`).join("")}--${boundary}--`,
+  };
+}
+
+function buildThreadingHeaders(input: Rfc822MessageInput): Array<string> {
+  if (input.inReplyTo === undefined || input.inReplyTo.trim().length === 0) return [];
+  const cleanReply = assertCleanHeaderValue("In-Reply-To", input.inReplyTo);
+  const references = assertCleanHeaderValue("References", input.references ?? cleanReply);
+  return [`In-Reply-To: ${cleanReply}`, `References: ${references.split(/\s+/).join("\r\n ")}`];
+}
+
 /** Builds a safe CRLF-delimited RFC 5322 UTF-8 message (plain text or multipart/alternative HTML). */
 export function buildRfc822PlainTextMessage(input: Rfc822MessageInput): Uint8Array {
   const from = assertCleanHeaderValue("From", input.from);
@@ -146,19 +211,12 @@ export function buildRfc822PlainTextMessage(input: Rfc822MessageInput): Uint8Arr
   const headers: Array<string> = [
     `From: ${from}`,
     ...recipients,
-    `Subject: ${encodeSubjectHeader(input.subject)}`,
+    `Subject: ${encodeHeaderText(input.subject)}`,
     `Date: ${formatRfc2822UtcDate(input.date ?? new Date())}`,
     `Message-ID: ${messageId}`,
+    ...buildThreadingHeaders(input),
   ];
-  if (input.inReplyTo !== undefined && input.inReplyTo.trim().length > 0) {
-    const cleanReply = assertCleanHeaderValue("In-Reply-To", input.inReplyTo);
-    const references = assertCleanHeaderValue("References", input.references ?? cleanReply);
-    headers.push(
-      `In-Reply-To: ${cleanReply}`,
-      `References: ${references.split(/\s+/).join("\r\n ")}`,
-    );
-  }
-  const payload = buildBodyParts(input.bodyText);
+  const payload = buildMessageParts(input.bodyText, input.attachments ?? []);
   headers.push("MIME-Version: 1.0", payload.contentTypeHeader);
   return new TextEncoder().encode(`${headers.join("\r\n")}\r\n\r\n${payload.body}\r\n`);
 }

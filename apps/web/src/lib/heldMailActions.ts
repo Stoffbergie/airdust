@@ -30,7 +30,7 @@ const SEND_FAILURES: Record<string, string> = {
   rejected_by_mail: "Mail refused this message.",
   sent_not_readable: "Airdust could not look in Sent.",
   "error:account_disabled": "This account is turned off in Airdust.",
-  "error:attachments_unsupported": "Airdust cannot send attachments yet.",
+  "error:attachments_unsupported": "Its attachments were not saved. Edit it and attach them again.",
 };
 
 export const MAY_HAVE_BEEN_SENT =
@@ -61,6 +61,12 @@ async function editOnce(id: string, edit: () => Promise<void>): Promise<void> {
   }
 }
 
+function restoreMail(mail: CancelledMail): SavedEmail | undefined {
+  const missingFiles = mail.kind === "new" ? (mail.missingFiles ?? []) : [];
+  if (missingFiles.length > 0) toast(`Not saved, attach again: ${missingFiles.join(", ")}`);
+  return restoreCancelledMail(mail);
+}
+
 /**
  * Puts a mail that left the outbox back where it was written, also when that was a drafted mail.
  * Returns it when it was a new email.
@@ -70,7 +76,7 @@ export async function putBackMail(
   inboxId: string | undefined,
   outboxId: string,
 ): Promise<SavedEmail | undefined> {
-  if (mail !== undefined) return restoreCancelledMail(mail);
+  if (mail !== undefined) return restoreMail(mail);
   await callDaemonRpc("inbox.undo", { id: inboxId, outboxId });
   return undefined;
 }
@@ -84,7 +90,7 @@ async function takeOutToEdit(
     readonly mail?: CancelledMail;
     readonly mayHaveBeenSent: boolean;
   }>("outbox.edit", { outboxId });
-  const email = mail && restoreCancelledMail(mail);
+  const email = mail && restoreMail(mail);
   await callDaemonRpc("outbox.discard", { outboxId });
   if (mail === undefined) {
     await putBackMail(mail, inboxId, outboxId);

@@ -19,6 +19,7 @@ import {
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
+import { receiveOutgoingFile } from "./outgoingFileHttp.ts";
 import { prepareDataDir } from "./prepareDataDir.ts";
 import { serveSenderIconHttpRequest } from "./senderIconHttp.ts";
 import { WindowEventStream } from "./WindowEventStream.ts";
@@ -224,9 +225,19 @@ export class DaemonServer {
       return;
     }
     if (req.method === "GET" && this.handleUiGetRequest(req, res, parsedUrl)) return;
-    if (req.method === "POST" && parsedUrl.pathname === "/api/rpc") {
+    if (req.method === "POST" && (await this.handleUiPostRequest(req, res, parsedUrl))) return;
+    sendJson(res, 404, { ok: false, error: "Not found" });
+  }
+
+  private async handleUiPostRequest(
+    req: NodeHttp.IncomingMessage,
+    res: NodeHttp.ServerResponse,
+    parsedUrl: URL,
+  ): Promise<boolean> {
+    const { pathname } = parsedUrl;
+    if (pathname === "/api/rpc") {
       await this.handleUiRpcRequest(req, res);
-      return;
+      return true;
     }
     const confirmArgs = {
       actualPort: this.actualPort,
@@ -234,19 +245,19 @@ export class DaemonServer {
       runtime: this.runtime,
       gate: this.confirmationGate,
     };
-    if (
-      req.method === "POST" &&
-      (await handleConfirmHttpRequest(confirmArgs, req, res, parsedUrl.pathname))
-    ) {
-      return;
+    if (await handleConfirmHttpRequest(confirmArgs, req, res, pathname)) return true;
+    if (pathname === "/api/outgoing-files") {
+      if (!this.verifyUiRequestBoundary(req, res, false)) return true;
+      await receiveOutgoingFile(this.runtime.dataDir, req, res, parsedUrl);
+      return true;
     }
-    if (req.method === "POST" && parsedUrl.pathname === "/api/shutdown") {
-      if (!this.verifyUiRequestBoundary(req, res, false)) return;
+    if (pathname === "/api/shutdown") {
+      if (!this.verifyUiRequestBoundary(req, res, false)) return true;
       sendJson(res, 200, { ok: true });
       setImmediate(this.onShutdownRequest ?? (() => void this.stop()));
-      return;
+      return true;
     }
-    sendJson(res, 404, { ok: false, error: "Not found" });
+    return false;
   }
 
   async start(): Promise<{

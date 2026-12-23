@@ -2,6 +2,7 @@
 import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
+import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { MailTriageWriteback } from "./MailTriageWriteback.ts";
 
@@ -53,6 +54,7 @@ export class WritebackCoordinator {
       }
       if (this.store.revision !== before && !this.closed) {
         this.onNotify();
+        removeUnusedFiles(this.store, this.dataDir);
       }
     } catch {
       void 0;

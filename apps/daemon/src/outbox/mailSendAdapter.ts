@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { indent, lines, mailboxPathText, quoteText } from "../adapters/mail/appleScriptText.ts";
 import { findImportedMailboxPath } from "../adapters/mail/mailEnvelopeLookup.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "../adapters/mail/mailScripting.ts";
+import { type OutgoingFile, readOutgoingFiles } from "./outgoingFiles.ts";
 import { buildRfc822PlainTextMessage, toMbox } from "./rfc822Mbox.ts";
 
 /** Custom AppleScript error raised when Mail refuses the requested sender identity. */
@@ -29,6 +30,7 @@ export interface MailSendRequest {
   readonly messageId: string;
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
+  readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
 }
 
 /** Delivery outcome distinguishing guaranteed pre-send failures from uncertain in-flight states. */
@@ -193,6 +195,7 @@ export async function sendMailViaAppleMail(
       messageId: input.messageId,
       inReplyTo: input.inReplyTo,
       references: input.references,
+      attachments: readOutgoingFiles(deps.dataDir, input.attachments ?? []),
       date: now,
     });
     mboxBytes = toMbox(raw, now);

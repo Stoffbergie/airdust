@@ -131,6 +131,7 @@ export class DaemonRuntime {
     return dispatchDaemonRpc(
       {
         store: this.store,
+        dataDir: this.dataDir,
         searchLane: this.searchLane,
         daemonVersion: this.daemonVersion,
         mode: this.mode,

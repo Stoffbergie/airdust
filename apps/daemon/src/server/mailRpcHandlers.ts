@@ -1,14 +1,53 @@
+import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles.ts";
+import { stageReplyToThread } from "../outbox/stageReply.ts";
+import { stageNewMail } from "../store/InboxMutations.ts";
 import { queryMailThreadMessage } from "../store/MailDetailQuery.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { listMailFolderRpc, str } from "./rpcHelpers.ts";
+import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
-/** Mail reading RPC handlers registered on `DaemonRpcHandlers`. */
+function reportStaged(ctx: DaemonRpcContext, staged: unknown): unknown {
+  ctx.onOutboxStaged?.();
+  ctx.onMutate();
+  return staged;
+}
+
+/** RPC handlers that read mail and queue written mail, registered on `DaemonRpcHandlers`. */
 export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "mail.getMessage": (ctx, p) =>
     queryMailThreadMessage(ctx.store.db, str(p, "inboxId"), str(p, "messageId"), ctx.nowMs()) ??
     null,
   "mail.listFolder": (ctx, p) =>
     listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
+  "mail.keepFiles": (ctx, p) => {
+    const ids = Array.isArray(p["ids"]) ? p["ids"].map(String) : [];
+    keepOutgoingFiles(ctx.dataDir, ids);
+    return { ok: true };
+  },
+  "mail.stageReply": (ctx, p) => {
+    const inboxId = str(p, "inboxId");
+    const staged = stageReplyToThread(ctx.store, {
+      inboxId,
+      ...resolveMailAccount(ctx.store, p, inboxId),
+      body: str(p, "body"),
+      to: optStr(p, "to"),
+      cc: str(p, "cc"),
+      replyToItemId: optStr(p, "replyToItemId"),
+      replyMode: optStr(p, "replyMode"),
+    });
+    return reportStaged(ctx, staged);
+  },
+  "mail.stageNew": (ctx, p) => {
+    const staged = stageNewMail(ctx.store, {
+      ...resolveMailAccount(ctx.store, p),
+      to: str(p, "to"),
+      cc: str(p, "cc"),
+      bcc: str(p, "bcc"),
+      subject: str(p, "subject"),
+      body: str(p, "body"),
+      attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
+    });
+    return reportStaged(ctx, staged);
+  },
 };

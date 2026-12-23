@@ -108,6 +108,6 @@ export interface MailFolderSelection {
 export interface AttachedFileItem {
   readonly id: string;
   readonly name: string;
-  readonly size: string;
-  readonly file?: File | undefined;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
 }

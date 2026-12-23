@@ -1,6 +1,8 @@
 import type { CalendarEventMutationInput } from "@airdust/contracts";
 
+import { useKeepSavedFiles } from "../lib/savedDrafts.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
+import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
 
@@ -15,7 +17,7 @@ function stageComposedEmail(
     readonly bcc: string;
     readonly subject: string;
     readonly body: string;
-    readonly attachments: ReadonlyArray<{ readonly name: string }>;
+    readonly attachments: ReadonlyArray<AttachedFileItem>;
   },
 ): Promise<boolean> {
   const matched = ws.accounts.find(
@@ -29,7 +31,7 @@ function stageComposedEmail(
     bcc: input.bcc,
     subject: input.subject,
     body: input.body,
-    attachmentNames: input.attachments.map((a) => a.name),
+    attachments: input.attachments,
   });
 }
 
@@ -51,6 +53,7 @@ function finishOnboardingOverlay(ws: Workspace, section: "inbox" | "agents"): vo
 
 /** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
 export function AppOverlays({ ws }: { readonly ws: Workspace }) {
+  useKeepSavedFiles(ws.snapshot !== null);
   return (
     <>
       <WorkspaceModals

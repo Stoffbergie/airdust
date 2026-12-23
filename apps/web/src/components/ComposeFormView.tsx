@@ -3,6 +3,7 @@ import { useState, type RefObject } from "react";
 
 import type { EmailDraft, FormatKind } from "../lib/composeHelpers.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
+import { formatFileSize } from "../lib/outgoingFiles.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { ComposeFooterBar } from "./ComposeFooterBar.tsx";
 import { ComposeRecipientRow } from "./ComposeRecipientRow.tsx";
@@ -21,7 +22,8 @@ interface ComposeFormViewProps {
   readonly onChangeFrom: (address: string) => void;
   readonly onUpdateCurrent: (patch: Partial<EmailDraft>) => void;
   readonly onFormat: (kind: FormatKind) => void;
-  readonly onFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  readonly isAttaching: boolean;
+  readonly onAttachFiles: (files: ReadonlyArray<File>) => void;
   readonly onSend: () => void;
   readonly onCancel: () => void;
   readonly onDiscard: () => void;
@@ -137,8 +139,19 @@ function ComposeHeaderBar({
 export function ComposeFormView(props: ComposeFormViewProps) {
   const activeAccount = props.mailAccounts.find((a) => a.address === props.fromAddress);
 
+  const takeFiles = (event: React.SyntheticEvent, files: FileList): void => {
+    if (files.length === 0) return;
+    event.preventDefault();
+    props.onAttachFiles([...files]);
+  };
+
   return (
-    <>
+    <div
+      className="flex min-h-0 flex-col"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => takeFiles(e, e.dataTransfer.files)}
+      onPaste={(e) => takeFiles(e, e.clipboardData.files)}
+    >
       <ComposeHeaderBar onCancel={props.onCancel} onStartAnother={props.onStartAnother} />
       {props.current.mayHaveBeenSent === true && (
         <p className="border-b border-hairline px-5 py-2 text-[12.5px] text-danger">
@@ -158,7 +171,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         onUpdate={props.onUpdateCurrent}
       />
 
-      <label className="flex h-[40px] items-center gap-3 border-b border-hairline px-5 text-[13px]">
+      <label className="flex h-[40px] shrink-0 items-center gap-3 border-b border-hairline px-5 text-[13px]">
         <span className="w-12 shrink-0 text-ink-muted">Subject</span>
         <input
           type="text"
@@ -169,7 +182,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         />
       </label>
 
-      <div className="px-5 py-3">
+      <div className="min-h-0 overflow-y-auto px-5 py-3">
         <textarea
           ref={props.textareaRef}
           rows={8}
@@ -191,16 +204,20 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         <input
           ref={props.fileInputRef}
           type="file"
+          multiple
           className="hidden"
-          onChange={props.onFileChange}
+          onChange={(e) => {
+            props.onAttachFiles([...(e.target.files ?? [])]);
+            e.target.value = "";
+          }}
         />
-        {props.current.attachments.length > 0 && (
+        {(props.current.attachments.length > 0 || props.isAttaching) && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {props.current.attachments.map((file) => (
               <AttachmentChip
                 key={file.id}
                 name={file.name}
-                size={file.size}
+                size={formatFileSize(file.sizeBytes)}
                 onRemove={() =>
                   props.onUpdateCurrent({
                     attachments: props.current.attachments.filter((i) => i.id !== file.id),
@@ -208,6 +225,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
                 }
               />
             ))}
+            {props.isAttaching && <span className="text-[12.5px] text-ink-muted">Attaching…</span>}
           </div>
         )}
       </div>
@@ -219,6 +237,6 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         onDiscard={props.onDiscard}
         onSend={props.onSend}
       />
-    </>
+    </div>
   );
 }

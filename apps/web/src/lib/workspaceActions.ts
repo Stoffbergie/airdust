@@ -26,7 +26,9 @@ import {
   toastRpcError,
 } from "./workspaceActionHelpers.ts";
 import { createChatActions } from "./workspaceChatActions.ts";
-import type { NavSection } from "./workspaceTypes.ts";
+import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
+
+const NOT_SENT_LABEL = "Kept in Unsent, sending is off";
 
 /** Context needed to create daemon-backed workspace action dispatchers. */
 export interface WorkspaceActionContext {
@@ -78,7 +80,7 @@ export interface StageNewMailInput {
   readonly bcc: string;
   readonly subject: string;
   readonly body: string;
-  readonly attachmentNames?: ReadonlyArray<string> | undefined;
+  readonly attachments: ReadonlyArray<AttachedFileItem>;
 }
 
 async function reloadMailDetail(ctx: WorkspaceActionContext, inboxId: string): Promise<void> {
@@ -127,7 +129,7 @@ async function runStageMailReply(
       { ...input },
     );
     void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
-    toast(res.state === "pending_undo" ? "Reply queued to send" : "Reply staged locally", {
+    toast(res.state === "pending_undo" ? "Reply queued to send" : NOT_SENT_LABEL, {
       action: {
         label: "Cancel",
         onAction: () => {
@@ -152,14 +154,7 @@ async function runStageNewMail(
       { ...input },
     );
     void ctx.refreshSnapshot();
-    const hasAttachments = (input.attachmentNames?.length ?? 0) > 0;
-    let label = "Email staged locally";
-    if (res.state === "pending_undo") {
-      label = "Email queued to send";
-    } else if (hasAttachments && ctx.allowSend) {
-      label = "Email staged locally (attachments are not sent yet)";
-    }
-    toast(label, {
+    toast(res.state === "pending_undo" ? "Email queued to send" : NOT_SENT_LABEL, {
       action: {
         label: "Cancel",
         onAction: () => {

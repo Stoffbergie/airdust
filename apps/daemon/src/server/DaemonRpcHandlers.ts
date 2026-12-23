@@ -2,13 +2,12 @@ import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.t
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatUnlockRpcResult } from "../adapters/chatSyncCoordinator.ts";
 import { queryMailThreadWithReplyTargets } from "../outbox/replyContext.ts";
-import { stageReplyToThread } from "../outbox/stageReply.ts";
 import {
   createLocalAgentDraft,
   stageApproveAgentDraft,
   updateAgentDraft,
 } from "../store/DraftMutations.ts";
-import { stageNewMail, wakeDueSnoozedItems } from "../store/InboxMutations.ts";
+import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
@@ -27,6 +26,7 @@ import { optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
 /** Context passed into the daemon RPC method dispatcher. */
 export interface DaemonRpcContext {
   readonly store: StoreDb;
+  readonly dataDir: string;
   readonly searchLane: SearchLane;
   readonly daemonVersion: string;
   readonly mode: "live" | "local-fixtures";
@@ -74,34 +74,6 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     }),
   "mail.getDetail": (ctx, p) =>
     queryMailThreadWithReplyTargets(ctx.store, str(p, "inboxId"), ctx.nowMs()) ?? null,
-  "mail.stageReply": (ctx, p) => {
-    const res = stageReplyToThread(ctx.store, {
-      inboxId: str(p, "inboxId"),
-      ...resolveMailAccount(ctx.store, p, str(p, "inboxId")),
-      body: str(p, "body"),
-      to: optStr(p, "to"),
-      cc: str(p, "cc"),
-      replyToItemId: optStr(p, "replyToItemId"),
-      replyMode: optStr(p, "replyMode"),
-    });
-    ctx.onOutboxStaged?.();
-    return mutate(ctx, res);
-  },
-  "mail.stageNew": (ctx, p) => {
-    const res = stageNewMail(ctx.store, {
-      ...resolveMailAccount(ctx.store, p),
-      to: str(p, "to"),
-      cc: str(p, "cc"),
-      bcc: str(p, "bcc"),
-      subject: str(p, "subject"),
-      body: str(p, "body"),
-      attachmentNames: Array.isArray(p["attachmentNames"])
-        ? (p["attachmentNames"] as Array<string>)
-        : undefined,
-    });
-    ctx.onOutboxStaged?.();
-    return mutate(ctx, res);
-  },
   "drafts.update": (ctx, p) => {
     updateAgentDraft(ctx.store, {
       inboxId: str(p, "inboxId"),
