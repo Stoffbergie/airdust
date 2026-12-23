@@ -320,8 +320,10 @@ export async function askForMacKey(dataDir: string): Promise<KeychainLookupResul
       "/usr/bin/security",
       findMacKeyArgs(resolveKeychainAccountName(dataDir), loginKeychain),
       { timeout: KEYCHAIN_PROMPT_TIMEOUT_MS },
-      (_error, stdout, stderr) =>
-        resolve(parseKeychainAnswer({ status: child.exitCode, stdout, stderr })),
+      (_error, stdout, stderr) => {
+        const status = child.killed ? null : child.exitCode;
+        resolve(parseKeychainAnswer({ status, stdout, stderr }));
+      },
     );
   });
 }
