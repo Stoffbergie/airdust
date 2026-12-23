@@ -64,18 +64,22 @@ function bareMessageId(messageId: string): string {
 const WELL_FORMED_MESSAGE_ID = /^<\s*[^<>\s][^<>]*>/;
 
 /**
- * Reads the file Apple Mail has under a message's number, unless the file says it is another
- * message, as it does when Mail has numbered its messages anew but not yet renamed their files.
- * Only a well-formed Message-ID says so: Mail may write any other one differently in its index.
+ * Whether a file says it is another message than the one Apple Mail has under its number, as it
+ * does when Mail has numbered its messages anew but not yet renamed their files. Only a well-formed
+ * Message-ID says so: Mail may write any other one differently in its index.
  */
+export function isAnotherMessage(file: ParsedEmlxMessage, messageId: string): boolean {
+  if (isNumberedMessageId(messageId) || !WELL_FORMED_MESSAGE_ID.test(file.messageId)) return false;
+  return bareMessageId(file.messageId) !== bareMessageId(messageId);
+}
+
+/** Reads the file Apple Mail has under a message's number, unless it is another message. */
 export function readMessageFile(
   emlxPath: string,
   messageId: string,
 ): ParsedEmlxMessage | undefined {
   const file = readEmlxFile(emlxPath);
-  if (file === undefined || isNumberedMessageId(messageId)) return file;
-  if (!WELL_FORMED_MESSAGE_ID.test(file.messageId)) return file;
-  return bareMessageId(file.messageId) === bareMessageId(messageId) ? file : undefined;
+  return file !== undefined && !isAnotherMessage(file, messageId) ? file : undefined;
 }
 
 /**

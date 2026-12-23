@@ -15,9 +15,9 @@ export class SyncHealth {
   }
 
   /** Syncs one source, remembers how that went and leaves its error to the caller. */
-  track(source: ConfiguredSourceId, syncSource: () => void): void {
+  async track(source: ConfiguredSourceId, syncSource: () => void | Promise<void>): Promise<void> {
     try {
-      syncSource();
+      await syncSource();
       this.recordSuccess(source);
     } catch (err) {
       this.recordFailure(source);

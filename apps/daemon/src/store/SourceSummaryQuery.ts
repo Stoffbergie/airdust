@@ -23,13 +23,10 @@ function buildMailSourceSummary(
     ctx.mode === "live"
       ? ctx.accounts.filter((a) => a.source === "mail" && a.enabled).length
       : countEnabled([ctx.configs.mail.workEnabled, ctx.configs.mail.personalEnabled]);
-  const quietLabel = ctx.configs.mail.silenceBanners ? "Quiet mode on" : "Alerts on";
-  const mailSummary =
-    ctx.mode === "live" ? plural(mailN, "account") : `${plural(mailN, "account")} · ${quietLabel}`;
   return {
     id: "mail",
     name: "Apple Mail",
-    summary: fdaDenied ? "Full Disk Access required" : mailSummary,
+    summary: fdaDenied ? "Full Disk Access required" : plural(mailN, "account"),
     configured: !fdaDenied && mailN > 0,
     freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, "mail"),
   };

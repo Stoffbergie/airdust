@@ -14,7 +14,7 @@ import { applyNoteAndReminderSettings } from "./noteReminderSettings.ts";
 import { syncCalendarAndAgents } from "./syncCalendarAgents.ts";
 import { syncChatData } from "./syncChatData.ts";
 import type { SyncHealth } from "./SyncHealth.ts";
-import { syncMailFromDisk } from "./syncMailFromDisk.ts";
+import { syncMailFromDisk, syncMailInSteps } from "./syncMailFromDisk.ts";
 import { syncNotesFromDisk, syncRemindersFromDisk } from "./syncNotesReminders.ts";
 
 const lastSyncErrorByLabel = new Map<string, string>();
@@ -31,6 +31,15 @@ export function reportSyncError(label: string, err: unknown): void {
 function runSafely(label: string, task: () => void): void {
   try {
     task();
+    lastSyncErrorByLabel.delete(label);
+  } catch (err) {
+    reportSyncError(label, err);
+  }
+}
+
+async function runSafelyInSteps(label: string, task: () => void | Promise<void>): Promise<void> {
+  try {
+    await task();
     lastSyncErrorByLabel.delete(label);
   } catch (err) {
     reportSyncError(label, err);
@@ -74,21 +83,26 @@ export async function runLiveSyncPass(
   },
 ): Promise<void> {
   const { nowMs, health, reingestMail } = options;
-  const protectedSources: ReadonlyArray<readonly [ConfiguredSourceId, () => void]> = [
-    ["notes", () => syncNotesFromDisk(store, undefined, false)],
-    ["reminders", () => syncRemindersFromDisk(store, undefined, false)],
+  const protectedSources: ReadonlyArray<readonly [ConfiguredSourceId, () => void | Promise<void>]> =
     [
-      "mail",
-      () => {
-        syncMailFromDisk(store, { nowMs, isFixture: false, force: reingestMail });
-        if (findEnvelopeIndex() !== undefined) options.onMailRead();
-      },
-    ],
-  ];
+      ["notes", () => syncNotesFromDisk(store, undefined, false)],
+      ["reminders", () => syncRemindersFromDisk(store, undefined, false)],
+      [
+        "mail",
+        async () => {
+          await syncMailInSteps(store, {
+            nowMs,
+            force: reingestMail,
+            shouldStop: options.shouldStop,
+          });
+          if (findEnvelopeIndex() !== undefined) options.onMailRead();
+        },
+      ],
+    ];
   const trackedSources = protectedSources.map(
     ([source, syncSource]) => [source, () => health.track(source, syncSource)] as const,
   );
-  const providers: ReadonlyArray<readonly [string, () => void]> = [
+  const providers: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
     ["desktop-providers", () => syncChatPresence(store)],
     ...(options.canReadProtectedSources ? trackedSources : []),
     ["note-reminder-settings", () => applyNoteAndReminderSettings(store)],
@@ -101,7 +115,7 @@ export async function runLiveSyncPass(
   for (const [label, syncProvider] of providers) {
     await NodeTimersPromises.setImmediate();
     if (options.shouldStop()) return;
-    runSafely(label, syncProvider);
+    await runSafelyInSteps(label, syncProvider);
     options.onProviderSynced();
   }
 }

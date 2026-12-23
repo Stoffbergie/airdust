@@ -263,6 +263,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
       const inboxTarget = {
         message,
         rowId: "42",
+        conversationId: "42",
         accountUuid: "ACC-1",
         mailboxPath: ["INBOX"],
         isLocal: false,

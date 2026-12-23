@@ -51,9 +51,16 @@ interface RawEnvelopeRow {
 const UNSYNCED_ROLES: ReadonlySet<CatalogMailbox["role"]> = new Set(["trash", "junk", "drafts"]);
 const PER_ACCOUNT_LIMIT = 400;
 
+/** How long work nobody waits for may hold up the daemon while Apple Mail has its index locked. */
+export const BACKGROUND_LOCK_WAIT_MS = 100;
+
 /** Opens Apple Mail's index read-only for the duration of `read`. */
-export function withEnvelopeIndex<T>(indexPath: string, read: (db: DatabaseSync) => T): T {
-  const db = new DatabaseSync(indexPath, { readOnly: true, timeout: 2000 });
+export function withEnvelopeIndex<T>(
+  indexPath: string,
+  read: (db: DatabaseSync) => T,
+  lockWaitMs = 2000,
+): T {
+  const db = new DatabaseSync(indexPath, { readOnly: true, timeout: lockWaitMs });
   try {
     return read(db);
   } finally {

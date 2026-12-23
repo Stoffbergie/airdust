@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import {
+  BACKGROUND_LOCK_WAIT_MS,
   type MailEnvelopeRecord,
   readMailEnvelopes,
   readMailStoreUuid,
@@ -36,12 +37,16 @@ export function readMailIndex(
   storedRows: ReadonlyArray<StoredMailIdentity>,
   awaited: ReadonlyArray<StoredMailIdentity>,
 ): MailIndexContents {
-  const contents = withEnvelopeIndex(found.indexPath, (db) => ({
-    accounts: discoverAppleMailAccounts(db),
-    envelopes: readMailEnvelopes(db, storedRows, awaited),
-    newestRowId: readNewestRowId(db),
-    storeUuid: readMailStoreUuid(db),
-  }));
+  const contents = withEnvelopeIndex(
+    found.indexPath,
+    (db) => ({
+      accounts: discoverAppleMailAccounts(db),
+      envelopes: readMailEnvelopes(db, storedRows, awaited),
+      newestRowId: readNewestRowId(db),
+      storeUuid: readMailStoreUuid(db),
+    }),
+    BACKGROUND_LOCK_WAIT_MS,
+  );
   const { accounts, envelopes, newestRowId, storeUuid } = contents;
   return {
     accounts,

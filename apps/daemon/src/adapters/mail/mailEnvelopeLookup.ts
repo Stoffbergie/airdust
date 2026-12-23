@@ -14,6 +14,7 @@ import { decodeUrlSegment, findEnvelopeIndex, isInboxPath } from "./mailPaths.ts
 export interface MailScriptTarget {
   readonly message: StoredMailIdentity;
   readonly rowId: string;
+  readonly conversationId: string;
   readonly accountUuid: string;
   readonly mailboxPath: ReadonlyArray<string>;
   readonly isLocal: boolean;
@@ -127,7 +128,9 @@ function readScriptTargets(
     const isInInbox =
       isInboxPath(toMailboxName(mailbox.mailboxPath)) || labelledInbox.has(env.rowId);
     const hasArchive = accountsWithArchive.has(mailbox.accountUuid);
-    return [{ env, target: { ...mailbox, rowId: String(env.rowId), isInInbox, hasArchive } }];
+    const { rowId, conversationId } = env;
+    const target = { ...mailbox, rowId: String(rowId), conversationId, isInInbox, hasArchive };
+    return [{ env, target }];
   });
   const takenRowIds = new Set<string>();
   return messages.flatMap((message) => {

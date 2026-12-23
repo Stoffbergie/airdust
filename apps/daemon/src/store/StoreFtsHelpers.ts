@@ -42,7 +42,7 @@ export interface UpsertItemInput {
  * Resets SQLite's `last_insert_rowid()` after FTS5 shadow-table writes that exceed
  * `MAX_SAFE_INTEGER`.
  */
-function resetLastInsertRowid(db: DatabaseSync): void {
+export function resetLastInsertRowid(db: DatabaseSync): void {
   const stmt = db.prepare(`INSERT OR REPLACE INTO _rowid_reset(id) VALUES (1)`);
   stmt.setReadBigInts(true);
   stmt.run();

@@ -20,9 +20,18 @@ export interface StoredMailRow {
   readonly body_ref: string | null;
 }
 
-/** The difference between the store and Apple Mail's index. */
+/**
+ * The difference between the store and Apple Mail's index. Messages in `added` have a number the
+ * store does not hold yet. Messages to `reread` are the same as before and only have their file
+ * read again, if Mail keeps one other than `bodyRef`.
+ */
 export interface MailSyncPlan {
-  readonly ingest: ReadonlyArray<MailEnvelopeRecord>;
+  readonly added: ReadonlyArray<MailEnvelopeRecord>;
+  readonly changed: ReadonlyArray<MailEnvelopeRecord>;
+  readonly reread: ReadonlyArray<{
+    readonly env: MailEnvelopeRecord;
+    readonly bodyRef: string | null;
+  }>;
   readonly reflag: ReadonlyArray<{ readonly id: string; readonly flagsMask: number }>;
   readonly removedIds: ReadonlyArray<string>;
 }
@@ -55,27 +64,30 @@ export function planMailSync(
   envelopes: ReadonlyArray<MailEnvelopeRecord>,
   options: {
     readonly isFixture: boolean;
+    readonly isOutdated: boolean;
     readonly ownAddressOf: (accountId: string) => string;
-    readonly locateBody: (env: MailEnvelopeRecord) => string | undefined;
     readonly isBodyComplete: (env: MailEnvelopeRecord, bodyRef: string | null) => boolean;
   },
 ): MailSyncPlan {
   const storedByRowId = new Map(storedRows.map((row) => [row.external_id, row]));
-  const ingest: Array<MailEnvelopeRecord> = [];
+  const added: Array<MailEnvelopeRecord> = [];
+  const changed: Array<MailEnvelopeRecord> = [];
+  const reread: Array<{ readonly env: MailEnvelopeRecord; readonly bodyRef: string | null }> = [];
   const reflag: Array<{ readonly id: string; readonly flagsMask: number }> = [];
   for (const env of envelopes) {
     const stored = storedByRowId.get(String(env.rowId));
     const { threadId } = makeThreadAndInboxIds(env, options.isFixture);
-    if (stored === undefined || !hasSameContent(stored, env, threadId)) {
-      ingest.push(env);
+    if (stored === undefined) {
+      added.push(env);
       continue;
     }
-    if (!options.isBodyComplete(env, stored.body_ref)) {
-      const bodyRef = options.locateBody(env);
-      if (bodyRef !== undefined && bodyRef !== stored.body_ref) {
-        ingest.push(env);
-        continue;
-      }
+    if (!hasSameContent(stored, env, threadId)) {
+      changed.push(env);
+      continue;
+    }
+    if (options.isOutdated) reread.push({ env, bodyRef: null });
+    else if (!options.isBodyComplete(env, stored.body_ref)) {
+      reread.push({ env, bodyRef: stored.body_ref });
     }
     const flagsMask = mailFlagsMask(env, options.ownAddressOf(env.accountId));
     if (flagsMask !== stored.flags_mask) reflag.push({ id: stored.id, flagsMask });
@@ -84,5 +96,5 @@ export function planMailSync(
   const removedIds = storedRows
     .filter((row) => !keptRowIds.has(row.external_id))
     .map((row) => row.id);
-  return { ingest, reflag, removedIds };
+  return { added, changed, reread, reflag, removedIds };
 }

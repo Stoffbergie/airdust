@@ -1,4 +1,6 @@
 // @effect-diagnostics globalDate:off
+import type { DatabaseSync } from "node:sqlite";
+
 import type {
   AvatarTint,
   InboxItemView,
@@ -9,6 +11,7 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { sqlAll } from "../../store/queryRows.ts";
 import {
+  BACKGROUND_LOCK_WAIT_MS,
   findEnvelopeIndex,
   type MailEnvelopeRecord,
   readFolderEnvelopes,
@@ -31,7 +34,7 @@ function folderDisplayName(mailbox: CatalogMailbox): string {
 }
 
 function readMailFolders(indexPath: string): Array<MailFolderSummary> {
-  return withEnvelopeIndex(indexPath, (db) => {
+  const read = (db: DatabaseSync): Array<MailFolderSummary> => {
     const counts = new Map(
       sqlAll<MailboxCountRow>(
         db,
@@ -52,7 +55,8 @@ function readMailFolders(indexPath: string): Array<MailFolderSummary> {
         totalCount: counts.get(mailbox.rowId)?.totalCount ?? 0,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  });
+  };
+  return withEnvelopeIndex(indexPath, read, BACKGROUND_LOCK_WAIT_MS);
 }
 
 let lastRead: {
