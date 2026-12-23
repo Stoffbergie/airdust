@@ -15,7 +15,7 @@ import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { findNextEvent } from "./calendarDaySlices.ts";
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
-import { queryChatChannels, queryDirectMessages } from "./ChatQueries.ts";
+import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
 import { queryInboxItems, queryPutAwayCounts } from "./InboxQueries.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { DAY_MS, sqlGet } from "./queryRows.ts";
