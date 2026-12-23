@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 
+import { hasOutdatedReactions } from "../store/chatReactions.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatBodyToSearchText } from "./chatBody.ts";
@@ -144,7 +145,8 @@ function storeChatMessage(
   const itemId = buildChatMessageId(target, message.externalId);
   const storedRevision = readStoredRevision(store, itemId);
   const revision = buildRevision(target, message, storedRevision);
-  if (storedRevision === revision) return false;
+  const isUnchanged = storedRevision === revision;
+  if (isUnchanged && !hasOutdatedReactions(store, itemId, message.reactions)) return false;
   const parentId =
     message.parentExternalId !== undefined
       ? buildChatMessageId(target, message.parentExternalId)
