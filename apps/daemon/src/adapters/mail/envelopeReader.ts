@@ -71,9 +71,7 @@ export function withEnvelopeIndex<T>(
 }
 
 export function hasTable(db: DatabaseSync, name: string): boolean {
-  return (
-    sqlGet(db, `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, name) !== undefined
-  );
+  return sqlGet(db, `SELECT 1 FROM pragma_table_info(?)`, name) !== undefined;
 }
 
 function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
@@ -100,7 +98,7 @@ function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
 }
 
 /** SQL for whether a message is in one of the mailboxes, by location or Gmail label. */
-function isInMailboxes(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox>): string {
+export function isInMailboxes(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox>): string {
   const ids = mailboxes.map((mailbox) => mailbox.rowId).join(",");
   const labelled = hasTable(db, "labels")
     ? ` OR EXISTS (SELECT 1 FROM labels l

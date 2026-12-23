@@ -1,24 +1,23 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { sqlAll } from "../../store/queryRows.ts";
 import { foldText, type SearchTerm } from "../../store/searchText.ts";
 import {
-  BACKGROUND_LOCK_WAIT_MS,
   findEnvelopeIndex,
   hasTable,
+  isInMailboxes,
   isShownMail,
   type MailEnvelopeRecord,
   readEnvelopesByRowId,
   readMailboxCatalog,
   subjectPrefixOf,
-  withEnvelopeIndex,
 } from "./envelopeReader.ts";
-import type { CatalogMailbox } from "./mailboxCatalog.ts";
 import { identityOfCurrent } from "./mailIdentity.ts";
+import { withMailWordIndex } from "./mailWordIndex.ts";
 
 const MAX_MATCHES = 40;
 const BATCH_SIZE = 200;
 const MAX_TERMS = 30;
-const MAX_TEXT_LENGTH = 2000;
 
 /** Search over the mail Apple Mail keeps, leaving out what the caller already has or hides. */
 export interface MailSearchQuery {
@@ -27,20 +26,6 @@ export interface MailSearchQuery {
   readonly ownAddresses: ReadonlySet<string>;
   readonly isLeftOut: (env: MailEnvelopeRecord) => boolean;
   readonly isSuperseded: () => boolean;
-}
-
-/**
- * Rows of one text table with the terms that start a word in them, as bits. `LIKE` rules most rows
- * out first, except those with characters beyond ASCII, which it cannot compare without accents.
- */
-function rowsWithTerms(table: string, text: string, termCount: number): string {
-  const isLikeTerm = Array.from(
-    { length: termCount },
-    (_, index) => `text LIKE :pattern${String(index)}`,
-  ).join(" OR ");
-  return `SELECT id, find_terms(substr(text, 1, ${String(MAX_TEXT_LENGTH)})) AS terms
-          FROM (SELECT ROWID AS id, ${text} AS text FROM ${table})
-          WHERE ${isLikeTerm} OR octet_length(text) <> length(text)`;
 }
 
 /** Whether two messages are one mail that lies in two folders of the same account. */
@@ -59,85 +44,62 @@ function toFoldedTerm({ text, isPhrase }: SearchTerm): string {
 }
 
 /**
- * Mail I sent, with the terms found in the people it went to. It lies in a Sent mailbox, or it is
- * from one of my own addresses and was filed since.
+ * SQL for whether a term starts a word in a message `m`: in its subject, preview or sender, or in
+ * the people it went to when I sent it. Sent mail lies in a Sent mailbox, or it is from one of my
+ * own addresses and was filed since.
  */
-function recipientsWithTerms(
-  db: DatabaseSync,
-  mailboxes: ReadonlyArray<CatalogMailbox>,
-  ownAddresses: ReadonlySet<string>,
-): string {
-  if (!hasTable(db, "recipients")) return "SELECT 0 AS id, 0 AS terms";
-  const sentIds = mailboxes
-    .filter(({ role }) => role === "sent")
-    .map(({ rowId }) => rowId)
-    .join(",");
-  const ownIds = db
-    .prepare(
-      `SELECT ROWID AS id FROM addresses
-       WHERE lower(address) IN (SELECT value FROM json_each(?))`,
-    )
-    .all(JSON.stringify([...ownAddresses]))
-    .map((row) => Number(row["id"]))
-    .join(",");
-  const labelled = `UNION SELECT message_id FROM labels WHERE mailbox_id IN (${sentIds})`;
-  return `SELECT sent.id, combine_terms(person.terms) AS terms
-          FROM (SELECT ROWID AS id FROM messages
-                WHERE mailbox IN (${sentIds}) OR sender IN (${ownIds})
-                ${hasTable(db, "labels") ? labelled : ""}) sent
-          CROSS JOIN recipients r ON r.message = sent.id
-          CROSS JOIN person_terms person ON person.id = r.address
-          WHERE person.terms > 0 AND EXISTS (SELECT 1 FROM person_terms WHERE terms > 0)
-          GROUP BY sent.id`;
+function hasTerm(db: DatabaseSync, isSent: string, index: number): string {
+  const found = (table: string): string =>
+    `(SELECT rowid FROM words_${table} WHERE words_${table} MATCH :words${String(index)})`;
+  const isToFoundPerson = `OR (m.ROWID IN (
+      SELECT message FROM recipients WHERE address IN ${found("addresses")}) AND ${isSent})`;
+  return `(m.subject IN ${found("subjects")}
+    OR m.summary IN ${found("summaries")}
+    OR m.sender IN ${found("addresses")}
+    OR ${subjectPrefixOf(db)} IN (
+      SELECT text FROM prefixes WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))
+    ${hasTable(db, "recipients") ? isToFoundPerson : ""})`;
 }
 
-/** Finds the numbers of the messages that contain every term, newest first. */
-function findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Array<number> {
+/** Finds the numbers of the messages that contain every term, newest first, as they are needed. */
+function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generator<number> {
   const mailboxes = readMailboxCatalog(db).filter(({ accountId }) =>
     query.accountIds.includes(accountId),
   );
-  const terms = [...new Set(query.terms.map(toFoldedTerm))].slice(0, MAX_TERMS);
-  db.function("find_terms", (text) => {
-    if (query.isSuperseded()) return 0;
-    const foldedText = ` ${foldText(String(text))} `;
-    return terms.reduce(
-      (found, term, index) => found + (foldedText.includes(` ${term}`) ? 2 ** index : 0),
-      0,
-    );
-  });
-  db.aggregate("combine_terms", {
-    start: 0,
-    step: (found, terms) => Number(found) | Number(terms),
-  });
-  const prefix = subjectPrefixOf(db);
-  const statement = db.prepare(
-    `WITH subject_terms AS MATERIALIZED (${rowsWithTerms("subjects", "subject", terms.length)}),
-       prefix_terms AS MATERIALIZED (
-         SELECT prefix, find_terms(substr(prefix, 1, ${String(MAX_TEXT_LENGTH)})) AS terms
-         FROM (SELECT DISTINCT ${prefix} AS prefix FROM messages m) WHERE terms > 0),
-       summary_terms AS MATERIALIZED (${rowsWithTerms("summaries", "summary", terms.length)}),
-       person_terms AS MATERIALIZED (${rowsWithTerms("addresses", "concat_ws(' ', comment, address)", terms.length)}),
-       recipient_terms AS MATERIALIZED (${recipientsWithTerms(db, mailboxes, query.ownAddresses)})
-     SELECT m.ROWID AS rowId FROM messages m
-     LEFT JOIN subject_terms subject ON subject.id = m.subject
-     LEFT JOIN prefix_terms prefix ON prefix.prefix = ${prefix}
-     LEFT JOIN summary_terms summary ON summary.id = m.summary
-     LEFT JOIN person_terms sender ON sender.id = m.sender
-     LEFT JOIN recipient_terms recipient ON recipient.id = m.ROWID
-     WHERE ${isShownMail(db, mailboxes)}
-       AND (coalesce(subject.terms, 0) | coalesce(prefix.terms, 0)
-         | coalesce(summary.terms, 0) | coalesce(sender.terms, 0)
-         | coalesce(recipient.terms, 0)) = :every
-     ORDER BY m.date_received DESC`,
-  );
-  const patterns = terms.map((term, index) => [
-    `pattern${String(index)}`,
-    `%${term.replaceAll(" ", "%")}%`,
+  const sentMailboxes = mailboxes.filter(({ role }) => role === "sent");
+  const ownIds = sqlAll<{ readonly id: number }>(
+    db,
+    `SELECT ROWID AS id FROM addresses
+     WHERE lower(address) IN (SELECT value FROM json_each(?))`,
+    JSON.stringify([...query.ownAddresses]),
+  ).map(({ id }) => id);
+  const isSent = `(${isInMailboxes(db, sentMailboxes)} OR m.sender IN (${ownIds.join(",")}))`;
+  const starts = [...new Set(query.terms.map(toFoldedTerm))].slice(0, MAX_TERMS);
+  const params = starts.flatMap((start, index) => [
+    [`start${String(index)}`, ` ${start}`],
+    [`words${String(index)}`, start.endsWith(" ") ? `"${start}"` : `"${start}"*`],
   ]);
-  const every = 2 ** terms.length - 1;
-  return statement
-    .all({ ...Object.fromEntries(patterns), every })
-    .map((row) => Number(row["rowId"]));
+  const rows = db
+    .prepare(
+      `SELECT m.ROWID AS rowId FROM messages m
+       WHERE ${starts.map((_, index) => hasTerm(db, isSent, index)).join(" AND ")}
+         AND ${isShownMail(db, mailboxes)}
+       ORDER BY m.date_received DESC`,
+    )
+    .iterate(Object.fromEntries(params));
+  for (const row of rows) yield Number(row["rowId"]);
+}
+
+/** Splits numbers into batches without asking for more of them than the batch in use. */
+function* inBatches(rowIds: Iterable<number>): Generator<Array<number>> {
+  let batch: Array<number> = [];
+  for (const rowId of rowIds) {
+    batch.push(rowId);
+    if (batch.length < BATCH_SIZE) continue;
+    yield batch;
+    batch = [];
+  }
+  if (batch.length > 0) yield batch;
 }
 
 /**
@@ -147,19 +109,17 @@ function findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Array<num
 export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecord> {
   const found = findEnvelopeIndex();
   if (found === undefined) return [];
-  const search = (db: DatabaseSync): Array<MailEnvelopeRecord> => {
-    const rowIds = findMatchingRowIds(db, query);
+  return withMailWordIndex(found.indexPath, (db) => {
     const matches: Array<MailEnvelopeRecord> = [];
-    for (let start = 0; start < rowIds.length; start += BATCH_SIZE) {
-      if (matches.length >= MAX_MATCHES || query.isSuperseded()) break;
-      const batch = readEnvelopesByRowId(db, rowIds.slice(start, start + BATCH_SIZE))
+    for (const rowIds of inBatches(findMatchingRowIds(db, query))) {
+      const batch = readEnvelopesByRowId(db, rowIds)
         .filter((env) => !query.isLeftOut(env))
         .sort((a, b) => b.dateReceivedMs - a.dateReceivedMs);
       for (const env of batch) {
         if (!matches.some((match) => areCopies(match, env))) matches.push(env);
       }
+      if (matches.length >= MAX_MATCHES || query.isSuperseded()) break;
     }
     return matches.slice(0, MAX_MATCHES);
-  };
-  return withEnvelopeIndex(found.indexPath, search, BACKGROUND_LOCK_WAIT_MS);
+  });
 }
