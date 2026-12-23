@@ -14,13 +14,18 @@ import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 const ITEM_CLASS =
   "mx-2.5 flex h-[44px] w-[calc(100%-20px)] cursor-pointer items-center justify-between gap-3 rounded-[9px] px-2.5 text-left text-[13.5px] transition-colors";
 
-function UtilityGroup(props: {
-  readonly utilities: ReadonlyArray<PaletteUtilityEntry>;
+interface PaletteGroupProps {
   readonly startIdx: number;
   readonly activeIndex: number;
   readonly onHoverIndex: (idx: number) => void;
   readonly onRunIndex: (idx: number) => void;
-}) {
+}
+
+function UtilityGroup(
+  props: PaletteGroupProps & {
+    readonly utilities: ReadonlyArray<PaletteUtilityEntry>;
+  },
+) {
   if (props.utilities.length === 0) return null;
   return (
     <div>
@@ -92,13 +97,11 @@ function BestMatchRow(props: {
   );
 }
 
-function RelatedHitsGroup(props: {
-  readonly hits: GlobalSearchResponse["related"];
-  readonly startIdx: number;
-  readonly activeIndex: number;
-  readonly onHoverIndex: (idx: number) => void;
-  readonly onRunIndex: (idx: number) => void;
-}) {
+function RelatedHitsGroup(
+  props: PaletteGroupProps & {
+    readonly hits: GlobalSearchResponse["related"];
+  },
+) {
   if (props.hits.length === 0) return null;
   return (
     <div>
@@ -143,69 +146,70 @@ function RelatedHitsGroup(props: {
   );
 }
 
-function ChannelsAndAttachmentsGroups(props: {
-  readonly result: GlobalSearchResponse;
-  readonly channelsStart: number;
-  readonly attachmentsStart: number;
-  readonly activeIndex: number;
-  readonly onHoverIndex: (idx: number) => void;
-  readonly onRunIndex: (idx: number) => void;
-}) {
+function ChannelsGroup(
+  props: PaletteGroupProps & {
+    readonly channels: GlobalSearchResponse["channels"];
+  },
+) {
+  if (props.channels.length === 0) return null;
   return (
-    <>
-      {props.result.channels.length > 0 && (
-        <div>
-          <div className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">Channels</div>
-          {props.result.channels.map((ch, i) => {
-            const idx = props.channelsStart + i;
-            return (
-              <button
-                key={ch.id}
-                type="button"
-                data-palette-active={props.activeIndex === idx ? "true" : undefined}
-                onMouseMove={() => props.onHoverIndex(idx)}
-                onClick={() => props.onRunIndex(idx)}
-                className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <ChannelEmblem app={ch.source} size="sm" />
-                  <span className="truncate font-medium text-ink">{ch.name}</span>
-                  <span className="truncate text-[12px] text-ink-muted">{ch.workspaceName}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {props.result.attachments.length > 0 && (
-        <div>
-          <div className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">
-            Attachments
-          </div>
-          {props.result.attachments.map((att, i) => {
-            const idx = props.attachmentsStart + i;
-            return (
-              <button
-                key={att.id}
-                type="button"
-                data-palette-active={props.activeIndex === idx ? "true" : undefined}
-                onMouseMove={() => props.onHoverIndex(idx)}
-                onClick={() => props.onRunIndex(idx)}
-                className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Paperclip size={14} className="shrink-0 text-ink-secondary" />
-                  <span className="truncate font-medium text-ink">{att.name}</span>
-                </span>
-                <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">
-                  {att.sizeLabel}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </>
+    <div>
+      <div className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">Channels</div>
+      {props.channels.map((ch, i) => {
+        const idx = props.startIdx + i;
+        return (
+          <button
+            key={ch.id}
+            type="button"
+            data-palette-active={props.activeIndex === idx ? "true" : undefined}
+            onMouseMove={() => props.onHoverIndex(idx)}
+            onClick={() => props.onRunIndex(idx)}
+            className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <ChannelEmblem app={ch.source} size="sm" />
+              <span className="truncate font-medium text-ink">{ch.name}</span>
+              <span className="sr-only">channel</span>
+              <span className="truncate text-[12px] text-ink-muted">{ch.workspaceName}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function AttachmentsGroup(
+  props: PaletteGroupProps & {
+    readonly attachments: GlobalSearchResponse["attachments"];
+  },
+) {
+  if (props.attachments.length === 0) return null;
+  return (
+    <div>
+      <div className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">Attachments</div>
+      {props.attachments.map((att, i) => {
+        const idx = props.startIdx + i;
+        return (
+          <button
+            key={att.id}
+            type="button"
+            data-palette-active={props.activeIndex === idx ? "true" : undefined}
+            onMouseMove={() => props.onHoverIndex(idx)}
+            onClick={() => props.onRunIndex(idx)}
+            className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <Paperclip size={14} className="shrink-0 text-ink-secondary" />
+              <span className="truncate font-medium text-ink">{att.name}</span>
+            </span>
+            <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">
+              {att.sizeLabel}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -258,6 +262,13 @@ export function CommandPaletteHits(props: {
       )}
       {result !== null && (
         <>
+          <ChannelsGroup
+            channels={result.channels}
+            startIdx={offsets.channelsStart}
+            activeIndex={props.activeIndex}
+            onHoverIndex={props.onHoverIndex}
+            onRunIndex={runAt}
+          />
           <RelatedHitsGroup
             hits={result.related}
             startIdx={offsets.relatedStart}
@@ -265,10 +276,9 @@ export function CommandPaletteHits(props: {
             onHoverIndex={props.onHoverIndex}
             onRunIndex={runAt}
           />
-          <ChannelsAndAttachmentsGroups
-            result={result}
-            channelsStart={offsets.channelsStart}
-            attachmentsStart={offsets.attachmentsStart}
+          <AttachmentsGroup
+            attachments={result.attachments}
+            startIdx={offsets.attachmentsStart}
             activeIndex={props.activeIndex}
             onHoverIndex={props.onHoverIndex}
             onRunIndex={runAt}

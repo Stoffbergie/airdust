@@ -142,9 +142,9 @@ export function computePaletteOffsets(
   utilities: PaletteUtilityMatches,
 ): PaletteOffsets {
   const bestIdx = utilities.named.length;
-  const relatedStart = bestIdx + (result?.bestMatch !== undefined ? 1 : 0);
-  const channelsStart = relatedStart + (result?.related.length ?? 0);
-  const attachmentsStart = channelsStart + (result?.channels.length ?? 0);
+  const channelsStart = bestIdx + (result?.bestMatch !== undefined ? 1 : 0);
+  const relatedStart = channelsStart + (result?.channels.length ?? 0);
+  const attachmentsStart = relatedStart + (result?.related.length ?? 0);
   const relatedUtilitiesStart = attachmentsStart + (result?.attachments.length ?? 0);
   return {
     bestIdx,
@@ -242,7 +242,6 @@ export function buildFlatPaletteActions(
       const hit = result.bestMatch;
       actions.push(toHitAction(hit));
     }
-    actions.push(...result.related.map(toHitAction));
     for (const ch of result.channels) {
       actions.push({
         key: `ch:${ch.id}`,
@@ -252,6 +251,7 @@ export function buildFlatPaletteActions(
         },
       });
     }
+    actions.push(...result.related.map(toHitAction));
     for (const att of result.attachments) {
       actions.push({
         key: `att:${att.id}`,
