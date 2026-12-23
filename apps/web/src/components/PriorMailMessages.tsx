@@ -3,8 +3,8 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
-import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
+import { isMessageOpened } from "../lib/openedMessage.ts";
 import { useMailMessage } from "../lib/useMailMessage.ts";
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
@@ -40,7 +40,8 @@ function PriorMessageRow(props: {
 }) {
   const { inboxId, message, defaultOpen, isOpened } = props;
   const rowRef = useRef<HTMLDivElement>(null);
-  const [isOpen, setIsOpen] = useState(defaultOpen);
+  const [chosenOpen, setChosenOpen] = useState<boolean>();
+  const isOpen = chosenOpen ?? defaultOpen;
   const opened = useMailMessage(inboxId, message, isOpen);
   const isLoaded = opened.message !== undefined || opened.hasFailed;
   const hasScrolled = useRef(false);
@@ -53,7 +54,7 @@ function PriorMessageRow(props: {
     <Collapsible
       ref={rowRef}
       open={isOpen}
-      onOpenChange={setIsOpen}
+      onOpenChange={setChosenOpen}
       className="-mx-2 mt-3 border-b border-hairline px-2"
     >
       <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between gap-3 py-2.5 text-left text-[13px] text-ink-secondary hover:text-ink">
@@ -96,22 +97,17 @@ function PriorMessageRow(props: {
   );
 }
 
-/** Whether a search result meant this message. */
-function isMessageOpened(message: MailThreadMessage, openedMessageId: string | null): boolean {
-  return rowIdOfShownMessage(message.id) === openedMessageId;
-}
-
 /**
  * The earlier messages of a conversation, each folded to a line until it is opened. The one opened
- * from a search result starts open, and so does the newest one received, so my own later answer
- * never hides what I came to read.
+ * from a search result starts open, and so does the one to answer, so my own later answer never
+ * hides what I came to read.
  */
 export function PriorMailMessages(props: {
   readonly inboxId: string;
   readonly messages: ReadonlyArray<MailThreadMessage>;
   readonly openedMessageId: string | null;
+  readonly messageToAnswerId: string | undefined;
 }) {
-  const newestReceived = props.messages.findLast((message) => !message.isSelf);
   return props.messages.slice(0, -1).map((message) => {
     const isOpened = isMessageOpened(message, props.openedMessageId);
     return (
@@ -119,7 +115,7 @@ export function PriorMailMessages(props: {
         key={`${message.id}:${String(isOpened)}`}
         inboxId={props.inboxId}
         message={message}
-        defaultOpen={isOpened || message.id === newestReceived?.id}
+        defaultOpen={isOpened || message.id === props.messageToAnswerId}
         isOpened={isOpened}
       />
     );

@@ -4,25 +4,20 @@ import { findShownMessage, rowIdOfShownMessage } from "@airdust/shared/mailMessa
 import { readShownMessage } from "../adapters/mail/attachmentReader.ts";
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
-import { queryMailThreadDetail, queryMailThreadMessage } from "../store/MailDetailQuery.ts";
-import { sqlAll, sqlGet } from "../store/queryRows.ts";
-import type { StoreDb } from "../store/StoreDb.ts";
 import {
-  formatMailAddresses,
-  type MailAddress,
-  parseMailAddresses,
-  withoutAddresses,
-} from "./mailAddresses.ts";
+  type AuthoredMailThread,
+  queryMailThreadDetail,
+  queryMailThreadMessage,
+} from "../store/MailDetailQuery.ts";
+import type { AuthoredMailMessage } from "../store/MailThreadMessages.ts";
+import { type MailAuthor, queryOwnMailAddresses } from "../store/ownMail.ts";
+import { sqlGet } from "../store/queryRows.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+import { formatMailAddresses, type MailAddress, withoutAddresses } from "./mailAddresses.ts";
+import { findAskedFor, type MailParties, namesAddress, readMailParties } from "./mailParties.ts";
 
 const LOCAL_MESSAGE_ID_RE = /@airdust\.local>$/i;
 const MESSAGE_ID_RE = /<[^<>\s]+>/g;
-const GROUP_LABEL = /(?<=^|[,;])(?:"(?:\\.|[^"\\])*"|[^"\\,;:<>@()])+:/;
-const QUOTED_TEXT = /(?<!\\)"(?:\\.|[^"\\])*"/;
-const TRAILING_COMMENT = /(?<!\\)\((?:\\.|[^()\\])*\)(?=\s*(?:[,;]|$))/;
-const LABELS_AND_COMMENTS_RE = new RegExp(
-  `${GROUP_LABEL.source}|(${QUOTED_TEXT.source})|${TRAILING_COMMENT.source}`,
-  "g",
-);
 
 /** Subject and threading headers of the message being answered. */
 export interface ReplyThreading {
@@ -31,46 +26,52 @@ export interface ReplyThreading {
   readonly references: string;
 }
 
-/** Parses one address header, without its group labels and comments, and decodes the names. */
-export function headerAddresses(
-  headers: ReadonlyMap<string, string>,
-  name: string,
-): Array<MailAddress> {
-  const list = (headers.get(name) ?? "").replace(
-    LABELS_AND_COMMENTS_RE,
-    (_match, quoted: string | undefined) => quoted ?? "",
-  );
-  return parseMailAddresses(list).addresses.map((entry) => ({
-    name: decodeMimeHeaderWord(entry.name),
-    address: entry.address,
-  }));
-}
-
 function readMessageHeaders(store: StoreDb, itemId: string): ReadonlyMap<string, string> {
   return readShownMessage(store, itemId)?.headers ?? new Map();
 }
 
-function ownMailAddresses(store: StoreDb): Array<string> {
-  return sqlAll<{ readonly address: string }>(
-    store.db,
-    `SELECT address FROM accounts WHERE source = 'mail'`,
-  ).map((row) => row.address);
+/**
+ * Who a reply goes to. A Reply-To naming someone else wins, also on a website form sent in my name,
+ * but not on a mail I wrote to other people. My own mail is followed up with the people it went to.
+ * Between accounts of mine it goes to the other account, and so does a mail from one that names
+ * none of the addresses I am known by, because the address in it may be mine too. Reply all always
+ * includes that other account.
+ */
+function resolveReply(
+  parties: MailParties,
+  own: ReadonlyArray<string>,
+  author: MailAuthor,
+): Array<MailAddress> {
+  const { sender, to, cc } = parties;
+  const askedFor = findAskedFor(parties, own, author);
+  if (askedFor.length > 0) return askedFor;
+  const otherPeople = withoutAddresses(to, own);
+  if (author === "sent" || author === "this-account") {
+    const choices = [
+      otherPeople,
+      withoutAddresses(cc, own),
+      withoutAddresses(to, [sender.address]),
+    ];
+    return choices.find((people) => people.length > 0) ?? [sender];
+  }
+  const receivers = withoutAddresses([...to, ...cc], [sender.address]);
+  const namesMe = own.some((address) => namesAddress(receivers, address));
+  const isToOthersAndMe = author === "other-account" && namesMe && otherPeople.length > 0;
+  return isToOthersAndMe ? otherPeople : [sender];
 }
 
 function resolveReplyTargets(
-  headers: ReadonlyMap<string, string>,
-  sender: MailAddress,
-  own: ReadonlyArray<string>,
+  parties: MailParties,
+  accountAddresses: ReadonlySet<string>,
+  author: MailAuthor,
 ): MailReplyTargets {
-  const to = headerAddresses(headers, "to");
-  const cc = headerAddresses(headers, "cc");
-  const replyTo = withoutAddresses(headerAddresses(headers, "reply-to"), own);
-  const sentByMe = own.some((address) => address.toLowerCase() === sender.address.toLowerCase());
-  let reply = replyTo;
-  if (reply.length === 0) reply = sentByMe ? withoutAddresses(to, own) : [sender];
-  if (reply.length === 0) reply = [sender];
-  const everyoneTo = withoutAddresses([...reply, ...to], own);
-  const allTo = everyoneTo.length > 0 ? everyoneTo : reply;
+  const { sender, to, cc } = parties;
+  const isSenderMe = author === "sent" && !namesAddress([...to, ...cc], sender.address);
+  const own = isSenderMe ? [...accountAddresses, sender.address] : [...accountAddresses];
+  const reply = resolveReply(parties, own, author);
+  const isAsked = findAskedFor(parties, own, author).length > 0;
+  const otherAccount = author === "other-account" && !isAsked ? [sender] : [];
+  const allTo = withoutAddresses([...reply, ...withoutAddresses(to, own), ...otherAccount], []);
   const allCc = withoutAddresses(cc, [...own, ...allTo.map((entry) => entry.address)]);
   return {
     reply: formatMailAddresses(reply),
@@ -83,19 +84,19 @@ function resolveReplyTargets(
 /** Works out who a reply to this message goes to, from its own headers. */
 export function queryReplyTargets(
   store: StoreDb,
-  message: MailThreadMessage,
+  message: AuthoredMailMessage,
 ): MailReplyTargets | undefined {
   const headers = readMessageHeaders(store, message.id);
-  const fromHeader = headerAddresses(headers, "from")[0];
-  const sender = fromHeader ?? parseMailAddresses(message.senderEmail).addresses[0];
-  if (sender === undefined) return undefined;
-  const targets = resolveReplyTargets(headers, sender, ownMailAddresses(store));
+  const parties = readMailParties(headers, message.senderEmail);
+  if (parties === undefined) return undefined;
+  const targets = resolveReplyTargets(parties, queryOwnMailAddresses(store.db), message.author);
   return { ...targets, isSenderOnly: headers.size === 0 && message.isPartial };
 }
 
-function withReplyTargets(store: StoreDb, message: MailThreadMessage): MailThreadMessage {
-  if (message.isDeferred === true) return message;
-  return { ...message, replyTargets: queryReplyTargets(store, message) };
+function withReplyTargets(store: StoreDb, message: AuthoredMailMessage): MailThreadMessage {
+  const { author: _author, ...shown } = message;
+  if (message.isDeferred === true) return shown;
+  return { ...shown, replyTargets: queryReplyTargets(store, message) };
 }
 
 /** Loads a mail thread with the recipients of a reply to each message that carries its body. */
@@ -121,12 +122,13 @@ export function queryMailMessageWithReplyTargets(
   return message && withReplyTargets(store, message);
 }
 
-/** Returns the message with this id, or the newest one when none was asked for. */
+/** Returns the message with this id, or the one to answer when none was asked for. */
 export function findThreadMessage(
-  messages: ReadonlyArray<MailThreadMessage> = [],
+  detail: AuthoredMailThread | undefined,
   itemId: string | undefined,
-): MailThreadMessage {
-  const message = itemId === undefined ? messages.at(-1) : findShownMessage(messages, itemId);
+): AuthoredMailMessage {
+  const wantedId = itemId ?? detail?.messageToAnswerId ?? "";
+  const message = findShownMessage(detail?.messages ?? [], wantedId);
   if (message === undefined) throw new Error("This message is no longer available");
   return message;
 }

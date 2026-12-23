@@ -65,7 +65,6 @@ export function planMailSync(
   options: {
     readonly isFixture: boolean;
     readonly isOutdated: boolean;
-    readonly ownAddressOf: (accountId: string) => string;
     readonly isBodyComplete: (env: MailEnvelopeRecord, bodyRef: string | null) => boolean;
   },
 ): MailSyncPlan {
@@ -89,7 +88,7 @@ export function planMailSync(
     else if (!options.isBodyComplete(env, stored.body_ref)) {
       reread.push({ env, bodyRef: stored.body_ref });
     }
-    const flagsMask = mailFlagsMask(env, options.ownAddressOf(env.accountId));
+    const flagsMask = mailFlagsMask(env);
     if (flagsMask !== stored.flags_mask) reflag.push({ id: stored.id, flagsMask });
   }
   const keptRowIds = new Set(envelopes.map((env) => String(env.rowId)));

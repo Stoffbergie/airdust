@@ -1,11 +1,18 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
-import type { MailThreadDetail, MailThreadMessage } from "@airdust/contracts";
+import type { MailThreadDetail } from "@airdust/contracts";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { listFileNames } from "../outbox/outgoingFiles.ts";
-import { mapLiveMessage, queryThreadMessage, queryThreadMessages } from "./MailThreadMessages.ts";
+import {
+  type AuthoredMailMessage,
+  mapLiveMessage,
+  queryShownThread,
+  queryThreadMessage,
+  type ShownThread,
+} from "./MailThreadMessages.ts";
+import { queryOwnMailAddresses, resolveMailAuthor } from "./ownMail.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 function formatOutboxStatusLabel(state: string): string {
@@ -17,22 +24,37 @@ function formatOutboxStatusLabel(state: string): string {
   return "Not sent";
 }
 
-function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
-  const stagedRows = sqlAll<{
-    readonly id: string;
-    readonly account_id: string;
-    readonly account_address: string;
-    readonly state: string;
-    readonly provider_ref: string | null;
-    readonly payload_json: string;
-  }>(
+interface StagedReplyRow {
+  readonly id: string;
+  readonly account_id: string;
+  readonly account_address: string;
+  readonly state: string;
+  readonly provider_ref: string | null;
+  readonly payload_json: string;
+}
+
+/** Whether Mail's copy takes the place of a reply, which has to keep its buttons until it is out. */
+function isShownAsSent(row: StagedReplyRow, hasCopyOf: ShownThread["hasCopyOf"]): boolean {
+  if (row.state !== "confirmed" && row.state !== "dispatching") return false;
+  const { messageId } = parseJsonSafe<{ readonly messageId?: string }>(row.payload_json, {});
+  return hasCopyOf(messageId ?? row.provider_ref ?? "");
+}
+
+/** The replies written here, without those whose sent copy is already among the shown messages. */
+function queryStagedMailReplies(
+  db: DatabaseSync,
+  inboxId: string,
+  hasCopyOf: ShownThread["hasCopyOf"],
+) {
+  const stagedRows = sqlAll<StagedReplyRow>(
     db,
     `SELECT id, account_id, account_address, state, provider_ref, payload_json FROM outbox
      WHERE kind = 'mail_reply' AND state != 'cancelled' AND payload_json LIKE ?
      ORDER BY created_at ASC`,
     `%"inboxId":"${inboxId}"%`,
   );
-  return stagedRows.map((r) => {
+  const rows = stagedRows.filter((row) => !isShownAsSent(row, hasCopyOf));
+  return rows.map((r) => {
     const parsed = parseJsonSafe<{
       readonly body?: string;
       readonly recipients?: string;
@@ -58,11 +80,16 @@ function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
   });
 }
 
+/** A mail thread, with whose mail each message is. */
+export interface AuthoredMailThread extends MailThreadDetail {
+  readonly messages: ReadonlyArray<AuthoredMailMessage>;
+}
+
 function queryFolderMessageDetail(
   db: DatabaseSync,
   inboxId: string,
   nowMs: number,
-): MailThreadDetail | undefined {
+): AuthoredMailThread | undefined {
   const env = readShownFolderMessage(inboxId);
   if (env === undefined) return undefined;
   const account = sqlGet<{
@@ -77,7 +104,8 @@ function queryFolderMessageDetail(
   );
   if (account === undefined || account.enabled !== 1) return undefined;
   const fallbackTo = account.address || account.label || env.accountId;
-  const message = mapLiveMessage({ db, fallbackTo, nowMs }, env);
+  const author = resolveMailAuthor(env, fallbackTo, queryOwnMailAddresses(db));
+  const message = mapLiveMessage({ db, fallbackTo, nowMs }, env, { author, withBody: true });
   return {
     inboxId,
     threadId: inboxId,
@@ -88,7 +116,8 @@ function queryFolderMessageDetail(
     subject: env.subject || "(no subject)",
     replyAllCount: Math.max(1, message.toList.length + message.ccList.length),
     messages: [message],
-    stagedReplies: queryStagedMailReplies(db, inboxId),
+    messageToAnswerId: message.id,
+    stagedReplies: queryStagedMailReplies(db, inboxId, () => false),
   };
 }
 
@@ -117,12 +146,12 @@ export function queryMailThreadDetail(
   db: DatabaseSync,
   inboxId: string,
   nowMs = Date.now(),
-): MailThreadDetail | undefined {
+): AuthoredMailThread | undefined {
   if (inboxId.startsWith("folder-row-")) return queryFolderMessageDetail(db, inboxId, nowMs);
   const inbox = queryInboxThread(db, inboxId);
   if (inbox === undefined) return undefined;
   const fallbackTo = inbox.address ?? inbox.account_label;
-  const messages = queryThreadMessages(
+  const { messages, hasCopyOf, messageToAnswerId } = queryShownThread(
     { db, fallbackTo, nowMs },
     { threadId: inbox.thread_id, accountId: inbox.account_id },
   );
@@ -137,7 +166,8 @@ export function queryMailThreadDetail(
     subject: inbox.title,
     replyAllCount: Math.max(1, (lastMsg?.toList.length ?? 1) + (lastMsg?.ccList.length ?? 0)),
     messages,
-    stagedReplies: queryStagedMailReplies(db, inboxId),
+    messageToAnswerId,
+    stagedReplies: queryStagedMailReplies(db, inboxId, hasCopyOf),
   };
 }
 
@@ -147,7 +177,7 @@ export function queryMailThreadMessage(
   inboxId: string,
   messageId: string,
   nowMs: number,
-): MailThreadMessage | undefined {
+): AuthoredMailMessage | undefined {
   const inbox = queryInboxThread(db, inboxId);
   if (inbox === undefined) return undefined;
   return queryThreadMessage(

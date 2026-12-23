@@ -45,7 +45,11 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
     return reportStaged(ctx, staged);
   },
   "mail.prepareForward": (ctx, p) =>
-    prepareForward(ctx.store, ctx.dataDir, str(p, "inboxId"), optStr(p, "itemId")),
+    prepareForward(ctx.store, ctx.dataDir, {
+      inboxId: str(p, "inboxId"),
+      itemId: optStr(p, "itemId"),
+      openedItemId: optStr(p, "openedItemId"),
+    }),
   "mail.stageNew": (ctx, p) => {
     const staged = stageNewMail(ctx.store, {
       ...resolveMailAccount(ctx.store, p),

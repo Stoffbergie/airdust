@@ -27,7 +27,7 @@ export function stageReplyToThread(
 ): { readonly outboxId: string; readonly state: string } {
   const { replyToItemId, ...reply } = input;
   const detail = queryMailThreadDetail(store.db, input.inboxId);
-  const answered = findThreadMessage(detail?.messages, replyToItemId);
+  const answered = findThreadMessage(detail, replyToItemId);
   const threading = queryReplyThreading(store, answered.id, detail?.subject ?? "");
   return stageMailReply(store, {
     ...reply,

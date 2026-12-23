@@ -7,7 +7,12 @@ import { readMailConversation } from "../adapters/mail/mailConversation.ts";
 import type { FolderEnvelopeDetailRow } from "../adapters/mail/mailFolderEnvelope.ts";
 import { shownFolderMessageId, shownMessageId } from "../adapters/mail/mailIdentity.ts";
 import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
-import type { CurrentMailMessage, StoredMailFile } from "../adapters/mail/storedMailFiles.ts";
+import {
+  bareMessageId,
+  type CurrentMailMessage,
+  type StoredMailFile,
+} from "../adapters/mail/storedMailFiles.ts";
+import { isFormForMe } from "../outbox/mailParties.ts";
 import {
   type HydratedMailBody,
   deferredMailBody,
@@ -15,6 +20,12 @@ import {
   hydrateStoredMailBody,
   missingMailBody,
 } from "./MailBodyHydrator.ts";
+import {
+  type MailAuthor,
+  pickMailToAnswer,
+  queryOwnMailAddresses,
+  resolveMailAuthor,
+} from "./ownMail.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 
 interface RawMailItemRow extends StoredMailFile {
@@ -27,7 +38,6 @@ interface RawMailItemRow extends StoredMailFile {
   readonly subject: string;
   readonly snippet: string;
   readonly body_state: number;
-  readonly flags_mask: number;
 }
 
 function queryItemAttachments(db: DatabaseSync, itemId: string): Array<AttachmentView> {
@@ -104,12 +114,20 @@ function readLiveBody(env: FolderEnvelopeDetailRow, fallbackTo: string): Hydrate
   return hydrateMailBodyFromEmlx(env.emlxPath, env.rfcMessageId, env.summary, fallbackTo);
 }
 
+/** A message of a thread, with whose mail it is. */
+export type AuthoredMailMessage = MailThreadMessage & { readonly author: MailAuthor };
+
+interface ReadOptions {
+  readonly author: MailAuthor;
+  readonly withBody: boolean;
+}
+
 /** Shows a message straight from Apple Mail that the store does not hold. */
 export function mapLiveMessage(
   { fallbackTo, nowMs }: MailDetailContext,
   env: FolderEnvelopeDetailRow,
-  withBody = true,
-): MailThreadMessage {
+  { author, withBody }: ReadOptions,
+): AuthoredMailMessage {
   const body = withBody ? readLiveBody(env, fallbackTo) : deferredMailBody(fallbackTo);
   const meta = personMeta(env.senderEmail, env.senderName, false);
   return {
@@ -126,7 +144,7 @@ export function mapLiveMessage(
     snippet: env.summary || (body.paragraphs[0] ?? ""),
     bodyParagraphs: body.paragraphs,
     bodyHtml: body.bodyHtml,
-    isSelf: env.senderEmail.toLowerCase() === fallbackTo.toLowerCase(),
+    author,
     isPartial: body.isPartial,
     isDeferred: body.isDeferred,
     attachments: [...(body.parsedAttachments ?? [])],
@@ -136,8 +154,8 @@ export function mapLiveMessage(
 function mapStoredMessage(
   { db, fallbackTo, nowMs }: MailDetailContext,
   row: RawMailItemRow,
-  withBody: boolean,
-): MailThreadMessage {
+  { author, withBody }: ReadOptions,
+): AuthoredMailMessage {
   const body = withBody ? hydrateStoredMailBody(db, row, fallbackTo) : deferredMailBody(fallbackTo);
   const attachments = resolveAttachments(db, row, body.parsedAttachments);
   return {
@@ -155,7 +173,7 @@ function mapStoredMessage(
     snippet: row.snippet,
     bodyParagraphs: body.paragraphs,
     bodyHtml: body.bodyHtml,
-    isSelf: (row.flags_mask & 8) !== 0,
+    author,
     isPartial: body.isPartial,
     isDeferred: body.isDeferred,
     attachments,
@@ -184,17 +202,29 @@ function pickCopies(
 
 interface ThreadEntry {
   readonly id: string;
+  readonly messageId: string;
   readonly createdAt: number;
-  readonly isSelf: boolean;
-  readonly read: (withBody: boolean) => MailThreadMessage;
+  readonly author: MailAuthor;
+  readonly senderEmail: string;
+  readonly snippet: string;
+  readonly locateFile: () => string | undefined;
+  readonly read: (withBody: boolean) => AuthoredMailMessage;
 }
 
-function toLiveEntry(context: MailDetailContext, live: CurrentMailMessage): ThreadEntry {
+function toLiveEntry(
+  context: MailDetailContext,
+  live: CurrentMailMessage,
+  author: MailAuthor,
+): ThreadEntry {
   return {
     id: shownFolderMessageId(live),
+    messageId: live.rfcMessageId,
     createdAt: live.dateReceivedMs,
-    isSelf: live.senderEmail.toLowerCase() === context.fallbackTo.toLowerCase(),
-    read: (withBody) => mapLiveMessage(context, live, withBody),
+    author,
+    senderEmail: live.senderEmail,
+    snippet: live.summary,
+    locateFile: () => live.emlxPath,
+    read: (withBody) => mapLiveMessage(context, live, { author, withBody }),
   };
 }
 
@@ -202,44 +232,80 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
   const rows = sqlAll<RawMailItemRow>(
     context.db,
     `SELECT rowid, id, external_id, account_id, global_key, sender_name, sender_email, sender_initials,
-            sender_tint, sender_avatar_url, created_at, subject, snippet, body_state, body_ref, flags_mask
+            sender_tint, sender_avatar_url, created_at, subject, snippet, body_state, body_ref
      FROM items WHERE thread_id = ? AND account_id = ? ORDER BY created_at DESC`,
     thread.threadId,
     thread.accountId,
   );
   const { messages, locateFile } = readMailConversation(context, rows);
+  const ownAddresses = queryOwnMailAddresses(context.db);
+  const sentIds = new Set(messages.filter((live) => live.inSent).map((live) => live.rfcMessageId));
+  const authorOf = (messageId: string, senderEmail: string) =>
+    resolveMailAuthor(
+      { senderEmail, inSent: sentIds.has(messageId) },
+      context.fallbackTo,
+      ownAddresses,
+    );
   const copies = pickCopies(messages);
-  const entries = rows.map((row): ThreadEntry => ({
-    id: shownMessageId(row),
-    createdAt: row.created_at,
-    isSelf: (row.flags_mask & 8) !== 0,
-    read: (withBody) => {
-      const shown = withBody ? withCurrentFile(row, locateFile(row)) : row;
-      return mapStoredMessage(context, shown, withBody);
-    },
-  }));
+  const entries = rows.map((row): ThreadEntry => {
+    const author = authorOf(row.global_key, row.sender_email);
+    return {
+      id: shownMessageId(row),
+      messageId: row.global_key,
+      createdAt: row.created_at,
+      author,
+      senderEmail: row.sender_email,
+      snippet: row.snippet,
+      locateFile: () => locateFile(row),
+      read: (withBody) => {
+        const shown = withBody ? withCurrentFile(row, locateFile(row)) : row;
+        return mapStoredMessage(context, shown, { author, withBody });
+      },
+    };
+  });
   for (const row of rows) copies.delete(row.global_key);
-  for (const live of copies.values()) entries.push(toLiveEntry(context, live));
+  for (const live of copies.values()) {
+    entries.push(toLiveEntry(context, live, authorOf(live.rfcMessageId, live.senderEmail)));
+  }
   return entries.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/** The messages of a thread, and the one Reply and Forward act on. */
+export interface ShownThread {
+  readonly messages: Array<AuthoredMailMessage>;
+  /** Whether the message with this `Message-ID` is among them, with something to read. */
+  readonly hasCopyOf: (messageId: string) => boolean;
+  readonly messageToAnswerId: string | undefined;
 }
 
 /**
  * The thread's messages, oldest first: the stored ones and the rest Apple Mail keeps elsewhere.
- * Only the newest message, the newest one received and as many of the newest as asked for carry
- * their body; the others are deferred.
+ * Only the newest message, the one to answer and as many of the newest as asked for carry their
+ * body; the others are deferred.
  */
-export function queryThreadMessages(
+export function queryShownThread(
   context: MailDetailContext,
   thread: MailThreadKey,
   options: { readonly newestWithBody: number } = { newestWithBody: 0 },
-): Array<MailThreadMessage> {
+): ShownThread {
   const entries = listThreadEntries(context, thread);
   const newest = entries.at(-1);
-  const newestReceived = entries.findLast((entry) => !entry.isSelf);
+  const ownAddresses = queryOwnMailAddresses(context.db);
+  const toAnswer = pickMailToAnswer(entries, (entry) => isFormForMe(entry, ownAddresses));
   const firstWithBody = entries.length - options.newestWithBody;
-  return entries.map((entry, index) =>
-    entry.read(index >= firstWithBody || entry === newest || entry === newestReceived),
+  const messages = entries.map((entry, index) =>
+    entry.read(index >= firstWithBody || entry === newest || entry === toAnswer),
   );
+  return {
+    messages,
+    hasCopyOf: (messageId) =>
+      entries.some(
+        (entry) =>
+          bareMessageId(entry.messageId) === bareMessageId(messageId) &&
+          (entry.snippet.length > 0 || entry.locateFile() !== undefined),
+      ),
+    messageToAnswerId: toAnswer?.id,
+  };
 }
 
 /** One message of a thread with its body. */
@@ -247,7 +313,7 @@ export function queryThreadMessage(
   context: MailDetailContext,
   thread: MailThreadKey,
   messageId: string,
-): MailThreadMessage | undefined {
+): AuthoredMailMessage | undefined {
   return listThreadEntries(context, thread)
     .find((entry) => entry.id === messageId)
     ?.read(true);

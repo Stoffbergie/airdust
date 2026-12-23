@@ -6,15 +6,22 @@ import { type PreparedEmail, toEmailDraft } from "./savedDrafts.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
+/** What to pass on: the message on screen, or the one search opened while that is still loading. */
+interface ForwardedMessage {
+  readonly inboxId: string;
+  readonly itemId?: string | undefined;
+  readonly openedItemId?: string | undefined;
+}
+
 /** Creates the action that opens a received mail in compose, ready to pass on. */
 export function createForwardMailAction(ctx: Pick<WorkspaceActionContext, "openCompose">) {
   return {
-    forwardMail: async (inboxId: string, itemId?: string): Promise<void> => {
+    forwardMail: async (message: ForwardedMessage): Promise<void> => {
       try {
         const { mail, missingFiles } = await callDaemonRpc<{
           readonly mail: PreparedEmail;
           readonly missingFiles: ReadonlyArray<string>;
-        }>("mail.prepareForward", { inboxId, itemId });
+        }>("mail.prepareForward", { ...message });
         ctx.openCompose(toEmailDraft(mail), { onlyIfNothingIsOpen: true });
         if (missingFiles.length > 0) {
           toast(`Not attached, Mail has not downloaded it: ${missingFiles.join(", ")}`);

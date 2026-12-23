@@ -75,7 +75,9 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setActiveModal("snooze");
       }}
       onCancelOutbox={(outboxId, inboxId) => void ws.cancelOutboxItem(outboxId, inboxId)}
-      onForwardMail={(inboxId, itemId) => void ws.forwardMail(inboxId, itemId)}
+      onForwardMail={(inboxId, itemId) =>
+        void ws.forwardMail({ inboxId, itemId, openedItemId: ws.inspectedHistoryId ?? undefined })
+      }
       onSendHeldMail={(outboxId, inboxId) => void ws.sendHeldMail(outboxId, inboxId)}
       onEditHeldMail={(outboxId, inboxId) => void ws.editHeldMail(outboxId, inboxId)}
       onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}

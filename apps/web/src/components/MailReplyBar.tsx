@@ -37,6 +37,7 @@ function ReplyNotice(props: {
 export function MailReplyBar(props: {
   readonly inboxId: string;
   readonly messages: ReadonlyArray<MailThreadMessage>;
+  readonly messageToAnswerId: string | undefined;
   readonly accountAddress: string;
   readonly allowSend: boolean;
   readonly inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -45,7 +46,7 @@ export function MailReplyBar(props: {
 }) {
   const draftKey = `mail:${props.inboxId}`;
   const { answeredItemId, update } = useSavedReply(draftKey);
-  const newest = props.messages.at(-1);
+  const newest = props.messages.find((message) => message.id === props.messageToAnswerId);
   const answered =
     answeredItemId === undefined ? newest : findShownMessage(props.messages, answeredItemId);
   const opened = useMailMessage(props.inboxId, answered, true);

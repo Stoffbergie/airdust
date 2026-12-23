@@ -1,0 +1,89 @@
+import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
+import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
+import type { MailAuthor } from "../store/ownMail.ts";
+import { type MailAddress, parseMailAddresses, withoutAddresses } from "./mailAddresses.ts";
+
+const GROUP_LABEL = /(?<=^|[,;])(?:"(?:\\.|[^"\\])*"|[^"\\,;:<>@()])+:/;
+const QUOTED_TEXT = /(?<!\\)"(?:\\.|[^"\\])*"/;
+const TRAILING_COMMENT = /(?<!\\)\((?:\\.|[^()\\])*\)(?=\s*(?:[,;]|$))/;
+const LABELS_AND_COMMENTS_RE = new RegExp(
+  `${GROUP_LABEL.source}|(${QUOTED_TEXT.source})|${TRAILING_COMMENT.source}`,
+  "g",
+);
+
+/** Parses one address header, without its group labels and comments, and decodes the names. */
+export function headerAddresses(
+  headers: ReadonlyMap<string, string>,
+  name: string,
+): Array<MailAddress> {
+  const list = (headers.get(name) ?? "").replace(
+    LABELS_AND_COMMENTS_RE,
+    (_match, quoted: string | undefined) => quoted ?? "",
+  );
+  return parseMailAddresses(list).addresses.map((entry) => ({
+    name: decodeMimeHeaderWord(entry.name),
+    address: entry.address,
+  }));
+}
+
+/** Everyone the headers of a message name. */
+export interface MailParties {
+  readonly sender: MailAddress;
+  readonly replyTo: ReadonlyArray<MailAddress>;
+  readonly to: ReadonlyArray<MailAddress>;
+  readonly cc: ReadonlyArray<MailAddress>;
+}
+
+/** Whether an address is among these people. */
+export function namesAddress(people: ReadonlyArray<MailAddress>, address: string): boolean {
+  return people.some((person) => person.address.toLowerCase() === address.toLowerCase());
+}
+
+/** Reads everyone a message names. The sender may be known when its headers are not. */
+export function readMailParties(
+  headers: ReadonlyMap<string, string>,
+  senderEmail: string,
+): MailParties | undefined {
+  const sender =
+    headerAddresses(headers, "from")[0] ?? parseMailAddresses(senderEmail).addresses[0];
+  if (sender === undefined) return undefined;
+  return {
+    sender,
+    replyTo: headerAddresses(headers, "reply-to"),
+    to: headerAddresses(headers, "to"),
+    cc: headerAddresses(headers, "cc"),
+  };
+}
+
+/**
+ * Who a Reply-To names besides me, as on a website form sent in my name. On a mail I wrote to other
+ * people it only says where they answer me.
+ */
+export function findAskedFor(
+  { sender, replyTo, to }: MailParties,
+  own: ReadonlyArray<string>,
+  author: MailAuthor,
+): Array<MailAddress> {
+  const isWrittenToOthers = author === "sent" && !namesAddress(to, sender.address);
+  return isWrittenToOthers ? [] : withoutAddresses(replyTo, own);
+}
+
+/** Whether a mail in my name, as from a website form, asks to answer someone else. */
+export function isFormForMe(
+  mail: {
+    readonly messageId: string;
+    readonly senderEmail: string;
+    readonly author: MailAuthor;
+    readonly locateFile: () => string | undefined;
+  },
+  own: ReadonlySet<string>,
+): boolean {
+  try {
+    const path = mail.locateFile();
+    const headers = path && readMessageFile(path, mail.messageId)?.headers;
+    const parties = headers && readMailParties(headers, mail.senderEmail);
+    return parties ? findAskedFor(parties, [...own], mail.author).length > 0 : false;
+  } catch {
+    return false;
+  }
+}

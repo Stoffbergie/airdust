@@ -56,7 +56,8 @@ function readCurrentCopies(
   }
 }
 
-function bareMessageId(messageId: string): string {
+/** A `Message-ID` without the brackets and spaces that not every program writes. */
+export function bareMessageId(messageId: string): string {
   const bare = /<([^<>]+)>/.exec(messageId)?.[1] ?? messageId;
   return bare.replace(/\s+/g, "");
 }

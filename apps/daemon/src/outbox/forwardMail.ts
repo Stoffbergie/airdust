@@ -1,6 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
+import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
+
 import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
 import type { ParsedEmlxAttachment } from "../adapters/mail/emlxParser.ts";
 import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
@@ -29,15 +31,26 @@ function copyAttachments(
   return { files, missingFiles };
 }
 
-/** Prepares an unsent mail that passes on one message of a thread, the newest by default. */
+/** Which message of a thread to pass on. Search opens a message by its id without the ending. */
+interface ForwardRequest {
+  readonly inboxId: string;
+  readonly itemId: string | undefined;
+  readonly openedItemId: string | undefined;
+}
+
+/**
+ * Prepares an unsent mail that passes on one message of a thread: the one asked for, else the one
+ * search opened, else the one to answer.
+ */
 export function prepareForward(
   store: StoreDb,
   dataDir: string,
-  inboxId: string,
-  itemId: string | undefined,
+  { inboxId, itemId, openedItemId }: ForwardRequest,
 ) {
   const detail = queryMailThreadDetail(store.db, inboxId);
-  const message = findThreadMessage(detail?.messages, itemId);
+  const opened = detail?.messages.find(({ id }) => rowIdOfShownMessage(id) === openedItemId);
+  const openedMailId = openedItemId === inboxId ? undefined : openedItemId;
+  const message = findThreadMessage(detail, itemId ?? opened?.id ?? openedMailId);
   const forwarded = readForwardedMail(store, message.id);
   if (forwarded === undefined) {
     throw new Error("This email is not downloaded yet. Open it in Mail first");

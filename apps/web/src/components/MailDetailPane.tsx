@@ -1,6 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 import { useRef } from "react";
 
+import { isMessageOpened } from "../lib/openedMessage.ts";
 import { formatReceivedAt } from "../lib/pastTime.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
@@ -170,6 +171,10 @@ export function MailDetailPane({
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const detailLoaded = detail !== null && detail.inboxId === item.id;
   const messages = detailLoaded ? detail.messages : [];
+  const opened = messages.find((message) => isMessageOpened(message, openedMessageId));
+  const messageToAnswerId = opened?.id ?? (detailLoaded ? detail.messageToAnswerId : undefined);
+  const isOpenedKnown = opened !== undefined || [null, item.id].includes(openedMessageId);
+  const handleForward = () => onForward(item.id, isOpenedKnown ? messageToAnswerId : undefined);
   const latest = messages[messages.length - 1];
   const accountAddress = detailLoaded ? detail.accountAddress : item.account;
   const isFolderRow = item.id.startsWith("folder-row-");
@@ -186,7 +191,7 @@ export function MailDetailPane({
 
   useSingleKeyShortcuts(!shortcutsDisabled, {
     r: () => composerRef.current?.focus(),
-    f: () => onForward(item.id, latest?.id),
+    f: handleForward,
     c: () => void handleCopyRef(),
   });
 
@@ -196,7 +201,7 @@ export function MailDetailPane({
         item={item}
         isFolderRow={isFolderRow}
         isSettledOrSnoozed={isSettledOrSnoozed}
-        onForward={() => onForward(item.id, latest?.id)}
+        onForward={handleForward}
         onMoveToFolder={() => onArchive(item.id)}
         onDelete={() => onDelete(item.id)}
         onCopyRef={() => void handleCopyRef()}
@@ -217,6 +222,7 @@ export function MailDetailPane({
             inboxId={item.id}
             messages={messages}
             openedMessageId={openedMessageId}
+            messageToAnswerId={detail?.messageToAnswerId}
           />
           <LatestMailMessage
             item={item}
@@ -234,9 +240,10 @@ export function MailDetailPane({
       </div>
 
       <MailReplyBar
-        key={item.id}
+        key={`${item.id}:${openedMessageId ?? ""}`}
         inboxId={item.id}
         messages={messages}
+        messageToAnswerId={messageToAnswerId}
         accountAddress={accountAddress}
         allowSend={replyActions.allowSend}
         inputRef={composerRef}
