@@ -12,6 +12,10 @@ import {
 
 const OWN_FLAG = 8;
 
+/** Reading an inbox row covers a whole direct message, while a channel has to be settled. */
+const INBOX_DONE_UP_TO_SQL = `IFNULL(
+  c.meta_json ->> IIF(c.kind = 'dm', '$.inboxReadMs', '$.inboxPutAwayMs'), 0)`;
+
 function findNewestUnreadMessageId(
   store: StoreDb,
   source: "teams" | "slack",
@@ -26,7 +30,7 @@ function findNewestUnreadMessageId(
   return sqlGet<{ readonly id: string }>(
     store.db,
     `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
-     WHERE c.id = ? AND i.created_at > CASE WHEN ${IS_THREAD_REPLY_SQL} THEN ? ELSE ? END
+     WHERE c.id = ? AND i.created_at > CASE WHEN ${IS_THREAD_REPLY_SQL} THEN ? ELSE MAX(?, ${INBOX_DONE_UP_TO_SQL}) END
        AND (i.flags_mask & ${String(OWN_FLAG | READ_FLAG)}) = 0
        AND (c.kind = 'dm' OR (i.flags_mask & 16) != 0)
      ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
