@@ -41,9 +41,7 @@ function ScopeRow({ row }: { readonly row: ScopeRowData }) {
         </div>
       </div>
       <div className="scope-row-right">
-        <span className={row.strongOn ? "row-status-on row-status-strong" : "row-status-on"}>
-          {row.onLabel}
-        </span>
+        <span className="row-status-on">Read only</span>
         <span className="row-status-off">Off</span>
         <label className="site-sw">
           <input type="checkbox" aria-label={row.ariaLabel} defaultChecked={row.checked} />
@@ -65,7 +63,7 @@ export function AgentScopeBand() {
           <h2 className="display scope-h2">Each agent sees only what you switch on.</h2>
           <p className="scope-sub">
             Pick the exact accounts Claude Desktop, Codex, or any local assistant can read. Anything
-            left off is invisible to it, and nothing ever sends without your approval.
+            left off is invisible to it, and no assistant can send or change anything.
           </p>
 
           <div className="scope-pillars">
@@ -80,9 +78,9 @@ export function AgentScopeBand() {
               <div className="scope-pillar-sub">Personal stays off</div>
             </div>
             <div>
-              <SiteIcon id="pen" size={17} className="pillar-ico" />
-              <div className="scope-pillar-title">Drafts only</div>
-              <div className="scope-pillar-sub">Nothing auto-sends</div>
+              <SiteIcon id="doc" size={17} className="pillar-ico" />
+              <div className="scope-pillar-title">Read only</div>
+              <div className="scope-pillar-sub">No sending, no changes</div>
             </div>
           </div>
         </div>
@@ -125,7 +123,7 @@ export function AgentScopeBand() {
             ))}
 
             <div className="scope-foot">
-              <span>Never sends messages or invites without approval</span>
+              <span>Cannot send messages or invites</span>
               <a href="#privacy" className="scope-foot-link">
                 How local permissions work →
               </a>
