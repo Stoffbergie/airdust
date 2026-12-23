@@ -11,8 +11,7 @@ async function callPossiblyConfirmedRpc(
   params: Record<string, unknown>,
   requiresConfirmation: boolean,
 ): Promise<
-  | { readonly ok: true; readonly result: unknown }
-  | { readonly ok: false; readonly error: string }
+  { readonly ok: true; readonly result: unknown } | { readonly ok: false; readonly error: string }
 > {
   try {
     if (requiresConfirmation && isDesktopHost()) {
