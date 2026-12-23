@@ -4,6 +4,7 @@ import { foldText, matchesEveryTerm } from "../../store/searchText.ts";
 import {
   BACKGROUND_LOCK_WAIT_MS,
   findEnvelopeIndex,
+  hasTable,
   isShownMail,
   type MailEnvelopeRecord,
   readEnvelopesByRowId,
@@ -11,6 +12,7 @@ import {
   subjectPrefixOf,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
+import type { CatalogMailbox } from "./mailboxCatalog.ts";
 import { identityOfCurrent } from "./mailIdentity.ts";
 
 const MAX_MATCHES = 40;
@@ -50,6 +52,23 @@ function areCopies(a: MailEnvelopeRecord, b: MailEnvelopeRecord): boolean {
   );
 }
 
+/** Sent messages with the terms found in the people they went to. */
+function recipientsWithTerms(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox>): string {
+  if (!hasTable(db, "recipients")) return "SELECT 0 AS id, 0 AS terms";
+  const sentIds = mailboxes
+    .filter(({ role }) => role === "sent")
+    .map(({ rowId }) => rowId)
+    .join(",");
+  const labelled = `UNION SELECT message_id FROM labels WHERE mailbox_id IN (${sentIds})`;
+  return `SELECT sent.id, combine_terms(person.terms) AS terms
+          FROM (SELECT ROWID AS id FROM messages WHERE mailbox IN (${sentIds})
+                ${hasTable(db, "labels") ? labelled : ""}) sent
+          CROSS JOIN recipients r ON r.message = sent.id
+          CROSS JOIN person_terms person ON person.id = r.address
+          WHERE person.terms > 0 AND EXISTS (SELECT 1 FROM person_terms WHERE terms > 0)
+          GROUP BY sent.id`;
+}
+
 /** Finds the numbers of the messages that contain every term, newest first. */
 function findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Array<number> {
   const mailboxes = readMailboxCatalog(db).filter(({ accountId }) =>
@@ -64,6 +83,10 @@ function findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Array<num
       0,
     );
   });
+  db.aggregate("combine_terms", {
+    start: 0,
+    step: (found, terms) => Number(found) | Number(terms),
+  });
   const prefix = subjectPrefixOf(db);
   const statement = db.prepare(
     `WITH subject_terms AS MATERIALIZED (${rowsWithTerms("subjects", "subject", terms.length)}),
@@ -71,15 +94,18 @@ function findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Array<num
          SELECT prefix, find_terms(substr(prefix, 1, ${String(MAX_TEXT_LENGTH)})) AS terms
          FROM (SELECT DISTINCT ${prefix} AS prefix FROM messages m) WHERE terms > 0),
        summary_terms AS MATERIALIZED (${rowsWithTerms("summaries", "summary", terms.length)}),
-       sender_terms AS MATERIALIZED (${rowsWithTerms("addresses", "concat_ws(' ', comment, address)", terms.length)})
+       person_terms AS MATERIALIZED (${rowsWithTerms("addresses", "concat_ws(' ', comment, address)", terms.length)}),
+       recipient_terms AS MATERIALIZED (${recipientsWithTerms(db, mailboxes)})
      SELECT m.ROWID AS rowId FROM messages m
      LEFT JOIN subject_terms subject ON subject.id = m.subject
      LEFT JOIN prefix_terms prefix ON prefix.prefix = ${prefix}
      LEFT JOIN summary_terms summary ON summary.id = m.summary
-     LEFT JOIN sender_terms sender ON sender.id = m.sender
+     LEFT JOIN person_terms sender ON sender.id = m.sender
+     LEFT JOIN recipient_terms recipient ON recipient.id = m.ROWID
      WHERE ${isShownMail(db, mailboxes)}
        AND (coalesce(subject.terms, 0) | coalesce(prefix.terms, 0)
-         | coalesce(summary.terms, 0) | coalesce(sender.terms, 0)) = :every
+         | coalesce(summary.terms, 0) | coalesce(sender.terms, 0)
+         | coalesce(recipient.terms, 0)) = :every
      ORDER BY m.date_received DESC`,
   );
   const patterns = terms.map((term, index) => [
@@ -92,7 +118,10 @@ function findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Array<num
     .map((row) => Number(row["rowId"]));
 }
 
-/** Finds archived, sent, filed and older mail by subject, sender or preview. Newest first. */
+/**
+ * Finds archived, sent, filed and older mail by subject, sender or preview, and sent mail also by
+ * who it went to. Newest first.
+ */
 export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecord> {
   const found = findEnvelopeIndex();
   if (found === undefined) return [];
