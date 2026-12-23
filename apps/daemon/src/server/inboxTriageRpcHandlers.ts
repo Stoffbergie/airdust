@@ -1,5 +1,6 @@
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
 
+import { noteChatInboxMark } from "../adapters/chatContainerMeta.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
 import {
   setInboxItemState,
@@ -66,6 +67,7 @@ function refuseOutdatedUndo(ctx: DaemonRpcContext, id: string, expected: string 
 function markInboxItem(ctx: DaemonRpcContext, id: string, unread: boolean): { readonly ok: true } {
   const changed = ctx.store.transaction(() => {
     if (!setInboxItemUnread(ctx.store, id, unread)) return false;
+    noteChatInboxMark(ctx.store, id, unread);
     ctx.mailTriage?.record(id, unread ? "markUnread" : "markRead");
     return true;
   });

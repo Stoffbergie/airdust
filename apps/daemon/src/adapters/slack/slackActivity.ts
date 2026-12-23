@@ -15,6 +15,7 @@ export interface SlackConversationActivity {
   readonly latestTs: string;
   readonly latestMs: number;
   readonly readUpToMs: number;
+  readonly readMarkMs: number;
   readonly mayHaveUnreadMention: boolean;
 }
 
@@ -28,6 +29,7 @@ function readActivity(raw: unknown): SlackConversationActivity {
     latestTs,
     latestMs,
     readUpToMs: isRead ? Math.max(lastReadMs, latestMs) : lastReadMs,
+    readMarkMs: lastReadMs,
     mayHaveUnreadMention: row["mention_count"] !== 0,
   };
 }

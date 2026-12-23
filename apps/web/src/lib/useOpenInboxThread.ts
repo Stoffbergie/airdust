@@ -16,12 +16,20 @@ export interface OpenedMention {
  */
 export function useOpenInboxThread(selected: InboxItemView | null) {
   const [opened, setOpened] = useState<InboxItemView | null>(selected);
+  const [readAt, setReadAt] = useState(0);
   const isSameRow = opened?.id === selected?.id;
-  if (!isSameRow) setOpened(selected);
+  if (!isSameRow) {
+    setOpened(selected);
+    setReadAt(0);
+  }
+  if (selected !== null && !selected.unread && selected.arrivedAt !== readAt) {
+    setReadAt(selected.arrivedAt);
+  }
   const { threadParentId, arrivedAt: at } = (isSameRow ? opened : selected) ?? {};
   const isNewerElsewhere = threadParentId !== selected?.threadParentId;
+  const seenUpTo = Math.max(at ?? Infinity, readAt);
   const isNewerHere =
-    selected?.kind === "channel" && selected.unread && selected.arrivedAt > (at ?? Infinity);
+    selected?.kind === "channel" && selected.unread && selected.arrivedAt > seenUpTo;
   const openedMention: OpenedMention = {
     at,
     hasNewer: isNewerElsewhere || isNewerHere,

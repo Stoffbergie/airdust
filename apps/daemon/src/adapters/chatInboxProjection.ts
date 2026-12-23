@@ -5,7 +5,7 @@ import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { noteInboxRowLeft } from "./chatContainerMeta.ts";
+import { noteInboxRowLeft, updateChatContainerMeta } from "./chatContainerMeta.ts";
 import { markThreadRepliesRead } from "./chatReadMarks.ts";
 
 const SNIPPET_LENGTH = 180;
@@ -265,10 +265,11 @@ export function markChatThreadRead(store: StoreDb, containerId: string, parentId
   const result = store.db
     .prepare(`UPDATE inbox_items SET unread = 0 WHERE id = ? AND unread = 1 AND thread_id = ?`)
     .run(buildChatInboxId(containerId), parentId);
-  const isNews = markThreadRepliesRead(store, containerId, parentId);
-  if (Number(result.changes) === 0 && !isNews) return false;
-  store.bumpRevision();
-  return true;
+  const isRowRead = Number(result.changes) > 0;
+  if (isRowRead) updateChatContainerMeta(store, containerId, { keptUnreadAtMs: undefined });
+  const isChanged = markThreadRepliesRead(store, containerId, parentId) || isRowRead;
+  if (isChanged) store.bumpRevision();
+  return isChanged;
 }
 
 /** Takes messages from before the source was connected out of the inbox. */
@@ -328,6 +329,7 @@ export function projectChatConversationToInbox(
     });
     return;
   }
-  noteInboxRowLeft(store, args.containerId, inboxId);
-  updateChatInboxRow(store, { inboxId, title, snippet, timeLabel, groupLabel, latest });
+  const isKeptUnread = noteInboxRowLeft(store, args.containerId, inboxId);
+  const next = { ...latest, isUnread: latest.isUnread || isKeptUnread };
+  updateChatInboxRow(store, { inboxId, title, snippet, timeLabel, groupLabel, latest: next });
 }

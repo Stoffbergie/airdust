@@ -9,7 +9,10 @@ interface ChatScrollAreaProps {
   readonly channelId: string;
   readonly threadParentId?: string | undefined;
   readonly messages: ReadonlyArray<ChatEntry>;
-  /** False while the conversation is only previewed; it stays unread until it was opened. */
+  /**
+   * False while the conversation is only previewed; it stays unread until it was opened. Also once
+   * it was marked unread again.
+   */
   readonly isOpened?: boolean | undefined;
   /** True while a pane lies over it. What comes in then has not been read. */
   readonly isCovered?: boolean | undefined;
@@ -34,8 +37,6 @@ export function ChatScrollArea({
   const newestMessageId = messages.at(-1)?.id ?? "";
   const isLoadingRef = useRef(false);
   const [seenMessageId, setSeenMessageId] = useState(newestMessageId);
-  const [wasOpened, setWasOpened] = useState(isOpened);
-  if (isOpened && !wasOpened) setWasOpened(true);
   const loadOlder = () => {
     if (!hasOlderMessages || isLoadingRef.current) return;
     isLoadingRef.current = true;
@@ -54,7 +55,7 @@ export function ChatScrollArea({
     channelId,
     threadParentId,
     newestMessageId,
-    isNewestVisible: wasOpened && !isCovered && scroll.isNewestVisible,
+    isNewestVisible: isOpened && !isCovered && scroll.isNewestVisible,
   });
   if (scroll.isNewestVisible && seenMessageId !== newestMessageId) {
     setSeenMessageId(newestMessageId);

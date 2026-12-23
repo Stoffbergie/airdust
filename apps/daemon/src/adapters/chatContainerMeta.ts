@@ -12,6 +12,10 @@ export interface ChatContainerMeta {
   readonly undownloadedMs?: number | undefined;
   /** How far the person has read in Teams or Slack itself. */
   readonly providerReadMs?: number | undefined;
+  /** Where the person's own read mark stands, when `providerReadMs` can move on without them. */
+  readonly readMarkMs?: number | undefined;
+  /** How far Airdust last asked Teams or Slack to mark it read. */
+  readonly sentReadMs?: number | undefined;
   /** How far the person has read in Airdust. */
   readonly localReadMs?: number | undefined;
   /** Taken as read while neither place says: everything from before the account was first synced. */
@@ -22,6 +26,10 @@ export interface ChatContainerMeta {
   readonly inboxPutAwayMs?: number | undefined;
   /** Moment of the last message outside a thread whose inbox row was done before a newer one came. */
   readonly inboxReadMs?: number | undefined;
+  /** How far Teams or Slack had it read, or was asked to, when the inbox row was marked unread. */
+  readonly keptUnreadAtMs?: number | undefined;
+  /** The message whose inbox row was marked unread. */
+  readonly keptUnreadId?: string | undefined;
   /** Stored messages have no gaps between these two moments. */
   readonly completeFromMs?: number | undefined;
   readonly completeToMs?: number | undefined;
@@ -53,8 +61,12 @@ export function updateChatContainerMeta(
     .run(JSON.stringify(next), containerId);
 }
 
-/** Remembers whether an inbox row was read or put away, before it moves on to a newer message. */
-export function noteInboxRowLeft(store: StoreDb, containerId: string, inboxId: string): void {
+/**
+ * Remembers whether an inbox row was read or put away, before it moves on to a newer message.
+ * Returns whether that message has to be unread, because the person marked the row unread. The one
+ * they marked was read before, and stays read once the mark moves on.
+ */
+export function noteInboxRowLeft(store: StoreDb, containerId: string, inboxId: string): boolean {
   const row = sqlGet<{
     readonly target_id: string;
     readonly arrived_at: number;
@@ -68,19 +80,55 @@ export function noteInboxRowLeft(store: StoreDb, containerId: string, inboxId: s
      FROM inbox_items WHERE id = ?`,
     inboxId,
   );
-  if (row === undefined) return;
+  if (row === undefined) return false;
   const isUnread = row.is_put_away === 0 && row.unread === 1;
-  store.db
-    .prepare(`UPDATE items SET flags_mask = (flags_mask & ~?1) | IIF(?2, 0, ?1) WHERE id = ?3`)
-    .run(READ_FLAG, isUnread ? 1 : 0, row.target_id);
-  if (isUnread) return;
-  updateChatContainerMeta(store, containerId, { inboxDoneMs: row.arrived_at });
+  const meta = readChatContainerMeta(store, containerId);
+  const isKeptUnread = isUnread && isChatInboxKeptUnread(meta);
+  const wasRead = !isUnread || (isKeptUnread && meta.keptUnreadId === row.target_id);
+  if (wasRead) {
+    store.db
+      .prepare(`UPDATE items SET flags_mask = flags_mask | ? WHERE id = ?`)
+      .run(READ_FLAG, row.target_id);
+  }
+  if (isUnread) return isKeptUnread;
+  updateChatContainerMeta(store, containerId, {
+    inboxDoneMs: row.arrived_at,
+    keptUnreadAtMs: undefined,
+  });
   if (row.is_put_away === 1) {
     updateChatContainerMeta(store, containerId, { inboxPutAwayMs: row.arrived_at });
   }
   if (row.thread_id === containerId) {
     updateChatContainerMeta(store, containerId, { inboxReadMs: row.arrived_at });
   }
+  return false;
+}
+
+function readMarkMsOf(meta: ChatContainerMeta): number {
+  return meta.readMarkMs ?? meta.providerReadMs ?? 0;
+}
+
+/** Remembers that the person marked an inbox row unread, or forgets it once they mark it read. */
+export function noteChatInboxMark(store: StoreDb, inboxId: string, unread: boolean): void {
+  const prefix = "chat-inbox:";
+  if (!inboxId.startsWith(prefix)) return;
+  const containerId = inboxId.slice(prefix.length);
+  const meta = readChatContainerMeta(store, containerId);
+  const readMs = Math.max(readMarkMsOf(meta), meta.sentReadMs ?? 0);
+  const row = sqlGet<{ readonly target_id: string }>(
+    store.db,
+    `SELECT target_id FROM inbox_items WHERE id = ?`,
+    inboxId,
+  );
+  updateChatContainerMeta(store, containerId, {
+    keptUnreadAtMs: unread ? readMs : undefined,
+    keptUnreadId: row?.target_id,
+  });
+}
+
+/** Tells whether an inbox row was marked unread and nothing further was read since. */
+export function isChatInboxKeptUnread(meta: ChatContainerMeta): boolean {
+  return readMarkMsOf(meta) <= (meta.keptUnreadAtMs ?? -1);
 }
 
 /** The latest moment the person has read up to, in either place, or else the assumed one. */

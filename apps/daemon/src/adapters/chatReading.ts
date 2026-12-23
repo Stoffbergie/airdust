@@ -140,9 +140,10 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
 export function markChatRead(store: StoreDb, containerId: string): boolean {
   const newest = readNewestMessage(store, containerId);
   if (newest === undefined) return false;
-  const readMs = readChatContainerMeta(store, containerId).localReadMs ?? 0;
-  if (newest.ms > readMs) {
-    updateChatContainerMeta(store, containerId, { localReadMs: newest.ms });
+  const { localReadMs = 0, keptUnreadAtMs } = readChatContainerMeta(store, containerId);
+  if (newest.ms > localReadMs || keptUnreadAtMs !== undefined) {
+    const readMs = Math.max(newest.ms, localReadMs);
+    updateChatContainerMeta(store, containerId, { localReadMs: readMs, keptUnreadAtMs: undefined });
   }
   const repliesChanged = markShownRepliesRead(store, containerId, newest.ms);
   const changed = refreshChatUnread(store, containerId, false) || repliesChanged;
@@ -155,8 +156,15 @@ export async function markProviderChatRead(store: StoreDb, containerId: string):
   const conversation = findUsableConversation(containerId);
   const newest = readNewestMessage(store, containerId);
   if (conversation === undefined || newest === undefined) return;
-  const { providerReadMs } = readChatContainerMeta(store, containerId);
+  const { providerReadMs, sentReadMs } = readChatContainerMeta(store, containerId);
   if (providerReadMs !== undefined && providerReadMs >= newest.ms) return;
-  await conversation.driver.markRead(toConversationRef(conversation.listed), newest);
+  updateChatContainerMeta(store, containerId, { sentReadMs: newest.ms });
+  try {
+    await conversation.driver.markRead(toConversationRef(conversation.listed), newest);
+  } catch (err) {
+    const isLatestRequest = readChatContainerMeta(store, containerId).sentReadMs === newest.ms;
+    if (isLatestRequest) updateChatContainerMeta(store, containerId, { sentReadMs });
+    throw err;
+  }
   updateChatContainerMeta(store, containerId, { providerReadMs: newest.ms });
 }
