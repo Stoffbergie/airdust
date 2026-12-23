@@ -1,48 +1,42 @@
 import { chatDraftKey, sendChatMessageAgain, takeBackChatMessage } from "../lib/chatDelivery.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 
-const NOTE_ACTION = "cursor-pointer font-medium text-ink-secondary hover:text-ink";
+const NOTE_ACTION = "cursor-pointer font-semibold text-ink hover:underline";
 
-function describeDelivery(delivery: NonNullable<ChatEntry["delivery"]>): string {
-  switch (delivery.state) {
-    case "sending":
-      return "Sending";
-    case "held":
-      return "Not sent";
-    case "failed":
-      return `Not sent. ${delivery.reason ?? ""}`;
-    case "uncertain":
-      return "This may not have arrived.";
-  }
+function describeReason(delivery: NonNullable<ChatEntry["delivery"]>): string {
+  if (delivery.state === "uncertain") return "This may not have arrived.";
+  return delivery.reason ?? "";
 }
 
-/** Says under a message that it was not delivered, with the ways out. Delivered ones show nothing. */
+/** Says under a message that it was not delivered, with the ways out. Others show nothing. */
 export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
   const { delivery } = msg;
-  if (delivery === undefined) return null;
+  if (delivery === undefined || delivery.state === "sending") return null;
   const { outboxId } = delivery;
   const draftKey = chatDraftKey(msg.channelId, msg.parentId);
+  const failureTone = delivery.state === "failed" ? "text-danger" : "text-ink-secondary";
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-ink-muted">
-      <span>{describeDelivery(delivery)}</span>
-      {delivery.state !== "sending" && (
-        <button
-          type="button"
-          className={NOTE_ACTION}
-          onClick={() => void sendChatMessageAgain(outboxId, draftKey)}
-        >
-          Send again
-        </button>
-      )}
-      {delivery.state !== "sending" && (
-        <button
-          type="button"
-          className={NOTE_ACTION}
-          onClick={() => void takeBackChatMessage(outboxId, draftKey)}
-        >
-          Edit
-        </button>
-      )}
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] leading-5 text-ink-muted">
+      <span>
+        {delivery.state !== "uncertain" && (
+          <span className={`font-medium ${failureTone}`}>Not sent. </span>
+        )}
+        {describeReason(delivery)}
+      </span>
+      <button
+        type="button"
+        className={NOTE_ACTION}
+        onClick={() => void sendChatMessageAgain(outboxId, draftKey)}
+      >
+        Send again
+      </button>
+      <button
+        type="button"
+        className={NOTE_ACTION}
+        onClick={() => void takeBackChatMessage(outboxId, draftKey)}
+      >
+        Edit
+      </button>
     </div>
   );
 }

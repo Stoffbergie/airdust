@@ -68,15 +68,19 @@ function ThreadLink(props: { readonly msg: ChatEntry; readonly onOpen: () => voi
   );
 }
 
-function RowHeading(props: { readonly msg: ChatEntry; readonly isMarked: boolean }) {
-  const { msg } = props;
+function RowHeading(props: {
+  readonly msg: ChatEntry;
+  readonly isSending: boolean;
+  readonly isMarked: boolean;
+}) {
+  const { msg, isSending } = props;
   return (
     <div className="flex items-baseline gap-2 leading-5">
       <span className="truncate text-[14px] font-semibold text-ink">{msg.author}</span>
       <span
         className={`shrink-0 text-[12px] tabular-nums group-hover:text-ink-secondary ${props.isMarked ? "text-ink-secondary" : "text-ink-muted"}`}
       >
-        {msg.time}
+        {isSending ? "Sending" : msg.time}
       </span>
     </div>
   );
@@ -92,6 +96,7 @@ export function ChatMessageRow(props: {
 }) {
   const { msg, isGroupStart, actions } = props;
   const { onOpenThread, onToggleReaction } = actions;
+  const isSending = msg.delivery?.state === "sending";
   const isDelivered = msg.delivery === undefined;
   const openThread =
     onOpenThread === undefined ? undefined : () => onOpenThread(msg.parentId ?? msg.id);
@@ -120,8 +125,9 @@ export function ChatMessageRow(props: {
         )}
       </div>
       <div className="min-w-0 flex-1">
-        {isGroupStart && <RowHeading msg={msg} isMarked={props.isMarked} />}
-        <div className="text-[14px] leading-[22px] text-ink">
+        {isSending && !isGroupStart && <span className="sr-only">Sending</span>}
+        {isGroupStart && <RowHeading msg={msg} isSending={isSending} isMarked={props.isMarked} />}
+        <div className={`text-[14px] leading-[22px] ${isSending ? "text-ink-muted" : "text-ink"}`}>
           <ChatMessageContent msg={msg} onOpenChannel={actions.onOpenChannel} />
         </div>
         <ChatDeliveryNote msg={msg} />
