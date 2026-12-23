@@ -24,6 +24,11 @@ function isArrowForFocusedList(key: string): boolean {
   return key.startsWith("arrow") && Boolean(document.activeElement?.closest(ARROW_KEY_ROLES));
 }
 
+/** Counts a letter typed to find something in a list, so the next one is not taken for a shortcut. */
+export function noteTyping(event: { readonly timeStamp: number }): void {
+  typingUntil = event.timeStamp + TYPING_PAUSE_MS;
+}
+
 /**
  * Binds single keys while no field, menu or dialog has the keyboard. Someone who types on when
  * their field goes away is still typing until they pause or press a key that is not a character.

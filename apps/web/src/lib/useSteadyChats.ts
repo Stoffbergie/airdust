@@ -99,6 +99,26 @@ function useScrollAlong(listRef: RefObject<HTMLElement | null>, order: ChatOrder
   }, [listRef]);
 }
 
+/** Brings the open chat into view, also when it is listed only after it was opened. */
+function useOpenChatInView(
+  listRef: RefObject<HTMLElement | null>,
+  isPressed: RefObject<boolean>,
+  open: { readonly id: string; readonly isListed: boolean },
+) {
+  const shownId = useRef("");
+  useEffect(() => {
+    const list = listRef.current;
+    const isJustOpened = shownId.current !== open.id;
+    shownId.current = open.id;
+    if (list === null || !open.isListed) return;
+    const row = list.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(open.id)}"]`);
+    if (row === null) return;
+    const mayScroll = isJustOpened ? !isPressed.current : !list.matches(":hover");
+    if (mayScroll) row.scrollIntoView({ block: "nearest" });
+    if (list.contains(document.activeElement)) row.focus({ preventScroll: true });
+  }, [listRef, isPressed, open.id, open.isListed]);
+}
+
 /** Keeps the chats on screen where they are while others arrive, move or go. */
 export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -131,10 +151,8 @@ export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
     if (hasChanged && !isPressed.current) takeIn("arriving");
   }, [takeIn, isPressed, rows, openId, order]);
 
-  useEffect(() => {
-    const row = listRef.current?.querySelector(`[data-chat-id="${CSS.escape(openId)}"]`);
-    if (row?.matches(":hover") === false) row.scrollIntoView({ block: "nearest" });
-  }, [openId]);
+  const isListed = order.chats.some(({ row }) => row.id === openId);
+  useOpenChatInView(listRef, isPressed, { id: openId, isListed });
 
   /** Late chats go where they belong once they are out of view. */
   const sortWhileScrolling = () => {

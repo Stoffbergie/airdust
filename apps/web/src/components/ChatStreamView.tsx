@@ -7,6 +7,7 @@ import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { useIsCovered } from "../lib/useIsCovered.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type {
+  AccountSummary,
   ChannelDetailsView,
   ChatChannel,
   ChatEntry,
@@ -26,6 +27,7 @@ import { LockedComposerBar } from "./LockedComposerBar.tsx";
 interface ChatStreamViewProps {
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
+  readonly accounts: ReadonlyArray<AccountSummary>;
   readonly activeChannelId: string;
   readonly activeThreadParentId: string | null;
   readonly focusedMessage: FocusedChatMessage | null;
@@ -36,6 +38,7 @@ interface ChatStreamViewProps {
   readonly onLoadOlderMessages: () => Promise<void>;
   readonly allowSend: boolean;
   readonly revision: number;
+  readonly shortcutsDisabled: boolean;
   readonly onSelectChannel: (id: string) => void;
   readonly onSelectThreadParent: (parentId: string | null) => void;
   readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
@@ -207,7 +210,9 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       <ChatListPane
         channels={props.channels}
         directMessages={props.directMessages}
+        accounts={props.accounts}
         activeChatId={channelId}
+        shortcutsDisabled={props.shortcutsDisabled || pickerOpen}
         onSelectChat={selectConversation}
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={handleNewChatMessage}

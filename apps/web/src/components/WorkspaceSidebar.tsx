@@ -71,7 +71,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       />
     );
   }
-  const unreadChats = listChatRows(ws.channels, ws.directMessages).reduce(
+  const unreadChats = listChatRows(ws.channels, ws.directMessages, ws.accounts).reduce(
     (sum, chat) => sum + chat.unread,
     0,
   );
