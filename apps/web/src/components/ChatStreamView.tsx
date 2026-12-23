@@ -207,10 +207,8 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       <ChatListPane
         channels={props.channels}
         directMessages={props.directMessages}
-        activeChannelId={channelId}
-        activeDmId={chat.isDirectMessage ? channelId : null}
-        onSelectChannel={selectConversation}
-        onSelectDm={selectConversation}
+        activeChatId={channelId}
+        onSelectChat={selectConversation}
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={handleNewChatMessage}
       />

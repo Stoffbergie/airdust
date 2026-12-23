@@ -1,156 +1,69 @@
-import { groupChannelsByWorkspace } from "../lib/chatWorkspaces.ts";
+import { Listbox } from "@ui-sdk/react/listbox";
+import { useMemo } from "react";
+
+import { listChatRows } from "../lib/chatRows.ts";
 import type { ChatChannel, DirectMessageThread } from "../lib/workspaceTypes.ts";
+import { ChatListRow } from "./ChatListRow.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 
 interface ChatListPaneProps {
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
-  readonly activeChannelId: string;
-  readonly activeDmId: string | null;
-  readonly onSelectChannel: (id: string) => void;
-  readonly onSelectDm: (id: string) => void;
+  readonly activeChatId: string;
+  readonly onSelectChat: (id: string) => void;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
 }
 
-function channelRowTone(selected: boolean, unread: number): string {
-  if (selected) return "bg-surface-selected font-semibold text-ink";
-  if (unread > 0) return "font-medium text-ink";
-  return "font-normal text-ink-secondary";
-}
-
-function describeRowNote(chat: { readonly unread: number; readonly hasUnsent: boolean }): string {
-  const count = chat.unread > 0 ? String(chat.unread) : "";
-  if (!chat.hasUnsent) return count;
-  return count === "" ? "Not sent" : `Not sent · ${count}`;
-}
-
-/** Names that need their workspace beside them, because two conversations carry the same one. */
-function listSharedNames(chats: ReadonlyArray<DirectMessageThread>): ReadonlySet<string> {
-  const names = chats.map((chat) => chat.name);
-  return new Set(names.filter((name, index) => names.indexOf(name) !== index));
-}
-
-function DirectMessagesList(props: {
-  readonly directMessages: ReadonlyArray<DirectMessageThread>;
-  readonly activeDmId: string | null;
-  readonly onSelectDm: (id: string) => void;
+function ChatListEmpty(props: {
+  readonly hasChannels: boolean;
+  readonly onOpenPicker: () => void;
 }) {
-  if (props.directMessages.length === 0) return null;
-  const sharedNames = listSharedNames(props.directMessages);
   return (
-    <>
-      <div className="mt-5 px-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">
-        Direct messages
-      </div>
-      <div className="flex flex-col gap-0.5">
-        {props.directMessages.map((dm) => {
-          const selected = props.activeDmId === dm.id;
-          return (
-            <button
-              key={dm.id}
-              type="button"
-              onClick={() => props.onSelectDm(dm.id)}
-              className={`airdust-row flex h-[34px] cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 text-left ${channelRowTone(
-                selected,
-                dm.unread,
-              )}`}
-            >
-              <span className="inline-flex min-w-0 items-center gap-2">
-                <AvatarBadge
-                  initials={dm.initials}
-                  tint={dm.tint}
-                  avatarUrl={dm.avatarUrl}
-                  app={dm.source}
-                  presence={dm.presence}
-                  size="sm"
-                />
-                <span className="truncate text-[13px]">
-                  {dm.name}
-                  {sharedNames.has(dm.name) && (
-                    <span className="text-[11.5px] font-normal text-ink-muted">
-                      {" "}
-                      · {dm.workspaceName}
-                    </span>
-                  )}
-                </span>
-              </span>
-              <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">
-                {describeRowNote(dm) || dm.lastMessage.time}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </>
+    <div className="flex flex-1 flex-col items-start gap-2 px-[18px] py-4 text-[12.5px] leading-[1.5] text-ink-muted">
+      <span>Direct messages and channels that mention you show up here.</span>
+      {props.hasChannels && (
+        <button
+          type="button"
+          onClick={props.onOpenPicker}
+          className="cursor-pointer font-semibold text-ink hover:underline"
+        >
+          Find a channel
+        </button>
+      )}
+    </div>
   );
 }
 
-/**
- * Chats column listing live Teams and Slack channels grouped by workspace plus DMs with presence
- * dots.
- */
-export function ChatListPane({
-  channels,
-  directMessages,
-  activeChannelId,
-  activeDmId,
-  onSelectChannel,
-  onSelectDm,
-  onOpenSearch,
-  onOpenCompose,
-}: ChatListPaneProps) {
-  const workspaces = groupChannelsByWorkspace(channels);
-  const isEmpty = channels.length === 0 && directMessages.length === 0;
+/** Direct messages, group chats and channels that mentioned the user in one list, newest first. */
+export function ChatListPane(props: ChatListPaneProps) {
+  const { channels, directMessages, activeChatId } = props;
+  const rows = useMemo(() => listChatRows(channels, directMessages), [channels, directMessages]);
+  const isListed = rows.some((row) => row.id === activeChatId);
 
   return (
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
-      <ListHeaderBar title="Chats" onOpenSearch={onOpenSearch} onOpenCompose={onOpenCompose} />
-      {isEmpty ? (
-        <div className="flex flex-1 flex-col items-start px-4 py-4 text-[12.5px] text-ink-muted">
-          No chat channels connected yet.
-        </div>
+      <ListHeaderBar
+        title="Chats"
+        onOpenSearch={props.onOpenSearch}
+        onOpenCompose={props.onOpenCompose}
+      />
+      {rows.length === 0 ? (
+        <ChatListEmpty hasChannels={channels.length > 0} onOpenPicker={props.onOpenCompose} />
       ) : (
-        <div className="flex flex-1 flex-col overflow-y-auto px-2 py-2.5">
-          {workspaces.map((workspace, idx) => (
-            <div key={workspace.key} className={idx === 0 ? "" : "mt-4"}>
-              <div className="px-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">
-                {workspace.name}
-              </div>
-              <div className="flex flex-col gap-0.5">
-                {workspace.channels.map((ch) => {
-                  const selected = activeDmId === null && ch.id === activeChannelId;
-                  return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => onSelectChannel(ch.id)}
-                      className={`airdust-row flex h-[31px] cursor-pointer items-center justify-between rounded-[7px] px-2.5 text-[13.5px] ${channelRowTone(
-                        selected,
-                        ch.unread,
-                      )}`}
-                    >
-                      <span className="inline-flex min-w-0 items-center gap-2">
-                        <ChannelEmblem app={ch.source} size="sm" />
-                        <span className="truncate">{ch.name}</span>
-                      </span>
-                      <span className="shrink-0 text-[11.5px] font-medium text-ink-muted tabular-nums">
-                        {describeRowNote(ch)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+        <Listbox
+          aria-label="Chats"
+          activation="automatic"
+          value={isListed ? activeChatId : null}
+          onValueChange={(id) => {
+            if (id !== null) props.onSelectChat(id);
+          }}
+          className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 outline-none select-none"
+        >
+          {rows.map((row) => (
+            <ChatListRow key={row.id} row={row} />
           ))}
-          <DirectMessagesList
-            directMessages={directMessages}
-            activeDmId={activeDmId}
-            onSelectDm={onSelectDm}
-          />
-        </div>
+        </Listbox>
       )}
     </section>
   );
