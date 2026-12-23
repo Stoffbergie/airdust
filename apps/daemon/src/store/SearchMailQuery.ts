@@ -1,3 +1,5 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import type { AvatarTint, SearchHitView } from "@airdust/contracts";
 
 import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
@@ -8,10 +10,12 @@ import {
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
 import { readInboxIdNaming } from "../adapters/mail/mailIndexGeneration.ts";
+import { findEnvelopeIndex } from "../adapters/mail/mailPaths.ts";
 import { searchAppleMail } from "../adapters/mail/mailSearchReader.ts";
 import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { dropMailWordIndex, withMailWordIndex } from "../adapters/mail/mailWordIndex.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
-import { sqlAll } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
 
@@ -60,6 +64,23 @@ function readDeletedCheck(ctx: SearchContext): (env: MailEnvelopeRecord) => bool
   return (env) => deleted.has(inboxIdOf(env));
 }
 
+function isMailEnabled(db: DatabaseSync): boolean {
+  const account = sqlGet(db, `SELECT 1 FROM accounts WHERE source = 'mail' AND enabled = 1`);
+  return account !== undefined;
+}
+
+/**
+ * Indexes the words of the mail in Apple Mail ahead of the next search, and frees that memory while
+ * mail is switched off. While Mail's index cannot be read, everything stays as it is.
+ */
+export function prepareMailSearch(db: DatabaseSync): void {
+  try {
+    const found = isMailEnabled(db) ? findEnvelopeIndex() : undefined;
+    if (found === undefined) dropMailWordIndex();
+    else withMailWordIndex(found.indexPath, () => undefined);
+  } catch {}
+}
+
 /**
  * Searches archived, sent, filed and older mail in Apple Mail itself. While Mail's index cannot be
  * read, the mail Airdust stored is still found.
@@ -69,6 +90,7 @@ export function searchUnstoredMail(
   accountIds: ReadonlyArray<string>,
   isSuperseded: () => boolean,
 ): Array<SearchHitView> {
+  if (!isMailEnabled(ctx.db)) return [];
   const stored = sqlAll<StoredMailIdentity>(
     ctx.db,
     `SELECT external_id, account_id, global_key, sender_email, created_at
