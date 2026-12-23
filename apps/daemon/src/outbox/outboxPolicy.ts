@@ -33,6 +33,7 @@ export interface NormalizedMailPayload {
   readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
   readonly original?: OutgoingFile | undefined;
   readonly quote?: OutgoingFile | undefined;
+  readonly signature?: OutgoingFile | undefined;
 }
 
 interface DraftPolicyRow {
@@ -260,6 +261,7 @@ export function buildMailRequestFromOutbox(
       messageId,
       attachments: parseOutgoingFiles(row.payload["attachments"]),
       original: parseOutgoingFiles([row.payload["original"]])[0],
+      signature: parseOutgoingFiles([row.payload["signature"]])[0],
     };
   }
   if (row.kind === "mail_reply") {
@@ -271,6 +273,7 @@ export function buildMailRequestFromOutbox(
       messageId,
       attachments: parseOutgoingFiles(row.payload["attachments"]),
       quote: parseOutgoingFiles([row.payload["original"]])[0],
+      signature: parseOutgoingFiles([row.payload["signature"]])[0],
     };
   }
   if (row.kind === "agent_draft_approve" && row.payload["kind"] === "mail") {

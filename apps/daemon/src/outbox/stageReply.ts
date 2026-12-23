@@ -1,13 +1,14 @@
 import { stageMailReply } from "../store/InboxMutations.ts";
 import { queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { SignedMail } from "./mailSignature.ts";
 import { saveQuote } from "./originalMail.ts";
 import { toReplySubject } from "./outboxPolicy.ts";
 import type { OutgoingFile } from "./outgoingFiles.ts";
 import { findThreadMessage, queryReplyTargets, queryReplyThreading } from "./replyContext.ts";
 
 /** A reply as written, before it is tied to the message it answers. */
-export interface ReplyInput {
+export interface ReplyInput extends SignedMail {
   readonly inboxId: string;
   readonly accountId: string;
   readonly accountAddress: string;

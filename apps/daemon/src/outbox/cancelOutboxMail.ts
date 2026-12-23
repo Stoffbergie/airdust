@@ -17,6 +17,7 @@ export function describeMail(
   const held = mayHaveBeenSent ? { mayHaveBeenSent } : {};
   const text = (key: string) => (typeof payload[key] === "string" ? payload[key] : "");
   const attachments = parseOutgoingFiles(payload["attachments"]);
+  const signed = payload["withSignature"] === false ? { withSignature: false } : {};
   if (kind === "mail_reply") {
     const { addresses, invalid } = parseMailAddresses(text("recipients"));
     const legacyMode = addresses.length + invalid.length > 1 ? "all" : "single";
@@ -31,6 +32,7 @@ export function describeMail(
       attachments,
       answeredItemId: text("answeredItemId") || undefined,
       outboxIds: [id],
+      ...signed,
       ...held,
     };
   }
@@ -47,6 +49,7 @@ export function describeMail(
     attachments,
     missingFiles: payload["attachmentNames"] ?? [],
     original: parseOutgoingFiles([payload["original"]])[0],
+    ...signed,
     ...held,
   };
 }

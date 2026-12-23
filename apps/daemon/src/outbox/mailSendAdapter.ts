@@ -35,6 +35,7 @@ export interface MailSendRequest {
   readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
   readonly original?: OutgoingFile | undefined;
   readonly quote?: OutgoingFile | undefined;
+  readonly signature?: OutgoingFile | undefined;
 }
 
 /** Delivery outcome distinguishing guaranteed pre-send failures from uncertain in-flight states. */
@@ -70,6 +71,15 @@ function recipientLines(
   );
 }
 
+/** The message carries its signature already. When Mail adds one for the sender, it goes twice. */
+const REMOVE_OWN_SIGNATURE = [
+  "try",
+  ...indent(1, [
+    "if message signature of r is not missing value then set message signature of r to missing value",
+  ]),
+  "end try",
+];
+
 function buildRedirectAndSendScript(options: {
   readonly importedPath: ReadonlyArray<string>;
   readonly sender: string;
@@ -97,6 +107,7 @@ function buildRedirectAndSendScript(options: {
           `error "Mail did not take the sender." number ${String(SENDER_REJECTED_ERROR)}`,
         ]),
         "end if",
+        ...REMOVE_OWN_SIGNATURE,
       ]),
       "on error errorText number errorNumber",
       ...indent(1, [

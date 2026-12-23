@@ -22,7 +22,8 @@ export interface OriginalMail {
   readonly inlineImages?: ReadonlyArray<InlineImage> | undefined;
 }
 
-interface InlineImage {
+/** A picture that is a part of the mail and shown in its HTML. */
+export interface InlineImage {
   readonly contentId: string;
   readonly name: string;
   readonly mimeType: string;
@@ -165,15 +166,35 @@ function readSavedFile(dataDir: string, file: OutgoingFile): OriginalMail {
   return JSON.parse(new TextDecoder().decode(saved?.bytes)) as OriginalMail;
 }
 
-/** Loads what goes below the new text. A forward needs its original, a reply can do without. */
-export function readMailBelow(
-  dataDir: string,
-  mail: { readonly original?: OutgoingFile | undefined; readonly quote?: OutgoingFile | undefined },
-): OriginalMail | undefined {
-  if (mail.original !== undefined) return readSavedFile(dataDir, mail.original);
+function readIfSaved(dataDir: string, file: OutgoingFile | undefined): OriginalMail | undefined {
   try {
-    return mail.quote && readSavedFile(dataDir, mail.quote);
+    return file && readSavedFile(dataDir, file);
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Loads what goes below the new text: the signature and then the earlier message. A forward needs
+ * its original, a reply can do without its quote, and any mail without its signature.
+ */
+export function readMailBelow(
+  dataDir: string,
+  mail: {
+    readonly signature?: OutgoingFile | undefined;
+    readonly original?: OutgoingFile | undefined;
+    readonly quote?: OutgoingFile | undefined;
+  },
+): OriginalMail | undefined {
+  const original =
+    mail.original === undefined
+      ? readIfSaved(dataDir, mail.quote)
+      : readSavedFile(dataDir, mail.original);
+  const signature = readIfSaved(dataDir, mail.signature);
+  if (signature === undefined || original === undefined) return signature ?? original;
+  return {
+    text: [signature.text, original.text].filter((text) => text !== "").join("\n\n"),
+    html: `<div>${signature.html}</div><br>${original.html}`,
+    inlineImages: [...(signature.inlineImages ?? []), ...(original.inlineImages ?? [])],
+  };
 }
