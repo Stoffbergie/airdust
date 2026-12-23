@@ -18,6 +18,8 @@ export interface ChatContainerMeta {
   /** Stored messages have no gaps between these two moments. */
   readonly completeFromMs?: number | undefined;
   readonly completeToMs?: number | undefined;
+  /** Moment back to which unread messages were looked for beyond the first page. */
+  readonly unreadSearchedFromMs?: number | undefined;
   /** When no changed thread was left to read. */
   readonly threadsReadAtMs?: number | undefined;
 }

@@ -15,6 +15,8 @@ export interface ListedChatConversation {
   readonly activityKey?: string | undefined;
   readonly latestMs: number;
   readonly readUpToMs?: number | undefined;
+  /** False when the provider knows that no unread message mentions the person. */
+  readonly mayHaveUnreadMention?: boolean | undefined;
 }
 
 /** Every conversation the provider returned. */

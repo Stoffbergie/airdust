@@ -1,6 +1,10 @@
 // @effect-diagnostics globalDate:off
 import type { StoreDb } from "../store/StoreDb.ts";
-import { readChatContainerMeta } from "./chatContainerMeta.ts";
+import {
+  chatReadUpToMs,
+  readChatContainerMeta,
+  updateChatContainerMeta,
+} from "./chatContainerMeta.ts";
 import { buildChatContainerId, hideLeftChatContainers } from "./chatContainerStore.ts";
 import {
   renameListedConversation,
@@ -36,6 +40,7 @@ const RECHECK_WINDOW_MS = 7 * 86_400_000;
 
 const checkedAtMs = new Map<string, number>();
 const failedLastPass = new Set<string>();
+const failedHistoryLastPass = new Set<string>();
 const refusedActivity = new Map<string, string>();
 const pausedUntilMs = new Map<string, number>();
 
@@ -149,6 +154,63 @@ export function noteChatProblem(accountId: string, err: unknown): ChatProblemKin
   return kind;
 }
 
+/**
+ * Finds a channel whose unread messages reach further back than what was downloaded, so a mention
+ * among them is missing. Waits until every conversation has its newest messages.
+ */
+function findChannelWithOlderUnread(
+  store: StoreDb,
+  conversations: ReadonlyArray<ListedChatConversation>,
+): ListedChatConversation | undefined {
+  if (conversations.some((listed) => hasNewActivity(store, listed))) return undefined;
+  return conversations.find((listed) => {
+    if (listed.container.kind !== "channel" || listed.mayHaveUnreadMention === false) return false;
+    const meta = readChatContainerMeta(store, containerIdOf(listed));
+    const { completeFromMs = 0, unreadSearchedFromMs = 0 } = meta;
+    const isUnreadLeftOut = completeFromMs > (chatReadUpToMs(meta) ?? Infinity);
+    return isUnreadLeftOut && completeFromMs > unreadSearchedFromMs;
+  });
+}
+
+/**
+ * Downloads messages from before the first page, back to where the person stopped reading. Drops
+ * what arrives once the account is switched off.
+ */
+async function downloadBackToRead(
+  store: StoreDb,
+  driver: ChatDriver,
+  {
+    listed,
+    isStillOn,
+    onStored,
+  }: {
+    readonly listed: ListedChatConversation;
+    readonly isStillOn: () => boolean;
+    readonly onStored: () => void;
+  },
+): Promise<void> {
+  const containerId = containerIdOf(listed);
+  const { workspaceTeamId } = listed;
+  const conversation = { externalId: listed.container.externalId, workspaceTeamId };
+  const meta = readChatContainerMeta(store, containerId);
+  const readUpToMs = chatReadUpToMs(meta) ?? Infinity;
+  let { completeFromMs: fromMs = 0 } = meta;
+  try {
+    for (let count = 0; count < MAX_CATCH_UP_PAGES && fromMs > readUpToMs; count += 1) {
+      const page = await driver.fetchOlderMessages(conversation, { ms: fromMs });
+      if (!isStillOn()) return;
+      if (storeChatPage(store, driver, { listed, page })) onStored();
+      fromMs = Math.min(fromMs, page.completeFromMs);
+    }
+  } catch (err) {
+    const problem = classifyChatProblem(err);
+    if (problem !== "refused") failedHistoryLastPass.add(containerId);
+    if (problem === "unreachable" && didProviderAnswer(err)) return;
+    if (problem !== "refused") throw err;
+  }
+  updateChatContainerMeta(store, containerId, { unreadSearchedFromMs: fromMs });
+}
+
 /** Leaves a conversation that keeps failing out of the next pass, so the ones behind it get a turn. */
 async function syncOrSkipConversation(
   store: StoreDb,
@@ -179,6 +241,8 @@ function storeListing(store: StoreDb, driver: ChatDriver, listing: ChatListing):
 interface ChatAccountSyncOptions {
   readonly isStillOn: () => boolean;
   readonly onStored?: (() => void) | undefined;
+  /** Called when the newest messages have changed, before older ones are read back. */
+  readonly onNewestStored: () => void;
 }
 
 /** Stores the list at once, and new names when people without one were found. */
@@ -199,6 +263,33 @@ async function storeNamedListing(
   );
   if (renamed.length > 0) onStored?.();
   return renamed.length > 0 || listed;
+}
+
+/** An account counts as unreachable once nothing in a pass could be read. */
+function describeFailures(failed: number, picked: number): ChatProblemKind | undefined {
+  return failed > 0 && failed === picked ? "unreachable" : undefined;
+}
+
+/** Completes the unread messages of one channel. */
+async function downloadOlderUnread(
+  store: StoreDb,
+  driver: ChatDriver,
+  options: {
+    readonly conversations: ReadonlyArray<ListedChatConversation>;
+    readonly isStillOn: () => boolean;
+    readonly onStart: () => void;
+    readonly onStored: () => void;
+  },
+): Promise<void> {
+  const { isStillOn, onStart, onStored } = options;
+  if (!isStillOn()) return;
+  const conversations = options.conversations.filter(
+    (listed) => !failedHistoryLastPass.delete(containerIdOf(listed)),
+  );
+  const behind = findChannelWithOlderUnread(store, conversations);
+  if (behind === undefined) return;
+  onStart();
+  await downloadBackToRead(store, driver, { listed: behind, isStillOn, onStored });
 }
 
 /**
@@ -231,8 +322,17 @@ export async function syncChatAccount(
       changed = true;
       options.onStored?.();
     }
-    if (failed === 0 || failed < picked.length) return { changed };
-    return { changed, problem: "unreachable" };
+    await downloadOlderUnread(store, driver, {
+      conversations: eligible,
+      isStillOn: options.isStillOn,
+      onStart: () => {
+        if (changed) options.onNewestStored();
+      },
+      onStored: () => {
+        changed = true;
+      },
+    });
+    return { changed, problem: describeFailures(failed, picked.length) };
   } catch (err) {
     return { changed, problem: noteChatProblem(driver.accountId, err) };
   }

@@ -15,6 +15,7 @@ export interface SlackConversationActivity {
   readonly latestTs: string;
   readonly latestMs: number;
   readonly readUpToMs: number;
+  readonly mayHaveUnreadMention: boolean;
 }
 
 function readActivity(raw: unknown): SlackConversationActivity {
@@ -23,7 +24,12 @@ function readActivity(raw: unknown): SlackConversationActivity {
   const latestMs = slackTsToMs(latestTs) || 0;
   const lastReadMs = slackTsToMs(asString(row["last_read"])) || 0;
   const isRead = row["has_unreads"] !== true;
-  return { latestTs, latestMs, readUpToMs: isRead ? Math.max(lastReadMs, latestMs) : lastReadMs };
+  return {
+    latestTs,
+    latestMs,
+    readUpToMs: isRead ? Math.max(lastReadMs, latestMs) : lastReadMs,
+    mayHaveUnreadMention: row["mention_count"] !== 0,
+  };
 }
 
 /**
