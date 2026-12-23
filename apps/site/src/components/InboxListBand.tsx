@@ -64,31 +64,21 @@ function InboxQueueCard() {
 
       <div className="settle-row">
         <div className="row-left">
-          <span className="avatar-badge-wrap">
-            <Picture
-              avifSrcSet="/images/avatar-daniel.avif"
-              webpSrcSet="/images/avatar-daniel.webp"
-              fallbackSrc="/images/avatar-daniel.jpg"
-              alt="Daniel Kessler"
-              width={34}
-              height={34}
-              className="avatar-34"
-            />
-            <span className="avatar-agent-dot" aria-hidden="true">
-              <SiteIcon id="claude" size={10} />
-            </span>
-          </span>
+          <Picture
+            avifSrcSet="/images/avatar-daniel.avif"
+            webpSrcSet="/images/avatar-daniel.webp"
+            fallbackSrc="/images/avatar-daniel.jpg"
+            alt="Daniel Kessler"
+            width={34}
+            height={34}
+            className="avatar-34"
+          />
           <div className="min-w-0">
-            <div className="row-sender-muted">
-              <strong className="row-draft-lead">Draft</strong> Daniel Kessler
-            </div>
+            <div className="row-sender-muted">Daniel Kessler</div>
             <div className="row-snippet">Renewal redlines · §4.2</div>
           </div>
         </div>
-        <span className="row-time-icon">
-          <SiteIcon id="pen" size={13} />
-          <span>08:52</span>
-        </span>
+        <span className="row-time">08:52</span>
       </div>
 
       <div className="settle-row">

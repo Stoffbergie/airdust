@@ -6,7 +6,6 @@ export type SpriteIconId =
   | "teams"
   | "briefcase"
   | "user"
-  | "pen"
   | "doc"
   | "send"
   | "plus"
@@ -30,12 +29,6 @@ const STROKE_PATH_ICONS: ReadonlyArray<StrokePathIcon> = [
     strokeWidth: 2.2,
     lineJoin: "round",
     d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
-  },
-  {
-    id: "pen",
-    strokeWidth: 2,
-    lineJoin: "round",
-    d: "M12 20h9M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z",
   },
   {
     id: "doc",

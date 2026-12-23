@@ -82,10 +82,6 @@ a {
   min-width: 0;
 }
 
-.shrink-0 {
-  flex: none;
-}
-
 .tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -501,11 +497,6 @@ a {
   color: var(--color-ink-secondary);
 }
 
-.row-draft-lead {
-  font-weight: 650;
-  color: var(--color-ink);
-}
-
 .row-snippet {
   font-size: 14px;
   color: var(--color-ink-muted);
@@ -516,16 +507,6 @@ a {
 }
 
 .row-time {
-  font-size: 13px;
-  color: var(--color-ink-muted);
-  font-variant-numeric: tabular-nums;
-  flex: none;
-}
-
-.row-time-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   font-size: 13px;
   color: var(--color-ink-muted);
   font-variant-numeric: tabular-nums;
@@ -557,28 +538,6 @@ a {
   object-position: center 20%;
   display: block;
   flex: none;
-}
-
-.avatar-badge-wrap {
-  position: relative;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  display: inline-block;
-}
-
-.avatar-agent-dot {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 15px;
-  height: 15px;
-  border-radius: 999px;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(26, 26, 24, 0.22);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .emblem-launch {
@@ -1007,10 +966,6 @@ a {
   font-size: 12.5px;
   font-weight: 500;
   color: var(--color-ink-secondary);
-}
-
-.row-status-strong {
-  color: var(--color-ink);
 }
 
 .row-status-off,
@@ -1555,8 +1510,7 @@ a {
 }
 
 #cmp-mail:checked ~ .comp-card label[for="cmp-mail"],
-#cmp-teams:checked ~ .comp-card label[for="cmp-teams"],
-#cmp-draft:checked ~ .comp-card label[for="cmp-draft"] {
+#cmp-teams:checked ~ .comp-card label[for="cmp-teams"] {
   background: #ffffff;
   color: var(--color-ink);
   font-weight: 600;
@@ -1570,8 +1524,7 @@ a {
 }
 
 #cmp-mail:checked ~ .comp-card .cp-mail,
-#cmp-teams:checked ~ .comp-card .cp-teams,
-#cmp-draft:checked ~ .comp-card .cp-draft {
+#cmp-teams:checked ~ .comp-card .cp-teams {
   display: block;
 }
 
@@ -1611,15 +1564,6 @@ a {
   color: var(--color-ink-muted);
 }
 
-.comp-ref {
-  font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: 11.5px;
-  color: var(--color-ink-secondary);
-  background: #f4f3f0;
-  padding: 2px 7px;
-  border-radius: 5px;
-}
-
 .comp-body {
   padding: 18px 20px 22px;
   min-height: 116px;
@@ -1630,10 +1574,6 @@ a {
 
 .comp-p {
   margin-bottom: 10px;
-}
-
-.comp-p-tight {
-  margin-bottom: 8px;
 }
 
 .comp-body strong {
@@ -1726,22 +1666,6 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-.comp-cite {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 17px;
-  min-width: 17px;
-  padding: 0 4px;
-  margin-left: 3px;
-  border-radius: 4px;
-  background: #f1f0ed;
-  color: var(--color-ink);
-  font-size: 10.5px;
-  font-weight: 650;
-  vertical-align: 1px;
 }
 
 .faq-h2 {
@@ -2035,7 +1959,6 @@ a {
 #ag-cal:focus-visible ~ .scope-sheet label[for="ag-cal"],
 #cmp-mail:focus-visible ~ .comp-card label[for="cmp-mail"],
 #cmp-teams:focus-visible ~ .comp-card label[for="cmp-teams"],
-#cmp-draft:focus-visible ~ .comp-card label[for="cmp-draft"],
 #site-prop:focus-visible ~ .hz-stage label[for="site-prop"],
 .site-sw input:focus-visible + .site-sw-track {
   outline: 2px solid #262624;

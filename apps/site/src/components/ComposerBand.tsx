@@ -105,43 +105,6 @@ function TeamsComposePanel() {
   );
 }
 
-function DraftComposePanel() {
-  return (
-    <div className="comp-panel cp-draft">
-      <div className="comp-meta">
-        <div className="comp-to">
-          <SiteIcon id="claude" size={14} className="shrink-0" />
-          <span className="comp-strong">Inbox assistant</span>
-          <span className="comp-faint">· Draft to Daniel Kessler</span>
-        </div>
-        <span className="comp-ref">airdust:draft/dk-42</span>
-      </div>
-      <div className="comp-body">
-        <p className="comp-p-tight">
-          Thanks for turning the redlines around so quickly. We’re aligned on:
-        </p>
-        <ul className="comp-list">
-          <li>
-            <strong>12-month liability cap</strong> in section 4.2
-            <span className="comp-cite">1</span>
-          </li>
-          <li>
-            <strong>30-day notice period</strong> in section 6.1
-            <span className="comp-cite">2</span>
-          </li>
-        </ul>
-      </div>
-      <div className="comp-foot">
-        <div className="comp-atts">
-          <AttachmentPill name="Tidewell-MSA-redlines-v2.pdf" size="412 KB" />
-          <span className="comp-attach-more">+ Attach</span>
-        </div>
-        <SendAction label="Approve & send" />
-      </div>
-    </div>
-  );
-}
-
 export function ComposerBand() {
   return (
     <div className="split-compose">
@@ -152,8 +115,8 @@ export function ComposerBand() {
           Every channel.
         </h2>
         <p className="compose-sub">
-          Write with rich formatting, lists, inline code, and drag-and-drop attachments across
-          email, Teams, and agent drafts. Same editor and shortcuts everywhere.
+          Write with rich formatting, lists, inline code, and drag-and-drop attachments across email
+          and Teams. Same editor and shortcuts everywhere.
         </p>
         <div className="compose-hints">
           <span>Rich text &amp; Markdown</span>
@@ -167,7 +130,6 @@ export function ComposerBand() {
       <div>
         <input className="sr-toggle" id="cmp-mail" name="site-comp" type="radio" defaultChecked />
         <input className="sr-toggle" id="cmp-teams" name="site-comp" type="radio" />
-        <input className="sr-toggle" id="cmp-draft" name="site-comp" type="radio" />
 
         <div className="comp-card">
           <div className="comp-bar">
@@ -178,16 +140,12 @@ export function ComposerBand() {
               <label htmlFor="cmp-teams" className="comp-tab">
                 Teams
               </label>
-              <label htmlFor="cmp-draft" className="comp-tab">
-                Agent draft
-              </label>
             </div>
             <ComposeToolbarIcons />
           </div>
 
           <EmailComposePanel />
           <TeamsComposePanel />
-          <DraftComposePanel />
         </div>
       </div>
     </div>

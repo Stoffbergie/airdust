@@ -105,8 +105,6 @@ export interface ScopeRowData {
   readonly icon: "mail" | "teams" | "calendar" | "personal";
   readonly title: string;
   readonly kind: string;
-  readonly onLabel?: string;
-  readonly strongOn?: boolean;
   readonly checked?: boolean;
   readonly locked?: boolean;
   readonly dimmedIcon?: boolean;
@@ -130,8 +128,6 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         icon: "mail",
         title: "dirk@tidewell.co",
         kind: "Work mail",
-        onLabel: "Read & draft",
-        strongOn: true,
         checked: true,
         ariaLabel: "Work mail for Inbox assistant",
       },
@@ -139,7 +135,6 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         icon: "teams",
         title: "Tidewell",
         kind: "Teams",
-        onLabel: "Read only",
         checked: true,
         ariaLabel: "Tidewell Teams for Inbox assistant",
       },
@@ -147,7 +142,6 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         icon: "calendar",
         title: "Work",
         kind: "Calendar",
-        onLabel: "Read only",
         checked: true,
         ariaLabel: "Work calendar for Inbox assistant",
       },
@@ -163,7 +157,6 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         icon: "mail",
         title: "dirk@tidewell.co",
         kind: "Work mail",
-        onLabel: "Read only",
         checked: true,
         ariaLabel: "Work mail for Research",
       },
@@ -171,7 +164,6 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         icon: "teams",
         title: "Tidewell",
         kind: "Teams",
-        onLabel: "Read only",
         checked: true,
         ariaLabel: "Tidewell Teams for Research",
       },
@@ -179,7 +171,6 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         icon: "calendar",
         title: "Work",
         kind: "Calendar",
-        onLabel: "Read only",
         checked: false,
         dimmedIcon: true,
         ariaLabel: "Work calendar for Research",
@@ -196,7 +187,6 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         icon: "mail",
         title: "dirk@tidewell.co",
         kind: "Work mail",
-        onLabel: "Read only",
         checked: false,
         dimmedIcon: true,
         ariaLabel: "Work mail for Calendar helper",
@@ -205,7 +195,6 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         icon: "teams",
         title: "Tidewell",
         kind: "Teams",
-        onLabel: "Read only",
         checked: false,
         dimmedIcon: true,
         ariaLabel: "Tidewell Teams for Calendar helper",
@@ -214,8 +203,6 @@ export const AGENT_SCOPE_PANELS: ReadonlyArray<AgentScopePanel> = [
         icon: "calendar",
         title: "Work",
         kind: "Calendar",
-        onLabel: "Read & propose",
-        strongOn: true,
         checked: true,
         ariaLabel: "Work calendar for Calendar helper",
       },
@@ -243,7 +230,7 @@ export const FAQ_ITEMS: ReadonlyArray<{ readonly q: string; readonly a: string }
   },
   {
     q: "Can an assistant send an email or chat without asking me?",
-    a: "Never. Connected assistants can answer questions across the accounts you turn on and prepare draft replies, but nothing sends until you review and approve it.",
+    a: "No. Assistants can search and read the accounts you turn on, and that is all. They cannot send, draft, or change anything.",
   },
   {
     q: "Does Airdust have built-in AI?",
