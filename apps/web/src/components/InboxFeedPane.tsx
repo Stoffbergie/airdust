@@ -18,6 +18,7 @@ import { InboxRowMenu } from "./InboxRowMenu.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { MailFolderFailure } from "./MailFolderFailure.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { chatAppOf } from "./ui/avatar-marks.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
 
 interface InboxFeedPaneProps {
@@ -103,7 +104,7 @@ const InboxFeedRow = memo(function InboxFeedRow({
           tint={item.tint}
           avatarUrl={item.avatarUrl}
           senderEmail={item.senderEmail}
-          channelId={item.channelId}
+          app={chatAppOf(item.source)}
           calendarDay={calDay}
           calendarMonth={formatMonthLabel(item.eventStartAt)}
         />

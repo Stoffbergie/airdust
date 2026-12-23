@@ -282,6 +282,7 @@
   --color-surface-sunk: var(--surface-sunk);
   --color-surface-hover: var(--surface-hover);
   --color-surface-selected: var(--surface-selected);
+  --color-avatar-blank: color-mix(in srgb, var(--ink) 9%, transparent);
 }
 
 @layer base {
@@ -358,6 +359,7 @@
   }
 
   .airdust-sheet-list {
+    --avatar-ground: var(--sheet-list);
     background: var(--sheet-list);
     border-right: 1px solid var(--hairline);
   }
@@ -382,12 +384,19 @@
     transition: background-color 110ms ease;
   }
 
+  .airdust-row[aria-selected="true"],
+  [data-palette-active="true"] {
+    --avatar-ground: var(--surface-selected);
+  }
+
   .airdust-row:hover:not([aria-selected="true"]) {
+    --avatar-ground: var(--surface-hover);
     transition-duration: 0ms;
     background: var(--surface-hover);
   }
 
   .airdust-row:active:not([aria-selected="true"]) {
+    --avatar-ground: var(--composer-seg-track);
     background: var(--composer-seg-track);
   }
 

@@ -2,6 +2,7 @@ import { CalendarDays, SquarePen } from "lucide-react";
 
 import type { ChatChannel, InboxItem, NavSection } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { chatAppOf } from "./ui/avatar-marks.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 
 const ITEM_CLASS =
@@ -39,7 +40,7 @@ function DefaultInboxGroup(props: {
               tint={item.tint}
               avatarUrl={item.avatarUrl}
               senderEmail={item.senderEmail}
-              channelId={item.channelId}
+              app={chatAppOf(item.source)}
               size="sm"
             />
             <span className="shrink-0 font-semibold text-ink">{item.sender}</span>
@@ -96,7 +97,7 @@ export function CommandPaletteDefaults(props: {
             className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
           >
             <span className="flex min-w-0 items-center gap-2.5">
-              <ChannelEmblem channelId={ch.id} size="sm" />
+              <ChannelEmblem app={ch.source} size="sm" />
               <span className="shrink-0 font-semibold text-ink">{ch.name}</span>
               <span className="truncate text-ink-muted">{ch.topic}</span>
             </span>

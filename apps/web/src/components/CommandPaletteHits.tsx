@@ -8,6 +8,7 @@ import {
 } from "../lib/paletteActions.ts";
 import type { GlobalSearchResponse } from "../lib/workspaceTypes.ts";
 import { PaletteItemIcon } from "./PaletteItemIcon.tsx";
+import { chatAppOf } from "./ui/avatar-marks.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 
 const ITEM_CLASS =
@@ -76,7 +77,7 @@ function BestMatchRow(props: {
             tint={hit.tint}
             avatarUrl={hit.avatarUrl}
             senderEmail={hit.senderEmail}
-            channelId={hit.channelId}
+            app={chatAppOf(hit.source)}
           />
           <span className="min-w-0">
             <span className="block truncate font-semibold text-ink">{hit.title}</span>
@@ -120,7 +121,7 @@ function RelatedHitsGroup(props: {
                 tint={hit.tint}
                 avatarUrl={hit.avatarUrl}
                 senderEmail={hit.senderEmail}
-                channelId={hit.channelId}
+                app={chatAppOf(hit.source)}
               />
               <span className="max-w-[55%] shrink-0 truncate font-semibold text-ink">
                 {hit.title}
@@ -162,7 +163,7 @@ function ChannelsAndAttachmentsGroups(props: {
                 className={`${ITEM_CLASS} ${props.activeIndex === idx ? "bg-surface-selected" : ""}`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <ChannelEmblem channelId={ch.id} size="sm" />
+                  <ChannelEmblem size="sm" />
                   <span className="truncate font-medium text-ink">#{ch.name}</span>
                   <span className="truncate text-[12px] text-ink-muted">{ch.workspaceName}</span>
                 </span>

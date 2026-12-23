@@ -15,6 +15,8 @@ type SourceBrandKind =
 interface SourceBrandIconProps {
   readonly kind: SourceBrandKind;
   readonly size?: number;
+  /** Leaves out the white tile, for a mark too small to carry one. */
+  readonly isBare?: boolean;
   readonly dayNum?: string | undefined;
   readonly monthLabel?: string | undefined;
 }
@@ -55,26 +57,28 @@ function AppleMailIcon({ size }: { readonly size: number }) {
   );
 }
 
-function SlackBrandIcon({ size }: { readonly size: number }) {
+function SlackBrandIcon(props: { readonly size: number; readonly isBare: boolean }) {
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 28 28"
+      width={props.size}
+      height={props.size}
+      viewBox={props.isBare ? "6 6 16 16" : "0 0 28 28"}
       fill="none"
       aria-hidden="true"
       className="shrink-0"
     >
-      <rect
-        x="1"
-        y="1"
-        width="26"
-        height="26"
-        rx="6.5"
-        fill="#FFFFFF"
-        stroke="#E5E3DD"
-        strokeWidth="1.2"
-      />
+      {!props.isBare && (
+        <rect
+          x="1"
+          y="1"
+          width="26"
+          height="26"
+          rx="6.5"
+          fill="#FFFFFF"
+          stroke="#E5E3DD"
+          strokeWidth="1.2"
+        />
+      )}
       <path
         d="M10.8 15.8a1.6 1.6 0 1 1-1.6-1.6h1.6v1.6zm.8 0a1.6 1.6 0 1 1 3.2 0v4a1.6 1.6 0 1 1-3.2 0v-4z"
         fill="#E01E5A"
@@ -243,6 +247,7 @@ function SvgAssetIcon({ src, size }: { readonly src: string; readonly size: numb
 export function SourceBrandIcon({
   kind,
   size = 18,
+  isBare = false,
   dayNum = "15",
   monthLabel = DEFAULT_MONTH_LABEL,
 }: SourceBrandIconProps) {
@@ -250,7 +255,7 @@ export function SourceBrandIcon({
     case "mail":
       return <AppleMailIcon size={size} />;
     case "slack":
-      return <SlackBrandIcon size={size} />;
+      return <SlackBrandIcon size={size} isBare={isBare} />;
     case "notes":
       return <AppleNotesIcon size={size} />;
     case "reminders":

@@ -11,7 +11,7 @@ import {
 
 import type { PaletteUtilityEntry } from "../lib/paletteActions.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { ChannelEmblem } from "./ui/channel-emblem.tsx";
+import type { AvatarApp } from "./ui/avatar-marks.tsx";
 
 interface PaletteItemIconProps {
   readonly kind: string;
@@ -20,7 +20,7 @@ interface PaletteItemIconProps {
   readonly tint?: "a" | "b" | "c" | "d" | "e" | "f" | "g" | undefined;
   readonly avatarUrl?: string | undefined;
   readonly senderEmail?: string | undefined;
-  readonly channelId?: string | undefined;
+  readonly app?: AvatarApp | undefined;
 }
 
 function renderUtilityGlyph(iconKind: PaletteUtilityEntry["iconKind"]) {
@@ -52,9 +52,6 @@ export function PaletteItemIcon(props: PaletteItemIconProps) {
       </span>
     );
   }
-  if (props.kind === "channel") {
-    return <ChannelEmblem channelId={props.channelId ?? "chat"} size="sm" />;
-  }
   if (
     props.initials !== undefined ||
     props.avatarUrl !== undefined ||
@@ -67,6 +64,7 @@ export function PaletteItemIcon(props: PaletteItemIconProps) {
         tint={props.tint}
         avatarUrl={props.avatarUrl}
         senderEmail={props.senderEmail}
+        app={props.app}
         size="sm"
       />
     );

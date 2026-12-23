@@ -1,9 +1,9 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar";
-import { CheckSquare } from "lucide-react";
+import { CheckSquare, UserRound } from "lucide-react";
 
 import { useSenderIconUrl } from "../../lib/senderIconCache.ts";
-import type { AvatarTint, InboxItemKind } from "../../lib/workspaceTypes.ts";
-import { ChannelEmblem } from "./channel-emblem.tsx";
+import type { AvatarTint, DirectMessageThread, InboxItemKind } from "../../lib/workspaceTypes.ts";
+import { type AvatarApp, AvatarMarks } from "./avatar-marks.tsx";
 import { SourceBrandIcon } from "./source-brand-icon.tsx";
 
 const TINT_CLASSES: Record<AvatarTint, string> = {
@@ -16,13 +16,16 @@ const TINT_CLASSES: Record<AvatarTint, string> = {
   g: "bg-[var(--av-g-bg)] text-[var(--av-g-fg)]",
 };
 
+const UNKNOWN_CLASS = "bg-avatar-blank text-ink-secondary";
+
 interface AvatarBadgeProps {
   readonly kind?: InboxItemKind | undefined;
   readonly initials?: string | undefined;
   readonly tint?: AvatarTint | undefined;
   readonly avatarUrl?: string | undefined;
   readonly senderEmail?: string | undefined;
-  readonly channelId?: string | undefined;
+  readonly app?: AvatarApp | undefined;
+  readonly presence?: DirectMessageThread["presence"] | undefined;
   readonly calendarDay?: string | undefined;
   readonly calendarMonth?: string | undefined;
   readonly size?: "sm" | "md" | "lg" | undefined;
@@ -40,25 +43,56 @@ const CALENDAR_PX: Record<"sm" | "md" | "lg", number> = {
   lg: 32,
 };
 
+/** A person in a circle: their picture, the icon of their company, or their initials. */
+function PersonCircle(props: {
+  readonly initials: string;
+  readonly tint: AvatarTint;
+  readonly avatarUrl: string | undefined;
+  readonly senderEmail: string | undefined;
+  readonly size: keyof typeof SIZE_CLASSES;
+}) {
+  const { initials, tint, avatarUrl, size } = props;
+  const domainIconUrl = useSenderIconUrl(avatarUrl === undefined ? props.senderEmail : undefined);
+  if (domainIconUrl !== null && avatarUrl === undefined) {
+    return (
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-[2.5px] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.12)] ${SIZE_CLASSES[size]}`}
+      >
+        <img src={domainIconUrl} alt="" className="h-full w-full rounded-full object-contain" />
+      </span>
+    );
+  }
+  return (
+    <Avatar
+      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.1)] ${SIZE_CLASSES[size]} ${initials.length > 0 ? TINT_CLASSES[tint] : UNKNOWN_CLASS}`}
+    >
+      {avatarUrl !== undefined && (
+        <AvatarImage
+          src={avatarUrl}
+          alt=""
+          className="h-full w-full object-cover object-[center_20%]"
+        />
+      )}
+      <AvatarFallback className="inline-flex h-full w-full items-center justify-center">
+        {initials.length > 0 ? initials : <UserRound size={15} strokeWidth={2.2} />}
+      </AvatarFallback>
+    </Avatar>
+  );
+}
+
 export function AvatarBadge({
   kind = "mail",
   initials = "AK",
   tint = "a",
   avatarUrl,
   senderEmail,
-  channelId,
+  app,
+  presence,
   calendarDay = "15",
   calendarMonth,
   size = "md",
 }: AvatarBadgeProps) {
-  const domainIconUrl = useSenderIconUrl(avatarUrl === undefined ? senderEmail : undefined);
-
-  if (kind === "channel") {
-    return (
-      <ChannelEmblem channelId={channelId ?? "product-launch"} size={size === "sm" ? "sm" : "md"} />
-    );
-  }
-
   if (kind === "calendar") {
     return (
       <SourceBrandIcon
@@ -80,44 +114,15 @@ export function AvatarBadge({
     );
   }
 
-  const circle =
-    domainIconUrl !== null && avatarUrl === undefined ? (
-      <span
-        aria-hidden="true"
-        className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-[2.5px] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.12)] ${SIZE_CLASSES[size]}`}
-      >
-        <img src={domainIconUrl} alt="" className="h-full w-full rounded-full object-contain" />
-      </span>
-    ) : (
-      <Avatar
-        className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.1)] ${SIZE_CLASSES[size]} ${TINT_CLASSES[tint]}`}
-      >
-        {avatarUrl !== undefined && (
-          <AvatarImage
-            src={avatarUrl}
-            alt=""
-            className="h-full w-full object-cover object-[center_20%]"
-          />
-        )}
-        <AvatarFallback className="inline-flex h-full w-full items-center justify-center">
-          {initials}
-        </AvatarFallback>
-      </Avatar>
-    );
-
-  if (kind === "agent") {
-    return (
-      <span className="relative inline-flex shrink-0">
-        {circle}
-        <span
-          aria-hidden="true"
-          className="absolute -right-0.5 -bottom-0.5 inline-flex h-[13px] w-[13px] items-center justify-center rounded-full border border-[var(--sheet-list)] bg-[var(--sheet-canvas)] shadow-xs"
-        >
-          <SourceBrandIcon kind="claude" size={8} />
-        </span>
-      </span>
-    );
-  }
-
-  return circle;
+  return (
+    <AvatarMarks app={kind === "agent" ? "claude" : app} presence={presence}>
+      <PersonCircle
+        initials={initials}
+        tint={tint}
+        avatarUrl={avatarUrl}
+        senderEmail={senderEmail}
+        size={size}
+      />
+    </AvatarMarks>
+  );
 }

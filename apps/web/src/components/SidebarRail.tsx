@@ -75,7 +75,7 @@ function SidebarChannelsTree(props: {
               }`}
             >
               <span className="inline-flex min-w-0 items-center gap-2">
-                <ChannelEmblem channelId={ch.id} size="sm" />
+                <ChannelEmblem size="sm" />
                 <span className="truncate">{ch.name}</span>
               </span>
               {ch.unread > 0 && (

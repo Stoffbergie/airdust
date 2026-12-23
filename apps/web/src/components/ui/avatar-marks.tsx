@@ -1,0 +1,46 @@
+import type { ReactNode } from "react";
+
+import type { AccountSummary, DirectMessageThread } from "../../lib/workspaceTypes.ts";
+import { PresenceMark } from "./presence-mark.tsx";
+import { SourceBrandIcon } from "./source-brand-icon.tsx";
+
+/** App a person or conversation is in, or the agent behind a draft. */
+export type AvatarApp = "teams" | "slack" | "claude";
+
+/** The app mark for something from this source, when it came from a chat app. */
+export function chatAppOf(source: AccountSummary["source"]): AvatarApp | undefined {
+  return source === "teams" || source === "slack" ? source : undefined;
+}
+
+const APP_NAME: Record<AvatarApp, string> = { teams: "Teams", slack: "Slack", claude: "Claude" };
+
+type Presence = DirectMessageThread["presence"];
+
+/**
+ * Puts the app in the lower corner of an avatar and the person's presence in the upper one. Set
+ * `--avatar-ground` on a parent whose background is not the list's, so both stand free of the
+ * avatar.
+ */
+export function AvatarMarks(props: {
+  readonly app?: AvatarApp | undefined;
+  readonly presence?: Presence | undefined;
+  readonly children: ReactNode;
+}) {
+  const { app, presence = "unknown" } = props;
+  if (app === undefined && presence === "unknown") return props.children;
+  return (
+    <span className="relative inline-flex shrink-0">
+      {props.children}
+      {app !== undefined && (
+        <span
+          role="img"
+          aria-label={APP_NAME[app]}
+          className="absolute -right-[5px] -bottom-[5px] inline-flex h-[15px] w-[15px] items-center justify-center rounded-[5px] bg-[var(--avatar-ground,var(--sheet-canvas))]"
+        >
+          <SourceBrandIcon kind={app} size={12} isBare />
+        </span>
+      )}
+      <PresenceMark presence={presence} corner="upper" />
+    </span>
+  );
+}

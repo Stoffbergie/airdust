@@ -58,7 +58,7 @@ function FixtureChannelsCard(props: {
           className="flex items-center justify-between border-b border-hairline px-4 py-2 text-[13px] last:border-b-0"
         >
           <span className="inline-flex items-center gap-2">
-            {item.channelId !== undefined && <ChannelEmblem channelId={item.channelId} size="sm" />}
+            {item.channelId !== undefined && <ChannelEmblem size="sm" />}
             <span className={item.bold ? "font-medium text-ink" : "text-ink"}>{item.label}</span>
           </span>
           <CheckBox
