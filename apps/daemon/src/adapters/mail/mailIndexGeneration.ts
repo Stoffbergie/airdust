@@ -29,15 +29,20 @@ export interface IndexGeneration {
   readonly identity: string;
   readonly number: number;
   readonly isRebuilt: boolean;
+  /** Whether the store says which index it was made from. One written by 0.2.2 does not. */
+  readonly isKnown: boolean;
+  /** Whether the store had no mail to compare with the index, so it may be rebuilt after all. */
+  readonly isUncertain: boolean;
 }
 
 /**
  * Whether Apple Mail numbers its messages differently than at the last sync, for a store that does
  * not say which index that sync read. Only looks at what that sync itself showed: other rows may be
  * left from an earlier rebuild, after which the user went on with the numbering there is now. An
- * index that has not given out all of those numbers yet is a new one Mail is still filling.
+ * index that has not given out all of those numbers yet is a new one Mail is still filling. Nothing
+ * is returned when that sync showed no mail to compare.
  */
-function isNumberedAnew(store: StoreDb, indexPath: string): boolean {
+function isNumberedAnew(store: StoreDb, indexPath: string): boolean | undefined {
   const shown = sqlAll<{
     readonly rowId: number;
     readonly account_id: string;
@@ -51,7 +56,7 @@ function isNumberedAnew(store: StoreDb, indexPath: string): boolean {
      WHERE i.source = 'mail' AND i.kind = 'mail'
        AND h.updated_at = (SELECT max(updated_at) FROM handles WHERE kind = 'mail')`,
   );
-  if (shown.length === 0) return false;
+  if (shown.length === 0) return undefined;
   const rowIds = shown.map((row) => row.rowId);
   const { current, highestRowId } = withEnvelopeIndex(indexPath, (db) => ({
     current: readEnvelopesByRowId(db, rowIds),
@@ -79,11 +84,18 @@ export function resolveIndexGeneration(
   const number = Number(readMailCursor(store, "index_generation") ?? "0");
   const identity = readIndexIdentity(found);
   const knownIdentity = readMailCursor(store, "index_identity");
-  const isRebuilt =
+  const isChanged =
     knownIdentity === undefined
       ? !isFixture && isNumberedAnew(store, found.indexPath)
       : knownIdentity !== identity;
-  return { identity, number: isRebuilt ? number + 1 : number, isRebuilt };
+  const isRebuilt = isChanged === true;
+  return {
+    identity,
+    number: isRebuilt ? number + 1 : number,
+    isRebuilt,
+    isKnown: knownIdentity !== undefined,
+    isUncertain: isChanged === undefined,
+  };
 }
 
 /** Marks a message's conversation as belonging to a generation after the first. */

@@ -1,15 +1,19 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AvatarTint, InboxItemView } from "@airdust/contracts";
+import type { InboxItemView } from "@airdust/contracts";
 
-import { readMailFolderEnvelopeById } from "../adapters/mail/mailFolderEnvelope.ts";
-import { formatRowTime } from "../adapters/mail/mailFolders.ts";
-import { decodeMimeHeaderWord, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import {
+  readMailFolderEnvelopeById,
+  readShownFolderMessage,
+} from "../adapters/mail/mailFolderEnvelope.ts";
+import { toFolderItem } from "../adapters/mail/mailFolders.ts";
 import { queryInboxItemById } from "./InboxQueries.ts";
 import { sqlGet } from "./queryRows.ts";
 
-function readFolderMessage(db: DatabaseSync, rowId: number): InboxItemView | undefined {
-  const envelope = readMailFolderEnvelopeById(rowId);
+function readFolderMessage(db: DatabaseSync, id: string): InboxItemView | undefined {
+  const rowId = /^(?:folder|mail)-row-(\d+)$/.exec(id)?.[1];
+  const envelope =
+    rowId === undefined ? readShownFolderMessage(id) : readMailFolderEnvelopeById(Number(rowId));
   if (envelope === undefined) return undefined;
   const account = sqlGet<{ readonly label: string }>(
     db,
@@ -17,26 +21,8 @@ function readFolderMessage(db: DatabaseSync, rowId: number): InboxItemView | und
     envelope.accountId,
   );
   if (account === undefined) return undefined;
-  const sender = decodeMimeHeaderWord(envelope.senderName);
-  const { initials, tint } = personMeta(envelope.senderEmail, sender, false);
-  return {
-    id: `folder-row-${String(rowId)}`,
-    kind: "mail",
-    source: "mail",
-    accountId: envelope.accountId,
-    account: account.label,
-    ...formatRowTime(envelope.dateReceivedMs),
-    sender,
-    senderEmail: envelope.senderEmail || undefined,
-    title: decodeMimeHeaderWord(envelope.subject),
-    snippet: envelope.summary,
-    arrivedAt: envelope.dateReceivedMs,
-    initials,
-    tint: tint as AvatarTint,
-    unread: false,
-    flagged: false,
-    rev: 1,
-  };
+  const accountLabels = new Map([[envelope.accountId, account.label]]);
+  return { ...toFolderItem(envelope, accountLabels), unread: false, flagged: false };
 }
 
 /** Finds the item behind a link, wherever it now lives. `undefined` once it was deleted. */
@@ -46,7 +32,5 @@ export function queryOpenedItem(
 ): InboxItemView | undefined {
   const inboxItem = queryInboxItemById(db, options);
   if (inboxItem?.triageState === "deleted") return undefined;
-  if (inboxItem !== undefined) return inboxItem;
-  const mailRowId = /^(?:folder|mail)-row-(\d+)$/.exec(options.id)?.[1];
-  return mailRowId === undefined ? undefined : readFolderMessage(db, Number(mailRowId));
+  return inboxItem ?? readFolderMessage(db, options.id);
 }

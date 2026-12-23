@@ -6,6 +6,7 @@ import {
   readEnvelopesByMessageId,
   readEnvelopesByRowId,
 } from "./envelopeReader.ts";
+import { ARCHIVE_MAILBOX_NAMES } from "./mailboxCatalog.ts";
 import { isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
 import { decodeUrlSegment, findEnvelopeIndex, isInboxPath } from "./mailPaths.ts";
 
@@ -20,19 +21,6 @@ export interface MailScriptTarget {
   readonly isInInbox: boolean;
   readonly hasArchive: boolean;
 }
-
-/** Mailbox names mail accounts use for their archive in different languages, in the order tried. */
-export const ARCHIVE_MAILBOX_NAMES = [
-  "Archive",
-  "Archives",
-  "Archiv",
-  "Archief",
-  "Argief",
-  "Archivo",
-  "Archivio",
-  "Arquivo",
-  "Arkiv",
-] as const;
 
 function parseMailboxUrlForScript(url: string): {
   readonly accountUuid: string;

@@ -1,8 +1,8 @@
 import type { ChatBodyBlock } from "@airdust/contracts";
 
 import { chatBodyToSearchText } from "../adapters/chatBody.ts";
-import { readEmlxFile } from "../adapters/mail/emlxParser.ts";
 import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
+import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
 import { sqlAll } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -19,13 +19,14 @@ interface QueuedItemRow {
   readonly subject: string;
   readonly snippet: string;
   readonly body_ref: string | null;
+  readonly global_key: string;
   readonly rich_codec: number | null;
   readonly rich_ir_blob: Uint8Array | null;
 }
 
 function readStoredBody(row: QueuedItemRow): string | undefined {
   if (row.body_ref !== null) {
-    const parsed = readEmlxFile(row.body_ref);
+    const parsed = readMessageFile(row.body_ref, row.global_key);
     if (parsed === undefined) return undefined;
     if (parsed.textBody.length > 0) return parsed.textBody;
     return htmlToParagraphs(parsed.htmlBody).join("\n\n") || row.snippet;
@@ -68,7 +69,7 @@ export function reindexQueuedItems(
   const rows = sqlAll<QueuedItemRow>(
     store.db,
     `SELECT i.rowid, i.account_id, i.sender_name, i.sender_email, i.subject, i.snippet,
-            i.body_ref, b.rich_codec, b.rich_ir_blob
+            i.body_ref, i.global_key, b.rich_codec, b.rich_ir_blob
      FROM search_reindex_queue q
      JOIN items i ON i.rowid = q.item_rowid
      LEFT JOIN item_blobs b ON b.item_rowid = i.rowid

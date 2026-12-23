@@ -9,11 +9,8 @@ import {
   quoteText,
   type ScriptMailbox,
 } from "./appleScriptText.ts";
-import {
-  ARCHIVE_MAILBOX_NAMES,
-  lookupMailScriptTargets,
-  type MailScriptTarget,
-} from "./mailEnvelopeLookup.ts";
+import { ARCHIVE_MAILBOX_NAMES } from "./mailboxCatalog.ts";
+import { lookupMailScriptTargets, type MailScriptTarget } from "./mailEnvelopeLookup.ts";
 import type { StoredMailIdentity } from "./mailIdentity.ts";
 import type { MailScriptRunner } from "./mailScripting.ts";
 

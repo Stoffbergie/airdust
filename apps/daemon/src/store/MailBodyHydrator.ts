@@ -6,11 +6,11 @@ import {
   decodeAttachmentBytes,
   type ParsedEmlxAttachment,
   type ParsedEmlxMessage,
-  readEmlxFile,
 } from "../adapters/mail/emlxParser.ts";
 import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
 import { contentIdKey } from "../adapters/mail/mimeDecoding.ts";
 import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
+import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
 import { formatBytesLabel, sqlGet } from "./queryRows.ts";
 
@@ -46,10 +46,11 @@ function buildInlineImagesMap(parsed: ParsedEmlxMessage): Map<string, string> {
 /** Parses and sanitizes an `.emlx` email body (HTML + plain paragraphs + inline `cid:` images). */
 export function hydrateMailBodyFromEmlx(
   bodyRef: string,
+  messageId: string,
   fallbackSnippet: string,
   fallbackTo: string,
 ): HydratedMailBody {
-  const parsed = readEmlxFile(bodyRef);
+  const parsed = readMessageFile(bodyRef, messageId);
   if (parsed === undefined) {
     return {
       paragraphs: [fallbackSnippet],
@@ -101,11 +102,12 @@ export function hydrateStoredMailBody(
     readonly snippet: string;
     readonly body_state: number;
     readonly body_ref: string | null;
+    readonly global_key: string;
   },
   fallbackTo: string,
 ): HydratedMailBody {
   if (row.body_state === 0 && row.body_ref !== null) {
-    return hydrateMailBodyFromEmlx(row.body_ref, row.snippet, fallbackTo);
+    return hydrateMailBodyFromEmlx(row.body_ref, row.global_key, row.snippet, fallbackTo);
   }
   if (row.body_state === 1) {
     const blob = sqlGet<{ readonly rich_codec: number; readonly rich_ir_blob: Uint8Array }>(

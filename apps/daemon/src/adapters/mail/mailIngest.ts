@@ -1,8 +1,9 @@
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
+import type { ParsedEmlxMessage } from "./emlxParser.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { htmlToParagraphs } from "./htmlText.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
+import { readMessageFile } from "./storedMailFiles.ts";
 
 /** Everything one message needs on its way from Apple Mail's index into the store. */
 export interface MailIngest {
@@ -88,9 +89,10 @@ function upsertSenderEndpoint(store: StoreDb, ingest: MailIngest): void {
 /** Reads one message from disk and stores it, replacing whatever its row id held before. */
 export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
   const { env, emlxPath, isFixture } = ingest;
-  const parsed = emlxPath !== undefined ? readEmlxFile(emlxPath) : undefined;
+  const parsed = emlxPath !== undefined ? readMessageFile(emlxPath, env.rfcMessageId) : undefined;
   const meta = personMeta(env.senderEmail, env.senderName, isFixture);
   const itemId = mailItemId(env.rowId);
+  const bodyRef = parsed === undefined ? undefined : emlxPath;
   const bodyText = bodyTextOf(parsed, env.summary);
   store.deleteItem(itemId);
   upsertSenderEndpoint(store, ingest);
@@ -113,8 +115,8 @@ export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
     snippet: env.summary || previewOf(bodyText),
     bodyText,
     flagsMask: mailFlagsMask(env, ingest.ownAddress),
-    bodyState: emlxPath !== undefined ? 0 : 1,
-    bodyRef: emlxPath,
+    bodyState: bodyRef !== undefined ? 0 : 1,
+    bodyRef,
   });
   if (parsed !== undefined) ingestAttachments(store, ingest, parsed);
 }

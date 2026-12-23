@@ -2,16 +2,16 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { buildMailboxCatalog, type CatalogMailbox, parseMailboxUrl } from "./mailboxCatalog.ts";
 import {
   identityOfCurrent,
   identityOfStored,
   isCompletedMessage,
   type StoredMailIdentity,
 } from "./mailIdentity.ts";
-import { decodeUrlSegment, isInboxPath } from "./mailPaths.ts";
 import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 
-export { decodeUrlSegment, findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
+export { findEnvelopeIndex, resolveEmlxPath } from "./mailPaths.ts";
 
 /** One envelope metadata row projected read-only from Apple Mail's `Envelope Index`. */
 export interface MailEnvelopeRecord {
@@ -47,8 +47,7 @@ interface RawEnvelopeRow {
   readonly inInbox: number;
 }
 
-const PURGED_MAILBOX_PATTERN =
-  /(?:^|\/)(?:\[gmail\]\/)?(?:trash|deleted messages|deleted items|bin|junk|spam|bulk|junk email|drafts?)(?:\.mbox)?$/i;
+const UNSYNCED_ROLES: ReadonlySet<CatalogMailbox["role"]> = new Set(["trash", "junk", "drafts"]);
 const PER_ACCOUNT_LIMIT = 400;
 
 /** Opens Apple Mail's index read-only for the duration of `read`. */
@@ -68,16 +67,15 @@ export function hasTable(db: DatabaseSync, name: string): boolean {
 }
 
 function toEnvelopeRecord(row: RawEnvelopeRow): MailEnvelopeRecord | undefined {
-  const accountSegment = /^[a-z0-9+.-]+:\/\/([^/]+)\//i.exec(row.mailboxUrl)?.[1];
-  if (accountSegment === undefined) return undefined;
-  const account = decodeUrlSegment(accountSegment);
+  const accountId = parseMailboxUrl(row.mailboxUrl)?.accountId;
+  if (accountId === undefined) return undefined;
   const rawDateMs = row.dateReceived > 1e11 ? row.dateReceived : row.dateReceived * 1000;
   const isPlausibleDate = rawDateMs >= 0 && rawDateMs <= 4_102_444_800_000;
   return {
     rowId: row.rowId,
     rfcMessageId: row.rfcMessageId || `<global-${String(row.globalId)}@airdust.local>`,
     conversationId: String(row.convId),
-    accountId: account.includes("@") ? `mail:${account.toLowerCase()}` : `mail:uuid:${account}`,
+    accountId,
     mailboxUrl: row.mailboxUrl,
     senderName: decodeMimeHeaderWord(row.senderName),
     senderEmail: row.senderEmail,
@@ -110,37 +108,22 @@ function envelopeSelect(db: DatabaseSync, inInbox: string): string {
   LEFT JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id`;
 }
 
-interface SyncedMailboxes {
-  readonly keptIds: ReadonlyArray<number>;
-  readonly inboxIdsByAccount: ReadonlyMap<string, ReadonlyArray<number>>;
+/** Reads every mailbox of every mail account with the job Apple Mail uses it for. */
+export function readMailboxCatalog(db: DatabaseSync): Array<CatalogMailbox> {
+  return buildMailboxCatalog(
+    sqlAll<{ readonly rowId: number; readonly url: string }>(
+      db,
+      `SELECT ROWID AS rowId, url FROM mailboxes WHERE url IS NOT NULL`,
+    ),
+  );
 }
 
-function readSyncedMailboxes(db: DatabaseSync): SyncedMailboxes {
-  const keptIds: Array<number> = [];
-  const inboxIdsByAccount = new Map<string, Array<number>>();
-  for (const mailbox of sqlAll<{ readonly id: number; readonly url: string }>(
-    db,
-    `SELECT ROWID AS id, url FROM mailboxes WHERE url IS NOT NULL AND url NOT LIKE 'local:%'`,
-  )) {
-    const match = /^[a-z0-9+.-]+:\/\/([^/]+)\/(.+)$/i.exec(mailbox.url);
-    if (match?.[1] === undefined || match[2] === undefined) continue;
-    const path = decodeUrlSegment(match[2]);
-    if (PURGED_MAILBOX_PATTERN.test(path)) continue;
-    keptIds.push(mailbox.id);
-    if (!isInboxPath(path)) continue;
-    const inboxIds = inboxIdsByAccount.get(match[1]) ?? [];
-    inboxIds.push(mailbox.id);
-    inboxIdsByAccount.set(match[1], inboxIds);
-  }
-  return { keptIds, inboxIdsByAccount };
-}
-
-function readNewestInboxRowIds(
+function readNewestRowIds(
   db: DatabaseSync,
-  inboxIds: ReadonlyArray<number>,
-  hasLabels: boolean,
+  mailboxIds: ReadonlyArray<number>,
+  limit: number,
 ): Array<number> {
-  const mailboxes = inboxIds.join(",");
+  const mailboxes = mailboxIds.join(",");
   const labelled = `
     UNION
     SELECT m.ROWID AS rowId, m.date_received AS receivedAt
@@ -149,9 +132,9 @@ function readNewestInboxRowIds(
   return sqlAll<{ readonly rowId: number }>(
     db,
     `SELECT ROWID AS rowId, date_received AS receivedAt FROM messages
-     WHERE deleted = 0 AND mailbox IN (${mailboxes}) ${hasLabels ? labelled : ""}
+     WHERE deleted = 0 AND mailbox IN (${mailboxes}) ${hasTable(db, "labels") ? labelled : ""}
      ORDER BY receivedAt DESC LIMIT ?`,
-    PER_ACCOUNT_LIMIT,
+    limit,
   ).map((row) => row.rowId);
 }
 
@@ -183,13 +166,14 @@ export function readMailEnvelopes(
   storedRows: ReadonlyArray<StoredMailIdentity>,
   awaited: ReadonlyArray<StoredMailIdentity>,
 ): Array<MailEnvelopeRecord> {
-  const { keptIds, inboxIdsByAccount } = readSyncedMailboxes(db);
-  const hasLabels = hasTable(db, "labels");
-  const newestIds = [...inboxIdsByAccount.values()].flatMap((inboxIds) =>
-    readNewestInboxRowIds(db, inboxIds, hasLabels),
+  const mailboxes = readMailboxCatalog(db);
+  const keptIds = mailboxes.filter(({ role }) => !UNSYNCED_ROLES.has(role)).map((mb) => mb.rowId);
+  const inboxes = mailboxes.filter(({ role }) => role === "inbox");
+  const newestIds = inboxes.flatMap((inbox) =>
+    readNewestRowIds(db, [inbox.rowId], PER_ACCOUNT_LIMIT),
   );
-  const allInboxIds = [...inboxIdsByAccount.values()].flat().join(",");
-  const labelled = hasLabels
+  const allInboxIds = inboxes.map((inbox) => inbox.rowId).join(",");
+  const labelled = hasTable(db, "labels")
     ? ` OR EXISTS (SELECT 1 FROM labels l
           WHERE l.message_id = m.ROWID AND l.mailbox_id IN (${allInboxIds}))`
     : "";
@@ -280,6 +264,20 @@ export function readNewestRowId(db: DatabaseSync): number {
     sqlGet<{ readonly rowId: number | null }>(db, `SELECT max(ROWID) AS rowId FROM messages`)
       ?.rowId ?? 0
   );
+}
+
+/** Reads the newest messages of some mailboxes, by location or Gmail label. Newest first. */
+export function readFolderEnvelopes(
+  db: DatabaseSync,
+  mailboxIds: ReadonlyArray<number>,
+  limit: number,
+): Array<MailEnvelopeRecord> {
+  return sqlAll<RawEnvelopeRow>(
+    db,
+    `${envelopeSelect(db, "0")}
+     WHERE m.ROWID IN (SELECT value FROM json_each(?)) ORDER BY m.date_received DESC`,
+    JSON.stringify(readNewestRowIds(db, mailboxIds, limit)),
+  ).flatMap((row) => toEnvelopeRecord(row) ?? []);
 }
 
 /** Reads the directory name Apple Mail uses for this index inside every mailbox. */

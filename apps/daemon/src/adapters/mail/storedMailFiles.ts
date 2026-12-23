@@ -1,4 +1,4 @@
-import { readEmlxFile } from "./emlxParser.ts";
+import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
 import {
   findEnvelopeIndex,
   type MailEnvelopeRecord,
@@ -6,7 +6,7 @@ import {
   readMailStoreUuid,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
-import { isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
+import { isNumberedMessageId, isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
 
 /** A stored message and the file it was last read from. */
@@ -46,7 +46,25 @@ function readCurrentFiles(
 }
 
 function bareMessageId(messageId: string): string {
-  return /<([^<>]+)>/.exec(messageId)?.[1] ?? messageId.trim();
+  const bare = /<([^<>]+)>/.exec(messageId)?.[1] ?? messageId;
+  return bare.replace(/\s+/g, "");
+}
+
+const WELL_FORMED_MESSAGE_ID = /^<\s*[^<>\s][^<>]*>/;
+
+/**
+ * Reads the file Apple Mail has under a message's number, unless the file says it is another
+ * message, as it does when Mail has numbered its messages anew but not yet renamed their files.
+ * Only a well-formed Message-ID says so: Mail may write any other one differently in its index.
+ */
+export function readMessageFile(
+  emlxPath: string,
+  messageId: string,
+): ParsedEmlxMessage | undefined {
+  const file = readEmlxFile(emlxPath);
+  if (file === undefined || isNumberedMessageId(messageId)) return file;
+  if (!WELL_FORMED_MESSAGE_ID.test(file.messageId)) return file;
+  return bareMessageId(file.messageId) === bareMessageId(messageId) ? file : undefined;
 }
 
 /** Whether a file says itself that it is the stored message. One without a Message-ID cannot. */

@@ -5,10 +5,10 @@ import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { decodeAttachmentBytes, type ParsedEmlxAttachment, readEmlxFile } from "./emlxParser.ts";
-import { readMailFolderEnvelopeById } from "./mailFolderEnvelope.ts";
+import { decodeAttachmentBytes, type ParsedEmlxAttachment } from "./emlxParser.ts";
+import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
 import { shownMessageId } from "./mailIdentity.ts";
-import { locateStoredMailFiles, type StoredMailFile } from "./storedMailFiles.ts";
+import { locateStoredMailFiles, readMessageFile, type StoredMailFile } from "./storedMailFiles.ts";
 
 /** Decoded mail attachment payload returned over loopback `/api/attachments`. */
 export interface DecodedMailAttachment {
@@ -41,14 +41,15 @@ function sanitizeAttachmentFilename(raw: string): string {
   return safe;
 }
 
-function resolveMailSource(
-  store: StoreDb,
-  shownId: string,
-): { readonly emlxPath: string; readonly rowId: number } | undefined {
-  const folderMatch = /^folder-row-(\d+)$/.exec(shownId);
-  if (folderMatch?.[1] !== undefined) {
-    const rowId = Number(folderMatch[1]);
-    const env = readMailFolderEnvelopeById(rowId);
+interface MessageSource {
+  readonly emlxPath: string;
+  readonly rowId: number;
+  readonly messageId: string;
+}
+
+function resolveMailSource(store: StoreDb, shownId: string): MessageSource | undefined {
+  if (shownId.startsWith("folder-row-")) {
+    const env = readShownFolderMessage(shownId);
     if (env?.emlxPath === undefined) return undefined;
     const acc = sqlGet<{ readonly enabled: number }>(
       store.db,
@@ -56,7 +57,7 @@ function resolveMailSource(
       env.accountId,
     );
     if (acc === undefined || acc.enabled !== 1) return undefined;
-    return { emlxPath: env.emlxPath, rowId };
+    return { emlxPath: env.emlxPath, rowId: env.rowId, messageId: env.rfcMessageId };
   }
   const row = sqlGet<StoredMailFile & { readonly id: string }>(
     store.db,
@@ -68,7 +69,8 @@ function resolveMailSource(
   );
   if (row === undefined || shownMessageId(row) !== shownId) return undefined;
   const emlxPath = locateStoredMailFiles([row])(row);
-  return emlxPath === undefined ? undefined : { emlxPath, rowId: Number(row.external_id) };
+  if (emlxPath === undefined) return undefined;
+  return { emlxPath, rowId: Number(row.external_id), messageId: row.global_key };
 }
 
 function findMatchingAttachment(
@@ -94,7 +96,7 @@ export function readMailAttachmentBytes(
   try {
     const source = resolveMailSource(store, shownId);
     if (source === undefined) return undefined;
-    const parsed = readEmlxFile(source.emlxPath);
+    const parsed = readMessageFile(source.emlxPath, source.messageId);
     if (parsed === undefined) return undefined;
     const match = findMatchingAttachment(parsed.attachments, source.rowId, partId);
     if (match === undefined || !match.isDownloaded) return undefined;
