@@ -1,22 +1,39 @@
 // @effect-diagnostics globalDate:off
-import { readShownMessage } from "../adapters/mail/attachmentReader.ts";
-import type { ParsedEmlxMessage } from "../adapters/mail/emlxParser.ts";
+import { readMailAttachmentBytes, readShownMessage } from "../adapters/mail/attachmentReader.ts";
+import type { ParsedEmlxAttachment, ParsedEmlxMessage } from "../adapters/mail/emlxParser.ts";
 import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
+import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
 import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { formatMailAddresses } from "./mailAddresses.ts";
 import { escapeHtml, renderPlainText } from "./markdownMailHtml.ts";
 import { type OutgoingFile, readOutgoingFiles, saveOutgoingFile } from "./outgoingFiles.ts";
 import { headerAddresses } from "./replyContext.ts";
 
+const PREVIEW_LENGTH = 1500;
 const QUOTE_STYLE = "margin:0 0 0 0.8ex;border-left:1px solid #ccc;padding-left:1ex";
 
 /** Styles of the quoted message would also change the new text above it. */
 const STYLE_BLOCK_RE = /<style\b[\s\S]*?<\/style>/gi;
 
-/** The message being answered, written out the way it goes below the new text. */
+/** An earlier message, written out the way it goes below the new text. */
 export interface OriginalMail {
   readonly text: string;
   readonly html: string;
+  readonly inlineImages?: ReadonlyArray<InlineImage> | undefined;
+}
+
+interface InlineImage {
+  readonly contentId: string;
+  readonly name: string;
+  readonly mimeType: string;
+  readonly base64: string;
+}
+
+interface ForwardedMail {
+  readonly subject: string;
+  readonly original: OriginalMail;
+  readonly attachments: ReadonlyArray<ParsedEmlxAttachment>;
 }
 
 function formatSentDate(header: string | undefined): string | undefined {
@@ -32,9 +49,12 @@ function formatSentDate(header: string | undefined): string | undefined {
   });
 }
 
-function readBody(parsed: ParsedEmlxMessage): OriginalMail {
+function readBody(
+  parsed: ParsedEmlxMessage,
+  keptImages?: ReadonlyMap<string, string>,
+): OriginalMail {
   const text = parsed.textBody || htmlToParagraphs(parsed.htmlBody).join("\n");
-  const html = sanitizeMailHtml(parsed.htmlBody);
+  const html = sanitizeMailHtml(parsed.htmlBody, keptImages);
   return { text, html: html || renderPlainText(text) };
 }
 
@@ -57,9 +77,77 @@ function quoteOriginalMail(store: StoreDb, itemId: string): OriginalMail | undef
   };
 }
 
+function readInlineImages(
+  store: StoreDb,
+  itemId: string,
+  attachments: ReadonlyArray<ParsedEmlxAttachment>,
+): Array<InlineImage & { readonly partId: string }> {
+  return attachments.flatMap(({ contentId, mimeType, partId }) => {
+    if (contentId === undefined || !/^[^<>\s]+$/.test(contentId)) return [];
+    if (!mimeType.startsWith("image/")) return [];
+    const image = readMailAttachmentBytes(store, itemId, partId);
+    if (image === undefined) return [];
+    const base64 = image.bytes.toString("base64");
+    return [{ contentId, partId, name: image.filename, mimeType, base64 }];
+  });
+}
+
+/** The ways the text of a mail may write the name of one of its pictures. */
+function nameImage(contentId: string): Array<[string, string]> {
+  const names = [contentId, contentId.toLowerCase(), encodeURIComponent(contentId).toLowerCase()];
+  return names.map((name) => [name, `cid:${contentId}`]);
+}
+
+/** Writes out a received message for forwarding, or returns nothing when it is not on this Mac. */
+export function readForwardedMail(store: StoreDb, itemId: string): ForwardedMail | undefined {
+  const parsed = readShownMessage(store, itemId);
+  if (parsed === undefined) return undefined;
+  const { headers } = parsed;
+  if (parsed.isPartial && `${parsed.textBody}${parsed.htmlBody}`.trim() === "") return undefined;
+  const subject = decodeMimeHeaderWord(headers.get("subject") ?? "");
+  const details = [
+    ["From", formatMailAddresses(headerAddresses(headers, "from"))],
+    ["Subject", subject],
+    ["Date", formatSentDate(headers.get("date"))],
+    ["To", formatMailAddresses(headerAddresses(headers, "to"))],
+    ["Cc", formatMailAddresses(headerAddresses(headers, "cc"))],
+  ].filter(([, value]) => value !== undefined && value !== "");
+  const intro = [
+    "Begin forwarded message:",
+    "",
+    ...details.map(([label, value]) => `${label}: ${value}`),
+  ];
+  const images = readInlineImages(store, itemId, parsed.attachments);
+  const body = readBody(parsed, new Map(images.flatMap(({ contentId }) => nameImage(contentId))));
+  const shown = images.filter(({ contentId }) => body.html.includes(`cid:${contentId}`));
+  const shownParts = new Set(shown.map(({ partId }) => partId));
+  return {
+    subject,
+    original: {
+      text: `${intro.join("\n")}\n\n${body.text}`,
+      html: `<div>${intro.map(escapeHtml).join("<br>")}</div><br><div>${body.html}</div>`,
+      inlineImages: shown,
+    },
+    attachments: parsed.attachments.filter(({ partId }) => !shownParts.has(partId)),
+  };
+}
+
+function saveAsFile(dataDir: string, original: OriginalMail): OutgoingFile {
+  return saveOutgoingFile(dataDir, {
+    name: "The original message",
+    mimeType: "application/json",
+    bytes: new TextEncoder().encode(JSON.stringify(original)),
+  });
+}
+
+/** Keeps the original with the outgoing files, so it can still be sent once the mail has moved. */
+export function saveOriginalMail(dataDir: string, original: OriginalMail): OutgoingFile {
+  return { ...saveAsFile(dataDir, original), preview: original.text.slice(0, PREVIEW_LENGTH) };
+}
+
 /**
- * Keeps the quote for a reply with the outgoing files, so it can still be sent once the mail has
- * moved. A reply is worth more than its quote, so it goes without one when that cannot be saved.
+ * Keeps the quote for a reply the same way. A reply is worth more than its quote, so it goes
+ * without one when that cannot be saved.
  */
 export function saveQuote(
   store: StoreDb,
@@ -68,26 +156,25 @@ export function saveQuote(
 ): OutgoingFile | undefined {
   try {
     const quote = quoteOriginalMail(store, itemId);
-    if (quote === undefined) return undefined;
-    return saveOutgoingFile(dataDir, {
-      name: "The original message",
-      mimeType: "application/json",
-      bytes: new TextEncoder().encode(JSON.stringify(quote)),
-    });
+    return quote && saveAsFile(dataDir, quote);
   } catch {
     return undefined;
   }
 }
 
-/** Loads a quote kept by `saveQuote`, if it is still there. */
-export function readQuote(
+function readSavedFile(dataDir: string, file: OutgoingFile): OriginalMail {
+  const [saved] = readOutgoingFiles(dataDir, [file]);
+  return JSON.parse(new TextDecoder().decode(saved?.bytes)) as OriginalMail;
+}
+
+/** Loads what goes below the new text. A forward needs its original, a reply can do without. */
+export function readMailBelow(
   dataDir: string,
-  file: OutgoingFile | undefined,
+  mail: { readonly original?: OutgoingFile | undefined; readonly quote?: OutgoingFile | undefined },
 ): OriginalMail | undefined {
-  if (file === undefined) return undefined;
+  if (mail.original !== undefined) return readSavedFile(dataDir, mail.original);
   try {
-    const [saved] = readOutgoingFiles(dataDir, [file]);
-    return JSON.parse(new TextDecoder().decode(saved?.bytes)) as OriginalMail;
+    return mail.quote && readSavedFile(dataDir, mail.quote);
   } catch {
     return undefined;
   }

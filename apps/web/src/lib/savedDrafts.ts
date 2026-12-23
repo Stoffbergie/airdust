@@ -3,7 +3,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
-import type { EmailDraft } from "./composeHelpers.ts";
+import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const STORAGE_PREFIX = "airdust.draft.";
@@ -31,22 +31,26 @@ export interface SavedEmail extends EmailDraft {
   readonly fromAddress: string;
 }
 
+/** A new email as the daemon hands it over: cancelled, or prepared for forwarding. */
+export interface PreparedEmail {
+  readonly kind: "new";
+  readonly id: string;
+  readonly accountAddress: string;
+  readonly to: string;
+  readonly cc: string;
+  readonly bcc: string;
+  readonly subject: string;
+  readonly body: string;
+  readonly mayHaveBeenSent?: boolean | undefined;
+  readonly attachments: ReadonlyArray<AttachedFileItem>;
+  readonly missingFiles?: ReadonlyArray<string> | undefined;
+  readonly original?: ForwardedOriginal | undefined;
+}
+
 /** A queued mail handed back by the daemon after its send was cancelled. */
 export type CancelledMail =
   | ({ readonly kind: "reply"; readonly inboxId: string } & SavedReply)
-  | {
-      readonly kind: "new";
-      readonly id: string;
-      readonly accountAddress: string;
-      readonly to: string;
-      readonly cc: string;
-      readonly bcc: string;
-      readonly subject: string;
-      readonly body: string;
-      readonly mayHaveBeenSent?: boolean | undefined;
-      readonly attachments: ReadonlyArray<AttachedFileItem>;
-      readonly missingFiles?: ReadonlyArray<string> | undefined;
-    };
+  | PreparedEmail;
 
 interface SavedDrafts {
   readonly emails: ReadonlyArray<SavedEmail>;
@@ -197,7 +201,8 @@ export function latestSavedEmail(): SavedEmail | undefined {
 /** Whether nothing is left in an email that would be worth keeping. */
 export function isEmptyEmail(email: SavedEmail): boolean {
   const written = `${email.target}${email.cc}${email.bcc}${email.subject}${email.body}`;
-  return written.trim().length === 0 && email.attachments.length === 0 && !uploads.has(email.id);
+  const hasFiles = email.attachments.length > 0 || uploads.has(email.id);
+  return written.trim().length === 0 && !hasFiles && email.original === undefined;
 }
 
 /** Keeps one unfinished email as it was last saved, also when a late file was added to it. */
@@ -234,6 +239,22 @@ export function addFilesToEmail(id: string, files: ReadonlyArray<AttachedFileIte
     email.id === id ? { ...email, attachments: [...email.attachments, ...files] } : email,
   );
   writeEmails(emails);
+}
+
+/** Turns an email the daemon prepared into a draft for compose, without saving it. */
+export function toEmailDraft(mail: PreparedEmail): SavedEmail {
+  return {
+    id: mail.id,
+    fromAddress: mail.accountAddress,
+    target: mail.to,
+    cc: mail.cc,
+    bcc: mail.bcc,
+    subject: mail.subject,
+    body: mail.body,
+    attachments: mail.attachments,
+    original: mail.original,
+    mayHaveBeenSent: mail.mayHaveBeenSent,
+  };
 }
 
 /** Whether two replies go to the same people, so that their texts may be joined. */
@@ -277,7 +298,8 @@ export function useKeepSavedFiles(isLoaded: boolean): void {
   useEffect(() => {
     if (!isLoaded) return;
     const { emails } = listDrafts();
-    const ids = emails.flatMap(({ attachments }) => attachments.map((file) => file.id));
+    const files = emails.flatMap(({ attachments, original }) => [...attachments, original ?? []]);
+    const ids = files.flat().map((file) => file.id);
     if (ids.length > 0) void callDaemonRpc("mail.keepFiles", { ids }).catch(() => undefined);
   }, [isLoaded]);
 }
@@ -303,17 +325,7 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
   if (mail.kind === "new") {
     const saved = readEmails().find((entry) => entry.id === mail.id);
     if (saved !== undefined) return saved;
-    const email: SavedEmail = {
-      id: mail.id,
-      fromAddress: mail.accountAddress,
-      target: mail.to,
-      cc: mail.cc,
-      bcc: mail.bcc,
-      subject: mail.subject,
-      body: mail.body,
-      attachments: mail.attachments,
-      mayHaveBeenSent: mail.mayHaveBeenSent,
-    };
+    const email = toEmailDraft(mail);
     saveEmail(email);
     return email;
   }

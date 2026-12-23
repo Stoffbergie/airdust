@@ -1,0 +1,27 @@
+import { toast } from "@ui-sdk/react/toast";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+
+import { type PreparedEmail, toEmailDraft } from "./savedDrafts.ts";
+import { toastRpcError } from "./workspaceActionHelpers.ts";
+import type { WorkspaceActionContext } from "./workspaceActions.ts";
+
+/** Creates the action that opens a received mail in compose, ready to pass on. */
+export function createForwardMailAction(ctx: Pick<WorkspaceActionContext, "openCompose">) {
+  return {
+    forwardMail: async (inboxId: string, itemId?: string): Promise<void> => {
+      try {
+        const { mail, missingFiles } = await callDaemonRpc<{
+          readonly mail: PreparedEmail;
+          readonly missingFiles: ReadonlyArray<string>;
+        }>("mail.prepareForward", { inboxId, itemId });
+        ctx.openCompose(toEmailDraft(mail), { onlyIfNothingIsOpen: true });
+        if (missingFiles.length > 0) {
+          toast(`Not attached, Mail has not downloaded it: ${missingFiles.join(", ")}`);
+        }
+      } catch (err) {
+        toastRpcError(err, "Could not forward this email");
+      }
+    },
+  };
+}

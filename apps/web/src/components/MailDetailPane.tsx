@@ -34,6 +34,7 @@ interface MailDetailPaneProps {
   readonly onArchive: (id: string) => void;
   readonly onDelete: (id: string) => void;
   readonly onToggleFlag: (id: string) => void;
+  readonly onForward: (id: string, itemId?: string) => void;
   readonly onOpenSnooze: () => void;
   readonly replyActions: StagedReplyActions;
   readonly onSendReply: (body: string, target: MailReplyTarget) => Promise<boolean>;
@@ -169,6 +170,7 @@ export function MailDetailPane({
   onArchive,
   onDelete,
   onToggleFlag,
+  onForward,
   onOpenSnooze,
   replyActions,
   onSendReply,
@@ -191,7 +193,8 @@ export function MailDetailPane({
   };
 
   useSingleKeyShortcuts(!shortcutsDisabled, {
-    f: () => composerRef.current?.focus(),
+    r: () => composerRef.current?.focus(),
+    f: () => onForward(item.id, latest?.id),
     c: () => void handleCopyRef(),
   });
 
@@ -201,7 +204,7 @@ export function MailDetailPane({
         item={item}
         isFolderRow={isFolderRow}
         isSettledOrSnoozed={isSettledOrSnoozed}
-        onForward={() => composerRef.current?.focus()}
+        onForward={() => onForward(item.id, latest?.id)}
         onMoveToFolder={() => onArchive(item.id)}
         onDelete={() => onDelete(item.id)}
         onCopyRef={() => void handleCopyRef()}

@@ -1,5 +1,6 @@
 import type { CalendarEventMutationInput } from "@airdust/contracts";
 
+import type { ForwardedOriginal } from "../lib/composeHelpers.ts";
 import { useKeepSavedFiles } from "../lib/savedDrafts.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
@@ -18,6 +19,7 @@ function stageComposedEmail(
     readonly subject: string;
     readonly body: string;
     readonly attachments: ReadonlyArray<AttachedFileItem>;
+    readonly original?: ForwardedOriginal | undefined;
   },
 ): Promise<boolean> {
   const matched = ws.accounts.find(
@@ -32,6 +34,7 @@ function stageComposedEmail(
     subject: input.subject,
     body: input.body,
     attachments: input.attachments,
+    original: input.original,
   });
 }
 

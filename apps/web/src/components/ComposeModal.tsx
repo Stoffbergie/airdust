@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   EMPTY_EMAIL_DRAFT,
+  type ForwardedOriginal,
   INITIAL_EMAIL_DRAFT,
   wrapSelection,
   type FormatKind,
@@ -46,6 +47,7 @@ interface ComposeModalProps {
     readonly subject: string;
     readonly body: string;
     readonly attachments: ReadonlyArray<AttachedFileItem>;
+    readonly original?: ForwardedOriginal | undefined;
   }) => Promise<boolean>;
   readonly onClose: () => void;
 }
@@ -76,11 +78,10 @@ function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<Acc
   const [written, setWritten] = useState(
     () => props.openedEmail ?? latestSavedEmail() ?? createDraft(props.daemonMode),
   );
-  const [isReopened, setIsReopened] = useState(
-    () => props.openedEmail !== undefined || latestSavedEmail()?.id === written.id,
-  );
   const { id } = written;
-  const attachments = useSavedEmail(id)?.attachments ?? written.attachments;
+  const saved = useSavedEmail(id);
+  const [isReopened, setIsReopened] = useState(saved !== undefined);
+  const attachments = saved?.attachments ?? written.attachments;
   const draft = { ...written, attachments };
   const startAnother = () => {
     setWritten(createDraft("live"));
@@ -117,13 +118,14 @@ export function ComposeModal(props: ComposeModalProps) {
   const { fromAddress } = draft;
   const isAttaching = useIsAttaching(draft.id);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const targetRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const canSend =
     !isSending &&
     !isAttaching &&
     mailAccounts.some((account) => account.address === fromAddress) &&
     `${draft.target}${draft.cc}${draft.bcc}`.trim().length > 0 &&
-    draft.body.trim().length > 0;
+    (draft.body.trim().length > 0 || draft.attachments.length > 0 || draft.original !== undefined);
 
   const handleDiscard = () => {
     removeSavedEmail(draft.id);
@@ -160,6 +162,7 @@ export function ComposeModal(props: ComposeModalProps) {
         subject: draft.subject.trim(),
         body: draft.body.trim(),
         attachments: draft.attachments,
+        original: draft.original,
       });
       if (!ok) return;
       rememberFromAddress(fromAddress);
@@ -169,7 +172,12 @@ export function ComposeModal(props: ComposeModalProps) {
   };
 
   return (
-    <OverlayShell onClose={props.onClose} title="New email" widthClass="w-[600px]">
+    <OverlayShell
+      onClose={props.onClose}
+      title="New email"
+      widthClass="w-[600px]"
+      initialFocus={() => (draft.target === "" ? targetRef : textareaRef).current}
+    >
       <fieldset disabled={isSending} className="contents">
         <ComposeFormView
           draftId={draft.id}
@@ -178,6 +186,7 @@ export function ComposeModal(props: ComposeModalProps) {
           contacts={props.contacts}
           current={draft}
           canSend={canSend}
+          targetRef={targetRef}
           textareaRef={textareaRef}
           fileInputRef={fileInputRef}
           onChangeFrom={(address) => updateDraft({ fromAddress: address })}

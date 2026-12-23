@@ -32,6 +32,7 @@ export interface NormalizedMailPayload {
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
   readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
+  readonly original?: OutgoingFile | undefined;
   readonly quote?: OutgoingFile | undefined;
 }
 
@@ -266,6 +267,7 @@ export function buildMailRequestFromOutbox(
       bodyText: payloadText(row, "body"),
       messageId,
       attachments: parseOutgoingFiles(row.payload["attachments"]),
+      original: parseOutgoingFiles([row.payload["original"]])[0],
     };
   }
   if (row.kind === "mail_reply") {

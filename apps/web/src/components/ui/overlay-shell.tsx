@@ -7,6 +7,7 @@ interface OverlayShellProps {
   readonly title?: string;
   readonly align?: "center" | "top";
   readonly widthClass?: string;
+  readonly initialFocus?: () => HTMLElement | null;
 }
 
 export function OverlayShell({
@@ -15,6 +16,7 @@ export function OverlayShell({
   title = "Dialog",
   align = "center",
   widthClass = "w-[560px]",
+  initialFocus,
 }: OverlayShellProps) {
   const positionClass =
     align === "top"
@@ -41,6 +43,7 @@ export function OverlayShell({
     >
       <DialogBackdrop className="airdust-backdrop-enter fixed inset-0 z-50 bg-[var(--backdrop-scrim)] backdrop-blur-[2px]" />
       <DialogContent
+        {...(initialFocus !== undefined && { initialFocus })}
         className={`fixed z-50 flex h-fit max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[16px] border border-hairline bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-modal)] outline-none ${positionClass} ${widthClass}`}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>

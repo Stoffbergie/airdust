@@ -19,6 +19,8 @@ export interface OutgoingFile {
   readonly name: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  /** How the text starts, when the file holds a forwarded message. */
+  readonly preview?: string | undefined;
 }
 
 function outgoingDir(dataDir: string): string {

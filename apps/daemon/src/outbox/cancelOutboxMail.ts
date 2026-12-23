@@ -40,6 +40,7 @@ export function describeMail(
     body: text("body"),
     attachments: parseOutgoingFiles(payload["attachments"]),
     missingFiles: payload["attachmentNames"] ?? [],
+    original: parseOutgoingFiles([payload["original"]])[0],
     ...held,
   };
 }

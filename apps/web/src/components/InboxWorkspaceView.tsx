@@ -64,6 +64,7 @@ interface InboxWorkspaceViewProps {
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
   readonly onOpenSnooze: () => void;
+  readonly onForwardMail: (inboxId: string, itemId?: string) => void;
   readonly onOpenSnoozeFor: (id: string) => void;
   readonly onCancelOutbox: (outboxId: string, inboxId: string) => void;
   readonly onSendHeldMail: (outboxId: string, inboxId: string) => void;
@@ -156,6 +157,7 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       onArchive={props.onArchive}
       onDelete={props.onDelete}
       onToggleFlag={props.onToggleFlag}
+      onForward={props.onForwardMail}
       onOpenSnooze={props.onOpenSnooze}
       onSendReply={(body, target) =>
         props.onSendMailReply({
