@@ -154,7 +154,8 @@ function evaluateSetRevokedConfirmation(
 
 const SAFETY_PROMPTS: Readonly<Record<keyof SafetySwitches, string>> = {
   allowSend: "enable outbound sending for Mail and Chat",
-  allowWriteback: "update Mail, Calendar and chat apps",
+  allowCalendarChanges: "turn on changes to Apple Calendar",
+  allowWriteback: "turn on changes to Apple Mail and marking chats read in Teams and Slack",
 };
 
 function evaluateSafetyModeConfirmation(

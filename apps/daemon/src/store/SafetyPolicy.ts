@@ -17,6 +17,7 @@ export const SAMPLE_MODE_REFUSAL = "This cannot be turned on in fixture mode";
 /** Every switch off, as in fixture mode. */
 export const ALL_OFF: SafetySwitches = {
   allowSend: false,
+  allowCalendarChanges: false,
   allowWriteback: false,
 };
 
@@ -30,15 +31,19 @@ function readSwitches(
   };
   return {
     allowSend: read("allowSend"),
+    allowCalendarChanges: read("allowCalendarChanges"),
     allowWriteback: read("allowWriteback"),
   };
 }
 
-/** Reads the stored safety switches, all off in fixture mode. */
+/**
+ * Reads the stored safety switches, all off in fixture mode. A store from before the calendar had
+ * its own switch keeps what was chosen for everything at once.
+ */
 export function loadSafetyPolicy(
   db: DatabaseSync,
   mode: "live" | "local-fixtures",
-  defaults: SafetySwitches,
+  defaults: { readonly allowSend: boolean; readonly allowWriteback: boolean },
 ): SafetySwitches {
   if (mode === "local-fixtures") return ALL_OFF;
   const row = sqlGet<{ readonly cursor_value: string }>(
@@ -48,7 +53,13 @@ export function loadSafetyPolicy(
     SAFETY_CONTAINER_ID,
   );
   const stored = parseJsonSafe<Record<string, unknown>>(row?.cursor_value ?? "{}", {});
-  return readSwitches(stored, defaults);
+  const chosenForAll = stored["allowWriteback"];
+  const changes = typeof chosenForAll === "boolean" ? chosenForAll : defaults.allowWriteback;
+  return readSwitches(stored, {
+    allowSend: defaults.allowSend,
+    allowCalendarChanges: changes,
+    allowWriteback: changes,
+  });
 }
 
 /** Stores the switches named in `patch` and leaves the others as they are. */

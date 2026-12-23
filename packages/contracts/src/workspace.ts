@@ -78,9 +78,10 @@ export const SystemPermissionsState = Schema.Struct({
 });
 export type SystemPermissionsState = typeof SystemPermissionsState.Type;
 
-/** What Airdust may do outside itself. */
+/** What Airdust may do outside itself. Each switch is turned on separately. */
 export const SafetySwitches = Schema.Struct({
   allowSend: Schema.Boolean,
+  allowCalendarChanges: Schema.Boolean,
   allowWriteback: Schema.Boolean,
 });
 export type SafetySwitches = typeof SafetySwitches.Type;

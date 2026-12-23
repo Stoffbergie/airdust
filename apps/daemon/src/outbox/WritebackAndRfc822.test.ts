@@ -202,7 +202,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
     expect(inFlightTimeout).toEqual({ status: "uncertain", reason: "timed_out" });
   });
 
-  it("gates Mail and Calendar writeback strictly on live mode + allowWriteback, omits update calendarId/alarms, and reconciles via message_global_data", async () => {
+  it("gates Mail and Calendar writeback each on their own switch, omits update calendarId/alarms, and reconciles via message_global_data", async () => {
     const dir = makeTempDir("airdust-wb-");
     const store = new StoreDb({
       dbPath: NodePath.join(dir, "store.sqlite"),
@@ -335,11 +335,11 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         startAt: Date.UTC(2026, 11, 17, 14, 0),
         endAt: Date.UTC(2026, 11, 17, 14, 30),
       };
-      store.setSafetyPolicy({ ...store.safety, allowWriteback: false });
+      store.setSafetyPolicy({ ...store.safety, allowWriteback: true });
       await expect(calendar.save(review)).rejects.toThrow("not allowed to change");
       expect(calendarWrites).toEqual([]);
 
-      store.setSafetyPolicy({ ...store.safety, allowWriteback: true });
+      store.setSafetyPolicy({ ...store.safety, allowCalendarChanges: true });
       await calendar.save(review);
       expect(calendarWrites[0]).toMatchObject({
         op: "create",

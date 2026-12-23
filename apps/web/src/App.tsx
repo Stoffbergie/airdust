@@ -152,8 +152,10 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         visibility={ws.calendarVisibility}
         onSelectDate={ws.setSelectedDateKey}
         onChangeViewMode={ws.setCalendarViewMode}
-        canWrite={ws.snapshot?.allowWriteback === true || ws.snapshot?.mode === "local-fixtures"}
-        onAllowWriteback={() => ws.setSafetyMode({ allowWriteback: true })}
+        canWrite={
+          ws.snapshot?.allowCalendarChanges === true || ws.snapshot?.mode === "local-fixtures"
+        }
+        onAllowWriteback={() => ws.setSafetyMode({ allowCalendarChanges: true })}
         onSaveEvent={ws.saveCalendarEvent}
         onOpenEventModal={(eventId) => {
           ws.setSelectedEventId(eventId);
