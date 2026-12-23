@@ -4,6 +4,9 @@ import { looksStyledHtml, showMailInFrame } from "../lib/mailFrame.ts";
 
 interface MailHtmlFrameProps {
   readonly html: string;
+  readonly title?: string | undefined;
+  /** How tall it is until its contents have been measured. */
+  readonly firstHeight?: number | undefined;
   readonly onSettled?: (() => void) | undefined;
 }
 
@@ -19,13 +22,18 @@ function readDarkTheme(): boolean {
  * Sandboxed auto-sizing iframe rendering sanitized HTML emails with settled paint and remote images
  * enabled.
  */
-export function MailHtmlFrame({ html, onSettled }: MailHtmlFrameProps) {
+export function MailHtmlFrame({
+  html,
+  title = "Email message",
+  firstHeight = 180,
+  onSettled,
+}: MailHtmlFrameProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [frameState, setFrameState] = useState<{
     readonly html: string;
     readonly height: number;
     readonly settled: boolean;
-  }>({ html, height: 180, settled: false });
+  }>({ html, height: firstHeight, settled: false });
   const [isDarkHost, setIsDarkHost] = useState(readDarkTheme);
   const cardSurface = isDarkHost && looksStyledHtml(html);
 
@@ -46,7 +54,7 @@ export function MailHtmlFrame({ html, onSettled }: MailHtmlFrameProps) {
   }, [html, isDarkHost]);
 
   const isSettled = frameState.html === html && frameState.settled;
-  const height = frameState.html === html ? frameState.height : 180;
+  const height = frameState.html === html ? frameState.height : firstHeight;
   useEffect(() => {
     if (isSettled) onSettled?.();
   }, [isSettled, onSettled]);
@@ -62,7 +70,7 @@ export function MailHtmlFrame({ html, onSettled }: MailHtmlFrameProps) {
       >
         <iframe
           ref={frameRef}
-          title="Email message"
+          title={title}
           sandbox="allow-same-origin"
           referrerPolicy="no-referrer"
           className={`block w-full border-0 transition-opacity duration-100 ${
