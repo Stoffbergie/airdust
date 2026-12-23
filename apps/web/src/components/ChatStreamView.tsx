@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
+import { useIsWideWindow } from "../lib/useIsWideWindow.ts";
 import type {
   ChannelDetailsView,
   ChatChannel,
@@ -91,7 +92,7 @@ function ChatMainCanvas(props: {
           onOpenSearch={view.onOpenSearch}
           onToggleDetails={props.onToggleDetails}
         />
-        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <ChatMessagesTimeline
               channelId={meta.channelId}
@@ -148,17 +149,18 @@ function ChatMainCanvas(props: {
 
 /** Live Teams & Slack chat workspace with chat-native New Message picker and composer focus. */
 export function ChatStreamView(props: ChatStreamViewProps) {
-  const [wantsDetails, setWantsDetails] = useState(true);
+  const isWideWindow = useIsWideWindow();
+  const [detailsChoice, setDetailsChoice] = useState<boolean | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const meta = resolveActiveChatMeta(props);
   useOpenedConversation(meta.channelId);
   const openThread = meta.channelId.length > 0 ? resolveOpenThread(props) : undefined;
   const showsDetails =
-    wantsDetails &&
+    (detailsChoice ?? isWideWindow) &&
     openThread === undefined &&
     meta.activeDm === null &&
-    props.channelDetails !== null;
+    props.channelDetails?.channelId === meta.channelId;
 
   const selectConversation = (id: string) => {
     props.onSelectThreadParent(null);
@@ -196,7 +198,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         onSelectConversation={selectConversation}
         onToggleDetails={() => {
           props.onSelectThreadParent(null);
-          setWantsDetails(!showsDetails);
+          setDetailsChoice(!showsDetails);
         }}
         onCloseThread={() => props.onSelectThreadParent(null)}
       />

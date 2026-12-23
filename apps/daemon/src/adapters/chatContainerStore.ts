@@ -51,7 +51,7 @@ function upsertDmIdentity(store: StoreDb, conv: SyncedChatContainer, containerId
 function hasSameDisplayFields(store: StoreDb, conv: SyncedChatContainer, id: string): boolean {
   const row = sqlGet<Record<string, string | number>>(
     store.db,
-    `SELECT kind, workspace_name, name, topic, member_count, is_included FROM containers WHERE id = ?`,
+    `SELECT kind, workspace_name, name, topic, member_count FROM containers WHERE id = ?`,
     id,
   );
   return (
@@ -60,8 +60,7 @@ function hasSameDisplayFields(store: StoreDb, conv: SyncedChatContainer, id: str
     row["workspace_name"] === conv.workspaceName &&
     row["name"] === conv.name &&
     row["topic"] === conv.topic &&
-    row["member_count"] === conv.memberCount &&
-    row["is_included"] === 1
+    row["member_count"] === conv.memberCount
   );
 }
 
@@ -73,15 +72,14 @@ export function upsertChatContainer(store: StoreDb, conv: SyncedChatContainer): 
     .prepare(
       `INSERT INTO containers(
          id, account_id, source, kind, external_id, workspace_name, name, topic,
-         member_count, is_included
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+         member_count
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          kind = excluded.kind,
          workspace_name = excluded.workspace_name,
          name = excluded.name,
          topic = excluded.topic,
-         member_count = excluded.member_count,
-         is_included = 1`,
+         member_count = excluded.member_count`,
     )
     .run(
       containerId,
@@ -105,6 +103,14 @@ export function readStoredChatName(store: StoreDb, containerId: string): string 
     `SELECT name FROM containers WHERE id = ?`,
     containerId,
   )?.name;
+}
+
+/** Shows a conversation the provider lists again, and returns whether it was hidden. */
+export function showListedChatContainer(store: StoreDb, containerId: string): boolean {
+  const result = store.db
+    .prepare(`UPDATE containers SET is_included = 1 WHERE id = ? AND is_included = 0`)
+    .run(containerId);
+  return Number(result.changes) > 0;
 }
 
 /** Hides conversations the person has left, and returns whether any were showing. */

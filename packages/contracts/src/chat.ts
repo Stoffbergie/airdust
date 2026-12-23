@@ -107,11 +107,10 @@ export const ChatMessageView = Schema.Struct({
 });
 export type ChatMessageView = typeof ChatMessageView.Type;
 
-/** Member row inside the Channel Details inspector. */
+/** Person row inside the Channel Details inspector. */
 export const ChannelMemberView = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  email: Schema.optional(Schema.String),
   initials: Schema.String,
   tint: AvatarTint,
   avatarUrl: Schema.optional(Schema.String),
@@ -128,9 +127,11 @@ export const ChannelDetailsView = Schema.Struct({
   name: Schema.String,
   sourceLabel: Schema.String,
   topic: Schema.String,
+  /** Zero when the provider does not say. */
   memberCount: Schema.Number,
   sharedFiles: Schema.Array(AttachmentView),
-  members: Schema.Array(ChannelMemberView),
+  /** People who wrote here, latest first. */
+  recentWriters: Schema.Array(ChannelMemberView),
   /** True while Teams or Slack has messages from before the ones stored here. */
   hasOlderMessages: Schema.Boolean,
 });
