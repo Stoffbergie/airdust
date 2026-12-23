@@ -221,7 +221,7 @@ export class CalendarWriteback {
       readonly spans: ReadonlyArray<CalendarWindow>;
     },
   ): Promise<void> {
-    if (!this.store.allowWriteback) {
+    if (!this.store.safety.allowWriteback) {
       throw new Error("Airdust is not allowed to change Apple Calendar yet");
     }
     const result = await this.execute(op, payload);

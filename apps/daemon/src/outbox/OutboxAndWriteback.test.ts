@@ -63,7 +63,7 @@ describe("Single outbox dispatcher invariants", () => {
       });
       expect(oldStaged.state).toBe("staged_no_send");
 
-      store.setSafetyPolicy({ allowSend: true, allowWriteback: false });
+      store.setSafetyPolicy({ ...store.safety, allowSend: true });
 
       const newPending = stageNewMail(store, {
         accountId: "mail:dirk@tidewell.co",
@@ -266,7 +266,6 @@ describe("Single outbox dispatcher invariants", () => {
     const store = new StoreDb({
       dbPath: NodePath.join(dir, "store.sqlite"),
       allowSend: true,
-      allowWriteback: true,
     });
     try {
       store.upsertAccount({

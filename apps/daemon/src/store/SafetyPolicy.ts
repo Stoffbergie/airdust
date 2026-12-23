@@ -1,6 +1,8 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+import type { SafetySwitches } from "@airdust/contracts";
+
 import { heldStateSql } from "./heldState.ts";
 import { discardWaitingMailWriteback } from "./MailWritebackQueue.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
@@ -9,63 +11,60 @@ import type { StoreDb } from "./StoreDb.ts";
 const SAFETY_ACCOUNT_ID = "system:safety";
 const SAFETY_CONTAINER_ID = "policy";
 
-/** Runtime safety policy governing native writeback and outbound message delivery. */
-export interface SafetyPolicyState {
-  readonly allowSend: boolean;
-  readonly allowWriteback: boolean;
+/** Why nothing can be turned on while looking at sample data. */
+export const SAMPLE_MODE_REFUSAL = "This cannot be turned on in fixture mode";
+
+/** Every switch off, as in fixture mode. */
+export const ALL_OFF: SafetySwitches = {
+  allowSend: false,
+  allowWriteback: false,
+};
+
+function readSwitches(
+  source: Readonly<Record<string, unknown>>,
+  fallback: SafetySwitches,
+): SafetySwitches {
+  const read = (name: keyof SafetySwitches): boolean => {
+    const value = source[name];
+    return typeof value === "boolean" ? value : fallback[name];
+  };
+  return {
+    allowSend: read("allowSend"),
+    allowWriteback: read("allowWriteback"),
+  };
 }
 
-/** Reads the persisted runtime safety policy, hard-clamping both flags off in fixture mode. */
+/** Reads the stored safety switches, all off in fixture mode. */
 export function loadSafetyPolicy(
   db: DatabaseSync,
   mode: "live" | "local-fixtures",
-  defaults: SafetyPolicyState,
-): SafetyPolicyState {
-  if (mode === "local-fixtures") {
-    return { allowSend: false, allowWriteback: false };
-  }
+  defaults: SafetySwitches,
+): SafetySwitches {
+  if (mode === "local-fixtures") return ALL_OFF;
   const row = sqlGet<{ readonly cursor_value: string }>(
     db,
     `SELECT cursor_value FROM sync_cursors WHERE account_id = ? AND container_id = ?`,
     SAFETY_ACCOUNT_ID,
     SAFETY_CONTAINER_ID,
   );
-  if (row === undefined) {
-    return {
-      allowSend: defaults.allowSend,
-      allowWriteback: defaults.allowWriteback,
-    };
-  }
-  const parsed = parseJsonSafe<Partial<SafetyPolicyState>>(row.cursor_value, {});
-  return {
-    allowSend: typeof parsed.allowSend === "boolean" ? parsed.allowSend : defaults.allowSend,
-    allowWriteback:
-      typeof parsed.allowWriteback === "boolean" ? parsed.allowWriteback : defaults.allowWriteback,
-  };
+  const stored = parseJsonSafe<Record<string, unknown>>(row?.cursor_value ?? "{}", {});
+  return readSwitches(stored, defaults);
 }
 
-/** Persists updated runtime safety flags in SQLite and synchronizes `StoreDb` in memory. */
+/** Stores the switches named in `patch` and leaves the others as they are. */
 export function updateSafetyPolicy(
   store: StoreDb,
   mode: "live" | "local-fixtures",
-  patch: {
-    readonly allowSend?: boolean | undefined;
-    readonly allowWriteback?: boolean | undefined;
-  },
-): SafetyPolicyState {
+  patch: Readonly<Record<string, unknown>>,
+): SafetySwitches {
   if (mode === "local-fixtures") {
-    if (patch.allowSend === true || patch.allowWriteback === true) {
-      throw new Error(
-        "Outbound sending and updates to Mail, Calendar and chat apps cannot be enabled in fixture mode",
-      );
+    if (Object.values(readSwitches(patch, ALL_OFF)).includes(true)) {
+      throw new Error(SAMPLE_MODE_REFUSAL);
     }
-    store.setSafetyPolicy({ allowSend: false, allowWriteback: false });
-    return { allowSend: false, allowWriteback: false };
+    store.setSafetyPolicy(ALL_OFF);
+    return ALL_OFF;
   }
-  const next: SafetyPolicyState = {
-    allowSend: patch.allowSend ?? store.allowSend,
-    allowWriteback: patch.allowWriteback ?? store.allowWriteback,
-  };
+  const next = readSwitches(patch, store.safety);
   const now = Date.now();
   store.transaction(() => {
     store.db

@@ -1,12 +1,15 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeCrypto from "node:crypto";
 
+import type { SafetySwitches } from "@airdust/contracts";
+
 import {
   type GrantableAccount,
   queryGrantableAccounts,
   queryKnownAccounts,
 } from "../store/AgentConnectionQueries.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import { SAMPLE_MODE_REFUSAL } from "../store/SafetyPolicy.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { timingSafeTokenMatch } from "./httpHelpers.ts";
 
@@ -149,36 +152,22 @@ function evaluateSetRevokedConfirmation(
   };
 }
 
+const SAFETY_PROMPTS: Readonly<Record<keyof SafetySwitches, string>> = {
+  allowSend: "enable outbound sending for Mail and Chat",
+  allowWriteback: "update Mail, Calendar and chat apps",
+};
+
 function evaluateSafetyModeConfirmation(
   mode: "live" | "local-fixtures",
   params: Record<string, unknown>,
 ): ConfirmationRequirement {
-  const wantsSend = params["allowSend"] === true;
-  const wantsWriteback = params["allowWriteback"] === true;
-  if (!wantsSend && !wantsWriteback) {
-    return { required: false };
-  }
-  if (mode === "local-fixtures") {
-    throw new Error(
-      "Outbound sending and updates to Mail, Calendar and chat apps cannot be enabled in fixture mode",
-    );
-  }
-  const fingerprint = JSON.stringify([wantsSend, wantsWriteback]);
-  if (wantsSend && wantsWriteback) {
-    return {
-      required: true,
-      reason: "enable outbound sending and update Mail, Calendar and chat apps",
-      fingerprint,
-    };
-  }
-  if (wantsSend) {
-    return { required: true, reason: "enable outbound sending for Mail and Chat", fingerprint };
-  }
-  return {
-    required: true,
-    reason: "update Mail, Calendar and chat apps",
-    fingerprint,
-  };
+  const wanted = Object.entries(SAFETY_PROMPTS).filter(([name]) => params[name] === true);
+  const [first, ...others] = wanted;
+  if (first === undefined) return { required: false };
+  if (mode === "local-fixtures") throw new Error(SAMPLE_MODE_REFUSAL);
+  if (others.length > 0) throw new Error("Only one switch can be turned on at a time");
+  const [name, reason] = first;
+  return { required: true, reason, fingerprint: name };
 }
 
 /**

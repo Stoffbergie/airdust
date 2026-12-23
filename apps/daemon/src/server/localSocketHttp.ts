@@ -49,8 +49,7 @@ export async function handleLocalSocketRequest(
       ok: true,
       version: runtime.daemonVersion,
       mode: runtime.mode,
-      allowSend: runtime.store.allowSend,
-      allowWriteback: runtime.store.allowWriteback,
+      ...runtime.store.safety,
     });
     return;
   }

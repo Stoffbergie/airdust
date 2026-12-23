@@ -78,13 +78,19 @@ export const SystemPermissionsState = Schema.Struct({
 });
 export type SystemPermissionsState = typeof SystemPermissionsState.Type;
 
+/** What Airdust may do outside itself. */
+export const SafetySwitches = Schema.Struct({
+  allowSend: Schema.Boolean,
+  allowWriteback: Schema.Boolean,
+});
+export type SafetySwitches = typeof SafetySwitches.Type;
+
 /** Full initial workspace snapshot streamed from `airdustd` over RPC/WS. */
 export const WorkspaceSnapshot = Schema.Struct({
   daemonVersion: Schema.String,
   mode: Schema.Literals(["live", "local-fixtures"]),
   firstSyncPending: Schema.Boolean,
-  allowSend: Schema.Boolean,
-  allowWriteback: Schema.Boolean,
+  ...SafetySwitches.fields,
   totalIndexedItems: Schema.Number,
   nowMs: Schema.Number,
   todayDayOfMonth: Schema.Number,

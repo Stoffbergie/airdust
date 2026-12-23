@@ -377,7 +377,6 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
     const store = new StoreDb({
       dbPath: NodePath.join(dir, "store.sqlite"),
       allowSend: true,
-      allowWriteback: false,
     });
     try {
       const synced = await syncLiveSlackAsync(store, { fetchImpl: mockFetch });
@@ -474,7 +473,6 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
     const store = new StoreDb({
       dbPath: NodePath.join(dir, "store.sqlite"),
       allowSend: false,
-      allowWriteback: false,
     });
     try {
       const result = await unlockAndSyncSlack(store, {
@@ -545,7 +543,6 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
     const store = new StoreDb({
       dbPath: NodePath.join(dir, "store.sqlite"),
       allowSend: false,
-      allowWriteback: false,
     });
     try {
       const okRes = await unlockAndSyncSlack(store, {
