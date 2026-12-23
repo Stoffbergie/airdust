@@ -2,6 +2,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { listConnectedChatAccountIds, recordMissingChatSessions } from "./chatAccountHealth.ts";
 import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection.ts";
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";
+import { refreshPeoplePresence } from "./chatPeoplePresence.ts";
 import { listEnabledJobs, storeSignedInAccounts } from "./chatSourceSync.ts";
 import {
   isSlackSessionUnlocked,
@@ -142,6 +143,21 @@ export async function syncChatProviders(store: StoreDb, onChanged: () => void): 
   if (!refreshChatInboxLabels(store)) return;
   store.bumpRevision();
   onChanged();
+}
+
+/** Reads whether the people in one-to-one chats are there, for as long as someone wants to know. */
+export async function refreshChatPresence(
+  store: StoreDb,
+  isWanted: () => boolean,
+  onChanged: () => void,
+): Promise<void> {
+  const unlocked = Object.values(SOURCES).filter(({ isUnlocked }) => isUnlocked());
+  const drivers = unlocked.flatMap(({ listJobs }) => listJobs(store).jobs.map((job) => job.driver));
+  await Promise.all(
+    drivers.map(async (driver) => {
+      if (await refreshPeoplePresence(store, driver, isWanted)) onChanged();
+    }),
+  );
 }
 
 /** Zeroes and clears all memory-only Teams and Slack keys and session tokens on daemon shutdown. */

@@ -33,7 +33,8 @@ export const DirectMessageView = Schema.Struct({
   unread: Schema.Number,
   /** True while a message written here was not delivered. */
   hasUnsent: Schema.Boolean,
-  presence: Schema.Literals(["online", "idle", "offline", "unknown"]),
+  /** "unknown" shows no mark: nobody could tell, or it was too long ago. Always so for a group. */
+  presence: Schema.Literals(["online", "busy", "meeting", "idle", "offline", "unknown"]),
 });
 export type DirectMessageView = typeof DirectMessageView.Type;
 

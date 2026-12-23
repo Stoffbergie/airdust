@@ -13,9 +13,10 @@ import {
 } from "../adapters/chatReading.ts";
 import { sendHeldChat } from "../outbox/heldChat.ts";
 import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
-import { hasStoredReplies, queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
+import { queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
+import { hasStoredReplies } from "../store/storedReplies.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { optStr, str } from "./rpcHelpers.ts";
 

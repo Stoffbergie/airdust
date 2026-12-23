@@ -34,6 +34,7 @@ import {
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
 import { fillMissingSlackNames } from "./slackMissingNames.ts";
+import { fetchSlackPresence } from "./slackPresence.ts";
 import { setSlackReaction } from "./slackReactions.ts";
 import {
   fetchStaleThreads,
@@ -254,6 +255,7 @@ export function createSlackDriver(
     fetchOlderMessages: (channel, before) => fetchPage({ store, session, channel, deps }, before),
     fetchThread: (channel, rootExternalId) =>
       fetchThread({ store, session, channel, deps }, rootExternalId),
+    fetchPresence: (userIds, question) => fetchSlackPresence(session, userIds, question, deps),
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
     reactionKeyOf: slackEmojiToShortcode,
     setReaction: (channel, ts, reaction) =>

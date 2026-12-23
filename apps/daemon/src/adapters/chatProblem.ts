@@ -40,6 +40,12 @@ export function classifyChatProblem(err: unknown): ChatProblemKind {
   return "unreachable";
 }
 
+/** Whether the sign-in itself stopped working, and not just one Teams service refused it. */
+export function isSignInGone(err: unknown): boolean {
+  if (isTeamsApiError(err) && err.operation !== "sign-in") return false;
+  return classifyChatProblem(err) === "signed_out";
+}
+
 /** Whether Teams or Slack answered at all, as opposed to a lost connection. */
 export function didProviderAnswer(err: unknown): boolean {
   return isSlackApiError(err) || isTeamsApiError(err);

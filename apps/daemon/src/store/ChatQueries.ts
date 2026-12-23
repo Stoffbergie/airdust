@@ -17,6 +17,7 @@ import {
   formatChatDayLabel,
   formatChatMessageTime,
 } from "./chatTimeLabels.ts";
+import { readPersonPresence } from "./peoplePresence.ts";
 import { formatBytesLabel, sqlAll, sqlGet } from "./queryRows.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
@@ -25,16 +26,6 @@ export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
 const UNSENT_SQL = `SELECT 1 FROM outbox u JOIN items unsent ON unsent.id = u.op_id
   WHERE u.state IN ('staged_no_send', 'failed', 'uncertain')`;
 const HAS_UNSENT_SQL = `EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id)`;
-
-/** Tells whether any reply of a thread is stored, leaving out those not sent yet. */
-export function hasStoredReplies(db: DatabaseSync, parentId: string): boolean {
-  const reply = sqlGet(
-    db,
-    `SELECT 1 FROM items WHERE parent_item_id = ? AND id NOT LIKE 'msg-local-%' LIMIT 1`,
-    parentId,
-  );
-  return reply !== undefined;
-}
 
 /** Reads all chat channels across Teams and Slack. */
 export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
@@ -115,7 +106,8 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     time: formatChatActivityTime(r.last_activity_ms, clock),
     unread: r.unread_count,
     hasUnsent: r.has_unsent === 1,
-    presence: (r.presence ?? "unknown") as DirectMessageView["presence"],
+    presence:
+      readPersonPresence(r.id) ?? ((r.presence ?? "unknown") as DirectMessageView["presence"]),
   }));
 }
 

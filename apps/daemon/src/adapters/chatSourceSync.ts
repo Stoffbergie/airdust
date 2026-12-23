@@ -35,12 +35,17 @@ function readAccountRow(store: StoreDb, accountId: string) {
   );
 }
 
+/** Whether an account is turned on, or was not stored yet. */
+export function isChatAccountOn(store: StoreDb, accountId: string): boolean {
+  return readAccountRow(store, accountId)?.enabled !== 0;
+}
+
 /** Lists the signed-in accounts that are turned on. */
 export function listEnabledJobs(
   store: StoreDb,
   { jobs }: ChatSourceJobs,
 ): ReadonlyArray<ChatAccountJob> {
-  return jobs.filter(({ account }) => readAccountRow(store, account.id)?.enabled !== 0);
+  return jobs.filter(({ account }) => isChatAccountOn(store, account.id));
 }
 
 /**
@@ -64,7 +69,7 @@ async function syncJob(
   onStored: () => void,
 ): Promise<void> {
   const isAnswerAwaited = AWAITING_ANSWER.has(readAccountRow(store, account.id)?.freshness ?? "");
-  const isStillOn = () => readAccountRow(store, account.id)?.enabled !== 0;
+  const isStillOn = () => isChatAccountOn(store, account.id);
   const showProgress = () => {
     recordChatAccountAnswered(store, account.id);
     onStored();

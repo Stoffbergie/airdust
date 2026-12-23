@@ -1,3 +1,4 @@
+import type { PersonPresence } from "../store/peoplePresence.ts";
 import type { SyncedChatContainer } from "./chatContainerStore.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
 import type { ChatMessageTarget } from "./chatMessageStore.ts";
@@ -56,6 +57,12 @@ export interface ChatReactionChange {
   readonly isOn: boolean;
 }
 
+/** What goes with the question whether people are there. */
+export interface PresenceQuestion {
+  readonly isWanted: () => boolean;
+  readonly onSeen: (person: string, presence: PersonPresence) => void;
+}
+
 /** One signed-in Teams tenant or Slack workspace the sync can read. */
 export interface ChatDriver {
   readonly source: "teams" | "slack";
@@ -77,6 +84,11 @@ export interface ChatDriver {
     conversation: ChatConversationRef,
     rootExternalId: string,
   ) => Promise<ChatMessagePage>;
+  /** Asks whether these people are there, and passes on each answer, also when a later one fails. */
+  readonly fetchPresence: (
+    people: ReadonlyArray<string>,
+    question: PresenceQuestion,
+  ) => Promise<void>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */

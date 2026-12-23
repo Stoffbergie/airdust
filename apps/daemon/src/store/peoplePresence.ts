@@ -1,0 +1,28 @@
+// @effect-diagnostics globalDate:off
+import type { DirectMessageView } from "@airdust/contracts";
+
+/** Whether the person on the other side of a one-to-one chat is there. */
+export type PersonPresence = Exclude<DirectMessageView["presence"], "unknown">;
+
+const FORGOTTEN_AFTER_MS = 4 * 60_000;
+
+/** Lives in memory only. What someone was doing earlier is nobody's business. */
+const seenByChat = new Map<string, { readonly presence: PersonPresence; readonly atMs: number }>();
+
+/** Forgets a state that is too old, and returns whether there was one. */
+export function forgetOldPresence(containerId: string): boolean {
+  const seen = seenByChat.get(containerId);
+  if (seen === undefined || Date.now() - seen.atMs < FORGOTTEN_AFTER_MS) return false;
+  return seenByChat.delete(containerId);
+}
+
+/** Reads how the person in a one-to-one chat was seen a moment ago, or nothing. */
+export function readPersonPresence(containerId: string): PersonPresence | undefined {
+  forgetOldPresence(containerId);
+  return seenByChat.get(containerId)?.presence;
+}
+
+/** Remembers how the person in a one-to-one chat was seen just now. */
+export function rememberPersonPresence(containerId: string, presence: PersonPresence): void {
+  seenByChat.set(containerId, { presence, atMs: Date.now() });
+}

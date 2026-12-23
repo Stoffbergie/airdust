@@ -63,7 +63,11 @@ export class DaemonServer {
     const dataDir = prepareDataDir(options.dataDir);
     this.lockPath = daemonLockPath(dataDir);
     acquireDaemonInstanceLock(this.lockPath);
-    this.runtime = new DaemonRuntime({ ...options, dataDir });
+    this.runtime = new DaemonRuntime({
+      ...options,
+      dataDir,
+      isWindowOpen: () => this.windowEvents.hasWindow(),
+    });
     this.port = options.port ?? Number(process.env["AIRDUST_PORT"] ?? 4318);
     this.actualPort = this.port;
     this.socketPath = options.socketPath ?? NodePath.join(this.runtime.dataDir, "d.sock");
