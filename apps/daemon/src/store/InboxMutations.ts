@@ -188,6 +188,7 @@ export function stageMailReply(
     readonly inReplyTo?: string | undefined;
     readonly references: string;
     readonly replyMode?: string | undefined;
+    readonly answeredItemId?: string | undefined;
     readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
     readonly original?: OutgoingFile | undefined;
   },

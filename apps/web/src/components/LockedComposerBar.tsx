@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
@@ -8,6 +8,8 @@ import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import { attachFiles, fileDropHandlers } from "../lib/outgoingFiles.ts";
 import {
+  isStarted,
+  keepAnsweredMessage,
   releaseEmptyReply,
   type ReplyMode,
   type SavedReply,
@@ -37,7 +39,9 @@ interface LockedComposerBarProps {
   readonly sendWithModifier?: boolean | undefined;
   readonly acceptsFiles?: boolean | undefined;
   readonly replyTargets?: MailReplyTargets | undefined;
+  readonly answeredItemId?: string | undefined;
   readonly sendBlocked?: boolean | undefined;
+  readonly notice?: ReactNode;
   readonly inputRef?: RefObject<HTMLTextAreaElement | null> | undefined;
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSend: (
@@ -116,15 +120,27 @@ function formatSelection(
 }
 
 /** The unfinished reply in this box: its text, files and recipients, and whether it is on its way. */
-function useReplyDraft(draftKey: string, targets: MailReplyTargets | undefined) {
-  const saved = useSavedReply(draftKey);
+function useReplyDraft(
+  draftKey: string,
+  targets: MailReplyTargets | undefined,
+  answeredItemId: string | undefined,
+) {
+  const saved = useSavedReply(draftKey, answeredItemId);
   const submitting = useIsSending(draftKey);
   const isAttaching = useIsAttaching(saved.id ?? "");
   useEffect(() => releaseEmptyReply(draftKey), [draftKey]);
 
+  const labelTargets = (replyMode: ReplyMode) =>
+    targets && labelRecipients(resolveActiveRecipients(targets, replyMode));
+  const recipients = labelTargets(saved.replyMode);
+  const needsMessage = isStarted(saved) && saved.answeredItemId === undefined;
+  useEffect(() => {
+    if (needsMessage) keepAnsweredMessage(draftKey, answeredItemId, recipients);
+  }, [needsMessage, draftKey, answeredItemId, recipients]);
+
   const updateReply = (patch: Partial<SavedReply>) => {
-    const chosen = targets && resolveActiveRecipients(targets, patch.replyMode ?? saved.replyMode);
-    saved.update(chosen ? { ...patch, recipients: labelRecipients(chosen) } : patch);
+    const label = labelTargets(patch.replyMode ?? saved.replyMode);
+    saved.update(label === undefined ? patch : { ...patch, recipients: label });
   };
   const handleFiles = (files: ReadonlyArray<File>) => {
     if (submitting) return;
@@ -148,7 +164,9 @@ export function LockedComposerBar({
   sendWithModifier = false,
   acceptsFiles = false,
   replyTargets,
+  answeredItemId,
   sendBlocked = false,
+  notice,
   inputRef,
   onEnableSend,
   onSend,
@@ -158,6 +176,7 @@ export function LockedComposerBar({
   const { saved, submitting, isAttaching, updateReply, handleFiles } = useReplyDraft(
     draftKey,
     replyTargets,
+    answeredItemId,
   );
   const { text: draft, replyMode, attachments } = saved;
   const onAttachFiles = acceptsFiles ? handleFiles : undefined;
@@ -181,6 +200,7 @@ export function LockedComposerBar({
   return (
     <div className="mx-auto w-full max-w-[740px] px-10 pt-2 pb-[18px]">
       <div className="overflow-hidden rounded-[12px] border border-[var(--composer-border)] bg-[var(--composer-bg)] transition-colors focus-within:border-ink/40">
+        {notice}
         {replyTargets !== undefined && (
           <ReplyScopeHeader
             targets={replyTargets}

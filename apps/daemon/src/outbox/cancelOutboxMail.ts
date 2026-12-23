@@ -26,6 +26,7 @@ export function describeMail(
       replyMode,
       recipients: labelRecipients({ to: text("to") || text("recipients"), cc: text("cc") }),
       attachments,
+      answeredItemId: text("answeredItemId") || undefined,
       outboxIds: [id],
       ...held,
     };

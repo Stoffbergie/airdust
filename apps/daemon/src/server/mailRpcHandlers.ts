@@ -1,8 +1,8 @@
 import { prepareForward } from "../outbox/forwardMail.ts";
 import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles.ts";
+import { queryMailMessageWithReplyTargets } from "../outbox/replyContext.ts";
 import { stageReplyToThread } from "../outbox/stageReply.ts";
 import { stageNewMail } from "../store/InboxMutations.ts";
-import { queryMailThreadMessage } from "../store/MailDetailQuery.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
 
@@ -17,8 +17,12 @@ function reportStaged(ctx: DaemonRpcContext, staged: unknown): unknown {
 /** RPC handlers that read, prepare and queue mail, registered on `DaemonRpcHandlers`. */
 export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "mail.getMessage": (ctx, p) =>
-    queryMailThreadMessage(ctx.store.db, str(p, "inboxId"), str(p, "messageId"), ctx.nowMs()) ??
-    null,
+    queryMailMessageWithReplyTargets(
+      ctx.store,
+      str(p, "inboxId"),
+      str(p, "messageId"),
+      ctx.nowMs(),
+    ) ?? null,
   "mail.listFolder": (ctx, p) =>
     listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
   "mail.keepFiles": (ctx, p) => {

@@ -12,18 +12,28 @@ interface LoadResult {
  * Loads a thread message whose body was left out, once it is opened. It is loaded again whenever
  * the conversation is, and stays readable meanwhile.
  */
-export function useMailMessage(inboxId: string, message: MailThreadMessage, isOpen: boolean) {
-  const [result, setResult] = useState<LoadResult>();
-  const isWanted = isOpen && message.isDeferred === true && result?.requested !== message;
+export function useMailMessage(
+  inboxId: string,
+  message: MailThreadMessage | undefined,
+  isOpen: boolean,
+) {
+  const [latest, setLatest] = useState<LoadResult>();
+  const result = latest?.requested.id === message?.id ? latest : undefined;
+  const isDeferred = message?.isDeferred === true;
+  const isWanted = isOpen && isDeferred && result?.requested !== message;
 
   useEffect(() => {
-    if (!isWanted) return;
+    if (!isWanted || message === undefined) return;
     let active = true;
     const finish = (loaded: MailThreadMessage | null) => {
-      if (active) setResult({ requested: message, loaded });
+      if (active) setLatest({ requested: message, loaded });
     };
     const keepLoaded = () => {
-      if (active) setResult((prev) => (prev?.loaded ? prev : { requested: message, loaded: null }));
+      if (!active) return;
+      setLatest((previous) => {
+        const isKept = previous?.requested.id === message.id && previous.loaded;
+        return isKept ? previous : { requested: message, loaded: null };
+      });
     };
     void callDaemonRpc<MailThreadMessage | null>("mail.getMessage", {
       inboxId,
@@ -37,8 +47,8 @@ export function useMailMessage(inboxId: string, message: MailThreadMessage, isOp
   }, [isWanted, inboxId, message]);
 
   return {
-    message: message.isDeferred === true ? (result?.loaded ?? undefined) : message,
-    hasFailed: message.isDeferred === true && result?.loaded === null,
-    retry: () => setResult(undefined),
+    message: isDeferred ? (result?.loaded ?? undefined) : message,
+    hasFailed: isDeferred && result?.loaded === null,
+    retry: () => setLatest(undefined),
   };
 }

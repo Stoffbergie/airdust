@@ -2,11 +2,12 @@ import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
+import { listSavedKeys, notify, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
-const STORAGE_PREFIX = "airdust.draft.";
 const EMAILS_KEY = "emails";
 const LAST_FROM_KEY = "last-from";
 
@@ -25,7 +26,9 @@ export interface SavedReply {
   readonly outboxIds?: ReadonlyArray<string> | undefined;
   /** Who it goes to, for lists that show the reply without its message. */
   readonly recipients?: string | undefined;
-  /** An unfinished reply to other people in the same thread, which comes back after this one. */
+  /** The message this reply was started on, which stays the one it answers. */
+  readonly answeredItemId?: string | undefined;
+  /** An unfinished reply to another message or other people, which comes back after this one. */
   readonly setAside?: SavedReply | undefined;
 }
 
@@ -63,51 +66,12 @@ interface SavedDrafts {
 
 const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all", attachments: [] };
 const NOT_FROM_OUTBOX = { mayHaveBeenSent: undefined, outboxIds: undefined };
-const listeners = new Set<() => void>();
-const memory = new Map<string, string>();
 const sending = new Set<string>();
 const uploads = new Map<string, ReadonlyArray<File>>();
 let listed: SavedDrafts | undefined;
-
-function readRaw(key: string): string {
-  const held = memory.get(key);
-  if (held !== undefined) return held;
-  try {
-    return window.localStorage.getItem(STORAGE_PREFIX + key) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function writeRaw(key: string, raw: string): void {
-  memory.set(key, raw);
-  try {
-    if (raw.length === 0) window.localStorage.removeItem(STORAGE_PREFIX + key);
-    else window.localStorage.setItem(STORAGE_PREFIX + key, raw);
-  } catch {
-    void 0;
-  }
-  notify();
-}
-
-function notify(): void {
+subscribe(() => {
   listed = undefined;
-  for (const listener of listeners) listener();
-}
-
-function parseSaved<T>(raw: string, fallback: T): T {
-  if (raw.length === 0) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+});
 
 /** Hands over a draft. Until that has ended it cannot be sent again, also not from another view. */
 export async function sendDraft<T>(id: string, send: () => Promise<T>): Promise<T> {
@@ -150,23 +114,18 @@ function readReply(key: string): SavedReply {
   return { ...EMPTY_REPLY, ...parseSaved(readRaw(key), EMPTY_REPLY) };
 }
 
-function isStarted(reply: SavedReply): boolean {
+/** Whether there is anything in a reply to keep, a file that is still being attached included. */
+export function isStarted(reply: SavedReply): boolean {
   return reply.text.length > 0 || reply.attachments.length > 0 || uploads.has(reply.id ?? "");
 }
 
 function saveReply(key: string, reply: SavedReply): void {
-  const isBlank = !isStarted(reply) && reply.replyMode === "all" && reply.setAside === undefined;
+  const isBlank =
+    !isStarted(reply) &&
+    reply.replyMode === "all" &&
+    reply.answeredItemId === undefined &&
+    reply.setAside === undefined;
   writeRaw(key, isBlank ? "" : JSON.stringify(reply));
-}
-
-function readStartedReply(key: string): SavedReply {
-  const reply = readReply(key);
-  return isStarted(reply) ? reply : (reply.setAside ?? reply);
-}
-
-/** Brings back the reply that was set aside when nothing is written in the current one. */
-export function releaseEmptyReply(key: string): void {
-  if (readReply(key).setAside !== undefined) saveReply(key, readStartedReply(key));
 }
 
 /** Adds files whose uploads ended to the reply they were meant for, also when it is set aside. */
@@ -180,15 +139,42 @@ function addFilesToReply(
   return setAside ? { ...reply, setAside: addFilesToReply(setAside, id, files) } : reply;
 }
 
-/** Keeps the unfinished text of one reply or chat box across navigation and restarts. */
-export function useSavedReply(key: string) {
+function readStartedReply(key: string): SavedReply {
+  const reply = readReply(key);
+  return isStarted(reply) ? reply : (reply.setAside ?? reply);
+}
+
+/** Lets a reply without any text answer the newest message again. */
+export function releaseEmptyReply(key: string): void {
+  const reply = readStartedReply(key);
+  saveReply(key, isStarted(reply) ? reply : { ...EMPTY_REPLY, replyMode: reply.replyMode });
+}
+
+/** Ties a reply that was written before its mail had loaded to the message shown since. */
+export function keepAnsweredMessage(
+  key: string,
+  answeredItemId: string | undefined,
+  recipients: string | undefined,
+): void {
+  if (answeredItemId !== undefined) {
+    saveReply(key, { ...readReply(key), answeredItemId, recipients });
+  }
+}
+
+/** Keeps an unfinished reply or chat text, and the message it answers, until it is sent. */
+export function useSavedReply(key: string, openItemId?: string) {
   const raw = useSyncExternalStore(subscribe, () => readRaw(key));
   const reply = useMemo(() => ({ ...EMPTY_REPLY, ...parseSaved(raw, EMPTY_REPLY) }), [raw]);
   return {
     ...reply,
     update: (patch: Partial<SavedReply>) => {
       const next = { ...readReply(key), ...patch };
-      saveReply(key, isStarted(next) ? next : { ...next, ...NOT_FROM_OUTBOX });
+      saveReply(
+        key,
+        isStarted(next)
+          ? { ...next, answeredItemId: next.answeredItemId ?? openItemId }
+          : { ...next, ...NOT_FROM_OUTBOX },
+      );
     },
     addFiles: (id: string, files: ReadonlyArray<AttachedFileItem>) =>
       saveReply(key, addFilesToReply(readReply(key), id, files)),
@@ -276,9 +262,12 @@ export function toEmailDraft(mail: PreparedEmail): SavedEmail {
   };
 }
 
-/** Whether two replies go to the same people, so that their texts may be joined. */
+/** Whether two replies answer the same message and people, so that their texts may be joined. */
 function isSameReply(a: SavedReply, b: SavedReply): boolean {
-  return a.replyMode === b.replyMode;
+  return (
+    a.replyMode === b.replyMode &&
+    isSameShownMessage(a.answeredItemId ?? "", b.answeredItemId ?? "")
+  );
 }
 
 /** Whether a reply, or one set aside behind it, already has the text of one of these mails. */
@@ -288,18 +277,9 @@ function hasTextOf(reply: SavedReply, outboxIds: ReadonlySet<string>): boolean {
 }
 
 function listReplyIds(): ReadonlyArray<string> {
-  const prefix = "mail:";
-  let stored: Array<string> = [];
-  try {
-    stored = Object.keys(window.localStorage)
-      .filter((key) => key.startsWith(STORAGE_PREFIX))
-      .map((key) => key.slice(STORAGE_PREFIX.length));
-  } catch {
-    void 0;
-  }
-  return [...new Set([...stored, ...memory.keys()])]
-    .filter((key) => key.startsWith(prefix) && !sending.has(key))
-    .map((key) => key.slice(prefix.length));
+  return listSavedKeys("mail:")
+    .filter((key) => !sending.has(key))
+    .map((key) => key.slice("mail:".length));
 }
 
 function listDrafts(): SavedDrafts {
@@ -343,7 +323,7 @@ export function removeSavedReply(inboxId: string): CancelledMail {
 
 /**
  * Puts a cancelled mail back where it was written, and returns it when it was a new email. A reply
- * goes in front of text typed since for the same people. A reply to other people is set aside. A
+ * goes in front of text typed since for the same message and people. Any other text is set aside. A
  * mail that is back already is left as it is now.
  */
 export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefined {

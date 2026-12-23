@@ -10,6 +10,8 @@ import { readForwardedMail, saveOriginalMail } from "./originalMail.ts";
 import { type OutgoingFile, saveOutgoingFile } from "./outgoingFiles.ts";
 import { findThreadMessage } from "./replyContext.ts";
 
+const PREVIEW_LENGTH = 1500;
+
 function copyAttachments(
   store: StoreDb,
   dataDir: string,
@@ -58,7 +60,10 @@ export function prepareForward(
       subject: /^fwd?:/i.test(forwarded.subject) ? forwarded.subject : `Fwd: ${forwarded.subject}`,
       body: "",
       attachments: files,
-      original: saveOriginalMail(dataDir, forwarded.original),
+      original: {
+        ...saveOriginalMail(dataDir, forwarded.original),
+        preview: forwarded.original.text.slice(0, PREVIEW_LENGTH),
+      },
     },
   };
 }

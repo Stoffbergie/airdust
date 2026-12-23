@@ -2,26 +2,17 @@ import { toast } from "@ui-sdk/react/toast";
 import { useRef } from "react";
 
 import { formatReceivedAt } from "../lib/pastTime.ts";
-import type { ReplyMode } from "../lib/savedDrafts.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
-import type { AttachedFileItem, InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
-import { LockedComposerBar } from "./LockedComposerBar.tsx";
+import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { MailActionHeader } from "./MailActionHeader.tsx";
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
 import { MailNotDownloadedNote } from "./MailNotDownloadedNote.tsx";
+import { MailReplyBar, type MailReplyTarget } from "./MailReplyBar.tsx";
 import { MailSenderDetailsPopover } from "./MailSenderDetailsPopover.tsx";
 import { MailStagedReplies, type StagedReplyActions } from "./MailStagedReplies.tsx";
 import { PriorMailMessages } from "./PriorMailMessages.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-
-interface MailReplyTarget {
-  readonly to?: string | undefined;
-  readonly cc?: string | undefined;
-  readonly replyToItemId?: string | undefined;
-  readonly replyMode?: ReplyMode | undefined;
-  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
-}
 
 interface MailDetailPaneProps {
   readonly item: InboxItem;
@@ -242,22 +233,15 @@ export function MailDetailPane({
         </div>
       </div>
 
-      <LockedComposerBar
+      <MailReplyBar
         key={item.id}
-        draftKey={`mail:${item.id}`}
-        sendWithModifier
-        acceptsFiles
-        inputRef={composerRef}
-        placeholder="Write a reply..."
-        lockedAccount={accountAddress}
+        inboxId={item.id}
+        messages={messages}
+        accountAddress={accountAddress}
         allowSend={replyActions.allowSend}
-        showFormatting
-        replyTargets={detailLoaded ? detail.replyTargets : undefined}
-        sendBlocked={!detailLoaded}
+        inputRef={composerRef}
         onEnableSend={replyActions.onEnableSend}
-        onSend={(body, recipients, attachments) =>
-          onSendReply(body, { ...recipients, attachments, replyToItemId: latest?.id })
-        }
+        onSendReply={onSendReply}
       />
     </main>
   );
