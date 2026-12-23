@@ -21,17 +21,21 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
     readonly last_written_ms: number;
   }>(
     db,
-    `SELECT i.sender_subject_id, i.sender_name, i.sender_initials, i.sender_tint,
-            i.sender_avatar_url, (i.flags_mask & 8) != 0 AS is_self,
-            e.presence, e.presence_observed_at, e.dm_id, MAX(i.created_at) AS last_written_ms
-     FROM items i
-     LEFT JOIN identity_endpoints e ON e.account_id = i.account_id AND e.source = i.source
-       AND (i.sender_subject_id IN (e.subject_id, e.value_norm)
-         OR i.sender_subject_id LIKE '%/' || e.value_norm)
-     WHERE i.container_id = ?
-     GROUP BY CASE WHEN (i.flags_mask & 8) != 0 THEN 'self'
-                   ELSE i.sender_subject_id || ':' || i.sender_name END
-     ORDER BY last_written_ms DESC LIMIT ?`,
+    `WITH writers AS MATERIALIZED (
+       SELECT account_id, source, sender_subject_id, sender_name, sender_initials, sender_tint,
+              sender_avatar_url, (flags_mask & 8) != 0 AS is_self, MAX(created_at) AS last_written_ms
+       FROM items WHERE container_id = ?
+       GROUP BY CASE WHEN (flags_mask & 8) != 0 THEN 'self'
+                     ELSE sender_subject_id || ':' || sender_name END
+       ORDER BY last_written_ms DESC LIMIT ?)
+     SELECT w.*, e.presence, e.presence_observed_at, e.dm_id
+     FROM writers w LEFT JOIN identity_endpoints e ON e.rowid = (
+       SELECT rowid FROM identity_endpoints
+       WHERE account_id = w.account_id AND source = w.source
+         AND (w.sender_subject_id IN (subject_id, value_norm)
+           OR w.sender_subject_id LIKE '%/' || value_norm)
+       LIMIT 1)
+     ORDER BY w.last_written_ms DESC`,
     channelId,
     RECENT_WRITERS_LIMIT,
   ).map((writer) => ({
