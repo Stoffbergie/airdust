@@ -1,3 +1,5 @@
+import { withSkinTone } from "../skinTone.ts";
+
 const EMOJI_BY_SHORTCODE: ReadonlyMap<string, string> = new Map(
   `+1 👍 thumbsup 👍 -1 👎 thumbsdown 👎 heart ❤️ joy 😂 rolling_on_the_floor_laughing 🤣
 smile 😄 smiley 😃 grinning 😀 grin 😁 laughing 😆 satisfied 😆 sweat_smile 😅 slightly_smiling_face 🙂
@@ -48,21 +50,15 @@ technologist 🧑‍💻 male-technologist 👨‍💻 female-technologist 👩�
     }, []),
 );
 
-const LIGHTEST_SKIN_TONE = 0x1f3fb;
-
-/** Slack numbers skin tones from 2, the lightest, to 6. */
-function applySkinTone(emoji: string, tone: number): string {
-  const [hand = "", ...rest] = emoji;
-  if (hand === ":") return emoji;
-  const modifier = String.fromCodePoint(LIGHTEST_SKIN_TONE + tone - 2);
-  return `${hand}${modifier}${rest.join("").replace(/^\uFE0F/, "")}`;
-}
-
-/** Shows a Slack shortcode as its emoji, or as `:name:` for custom and unknown ones. */
+/**
+ * Shows a Slack shortcode as its emoji, or as `:name:` for custom and unknown ones. Slack numbers
+ * skin tones from 2, the lightest, to 6.
+ */
 export function slackShortcodeToEmoji(shortcode: string): string {
   const [base = shortcode, tone] = shortcode.split("::skin-tone-");
-  const emoji = EMOJI_BY_SHORTCODE.get(base) ?? `:${base}:`;
-  return tone === undefined ? emoji : applySkinTone(emoji, Number(tone));
+  const emoji = EMOJI_BY_SHORTCODE.get(base);
+  if (emoji === undefined) return `:${base}:`;
+  return tone === undefined ? emoji : withSkinTone(emoji, Number(tone) - 1);
 }
 
 /** Finds the Slack shortcode of an emoji. */

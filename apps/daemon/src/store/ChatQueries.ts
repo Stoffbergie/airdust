@@ -5,19 +5,19 @@ import type {
   ChatBodyBlock,
   ChatChannelView,
   ChatMessageView,
-  ChatReactionView,
   DirectMessageView,
 } from "@airdust/contracts";
 
 import { decodeLosslessBlob } from "./blobCodec.ts";
 import { describeChatDelivery } from "./chatDelivery.ts";
+import { parseChatReactions } from "./chatReactions.ts";
 import {
   type ChatClock,
   formatChatActivityTime,
   formatChatDayLabel,
   formatChatMessageTime,
 } from "./chatTimeLabels.ts";
-import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { formatBytesLabel, sqlAll, sqlGet } from "./queryRows.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
 
@@ -225,7 +225,7 @@ function hydrateChatMessageRow(
       tint: rep.sender_tint as AvatarTint,
       avatarUrl: rep.sender_avatar_url ?? undefined,
     })),
-    reactions: parseJsonSafe<Array<ChatReactionView>>(row.reactions_json, []),
+    reactions: parseChatReactions(row.reactions_json),
     attachments: attRows.map((a) => ({
       id: a.id,
       name: a.filename,

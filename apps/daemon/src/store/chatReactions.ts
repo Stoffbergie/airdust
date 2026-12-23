@@ -1,16 +1,48 @@
 import type { ChatReactionView } from "@airdust/contracts";
 
+import { teamsReactionKeyToEmoji } from "../adapters/teams/teamsReactions.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-/** Reads the reactions on a stored message. */
-export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray<ChatReactionView> {
+/** Reads an emoji again that was stored as its bare Teams name, before Airdust knew that name. */
+function withKnownEmoji(reaction: ChatReactionView): ChatReactionView {
+  const { emoji, key } = reaction;
+  return key !== undefined && emoji === key
+    ? { ...reaction, emoji: teamsReactionKeyToEmoji(key) }
+    : reaction;
+}
+
+function addUp(a: ChatReactionView, b: ChatReactionView): ChatReactionView {
+  const own = b.meReacted ? b : a;
+  return { ...own, count: a.count + b.count };
+}
+
+function parseStoredReactions(stored: string): Array<ChatReactionView> {
+  return parseJsonSafe<Array<ChatReactionView>>(stored, []).map(withKnownEmoji);
+}
+
+/** Reads stored reactions, counting those together that look the same but differ in name. */
+export function parseChatReactions(stored: string): Array<ChatReactionView> {
+  const byEmoji = new Map<string, ChatReactionView>();
+  for (const reaction of parseStoredReactions(stored)) {
+    const same = byEmoji.get(reaction.emoji);
+    byEmoji.set(reaction.emoji, same === undefined ? reaction : addUp(same, reaction));
+  }
+  return [...byEmoji.values()];
+}
+
+function readStoredReactions(store: StoreDb, itemId: string): string {
   const row = sqlGet<{ readonly reactions_json: string }>(
     store.db,
     `SELECT reactions_json FROM items WHERE id = ?`,
     itemId,
   );
-  return parseJsonSafe<ReadonlyArray<ChatReactionView>>(row?.reactions_json ?? "[]", []);
+  return row?.reactions_json ?? "[]";
+}
+
+/** Reads the reactions on a message as they are shown. */
+export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray<ChatReactionView> {
+  return parseChatReactions(readStoredReactions(store, itemId));
 }
 
 /** Shows the person's own reaction on a stored message, or takes it away. */
@@ -19,8 +51,10 @@ export function setOwnChatReaction(
   itemId: string,
   own: { readonly emoji: string; readonly key?: string | undefined; readonly isOn: boolean },
 ): void {
-  const reactions = readChatReactions(store, itemId);
-  const existing = reactions.find((reaction) => reaction.emoji === own.emoji);
+  const reactions = parseStoredReactions(readStoredReactions(store, itemId));
+  const existing = reactions.find(
+    ({ emoji, key }) => emoji === own.emoji && (key ?? own.key) === (own.key ?? key),
+  );
   if ((existing?.meReacted ?? false) === own.isOn) return;
   const updated: ChatReactionView = {
     emoji: own.emoji,
