@@ -1,5 +1,7 @@
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
+import { reopenUnsentDraft } from "../store/draftApprovals.ts";
+import { setInboxItemState } from "../store/InboxMutations.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { parseMailAddresses } from "./mailAddresses.ts";
@@ -50,9 +52,14 @@ export function describeMail(
 
 /**
  * Cancels a queued message and returns what was written, so it can be edited again. A mail that may
- * have been sent before is held again instead.
+ * have been sent before is held again instead. The mail of a draft returns nothing, because the
+ * draft waits in the inbox again.
  */
 export function cancelOutboxMail(store: StoreDb, outboxId: string) {
+  return store.transaction(() => cancelMail(store, outboxId));
+}
+
+function cancelMail(store: StoreDb, outboxId: string) {
   const cancelled = store.cancelOutboxEntry(outboxId);
   const row = sqlGet<{
     readonly state: string;
@@ -62,5 +69,10 @@ export function cancelOutboxMail(store: StoreDb, outboxId: string) {
   if (!cancelled || row === undefined) return { cancelled };
   if (row.state !== "cancelled") return { cancelled, isHeld: true };
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
+  const { inboxId } = payload;
+  if (row.kind === "agent_draft_approve" && typeof inboxId === "string") {
+    setInboxItemState(store, { id: inboxId, state: "open" });
+    reopenUnsentDraft(store, inboxId);
+  }
   return { cancelled, mail: describeMail(outboxId, row.kind, payload) };
 }

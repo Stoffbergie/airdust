@@ -18,6 +18,7 @@ import { findAskedFor, type MailParties, namesAddress, readMailParties } from ".
 
 const LOCAL_MESSAGE_ID_RE = /@airdust\.local>$/i;
 const MESSAGE_ID_RE = /<[^<>\s]+>/g;
+const LOOSE_MESSAGE_ID_RE = /^<?\s*([^<>\s]+@[^<>\s]+)\s*>?$/;
 
 /** Subject and threading headers of the message being answered. */
 export interface ReplyThreading {
@@ -138,7 +139,7 @@ interface KnownMessage {
   readonly subject: string;
 }
 
-/** What the store or Apple Mail's index knows of a message whose file is not on this Mac. */
+/** What the store or Apple Mail's index knows of a message whose file does not say it. */
 function readKnownMessage(store: StoreDb, itemId: string): KnownMessage | undefined {
   const stored = sqlGet<KnownMessage>(
     store.db,
@@ -157,8 +158,10 @@ export function queryReplyThreading(
   fallbackSubject: string,
 ): ReplyThreading {
   const headers = readMessageHeaders(store, itemId);
-  const known = headers.size === 0 ? readKnownMessage(store, itemId) : undefined;
-  const messageId = (headers.get("message-id") ?? known?.messageId ?? "").match(MESSAGE_ID_RE)?.[0];
+  const written = headers.get("message-id")?.trim();
+  const known = written ? undefined : readKnownMessage(store, itemId);
+  const ownId = (written || known?.messageId || "").replace(LOOSE_MESSAGE_ID_RE, "<$1>");
+  const messageId = ownId.match(MESSAGE_ID_RE)?.[0];
   const inReplyTo =
     messageId !== undefined && !LOCAL_MESSAGE_ID_RE.test(messageId) ? messageId : undefined;
   const chain = headers.get("references") ?? headers.get("in-reply-to") ?? "";

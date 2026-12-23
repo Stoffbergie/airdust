@@ -113,6 +113,7 @@ interface ApprovableDraftRow {
   readonly cc_json: string;
   readonly body_paragraphs_json: string;
   readonly closing_text: string;
+  readonly claims_json: string;
   readonly attachments_json: string;
   readonly state: string;
   readonly inbox_state: string | null;
@@ -130,6 +131,8 @@ function assertDraftRecipients(row: ApprovableDraftRow): void {
 function prepareApproval(store: StoreDb, row: ApprovableDraftRow): void {
   if (row.inbox_state === "deleted") throw new Error("That draft was deleted");
   if (row.kind === "mail") assertDraftRecipients(row);
+  const claims = parseJsonSafe<Array<{ readonly removed: boolean }>>(row.claims_json, []);
+  if (claims.some(({ removed }) => !removed)) throw new Error("Remove the unverified claim first");
   if (!takeBackUnsentMail(store, row.inbox_id)) {
     throw new Error("This draft was approved before. Look in Unsent and in Sent for its mail");
   }
@@ -158,7 +161,7 @@ export function stageApproveAgentDraft(
     const row = sqlGet<ApprovableDraftRow>(
       store.db,
       `SELECT id, inbox_id, kind, account_id, account_address, subject, draft_ref, channel_id, channel_name,
-              to_json, cc_json, body_paragraphs_json, closing_text, attachments_json, state,
+              to_json, cc_json, body_paragraphs_json, closing_text, claims_json, attachments_json, state,
               (SELECT i.state FROM inbox_items i WHERE i.id = drafts.inbox_id) AS inbox_state
        FROM drafts WHERE inbox_id = ?`,
       inboxId,

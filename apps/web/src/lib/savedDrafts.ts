@@ -122,6 +122,7 @@ export function isStarted(reply: SavedReply): boolean {
 function saveReply(key: string, reply: SavedReply): void {
   const isBlank =
     !isStarted(reply) &&
+    reply.id === undefined &&
     reply.replyMode === "all" &&
     reply.answeredItemId === undefined &&
     reply.setAside === undefined;
@@ -144,20 +145,25 @@ function readStartedReply(key: string): SavedReply {
   return isStarted(reply) ? reply : (reply.setAside ?? reply);
 }
 
-/** Lets a reply without any text answer the newest message again. */
+/**
+ * Lets a reply without any text answer the newest message again. It keeps its id, because another
+ * window may still be attaching a file to it.
+ */
 export function releaseEmptyReply(key: string): void {
   const reply = readStartedReply(key);
-  saveReply(key, isStarted(reply) ? reply : { ...EMPTY_REPLY, replyMode: reply.replyMode });
+  const { id, replyMode } = reply;
+  saveReply(key, isStarted(reply) ? reply : { ...EMPTY_REPLY, id, replyMode });
 }
 
-/** Ties a reply that was written before its mail had loaded to the message shown since. */
+/** Ties a reply to the message shown since: its mail had not loaded yet, or has a new id. */
 export function keepAnsweredMessage(
   key: string,
   answeredItemId: string | undefined,
   recipients: string | undefined,
 ): void {
   if (answeredItemId !== undefined) {
-    saveReply(key, { ...readReply(key), answeredItemId, recipients });
+    const reply = readReply(key);
+    saveReply(key, { ...reply, answeredItemId, recipients: recipients ?? reply.recipients });
   }
 }
 

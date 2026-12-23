@@ -32,6 +32,7 @@ export interface MailParties {
   readonly replyTo: ReadonlyArray<MailAddress>;
   readonly to: ReadonlyArray<MailAddress>;
   readonly cc: ReadonlyArray<MailAddress>;
+  readonly isAnswer: boolean;
 }
 
 /** Whether an address is among these people. */
@@ -52,20 +53,22 @@ export function readMailParties(
     replyTo: headerAddresses(headers, "reply-to"),
     to: headerAddresses(headers, "to"),
     cc: headerAddresses(headers, "cc"),
+    isAnswer: headers.has("in-reply-to"),
   };
 }
 
 /**
  * Who a Reply-To names besides me, as on a website form sent in my name. On a mail I wrote to other
- * people it only says where they answer me.
+ * people, or as an answer, it only says where they answer me.
  */
 export function findAskedFor(
-  { sender, replyTo, to }: MailParties,
+  { sender, replyTo, to, isAnswer }: MailParties,
   own: ReadonlyArray<string>,
   author: MailAuthor,
 ): Array<MailAddress> {
-  const isWrittenToOthers = author === "sent" && !namesAddress(to, sender.address);
-  return isWrittenToOthers ? [] : withoutAddresses(replyTo, own);
+  const isWrittenToOthers = author === "sent" && (isAnswer || !namesAddress(to, sender.address));
+  if (isWrittenToOthers) return [];
+  return withoutAddresses(replyTo, author === "sent" ? [...own, sender.address] : own);
 }
 
 /** Whether a mail in my name, as from a website form, asks to answer someone else. */

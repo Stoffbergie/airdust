@@ -113,6 +113,8 @@ export function ComposerFooterRow(props: {
           <button
             type="button"
             onClick={props.onEnableSend}
+            aria-label="Sending off · Enable…"
+            title="Sending is off"
             className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[6px] border border-hairline bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink"
           >
             <ShieldOff size={11} aria-hidden="true" />

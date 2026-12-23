@@ -24,24 +24,42 @@ export interface UnsentMail {
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
-/** Looks up the mails that unsent replies belong to, also when they have left the inbox. */
-function useRepliedItems(inboxIds: ReadonlyArray<string>): ReadonlyArray<InboxItemView> {
-  const [items, setItems] = useState<ReadonlyArray<InboxItemView>>([]);
+interface RepliedItems {
+  readonly revision: number;
+  readonly items: ReadonlyArray<InboxItemView>;
+}
+
+/**
+ * Looks up the mails that unsent replies belong to, also when they have left the inbox, and again
+ * on each reload, as one follows a lost connection. A lookup that fails keeps what was found
+ * before.
+ */
+function useRepliedItems(
+  inboxIds: ReadonlyArray<string>,
+  revision: number,
+): ReadonlyArray<InboxItemView> {
+  const [found, setFound] = useState<RepliedItems>({ revision, items: [] });
   const idList = [...new Set(inboxIds)].join("\n");
   useEffect(() => {
     let active = true;
     const ids = idList.split("\n").filter((id) => id.length > 0);
     const lookups = ids.map((id) =>
-      callDaemonRpc<InboxItemView | null>("inbox.getItem", { id }).catch(() => null),
+      callDaemonRpc<InboxItemView | null>("inbox.getItem", { id }).catch(() => undefined),
     );
-    void Promise.all(lookups).then((found) => {
-      if (active) setItems(found.filter((item) => item !== null));
+    void Promise.all(lookups).then((answers) => {
+      if (!active) return;
+      setFound((before) => {
+        const items = answers.map((answer, index) =>
+          answer === undefined ? before.items.find(({ id }) => id === ids[index]) : answer,
+        );
+        return { revision, items: items.filter((item) => item !== undefined && item !== null) };
+      });
     });
     return () => {
       active = false;
     };
-  }, [idList]);
-  return items;
+  }, [idList, revision]);
+  return found.items;
 }
 
 function listNames(files: ReadonlyArray<{ readonly name: string }>): string {
@@ -55,7 +73,7 @@ function describeHeld(held: UnsentMailView, items: ReadonlyArray<InboxItemView>)
     title: held.subject || (item === undefined ? "(no subject)" : `Re: ${item.title}`),
     recipients: held.recipients,
     preview: held.preview,
-    status: describeHeldMail(held.state, held.reason) ?? "Written while sending was off.",
+    status: describeHeldMail(held.state, held.reason) ?? "Waits until you send it.",
     isProblem: held.state !== "staged_no_send",
     canEdit: held.kind === "new" || item !== undefined,
     inboxId: held.inboxId,
@@ -73,6 +91,7 @@ export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
   const heldMail = ws.snapshot?.unsentMail ?? [];
   const items = useRepliedItems(
     [...heldMail, ...shownReplies].flatMap(({ inboxId }) => inboxId ?? []),
+    ws.revision,
   );
   return [
     ...heldMail.map((held) => describeHeld(held, items)),

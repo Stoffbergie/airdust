@@ -1,5 +1,7 @@
+// @effect-diagnostics globalTimers:off
+import { toast } from "@ui-sdk/react/toast";
 import { Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { AgentDraftDetailView, InboxItem, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDraftBody, type DraftPatch } from "./AgentDraftBody.tsx";
@@ -7,13 +9,61 @@ import { ActionButton } from "./ui/action-button.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
+const SAVE_LIMIT_MS = 5000;
+
+/** Whether a change was saved, or nothing when there is no answer in time. */
+function isSavedInTime(saving: Promise<boolean>): Promise<boolean | undefined> {
+  const limit = new Promise<undefined>((resolve) => {
+    setTimeout(() => resolve(undefined), SAVE_LIMIT_MS);
+  });
+  return Promise.race([saving, limit]);
+}
+
 interface AgentDraftPaneProps {
   readonly item: InboxItem;
   readonly draft: AgentDraftDetailView | undefined;
-  readonly onUpdateDraft: (patch: DraftPatch) => void;
+  readonly onUpdateDraft: (patch: DraftPatch) => Promise<boolean>;
   readonly onDiscard: (id: string) => void;
   readonly onApproveDraft: (id: string, shownText: string) => Promise<boolean>;
   readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
+}
+
+/** The text of a draft and its approval, which waits until every change made here is saved. */
+function useDraftApproval(
+  { id: inboxId, snippet }: InboxItem,
+  draft: AgentDraftDetailView | undefined,
+  onUpdateDraft: AgentDraftPaneProps["onUpdateDraft"],
+  onApproveDraft: AgentDraftPaneProps["onApproveDraft"],
+) {
+  const [typedText, setTypedText] = useState<string>();
+  const shownText = typedText ?? draft?.closingText ?? snippet;
+  const [isApproving, setIsApproving] = useState(false);
+  const textSave = useRef<Promise<boolean>>(undefined);
+  const [otherSaves] = useState(() => new Map<string, Promise<boolean>>());
+  const save = (patch: DraftPatch) => {
+    const saving = onUpdateDraft(patch);
+    if (patch.closingText === undefined) otherSaves.set(JSON.stringify(patch), saving);
+    else textSave.current = saving;
+  };
+  const saveText = async () => {
+    if (textSave.current === undefined || (await isSavedInTime(textSave.current))) return true;
+    save({ inboxId, closingText: shownText });
+    return isSavedInTime(textSave.current);
+  };
+  const saveOther = async ([change, saving]: readonly [string, Promise<boolean>]) => {
+    const isSaved = await isSavedInTime(saving);
+    if (isSaved !== undefined) otherSaves.delete(change);
+    return isSaved;
+  };
+  const approve = async () => {
+    setIsApproving(true);
+    const saves = await Promise.all([saveText(), ...[...otherSaves].map(saveOther)]);
+    if (saves.some((isSaved) => isSaved !== true)) {
+      toast("Not approved, because a change was not saved. Check the draft and approve it again");
+    } else if (await onApproveDraft(inboxId, shownText)) setTypedText(undefined);
+    setIsApproving(false);
+  };
+  return { shownText, setTypedText, isApproving, save, approve };
 }
 
 /**
@@ -28,20 +78,22 @@ export function AgentDraftPane({
   onApproveDraft,
   onNavigateCitation,
 }: AgentDraftPaneProps) {
-  const [typedText, setTypedText] = useState<string>();
-  const shownText = typedText ?? draft?.closingText ?? item.snippet;
-  const approve = async () => {
-    if (await onApproveDraft(item.id, shownText)) setTypedText(undefined);
-  };
+  const { shownText, setTypedText, isApproving, save, approve } = useDraftApproval(
+    item,
+    draft,
+    onUpdateDraft,
+    onApproveDraft,
+  );
   const activeClaims = (draft?.claims ?? []).filter((c) => !c.removed);
   const isWaiting = draft !== undefined;
   const hasRecipient = draft?.toRecipients.some(({ email }) => email.trim().length > 0);
   const needsRecipient = draft?.kind !== "chat" && hasRecipient === false;
-  const canApprove = isWaiting && activeClaims.length === 0 && !needsRecipient;
+  const canApprove = isWaiting && !isApproving && activeClaims.length === 0 && !needsRecipient;
   let hint = "Nothing is sent until you approve";
   if (!isWaiting) hint = "This draft is no longer waiting for approval";
   if (needsRecipient) hint = "Add a recipient to approve";
   if (activeClaims.length > 0) hint = "Remove unverified claim to enable approval";
+  if (isApproving) hint = "Saving your changes before it is approved";
 
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
@@ -72,10 +124,11 @@ export function AgentDraftPane({
           <AgentDraftBody
             item={item}
             draft={draft}
+            isLocked={!isWaiting || isApproving}
             closingText={shownText}
             onTypeClosing={setTypedText}
             activeClaims={activeClaims}
-            onUpdateDraft={onUpdateDraft}
+            onUpdateDraft={save}
             onNavigateCitation={onNavigateCitation}
           />
         </div>

@@ -268,6 +268,10 @@ describe("Transactional safety, scoping, MIME parsing, and restart durability", 
     });
     await server.start();
     try {
+      await server.runtime.dispatchUiRpc("drafts.update", {
+        inboxId: "draft-daniel",
+        toggleClaimId: "claim-1",
+      });
       const first = await server.runtime.dispatchUiRpc("drafts.stageApprove", {
         inboxId: "draft-daniel",
       });

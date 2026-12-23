@@ -2,6 +2,7 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
+import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
@@ -133,7 +134,8 @@ function useReplyDraft(
   const labelTargets = (replyMode: ReplyMode) =>
     targets && labelRecipients(resolveActiveRecipients(targets, replyMode));
   const recipients = labelTargets(saved.replyMode);
-  const needsMessage = isStarted(saved) && saved.answeredItemId === undefined;
+  const isKept = isSameShownMessage(saved.answeredItemId ?? "", answeredItemId ?? "");
+  const needsMessage = isStarted(saved) && !isKept;
   useEffect(() => {
     if (needsMessage) keepAnsweredMessage(draftKey, answeredItemId, recipients);
   }, [needsMessage, draftKey, answeredItemId, recipients]);

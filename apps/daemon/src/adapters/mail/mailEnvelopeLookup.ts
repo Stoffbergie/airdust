@@ -208,11 +208,12 @@ function readSentMailboxes(
   const sent = mailboxes.filter(({ role }) => role === "sent");
   const known = new Set(sent.map((mailbox) => mailbox.accountId));
   const keepsSentOnThisMac = (url: string) => onThisMac.length > 0 && /^pop/i.test(url);
-  const own = mailboxes.filter((mailbox) => mailbox.accountId === accountId);
-  const asked = own.length > 0 ? own : mailboxes;
+  const asked = mailboxes.filter((box) => accountId === undefined || box.accountId === accountId);
   return {
     rowIds: [...sent, ...onThisMac].map(({ rowId }) => rowId),
-    isComplete: asked.every((box) => known.has(box.accountId) || keepsSentOnThisMac(box.url)),
+    isComplete:
+      asked.length > 0 &&
+      asked.every((box) => known.has(box.accountId) || keepsSentOnThisMac(box.url)),
   };
 }
 

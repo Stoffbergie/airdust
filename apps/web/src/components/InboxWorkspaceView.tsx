@@ -55,7 +55,7 @@ interface InboxWorkspaceViewProps {
     readonly toggleClaimId?: string | undefined;
     readonly removeToEmail?: string | undefined;
     readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
-  }) => void;
+  }) => Promise<boolean>;
   readonly onToggleFlag: (id: string) => void;
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => void;
