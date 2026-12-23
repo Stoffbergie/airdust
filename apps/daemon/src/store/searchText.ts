@@ -2,7 +2,7 @@ const INVISIBLE_CHARS = /[\u00ad\u200b-\u200d\u2060\ufeff]/gu;
 const UNSPACED_SCRIPT_CHARS =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/gu;
 const ASCII_ONLY = /^[\n\r\t -~]*$/;
-const BEYOND_ASCII = /[\u0080-\uffff]+/g;
+const BEYOND_ASCII_RUN = /[\u0080-\uffff](?:[ \u0080-\uffff]*[\u0080-\uffff])?/g;
 const ASCII_SEPARATORS = /[\0-/:-`{-\u007f]+/g;
 const OPTIONAL_MARKS =
   /[\u0300-\u0344\u0346-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\ufe0e\ufe0f]/g;
@@ -50,7 +50,7 @@ function foldBeyondAscii(text: string): string {
  */
 export function foldText(text: string): string {
   return text
-    .replace(BEYOND_ASCII, foldBeyondAscii)
+    .replace(BEYOND_ASCII_RUN, foldBeyondAscii)
     .toLowerCase()
     .replace(ASCII_SEPARATORS, " ")
     .trim();
