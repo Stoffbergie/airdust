@@ -14,8 +14,8 @@ import { useCalendarData } from "./useCalendarLoaders.ts";
 import { useChatLoader } from "./useChatLoader.ts";
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { useInboxFeed } from "./useInboxFeed.ts";
-import { useMarkReadAfterDwell } from "./useMarkReadAfterDwell.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
+import { useReadState } from "./useReadState.ts";
 import { useSnoozeContext } from "./useSnoozeContext.ts";
 import { prefetchMailDetail, useInboxItemLoader } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
@@ -131,10 +131,11 @@ function createSelectionHelpers(
   visibleInboxItems: ReadonlyArray<InboxItemView>,
 ) {
   return {
-    selectInboxItem: (id: string) => {
+    selectInboxItem: (id: string, { markRead }: { readonly markRead: boolean }) => {
       ui.countOpening();
       ui.setInspectedHistoryId(null);
       ui.setSelectedInboxId(id);
+      if (!markRead) return;
       const alreadyRead = visibleInboxItems.find((item) => item.id === id)?.unread === false;
       if (!alreadyRead && !id.startsWith("folder-row-")) {
         void callDaemonRpc("inbox.markRead", { id }).catch(() => undefined);
@@ -172,7 +173,7 @@ export function useAirdustWorkspace() {
   });
   const { isListed, leaveList, ...feed } = useInboxFeed(ui, slices, revision);
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
-  useMarkReadAfterDwell(isInboxOnScreen ? feed.selectedInboxItem : null);
+  const { setUnread } = useReadState(isInboxOnScreen ? feed.selectedInboxItem : null);
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
   const snoozeContext = useSnoozeContext(ui.activeModal === "snooze");
@@ -193,6 +194,7 @@ export function useAirdustWorkspace() {
     ...actions,
     ...slices,
     ...feed,
+    setUnread,
     ...createSelectionHelpers(ui, feed.visibleInboxItems),
     searchGlobal,
     setupStep,

@@ -12,7 +12,7 @@ export type MailWritebackAction =
   | "trash"
   | "archive";
 
-type WritebackAspect = "read" | "flag" | "move";
+type WritebackAspect = "read" | "readOthers" | "flag" | "move";
 
 /** One Apple Mail change waiting to be made, naming the exact messages it was asked for. */
 export interface QueuedMailWriteback {
@@ -32,28 +32,52 @@ const ASPECT_BY_ACTION: Readonly<Record<MailWritebackAction, WritebackAspect>> =
   archive: "move",
 };
 
-/** Queues a change, replacing an earlier one of the same kind for the same thread. */
-export function enqueueMailWriteback(
-  store: StoreDb,
-  entry: {
-    readonly inboxId: string;
-    readonly action: MailWritebackAction;
-    readonly messages: ReadonlyArray<StoredMailIdentity>;
-    readonly runAt: number;
-  },
-): void {
+interface NewMailWriteback {
+  readonly inboxId: string;
+  readonly action: MailWritebackAction;
+  readonly messages: ReadonlyArray<StoredMailIdentity>;
+  readonly runAt: number;
+}
+
+function insertWaiting(store: StoreDb, aspect: WritebackAspect, entry: NewMailWriteback): void {
   store.db
     .prepare(
       `INSERT OR REPLACE INTO mail_writeback(inbox_id, aspect, action, row_ids_json, state, run_at, attempts)
        VALUES (?, ?, ?, ?, 'waiting', ?, 0)`,
     )
-    .run(
-      entry.inboxId,
-      ASPECT_BY_ACTION[entry.action],
-      entry.action,
-      JSON.stringify(entry.messages),
-      entry.runAt,
-    );
+    .run(entry.inboxId, aspect, entry.action, JSON.stringify(entry.messages), entry.runAt);
+}
+
+function keepReadsOfOtherMessages(store: StoreDb, unread: NewMailWriteback): void {
+  const reads = sqlGet<{ readonly row_ids_json: string }>(
+    store.db,
+    `SELECT row_ids_json FROM mail_writeback WHERE inbox_id = ? AND action = 'markRead'`,
+    unread.inboxId,
+  );
+  if (reads === undefined) return;
+  const unreadIds = new Set(unread.messages.map((message) => message.external_id));
+  const messages = parseJsonSafe<Array<StoredMailIdentity>>(reads.row_ids_json, []).filter(
+    (message) => !unreadIds.has(message.external_id),
+  );
+  dropReadsOfOtherMessages(store, unread.inboxId);
+  if (messages.length === 0) return;
+  insertWaiting(store, "readOthers", { ...unread, action: "markRead", messages });
+}
+
+function dropReadsOfOtherMessages(store: StoreDb, inboxId: string): void {
+  store.db
+    .prepare(`DELETE FROM mail_writeback WHERE inbox_id = ? AND aspect = 'readOthers'`)
+    .run(inboxId);
+}
+
+/**
+ * Queues a change, replacing an earlier one of the same kind for the same thread. Marking a message
+ * unread leaves read marks that are still waiting for the rest of its thread in place.
+ */
+export function enqueueMailWriteback(store: StoreDb, entry: NewMailWriteback): void {
+  if (entry.action === "markRead") dropReadsOfOtherMessages(store, entry.inboxId);
+  if (entry.action === "markUnread") keepReadsOfOtherMessages(store, entry);
+  insertWaiting(store, ASPECT_BY_ACTION[entry.action], entry);
 }
 
 /** Takes the next due change and marks it running, so an undo can tell it is too late. */

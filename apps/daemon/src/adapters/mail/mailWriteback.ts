@@ -106,7 +106,7 @@ function collectInboxMessages(store: StoreDb, inboxId: string): Array<StoredMail
   return sqlAll<StoredMailIdentity>(
     store.db,
     `SELECT external_id, account_id, global_key, sender_email, created_at
-     FROM items WHERE thread_id = ? AND source = 'mail'`,
+     FROM items WHERE thread_id = ? AND source = 'mail' ORDER BY created_at DESC`,
     inbox.thread_id,
   ).filter((row) => /^\d{1,18}$/.test(row.external_id));
 }
@@ -143,6 +143,17 @@ function isActionable(action: MailWritebackAction, target: MailScriptTarget): bo
   return target.isInInbox && target.hasArchive && !target.isLocal && !target.isGmail;
 }
 
+function pickNewestMessage(
+  messages: ReadonlyArray<StoredMailIdentity>,
+  targets: ReadonlyArray<MailScriptTarget>,
+): Array<StoredMailIdentity> {
+  const inInbox = targets.filter((target) => target.isInInbox);
+  const candidates = new Set(
+    (inInbox.length > 0 ? inInbox : targets).map((target) => target.message),
+  );
+  return messages.filter((message) => candidates.has(message)).slice(0, 1);
+}
+
 /** Lists the exact Apple Mail messages a triage action should change, empty when there are none. */
 export function planMailWriteback(
   store: StoreDb,
@@ -154,6 +165,7 @@ export function planMailWriteback(
 ): Array<StoredMailIdentity> {
   const messages = collectInboxMessages(store, options.inboxId);
   const targets = (options.lookupTargets ?? lookupMailScriptTargets)(messages) ?? [];
+  if (options.action === "markUnread") return pickNewestMessage(messages, targets);
   return targets
     .filter((target) => isActionable(options.action, target))
     .map((target) => target.message);

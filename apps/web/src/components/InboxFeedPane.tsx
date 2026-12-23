@@ -26,13 +26,14 @@ interface InboxFeedPaneProps {
   readonly peekCache: Readonly<Record<string, HoverPeekView>>;
   readonly accountFilterLabel?: string | null | undefined;
   readonly onClearFilter?: (() => void) | undefined;
-  readonly onSelectItem: (id: string) => void;
+  readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
   readonly onRequestPeek: (id: string, rev: number) => void;
   readonly onSettle?: ((id: string) => void) | undefined;
   readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onArchive?: ((id: string) => void) | undefined;
   readonly onDelete?: ((id: string) => void) | undefined;
   readonly onToggleFlag?: ((id: string) => void) | undefined;
+  readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onOpenSnoozeFor?: ((id: string) => void) | undefined;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
@@ -87,7 +88,7 @@ const InboxFeedRow = memo(function InboxFeedRow({
       <ListboxItem
         value={item.id}
         data-inbox-id={item.id}
-        className="airdust-row flex h-[52px] w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-left outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected"
+        className="airdust-row flex h-[52px] w-full cursor-pointer scroll-my-2 items-center gap-2.5 rounded-[8px] px-2.5 text-left outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected"
       >
         <AvatarBadge
           kind={item.kind}
@@ -170,7 +171,7 @@ function InboxFeedList(props: {
   readonly selectedId: string | null;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly hoverController: HoverCardController<InboxItem>;
-  readonly onSelectItem: (id: string) => void;
+  readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
   readonly onOpenContextMenu: (item: InboxItem, event: ReactMouseEvent) => void;
 }) {
   return (
@@ -178,8 +179,8 @@ function InboxFeedList(props: {
       aria-label="Inbox messages"
       activation="automatic"
       value={props.selectedId}
-      onValueChange={(next) => {
-        if (next !== null) props.onSelectItem(next);
+      onValueChange={(next, { reason }) => {
+        if (next !== null) props.onSelectItem(next, { markRead: reason === "item-press" });
       }}
       onContextMenu={(event) => {
         const row = (event.target as Element).closest<HTMLElement>("[data-inbox-id]");
@@ -291,6 +292,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
           onArchive={props.onArchive}
           onDelete={props.onDelete}
           onToggleFlag={props.onToggleFlag}
+          onSetUnread={props.onSetUnread}
           onOpenSnoozeFor={props.onOpenSnoozeFor}
           onClose={() => setContextMenu(null)}
         />

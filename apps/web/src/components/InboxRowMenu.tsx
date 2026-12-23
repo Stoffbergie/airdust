@@ -1,7 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
-import { Archive, Check, Clock, Copy, Flag, Inbox, Trash2 } from "lucide-react";
+import { Archive, Check, Clock, Copy, Flag, Inbox, Mail, MailOpen, Trash2 } from "lucide-react";
 
-import { isPutAway } from "../lib/inboxItems.ts";
+import { isFolderRow, isPutAway } from "../lib/inboxItems.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { ContextMenu, type ContextMenuEntry } from "./ui/context-menu.tsx";
 
@@ -14,6 +14,7 @@ interface InboxRowMenuProps {
   readonly onArchive?: ((id: string) => void) | undefined;
   readonly onDelete?: ((id: string) => void) | undefined;
   readonly onToggleFlag?: ((id: string) => void) | undefined;
+  readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onOpenSnoozeFor?: ((id: string) => void) | undefined;
   readonly onClose: () => void;
 }
@@ -55,6 +56,15 @@ function appendTriageEntries(entries: Array<ContextMenuEntry>, props: InboxRowMe
       onSelect: () => props.onToggleFlag?.(item.id),
     });
   }
+  if (item.kind !== "reminder") {
+    entries.push({
+      type: "item",
+      id: "unread",
+      label: item.unread ? "Mark as read" : "Mark as unread",
+      icon: item.unread ? <MailOpen size={13.5} /> : <Mail size={13.5} />,
+      onSelect: () => void props.onSetUnread(item.id, !item.unread),
+    });
+  }
   if (props.onArchive !== undefined) {
     entries.push({
       type: "item",
@@ -70,9 +80,9 @@ function appendTriageEntries(entries: Array<ContextMenuEntry>, props: InboxRowMe
 /** Right-click context menu for Unified Inbox and folder feed rows. */
 export function InboxRowMenu(props: InboxRowMenuProps) {
   const { item } = props;
-  const isFolderRow = item.id.startsWith("folder-row-");
+  const isFromFolder = isFolderRow(item);
   const entries: Array<ContextMenuEntry> = [];
-  if (!isFolderRow) appendTriageEntries(entries, props);
+  if (!isFromFolder) appendTriageEntries(entries, props);
   entries.push({
     type: "item",
     id: "copy-ref",
@@ -86,7 +96,7 @@ export function InboxRowMenu(props: InboxRowMenuProps) {
         .catch(() => toast(`Handle: ${ref}`));
     },
   });
-  if (!isFolderRow && props.onDelete !== undefined) {
+  if (!isFromFolder && props.onDelete !== undefined) {
     entries.push({
       type: "item",
       id: "delete",
