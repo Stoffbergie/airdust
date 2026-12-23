@@ -105,6 +105,8 @@ function RelatedHitsGroup(props: {
       <div className="px-5 pt-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">Related</div>
       {props.hits.map((hit, i) => {
         const idx = props.startIdx + i;
+        const isChat = chatAppOf(hit.source) !== undefined;
+        const titleClass = `${isChat ? "max-w-[45%]" : "max-w-[55%]"} shrink-0 truncate font-semibold text-ink`;
         return (
           <button
             key={hit.id}
@@ -123,9 +125,12 @@ function RelatedHitsGroup(props: {
                 senderEmail={hit.senderEmail}
                 app={chatAppOf(hit.source)}
               />
-              <span className="max-w-[55%] shrink-0 truncate font-semibold text-ink">
-                {hit.title}
-              </span>
+              <span className={titleClass}>{hit.title}</span>
+              {isChat && (
+                <span className="max-w-[35%] shrink-0 truncate text-[12.5px] text-ink-secondary">
+                  {hit.subtitle}
+                </span>
+              )}
               <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted">
                 {hit.snippet}
               </span>

@@ -8,11 +8,13 @@ import type {
   SourceKind,
 } from "@airdust/contracts";
 import { toPartitionTableName } from "@airdust/shared/accountKey";
+import { readTeamName } from "@airdust/shared/chatPlace";
 
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { sqlAll } from "./queryRows.ts";
 import {
   buildVisibleItemCondition,
+  readSharedTeamNames,
   resolveSearchTargetId,
   searchAttachments,
   searchCalendarMatches,
@@ -48,6 +50,7 @@ interface RawFtsRow extends StoredMailIdentity {
   readonly kind: string;
   readonly container_id: string | null;
   readonly parent_item_id: string | null;
+  readonly workspace_name: string | null;
   readonly inbox_id: string | null;
   readonly sender_name: string;
   readonly sender_initials: string;
@@ -65,6 +68,7 @@ export interface SearchContext {
   readonly terms: ReadonlyArray<SearchTerm>;
   readonly foldedTerms: ReadonlyArray<string>;
   readonly isConnectionSearch: boolean;
+  readonly sharedTeamNames: ReadonlySet<string>;
 }
 
 function inferHitKind(source: string): SearchHitView["kind"] {
@@ -72,6 +76,18 @@ function inferHitKind(source: string): SearchHitView["kind"] {
   if (source === "reminders") return "reminder";
   if (source === "teams" || source === "slack") return "channel";
   return "mail";
+}
+
+/**
+ * Says who wrote something. A chat message has its team first in the window, so a long name cannot
+ * hide it, and its sender first for connections.
+ */
+function describeOrigin(ctx: SearchContext, row: RawFtsRow): string {
+  if (row.source !== "teams" && row.source !== "slack") return `${row.sender_name} · ${row.source}`;
+  const workspaceName = row.workspace_name ?? "";
+  const team = readTeamName(row.source, workspaceName);
+  const place = ctx.sharedTeamNames.has(team) ? workspaceName : team;
+  return ctx.isConnectionSearch ? `${row.sender_name} · ${place}` : `${place} · ${row.sender_name}`;
 }
 
 function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): SearchHitView {
@@ -84,7 +100,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
     source: row.source as SourceKind,
     accountId: row.account_id,
     title,
-    subtitle: `${row.sender_name} · ${row.source}`,
+    subtitle: describeOrigin(ctx, row),
     snippet: row.snippet,
     time: formatSearchRecencyTime(row.created_at, ctx.nowMs),
     initials: row.sender_initials,
@@ -109,6 +125,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
 
 const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id, i.global_key, i.container_id,
   i.parent_item_id,
+  (SELECT c.workspace_name FROM containers c WHERE c.id = i.container_id) AS workspace_name,
   (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id,
   i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
   i.subject, i.snippet, i.created_at`;
@@ -228,6 +245,7 @@ export function runScopedSearch(
     terms,
     foldedTerms,
     isConnectionSearch: options.isConnectionSearch === true,
+    sharedTeamNames: readSharedTeamNames(db, accountIds),
   };
   const hits = searchCalendarMatches(ctx, accountIds);
   for (const account of options.allowedAccounts) {
