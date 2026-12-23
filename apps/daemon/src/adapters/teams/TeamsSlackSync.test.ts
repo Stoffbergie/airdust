@@ -246,13 +246,12 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         enabled: true,
         signatureText: "",
       });
-      const synced = await syncLiveTeamsAsync(store, {
+      await syncLiveTeamsAsync(store, undefined, {
         fetchImpl: mockFetch,
         tokenStoreDeps: { cookiesPath },
       });
-      expect(synced.accountsSynced).toBe(2);
-      expect(synced.channelsSynced).toBe(2);
-      expect(synced.messagesSynced).toBe(2);
+      expect(sqlAll(store.db, `SELECT id FROM containers`)).toHaveLength(2);
+      expect(sqlAll(store.db, `SELECT id FROM items`)).toHaveLength(2);
 
       const accIds = sqlAll<{ readonly id: string }>(
         store.db,
@@ -418,10 +417,10 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
     const dbPath = NodePath.join(dir, "store.sqlite");
     const store = new StoreDb({ dbPath, allowSend: true });
     try {
-      const synced = await syncLiveSlackAsync(store, { fetchImpl: mockFetch });
-      expect(synced.workspacesSynced).toBe(1);
-      expect(synced.channelsSynced).toBe(1);
-      expect(synced.messagesSynced).toBe(2);
+      await syncLiveSlackAsync(store, undefined, { fetchImpl: mockFetch });
+      expect(sqlAll(store.db, `SELECT id FROM accounts`)).toHaveLength(1);
+      expect(sqlAll(store.db, `SELECT id FROM containers`)).toHaveLength(1);
+      expect(sqlAll(store.db, `SELECT id FROM items`)).toHaveLength(2);
 
       const rootRow = sqlGet<{ readonly snippet: string; readonly reply_count: number }>(
         store.db,
@@ -440,7 +439,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
            ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json`,
         )
         .run(Date.now());
-      await syncLiveSlackAsync(store, { fetchImpl: mockFetch });
+      await syncLiveSlackAsync(store, undefined, { fetchImpl: mockFetch });
       const inboxRow = sqlGet<{
         readonly id: string;
         readonly kind: string;

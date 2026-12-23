@@ -1,6 +1,6 @@
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
-import type { ChatUnlockRpcResult } from "../adapters/chatSyncCoordinator.ts";
+import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
 import { queryMailThreadWithReplyTargets } from "../outbox/replyContext.ts";
 import {
   createLocalAgentDraft,
@@ -36,8 +36,9 @@ export interface DaemonRpcContext {
   readonly onCalendarViewed?: ((window: CalendarWindow) => void) | undefined;
   readonly onSourcesChanged?: ((mailStartModeChanged: boolean) => void) | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;
-  readonly onUnlockTeamsSession?: (() => Promise<ChatUnlockRpcResult> | undefined) | undefined;
-  readonly onUnlockSlackSession?: (() => Promise<ChatUnlockRpcResult> | undefined) | undefined;
+  readonly onConnectChat?:
+    | ((source: "teams" | "slack") => Promise<ChatConnectResult> | undefined)
+    | undefined;
   readonly mailTriage?: MailTriageWriteback | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;

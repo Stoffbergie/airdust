@@ -111,19 +111,13 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     return mutate(ctx, updateSafetyPolicy(ctx.store, ctx.mode, p));
   },
   "sources.unlockTeamsSession": (ctx) =>
-    ctx.onUnlockTeamsSession?.() ?? {
+    ctx.onConnectChat?.("teams") ?? {
       ok: false,
-      accountsFound: 0,
-      channelsSynced: 0,
-      messagesSynced: 0,
       error: "Teams session unlock is unavailable.",
     },
   "sources.unlockSlackSession": (ctx) =>
-    ctx.onUnlockSlackSession?.() ?? {
+    ctx.onConnectChat?.("slack") ?? {
       ok: false,
-      accountsFound: 0,
-      channelsSynced: 0,
-      messagesSynced: 0,
       error: "Slack session unlock is unavailable.",
     },
   "chat.cancelMessage": (ctx, p) =>

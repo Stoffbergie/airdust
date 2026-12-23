@@ -38,20 +38,10 @@ const pausedUntilMs = new Map<string, number>();
 /** What one pass over a tenant or workspace did. */
 export interface ChatAccountSyncResult {
   readonly changed: boolean;
-  readonly conversations: number;
-  readonly messages: number;
-  readonly warnings: ReadonlyArray<string>;
-  readonly problem?: { readonly kind: ChatProblemKind; readonly message: string } | undefined;
+  readonly problem?: ChatProblemKind | undefined;
 }
 
-const NOTHING_SYNCED: ChatAccountSyncResult = {
-  changed: false,
-  conversations: 0,
-  messages: 0,
-  warnings: [],
-};
-
-const NOTHING_READ = { changed: false, messages: 0, completeFromMs: Number.POSITIVE_INFINITY };
+const NOTHING_READ = { changed: false, completeFromMs: Number.POSITIVE_INFINITY };
 
 function containerIdOf(listed: ListedChatConversation): string {
   return buildChatContainerId(listed.container.accountId, listed.container.externalId);
@@ -124,14 +114,13 @@ async function fetchNewMessages(
   };
 }
 
-/** Downloads one conversation again, and returns whether it changed and how much was read. */
+/** Downloads one conversation again, and returns whether it changed and from when it is complete. */
 export async function syncChatConversation(
   store: StoreDb,
   driver: ChatDriver,
   listed: ListedChatConversation,
 ): Promise<{
   readonly changed: boolean;
-  readonly messages: number;
   readonly completeFromMs: number;
 }> {
   const containerId = containerIdOf(listed);
@@ -141,11 +130,7 @@ export async function syncChatConversation(
     const changed = storeChatPage(store, driver, { listed, page });
     if (page.hasMoreThreads === true) checkedAtMs.delete(containerId);
     const { completeFromMs } = readChatContainerMeta(store, containerId);
-    return {
-      changed,
-      messages: page.messages.length,
-      completeFromMs: completeFromMs ?? page.completeFromMs,
-    };
+    return { changed, completeFromMs: completeFromMs ?? page.completeFromMs };
   } catch (err) {
     if (classifyChatProblem(err) !== "refused") throw err;
     if (listed.activityKey !== undefined) refusedActivity.set(containerId, listed.activityKey);
@@ -158,11 +143,6 @@ export function noteChatProblem(accountId: string, err: unknown): ChatProblemKin
   const kind = classifyChatProblem(err);
   if (kind === "rate_limited") pausedUntilMs.set(accountId, Date.now() + readRetryAfterMs(err));
   return kind;
-}
-
-function readProblem(accountId: string, err: unknown): ChatAccountSyncResult["problem"] {
-  const kind = noteChatProblem(accountId, err);
-  return { kind, message: err instanceof Error ? err.message : "Chat sync failed." };
 }
 
 /** Leaves a conversation that keeps failing out of the next pass, so the ones behind it get a turn. */
@@ -199,23 +179,19 @@ function storeListing(store: StoreDb, driver: ChatDriver, listing: ChatListing):
 export async function syncChatAccount(
   store: StoreDb,
   driver: ChatDriver,
-  options: { readonly isStillOn: () => boolean },
+  options: {
+    readonly isStillOn: () => boolean;
+    readonly onStored?: (() => void) | undefined;
+  },
 ): Promise<ChatAccountSyncResult> {
-  if (isChatAccountPaused(driver.accountId)) {
-    const message = "Asked to wait before reading more.";
-    return { ...NOTHING_SYNCED, problem: { kind: "rate_limited", message } };
-  }
-  let result = NOTHING_SYNCED;
+  if (isChatAccountPaused(driver.accountId)) return { changed: false, problem: "rate_limited" };
+  let changed = false;
   try {
     const listing = await driver.listConversations();
     rememberChatListing(driver, listing.conversations);
     const isAwaited = endWaitForChatConversations(listing.conversations);
-    result = {
-      ...result,
-      changed: storeListing(store, driver, listing) || isAwaited || listing.hasNewNames === true,
-      conversations: listing.conversations.length,
-      warnings: listing.warnings,
-    };
+    changed = storeListing(store, driver, listing) || isAwaited || listing.hasNewNames === true;
+    options.onStored?.();
     const eligible = listing.conversations.filter(
       (listed) => !failedLastPass.delete(containerIdOf(listed)),
     );
@@ -225,16 +201,13 @@ export async function syncChatAccount(
       if (!options.isStillOn()) break;
       const downloaded = await syncOrSkipConversation(store, driver, listed);
       if (failedLastPass.has(containerIdOf(listed))) failed += 1;
-      result = {
-        ...result,
-        changed: result.changed || downloaded.changed,
-        messages: result.messages + downloaded.messages,
-      };
+      if (!downloaded.changed) continue;
+      changed = true;
+      options.onStored?.();
     }
-    if (failed === 0 || failed < picked.length) return result;
-    const message = "No conversation could be read.";
-    return { ...result, problem: { kind: "unreachable", message } };
+    if (failed === 0 || failed < picked.length) return { changed };
+    return { changed, problem: "unreachable" };
   } catch (err) {
-    return { ...result, problem: readProblem(driver.accountId, err) };
+    return { changed, problem: noteChatProblem(driver.accountId, err) };
   }
 }

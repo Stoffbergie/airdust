@@ -49,6 +49,9 @@ function summarizeAccounts(
   { accountNoun }: ChatSourceWording,
   accounts: ReadonlyArray<AccountSummary>,
 ): string {
+  if (accounts.some((account) => account.freshness === "unavailable")) {
+    return "Getting conversations…";
+  }
   const liveCount = accounts.filter((account) => account.freshness === "live").length;
   if (liveCount === accounts.length) return `${plural(liveCount, accountNoun)} connected`;
   return `${String(liveCount)} of ${plural(accounts.length, accountNoun)} connected`;

@@ -1,10 +1,9 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 import {
-  type ChatUnlockRpcResult,
+  type ChatConnectResult,
+  connectChatSource,
   lockAllChatSessions,
   syncChatProviders,
-  unlockAndSyncSlack,
-  unlockAndSyncTeams,
 } from "../adapters/chatSyncCoordinator.ts";
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
 import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
@@ -97,17 +96,13 @@ export class LiveSyncEngine {
     return this.queuedPass;
   }
 
-  async unlockTeams(): Promise<ChatUnlockRpcResult> {
-    const result = await unlockAndSyncTeams(this.options.store);
-    this.options.onChanged();
-    return result;
+  connectChat(source: "teams" | "slack"): Promise<ChatConnectResult> {
+    return connectChatSource(this.options.store, source, this.notifyUnlessStopped);
   }
 
-  async unlockSlack(): Promise<ChatUnlockRpcResult> {
-    const result = await unlockAndSyncSlack(this.options.store);
-    this.options.onChanged();
-    return result;
-  }
+  private readonly notifyUnlessStopped = (): void => {
+    if (!this.stopped) this.options.onChanged();
+  };
 
   private async tick(): Promise<void> {
     if (this.timeZone.followChange()) this.calendar.reapplyEverything();
@@ -177,9 +172,7 @@ export class LiveSyncEngine {
     this.chatSyncInFlight = true;
     this.lastChatSyncAtMs = now;
     try {
-      await syncChatProviders(this.options.store, () => {
-        if (!this.stopped) this.options.onChanged();
-      });
+      await syncChatProviders(this.options.store, this.notifyUnlessStopped);
     } catch (err) {
       reportSyncError("chat", err);
     } finally {

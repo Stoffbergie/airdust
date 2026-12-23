@@ -10,15 +10,6 @@ import {
   refreshSlackSessions,
 } from "./slackSessionReader.ts";
 
-/** Outcome summary of a live Slack Desktop sync pass. */
-export interface SlackSyncOutcome {
-  readonly unlocked: boolean;
-  readonly workspacesSynced: number;
-  readonly channelsSynced: number;
-  readonly messagesSynced: number;
-  readonly errors?: ReadonlyArray<string> | undefined;
-}
-
 function toAccountJob(
   store: StoreDb,
   session: SlackWorkspaceSession,
@@ -46,7 +37,7 @@ function toAccountJob(
 }
 
 /** Lists the signed-in workspaces of the unlocked Slack session. */
-function listSlackJobs(store: StoreDb, deps?: SlackApiDeps): ChatSourceJobs {
+export function listSlackJobs(store: StoreDb, deps?: SlackApiDeps): ChatSourceJobs {
   return {
     source: "slack",
     jobs: listUnlockedSlackSessions().map((session) => toAccountJob(store, session, deps)),
@@ -60,19 +51,10 @@ function listSlackJobs(store: StoreDb, deps?: SlackApiDeps): ChatSourceJobs {
  */
 export async function syncLiveSlackAsync(
   store: StoreDb,
-  deps?: SlackApiDeps,
   onChanged?: () => void,
-): Promise<SlackSyncOutcome> {
-  if (!isSlackSessionUnlocked()) {
-    return { unlocked: false, workspacesSynced: 0, channelsSynced: 0, messagesSynced: 0 };
-  }
+  deps?: SlackApiDeps,
+): Promise<void> {
+  if (!isSlackSessionUnlocked()) return;
   refreshSlackSessions();
-  const result = await syncChatSource(store, listSlackJobs(store, deps), onChanged);
-  return {
-    unlocked: true,
-    workspacesSynced: result.accountsSynced,
-    channelsSynced: result.channelsSynced,
-    messagesSynced: result.messagesSynced,
-    ...(result.errors.length > 0 ? { errors: result.errors } : {}),
-  };
+  await syncChatSource(store, listSlackJobs(store, deps), onChanged);
 }

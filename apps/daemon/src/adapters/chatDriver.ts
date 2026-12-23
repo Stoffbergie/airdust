@@ -23,7 +23,6 @@ export interface ChatListing {
   readonly isComplete: boolean;
   /** True when names that came in late were put into stored messages. */
   readonly hasNewNames?: boolean | undefined;
-  readonly warnings: ReadonlyArray<string>;
 }
 
 /** Messages from one download, without gaps from `completeFromMs` on. */

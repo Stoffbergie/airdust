@@ -18,10 +18,21 @@ function describeAccount(
       return `${options.appName} refuses to show its conversations.`;
     case "stale":
       return "Cannot be reached right now.";
-    case "live":
     case "unavailable":
+      return "Getting conversations…";
+    case "live":
       return options.channelCount === 1 ? "1 channel" : `${String(options.channelCount)} channels`;
   }
+}
+
+function describeSignIn(
+  appName: string,
+  { isFound, isConnecting }: { readonly isFound: boolean; readonly isConnecting: boolean },
+): string {
+  if (!isFound) return `Sign in to ${appName} on this Mac to connect it here.`;
+  return isConnecting
+    ? "If macOS shows a window, choose Always Allow there. Airdust waits for your answer."
+    : `macOS may ask for access to the ${appName} sign-in. It is never saved to disk.`;
 }
 
 function connectLabel(isConnecting: boolean, hasAccounts: boolean): string {
@@ -49,9 +60,7 @@ export function ChatAccountsCard(props: {
     <div className="mb-3.5 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
       <div className="flex items-center justify-between gap-3 px-4 py-2.5">
         <div className="min-w-0 text-[12.5px] text-ink-muted">
-          {props.isFound
-            ? `macOS asks for access to the ${appName} sign-in. It is never saved to disk.`
-            : `Sign in to ${appName} on this Mac to connect it here.`}
+          {describeSignIn(appName, { isFound: props.isFound, isConnecting })}
         </div>
         {props.isFound && (
           <ActionButton

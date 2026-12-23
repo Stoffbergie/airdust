@@ -10,7 +10,11 @@ import {
   readTeamsMessageMs,
 } from "./teamsParser.ts";
 import { decodeJwtPayload, isTrustedTeamsUrl } from "./tokenCrypto.ts";
-import { getUnlockedTeamsAuthToken, type TeamsTokenStoreDeps } from "./tokenStore.ts";
+import {
+  getUnlockedTeamsAuthToken,
+  isTeamsSessionUnlocked,
+  type TeamsTokenStoreDeps,
+} from "./tokenStore.ts";
 
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_CHAT_SERVICE = "https://emea.ng.msg.teams.microsoft.com";
@@ -113,6 +117,7 @@ export async function ensureTeamsSession(
   if (cached !== undefined && cached.expiresAtMs - nowMs > 60_000) {
     return cached;
   }
+  if (!isTeamsSessionUnlocked()) throw new Error("Teams is locked.");
   const authToken = getUnlockedTeamsAuthToken(tenantId, oid, deps?.tokenStoreDeps);
   if (authToken === undefined) {
     throw new TeamsApiError({ operation: "sign-in", status: 401 });

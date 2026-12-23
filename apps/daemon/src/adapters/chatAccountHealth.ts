@@ -50,6 +50,11 @@ export function recordChatAccountHealth(
   return Number(updated.changes) > 0;
 }
 
+/** Takes back that a sign-in does not work once its account answered, while the rest is read. */
+export function recordChatAccountAnswered(store: StoreDb, accountId: string): void {
+  store.db.prepare(`UPDATE accounts SET freshness = 'unavailable' WHERE id = ?`).run(accountId);
+}
+
 /** Lists the tenants or workspaces that were connected before and are still turned on. */
 export function listConnectedChatAccountIds(
   store: StoreDb,
