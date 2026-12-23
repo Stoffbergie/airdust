@@ -281,6 +281,7 @@ export function MailDetailPane({
         inboxId={item.id}
         messages={messages}
         messageToAnswerId={messageToAnswerId}
+        isOpenedGone={detailLoaded && !isOpenedKnown && !isFolderRow}
         accountAddress={accountAddress}
         allowSend={replyActions.allowSend}
         inputRef={composerRef}

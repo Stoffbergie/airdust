@@ -31,7 +31,7 @@ function copyAttachments(
   return { files, missingFiles };
 }
 
-/** Which message of a thread to pass on. Search opens a message by its id without the ending. */
+/** Which message of a thread to pass on. A link may open one by its id without the ending. */
 interface ForwardRequest {
   readonly inboxId: string;
   readonly itemId: string | undefined;

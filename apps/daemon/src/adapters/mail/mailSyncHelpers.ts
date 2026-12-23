@@ -98,6 +98,8 @@ export function decodeMimeHeaderWord(input: string): string {
   return input.replace(RFC2047_RUN_RE, (run) => decodeEncodedWordRun(run));
 }
 
+const MAX_NAME_LENGTH = 200;
+
 export function personMeta(
   email: string,
   name: string,
@@ -110,6 +112,7 @@ export function personMeta(
     }
   }
   const decoded = decodeMimeHeaderWord(name)
+    .slice(0, MAX_NAME_LENGTH)
     .replace(/^['"<\s]+|['">\s]+$/g, "")
     .trim();
   const tokens = decoded

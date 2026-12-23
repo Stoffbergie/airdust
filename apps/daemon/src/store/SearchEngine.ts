@@ -9,6 +9,7 @@ import type {
 } from "@airdust/contracts";
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
+import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { sqlAll } from "./queryRows.ts";
 import {
   buildVisibleItemCondition,
@@ -17,6 +18,7 @@ import {
   searchCalendarMatches,
   searchChannels,
 } from "./SearchEntityQueries.ts";
+import { searchUnstoredMail } from "./SearchMailQuery.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
 import { correctSpelling } from "./SearchSpelling.ts";
 import { buildFtsExpression, foldText, parseSearchTerms, type SearchTerm } from "./searchText.ts";
@@ -34,27 +36,25 @@ export interface ScopedSearchOptions {
   readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
   readonly limit?: number | undefined;
   readonly isConnectionSearch?: boolean | undefined;
+  /** Whether to search the mail Apple Mail keeps besides what Airdust stored itself. */
+  readonly includesUnstoredMail?: boolean | undefined;
   readonly isSuperseded?: (() => boolean) | undefined;
 }
 
-interface RawFtsRow {
+interface RawFtsRow extends StoredMailIdentity {
   readonly rowid: number;
   readonly id: string;
-  readonly account_id: string;
   readonly source: string;
   readonly kind: string;
-  readonly external_id: string;
   readonly container_id: string | null;
   readonly parent_item_id: string | null;
   readonly inbox_id: string | null;
   readonly sender_name: string;
-  readonly sender_email: string;
   readonly sender_initials: string;
   readonly sender_tint: string;
   readonly sender_avatar_url: string | null;
   readonly subject: string;
   readonly snippet: string;
-  readonly created_at: number;
   readonly score?: number | undefined;
 }
 
@@ -106,7 +106,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
   };
 }
 
-const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id, i.container_id,
+const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id, i.global_key, i.container_id,
   i.parent_item_id,
   (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id,
   i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
@@ -233,6 +233,9 @@ export function runScopedSearch(
     hits.push(...searchSinglePartition(ctx, account, terms));
   }
   if (isSuperseded()) return emptyResponse;
+  if (options.includesUnstoredMail === true) {
+    hits.push(...searchUnstoredMail(ctx, accountIds, isSuperseded));
+  }
   const channels = searchChannels(ctx, accountIds);
   const attachments = searchAttachments(ctx, accountIds);
   const hasNoMatch = hits.length + channels.length + attachments.length === 0;

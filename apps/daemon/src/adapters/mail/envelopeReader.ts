@@ -109,17 +109,22 @@ function isInMailboxes(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox
   return `(m.mailbox IN (${ids})${labelled})`;
 }
 
-function envelopeSelect(db: DatabaseSync, inInbox: string): string {
-  const sentMailboxes = readMailboxCatalog(db).filter(({ role }) => role === "sent");
+/** The "Re: " or "Fwd: " that Apple Mail keeps apart from the subject, for a message `m`. */
+export function subjectPrefixOf(db: DatabaseSync): string {
   const hasPrefix =
     sqlGet(db, `SELECT 1 FROM pragma_table_info('messages') WHERE name = 'subject_prefix'`) !==
     undefined;
+  return hasPrefix ? "coalesce(m.subject_prefix, '')" : "''";
+}
+
+function envelopeSelect(db: DatabaseSync, inInbox: string): string {
+  const sentMailboxes = readMailboxCatalog(db).filter(({ role }) => role === "sent");
   return `
   SELECT m.ROWID AS rowId, m.global_message_id AS globalId, m.conversation_id AS convId,
          m.date_received AS dateReceived, m.read, m.flagged, mb.url AS mailboxUrl,
          coalesce(a.address, '') AS senderEmail,
          coalesce(nullif(trim(a.comment), ''), nullif(trim(a.address), ''), 'Unknown') AS senderName,
-         ${hasPrefix ? "coalesce(m.subject_prefix, '')" : "''"} AS subjectPrefix,
+         ${subjectPrefixOf(db)} AS subjectPrefix,
          coalesce(s.subject, '') AS subject, coalesce(sum.summary, '') AS summary,
          coalesce(mgd.message_id_header, '') AS rfcMessageId, ${inInbox} AS inInbox,
          ${isInMailboxes(db, sentMailboxes)} AS inSent
@@ -165,7 +170,7 @@ function readNewestRowIds(
  * The condition for messages outside trash, junk and drafts, by location and by Gmail label: Gmail
  * keeps a draft among all other mail and only labels it.
  */
-function isShownMail(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox>): string {
+export function isShownMail(db: DatabaseSync, mailboxes: ReadonlyArray<CatalogMailbox>): string {
   const idsOf = (shown: boolean): string =>
     mailboxes
       .filter(({ role }) => UNSYNCED_ROLES.has(role) !== shown)

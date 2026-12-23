@@ -1,12 +1,8 @@
-import { type RefObject, useState } from "react";
+import type { RefObject } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
-import {
-  findShownMessage,
-  isSameShownMessage,
-  rowIdOfShownMessage,
-} from "@airdust/shared/mailMessageId";
 
+import { useFollowedMessage } from "../lib/openedMessage.ts";
 import { type ReplyMode, useSavedReply } from "../lib/savedDrafts.ts";
 import { useMailMessage } from "../lib/useMailMessage.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
@@ -39,31 +35,14 @@ function ReplyNotice(props: {
 }
 
 /**
- * Finds the message a reply was started on, also when Mail fills in its sender or Message-ID while
- * the reply is being written, which changes its id.
+ * The reply box of a mail thread, tied to the message the reply was started on. When the message
+ * opened from search has left the thread it answers nobody until asked to.
  */
-function useAnsweredMessage(
-  messages: ReadonlyArray<MailThreadMessage>,
-  id: string | undefined,
-): MailThreadMessage | undefined {
-  const found = findShownMessage(messages, id ?? "");
-  const [known, setKnown] = useState(found);
-  if (found !== undefined && found !== known) setKnown(found);
-  if (found !== undefined || known === undefined || !isSameShownMessage(known.id, id ?? "")) {
-    return found;
-  }
-  return messages.find(
-    (message) =>
-      rowIdOfShownMessage(message.id) === rowIdOfShownMessage(known.id) &&
-      message.createdAt === known.createdAt,
-  );
-}
-
-/** The reply box of a mail thread, tied to the message the reply was started on. */
 export function MailReplyBar(props: {
   readonly inboxId: string;
   readonly messages: ReadonlyArray<MailThreadMessage>;
   readonly messageToAnswerId: string | undefined;
+  readonly isOpenedGone: boolean;
   readonly accountAddress: string;
   readonly allowSend: boolean;
   readonly inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -73,7 +52,8 @@ export function MailReplyBar(props: {
   const draftKey = `mail:${props.inboxId}`;
   const { answeredItemId, update } = useSavedReply(draftKey);
   const newest = props.messages.find((message) => message.id === props.messageToAnswerId);
-  const answered = useAnsweredMessage(props.messages, answeredItemId ?? newest?.id);
+  const unstartedId = props.isOpenedGone ? undefined : newest?.id;
+  const answered = useFollowedMessage(props.messages, answeredItemId ?? unstartedId);
   const opened = useMailMessage(props.inboxId, answered, true);
   return (
     <LockedComposerBar

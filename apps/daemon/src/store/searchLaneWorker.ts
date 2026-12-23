@@ -14,6 +14,7 @@ function answer(request: SearchLaneRequest): SearchLaneReply {
     const response = runScopedSearch(db, {
       query: request.query,
       allowedAccounts: request.allowedAccounts,
+      includesUnstoredMail: true,
       isSuperseded: () => request.seq < Atomics.load(latestSeqBySlot, request.slot),
     });
     return { id: request.id, response };

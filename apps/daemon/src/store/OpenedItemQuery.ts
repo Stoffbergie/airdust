@@ -1,19 +1,23 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { InboxItemView } from "@airdust/contracts";
+import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import {
   readMailFolderEnvelopeById,
   readShownFolderMessage,
 } from "../adapters/mail/mailFolderEnvelope.ts";
 import { toFolderItem } from "../adapters/mail/mailFolders.ts";
+import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { queryInboxItemById } from "./InboxQueries.ts";
 import { sqlGet } from "./queryRows.ts";
 
 function readFolderMessage(db: DatabaseSync, id: string): InboxItemView | undefined {
   const rowId = /^(?:folder|mail)-row-(\d+)$/.exec(id)?.[1];
   const envelope =
-    rowId === undefined ? readShownFolderMessage(id) : readMailFolderEnvelopeById(Number(rowId));
+    rowId === undefined
+      ? readShownFolderMessage(id.replace(/^mail-row-/, "folder-row-"))
+      : readMailFolderEnvelopeById(Number(rowId));
   if (envelope === undefined) return undefined;
   const account = sqlGet<{ readonly label: string }>(
     db,
@@ -25,12 +29,27 @@ function readFolderMessage(db: DatabaseSync, id: string): InboxItemView | undefi
   return { ...toFolderItem(envelope, accountLabels), unread: false, flagged: false };
 }
 
+/** The stored item a search result meant, or nothing once its number is another message's. */
+function resolveItemId(db: DatabaseSync, id: string): string | undefined {
+  const itemId = rowIdOfShownMessage(id);
+  if (itemId === id || !itemId.startsWith("mail-row-")) return id;
+  const stored = sqlGet<StoredMailIdentity & { readonly id: string }>(
+    db,
+    `SELECT id, external_id, account_id, global_key, sender_email, created_at
+     FROM items WHERE id = ?`,
+    itemId,
+  );
+  return stored !== undefined && shownMessageId(stored) === id ? itemId : undefined;
+}
+
 /** Finds the item behind a link, wherever it now lives. `undefined` once it was deleted. */
 export function queryOpenedItem(
   db: DatabaseSync,
   options: { readonly id: string; readonly liveNowMs: number | undefined },
 ): InboxItemView | undefined {
-  const inboxItem = queryInboxItemById(db, options);
+  const id = resolveItemId(db, options.id);
+  if (id === undefined) return undefined;
+  const inboxItem = queryInboxItemById(db, { ...options, id });
   if (inboxItem?.triageState === "deleted") return undefined;
   return inboxItem ?? readFolderMessage(db, options.id);
 }

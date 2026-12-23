@@ -68,6 +68,11 @@ export function shownMessageId(row: StoredMailIdentity & { readonly id: string }
   return withFingerprint(row.id, identityOfStored(row));
 }
 
+/** The id the app knows a stored message by when it is only shown in Apple Mail's folder. */
+export function shownFolderIdOfStored(stored: StoredMailIdentity): string {
+  return withFingerprint(`folder-row-${stored.external_id}`, identityOfStored(stored));
+}
+
 /** The id the app knows a message in one of Apple Mail's folders by, told apart the same way. */
 export function shownFolderMessageId(env: MailEnvelopeRecord): string {
   return withFingerprint(`folder-row-${String(env.rowId)}`, identityOfCurrent(env));

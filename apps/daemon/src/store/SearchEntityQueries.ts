@@ -1,6 +1,11 @@
 import type { GlobalSearchResponse, SearchHitView } from "@airdust/contracts";
 
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
+import {
+  shownFolderIdOfStored,
+  shownMessageId,
+  type StoredMailIdentity,
+} from "../adapters/mail/mailIdentity.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
@@ -167,15 +172,17 @@ function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>
 }
 
 /** Mail opens at the message itself, straight from its Apple Mail folder without an inbox row. */
-export function resolveSearchTargetId(row: {
-  readonly source: string;
-  readonly item_id: string;
-  readonly external_id: string;
-  readonly inbox_id: string | null;
-}): string {
+export function resolveSearchTargetId(
+  row: StoredMailIdentity & {
+    readonly source: string;
+    readonly item_id: string;
+    readonly inbox_id: string | null;
+  },
+): string {
   if (row.source === "teams" || row.source === "slack") return row.item_id;
   if (row.source !== "mail") return row.inbox_id ?? row.item_id;
-  return row.inbox_id === null ? `folder-row-${row.external_id}` : row.item_id;
+  if (row.inbox_id === null) return shownFolderIdOfStored(row);
+  return shownMessageId({ ...row, id: row.item_id });
 }
 
 /** Searches attachment file names, newest first, leaving out images embedded in a message. */
@@ -184,21 +191,23 @@ export function searchAttachments(
   accountIds: ReadonlyArray<string>,
 ): GlobalSearchResponse["attachments"] {
   const ids = findAttachmentIds(ctx, accountIds);
-  return sqlAll<{
-    readonly id: string;
-    readonly filename: string;
-    readonly mime_type: string;
-    readonly size_bytes: number;
-    readonly source: string;
-    readonly item_id: string;
-    readonly container_id: string | null;
-    readonly inbox_id: string | null;
-    readonly external_id: string;
-    readonly parent_item_id: string | null;
-  }>(
+  return sqlAll<
+    StoredMailIdentity & {
+      readonly id: string;
+      readonly filename: string;
+      readonly mime_type: string;
+      readonly size_bytes: number;
+      readonly source: string;
+      readonly item_id: string;
+      readonly container_id: string | null;
+      readonly inbox_id: string | null;
+      readonly parent_item_id: string | null;
+    }
+  >(
     ctx.db,
     `SELECT a.id, a.filename, a.mime_type, a.size_bytes, a.source, a.item_id, a.container_id,
-            i.external_id, i.parent_item_id,
+            i.external_id, i.account_id, i.global_key, i.sender_email, i.created_at,
+            i.parent_item_id,
             (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = a.thread_id LIMIT 1) AS inbox_id
      FROM attachments a JOIN items i ON i.id = a.item_id WHERE a.id IN (${sqlPlaceholders(ids)}) ORDER BY a.created_at DESC`,
     ...ids,
