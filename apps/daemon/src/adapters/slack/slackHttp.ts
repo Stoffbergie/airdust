@@ -1,6 +1,7 @@
 // @effect-diagnostics globalFetch:off globalDate:off
 import * as Schema from "effect/Schema";
 
+import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import { parseRetryAfterMs } from "../httpRetryAfter.ts";
 import { asRecord, asString } from "../jsonValue.ts";
@@ -266,7 +267,7 @@ export function readSlackGroupHandles(session: SlackWorkspaceSession, rawName: s
     .replace(/^mpdm-/, "")
     .replace(/-\d+$/, "")
     .split("--");
-  return handles.filter((handle) => handle !== session.userName).join(", ") || "Group chat";
+  return handles.filter((handle) => handle !== session.userName).join(", ") || UNNAMED_CHAT.group;
 }
 
 /** Resolves a Slack group DM to the names of the other people in it, once all are known. */

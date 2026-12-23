@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { chatBodyToText } from "../chatBody.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { readTeamsBlocks } from "./teamsParser.ts";
@@ -203,6 +204,7 @@ export function resolveTeamsConversationName(
 ): string {
   if (conv.name !== undefined) return conv.name;
   const names = [...new Set([...conv.memberNames, ...otherSenderNames])];
-  if (names.length === 0) return conv.isGroup ? "Group chat" : "Direct message";
-  return conv.isGroup ? joinNames(names) : (names[0] ?? "Direct message");
+  const [firstName] = names;
+  if (firstName === undefined) return conv.isGroup ? UNNAMED_CHAT.group : UNNAMED_CHAT.direct;
+  return conv.isGroup ? joinNames(names) : firstName;
 }

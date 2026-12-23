@@ -17,6 +17,7 @@ import {
 } from "./tokenStore.ts";
 
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
+const DEFAULT_MIDDLE_TIER = "https://teams.microsoft.com/api/mt/emea";
 const DEFAULT_CHAT_SERVICE = "https://emea.ng.msg.teams.microsoft.com";
 const CONVERSATION_PAGE_SIZE = 100;
 const MAX_CONVERSATION_PAGES = 5;
@@ -35,6 +36,8 @@ export interface TeamsAuthSession {
   readonly selfMri: string;
   readonly skypeToken: string;
   readonly chatService: string;
+  /** Where Teams answers questions about people. */
+  readonly middleTier: string;
   readonly expiresAtMs: number;
 }
 
@@ -86,8 +89,9 @@ function buildAuthSessionFromPayload(args: {
   if (skypeToken.length === 0) {
     throw new Error("Teams authz response did not include a session token.");
   }
-  const chatService =
-    asString(asRecord(args.body["regionGtms"])["chatService"]) || DEFAULT_CHAT_SERVICE;
+  const services = asRecord(args.body["regionGtms"]);
+  const chatService = asString(services["chatService"]) || DEFAULT_CHAT_SERVICE;
+  const middleTier = asString(services["middleTier"]) || DEFAULT_MIDDLE_TIER;
   if (!isTrustedTeamsUrl(chatService)) {
     throw new Error("Teams authz returned an untrusted chatService host.");
   }
@@ -101,6 +105,7 @@ function buildAuthSessionFromPayload(args: {
     selfMri,
     skypeToken,
     chatService: chatService.replace(/\/+$/, ""),
+    middleTier: middleTier.replace(/\/+$/, ""),
     expiresAtMs: args.nowMs + Math.max(120, expiresIn) * 1000,
   };
 }
@@ -150,8 +155,21 @@ export async function ensureTeamsSession(
 interface TeamsRequest {
   readonly operation: string;
   readonly url: string;
-  readonly method?: "GET" | "PUT" | "DELETE" | undefined;
-  readonly body?: Record<string, unknown> | undefined;
+  readonly method?: "GET" | "PUT" | "DELETE" | "POST" | undefined;
+  readonly body?: Record<string, unknown> | ReadonlyArray<string> | undefined;
+  /** The people service wants the Teams sign-in itself next to the chat token. */
+  readonly isForPeople?: boolean | undefined;
+}
+
+function buildSignInHeaders(
+  { tenantId, oid, skypeToken }: TeamsAuthSession,
+  isForPeople: boolean,
+  deps?: TeamsApiDeps,
+): Record<string, string> {
+  if (!isForPeople) return { Authentication: `skypetoken=${skypeToken}` };
+  const authToken = getUnlockedTeamsAuthToken(tenantId, oid, deps?.tokenStoreDeps);
+  if (authToken === undefined) throw new TeamsApiError({ operation: "sign-in", status: 401 });
+  return { Authorization: `Bearer ${authToken.token}`, "X-Skypetoken": skypeToken };
 }
 
 /** Sends a request to a Teams tenant, renewing its session once when Teams asks for that. */
@@ -166,7 +184,7 @@ export async function requestTeams(
       {
         method: request.method ?? "GET",
         headers: {
-          Authentication: `skypetoken=${current.skypeToken}`,
+          ...buildSignInHeaders(current, request.isForPeople === true, deps),
           "User-Agent": TEAMS_USER_AGENT,
           ...(request.body !== undefined ? { "Content-Type": "application/json" } : {}),
         },

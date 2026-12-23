@@ -1,4 +1,6 @@
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { isUnnamedChat } from "../../store/unnamedChat.ts";
+import { buildChatContainerId, readStoredChatName } from "../chatContainerStore.ts";
 import type { ChatDriver, ListedChatConversation } from "../chatDriver.ts";
 import { findStoredSenderName } from "../chatMessageStore.ts";
 import { type ChatAccountJob, type ChatSourceJobs, syncChatSource } from "../chatSourceSync.ts";
@@ -19,12 +21,49 @@ import {
   markTeamsConversationRead,
   setTeamsReaction,
 } from "./teamsHistory.ts";
+import { isTeamsPersonAwaited, lookUpTeamsPeople, readTeamsPersonName } from "./teamsPeople.ts";
 import { teamsEmojiToReactionKey } from "./teamsReactions.ts";
 import {
   type DiscoveredTeamsAccount,
   discoverUnlockedTeamsAccounts,
   isTeamsSessionUnlocked,
 } from "./tokenStore.ts";
+
+/** Lists the people a chat could be named after whose name Teams did not send along. */
+function listUnnamedPeople(conv: ParsedTeamsConversation): ReadonlyArray<string> {
+  if (conv.kind === "channel" || conv.name !== undefined) return [];
+  if (conv.peerMri === undefined) return conv.unnamedMemberIds ?? [];
+  return conv.memberNames.length === 0 ? [conv.peerMri] : [];
+}
+
+/**
+ * Names a chat after who wrote in it, or after its people as looked up. A group keeps the name it
+ * has until Teams said who is in it.
+ */
+function nameConversation(
+  store: StoreDb,
+  account: DiscoveredTeamsAccount,
+  conv: ParsedTeamsConversation,
+  otherSenderNames: ReadonlyArray<string>,
+): string {
+  const { accountId, tenantId } = account;
+  const storedName = readStoredChatName(store, buildChatContainerId(accountId, conv.externalId));
+  const people = listUnnamedPeople(conv);
+  const isAwaited = people.some((mri) => isTeamsPersonAwaited(tenantId, mri));
+  if (conv.isGroup && isAwaited && storedName !== undefined && !isUnnamedChat(storedName)) {
+    return storedName;
+  }
+  const lookedUp = people.flatMap((mri) => readTeamsPersonName(tenantId, mri) ?? []);
+  const isEveryoneKnown = people.length > 0 && lookedUp.length === people.length;
+  const names = isEveryoneKnown ? lookedUp : [...lookedUp, ...otherSenderNames];
+  if (names.length > 0 || conv.memberNames.length > 0) {
+    return resolveTeamsConversationName(conv, names);
+  }
+  const senderName =
+    conv.peerMri === undefined ? undefined : findStoredSenderName(store, accountId, conv.peerMri);
+  const knownName = senderName ?? storedName;
+  return resolveTeamsConversationName(conv, knownName === undefined ? [] : [knownName]);
+}
 
 function listConversation(
   store: StoreDb,
@@ -49,14 +88,7 @@ function listConversation(
         value: conv.peerMri ?? conv.externalId,
       },
     },
-    nameFrom: (otherSenderNames) => {
-      const knownPeer =
-        otherSenderNames.length === 0
-          ? findStoredSenderName(store, accountId, conv.peerMri)
-          : undefined;
-      const names = knownPeer === undefined ? otherSenderNames : [knownPeer];
-      return resolveTeamsConversationName(conv, names);
-    },
+    nameFrom: (otherSenderNames) => nameConversation(store, account, conv, otherSenderNames),
     needsNameOf: (senderSubjectId) =>
       unnamedMemberIds?.some((id) => senderSubjectId.toLowerCase().endsWith(id)) ?? true,
     activityKey: conv.activityKey,
@@ -77,10 +109,13 @@ function createTeamsDriver(
     accountId: account.accountId,
     isSelf: (senderSubjectId) => senderSubjectId.toLowerCase().includes(account.oid.toLowerCase()),
     listConversations: async () => {
-      const listing = await fetchTeamsConversations(await openSession(), deps);
+      const session = await openSession();
+      const listing = await fetchTeamsConversations(session, deps);
+      const unnamedPeople = listing.conversations.flatMap(listUnnamedPeople);
       return {
         conversations: listing.conversations.map((conv) => listConversation(store, account, conv)),
         isComplete: listing.isComplete,
+        findNames: () => lookUpTeamsPeople(session, unnamedPeople, deps),
       };
     },
     fetchMessages: async (conversation) => {

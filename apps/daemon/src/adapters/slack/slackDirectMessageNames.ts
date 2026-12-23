@@ -1,3 +1,4 @@
+import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import type { ParsedSlackConversation, SlackApiDeps, SlackWorkspaceSession } from "./slackApi.ts";
 import {
@@ -46,6 +47,6 @@ export function describeUnnamedSlackDm(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
 ): string {
-  if (conv.dmUserId !== undefined) return "Direct message";
+  if (conv.dmUserId !== undefined) return UNNAMED_CHAT.direct;
   return readSlackGroupHandles(session, conv.name);
 }
