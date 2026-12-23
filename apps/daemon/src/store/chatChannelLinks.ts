@@ -19,10 +19,14 @@ const CONTACT_CARD_SIGN = /🪪$/u;
 const NAME_WITH_EMOJI = /\p{Extended_Pictographic}/u;
 
 /**
- * Finds the other channels a message can name: those of its team, and any with a unique name. A
- * hidden channel still counts as a namesake, because the message may mean that one.
+ * Finds the channel each name in a message stands for: one of the same team, or the only one with
+ * that name. Other names stand for nothing, but still count: the message may mean a hidden
+ * channel.
  */
-function queryNamedChannels(db: DatabaseSync, channelId: string): ReadonlyMap<string, string> {
+function queryNamedChannels(
+  db: DatabaseSync,
+  channelId: string,
+): ReadonlyMap<string, string | undefined> {
   const channels = sqlAll<NamedChannel>(
     db,
     `SELECT c.id, c.name, c.is_included, c.workspace_name = here.workspace_name AS is_same_team,
@@ -32,12 +36,13 @@ function queryNamedChannels(db: DatabaseSync, channelId: string): ReadonlyMap<st
      WHERE here.id = ? AND c.kind = 'channel'`,
     channelId,
   );
-  const nameable = channels.filter((channel) => {
+  const isMeant = (channel: NamedChannel): boolean => {
     if (channel.id === channelId || channel.is_included === 0) return false;
     const namesakes = channel.is_same_team === 1 ? channel.namesakes_in_team : channel.namesakes;
     return namesakes === 1;
-  });
-  return new Map(nameable.map(({ name, id }) => [name, id]));
+  };
+  const meant = new Map(channels.filter(isMeant).map(({ name, id }) => [name, id]));
+  return new Map(channels.map(({ name }) => [name, meant.get(name)]));
 }
 
 function joinNames(names: ReadonlyArray<string>): string {
@@ -50,7 +55,10 @@ function buildNamePattern(names: ReadonlyArray<string>): RegExp | undefined {
   const alternatives = [`#(?:${joinNames(names)})`];
   const namesWithEmoji = names.filter((name) => NAME_WITH_EMOJI.test(name));
   if (namesWithEmoji.length > 0) alternatives.push(joinNames(namesWithEmoji));
-  return new RegExp(`(?<![\\p{L}\\p{N}_-])(${alternatives.join("|")})(?![\\p{L}\\p{N}_-])`, "u");
+  return new RegExp(
+    `(?<![\\p{L}\\p{M}\\p{N}_/-])(${alternatives.join("|")})(?![\\p{L}\\p{M}\\p{N}_-])`,
+    "u",
+  );
 }
 
 /** Builds a function that turns the names of other channels in a message into links to them. */
