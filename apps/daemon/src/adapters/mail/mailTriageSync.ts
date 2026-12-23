@@ -153,6 +153,16 @@ function writeInboxRow(store: StoreDb, inboxId: string, row: MailInboxRow, nowMs
   return true;
 }
 
+function snippetOf(store: StoreDb, message: MailEnvelopeRecord): string {
+  if (message.summary !== "") return message.summary;
+  const stored = sqlGet<{ readonly snippet: string }>(
+    store.db,
+    `SELECT snippet FROM items WHERE id = ?`,
+    mailItemId(message.rowId),
+  );
+  return stored?.snippet ?? "";
+}
+
 /** Brings one conversation's inbox row up to date, given its messages newest first. */
 export function syncMailInboxRow(store: StoreDb, options: MailThreadSync): boolean {
   const { messages, nowMs, isFixture } = options;
@@ -176,7 +186,7 @@ export function syncMailInboxRow(store: StoreDb, options: MailThreadSync): boole
       thread_id: threadId,
       sender: newest.senderName,
       title: newest.subject,
-      snippet: newest.summary,
+      snippet: snippetOf(store, newest),
       time_label: formatClock(newest.dateReceivedMs, isFixture),
       group_label: formatDayLabel(newest.dateReceivedMs, nowMs, isFixture),
       arrived_at: newest.dateReceivedMs,

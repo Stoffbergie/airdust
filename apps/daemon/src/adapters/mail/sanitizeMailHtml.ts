@@ -73,15 +73,15 @@ const ALLOWED_TAGS = new Set([
   "ul",
   "wbr",
 ]);
+/** Wrappers shown as a plain block, so what styles or hides them still does. */
+const BLOCK_WRAPPER = /^(?:article|aside|figure|footer|form|header|main|nav|section)$/;
 const DROP_SUBTREE_TAGS = new Set([
   "script",
   "noscript",
   "iframe",
   "object",
   "embed",
-  "form",
   "input",
-  "button",
   "select",
   "textarea",
   "option",
@@ -121,7 +121,11 @@ const TAG_ATTRS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["th", new Set(["background"])],
 ]);
 const LINK_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
-const REMOTE_URL = /^https:\/\//i;
+const REMOTE_URL = /^(?:https?:)?\/\//i;
+const HTTP_PORT = /^(http:\/\/[^/?#]*):80(?![^/?#])/i;
+const MAX_DEPTH = 400;
+/** Matches an unclosed address up to the end as well, so no text is ever gone over twice. */
+const CSS_URL = /url\(\s*(?:"([^"\n]*)|'([^'\n]*)|([^)"']*))[^)]*\)?/gi;
 const CSS_ESCAPES = /\\[0-9a-f]{1,6}\s?|\\./gi;
 
 function isElement(node: Node): node is Element {
@@ -155,15 +159,16 @@ function resolveMediaSource(raw: string, inlineImages: ReadonlyMap<string, strin
     const payload = dataMatch[1].replace(/\s+/g, "");
     return payload.length >= 32 ? normalized : null;
   }
-  return REMOTE_URL.test(normalized) ? normalized : null;
+  if (!REMOTE_URL.test(normalized)) return null;
+  return normalized.replace(HTTP_PORT, "$1").replace(REMOTE_URL, "https://");
 }
 
 function cleanCssText(css: string, inlineImages: ReadonlyMap<string, string>): string {
   return css
     .replace(CSS_ESCAPES, "")
     .replace(/@import[^;]*;?/gi, "")
-    .replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (_m, _q, url: string) => {
-      const resolved = resolveMediaSource(url, inlineImages);
+    .replace(CSS_URL, (_match, doubleQuoted?: string, quoted?: string, bare = "") => {
+      const resolved = resolveMediaSource(doubleQuoted ?? quoted ?? bare, inlineImages);
       return resolved === null ? "none" : `url("${resolved.replace(/["\\\n]/g, "")}")`;
     })
     .replace(/expression\s*\(/gi, "(")
@@ -234,6 +239,10 @@ function sanitizeElement(
   kept: Array<ChildNode>,
   inlineImages: ReadonlyMap<string, string>,
 ): void {
+  if (BLOCK_WRAPPER.test(node.tagName)) {
+    node.tagName = "div";
+    node.nodeName = "div";
+  }
   const tag = node.tagName;
   if (DROP_SUBTREE_TAGS.has(tag)) return;
   if (tag === "html" || tag === "head") {
@@ -283,7 +292,19 @@ function sanitizeChildren(
   }
 }
 
-/** Sanitizes an email's HTML body for safe sandboxed iframe rendering with `cid:` inline images. */
+function isNestedTooDeep(root: ParentNode): boolean {
+  let level: ReadonlyArray<ParentNode> = [root];
+  for (let depth = 0; level.length > 0; depth += 1) {
+    if (depth > MAX_DEPTH) return true;
+    level = level.flatMap((parent) => parent.childNodes.filter(isElement));
+  }
+  return false;
+}
+
+/**
+ * Sanitizes an email's HTML body for safe sandboxed iframe rendering with `cid:` inline images.
+ * Returns nothing for markup nested too deep to walk, so the message is shown as its text.
+ */
 export function sanitizeMailHtml(
   html: string,
   inlineImages: ReadonlyMap<string, string> = new Map(),
@@ -291,6 +312,7 @@ export function sanitizeMailHtml(
   const trimmed = html.trim();
   if (trimmed.length === 0) return "";
   const doc = parse(trimmed);
+  if (isNestedTooDeep(doc)) return "";
   const fragment: DefaultTreeAdapterMap["documentFragment"] = {
     nodeName: "#document-fragment",
     childNodes: [],
