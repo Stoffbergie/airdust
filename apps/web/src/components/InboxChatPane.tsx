@@ -2,17 +2,20 @@ import { useMemo } from "react";
 
 import { CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
+import type { ChatHeading } from "../lib/chatHeading.ts";
 import { useOpenedConversation, useOpenedThread } from "../lib/useConversationReading.ts";
 import type { OpenedMention } from "../lib/useOpenInboxThread.ts";
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
+import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
 import { ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
-import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 
 interface InboxChatPaneProps {
   readonly item: InboxItem;
+  /** Absent when the conversation is not in the chat list. */
+  readonly listedHeading: ChatHeading | undefined;
   readonly openedMention: OpenedMention;
   readonly onShowNewerMention: () => void;
   readonly messages: ReadonlyArray<ChatEntry>;
@@ -23,6 +26,24 @@ interface InboxChatPaneProps {
   readonly onOpenSnooze: () => void;
   readonly onOpenChannelStream: (channelId: string, threadParentId?: string) => void;
   readonly onSendMessage: (body: string, sendId: string | undefined) => Promise<boolean>;
+}
+
+/** For a conversation that is not in the chat list. Only the name of a channel starts with a `#`. */
+function describeUnlistedChat(item: InboxItem): ChatHeading {
+  const isChannel = item.title.startsWith("#");
+  return {
+    name: isChannel ? item.title.slice(1) : item.title,
+    source: item.source === "slack" ? "slack" : "teams",
+    workspaceName: item.account,
+    face: isChannel
+      ? undefined
+      : {
+          initials: item.initials ?? "",
+          tint: item.tint ?? "a",
+          avatarUrl: item.avatarUrl,
+          presence: "unknown",
+        },
+  };
 }
 
 /** Loads the rest of the open thread, and says so when some of it is missing. */
@@ -52,6 +73,7 @@ function EarlierMessagesNote(props: {
 /** Inline chat preview pane inside Unified Inbox matching Doop `02` compact conversation rhythm. */
 export function InboxChatPane({
   item,
+  listedHeading,
   openedMention,
   onShowNewerMention,
   messages,
@@ -72,24 +94,19 @@ export function InboxChatPane({
     [openedId],
   );
   useOpenedConversation(channelId);
-  const hasThreads = item.source === "slack" || item.title.startsWith("#");
+  const heading = listedHeading ?? describeUnlistedChat(item);
+  const place = isThread ? `Thread · ${heading.workspaceName}` : heading.workspaceName;
+  const hasThreads = heading.source === "slack" || heading.face === undefined;
   return (
     <main className="airdust-sheet-canvas @container flex min-w-0 flex-col overflow-hidden">
-      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
-        <div className="inline-flex min-w-0 items-center gap-2.5">
-          <ChannelEmblem channelId={channelId} size="sm" />
-          <span className="truncate text-[14px] font-semibold text-ink">{item.title}</span>
-          <span className="truncate text-[12.5px] text-ink-muted">
-            · {isThread ? `Thread · ${item.account}` : item.account}
-          </span>
-        </div>
+      <ChatHeaderBar heading={{ ...heading, workspaceName: place }}>
         <InboxTriageButtons
           item={item}
           onSettle={onSettle}
           onRestoreToInbox={onRestoreToInbox}
           onOpenSnooze={onOpenSnooze}
         />
-      </header>
+      </ChatHeaderBar>
 
       <ChatScrollArea
         key={chatDraftKey(channelId, threadParentId)}

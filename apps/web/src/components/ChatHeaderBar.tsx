@@ -2,25 +2,14 @@ import { Hash, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { CHAT_COLUMN_START } from "../lib/chatColumn.ts";
-import type { DirectMessageThread } from "../lib/workspaceTypes.ts";
+import type { ChatHeading } from "../lib/chatHeading.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { PresenceMark } from "./ui/presence-mark.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
-type Face = Pick<DirectMessageThread, "initials" | "tint" | "avatarUrl" | "presence">;
-
 const APP_NAME = { teams: "Microsoft Teams", slack: "Slack" };
 
-/** Who or what a conversation is with, and the app and workspace it is in. */
-interface ChatHeading {
-  readonly name: string;
-  readonly source: "teams" | "slack";
-  readonly workspaceName: string;
-  /** Absent for a channel. */
-  readonly face?: Face | undefined;
-}
-
-function HeadingFace({ face }: { readonly face: Face | undefined }) {
+function HeadingFace({ face }: { readonly face: ChatHeading["face"] }) {
   if (face === undefined) {
     return <Hash size={17} strokeWidth={2.2} aria-hidden="true" className="text-ink-muted" />;
   }
