@@ -1,7 +1,7 @@
 import { MessageSquare } from "lucide-react";
 
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
-import { ChatMessageRow } from "./ChatMessageRow.tsx";
+import { ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { EmptyState } from "./ui/empty-state.tsx";
@@ -61,29 +61,16 @@ export function ChatMessagesTimeline(props: {
       hasOlderMessages={props.hasOlderMessages}
       onLoadOlder={props.onLoadOlder}
       openedMessage={props.focusedMessage}
-      className="flex min-h-full w-full flex-col justify-end gap-0.5 px-7 py-5"
+      className="flex min-h-full w-full flex-col justify-end px-7 pb-5"
     >
-      {props.messages.map((msg, idx) => (
-        <div key={msg.id}>
-          {(idx === 0 || props.messages[idx - 1]?.dayLabel !== msg.dayLabel) && (
-            <div className="my-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
-              <span className="h-px flex-1 bg-hairline" />
-              <span>{msg.dayLabel}</span>
-              <span className="h-px flex-1 bg-hairline" />
-            </div>
-          )}
-          <div data-chat-message={msg.id}>
-            <ChatMessageRow
-              msg={msg}
-              focused={msg.id === props.focusedMessage?.messageId}
-              onOpenThread={
-                props.hasThreads ? () => props.onOpenThread(msg.parentId ?? msg.id) : undefined
-              }
-              onToggleReaction={(emoji) => props.onToggleReaction(msg.id, emoji)}
-            />
-          </div>
-        </div>
-      ))}
+      <ChatMessageList
+        messages={props.messages}
+        focusedMessageId={props.focusedMessage?.messageId}
+        actions={{
+          onOpenThread: props.hasThreads ? props.onOpenThread : undefined,
+          onToggleReaction: props.onToggleReaction,
+        }}
+      />
     </ChatScrollArea>
   );
 }

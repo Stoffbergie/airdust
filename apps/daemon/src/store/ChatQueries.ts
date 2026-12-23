@@ -119,6 +119,7 @@ interface RawChatItemRow {
   readonly id: string;
   readonly container_id: string;
   readonly parent_item_id: string | null;
+  readonly sender_subject_id: string;
   readonly sender_name: string;
   readonly sender_email: string;
   readonly sender_initials: string;
@@ -139,8 +140,8 @@ interface RawChatItemRow {
 }
 
 const CHAT_ITEM_SELECT = `
-  SELECT i.id, i.container_id, i.parent_item_id, i.sender_name, i.sender_email, i.sender_initials,
-         i.sender_tint, i.sender_avatar_url, i.created_at, i.edited_at, i.snippet, i.flags_mask,
+  SELECT i.id, i.container_id, i.parent_item_id, i.sender_subject_id, i.sender_name, i.sender_email,
+         i.sender_initials, i.sender_tint, i.sender_avatar_url, i.created_at, i.edited_at, i.snippet, i.flags_mask,
          i.reply_count, i.reactions_json, b.rich_codec, b.rich_ir_blob,
          EXISTS (${UNSENT_SQL} AND unsent.parent_item_id = i.id) AS has_unsent_reply,
          o.id AS outbox_id, o.state AS outbox_state, o.provider_ref AS outbox_ref
@@ -257,6 +258,11 @@ function queryNewestTimelineRows(
   ).toReversed();
 }
 
+/** Two people can share a name, and the bots of a workspace can share an id. */
+function identifySender(row: RawChatItemRow): string {
+  return (row.flags_mask & 8) !== 0 ? "self" : `${row.sender_subject_id}:${row.sender_name}`;
+}
+
 /** Reads messages for a channel, DM, or reply thread with strict channel ownership enforcement. */
 export function queryChatMessages(
   db: DatabaseSync,
@@ -291,18 +297,19 @@ export function queryChatMessages(
         });
 
   const linkChannels = createChannelLinker(db, options.channelId);
-  let prevAuthor = "";
+  let prevSender = "";
   let prevCreatedAt = 0;
   let prevDayLabel = "";
 
   return rows.map((row) => {
     const dayLabel = formatChatDayLabel(row.created_at, options.clock);
+    const sender = identifySender(row);
     const compact =
-      row.sender_name === prevAuthor &&
+      sender === prevSender &&
       dayLabel === prevDayLabel &&
       row.created_at - prevCreatedAt <= 5 * 60_000 &&
       row.created_at >= prevCreatedAt;
-    prevAuthor = row.sender_name;
+    prevSender = sender;
     prevCreatedAt = row.created_at;
     prevDayLabel = dayLabel;
     const message = hydrateChatMessageRow(db, row, options.clock, compact);
