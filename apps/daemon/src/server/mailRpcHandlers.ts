@@ -1,5 +1,5 @@
 import { prepareForward } from "../outbox/forwardMail.ts";
-import { readMailSignature } from "../outbox/mailSignature.ts";
+import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
 import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { queryMailMessageWithReplyTargets } from "../outbox/replyContext.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
@@ -39,10 +39,12 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
-    const queue = () =>
-      stageReplyToThread(ctx.store, ctx.dataDir, {
+    const queue = () => {
+      const account = resolveMailAccount(ctx.store, p, inboxId);
+      return stageReplyToThread(ctx.store, ctx.dataDir, {
         inboxId,
-        ...resolveMailAccount(ctx.store, p, inboxId),
+        ...account,
+        ...signMail(ctx, account.accountId, p["withSignature"]),
         body: str(p, "body"),
         to: optStr(p, "to"),
         cc: str(p, "cc"),
@@ -50,6 +52,7 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
         replyMode: optStr(p, "replyMode"),
         attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
       });
+    };
     return reportStaged(ctx, sendOnce(ctx.store, p, queue));
   },
   "mail.prepareForward": (ctx, p) =>
@@ -59,9 +62,11 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
       openedItemId: optStr(p, "openedItemId"),
     }),
   "mail.stageNew": (ctx, p) => {
-    const queue = () =>
-      stageNewMail(ctx.store, {
-        ...resolveMailAccount(ctx.store, p),
+    const queue = () => {
+      const account = resolveMailAccount(ctx.store, p);
+      return stageNewMail(ctx.store, {
+        ...account,
+        ...signMail(ctx, account.accountId, p["withSignature"]),
         to: str(p, "to"),
         cc: str(p, "cc"),
         bcc: str(p, "bcc"),
@@ -70,6 +75,7 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
         attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
         original: requireOutgoingFiles(ctx.dataDir, p["original"] && [p["original"]])[0],
       });
+    };
     return reportStaged(ctx, sendOnce(ctx.store, p, queue));
   },
 };

@@ -8,6 +8,7 @@ import {
   type MailAddress,
   requireMailAddresses,
 } from "../outbox/mailAddresses.ts";
+import type { SignedMail } from "../outbox/mailSignature.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -177,7 +178,7 @@ function requireSomeone(...lists: ReadonlyArray<ReadonlyArray<MailAddress>>): vo
 /** Stages a mail reply into the durable `outbox` (strictly no-send when `allowSend = false`). */
 export function stageMailReply(
   store: StoreDb,
-  options: {
+  options: SignedMail & {
     readonly inboxId: string;
     readonly accountId: string;
     readonly accountAddress: string;
@@ -220,7 +221,7 @@ export function stageMailReply(
 /** Stages a brand-new composed email into the durable `outbox` without touching open mail detail. */
 export function stageNewMail(
   store: StoreDb,
-  options: {
+  options: SignedMail & {
     readonly accountId: string;
     readonly accountAddress: string;
     readonly to: string;

@@ -13,14 +13,16 @@ interface QueuedMail {
  * Queues a draft once, also when the app sends it again because it did not hear back: the answer is
  * the mail it became. When the draft has changed since, it takes the place of a mail that is about
  * to go out, and one that is held or failed stays in Unsent. After one that may have gone out, it
- * is refused once, so that the app can say so.
+ * is refused once, so that the app can say so. A signature that Mail has or lacks by then does not
+ * make it another draft, but leaving it out does.
  */
 export function sendOnce(
   store: StoreDb,
-  { sendId, ...draft }: Record<string, unknown>,
+  { sendId, withSignature, ...text }: Record<string, unknown>,
   queue: () => QueuedMail,
 ): QueuedMail {
   if (typeof sendId !== "string") return queue();
+  const draft = withSignature === false ? { ...text, withSignature } : text;
   const fingerprint = NodeCrypto.createHash("sha256").update(JSON.stringify(draft)).digest("hex");
   const mail = store.transaction(() => {
     const sent = sqlGet<QueuedMail & { readonly fingerprint: string }>(
