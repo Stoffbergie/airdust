@@ -66,7 +66,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       onSetUnread={ws.setUnread}
       onChangeRsvp={ws.setInviteRsvp}
       onSendMailReply={ws.stageMailReply}
-      onSendChatMessage={(ch, body, parentId) => ws.stageChatMessage(ch, body, undefined, parentId)}
+      onSendChatMessage={ws.stageChatMessage}
       onOpenSearch={() => ws.setActiveModal("command-palette")}
       onOpenCompose={() => ws.setActiveModal("compose")}
       onOpenSnooze={() => {
@@ -120,8 +120,7 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setActiveThreadParentId(null);
       }}
       onSelectThreadParent={ws.setActiveThreadParentId}
-      onSendChatMessage={(ch, body) => ws.stageChatMessage(ch, body)}
-      onAddThreadReply={(ch, parentId, body) => ws.stageChatMessage(ch, body, undefined, parentId)}
+      onSendChatMessage={ws.stageChatMessage}
       onToggleReaction={ws.toggleChatReaction}
       onOpenSearch={() => ws.setActiveModal("command-palette")}
       onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}

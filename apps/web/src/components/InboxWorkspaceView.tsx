@@ -1,6 +1,7 @@
 import { isPutAway } from "../lib/inboxItems.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
 import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
+import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
   AgentDraftDetailView,
@@ -63,11 +64,7 @@ interface InboxWorkspaceViewProps {
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => void;
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
-  readonly onSendChatMessage: (
-    channelKey: string,
-    body: string,
-    threadParentId?: string,
-  ) => Promise<boolean>;
+  readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
   readonly onOpenSnooze: () => void;
@@ -220,12 +217,13 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onRestoreToInbox={props.onRestoreToInbox}
         onOpenSnooze={props.onOpenSnooze}
         onOpenChannelStream={props.onOpenChannel}
-        onSendMessage={(body) =>
-          props.onSendChatMessage(
-            selectedItem.channelId ?? selectedItem.sender,
+        onSendMessage={(body, sendId) =>
+          props.onSendChatMessage({
+            sendId,
+            channelId: selectedItem.channelId ?? selectedItem.sender,
+            parentId: selectedItem.threadParentId,
             body,
-            selectedItem.threadParentId,
-          )
+          })
         }
       />
     );

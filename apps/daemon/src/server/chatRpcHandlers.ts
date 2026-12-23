@@ -102,6 +102,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "chat.stageMessage": (ctx, p) => {
     const res = stageChatMessage(ctx.store, {
+      sendId: optStr(p, "sendId"),
       channelId: str(p, "channelId"),
       parentId: optStr(p, "parentId"),
       body: str(p, "body"),

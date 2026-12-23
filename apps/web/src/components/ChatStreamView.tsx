@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { useIsWideWindow } from "../lib/useIsWideWindow.ts";
+import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type {
   ChannelDetailsView,
   ChatChannel,
@@ -33,12 +34,7 @@ interface ChatStreamViewProps {
   readonly revision: number;
   readonly onSelectChannel: (id: string) => void;
   readonly onSelectThreadParent: (parentId: string | null) => void;
-  readonly onSendChatMessage: (conversationKey: string, body: string) => Promise<boolean>;
-  readonly onAddThreadReply: (
-    channelId: string,
-    parentId: string,
-    body: string,
-  ) => Promise<boolean>;
+  readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onToggleReaction: (itemId: string, emoji: string) => void;
   readonly onOpenSearch: () => void;
   readonly onEnableSend: () => void;
@@ -117,7 +113,9 @@ function ChatMainCanvas(props: {
                   lockedAccount={meta.workspaceName}
                   allowSend={view.allowSend}
                   onEnableSend={view.onEnableSend}
-                  onSend={(body) => view.onSendChatMessage(meta.channelId, body)}
+                  onSend={(body, _recipients, _files, sendId) =>
+                    view.onSendChatMessage({ sendId, channelId: meta.channelId, body })
+                  }
                 />
               </div>
             )}
@@ -139,7 +137,7 @@ function ChatMainCanvas(props: {
           workspaceLabel={meta.workspaceName}
           revision={view.revision}
           onToggleReaction={view.onToggleReaction}
-          onAddReply={(body) => view.onAddThreadReply(meta.channelId, openThread.parentId, body)}
+          onSendReply={view.onSendChatMessage}
           onClose={props.onCloseThread}
         />
       )}

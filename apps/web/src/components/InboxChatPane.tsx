@@ -23,7 +23,7 @@ interface InboxChatPaneProps {
   readonly onRestoreToInbox: (id: string) => void;
   readonly onOpenSnooze: () => void;
   readonly onOpenChannelStream: (channelId: string, threadParentId?: string) => void;
-  readonly onSendMessage: (body: string) => Promise<boolean>;
+  readonly onSendMessage: (body: string, sendId: string | undefined) => Promise<boolean>;
 }
 
 function InboxChatMessageRow(props: {
@@ -185,7 +185,7 @@ export function InboxChatPane({
         placeholder={isThread ? "Reply in thread..." : `Message ${item.title}...`}
         lockedAccount={item.account}
         allowSend={allowSend}
-        onSend={onSendMessage}
+        onSend={(body, _recipients, _files, sendId) => onSendMessage(body, sendId)}
       />
     </main>
   );
