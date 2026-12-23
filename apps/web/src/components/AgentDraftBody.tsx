@@ -201,9 +201,7 @@ export function AgentDraftBody(props: {
   return (
     <>
       <div className="flex items-center gap-2.5">
-        {isChatDraft && draft.channelId !== undefined && (
-          <ChannelEmblem channelId={draft.channelId} size="sm" />
-        )}
+        {isChatDraft && draft.channelId !== undefined && <ChannelEmblem size="sm" />}
         <h2 className="text-[24px] leading-[30px] font-[650] tracking-[-0.025em] text-ink">
           {draft?.subject ?? item.title}
         </h2>

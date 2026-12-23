@@ -10,12 +10,22 @@ const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
   ["idle", { tone: "bg-overlap", label: "Away" }],
   [
     "offline",
-    { tone: "border-[1.5px] border-ink-faint bg-[var(--sheet-canvas)]", label: "Offline" },
+    {
+      tone: "border-[1.5px] border-ink-faint bg-[var(--avatar-ground,var(--sheet-canvas))]",
+      label: "Offline",
+    },
   ],
 ]);
 
-/** Dot on the lower right of a face. Draws nothing while presence is not known. */
-export function PresenceMark({ presence }: { readonly presence: string }) {
+const CORNER = { lower: "-right-0.5 -bottom-0.5", upper: "-top-px -right-px" };
+
+/** Dot on the right of a face. Draws nothing while presence is not known. */
+export function PresenceMark(props: {
+  readonly presence: string;
+  /** Upper where the app has its mark in the lower corner. */
+  readonly corner?: keyof typeof CORNER;
+}) {
+  const { presence, corner = "lower" } = props;
   const look = PRESENCE.get(presence);
   if (look === undefined) return null;
   return (
@@ -23,7 +33,7 @@ export function PresenceMark({ presence }: { readonly presence: string }) {
       role="img"
       aria-label={look.label}
       title={look.label}
-      className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-[var(--sheet-canvas)] ${look.tone}`}
+      className={`absolute h-2 w-2 rounded-full ring-2 ring-[var(--avatar-ground,var(--sheet-canvas))] ${CORNER[corner]} ${look.tone}`}
     />
   );
 }

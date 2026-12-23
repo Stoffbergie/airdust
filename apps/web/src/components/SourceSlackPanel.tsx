@@ -67,7 +67,7 @@ function FixtureChannelsCard(props: {
           className="flex items-center justify-between border-b border-hairline px-4 py-2 text-[13px] last:border-b-0"
         >
           <span className="inline-flex items-center gap-2">
-            {item.hasEmblem && <ChannelEmblem channelId={item.id} size="sm" />}
+            {item.hasEmblem && <ChannelEmblem size="sm" />}
             <span className={item.id === "general" ? "text-ink-muted" : "text-ink"}>
               {item.label}
             </span>

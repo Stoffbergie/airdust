@@ -57,7 +57,7 @@ export function ChatPickerModal(props: {
             onClick={() => props.onPick(ch.id)}
             className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[13px] hover:bg-surface-hover"
           >
-            <ChannelEmblem channelId={ch.id} size="sm" />
+            <ChannelEmblem app={ch.source} size="sm" />
             <span className="truncate font-medium text-ink">#{ch.name}</span>
             <span className="ml-auto shrink-0 text-[11.5px] text-ink-muted">
               {ch.workspaceName}

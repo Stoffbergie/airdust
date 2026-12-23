@@ -15,14 +15,6 @@ interface ChatListPaneProps {
   readonly onOpenCompose: () => void;
 }
 
-const PRESENCE_DOT: Record<string, string> = {
-  online: "bg-ok",
-  idle: "bg-overlap",
-  dnd: "bg-danger",
-  offline: "bg-ink-faint",
-  unknown: "bg-transparent",
-};
-
 function channelRowTone(selected: boolean, unread: number): string {
   if (selected) return "bg-surface-selected font-semibold text-ink";
   if (unread > 0) return "font-medium text-ink";
@@ -67,21 +59,14 @@ function DirectMessagesList(props: {
               )}`}
             >
               <span className="inline-flex min-w-0 items-center gap-2">
-                <div className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center">
-                  <AvatarBadge
-                    initials={dm.initials}
-                    tint={dm.tint}
-                    avatarUrl={dm.avatarUrl}
-                    size="sm"
-                  />
-                  {dm.presence !== "unknown" && (
-                    <span
-                      className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-[var(--sheet-list)] ${
-                        PRESENCE_DOT[dm.presence] ?? "bg-transparent"
-                      }`}
-                    />
-                  )}
-                </div>
+                <AvatarBadge
+                  initials={dm.initials}
+                  tint={dm.tint}
+                  avatarUrl={dm.avatarUrl}
+                  app={dm.source}
+                  presence={dm.presence}
+                  size="sm"
+                />
                 <span className="truncate text-[13px]">
                   {dm.name}
                   {sharedNames.has(dm.name) && (
@@ -148,7 +133,7 @@ export function ChatListPane({
                       )}`}
                     >
                       <span className="inline-flex min-w-0 items-center gap-2">
-                        <ChannelEmblem channelId={ch.id} size="sm" />
+                        <ChannelEmblem app={ch.source} size="sm" />
                         <span className="truncate">{ch.name}</span>
                       </span>
                       <span className="shrink-0 text-[11.5px] font-medium text-ink-muted tabular-nums">
