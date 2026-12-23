@@ -104,6 +104,7 @@ function ChatMainCanvas(props: {
               <div className={props.showThread ? "opacity-65" : ""}>
                 <LockedComposerBar
                   key={meta.channelId}
+                  draftKey={`chat:${meta.channelId}`}
                   inputRef={props.composerRef}
                   placeholder={`Message ${meta.channelName}...`}
                   lockedAccount={meta.lockedWorkspace}

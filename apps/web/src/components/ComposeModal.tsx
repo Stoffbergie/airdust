@@ -1,13 +1,23 @@
-import { useRef, useState } from "react";
+// @effect-diagnostics globalDate:off
+import { toast } from "@ui-sdk/react/toast";
+import { useEffect, useRef, useState } from "react";
 
 import {
   createAttachmentFromFile,
   EMPTY_EMAIL_DRAFT,
   INITIAL_EMAIL_DRAFT,
   wrapSelection,
-  type EmailDraft,
   type FormatKind,
 } from "../lib/composeHelpers.ts";
+import {
+  isEmptyEmail,
+  latestSavedEmail,
+  removeSavedEmail,
+  type SavedEmail,
+  saveEmail,
+  sendDraft,
+  useIsSending,
+} from "../lib/savedDrafts.ts";
 import type {
   AccountSummary,
   AttachedFileItem,
@@ -20,6 +30,7 @@ interface ComposeModalProps {
   readonly daemonMode: "live" | "local-fixtures";
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
+  readonly openedEmail?: SavedEmail | undefined;
   readonly onStageEmail: (input: {
     readonly accountAddress: string;
     readonly target: string;
@@ -30,24 +41,56 @@ interface ComposeModalProps {
   readonly onClose: () => void;
 }
 
+function createEmailDraft(
+  daemonMode: "live" | "local-fixtures",
+  accounts: ReadonlyArray<AccountSummary>,
+): SavedEmail {
+  return {
+    ...(daemonMode === "local-fixtures" ? INITIAL_EMAIL_DRAFT : EMPTY_EMAIL_DRAFT),
+    id: `email-${String(Date.now())}`,
+    fromAddress: accounts[0]?.address ?? "",
+  };
+}
+
 /** Compose New Message modal matching Doop `12` (`600px`, clean From/To/Subject/body/footer). */
 export function ComposeModal(props: ComposeModalProps) {
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
-  const [fromAddress, setFromAddress] = useState(mailAccounts[0]?.address ?? "");
-  const [submitting, setSubmitting] = useState(false);
-  const [draft, setDraft] = useState<EmailDraft>(() =>
-    props.daemonMode === "local-fixtures" ? INITIAL_EMAIL_DRAFT : EMPTY_EMAIL_DRAFT,
+  const [draft, setDraft] = useState(
+    () =>
+      props.openedEmail ?? latestSavedEmail() ?? createEmailDraft(props.daemonMode, mailAccounts),
   );
+  const isSending = useIsSending(draft.id);
+  const isShown = useRef(true);
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+  const { fromAddress } = draft;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const nextAttachId = useRef(0);
   const canSend =
-    !submitting &&
-    fromAddress.length > 0 &&
+    !isSending &&
+    mailAccounts.some((account) => account.address === fromAddress) &&
     draft.target.trim().length > 0 &&
     draft.body.trim().length > 0;
 
-  const updateDraft = (patch: Partial<EmailDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  const updateDraft = (patch: Partial<SavedEmail>) => {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    saveEmail(next);
+  };
+
+  const handleDiscard = () => {
+    removeSavedEmail(draft.id);
+    props.onClose();
+    if (isEmptyEmail(draft)) return;
+    toast("Draft discarded", {
+      action: { label: "Undo", onAction: () => saveEmail(draft) },
+    });
+  };
 
   const handleFormat = (kind: FormatKind) => {
     const el = textareaRef.current;
@@ -64,10 +107,9 @@ export function ComposeModal(props: ComposeModalProps) {
     });
   };
 
-  const handleSend = async () => {
+  const handleSend = () => {
     if (!canSend) return;
-    setSubmitting(true);
-    try {
+    void sendDraft(draft.id, async () => {
       const ok = await props.onStageEmail({
         accountAddress: fromAddress,
         target: draft.target.trim(),
@@ -75,12 +117,10 @@ export function ComposeModal(props: ComposeModalProps) {
         body: draft.body.trim(),
         attachments: draft.attachments,
       });
-      if (ok) {
-        props.onClose();
-      }
-    } finally {
-      setSubmitting(false);
-    }
+      if (!ok) return;
+      removeSavedEmail(draft.id);
+      if (isShown.current) props.onClose();
+    });
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -95,21 +135,24 @@ export function ComposeModal(props: ComposeModalProps) {
 
   return (
     <OverlayShell onClose={props.onClose} title="New email" widthClass="w-[600px]">
-      <ComposeFormView
-        fromAddress={fromAddress}
-        mailAccounts={mailAccounts}
-        contacts={props.contacts}
-        current={draft}
-        canSend={canSend}
-        textareaRef={textareaRef}
-        fileInputRef={fileInputRef}
-        onChangeFrom={setFromAddress}
-        onUpdateCurrent={updateDraft}
-        onFormat={handleFormat}
-        onFileChange={handleFileChange}
-        onSend={() => void handleSend()}
-        onCancel={props.onClose}
-      />
+      <fieldset disabled={isSending} className="contents">
+        <ComposeFormView
+          fromAddress={fromAddress}
+          mailAccounts={mailAccounts}
+          contacts={props.contacts}
+          current={draft}
+          canSend={canSend}
+          textareaRef={textareaRef}
+          fileInputRef={fileInputRef}
+          onChangeFrom={(address) => updateDraft({ fromAddress: address })}
+          onUpdateCurrent={updateDraft}
+          onFormat={handleFormat}
+          onFileChange={handleFileChange}
+          onSend={handleSend}
+          onCancel={props.onClose}
+          onDiscard={handleDiscard}
+        />
+      </fieldset>
     </OverlayShell>
   );
 }

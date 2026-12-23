@@ -8,7 +8,7 @@ export function ComposeFooterBar(props: {
   readonly canSend: boolean;
   readonly onFormat: (kind: FormatKind) => void;
   readonly onAttachClick: () => void;
-  readonly onCancel: () => void;
+  readonly onDiscard: () => void;
   readonly onSend: () => void;
 }) {
   const iconCls =
@@ -77,7 +77,7 @@ export function ComposeFooterBar(props: {
         <button
           type="button"
           aria-label="Discard draft"
-          onClick={props.onCancel}
+          onClick={props.onDiscard}
           className={`${iconCls} hover:text-danger`}
         >
           <Trash2 size={14} strokeWidth={1.9} />

@@ -1,4 +1,5 @@
 import type { JumpTo } from "../lib/paletteActions.ts";
+import type { SavedEmail } from "../lib/savedDrafts.ts";
 import type {
   AccountSummary,
   ActiveModal,
@@ -27,6 +28,7 @@ import { SnoozeModal } from "./SnoozeModal.tsx";
 
 interface WorkspaceModalsProps {
   readonly activeModal: ActiveModal;
+  readonly composedEmail?: SavedEmail | undefined;
   readonly workspaceLoaded: boolean;
   readonly theme: ThemeId;
   readonly appIcon: AppIconTheme;
@@ -124,6 +126,8 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
     case "compose":
       return (
         <ComposeModal
+          key={props.composedEmail?.id}
+          openedEmail={props.composedEmail}
           daemonMode={props.daemonMode}
           accounts={props.accounts}
           contacts={props.contacts}

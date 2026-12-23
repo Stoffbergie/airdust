@@ -51,6 +51,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
     <>
       <WorkspaceModals
         activeModal={ws.activeModal}
+        composedEmail={ws.composedEmail}
         theme={ws.theme}
         appIcon={ws.appIcon}
         unloadOnClose={ws.unloadOnClose}

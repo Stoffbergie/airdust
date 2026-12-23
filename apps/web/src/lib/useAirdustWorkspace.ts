@@ -102,6 +102,7 @@ function buildActionsForWorkspace(args: {
       ui.setFocusedChatMessage({ messageId, threadParentId });
     },
     setLastConnectedToken: ui.setLastConnectedToken,
+    openCompose: ui.openCompose,
   });
 }
 

@@ -125,6 +125,7 @@ export function InboxChatPane({
 
       <LockedComposerBar
         key={item.id}
+        draftKey={`chat:${channelId}`}
         placeholder={`Message ${item.sender}...`}
         lockedAccount={item.account}
         allowSend={allowSend}

@@ -83,15 +83,14 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       to: optStr(p, "to"),
       cc: str(p, "cc"),
       replyToItemId: optStr(p, "replyToItemId"),
+      replyMode: optStr(p, "replyMode"),
     });
     ctx.onOutboxStaged?.();
     return mutate(ctx, res);
   },
   "mail.stageNew": (ctx, p) => {
-    const acc = resolveMailAccount(ctx.store, p);
     const res = stageNewMail(ctx.store, {
-      accountId: acc.accountId,
-      accountAddress: acc.accountAddress,
+      ...resolveMailAccount(ctx.store, p),
       to: str(p, "to"),
       subject: str(p, "subject"),
       body: str(p, "body"),

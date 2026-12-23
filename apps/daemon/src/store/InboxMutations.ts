@@ -184,6 +184,7 @@ export function stageMailReply(
     readonly subject: string;
     readonly inReplyTo?: string | undefined;
     readonly references: string;
+    readonly replyMode?: string | undefined;
   },
 ): { readonly outboxId: string; readonly state: string } {
   const to = requireRecipients(options.to);

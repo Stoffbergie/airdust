@@ -1,22 +1,32 @@
 import { ArrowUp, Bold, Italic, Link2, List, Quote, ShieldOff } from "lucide-react";
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
 
 import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
+import {
+  releaseEmptyReply,
+  type ReplyMode,
+  sendDraft,
+  useIsSending,
+  useSavedReply,
+} from "../lib/savedDrafts.ts";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
 interface ComposerRecipients {
   readonly to: string;
   readonly cc: string;
+  readonly replyMode: ReplyMode;
 }
 
 interface LockedComposerBarProps {
+  readonly draftKey: string;
   readonly placeholder: string;
   readonly lockedAccount: string;
   readonly allowSend?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly showFormatting?: boolean | undefined;
+  readonly sendWithModifier?: boolean | undefined;
   readonly replyTargets?: MailReplyTargets | undefined;
   readonly sendBlocked?: boolean | undefined;
   readonly inputRef?: RefObject<HTMLTextAreaElement | null> | undefined;
@@ -26,8 +36,8 @@ interface LockedComposerBarProps {
 
 function ReplyScopeHeader(props: {
   readonly targets: MailReplyTargets;
-  readonly replyMode: "all" | "single";
-  readonly onModeChange: (mode: "all" | "single") => void;
+  readonly replyMode: ReplyMode;
+  readonly onModeChange: (mode: ReplyMode) => void;
 }) {
   const { targets, replyMode } = props;
   const { to, cc } = resolveActiveRecipients(targets, replyMode);
@@ -140,10 +150,10 @@ function ComposerFooterRow(props: {
 
 function resolveActiveRecipients(
   targets: MailReplyTargets,
-  replyMode: "all" | "single",
+  replyMode: ReplyMode,
 ): ComposerRecipients {
-  if (replyMode === "single") return { to: targets.reply, cc: "" };
-  return { to: targets.replyAllTo, cc: targets.replyAllCc };
+  if (replyMode === "single") return { to: targets.reply, cc: "", replyMode };
+  return { to: targets.replyAllTo, cc: targets.replyAllCc, replyMode };
 }
 
 function resizeTextarea(el: HTMLTextAreaElement | null): void {
@@ -154,11 +164,13 @@ function resizeTextarea(el: HTMLTextAreaElement | null): void {
 
 /** Account-locked multi-line reply & chat composer with inline formatting and send-gate toggle. */
 export function LockedComposerBar({
+  draftKey,
   placeholder,
   lockedAccount,
   allowSend = false,
   disabled = false,
   showFormatting = false,
+  sendWithModifier = false,
   replyTargets,
   sendBlocked = false,
   inputRef,
@@ -167,10 +179,13 @@ export function LockedComposerBar({
 }: LockedComposerBarProps) {
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const textareaRef = inputRef ?? internalRef;
-  const [draft, setDraft] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [replyMode, setReplyMode] = useState<"all" | "single">("all");
+  const saved = useSavedReply(draftKey);
+  const { text: draft, replyMode } = saved;
+  const submitting = useIsSending(draftKey);
   const canSubmit = !disabled && !sendBlocked && !submitting && draft.trim().length > 0;
+
+  useLayoutEffect(() => resizeTextarea(textareaRef.current));
+  useEffect(() => releaseEmptyReply(draftKey), [draftKey]);
 
   const handleFormat = (kind: FormatKind) => {
     const el = textareaRef.current;
@@ -180,32 +195,24 @@ export function LockedComposerBar({
       el?.selectionEnd ?? draft.length,
       kind,
     );
-    setDraft(nextBody);
+    saved.update({ text: nextBody });
     window.requestAnimationFrame(() => {
       if (el !== null) {
         el.focus();
         el.setSelectionRange(nextPos, nextPos);
-        resizeTextarea(el);
       }
     });
   };
 
-  const handleSubmit = async () => {
-    const trimmed = draft.trim();
+  const handleSubmit = () => {
     if (!canSubmit) return;
-    setSubmitting(true);
-    try {
+    void sendDraft(draftKey, async () => {
       const ok = await onSend(
-        trimmed,
+        draft.trim(),
         replyTargets && resolveActiveRecipients(replyTargets, replyMode),
       );
-      if (ok !== false) {
-        setDraft("");
-        window.requestAnimationFrame(() => resizeTextarea(textareaRef.current));
-      }
-    } finally {
-      setSubmitting(false);
-    }
+      if (ok !== false) saved.clearSent(draft);
+    });
   };
 
   return (
@@ -215,7 +222,7 @@ export function LockedComposerBar({
           <ReplyScopeHeader
             targets={replyTargets}
             replyMode={replyMode}
-            onModeChange={setReplyMode}
+            onModeChange={(mode) => saved.update({ replyMode: mode })}
           />
         )}
         <div className="px-3.5 pt-2.5 pb-2">
@@ -224,14 +231,12 @@ export function LockedComposerBar({
             rows={1}
             disabled={disabled}
             value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              resizeTextarea(e.target);
-            }}
+            onChange={(e) => saved.update({ text: e.target.value })}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              const sends = sendWithModifier ? e.metaKey || e.ctrlKey : !e.shiftKey;
+              if (e.key === "Enter" && sends && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void handleSubmit();
+                handleSubmit();
               }
             }}
             placeholder={placeholder}
@@ -245,7 +250,7 @@ export function LockedComposerBar({
             canSubmit={canSubmit}
             onFormat={handleFormat}
             onEnableSend={onEnableSend}
-            onSubmit={() => void handleSubmit()}
+            onSubmit={handleSubmit}
           />
         </div>
       </div>

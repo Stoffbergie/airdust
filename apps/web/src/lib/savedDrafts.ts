@@ -1,0 +1,195 @@
+import { toast } from "@ui-sdk/react/toast";
+import { useMemo, useSyncExternalStore } from "react";
+
+import type { EmailDraft } from "./composeHelpers.ts";
+
+const STORAGE_PREFIX = "airdust.draft.";
+const EMAILS_KEY = "emails";
+
+/** Whether a reply goes to everyone or only to the sender. */
+export type ReplyMode = "all" | "single";
+
+interface SavedReply {
+  readonly text: string;
+  readonly replyMode: ReplyMode;
+  /** An unfinished reply to other people in the same thread, which comes back after this one. */
+  readonly setAside?: SavedReply | undefined;
+}
+
+/** An unfinished new email, kept until it is sent or discarded. */
+export interface SavedEmail extends EmailDraft {
+  readonly id: string;
+  readonly fromAddress: string;
+}
+
+/** A queued mail handed back by the daemon after its send was cancelled. */
+export type CancelledMail =
+  | ({ readonly kind: "reply"; readonly inboxId: string } & SavedReply)
+  | {
+      readonly kind: "new";
+      readonly id: string;
+      readonly accountAddress: string;
+      readonly to: string;
+      readonly subject: string;
+      readonly body: string;
+    };
+
+const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all" };
+const listeners = new Set<() => void>();
+const memory = new Map<string, string>();
+const sending = new Set<string>();
+
+function readRaw(key: string): string {
+  const held = memory.get(key);
+  if (held !== undefined) return held;
+  try {
+    return window.localStorage.getItem(STORAGE_PREFIX + key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeRaw(key: string, raw: string): void {
+  memory.set(key, raw);
+  try {
+    if (raw.length === 0) window.localStorage.removeItem(STORAGE_PREFIX + key);
+    else window.localStorage.setItem(STORAGE_PREFIX + key, raw);
+  } catch {
+    void 0;
+  }
+  notify();
+}
+
+function notify(): void {
+  for (const listener of listeners) listener();
+}
+
+function parseSaved<T>(raw: string, fallback: T): T {
+  if (raw.length === 0) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Hands over a draft. Until that has ended it cannot be sent again, also not from another view. */
+export async function sendDraft<T>(id: string, send: () => Promise<T>): Promise<T> {
+  sending.add(id);
+  notify();
+  try {
+    return await send();
+  } finally {
+    sending.delete(id);
+    notify();
+  }
+}
+
+/** Whether a draft is being handed over. */
+export function useIsSending(id: string): boolean {
+  return useSyncExternalStore(subscribe, () => sending.has(id));
+}
+
+function readReply(key: string): SavedReply {
+  return { ...EMPTY_REPLY, ...parseSaved(readRaw(key), EMPTY_REPLY) };
+}
+
+function isStarted(reply: SavedReply): boolean {
+  return reply.text.length > 0;
+}
+
+function saveReply(key: string, reply: SavedReply): void {
+  const isBlank = !isStarted(reply) && reply.replyMode === "all" && reply.setAside === undefined;
+  writeRaw(key, isBlank ? "" : JSON.stringify(reply));
+}
+
+/** Brings back the reply that was set aside when nothing is written in the current one. */
+export function releaseEmptyReply(key: string): void {
+  const reply = readReply(key);
+  if (!isStarted(reply) && reply.setAside !== undefined) saveReply(key, reply.setAside);
+}
+
+/** Keeps the unfinished text of one reply or chat box across navigation and restarts. */
+export function useSavedReply(key: string) {
+  const raw = useSyncExternalStore(subscribe, () => readRaw(key));
+  const reply = useMemo(() => ({ ...EMPTY_REPLY, ...parseSaved(raw, EMPTY_REPLY) }), [raw]);
+  return {
+    ...reply,
+    update: (patch: Partial<SavedReply>) => saveReply(key, { ...readReply(key), ...patch }),
+    clearSent: (sentText: string) => {
+      const current = readReply(key);
+      if (current.text === sentText) saveReply(key, current.setAside ?? EMPTY_REPLY);
+    },
+  };
+}
+
+function readEmails(): ReadonlyArray<SavedEmail> {
+  return parseSaved<ReadonlyArray<SavedEmail>>(readRaw(EMAILS_KEY), []);
+}
+
+function writeEmails(emails: ReadonlyArray<SavedEmail>): void {
+  writeRaw(EMAILS_KEY, emails.length === 0 ? "" : JSON.stringify(emails));
+}
+
+/** Returns the unfinished email that was edited last. */
+export function latestSavedEmail(): SavedEmail | undefined {
+  return readEmails().findLast((email) => !sending.has(email.id));
+}
+
+/** Whether nothing is left in an email that would be worth keeping. */
+export function isEmptyEmail(email: SavedEmail): boolean {
+  const written = `${email.target}${email.subject}${email.body}`;
+  return written.trim().length === 0 && email.attachments.length === 0;
+}
+
+export function removeSavedEmail(id: string): void {
+  writeEmails(readEmails().filter((email) => email.id !== id));
+}
+
+/** Saves an unfinished email, or forgets it once nothing is left in it. */
+export function saveEmail(email: SavedEmail): void {
+  const others = readEmails().filter((entry) => entry.id !== email.id);
+  const attachments = email.attachments.map(({ id, name, size }) => ({ id, name, size }));
+  writeEmails(isEmptyEmail(email) ? others : [...others, { ...email, attachments }]);
+}
+
+/** Whether two replies go to the same people, so that their texts may be joined. */
+function isSameReply(a: SavedReply, b: SavedReply): boolean {
+  return a.replyMode === b.replyMode;
+}
+
+/**
+ * Puts a cancelled mail back where it was written, and returns it when it was a new email. A reply
+ * goes in front of text typed since for the same people. A reply to other people is set aside.
+ */
+export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefined {
+  if (mail.kind === "new") {
+    const email: SavedEmail = {
+      id: mail.id,
+      fromAddress: mail.accountAddress,
+      target: mail.to,
+      subject: mail.subject,
+      body: mail.body,
+      attachments: [],
+    };
+    saveEmail(email);
+    return email;
+  }
+  const { kind: _kind, inboxId, ...cancelled } = mail;
+  const key = `mail:${inboxId}`;
+  releaseEmptyReply(key);
+  const current = readReply(key);
+  if (!isStarted(current)) saveReply(key, cancelled);
+  else if (isSameReply(current, cancelled)) {
+    saveReply(key, { ...current, text: `${cancelled.text}\n\n${current.text}` });
+  } else {
+    saveReply(key, { ...cancelled, setAside: current });
+    toast("Your other reply comes back after this one");
+  }
+  return undefined;
+}
