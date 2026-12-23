@@ -1,7 +1,7 @@
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ChatDriver, ListedChatConversation } from "../chatDriver.ts";
 import { findStoredSenderName } from "../chatMessageStore.ts";
-import { type ChatAccountJob, syncChatSource } from "../chatSourceSync.ts";
+import { type ChatAccountJob, type ChatSourceJobs, syncChatSource } from "../chatSourceSync.ts";
 import {
   ensureTeamsSession,
   fetchTeamsConversations,
@@ -154,6 +154,16 @@ function discoverAccounts(deps?: TeamsApiDeps): ReadonlyArray<DiscoveredTeamsAcc
   }
 }
 
+/** Lists the signed-in tenants of the unlocked Teams session. */
+function listTeamsJobs(store: StoreDb, deps?: TeamsApiDeps): ChatSourceJobs {
+  const accounts = discoverAccounts(deps);
+  return {
+    source: "teams",
+    jobs: (accounts ?? []).map((account) => toAccountJob(store, account, deps)),
+    missingProblem: accounts === undefined ? "unreachable" : "signed_out",
+  };
+}
+
 /**
  * Syncs unlocked Microsoft Teams tenant accounts, channels, DMs, and recent messages into
  * per-tenant isolated partitions. Never prompts Keychain when locked.
@@ -161,17 +171,12 @@ function discoverAccounts(deps?: TeamsApiDeps): ReadonlyArray<DiscoveredTeamsAcc
 export async function syncLiveTeamsAsync(
   store: StoreDb,
   deps?: TeamsApiDeps,
+  onChanged?: () => void,
 ): Promise<TeamsSyncOutcome> {
   if (!isTeamsSessionUnlocked()) {
     return { unlocked: false, accountsSynced: 0, channelsSynced: 0, messagesSynced: 0 };
   }
-  const accounts = discoverAccounts(deps);
-  const jobs = (accounts ?? []).map((account) => toAccountJob(store, account, deps));
-  const result = await syncChatSource(store, {
-    source: "teams",
-    jobs,
-    missingProblem: accounts === undefined ? "unreachable" : "signed_out",
-  });
+  const result = await syncChatSource(store, listTeamsJobs(store, deps), onChanged);
   return {
     unlocked: true,
     accountsSynced: result.accountsSynced,

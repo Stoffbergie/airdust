@@ -199,6 +199,7 @@ function storeListing(store: StoreDb, driver: ChatDriver, listing: ChatListing):
 export async function syncChatAccount(
   store: StoreDb,
   driver: ChatDriver,
+  options: { readonly isStillOn: () => boolean },
 ): Promise<ChatAccountSyncResult> {
   if (isChatAccountPaused(driver.accountId)) {
     const message = "Asked to wait before reading more.";
@@ -211,7 +212,7 @@ export async function syncChatAccount(
     const isAwaited = endWaitForChatConversations(listing.conversations);
     result = {
       ...result,
-      changed: storeListing(store, driver, listing) || isAwaited,
+      changed: storeListing(store, driver, listing) || isAwaited || listing.hasNewNames === true,
       conversations: listing.conversations.length,
       warnings: listing.warnings,
     };
@@ -221,6 +222,7 @@ export async function syncChatAccount(
     const picked = pickConversationsToDownload(store, eligible);
     let failed = 0;
     for (const listed of picked) {
+      if (!options.isStillOn()) break;
       const downloaded = await syncOrSkipConversation(store, driver, listed);
       if (failedLastPass.has(containerIdOf(listed))) failed += 1;
       result = {

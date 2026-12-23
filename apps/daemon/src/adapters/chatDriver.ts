@@ -21,6 +21,8 @@ export interface ChatListing {
   readonly conversations: ReadonlyArray<ListedChatConversation>;
   /** True when a conversation missing here is one the person has left. */
   readonly isComplete: boolean;
+  /** True when names that came in late were put into stored messages. */
+  readonly hasNewNames?: boolean | undefined;
   readonly warnings: ReadonlyArray<string>;
 }
 

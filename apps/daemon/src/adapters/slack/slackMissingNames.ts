@@ -70,20 +70,26 @@ function nameMessage(store: StoreDb, teamId: string, row: UnnamedMessage): Reado
   return [];
 }
 
-/** Fills in names that were missing when a message was stored, then looks up who is still unknown. */
+/**
+ * Fills in names that were missing when a message was stored, then looks up who is still unknown.
+ * Returns whether any message got its names.
+ */
 export async function fillMissingSlackNames(
   store: StoreDb,
   session: SlackWorkspaceSession,
   deps?: SlackApiDeps,
-): Promise<void> {
+): Promise<boolean> {
+  let hasNewNames = false;
   const unknown = new Map<string, string | undefined>();
   store.transaction(() => {
     for (const row of sqlAll<UnnamedMessage>(store.db, UNNAMED_MESSAGES_SQL, session.accountId)) {
       const ids = nameMessage(store, session.teamId, row);
+      if (ids.length === 0) hasNewNames = true;
       ids.forEach((id) => unknown.set(id, row.teamId ?? undefined));
     }
   });
   for (const [id, teamId] of [...unknown].slice(0, MAX_LOOKUPS_PER_PASS)) {
     await resolveSlackUserName(session, id, deps, teamId);
   }
+  return hasNewNames;
 }

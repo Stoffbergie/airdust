@@ -19,12 +19,15 @@ import {
   unlockTeamsSession,
 } from "./teams/tokenStore.ts";
 
-let lastSync: Promise<unknown> = Promise.resolve();
+const lastSyncs = new Map<"teams" | "slack", Promise<unknown>>();
 
-/** Lets one chat sync finish before the next starts, so two never download the same messages. */
-function afterLastSync<T>(sync: () => Promise<T>): Promise<T> {
-  const next = lastSync.then(sync, sync);
-  lastSync = next.catch(() => undefined);
+/** Lets a sync finish before the next of its source starts, so two never read the same messages. */
+function afterLastSync<T>(source: "teams" | "slack", sync: () => Promise<T>): Promise<T> {
+  const next = (lastSyncs.get(source) ?? Promise.resolve()).then(sync);
+  lastSyncs.set(
+    source,
+    next.catch(() => undefined),
+  );
   return next;
 }
 
@@ -75,7 +78,7 @@ export function unlockAndSyncTeams(store: StoreDb): Promise<ChatUnlockRpcResult>
 async function runTeamsUnlock(store: StoreDb): Promise<ChatUnlockRpcResult> {
   const unlocked = await unlockTeamsSession();
   if (!isTeamsSessionUnlocked()) recordFailedUnlock(store, "teams", unlocked.problem);
-  const synced = await afterLastSync(() => syncLiveTeamsAsync(store));
+  const synced = await afterLastSync("teams", () => syncLiveTeamsAsync(store));
   if (!unlocked.ok) return describeFailedUnlock(0, unlocked.error);
   return {
     ok: true,
@@ -104,7 +107,7 @@ async function runSlackUnlock(
 ): Promise<ChatUnlockRpcResult> {
   const unlocked = await unlockSlackSession(deps?.sessionDeps);
   if (!isSlackSessionUnlocked()) recordFailedUnlock(store, "slack", unlocked.problem);
-  const synced = await afterLastSync(() => syncLiveSlackAsync(store, deps?.apiDeps));
+  const synced = await afterLastSync("slack", () => syncLiveSlackAsync(store, deps?.apiDeps));
   if (!unlocked.ok) return describeFailedUnlock(0, unlocked.error);
   const syncError =
     synced.errors !== undefined && synced.errors.length > 0 ? synced.errors.join("; ") : undefined;
@@ -125,18 +128,33 @@ function shouldReconnect(store: StoreDb, source: "teams" | "slack"): boolean {
   return listConnectedChatAccountIds(store, source).length > 0;
 }
 
+async function refreshTeams(store: StoreDb, onChanged: () => void): Promise<void> {
+  if (isTeamsSessionUnlocked()) {
+    await afterLastSync("teams", () => syncLiveTeamsAsync(store, undefined, onChanged));
+  } else if (shouldReconnect(store, "teams")) {
+    await unlockAndSyncTeams(store);
+    onChanged();
+  }
+}
+
+async function refreshSlack(store: StoreDb, onChanged: () => void): Promise<void> {
+  if (isSlackSessionUnlocked()) {
+    await afterLastSync("slack", () => syncLiveSlackAsync(store, undefined, onChanged));
+  } else if (shouldReconnect(store, "slack")) {
+    await unlockAndSyncSlack(store);
+    onChanged();
+  }
+}
+
 /**
- * Refreshes Teams and Slack. After a restart, or once an account is turned on again, this first
- * picks up the sign-ins of a source that was connected before.
+ * Refreshes Teams and Slack side by side. After a restart, or once an account is turned on again,
+ * this first picks up the sign-ins of a source that was connected before.
  */
-export async function syncChatProviders(store: StoreDb): Promise<boolean> {
-  const before = store.revision;
-  if (isTeamsSessionUnlocked()) await afterLastSync(() => syncLiveTeamsAsync(store));
-  else if (shouldReconnect(store, "teams")) await unlockAndSyncTeams(store);
-  if (isSlackSessionUnlocked()) await afterLastSync(() => syncLiveSlackAsync(store));
-  else if (shouldReconnect(store, "slack")) await unlockAndSyncSlack(store);
-  if (refreshChatInboxLabels(store)) store.bumpRevision();
-  return store.revision !== before;
+export async function syncChatProviders(store: StoreDb, onChanged: () => void): Promise<void> {
+  await Promise.all([refreshTeams(store, onChanged), refreshSlack(store, onChanged)]);
+  if (!refreshChatInboxLabels(store)) return;
+  store.bumpRevision();
+  onChanged();
 }
 
 /** Zeroes and clears all memory-only Teams and Slack keys and session tokens on daemon shutdown. */
