@@ -1,3 +1,4 @@
+import { isPutAway } from "../lib/inboxItems.ts";
 import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
@@ -21,8 +22,7 @@ import { ReminderDetailPane } from "./ReminderDetailPane.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
 interface InboxWorkspaceViewProps {
-  readonly feedTitle?: string | undefined;
-  readonly isSettledOrSnoozed?: boolean | undefined;
+  readonly folderLabel: string | null;
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
   readonly selectedKnowledgeItem?: SelectedKnowledgeItem | undefined;
@@ -44,7 +44,7 @@ interface InboxWorkspaceViewProps {
   readonly onSelectItem: (id: string) => void;
   readonly onRequestPeek: (id: string, rev: number) => void;
   readonly onSettle: (id: string) => void;
-  readonly onRestoreToInbox?: ((id: string) => void) | undefined;
+  readonly onRestoreToInbox: (id: string) => void;
   readonly onArchive: (id: string) => void;
   readonly onDelete: (id: string) => void;
   readonly onApproveDraft: (id: string) => void;
@@ -87,16 +87,17 @@ function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnow
 
 function ReminderInboxDetailPane(props: {
   readonly item: InboxItem;
-  readonly isOutOfInbox: boolean;
   readonly onSettle: (id: string) => void;
-  readonly onRestoreToInbox?: ((id: string) => void) | undefined;
+  readonly onRestoreToInbox: (id: string) => void;
   readonly onOpenSnooze: () => void;
   readonly onNavigateCitation: InboxWorkspaceViewProps["onNavigateCitation"];
 }) {
+  const { sender, group, time, triageState } = props.item;
+  const when = triageState === "snoozed" ? `Snoozed until ${group}, ${time}` : time;
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto px-10 py-8">
       <div className="text-[12px] font-medium text-ink-muted">
-        Apple Reminders · {props.item.sender} · {props.item.time}
+        Apple Reminders · {sender} · {when}
       </div>
       <h2 className="mt-2 text-[24px] leading-8 font-[650] tracking-[-0.025em] text-ink">
         {props.item.title}
@@ -105,19 +106,15 @@ function ReminderInboxDetailPane(props: {
         <div className="mt-3 text-[13.5px] text-ink-secondary">{props.item.snippet}</div>
       )}
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        {props.isOutOfInbox ? (
-          <ActionButton
-            tone="primary"
-            size="md"
-            onClick={() => props.onRestoreToInbox?.(props.item.id)}
-          >
-            Move to Inbox
-          </ActionButton>
-        ) : (
-          <ActionButton tone="primary" size="md" onClick={() => props.onSettle(props.item.id)}>
-            Settle
-          </ActionButton>
-        )}
+        <ActionButton
+          tone="primary"
+          size="md"
+          onClick={() =>
+            (isPutAway(props.item) ? props.onRestoreToInbox : props.onSettle)(props.item.id)
+          }
+        >
+          {isPutAway(props.item) ? "Move to Inbox" : "Settle"}
+        </ActionButton>
         <ActionButton tone="secondary" size="md" onClick={props.onOpenSnooze}>
           Snooze
         </ActionButton>
@@ -133,8 +130,35 @@ function ReminderInboxDetailPane(props: {
   );
 }
 
-function hasLeftInbox(item: InboxItem): boolean {
-  return item.triageState !== undefined && item.triageState !== "open";
+function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxItem }) {
+  const { item } = props;
+  return (
+    <MailDetailPane
+      item={item}
+      detail={props.mailDetail}
+      openedMessageId={props.openedMessageId}
+      allowSend={props.allowSend}
+      shortcutsDisabled={props.shortcutsDisabled}
+      isSettledOrSnoozed={isPutAway(item)}
+      onSettle={props.onSettle}
+      onRestoreToInbox={props.onRestoreToInbox}
+      onArchive={props.onArchive}
+      onDelete={props.onDelete}
+      onToggleFlag={props.onToggleFlag}
+      onOpenSnooze={props.onOpenSnooze}
+      onCancelOutbox={props.onCancelOutbox}
+      onEnableSend={props.onEnableSend}
+      onSendReply={(body, recipients) =>
+        props.onSendMailReply({
+          inboxId: item.id,
+          accountId: item.accountId,
+          accountAddress: props.mailDetail?.accountAddress ?? item.account,
+          body,
+          recipients,
+        })
+      }
+    />
+  );
 }
 
 function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
@@ -146,6 +170,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     return (
       <InboxZeroPane
         accountFilter={props.accountFilter}
+        folderLabel={props.folderLabel}
         totalIndexedItems={props.totalIndexedItems}
         hasAccounts={props.hasAccounts}
         readingFirstTime={props.readingFirstTime}
@@ -155,35 +180,8 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
       />
     );
   }
-  const isOutOfInbox = props.isSettledOrSnoozed || hasLeftInbox(selectedItem);
   if (selectedItem.kind === "mail") {
-    return (
-      <MailDetailPane
-        item={selectedItem}
-        detail={props.mailDetail}
-        openedMessageId={props.openedMessageId}
-        allowSend={props.allowSend}
-        shortcutsDisabled={props.shortcutsDisabled}
-        isSettledOrSnoozed={isOutOfInbox}
-        onSettle={props.onSettle}
-        onRestoreToInbox={props.onRestoreToInbox}
-        onArchive={props.onArchive}
-        onDelete={props.onDelete}
-        onToggleFlag={props.onToggleFlag}
-        onOpenSnooze={props.onOpenSnooze}
-        onCancelOutbox={props.onCancelOutbox}
-        onEnableSend={props.onEnableSend}
-        onSendReply={(body, recipients) =>
-          props.onSendMailReply({
-            inboxId: selectedItem.id,
-            accountId: selectedItem.accountId,
-            accountAddress: props.mailDetail?.accountAddress ?? selectedItem.account,
-            body,
-            recipients,
-          })
-        }
-      />
-    );
+    return <InboxMailPane {...props} item={selectedItem} />;
   }
   if (selectedItem.kind === "channel") {
     return (
@@ -192,6 +190,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         messages={props.chatMessages}
         allowSend={props.allowSend}
         onSettle={props.onSettle}
+        onRestoreToInbox={props.onRestoreToInbox}
         onOpenSnooze={props.onOpenSnooze}
         onOpenChannelStream={props.onOpenChannel}
         onSendMessage={(body) =>
@@ -210,6 +209,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
           props.onChangeRsvp(selectedItem.id, status, proposedSlotLabel)
         }
         onSettle={props.onSettle}
+        onRestoreToInbox={props.onRestoreToInbox}
         onOpenSnooze={props.onOpenSnooze}
         onOpenCalendar={() => props.onOpenCalendar(props.rsvpHorizon?.eventId)}
         onAnswerInCalendar={props.onAnswerInCalendar}
@@ -228,7 +228,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
       />
     );
   }
-  return <ReminderInboxDetailPane {...props} item={selectedItem} isOutOfInbox={isOutOfInbox} />;
+  return <ReminderInboxDetailPane {...props} item={selectedItem} />;
 }
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */
@@ -236,8 +236,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
   return (
     <>
       <InboxFeedPane
-        title={props.feedTitle}
-        isSettledOrSnoozed={props.isSettledOrSnoozed}
+        title={props.folderLabel ?? "Inbox"}
         items={props.items}
         selectedId={props.selectedItem?.id ?? null}
         rsvpById={props.rsvpById}

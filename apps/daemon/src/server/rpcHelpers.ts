@@ -6,8 +6,9 @@ import type {
 } from "@airdust/contracts";
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
+import { reopenUnsentDraft } from "../store/DraftMutations.ts";
 import type { setInboxItemState } from "../store/InboxMutations.ts";
-import { queryMailItemsByStates } from "../store/InboxQueries.ts";
+import { queryInboxItemsByStates } from "../store/InboxQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
@@ -123,10 +124,10 @@ export function listMailFolderRpc(
   const accountId = optStr(p, "accountId");
   const folderId = optStr(p, "folderId");
   if (role === "snoozed") {
-    return queryMailItemsByStates(store.db, { states: ["snoozed"], accountId, liveNowMs });
+    return queryInboxItemsByStates(store.db, { states: ["snoozed"], accountId, liveNowMs });
   }
   if (role === "settled") {
-    return queryMailItemsByStates(store.db, {
+    return queryInboxItemsByStates(store.db, {
       states: ["settled", "archived"],
       accountId,
       liveNowMs,
@@ -172,7 +173,11 @@ function readRestorePlace(value: unknown): InboxPlace {
   };
 }
 
-/** Puts an item back where a move took it from, and returns the state it has again. */
+/**
+ * Puts an item back where a move took it from, and returns the state it has again. The mail of an
+ * approval is stopped when its `outboxId` is given, and a draft whose mail is not sent waits again.
+ * With no place or mail to go back to, the item counts as new, like one that woke from a snooze.
+ */
 export function applyInboxUndo(
   store: StoreDb,
   p: Record<string, unknown>,
@@ -201,9 +206,12 @@ export function applyInboxUndo(
     if (setState(store, { id, ...place }) === undefined) {
       throw new Error("That item is no longer in Airdust");
     }
-    store.db
-      .prepare(`UPDATE drafts SET state = 'pending_review', updated_at = ? WHERE inbox_id = ?`)
-      .run(nowMs, id);
+    reopenUnsentDraft(store, id);
+    if (outboxId === undefined && p["restore"] === undefined) {
+      store.db
+        .prepare(`UPDATE local_triage_intent SET woke_at = ? WHERE inbox_id = ?`)
+        .run(nowMs, id);
+    }
   });
   return place.state;
 }

@@ -16,7 +16,7 @@ import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQuer
 import { findNextEvent } from "./calendarDaySlices.ts";
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatQueries.ts";
-import { queryInboxItems, queryMailBucketCounts } from "./InboxQueries.ts";
+import { queryInboxItems, queryPutAwayCounts } from "./InboxQueries.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { DAY_MS, sqlGet } from "./queryRows.ts";
 import {
@@ -81,7 +81,7 @@ function querySnapshotCollections(
   options: { readonly mode: "live" | "local-fixtures"; readonly nowMs: number },
 ) {
   const { contacts, outbox } = queryContactsAndOutbox(db);
-  const { snoozedCount, settledCount } = queryMailBucketCounts(db);
+  const { snoozedCount, settledCount } = queryPutAwayCounts(db);
   return {
     notes: queryNoteSummaries(db, options.nowMs),
     reminders: queryReminderSummaries(db, options.nowMs),

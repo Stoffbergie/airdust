@@ -1,12 +1,10 @@
-import { Check, Clock } from "lucide-react";
-
 import type { CalendarAttendeeView } from "@airdust/contracts";
 
 import type { InboxItem, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
+import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import { RsvpHorizonStrip } from "./RsvpHorizonStrip.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -16,6 +14,7 @@ interface InviteRsvpPaneProps {
   readonly rsvpStatus: RsvpStatus;
   readonly onChangeRsvp: (status: RsvpStatus, proposedSlotLabel?: string) => void;
   readonly onSettle: (id: string) => void;
+  readonly onRestoreToInbox: (id: string) => void;
   readonly onOpenSnooze: () => void;
   readonly onOpenCalendar: () => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
@@ -29,43 +28,25 @@ const PILL_STYLES: Record<RsvpStatus, { readonly label: string; readonly cls: st
   declined: { label: "Declined", cls: "bg-danger-soft text-danger" },
 };
 
-const TOOLBAR_BTN =
-  "airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink";
-
 function InviteHeaderBar(props: {
-  readonly subtitle: string;
+  readonly item: InboxItem;
   readonly isTeams: boolean;
-  readonly onSettle: () => void;
+  readonly onSettle: (id: string) => void;
+  readonly onRestoreToInbox: (id: string) => void;
   readonly onOpenSnooze: () => void;
 }) {
   return (
     <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
       <span className="inline-flex items-center gap-2 text-[12.5px] text-ink-secondary">
         <SourceBrandIcon kind={props.isTeams ? "teams" : "calendar"} size={15} />
-        <span>{props.subtitle}</span>
+        <span>{props.item.account}</span>
       </span>
-      <div className="inline-flex items-center gap-1">
-        <IconTooltip label="Settle">
-          <button
-            type="button"
-            onClick={props.onSettle}
-            aria-label="Settle"
-            className={TOOLBAR_BTN}
-          >
-            <Check size={16} strokeWidth={2} />
-          </button>
-        </IconTooltip>
-        <IconTooltip label="Snooze">
-          <button
-            type="button"
-            onClick={props.onOpenSnooze}
-            aria-label="Snooze"
-            className={TOOLBAR_BTN}
-          >
-            <Clock size={16} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
-      </div>
+      <InboxTriageButtons
+        item={props.item}
+        onSettle={props.onSettle}
+        onRestoreToInbox={props.onRestoreToInbox}
+        onOpenSnooze={props.onOpenSnooze}
+      />
     </header>
   );
 }
@@ -209,6 +190,7 @@ export function InviteRsvpPane({
   rsvpStatus,
   onChangeRsvp,
   onSettle,
+  onRestoreToInbox,
   onOpenSnooze,
   onOpenCalendar,
   onAnswerInCalendar,
@@ -223,9 +205,10 @@ export function InviteRsvpPane({
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <InviteHeaderBar
-        subtitle={item.account}
+        item={item}
         isTeams={isTeams}
-        onSettle={() => onSettle(item.id)}
+        onSettle={onSettle}
+        onRestoreToInbox={onRestoreToInbox}
         onOpenSnooze={onOpenSnooze}
       />
       <div className="flex-1 overflow-y-auto">

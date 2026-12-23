@@ -191,9 +191,14 @@ function createDraftActions(ctx: WorkspaceActionContext) {
             readonly outboxId: string;
             readonly state: string;
           } | null>("drafts.stageApprove", { inboxId });
+          if (res === null) {
+            toast("That draft is no longer waiting for approval");
+            await ctx.refreshSnapshot();
+            return;
+          }
           clearRemovedSelection(ctx, inboxId);
           await ctx.refreshSnapshot();
-          const queued = res?.state === "pending_undo";
+          const queued = res.state === "pending_undo";
           toast(
             queued
               ? "Draft approved — sending in 5s"
@@ -202,7 +207,7 @@ function createDraftActions(ctx: WorkspaceActionContext) {
               action: {
                 label: "Undo",
                 onAction: () => {
-                  void undoInboxMove(ctx, { id: inboxId, outboxId: res?.outboxId });
+                  void undoInboxMove(ctx, { id: inboxId, outboxId: res.outboxId });
                 },
               },
             },

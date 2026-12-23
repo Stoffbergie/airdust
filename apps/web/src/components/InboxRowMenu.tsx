@@ -1,6 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 import { Archive, Check, Clock, Copy, Flag, Inbox, Trash2 } from "lucide-react";
 
+import { isPutAway } from "../lib/inboxItems.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
 import { ContextMenu, type ContextMenuEntry } from "./ui/context-menu.tsx";
 
@@ -8,7 +9,6 @@ interface InboxRowMenuProps {
   readonly item: InboxItem;
   readonly x: number;
   readonly y: number;
-  readonly isSettledOrSnoozed?: boolean | undefined;
   readonly onSettle?: ((id: string) => void) | undefined;
   readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onArchive?: ((id: string) => void) | undefined;
@@ -20,7 +20,7 @@ interface InboxRowMenuProps {
 
 function appendTriageEntries(entries: Array<ContextMenuEntry>, props: InboxRowMenuProps): void {
   const { item } = props;
-  if (props.isSettledOrSnoozed && props.onRestoreToInbox !== undefined) {
+  if (isPutAway(item) && props.onRestoreToInbox !== undefined) {
     entries.push({
       type: "item",
       id: "restore",

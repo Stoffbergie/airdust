@@ -26,12 +26,9 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
     filterAccount !== undefined ? filterAccount.label || filterAccount.address : ws.accountFilter;
   const readingFirstTime =
     ws.snapshot?.firstSyncPending === true && !ws.accounts.some((a) => a.source === "mail");
-  const isSettledOrSnoozed =
-    ws.activeMailFolder?.role === "settled" || ws.activeMailFolder?.role === "snoozed";
   return (
     <InboxWorkspaceView
-      feedTitle={ws.activeMailFolder?.label ?? "Inbox"}
-      isSettledOrSnoozed={isSettledOrSnoozed}
+      folderLabel={ws.activeMailFolder?.label ?? null}
       items={ws.visibleInboxItems}
       selectedItem={ws.selectedInboxItem}
       selectedKnowledgeItem={ws.selectedKnowledgeItem}
