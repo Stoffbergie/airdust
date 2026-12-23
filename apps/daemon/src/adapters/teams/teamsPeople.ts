@@ -38,7 +38,7 @@ async function lookUp(
 ): Promise<void> {
   const url = `${session.middleTier}${path}`;
   const request = { operation: "people lookup", url, method: "POST", body: mris } as const;
-  const response = await requestTeams(session, { ...request, isForPeople: true }, deps);
+  const response = await requestTeams(session, { ...request, signIn: "people" }, deps);
   const data: unknown = await response.json();
   const people = Array.isArray(data) ? data : asRecord(data)["value"];
   for (const person of Array.isArray(people) ? people.map(asRecord) : []) {

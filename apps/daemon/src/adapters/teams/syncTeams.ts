@@ -22,6 +22,7 @@ import {
   setTeamsReaction,
 } from "./teamsHistory.ts";
 import { isTeamsPersonAwaited, lookUpTeamsPeople, readTeamsPersonName } from "./teamsPeople.ts";
+import { fetchTeamsPicture } from "./teamsPicture.ts";
 import { fetchTeamsPresence } from "./teamsPresence.ts";
 import { teamsEmojiToReactionKey } from "./teamsReactions.ts";
 import {
@@ -108,6 +109,7 @@ function createTeamsDriver(
   return {
     source: "teams",
     accountId: account.accountId,
+    selfId: `8:orgid:${account.oid}`,
     isSelf: (senderSubjectId) => senderSubjectId.toLowerCase().includes(account.oid.toLowerCase()),
     listConversations: async () => {
       const session = await openSession();
@@ -139,6 +141,7 @@ function createTeamsDriver(
     },
     fetchPresence: async (mris, { onSeen }) =>
       fetchTeamsPresence(await openSession(), mris, onSeen, deps),
+    fetchPicture: async (person) => fetchTeamsPicture(await openSession(), person, deps),
     markRead: async (conversation, upTo) => {
       const session = await openSession();
       if (!store.safety.allowChatReadMarks) throw new Error("Marking chats read was turned off.");

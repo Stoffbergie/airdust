@@ -151,6 +151,16 @@ CREATE TABLE IF NOT EXISTS attachments (
 CREATE INDEX IF NOT EXISTS idx_att_item ON attachments(item_id);
 CREATE INDEX IF NOT EXISTS idx_att_container ON attachments(container_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS person_pictures (
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  person_key TEXT NOT NULL,
+  picture_id TEXT UNIQUE,
+  content_type TEXT,
+  bytes BLOB,
+  read_at INTEGER NOT NULL,
+  PRIMARY KEY (account_id, person_key)
+);
+
 CREATE TABLE IF NOT EXISTS _rowid_reset (
   id INTEGER PRIMARY KEY
 );
