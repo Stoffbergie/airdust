@@ -273,7 +273,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         isInInbox: true,
         hasArchive: true,
       };
-      store.setSafetyPolicy({ ...store.safety, allowWriteback: true });
+      store.setSafetyPolicy({ ...store.safety, allowMailChanges: true });
       const gmailArchive = planMailWriteback(store, {
         inboxId: "inbox-42",
         action: "archive",
@@ -335,7 +335,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         startAt: Date.UTC(2026, 11, 17, 14, 0),
         endAt: Date.UTC(2026, 11, 17, 14, 30),
       };
-      store.setSafetyPolicy({ ...store.safety, allowWriteback: true });
+      store.setSafetyPolicy({ ...store.safety, allowMailChanges: true });
       await expect(calendar.save(review)).rejects.toThrow("not allowed to change");
       expect(calendarWrites).toEqual([]);
 

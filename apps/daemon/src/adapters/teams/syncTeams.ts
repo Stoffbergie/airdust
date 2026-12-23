@@ -110,8 +110,11 @@ function createTeamsDriver(
       const page = await fetchTeamsThread(await openSession(), thread, deps);
       return { ...page, findDeleted: () => page.deletedExternalIds };
     },
-    markRead: async (conversation, upTo) =>
-      markTeamsConversationRead(await openSession(), conversation.externalId, upTo, deps),
+    markRead: async (conversation, upTo) => {
+      const session = await openSession();
+      if (!store.safety.allowChatReadMarks) throw new Error("Marking chats read was turned off.");
+      await markTeamsConversationRead(session, conversation.externalId, upTo, deps);
+    },
     reactionKeyOf: teamsEmojiToReactionKey,
     setReaction: async ({ externalId: conversationId }, externalId, reaction) => {
       const session = await openSession();
