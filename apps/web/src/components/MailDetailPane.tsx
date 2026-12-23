@@ -282,7 +282,7 @@ export function MailDetailPane({
 
       <MailReplyBar
         key={`${item.id}:${openedMessageId ?? ""}`}
-        inboxId={item.id}
+        item={item}
         messages={messages}
         messageToAnswerId={messageToAnswerId}
         isOpenedGone={detailLoaded && !isOpenedKnown && !isFolderRow}

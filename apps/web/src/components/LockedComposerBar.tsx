@@ -44,6 +44,7 @@ interface LockedComposerBarProps {
   readonly answeredItemId?: string | undefined;
   readonly sendBlocked?: boolean | undefined;
   readonly notice?: ReactNode;
+  readonly signature?: ReactNode;
   readonly inputRef?: RefObject<HTMLTextAreaElement | null> | undefined;
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSend: (
@@ -165,6 +166,7 @@ export function LockedComposerBar({
   answeredItemId,
   sendBlocked = false,
   notice,
+  signature,
   inputRef,
   onEnableSend,
   onSend,
@@ -230,6 +232,7 @@ export function LockedComposerBar({
             placeholder={placeholder}
             className="block max-h-[160px] min-h-[24px] w-full resize-none border-0 bg-transparent text-[14px] leading-[21px] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none disabled:opacity-50"
           />
+          {signature}
           <AttachedFilesRow
             files={attachments}
             isAttaching={isAttaching}

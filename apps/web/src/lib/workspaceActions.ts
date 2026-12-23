@@ -82,6 +82,7 @@ export interface StageMailReplyInput {
   readonly cc?: string | undefined;
   readonly replyToItemId?: string | undefined;
   readonly replyMode?: ReplyMode | undefined;
+  readonly withSignature?: boolean | undefined;
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
 }
 
