@@ -60,7 +60,7 @@ const DM_READ_UP_TO_SQL = `MAX(${READ_UP_TO_SQL}, IFNULL(c.meta_json ->> '$.inbo
  * Unread messages of direct message `c`. At least one while its inbox row is unread or a newer
  * message is not downloaded yet. The stored count is for a chat that was never synced.
  */
-const DM_UNREAD_SQL = `MAX(
+export const DM_UNREAD_SQL = `MAX(
   IIF(n.unread = 1 AND n.thread_id = c.id AND n.state IN ('open', 'snoozed'), 1, 0),
   IIF(c.meta_json ->> '$.undownloadedMs' > ${DM_READ_UP_TO_SQL}, 1, 0),
   IIF(c.meta_json ->> '$.assumedReadMs' IS NULL, c.unread_count, (

@@ -10,7 +10,7 @@ import type { InboxItem } from "./workspaceTypes.ts";
 function usePeekContent(item: InboxItem | null, isOpen: boolean): HoverPeekView | undefined {
   const [loaded, setLoaded] = useState<{ readonly peek: HoverPeekView; readonly key: string }>();
   const id = item?.id;
-  const key = item === null ? "" : [item.id, item.rev, item.arrivedAt].join(":");
+  const key = item === null ? "" : [item.id, item.rev, item.arrivedAt, item.unread].join(":");
   useEffect(() => {
     if (id === undefined || !isOpen) return;
     let active = true;
@@ -24,7 +24,7 @@ function usePeekContent(item: InboxItem | null, isOpen: boolean): HoverPeekView 
       active = false;
     };
   }, [id, key, isOpen]);
-  return loaded?.key === key ? loaded.peek : undefined;
+  return loaded !== undefined && loaded.peek.inboxId === id ? loaded.peek : undefined;
 }
 
 /** The hover card beside the list. It loads each time it opens and stays away from the open item. */
