@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 
+import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { useConversationReading } from "../lib/useConversationReading.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -8,7 +9,6 @@ interface ChatScrollAreaProps {
   readonly channelId: string;
   readonly threadParentId?: string | undefined;
   readonly messages: ReadonlyArray<ChatEntry>;
-  readonly className: string;
   /** False while the conversation is only previewed; it stays unread until it was opened. */
   readonly isOpened?: boolean | undefined;
   readonly hasOlderMessages?: boolean | undefined;
@@ -22,7 +22,6 @@ export function ChatScrollArea({
   channelId,
   threadParentId,
   messages,
-  className,
   isOpened = true,
   hasOlderMessages = false,
   onLoadOlder,
@@ -65,12 +64,12 @@ export function ChatScrollArea({
         onScroll={scroll.onScroll}
         className="flex-1 overflow-y-auto [overflow-anchor:none]"
       >
-        <div ref={scroll.contentRef} className={className}>
+        <div ref={scroll.contentRef} className={`flow-root pb-3 ${CHAT_COLUMN}`}>
           {hasOlderMessages && (
             <button
               type="button"
               onClick={loadOlder}
-              className="cursor-pointer self-center py-2 text-[12px] font-medium text-ink-muted hover:text-ink"
+              className={`mt-6 block cursor-pointer text-[12.5px] font-medium text-ink-muted hover:text-ink ${CHAT_TEXT_EDGE}`}
             >
               Show earlier messages
             </button>
@@ -82,7 +81,7 @@ export function ChatScrollArea({
         <button
           type="button"
           onClick={scroll.showNewest}
-          className="airdust-press absolute bottom-3 left-1/2 -translate-x-1/2 cursor-pointer rounded-full border border-hairline-strong bg-[var(--sheet-canvas)] px-3 py-1 text-[12px] font-medium text-ink"
+          className="airdust-press absolute bottom-3 left-1/2 -translate-x-1/2 cursor-pointer rounded-[8px] border border-hairline-strong bg-[var(--sheet-canvas)] px-3 py-1.5 text-[12.5px] font-medium text-ink shadow-[var(--shadow-popover)]"
         >
           New messages
         </button>
