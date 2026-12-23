@@ -21,6 +21,15 @@ Airdust carries forward the visual craft and keyboard-first discipline refined i
 Airdust intentionally rejects third-party UI plugins. Every source adapter renders inside one of four hardcoded, sub-millisecond archetypes:
 
 1. **Unified Inbox (Notifications & Triage):** Three panes (Sidebar -> virtualised notification list -> polymorphic native right pane). Incoming emails, DMs, channel messages/mentions, calendar invites, and agent approval drafts land in one feed with one universal verb (`E` settle, `H` snooze, `S` flag, `R` reply). The right pane swaps cleanly to Mail reader, Chat stream, Invite RSVP card, or Agent draft approval based on the focused row.
-2. **Chat Stream (Teams, Slack, WhatsApp):** Sidebar with account filter + collapsible 1px thread-line channel/space trees, conversation list, bottom-anchored transcript with 5-minute sender grouping, docked composer, and slide-over thread drawer.
+2. **Chat Stream (Teams, Slack, WhatsApp):** Conversation list, one column of messages with a docked composer, and a pane beside it for a thread or for details on request. See "Conversations".
 3. **Calendar Agenda (Apple Calendar + Teams Profiles):** Flat `max-w-[880px]` day-grouped agenda merging all accounts in the human view (collapsing matching `ical_uid`s visually only), with fixed time column, inline Accept / Maybe / Decline, Join, and jump-to-thread.
 4. **Global Search & Agent Activity (`⌘K`):** Single-column `max-w-[880px]` instant cross-source search filterable by account/source/person, plus a live Agent Activity & Approval queue showing what scoped tokens read, drafted, or queued.
+
+## Conversations
+
+A conversation is one centred column with a single left edge. Its name, the names of the writers, their words, quotes, files, reactions, dates and the box you type in all start on that edge. Only faces hang outside it.
+
+- **One row.** The timeline, a thread and the inbox draw a message with the same component. Messages of one person within five minutes form a group: one face, one name, and the same small distance between them, whatever hangs under a message.
+- **Reads from the top.** A short conversation starts under its name, so a new message never moves the ones above it. A long one opens at its newest message.
+- **Fills mean something is yours or meant for you:** a reaction of your own, a mention, a message that mentions you. Reactions of others stand on the ground.
+- **Sending** dims the words and says so in place of the time, so nothing moves on delivery. A message that did not go says why in one line under it, with the ways out.

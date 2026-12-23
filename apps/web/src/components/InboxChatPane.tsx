@@ -98,7 +98,6 @@ export function InboxChatPane({
         threadParentId={threadParentId}
         isOpened={!item.unread || openedMention.hasNewer}
         openedMessage={openedMessage}
-        className="mx-auto w-full max-w-[740px] px-10 pb-4"
       >
         {isThread && (
           <EarlierMessagesNote
@@ -123,7 +122,7 @@ export function InboxChatPane({
         <button
           type="button"
           onClick={onShowNewerMention}
-          className="airdust-press mx-auto mb-2 flex max-w-[668px] cursor-pointer gap-1.5 rounded-full border border-hairline-strong px-3 py-1 text-[12px] text-ink"
+          className="airdust-press mx-auto mb-2 flex max-w-[668px] cursor-pointer gap-1.5 rounded-[8px] border border-hairline-strong px-3 py-1.5 text-[12.5px] text-ink"
         >
           <span className="shrink-0 font-medium">New from {item.sender}</span>
           <span className="truncate text-ink-secondary">{item.snippet}</span>

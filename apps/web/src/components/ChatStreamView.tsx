@@ -94,7 +94,7 @@ function ChatMainCanvas(props: {
           <div className="@container flex min-w-0 flex-1 flex-col overflow-hidden">
             <ChatMessagesTimeline
               channelId={meta.channelId}
-              channelName={meta.channelName}
+              isLoaded={view.channelDetails?.channelId === meta.channelId}
               messages={view.messages}
               focusedMessage={view.focusedMessage}
               actions={props.actions}
