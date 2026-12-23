@@ -174,10 +174,14 @@ export function storeChatThread(
   driver: ChatDriver,
   args: { readonly listed: ListedChatConversation; readonly page: ChatMessagePage },
 ): boolean {
-  const target = buildTarget(driver, nameFromStoredMessages(store, driver, args.listed));
+  const container = nameFromStoredMessages(store, driver, args.listed);
+  const target = buildTarget(driver, container);
+  const { messages } = args.page;
   const isChanged = store.transaction(() => {
     const messagesChanged = storeMessages(store, target, args.page);
-    const recounted = refreshReplyCounts(store, target, args.page.messages);
+    const recounted = refreshReplyCounts(store, target, messages);
+    const readUpToMs = chatReadUpToMs(readChatContainerMeta(store, target.containerId)) ?? 0;
+    projectToInbox(store, { container, target, messages, readUpToMs });
     return messagesChanged || recounted;
   });
   args.page.onStored?.(target);

@@ -77,9 +77,7 @@ export function ChatMessagesTimeline(props: {
               msg={msg}
               focused={msg.id === props.focusedMessage?.messageId}
               onOpenThread={
-                props.hasThreads && msg.parentId === undefined
-                  ? () => props.onOpenThread(msg.id)
-                  : undefined
+                props.hasThreads ? () => props.onOpenThread(msg.parentId ?? msg.id) : undefined
               }
               onToggleReaction={(emoji) => props.onToggleReaction(msg.id, emoji)}
             />

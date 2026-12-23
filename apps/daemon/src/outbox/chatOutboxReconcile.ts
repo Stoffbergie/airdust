@@ -81,28 +81,61 @@ export function reconcileChatOutboxItem(
     .run(canonical.id);
 }
 
+const OLD_SEND_MARGIN_MS = 2 * 60_000;
+
+/** What stays the same when a text comes back. For one of only emoji or signs that is all of it. */
+function readLetters(text: string): string {
+  return text.replaceAll(/[^\p{L}\p{N}]+/gu, "") || text.trim();
+}
+
+/** Version 0.2.2 sent without an id, so what it sent is recognised by its text and time. */
+function isOldSend(
+  row: { readonly is_old: number; readonly body: string; readonly created_at: number },
+  message: { readonly bodyText: string; readonly createdAtMs: number },
+): boolean {
+  if (row.is_old !== 1) return false;
+  if (Math.abs(message.createdAtMs - row.created_at) > OLD_SEND_MARGIN_MS) return false;
+  return readLetters(message.bodyText) === readLetters(row.body);
+}
+
 /** Settles messages whose confirmation got lost, once they show up in the conversation. */
 export function settleArrivedChatMessages(
   store: StoreDb,
   arrived: {
     readonly source: "teams" | "slack";
     readonly containerId: string;
+    readonly isSelf: (senderSubjectId: string) => boolean;
     readonly messages: ReadonlyArray<{
       readonly externalId: string;
       readonly clientMessageId?: string | undefined;
+      readonly senderSubjectId: string;
+      readonly bodyText: string;
+      readonly createdAtMs: number;
     }>;
   },
 ): boolean {
-  const unsettled = sqlAll<{ readonly id: string; readonly op_id: string }>(
+  const unsettled = sqlAll<{
+    readonly id: string;
+    readonly op_id: string;
+    readonly is_old: number;
+    readonly body: string;
+    readonly created_at: number;
+  }>(
     store.db,
-    `SELECT o.id, o.op_id FROM outbox o JOIN items i ON i.id = o.op_id
+    `SELECT o.id, o.op_id, i.snippet AS body, o.created_at,
+            o.state = 'uncertain' AND json_extract(o.payload_json, '$.sendId') IS NULL AS is_old
+     FROM outbox o JOIN items i ON i.id = o.op_id
      WHERE i.container_id = ? AND o.state IN ('dispatching', 'uncertain', 'failed', 'staged_no_send', 'pending_undo')`,
     arrived.containerId,
   );
   let settled = false;
   for (const row of unsettled) {
     const clientMessageId = buildChatClientMessageId(arrived.source, row.id);
-    const match = arrived.messages.find((message) => message.clientMessageId === clientMessageId);
+    const match =
+      arrived.messages.find((message) => message.clientMessageId === clientMessageId) ??
+      arrived.messages.find(
+        (message) => arrived.isSelf(message.senderSubjectId) && isOldSend(row, message),
+      );
     if (match === undefined) continue;
     store.db
       .prepare(

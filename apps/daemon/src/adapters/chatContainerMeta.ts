@@ -13,6 +13,8 @@ export interface ChatContainerMeta {
   readonly localReadMs?: number | undefined;
   /** Taken as read while neither place says: everything from before the account was first synced. */
   readonly assumedReadMs?: number | undefined;
+  /** Moment of the last message whose inbox row was read or put away before a newer one came. */
+  readonly inboxDoneMs?: number | undefined;
   /** Stored messages have no gaps between these two moments. */
   readonly completeFromMs?: number | undefined;
   readonly completeToMs?: number | undefined;
@@ -40,6 +42,18 @@ export function updateChatContainerMeta(
   store.db
     .prepare(`UPDATE containers SET meta_json = ? WHERE id = ?`)
     .run(JSON.stringify(next), containerId);
+}
+
+/** Remembers that an inbox row was read or put away, before it moves on to a newer message. */
+export function noteInboxRowDone(store: StoreDb, containerId: string, inboxId: string): void {
+  const done = sqlGet<{ readonly arrived_at: number }>(
+    store.db,
+    `SELECT arrived_at FROM inbox_items
+     WHERE id = ? AND (unread = 0 OR state NOT IN ('open', 'snoozed'))`,
+    inboxId,
+  );
+  if (done === undefined) return;
+  updateChatContainerMeta(store, containerId, { inboxDoneMs: done.arrived_at });
 }
 
 /** The latest moment the person has read up to, in either place, or else the assumed one. */

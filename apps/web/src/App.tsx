@@ -32,7 +32,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       folderLabel={ws.activeMailFolder?.label ?? null}
       items={ws.visibleInboxItems}
       selectedItem={ws.selectedInboxItem}
-      hasNewerMention={ws.hasNewerMention}
+      openedMention={ws.openedMention}
       selectedKnowledgeItem={ws.selectedKnowledgeItem}
       mailFolder={ws.mailFolder}
       mailDetail={ws.mailDetail}

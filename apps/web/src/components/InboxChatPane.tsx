@@ -1,7 +1,10 @@
+import { useMemo } from "react";
+
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { describeReplies } from "../lib/chatReplyLabel.ts";
 import { formatReceivedDay } from "../lib/pastTime.ts";
 import { useOpenedConversation, useOpenedThread } from "../lib/useConversationReading.ts";
+import type { OpenedMention } from "../lib/useOpenInboxThread.ts";
 import type { ChatEntry, InboxItem } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
@@ -13,8 +16,7 @@ import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 
 interface InboxChatPaneProps {
   readonly item: InboxItem;
-  /** True when the row has moved on to a mention outside the messages shown here. */
-  readonly hasNewerMention: boolean;
+  readonly openedMention: OpenedMention;
   readonly onShowNewerMention: () => void;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly allowSend: boolean;
@@ -34,7 +36,7 @@ function InboxChatMessageRow(props: {
   const repliesLabel = describeReplies(msg);
   return (
     <div
-      data-chat-message
+      data-chat-message={msg.id}
       className={`rounded-[8px] px-2.5 py-[7px] transition-colors ${
         msg.highlighted ? "bg-surface-hover" : ""
       }`}
@@ -105,7 +107,7 @@ function EarlierMessagesNote(props: {
 /** Inline chat preview pane inside Unified Inbox matching Doop `02` compact conversation rhythm. */
 export function InboxChatPane({
   item,
-  hasNewerMention,
+  openedMention,
   onShowNewerMention,
   messages,
   allowSend,
@@ -119,6 +121,11 @@ export function InboxChatPane({
   const channelId = item.channelId ?? item.sender;
   const { threadParentId } = item;
   const isThread = threadParentId !== undefined;
+  const openedId = messages.find((msg) => msg.createdAt === openedMention.at)?.id;
+  const openedMessage = useMemo(
+    () => (openedId === undefined ? null : { messageId: openedId, threadParentId: null }),
+    [openedId],
+  );
   useOpenedConversation(channelId);
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
@@ -142,7 +149,9 @@ export function InboxChatPane({
         key={chatDraftKey(channelId, threadParentId)}
         channelId={channelId}
         messages={messages}
-        isOpened={!item.unread && !isThread}
+        threadParentId={threadParentId}
+        isOpened={!item.unread || openedMention.hasNewer}
+        openedMessage={openedMessage}
         className="mx-auto w-full max-w-[740px] px-9 py-4"
       >
         <div className="mb-3 flex items-center gap-3 text-[11.5px] font-medium text-ink-muted">
@@ -169,7 +178,7 @@ export function InboxChatPane({
         </div>
       </ChatScrollArea>
 
-      {hasNewerMention && (
+      {openedMention.isNewerElsewhere && (
         <button
           type="button"
           onClick={onShowNewerMention}

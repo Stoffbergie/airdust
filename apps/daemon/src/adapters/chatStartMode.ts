@@ -34,7 +34,9 @@ function listUnreadMessages(
   if (readUpToMs === undefined) return [];
   return sqlAll<StoredMessage>(
     store.db,
-    `SELECT id, parent_item_id, sender_name, sender_initials, sender_tint, created_at, snippet,
+    `SELECT id, parent_item_id, sender_name, sender_initials, sender_tint, created_at,
+            COALESCE(NULLIF(snippet, ''), (SELECT group_concat(filename, ', ') FROM attachments
+                                           WHERE item_id = items.id), '') AS snippet,
             (flags_mask & 16) != 0 AS is_mention
      FROM items WHERE container_id = ? AND created_at > ? AND (flags_mask & 8) = 0`,
     conversation.id,
@@ -66,7 +68,7 @@ export function applyChatStartMode(
   const conversations = sqlAll<StoredConversation>(
     store.db,
     `SELECT id, account_id, workspace_name, kind, name FROM containers
-     WHERE source = ? AND is_included = 1 AND unread_count > 0`,
+     WHERE source = ? AND is_included = 1`,
     source,
   );
   store.transaction(() => {

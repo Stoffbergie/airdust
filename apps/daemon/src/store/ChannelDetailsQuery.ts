@@ -26,7 +26,8 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
             e.presence, e.presence_observed_at, e.dm_id, MAX(i.created_at) AS last_written_ms
      FROM items i
      LEFT JOIN identity_endpoints e ON e.account_id = i.account_id AND e.source = i.source
-       AND i.sender_subject_id IN (e.subject_id, e.value_norm)
+       AND (i.sender_subject_id IN (e.subject_id, e.value_norm)
+         OR i.sender_subject_id LIKE '%/' || e.value_norm)
      WHERE i.container_id = ?
      GROUP BY CASE WHEN (i.flags_mask & 8) != 0 THEN 'self'
                    ELSE i.sender_subject_id || ':' || i.sender_name END

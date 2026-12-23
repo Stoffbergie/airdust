@@ -113,8 +113,11 @@ function createTeamsDriver(
     markRead: async (conversation, upTo) =>
       markTeamsConversationRead(await openSession(), conversation.externalId, upTo, deps),
     reactionKeyOf: teamsEmojiToReactionKey,
-    setReaction: async ({ externalId: conversationId }, externalId, reaction) =>
-      setTeamsReaction(await openSession(), { conversationId, externalId }, reaction, deps),
+    setReaction: async ({ externalId: conversationId }, externalId, reaction) => {
+      const session = await openSession();
+      if (!store.allowSend) throw new Error("Sending was turned off.");
+      await setTeamsReaction(session, { conversationId, externalId }, reaction, deps);
+    },
   };
 }
 

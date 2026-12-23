@@ -1,5 +1,6 @@
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlGet } from "../store/queryRows.ts";
+import { SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { chatReadUpToMs, readChatContainerMeta } from "./chatContainerMeta.ts";
 import {
@@ -14,17 +15,22 @@ function findNewestUnreadMessageId(
   source: "teams" | "slack",
   containerId: string,
 ): string | undefined {
-  const readUpToMs = chatReadUpToMs(readChatContainerMeta(store, containerId)) ?? 0;
+  const meta = readChatContainerMeta(store, containerId);
+  const readUpToMs = chatReadUpToMs(meta) ?? 0;
   const bringUnread = querySourceConfigs(store.db)[source].startMode === "unread";
-  const afterMs = bringUnread ? readUpToMs : Math.max(readUpToMs, readConnectedAtMs(store, source));
+  const connectedAtMs = readConnectedAtMs(store, source);
+  const threadsReadUpToMs = Math.max(Math.min(readUpToMs, connectedAtMs), meta.inboxDoneMs ?? 0);
+  const afterMs = (readMs: number) => (bringUnread ? readMs : Math.max(readMs, connectedAtMs));
   return sqlGet<{ readonly id: string }>(
     store.db,
     `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
-     WHERE c.id = ? AND i.created_at > ? AND (i.flags_mask & 8) = 0
+     WHERE c.id = ? AND i.created_at > CASE WHEN ${SHOWN_IN_CHANNEL_SQL} THEN ? ELSE ? END
+       AND (i.flags_mask & 8) = 0
        AND (c.kind = 'dm' OR (i.flags_mask & 16) != 0)
      ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
     containerId,
-    afterMs,
+    afterMs(readUpToMs),
+    afterMs(threadsReadUpToMs),
   )?.id;
 }
 

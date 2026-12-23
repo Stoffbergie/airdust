@@ -30,8 +30,9 @@ function channelRowTone(selected: boolean, unread: number): string {
 }
 
 function describeRowNote(chat: { readonly unread: number; readonly hasUnsent: boolean }): string {
-  if (chat.hasUnsent) return "Not sent";
-  return chat.unread > 0 ? String(chat.unread) : "";
+  const count = chat.unread > 0 ? String(chat.unread) : "";
+  if (!chat.hasUnsent) return count;
+  return count === "" ? "Not sent" : `Not sent · ${count}`;
 }
 
 /** Names that need their workspace beside them, because two conversations carry the same one. */

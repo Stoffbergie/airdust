@@ -6,6 +6,7 @@ import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 
 interface ChatScrollAreaProps {
   readonly channelId: string;
+  readonly threadParentId?: string | undefined;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly className: string;
   /** False while the conversation is only previewed; it stays unread until it was opened. */
@@ -19,6 +20,7 @@ interface ChatScrollAreaProps {
 /** Scrolls a conversation: newest message first, earlier ones as the reader nears the top. */
 export function ChatScrollArea({
   channelId,
+  threadParentId,
   messages,
   className,
   isOpened = true,
@@ -48,6 +50,7 @@ export function ChatScrollArea({
   });
   useConversationReading({
     channelId,
+    threadParentId,
     newestMessageId,
     isNewestVisible: wasOpened && scroll.isNewestVisible,
   });

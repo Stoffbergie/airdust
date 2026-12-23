@@ -1,4 +1,4 @@
-import { ArrowUp, X } from "lucide-react";
+import { ArrowUp, SmilePlus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
@@ -129,7 +129,7 @@ function ThreadReplyRow({
   return (
     <div
       data-chat-message={reply.id}
-      className={`-mx-2 flex items-start gap-2.5 rounded-[8px] px-2 py-1 ${focused ? "bg-surface-hover" : ""}`}
+      className={`group -mx-2 flex items-start gap-2.5 rounded-[8px] px-2 py-1 ${focused ? "bg-surface-hover" : ""}`}
     >
       <AvatarBadge
         initials={reply.initials}
@@ -148,6 +148,16 @@ function ThreadReplyRow({
         <ChatDeliveryNote msg={reply} />
         <ChatReactionsBar reactions={reply.reactions} onToggleReaction={onToggleReaction} />
       </div>
+      {reply.delivery === undefined && (
+        <button
+          type="button"
+          aria-label="Add thumbs up reaction"
+          onClick={() => onToggleReaction("👍")}
+          className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted opacity-0 group-hover:opacity-100 hover:bg-surface-hover hover:text-ink focus-visible:opacity-100"
+        >
+          <SmilePlus size={13} />
+        </button>
+      )}
     </div>
   );
 }

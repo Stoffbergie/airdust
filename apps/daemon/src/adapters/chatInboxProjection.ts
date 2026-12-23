@@ -5,6 +5,7 @@ import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { noteInboxRowDone } from "./chatContainerMeta.ts";
 
 const SNIPPET_LENGTH = 180;
 
@@ -325,5 +326,6 @@ export function projectChatConversationToInbox(
     });
     return;
   }
+  noteInboxRowDone(store, args.containerId, inboxId);
   updateChatInboxRow(store, { inboxId, title, snippet, timeLabel, groupLabel, latest });
 }
