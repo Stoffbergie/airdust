@@ -40,6 +40,8 @@ export interface SlackApiDeps {
 const userNameCache = new Map<string, string>();
 const groupNameCache = new Map<string, string>();
 const channelNameCache = new Map<string, string>();
+/** Where the pictures are of everyone whose name was looked up, empty for someone without one. */
+const pictureUrls = new Map<string, string>();
 /** Until when a whole workspace or one person is not looked up again. */
 const namingPausedUntilMs = new Map<string, number>();
 
@@ -48,6 +50,7 @@ export function clearSlackApiCaches(): void {
   userNameCache.clear();
   groupNameCache.clear();
   channelNameCache.clear();
+  pictureUrls.clear();
 }
 
 /** Stores a resolved Slack user display name in the in-memory cache. */
@@ -218,7 +221,52 @@ export function isSlackNamingPaused(session: SlackWorkspaceSession, personKey = 
 function pauseNaming(session: SlackWorkspaceSession, err: unknown, personKey: string): void {
   const isLimited = isSlackApiError(err) && err.code === "ratelimited";
   const waitMs = isLimited ? (err.retryAfterMs ?? LIMITED_PAUSE_MS) : FAILED_PERSON_PAUSE_MS;
-  namingPausedUntilMs.set(isLimited ? session.teamId : personKey, Date.now() + waitMs);
+  const key = isLimited ? session.teamId : personKey;
+  const untilMs = Math.max(namingPausedUntilMs.get(key) ?? 0, Date.now() + waitMs);
+  namingPausedUntilMs.set(key, untilMs);
+}
+
+/** Hands out once where someone's picture was when their name was looked up. It can change later. */
+export function takeSlackPictureUrl(teamId: string, userId: string): string | undefined {
+  const key = `${teamId}:${userId}`;
+  const url = pictureUrls.get(key);
+  pictureUrls.delete(key);
+  return url;
+}
+
+/** Asks Slack who someone is and where their picture is. */
+export async function requestSlackUser(
+  session: SlackWorkspaceSession,
+  userId: string,
+  deps?: SlackApiDeps,
+  workspaceTeamId?: string,
+): Promise<{ readonly name: string; readonly pictureUrl: string }> {
+  const method = "users.info";
+  const limitedForMs = (namingPausedUntilMs.get(session.teamId) ?? 0) - Date.now();
+  if (limitedForMs > 0) {
+    throw new SlackApiError({ method, code: "ratelimited", retryAfterMs: limitedForMs });
+  }
+  const data = await slackPostForWorkspace({
+    method,
+    session,
+    params: { user: userId },
+    workspaceTeamId,
+    deps,
+  }).catch((err: unknown) => {
+    if (isSlackApiError(err) && err.code === "ratelimited") {
+      pauseNaming(session, err, session.teamId);
+    }
+    throw err;
+  });
+  const user = asRecord(data["user"]);
+  const profile = asRecord(user["profile"]);
+  const name =
+    asString(profile["display_name"]) ||
+    asString(profile["real_name"]) ||
+    asString(user["real_name"]) ||
+    asString(user["name"]) ||
+    UNNAMED_PERSON;
+  return { name, pictureUrl: asString(profile["image_72"]) };
 }
 
 /** Finds and caches a Slack user's display name. Returns nothing when Slack cannot say yet. */
@@ -233,22 +281,9 @@ export async function resolveSlackUserName(
   if (cached !== undefined) return cached;
   if (isSlackNamingPaused(session, key)) return deps?.storedUserName?.(userId);
   try {
-    const data = await slackPostForWorkspace({
-      method: "users.info",
-      session,
-      params: { user: userId },
-      workspaceTeamId,
-      deps,
-    });
-    const user = asRecord(data["user"]);
-    const profile = asRecord(user["profile"]);
-    const name =
-      asString(profile["display_name"]) ||
-      asString(profile["real_name"]) ||
-      asString(user["real_name"]) ||
-      asString(user["name"]) ||
-      UNNAMED_PERSON;
+    const { name, pictureUrl } = await requestSlackUser(session, userId, deps, workspaceTeamId);
     userNameCache.set(key, name);
+    pictureUrls.set(key, pictureUrl);
     return name;
   } catch (err) {
     const stored = deps?.storedUserName?.(userId);
