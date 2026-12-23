@@ -1,3 +1,4 @@
+import { Info, Search } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
@@ -13,6 +14,7 @@ import type {
 } from "../lib/workspaceTypes.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
+import { ChatHeaderButton } from "./ChatHeaderButton.tsx";
 import { ChatListPane } from "./ChatListPane.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
@@ -48,10 +50,9 @@ function resolveActiveChat(props: ChatStreamViewProps) {
   const active = activeDm ?? activeChannel;
   return {
     channelId: active?.id ?? "",
-    channelName: active?.name ?? "Chats",
-    workspaceName: active?.workspaceName ?? "",
-    activeDm: activeDm ?? null,
+    channelName: active?.name ?? "",
     isDirectMessage: activeDm !== undefined,
+    heading: active === undefined ? undefined : { ...active, face: activeDm },
     hasThreads: activeChannel !== undefined || activeDm?.source === "slack",
     details:
       props.channelDetails?.channelId === active?.id
@@ -116,15 +117,22 @@ function ConversationPane(props: {
       ref={props.conversationRef}
       className={`@container flex min-w-0 flex-1 flex-col overflow-hidden ${props.hasSidePane ? "@max-[700px]/chat:invisible" : ""}`}
     >
-      <ChatHeaderBar
-        activeDm={chat.activeDm}
-        channelId={channelId}
-        channelName={chat.channelName}
-        subtitle={chat.workspaceName}
-        showsDetails={props.showsDetails}
-        onOpenSearch={view.onOpenSearch}
-        onToggleDetails={props.onToggleDetails}
-      />
+      <ChatHeaderBar heading={chat.heading}>
+        {channelId.length > 0 && (
+          <ChatHeaderButton label="Search" shortcut="⌘K" onClick={view.onOpenSearch}>
+            <Search size={16} strokeWidth={2} />
+          </ChatHeaderButton>
+        )}
+        {channelId.length > 0 && !chat.isDirectMessage && (
+          <ChatHeaderButton
+            label="Channel details"
+            isPressed={props.showsDetails}
+            onClick={props.onToggleDetails}
+          >
+            <Info size={16} strokeWidth={2} />
+          </ChatHeaderButton>
+        )}
+      </ChatHeaderBar>
       <ChatMessagesTimeline
         channelId={channelId}
         isLoaded={chat.details !== undefined}

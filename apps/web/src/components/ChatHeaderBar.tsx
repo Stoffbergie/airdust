@@ -1,100 +1,68 @@
-import { Info, Search } from "lucide-react";
+import { Hash, UserRound } from "lucide-react";
+import type { ReactNode } from "react";
 
+import { CHAT_COLUMN_START } from "../lib/chatColumn.ts";
 import type { DirectMessageThread } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { ChannelEmblem } from "./ui/channel-emblem.tsx";
-import { IconTooltip } from "./ui/icon-tooltip.tsx";
+import { PresenceMark } from "./ui/presence-mark.tsx";
+import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
-function ChatHeaderTitle(props: {
-  readonly activeDm: DirectMessageThread | null;
-  readonly channelId: string;
-  readonly channelName: string;
-  readonly subtitle: string;
-}) {
-  if (props.activeDm !== null) {
-    return (
-      <>
-        <AvatarBadge
-          initials={props.activeDm.initials}
-          tint={props.activeDm.tint}
-          avatarUrl={props.activeDm.avatarUrl}
-          size="sm"
-        />
-        <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap text-ink">
-          {props.activeDm.name}
-        </span>
-        <span className="truncate text-[12.5px] text-ink-muted">· {props.subtitle}</span>
-      </>
-    );
+type Face = Pick<DirectMessageThread, "initials" | "tint" | "avatarUrl" | "presence">;
+
+const APP_NAME = { teams: "Microsoft Teams", slack: "Slack" };
+
+/** Who or what a conversation is with, and the app and workspace it is in. */
+interface ChatHeading {
+  readonly name: string;
+  readonly source: "teams" | "slack";
+  readonly workspaceName: string;
+  /** Absent for a channel. */
+  readonly face?: Face | undefined;
+}
+
+function HeadingFace({ face }: { readonly face: Face | undefined }) {
+  if (face === undefined) {
+    return <Hash size={17} strokeWidth={2.2} aria-hidden="true" className="text-ink-muted" />;
   }
-  if (props.channelId.length === 0) {
-    return <span className="text-[15px] font-semibold text-ink">Chats</span>;
+  if (face.initials === "" && face.avatarUrl === undefined) {
+    return <UserRound size={17} strokeWidth={2} aria-hidden="true" className="text-ink-muted" />;
   }
   return (
     <>
-      <ChannelEmblem channelId={props.channelId} size="sm" />
-      <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap text-ink">
-        {props.channelName}
-      </span>
-      {props.subtitle.length > 0 && (
-        <span className="truncate text-[12.5px] text-ink-muted">· {props.subtitle}</span>
-      )}
+      <AvatarBadge initials={face.initials} tint={face.tint} avatarUrl={face.avatarUrl} size="md" />
+      <PresenceMark presence={face.presence} />
     </>
   );
 }
 
-/** Header bar for `ChatStreamView` showing channel/DM title and the details toggle. */
+/** Top line of a conversation. Its name stands on the same edge as the messages under it. */
 export function ChatHeaderBar(props: {
-  readonly activeDm: DirectMessageThread | null;
-  readonly channelId: string;
-  readonly channelName: string;
-  readonly subtitle: string;
-  readonly showsDetails: boolean;
-  readonly onOpenSearch: () => void;
-  readonly onToggleDetails: () => void;
+  readonly heading: ChatHeading | undefined;
+  /** Buttons on the right. */
+  readonly children: ReactNode;
 }) {
-  const btnCls = (active: boolean) =>
-    `airdust-press inline-flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[7px] ${
-      active
-        ? "bg-surface-selected text-ink"
-        : "text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
-    }`;
+  const { heading } = props;
   return (
-    <header className="flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-hairline px-6">
-      <div className="inline-flex min-w-0 items-center gap-2.5">
-        <ChatHeaderTitle
-          activeDm={props.activeDm}
-          channelId={props.channelId}
-          channelName={props.channelName}
-          subtitle={props.subtitle}
-        />
-      </div>
-      {props.channelId.length > 0 && (
-        <div className="inline-flex shrink-0 items-center gap-1">
-          <IconTooltip label="Search" shortcut="⌘K">
-            <button
-              type="button"
-              onClick={props.onOpenSearch}
-              aria-label="Search"
-              className={btnCls(false)}
-            >
-              <Search size={15.5} strokeWidth={1.85} />
-            </button>
-          </IconTooltip>
-          {props.activeDm === null && (
-            <IconTooltip label="Channel details">
-              <button
-                type="button"
-                onClick={props.onToggleDetails}
-                aria-label="Channel details"
-                className={btnCls(props.showsDetails)}
-              >
-                <Info size={15.5} strokeWidth={1.85} />
-              </button>
-            </IconTooltip>
-          )}
+    <header
+      className={`flex h-[54px] shrink-0 items-center justify-between gap-4 border-b border-hairline pr-4 ${CHAT_COLUMN_START}`}
+    >
+      {heading !== undefined && (
+        <div className="grid min-w-0 flex-1 grid-cols-[40px_repeat(2,minmax(0,max-content))] items-center">
+          <span className="flex items-center">
+            <span className="relative inline-flex h-7 w-7 items-center justify-center">
+              <HeadingFace face={heading.face} />
+            </span>
+          </span>
+          <h2 className="truncate text-[15px] font-semibold text-ink">{heading.name}</h2>
+          <span className="ml-3 flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-muted">
+            <span role="img" aria-label={APP_NAME[heading.source]} title={APP_NAME[heading.source]}>
+              <SourceBrandIcon kind={heading.source} size={17} />
+            </span>
+            <span className="truncate">{heading.workspaceName}</span>
+          </span>
         </div>
       )}
+      <div className="ml-auto inline-flex shrink-0 items-center gap-1">{props.children}</div>
     </header>
   );
 }
