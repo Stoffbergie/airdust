@@ -96,6 +96,17 @@ export function upsertChatContainer(store: StoreDb, conv: SyncedChatContainer): 
   return true;
 }
 
+/** Changes only the name of a stored conversation, and returns whether it was another one. */
+export function renameChatContainer(store: StoreDb, conv: SyncedChatContainer): boolean {
+  const containerId = buildChatContainerId(conv.accountId, conv.externalId);
+  const result = store.db
+    .prepare(`UPDATE containers SET name = ? WHERE id = ? AND name != ?`)
+    .run(conv.name, containerId, conv.name);
+  if (Number(result.changes) === 0) return false;
+  if (conv.kind === "dm") upsertDmIdentity(store, conv, containerId);
+  return true;
+}
+
 /** Reads the name a conversation was last shown under. */
 export function readStoredChatName(store: StoreDb, containerId: string): string | undefined {
   return sqlGet<{ readonly name: string }>(

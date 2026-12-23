@@ -2,7 +2,11 @@
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readChatContainerMeta } from "./chatContainerMeta.ts";
 import { buildChatContainerId, hideLeftChatContainers } from "./chatContainerStore.ts";
-import { storeChatPage, storeListedConversation } from "./chatConversationSync.ts";
+import {
+  renameListedConversation,
+  storeChatPage,
+  storeListedConversation,
+} from "./chatConversationSync.ts";
 import type {
   ChatDriver,
   ChatListing,
@@ -172,6 +176,31 @@ function storeListing(store: StoreDb, driver: ChatDriver, listing: ChatListing):
   });
 }
 
+interface ChatAccountSyncOptions {
+  readonly isStillOn: () => boolean;
+  readonly onStored?: (() => void) | undefined;
+}
+
+/** Stores the list at once, and new names when people without one were found. */
+async function storeNamedListing(
+  store: StoreDb,
+  driver: ChatDriver,
+  listing: ChatListing,
+  { isStillOn, onStored }: ChatAccountSyncOptions,
+): Promise<boolean> {
+  const listed = storeListing(store, driver, listing);
+  onStored?.();
+  const hasFoundNames = await listing.findNames?.();
+  if (hasFoundNames !== true || !isStillOn()) return listed;
+  const renamed = store.transaction(() =>
+    listing.conversations.filter((conversation) =>
+      renameListedConversation(store, driver, conversation),
+    ),
+  );
+  if (renamed.length > 0) onStored?.();
+  return renamed.length > 0 || listed;
+}
+
 /**
  * Reads what changed in one tenant or workspace and downloads only that. Stops when the account
  * cannot be read, keeps what already arrived, and picks up the rest in the next pass.
@@ -179,10 +208,7 @@ function storeListing(store: StoreDb, driver: ChatDriver, listing: ChatListing):
 export async function syncChatAccount(
   store: StoreDb,
   driver: ChatDriver,
-  options: {
-    readonly isStillOn: () => boolean;
-    readonly onStored?: (() => void) | undefined;
-  },
+  options: ChatAccountSyncOptions,
 ): Promise<ChatAccountSyncResult> {
   if (isChatAccountPaused(driver.accountId)) return { changed: false, problem: "rate_limited" };
   let changed = false;
@@ -190,8 +216,8 @@ export async function syncChatAccount(
     const listing = await driver.listConversations();
     rememberChatListing(driver, listing.conversations);
     const isAwaited = endWaitForChatConversations(listing.conversations);
-    changed = storeListing(store, driver, listing) || isAwaited || listing.hasNewNames === true;
-    options.onStored?.();
+    const listingChanged = await storeNamedListing(store, driver, listing, options);
+    changed = listingChanged || isAwaited || listing.hasNewNames === true;
     const eligible = listing.conversations.filter(
       (listed) => !failedLastPass.delete(containerIdOf(listed)),
     );

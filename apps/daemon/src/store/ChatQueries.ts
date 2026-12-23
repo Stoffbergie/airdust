@@ -18,6 +18,7 @@ import {
   formatChatMessageTime,
 } from "./chatTimeLabels.ts";
 import { formatBytesLabel, sqlAll, sqlGet } from "./queryRows.ts";
+import { isUnnamedChat } from "./unnamedChat.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
 
@@ -107,7 +108,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     workspaceName: r.workspace_name,
     name: r.name,
     email: r.value_norm ?? undefined,
-    initials: r.initials ?? r.name.slice(0, 2).toUpperCase(),
+    initials: isUnnamedChat(r.name) ? "" : (r.initials ?? r.name.slice(0, 2).toUpperCase()),
     tint: (r.tint ?? "a") as AvatarTint,
     avatarUrl: r.avatar_url ?? undefined,
     preview: r.topic,

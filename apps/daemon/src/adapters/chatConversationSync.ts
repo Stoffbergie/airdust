@@ -8,6 +8,7 @@ import {
 } from "./chatContainerMeta.ts";
 import {
   buildChatContainerId,
+  renameChatContainer,
   showListedChatContainer,
   type SyncedChatContainer,
   upsertChatContainer,
@@ -92,6 +93,20 @@ function storeListedMeta(
     updateChatContainerMeta(store, containerId, next);
   }
   return known;
+}
+
+/** Gives a stored conversation the name its people have now, and returns whether that is new. */
+export function renameListedConversation(
+  store: StoreDb,
+  driver: ChatDriver,
+  listed: ListedChatConversation,
+): boolean {
+  const container = nameFromStoredMessages(store, driver, listed);
+  const isRenamed = renameChatContainer(store, container);
+  if (isRenamed) {
+    refreshChatInboxRow(store, buildChatContainerId(container.accountId, container.externalId));
+  }
+  return isRenamed;
 }
 
 /** Stores what the provider's list says about one conversation, before downloading messages. */

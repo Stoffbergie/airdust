@@ -23,6 +23,8 @@ export interface ChatListing {
   readonly isComplete: boolean;
   /** True when names that came in late were put into stored messages. */
   readonly hasNewNames?: boolean | undefined;
+  /** Looks up people without a name, and returns whether `nameFrom` may now say more. */
+  readonly findNames?: (() => Promise<boolean>) | undefined;
 }
 
 /** Messages from one download, without gaps from `completeFromMs` on. */
