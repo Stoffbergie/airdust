@@ -1,6 +1,7 @@
 import { MessageSquare } from "lucide-react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
+import { useFirstUnread } from "../lib/useFirstUnread.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
@@ -13,6 +14,7 @@ interface ChatMessagesTimelineProps {
   readonly isLoaded: boolean;
   readonly isCovered: boolean;
   readonly messages: ReadonlyArray<ChatEntry>;
+  readonly readUpToMs: number | undefined;
   readonly hasConversations: boolean;
   readonly hasOlderMessages: boolean;
   readonly onLoadOlder: () => Promise<void>;
@@ -50,6 +52,30 @@ function NotConnected({ onOpenSources }: Pick<ChatMessagesTimelineProps, "onOpen
   );
 }
 
+/** One visit to a conversation. The line above the unread messages stays put until it ends. */
+function VisitedTimeline(props: ChatMessagesTimelineProps) {
+  const { messages } = props;
+  const firstUnread = useFirstUnread(props);
+  if (messages.length === 0) return <TimelineNote text="No messages yet." />;
+  return (
+    <ChatScrollArea
+      channelId={props.channelId}
+      isCovered={props.isCovered}
+      messages={messages}
+      hasOlderMessages={props.hasOlderMessages}
+      onLoadOlder={props.onLoadOlder}
+      openedMessage={props.focusedMessage}
+    >
+      <ChatMessageList
+        messages={messages}
+        firstUnreadId={firstUnread?.id}
+        focusedMessageId={props.focusedMessage?.messageId}
+        actions={props.actions}
+      />
+    </ChatScrollArea>
+  );
+}
+
 /** The messages of the picked conversation, or why there are none. */
 export function ChatMessagesTimeline(props: ChatMessagesTimelineProps) {
   if (props.channelId.length === 0) {
@@ -60,22 +86,5 @@ export function ChatMessagesTimeline(props: ChatMessagesTimelineProps) {
     );
   }
   if (!props.isLoaded) return <div className="flex-1" />;
-  if (props.messages.length === 0) return <TimelineNote text="No messages yet." />;
-  return (
-    <ChatScrollArea
-      key={props.channelId}
-      channelId={props.channelId}
-      isCovered={props.isCovered}
-      messages={props.messages}
-      hasOlderMessages={props.hasOlderMessages}
-      onLoadOlder={props.onLoadOlder}
-      openedMessage={props.focusedMessage}
-    >
-      <ChatMessageList
-        messages={props.messages}
-        focusedMessageId={props.focusedMessage?.messageId}
-        actions={props.actions}
-      />
-    </ChatScrollArea>
-  );
+  return <VisitedTimeline key={props.channelId} {...props} />;
 }
