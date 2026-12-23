@@ -184,8 +184,9 @@ async function fetchStaleThreads(args: {
       workspaceTeamId: channel.workspaceTeamId,
     };
     try {
-      const page = await fetchSlackThreadReplies(request, deps);
-      pages.push({ ...page, parentExternalId: root.externalId });
+      const { messages, completeFromMs } = await fetchSlackThreadReplies(request, deps);
+      const replies = messages.filter((message) => message.externalId !== root.externalId);
+      pages.push({ messages: replies, completeFromMs, parentExternalId: root.externalId });
     } catch (err) {
       if (classifyChatProblem(err) !== "refused") throw err;
     }

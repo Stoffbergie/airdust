@@ -32,6 +32,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       folderLabel={ws.activeMailFolder?.label ?? null}
       items={ws.visibleInboxItems}
       selectedItem={ws.selectedInboxItem}
+      hasNewerMention={ws.hasNewerMention}
       selectedKnowledgeItem={ws.selectedKnowledgeItem}
       mailFolder={ws.mailFolder}
       mailDetail={ws.mailDetail}
@@ -41,6 +42,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       rsvpHorizon={ws.rsvpHorizon}
       drafts={ws.drafts}
       chatMessages={ws.chatMessages}
+      revision={ws.revision}
       totalIndexedItems={ws.snapshot?.totalIndexedItems ?? 0}
       hasAccounts={ws.accounts.length > 0}
       readingFirstTime={readingFirstTime}
@@ -64,7 +66,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       onSetUnread={ws.setUnread}
       onChangeRsvp={ws.setInviteRsvp}
       onSendMailReply={ws.stageMailReply}
-      onSendChatMessage={(ch, body) => ws.stageChatMessage(ch, body)}
+      onSendChatMessage={(ch, body, parentId) => ws.stageChatMessage(ch, body, undefined, parentId)}
       onOpenSearch={() => ws.setActiveModal("command-palette")}
       onOpenCompose={() => ws.setActiveModal("compose")}
       onOpenSnooze={() => {
@@ -86,9 +88,9 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setSetupOrigin("onboarding");
         ws.setSetupStep("choose");
       }}
-      onOpenChannel={(channelId) => {
+      onOpenChannel={(channelId, threadParentId) => {
         ws.setActiveChannelId(channelId);
-        ws.setActiveThreadParentId(null);
+        ws.setActiveThreadParentId(threadParentId ?? null);
         ws.setSection("chats");
       }}
       onOpenCalendar={(eventId) => ws.navigateTo("calendar", eventId)}

@@ -16,6 +16,7 @@ import {
   markChatInboxRead,
   projectChatConversationToInbox,
   readAssumedReadMs,
+  readConnectedAtMs,
   refreshChatInboxRow,
 } from "./chatInboxProjection.ts";
 import { chatMessagePreview, type ParsedChatMessage } from "./chatMessage.ts";
@@ -118,6 +119,9 @@ function projectToInbox(
   },
 ): void {
   const { container, target } = args;
+  const readThreadsUpToMs = Math.min(args.readUpToMs, readConnectedAtMs(store, container.source));
+  const isOnlyInThread = (message: ParsedChatMessage) =>
+    message.parentExternalId !== undefined && message.isAlsoInChannel !== true;
   projectChatConversationToInbox(store, {
     source: container.source,
     accountId: container.accountId,
@@ -138,7 +142,8 @@ function projectToInbox(
       bodyText: chatMessagePreview(message),
       isMention: message.isMention,
       isSelf: target.isSelf(message.senderSubjectId),
-      isUnread: message.createdAtMs > args.readUpToMs,
+      isUnread:
+        message.createdAtMs > (isOnlyInThread(message) ? readThreadsUpToMs : args.readUpToMs),
     })),
   });
 }

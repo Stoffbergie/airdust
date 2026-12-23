@@ -3,6 +3,7 @@ import type { AvatarTint } from "@airdust/contracts";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 const SNIPPET_LENGTH = 180;
@@ -236,14 +237,23 @@ export function refreshChatInboxLabels(store: StoreDb): boolean {
   return changed;
 }
 
-/** Marks a conversation's inbox row read once its message has been read, wherever that happened. */
+/**
+ * Marks a conversation's inbox row read once its message has been read, wherever that happened.
+ * Leaves a reply alone that is only in its thread, because reading the conversation does not show
+ * it.
+ */
 export function markChatInboxRead(
   store: StoreDb,
   containerId: string,
   readUpToMs: number,
 ): boolean {
   const result = store.db
-    .prepare(`UPDATE inbox_items SET unread = 0 WHERE id = ? AND unread = 1 AND arrived_at <= ?`)
+    .prepare(
+      `UPDATE inbox_items SET unread = 0
+       WHERE id = ? AND unread = 1 AND arrived_at <= ?
+         AND NOT EXISTS (SELECT 1 FROM items i
+                         WHERE i.id = inbox_items.target_id AND NOT ${SHOWN_IN_CHANNEL_SQL})`,
+    )
     .run(buildChatInboxId(containerId), readUpToMs);
   return Number(result.changes) > 0;
 }

@@ -5,6 +5,7 @@ import type { InboxItemView } from "@airdust/contracts";
 import { isPutAway, orderForDisplay } from "./inboxItems.ts";
 import { useMailFolder } from "./useMailFolder.ts";
 import { useOpenedItemLoader } from "./useOpenedItemLoader.ts";
+import { useOpenInboxThread } from "./useOpenInboxThread.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import { type deriveSnapshotSlices, resolveOpenedSelection } from "./workspaceSlices.ts";
 
@@ -146,12 +147,14 @@ export function useInboxFeed(
     items: visibleInboxItems,
     revision,
   });
+  const { openItem, ...openThread } = useOpenInboxThread(selectedInboxItem);
 
   return {
     mailFolder: folder === null ? undefined : mailFolder,
     visibleInboxItems,
-    selectedInboxItem,
+    selectedInboxItem: openItem,
     selectedKnowledgeItem,
+    ...openThread,
     isListed: (id: string) => visibleInboxItems.some((item) => item.id === id),
     leaveList: (id: string) =>
       leaveList(id, { items: visibleInboxItems, openId: selectedInboxItem?.id }),

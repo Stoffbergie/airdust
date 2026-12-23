@@ -8,6 +8,7 @@ import {
   markProviderChatRead,
   refreshOpenedChat,
   refreshOpenedThread,
+  refreshThreadStart,
   retryOpenedThreadLater,
 } from "../adapters/chatReading.ts";
 import { sendHeldChat } from "../outbox/heldChat.ts";
@@ -25,7 +26,7 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
   return result;
 }
 
-/** Loads every reply of a thread, and returns whether its conversation can be reached. */
+/** Loads every message of a thread, and returns whether its conversation can be reached. */
 async function loadOpenedThread(
   ctx: DaemonRpcContext,
   channelId: string,
@@ -34,10 +35,16 @@ async function loadOpenedThread(
   const isReached = findUsableConversation(channelId) !== undefined;
   const thread = await refreshOpenedThread(ctx.store, channelId, parentId);
   if (thread.changed) ctx.onMutate();
-  if (isReached && thread.completeFromMs === Number.POSITIVE_INFINITY) {
+  if (!isReached) return false;
+  if (thread.completeFromMs === Number.POSITIVE_INFINITY) {
     throw new Error("The replies of this thread could not be loaded.");
   }
-  return isReached;
+  const start = await refreshThreadStart(ctx.store, channelId, parentId);
+  if (start.changed) ctx.onMutate();
+  if (start.completeFromMs > 0) {
+    throw new Error("Earlier messages in this thread could not be loaded.");
+  }
+  return true;
 }
 
 function chatClock(ctx: DaemonRpcContext): ChatClock {

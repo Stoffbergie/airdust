@@ -13,7 +13,8 @@ interface InboxItemDetailState {
   readonly mailDetail: MailThreadDetail | null;
   readonly failedMail: { readonly id: string; readonly attempt: number } | null;
   readonly rsvpHorizon: RsvpHorizonView | null;
-  readonly chatChannelId: string;
+  readonly chatInboxId: string;
+  readonly chatThreadParentId?: string | undefined;
   readonly chatMessages: ReadonlyArray<ChatMessageView>;
 }
 
@@ -22,7 +23,7 @@ const EMPTY_INBOX_DETAIL: InboxItemDetailState = {
   mailDetail: null,
   failedMail: null,
   rsvpHorizon: null,
-  chatChannelId: "",
+  chatInboxId: "",
   chatMessages: [],
 };
 
@@ -63,11 +64,12 @@ async function fetchInboxDetail(item: InboxItemView): Promise<Partial<InboxItemD
     return { rsvpHorizon };
   }
   if (item.kind === "channel" && item.channelId !== undefined) {
-    const chatMessages = await callDaemonRpc<ReadonlyArray<ChatMessageView>>("chat.getStream", {
-      channelId: item.channelId,
-      reachesBackToMs: item.arrivedAt,
-    });
-    return { chatChannelId: item.channelId, chatMessages };
+    const { channelId, threadParentId: parentId } = item;
+    const chatMessages = await callDaemonRpc<ReadonlyArray<ChatMessageView>>(
+      parentId === undefined ? "chat.getStream" : "chat.getThread",
+      { channelId, parentId, includeParent: true, reachesBackToMs: item.arrivedAt },
+    );
+    return { chatInboxId: item.id, chatThreadParentId: parentId, chatMessages };
   }
   return {};
 }
@@ -127,7 +129,8 @@ export function useInboxItemLoader(
     setRsvpHorizon: (rsvpHorizon: RsvpHorizonView | null) =>
       setState((prev) => ({ ...prev, rsvpHorizon })),
     inboxChatMessages:
-      selectedInboxItem?.kind === "channel" && selectedInboxItem.channelId === state.chatChannelId
+      selectedInboxItem?.id === state.chatInboxId &&
+      selectedInboxItem.threadParentId === state.chatThreadParentId
         ? state.chatMessages
         : [],
   };

@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
+import { findChatThreadRoot } from "./chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -107,16 +108,7 @@ function assertChatParentOwned(
   parentId?: string,
 ): void {
   if (parentId === undefined) return;
-  const parent = sqlGet<{ readonly container_id: string | null; readonly account_id: string }>(
-    store.db,
-    `SELECT container_id, account_id FROM items WHERE id = ?`,
-    parentId,
-  );
-  if (
-    parent === undefined ||
-    parent.container_id !== channelId ||
-    parent.account_id !== accountId
-  ) {
+  if (findChatThreadRoot(store, { channelId, accountId, parentId }) === undefined) {
     throw new Error("Thread parent does not belong to the selected channel and account");
   }
 }
