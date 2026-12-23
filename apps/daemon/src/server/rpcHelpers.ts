@@ -7,7 +7,7 @@ import type {
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
 import { reopenUnsentDraft } from "../store/DraftMutations.ts";
-import type { setInboxItemState } from "../store/InboxMutations.ts";
+import { setAbsentInboxItemState, type setInboxItemState } from "../store/InboxMutations.ts";
 import { queryInboxItemsByStates } from "../store/InboxQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -203,7 +203,8 @@ export function applyInboxUndo(
         throw new Error("Message is already being sent or has already been sent");
       }
     }
-    if (setState(store, { id, ...place }) === undefined) {
+    const target = { id, ...place };
+    if (setState(store, target) === undefined && !setAbsentInboxItemState(store, target)) {
       throw new Error("That item is no longer in Airdust");
     }
     reopenUnsentDraft(store, id);

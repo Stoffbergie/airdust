@@ -87,6 +87,13 @@ CREATE TABLE IF NOT EXISTS mail_writeback (
   PRIMARY KEY (inbox_id, aspect)
 );
 
+CREATE TABLE IF NOT EXISTS mail_moved_conversations (
+  account_id TEXT NOT NULL,
+  message_key TEXT NOT NULL,
+  inbox_id TEXT NOT NULL,
+  PRIMARY KEY (account_id, message_key, inbox_id)
+);
+
 CREATE TABLE IF NOT EXISTS inbox_items (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL,

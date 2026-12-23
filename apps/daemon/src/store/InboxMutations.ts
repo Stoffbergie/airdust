@@ -62,6 +62,29 @@ export function setInboxItemState(
   return previous;
 }
 
+/**
+ * Changes what was decided about a conversation that Apple Mail has yet to read into a rebuilt
+ * index, for when it is back. Returns false when it is not waiting for that.
+ */
+export function setAbsentInboxItemState(
+  store: StoreDb,
+  options: InboxPlace & { readonly id: string },
+): boolean {
+  const updated = store.db
+    .prepare(
+      `UPDATE local_triage_intent SET state = ?, snoozed_until = ?, snooze_label = ?, updated_at = ?
+       WHERE inbox_id = ? AND inbox_id IN (SELECT inbox_id FROM mail_moved_conversations)`,
+    )
+    .run(
+      options.state,
+      options.snoozedUntil ?? null,
+      options.snoozeLabel ?? null,
+      Date.now(),
+      options.id,
+    );
+  return updated.changes > 0;
+}
+
 /** Reopens any snoozed inbox items whose `snoozed_until` timestamp is due (`<= nowMs`). */
 export function wakeDueSnoozedItems(store: StoreDb, nowMs: number): number {
   const woken = store.transaction(() => {

@@ -134,14 +134,19 @@ export function makeThreadAndInboxIds(
 ): { readonly threadId: string; readonly inboxId: string } {
   if (isFixture) {
     return {
-      threadId: `mail-conv-${String(env.conversationId)}`,
-      inboxId: `mail-${String(env.conversationId)}`,
+      threadId: `mail-conv-${env.conversationId}`,
+      inboxId: `mail-${env.conversationId}`,
     };
   }
   return {
-    threadId: `mail:${env.accountId}:conv-${String(env.conversationId)}`,
-    inboxId: `mail:${env.accountId}:${String(env.conversationId)}`,
+    threadId: `mail:${env.accountId}:conv-${env.conversationId}`,
+    inboxId: `mail:${env.accountId}:${env.conversationId}`,
   };
+}
+
+/** The inbox row id that goes with a synced mail thread id. */
+export function inboxIdOfThread(threadId: string): string {
+  return threadId.replace(/:conv-([^:]+)$/, ":$1");
 }
 
 const PERSONAL_MAIL_DOMAINS = new Set([

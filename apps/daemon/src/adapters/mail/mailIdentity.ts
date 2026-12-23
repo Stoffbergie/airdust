@@ -9,16 +9,45 @@ export interface StoredMailIdentity {
   readonly created_at: number;
 }
 
+/** Whether a message has no Message-ID and goes by a number of Apple Mail's index instead. */
+export function isNumberedMessageId(messageId: string): boolean {
+  return /^<global-\d+@airdust\.local>$/.test(messageId);
+}
+
+function identityOf(
+  accountId: string,
+  messageId: string,
+  senderEmail: string,
+  receivedAt: number,
+): string {
+  return JSON.stringify([accountId, messageId, senderEmail.toLowerCase(), receivedAt]);
+}
+
+/** Names a stored message by what it is, whatever number it has. */
+export function identityOfStored(stored: StoredMailIdentity): string {
+  return identityOf(stored.account_id, stored.global_key, stored.sender_email, stored.created_at);
+}
+
+/** Names a message of Apple Mail's index the same way. */
+export function identityOfCurrent(env: MailEnvelopeRecord): string {
+  return identityOf(env.accountId, env.rfcMessageId, env.senderEmail, env.dateReceivedMs);
+}
+
 /**
  * Whether Apple Mail's row is the stored message. Its number alone does not say so, because a
- * rebuilt index gives the same numbers to other messages. A Message-ID alone does not either,
- * because scanners and report senders use the same one again.
+ * rebuilt index gives the same numbers to other messages. Neither does its Message-ID, because
+ * scanners and report senders use one for everything they send.
  */
 export function isSameMessage(stored: StoredMailIdentity, env: MailEnvelopeRecord): boolean {
-  return (
-    stored.account_id === env.accountId &&
-    stored.global_key === env.rfcMessageId &&
-    stored.sender_email.toLowerCase() === env.senderEmail.toLowerCase() &&
-    stored.created_at === env.dateReceivedMs
-  );
+  return identityOfStored(stored) === identityOfCurrent(env);
+}
+
+/** Whether Apple Mail's row is the stored message with a Message-ID or sender Mail lacked before. */
+export function isCompletedMessage(stored: StoredMailIdentity, env: MailEnvelopeRecord): boolean {
+  const completed = {
+    ...stored,
+    global_key: isNumberedMessageId(stored.global_key) ? env.rfcMessageId : stored.global_key,
+    sender_email: stored.sender_email || env.senderEmail,
+  };
+  return isSameMessage(completed, env);
 }
