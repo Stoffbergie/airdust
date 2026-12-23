@@ -10,13 +10,8 @@ import {
   extractEmailAliasAddresses,
   extractPlistEmails,
 } from "./appleAccountsPlist.ts";
-import { decodeUrlSegment, isInboxPath } from "./mailPaths.ts";
-
-/** Full non-deleted and inbox-active message ROWID sets from Apple Mail's `Envelope Index`. */
-export interface MailMembershipSets {
-  readonly activeRowIds: ReadonlySet<string>;
-  readonly inboxRowIds: ReadonlySet<string>;
-}
+import { hasTable } from "./envelopeReader.ts";
+import { decodeUrlSegment } from "./mailPaths.ts";
 
 /** One discovered Apple Mail account resolved against macOS `Accounts4.sqlite`. */
 export interface ResolvedAppleMailAccount {
@@ -128,49 +123,48 @@ function readAccounts4Map(accountsDbPath: string): Map<string, Accounts4Entry> {
   return out;
 }
 
-function inferEmailFromEnvelopeIndex(db: DatabaseSync, rawSegment: string): string | null {
-  try {
-    const hasRecipients =
-      db
-        .prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recipients'`)
-        .get() !== undefined;
-    if (hasRecipients) {
-      const row = sqlGet<{ readonly addr: string }>(
-        db,
-        `SELECT a.address AS addr, COUNT(*) AS cnt
-         FROM messages m
-         JOIN mailboxes mb ON mb.ROWID = m.mailbox
-         JOIN recipients r ON r.message = m.ROWID
-         JOIN addresses a ON a.ROWID = r.address
-         WHERE mb.url LIKE ? AND m.deleted = 0 AND a.address LIKE '%@%'
-         GROUP BY lower(a.address)
-         ORDER BY cnt DESC
-         LIMIT 1`,
-        `%://${rawSegment}/%`,
-      );
-      if (row?.addr !== undefined && EMAIL_RE.test(row.addr.trim())) {
-        return row.addr.trim();
-      }
-    }
-    const sentRow = sqlGet<{ readonly addr: string }>(
-      db,
-      `SELECT a.address AS addr, COUNT(*) AS cnt
-       FROM messages m
-       JOIN mailboxes mb ON mb.ROWID = m.mailbox
-       JOIN addresses a ON a.ROWID = m.sender
-       WHERE mb.url LIKE ? AND lower(mb.url) LIKE '%sent%' AND m.deleted = 0 AND a.address LIKE '%@%'
-       GROUP BY lower(a.address)
-       ORDER BY cnt DESC
-       LIMIT 1`,
-      `%://${rawSegment}/%`,
-    );
-    if (sentRow?.addr !== undefined && EMAIL_RE.test(sentRow.addr.trim())) {
-      return sentRow.addr.trim();
-    }
-  } catch {
-    return null;
-  }
-  return null;
+const ADDRESS_SAMPLE_SIZE = 300;
+
+const SENT_MAILBOX_URL = /\/sent(?:%20(?:messages|items|mail))?(?:\.mbox)?$/i;
+
+/** Finds the address seen most often in the newest messages of some mailboxes. */
+function mostCommonAddress(
+  db: DatabaseSync,
+  mailboxIds: ReadonlyArray<number>,
+  addressJoin: string,
+): string | undefined {
+  const row = sqlGet<{ readonly addr: string }>(
+    db,
+    `SELECT a.address AS addr
+     FROM (SELECT ROWID, sender FROM messages
+           WHERE deleted = 0 AND mailbox IN (${mailboxIds.join(",")})
+           ORDER BY ROWID DESC LIMIT ${String(ADDRESS_SAMPLE_SIZE)}) m
+     ${addressJoin}
+     WHERE a.address LIKE '%@%'
+     GROUP BY lower(a.address) ORDER BY count(*) DESC LIMIT 1`,
+  );
+  const address = row?.addr.trim();
+  return address !== undefined && EMAIL_RE.test(address) ? address : undefined;
+}
+
+function inferEmailFromEnvelopeIndex(db: DatabaseSync, rawSegment: string): string | undefined {
+  const mailboxes = sqlAll<{ readonly rowId: number; readonly url: string }>(
+    db,
+    `SELECT ROWID AS rowId, url FROM mailboxes WHERE lower(url) LIKE ?`,
+    `%://${rawSegment.toLowerCase()}/%`,
+  );
+  const sent = mailboxes.filter((mailbox) => SENT_MAILBOX_URL.test(mailbox.url));
+  const sender = mostCommonAddress(
+    db,
+    sent.map((mailbox) => mailbox.rowId),
+    `JOIN addresses a ON a.ROWID = m.sender`,
+  );
+  if (sender !== undefined || !hasTable(db, "recipients")) return sender;
+  return mostCommonAddress(
+    db,
+    mailboxes.map((mailbox) => mailbox.rowId),
+    `JOIN recipients r ON r.message = m.ROWID JOIN addresses a ON a.ROWID = r.address`,
+  );
 }
 
 function buildDiscoveredAccount(
@@ -185,7 +179,7 @@ function buildDiscoveredAccount(
   const inferred =
     resolved === undefined && UUID_RE.test(rawSegment)
       ? inferEmailFromEnvelopeIndex(db, rawSegment)
-      : null;
+      : undefined;
   const email = resolved?.email ?? inferred ?? rawSegment;
   return {
     accountId,
@@ -202,100 +196,25 @@ function buildDiscoveredAccount(
  * recipients.
  */
 export function discoverAppleMailAccounts(
-  indexPath: string,
+  db: DatabaseSync,
   accountsDbPath = NodePath.join(NodeOS.homedir(), "Library", "Accounts", "Accounts4.sqlite"),
 ): Map<string, ResolvedAppleMailAccount> {
   const result = new Map<string, ResolvedAppleMailAccount>();
   const accounts4 = readAccounts4Map(accountsDbPath);
-  const db = new DatabaseSync(indexPath, { readOnly: true, timeout: 2000 });
-  try {
-    const rows = sqlAll<{ readonly url: string }>(
-      db,
-      `SELECT DISTINCT url FROM mailboxes WHERE url IS NOT NULL`,
-    );
-    for (const row of rows) {
-      const match = /^([a-z0-9+.-]+):\/\/([^/]+)\//i.exec(row.url);
-      if (match?.[1] === undefined || match[2] === undefined) continue;
-      if (match[1].toLowerCase() === "local") continue;
-      const rawSegment = decodeUrlSegment(match[2]);
-      const accountId = rawSegment.includes("@")
-        ? `mail:${rawSegment.toLowerCase()}`
-        : `mail:uuid:${rawSegment}`;
-      if (result.has(accountId)) continue;
-      result.set(accountId, buildDiscoveredAccount(db, rawSegment, accounts4));
-    }
-  } finally {
-    db.close();
+  const rows = sqlAll<{ readonly url: string }>(
+    db,
+    `SELECT DISTINCT url FROM mailboxes WHERE url IS NOT NULL`,
+  );
+  for (const row of rows) {
+    const match = /^([a-z0-9+.-]+):\/\/([^/]+)\//i.exec(row.url);
+    if (match?.[1] === undefined || match[2] === undefined) continue;
+    if (match[1].toLowerCase() === "local") continue;
+    const rawSegment = decodeUrlSegment(match[2]);
+    const accountId = rawSegment.includes("@")
+      ? `mail:${rawSegment.toLowerCase()}`
+      : `mail:uuid:${rawSegment}`;
+    if (result.has(accountId)) continue;
+    result.set(accountId, buildDiscoveredAccount(db, rawSegment, accounts4));
   }
   return result;
-}
-
-const PURGED_MAILBOX_PATTERN =
-  /(?:^|\/)(?:\[gmail\]\/)?(?:trash|deleted messages|deleted items|bin|junk|spam|bulk|junk email|drafts?)(?:\.mbox)?$/i;
-
-function collectMailboxGroups(db: DatabaseSync): {
-  readonly survivingIds: Array<number>;
-  readonly inboxIds: Array<number>;
-} {
-  const survivingIds: Array<number> = [];
-  const inboxIds: Array<number> = [];
-  for (const mb of sqlAll<{ readonly id: number; readonly url: string }>(
-    db,
-    `SELECT ROWID AS id, url FROM mailboxes WHERE url IS NOT NULL`,
-  )) {
-    const m = /^([a-z0-9+.-]+):\/\/([^/]+)\/(.+)$/i.exec(mb.url);
-    if (m?.[1] === undefined || m[3] === undefined || m[1].toLowerCase() === "local") continue;
-    const decodedPath = decodeUrlSegment(m[3]);
-    if (PURGED_MAILBOX_PATTERN.test(decodedPath)) continue;
-    const mbId = Math.trunc(mb.id);
-    survivingIds.push(mbId);
-    if (isInboxPath(decodedPath)) inboxIds.push(mbId);
-  }
-  return { survivingIds, inboxIds };
-}
-
-/** Reads full non-deleted surviving mail and inbox-active ROWID sets from `Envelope Index`. */
-export function readActiveMailMembership(indexPath: string): MailMembershipSets {
-  const db = new DatabaseSync(indexPath, { readOnly: true, timeout: 2000 });
-  try {
-    const { survivingIds, inboxIds } = collectMailboxGroups(db);
-    const activeRowIds = new Set<string>();
-    const inboxRowIds = new Set<string>();
-    if (survivingIds.length === 0) return { activeRowIds, inboxRowIds };
-    for (const row of sqlAll<{ readonly rowId: number }>(
-      db,
-      `SELECT ROWID AS rowId FROM messages WHERE deleted = 0 AND mailbox IN (${survivingIds.join(",")})`,
-    )) {
-      activeRowIds.add(String(row.rowId));
-    }
-    if (inboxIds.length === 0) return { activeRowIds, inboxRowIds };
-    const inboxIdList = inboxIds.join(",");
-    const addInbox = (rows: ReadonlyArray<{ readonly rowId: number }>) => {
-      for (const row of rows) {
-        const idStr = String(row.rowId);
-        if (activeRowIds.has(idStr)) inboxRowIds.add(idStr);
-      }
-    };
-    addInbox(
-      sqlAll<{ readonly rowId: number }>(
-        db,
-        `SELECT ROWID AS rowId FROM messages WHERE deleted = 0 AND mailbox IN (${inboxIdList})`,
-      ),
-    );
-    const hasLabels =
-      db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'labels'`).get() !==
-      undefined;
-    if (hasLabels) {
-      addInbox(
-        sqlAll<{ readonly rowId: number }>(
-          db,
-          `SELECT m.ROWID AS rowId FROM labels l JOIN messages m ON m.ROWID = l.message_id
-           WHERE m.deleted = 0 AND l.mailbox_id IN (${inboxIdList})`,
-        ),
-      );
-    }
-    return { activeRowIds, inboxRowIds };
-  } finally {
-    db.close();
-  }
 }

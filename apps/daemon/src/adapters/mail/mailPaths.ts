@@ -3,9 +3,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-export const EXCLUDED_MAILBOX_PATTERN =
-  /(?:^|\/)(?:\[gmail\]\/)?(?:trash|deleted(?:%20|\s)+messages|deleted(?:%20|\s)+items|junk|spam|bulk|drafts|archive|sent(?:%20|\s)+messages|sent(?:%20|\s)+mail|sent)(?:\.mbox)?$/i;
-
 const INBOX_PATH_PATTERN = /(?:^|\/)inbox(?:\.mbox)?$/i;
 
 /** Whether a decoded Apple Mail mailbox path is an inbox, at the top level or nested. */
@@ -21,15 +18,18 @@ export function decodeUrlSegment(segment: string): string {
   }
 }
 
-export function buildMailboxRelPath(accountSegment: string, rawMailboxPath: string): string {
-  const segments = rawMailboxPath
+/** Folder below the version root where Apple Mail keeps the messages of a mailbox URL. */
+export function mailboxDirectory(mailboxUrl: string): string {
+  const segments = mailboxUrl
+    .replace(/^[a-z0-9+.-]+:\/\//i, "")
     .split("/")
-    .filter((s) => s.length > 0)
-    .map((s) => {
-      const decoded = decodeUrlSegment(s);
-      return decoded.endsWith(".mbox") ? decoded : `${decoded}.mbox`;
-    });
-  return NodePath.join(decodeUrlSegment(accountSegment), ...segments);
+    .filter((segment) => segment.length > 0)
+    .map(decodeUrlSegment);
+  const [account = "", ...folders] = segments;
+  return NodePath.join(
+    account,
+    ...folders.map((name) => (name.endsWith(".mbox") ? name : `${name}.mbox`)),
+  );
 }
 
 /** Locates the highest `V<N>/MailData/Envelope Index` under a Mail root directory. */

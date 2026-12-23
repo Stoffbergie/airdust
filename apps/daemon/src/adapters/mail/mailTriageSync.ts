@@ -1,10 +1,10 @@
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
-import { forgetFinishedMailMove, settleFinishedMailMoves } from "../../store/MailWritebackQueue.ts";
+import { forgetFinishedMailMove } from "../../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
-import type { MailMembershipSets } from "./mailMetadata.ts";
+import { mailItemId } from "./mailIngest.ts";
 import { makeThreadAndInboxIds, personMeta } from "./mailSyncHelpers.ts";
 
 export function resolveStartCutoffMs(store: StoreDb, nowMs: number): number {
@@ -115,97 +115,101 @@ function resolveMailTriageState(
   return { state: triage.state, unread: triage.unread_override ?? provider.unread, flagged };
 }
 
-export function upsertMailInboxRow(store: StoreDb, options: MailThreadSync): void {
-  const { messages, nowMs, isFixture } = options;
-  const newest = [...messages].sort((a, b) => b.dateReceivedMs - a.dateReceivedMs)[0];
-  if (newest === undefined) return;
-  const { threadId, inboxId } = makeThreadAndInboxIds(newest, isFixture);
-  const meta = personMeta(newest.senderEmail, newest.senderName, isFixture);
-  const triage = resolveMailTriageState(store, { ...options, inboxId, newest });
+/** Row values Airdust shows for a conversation, in the order the upsert binds them. */
+interface MailInboxRow {
+  readonly account_id: string;
+  readonly account_label: string;
+  readonly target_id: string;
+  readonly thread_id: string;
+  readonly sender: string;
+  readonly title: string;
+  readonly snippet: string;
+  readonly time_label: string;
+  readonly group_label: string;
+  readonly arrived_at: number;
+  readonly initials: string;
+  readonly tint: string;
+  readonly avatar_url: string | null;
+  readonly state: string;
+  readonly unread: number;
+  readonly flagged: number;
+}
+
+function writeInboxRow(store: StoreDb, inboxId: string, row: MailInboxRow, nowMs: number): boolean {
+  const columns = Object.keys(row);
+  const values = Object.values(row) as Array<string | number | null>;
+  const existing = sqlGet<Record<string, string | number | null>>(
+    store.db,
+    `SELECT ${columns.join(", ")} FROM inbox_items WHERE id = ?`,
+    inboxId,
+  );
+  if (existing !== undefined && columns.every((name, i) => existing[name] === values[i])) {
+    return false;
+  }
+  store.db
+    .prepare(
+      `INSERT INTO inbox_items(id, source, kind, ${columns.join(", ")})
+       VALUES (?, 'mail', 'mail', ${columns.map(() => "?").join(", ")})
+       ON CONFLICT(id) DO UPDATE SET
+         ${columns.map((name) => `${name} = excluded.${name}`).join(", ")}, rev = rev + 1`,
+    )
+    .run(inboxId, ...values);
   store.db
     .prepare(
       `INSERT OR REPLACE INTO handles(handle, kind, account_id, source, target_id, updated_at)
        VALUES (?, 'mail', ?, 'mail', ?, ?)`,
     )
-    .run(`airdust:mail/${inboxId}`, newest.accountId, inboxId, nowMs);
-  const accountRow = sqlGet<{ readonly label: string }>(
+    .run(`airdust:mail/${inboxId}`, row.account_id, inboxId, nowMs);
+  return true;
+}
+
+/** Brings one conversation's inbox row up to date, given its messages newest first. */
+export function syncMailInboxRow(store: StoreDb, options: MailThreadSync): boolean {
+  const { messages, nowMs, isFixture } = options;
+  const newest = messages[0];
+  if (newest === undefined) return false;
+  const { threadId, inboxId } = makeThreadAndInboxIds(newest, isFixture);
+  const meta = personMeta(newest.senderEmail, newest.senderName, isFixture);
+  const account = sqlGet<{ readonly label: string; readonly address: string }>(
     store.db,
-    `SELECT label FROM accounts WHERE id = ?`,
+    `SELECT label, address FROM accounts WHERE id = ?`,
     newest.accountId,
   );
-  store.db
-    .prepare(
-      `INSERT OR REPLACE INTO inbox_items(
-         id, account_id, account_label, source, kind, target_id, thread_id, sender, title,
-         snippet, time_label, group_label, arrived_at, initials, tint, avatar_url, state,
-         unread, flagged
-       ) VALUES (?, ?, ?, 'mail', 'mail', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      inboxId,
-      newest.accountId,
-      accountRow?.label || newest.accountAddress,
-      `mail-row-${String(newest.rowId)}`,
-      threadId,
-      newest.senderName,
-      newest.subject,
-      newest.summary,
-      formatClock(newest.dateReceivedMs, isFixture),
-      formatDayLabel(newest.dateReceivedMs, nowMs, isFixture),
-      newest.dateReceivedMs,
-      meta.initials,
-      meta.tint,
-      meta.avatar ?? null,
-      triage.state,
-      triage.unread,
-      triage.flagged,
-    );
+  const triage = resolveMailTriageState(store, { ...options, inboxId, newest });
+  return writeInboxRow(
+    store,
+    inboxId,
+    {
+      account_id: newest.accountId,
+      account_label: account?.label || account?.address || newest.accountId,
+      target_id: mailItemId(newest.rowId),
+      thread_id: threadId,
+      sender: newest.senderName,
+      title: newest.subject,
+      snippet: newest.summary,
+      time_label: formatClock(newest.dateReceivedMs, isFixture),
+      group_label: formatDayLabel(newest.dateReceivedMs, nowMs, isFixture),
+      arrived_at: newest.dateReceivedMs,
+      initials: meta.initials,
+      tint: meta.tint,
+      avatar_url: meta.avatar ?? null,
+      ...triage,
+    },
+    nowMs,
+  );
 }
 
-/** Apple Mail reuses row numbers after an index rebuild, possibly for another account's message. */
-export function removeItemOfOtherAccount(store: StoreDb, itemId: string, accountId: string): void {
-  const stored = sqlGet<{ readonly account_id: string }>(
+/** Drops inbox rows whose conversation no longer has a message in the inbox. */
+export function removeStaleInboxRows(store: StoreDb, currentIds: ReadonlySet<string>): number {
+  let removed = 0;
+  for (const row of sqlAll<{ readonly id: string }>(
     store.db,
-    `SELECT account_id FROM items WHERE id = ?`,
-    itemId,
-  );
-  if (stored !== undefined && stored.account_id !== accountId) {
-    store.deleteItem(itemId);
-  }
-}
-
-export function reconcileRemovedMailRows(
-  store: StoreDb,
-  membership: MailMembershipSets,
-  indexReadAt: number,
-): void {
-  const existingItems = sqlAll<{ readonly id: string; readonly external_id: string }>(
-    store.db,
-    `SELECT id, external_id FROM items WHERE source = 'mail' AND kind = 'mail'`,
-  );
-  for (const row of existingItems) {
-    if (!membership.activeRowIds.has(row.external_id)) {
-      store.deleteItem(row.id);
-    }
-  }
-  const survivingInboxThreads = new Set<string>();
-  for (const row of sqlAll<{ readonly external_id: string; readonly thread_id: string }>(
-    store.db,
-    `SELECT external_id, thread_id FROM items WHERE source = 'mail' AND kind = 'mail'`,
+    `SELECT id FROM inbox_items WHERE source = 'mail' AND kind = 'mail'`,
   )) {
-    if (membership.inboxRowIds.has(row.external_id)) {
-      survivingInboxThreads.add(row.thread_id);
-    }
+    if (currentIds.has(row.id)) continue;
+    store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(row.id);
+    store.db.prepare(`DELETE FROM handles WHERE handle = ?`).run(`airdust:mail/${row.id}`);
+    removed += 1;
   }
-  const existingInbox = sqlAll<{
-    readonly id: string;
-    readonly thread_id: string;
-  }>(store.db, `SELECT id, thread_id FROM inbox_items WHERE source = 'mail' AND kind = 'mail'`);
-  for (const row of existingInbox) {
-    if (!survivingInboxThreads.has(row.thread_id)) {
-      store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(row.id);
-      store.db.prepare(`DELETE FROM handles WHERE handle = ?`).run(`airdust:mail/${row.id}`);
-    }
-  }
-  settleFinishedMailMoves(store, indexReadAt);
+  return removed;
 }

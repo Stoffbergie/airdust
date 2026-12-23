@@ -9,15 +9,12 @@ import * as NodeZlib from "node:zlib";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { parseEmlxBuffer } from "../adapters/mail/emlxParser.ts";
-import {
-  captureSparseMailSnapshot,
-  diffSparseMailSnapshots,
-  resolveEmlxPath,
-} from "../adapters/mail/envelopeReader.ts";
+import { resolveEmlxPath } from "../adapters/mail/envelopeReader.ts";
 import { decodeNoteContent } from "../adapters/notes/noteContent.ts";
+import { syncMailFromDisk } from "../adapters/syncMailFromDisk.ts";
 import { DaemonServer } from "../server/DaemonServer.ts";
 import { queryCalendarEvents } from "./CalendarQueries.ts";
-import { sqlGet } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 import { runScopedSearch } from "./SearchEngine.ts";
 import { StoreDb } from "./StoreDb.ts";
 
@@ -63,12 +60,24 @@ function sendUnixRequest(options: {
   });
 }
 
-function createSampleEnvelopeDb(dbPath: string): DatabaseSync {
-  const db = new DatabaseSync(dbPath);
+function createSampleEnvelopeDb(mailRoot: string): DatabaseSync {
+  const dataDir = NodePath.join(mailRoot, "V10", "MailData");
+  NodeFS.mkdirSync(dataDir, { recursive: true });
+  const db = new DatabaseSync(NodePath.join(dataDir, "Envelope Index"));
   db.exec(`
-    CREATE TABLE messages (ROWID INTEGER PRIMARY KEY, flags INTEGER, mailbox INTEGER, read INTEGER, deleted INTEGER, flagged INTEGER);
+    CREATE TABLE messages (ROWID INTEGER PRIMARY KEY, global_message_id INTEGER, conversation_id INTEGER, sender INTEGER,
+      subject INTEGER, summary INTEGER, date_received INTEGER, mailbox INTEGER, read INTEGER, deleted INTEGER, flagged INTEGER);
+    CREATE TABLE mailboxes (ROWID INTEGER PRIMARY KEY, url TEXT);
     CREATE TABLE labels (message_id INTEGER, mailbox_id INTEGER);
-    INSERT INTO messages VALUES (1, 1, 10, 1, 0, 0), (2, 1, 10, 0, 0, 1);
+    CREATE TABLE addresses (ROWID INTEGER PRIMARY KEY, address TEXT, comment TEXT);
+    CREATE TABLE subjects (ROWID INTEGER PRIMARY KEY, subject TEXT);
+    CREATE TABLE summaries (ROWID INTEGER PRIMARY KEY, summary TEXT);
+    CREATE TABLE message_global_data (ROWID INTEGER PRIMARY KEY, message_id_header TEXT);
+    CREATE TABLE properties (key TEXT, value TEXT);
+    INSERT INTO mailboxes VALUES (10, 'imap://me%40mail.example/INBOX'), (20, 'imap://me%40mail.example/%5BGmail%5D/All%20Mail');
+    INSERT INTO addresses VALUES (1, 'annelie@tidewell.co', 'Annelie');
+    INSERT INTO subjects VALUES (1, 'Board deck');
+    INSERT INTO messages VALUES (1, 1, 1, 1, 1, NULL, 1700000000, 20, 1, 0, 0), (2, 2, 2, 1, 1, NULL, 1700000060, 20, 0, 0, 1);
     INSERT INTO labels VALUES (1, 10), (2, 10);
   `);
   return db;
@@ -252,25 +261,38 @@ describe("StoreDb durability, FTS5 isolation, backfill recency, and calendar ran
   });
 });
 
-describe("Local file parsers and sparse mail diffing", () => {
-  it("detects flag swaps and label-only changes without checksum collisions", () => {
+describe("Local file parsers and mail sync", () => {
+  it("follows flag swaps and label-only changes in Apple Mail", () => {
     const dir = makeTempDir("airdust-mail-diff-");
-    const envPath = NodePath.join(dir, "Envelope Index");
-    const db = createSampleEnvelopeDb(envPath);
-    const snap1 = captureSparseMailSnapshot(envPath);
+    const mailRoot = NodePath.join(dir, "Mail");
+    const index = createSampleEnvelopeDb(mailRoot);
+    const store = new StoreDb({ dbPath: NodePath.join(dir, "store.sqlite"), allowSend: false });
+    const sync = () => syncMailFromDisk(store, { mailRoot, nowMs: Date.now(), force: true });
+    const inbox = () =>
+      sqlAll<{ readonly target_id: string; readonly unread: number; readonly flagged: number }>(
+        store.db,
+        `SELECT target_id, unread, flagged FROM inbox_items ORDER BY target_id`,
+      ).map((row) => [row.target_id, row.unread, row.flagged]);
 
-    db.exec(
-      `UPDATE messages SET read = 0, flagged = 1 WHERE ROWID = 1; UPDATE messages SET read = 1, flagged = 0 WHERE ROWID = 2;`,
-    );
-    const snap2 = captureSparseMailSnapshot(envPath);
-    const diffFlags = diffSparseMailSnapshots(snap1, snap2);
-    expect(diffFlags.updatedRowIds).toEqual([1, 2]);
+    expect(sync()).toBeGreaterThan(0);
+    expect(inbox()).toEqual([
+      ["mail-row-1", 0, 0],
+      ["mail-row-2", 1, 1],
+    ]);
+    expect(sync()).toBe(0);
 
-    db.exec(`UPDATE labels SET mailbox_id = 20 WHERE message_id = 1;`);
-    const snap3 = captureSparseMailSnapshot(envPath);
-    const diffLabels = diffSparseMailSnapshots(snap2, snap3);
-    expect(diffLabels.labelChanges).toBeGreaterThan(0);
-    db.close();
+    index.exec(`UPDATE messages SET read = 1 - read, flagged = 1 - flagged`);
+    sync();
+    expect(inbox()).toEqual([
+      ["mail-row-1", 1, 1],
+      ["mail-row-2", 0, 0],
+    ]);
+
+    index.exec(`DELETE FROM labels WHERE message_id = 1`);
+    sync();
+    expect(inbox()).toEqual([["mail-row-2", 0, 0]]);
+    index.close();
+    store.close();
   });
 
   it("parses .emlx attachments, resolves .partial.emlx, and decodes gzip+protobuf Apple Notes", () => {
