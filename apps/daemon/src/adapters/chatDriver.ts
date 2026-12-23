@@ -95,7 +95,10 @@ export interface ChatDriver {
     question: PresenceQuestion,
   ) => Promise<void>;
   /** Reads someone's small picture, or nothing when they have none. */
-  readonly fetchPicture: (person: string) => Promise<PersonPicture | undefined>;
+  readonly fetchPicture: (
+    person: string,
+    workspaceTeamId?: string,
+  ) => Promise<PersonPicture | undefined>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */

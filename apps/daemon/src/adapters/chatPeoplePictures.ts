@@ -11,7 +11,12 @@ import { DAY_MS, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isChatAccountPaused } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
-import { classifyChatProblem, isNotFound, readRetryAfterMs } from "./chatProblem.ts";
+import {
+  classifyChatProblem,
+  isNotFound,
+  isUnknownToSlack,
+  readRetryAfterMs,
+} from "./chatProblem.ts";
 import { isChatAccountOn } from "./chatSourceSync.ts";
 
 const MAX_PEOPLE_PER_PASS = 40;
@@ -27,31 +32,45 @@ function isPaused(key: string): boolean {
   return Date.now() < (pausedUntilMs.get(key) ?? 0);
 }
 
+interface ListedPerson {
+  readonly person: string;
+  /** The workspace inside an Enterprise Grid organisation where they were seen. */
+  readonly teamId: string | null;
+}
+
 /** Lists yourself, the people in the latest one-to-one chats and then whoever wrote last. */
-function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<string, string> {
-  const others = sqlAll<{ readonly person: string }>(
+function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<string, ListedPerson> {
+  const others = sqlAll<ListedPerson>(
     store.db,
     `SELECT * FROM (
-       SELECT e.value_norm AS person FROM containers c
+       SELECT e.value_norm AS person, json_extract(c.meta_json, '$.workspaceTeamId') AS teamId
+       FROM containers c
        JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
        WHERE c.account_id = ?1 AND c.kind = 'dm' AND c.is_included = 1
          AND e.value_norm != c.external_id
        ORDER BY json_extract(c.meta_json, '$.latestMs') DESC LIMIT 200)
      UNION ALL SELECT * FROM (
-       SELECT i.sender_subject_id FROM items i JOIN containers c ON c.id = i.container_id
+       SELECT i.sender_subject_id, json_extract(c.meta_json, '$.workspaceTeamId')
+       FROM items i JOIN containers c ON c.id = i.container_id
        WHERE i.account_id = ?1 AND c.is_included = 1 AND (i.flags_mask & 8) = 0
        ORDER BY i.created_at DESC LIMIT 1000)`,
     accountId,
   );
-  const people = new Map([[SELF_PERSON, selfId]]);
-  for (const { person } of others) people.set(toPersonKey(person), person);
+  const people = new Map<string, ListedPerson>([[SELF_PERSON, { person: selfId, teamId: null }]]);
+  for (const other of others) {
+    const personKey = toPersonKey(other.person);
+    if (!people.get(personKey)?.teamId) people.set(personKey, other);
+  }
   return people;
 }
 
-/** Asks for one picture. Someone the provider does not know has none. */
-async function readPicture(driver: ChatDriver, person: string): Promise<PersonPicture | undefined> {
+/** Asks for one picture. Someone Teams does not know has none. */
+async function readPicture(
+  driver: ChatDriver,
+  { person, teamId }: ListedPerson,
+): Promise<PersonPicture | undefined> {
   try {
-    return await driver.fetchPicture(person);
+    return await driver.fetchPicture(person, teamId ?? undefined);
   } catch (err) {
     if (isNotFound(err)) return undefined;
     throw err;
@@ -80,14 +99,17 @@ async function readMissingPictures(
     ([personKey]) => !fresh.has(personKey) && !isPaused(`${accountId}:${personKey}`),
   );
   let isChanged = false;
-  for (const [personKey, person] of missing.slice(0, MAX_PEOPLE_PER_PASS)) {
-    if (!isWanted() || !isChatAccountOn(store, accountId)) break;
+  for (const [personKey, listed] of missing.slice(0, MAX_PEOPLE_PER_PASS)) {
+    if (!isWanted() || !isChatAccountOn(store, accountId) || isChatAccountPaused(accountId)) break;
     try {
-      const picture = await readPicture(driver, person);
+      const picture = await readPicture(driver, listed);
       if (!isWanted()) break;
       if (savePersonPicture(store.db, { accountId, personKey }, picture)) isChanged = true;
-      if (isChatAccountPaused(accountId)) break;
     } catch (err) {
+      if (isUnknownToSlack(err)) {
+        pausedUntilMs.set(`${accountId}:${personKey}`, Date.now() + DAY_MS);
+        continue;
+      }
       pauseAfterProblem(accountId, personKey, err);
       break;
     }
