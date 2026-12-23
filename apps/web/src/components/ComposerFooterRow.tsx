@@ -1,4 +1,4 @@
-import { ArrowUp, Bold, Italic, Link2, List, Paperclip, Quote, ShieldOff } from "lucide-react";
+import { ArrowUp, Bold, Italic, Link2, List, Paperclip, Quote } from "lucide-react";
 import { useRef } from "react";
 
 import type { FormatKind } from "../lib/composeHelpers.ts";
@@ -98,16 +98,16 @@ export function ComposerFooterRow(props: {
     : ["min-w-0", "shrink-0"];
   return (
     <div
-      className={`flex items-center justify-between gap-2 ${props.isInline ? "h-7 shrink-0" : "@container mt-2"}`}
+      className={`flex items-center justify-between gap-3 ${props.isInline ? "h-7 shrink-0" : "mt-2"}`}
     >
       <div className={`inline-flex items-center gap-2 ${leftGroup}`}>
         {props.showFormatting && <ComposerFormatButtons onFormat={props.onFormat} />}
         {props.onAttachFiles !== undefined && <AttachButton onFiles={props.onAttachFiles} />}
-        {!props.showFormatting && !props.hasReplyRecips && props.lockedAccount.length > 0 && (
+        {props.allowSend && !props.showFormatting && !props.hasReplyRecips && (
           <span className="truncate text-[11.5px] text-ink-muted">{props.lockedAccount}</span>
         )}
       </div>
-      <div className={`inline-flex items-center gap-2 ${rightGroup}`}>
+      <div className={`inline-flex items-center gap-3 ${rightGroup}`}>
         {props.hasReplyRecips && (
           <span className="truncate text-[11.5px] text-ink-muted" title={props.lockedAccount}>
             {props.lockedAccount}
@@ -117,14 +117,12 @@ export function ComposerFooterRow(props: {
           <button
             type="button"
             onClick={props.onEnableSend}
-            aria-label="Sending off · Enable…"
+            aria-label="Sending off. Turn on sending…"
             title="Sending is off"
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[6px] border border-hairline bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink"
+            className="shrink-0 cursor-pointer text-[12.5px] font-medium text-ink-secondary hover:text-ink hover:underline"
           >
-            <ShieldOff size={11} aria-hidden="true" />
-            <span>
-              <span className="@max-[400px]:hidden">Sending off · </span>Enable…
-            </span>
+            <span className="@max-[340px]:hidden">Turn on sending…</span>
+            <span className="hidden @max-[340px]:inline">Sending off</span>
           </button>
         )}
         <button
