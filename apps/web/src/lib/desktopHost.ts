@@ -113,7 +113,7 @@ export async function getDesktopShellPrefs(): Promise<DesktopShellPrefsView | nu
   }
 }
 
-/** Executes a privileged daemon RPC through the host-only Touch ID confirmation IPC channel. */
+/** Executes a privileged daemon RPC through the host-only confirmation IPC channel. */
 export async function confirmDesktopPrivilegedAction(
   method: string,
   params: Record<string, unknown>,
