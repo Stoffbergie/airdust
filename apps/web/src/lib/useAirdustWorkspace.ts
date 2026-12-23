@@ -13,19 +13,16 @@ import { toDateKey } from "./calendarDates.ts";
 import { useCalendarData } from "./useCalendarLoaders.ts";
 import { useChatLoader } from "./useChatLoader.ts";
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
-import { useOpenedItemLoader } from "./useOpenedItemLoader.ts";
+import { useInboxFeed } from "./useInboxFeed.ts";
+import { useMarkReadAfterDwell } from "./useMarkReadAfterDwell.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
 import { useSnoozeContext } from "./useSnoozeContext.ts";
-import {
-  prefetchMailDetail,
-  useInboxItemLoader,
-  useMailFolderLoader,
-} from "./useWorkspaceLoaders.ts";
+import { prefetchMailDetail, useInboxItemLoader } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
-import { createWorkspaceActions } from "./workspaceActions.ts";
+import { createWorkspaceActions, type WorkspaceActionContext } from "./workspaceActions.ts";
 import { deriveSnapshotSlices } from "./workspaceSlices.ts";
-import type { MailFolderSelection, SourceSetupId } from "./workspaceTypes.ts";
+import type { SourceSetupId } from "./workspaceTypes.ts";
 
 function useHoverPeekCache() {
   const [peekCache, setPeekCache] = useState<Record<string, HoverPeekView>>({});
@@ -63,33 +60,6 @@ function resolveEffectiveSetupStep(
   return null;
 }
 
-function resolveEffectiveFeed(
-  activeMailFolder: MailFolderSelection | null,
-  folderItems: ReadonlyArray<InboxItemView>,
-  selectedInboxId: string | null,
-  slices: ReturnType<typeof deriveSnapshotSlices>,
-) {
-  if (activeMailFolder === null) {
-    return {
-      visibleInboxItems: slices.visibleInboxItems,
-      selectedInboxItem: slices.selectedInboxItem,
-    };
-  }
-  return {
-    visibleInboxItems: folderItems,
-    selectedInboxItem: folderItems.find((i) => i.id === selectedInboxId) ?? folderItems[0] ?? null,
-  };
-}
-
-function findAdjacentInboxId(
-  items: ReadonlyArray<InboxItemView>,
-  removedId: string,
-): string | null {
-  const idx = items.findIndex((entry) => entry.id === removedId);
-  if (idx < 0) return items[0]?.id ?? null;
-  return items[idx + 1]?.id ?? items[idx - 1]?.id ?? null;
-}
-
 function findNextMailId(
   items: ReadonlyArray<InboxItemView>,
   selected: InboxItemView | null,
@@ -120,11 +90,12 @@ function buildActionsForWorkspace(args: {
   readonly allowSend: boolean;
   readonly ui: ReturnType<typeof useWorkspaceUiState>;
   readonly slices: ReturnType<typeof deriveSnapshotSlices>;
-  readonly visibleInboxItems: ReadonlyArray<InboxItemView>;
+  readonly isListed: WorkspaceActionContext["isListed"];
+  readonly leaveList: WorkspaceActionContext["leaveList"];
   readonly refreshSnapshot: () => Promise<void>;
   readonly inboxLoad: ReturnType<typeof useInboxItemLoader>;
 }) {
-  const { allowSend, ui, slices, visibleInboxItems, refreshSnapshot, inboxLoad } = args;
+  const { allowSend, ui, slices, isListed, leaveList, refreshSnapshot, inboxLoad } = args;
   return createWorkspaceActions({
     allowSend,
     accounts: slices.accounts,
@@ -133,8 +104,10 @@ function buildActionsForWorkspace(args: {
     setMailDetail: inboxLoad.setMailDetail,
     setRsvpHorizon: inboxLoad.setRsvpHorizon,
     setSelectedInboxId: ui.setSelectedInboxId,
-    getNextSelectionAfterRemove: (removedId) => findAdjacentInboxId(visibleInboxItems, removedId),
+    isListed,
+    leaveList,
     setInspectedHistoryId: ui.setInspectedHistoryId,
+    watchOpenings: ui.watchOpenings,
     setAccountFilter: ui.setAccountFilter,
     setSection: ui.setSection,
     setSelectedAgentId: ui.setSelectedAgentId,
@@ -159,6 +132,7 @@ function createSelectionHelpers(
 ) {
   return {
     selectInboxItem: (id: string) => {
+      ui.countOpening();
       ui.setInspectedHistoryId(null);
       ui.setSelectedInboxId(id);
       const alreadyRead = visibleInboxItems.find((item) => item.id === id)?.unread === false;
@@ -186,8 +160,7 @@ export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
   const { peekCache, requestHoverPeek } = useHoverPeekCache();
   const { snapshot, revision, connectionLost, loadError, refreshSnapshot } = useDaemonSnapshot();
-  const openedItem = useOpenedItemLoader(ui.inspectedHistoryId, revision);
-  const slices = deriveSnapshotSlices(snapshot, { ...ui, openedItem });
+  const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
   const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), ui.setActiveModal);
   const chatLoad = useChatLoader({
@@ -197,8 +170,9 @@ export function useAirdustWorkspace() {
     openedMessage: ui.focusedChatMessage,
     revision,
   });
-  const folderItems = useMailFolderLoader(ui.activeMailFolder, revision);
-  const feed = resolveEffectiveFeed(ui.activeMailFolder, folderItems, ui.selectedInboxId, slices);
+  const { isListed, leaveList, ...feed } = useInboxFeed(ui, slices, revision);
+  const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
+  useMarkReadAfterDwell(isInboxOnScreen ? feed.selectedInboxItem : null);
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
   const snoozeContext = useSnoozeContext(ui.activeModal === "snooze");
@@ -207,7 +181,8 @@ export function useAirdustWorkspace() {
     allowSend: snapshot?.allowSend ?? false,
     ui,
     slices,
-    visibleInboxItems: feed.visibleInboxItems,
+    isListed,
+    leaveList,
     refreshSnapshot,
     inboxLoad,
   });

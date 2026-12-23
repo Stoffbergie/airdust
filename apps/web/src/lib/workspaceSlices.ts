@@ -28,8 +28,6 @@ const EMPTY_SNAPSHOT_SLICES = {
   permissions: DEFAULT_PERMISSIONS,
   inboxItems: [] as WorkspaceSnapshot["inboxItems"],
   visibleInboxItems: [] as WorkspaceSnapshot["inboxItems"],
-  selectedInboxItem: null as InboxItemView | null,
-  selectedKnowledgeItem: null as SelectedKnowledgeItem,
   rsvpById: {} as WorkspaceSnapshot["rsvpById"],
   channels: [] as WorkspaceSnapshot["channels"],
   directMessages: [] as WorkspaceSnapshot["directMessages"],
@@ -78,79 +76,46 @@ export function canOpenActivity(
   return [...snapshot.channels, ...snapshot.directMessages].some(({ id }) => id === targetId);
 }
 
-function resolveInboxSelection(
-  snapshot: WorkspaceSnapshot,
-  visibleInboxItems: WorkspaceSnapshot["inboxItems"],
-  selection: {
-    readonly accountFilter: string | null;
-    readonly selectedInboxId: string | null;
-    readonly inspectedHistoryId: string | null;
-    readonly openedItem: OpenedItem | null;
-  },
+/** What to show for an item opened by id that is not in the list. */
+export function resolveOpenedSelection(
+  snapshot: Pick<WorkspaceSnapshot, "notes" | "reminders">,
+  openedId: string,
+  opened: OpenedItem | null,
 ): {
   readonly selectedInboxItem: InboxItemView | null;
   readonly selectedKnowledgeItem: SelectedKnowledgeItem;
 } {
-  const matchedVisible =
-    selection.selectedInboxId !== null
-      ? visibleInboxItems.find((item) => item.id === selection.selectedInboxId)
-      : undefined;
-  if (matchedVisible !== undefined) {
-    return { selectedInboxItem: matchedVisible, selectedKnowledgeItem: null };
+  const knowledge = findKnowledgeHit(snapshot, openedId);
+  if (knowledge !== null) {
+    return { selectedInboxItem: null, selectedKnowledgeItem: knowledge };
   }
-  const historyId =
-    selection.accountFilter === null &&
-    selection.inspectedHistoryId !== null &&
-    selection.selectedInboxId === selection.inspectedHistoryId
-      ? selection.inspectedHistoryId
-      : null;
-  if (historyId !== null) {
-    const knowledge = findKnowledgeHit(snapshot, historyId);
-    if (knowledge !== null) {
-      return { selectedInboxItem: null, selectedKnowledgeItem: knowledge };
-    }
-    if (selection.openedItem === null) {
-      return { selectedInboxItem: null, selectedKnowledgeItem: { kind: "loading" } };
-    }
-    return selection.openedItem.item === null
-      ? { selectedInboxItem: null, selectedKnowledgeItem: { kind: "missing" } }
-      : { selectedInboxItem: selection.openedItem.item, selectedKnowledgeItem: null };
+  if (opened === null) {
+    return { selectedInboxItem: null, selectedKnowledgeItem: { kind: "loading" } };
   }
-  return { selectedInboxItem: visibleInboxItems[0] ?? null, selectedKnowledgeItem: null };
+  return opened.item === null
+    ? { selectedInboxItem: null, selectedKnowledgeItem: { kind: "missing" } }
+    : { selectedInboxItem: opened.item, selectedKnowledgeItem: null };
 }
 
-/** Derives filtered inbox selection and flat collection slices from a daemon `WorkspaceSnapshot`. */
+/** Derives the filtered inbox and flat collection slices from a daemon `WorkspaceSnapshot`. */
 export function deriveSnapshotSlices(
   snapshot: WorkspaceSnapshot | null,
-  selection: {
-    readonly accountFilter: string | null;
-    readonly selectedInboxId: string | null;
-    readonly inspectedHistoryId: string | null;
-    readonly openedItem: OpenedItem | null;
-  },
+  accountFilter: string | null,
 ) {
   if (snapshot === null) {
     return EMPTY_SNAPSHOT_SLICES;
   }
   const visibleInboxItems =
-    selection.accountFilter === null
+    accountFilter === null
       ? snapshot.inboxItems
       : snapshot.inboxItems.filter(
-          (item) =>
-            item.accountId === selection.accountFilter || item.account === selection.accountFilter,
+          (item) => item.accountId === accountFilter || item.account === accountFilter,
         );
-  const { selectedInboxItem, selectedKnowledgeItem } = resolveInboxSelection(
-    snapshot,
-    visibleInboxItems,
-    selection,
-  );
   return {
     daemonMode: snapshot.mode,
     permissions: snapshot.permissions,
     inboxItems: snapshot.inboxItems,
     visibleInboxItems,
-    selectedInboxItem,
-    selectedKnowledgeItem,
     rsvpById: snapshot.rsvpById,
     channels: snapshot.channels,
     directMessages: snapshot.directMessages,

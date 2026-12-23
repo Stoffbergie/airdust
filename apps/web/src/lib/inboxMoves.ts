@@ -31,11 +31,12 @@ function describeMove(doneText: string, mail: InboxTriageResult["mail"]): string
 }
 
 /**
- * Puts an inbox item back where it was, or in the inbox when no earlier place is given. Nothing
- * happens when the item is no longer in the `expected` state.
+ * Puts an inbox item back where it was, or in the inbox when no earlier place is given, and opens
+ * it unless the user has opened something else by then. Nothing happens when the item is no longer
+ * in the `expected` state.
  */
 export async function undoInboxMove(
-  ctx: Pick<WorkspaceActionContext, "refreshSnapshot">,
+  ctx: WorkspaceActionContext,
   options: {
     readonly id: string;
     readonly outboxId?: string | undefined;
@@ -43,11 +44,28 @@ export async function undoInboxMove(
     readonly expected?: InboxTriageState | undefined;
   },
 ): Promise<void> {
+  const hasOpenedOther = ctx.watchOpenings();
   try {
     await callDaemonRpc("inbox.undo", { ...options });
     await ctx.refreshSnapshot();
+    if (hasOpenedOther()) return;
+    ctx.setInspectedHistoryId(options.id);
+    ctx.setSelectedInboxId(options.id);
   } catch (err) {
     toastRpcError(err, "Undo failed");
+  }
+}
+
+/** Moves a settled, archived or snoozed item back to the inbox and opens the next one. */
+export async function restoreInboxItem(ctx: WorkspaceActionContext, id: string): Promise<void> {
+  const leaving = ctx.leaveList(id);
+  try {
+    await callDaemonRpc("inbox.undo", { id });
+    await ctx.refreshSnapshot();
+    leaving.finish();
+  } catch (err) {
+    leaving.putBack();
+    toastRpcError(err, "That could not be moved");
   }
 }
 
@@ -56,7 +74,8 @@ export async function moveInboxItem(
   ctx: WorkspaceActionContext,
   id: string,
   move: InboxMove,
-): Promise<boolean> {
+): Promise<void> {
+  const leaving = ctx.leaveList(id);
   try {
     const result = await callDaemonRpc<InboxTriageResult>(move.method, { ...move.params, id });
     toast(describeMove(move.doneText, result.mail), {
@@ -69,9 +88,9 @@ export async function moveInboxItem(
       },
     });
     await ctx.refreshSnapshot();
-    return true;
+    leaving.finish();
   } catch (err) {
+    leaving.putBack();
     toastRpcError(err, "That could not be done");
-    return false;
   }
 }

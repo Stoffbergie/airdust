@@ -1,0 +1,158 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import type { InboxItemView } from "@airdust/contracts";
+
+import { isPutAway, orderForDisplay } from "./inboxItems.ts";
+import { useOpenedItemLoader } from "./useOpenedItemLoader.ts";
+import { useMailFolderLoader } from "./useWorkspaceLoaders.ts";
+import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
+import { type deriveSnapshotSlices, resolveOpenedSelection } from "./workspaceSlices.ts";
+
+const NO_IDS: ReadonlySet<string> = new Set();
+
+interface OpenedPlace {
+  readonly listKey: string;
+  readonly id: string;
+  readonly index: number;
+}
+
+/** Undoes or confirms an item having left the list before the daemon answered. */
+export interface LeavingItem {
+  readonly putBack: () => void;
+  readonly finish: () => void;
+}
+
+function findOpenItem(
+  items: ReadonlyArray<InboxItemView>,
+  opened: OpenedPlace | null,
+  listKey: string,
+): InboxItemView | null {
+  if (opened === null || opened.listKey !== listKey) return items[0] ?? null;
+  return (
+    items.find((item) => item.id === opened.id) ??
+    items[Math.min(opened.index, items.length - 1)] ??
+    null
+  );
+}
+
+function findNeighbourId(items: ReadonlyArray<InboxItemView>, id: string): string | null {
+  const index = items.findIndex((item) => item.id === id);
+  if (index < 0) return items[0]?.id ?? null;
+  return (items[index + 1] ?? items[index - 1])?.id ?? null;
+}
+
+function useLeavingItems(ui: ReturnType<typeof useWorkspaceUiState>) {
+  const [leavingIds, setLeavingIds] = useState(NO_IDS);
+  const latestSelectedId = useRef(ui.selectedInboxId);
+  useEffect(() => {
+    latestSelectedId.current = ui.selectedInboxId;
+  }, [ui.selectedInboxId]);
+  const finish = (id: string) =>
+    setLeavingIds((prev) => new Set([...prev].filter((entry) => entry !== id)));
+  const leaveList = (
+    id: string,
+    list: { readonly items: ReadonlyArray<InboxItemView>; readonly openId: string | undefined },
+  ): LeavingItem => {
+    const neighbourId = findNeighbourId(list.items, id);
+    const openedFromId = list.openId === id ? ui.inspectedHistoryId : id;
+    setLeavingIds((prev) => new Set([...prev, id]));
+    ui.setInspectedHistoryId((prev) => (prev === openedFromId ? null : prev));
+    ui.setSelectedInboxId((prev) => (prev === id ? neighbourId : prev));
+    return {
+      finish: () => finish(id),
+      putBack: () => {
+        finish(id);
+        if (list.openId !== id || latestSelectedId.current !== neighbourId) return;
+        ui.setInspectedHistoryId((prev) => prev ?? openedFromId);
+        ui.setSelectedInboxId(id);
+      },
+    };
+  };
+  return { leavingIds, leaveList };
+}
+
+function describeList(ui: ReturnType<typeof useWorkspaceUiState>): string {
+  const folder = ui.activeMailFolder;
+  if (folder === null) return `inbox:${ui.accountFilter ?? ""}`;
+  return `${folder.role}:${folder.accountId ?? ""}:${folder.folderId ?? ""}`;
+}
+
+/** Remembers the open item and its place in the list, so the list can change around it. */
+function useOpenedPlace(
+  ui: ReturnType<typeof useWorkspaceUiState>,
+  items: ReadonlyArray<InboxItemView>,
+) {
+  const [opened, setOpened] = useState<OpenedPlace | null>(null);
+  const listKey = describeList(ui);
+  const remember = (id: string) => {
+    if (ui.selectedInboxId !== id) ui.setSelectedInboxId(id);
+    const index = items.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    if (opened?.listKey === listKey && opened.id === id && opened.index === index) return;
+    setOpened({ listKey, id, index });
+  };
+  return { fallback: findOpenItem(items, opened, listKey), remember };
+}
+
+function useOpenItem(
+  ui: ReturnType<typeof useWorkspaceUiState>,
+  options: {
+    readonly slices: ReturnType<typeof deriveSnapshotSlices>;
+    readonly items: ReadonlyArray<InboxItemView>;
+    readonly revision: number;
+  },
+) {
+  const { slices, items, revision } = options;
+  const { fallback, remember } = useOpenedPlace(ui, items);
+  const opened = useOpenedItemLoader(ui.inspectedHistoryId, revision);
+  const openId = opened?.item?.id ?? ui.selectedInboxId;
+  const listed = items.find((item) => item.id === openId);
+  const isBackInList =
+    listed !== undefined &&
+    listed.id === ui.inspectedHistoryId &&
+    listed.triageState === opened?.item?.triageState;
+  if (isBackInList) ui.setInspectedHistoryId(null);
+  const selection =
+    listed === undefined && ui.inspectedHistoryId !== null
+      ? resolveOpenedSelection(slices, ui.inspectedHistoryId, opened)
+      : { selectedInboxItem: listed ?? fallback, selectedKnowledgeItem: null };
+  if (selection.selectedInboxItem !== null) remember(selection.selectedInboxItem.id);
+  return selection;
+}
+
+/**
+ * Works out which items the list shows and which one is open. The open item stays open while mail
+ * arrives around it, and when it leaves the list the one that takes its place opens.
+ */
+export function useInboxFeed(
+  ui: ReturnType<typeof useWorkspaceUiState>,
+  slices: ReturnType<typeof deriveSnapshotSlices>,
+  revision: number,
+) {
+  const folder = ui.activeMailFolder;
+  const folderItems = useMailFolderLoader(folder, revision);
+  const { leavingIds, leaveList } = useLeavingItems(ui);
+  const listed = folder === null ? slices.visibleInboxItems : folderItems;
+  const openIds = useMemo(
+    () => new Set(slices.inboxItems.map((item) => item.id)),
+    [slices.inboxItems],
+  );
+  const visibleInboxItems = useMemo(() => {
+    const hasComeBack = (item: InboxItemView) => isPutAway(item) && openIds.has(item.id);
+    return orderForDisplay(listed.filter((item) => !leavingIds.has(item.id) && !hasComeBack(item)));
+  }, [listed, leavingIds, openIds]);
+  const { selectedInboxItem, selectedKnowledgeItem } = useOpenItem(ui, {
+    slices,
+    items: visibleInboxItems,
+    revision,
+  });
+
+  return {
+    visibleInboxItems,
+    selectedInboxItem,
+    selectedKnowledgeItem,
+    isListed: (id: string) => visibleInboxItems.some((item) => item.id === id),
+    leaveList: (id: string) =>
+      leaveList(id, { items: visibleInboxItems, openId: selectedInboxItem?.id }),
+  };
+}
