@@ -5,7 +5,15 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import { announceChatSend, chatDraftKey } from "./chatDelivery.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
-import type { AttachedFileItem } from "./workspaceTypes.ts";
+
+/** A message for a conversation or a thread. */
+export interface StageChatMessageInput {
+  /** Names the text, so that sending it again after a lost answer does not post it twice. */
+  readonly sendId?: string | undefined;
+  readonly channelId: string;
+  readonly parentId?: string | undefined;
+  readonly body: string;
+}
 
 async function runChatSessionUnlock(
   ctx: WorkspaceActionContext,
@@ -38,27 +46,22 @@ async function runChatSessionUnlock(
 /** Chat message staging, reaction toggle, and explicit Teams/Slack session unlock actions. */
 export function createChatActions(ctx: WorkspaceActionContext) {
   return {
-    stageChatMessage: async (
-      channelId: string,
-      body: string,
-      attachments?: ReadonlyArray<AttachedFileItem>,
-      parentId?: string,
-    ): Promise<boolean> => {
+    stageChatMessage: async (input: StageChatMessageInput): Promise<boolean> => {
+      const { channelId, parentId } = input;
       try {
         const res = await callDaemonRpc<{
           readonly outboxId?: string;
           readonly state?: string;
-        }>("chat.stageMessage", {
-          channelId,
-          parentId,
-          body,
-          attachmentNames: attachments?.map((a) => a.name),
-        });
+        }>("chat.stageMessage", { ...input });
         if (res.state === "pending_undo" && res.outboxId !== undefined) {
           const label = parentId !== undefined ? "Sending thread reply…" : "Sending message…";
           announceChatSend(res.outboxId, chatDraftKey(channelId, parentId), label);
-        } else {
+        } else if (res.state === "staged_no_send") {
           toast("Sending is off, so this message was not sent");
+        } else if (res.state === "uncertain") {
+          toast("This message may not have arrived. Check it in the conversation");
+        } else {
+          toast("This message is already being sent or has been sent");
         }
         void ctx.refreshSnapshot();
         return true;

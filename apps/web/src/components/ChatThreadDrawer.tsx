@@ -7,6 +7,7 @@ import { resizeTextarea } from "../lib/resizeTextarea.ts";
 import { sendDraft, useIsSending, useSavedReply } from "../lib/savedDrafts.ts";
 import { useConversationReading, useOpenedThread } from "../lib/useConversationReading.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
+import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
@@ -23,7 +24,7 @@ interface ChatThreadDrawerProps {
   readonly workspaceLabel: string;
   readonly revision: number;
   readonly onToggleReaction: (itemId: string, emoji: string) => void;
-  readonly onAddReply: (body: string) => Promise<boolean> | void;
+  readonly onSendReply: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onClose: () => void;
 }
 
@@ -193,8 +194,9 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const handleSend = () => {
     if (!canSubmit) return;
     void sendDraft(draftKey, async () => {
-      const ok = await props.onAddReply(replyText.trim());
-      if (ok !== false) saved.clearSent({ text: replyText, attachments: [] });
+      const body = replyText.trim();
+      const ok = await props.onSendReply({ sendId: saved.id, channelId, parentId, body });
+      if (ok) saved.clearSent({ text: replyText, attachments: [] });
     });
   };
 

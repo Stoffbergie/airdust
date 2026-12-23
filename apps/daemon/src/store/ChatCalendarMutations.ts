@@ -133,10 +133,39 @@ function loadChatContainer(store: StoreDb, channelId: string) {
   return ch;
 }
 
+/**
+ * Finds what became of a text the app sends again because it did not hear back. A different text
+ * takes the place of one that is about to go out, and leaves any other message as it is.
+ */
+function findQueuedChatMessage(store: StoreDb, sendId: string, body: string) {
+  const queued = sqlGet<{
+    readonly itemId: string;
+    readonly outboxId: string;
+    readonly state: string;
+    readonly body: string;
+  }>(
+    store.db,
+    `SELECT op_id AS itemId, id AS outboxId, state, json_extract(payload_json, '$.body') AS body
+     FROM outbox WHERE json_extract(payload_json, '$.sendId') = ? AND state != 'cancelled'
+       AND kind IN ('chat_message', 'chat_thread_reply')`,
+    sendId,
+  );
+  if (queued === undefined) return undefined;
+  const isSameText = queued.body === body;
+  const isHeld = queued.state === "staged_no_send" || queued.state === "failed";
+  if (isSameText && !isHeld) return queued;
+  if (isSameText || queued.state === "pending_undo") cancelStagedChatMessage(store, queued);
+  store.db
+    .prepare(`UPDATE outbox SET payload_json = json_remove(payload_json, '$.sendId') WHERE id = ?`)
+    .run(queued.outboxId);
+  return undefined;
+}
+
 /** Stages a chat message or thread reply atomically with parent ownership validation. */
 export function stageChatMessage(
   store: StoreDb,
   options: {
+    readonly sendId?: string | undefined;
     readonly channelId: string;
     readonly parentId?: string | undefined;
     readonly body: string;
@@ -154,6 +183,8 @@ export function stageChatMessage(
   const senderAddress = ch.address ?? ch.name;
 
   return store.transaction(() => {
+    const queued = options.sendId && findQueuedChatMessage(store, options.sendId, options.body);
+    if (queued) return queued;
     persistStagedChatItem(store, {
       itemId,
       accountId: ch.account_id,
