@@ -4,7 +4,6 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 
-import { serveAttachmentHttpRequest } from "./attachmentHttp.ts";
 import { ConfirmationGate, evaluateConfirmationRequirement } from "./confirmationGate.ts";
 import { handleConfirmHttpRequest } from "./confirmationHttp.ts";
 import { DaemonRuntime, type DaemonRuntimeOptions } from "./DaemonRuntime.ts";
@@ -21,7 +20,7 @@ import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
 import { receiveOutgoingFile } from "./outgoingFileHttp.ts";
 import { prepareDataDir } from "./prepareDataDir.ts";
-import { serveSenderIconHttpRequest } from "./senderIconHttp.ts";
+import { findFileRoute } from "./storedFileHttp.ts";
 import { WindowEventStream } from "./WindowEventStream.ts";
 
 const IDLE_CONNECTION_TIMEOUT_MS = 120_000;
@@ -203,19 +202,12 @@ export class DaemonServer {
       this.handleUiEventsRequest(req, res, parsedUrl);
       return true;
     }
-    if (pathname.startsWith("/api/attachments/")) {
-      if (this.verifyUiRequestBoundary(req, res, false)) {
-        serveAttachmentHttpRequest(this.runtime.store, parsedUrl, res);
-      }
-      return true;
+    const serveFile = findFileRoute(pathname);
+    if (serveFile === undefined) return false;
+    if (this.verifyUiRequestBoundary(req, res, false)) {
+      serveFile(this.runtime.store, parsedUrl, res);
     }
-    if (pathname === "/api/sender-icon") {
-      if (this.verifyUiRequestBoundary(req, res, false)) {
-        void serveSenderIconHttpRequest(parsedUrl, res);
-      }
-      return true;
-    }
-    return false;
+    return true;
   }
 
   private async handleUiHttp(
