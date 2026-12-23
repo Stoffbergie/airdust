@@ -27,6 +27,10 @@ export class WindowEventStream {
     req.on("close", () => this.clients.delete(res));
   }
 
+  hasWindow(): boolean {
+    return this.clients.size > 0;
+  }
+
   sendRevision(revision: number): void {
     this.send(revisionFrame(revision));
   }

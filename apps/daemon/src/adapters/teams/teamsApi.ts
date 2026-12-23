@@ -18,6 +18,7 @@ import {
 
 const AUTHZ_URL = "https://teams.microsoft.com/api/authsvc/v1.0/authz";
 const DEFAULT_MIDDLE_TIER = "https://teams.microsoft.com/api/mt/emea";
+const DEFAULT_PRESENCE_SERVICE = "https://presence.teams.microsoft.com";
 const DEFAULT_CHAT_SERVICE = "https://emea.ng.msg.teams.microsoft.com";
 const CONVERSATION_PAGE_SIZE = 100;
 const MAX_CONVERSATION_PAGES = 5;
@@ -38,6 +39,7 @@ export interface TeamsAuthSession {
   readonly chatService: string;
   /** Where Teams answers questions about people. */
   readonly middleTier: string;
+  readonly presenceService: string;
   readonly expiresAtMs: number;
 }
 
@@ -91,6 +93,10 @@ function buildAuthSessionFromPayload(args: {
   }
   const services = asRecord(args.body["regionGtms"]);
   const chatService = asString(services["chatService"]) || DEFAULT_CHAT_SERVICE;
+  const presenceService =
+    asString(services["presenceUPS"]) ||
+    asString(services["unifiedPresence"]) ||
+    DEFAULT_PRESENCE_SERVICE;
   const middleTier = asString(services["middleTier"]) || DEFAULT_MIDDLE_TIER;
   if (!isTrustedTeamsUrl(chatService)) {
     throw new Error("Teams authz returned an untrusted chatService host.");
@@ -106,6 +112,7 @@ function buildAuthSessionFromPayload(args: {
     skypeToken,
     chatService: chatService.replace(/\/+$/, ""),
     middleTier: middleTier.replace(/\/+$/, ""),
+    presenceService: presenceService.replace(/\/+$/, ""),
     expiresAtMs: args.nowMs + Math.max(120, expiresIn) * 1000,
   };
 }
@@ -156,7 +163,7 @@ interface TeamsRequest {
   readonly operation: string;
   readonly url: string;
   readonly method?: "GET" | "PUT" | "DELETE" | "POST" | undefined;
-  readonly body?: Record<string, unknown> | ReadonlyArray<string> | undefined;
+  readonly body?: Record<string, unknown> | ReadonlyArray<unknown> | undefined;
   /** The people service wants the Teams sign-in itself next to the chat token. */
   readonly isForPeople?: boolean | undefined;
 }

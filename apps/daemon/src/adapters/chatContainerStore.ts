@@ -20,8 +20,14 @@ export function buildChatContainerId(accountId: string, externalId: string): str
   return `${accountId}:${externalId}`;
 }
 
+/** Stores the person behind a DM as its only one, also when they were stored under another id. */
 function upsertDmIdentity(store: StoreDb, conv: SyncedChatContainer, containerId: string): void {
   const visual = buildSenderVisual(conv.name);
+  store.db
+    .prepare(
+      `DELETE FROM identity_endpoints WHERE account_id = ? AND dm_id = ? AND subject_id != ?`,
+    )
+    .run(conv.accountId, containerId, conv.identity.subjectId);
   store.db
     .prepare(
       `INSERT INTO identity_endpoints(
@@ -48,10 +54,13 @@ function upsertDmIdentity(store: StoreDb, conv: SyncedChatContainer, containerId
     );
 }
 
-function hasSameDisplayFields(store: StoreDb, conv: SyncedChatContainer, id: string): boolean {
-  const row = sqlGet<Record<string, string | number>>(
+function hasSameFields(store: StoreDb, conv: SyncedChatContainer, id: string): boolean {
+  const row = sqlGet<Record<string, string | number | null>>(
     store.db,
-    `SELECT kind, workspace_name, name, topic, member_count FROM containers WHERE id = ?`,
+    `SELECT c.kind, c.workspace_name, c.name, c.topic, c.member_count, e.value_norm AS person
+     FROM containers c
+     LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
+     WHERE c.id = ?`,
     id,
   );
   return (
@@ -60,14 +69,15 @@ function hasSameDisplayFields(store: StoreDb, conv: SyncedChatContainer, id: str
     row["workspace_name"] === conv.workspaceName &&
     row["name"] === conv.name &&
     row["topic"] === conv.topic &&
-    row["member_count"] === conv.memberCount
+    row["member_count"] === conv.memberCount &&
+    (row["person"] === null || row["person"] === conv.identity.value)
   );
 }
 
 /** Stores a conversation and the person behind a DM, and returns whether anything changed. */
 export function upsertChatContainer(store: StoreDb, conv: SyncedChatContainer): boolean {
   const containerId = buildChatContainerId(conv.accountId, conv.externalId);
-  if (hasSameDisplayFields(store, conv, containerId)) return false;
+  if (hasSameFields(store, conv, containerId)) return false;
   store.db
     .prepare(
       `INSERT INTO containers(

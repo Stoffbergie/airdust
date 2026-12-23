@@ -3,6 +3,7 @@ import {
   type ChatConnectResult,
   connectChatSource,
   lockAllChatSessions,
+  refreshChatPresence,
   syncChatProviders,
 } from "../adapters/chatSyncCoordinator.ts";
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
@@ -22,6 +23,7 @@ interface LiveSyncEngineOptions {
   readonly intervalMs: number;
   readonly onChanged: () => void;
   readonly runOutboxTick: () => Promise<void>;
+  readonly isWindowOpen: () => boolean;
 }
 
 /** Keeps the store in step with local macOS sources while the daemon keeps answering requests. */
@@ -108,6 +110,9 @@ export class LiveSyncEngine {
     if (this.timeZone.followChange()) this.calendar.reapplyEverything();
     void this.calendar.refresh();
     void this.refreshChat();
+    const isWanted = () => !this.stopped && this.options.isWindowOpen();
+    if (isWanted())
+      void refreshChatPresence(this.options.store, isWanted, this.notifyUnlessStopped);
     await this.requestProviderSync({ reingestMail: false });
     if (!this.stopped) await this.options.runOutboxTick();
   }

@@ -23,6 +23,7 @@ export interface DaemonRuntimeOptions {
   readonly allowWriteback?: boolean | undefined;
   readonly macSecret?: string | undefined;
   readonly syncIntervalMs?: number | undefined;
+  readonly isWindowOpen?: (() => boolean) | undefined;
 }
 
 const DEFAULT_FIXTURE_NOW_MS = Date.UTC(2026, 11, 8, 9, 45);
@@ -81,6 +82,7 @@ export class DaemonRuntime {
         intervalMs: options.syncIntervalMs ?? DEFAULT_LIVE_SYNC_INTERVAL_MS,
         onChanged: () => this.notifyListeners(),
         runOutboxTick: () => this.writeback.runOutboxTick(),
+        isWindowOpen: options.isWindowOpen ?? (() => false),
       });
       this.liveSync = liveSync;
       this.calendarWriteback = new CalendarWriteback({

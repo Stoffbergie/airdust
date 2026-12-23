@@ -1,0 +1,51 @@
+import type { PersonPresence } from "../../store/peoplePresence.ts";
+import type { PresenceQuestion } from "../chatDriver.ts";
+import { asRecord, asString } from "../jsonValue.ts";
+import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
+
+const MEETING_ACTIVITIES = new Set(["InACall", "InAConferenceCall", "InAMeeting", "Presenting"]);
+
+function toPersonPresence(availability: string, activity: string): PersonPresence | undefined {
+  switch (availability) {
+    case "Available":
+      return "online";
+    case "Busy":
+    case "BusyIdle":
+    case "DoNotDisturb":
+      return MEETING_ACTIVITIES.has(activity) ? "meeting" : "busy";
+    case "Away":
+    case "AvailableIdle":
+    case "BeRightBack":
+      return "idle";
+    case "Offline":
+      return "offline";
+    default:
+      return undefined;
+  }
+}
+
+/** Asks Teams whether these people are there. Someone it says nothing about is left out. */
+export async function fetchTeamsPresence(
+  session: TeamsAuthSession,
+  mris: ReadonlyArray<string>,
+  onSeen: PresenceQuestion["onSeen"],
+  deps?: TeamsApiDeps,
+): Promise<void> {
+  const response = await requestTeams(
+    session,
+    {
+      operation: "presence",
+      url: `${session.presenceService}/v1/presence/getpresence/`,
+      method: "POST",
+      body: mris.map((mri) => ({ mri })),
+      isForPeople: true,
+    },
+    deps,
+  );
+  const data: unknown = await response.json();
+  for (const person of Array.isArray(data) ? data.map(asRecord) : []) {
+    const { availability, activity } = asRecord(person["presence"]);
+    const presence = toPersonPresence(asString(availability), asString(activity));
+    if (presence !== undefined) onSeen(asString(person["mri"]).toLowerCase(), presence);
+  }
+}
