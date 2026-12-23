@@ -50,10 +50,7 @@ function buildNamePattern(names: ReadonlyArray<string>): RegExp | undefined {
   const alternatives = [`#(?:${joinNames(names)})`];
   const namesWithEmoji = names.filter((name) => NAME_WITH_EMOJI.test(name));
   if (namesWithEmoji.length > 0) alternatives.push(joinNames(namesWithEmoji));
-  return new RegExp(
-    `(?<![\\p{L}\\p{N}_-])(${alternatives.join("|")})(?![\\p{L}\\p{N}_-])`,
-    "u",
-  );
+  return new RegExp(`(?<![\\p{L}\\p{N}_-])(${alternatives.join("|")})(?![\\p{L}\\p{N}_-])`, "u");
 }
 
 /** Builds a function that turns the names of other channels in a message into links to them. */
