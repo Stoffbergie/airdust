@@ -244,7 +244,6 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
         isPersonal: false,
         freshness: "stale",
         enabled: true,
-        signatureText: "",
       });
       const synced = await syncLiveTeamsAsync(store, {
         fetchImpl: mockFetch,

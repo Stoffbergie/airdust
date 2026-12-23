@@ -134,7 +134,6 @@ describe("StoreDb durability, FTS5 isolation, backfill recency, and calendar ran
       isPersonal: false,
       freshness: "live",
       enabled: true,
-      signatureText: "",
     });
     store.upsertAccount({
       id: "mail:personal",
@@ -145,7 +144,6 @@ describe("StoreDb durability, FTS5 isolation, backfill recency, and calendar ran
       isPersonal: true,
       freshness: "live",
       enabled: true,
-      signatureText: "",
     });
     const baseNow = Date.UTC(2026, 11, 8, 12, 0);
     for (let i = 0; i < 20; i += 1) {

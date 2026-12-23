@@ -188,11 +188,9 @@ export function ensureMailAccount(
     : (options.isPersonalHint ?? isLikelyPersonalMailAddress(accountAddress));
   let displayName = options.displayName ?? accountAddress;
   let label = options.displayName ?? accountAddress;
-  let signatureText = "";
   if (isFixture) {
     displayName = isPersonal ? "Personal mail" : "Work mail";
     label = isPersonal ? "Personal" : "Work";
-    signatureText = isPersonal ? "Cheers, Dirk" : "Cheers, Dirk Beukes · Tidewell";
   }
   store.upsertAccount({
     id: accountId,
@@ -203,7 +201,6 @@ export function ensureMailAccount(
     isPersonal,
     freshness: "live",
     enabled: true,
-    signatureText,
   });
   return accountId;
 }

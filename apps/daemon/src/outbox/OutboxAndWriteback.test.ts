@@ -51,7 +51,6 @@ describe("Single outbox dispatcher invariants", () => {
         isPersonal: false,
         freshness: "live",
         enabled: true,
-        signatureText: "",
       });
 
       const oldStaged = stageNewMail(store, {
@@ -144,7 +143,6 @@ describe("Single outbox dispatcher invariants", () => {
         isPersonal: false,
         freshness: "live",
         enabled: true,
-        signatureText: "",
       });
       store.db
         .prepare(
@@ -281,7 +279,6 @@ describe("Single outbox dispatcher invariants", () => {
         isPersonal: false,
         freshness: "live",
         enabled: true,
-        signatureText: "",
       });
 
       const m1 = stageNewMail(store, {
