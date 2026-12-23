@@ -1,3 +1,5 @@
+import { labelRecipients } from "@airdust/shared/mailRecipients";
+
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { parseMailAddresses } from "./mailAddresses.ts";
@@ -20,7 +22,7 @@ export function describeMail(
       inboxId: text("inboxId"),
       text: text("body"),
       replyMode,
-      recipients: text("recipients"),
+      recipients: labelRecipients({ to: text("to") || text("recipients"), cc: text("cc") }),
       outboxIds: [id],
       ...held,
     };
@@ -31,6 +33,8 @@ export function describeMail(
     id,
     accountAddress: text("accountAddress"),
     to: text("to"),
+    cc: text("cc"),
+    bcc: text("bcc"),
     subject: text("subject"),
     body: text("body"),
     ...held,

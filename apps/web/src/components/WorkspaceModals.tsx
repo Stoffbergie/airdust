@@ -39,6 +39,7 @@ interface WorkspaceModalsProps {
   readonly allowSend: boolean;
   readonly allowWriteback: boolean;
   readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly accountId: string | null;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly revision: number;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
@@ -72,6 +73,8 @@ interface WorkspaceModalsProps {
   readonly onStageEmail: (input: {
     readonly accountAddress: string;
     readonly target: string;
+    readonly cc: string;
+    readonly bcc: string;
     readonly subject: string;
     readonly body: string;
     readonly attachments: ReadonlyArray<AttachedFileItem>;
@@ -131,6 +134,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           openedEmail={props.composedEmail}
           daemonMode={props.daemonMode}
           accounts={props.accounts}
+          accountId={props.accountId}
           contacts={props.contacts}
           onStageEmail={props.onStageEmail}
           onClose={props.onClose}

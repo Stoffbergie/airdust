@@ -75,10 +75,9 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   "mail.getDetail": (ctx, p) =>
     queryMailThreadWithReplyTargets(ctx.store, str(p, "inboxId"), ctx.nowMs()) ?? null,
   "mail.stageReply": (ctx, p) => {
-    const inboxId = str(p, "inboxId");
     const res = stageReplyToThread(ctx.store, {
-      inboxId,
-      ...resolveMailAccount(ctx.store, p, inboxId),
+      inboxId: str(p, "inboxId"),
+      ...resolveMailAccount(ctx.store, p, str(p, "inboxId")),
       body: str(p, "body"),
       to: optStr(p, "to"),
       cc: str(p, "cc"),
@@ -92,6 +91,8 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     const res = stageNewMail(ctx.store, {
       ...resolveMailAccount(ctx.store, p),
       to: str(p, "to"),
+      cc: str(p, "cc"),
+      bcc: str(p, "bcc"),
       subject: str(p, "subject"),
       body: str(p, "body"),
       attachmentNames: Array.isArray(p["attachmentNames"])

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView, UnsentMailView } from "@airdust/contracts";
+import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { describeHeldMail } from "./heldMailActions.ts";
 import { type SavedEmail, useSavedDrafts } from "./savedDrafts.ts";
@@ -74,7 +75,7 @@ export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
     ...shownEmails.map((email) => ({
       id: `draft-${email.id}`,
       title: email.subject || "(no subject)",
-      recipients: email.target,
+      recipients: labelRecipients({ ...email, to: email.target }),
       preview: email.body,
       status: "Not finished.",
       isProblem: false,
@@ -86,7 +87,7 @@ export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
       return {
         id: `reply-${reply.inboxId}`,
         title: item === undefined ? "Reply" : `Re: ${item.title}`,
-        recipients: reply.recipients ?? item?.sender ?? "",
+        recipients: reply.recipients ?? labelRecipients({ to: item?.sender ?? "" }),
         preview: reply.text,
         status: "Not finished.",
         isProblem: false,

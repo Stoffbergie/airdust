@@ -11,7 +11,9 @@ import {
 } from "../lib/composeHelpers.ts";
 import {
   isEmptyEmail,
+  lastFromAddress,
   latestSavedEmail,
+  rememberFromAddress,
   removeSavedEmail,
   type SavedEmail,
   saveEmail,
@@ -29,11 +31,15 @@ import { OverlayShell } from "./ui/overlay-shell.tsx";
 interface ComposeModalProps {
   readonly daemonMode: "live" | "local-fixtures";
   readonly accounts: ReadonlyArray<AccountSummary>;
+  /** The account whose mail is on screen, which a new email starts from. */
+  readonly accountId: string | null;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly openedEmail?: SavedEmail | undefined;
   readonly onStageEmail: (input: {
     readonly accountAddress: string;
     readonly target: string;
+    readonly cc: string;
+    readonly bcc: string;
     readonly subject: string;
     readonly body: string;
     readonly attachments: ReadonlyArray<AttachedFileItem>;
@@ -48,22 +54,32 @@ function newEmailId(): string {
 function createEmailDraft(
   daemonMode: "live" | "local-fixtures",
   accounts: ReadonlyArray<AccountSummary>,
+  accountId: string | null,
 ): SavedEmail {
+  const fromAccount =
+    accounts.find((account) => account.id === accountId) ??
+    accounts.find((account) => account.address === lastFromAddress()) ??
+    accounts[0];
   return {
     ...(daemonMode === "local-fixtures" ? INITIAL_EMAIL_DRAFT : EMPTY_EMAIL_DRAFT),
     id: newEmailId(),
-    fromAddress: accounts[0]?.address ?? "",
+    fromAddress: fromAccount?.address ?? "",
   };
 }
 
 function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<AccountSummary>) {
+  const createDraft = (mode: ComposeModalProps["daemonMode"]) =>
+    createEmailDraft(mode, mailAccounts, props.accountId);
   const [draft, setDraft] = useState(
-    () =>
-      props.openedEmail ?? latestSavedEmail() ?? createEmailDraft(props.daemonMode, mailAccounts),
+    () => props.openedEmail ?? latestSavedEmail() ?? createDraft(props.daemonMode),
   );
   const [isReopened, setIsReopened] = useState(
     () => props.openedEmail !== undefined || latestSavedEmail()?.id === draft.id,
   );
+  const startAnother = () => {
+    setDraft(createDraft("live"));
+    setIsReopened(false);
+  };
   return {
     draft,
     updateDraft: (patch: Partial<SavedEmail>) => {
@@ -71,18 +87,14 @@ function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<Acc
       setDraft(next);
       saveEmail(next);
     },
-    startAnother: () => {
-      setDraft({ ...EMPTY_EMAIL_DRAFT, id: newEmailId(), fromAddress: draft.fromAddress });
-      setIsReopened(false);
-    },
-    isReopened,
+    startAnother: isReopened ? startAnother : undefined,
   };
 }
 
 /** Compose New Message modal matching Doop `12` (`600px`, clean From/To/Subject/body/footer). */
 export function ComposeModal(props: ComposeModalProps) {
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
-  const { draft, updateDraft, startAnother, isReopened } = useEmailDraft(props, mailAccounts);
+  const { draft, updateDraft, startAnother } = useEmailDraft(props, mailAccounts);
   const isSending = useIsSending(draft.id);
   const isShown = useRef(true);
   useEffect(() => {
@@ -98,7 +110,7 @@ export function ComposeModal(props: ComposeModalProps) {
   const canSend =
     !isSending &&
     mailAccounts.some((account) => account.address === fromAddress) &&
-    draft.target.trim().length > 0 &&
+    `${draft.target}${draft.cc}${draft.bcc}`.trim().length > 0 &&
     draft.body.trim().length > 0;
 
   const handleDiscard = () => {
@@ -131,11 +143,14 @@ export function ComposeModal(props: ComposeModalProps) {
       const ok = await props.onStageEmail({
         accountAddress: fromAddress,
         target: draft.target.trim(),
+        cc: draft.cc.trim(),
+        bcc: draft.bcc.trim(),
         subject: draft.subject.trim(),
         body: draft.body.trim(),
         attachments: draft.attachments,
       });
       if (!ok) return;
+      rememberFromAddress(fromAddress);
       removeSavedEmail(draft.id);
       if (isShown.current) props.onClose();
     });
@@ -155,6 +170,7 @@ export function ComposeModal(props: ComposeModalProps) {
     <OverlayShell onClose={props.onClose} title="New email" widthClass="w-[600px]">
       <fieldset disabled={isSending} className="contents">
         <ComposeFormView
+          draftId={draft.id}
           fromAddress={fromAddress}
           mailAccounts={mailAccounts}
           contacts={props.contacts}
@@ -169,7 +185,7 @@ export function ComposeModal(props: ComposeModalProps) {
           onSend={handleSend}
           onCancel={props.onClose}
           onDiscard={handleDiscard}
-          onStartAnother={isReopened ? startAnother : undefined}
+          onStartAnother={startAnother}
         />
       </fieldset>
     </OverlayShell>

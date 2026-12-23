@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { UnsentMailView } from "@airdust/contracts";
+import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 
@@ -22,12 +23,8 @@ interface UnsentRow {
   readonly payload_json: string;
 }
 
-function draftRecipients(payload: Record<string, unknown>): string {
-  const lists = [payload["toJson"], payload["ccJson"]].map((raw) =>
-    parseJsonSafe<Array<{ readonly email?: string }>>(typeof raw === "string" ? raw : "[]", []),
-  );
-  return lists
-    .flat()
+function draftAddresses(raw: string): string {
+  return parseJsonSafe<Array<{ readonly email?: string }>>(raw || "[]", [])
     .map((entry) => entry.email ?? "")
     .filter((email) => email.length > 0)
     .join(", ");
@@ -37,6 +34,9 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const text = (key: string) => (typeof payload[key] === "string" ? payload[key] : "");
   const isAgentDraft = row.kind === "agent_draft_approve";
+  const recipients = isAgentDraft
+    ? { to: draftAddresses(text("toJson")), cc: draftAddresses(text("ccJson")) }
+    : { to: text("to") || text("recipients"), cc: text("cc"), bcc: text("bcc") };
   const body = isAgentDraft
     ? [...parseJsonSafe<Array<string>>(text("bodyParagraphsJson"), []), text("closingText")].join(
         " ",
@@ -49,7 +49,7 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
     reason: row.state === "staged_no_send" ? undefined : (row.provider_ref ?? undefined),
     inboxId: text("inboxId") || undefined,
     accountAddress: row.account_address,
-    recipients: isAgentDraft ? draftRecipients(payload) : text("recipients") || text("to"),
+    recipients: labelRecipients(recipients),
     subject: text("subject"),
     preview: body.replace(/\s+/g, " ").trim().slice(0, PREVIEW_LENGTH),
   };

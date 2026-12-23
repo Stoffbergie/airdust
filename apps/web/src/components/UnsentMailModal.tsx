@@ -16,7 +16,7 @@ function UnsentRow({ ws, mail }: { readonly ws: Workspace; readonly mail: Unsent
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-medium text-ink">{mail.title}</div>
           <div className="truncate text-[12px] text-ink-muted" title={mail.recipients}>
-            {mail.recipients.length > 0 ? `To ${mail.recipients}` : "No recipient yet"}
+            {mail.recipients || "No recipient yet"}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
