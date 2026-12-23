@@ -30,6 +30,13 @@ export interface SlackMessagePage {
   readonly completeFromMs: number;
 }
 
+/** Part of a thread without gaps up to `readToTs`, which is its newest reply when `isEnd`. */
+export interface SlackThreadPage extends SlackMessagePage {
+  readonly completeToMs: number;
+  readonly readToTs: string;
+  readonly isEnd: boolean;
+}
+
 function formatSlackAccountId(teamId: string, userId: string): string {
   return `slack:${teamId}:${userId}`;
 }
@@ -99,17 +106,18 @@ export async function fetchSlackHistory(
     readonly session: SlackWorkspaceSession;
     readonly channelId: string;
     readonly beforeTs?: string | undefined;
+    readonly pageSize: number;
     readonly workspaceTeamId?: string | undefined;
   },
   deps?: SlackApiDeps,
 ): Promise<SlackMessagePage> {
-  const { session, channelId, beforeTs, workspaceTeamId } = args;
+  const { session, channelId, beforeTs, pageSize, workspaceTeamId } = args;
   const data = await slackPostForWorkspace({
     method: "conversations.history",
     session,
     params: {
       channel: channelId,
-      limit: "50",
+      limit: String(pageSize),
       ...(beforeTs !== undefined ? { latest: beforeTs } : {}),
     },
     workspaceTeamId,
@@ -118,16 +126,18 @@ export async function fetchSlackHistory(
   return parseSlackMessagePage(data, { session, workspaceTeamId, deps });
 }
 
-/** Fetches a Slack root message and its replies via `conversations.replies`. */
+/** Fetches a Slack root message and its replies, or only those after `afterTs`, oldest first. */
 export async function fetchSlackThreadReplies(
   args: {
     readonly session: SlackWorkspaceSession;
     readonly channelId: string;
     readonly threadTs: string;
+    readonly afterTs?: string | undefined;
     readonly workspaceTeamId?: string | undefined;
   },
   deps?: SlackApiDeps,
-): Promise<SlackMessagePage> {
+): Promise<SlackThreadPage> {
+  const { threadTs, afterTs } = args;
   const messages: Array<ParsedChatMessage> = [];
   let cursor = "";
   for (let page = 0; page < MAX_REPLY_PAGES; page += 1) {
@@ -136,8 +146,9 @@ export async function fetchSlackThreadReplies(
       session: args.session,
       params: {
         channel: args.channelId,
-        ts: args.threadTs,
+        ts: threadTs,
         limit: "200",
+        ...(afterTs !== undefined ? { oldest: afterTs } : {}),
         ...(cursor.length > 0 ? { cursor } : {}),
       },
       workspaceTeamId: args.workspaceTeamId,
@@ -147,12 +158,16 @@ export async function fetchSlackThreadReplies(
     cursor = asString(asRecord(data["response_metadata"])["next_cursor"]);
     if (cursor.length === 0) break;
   }
+  const lastTs = messages.at(-1)?.externalId ?? threadTs;
+  const isEnd = cursor.length === 0;
+  const readToTs = afterTs !== undefined && Number(afterTs) > Number(lastTs) ? afterTs : lastTs;
   return {
     messages: messages.map((message) =>
-      message.externalId === args.threadTs
-        ? message
-        : { ...message, parentExternalId: args.threadTs },
+      message.externalId === threadTs ? message : { ...message, parentExternalId: threadTs },
     ),
-    completeFromMs: cursor.length === 0 ? 0 : Infinity,
+    completeFromMs: afterTs === undefined ? 0 : slackTsToMs(afterTs) + 1,
+    completeToMs: isEnd ? Infinity : slackTsToMs(readToTs),
+    readToTs,
+    isEnd,
   };
 }

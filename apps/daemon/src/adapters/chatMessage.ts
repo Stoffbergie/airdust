@@ -19,6 +19,8 @@ export interface ParsedChatMessage {
   readonly parentExternalId?: string | undefined;
   /** True for a thread reply its author also sent to the channel. */
   readonly isAlsoInChannel?: boolean | undefined;
+  /** True for a thread reply that was downloaded with the channel instead of with its thread. */
+  readonly cameWithChannel?: boolean | undefined;
   readonly senderSubjectId: string;
   readonly senderName: string;
   readonly senderInitials: string;
