@@ -107,6 +107,7 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
     <ChatStreamView
       channels={ws.channels}
       directMessages={ws.directMessages}
+      accounts={ws.accounts}
       activeChannelId={ws.activeChannelId}
       activeThreadParentId={ws.activeThreadParentId}
       focusedMessage={ws.focusedChatMessage}
@@ -117,6 +118,7 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
       onLoadOlderMessages={ws.loadOlderMessages}
       allowSend={ws.snapshot?.allowSend ?? false}
       revision={ws.revision}
+      shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
       onSelectChannel={(id) => {
         ws.setActiveChannelId(id);
         ws.setActiveThreadParentId(null);

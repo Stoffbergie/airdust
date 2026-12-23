@@ -1,6 +1,6 @@
 import { readTeamName } from "@airdust/shared/chatPlace";
 
-import type { ChatChannel, DirectMessageThread } from "./workspaceTypes.ts";
+import type { AccountSummary, ChatChannel, DirectMessageThread } from "./workspaceTypes.ts";
 
 /** One line of the chat list. */
 export interface ChatRow {
@@ -23,6 +23,20 @@ function toRow(
   return { id: chat.id, chat, lastMs: atMs, time, preview, ...shown };
 }
 
+/** Shows another place for the rows that would look the same. */
+function tellApart(
+  rows: ReadonlyArray<ChatRow>,
+  readPlace: (chat: ChatRow["chat"]) => string,
+): ReadonlyArray<ChatRow> {
+  const labelOf = (row: ChatRow) => `${row.chat.name}\n${row.place}`;
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const label of rows.map(labelOf)) (seen.has(label) ? shared : seen).add(label);
+  return rows.map((row) =>
+    shared.has(labelOf(row)) ? { ...row, place: readPlace(row.chat) } : row,
+  );
+}
+
 /**
  * Lists direct messages and the channels that mentioned the user, newest first. Other channels are
  * found with search. The account is only told for chats that would otherwise look the same.
@@ -30,6 +44,7 @@ function toRow(
 export function listChatRows(
   channels: ReadonlyArray<ChatChannel>,
   directMessages: ReadonlyArray<DirectMessageThread>,
+  accounts: ReadonlyArray<AccountSummary>,
 ): ReadonlyArray<ChatRow> {
   const rows = directMessages.map((chat) =>
     toRow(chat, chat.lastMessage, { place: "", unread: chat.unread }),
@@ -39,11 +54,11 @@ export function listChatRows(
     const place = readTeamName(channel.source, channel.workspaceName);
     rows.push(toRow(channel, channel.lastForUser, { place, unread: channel.unreadMentions }));
   }
-  const labels = rows.map((row) => `${row.chat.name}\n${row.place}`);
-  const sharedLabels = new Set(labels.filter((label, index) => labels.indexOf(label) !== index));
-  return rows
-    .map((row, index) =>
-      sharedLabels.has(labels[index] ?? "") ? { ...row, place: row.chat.workspaceName } : row,
-    )
-    .sort((a, b) => b.lastMs - a.lastMs || a.id.localeCompare(b.id));
+  const addresses = new Map(accounts.map((account) => [String(account.id), account.address]));
+  const readAccountPlace = (chat: ChatRow["chat"]) =>
+    `${addresses.get(chat.accountId) ?? ""} · ${readTeamName(chat.source, chat.workspaceName)}`;
+  const byWorkspace = tellApart(rows, (chat) => chat.workspaceName);
+  return tellApart(byWorkspace, readAccountPlace).toSorted(
+    (a, b) => b.lastMs - a.lastMs || a.id.localeCompare(b.id),
+  );
 }
