@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 
 import { renderMailHtmlFromMarkdown } from "./markdownMailHtml.ts";
 
-const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n]+\.[^\s@<>",;\r\n]+$/;
+const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n][^\s@<>",;\r\n.]*\.[^\s@<>",;\r\n]+$/;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTHS = [
   "Jan",
@@ -36,6 +36,7 @@ export interface Rfc822MessageInput {
   readonly bodyText: string;
   readonly messageId: string;
   readonly inReplyTo?: string | undefined;
+  readonly references?: string | undefined;
   readonly date?: Date | undefined;
 }
 
@@ -49,20 +50,6 @@ function assertCleanHeaderValue(label: string, value: string): string {
 /** Validates a bare RFC 5322 email address without angle brackets or header breaks. */
 export function isValidEmailAddress(address: string): boolean {
   return EMAIL_ADDRESS_RE.test(address.trim());
-}
-
-/** Parses a comma/semicolon-separated recipient string into validated bare email addresses. */
-export function parseAddressList(raw: string): Array<string> {
-  const out: Array<string> = [];
-  for (const part of raw.split(/[,;]/)) {
-    const trimmed = part.trim();
-    if (trimmed.length === 0) continue;
-    const bracketed = /<([^<>]+)>/.exec(trimmed)?.[1]?.trim() ?? trimmed;
-    if (isValidEmailAddress(bracketed)) {
-      out.push(bracketed);
-    }
-  }
-  return out;
 }
 
 function encodeSubjectHeader(subject: string): string {
@@ -153,7 +140,11 @@ export function buildRfc822PlainTextMessage(input: Rfc822MessageInput): Uint8Arr
   ];
   if (input.inReplyTo !== undefined && input.inReplyTo.trim().length > 0) {
     const cleanReply = assertCleanHeaderValue("In-Reply-To", input.inReplyTo);
-    headers.push(`In-Reply-To: ${cleanReply}`, `References: ${cleanReply}`);
+    const references = assertCleanHeaderValue("References", input.references ?? cleanReply);
+    headers.push(
+      `In-Reply-To: ${cleanReply}`,
+      `References: ${references.split(/\s+/).join("\r\n ")}`,
+    );
   }
   const payload = buildBodyParts(input.bodyText);
   headers.push("MIME-Version: 1.0", payload.contentTypeHeader);

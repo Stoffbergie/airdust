@@ -163,6 +163,17 @@ function deliverChatRow(
   return Promise.resolve({ status: "failed", reason: "error:transport_unavailable" });
 }
 
+function buildRequestOrError(
+  store: StoreDb,
+  row: ClaimedOutboxRow,
+): ReturnType<typeof buildMailRequestFromOutbox> {
+  try {
+    return buildMailRequestFromOutbox(store, row);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "error:invalid_message" };
+  }
+}
+
 async function deliverSingleClaimedRow(
   store: StoreDb,
   row: ClaimedOutboxRow,
@@ -173,7 +184,7 @@ async function deliverSingleClaimedRow(
     row.kind === "mail_reply" ||
     (row.kind === "agent_draft_approve" && row.payload["kind"] === "mail");
   if (isMail) {
-    const req = buildMailRequestFromOutbox(store, row);
+    const req = buildRequestOrError(store, row);
     if ("error" in req) return { status: "failed", reason: req.error };
     const sender =
       options.mailSender ??

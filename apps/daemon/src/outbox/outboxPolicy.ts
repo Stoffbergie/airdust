@@ -1,6 +1,7 @@
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { isValidEmailAddress, parseAddressList } from "./rfc822Mbox.ts";
+import { requireMailAddresses } from "./mailAddresses.ts";
+import { isValidEmailAddress } from "./rfc822Mbox.ts";
 
 /** Claimed outbox row handed to a transport outside the `BEGIN IMMEDIATE` transaction. */
 export interface ClaimedOutboxRow {
@@ -27,6 +28,7 @@ export interface NormalizedMailPayload {
   readonly bodyText: string;
   readonly messageId: string;
   readonly inReplyTo?: string | undefined;
+  readonly references?: string | undefined;
 }
 
 interface DraftPolicyRow {
@@ -130,25 +132,20 @@ export function verifyAgentDraftPolicy(
   return { ok: true };
 }
 
-function resolveReplyRecipients(rawRecipients: string, fallbackSender?: string): Array<string> {
-  if (rawRecipients.length > 0) {
-    return parseAddressList(rawRecipients);
-  }
-  if (fallbackSender !== undefined && isValidEmailAddress(fallbackSender)) {
-    return [fallbackSender];
-  }
-  return [];
+function payloadText(row: ClaimedOutboxRow, key: string): string {
+  const value = row.payload[key];
+  return typeof value === "string" ? value : "";
 }
 
-function buildMailReplyPayload(
+function payloadAddresses(row: ClaimedOutboxRow, key: string, fallback = ""): Array<string> {
+  return requireMailAddresses(payloadText(row, key) || fallback).map((entry) => entry.address);
+}
+
+/** Rows staged up to 0.2.2 hold only `recipients`; the rest is read from the thread. */
+function buildLegacyReplyPayload(
   store: StoreDb,
   row: ClaimedOutboxRow,
-  from: string,
-  messageId: string,
-): NormalizedMailPayload {
-  const inboxId = typeof row.payload["inboxId"] === "string" ? row.payload["inboxId"] : "";
-  const rawRecipients =
-    typeof row.payload["recipients"] === "string" ? row.payload["recipients"] : "";
+): Pick<NormalizedMailPayload, "to" | "subject" | "inReplyTo"> {
   const latest = sqlGet<{
     readonly sender_email: string;
     readonly subject: string;
@@ -160,28 +157,32 @@ function buildMailReplyPayload(
      JOIN items i ON i.thread_id = ii.thread_id
      WHERE ii.id = ? AND i.source = 'mail'
      ORDER BY i.created_at DESC LIMIT 1`,
-    inboxId,
+    payloadText(row, "inboxId"),
   );
-  const to = resolveReplyRecipients(rawRecipients, latest?.sender_email);
-  const baseSubj =
-    typeof row.payload["subject"] === "string" && row.payload["subject"].length > 0
-      ? row.payload["subject"]
-      : (latest?.subject ?? "");
-  const subject = /^re:/i.test(baseSubj) ? baseSubj : `Re: ${baseSubj}`;
-  const rawInReplyTo =
-    typeof row.payload["inReplyTo"] === "string" ? row.payload["inReplyTo"] : latest?.global_key;
-  const inReplyTo =
-    rawInReplyTo !== undefined && !/^<global-\d+@airdust\.local>$/i.test(rawInReplyTo)
-      ? rawInReplyTo
-      : undefined;
+  const messageId = latest?.global_key ?? "";
   return {
-    outboxId: row.id,
-    from,
-    to,
-    subject,
-    bodyText: typeof row.payload["body"] === "string" ? row.payload["body"] : "",
-    messageId,
-    inReplyTo,
+    to: payloadAddresses(row, "recipients", latest?.sender_email),
+    subject: toReplySubject(latest?.subject ?? ""),
+    inReplyTo: /^<global-\d+@airdust\.local>$/i.test(messageId) ? undefined : messageId,
+  };
+}
+
+/** Prefixes `Re:` unless the subject already carries it. */
+export function toReplySubject(subject: string): string {
+  return /^re:/i.test(subject) ? subject : `Re: ${subject}`;
+}
+
+function buildMailReplyPayload(
+  store: StoreDb,
+  row: ClaimedOutboxRow,
+): Pick<NormalizedMailPayload, "to" | "cc" | "subject" | "inReplyTo" | "references"> {
+  if (typeof row.payload["to"] !== "string") return buildLegacyReplyPayload(store, row);
+  return {
+    to: payloadAddresses(row, "to"),
+    cc: payloadAddresses(row, "cc"),
+    subject: payloadText(row, "subject"),
+    inReplyTo: payloadText(row, "inReplyTo") || undefined,
+    references: payloadText(row, "references") || undefined,
   };
 }
 
@@ -254,14 +255,20 @@ export function buildMailRequestFromOutbox(
     return {
       outboxId: row.id,
       from,
-      to: parseAddressList(typeof row.payload["to"] === "string" ? row.payload["to"] : ""),
-      subject: typeof row.payload["subject"] === "string" ? row.payload["subject"] : "",
-      bodyText: typeof row.payload["body"] === "string" ? row.payload["body"] : "",
+      to: payloadAddresses(row, "to"),
+      subject: payloadText(row, "subject"),
+      bodyText: payloadText(row, "body"),
       messageId,
     };
   }
   if (row.kind === "mail_reply") {
-    return buildMailReplyPayload(store, row, from, messageId);
+    return {
+      outboxId: row.id,
+      from,
+      ...buildMailReplyPayload(store, row),
+      bodyText: payloadText(row, "body"),
+      messageId,
+    };
   }
   if (row.kind === "agent_draft_approve" && row.payload["kind"] === "mail") {
     return buildApprovedMailDraftPayload(row, from, messageId);

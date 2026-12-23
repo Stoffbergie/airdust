@@ -5,7 +5,11 @@ import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { decodeAttachmentBytes, type ParsedEmlxAttachment } from "./emlxParser.ts";
+import {
+  decodeAttachmentBytes,
+  type ParsedEmlxAttachment,
+  type ParsedEmlxMessage,
+} from "./emlxParser.ts";
 import { readShownFolderMessage } from "./mailFolderEnvelope.ts";
 import { shownMessageId } from "./mailIdentity.ts";
 import { locateStoredMailFile, readMessageFile, type StoredMailFile } from "./storedMailFiles.ts";
@@ -85,6 +89,16 @@ function findMatchingAttachment(
       att.partId === normalized ||
       `att-${String(rowId)}-${att.partId}` === requestedPartId,
   );
+}
+
+/** Reads the message the app knows as `shownId`, or nothing when its file cannot be read. */
+export function readShownMessage(store: StoreDb, shownId: string): ParsedEmlxMessage | undefined {
+  try {
+    const source = resolveMailSource(store, shownId);
+    return source && readMessageFile(source.emlxPath, source.messageId);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Reads and decodes one attachment of the message the app knows as `shownId`. */

@@ -35,6 +35,7 @@ export interface ParsedEmlxAttachment {
 
 /** Parsed RFC 822 message extracted lazily from an Apple Mail `.emlx` or `.partial.emlx` file. */
 export interface ParsedEmlxMessage {
+  readonly headers: MimeHeaders;
   readonly messageId: string;
   readonly subject: string;
   readonly from: string;
@@ -275,6 +276,7 @@ export function parseEmlxBuffer(raw: Buffer, isPartial = false): ParsedEmlxMessa
   const attachments: Array<ParsedEmlxAttachment> = [];
   const { text, html } = readPart(root, attachments, 0);
   return {
+    headers: root.headers,
     messageId: root.headers.get("message-id") ?? "",
     subject: root.headers.get("subject") ?? "",
     from: root.headers.get("from") ?? "",
