@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AttachmentView, AvatarTint, HoverPeekView, InboxItemKind } from "@airdust/contracts";
 
+import { DM_UNREAD_SQL } from "./ChatListQuery.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -43,7 +44,8 @@ function buildChannelPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
   );
   const ch = sqlGet<{ readonly unread_count: number; readonly workspace_name: string }>(
     db,
-    `SELECT unread_count, workspace_name FROM containers WHERE id = ?`,
+    `SELECT IIF(c.kind = 'dm', ${DM_UNREAD_SQL}, c.unread_count) AS unread_count, c.workspace_name
+     FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id WHERE c.id = ?`,
     channelId,
   );
   const att = sqlGet<{ readonly filename: string }>(
