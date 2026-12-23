@@ -146,7 +146,7 @@ export class DaemonServer {
         if (reqConfirm.required) {
           sendJson(res, 403, {
             ok: false,
-            error: "Touch ID confirmation required",
+            error: "Touch ID or password confirmation required",
             code: "CONFIRMATION_REQUIRED",
           });
           return;

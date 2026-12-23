@@ -36,6 +36,7 @@ function buildResourcePaths() {
       iconsDir: resolveResource("icons"),
       daemonBinaryPath: resolveResource("daemon", "airdustd"),
       calendarHelperPath: resolveResource("calendar-helper", "airdust-calendar-helper"),
+      passwordPromptPath: resolveResource("password-prompt", "Airdust"),
     };
   }
   return {
@@ -48,6 +49,7 @@ function buildResourcePaths() {
       "release",
       "airdust-calendar-helper",
     ),
+    passwordPromptPath: resolveResource("password-prompt", ".build", "release", "Airdust"),
   };
 }
 
@@ -208,7 +210,7 @@ if (!isOnlyInstance) {
     getDaemon: () => connection.current(),
     getWindow: () => mainWindow,
   });
-  registerConfirmationIpcHandlers(() => connection.current());
+  registerConfirmationIpcHandlers(() => connection.current(), paths.passwordPromptPath);
 
   Electron.app.on("second-instance", () => {
     userActivated = true;

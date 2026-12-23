@@ -66,6 +66,6 @@ Each account gets a collision-free monotonic integer `seq` and dedicated FTS5 ta
 ## 4. Security & Account-Scoped Access Boundary
 
 1. **Daemon-only token minting + Keychain MAC.** Connection rows are HMAC-signed with a Keychain-backed secret and carry an `auth_generation` bumped immediately on revocation or scope reduction.
-2. **Fail-closed defaults everywhere.** Empty `accountIds` = deny all. Omitted `groups` = `["read"]`. Omitted `sendPolicy` = `"known-only"`. Private accounts start switched off and are named as private in the Touch ID prompt that grants them.
+2. **Fail-closed defaults everywhere.** Empty `accountIds` = deny all. Omitted `groups` = `["read"]`. Omitted `sendPolicy` = `"known-only"`. Private accounts start switched off and are named as private in the Touch ID or password prompt that grants them.
    - **Read only.** A connection can list, search, and read the accounts in its signed list. `groups` and `sendPolicy` are signed but nothing can draft or send through them yet.
 3. **Type-level `ScopedDb`.** `apps/daemon/src/localAccess/` never imports `StoreDb` or `node:sqlite` (enforced by Oxlint). Every handle lookup, hover peek, identity projection, and search query filters strictly by authorized `accountIds` and returns generic `notFound` on mismatch.

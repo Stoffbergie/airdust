@@ -21,7 +21,7 @@ async function callPossiblyConfirmedRpc(
         return {
           ok: false,
           cancelled: outcome.cancelled === true,
-          error: outcome.error ?? "Touch ID confirmation failed",
+          error: outcome.error ?? "Confirmation failed",
         };
       }
       void fetchDaemonHealth().catch(() => undefined);
@@ -38,7 +38,7 @@ async function callPossiblyConfirmedRpc(
   }
 }
 
-/** Runs a privileged mutation through Touch ID confirmation on desktop when widening access. */
+/** Runs a privileged mutation through confirmation on desktop when widening access. */
 export async function runPrivilegedAction(
   ctx: WorkspaceActionContext,
   options: {
@@ -66,7 +66,7 @@ export async function runPrivilegedAction(
   return true;
 }
 
-/** Connects a new local agent after host Touch ID confirmation and reveals its one-time setup. */
+/** Connects a new local agent after confirmation on the desktop and reveals its one-time setup. */
 export async function runConnectAgentAction(
   ctx: WorkspaceActionContext,
   clientLabel: string,

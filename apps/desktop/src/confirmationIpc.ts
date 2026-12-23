@@ -2,8 +2,9 @@
 import * as Electron from "electron";
 
 import type { DaemonEndpoint } from "./daemonProcess.ts";
+import { askOwner } from "./ownerApproval.ts";
 
-/** Outcome returned to the renderer after a daemon-enforced Touch ID confirmation flow. */
+/** Outcome returned to the renderer after a daemon-enforced confirmation flow. */
 export interface DesktopConfirmationOutcome {
   readonly ok: boolean;
   readonly cancelled?: boolean | undefined;
@@ -46,9 +47,10 @@ async function postConfirmEndpoint(
 
 async function executeConfirmedAction(
   daemon: DaemonEndpoint,
-  method: string,
-  params: Record<string, unknown>,
+  passwordPromptPath: string,
+  action: { readonly method: string; readonly params: Record<string, unknown> },
 ): Promise<DesktopConfirmationOutcome> {
+  const { method, params } = action;
   const prepared = await postConfirmEndpoint(daemon, "/api/confirm/prepare", { method, params });
   const confirmId =
     typeof prepared.body["confirmId"] === "string" ? prepared.body["confirmId"] : "";
@@ -57,21 +59,14 @@ async function executeConfirmedAction(
     const detail =
       typeof prepared.body["error"] === "string"
         ? prepared.body["error"]
-        : "Could not prepare Touch ID confirmation";
+        : "Could not prepare the confirmation";
     return { ok: false, error: detail };
   }
 
   if (process.platform === "darwin") {
-    if (!Electron.systemPreferences.canPromptTouchID()) {
-      return {
-        ok: false,
-        error: "Touch ID is unavailable on this Mac. Enable Touch ID to approve privileged access.",
-      };
-    }
-    try {
-      await Electron.systemPreferences.promptTouchID(reason);
-    } catch {
-      return { ok: false, cancelled: true, error: "Touch ID confirmation cancelled" };
+    const approval = await askOwner(passwordPromptPath, reason);
+    if (!approval.approved) {
+      return { ok: false, cancelled: approval.cancelled, error: approval.error };
     }
   }
 
@@ -91,10 +86,14 @@ async function executeConfirmedAction(
 }
 
 /**
- * Registers the host-only IPC handler that prepares a daemon confirmation challenge, prompts macOS
- * Touch ID with daemon-owned reason text, and completes the action using `confirm.token`.
+ * Registers the host-only IPC handler that prepares a daemon confirmation challenge, has macOS ask
+ * for Touch ID or the login password with daemon-owned reason text, and completes the action using
+ * `confirm.token`.
  */
-export function registerConfirmationIpcHandlers(getDaemon: () => DaemonEndpoint | null): void {
+export function registerConfirmationIpcHandlers(
+  getDaemon: () => DaemonEndpoint | null,
+  passwordPromptPath: string,
+): void {
   let inFlight = false;
   Electron.ipcMain.handle(
     "airdust:confirm-privileged-action",
@@ -116,7 +115,7 @@ export function registerConfirmationIpcHandlers(getDaemon: () => DaemonEndpoint 
       }
       inFlight = true;
       try {
-        return await executeConfirmedAction(daemon, method, params);
+        return await executeConfirmedAction(daemon, passwordPromptPath, { method, params });
       } catch (err) {
         return {
           ok: false,
