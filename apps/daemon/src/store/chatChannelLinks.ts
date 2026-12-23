@@ -17,6 +17,9 @@ interface NamedChannel {
 const CONTACT_CARD_SIGN = /🪪$/u;
 /** Nobody writes a name such as `🚨-alerts` by chance. Any other name needs a `#` in front. */
 const NAME_WITH_EMOJI = /\p{Extended_Pictographic}/u;
+/** A sign that belongs to a name. The invisible one that ends some emoji does not. */
+const PART_OF_NAME = String.raw`(?!\uFE0F)[\p{L}\p{M}\p{N}_-]`;
+const INSIDE_ADDRESS = String.raw`(?:https?:|\.\p{L}+)/\S*`;
 
 /**
  * Finds the channel each name in a message stands for: one of the same team, or the only one with
@@ -56,7 +59,7 @@ function buildNamePattern(names: ReadonlyArray<string>): RegExp | undefined {
   const namesWithEmoji = names.filter((name) => NAME_WITH_EMOJI.test(name));
   if (namesWithEmoji.length > 0) alternatives.push(joinNames(namesWithEmoji));
   return new RegExp(
-    `(?<![\\p{L}\\p{M}\\p{N}_/-])(${alternatives.join("|")})(?![\\p{L}\\p{M}\\p{N}_-])`,
+    `(?<!${INSIDE_ADDRESS})(?<!${PART_OF_NAME})(${alternatives.join("|")})(?!${PART_OF_NAME})`,
     "u",
   );
 }
