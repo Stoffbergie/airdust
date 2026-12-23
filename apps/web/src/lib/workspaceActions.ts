@@ -209,39 +209,39 @@ function createDraftActions(ctx: WorkspaceActionContext) {
       readonly removeToEmail?: string | undefined;
       readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
     }) => void runRpcWithToast(ctx, { method: "drafts.update", params: { ...patch } }),
-    approveDraft: (inboxId: string) => {
-      void (async () => {
-        try {
-          const res = await callDaemonRpc<{
-            readonly outboxId: string;
-            readonly state: string;
-          } | null>("drafts.stageApprove", { inboxId });
-          if (res === null) {
-            toast("That draft is no longer waiting for approval");
-            await ctx.refreshSnapshot();
-            return;
-          }
-          const leaving = ctx.leaveList(inboxId);
+    /** Approves a draft as it is shown. Returns whether it says something else by now. */
+    approveDraft: async (inboxId: string, shownText: string): Promise<boolean> => {
+      try {
+        const res = await callDaemonRpc<{
+          readonly outboxId?: string;
+          readonly state: string;
+        } | null>("drafts.stageApprove", { inboxId, shownText });
+        if (res === null) {
+          toast("That draft is no longer waiting for approval");
           await ctx.refreshSnapshot();
-          leaving.finish();
-          const queued = res.state === "pending_undo";
-          toast(
-            queued
-              ? "Draft approved — sending in 5s"
-              : "Draft approved & staged in outbox (no-send mode)",
-            {
-              action: {
-                label: "Undo",
-                onAction: () => {
-                  void undoInboxMove(ctx, { id: inboxId, outboxId: res.outboxId });
-                },
-              },
-            },
-          );
-        } catch (err) {
-          toastRpcError(err, "Failed to approve draft");
+          return false;
         }
-      })();
+        if (res.state === "changed") {
+          toast("This draft was changed in another window. Read it again before you approve it");
+          await ctx.refreshSnapshot();
+          return true;
+        }
+        const leaving = ctx.leaveList(inboxId);
+        await ctx.refreshSnapshot();
+        leaving.finish();
+        const queued = res.state === "pending_undo";
+        toast(queued ? "Draft approved, sending in 5 seconds" : "Draft approved, not sent", {
+          action: {
+            label: "Undo",
+            onAction: () => {
+              void undoInboxMove(ctx, { id: inboxId, outboxId: res.outboxId });
+            },
+          },
+        });
+      } catch (err) {
+        toastRpcError(err, "Failed to approve draft");
+      }
+      return false;
     },
   };
 }

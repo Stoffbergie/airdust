@@ -7,9 +7,9 @@ import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { cancelOutboxMail } from "../outbox/cancelOutboxMail.ts";
 import {
   discardHeldMail,
-  readHeldMailForEdit,
   restoreHeldMail,
   sendHeldMail,
+  takeHeldMailToEdit,
 } from "../outbox/heldMail.ts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
@@ -123,7 +123,7 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     return mutate(ctx, result);
   },
   "outbox.edit": (ctx, p) =>
-    mutate(ctx, readHeldMailForEdit(ctx.store, str(p, "outboxId"), hasSentCopy)),
+    mutate(ctx, takeHeldMailToEdit(ctx.store, str(p, "outboxId"), hasSentCopy)),
   "outbox.restore": (ctx, p) => mutate(ctx, restoreHeldMail(ctx.store, str(p, "outboxId"))),
   "outbox.discard": (ctx, p) => mutate(ctx, discardHeldMail(ctx.store, str(p, "outboxId"))),
 };

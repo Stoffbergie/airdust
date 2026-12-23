@@ -48,7 +48,7 @@ interface InboxWorkspaceViewProps {
   readonly onRestoreToInbox: (id: string) => void;
   readonly onArchive: (id: string) => void;
   readonly onDelete: (id: string) => void;
-  readonly onApproveDraft: (id: string) => void;
+  readonly onApproveDraft: (id: string, shownText: string) => Promise<boolean>;
   readonly onUpdateDraft: (patch: {
     readonly inboxId: string;
     readonly closingText?: string | undefined;
@@ -233,10 +233,12 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     );
   }
   if (selectedItem.kind === "agent") {
+    const draft = props.drafts.find((waiting) => waiting.inboxId === selectedItem.id);
     return (
       <AgentDraftPane
+        key={`${selectedItem.id}:${draft === undefined ? "approved" : "waiting"}`}
         item={selectedItem}
-        draft={props.drafts.find((draft) => draft.inboxId === selectedItem.id)}
+        draft={draft}
         onUpdateDraft={props.onUpdateDraft}
         onDiscard={props.onDelete}
         onApproveDraft={props.onApproveDraft}

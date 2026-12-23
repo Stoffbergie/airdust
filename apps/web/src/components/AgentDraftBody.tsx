@@ -187,6 +187,8 @@ function DraftParentCard({
 export function AgentDraftBody(props: {
   readonly item: InboxItem;
   readonly draft: AgentDraftDetailView | undefined;
+  readonly closingText: string;
+  readonly onTypeClosing: (text: string) => void;
   readonly activeClaims: ReadonlyArray<DraftClaimView>;
   readonly onUpdateDraft: (patch: DraftPatch) => void;
   readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
@@ -194,9 +196,6 @@ export function AgentDraftBody(props: {
   const { item, draft, activeClaims } = props;
   const isChatDraft = draft?.kind === "chat";
   const citations = draft?.citations ?? [];
-  const serverClosing = draft?.closingText ?? item.snippet;
-  const [localClosing, setLocalClosing] = useState<string | null>(null);
-  const closingValue = localClosing ?? serverClosing;
 
   return (
     <>
@@ -239,9 +238,10 @@ export function AgentDraftBody(props: {
           <textarea
             aria-label="Edit draft closing"
             rows={3}
-            value={closingValue}
+            value={props.closingText}
+            readOnly={draft === undefined}
             onChange={(e) => {
-              setLocalClosing(e.target.value);
+              props.onTypeClosing(e.target.value);
               props.onUpdateDraft({ inboxId: item.id, closingText: e.target.value });
             }}
             className="-ml-1 w-full resize-none rounded-[7px] border border-transparent bg-transparent p-1 text-[14.5px] leading-[1.6] text-ink outline-none hover:border-hairline focus:border-hairline-strong focus-visible:outline-none"

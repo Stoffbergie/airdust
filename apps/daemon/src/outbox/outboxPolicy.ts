@@ -2,7 +2,6 @@ import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { requireMailAddresses } from "./mailAddresses.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
-import { isValidEmailAddress } from "./rfc822Mbox.ts";
 
 /** Claimed outbox row handed to a transport outside the `BEGIN IMMEDIATE` transaction. */
 export interface ClaimedOutboxRow {
@@ -196,14 +195,11 @@ function buildApprovedMailDraftPayload(
   from: string,
   messageId: string,
 ): NormalizedMailPayload {
-  const toEntries = parseJsonSafe<Array<{ readonly email?: unknown }>>(
-    typeof row.payload["toJson"] === "string" ? row.payload["toJson"] : "[]",
-    [],
-  );
-  const ccEntries = parseJsonSafe<Array<{ readonly email?: unknown }>>(
-    typeof row.payload["ccJson"] === "string" ? row.payload["ccJson"] : "[]",
-    [],
-  );
+  const draftAddresses = (key: string): Array<string> => {
+    const entries = parseJsonSafe<Array<{ readonly email: string }>>(payloadText(row, key), []);
+    const list = entries.map(({ email }) => email).join(", ");
+    return requireMailAddresses(list).map(({ address }) => address);
+  };
   const paragraphs = parseJsonSafe<Array<string>>(
     typeof row.payload["bodyParagraphsJson"] === "string"
       ? row.payload["bodyParagraphsJson"]
@@ -214,12 +210,8 @@ function buildApprovedMailDraftPayload(
   return {
     outboxId: row.id,
     from,
-    to: toEntries
-      .map((e) => (typeof e.email === "string" ? e.email.trim() : ""))
-      .filter(isValidEmailAddress),
-    cc: ccEntries
-      .map((e) => (typeof e.email === "string" ? e.email.trim() : ""))
-      .filter(isValidEmailAddress),
+    to: draftAddresses("toJson"),
+    cc: draftAddresses("ccJson"),
     subject: typeof row.payload["subject"] === "string" ? row.payload["subject"] : "",
     bodyText: [...paragraphs, ...(closing.length > 0 ? [closing] : [])].join("\n\n"),
     messageId,

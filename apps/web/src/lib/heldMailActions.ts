@@ -81,21 +81,21 @@ export async function putBackMail(
   return undefined;
 }
 
-/** Saves a held mail as a draft before it leaves the outbox, so that it is always in one of them. */
-async function takeOutToEdit(
-  outboxId: string,
-  inboxId: string | undefined,
-): Promise<SavedEmail | undefined> {
+/**
+ * Saves a held mail as a draft before it leaves the outbox, so that it is always in one of them.
+ * The daemon does both at once for a drafted mail, which it returns nothing for.
+ */
+async function takeOutToEdit(outboxId: string): Promise<SavedEmail | undefined> {
   const { mail, mayHaveBeenSent } = await callDaemonRpc<{
     readonly mail?: CancelledMail;
     readonly mayHaveBeenSent: boolean;
   }>("outbox.edit", { outboxId });
-  const email = mail && restoreMail(mail);
-  await callDaemonRpc("outbox.discard", { outboxId });
   if (mail === undefined) {
-    await putBackMail(mail, inboxId, outboxId);
     if (mayHaveBeenSent) toast(MAY_HAVE_BEEN_SENT);
+    return undefined;
   }
+  const email = restoreMail(mail);
+  await callDaemonRpc("outbox.discard", { outboxId });
   return email;
 }
 
@@ -120,7 +120,7 @@ function createUnsentMailActions(ctx: WorkspaceActionContext) {
       editOnce(mail.id, async () => {
         try {
           const { held } = mail;
-          const taken = held && (await takeOutToEdit(held.id, held.inboxId));
+          const taken = held && (await takeOutToEdit(held.id));
           const email = taken ?? mail.email;
           if (email !== undefined) ctx.openCompose(email);
           else if (mail.inboxId !== undefined) ctx.openMail(mail.inboxId);
@@ -178,7 +178,7 @@ export function createHeldMailActions(
     editHeldMail: (outboxId: string, inboxId?: string): Promise<void> =>
       editOnce(outboxId, async () => {
         try {
-          const email = await takeOutToEdit(outboxId, inboxId);
+          const email = await takeOutToEdit(outboxId);
           if (email !== undefined) ctx.openCompose(email);
         } catch (err) {
           toastRpcError(err, "Could not open this message");

@@ -6,7 +6,7 @@ import type {
 } from "@airdust/contracts";
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
-import { reopenUnsentDraft } from "../store/DraftMutations.ts";
+import { reopenUnsentDraft } from "../store/draftApprovals.ts";
 import { setAbsentInboxItemState, type setInboxItemState } from "../store/InboxMutations.ts";
 import { queryInboxItemsByStates } from "../store/InboxQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";

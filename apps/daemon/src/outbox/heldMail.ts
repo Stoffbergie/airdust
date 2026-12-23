@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { reopenDraftToEdit } from "../store/draftApprovals.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { describeMail } from "./cancelOutboxMail.ts";
@@ -76,13 +77,19 @@ export function sendHeldMail(
   return { state: "pending_undo" };
 }
 
-/** Returns what was written in a held mail, unless Sent already has it. The mail stays held. */
-export function readHeldMailForEdit(store: StoreDb, outboxId: string, hasSentCopy: SentCopyCheck) {
+/**
+ * Returns what was written in a held mail, unless Sent already has it. The mail stays held until
+ * that is saved, but a drafted one is taken out right away and its draft waits for approval again.
+ */
+export function takeHeldMailToEdit(store: StoreDb, outboxId: string, hasSentCopy: SentCopyCheck) {
   const row = readHeldMail(store, outboxId);
   const copy = findSentCopy(row, hasSentCopy);
   if (copy?.isFound === true) {
     confirmHeldMail(store, outboxId, copy.messageId);
     throw new Error("This was already sent");
+  }
+  if (row.kind === "agent_draft_approve") {
+    reopenDraftToEdit(store, String(row.payload["inboxId"]), outboxId);
   }
   const mayHaveBeenSent = row.state === "uncertain";
   return { mail: describeMail(outboxId, row.kind, row.payload, mayHaveBeenSent), mayHaveBeenSent };

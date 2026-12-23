@@ -1,4 +1,5 @@
 import { Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import type { AgentDraftDetailView, InboxItem, NavSection } from "../lib/workspaceTypes.ts";
 import { AgentDraftBody, type DraftPatch } from "./AgentDraftBody.tsx";
@@ -11,7 +12,7 @@ interface AgentDraftPaneProps {
   readonly draft: AgentDraftDetailView | undefined;
   readonly onUpdateDraft: (patch: DraftPatch) => void;
   readonly onDiscard: (id: string) => void;
-  readonly onApproveDraft: (id: string) => void;
+  readonly onApproveDraft: (id: string, shownText: string) => Promise<boolean>;
   readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
 }
 
@@ -27,11 +28,19 @@ export function AgentDraftPane({
   onApproveDraft,
   onNavigateCitation,
 }: AgentDraftPaneProps) {
+  const [typedText, setTypedText] = useState<string>();
+  const shownText = typedText ?? draft?.closingText ?? item.snippet;
+  const approve = async () => {
+    if (await onApproveDraft(item.id, shownText)) setTypedText(undefined);
+  };
   const activeClaims = (draft?.claims ?? []).filter((c) => !c.removed);
   const isWaiting = draft !== undefined;
-  const canApprove = isWaiting && activeClaims.length === 0;
-  let hint = "Sending requires your click · 10s undo window";
+  const hasRecipient = draft?.toRecipients.some(({ email }) => email.trim().length > 0);
+  const needsRecipient = draft?.kind !== "chat" && hasRecipient === false;
+  const canApprove = isWaiting && activeClaims.length === 0 && !needsRecipient;
+  let hint = "Nothing is sent until you approve";
   if (!isWaiting) hint = "This draft is no longer waiting for approval";
+  if (needsRecipient) hint = "Add a recipient to approve";
   if (activeClaims.length > 0) hint = "Remove unverified claim to enable approval";
 
   return (
@@ -61,9 +70,10 @@ export function AgentDraftPane({
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[740px] px-10 pt-6 pb-8">
           <AgentDraftBody
-            key={item.id}
             item={item}
             draft={draft}
+            closingText={shownText}
+            onTypeClosing={setTypedText}
             activeClaims={activeClaims}
             onUpdateDraft={onUpdateDraft}
             onNavigateCitation={onNavigateCitation}
@@ -83,7 +93,7 @@ export function AgentDraftPane({
                 tone="primary"
                 size="md"
                 disabled={!canApprove}
-                onClick={() => onApproveDraft(item.id)}
+                onClick={() => void approve()}
               >
                 Approve and send
               </ActionButton>
