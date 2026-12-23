@@ -15,6 +15,7 @@ export function ChatMessagesTimeline(props: {
   readonly hasOlderMessages: boolean;
   readonly onLoadOlder: () => Promise<void>;
   readonly focusedMessage: FocusedChatMessage | null;
+  readonly hasThreads: boolean;
   readonly onOpenThread: (parentId: string) => void;
   readonly onToggleReaction: (itemId: string, emoji: string) => void;
   readonly onOpenSources?: (() => void) | undefined;
@@ -75,7 +76,11 @@ export function ChatMessagesTimeline(props: {
             <ChatMessageRow
               msg={msg}
               focused={msg.id === props.focusedMessage?.messageId}
-              onOpenThread={() => props.onOpenThread(msg.id)}
+              onOpenThread={
+                props.hasThreads && msg.parentId === undefined
+                  ? () => props.onOpenThread(msg.id)
+                  : undefined
+              }
               onToggleReaction={(emoji) => props.onToggleReaction(msg.id, emoji)}
             />
           </div>

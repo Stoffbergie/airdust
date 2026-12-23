@@ -1,21 +1,26 @@
 import { ArrowUp, X } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
+import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
 import { resizeTextarea } from "../lib/resizeTextarea.ts";
 import { sendDraft, useIsSending, useSavedReply } from "../lib/savedDrafts.ts";
-import { useScrollToMessage } from "../lib/useScrollToMessage.ts";
+import { useConversationReading, useOpenedThread } from "../lib/useConversationReading.ts";
+import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 interface ChatThreadDrawerProps {
-  readonly draftKey: string;
+  readonly channelId: string;
+  readonly parentId: string;
+  /** Absent when only its replies were downloaded. */
   readonly parentMessage: ChatEntry | undefined;
   readonly replies: ReadonlyArray<ChatEntry>;
   readonly focusedMessage: FocusedChatMessage | null;
   readonly workspaceLabel: string;
+  readonly revision: number;
   readonly onAddReply: (body: string) => Promise<boolean> | void;
   readonly onClose: () => void;
 }
@@ -29,6 +34,11 @@ function ThreadComposerInput(props: {
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => resizeTextarea(inputRef.current));
+  useEffect(() => {
+    const input = inputRef.current;
+    input?.focus();
+    input?.setSelectionRange(input.value.length, input.value.length);
+  }, []);
   return (
     <div className="px-4 pt-2 pb-[18px]">
       <div className="flex items-end gap-2 rounded-[11px] border border-[var(--composer-border)] bg-[var(--composer-bg)] px-3 py-2 focus-within:border-ink/40">
@@ -70,27 +80,79 @@ function ThreadComposerInput(props: {
   );
 }
 
+function ThreadReplyRow({
+  reply,
+  focused,
+}: {
+  readonly reply: ChatEntry;
+  readonly focused: boolean;
+}) {
+  return (
+    <div
+      data-chat-message={reply.id}
+      className={`-mx-2 flex items-start gap-2.5 rounded-[8px] px-2 py-1 ${focused ? "bg-surface-hover" : ""}`}
+    >
+      <AvatarBadge
+        initials={reply.initials}
+        tint={reply.tint}
+        avatarUrl={reply.avatarUrl}
+        size="sm"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[13px] font-semibold text-ink">{reply.author}</span>
+          <span className="text-[11.5px] text-ink-muted tabular-nums">{reply.time}</span>
+        </div>
+        <div className="mt-0.5 text-[13.5px] leading-[1.5] text-ink-secondary">
+          <ChatMessageContent msg={reply} />
+        </div>
+        <ChatDeliveryNote msg={reply} />
+      </div>
+    </div>
+  );
+}
+
+/** Holds the reading place in a thread and marks its mention read once the end is on screen. */
+function useThreadScroll(props: ChatThreadDrawerProps) {
+  const { channelId, parentId, replies, focusedMessage } = props;
+  const newestReply = replies.at(-1);
+  const newestMessageId = newestReply?.id ?? "";
+  const scroll = useTimelineScroll({
+    oldestMessageId: parentId,
+    newestMessageId,
+    openedMessage: focusedMessage,
+    isNewestSending: newestReply?.delivery?.state === "sending",
+  });
+  useConversationReading({
+    channelId,
+    threadParentId: parentId,
+    newestMessageId,
+    isNewestVisible: scroll.isNewestVisible,
+  });
+  return scroll;
+}
+
 /** Right-side Thread Drawer matching Doop `05b` (392px white sheet, 54px header, parent card). */
-export function ChatThreadDrawer({
-  draftKey,
-  parentMessage,
-  replies,
-  focusedMessage,
-  workspaceLabel,
-  onAddReply,
-  onClose,
-}: ChatThreadDrawerProps) {
+export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
+  const { channelId, parentId, parentMessage, replies, focusedMessage } = props;
+  const draftKey = chatDraftKey(channelId, parentId);
   const saved = useSavedReply(draftKey);
   const replyText = saved.text;
+  const loadStatus = useOpenedThread(channelId, parentId, props.revision);
+  const scroll = useThreadScroll(props);
   const delivered = replies.filter((reply) => reply.delivery === undefined);
+  const replyCount = parentMessage?.replyCount ?? 0;
+  const missingReplies = replyCount - delivered.length;
+  const replyTotal = Math.max(replyCount, delivered.length);
+  const isLoading = loadStatus === "loading" || (loadStatus === "loaded" && delivered.length === 0);
+  const hasProblem = loadStatus === "unreachable" || loadStatus === "failed";
   const submitting = useIsSending(draftKey);
-  const focusedRef = useScrollToMessage(focusedMessage, replies);
   const canSubmit = !submitting && replyText.trim().length > 0;
 
   const handleSend = () => {
     if (!canSubmit) return;
     void sendDraft(draftKey, async () => {
-      const ok = await onAddReply(replyText.trim());
+      const ok = await props.onAddReply(replyText.trim());
       if (ok !== false) saved.clearSent({ text: replyText, attachments: [] });
     });
   };
@@ -99,74 +161,68 @@ export function ChatThreadDrawer({
     <aside className="flex w-[392px] max-w-[46%] shrink-0 flex-col border-l border-hairline bg-[var(--sheet-canvas)]">
       <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-5">
         <span className="text-[14px] font-semibold text-ink">
-          Thread · {formatReplyCount(delivered.length)}
+          {replyTotal === 0 ? "Thread" : `Thread · ${formatReplyCount(replyTotal)}`}
         </span>
         <button
           type="button"
-          onClick={onClose}
+          onClick={props.onClose}
           aria-label="Close thread"
           className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] hover:bg-surface-selected hover:text-ink"
         >
           <X size={15} strokeWidth={2} />
         </button>
       </header>
-      <div className="flex-1 overflow-y-auto px-5 py-4">
-        {parentMessage !== undefined && (
-          <div className="mb-4 border-b border-hairline pb-4">
-            <div className="flex items-start gap-2.5">
-              <AvatarBadge
-                initials={parentMessage.initials}
-                tint={parentMessage.tint}
-                avatarUrl={parentMessage.avatarUrl}
-                size="md"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-[13.5px] font-semibold text-ink">
-                    {parentMessage.author}
-                  </span>
-                  <span className="text-[11.5px] text-ink-muted tabular-nums">
-                    {parentMessage.time}
-                  </span>
-                </div>
-                <div className="mt-1 text-[13.5px] leading-[1.52] text-ink">
-                  <ChatMessageContent msg={parentMessage} />
+      <div
+        ref={scroll.viewportRef}
+        onScroll={scroll.onScroll}
+        className="flex-1 overflow-y-auto [overflow-anchor:none]"
+      >
+        <div ref={scroll.contentRef} className="px-5 py-4">
+          {parentMessage !== undefined && (
+            <div className="mb-4 border-b border-hairline pb-4">
+              <div className="flex items-start gap-2.5">
+                <AvatarBadge
+                  initials={parentMessage.initials}
+                  tint={parentMessage.tint}
+                  avatarUrl={parentMessage.avatarUrl}
+                  size="md"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-[13.5px] font-semibold text-ink">
+                      {parentMessage.author}
+                    </span>
+                    <span className="text-[11.5px] text-ink-muted tabular-nums">
+                      {parentMessage.time}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[13.5px] leading-[1.52] text-ink">
+                    <ChatMessageContent msg={parentMessage} />
+                  </div>
                 </div>
               </div>
             </div>
+          )}
+          {missingReplies > 0 && (isLoading || hasProblem) && (
+            <div className="mb-4 text-[12.5px] text-ink-muted">
+              {isLoading ? "Loading replies…" : "Not all replies could be loaded."}
+            </div>
+          )}
+          <div className="space-y-2">
+            {replies.map((reply) => (
+              <ThreadReplyRow
+                key={reply.id}
+                reply={reply}
+                focused={reply.id === focusedMessage?.messageId}
+              />
+            ))}
           </div>
-        )}
-        <div className="space-y-2">
-          {replies.map((reply) => (
-            <div
-              key={reply.id}
-              ref={reply.id === focusedMessage?.messageId ? focusedRef : undefined}
-              className={`-mx-2 flex items-start gap-2.5 rounded-[8px] px-2 py-1 ${reply.id === focusedMessage?.messageId ? "bg-surface-hover" : ""}`}
-            >
-              <AvatarBadge
-                initials={reply.initials}
-                tint={reply.tint}
-                avatarUrl={reply.avatarUrl}
-                size="sm"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-[13px] font-semibold text-ink">{reply.author}</span>
-                  <span className="text-[11.5px] text-ink-muted tabular-nums">{reply.time}</span>
-                </div>
-                <div className="mt-0.5 text-[13.5px] leading-[1.5] text-ink-secondary">
-                  <ChatMessageContent msg={reply} />
-                </div>
-                <ChatDeliveryNote msg={reply} />
-              </div>
-            </div>
-          ))}
         </div>
       </div>
       <ThreadComposerInput
         replyText={replyText}
         canSubmit={canSubmit}
-        workspaceLabel={workspaceLabel}
+        workspaceLabel={props.workspaceLabel}
         onChange={(text) => saved.update({ text })}
         onSubmit={handleSend}
       />

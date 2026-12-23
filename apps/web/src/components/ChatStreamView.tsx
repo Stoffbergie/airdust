@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
-import { resolveThreadParent } from "../lib/useChatLoader.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import type {
   ChannelDetailsView,
@@ -25,11 +24,12 @@ interface ChatStreamViewProps {
   readonly activeThreadParentId: string | null;
   readonly focusedMessage: FocusedChatMessage | null;
   readonly messages: ReadonlyArray<ChatEntry>;
-  readonly threadReplies: ReadonlyArray<ChatEntry>;
+  readonly threadMessages: ReadonlyArray<ChatEntry>;
   readonly channelDetails: ChannelDetailsView | null;
   readonly hasOlderMessages: boolean;
   readonly onLoadOlderMessages: () => Promise<void>;
   readonly allowSend: boolean;
+  readonly revision: number;
   readonly onSelectChannel: (id: string) => void;
   readonly onSelectThreadParent: (parentId: string | null) => void;
   readonly onSendChatMessage: (conversationKey: string, body: string) => Promise<boolean>;
@@ -47,34 +47,38 @@ interface ChatStreamViewProps {
 function resolveActiveChatMeta(props: ChatStreamViewProps) {
   const activeDm = props.directMessages.find((dm) => dm.id === props.activeChannelId) ?? null;
   const activeChannel = props.channels.find((ch) => ch.id === props.activeChannelId);
-  const detailsSubtitle =
-    props.channelDetails !== null
-      ? `${props.channelDetails.sourceLabel} · ${String(props.channelDetails.memberCount)} members`
-      : (activeChannel?.workspaceName ?? "");
+  const workspaceName = activeDm?.workspaceName ?? activeChannel?.workspaceName ?? "";
   return {
     activeDm,
     channelId: activeDm?.id ?? activeChannel?.id ?? "",
     channelName: activeDm?.name ?? activeChannel?.name ?? "Chats",
-    subtitle: detailsSubtitle,
-    lockedWorkspace: activeDm !== null ? "Direct message" : (activeChannel?.workspaceName ?? ""),
+    workspaceName,
+    hasThreads: activeChannel !== undefined || activeDm?.source === "slack",
   };
+}
+
+/** The picked thread, once its first message or any of its replies is there to show. */
+function resolveOpenThread(props: ChatStreamViewProps) {
+  const { activeThreadParentId: parentId, messages, threadMessages } = props;
+  if (parentId === null) return undefined;
+  const parentMessage = [...messages, ...threadMessages].find((msg) => msg.id === parentId);
+  const replies = threadMessages.filter((msg) => msg.id !== parentId);
+  return parentMessage === undefined && replies.length === 0
+    ? undefined
+    : { parentId, parentMessage, replies };
 }
 
 function ChatMainCanvas(props: {
   readonly view: ChatStreamViewProps;
   readonly meta: ReturnType<typeof resolveActiveChatMeta>;
-  readonly activeRightPane: "none" | "thread" | "details";
-  readonly showDetails: boolean;
-  readonly showThread: boolean;
-  readonly resolvedParentId: string | null;
-  readonly parentMessage: ChatEntry | undefined;
+  readonly showsDetails: boolean;
+  readonly openThread: ReturnType<typeof resolveOpenThread>;
   readonly composerRef: React.RefObject<HTMLTextAreaElement | null>;
-  readonly onOpenThread: (parentId: string) => void;
   readonly onSelectConversation: (id: string) => void;
-  readonly onToggleRightPane: (pane: "thread" | "details") => void;
+  readonly onToggleDetails: () => void;
   readonly onCloseThread: () => void;
 }) {
-  const { view, meta } = props;
+  const { view, meta, openThread } = props;
   return (
     <main className="airdust-sheet-canvas flex min-w-0 overflow-hidden">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -82,10 +86,10 @@ function ChatMainCanvas(props: {
           activeDm={meta.activeDm}
           channelId={meta.channelId}
           channelName={meta.channelName}
-          subtitle={meta.subtitle}
-          rightPane={props.activeRightPane}
+          subtitle={meta.workspaceName}
+          showsDetails={props.showsDetails}
           onOpenSearch={view.onOpenSearch}
-          onToggleRightPane={props.onToggleRightPane}
+          onToggleDetails={props.onToggleDetails}
         />
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -93,8 +97,9 @@ function ChatMainCanvas(props: {
               channelId={meta.channelId}
               channelName={meta.channelName}
               messages={view.messages}
+              hasThreads={meta.hasThreads}
               focusedMessage={view.focusedMessage}
-              onOpenThread={props.onOpenThread}
+              onOpenThread={view.onSelectThreadParent}
               onToggleReaction={view.onToggleReaction}
               hasConversations={view.channels.length + view.directMessages.length > 0}
               hasOlderMessages={view.hasOlderMessages}
@@ -102,13 +107,13 @@ function ChatMainCanvas(props: {
               onOpenSources={view.onOpenSources}
             />
             {meta.channelId.length > 0 && (
-              <div className={props.showThread ? "opacity-65" : ""}>
+              <div className={props.openThread !== undefined ? "opacity-65" : ""}>
                 <LockedComposerBar
                   key={meta.channelId}
                   draftKey={chatDraftKey(meta.channelId)}
                   inputRef={props.composerRef}
                   placeholder={`Message ${meta.channelName}...`}
-                  lockedAccount={meta.lockedWorkspace}
+                  lockedAccount={meta.workspaceName}
                   allowSend={view.allowSend}
                   onEnableSend={view.onEnableSend}
                   onSend={(body) => view.onSendChatMessage(meta.channelId, body)}
@@ -116,7 +121,7 @@ function ChatMainCanvas(props: {
               </div>
             )}
           </div>
-          {props.showDetails && view.channelDetails !== null && (
+          {props.showsDetails && view.channelDetails !== null && (
             <ChatDetailsInspector
               details={view.channelDetails}
               onStartDm={props.onSelectConversation}
@@ -124,17 +129,15 @@ function ChatMainCanvas(props: {
           )}
         </div>
       </div>
-      {props.showThread && props.resolvedParentId !== null && (
+      {openThread !== undefined && (
         <ChatThreadDrawer
-          key={`${meta.channelId}:${props.resolvedParentId}`}
-          draftKey={chatDraftKey(meta.channelId, props.resolvedParentId)}
-          parentMessage={props.parentMessage}
-          replies={view.threadReplies}
+          key={openThread.parentId}
+          channelId={meta.channelId}
+          {...openThread}
           focusedMessage={view.focusedMessage}
-          workspaceLabel={meta.lockedWorkspace}
-          onAddReply={(body) =>
-            view.onAddThreadReply(meta.channelId, props.resolvedParentId ?? "", body)
-          }
+          workspaceLabel={meta.workspaceName}
+          revision={view.revision}
+          onAddReply={(body) => view.onAddThreadReply(meta.channelId, openThread.parentId, body)}
           onClose={props.onCloseThread}
         />
       )}
@@ -144,35 +147,17 @@ function ChatMainCanvas(props: {
 
 /** Live Teams & Slack chat workspace with chat-native New Message picker and composer focus. */
 export function ChatStreamView(props: ChatStreamViewProps) {
-  const [rightPane, setRightPane] = useState<"none" | "thread" | "details">("details");
-  const { activeChannelId, activeThreadParentId, focusedMessage } = props;
-  const [shown, setShown] = useState<{
-    readonly channelId: string;
-    readonly threadParentId: string | null;
-    readonly focusedMessage: FocusedChatMessage | null;
-  }>({ channelId: activeChannelId, threadParentId: activeThreadParentId, focusedMessage: null });
-  if (
-    shown.channelId !== activeChannelId ||
-    shown.threadParentId !== activeThreadParentId ||
-    shown.focusedMessage !== focusedMessage
-  ) {
-    setShown({ channelId: activeChannelId, threadParentId: activeThreadParentId, focusedMessage });
-    if (activeThreadParentId !== null) setRightPane("thread");
-    else if (rightPane === "thread") setRightPane("none");
-  }
+  const [wantsDetails, setWantsDetails] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const meta = resolveActiveChatMeta(props);
   useOpenedConversation(meta.channelId);
-  const resolvedParentId = resolveThreadParent(props.activeThreadParentId, props.messages);
-  const parentMessage =
-    resolvedParentId !== null ? props.messages.find((m) => m.id === resolvedParentId) : undefined;
-  const showDetails =
-    rightPane === "details" && meta.activeDm === null && props.channelDetails !== null;
-  const showThread = rightPane === "thread" && resolvedParentId !== null;
-  let activeRightPane: "none" | "thread" | "details" = "none";
-  if (showDetails) activeRightPane = "details";
-  else if (showThread) activeRightPane = "thread";
+  const openThread = meta.channelId.length > 0 ? resolveOpenThread(props) : undefined;
+  const showsDetails =
+    wantsDetails &&
+    openThread === undefined &&
+    meta.activeDm === null &&
+    props.channelDetails !== null;
 
   const selectConversation = (id: string) => {
     props.onSelectThreadParent(null);
@@ -204,19 +189,15 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       <ChatMainCanvas
         view={props}
         meta={meta}
-        activeRightPane={activeRightPane}
-        showDetails={showDetails}
-        showThread={showThread}
-        resolvedParentId={resolvedParentId}
-        parentMessage={parentMessage}
+        showsDetails={showsDetails}
+        openThread={openThread}
         composerRef={composerRef}
-        onOpenThread={(parentId) => {
-          props.onSelectThreadParent(parentId);
-          setRightPane("thread");
-        }}
         onSelectConversation={selectConversation}
-        onToggleRightPane={(pane) => setRightPane((prev) => (prev === pane ? "none" : pane))}
-        onCloseThread={() => setRightPane("none")}
+        onToggleDetails={() => {
+          props.onSelectThreadParent(null);
+          setWantsDetails(!showsDetails);
+        }}
+        onCloseThread={() => props.onSelectThreadParent(null)}
       />
       {pickerOpen && (
         <ChatPickerModal

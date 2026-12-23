@@ -22,6 +22,7 @@ export const DirectMessageView = Schema.Struct({
   id: Schema.String,
   accountId: Schema.String,
   source: Schema.Literals(["teams", "slack"]),
+  workspaceName: Schema.String,
   name: Schema.String,
   email: Schema.optional(Schema.String),
   initials: Schema.String,

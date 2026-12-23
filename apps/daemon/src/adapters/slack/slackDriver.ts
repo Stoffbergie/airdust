@@ -16,6 +16,7 @@ import {
   type ChatMessageTarget,
   findMissingChatMessages,
   findStoredSenderName,
+  NOT_DOWNLOADED_REV,
 } from "../chatMessageStore.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
 import { fetchSlackActivity, type SlackConversationActivity } from "./slackActivity.ts";
@@ -143,8 +144,11 @@ function isThreadStale(
   if (root.parentExternalId !== undefined || root.replyCount === 0) return false;
   const stored = sqlGet<{ readonly total: number; readonly latest_ms: number | null }>(
     store.db,
-    `SELECT count(*) AS total, MAX(created_at) AS latest_ms FROM items
-     WHERE parent_item_id = ? AND id NOT LIKE 'msg-local-%'`,
+    `SELECT count(*) AS total,
+            MAX(CASE WHEN b.provider_rev != ? THEN i.created_at END) AS latest_ms
+     FROM items i LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
+     WHERE i.parent_item_id = ? AND i.id NOT LIKE 'msg-local-%'`,
+    NOT_DOWNLOADED_REV,
     buildChatMessageId(target, root.externalId),
   );
   if (stored === undefined || stored.total === 0) return true;
@@ -212,6 +216,29 @@ function findDeletedMessages(
   );
 }
 
+async function fetchWholeThread(args: {
+  readonly store: StoreDb;
+  readonly session: SlackWorkspaceSession;
+  readonly channel: ChatConversationRef;
+  readonly rootExternalId: string;
+  readonly deps?: SlackApiDeps | undefined;
+}): Promise<ChatMessagePage> {
+  const { store, session, channel, rootExternalId, deps } = args;
+  const checkedUntilMs = Date.now() - JUST_SENT_MARGIN_MS;
+  const request = {
+    session,
+    channelId: channel.externalId,
+    threadTs: rootExternalId,
+    workspaceTeamId: channel.workspaceTeamId,
+  };
+  const replies = await fetchSlackThreadReplies(request, deps);
+  const page: FetchedSlackPage = { ...replies, parentExternalId: rootExternalId };
+  return {
+    ...page,
+    findDeleted: (target) => findDeletedMessages(store, target, [page], checkedUntilMs),
+  };
+}
+
 /** Reads one signed-in Slack workspace or Enterprise Grid organisation. */
 export function createSlackDriver(
   store: StoreDb,
@@ -254,6 +281,8 @@ export function createSlackDriver(
     listConversations: () => listConversations(store, session, deps),
     fetchMessages: (channel) => fetchPage(channel),
     fetchOlderMessages: fetchPage,
+    fetchThread: (channel, rootExternalId) =>
+      fetchWholeThread({ store, session, channel, rootExternalId, deps }),
     markRead: async (channel, upTo) => {
       await slackPostForWorkspace({
         method: "conversations.mark",

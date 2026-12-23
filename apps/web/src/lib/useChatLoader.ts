@@ -18,7 +18,8 @@ interface LoadedChatBundle {
   /** Whether earlier messages can be shown without downloading them. */
   readonly hasMoreStored: boolean;
   readonly threadParentId: string | null;
-  readonly replies: ReadonlyArray<ChatMessageView>;
+  /** The message the open thread hangs under, then its replies. */
+  readonly thread: ReadonlyArray<ChatMessageView>;
   readonly details: ChannelDetailsView | null;
 }
 
@@ -29,18 +30,9 @@ const EMPTY_CHAT: LoadedChatBundle = {
   messages: [],
   hasMoreStored: false,
   threadParentId: null,
-  replies: [],
+  thread: [],
   details: null,
 };
-
-/** Resolves the active thread parent consistently across the chat loader and thread drawer. */
-export function resolveThreadParent(
-  selectedParentId: string | null,
-  messages: ReadonlyArray<{ readonly id: string; readonly replyCount: number }>,
-): string | null {
-  if (selectedParentId !== null && messages.length > 0) return selectedParentId;
-  return messages.find((m) => m.replyCount > 0)?.id ?? messages[0]?.id ?? null;
-}
 
 /** Keeps the newest messages up to a limit, or as many as it takes to include an opened one. */
 function takeNewestMessages(
@@ -56,31 +48,30 @@ function takeNewestMessages(
 
 async function fetchActiveChatBundle(options: {
   readonly channelId: string;
-  readonly parentId: string | null;
+  readonly threadParentId: string | null;
   readonly limit: number;
   readonly openedMessage: FocusedChatMessage | null;
   readonly revision: number;
 }): Promise<LoadedChatBundle> {
-  const { channelId, parentId, limit, openedMessage, revision } = options;
+  const { channelId, threadParentId, limit, openedMessage, revision } = options;
   const reachesMessageId = openedMessage?.threadParentId ?? openedMessage?.messageId;
-  const [stored, details] = await Promise.all([
+  const [stored, details, thread] = await Promise.all([
     callDaemonRpc<ReadonlyArray<ChatMessageView>>("chat.getStream", {
       channelId,
       limit: limit + 1,
       reachesMessageId,
     }),
     callDaemonRpc<ChannelDetailsView | null>("chat.getDetails", { channelId }),
-  ]);
-  const newest = takeNewestMessages(stored, limit, reachesMessageId);
-  const threadParentId = resolveThreadParent(parentId, newest.messages);
-  const replies =
-    threadParentId !== null
-      ? await callDaemonRpc<ReadonlyArray<ChatMessageView>>("chat.getThread", {
+    threadParentId === null
+      ? []
+      : callDaemonRpc<ReadonlyArray<ChatMessageView>>("chat.getThread", {
           channelId,
           parentId: threadParentId,
-        })
-      : [];
-  return { revision, channelId, openedMessage, ...newest, threadParentId, details, replies };
+          includeParent: true,
+        }),
+  ]);
+  const newest = takeNewestMessages(stored, limit, reachesMessageId);
+  return { revision, channelId, openedMessage, ...newest, threadParentId, details, thread };
 }
 
 /** Downloads earlier messages of a conversation, and says so when that failed. */
@@ -126,7 +117,7 @@ function useUnreachedMessageNotice(
 ): boolean {
   const parentId = openedMessage?.threadParentId ?? null;
   const isReply = parentId !== null;
-  const shownMessages = isReply ? loaded.replies : loaded.messages;
+  const shownMessages = isReply ? loaded.thread : loaded.messages;
   const isInOtherThread = isReply && loaded.threadParentId !== parentId;
   const isAbsent =
     openedMessage !== null &&
@@ -159,7 +150,6 @@ export function useChatLoader(options: {
   const [loaded, setLoaded] = useState<LoadedChatBundle>(EMPTY_CHAT);
   const isUnreached = useUnreachedMessageNotice(loaded, openedMessage);
   const current = loaded.channelId === activeChannelId ? loaded : EMPTY_CHAT;
-  const threadParentId = resolveThreadParent(activeThreadParentId, current.messages);
   const { limit, showOlder } = useTimelineLimit(
     { channelId: visitedChannelId, openedMessage },
     current.messages.length,
@@ -170,7 +160,7 @@ export function useChatLoader(options: {
     let active = true;
     void fetchActiveChatBundle({
       channelId: visitedChannelId,
-      parentId: activeThreadParentId,
+      threadParentId: activeThreadParentId,
       limit,
       openedMessage,
       revision,
@@ -192,7 +182,7 @@ export function useChatLoader(options: {
 
   return {
     chatMessages: current.messages,
-    threadReplies: current.threadParentId === threadParentId ? current.replies : [],
+    threadMessages: current.threadParentId === activeThreadParentId ? current.thread : [],
     channelDetails: current.details,
     hasOlderMessages: current.hasMoreStored || current.details?.hasOlderMessages === true,
     loadOlderMessages,

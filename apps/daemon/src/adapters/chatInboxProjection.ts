@@ -248,6 +248,16 @@ export function markChatInboxRead(
   return Number(result.changes) > 0;
 }
 
+/** Marks a conversation's inbox row read when its message is in the thread that was read. */
+export function markChatThreadRead(store: StoreDb, containerId: string, parentId: string): boolean {
+  const result = store.db
+    .prepare(`UPDATE inbox_items SET unread = 0 WHERE id = ? AND unread = 1 AND thread_id = ?`)
+    .run(buildChatInboxId(containerId), parentId);
+  if (Number(result.changes) === 0) return false;
+  store.bumpRevision();
+  return true;
+}
+
 /** Projects the latest incoming DM or `@mention` in a synced chat container into `inbox_items`. */
 export function projectChatConversationToInbox(
   store: StoreDb,

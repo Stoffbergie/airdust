@@ -161,6 +161,20 @@ function storeMessages(store: StoreDb, target: ChatMessageTarget, page: ChatMess
   return removed || stored || settled;
 }
 
+/** Stores the replies of one thread, and returns whether anything changed. */
+export function storeChatThread(
+  store: StoreDb,
+  driver: ChatDriver,
+  args: { readonly listed: ListedChatConversation; readonly page: ChatMessagePage },
+): boolean {
+  const target = buildTarget(driver, nameFromStoredMessages(store, driver, args.listed));
+  return store.transaction(() => {
+    const messagesChanged = storeMessages(store, target, args.page);
+    const recounted = refreshReplyCounts(store, target, args.page.messages);
+    return messagesChanged || recounted;
+  });
+}
+
 /** Stores one download of a conversation in a single transaction, and returns whether it changed. */
 export function storeChatPage(
   store: StoreDb,

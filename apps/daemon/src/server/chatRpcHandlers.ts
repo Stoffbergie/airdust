@@ -1,12 +1,17 @@
+import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
+import { isChatConversationAwaited } from "../adapters/chatOpenedConversations.ts";
 import {
+  findUsableConversation,
   loadOlderChatMessages,
   markChatRead,
   markProviderChatRead,
   refreshOpenedChat,
+  refreshOpenedThread,
+  retryOpenedThreadLater,
 } from "../adapters/chatReading.ts";
 import { sendHeldChat } from "../outbox/heldChat.ts";
 import { stageChatMessage, toggleChatReaction } from "../store/ChatCalendarMutations.ts";
-import { queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
+import { hasStoredReplies, queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { optStr, str } from "./rpcHelpers.ts";
@@ -16,6 +21,21 @@ type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown
 function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown {
   ctx.onMutate();
   return result;
+}
+
+/** Loads every reply of a thread, and returns whether its conversation can be reached. */
+async function loadOpenedThread(
+  ctx: DaemonRpcContext,
+  channelId: string,
+  parentId: string,
+): Promise<boolean> {
+  const isReached = findUsableConversation(channelId) !== undefined;
+  const thread = await refreshOpenedThread(ctx.store, channelId, parentId);
+  if (thread.changed) ctx.onMutate();
+  if (isReached && thread.completeFromMs === Number.POSITIVE_INFINITY) {
+    throw new Error("The replies of this thread could not be loaded.");
+  }
+  return isReached;
 }
 
 function chatClock(ctx: DaemonRpcContext): ChatClock {
@@ -36,12 +56,26 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     queryChatMessages(ctx.store.db, {
       channelId: str(p, "channelId"),
       parentId: str(p, "parentId"),
+      includeParent: p["includeParent"] === true,
       clock: chatClock(ctx),
     }),
   "chat.getDetails": (ctx, p) => queryChannelDetails(ctx.store.db, str(p, "channelId")) ?? null,
   "chat.open": async (ctx, p) => {
     const { changed } = await refreshOpenedChat(ctx.store, str(p, "channelId"));
     return changed ? mutate(ctx) : { ok: true };
+  },
+  "chat.openThread": async (ctx, p) => {
+    const channelId = str(p, "channelId");
+    const parentId = str(p, "parentId");
+    const hasFailed = p["hasFailed"] === true;
+    if (hasFailed && isChatConversationAwaited(channelId)) return { isReached: false, hasFailed };
+    try {
+      const isReached = await loadOpenedThread(ctx, channelId, parentId);
+      return { isReached, hasFailed, hasReplies: hasStoredReplies(ctx.store.db, parentId) };
+    } catch (error) {
+      if (hasFailed || !retryOpenedThreadLater(channelId, error)) throw error;
+      return { isReached: false, hasFailed: true };
+    }
   },
   "chat.loadOlder": async (ctx, p) => {
     const changed = await loadOlderChatMessages(ctx.store, str(p, "channelId"));
@@ -52,6 +86,10 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     if (markChatRead(ctx.store, channelId)) ctx.onMutate();
     if (ctx.store.allowWriteback) await markProviderChatRead(ctx.store, channelId);
     return { ok: true };
+  },
+  "chat.markThreadRead": (ctx, p) => {
+    const changed = markChatThreadRead(ctx.store, str(p, "channelId"), str(p, "parentId"));
+    return changed ? mutate(ctx) : { ok: true };
   },
   "chat.stageMessage": (ctx, p) => {
     const res = stageChatMessage(ctx.store, {

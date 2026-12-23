@@ -140,6 +140,10 @@ function readParentTs(msg: Record<string, unknown>, ts: string): string | undefi
   return threadTs.length > 0 && threadTs !== ts ? threadTs : undefined;
 }
 
+function readIsAlsoInChannel(msg: Record<string, unknown>): true | undefined {
+  return msg["subtype"] === "thread_broadcast" ? true : undefined;
+}
+
 function readClientMessageId(msg: Record<string, unknown>): string | undefined {
   return asString(msg["client_msg_id"]) || undefined;
 }
@@ -179,6 +183,7 @@ export async function parseSlackMessage(args: {
     externalId: ts,
     clientMessageId: readClientMessageId(msg),
     parentExternalId: readParentTs(msg, ts),
+    isAlsoInChannel: readIsAlsoInChannel(msg),
     senderSubjectId: userId,
     senderName,
     senderInitials: visual.initials,

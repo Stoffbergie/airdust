@@ -52,12 +52,19 @@ function groupChannelsByWorkspace(
   return [...groups.values()];
 }
 
+/** Names that need their workspace beside them, because two conversations carry the same one. */
+function listSharedNames(chats: ReadonlyArray<DirectMessageThread>): ReadonlySet<string> {
+  const names = chats.map((chat) => chat.name);
+  return new Set(names.filter((name, index) => names.indexOf(name) !== index));
+}
+
 function DirectMessagesList(props: {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly activeDmId: string | null;
   readonly onSelectDm: (id: string) => void;
 }) {
   if (props.directMessages.length === 0) return null;
+  const sharedNames = listSharedNames(props.directMessages);
   return (
     <>
       <div className="mt-5 px-2.5 pb-1 text-[11.5px] font-medium text-ink-muted">
@@ -92,7 +99,15 @@ function DirectMessagesList(props: {
                     />
                   )}
                 </div>
-                <span className="truncate text-[13px]">{dm.name}</span>
+                <span className="truncate text-[13px]">
+                  {dm.name}
+                  {sharedNames.has(dm.name) && (
+                    <span className="text-[11.5px] font-normal text-ink-muted">
+                      {" "}
+                      · {dm.workspaceName}
+                    </span>
+                  )}
+                </span>
               </span>
               <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">
                 {describeRowNote(dm) || dm.time}

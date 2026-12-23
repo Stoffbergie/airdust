@@ -22,6 +22,8 @@ export {
   type SlackWorkspaceSession,
 };
 
+const MAX_REPLY_PAGES = 10;
+
 /** Messages from one Slack request and the moment from which none are left out. */
 export interface SlackMessagePage {
   readonly messages: ReadonlyArray<ParsedChatMessage>;
@@ -126,17 +128,28 @@ export async function fetchSlackThreadReplies(
   },
   deps?: SlackApiDeps,
 ): Promise<SlackMessagePage> {
-  const data = await slackPostForWorkspace({
-    method: "conversations.replies",
-    session: args.session,
-    params: { channel: args.channelId, ts: args.threadTs, limit: "200" },
-    workspaceTeamId: args.workspaceTeamId,
-    deps,
-  });
-  const page = await parseSlackMessagePage(data, { ...args, deps });
-  const replies = page.messages.filter((message) => message.externalId !== args.threadTs);
+  const messages: Array<ParsedChatMessage> = [];
+  let cursor = "";
+  for (let page = 0; page < MAX_REPLY_PAGES; page += 1) {
+    const data = await slackPostForWorkspace({
+      method: "conversations.replies",
+      session: args.session,
+      params: {
+        channel: args.channelId,
+        ts: args.threadTs,
+        limit: "200",
+        ...(cursor.length > 0 ? { cursor } : {}),
+      },
+      workspaceTeamId: args.workspaceTeamId,
+      deps,
+    });
+    messages.push(...(await parseSlackMessagePage(data, { ...args, deps })).messages);
+    cursor = asString(asRecord(data["response_metadata"])["next_cursor"]);
+    if (cursor.length === 0) break;
+  }
+  const replies = messages.filter((message) => message.externalId !== args.threadTs);
   return {
     messages: replies.map((reply) => ({ ...reply, parentExternalId: args.threadTs })),
-    completeFromMs: data["has_more"] === true ? Infinity : 0,
+    completeFromMs: cursor.length === 0 ? 0 : Infinity,
   };
 }

@@ -43,6 +43,7 @@ export function ChatScrollArea({
     oldestMessageId: messages[0]?.id ?? "",
     newestMessageId,
     openedMessage,
+    isNewestSending: messages.at(-1)?.delivery?.state === "sending",
     onNearStart: loadOlder,
   });
   useConversationReading({

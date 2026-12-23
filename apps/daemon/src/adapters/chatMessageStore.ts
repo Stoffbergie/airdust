@@ -9,8 +9,12 @@ import { type ParsedChatMessage, UNNAMED_PERSON } from "./chatMessage.ts";
 
 const SELF_FLAG = 8;
 const MENTION_FLAG = 16;
+const ALSO_IN_CHANNEL_FLAG = 128;
 /** Set on a message with someone in it who still has to be named. */
 export const UNNAMED_FLAG = 256;
+
+/** The revision of a message sent from here until it is downloaded for the first time. */
+export const NOT_DOWNLOADED_REV = "1";
 
 /** The stored conversation a batch of messages belongs to. */
 export interface ChatMessageTarget {
@@ -107,8 +111,9 @@ function applyProviderFields(
 
 function buildFlags(message: ParsedChatMessage, isSelf: boolean): number {
   const mention = message.isMention ? MENTION_FLAG : 0;
+  const alsoInChannel = message.isAlsoInChannel === true ? ALSO_IN_CHANNEL_FLAG : 0;
   const unnamed = message.unnamedMarkup === undefined ? 0 : UNNAMED_FLAG;
-  return mention | unnamed | (isSelf ? SELF_FLAG : 0);
+  return mention | alsoInChannel | unnamed | (isSelf ? SELF_FLAG : 0);
 }
 
 function storeChatMessage(

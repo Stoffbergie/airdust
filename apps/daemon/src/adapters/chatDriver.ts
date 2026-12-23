@@ -54,6 +54,11 @@ export interface ChatDriver {
     conversation: ChatConversationRef,
     before: ChatPosition,
   ) => Promise<ChatMessagePage>;
+  /** Fetches every reply under a message. Absent when replies come with the conversation itself. */
+  readonly fetchThread?: (
+    conversation: ChatConversationRef,
+    rootExternalId: string,
+  ) => Promise<ChatMessagePage>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
 }

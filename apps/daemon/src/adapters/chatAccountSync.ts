@@ -9,7 +9,11 @@ import type {
   ChatMessagePage,
   ListedChatConversation,
 } from "./chatDriver.ts";
-import { rememberChatListing, wasChatConversationJustOpened } from "./chatOpenedConversations.ts";
+import {
+  endWaitForChatConversations,
+  rememberChatListing,
+  wasChatConversationJustOpened,
+} from "./chatOpenedConversations.ts";
 import {
   type ChatProblemKind,
   classifyChatProblem,
@@ -146,9 +150,15 @@ export async function syncChatConversation(
   }
 }
 
-function readProblem(accountId: string, err: unknown): ChatAccountSyncResult["problem"] {
+/** Sorts a failed call, and leaves the account alone for as long as its provider asked for. */
+export function noteChatProblem(accountId: string, err: unknown): ChatProblemKind {
   const kind = classifyChatProblem(err);
   if (kind === "rate_limited") pausedUntilMs.set(accountId, Date.now() + readRetryAfterMs(err));
+  return kind;
+}
+
+function readProblem(accountId: string, err: unknown): ChatAccountSyncResult["problem"] {
+  const kind = noteChatProblem(accountId, err);
   return { kind, message: err instanceof Error ? err.message : "Chat sync failed." };
 }
 
@@ -195,9 +205,10 @@ export async function syncChatAccount(
   try {
     const listing = await driver.listConversations();
     rememberChatListing(driver, listing.conversations);
+    const isAwaited = endWaitForChatConversations(listing.conversations);
     result = {
       ...result,
-      changed: storeListing(store, driver, listing),
+      changed: storeListing(store, driver, listing) || isAwaited,
       conversations: listing.conversations.length,
       warnings: listing.warnings,
     };

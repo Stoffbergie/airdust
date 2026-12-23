@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { FocusedChatMessage } from "./workspaceTypes.ts";
 
@@ -57,6 +57,20 @@ function showRow(viewport: HTMLElement, row: Element): void {
   viewport.scrollTop += measureTop(viewport, row) - Math.max(0, spareHeight / 2);
 }
 
+/** Runs a callback whenever the timeline or its content changes size. */
+function useResizeEffect(
+  onResize: () => void,
+  viewportRef: RefObject<HTMLElement | null>,
+  contentRef: RefObject<HTMLElement | null>,
+): void {
+  useEffect(() => {
+    const observer = new ResizeObserver(onResize);
+    if (viewportRef.current !== null) observer.observe(viewportRef.current);
+    if (contentRef.current !== null) observer.observe(contentRef.current);
+    return () => observer.disconnect();
+  }, [onResize, viewportRef, contentRef]);
+}
+
 /**
  * Opens a timeline at its newest message, or at one opened from elsewhere, and holds the reading
  * position while it grows.
@@ -65,9 +79,11 @@ export function useTimelineScroll(options: {
   readonly oldestMessageId: string;
   readonly newestMessageId: string;
   readonly openedMessage: FocusedChatMessage | null;
+  /** True while the newest message, written here, is being sent. That always brings it into view. */
+  readonly isNewestSending: boolean;
   readonly onNearStart?: (() => void) | undefined;
 }) {
-  const { oldestMessageId, newestMessageId, openedMessage, onNearStart } = options;
+  const { oldestMessageId, newestMessageId, openedMessage, isNewestSending, onNearStart } = options;
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const followsNewestRef = useRef(true);
@@ -78,7 +94,7 @@ export function useTimelineScroll(options: {
   const settle = useCallback(() => {
     const viewport = viewportRef.current;
     const content = contentRef.current;
-    if (viewport === null || content === null) return;
+    if (viewport === null || content === null || newestMessageId.length === 0) return;
     const openedRow = findOpenedRow(content, openedMessage, shownMessageRef.current);
     if (openedRow !== null) {
       shownMessageRef.current = openedMessage;
@@ -92,16 +108,15 @@ export function useTimelineScroll(options: {
       followHeldRow(viewport, content, heldRowRef.current);
     }
     heldRowRef.current = holdVisibleRow(viewport, content);
-  }, [openedMessage]);
+  }, [openedMessage, newestMessageId]);
 
-  useLayoutEffect(settle, [oldestMessageId, newestMessageId, settle]);
+  const justWrittenId = isNewestSending ? newestMessageId : "";
+  useLayoutEffect(() => {
+    if (justWrittenId.length > 0) followsNewestRef.current = true;
+  }, [justWrittenId]);
 
-  useEffect(() => {
-    const observer = new ResizeObserver(settle);
-    if (viewportRef.current !== null) observer.observe(viewportRef.current);
-    if (contentRef.current !== null) observer.observe(contentRef.current);
-    return () => observer.disconnect();
-  }, [settle]);
+  useLayoutEffect(settle, [oldestMessageId, justWrittenId, settle]);
+  useResizeEffect(settle, viewportRef, contentRef);
 
   return {
     viewportRef,

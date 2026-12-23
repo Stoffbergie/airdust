@@ -1,10 +1,11 @@
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { isChatAccountPaused, syncChatConversation } from "./chatAccountSync.ts";
+import { isChatAccountPaused, noteChatProblem, syncChatConversation } from "./chatAccountSync.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
-import { refreshChatUnread, storeChatPage } from "./chatConversationSync.ts";
+import { refreshChatUnread, storeChatPage, storeChatThread } from "./chatConversationSync.ts";
 import type { ChatConversationRef, ChatPosition, ListedChatConversation } from "./chatDriver.ts";
 import {
+  awaitChatConversation,
   findReachableChatConversation,
   noteChatConversationOpened,
   type ReachableChatConversation,
@@ -17,7 +18,7 @@ function toRef(listed: ListedChatConversation): ChatConversationRef {
   };
 }
 
-function findUsableConversation(containerId: string): ReachableChatConversation | undefined {
+export function findUsableConversation(containerId: string): ReachableChatConversation | undefined {
   const conversation = findReachableChatConversation(containerId);
   if (conversation === undefined) return undefined;
   return isChatAccountPaused(conversation.driver.accountId) ? undefined : conversation;
@@ -51,6 +52,39 @@ export async function refreshOpenedChat(store: StoreDb, containerId: string): Pr
   const refresh = await syncChatConversation(store, conversation.driver, conversation.listed);
   if (refresh.changed) store.bumpRevision();
   return refresh;
+}
+
+/** Downloads the replies of the thread the person just opened. */
+export async function refreshOpenedThread(
+  store: StoreDb,
+  containerId: string,
+  parentId: string,
+): Promise<ChatRefresh> {
+  const conversation = findUsableConversation(containerId);
+  if (conversation === undefined) awaitChatConversation(containerId);
+  if (conversation === undefined || parentId.startsWith("msg-local-")) return NOT_REFRESHED;
+  const { driver, listed } = conversation;
+  if (driver.fetchThread === undefined) return refreshOpenedChat(store, containerId);
+  const root = sqlGet<{ readonly external_id: string }>(
+    store.db,
+    `SELECT external_id FROM items WHERE id = ? AND container_id = ?`,
+    parentId,
+    containerId,
+  );
+  if (root === undefined) return NOT_REFRESHED;
+  const page = await driver.fetchThread(toRef(listed), root.external_id);
+  const changed = storeChatThread(store, driver, { listed, page });
+  if (changed) store.bumpRevision();
+  return { changed, completeFromMs: page.completeFromMs };
+}
+
+/** Has a thread that failed to load asked for again once its account answers, unless refused. */
+export function retryOpenedThreadLater(containerId: string, err: unknown): boolean {
+  const conversation = findReachableChatConversation(containerId);
+  if (conversation === undefined) return false;
+  if (noteChatProblem(conversation.driver.accountId, err) === "refused") return false;
+  awaitChatConversation(containerId);
+  return true;
 }
 
 /** Downloads messages from before the oldest one shown, and returns whether anything changed. */
