@@ -2,8 +2,14 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AttachmentView } from "@airdust/contracts";
 
-import { type ParsedEmlxMessage, readEmlxFile } from "../adapters/mail/emlxParser.ts";
+import {
+  decodeAttachmentBytes,
+  type ParsedEmlxAttachment,
+  type ParsedEmlxMessage,
+  readEmlxFile,
+} from "../adapters/mail/emlxParser.ts";
 import { htmlToParagraphs } from "../adapters/mail/htmlText.ts";
+import { contentIdKey } from "../adapters/mail/mimeDecoding.ts";
 import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
 import { formatBytesLabel, sqlGet } from "./queryRows.ts";
@@ -18,21 +24,21 @@ export interface HydratedMailBody {
   readonly parsedAttachments?: ReadonlyArray<AttachmentView> | undefined;
 }
 
+/** A picture Apple Mail takes away meanwhile is left out, so the rest of the mail still opens. */
+function readPicture(att: ParsedEmlxAttachment): string | undefined {
+  try {
+    return `data:${att.mimeType};base64,${decodeAttachmentBytes(att).toString("base64")}`;
+  } catch {
+    return undefined;
+  }
+}
+
 function buildInlineImagesMap(parsed: ParsedEmlxMessage): Map<string, string> {
   const inlineImages = new Map<string, string>();
   for (const att of parsed.attachments) {
-    if (
-      att.contentId === undefined ||
-      !att.mimeType.startsWith("image/") ||
-      att.rawSlice.length === 0
-    ) {
-      continue;
-    }
-    const rawStr = att.rawSlice.toString("ascii").replace(/\s+/g, "");
-    const base64 = /^[A-Za-z0-9+/=]+$/.test(rawStr) ? rawStr : att.rawSlice.toString("base64");
-    const uri = `data:${att.mimeType};base64,${base64}`;
-    inlineImages.set(att.contentId, uri);
-    inlineImages.set(att.contentId.toLowerCase(), uri);
+    if (att.contentId === undefined || !att.isInline || !att.isDownloaded) continue;
+    const uri = readPicture(att);
+    if (uri !== undefined) inlineImages.set(contentIdKey(att.contentId), uri);
   }
   return inlineImages;
 }
@@ -66,7 +72,7 @@ export function hydrateMailBodyFromEmlx(
   const nonQuoted = parts.filter((p) => !p.startsWith(">"));
   const quoted = parts.filter((p) => p.startsWith(">")).join("\n");
   const parsedAttachments: Array<AttachmentView> = parsed.attachments
-    .filter((att) => !att.isInline)
+    .filter((att) => !att.isInline || !att.isDownloaded)
     .map((att) => ({
       id: att.partId,
       name: att.filename,

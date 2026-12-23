@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 
 /** What the store remembers of a message, enough to recognise it in Apple Mail's index. */
@@ -50,4 +53,17 @@ export function isCompletedMessage(stored: StoredMailIdentity, env: MailEnvelope
     sender_email: stored.sender_email || env.senderEmail,
   };
   return isSameMessage(completed, env);
+}
+
+function withFingerprint(rowId: string, identity: string): string {
+  const hash = NodeCrypto.createHash("sha256").update(identity).digest("hex");
+  return `${rowId}-${hash.slice(0, 16)}`;
+}
+
+/**
+ * The id the app knows a stored message by. It says which message it is, so that a request made
+ * with it later cannot mean another message that has taken over the row.
+ */
+export function shownMessageId(row: StoredMailIdentity & { readonly id: string }): string {
+  return withFingerprint(row.id, identityOfStored(row));
 }

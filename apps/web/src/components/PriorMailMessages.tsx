@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
+import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
@@ -63,13 +64,18 @@ function PriorMessageRow(props: {
   );
 }
 
+/** Whether a search result meant this message. */
+function isMessageOpened(message: MailThreadMessage, openedMessageId: string | null): boolean {
+  return rowIdOfShownMessage(message.id) === openedMessageId;
+}
+
 /** Earlier messages of a mail thread, folded except for the one opened from a search result. */
 export function PriorMailMessages(props: {
   readonly messages: ReadonlyArray<MailThreadMessage>;
   readonly openedMessageId: string | null;
 }) {
   return props.messages.map((message) => {
-    const isOpened = message.id === props.openedMessageId;
+    const isOpened = isMessageOpened(message, props.openedMessageId);
     return (
       <PriorMessageRow
         key={`${message.id}:${String(isOpened)}`}

@@ -1,6 +1,7 @@
 import { type DefaultTreeAdapterMap, parse, serialize } from "parse5";
 
 import { unwrapWrappedUrl } from "./linkUnwrap.ts";
+import { contentIdKey } from "./mimeDecoding.ts";
 
 type Node = DefaultTreeAdapterMap["node"];
 type ChildNode = DefaultTreeAdapterMap["childNode"];
@@ -145,10 +146,8 @@ function isSafeLink(raw: string): string | null {
 
 function resolveMediaSource(raw: string, inlineImages: ReadonlyMap<string, string>): string | null {
   const normalized = normalizeUrl(raw);
-  const cid = /^cid:(.+)$/i.exec(normalized)?.[1]?.replace(/^<|>$/g, "");
-  if (cid !== undefined) {
-    return inlineImages.get(cid) ?? inlineImages.get(cid.toLowerCase()) ?? null;
-  }
+  const cid = /^cid:(.+)$/i.exec(normalized)?.[1];
+  if (cid !== undefined) return inlineImages.get(contentIdKey(cid)) ?? null;
   const dataMatch = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,([a-z0-9+/=\s]+)$/i.exec(
     normalized,
   );

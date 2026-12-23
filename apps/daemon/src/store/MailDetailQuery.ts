@@ -12,21 +12,18 @@ import {
   type FolderEnvelopeDetailRow,
   readMailFolderEnvelopeById,
 } from "../adapters/mail/mailFolderEnvelope.ts";
+import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
 import { hydrateMailBodyFromEmlx, hydrateStoredMailBody } from "./MailBodyHydrator.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
-interface RawMailItemRow {
+interface RawMailItemRow extends StoredMailIdentity {
   readonly rowid: number;
-  readonly account_id: string;
   readonly id: string;
-  readonly external_id: string;
   readonly sender_name: string;
-  readonly sender_email: string;
   readonly sender_initials: string;
   readonly sender_tint: string;
   readonly sender_avatar_url: string | null;
-  readonly created_at: number;
   readonly subject: string;
   readonly snippet: string;
   readonly body_state: number;
@@ -61,6 +58,22 @@ function queryItemAttachments(db: DatabaseSync, itemId: string): Array<Attachmen
     previewPages: a.preview_pages ?? undefined,
     previewTitle: a.preview_title ?? undefined,
   }));
+}
+
+/** What the message file carries now, or what was stored about it when there is no file. */
+function resolveAttachments(
+  db: DatabaseSync,
+  row: RawMailItemRow,
+  parsed: ReadonlyArray<AttachmentView> | undefined,
+): Array<AttachmentView> {
+  const stored = queryItemAttachments(db, row.id).filter((att) => !att.isInline);
+  if (parsed === undefined) return stored;
+  const storedById = new Map(stored.map((att) => [att.id, att]));
+  return parsed.map((att) => {
+    const known = storedById.get(`att-${row.external_id}-${att.id}`);
+    if (known?.previewPages === undefined) return att;
+    return { ...known, isDownloaded: att.isDownloaded };
+  });
 }
 
 function formatMessageTime(createdAt: number): string {
@@ -99,12 +112,10 @@ function mapMailMessage(
   fallbackTo: string,
 ): MailThreadMessage {
   const body = resolveStoredOrDiskBody(db, row, fallbackTo);
-  const storedAttachments = queryItemAttachments(db, row.id);
-  const attachments =
-    storedAttachments.length > 0 ? storedAttachments : [...(body.parsedAttachments ?? [])];
+  const attachments = resolveAttachments(db, row, body.parsedAttachments);
   const allRecip = [...body.toList, ...body.ccList].map((r) => r.split("<")[0]?.trim() || r);
   return {
-    id: row.id,
+    id: shownMessageId(row),
     senderName: row.sender_name,
     senderEmail: row.sender_email,
     recipientsSummary: `to ${allRecip.join(", ")}`,
@@ -250,7 +261,7 @@ export function queryMailThreadMessages(
 ): Array<MailThreadMessage> {
   return sqlAll<RawMailItemRow>(
     db,
-    `SELECT rowid, account_id, id, external_id, sender_name, sender_email, sender_initials, sender_tint, sender_avatar_url,
+    `SELECT rowid, id, external_id, account_id, global_key, sender_name, sender_email, sender_initials, sender_tint, sender_avatar_url,
             created_at, subject, snippet, body_state, body_ref, flags_mask
      FROM items WHERE thread_id = ? AND account_id = ? ORDER BY created_at ASC`,
     thread.threadId,
