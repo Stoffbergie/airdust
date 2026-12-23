@@ -1,3 +1,4 @@
+import { toast } from "@ui-sdk/react/toast";
 import { X } from "lucide-react";
 
 import { SEND_LABELS } from "../lib/heldMailActions.ts";
@@ -7,6 +8,15 @@ import { ActionButton } from "./ui/action-button.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied");
+  } catch {
+    toast("Could not copy the text");
+  }
+}
 
 function UnsentRow({ ws, mail }: { readonly ws: Workspace; readonly mail: UnsentMail }) {
   const { held } = mail;
@@ -26,6 +36,11 @@ function UnsentRow({ ws, mail }: { readonly ws: Workspace; readonly mail: Unsent
           {mail.canEdit && (
             <ActionButton tone="secondary" size="sm" onClick={() => void ws.editUnsentMail(mail)}>
               Edit
+            </ActionButton>
+          )}
+          {!mail.canEdit && held === undefined && (
+            <ActionButton tone="secondary" size="sm" onClick={() => void copyText(mail.preview)}>
+              Copy text
             </ActionButton>
           )}
           {held !== undefined && (

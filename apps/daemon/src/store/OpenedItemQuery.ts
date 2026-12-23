@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { InboxItemView } from "@airdust/contracts";
-import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
+import { isSameShownMessage, rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import {
   readMailFolderEnvelopeById,
@@ -10,7 +10,7 @@ import {
 import { toFolderItem } from "../adapters/mail/mailFolders.ts";
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { queryInboxItemById } from "./InboxQueries.ts";
-import { sqlGet } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 
 function readFolderMessage(db: DatabaseSync, id: string): InboxItemView | undefined {
   const rowId = /^(?:folder|mail)-row-(\d+)$/.exec(id)?.[1];
@@ -29,17 +29,29 @@ function readFolderMessage(db: DatabaseSync, id: string): InboxItemView | undefi
   return { ...toFolderItem(envelope, accountLabels), unread: false, flagged: false };
 }
 
-/** The stored item a search result meant, or nothing once its number is another message's. */
+interface StoredMessageRow extends StoredMailIdentity {
+  readonly id: string;
+  readonly thread_id: string;
+}
+
+const SELECT_MESSAGES = `SELECT id, thread_id, external_id, account_id, global_key, sender_email, created_at
+  FROM items`;
+
+/**
+ * The stored item a message id meant, also when a rebuilt index gave the message another number.
+ * Nothing when it is gone, or when copies of it are in more than one conversation.
+ */
 function resolveItemId(db: DatabaseSync, id: string): string | undefined {
   const itemId = rowIdOfShownMessage(id);
   if (itemId === id || !itemId.startsWith("mail-row-")) return id;
-  const stored = sqlGet<StoredMailIdentity & { readonly id: string }>(
+  const stored = sqlGet<StoredMessageRow>(db, `${SELECT_MESSAGES} WHERE id = ?`, itemId);
+  if (stored !== undefined && shownMessageId(stored) === id) return itemId;
+  const renumbered = sqlAll<StoredMessageRow>(
     db,
-    `SELECT id, external_id, account_id, global_key, sender_email, created_at
-     FROM items WHERE id = ?`,
-    itemId,
-  );
-  return stored !== undefined && shownMessageId(stored) === id ? itemId : undefined;
+    `${SELECT_MESSAGES} WHERE source = 'mail'`,
+  ).filter((row) => isSameShownMessage(shownMessageId(row), id));
+  const threadIds = new Set(renumbered.map((row) => row.thread_id));
+  return threadIds.size === 1 ? renumbered[0]?.id : undefined;
 }
 
 /** Finds the item behind a link, wherever it now lives. `undefined` once it was deleted. */
