@@ -35,7 +35,7 @@ interface SettingsSafetySectionProps {
   readonly onChangeSafetyMode: (patch: Partial<SafetySwitches>) => Promise<boolean>;
 }
 
-/** One switch for each thing Airdust may do outside itself (turning one on asks for Touch ID). */
+/** One switch for each thing Airdust may do outside itself (turning one on asks for confirmation). */
 export function SettingsSafetySection(props: SettingsSafetySectionProps) {
   const isFixtures = props.daemonMode === "local-fixtures";
   return (

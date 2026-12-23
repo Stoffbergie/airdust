@@ -3,10 +3,9 @@ import * as Electron from "electron";
 
 import type { DaemonEndpoint } from "./daemonProcess.ts";
 
-/** Outcome returned to the renderer after a daemon-enforced Touch ID confirmation flow. */
+/** Outcome returned to the renderer after a daemon-enforced confirmation flow. */
 export interface DesktopConfirmationOutcome {
   readonly ok: boolean;
-  readonly cancelled?: boolean | undefined;
   readonly result?: unknown;
   readonly error?: string | undefined;
 }
@@ -57,21 +56,15 @@ async function executeConfirmedAction(
     const detail =
       typeof prepared.body["error"] === "string"
         ? prepared.body["error"]
-        : "Could not prepare Touch ID confirmation";
+        : "Could not prepare the confirmation";
     return { ok: false, error: detail };
   }
 
   if (process.platform === "darwin") {
-    if (!Electron.systemPreferences.canPromptTouchID()) {
-      return {
-        ok: false,
-        error: "Touch ID is unavailable on this Mac. Enable Touch ID to approve privileged access.",
-      };
-    }
     try {
       await Electron.systemPreferences.promptTouchID(reason);
     } catch {
-      return { ok: false, cancelled: true, error: "Touch ID confirmation cancelled" };
+      return { ok: false, error: "Not confirmed on this Mac, so nothing was changed." };
     }
   }
 
@@ -91,8 +84,10 @@ async function executeConfirmedAction(
 }
 
 /**
- * Registers the host-only IPC handler that prepares a daemon confirmation challenge, prompts macOS
- * Touch ID with daemon-owned reason text, and completes the action using `confirm.token`.
+ * Registers the host-only IPC handler that prepares a daemon confirmation challenge, has macOS ask
+ * for Touch ID or the login password with daemon-owned reason text, and completes the action using
+ * `confirm.token`. Despite its name, `promptTouchID` also takes the password, so it works on a Mac
+ * without Touch ID or with its lid closed.
  */
 export function registerConfirmationIpcHandlers(getDaemon: () => DaemonEndpoint | null): void {
   let inFlight = false;

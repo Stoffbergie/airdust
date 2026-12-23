@@ -13,10 +13,10 @@ import { SAMPLE_MODE_REFUSAL } from "../store/SafetyPolicy.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { timingSafeTokenMatch } from "./httpHelpers.ts";
 
-const CONFIRM_TTL_MS = 60_000;
+const CONFIRM_TTL_MS = 5 * 60_000;
 const MAX_PENDING_CONFIRMATIONS = 32;
 
-/** Outcome of evaluating whether an RPC invocation requires host Touch ID confirmation. */
+/** Outcome of evaluating whether an RPC invocation requires confirmation on the desktop. */
 export type ConfirmationRequirement =
   | { readonly required: false }
   | { readonly required: true; readonly reason: string; readonly fingerprint: string };
@@ -191,7 +191,7 @@ function evaluateSafetyModeConfirmation(
 
 /**
  * Evaluates whether a UI RPC invocation widens privileges and therefore requires daemon-enforced
- * host Touch ID confirmation, returning the daemon-authoritative prompt reason when required.
+ * confirmation on the desktop, returning the daemon-authoritative prompt reason when required.
  */
 export function evaluateConfirmationRequirement(
   store: StoreDb,

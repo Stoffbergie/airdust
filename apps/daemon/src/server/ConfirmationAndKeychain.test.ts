@@ -351,7 +351,7 @@ describe("Daemon-enforced host confirmation boundary", () => {
           confirmId: prepared.confirmId,
           method: "system.setSafetyMode",
           params: { allowSend: true },
-          nowMs: 75_000,
+          nowMs: prepared.expiresAt + 1,
         }),
       ).toBe(false);
     } finally {

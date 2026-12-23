@@ -21,7 +21,6 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     readonly params: Record<string, unknown>;
   }): Promise<{
     readonly ok: boolean;
-    readonly cancelled?: boolean | undefined;
     readonly result?: unknown;
     readonly error?: string | undefined;
   }> => Electron.ipcRenderer.invoke("airdust:confirm-privileged-action", input),
