@@ -5,7 +5,18 @@ import type { InboxItemView, UnsentMailView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { describeHeldMail } from "./heldMailActions.ts";
-import { type SavedEmail, useSavedDrafts } from "./savedDrafts.ts";
+import { isFolderRow } from "./inboxItems.ts";
+import {
+  isDraftSending,
+  isStarted,
+  readStartedReply,
+  readUploads,
+  removeSavedReply,
+  type SavedEmail,
+  type SavedReply,
+  saveReply,
+  useSavedDrafts,
+} from "./savedDrafts.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
 
 /** One mail that has not gone out: queued mail that is held, or text that was never sent. */
@@ -29,6 +40,37 @@ interface RepliedItems {
   readonly items: ReadonlyArray<InboxItemView>;
 }
 
+function getItem(id: string): Promise<InboxItemView | null> {
+  return callDaemonRpc<InboxItemView | null>("inbox.getItem", { id });
+}
+
+/**
+ * Moves an unfinished reply to the conversation its message is in now. It stays where it is while
+ * it is being sent or gets a file, and while that conversation has an unfinished reply of its own.
+ */
+function moveSavedReply(reply: SavedReply, from: string, to: string): void {
+  const current = readStartedReply(`mail:${from}`);
+  const isBusy = isDraftSending(`mail:${from}`) || readUploads(current.id ?? "").length > 0;
+  const isTaken = isStarted(readStartedReply(`mail:${to}`));
+  if (isBusy || isTaken || current.answeredItemId !== reply.answeredItemId) return;
+  saveReply(`mail:${to}`, { ...current, setAside: undefined });
+  removeSavedReply(from);
+}
+
+/**
+ * Finds the mail an unsent reply belongs to. When Apple Mail has given its conversation another id,
+ * the message the reply answers leads there. A mail that was only filed keeps its reply where it
+ * is, because its conversation comes back under the same id.
+ */
+async function findRepliedItem(inboxId: string): Promise<InboxItemView | null> {
+  const item = await getItem(inboxId);
+  const reply = readStartedReply(`mail:${inboxId}`);
+  if (item !== null || reply.answeredItemId === undefined) return item;
+  const moved = await getItem(reply.answeredItemId);
+  if (moved !== null && !isFolderRow(moved)) moveSavedReply(reply, inboxId, moved.id);
+  return moved;
+}
+
 /**
  * Looks up the mails that unsent replies belong to, also when they have left the inbox, and again
  * on each reload, as one follows a lost connection. A lookup that fails keeps what was found
@@ -43,9 +85,7 @@ function useRepliedItems(
   useEffect(() => {
     let active = true;
     const ids = idList.split("\n").filter((id) => id.length > 0);
-    const lookups = ids.map((id) =>
-      callDaemonRpc<InboxItemView | null>("inbox.getItem", { id }).catch(() => undefined),
-    );
+    const lookups = ids.map((id) => findRepliedItem(id).catch(() => undefined));
     void Promise.all(lookups).then((answers) => {
       if (!active) return;
       setFound((before) => {

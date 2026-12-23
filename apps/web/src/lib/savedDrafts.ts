@@ -124,7 +124,7 @@ export function newDraftId(kind: "email" | "reply"): string {
   return `${kind}-${crypto.randomUUID()}`;
 }
 
-function saveReply(key: string, reply: SavedReply): void {
+export function saveReply(key: string, reply: SavedReply): void {
   const isBlank =
     !isStarted(reply) &&
     reply.id === undefined &&
@@ -146,7 +146,7 @@ function addFilesToReply(
   return setAside ? { ...reply, setAside: addFilesToReply(setAside, id, files) } : reply;
 }
 
-function readStartedReply(key: string): SavedReply {
+export function readStartedReply(key: string): SavedReply {
   const reply = readReply(key);
   return isStarted(reply) ? reply : (reply.setAside ?? reply);
 }
