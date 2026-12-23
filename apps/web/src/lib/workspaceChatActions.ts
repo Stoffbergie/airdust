@@ -15,32 +15,22 @@ async function runChatSessionUnlock(
   try {
     const res = await callDaemonRpc<{
       readonly ok: boolean;
-      readonly accountsFound?: number;
-      readonly channelsSynced?: number;
       readonly error?: string;
     }>(method, {});
     await ctx.refreshSnapshot();
     if (!res.ok) {
-      toast(res.error ?? `Failed to unlock ${label}`);
+      toast(res.error ?? `Could not connect ${label}`);
       return false;
     }
-    const count = res.channelsSynced ?? 0;
-    if (res.error !== undefined && res.error.length > 0) {
-      toast(
-        count > 0
-          ? `Connected ${label} (${String(count)} channels synced; ${res.error})`
-          : res.error,
-      );
-      return true;
-    }
+    const isPartial = res.error !== undefined && res.error.length > 0;
     toast(
-      count > 0
-        ? `Connected ${label} (${String(count)} channels synced)`
-        : `Unlocked ${label} session`,
+      isPartial
+        ? `Connected ${label}, but some conversations could not be loaded`
+        : `Connected ${label}`,
     );
     return true;
   } catch (err) {
-    toastRpcError(err, `Failed to unlock ${label}`);
+    toastRpcError(err, `Could not connect ${label}`);
     return false;
   }
 }

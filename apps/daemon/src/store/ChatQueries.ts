@@ -52,6 +52,7 @@ export function queryChatChannels(db: DatabaseSync): Array<ChatChannelView> {
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic, c.unread_count,
             c.member_count, ${HAS_UNSENT_SQL} AS has_unsent
      FROM containers c
+     JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
      WHERE c.kind = 'channel' AND c.is_included = 1
      ORDER BY c.source ASC, c.name ASC`,
   );
@@ -94,6 +95,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
                      NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms,
             ${HAS_UNSENT_SQL} AS has_unsent
      FROM containers c
+     JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
      LEFT JOIN identity_endpoints e ON e.dm_id = c.id AND e.account_id = c.account_id
      WHERE c.kind = 'dm' AND c.is_included = 1
      ORDER BY last_activity_ms DESC NULLS LAST, c.id ASC`,

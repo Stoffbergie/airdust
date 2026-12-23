@@ -246,9 +246,11 @@ export function saveSourceConfig<K extends ConfiguredSourceId>(
       ["release-ops", next.teams.channels.ops],
     ]);
   } else if (sourceId === "slack") {
-    store.db
-      .prepare(`UPDATE accounts SET enabled = ? WHERE source = 'slack'`)
-      .run(next.slack.connected ? 1 : 0);
+    if (mode === "local-fixtures") {
+      store.db
+        .prepare(`UPDATE accounts SET enabled = ? WHERE source = 'slack'`)
+        .run(next.slack.connected ? 1 : 0);
+    }
     applyChannelToggles(store, [
       ["slack-engineering", next.slack.connected && next.slack.channels.engineering],
       ["slack-design", next.slack.connected && next.slack.channels.design],

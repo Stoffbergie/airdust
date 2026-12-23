@@ -64,6 +64,7 @@ function AdditionalSourceStep(props: {
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly sourceConfigs: SourceConfigMap;
   readonly onUnlockSlackSession: () => Promise<boolean>;
+  readonly onUpdateAccount: OnboardingOverlayProps["onUpdateAccount"];
   readonly onBack: () => void;
   readonly onSaveSourceConfig: OnboardingOverlayProps["onSaveSourceConfig"];
   readonly onReturnToSettings: () => void;
@@ -105,6 +106,7 @@ function AdditionalSourceStep(props: {
       channels={props.channels}
       initialConfig={props.sourceConfigs.slack}
       onUnlockSession={props.onUnlockSlackSession}
+      onUpdateAccount={props.onUpdateAccount}
       onBack={props.onBack}
       onSave={(config) => {
         props.onSaveSourceConfig("slack", config);
@@ -177,6 +179,7 @@ function CoreSourceStep(
       initialConfig={props.sourceConfigs.teams}
       fromSettings={props.fromSettings}
       onUnlockSession={props.onUnlockTeamsSession}
+      onUpdateAccount={props.onUpdateAccount}
       onBack={() => props.onBack(props.openedFromChoose ? "choose" : "calendar")}
       onSaveReturn={(config) => {
         props.onSaveSourceConfig("teams", config);
@@ -261,6 +264,7 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
           channels={props.channels}
           sourceConfigs={props.sourceConfigs}
           onUnlockSlackSession={props.onUnlockSlackSession}
+          onUpdateAccount={props.onUpdateAccount}
           onBack={() => handleBack("choose")}
           onSaveSourceConfig={props.onSaveSourceConfig}
           onReturnToSettings={handleSaveReturn}
