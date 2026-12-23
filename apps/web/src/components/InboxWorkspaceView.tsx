@@ -13,6 +13,7 @@ import type {
 } from "../lib/workspaceTypes.ts";
 import { AgentDraftPane } from "./AgentDraftPane.tsx";
 import { InboxChatPane } from "./InboxChatPane.tsx";
+import type { OpenMailFolder } from "./InboxFeedEmpty.tsx";
 import { InboxFeedPane } from "./InboxFeedPane.tsx";
 import { InboxZeroPane } from "./InboxZeroPane.tsx";
 import { InviteRsvpPane } from "./InviteRsvpPane.tsx";
@@ -26,8 +27,10 @@ interface InboxWorkspaceViewProps {
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
   readonly selectedKnowledgeItem?: SelectedKnowledgeItem | undefined;
+  readonly mailFolder?: OpenMailFolder | undefined;
   readonly mailDetail: MailThreadDetail | null;
   readonly openedMessageId: string | null;
+  readonly onRetryMailDetail?: (() => void) | undefined;
   readonly rsvpHorizon: RsvpHorizonView | null;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
   readonly chatMessages: ReadonlyArray<ChatEntry>;
@@ -136,6 +139,7 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       item={item}
       detail={props.mailDetail}
       openedMessageId={props.openedMessageId}
+      onRetryLoad={props.onRetryMailDetail}
       allowSend={props.allowSend}
       shortcutsDisabled={props.shortcutsDisabled}
       isSettledOrSnoozed={isPutAway(item)}
@@ -160,25 +164,30 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
   );
 }
 
+function NothingSelectedPane(props: InboxWorkspaceViewProps) {
+  if (props.mailFolder !== undefined && props.mailFolder.status !== "ready") {
+    return <main className="airdust-sheet-canvas" />;
+  }
+  return (
+    <InboxZeroPane
+      accountFilter={props.accountFilter}
+      folderLabel={props.folderLabel}
+      totalIndexedItems={props.totalIndexedItems}
+      hasAccounts={props.hasAccounts}
+      readingFirstTime={props.readingFirstTime}
+      nextUpcomingEvent={props.nextUpcomingEvent}
+      onClearFilter={props.onClearFilter}
+      onOpenSources={props.onOpenSources}
+    />
+  );
+}
+
 function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
   const { selectedItem, selectedKnowledgeItem = null } = props;
   if (selectedKnowledgeItem !== null) {
     return <KnowledgeDetailPane item={selectedKnowledgeItem} />;
   }
-  if (selectedItem === null) {
-    return (
-      <InboxZeroPane
-        accountFilter={props.accountFilter}
-        folderLabel={props.folderLabel}
-        totalIndexedItems={props.totalIndexedItems}
-        hasAccounts={props.hasAccounts}
-        readingFirstTime={props.readingFirstTime}
-        nextUpcomingEvent={props.nextUpcomingEvent}
-        onClearFilter={props.onClearFilter}
-        onOpenSources={props.onOpenSources}
-      />
-    );
-  }
+  if (selectedItem === null) return <NothingSelectedPane {...props} />;
   if (selectedItem.kind === "mail") {
     return <InboxMailPane {...props} item={selectedItem} />;
   }
@@ -238,6 +247,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
       <InboxFeedPane
         title={props.folderLabel ?? "Inbox"}
         items={props.items}
+        folder={props.mailFolder}
         selectedId={props.selectedItem?.id ?? null}
         rsvpById={props.rsvpById}
         accountFilterLabel={props.accountFilter}

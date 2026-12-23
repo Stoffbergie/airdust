@@ -201,6 +201,7 @@ export function queryInboxItemsByStates(
     readonly states: ReadonlyArray<string>;
     readonly accountId?: string | undefined;
     readonly liveNowMs?: number | undefined;
+    readonly limit?: number | undefined;
   },
 ): Array<InboxItemView> {
   const { states, accountId } = options;
@@ -215,8 +216,9 @@ export function queryInboxItemsByStates(
      WHERE i.state IN (${states.map(() => "?").join(", ")})${accountClause}
        AND ${NOT_A_HIDDEN_CHAT_SQL}
      ORDER BY CASE WHEN i.state = 'snoozed' THEN t.snoozed_until END ASC, i.arrived_at DESC
-     LIMIT ${String(MAX_LISTED_ITEMS)}`,
+     LIMIT ?`,
     ...params,
+    options.limit ?? MAX_LISTED_ITEMS,
   );
   return rows.map((row) => mapInboxRow(row, options.liveNowMs));
 }

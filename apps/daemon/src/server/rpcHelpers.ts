@@ -123,14 +123,16 @@ export function listMailFolderRpc(
   const role: MailFolderKind = FOLDER_ROLES.has(rawRole) ? (rawRole as MailFolderKind) : "inbox";
   const accountId = optStr(p, "accountId");
   const folderId = optStr(p, "folderId");
+  const limit = typeof p["limit"] === "number" ? p["limit"] : undefined;
   if (role === "snoozed") {
-    return queryInboxItemsByStates(store.db, { states: ["snoozed"], accountId, liveNowMs });
+    return queryInboxItemsByStates(store.db, { states: ["snoozed"], accountId, liveNowMs, limit });
   }
   if (role === "settled") {
     return queryInboxItemsByStates(store.db, {
       states: ["settled", "archived"],
       accountId,
       liveNowMs,
+      limit,
     });
   }
   if (liveNowMs === undefined) {
@@ -153,7 +155,7 @@ export function listMailFolderRpc(
     folderId,
     enabledAccountIds,
     accountLabels: labels,
-    limit: typeof p["limit"] === "number" ? p["limit"] : 150,
+    limit: limit ?? 150,
   });
 }
 

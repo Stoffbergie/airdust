@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { InboxItemView } from "@airdust/contracts";
 
 import { isPutAway, orderForDisplay } from "./inboxItems.ts";
+import { useMailFolder } from "./useMailFolder.ts";
 import { useOpenedItemLoader } from "./useOpenedItemLoader.ts";
-import { useMailFolderLoader } from "./useWorkspaceLoaders.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import { type deriveSnapshotSlices, resolveOpenedSelection } from "./workspaceSlices.ts";
 
@@ -130,9 +130,9 @@ export function useInboxFeed(
   revision: number,
 ) {
   const folder = ui.activeMailFolder;
-  const folderItems = useMailFolderLoader(folder, revision);
+  const mailFolder = useMailFolder(folder, revision);
   const { leavingIds, leaveList } = useLeavingItems(ui);
-  const listed = folder === null ? slices.visibleInboxItems : folderItems;
+  const listed = folder === null ? slices.visibleInboxItems : mailFolder.items;
   const openIds = useMemo(
     () => new Set(slices.inboxItems.map((item) => item.id)),
     [slices.inboxItems],
@@ -148,6 +148,7 @@ export function useInboxFeed(
   });
 
   return {
+    mailFolder: folder === null ? undefined : mailFolder,
     visibleInboxItems,
     selectedInboxItem,
     selectedKnowledgeItem,

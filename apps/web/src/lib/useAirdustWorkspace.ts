@@ -184,6 +184,7 @@ export function useAirdustWorkspace() {
     connectionLost,
     loadError,
     mailDetail: inboxLoad.mailDetail,
+    retryMailDetail: inboxLoad.retryMailDetail,
     rsvpHorizon: inboxLoad.rsvpHorizon,
     ...chatLoad,
     chatMessages,

@@ -176,6 +176,16 @@ function PdfAttachmentCard({
   );
 }
 
+function MissingAttachmentChip({ att }: { readonly att: AttachmentView }) {
+  return (
+    <div className="inline-flex items-center gap-2 rounded-[7px] border border-hairline px-2 py-1 text-[12.5px] text-ink-muted">
+      <FileText size={14} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+      <span className="max-w-[200px] truncate font-medium">{att.name}</span>
+      <span className="text-[11.5px]">Not downloaded in Apple Mail</span>
+    </div>
+  );
+}
+
 function InteractiveAttachmentChip({
   itemId,
   att,
@@ -232,7 +242,7 @@ export function MailAttachmentsSection({
 
   const images = attachments.filter(isPreviewableImage);
   const imageIds = new Set(images.map((a) => a.id));
-  const pdfPreview = attachments.find((a) => !imageIds.has(a.id) && a.mimeType.includes("pdf"));
+  const pdfPreview = attachments.find((a) => a.isDownloaded && a.mimeType.includes("pdf"));
   const otherAttachments = attachments.filter(
     (a) => !imageIds.has(a.id) && a.id !== pdfPreview?.id,
   );
@@ -259,9 +269,13 @@ export function MailAttachmentsSection({
       {pdfPreview !== undefined && <PdfAttachmentCard itemId={itemId} att={pdfPreview} />}
       {otherAttachments.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          {otherAttachments.map((att) => (
-            <InteractiveAttachmentChip key={att.id} itemId={itemId} att={att} />
-          ))}
+          {otherAttachments.map((att) =>
+            att.isDownloaded ? (
+              <InteractiveAttachmentChip key={att.id} itemId={itemId} att={att} />
+            ) : (
+              <MissingAttachmentChip key={att.id} att={att} />
+            ),
+          )}
         </div>
       )}
       {enlarged !== null && (
