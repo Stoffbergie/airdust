@@ -93,7 +93,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
   "chat.markRead": async (ctx, p) => {
     const channelId = str(p, "channelId");
     if (markChatRead(ctx.store, channelId)) ctx.onMutate();
-    if (ctx.store.allowWriteback) await markProviderChatRead(ctx.store, channelId);
+    if (ctx.store.safety.allowWriteback) await markProviderChatRead(ctx.store, channelId);
     return { ok: true };
   },
   "chat.markThreadRead": (ctx, p) => {

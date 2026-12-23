@@ -169,8 +169,7 @@ export class DaemonServer {
       version: this.runtime.daemonVersion,
       buildId: process.env["AIRDUST_DAEMON_BUILD_ID"] ?? "",
       mode: this.runtime.mode,
-      allowSend: this.runtime.store.allowSend,
-      allowWriteback: this.runtime.store.allowWriteback,
+      ...this.runtime.store.safety,
       requireHostConfirmation: this.requireHostConfirmation,
       revision: this.runtime.revisionForWindow(),
     });

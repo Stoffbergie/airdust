@@ -281,7 +281,7 @@ describe("Daemon-enforced host confirmation boundary", () => {
         },
       });
       expect(done.status).toBe(200);
-      expect(server1.runtime.store.allowWriteback).toBe(true);
+      expect(server1.runtime.store.safety.allowWriteback).toBe(true);
       expect(server1.runtime.store.allowSend).toBe(false);
     } finally {
       await server1.stop();
@@ -297,7 +297,7 @@ describe("Daemon-enforced host confirmation boundary", () => {
     });
     const addr2 = await server2.start();
     try {
-      expect(server2.runtime.store.allowWriteback).toBe(true);
+      expect(server2.runtime.store.safety.allowWriteback).toBe(true);
       const disableInstant = await sendJsonHttp({
         port: addr2.port,
         path: "/api/rpc",
@@ -305,7 +305,7 @@ describe("Daemon-enforced host confirmation boundary", () => {
         body: { method: "system.setSafetyMode", params: { allowWriteback: false } },
       });
       expect(disableInstant.status).toBe(200);
-      expect(server2.runtime.store.allowWriteback).toBe(false);
+      expect(server2.runtime.store.safety.allowWriteback).toBe(false);
     } finally {
       await server2.stop();
     }
@@ -319,7 +319,7 @@ describe("Daemon-enforced host confirmation boundary", () => {
       syncIntervalMs: 0,
     });
     expect(fixServer.runtime.store.allowSend).toBe(false);
-    expect(fixServer.runtime.store.allowWriteback).toBe(false);
+    expect(fixServer.runtime.store.safety.allowWriteback).toBe(false);
     await expect(
       fixServer.runtime.dispatchUiRpc("system.setSafetyMode", { allowSend: true }),
     ).rejects.toThrow(/fixture mode/);

@@ -233,7 +233,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
     };
 
     const dbPath = NodePath.join(dir, "store.sqlite");
-    const store = new StoreDb({ dbPath, allowSend: true, allowWriteback: false });
+    const store = new StoreDb({ dbPath, allowSend: true });
     try {
       store.upsertAccount({
         id: "teams:local:detected",
@@ -416,7 +416,7 @@ describe("Teams & Slack live sync, pinned hosts, tenant isolation, and memory-on
     expect(unlocked.workspaces).toHaveLength(1);
 
     const dbPath = NodePath.join(dir, "store.sqlite");
-    const store = new StoreDb({ dbPath, allowSend: true, allowWriteback: false });
+    const store = new StoreDb({ dbPath, allowSend: true });
     try {
       const synced = await syncLiveSlackAsync(store, { fetchImpl: mockFetch });
       expect(synced.workspacesSynced).toBe(1);

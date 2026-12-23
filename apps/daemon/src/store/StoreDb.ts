@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import type { SafetySwitches } from "@airdust/contracts";
 import { packEventRowid } from "@airdust/shared/accountKey";
 
 import {
@@ -15,6 +16,7 @@ import {
 } from "./connectionMac.ts";
 import { heldStateSql } from "./heldState.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { ALL_OFF } from "./SafetyPolicy.ts";
 import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
 import { upsertAccountRecord } from "./storeAccountHelper.ts";
 import {
@@ -30,7 +32,6 @@ export { type ConnectionMacRecord, hashBearerToken, loadOrCreateMacSecret };
 export interface StoreDbOptions {
   readonly dbPath: string;
   readonly allowSend: boolean;
-  readonly allowWriteback?: boolean | undefined;
   readonly macSecret?: string | undefined;
 }
 
@@ -57,17 +58,15 @@ export class StoreDb {
   readonly db: DatabaseSync;
   readonly dbPath: string;
   readonly macSecret: string;
-  private allowSendFlag: boolean;
   private sendingStopCount = 0;
-  private allowWritebackFlag: boolean;
+  private switches: SafetySwitches;
   private revCounter = 1;
   private inTx = false;
   private readonly seqByAccount = new Map<string, number>();
 
   constructor(options: StoreDbOptions) {
     this.dbPath = options.dbPath;
-    this.allowSendFlag = options.allowSend;
-    this.allowWritebackFlag = options.allowWriteback ?? false;
+    this.switches = { ...ALL_OFF, allowSend: options.allowSend };
     this.macSecret = options.macSecret ?? NodeCrypto.randomBytes(32).toString("hex");
     if (options.dbPath !== ":memory:") {
       NodeFS.mkdirSync(NodePath.dirname(options.dbPath), { recursive: true, mode: 0o700 });
@@ -133,11 +132,12 @@ export class StoreDb {
   }
 
   get allowSend(): boolean {
-    return this.allowSendFlag;
+    return this.switches.allowSend;
   }
 
-  get allowWriteback(): boolean {
-    return this.allowWritebackFlag;
+  /** What Airdust may do outside itself right now. */
+  get safety(): SafetySwitches {
+    return this.switches;
   }
 
   /** How often sending was turned off, so that a mail on its way notices a moment without it. */
@@ -145,10 +145,9 @@ export class StoreDb {
     return this.sendingStopCount;
   }
 
-  setSafetyPolicy(policy: { readonly allowSend: boolean; readonly allowWriteback: boolean }): void {
-    if (!policy.allowSend) this.sendingStopCount += 1;
-    this.allowSendFlag = policy.allowSend;
-    this.allowWritebackFlag = policy.allowWriteback;
+  setSafetyPolicy(switches: SafetySwitches): void {
+    if (!switches.allowSend) this.sendingStopCount += 1;
+    this.switches = switches;
   }
 
   get revision(): number {

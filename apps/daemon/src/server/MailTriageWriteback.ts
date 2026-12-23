@@ -53,7 +53,7 @@ export class MailTriageWriteback {
 
   record(inboxId: string, action: MailWritebackAction): InboxTriageResult["mail"] {
     const isMove = action === "trash" || action === "archive";
-    if (this.closed || this.mode !== "live" || !this.store.allowWriteback) return "local";
+    if (this.closed || this.mode !== "live" || !this.store.safety.allowWriteback) return "local";
     const messages = planMailWriteback(this.store, { inboxId, action });
     if (messages.length === 0) return "local";
     const runAt = Date.now() + (isMove ? MOVE_DELAY_MS : 0);
@@ -86,7 +86,7 @@ export class MailTriageWriteback {
 
   private async flush(): Promise<void> {
     if (this.closed) return;
-    if (!this.store.allowWriteback) {
+    if (!this.store.safety.allowWriteback) {
       discardWaitingMailWriteback(this.store);
       return;
     }
@@ -107,7 +107,7 @@ export class MailTriageWriteback {
     const result = await runMailWriteback({
       ...entry,
       runner: this.runner,
-      isAllowed: () => this.store.allowWriteback,
+      isAllowed: () => this.store.safety.allowWriteback,
     }).catch(() => ({ status: "unavailable", automationDenied: false }) as const);
     if (this.closed) return false;
     this.automationDenied = result.status === "unavailable" && result.automationDenied;
@@ -115,7 +115,7 @@ export class MailTriageWriteback {
       completeMailWriteback(this.store, entry, Date.now());
       return true;
     }
-    if (!this.store.allowWriteback) {
+    if (!this.store.safety.allowWriteback) {
       dropMailWriteback(this.store, entry);
       return true;
     }

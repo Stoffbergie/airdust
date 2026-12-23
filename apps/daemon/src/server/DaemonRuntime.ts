@@ -51,7 +51,6 @@ export class DaemonRuntime {
     this.store = new StoreDb({
       dbPath,
       allowSend: initialAllowSend,
-      allowWriteback: initialAllowWriteback,
       macSecret: options.macSecret ?? loadOrCreateMacSecret(this.dataDir, this.mode),
     });
     const resolvedSafety = loadSafetyPolicy(this.store.db, this.mode, {

@@ -99,11 +99,7 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     return mutate(ctx);
   },
   "system.setSafetyMode": (ctx, p) => {
-    const next = updateSafetyPolicy(ctx.store, ctx.mode, {
-      allowSend: typeof p["allowSend"] === "boolean" ? p["allowSend"] : undefined,
-      allowWriteback: typeof p["allowWriteback"] === "boolean" ? p["allowWriteback"] : undefined,
-    });
-    return mutate(ctx, next);
+    return mutate(ctx, updateSafetyPolicy(ctx.store, ctx.mode, p));
   },
   "sources.unlockTeamsSession": (ctx) =>
     ctx.onUnlockTeamsSession?.() ?? {

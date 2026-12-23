@@ -207,7 +207,6 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
     const store = new StoreDb({
       dbPath: NodePath.join(dir, "store.sqlite"),
       allowSend: false,
-      allowWriteback: false,
     });
     try {
       store.upsertAccount({
@@ -274,7 +273,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         isInInbox: true,
         hasArchive: true,
       };
-      store.setSafetyPolicy({ allowSend: false, allowWriteback: true });
+      store.setSafetyPolicy({ ...store.safety, allowWriteback: true });
       const gmailArchive = planMailWriteback(store, {
         inboxId: "inbox-42",
         action: "archive",
@@ -336,11 +335,11 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         startAt: Date.UTC(2026, 11, 17, 14, 0),
         endAt: Date.UTC(2026, 11, 17, 14, 30),
       };
-      store.setSafetyPolicy({ allowSend: false, allowWriteback: false });
+      store.setSafetyPolicy({ ...store.safety, allowWriteback: false });
       await expect(calendar.save(review)).rejects.toThrow("not allowed to change");
       expect(calendarWrites).toEqual([]);
 
-      store.setSafetyPolicy({ allowSend: false, allowWriteback: true });
+      store.setSafetyPolicy({ ...store.safety, allowWriteback: true });
       await calendar.save(review);
       expect(calendarWrites[0]).toMatchObject({
         op: "create",

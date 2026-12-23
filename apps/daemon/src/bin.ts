@@ -74,8 +74,7 @@ async function runDaemonCli(): Promise<void> {
       port: bound.port,
       socketPath: bound.socketPath,
       mode: server.runtime.mode,
-      allowSend: server.runtime.store.allowSend,
-      allowWriteback: server.runtime.store.allowWriteback,
+      ...server.runtime.store.safety,
     }),
   );
   process.on("SIGINT", shutdown);

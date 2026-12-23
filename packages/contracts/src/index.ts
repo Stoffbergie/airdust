@@ -62,6 +62,7 @@ export {
   OutboxEntryView,
   UnsentMailView,
   ReminderSummaryView,
+  SafetySwitches,
   SystemPermissionsState,
   WorkspaceSnapshot,
 } from "./workspace.ts";
