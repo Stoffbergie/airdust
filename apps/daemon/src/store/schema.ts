@@ -29,7 +29,15 @@ WHERE kind = 'agent_draft_approve' AND state IN ('staged_no_send', 'failed') AND
   SELECT inbox_id FROM drafts WHERE state = 'pending_review');
 `;
 
-const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}\n${APPROVED_DRAFT_MIGRATION_SQL}`;
+/** 0.2.2 called every Teams account "Teams". Names each after its company, as new ones are. */
+const TEAMS_LABEL_MIGRATION_SQL = `
+UPDATE accounts SET label = (
+  SELECT upper(substr(domain, 1, 1)) || substr(domain, 2, instr(domain, '.') - 2)
+  FROM (SELECT substr(accounts.address, instr(accounts.address, '@') + 1) AS domain))
+WHERE source = 'teams' AND label = 'Teams' AND address LIKE '%@%.%';
+`;
+
+const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}\n${APPROVED_DRAFT_MIGRATION_SQL}\n${TEAMS_LABEL_MIGRATION_SQL}`;
 
 const ADDED_COLUMNS = [
   { table: "activity_log", column: "target_account_id", type: "TEXT" },
