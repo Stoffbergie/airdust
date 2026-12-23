@@ -40,7 +40,7 @@ const SETTLED_UP_TO_SQL = `MAX(IFNULL(c.meta_json ->> '$.inboxPutAwayMs', 0),
 const IS_UNREAD_SQL = `CASE
   WHEN n.target_id = i.id AND n.unread = 0 THEN 0
   WHEN i.created_at <= ${SETTLED_UP_TO_SQL} THEN 0
-  WHEN n.target_id = i.id AND ${IS_THREAD_REPLY_SQL} THEN 1
+  WHEN n.target_id = i.id THEN 1
   WHEN (i.flags_mask & ${String(READ_FLAG)}) != 0 THEN 0
   ELSE ${IS_THREAD_REPLY_SQL} OR i.created_at > ${READ_UP_TO_SQL} END`;
 

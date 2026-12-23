@@ -4,6 +4,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import {
   chatReadUpToMs,
   type ChatContainerMeta,
+  isChatInboxKeptUnread,
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
@@ -80,7 +81,8 @@ export function refreshChatUnread(
   const result = store.db
     .prepare(`UPDATE containers SET unread_count = ? WHERE id = ? AND unread_count != ?`)
     .run(unread, containerId, unread);
-  const inboxChanged = markChatInboxRead(store, containerId, readUpToMs);
+  const inboxChanged =
+    !isChatInboxKeptUnread(meta) && markChatInboxRead(store, containerId, readUpToMs);
   return Number(result.changes) > 0 || isUndownloadedNews || inboxChanged;
 }
 
@@ -94,10 +96,11 @@ function storeListedMeta(
     workspaceTeamId: listed.workspaceTeamId,
     latestMs: listed.latestMs || known.latestMs,
     providerReadMs: listed.readUpToMs ?? known.providerReadMs,
+    readMarkMs: listed.readMarkMs ?? known.readMarkMs,
     assumedReadMs:
       known.assumedReadMs ?? readAssumedReadMs(store, listed.container.accountId, containerId),
   };
-  const keys = ["workspaceTeamId", "latestMs", "providerReadMs", "assumedReadMs"] as const;
+  const keys = Object.keys(next) as ReadonlyArray<keyof typeof next>;
   if (keys.some((key) => next[key] !== known[key])) {
     updateChatContainerMeta(store, containerId, next);
   }
