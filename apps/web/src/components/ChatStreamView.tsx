@@ -91,7 +91,7 @@ function ChatMainCanvas(props: {
           onToggleDetails={props.onToggleDetails}
         />
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="@container flex min-w-0 flex-1 flex-col overflow-hidden">
             <ChatMessagesTimeline
               channelId={meta.channelId}
               channelName={meta.channelName}
@@ -104,20 +104,19 @@ function ChatMainCanvas(props: {
               onOpenSources={view.onOpenSources}
             />
             {meta.channelId.length > 0 && (
-              <div className={props.openThread !== undefined ? "opacity-65" : ""}>
-                <LockedComposerBar
-                  key={meta.channelId}
-                  draftKey={chatDraftKey(meta.channelId)}
-                  inputRef={props.composerRef}
-                  placeholder={`Message ${meta.channelName}...`}
-                  lockedAccount={meta.workspaceName}
-                  allowSend={view.allowSend}
-                  onEnableSend={view.onEnableSend}
-                  onSend={(body, _recipients, _files, sendId) =>
-                    view.onSendChatMessage({ sendId, channelId: meta.channelId, body })
-                  }
-                />
-              </div>
+              <LockedComposerBar
+                key={meta.channelId}
+                isChat
+                draftKey={chatDraftKey(meta.channelId)}
+                inputRef={props.composerRef}
+                placeholder={`Message ${meta.channelName}...`}
+                lockedAccount=""
+                allowSend={view.allowSend}
+                onEnableSend={view.onEnableSend}
+                onSend={(body, _recipients, _files, sendId) =>
+                  view.onSendChatMessage({ sendId, channelId: meta.channelId, body })
+                }
+              />
             )}
           </div>
           {props.showsDetails && view.channelDetails !== null && (

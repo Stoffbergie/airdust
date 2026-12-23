@@ -1,13 +1,13 @@
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
+import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import { attachFiles, fileDropHandlers } from "../lib/outgoingFiles.ts";
-import { resizeTextarea } from "../lib/resizeTextarea.ts";
 import {
   isStarted,
   keepAnsweredMessage,
@@ -25,6 +25,20 @@ import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
 import { ComposerFooterRow } from "./ComposerFooterRow.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 
+const FRAME =
+  "overflow-hidden rounded-[12px] border border-[var(--composer-border)] bg-[var(--composer-bg)] transition-colors focus-within:border-ink/40";
+/** The box for a chat is one line high and starts on the edge of the messages above it. */
+const CHAT_LAYOUT = {
+  column: CHAT_COLUMN,
+  frame: `@container ml-10 ${FRAME}`,
+  field: "flex items-end gap-3 py-2 pr-2 pl-3.5",
+};
+const MAIL_LAYOUT = {
+  column: "mx-auto w-full max-w-[740px] px-10",
+  frame: FRAME,
+  field: "px-3.5 pt-2.5 pb-2",
+};
+
 interface ComposerRecipients {
   readonly to: string;
   readonly cc: string;
@@ -32,6 +46,7 @@ interface ComposerRecipients {
 }
 
 interface LockedComposerBarProps {
+  readonly isChat?: boolean | undefined;
   readonly draftKey: string;
   readonly placeholder: string;
   readonly lockedAccount: string;
@@ -152,8 +167,42 @@ function useReplyDraft(
   return { saved, submitting, isAttaching, updateReply, handleFiles };
 }
 
+function isSendKey(event: KeyboardEvent, needsModifier: boolean): boolean {
+  if (event.key !== "Enter" || event.nativeEvent.isComposing) return false;
+  return needsModifier ? event.metaKey || event.ctrlKey : !event.shiftKey;
+}
+
+function ReplyTextarea(props: {
+  readonly inputRef: RefObject<HTMLTextAreaElement | null>;
+  readonly text: string;
+  readonly disabled: boolean;
+  readonly placeholder: string;
+  readonly sendWithModifier: boolean;
+  readonly onChange: (text: string) => void;
+  readonly onSubmit: () => void;
+}) {
+  return (
+    <textarea
+      ref={props.inputRef}
+      rows={1}
+      disabled={props.disabled}
+      value={props.text}
+      onChange={(e) => props.onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (!isSendKey(e, props.sendWithModifier)) return;
+        e.preventDefault();
+        props.onSubmit();
+      }}
+      aria-label={props.placeholder}
+      placeholder={props.placeholder}
+      className="block field-sizing-content max-h-[160px] min-h-[24px] w-full min-w-0 resize-none border-0 bg-transparent text-[14px] leading-[21px] text-ink outline-none placeholder:text-ink-muted placeholder-shown:overflow-hidden placeholder-shown:whitespace-nowrap focus-visible:outline-none disabled:opacity-50"
+    />
+  );
+}
+
 /** Account-locked multi-line reply & chat composer with inline formatting and send-gate toggle. */
 export function LockedComposerBar({
+  isChat = false,
   draftKey,
   placeholder,
   lockedAccount,
@@ -171,6 +220,7 @@ export function LockedComposerBar({
   onEnableSend,
   onSend,
 }: LockedComposerBarProps) {
+  const layout = isChat ? CHAT_LAYOUT : MAIL_LAYOUT;
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const textareaRef = inputRef ?? internalRef;
   const { saved, submitting, isAttaching, updateReply, handleFiles } = useReplyDraft(
@@ -182,8 +232,6 @@ export function LockedComposerBar({
   const onAttachFiles = acceptsFiles ? handleFiles : undefined;
   const isBlocked = disabled || sendBlocked || submitting || isAttaching;
   const canSubmit = !isBlocked && (draft.trim().length > 0 || attachments.length > 0);
-
-  useLayoutEffect(() => resizeTextarea(textareaRef.current));
 
   const handleSubmit = () => {
     if (!canSubmit) return;
@@ -199,8 +247,8 @@ export function LockedComposerBar({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[740px] px-10 pt-2 pb-[18px]">
-      <div className="overflow-hidden rounded-[12px] border border-[var(--composer-border)] bg-[var(--composer-bg)] transition-colors focus-within:border-ink/40">
+    <div className={`pt-2 pb-[18px] ${layout.column}`}>
+      <div className={layout.frame}>
         {notice}
         {replyTargets !== undefined && (
           <ReplyScopeHeader
@@ -210,27 +258,20 @@ export function LockedComposerBar({
           />
         )}
         <div
-          className="px-3.5 pt-2.5 pb-2"
+          className={layout.field}
           {...(onAttachFiles !== undefined && fileDropHandlers(onAttachFiles))}
         >
           {saved.mayHaveBeenSent === true && (
             <p className="mb-2 text-[12.5px] text-danger">{MAY_HAVE_BEEN_SENT}</p>
           )}
-          <textarea
-            ref={textareaRef}
-            rows={1}
+          <ReplyTextarea
+            inputRef={textareaRef}
+            text={draft}
             disabled={disabled}
-            value={draft}
-            onChange={(e) => updateReply({ text: e.target.value })}
-            onKeyDown={(e) => {
-              const sends = sendWithModifier ? e.metaKey || e.ctrlKey : !e.shiftKey;
-              if (e.key === "Enter" && sends && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                handleSubmit();
-              }
-            }}
             placeholder={placeholder}
-            className="block max-h-[160px] min-h-[24px] w-full resize-none border-0 bg-transparent text-[14px] leading-[21px] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none disabled:opacity-50"
+            sendWithModifier={sendWithModifier}
+            onChange={(text) => updateReply({ text })}
+            onSubmit={handleSubmit}
           />
           {signature}
           <AttachedFilesRow
@@ -240,6 +281,7 @@ export function LockedComposerBar({
           />
           <ComposerFooterRow
             onAttachFiles={onAttachFiles}
+            isInline={isChat}
             showFormatting={showFormatting}
             hasReplyRecips={replyTargets !== undefined}
             lockedAccount={lockedAccount}

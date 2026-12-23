@@ -81,6 +81,8 @@ function AttachButton({ onFiles }: { readonly onFiles: (files: ReadonlyArray<Fil
 
 /** The buttons under the reply and chat box: formatting, files and send. */
 export function ComposerFooterRow(props: {
+  /** Beside the text instead of under it. */
+  readonly isInline: boolean;
   readonly showFormatting: boolean;
   readonly hasReplyRecips: boolean;
   readonly lockedAccount: string;
@@ -95,7 +97,9 @@ export function ComposerFooterRow(props: {
     ? ["shrink-0", "min-w-0"]
     : ["min-w-0", "shrink-0"];
   return (
-    <div className="@container mt-2 flex items-center justify-between gap-2">
+    <div
+      className={`flex items-center justify-between gap-2 ${props.isInline ? "h-7 shrink-0" : "@container mt-2"}`}
+    >
       <div className={`inline-flex items-center gap-2 ${leftGroup}`}>
         {props.showFormatting && <ComposerFormatButtons onFormat={props.onFormat} />}
         {props.onAttachFiles !== undefined && <AttachButton onFiles={props.onAttachFiles} />}

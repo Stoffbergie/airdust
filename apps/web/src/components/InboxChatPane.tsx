@@ -74,7 +74,7 @@ export function InboxChatPane({
   useOpenedConversation(channelId);
   const hasThreads = item.source === "slack" || item.title.startsWith("#");
   return (
-    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
+    <main className="airdust-sheet-canvas @container flex min-w-0 flex-col overflow-hidden">
       <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-hairline px-6">
         <div className="inline-flex min-w-0 items-center gap-2.5">
           <ChannelEmblem channelId={channelId} size="sm" />
@@ -131,9 +131,10 @@ export function InboxChatPane({
       )}
       <LockedComposerBar
         key={item.id}
+        isChat
         draftKey={chatDraftKey(channelId, threadParentId)}
         placeholder={isThread ? "Reply in thread..." : `Message ${item.title}...`}
-        lockedAccount={item.account}
+        lockedAccount=""
         allowSend={allowSend}
         onSend={(body, _recipients, _files, sendId) => onSendMessage(body, sendId)}
       />
