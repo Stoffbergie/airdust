@@ -135,7 +135,6 @@ export const MailThreadMessage = Schema.Struct({
   snippet: Schema.String,
   bodyParagraphs: Schema.Array(Schema.String),
   bodyHtml: Schema.optional(Schema.String),
-  quotedText: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
   isPartial: Schema.Boolean,
   attachments: Schema.Array(AttachmentView),

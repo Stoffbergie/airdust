@@ -70,7 +70,8 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       nowMs: ctx.nowMs(),
       useUtc: ctx.mode === "local-fixtures",
     }),
-  "mail.getDetail": (ctx, p) => queryMailThreadDetail(ctx.store.db, str(p, "inboxId")) ?? null,
+  "mail.getDetail": (ctx, p) =>
+    queryMailThreadDetail(ctx.store.db, str(p, "inboxId"), ctx.nowMs()) ?? null,
   "mail.listFolder": (ctx, p) =>
     listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
   "mail.stageReply": (ctx, p) => {

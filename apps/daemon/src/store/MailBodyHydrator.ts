@@ -20,7 +20,6 @@ export interface HydratedMailBody {
   readonly toList: Array<string>;
   readonly ccList: Array<string>;
   readonly isPartial: boolean;
-  readonly quotedText: string | undefined;
   readonly parsedAttachments?: ReadonlyArray<AttachmentView> | undefined;
 }
 
@@ -43,6 +42,17 @@ function buildInlineImagesMap(parsed: ParsedEmlxMessage): Map<string, string> {
   return inlineImages;
 }
 
+/** What can be shown of a message Apple Mail has not downloaded. */
+export function missingMailBody(snippet: string, fallbackTo: string): HydratedMailBody {
+  return {
+    paragraphs: [snippet],
+    bodyHtml: undefined,
+    toList: [fallbackTo],
+    ccList: [],
+    isPartial: true,
+  };
+}
+
 /** Parses and sanitizes an `.emlx` email body (HTML + plain paragraphs + inline `cid:` images). */
 export function hydrateMailBodyFromEmlx(
   bodyRef: string,
@@ -51,27 +61,16 @@ export function hydrateMailBodyFromEmlx(
   fallbackTo: string,
 ): HydratedMailBody {
   const parsed = readMessageFile(bodyRef, messageId);
-  if (parsed === undefined) {
-    return {
-      paragraphs: [fallbackSnippet],
-      bodyHtml: undefined,
-      toList: [fallbackTo],
-      ccList: [],
-      isPartial: true,
-      quotedText: undefined,
-    };
-  }
+  if (parsed === undefined) return missingMailBody(fallbackSnippet, fallbackTo);
   const inlineImages = buildInlineImagesMap(parsed);
   const safeHtml =
     parsed.htmlBody.trim().length > 0 ? sanitizeMailHtml(parsed.htmlBody, inlineImages) : "";
   const rawText =
     parsed.textBody.length > 0 ? parsed.textBody : htmlToParagraphs(parsed.htmlBody).join("\n\n");
-  const parts = rawText
+  const paragraphs = rawText
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter((p) => p.length > 0);
-  const nonQuoted = parts.filter((p) => !p.startsWith(">"));
-  const quoted = parts.filter((p) => p.startsWith(">")).join("\n");
   const parsedAttachments: Array<AttachmentView> = parsed.attachments
     .filter((att) => !att.isInline || !att.isDownloaded)
     .map((att) => ({
@@ -84,12 +83,11 @@ export function hydrateMailBodyFromEmlx(
       isDownloaded: att.isDownloaded,
     }));
   return {
-    paragraphs: nonQuoted.length > 0 ? nonQuoted : [fallbackSnippet],
+    paragraphs: paragraphs.length > 0 ? paragraphs : [fallbackSnippet],
     bodyHtml: safeHtml.length > 0 ? safeHtml : undefined,
     toList: parsed.to.length > 0 ? [...parsed.to] : [fallbackTo],
     ccList: [...parsed.cc],
-    isPartial: parsed.isPartial,
-    quotedText: quoted.length > 0 ? quoted : undefined,
+    isPartial: parsed.isPartial && paragraphs.length === 0,
     parsedAttachments,
   };
 }
@@ -120,7 +118,6 @@ export function hydrateStoredMailBody(
         readonly paragraphs?: ReadonlyArray<string>;
         readonly to?: ReadonlyArray<string>;
         readonly cc?: ReadonlyArray<string>;
-        readonly quotedText?: string;
       };
       return {
         paragraphs:
@@ -131,16 +128,8 @@ export function hydrateStoredMailBody(
         toList: decoded.to !== undefined && decoded.to.length > 0 ? [...decoded.to] : [fallbackTo],
         ccList: decoded.cc !== undefined ? [...decoded.cc] : [],
         isPartial: false,
-        quotedText: decoded.quotedText,
       };
     }
   }
-  return {
-    paragraphs: [row.snippet],
-    bodyHtml: undefined,
-    toList: [fallbackTo],
-    ccList: [],
-    isPartial: true,
-    quotedText: undefined,
-  };
+  return missingMailBody(row.snippet, fallbackTo);
 }

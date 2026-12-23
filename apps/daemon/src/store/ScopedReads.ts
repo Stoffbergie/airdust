@@ -1,6 +1,7 @@
+// @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
-import { queryMailThreadMessages } from "./MailDetailQuery.ts";
+import { queryThreadMessages } from "./MailThreadMessages.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
 import { findEvent } from "./ScopedEvents.ts";
@@ -143,10 +144,10 @@ function readMailThread(
     `SELECT address FROM accounts WHERE id = ?`,
     thread.accountId,
   );
-  const messages = queryMailThreadMessages(db, {
-    ...thread,
-    fallbackTo: account?.address ?? "",
-  });
+  const messages = queryThreadMessages(
+    { db, fallbackTo: account?.address ?? "", nowMs: Date.now() },
+    thread,
+  );
   if (messages.length === 0) return undefined;
   return {
     kind: "mail",
@@ -161,8 +162,10 @@ function readMailThread(
       cc: message.ccList,
       at: formatLocalIso(message.createdAt),
       text: message.bodyParagraphs.join("\n\n"),
-      quotedText: message.quotedText,
-      notFullyDownloaded: message.isPartial || undefined,
+      notFullyDownloaded:
+        message.isPartial || message.attachments.some((attachment) => !attachment.isDownloaded)
+          ? true
+          : undefined,
       attachments: message.attachments.map((attachment) => attachment.name),
     })),
   };
