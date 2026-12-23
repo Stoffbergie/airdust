@@ -97,21 +97,23 @@ function PriorMessageRow(props: {
 
 /**
  * The earlier messages of a conversation, each folded to a line until it is opened. The one opened
- * from a search result starts open, and so does the one to answer, so my own later answer never
- * hides what I came to read.
+ * from a search result starts open at every pick, and so does the one to answer, so my own later
+ * answer never hides what I came to read.
  */
 export function PriorMailMessages(props: {
   readonly inboxId: string;
   readonly messages: ReadonlyArray<MailThreadMessage>;
   readonly openedMessageId: string | undefined;
+  readonly pickCount: number;
   readonly messageToAnswerId: string | undefined;
   readonly scrollToOpened: (row: HTMLElement | null) => void;
 }) {
   return props.messages.map((message) => {
     const isOpened = message.id === props.openedMessageId;
+    const pick = isOpened ? String(props.pickCount) : "";
     return (
       <PriorMessageRow
-        key={`${message.id}:${String(isOpened)}`}
+        key={`${message.id}:${pick}`}
         inboxId={props.inboxId}
         message={message}
         defaultOpen={isOpened || message.id === props.messageToAnswerId}
