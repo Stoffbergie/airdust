@@ -1,6 +1,7 @@
 import { prepareForward } from "../outbox/forwardMail.ts";
 import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { queryMailMessageWithReplyTargets } from "../outbox/replyContext.ts";
+import { sendOnce } from "../outbox/sendOnce.ts";
 import { stageReplyToThread } from "../outbox/stageReply.ts";
 import { stageNewMail } from "../store/InboxMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -32,17 +33,18 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
-    const staged = stageReplyToThread(ctx.store, ctx.dataDir, {
-      inboxId,
-      ...resolveMailAccount(ctx.store, p, inboxId),
-      body: str(p, "body"),
-      to: optStr(p, "to"),
-      cc: str(p, "cc"),
-      replyToItemId: optStr(p, "replyToItemId"),
-      replyMode: optStr(p, "replyMode"),
-      attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
-    });
-    return reportStaged(ctx, staged);
+    const queue = () =>
+      stageReplyToThread(ctx.store, ctx.dataDir, {
+        inboxId,
+        ...resolveMailAccount(ctx.store, p, inboxId),
+        body: str(p, "body"),
+        to: optStr(p, "to"),
+        cc: str(p, "cc"),
+        replyToItemId: optStr(p, "replyToItemId"),
+        replyMode: optStr(p, "replyMode"),
+        attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
+      });
+    return reportStaged(ctx, sendOnce(ctx.store, p, queue));
   },
   "mail.prepareForward": (ctx, p) =>
     prepareForward(ctx.store, ctx.dataDir, {
@@ -51,16 +53,17 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
       openedItemId: optStr(p, "openedItemId"),
     }),
   "mail.stageNew": (ctx, p) => {
-    const staged = stageNewMail(ctx.store, {
-      ...resolveMailAccount(ctx.store, p),
-      to: str(p, "to"),
-      cc: str(p, "cc"),
-      bcc: str(p, "bcc"),
-      subject: str(p, "subject"),
-      body: str(p, "body"),
-      attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
-      original: requireOutgoingFiles(ctx.dataDir, p["original"] && [p["original"]])[0],
-    });
-    return reportStaged(ctx, staged);
+    const queue = () =>
+      stageNewMail(ctx.store, {
+        ...resolveMailAccount(ctx.store, p),
+        to: str(p, "to"),
+        cc: str(p, "cc"),
+        bcc: str(p, "bcc"),
+        subject: str(p, "subject"),
+        body: str(p, "body"),
+        attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
+        original: requireOutgoingFiles(ctx.dataDir, p["original"] && [p["original"]])[0],
+      });
+    return reportStaged(ctx, sendOnce(ctx.store, p, queue));
   },
 };

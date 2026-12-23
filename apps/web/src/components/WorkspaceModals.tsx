@@ -71,6 +71,7 @@ interface WorkspaceModalsProps {
   readonly onOpenChannel: (channelId: string) => void;
   readonly onOpenCompose: () => void;
   readonly onStageEmail: (input: {
+    readonly sendId: string;
     readonly accountAddress: string;
     readonly target: string;
     readonly cc: string;

@@ -12,6 +12,7 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 function stageComposedEmail(
   ws: Workspace,
   input: {
+    readonly sendId: string;
     readonly accountAddress: string;
     readonly target: string;
     readonly cc: string;
@@ -26,6 +27,7 @@ function stageComposedEmail(
     (a) => a.source === "mail" && a.address === input.accountAddress,
   );
   return ws.stageNewMail({
+    sendId: input.sendId,
     accountId: matched?.id,
     accountAddress: input.accountAddress,
     to: input.target,

@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
@@ -11,6 +10,7 @@ import { attachFiles, fileDropHandlers } from "../lib/outgoingFiles.ts";
 import {
   isStarted,
   keepAnsweredMessage,
+  newDraftId,
   releaseEmptyReply,
   type ReplyMode,
   type SavedReply,
@@ -49,6 +49,7 @@ interface LockedComposerBarProps {
     text: string,
     recipients?: ComposerRecipients,
     attachments?: ReadonlyArray<AttachedFileItem>,
+    sendId?: string,
   ) => Promise<boolean> | void;
 }
 
@@ -146,7 +147,7 @@ function useReplyDraft(
   };
   const handleFiles = (files: ReadonlyArray<File>) => {
     if (submitting) return;
-    const id = saved.id ?? `reply-${String(Date.now())}`;
+    const id = saved.id ?? newDraftId("reply");
     void attachFiles({ id, attachments: saved.attachments }, files, {
       keepDraft: () => updateReply({ id }),
       addFiles: (added) => saved.addFiles(id, added),
@@ -194,6 +195,7 @@ export function LockedComposerBar({
         draft.trim(),
         replyTargets && resolveActiveRecipients(replyTargets, replyMode),
         attachments,
+        saved.id,
       );
       if (ok !== false) saved.clearSent({ text: draft, attachments });
     });
