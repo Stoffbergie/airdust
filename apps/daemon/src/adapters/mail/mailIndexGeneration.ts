@@ -127,7 +127,10 @@ function messageKey(
   return JSON.stringify([...key, generation]);
 }
 
-/** Remembers by message which conversation the user's decisions belong to before its id goes away. */
+/**
+ * Remembers by message which conversation the user's decisions belong to before its id goes away,
+ * and that it is in the inbox: mail read elsewhere only stays there because it was there already.
+ */
 export function rememberMovedConversations(
   store: StoreDb,
   storedRows: ReadonlyArray<StoredMailRow>,
@@ -147,6 +150,10 @@ export function rememberMovedConversations(
     `INSERT OR IGNORE INTO mail_moved_conversations(account_id, message_key, inbox_id)
      VALUES (?, ?, ?)`,
   );
+  const keepOpen = store.db.prepare(
+    `INSERT OR IGNORE INTO local_triage_intent(inbox_id, state, updated_at, seen_arrived_at)
+     SELECT id, state, arrived_at, arrived_at FROM inbox_items WHERE id = ? AND state = 'open'`,
+  );
   for (const row of storedRows) {
     const inboxId = inboxIdOfThread(row.thread_id);
     if (currentIds.has(inboxId)) continue;
@@ -161,6 +168,7 @@ export function rememberMovedConversations(
     const canReturn = generation.isRebuilt && !isNumberedMessageId(row.global_key);
     if (canReturn || currentKeys.has(`${row.account_id} ${key}`)) {
       remember.run(row.account_id, key, inboxId);
+      keepOpen.run(inboxId);
     }
   }
 }

@@ -169,6 +169,17 @@ function applyChannelToggles(
   }
 }
 
+/** Drops what the mail sync noted by itself, not the user, to keep a conversation in the inbox. */
+function forgetKeptOpenMail(store: StoreDb): void {
+  store.db
+    .prepare(
+      `DELETE FROM local_triage_intent
+       WHERE inbox_id LIKE 'mail:%' AND state = 'open' AND updated_at = seen_arrived_at
+         AND unread_override IS NULL AND flagged_override IS NULL`,
+    )
+    .run();
+}
+
 function applyMailConfigChanges(
   store: StoreDb,
   nextMail: SourceConfigMap["mail"],
@@ -196,6 +207,7 @@ function applyMailConfigChanges(
          ON CONFLICT(account_id, container_id) DO UPDATE SET cursor_value = excluded.cursor_value, updated_at = excluded.updated_at`,
       )
       .run(String(Date.now()), Date.now());
+    forgetKeptOpenMail(store);
   }
 }
 
