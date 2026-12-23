@@ -1,5 +1,7 @@
 import { ShieldOff, Undo2 } from "lucide-react";
+import type { ReactNode } from "react";
 
+import { describeHeldMail } from "../lib/heldMailActions.ts";
 import type { MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { MailSenderDetailsPopover } from "./MailSenderDetailsPopover.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -13,29 +15,88 @@ function initialsOf(label: string): string {
   return clean.slice(0, 2).toUpperCase() || "ME";
 }
 
-function StagedReplyRow(props: {
-  readonly inboxId: string;
-  readonly reply: MailThreadDetail["stagedReplies"][number];
+/** What can be done with a queued or unsent reply. */
+export interface StagedReplyActions {
+  readonly allowSend: boolean;
   readonly onCancelOutbox: (outboxId: string, inboxId: string) => void;
+  readonly onSendHeldMail: (outboxId: string, inboxId: string) => void;
+  readonly onEditHeldMail: (outboxId: string, inboxId: string) => void;
   readonly onEnableSend: () => void;
-}) {
+}
+
+type StagedReply = MailThreadDetail["stagedReplies"][number];
+
+const SEND_LABELS: Record<string, string> = {
+  staged_no_send: "Send",
+  failed: "Try again",
+  uncertain: "Send again",
+};
+
+function ReplyButton(props: { readonly onClick: () => void; readonly children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      className="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-hairline px-2 py-0.5 text-[11px] font-medium text-ink-secondary hover:border-hairline-strong hover:text-ink"
+    >
+      {props.children}
+    </button>
+  );
+}
+
+function StagedReplyButtons(
+  props: StagedReplyActions & { readonly inboxId: string; readonly reply: StagedReply },
+) {
+  const { inboxId, reply } = props;
+  const sendLabel = SEND_LABELS[reply.outboxState ?? ""];
+  if (reply.outboxState === "pending_undo") {
+    return (
+      <ReplyButton onClick={() => props.onCancelOutbox(reply.id, inboxId)}>
+        <Undo2 size={10.5} aria-hidden="true" />
+        <span>Cancel</span>
+      </ReplyButton>
+    );
+  }
+  if (sendLabel === undefined) return null;
+  return (
+    <>
+      <ReplyButton onClick={() => props.onEditHeldMail(reply.id, inboxId)}>Edit</ReplyButton>
+      {props.allowSend ? (
+        <ReplyButton onClick={() => props.onSendHeldMail(reply.id, inboxId)}>
+          {sendLabel}
+        </ReplyButton>
+      ) : (
+        <ReplyButton onClick={props.onEnableSend}>
+          <ShieldOff size={10.5} aria-hidden="true" />
+          <span>Enable sending…</span>
+        </ReplyButton>
+      )}
+    </>
+  );
+}
+
+function StagedReplyRow(
+  props: StagedReplyActions & { readonly inboxId: string; readonly reply: StagedReply },
+) {
   const { reply } = props;
-  const canCancel = reply.outboxState === "staged_no_send" || reply.outboxState === "pending_undo";
+  const problem = describeHeldMail(reply.outboxState, reply.reason);
   const metaText =
     reply.recipients !== undefined
       ? `to ${reply.recipients} · via ${reply.account}`
       : `via ${reply.account}`;
   return (
     <div className="mt-6 border-t border-hairline pt-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <AvatarBadge
             initials={initialsOf(reply.author)}
             tint="e"
             senderEmail={reply.account}
             size="sm"
           />
-          <span className="truncate text-[13.5px] font-semibold text-ink">{reply.author}</span>
+          <span className="min-w-0 truncate text-[13.5px] font-semibold text-ink">
+            {reply.author}
+          </span>
           <MailSenderDetailsPopover
             fromName={reply.author}
             fromEmail={reply.account}
@@ -46,26 +107,7 @@ function StagedReplyRow(props: {
           />
         </div>
         <div className="inline-flex shrink-0 items-center gap-1.5">
-          {reply.stagedNoSend && (
-            <button
-              type="button"
-              onClick={props.onEnableSend}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-hairline bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink hover:border-hairline-strong"
-            >
-              <ShieldOff size={10.5} aria-hidden="true" />
-              <span>Enable sending…</span>
-            </button>
-          )}
-          {canCancel && (
-            <button
-              type="button"
-              onClick={() => props.onCancelOutbox(reply.id, props.inboxId)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-hairline px-2 py-0.5 text-[11px] font-medium text-ink-secondary hover:border-hairline-strong hover:text-ink"
-            >
-              <Undo2 size={10.5} aria-hidden="true" />
-              <span>Cancel</span>
-            </button>
-          )}
+          <StagedReplyButtons {...props} />
           <span className="rounded-[5px] bg-surface-selected px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
             {reply.time}
           </span>
@@ -74,30 +116,23 @@ function StagedReplyRow(props: {
       <p className="mt-2.5 text-[14.5px] leading-[1.6] whitespace-pre-wrap text-ink">
         {reply.body}
       </p>
+      {problem !== undefined && <p className="mt-2 text-[12.5px] text-danger">{problem}</p>}
     </div>
   );
 }
 
-/**
- * Renders queued/staged user replies with real account identity, domain icon, and Cancel/Enable
- * controls.
- */
-export function MailStagedReplies(props: {
-  readonly inboxId: string;
-  readonly replies: MailThreadDetail["stagedReplies"];
-  readonly onCancelOutbox: (outboxId: string, inboxId: string) => void;
-  readonly onEnableSend: () => void;
-}) {
+/** Renders queued and unsent replies with their account, what went wrong, and what can be done. */
+export function MailStagedReplies(
+  props: StagedReplyActions & {
+    readonly inboxId: string;
+    readonly replies: ReadonlyArray<StagedReply>;
+  },
+) {
+  const { replies, ...actions } = props;
   return (
     <>
-      {props.replies.map((reply) => (
-        <StagedReplyRow
-          key={reply.id}
-          inboxId={props.inboxId}
-          reply={reply}
-          onCancelOutbox={props.onCancelOutbox}
-          onEnableSend={props.onEnableSend}
-        />
+      {replies.map((reply) => (
+        <StagedReplyRow key={reply.id} reply={reply} {...actions} />
       ))}
     </>
   );

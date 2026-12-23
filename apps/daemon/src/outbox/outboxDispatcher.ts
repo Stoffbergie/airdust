@@ -2,9 +2,11 @@
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
 import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
+import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { reconcileChatOutboxItem } from "./chatOutboxReconcile.ts";
+import type { SentCopyCheck } from "./heldMail.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
   buildMailRequestFromOutbox,
@@ -30,6 +32,7 @@ export interface OutboxDispatchOptions {
   readonly undoGraceMs?: number | undefined;
   readonly mailSender?: ((req: MailSendRequest) => Promise<OutboxDeliveryOutcome>) | undefined;
   readonly chatSender?: OutboxChatSender | undefined;
+  readonly hasSentCopy?: SentCopyCheck | undefined;
 }
 
 interface RawOutboxRow {
@@ -52,9 +55,11 @@ function markOutboxTerminal(
 ): void {
   store.db
     .prepare(
-      `UPDATE outbox SET state = ?, provider_ref = ?, updated_at = ? WHERE id = ? AND state = ?`,
+      `UPDATE outbox SET state = ${args.state === "failed" ? heldStateSql("failed") : `'${args.state}'`},
+         provider_ref = ?, updated_at = ?
+       WHERE id = ? AND state = ?`,
     )
-    .run(args.state, args.providerRef, Date.now(), args.id, args.expectedState);
+    .run(args.providerRef, Date.now(), args.id, args.expectedState);
   store.bumpRevision();
 }
 
@@ -174,6 +179,18 @@ function buildRequestOrError(
   }
 }
 
+/** Looks in Sent once more before a mail that may have been sent before goes out again. */
+function checkEarlierSend(
+  row: ClaimedOutboxRow,
+  hasSentCopy: OutboxDispatchOptions["hasSentCopy"],
+): OutboxDeliveryOutcome | undefined {
+  const messageId = row.payload["messageId"];
+  if (row.payload["mayHaveBeenSent"] !== 1 || typeof messageId !== "string") return undefined;
+  const isFound = hasSentCopy?.(messageId, row.accountId);
+  if (isFound === undefined) return { status: "uncertain", reason: "sent_not_readable" };
+  return isFound ? { status: "confirmed", providerRef: messageId } : undefined;
+}
+
 async function deliverSingleClaimedRow(
   store: StoreDb,
   row: ClaimedOutboxRow,
@@ -184,6 +201,8 @@ async function deliverSingleClaimedRow(
     row.kind === "mail_reply" ||
     (row.kind === "agent_draft_approve" && row.payload["kind"] === "mail");
   if (isMail) {
+    const earlier = checkEarlierSend(row, options.hasSentCopy);
+    if (earlier !== undefined) return earlier;
     const req = buildRequestOrError(store, row);
     if ("error" in req) return { status: "failed", reason: req.error };
     const sender =
@@ -268,7 +287,7 @@ export async function dispatchPendingOutbox(
 /** Reconciles `uncertain` mail outbox rows to `confirmed` if Sent contains their stamped Message-ID. */
 export function reconcileUncertainMailOutbox(
   store: StoreDb,
-  hasSentCopy: (messageId: string) => boolean,
+  hasSentCopy: (messageId: string) => boolean | undefined,
 ): number {
   const rows = sqlAll<{ readonly id: string; readonly payload_json: string }>(
     store.db,
@@ -279,7 +298,7 @@ export function reconcileUncertainMailOutbox(
   for (const row of rows) {
     const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
     const messageId = typeof payload["messageId"] === "string" ? payload["messageId"] : "";
-    if (messageId.length > 0 && hasSentCopy(messageId)) {
+    if (messageId.length > 0 && hasSentCopy(messageId) === true) {
       store.db
         .prepare(
           `UPDATE outbox SET state = 'confirmed', provider_ref = ?, updated_at = ? WHERE id = ? AND state = 'uncertain'`,

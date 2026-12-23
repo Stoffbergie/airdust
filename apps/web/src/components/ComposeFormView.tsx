@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useState, type RefObject } from "react";
 
 import type { EmailDraft, FormatKind } from "../lib/composeHelpers.ts";
+import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { ComposeFooterBar } from "./ComposeFooterBar.tsx";
 import { AttachmentChip } from "./ui/attachment-chip.tsx";
@@ -153,6 +154,11 @@ export function ComposeFormView(props: ComposeFormViewProps) {
   return (
     <>
       <ComposeHeaderBar onCancel={props.onCancel} />
+      {props.current.mayHaveBeenSent === true && (
+        <p className="border-b border-hairline px-5 py-2 text-[12.5px] text-danger">
+          {MAY_HAVE_BEEN_SENT}
+        </p>
+      )}
       <ComposeFromRow
         fromAddress={props.fromAddress}
         mailAccounts={props.mailAccounts}

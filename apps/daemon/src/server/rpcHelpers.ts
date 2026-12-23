@@ -74,6 +74,13 @@ export function resolveMailAccount(
       return { accountId: row.account_id, accountAddress: row.address };
     }
   }
+  const named = sqlGet<{ readonly id: string; readonly address: string }>(
+    store.db,
+    `SELECT id, address FROM accounts
+     WHERE source = 'mail' AND lower(address) = lower(?) ORDER BY enabled DESC, seq ASC LIMIT 1`,
+    explicitAddress ?? "",
+  );
+  if (named !== undefined) return { accountId: named.id, accountAddress: named.address };
   const fallback = sqlGet<{ readonly id: string; readonly address: string }>(
     store.db,
     `SELECT id, address FROM accounts WHERE source = 'mail' AND enabled = 1 ORDER BY seq ASC LIMIT 1`,

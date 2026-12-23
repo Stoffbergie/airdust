@@ -13,6 +13,7 @@ import {
   serializeMacRecord,
   tightenSqliteFilePermissions,
 } from "./connectionMac.ts";
+import { heldStateSql } from "./heldState.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
 import { upsertAccountRecord } from "./storeAccountHelper.ts";
@@ -282,7 +283,8 @@ export class StoreDb {
   cancelOutboxEntry(id: string): boolean {
     const result = this.db
       .prepare(
-        `UPDATE outbox SET state = 'cancelled', updated_at = ? WHERE id = ? AND state IN ('pending_undo', 'staged_no_send')`,
+        `UPDATE outbox SET state = ${heldStateSql("cancelled")}, updated_at = ?
+         WHERE id = ? AND state IN ('pending_undo', 'staged_no_send')`,
       )
       .run(Date.now(), id);
     if (result.changes > 0) {

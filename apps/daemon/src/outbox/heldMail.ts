@@ -1,0 +1,98 @@
+// @effect-diagnostics globalDate:off
+import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+import { describeMail } from "./cancelOutboxMail.ts";
+
+const HELD_MAIL_FILTER = `state IN ('staged_no_send', 'failed', 'uncertain')
+  AND kind IN ('mail_new', 'mail_reply', 'agent_draft_approve')`;
+
+interface HeldRow {
+  readonly account_id: string;
+  readonly state: string;
+  readonly kind: string;
+  readonly payload_json: string;
+}
+
+function readHeldMail(store: StoreDb, outboxId: string) {
+  const row = sqlGet<HeldRow>(
+    store.db,
+    `SELECT account_id, state, kind, payload_json FROM outbox WHERE id = ? AND ${HELD_MAIL_FILTER}`,
+    outboxId,
+  );
+  if (row === undefined) throw new Error("This message is already being sent or has been sent");
+  return { ...row, payload: parseJsonSafe<Record<string, unknown>>(row.payload_json, {}) };
+}
+
+/** Looks for the copy of a mail in Sent, or returns nothing when that cannot be told. */
+export type SentCopyCheck = (messageId: string, accountId: string) => boolean | undefined;
+
+function findSentCopy(
+  row: ReturnType<typeof readHeldMail>,
+  hasSentCopy: SentCopyCheck,
+): { readonly messageId: string; readonly isFound: boolean | undefined } | undefined {
+  const messageId = row.payload["messageId"];
+  if (row.state !== "uncertain" || typeof messageId !== "string") return undefined;
+  return { messageId, isFound: hasSentCopy(messageId, row.account_id) };
+}
+
+function confirmHeldMail(store: StoreDb, outboxId: string, messageId: string): void {
+  store.db
+    .prepare(
+      `UPDATE outbox SET state = 'confirmed', provider_ref = ?, updated_at = ?
+       WHERE id = ? AND ${HELD_MAIL_FILTER}`,
+    )
+    .run(messageId, Date.now(), outboxId);
+  store.bumpRevision();
+}
+
+/** Queues a mail that was held back, failed or may not have arrived, unless Sent already has it. */
+export function sendHeldMail(
+  store: StoreDb,
+  outboxId: string,
+  hasSentCopy: SentCopyCheck,
+): { readonly state: "confirmed" | "pending_undo" } {
+  if (!store.allowSend) throw new Error("Turn on sending first");
+  const row = readHeldMail(store, outboxId);
+  const copy = findSentCopy(row, hasSentCopy);
+  if (copy?.isFound === true) {
+    confirmHeldMail(store, outboxId, copy.messageId);
+    return { state: "confirmed" };
+  }
+  if (copy !== undefined && copy.isFound === undefined) {
+    throw new Error(
+      "Airdust cannot tell whether this was sent. Look in Sent, and use Edit to send it again",
+    );
+  }
+  const mark = row.state === "uncertain" ? `json_set(payload_json, '$.mayHaveBeenSent', 1)` : null;
+  const now = Date.now();
+  store.db
+    .prepare(
+      `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, created_at = ?, updated_at = ?,
+         payload_json = ${mark ?? "payload_json"}
+       WHERE id = ? AND ${HELD_MAIL_FILTER}`,
+    )
+    .run(now, now, outboxId);
+  store.bumpRevision();
+  return { state: "pending_undo" };
+}
+
+/** Returns what was written in a held mail, unless Sent already has it. The mail stays held. */
+export function readHeldMailForEdit(store: StoreDb, outboxId: string, hasSentCopy: SentCopyCheck) {
+  const row = readHeldMail(store, outboxId);
+  const copy = findSentCopy(row, hasSentCopy);
+  if (copy?.isFound === true) {
+    confirmHeldMail(store, outboxId, copy.messageId);
+    throw new Error("This was already sent");
+  }
+  return { mail: describeMail(outboxId, row.kind, row.payload, row.state === "uncertain") };
+}
+
+/** Takes a held mail out of the outbox. */
+export function discardHeldMail(store: StoreDb, outboxId: string): { readonly cancelled: true } {
+  readHeldMail(store, outboxId);
+  store.db
+    .prepare(`UPDATE outbox SET state = 'cancelled', updated_at = ? WHERE id = ?`)
+    .run(Date.now(), outboxId);
+  store.bumpRevision();
+  return { cancelled: true };
+}

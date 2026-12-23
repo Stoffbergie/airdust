@@ -5,6 +5,7 @@ import {
   type MailEnvelopeRecord,
   readEnvelopesByMessageId,
   readEnvelopesByRowId,
+  readMailboxCatalog,
 } from "./envelopeReader.ts";
 import { ARCHIVE_MAILBOX_NAMES } from "./mailboxCatalog.ts";
 import { isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
@@ -194,30 +195,65 @@ export function findImportedMailboxPath(
   }
 }
 
-/** Checks whether a sent copy matching our stamped `Message-ID` exists in any Sent mailbox. */
-export function hasSentCopyByMessageId(messageId: string, overrideIndexPath?: string): boolean {
+/** The Sent mailboxes, and whether they include that of the account, or of all when it is unknown. */
+function readSentMailboxes(
+  db: DatabaseSync,
+  accountId: string | undefined,
+): { readonly rowIds: ReadonlyArray<number>; readonly isComplete: boolean } {
+  const onThisMac = db
+    .prepare(`SELECT ROWID AS rowId FROM mailboxes WHERE lower(url) LIKE 'local://%/sent%'`)
+    .all() as Array<{ readonly rowId: number }>;
+  const mailboxes = readMailboxCatalog(db);
+  const sent = mailboxes.filter(({ role }) => role === "sent");
+  const known = new Set(sent.map((mailbox) => mailbox.accountId));
+  const keepsSentOnThisMac = (url: string) => onThisMac.length > 0 && /^pop/i.test(url);
+  const own = mailboxes.filter((mailbox) => mailbox.accountId === accountId);
+  const asked = own.length > 0 ? own : mailboxes;
+  return {
+    rowIds: [...sent, ...onThisMac].map(({ rowId }) => rowId),
+    isComplete: asked.every((box) => known.has(box.accountId) || keepsSentOnThisMac(box.url)),
+  };
+}
+
+/**
+ * Checks whether a Sent mailbox has a copy with our `Message-ID`. Returns nothing when Mail's index
+ * cannot be read or the account has no mailbox known as Sent, which does not mean that the mail was
+ * not sent.
+ */
+export function hasSentCopyByMessageId(
+  messageId: string,
+  overrideIndexPath?: string,
+  accountId?: string,
+): boolean | undefined {
   const cleaned = messageId.trim().replace(/^<|>$/g, "");
   if (cleaned.length === 0) return false;
   const indexPath = overrideIndexPath ?? findEnvelopeIndex()?.indexPath;
-  if (indexPath === undefined) return false;
-  const db = new DatabaseSync(indexPath, { readOnly: true, timeout: 1500 });
+  if (indexPath === undefined) return undefined;
+  let db: DatabaseSync | undefined;
   try {
+    db = new DatabaseSync(indexPath, { readOnly: true, timeout: 1500 });
+    const sent = readSentMailboxes(db, accountId);
     const row = db
       .prepare(
         `SELECT 1 AS hit
          FROM messages m
-         JOIN mailboxes mb ON mb.ROWID = m.mailbox
          JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id
          WHERE m.deleted = 0
-           AND (lower(mb.url) LIKE '%/sent%' OR lower(mb.url) LIKE '%/sent%20messages%' OR lower(mb.url) LIKE '%/sent%20mail%')
+           AND m.mailbox IN (${sent.rowIds.join(",")})
            AND (mgd.message_id_header = ? OR mgd.message_id_header = ?)
          LIMIT 1`,
       )
       .get(cleaned, `<${cleaned}>`);
-    return row !== undefined;
+    if (row !== undefined) return true;
+    return sent.isComplete ? false : undefined;
   } catch {
-    return false;
+    return undefined;
   } finally {
-    db.close();
+    db?.close();
   }
+}
+
+/** Checks whether Sent has a copy of a mail that went out from this account. */
+export function hasSentCopy(messageId: string, accountId: string): boolean | undefined {
+  return hasSentCopyByMessageId(messageId, undefined, accountId);
 }

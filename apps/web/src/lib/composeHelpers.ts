@@ -3,6 +3,7 @@ import type { AttachedFileItem } from "./workspaceTypes.ts";
 export type FormatKind = "bold" | "italic" | "underline" | "bullet" | "quote" | "link";
 
 export interface EmailDraft {
+  readonly mayHaveBeenSent?: boolean | undefined;
   readonly target: string;
   readonly subject: string;
   readonly body: string;
