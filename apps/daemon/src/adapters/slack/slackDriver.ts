@@ -109,6 +109,7 @@ function listConversation(
     activityKey: known?.latestTs ?? (mayBeLeftOut ? undefined : "0"),
     latestMs: known?.latestMs ?? 0,
     readUpToMs: known?.readUpToMs,
+    mayHaveUnreadMention: known?.mayHaveUnreadMention,
   };
 }
 

@@ -77,6 +77,7 @@ async function syncJob(
   const { changed, problem } = await syncChatAccount(store, driver, {
     isStillOn,
     onStored: isAnswerAwaited ? showProgress : undefined,
+    onNewestStored: onStored,
   });
   if (!isStillOn()) return;
   const healthChanged = recordChatAccountHealth(store, account.id, problem);
