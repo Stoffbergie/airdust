@@ -114,6 +114,7 @@ export function InboxChatPane({
             onOpenThread: hasThreads
               ? (parentId) => onOpenChannelStream(channelId, parentId)
               : undefined,
+            onOpenChannel: onOpenChannelStream,
           }}
         />
       </ChatScrollArea>

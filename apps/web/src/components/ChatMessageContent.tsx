@@ -33,8 +33,23 @@ function spanClassName(span: ChatTextSpan): string {
   return names.join(" ");
 }
 
-function ChatSpan({ span }: { readonly span: ChatTextSpan }) {
-  const { href } = span;
+function ChatSpan(props: {
+  readonly span: ChatTextSpan;
+  readonly onOpenChannel: (channelId: string) => void;
+}) {
+  const { span, onOpenChannel } = props;
+  const { channelId, href } = span;
+  if (channelId !== undefined && href === undefined) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenChannel(channelId)}
+        className="inline cursor-pointer text-left font-medium underline decoration-hairline-strong underline-offset-2 hover:decoration-ink"
+      >
+        <span className={spanClassName({ ...span, mention: false })}>{span.text}</span>
+      </button>
+    );
+  }
   if (href === undefined) return <span className={spanClassName(span)}>{span.text}</span>;
   return (
     <a
@@ -55,9 +70,13 @@ function EditedLabel() {
   return <span className="text-[11px] text-ink-muted"> (edited)</span>;
 }
 
-function ChatBlock(props: { readonly block: ChatBodyBlock; readonly suffix: ReactNode }) {
+function ChatBlock(props: {
+  readonly block: ChatBodyBlock;
+  readonly suffix: ReactNode;
+  readonly onOpenChannel: (channelId: string) => void;
+}) {
   const spans = keyByOffset(props.block.spans, (span) => span.text.length).map(({ key, part }) => (
-    <ChatSpan key={key} span={part} />
+    <ChatSpan key={key} span={part} onOpenChannel={props.onOpenChannel} />
   ));
   if (props.block.kind === "code") {
     return (
@@ -82,14 +101,23 @@ function ChatBlock(props: { readonly block: ChatBodyBlock; readonly suffix: Reac
 }
 
 /** Text, quotes, code and files of one Teams or Slack message. */
-export function ChatMessageContent({ msg }: { readonly msg: ChatEntry }) {
+export function ChatMessageContent(props: {
+  readonly msg: ChatEntry;
+  readonly onOpenChannel: (channelId: string) => void;
+}) {
+  const { msg } = props;
   const isEdited = msg.edited === true;
   const lastBlock = msg.blocks.at(-1);
   const editedText = isEdited && lastBlock?.kind === "text" ? lastBlock : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-1.5 [overflow-wrap:anywhere]">
       {keyByOffset(msg.blocks, blockLength).map(({ key, part }) => (
-        <ChatBlock key={key} block={part} suffix={part === editedText ? <EditedLabel /> : null} />
+        <ChatBlock
+          key={key}
+          block={part}
+          suffix={part === editedText ? <EditedLabel /> : null}
+          onOpenChannel={props.onOpenChannel}
+        />
       ))}
       {msg.attachments.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">

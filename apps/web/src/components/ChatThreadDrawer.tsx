@@ -11,7 +11,7 @@ import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
-import { ChatMessageList } from "./ChatMessageList.tsx";
+import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 
 interface ChatThreadDrawerProps {
   readonly channelId: string;
@@ -22,7 +22,7 @@ interface ChatThreadDrawerProps {
   readonly focusedMessage: FocusedChatMessage | null;
   readonly workspaceLabel: string;
   readonly revision: number;
-  readonly onToggleReaction: (itemId: string, emoji: string) => void;
+  readonly actions: ChatMessageActions;
   readonly onSendReply: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onClose: () => void;
 }
@@ -121,7 +121,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const submitting = useIsSending(draftKey);
   const canSubmit = !submitting && replyText.trim().length > 0;
 
-  const actions = { onToggleReaction: props.onToggleReaction };
+  const actions = { ...props.actions, onOpenThread: undefined };
   const handleSend = () => {
     if (!canSubmit) return;
     void sendDraft(draftKey, async () => {
