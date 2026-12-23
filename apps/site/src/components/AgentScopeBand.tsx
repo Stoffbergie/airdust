@@ -69,8 +69,8 @@ export function AgentScopeBand() {
           <div className="scope-pillars">
             <div>
               <SiteIcon id="touchid" size={17} className="pillar-ico" />
-              <div className="scope-pillar-title">Touch ID</div>
-              <div className="scope-pillar-sub">Approve every grant</div>
+              <div className="scope-pillar-title">You approve</div>
+              <div className="scope-pillar-sub">Touch ID or password</div>
             </div>
             <div>
               <SiteIcon id="lock" size={17} className="pillar-ico" />
