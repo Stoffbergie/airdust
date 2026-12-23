@@ -137,7 +137,10 @@ function useUnreachedMessageNotice(
   return isUnreached;
 }
 
-/** Keeps the open conversation loaded, and reaches further back when asked. */
+/**
+ * Keeps the open conversation loaded, and reaches further back when asked. Every visit starts from
+ * what is stored then, because it may have been read elsewhere in the meantime.
+ */
 export function useChatLoader(options: {
   readonly section: NavSection;
   readonly activeChannelId: string;
@@ -148,6 +151,7 @@ export function useChatLoader(options: {
   const { section, activeChannelId, activeThreadParentId, openedMessage, revision } = options;
   const visitedChannelId = section === "chats" ? activeChannelId : "";
   const [loaded, setLoaded] = useState<LoadedChatBundle>(EMPTY_CHAT);
+  if (loaded !== EMPTY_CHAT && loaded.channelId !== visitedChannelId) setLoaded(EMPTY_CHAT);
   const isUnreached = useUnreachedMessageNotice(loaded, openedMessage);
   const current = loaded.channelId === activeChannelId ? loaded : EMPTY_CHAT;
   const { limit, showOlder } = useTimelineLimit(

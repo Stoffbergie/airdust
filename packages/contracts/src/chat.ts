@@ -136,6 +136,8 @@ export const ChannelDetailsView = Schema.Struct({
   sharedFiles: Schema.Array(AttachmentView),
   /** People who wrote here, latest first. */
   recentWriters: Schema.Array(ChannelMemberView),
+  /** How far the person has read, in Airdust or in Teams or Slack. Absent when neither says. */
+  readUpToMs: Schema.optional(Schema.Number),
   /** True while Teams or Slack has messages from before the ones stored here. */
   hasOlderMessages: Schema.Boolean,
 });

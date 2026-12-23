@@ -31,6 +31,7 @@ A conversation is one centred column with a single left edge. Its name, the name
 
 - **One row.** The timeline, a thread and the inbox draw a message with the same component. Messages of one person within five minutes form a group: one face, one name, and the same small distance between them, whatever hangs under a message.
 - **Reads from the top.** A short conversation starts under its name, so a new message never moves the ones above it. A long one opens at its newest message.
+- **Lines, not boxes.** A day, the unread messages and the replies of a thread start with a short label on the edge and a hairline to the right. The line above the unread messages is stronger, reads "New", and stays for the visit.
 - **Fills mean something is yours or meant for you:** a reaction of your own, a mention, a message that mentions you. Reactions of others stand on the ground.
 - **Which app.** The mark of Teams or Slack stands beside the workspace name in the top line, and nowhere else in the conversation.
 - **Presence** is a dot on the face in the top line. Unknown presence draws nothing.

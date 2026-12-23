@@ -139,6 +139,7 @@ function ConversationPane(props: {
         isLoaded={chat.details !== undefined}
         isCovered={props.isCovered}
         messages={view.messages}
+        readUpToMs={chat.details?.readUpToMs}
         focusedMessage={view.focusedMessage}
         actions={props.actions}
         hasConversations={view.channels.length + view.directMessages.length > 0}

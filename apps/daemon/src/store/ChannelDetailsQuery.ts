@@ -2,7 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ChannelDetailsView, ChannelMemberView } from "@airdust/contracts";
 
-import { formatBytesLabel, sqlAll, sqlGet } from "./queryRows.ts";
+import { type ChatContainerMeta, chatReadUpToMs } from "../adapters/chatContainerMeta.ts";
+import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const RECENT_WRITERS_LIMIT = 12;
 
@@ -62,17 +63,17 @@ export function queryChannelDetails(
     readonly name: string;
     readonly topic: string;
     readonly member_count: number;
-    readonly complete_from_ms: number | null;
+    readonly meta_json: string;
   }>(
     db,
-    `SELECT id, workspace_name, name, topic, member_count,
-            json_extract(meta_json, '$.completeFromMs') AS complete_from_ms
+    `SELECT id, workspace_name, name, topic, member_count, meta_json
      FROM containers WHERE id = ?`,
     channelId,
   );
   if (ch === undefined) {
     return undefined;
   }
+  const meta = parseJsonSafe<ChatContainerMeta>(ch.meta_json, {});
   const fileRows = sqlAll<{
     readonly id: string;
     readonly filename: string;
@@ -102,6 +103,7 @@ export function queryChannelDetails(
       isDownloaded: f.is_downloaded === 1,
     })),
     recentWriters: queryRecentWriters(db, channelId),
-    hasOlderMessages: (ch.complete_from_ms ?? 0) > 0,
+    readUpToMs: chatReadUpToMs(meta),
+    hasOlderMessages: (meta.completeFromMs ?? 0) > 0,
   };
 }
