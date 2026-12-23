@@ -1,8 +1,13 @@
+// @effect-diagnostics globalDate:off
 import type { ChatReactionView } from "@airdust/contracts";
 
 import { teamsReactionKeyToEmoji } from "../adapters/teams/teamsReactions.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
+
+/** Longer than a download takes that began before the reaction was set. */
+const SETTLES_WITHIN_MS = 30_000;
+const setAtMsByItem = new Map<string, number>();
 
 /** Reads an emoji again that was stored as its bare Teams name, before Airdust knew that name. */
 function withKnownEmoji(reaction: ChatReactionView): ChatReactionView {
@@ -45,6 +50,16 @@ export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray
   return parseChatReactions(readStoredReactions(store, itemId));
 }
 
+/** Whether the stored reactions differ from the downloaded ones and were not set here just now. */
+export function hasOutdatedReactions(
+  store: StoreDb,
+  itemId: string,
+  downloaded: ReadonlyArray<ChatReactionView>,
+): boolean {
+  if (Date.now() - (setAtMsByItem.get(itemId) ?? 0) < SETTLES_WITHIN_MS) return false;
+  return readStoredReactions(store, itemId) !== JSON.stringify(downloaded);
+}
+
 /** Shows the person's own reaction on a stored message, or takes it away. */
 export function setOwnChatReaction(
   store: StoreDb,
@@ -69,5 +84,6 @@ export function setOwnChatReaction(
   store.db
     .prepare(`UPDATE items SET reactions_json = ? WHERE id = ?`)
     .run(JSON.stringify(next.filter((reaction) => reaction.count > 0)), itemId);
+  setAtMsByItem.set(itemId, Date.now());
   store.bumpRevision();
 }
