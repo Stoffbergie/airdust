@@ -1,3 +1,4 @@
+import { listChatRows } from "../lib/chatRows.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { CollapsedSidebarRail } from "./CollapsedSidebarRail.tsx";
 import { SidebarRail } from "./SidebarRail.tsx";
@@ -70,7 +71,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       />
     );
   }
-  const unreadChats = [...ws.channels, ...ws.directMessages].reduce(
+  const unreadChats = listChatRows(ws.channels, ws.directMessages).reduce(
     (sum, chat) => sum + chat.unread,
     0,
   );
@@ -84,7 +85,6 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       showRemindersSection={showRemindersSection}
       accounts={ws.accounts}
       mailFolders={ws.mailFolders}
-      channels={ws.channels}
       counts={{
         inbox: ws.inboxItems.length,
         chats: unreadChats,
@@ -95,18 +95,12 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         settled: ws.settledCount,
         mailByAccount,
       }}
-      activeChannelId={ws.activeChannelId}
       onSelectSection={selectSection}
       onSelectAccount={selectAccount}
       onSelectAccountInbox={selectAccountInbox}
       onSelectMailFolder={selectMailFolder}
       onRenameAccount={(accountId, label) => ws.updateAccount({ accountId, label })}
       onOpenMailSettings={openMailSettings}
-      onSelectChannel={(channelId) => {
-        ws.setActiveChannelId(channelId);
-        ws.setActiveThreadParentId(null);
-        ws.setSection("chats");
-      }}
       onOpenSettings={() => ws.setActiveModal("settings")}
       onToggleCollapse={() => ws.setSidebarOpen(false)}
     />
