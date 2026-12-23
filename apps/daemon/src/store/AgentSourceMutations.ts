@@ -14,6 +14,7 @@ import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { hashBearerToken, type StoreDb } from "./StoreDb.ts";
 
 function loadConnectionRow(store: StoreDb, agentId: string): SignedConnectionRow {
+  store.requireMacSecret();
   const row = sqlGet<SignedConnectionRow>(
     store.db,
     `SELECT id, token_hash, account_ids_json, groups_json, send_policy, revoked, auth_generation, mac

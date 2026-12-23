@@ -7,7 +7,8 @@ import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { SearchLane } from "../store/SearchLane.ts";
-import { loadOrCreateMacSecret, StoreDb } from "../store/StoreDb.ts";
+import { StoreDb } from "../store/StoreDb.ts";
+import { openAgentKey } from "./agentKey.ts";
 import { dispatchDaemonRpc } from "./DaemonRpcHandlers.ts";
 import { LiveSyncEngine } from "./LiveSyncEngine.ts";
 import { LocalAgentCalls } from "./LocalAgentCalls.ts";
@@ -51,8 +52,9 @@ export class DaemonRuntime {
     this.store = new StoreDb({
       dbPath,
       allowSend: initialAllowSend,
-      macSecret: options.macSecret ?? loadOrCreateMacSecret(this.dataDir, this.mode),
+      macSecret: options.macSecret,
     });
+    if (options.macSecret === undefined) openAgentKey(this);
     const resolvedSafety = loadSafetyPolicy(this.store.db, this.mode, {
       allowSend: initialAllowSend,
       allowWriteback: initialAllowWriteback,

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import { defaultDataDir } from "@airdust/shared/dataDir";
 
 import {
-  loadOrCreateMacSecret,
+  loadMacKey,
   type MacKeychainAdapter,
   resolveKeychainAccountName,
 } from "../store/connectionMac.ts";
@@ -384,8 +384,13 @@ describe("Keychain MAC key migration lifecycle", () => {
       },
     };
 
-    const resolved = loadOrCreateMacSecret(dir, "live", adapter);
-    expect(resolved).toBe(existingSecret);
+    const resolved = loadMacKey({
+      dataDir: dir,
+      mode: "live",
+      hasConnections: true,
+      keychain: adapter,
+    });
+    expect(resolved).toEqual({ secret: existingSecret });
     expect(stored.get(customAccount)).toBe(existingSecret);
     expect(NodeFS.existsSync(keyPath)).toBe(false);
     expect(NodeFS.existsSync(NodePath.join(dir, "mac.keychain-migrated"))).toBe(true);
@@ -395,16 +400,21 @@ describe("Keychain MAC key migration lifecycle", () => {
     const legacyAccount = resolveKeychainAccountName(legacyDir);
     const legacySecret = "7".repeat(64);
     const legacyStore = new Map<string, string>([["airdustd", legacySecret]]);
-    const legacyResolved = loadOrCreateMacSecret(legacyDir, "live", {
-      read: (account) => {
-        const val = legacyStore.get(account);
-        return val === undefined ? { status: "not_found" } : { status: "found", secret: val };
-      },
-      write: (account, secret) => {
-        legacyStore.set(account, secret);
+    const legacyResolved = loadMacKey({
+      dataDir: legacyDir,
+      mode: "live",
+      hasConnections: true,
+      keychain: {
+        read: (account) => {
+          const val = legacyStore.get(account);
+          return val === undefined ? { status: "not_found" } : { status: "found", secret: val };
+        },
+        write: (account, secret) => {
+          legacyStore.set(account, secret);
+        },
       },
     });
-    expect(legacyResolved).toBe(legacySecret);
+    expect(legacyResolved).toEqual({ secret: legacySecret });
     expect(legacyStore.get(legacyAccount)).toBe(legacySecret);
     expect(NodeFS.existsSync(NodePath.join(legacyDir, "mac.keychain-migrated"))).toBe(true);
   });
@@ -412,22 +422,32 @@ describe("Keychain MAC key migration lifecycle", () => {
   it("fails closed on Keychain lock errors, differing local mac.key conflict, readback mismatch, and post-migration absence", () => {
     const dirLocked = makeTempDir("airdust-kc-lock-");
     NodeFS.writeFileSync(NodePath.join(dirLocked, "mac.key"), "b".repeat(64), { mode: 0o600 });
-    expect(() =>
-      loadOrCreateMacSecret(dirLocked, "live", {
-        read: () => ({ status: "error", message: "User interaction is not allowed" }),
-        write: () => undefined,
+    expect(
+      loadMacKey({
+        dataDir: dirLocked,
+        mode: "live",
+        hasConnections: true,
+        keychain: {
+          read: () => ({ status: "error", message: "User interaction is not allowed" }),
+          write: () => undefined,
+        },
       }),
-    ).toThrow(/Keychain error/);
+    ).toEqual({ problem: "unreadable" });
 
     const dirConflict = makeTempDir("airdust-kc-conflict-");
     const conflictKeyPath = NodePath.join(dirConflict, "mac.key");
     NodeFS.writeFileSync(conflictKeyPath, "e".repeat(64), { mode: 0o600 });
-    expect(() =>
-      loadOrCreateMacSecret(dirConflict, "live", {
-        read: () => ({ status: "found", secret: "f".repeat(64) }),
-        write: () => undefined,
+    expect(
+      loadMacKey({
+        dataDir: dirConflict,
+        mode: "live",
+        hasConnections: true,
+        keychain: {
+          read: () => ({ status: "found", secret: "f".repeat(64) }),
+          write: () => undefined,
+        },
       }),
-    ).toThrow(/conflicts with unmigrated local mac\.key/);
+    ).toEqual({ problem: "conflict" });
     expect(NodeFS.existsSync(conflictKeyPath)).toBe(true);
     expect(NodeFS.existsSync(NodePath.join(dirConflict, "mac.keychain-migrated"))).toBe(false);
 
@@ -435,17 +455,22 @@ describe("Keychain MAC key migration lifecycle", () => {
     const mismatchKeyPath = NodePath.join(dirMismatch, "mac.key");
     NodeFS.writeFileSync(mismatchKeyPath, "c".repeat(64), { mode: 0o600 });
     let readCount = 0;
-    expect(() =>
-      loadOrCreateMacSecret(dirMismatch, "live", {
-        read: () => {
-          readCount += 1;
-          return readCount === 1
-            ? { status: "not_found" }
-            : { status: "found", secret: "d".repeat(64) };
+    expect(
+      loadMacKey({
+        dataDir: dirMismatch,
+        mode: "live",
+        hasConnections: true,
+        keychain: {
+          read: () => {
+            readCount += 1;
+            return readCount === 1
+              ? { status: "not_found" }
+              : { status: "found", secret: "d".repeat(64) };
+          },
+          write: () => undefined,
         },
-        write: () => undefined,
       }),
-    ).toThrow(/readback verification failed/);
+    ).toEqual({ problem: "unreadable" });
     expect(NodeFS.existsSync(mismatchKeyPath)).toBe(true);
     expect(NodeFS.existsSync(NodePath.join(dirMismatch, "mac.keychain-migrated"))).toBe(false);
 
@@ -453,21 +478,31 @@ describe("Keychain MAC key migration lifecycle", () => {
     NodeFS.writeFileSync(NodePath.join(dirMissing, "mac.keychain-migrated"), "1\n", {
       mode: 0o600,
     });
-    expect(() =>
-      loadOrCreateMacSecret(dirMissing, "live", {
-        read: () => ({ status: "not_found" }),
-        write: () => undefined,
+    expect(
+      loadMacKey({
+        dataDir: dirMissing,
+        mode: "live",
+        hasConnections: true,
+        keychain: {
+          read: () => ({ status: "not_found" }),
+          write: () => undefined,
+        },
       }),
-    ).toThrow(/missing after migration/);
+    ).toEqual({ problem: "missing" });
 
-    const fixtureKey = loadOrCreateMacSecret(dirMissing, "local-fixtures", {
-      read: () => {
-        throw new Error("Keychain must never be called in local-fixtures mode");
-      },
-      write: () => {
-        throw new Error("Keychain must never be called in local-fixtures mode");
+    const fixtureKey = loadMacKey({
+      dataDir: dirMissing,
+      mode: "local-fixtures",
+      hasConnections: true,
+      keychain: {
+        read: () => {
+          throw new Error("Keychain must never be called in local-fixtures mode");
+        },
+        write: () => {
+          throw new Error("Keychain must never be called in local-fixtures mode");
+        },
       },
     });
-    expect(fixtureKey.length).toBe(64);
+    expect(fixtureKey).toEqual({ secret: expect.stringMatching(/^[0-9a-f]{64}$/) });
   });
 });

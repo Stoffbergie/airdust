@@ -10,7 +10,8 @@ import { packEventRowid } from "@airdust/shared/accountKey";
 import {
   type ConnectionMacRecord,
   hashBearerToken,
-  loadOrCreateMacSecret,
+  type MacKeyProblem,
+  type MacKeyState,
   serializeMacRecord,
   tightenSqliteFilePermissions,
 } from "./connectionMac.ts";
@@ -26,7 +27,7 @@ import {
   type UpsertItemInput,
 } from "./StoreFtsHelpers.ts";
 
-export { type ConnectionMacRecord, hashBearerToken, loadOrCreateMacSecret };
+export { type ConnectionMacRecord, hashBearerToken };
 
 /** Options for opening the single-file WAL `store.sqlite` database. */
 export interface StoreDbOptions {
@@ -49,6 +50,9 @@ export interface UpsertAccountInput {
   readonly metaJson?: string | undefined;
 }
 
+const NO_MAC_KEY_MESSAGE =
+  "Airdust cannot read its key in the Mac’s Keychain, so agents are paused.";
+
 function computeHmac(secret: string, payload: string): string {
   return NodeCrypto.createHmac("sha256", secret).update(payload).digest("hex");
 }
@@ -57,7 +61,7 @@ function computeHmac(secret: string, payload: string): string {
 export class StoreDb {
   readonly db: DatabaseSync;
   readonly dbPath: string;
-  readonly macSecret: string;
+  private macKey: MacKeyState;
   private sendingStopCount = 0;
   private switches: SafetySwitches;
   private revCounter = 1;
@@ -67,7 +71,8 @@ export class StoreDb {
   constructor(options: StoreDbOptions) {
     this.dbPath = options.dbPath;
     this.switches = { ...ALL_OFF, allowSend: options.allowSend };
-    this.macSecret = options.macSecret ?? NodeCrypto.randomBytes(32).toString("hex");
+    this.macKey =
+      options.macSecret === undefined ? { problem: "unreadable" } : { secret: options.macSecret };
     if (options.dbPath !== ":memory:") {
       NodeFS.mkdirSync(NodePath.dirname(options.dbPath), { recursive: true, mode: 0o700 });
       NodeFS.chmodSync(NodePath.dirname(options.dbPath), 0o700);
@@ -167,12 +172,28 @@ export class StoreDb {
     return this.seqByAccount;
   }
 
+  setMacKey(macKey: MacKeyState): void {
+    this.macKey = macKey;
+  }
+
+  /** Why agents are paused, or undefined while the key that signs their connections is there. */
+  get macKeyProblem(): MacKeyProblem | undefined {
+    return "problem" in this.macKey ? this.macKey.problem : undefined;
+  }
+
+  /** Returns the key, or refuses the action that needs it. */
+  requireMacSecret(): string {
+    if ("problem" in this.macKey) throw new Error(NO_MAC_KEY_MESSAGE);
+    return this.macKey.secret;
+  }
+
   signConnectionRecord(rec: ConnectionMacRecord): string {
-    return computeHmac(this.macSecret, serializeMacRecord(rec));
+    return computeHmac(this.requireMacSecret(), serializeMacRecord(rec));
   }
 
   verifyConnectionRecord(rec: ConnectionMacRecord, mac: string): boolean {
-    const expected = computeHmac(this.macSecret, serializeMacRecord(rec));
+    if ("problem" in this.macKey) return false;
+    const expected = computeHmac(this.macKey.secret, serializeMacRecord(rec));
     const left = Buffer.from(expected, "hex");
     const right = Buffer.from(mac, "hex");
     return left.length === right.length && NodeCrypto.timingSafeEqual(left, right);

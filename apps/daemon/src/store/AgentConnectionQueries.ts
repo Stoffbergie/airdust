@@ -4,7 +4,7 @@ import type { AgentConnectionView } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
 import { queryAgentActivity } from "./AgentActivity.ts";
-import { sqlAll } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** One account a connection can hold access to. */
@@ -92,19 +92,31 @@ export function queryGrantableAccounts(db: DatabaseSync): Array<GrantableAccount
   return queryKnownAccounts(db).filter((account) => account.state === "on");
 }
 
-function summarizeAgentStatus(revoked: boolean, accountCount: number): string {
-  if (revoked) {
+function summarizeAgentStatus(agent: {
+  readonly isRevoked: boolean;
+  readonly isPaused: boolean;
+  readonly readableCount: number;
+}): string {
+  if (agent.isRevoked) {
     return "Access revoked";
   }
-  if (accountCount === 0) {
+  if (agent.isPaused) {
+    return "Paused";
+  }
+  if (agent.readableCount === 0) {
     return "No accounts";
   }
-  return `${String(accountCount)} ${accountCount === 1 ? "account" : "accounts"}`;
+  return `${String(agent.readableCount)} ${agent.readableCount === 1 ? "account" : "accounts"}`;
 }
 
 function parseLastActive(stored: string | null): number | undefined {
   const timestampMs = Number(stored);
   return timestampMs > 0 ? timestampMs : undefined;
+}
+
+/** True as soon as one connection is stored, revoked ones included. */
+export function hasAgentConnections(db: DatabaseSync): boolean {
+  return sqlGet(db, `SELECT 1 FROM connections LIMIT 1`) !== undefined;
 }
 
 /** Reads MAC-signed agent connections and their recent audit trail. */
@@ -124,10 +136,12 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
      FROM connections ORDER BY created_at DESC`,
   );
 
+  const isPaused = store.macKeyProblem !== undefined;
   const available = new Set(queryGrantableAccounts(db).map((acc) => acc.id));
   return rows.map((r) => {
-    const isAltered = !hasValidSignature(store, r);
-    const accountIds = isAltered ? [] : (JSON.parse(r.account_ids_json) as Array<string>);
+    const isTrusted = hasValidSignature(store, r);
+    const isAltered = !isTrusted && !isPaused;
+    const accountIds = !isTrusted ? [] : (JSON.parse(r.account_ids_json) as Array<string>);
     const readableCount = accountIds.filter((id) => available.has(id)).length;
     return {
       id: r.id,
@@ -135,7 +149,7 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       client: r.client,
       summary: isAltered
         ? "Changed outside Airdust"
-        : summarizeAgentStatus(r.revoked === 1, readableCount),
+        : summarizeAgentStatus({ isRevoked: r.revoked === 1, isPaused, readableCount }),
       lastActive: parseLastActive(r.last_active),
       revoked: r.revoked === 1,
       isAltered,
