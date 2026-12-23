@@ -13,7 +13,7 @@ import { SAMPLE_MODE_REFUSAL } from "../store/SafetyPolicy.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { timingSafeTokenMatch } from "./httpHelpers.ts";
 
-const CONFIRM_TTL_MS = 60_000;
+const CONFIRM_TTL_MS = 5 * 60_000;
 const MAX_PENDING_CONFIRMATIONS = 32;
 
 /** Outcome of evaluating whether an RPC invocation requires confirmation on the desktop. */
