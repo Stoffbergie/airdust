@@ -11,7 +11,7 @@ import { defaultDataDir } from "@airdust/shared/dataDir";
 const KEYCHAIN_SERVICE = "dev.stoff.airdust.mac";
 const DEFAULT_KEYCHAIN_ACCOUNT = "airdustd";
 const ERR_SEC_ITEM_NOT_FOUND = 44;
-const KEYCHAIN_PROMPT_TIMEOUT_MS = 60_000;
+const KEYCHAIN_PROMPT_TIMEOUT_MS = 45_000;
 const MIGRATED_SENTINEL = "mac.keychain-migrated";
 
 /** Complete authorization fields bound by the connection HMAC. */
@@ -47,6 +47,8 @@ export interface MacKeyOptions {
   readonly mode: "live" | "local-fixtures";
   readonly hasConnections: boolean;
   readonly keychain?: MacKeychainAdapter | undefined;
+  /** What the Keychain already answered, so that macOS does not have to ask twice. */
+  readonly lookup?: KeychainLookupResult | undefined;
 }
 
 /** Hashes a raw bearer token with SHA-256 before storage or lookup. */
@@ -111,14 +113,21 @@ function readSystemKeychainMacKey(accountName: string): KeychainLookupResult {
   if (res.error !== undefined) {
     return { status: "error", message: res.error.message };
   }
-  if (res.status === ERR_SEC_ITEM_NOT_FOUND) {
-    return { status: "not_found" };
-  }
-  if (res.status !== 0) {
-    const detail = (res.stderr || "").trim() || `security exited with status ${String(res.status)}`;
+  return parseKeychainAnswer(res);
+}
+
+type KeychainAnswer = Pick<
+  NodeChildProcess.SpawnSyncReturns<string>,
+  "status" | "stdout" | "stderr"
+>;
+
+function parseKeychainAnswer(answer: KeychainAnswer): KeychainLookupResult {
+  if (answer.status === ERR_SEC_ITEM_NOT_FOUND) return { status: "not_found" };
+  if (answer.status !== 0) {
+    const detail = answer.stderr.trim() || `security exited with status ${String(answer.status)}`;
     return { status: "error", message: detail };
   }
-  const secret = (res.stdout || "").trim();
+  const secret = answer.stdout.trim();
   if (secret.length < 32) {
     return { status: "not_found" };
   }
@@ -264,7 +273,7 @@ function loadOrCreateMacKey(options: MacKeyOptions): MacKeyState {
   const sentinelPath = NodePath.join(dataDir, MIGRATED_SENTINEL);
   const alreadyMigrated = NodeFS.existsSync(sentinelPath);
   const accountName = resolveKeychainAccountName(dataDir);
-  const lookup = adapter.read(accountName);
+  const lookup = options.lookup ?? adapter.read(accountName);
 
   if (lookup.status === "found") {
     return reconcileFoundKeychainSecret(lookup.secret, keyPath, sentinelPath);
@@ -302,16 +311,17 @@ export function loadMacKey(options: MacKeyOptions): MacKeyState {
   }
 }
 
-/** Lets macOS ask for access to the key, and waits for the answer without holding up the daemon. */
-export async function askForMacKeyAccess(dataDir: string): Promise<void> {
+/** Reads the key while macOS may ask for access, without holding up the daemon. */
+export async function askForMacKey(dataDir: string): Promise<KeychainLookupResult> {
   const loginKeychain = resolveLoginKeychainPath();
-  if (loginKeychain === undefined) return;
-  await new Promise<void>((resolve) => {
-    NodeChildProcess.execFile(
+  if (loginKeychain === undefined) return { status: "unavailable" };
+  return new Promise((resolve) => {
+    const child = NodeChildProcess.execFile(
       "/usr/bin/security",
       findMacKeyArgs(resolveKeychainAccountName(dataDir), loginKeychain),
       { timeout: KEYCHAIN_PROMPT_TIMEOUT_MS },
-      () => resolve(),
+      (_error, stdout, stderr) =>
+        resolve(parseKeychainAnswer({ status: child.exitCode, stdout, stderr })),
     );
   });
 }
