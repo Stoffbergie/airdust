@@ -1,7 +1,31 @@
 import type { ChatReactionView } from "@airdust/contracts";
 
+import { teamsReactionKeyToEmoji } from "../adapters/teams/teamsReactions.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
+
+/** Reads an emoji again that was stored as its bare Teams name, before Airdust knew that name. */
+function withKnownEmoji(reaction: ChatReactionView): ChatReactionView {
+  const { emoji, key } = reaction;
+  return key !== undefined && emoji === key
+    ? { ...reaction, emoji: teamsReactionKeyToEmoji(key) }
+    : reaction;
+}
+
+function addUp(a: ChatReactionView, b: ChatReactionView): ChatReactionView {
+  const own = b.meReacted ? b : a;
+  return { ...own, count: a.count + b.count };
+}
+
+/** Reads stored reactions, counting those together that look the same but differ in name. */
+export function parseChatReactions(stored: string): Array<ChatReactionView> {
+  const byEmoji = new Map<string, ChatReactionView>();
+  for (const reaction of parseJsonSafe<Array<ChatReactionView>>(stored, []).map(withKnownEmoji)) {
+    const same = byEmoji.get(reaction.emoji);
+    byEmoji.set(reaction.emoji, same === undefined ? reaction : addUp(same, reaction));
+  }
+  return [...byEmoji.values()];
+}
 
 /** Reads the reactions on a stored message. */
 export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray<ChatReactionView> {
@@ -10,7 +34,7 @@ export function readChatReactions(store: StoreDb, itemId: string): ReadonlyArray
     `SELECT reactions_json FROM items WHERE id = ?`,
     itemId,
   );
-  return parseJsonSafe<ReadonlyArray<ChatReactionView>>(row?.reactions_json ?? "[]", []);
+  return parseChatReactions(row?.reactions_json ?? "[]");
 }
 
 /** Shows the person's own reaction on a stored message, or takes it away. */
