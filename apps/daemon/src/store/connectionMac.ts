@@ -220,7 +220,6 @@ function reconcileFoundKeychainSecret(
 }
 
 interface MissingKeychainItem {
-  readonly dataDir: string;
   readonly accountName: string;
   readonly keyPath: string;
   readonly sentinelPath: string;
@@ -233,17 +232,13 @@ function resolveCandidateSecret(item: MissingKeychainItem): string | undefined {
   if (fileKey !== undefined) {
     return fileKey;
   }
-  const hasExistingStore = NodeFS.existsSync(NodePath.join(item.dataDir, "store.sqlite"));
-  if (item.accountName !== DEFAULT_KEYCHAIN_ACCOUNT && hasExistingStore) {
-    const legacy = item.adapter.read(DEFAULT_KEYCHAIN_ACCOUNT);
-    if (legacy.status === "error") {
-      throw new Error(`macOS Keychain error reading legacy Airdust MAC key: ${legacy.message}`);
-    }
-    if (legacy.status === "found") {
-      return legacy.secret;
-    }
+  if (!item.hasConnections) return NodeCrypto.randomBytes(32).toString("hex");
+  if (item.accountName === DEFAULT_KEYCHAIN_ACCOUNT) return undefined;
+  const legacy = item.adapter.read(DEFAULT_KEYCHAIN_ACCOUNT);
+  if (legacy.status === "error") {
+    throw new Error(`macOS Keychain error reading legacy Airdust MAC key: ${legacy.message}`);
   }
-  return item.hasConnections ? undefined : NodeCrypto.randomBytes(32).toString("hex");
+  return legacy.status === "found" ? legacy.secret : undefined;
 }
 
 function migrateOrCreateKeychainSecret(item: MissingKeychainItem): MacKeyState {
@@ -280,7 +275,6 @@ function loadOrCreateMacKey(options: MacKeyOptions): MacKeyState {
   if (lookup.status === "not_found") {
     if (alreadyMigrated && hasConnections) return { problem: "missing" };
     return migrateOrCreateKeychainSecret({
-      dataDir,
       accountName,
       keyPath,
       sentinelPath,
