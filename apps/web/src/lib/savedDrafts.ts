@@ -29,6 +29,8 @@ export interface SavedReply {
   readonly recipients?: string | undefined;
   /** The message this reply was started on, which stays the one it answers. */
   readonly answeredItemId?: string | undefined;
+  /** False when the signature is left out of this reply. */
+  readonly withSignature?: boolean | undefined;
   /** An unfinished reply to another message or other people, which comes back after this one. */
   readonly setAside?: SavedReply | undefined;
 }
@@ -197,7 +199,8 @@ export function useSavedReply(key: string, openItemId?: string) {
       const sentIds = new Set(sent.attachments.map((file) => file.id));
       const text = current.text === sent.text ? "" : current.text;
       const attachments = current.attachments.filter((file) => !sentIds.has(file.id));
-      const rest = { ...current, id: undefined, text, attachments, ...NOT_FROM_OUTBOX };
+      const ofSentReply = { id: undefined, withSignature: undefined, ...NOT_FROM_OUTBOX };
+      const rest = { ...current, ...ofSentReply, text, attachments };
       saveReply(key, isStarted(rest) ? rest : (current.setAside ?? EMPTY_REPLY));
     },
   };
@@ -371,6 +374,7 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
   if (!isStarted(current)) saveReply(key, cancelled);
   else if (isSameReply(current, cancelled)) {
     saveReply(key, {
+      withSignature: cancelled.withSignature,
       ...current,
       text: [cancelled.text, current.text].filter((part) => part.length > 0).join("\n\n"),
       attachments: [...cancelled.attachments, ...current.attachments],

@@ -2,11 +2,13 @@ import type { RefObject } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
 
+import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import { useFollowedMessage } from "../lib/openedMessage.ts";
-import { type ReplyMode, useSavedReply } from "../lib/savedDrafts.ts";
+import { isStarted, type ReplyMode, useIsSending, useSavedReply } from "../lib/savedDrafts.ts";
 import { useMailMessage } from "../lib/useMailMessage.ts";
-import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
+import type { AttachedFileItem, InboxItem } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
+import { MailSignature } from "./MailSignature.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
 /** Who a reply goes to, and the message it answers. */
@@ -16,6 +18,7 @@ export interface MailReplyTarget {
   readonly cc?: string | undefined;
   readonly replyToItemId?: string | undefined;
   readonly replyMode?: ReplyMode | undefined;
+  readonly withSignature?: boolean | undefined;
   readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
 }
 
@@ -39,7 +42,7 @@ function ReplyNotice(props: {
  * opened from search has left the thread it answers nobody until asked to.
  */
 export function MailReplyBar(props: {
-  readonly inboxId: string;
+  readonly item: InboxItem;
   readonly messages: ReadonlyArray<MailThreadMessage>;
   readonly messageToAnswerId: string | undefined;
   readonly isOpenedGone: boolean;
@@ -49,12 +52,15 @@ export function MailReplyBar(props: {
   readonly onEnableSend: () => void;
   readonly onSendReply: (body: string, target: MailReplyTarget) => Promise<boolean>;
 }) {
-  const draftKey = `mail:${props.inboxId}`;
-  const { answeredItemId, update } = useSavedReply(draftKey);
+  const draftKey = `mail:${props.item.id}`;
+  const { update, ...reply } = useSavedReply(draftKey);
+  const { answeredItemId, withSignature } = reply;
+  const isSending = useIsSending(draftKey);
+  const signature = useMailSignature(props.item.accountId);
   const newest = props.messages.find((message) => message.id === props.messageToAnswerId);
   const unstartedId = props.isOpenedGone ? undefined : newest?.id;
   const answered = useFollowedMessage(props.messages, answeredItemId ?? unstartedId);
-  const opened = useMailMessage(props.inboxId, answered, true);
+  const opened = useMailMessage(props.item.id, answered, true);
   return (
     <LockedComposerBar
       draftKey={draftKey}
@@ -67,7 +73,7 @@ export function MailReplyBar(props: {
       showFormatting
       replyTargets={opened.message?.replyTargets}
       answeredItemId={answered?.id}
-      sendBlocked={opened.message === undefined}
+      sendBlocked={opened.message === undefined || !isSignatureKnown(signature, withSignature)}
       notice={
         <>
           {answered === undefined && newest !== undefined && (
@@ -86,9 +92,26 @@ export function MailReplyBar(props: {
           )}
         </>
       }
+      signature={
+        isStarted(reply) && (
+          <fieldset disabled={isSending} className="max-h-[160px] min-w-0 overflow-y-auto">
+            <MailSignature
+              signature={signature}
+              withSignature={withSignature}
+              onChange={(next) => update({ withSignature: next })}
+            />
+          </fieldset>
+        )
+      }
       onEnableSend={props.onEnableSend}
       onSend={(body, recipients, attachments, sendId) =>
-        props.onSendReply(body, { ...recipients, attachments, sendId, replyToItemId: answered?.id })
+        props.onSendReply(body, {
+          ...recipients,
+          attachments,
+          sendId,
+          replyToItemId: answered?.id,
+          withSignature: chooseSignature(signature, withSignature),
+        })
       }
     />
   );
