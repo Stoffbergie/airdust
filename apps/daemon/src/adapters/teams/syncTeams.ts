@@ -26,14 +26,6 @@ import {
   isTeamsSessionUnlocked,
 } from "./tokenStore.ts";
 
-/** Outcome summary of a live Microsoft Teams sync pass. */
-export interface TeamsSyncOutcome {
-  readonly unlocked: boolean;
-  readonly accountsSynced: number;
-  readonly channelsSynced: number;
-  readonly messagesSynced: number;
-}
-
 function listConversation(
   store: StoreDb,
   account: DiscoveredTeamsAccount,
@@ -89,7 +81,6 @@ function createTeamsDriver(
       return {
         conversations: listing.conversations.map((conv) => listConversation(store, account, conv)),
         isComplete: listing.isComplete,
-        warnings: [],
       };
     },
     fetchMessages: async (conversation) => {
@@ -155,7 +146,7 @@ function discoverAccounts(deps?: TeamsApiDeps): ReadonlyArray<DiscoveredTeamsAcc
 }
 
 /** Lists the signed-in tenants of the unlocked Teams session. */
-function listTeamsJobs(store: StoreDb, deps?: TeamsApiDeps): ChatSourceJobs {
+export function listTeamsJobs(store: StoreDb, deps?: TeamsApiDeps): ChatSourceJobs {
   const accounts = discoverAccounts(deps);
   return {
     source: "teams",
@@ -170,17 +161,9 @@ function listTeamsJobs(store: StoreDb, deps?: TeamsApiDeps): ChatSourceJobs {
  */
 export async function syncLiveTeamsAsync(
   store: StoreDb,
-  deps?: TeamsApiDeps,
   onChanged?: () => void,
-): Promise<TeamsSyncOutcome> {
-  if (!isTeamsSessionUnlocked()) {
-    return { unlocked: false, accountsSynced: 0, channelsSynced: 0, messagesSynced: 0 };
-  }
-  const result = await syncChatSource(store, listTeamsJobs(store, deps), onChanged);
-  return {
-    unlocked: true,
-    accountsSynced: result.accountsSynced,
-    channelsSynced: result.channelsSynced,
-    messagesSynced: result.messagesSynced,
-  };
+  deps?: TeamsApiDeps,
+): Promise<void> {
+  if (!isTeamsSessionUnlocked()) return;
+  await syncChatSource(store, listTeamsJobs(store, deps), onChanged);
 }

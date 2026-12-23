@@ -1,7 +1,11 @@
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb, UpsertAccountInput } from "../store/StoreDb.ts";
-import { recordChatAccountHealth, recordMissingChatSessions } from "./chatAccountHealth.ts";
-import { type ChatAccountSyncResult, syncChatAccount } from "./chatAccountSync.ts";
+import {
+  recordChatAccountAnswered,
+  recordChatAccountHealth,
+  recordMissingChatSessions,
+} from "./chatAccountHealth.ts";
+import { syncChatAccount } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
 import { removeDetectedChatAccount } from "./chatPresence.ts";
 import type { ChatProblemKind } from "./chatProblem.ts";
@@ -20,13 +24,8 @@ export interface ChatSourceJobs {
   readonly missingProblem: ChatProblemKind;
 }
 
-/** Totals over every signed-in account of one chat source. */
-export interface ChatSourceSyncResult {
-  readonly accountsSynced: number;
-  readonly channelsSynced: number;
-  readonly messagesSynced: number;
-  readonly errors: ReadonlyArray<string>;
-}
+/** States of an account that was never read, or whose sign-in did not work until now. */
+const AWAITING_ANSWER = new Set(["unavailable", "reconnect_required", "permission_required"]);
 
 function readAccountRow(store: StoreDb, accountId: string) {
   return sqlGet<{ readonly enabled: number; readonly freshness: string }>(
@@ -36,60 +35,65 @@ function readAccountRow(store: StoreDb, accountId: string) {
   );
 }
 
-/** Adds or refreshes the signed-in accounts, and leaves each turned on or off as it was. */
-function storeSignedInAccounts(store: StoreDb, { source, jobs }: ChatSourceJobs): void {
+/** Lists the signed-in accounts that are turned on. */
+export function listEnabledJobs(
+  store: StoreDb,
+  { jobs }: ChatSourceJobs,
+): ReadonlyArray<ChatAccountJob> {
+  return jobs.filter(({ account }) => readAccountRow(store, account.id)?.enabled !== 0);
+}
+
+/**
+ * Adds or refreshes the signed-in accounts. A new one is "unavailable" until it was read once.
+ * Returns whether another connected account turned out to have no sign-in.
+ */
+export function storeSignedInAccounts(store: StoreDb, sourceJobs: ChatSourceJobs): boolean {
+  const { source, jobs, missingProblem } = sourceJobs;
   for (const { account } of jobs) {
-    const freshness = readAccountRow(store, account.id)?.freshness ?? "live";
+    const freshness = readAccountRow(store, account.id)?.freshness ?? "unavailable";
     store.upsertAccount({ ...account, freshness });
   }
   if (jobs.length > 0) removeDetectedChatAccount(store, source);
+  const signedInIds = jobs.map((job) => job.account.id);
+  return recordMissingChatSessions(store, source, { signedInIds, problem: missingProblem });
 }
 
 async function syncJob(
   store: StoreDb,
   { account, driver, onSignedOut }: ChatAccountJob,
   onStored: () => void,
-): Promise<ChatAccountSyncResult> {
+): Promise<void> {
+  const isAnswerAwaited = AWAITING_ANSWER.has(readAccountRow(store, account.id)?.freshness ?? "");
   const isStillOn = () => readAccountRow(store, account.id)?.enabled !== 0;
-  const result = await syncChatAccount(store, driver, { isStillOn });
-  if (!isStillOn()) return result;
-  const healthChanged = recordChatAccountHealth(store, account.id, result.problem?.kind);
-  if (result.problem?.kind === "signed_out") onSignedOut?.();
-  if (result.changed || healthChanged) onStored();
-  return result;
+  const showProgress = () => {
+    recordChatAccountAnswered(store, account.id);
+    onStored();
+  };
+  const { changed, problem } = await syncChatAccount(store, driver, {
+    isStillOn,
+    onStored: isAnswerAwaited ? showProgress : undefined,
+  });
+  if (!isStillOn()) return;
+  const healthChanged = recordChatAccountHealth(store, account.id, problem);
+  if (problem === "signed_out") onSignedOut?.();
+  if (changed || healthChanged) onStored();
 }
 
 /**
  * Syncs the signed-in accounts of one chat source side by side, so a slow or failing one never
- * holds up the rest. Each account shows as soon as it is done.
+ * holds up the rest. Each account shows as soon as it is done, and a new one fills in as it is
+ * read.
  */
 export async function syncChatSource(
   store: StoreDb,
   sourceJobs: ChatSourceJobs,
   onChanged?: () => void,
-): Promise<ChatSourceSyncResult> {
+): Promise<void> {
   const showStored = () => {
     store.bumpRevision();
     onChanged?.();
   };
-  const { source, jobs, missingProblem } = sourceJobs;
-  const signedInIds = jobs.map((job) => job.account.id);
-  storeSignedInAccounts(store, sourceJobs);
-  const enabledJobs = jobs.filter(
-    ({ account }) => readAccountRow(store, account.id)?.enabled !== 0,
-  );
-  if (recordMissingChatSessions(store, source, { signedInIds, problem: missingProblem })) {
-    showStored();
-  }
-  const results = await Promise.all(enabledJobs.map((job) => syncJob(store, job, showStored)));
-  return {
-    accountsSynced: results.filter((result) => result.problem === undefined).length,
-    channelsSynced: results.reduce((total, result) => total + result.conversations, 0),
-    messagesSynced: results.reduce((total, result) => total + result.messages, 0),
-    errors: results.flatMap((result, index) =>
-      [...result.warnings, ...(result.problem ? [result.problem.message] : [])].map(
-        (message) => `${enabledJobs[index]?.account.label ?? source}: ${message}`,
-      ),
-    ),
-  };
+  if (storeSignedInAccounts(store, sourceJobs)) showStored();
+  const enabledJobs = listEnabledJobs(store, sourceJobs);
+  await Promise.all(enabledJobs.map((job) => syncJob(store, job, showStored)));
 }

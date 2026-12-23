@@ -11,7 +11,6 @@ import { dispatchPendingOutbox } from "../../outbox/outboxDispatcher.ts";
 import { stageChatMessage } from "../../store/ChatCalendarMutations.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { StoreDb } from "../../store/StoreDb.ts";
-import { unlockAndSyncSlack } from "../chatSyncCoordinator.ts";
 import type { MailScriptRunner } from "../mail/mailScripting.ts";
 import { deriveChromiumAesKey } from "../teams/tokenCrypto.ts";
 import {
@@ -379,14 +378,8 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
       allowSend: true,
     });
     try {
-      const synced = await syncLiveSlackAsync(store, { fetchImpl: mockFetch });
-      expect(synced.workspacesSynced).toBe(2);
-      expect(synced.channelsSynced).toBe(28);
-      expect(synced.errors).toEqual([
-        expect.stringContaining(
-          "Cohere Health: T088HINT: Slack users.conversations failed (not_in_team).",
-        ),
-      ]);
+      await syncLiveSlackAsync(store, undefined, { fetchImpl: mockFetch });
+      expect(sqlAll(store.db, `SELECT id FROM accounts WHERE freshness = 'live'`)).toHaveLength(2);
       expect(seenConversationTeamIds).toEqual(
         expect.arrayContaining(["T088HINT", "T088ENG", "T088OPS"]),
       );
@@ -396,6 +389,7 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
         store.db,
         `SELECT id FROM containers ORDER BY id`,
       ).map((c) => c.id);
+      expect(containerIds).toHaveLength(28);
       expect(containerIds).toContain("slack:E088HBMUEB0:U07HFD6PG3C:C_ENG");
       expect(containerIds).toContain("slack:E088HBMUEB0:U07HFD6PG3C:C_OPS");
       expect(containerIds).toContain("slack:T900:U900:C_VIRT");
@@ -475,16 +469,14 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
       allowSend: false,
     });
     try {
-      const result = await unlockAndSyncSlack(store, {
-        sessionDeps: {
-          slackRoot,
-          readSafeStoragePassword: () => Promise.resolve(Buffer.from("slack-pw", "utf8")),
-          apiDeps: { fetchImpl: mockFetch },
-        },
+      const unlocked = await unlockSlackSession({
+        slackRoot,
+        readSafeStoragePassword: () => Promise.resolve(Buffer.from("slack-pw", "utf8")),
         apiDeps: { fetchImpl: mockFetch },
       });
-      expect(result.ok).toBe(true);
-      expect(result.channelsSynced).toBe(4);
+      expect(unlocked.ok).toBe(true);
+      await syncLiveSlackAsync(store, undefined, { fetchImpl: mockFetch });
+      expect(sqlAll(store.db, `SELECT id FROM containers`)).toHaveLength(4);
       const extra = sqlGet<{ readonly name: string }>(
         store.db,
         `SELECT name FROM containers WHERE external_id = 'C_EXTRA'`,
@@ -545,16 +537,14 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
       allowSend: false,
     });
     try {
-      const okRes = await unlockAndSyncSlack(store, {
-        sessionDeps: {
-          slackRoot,
-          readSafeStoragePassword: () => Promise.resolve(Buffer.from("slack-pw", "utf8")),
-          apiDeps: { fetchImpl: mockFetch },
-        },
+      const sessionDeps = {
+        slackRoot,
+        readSafeStoragePassword: () => Promise.resolve(Buffer.from("slack-pw", "utf8")),
         apiDeps: { fetchImpl: mockFetch },
-      });
-      expect(okRes.ok).toBe(true);
-      expect(okRes.channelsSynced).toBe(1);
+      };
+      await unlockSlackSession(sessionDeps);
+      await syncLiveSlackAsync(store, undefined, { fetchImpl: mockFetch });
+      expect(sqlAll(store.db, `SELECT id FROM containers`)).toHaveLength(1);
       const chan = sqlGet<{ readonly name: string }>(
         store.db,
         `SELECT name FROM containers WHERE external_id = 'C_COUNT'`,
@@ -562,17 +552,11 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
       expect(chan?.name).toBe("incidents");
 
       failCounts = true;
-      const failRes = await unlockAndSyncSlack(store, {
-        sessionDeps: {
-          slackRoot,
-          readSafeStoragePassword: () => Promise.resolve(Buffer.from("slack-pw", "utf8")),
-          apiDeps: { fetchImpl: mockFetch },
-        },
-        apiDeps: { fetchImpl: mockFetch },
-      });
-      expect(failRes.ok).toBe(false);
-      expect(failRes.error).toContain("Cohere Health");
-      expect(failRes.error).toContain("enterprise_is_restricted");
+      await unlockSlackSession(sessionDeps);
+      await syncLiveSlackAsync(store, undefined, { fetchImpl: mockFetch });
+      expect(sqlAll(store.db, `SELECT freshness FROM accounts`)).toEqual([
+        { freshness: "degraded" },
+      ]);
     } finally {
       store.close();
     }

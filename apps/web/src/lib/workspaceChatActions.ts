@@ -23,6 +23,7 @@ async function runChatSessionUnlock(
   try {
     const res = await callDaemonRpc<{
       readonly ok: boolean;
+      readonly isReading: boolean;
       readonly error?: string;
     }>(method, {});
     await ctx.refreshSnapshot();
@@ -30,11 +31,10 @@ async function runChatSessionUnlock(
       toast(res.error ?? `Could not connect ${label}`);
       return false;
     }
-    const isPartial = res.error !== undefined && res.error.length > 0;
     toast(
-      isPartial
-        ? `Connected ${label}, but some conversations could not be loaded`
-        : `Connected ${label}`,
+      res.isReading
+        ? `Getting ${label} conversations…`
+        : `${label} is connected, but its signed-in accounts are switched off`,
     );
     return true;
   } catch (err) {

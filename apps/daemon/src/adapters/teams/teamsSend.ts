@@ -15,6 +15,7 @@ import {
 } from "./teamsApi.ts";
 import { pinnedTeamsFetch } from "./teamsHttp.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
+import { isTeamsSessionUnlocked } from "./tokenStore.ts";
 
 function resolveChatBody(row: ClaimedOutboxRow): string {
   if (typeof row.payload["body"] === "string") {
@@ -159,6 +160,7 @@ export async function sendTeamsOutboxRow(
   if (identity === undefined) return { status: "failed", reason: "error:invalid_teams_account" };
   const target = validateTeamsTarget(store, row);
   if (!target.ok) return { status: "failed", reason: target.reason };
+  if (!isTeamsSessionUnlocked()) return { status: "failed", reason: "error:signed_out" };
   let session: TeamsAuthSession;
   try {
     session = await ensureTeamsSession(identity.tenantId, identity.oid, deps);

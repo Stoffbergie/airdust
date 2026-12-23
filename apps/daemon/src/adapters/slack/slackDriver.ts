@@ -133,7 +133,6 @@ async function listConversations(
     })),
     isComplete: !isCut && warnings.length === 0 && conversations.length > 0,
     hasNewNames,
-    warnings,
   };
 }
 

@@ -152,8 +152,7 @@ export class DaemonRuntime {
           this.store.bumpRevision();
           this.notifyListeners();
         },
-        onUnlockTeamsSession: () => this.liveSync?.unlockTeams(),
-        onUnlockSlackSession: () => this.liveSync?.unlockSlack(),
+        onConnectChat: (source) => this.liveSync?.connectChat(source),
         mailTriage: this.writeback.mailTriage,
         calendarWriteback: this.calendarWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
