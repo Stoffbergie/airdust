@@ -1,9 +1,7 @@
 import { type ReactNode, useState } from "react";
 
-import { groupChannelsByWorkspace } from "../lib/chatWorkspaces.ts";
 import type {
   AccountSummary,
-  ChatChannel,
   MailFolderSelection,
   MailFolderSummary,
   NavSection,
@@ -11,7 +9,6 @@ import type {
 import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.tsx";
 import { SidebarAccountsList } from "./SidebarAccountsList.tsx";
 import { SidebarHeaderBar } from "./SidebarHeaderBar.tsx";
-import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { SectionNavIcon } from "./ui/source-icons.tsx";
 
 interface SidebarCounts {
@@ -35,60 +32,14 @@ interface SidebarRailProps {
   readonly counts: SidebarCounts;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly mailFolders: ReadonlyArray<MailFolderSummary>;
-  readonly channels: ReadonlyArray<ChatChannel>;
-  readonly activeChannelId: string;
   readonly onSelectSection: (section: NavSection) => void;
   readonly onSelectAccount: (accountId: string) => void;
   readonly onSelectAccountInbox: (accountId: string) => void;
   readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
   readonly onRenameAccount: (accountId: string, label: string) => void;
   readonly onOpenMailSettings: () => void;
-  readonly onSelectChannel: (channelId: string) => void;
   readonly onOpenSettings: () => void;
   readonly onToggleCollapse: () => void;
-}
-
-function SidebarChannelsTree(props: {
-  readonly workspaceLabel: string;
-  readonly channels: ReadonlyArray<ChatChannel>;
-  readonly activeSection: NavSection;
-  readonly activeChannelId: string;
-  readonly onSelectChannel: (channelId: string) => void;
-}) {
-  return (
-    <>
-      <div className="mt-6 px-2.5 pb-1.5 text-[11.5px] font-medium text-[var(--sidebar-muted)]">
-        {props.workspaceLabel}
-      </div>
-      <div className="ml-3 flex flex-col gap-0.5 border-l border-[var(--sidebar-tree)] pl-2">
-        {props.channels.map((ch) => {
-          const isActive = props.activeSection === "chats" && props.activeChannelId === ch.id;
-          return (
-            <button
-              key={ch.id}
-              type="button"
-              onClick={() => props.onSelectChannel(ch.id)}
-              className={`airdust-sidebar-item flex h-[28px] cursor-pointer items-center justify-between rounded-[7px] px-2 text-[13px] tracking-[-0.01em] ${
-                isActive
-                  ? "airdust-sidebar-active font-semibold text-[var(--sidebar-ink-active)]"
-                  : "font-medium text-[var(--sidebar-ink)]"
-              }`}
-            >
-              <span className="inline-flex min-w-0 items-center gap-2">
-                <ChannelEmblem size="sm" />
-                <span className="truncate">{ch.name}</span>
-              </span>
-              {ch.unread > 0 && (
-                <span className="text-[11.5px] font-medium text-[var(--sidebar-muted)] tabular-nums">
-                  {ch.unread}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </>
-  );
 }
 
 function SidebarPrimaryNav(props: {
@@ -213,17 +164,6 @@ export function SidebarRail(props: SidebarRailProps) {
           onRenameAccount={props.onRenameAccount}
           onOpenAccountMenu={(account, x, y) => setMenu({ kind: "account", account, x, y })}
         />
-        {props.activeSection === "inbox" &&
-          groupChannelsByWorkspace(props.channels).map((workspace) => (
-            <SidebarChannelsTree
-              key={workspace.key}
-              workspaceLabel={workspace.name}
-              channels={workspace.channels}
-              activeSection={props.activeSection}
-              activeChannelId={props.activeChannelId}
-              onSelectChannel={props.onSelectChannel}
-            />
-          ))}
       </div>
       {menu !== null && (
         <SidebarContextMenu
