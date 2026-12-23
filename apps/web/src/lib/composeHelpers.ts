@@ -16,6 +16,8 @@ export interface EmailDraft {
   readonly body: string;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly original?: ForwardedOriginal | undefined;
+  /** False when the signature is left out of this mail. */
+  readonly withSignature?: boolean | undefined;
 }
 
 export const EMPTY_EMAIL_DRAFT: EmailDraft = {

@@ -3,11 +3,13 @@ import { useState, type RefObject } from "react";
 
 import type { EmailDraft, FormatKind } from "../lib/composeHelpers.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
+import type { LookedUpSignature } from "../lib/mailSignature.ts";
 import { fileDropHandlers } from "../lib/outgoingFiles.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
 import { ComposeFooterBar } from "./ComposeFooterBar.tsx";
 import { ComposeRecipientRow } from "./ComposeRecipientRow.tsx";
+import { MailSignature } from "./MailSignature.tsx";
 import { CustomSelect } from "./ui/custom-select.tsx";
 
 interface ComposeFormViewProps {
@@ -16,6 +18,7 @@ interface ComposeFormViewProps {
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly current: EmailDraft;
+  readonly signature: LookedUpSignature;
   readonly canSend: boolean;
   readonly targetRef: RefObject<HTMLInputElement | null>;
   readonly textareaRef: RefObject<HTMLTextAreaElement | null>;
@@ -188,6 +191,11 @@ export function ComposeFormView(props: ComposeFormViewProps) {
           }}
           placeholder="Write your message..."
           className="w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
+        />
+        <MailSignature
+          signature={props.signature}
+          withSignature={props.current.withSignature}
+          onChange={(withSignature) => props.onUpdateCurrent({ withSignature })}
         />
         {props.current.original !== undefined && (
           <blockquote className="mt-3 border-l border-hairline-strong pl-3 text-[12.5px] leading-[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-muted">

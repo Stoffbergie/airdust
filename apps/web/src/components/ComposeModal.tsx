@@ -8,6 +8,7 @@ import {
   wrapSelection,
   type FormatKind,
 } from "../lib/composeHelpers.ts";
+import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import { attachFiles } from "../lib/outgoingFiles.ts";
 import {
   addFilesToEmail,
@@ -49,6 +50,7 @@ interface ComposeModalProps {
     readonly body: string;
     readonly attachments: ReadonlyArray<AttachedFileItem>;
     readonly original?: ForwardedOriginal | undefined;
+    readonly withSignature?: boolean | undefined;
   }) => Promise<boolean>;
   readonly onClose: () => void;
 }
@@ -80,12 +82,17 @@ function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<Acc
   const [isReopened, setIsReopened] = useState(saved !== undefined);
   const attachments = saved?.attachments ?? written.attachments;
   const draft = { ...written, attachments };
+  const sender = props.accounts.find(
+    (account) => account.source === "mail" && account.address === draft.fromAddress,
+  );
+  const signature = useMailSignature(sender?.id);
   const startAnother = () => {
     setWritten(createDraft("live"));
     setIsReopened(false);
   };
   return {
     draft,
+    signature,
     updateDraft: (patch: Partial<SavedEmail>) => {
       const next = { ...draft, ...patch };
       setWritten(next);
@@ -100,11 +107,8 @@ function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<Acc
   };
 }
 
-/** Compose New Message modal matching Doop `12` (`600px`, clean From/To/Subject/body/footer). */
-export function ComposeModal(props: ComposeModalProps) {
-  const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
-  const { draft, updateDraft, attach, startAnother } = useEmailDraft(props, mailAccounts);
-  const isSending = useIsSending(draft.id);
+/** Whether the window is still open, for what ends after it may have been closed. */
+function useIsShown() {
   const isShown = useRef(true);
   useEffect(() => {
     isShown.current = true;
@@ -112,6 +116,18 @@ export function ComposeModal(props: ComposeModalProps) {
       isShown.current = false;
     };
   }, []);
+  return isShown;
+}
+
+/** Compose New Message modal matching Doop `12` (`600px`, clean From/To/Subject/body/footer). */
+export function ComposeModal(props: ComposeModalProps) {
+  const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
+  const { draft, signature, updateDraft, attach, startAnother } = useEmailDraft(
+    props,
+    mailAccounts,
+  );
+  const isSending = useIsSending(draft.id);
+  const isShown = useIsShown();
   const { fromAddress } = draft;
   const isAttaching = useIsAttaching(draft.id);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -120,6 +136,7 @@ export function ComposeModal(props: ComposeModalProps) {
   const canSend =
     !isSending &&
     !isAttaching &&
+    isSignatureKnown(signature, draft.withSignature) &&
     mailAccounts.some((account) => account.address === fromAddress) &&
     `${draft.target}${draft.cc}${draft.bcc}`.trim().length > 0 &&
     (draft.body.trim().length > 0 || draft.attachments.length > 0 || draft.original !== undefined);
@@ -161,6 +178,7 @@ export function ComposeModal(props: ComposeModalProps) {
         body: draft.body.trim(),
         attachments: draft.attachments,
         original: draft.original,
+        withSignature: chooseSignature(signature, draft.withSignature),
       });
       if (!ok) return;
       rememberFromAddress(fromAddress);
@@ -183,6 +201,7 @@ export function ComposeModal(props: ComposeModalProps) {
           mailAccounts={mailAccounts}
           contacts={props.contacts}
           current={draft}
+          signature={signature}
           canSend={canSend}
           targetRef={targetRef}
           textareaRef={textareaRef}

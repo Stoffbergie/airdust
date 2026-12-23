@@ -21,6 +21,7 @@ function stageComposedEmail(
     readonly body: string;
     readonly attachments: ReadonlyArray<AttachedFileItem>;
     readonly original?: ForwardedOriginal | undefined;
+    readonly withSignature?: boolean | undefined;
   },
 ): Promise<boolean> {
   const matched = ws.accounts.find(
@@ -37,6 +38,7 @@ function stageComposedEmail(
     body: input.body,
     attachments: input.attachments,
     original: input.original,
+    withSignature: input.withSignature,
   });
 }
 

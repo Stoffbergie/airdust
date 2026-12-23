@@ -97,6 +97,7 @@ export interface StageNewMailInput {
   readonly body: string;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly original?: ForwardedOriginal | undefined;
+  readonly withSignature?: boolean | undefined;
 }
 
 async function reloadMailDetail(ctx: WorkspaceActionContext, inboxId: string): Promise<void> {

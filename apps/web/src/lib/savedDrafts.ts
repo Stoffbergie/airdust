@@ -53,6 +53,7 @@ export interface PreparedEmail {
   readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly missingFiles?: ReadonlyArray<string> | undefined;
   readonly original?: ForwardedOriginal | undefined;
+  readonly withSignature?: boolean | undefined;
 }
 
 /** A queued mail handed back by the daemon after its send was cancelled. */
@@ -271,6 +272,7 @@ export function toEmailDraft(mail: PreparedEmail): SavedEmail {
     body: mail.body,
     attachments: mail.attachments,
     original: mail.original,
+    withSignature: mail.withSignature,
     mayHaveBeenSent: mail.mayHaveBeenSent,
   };
 }
