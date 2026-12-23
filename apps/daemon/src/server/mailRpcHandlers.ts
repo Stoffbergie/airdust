@@ -1,4 +1,5 @@
 import { prepareForward } from "../outbox/forwardMail.ts";
+import { readMailSignature } from "../outbox/mailSignature.ts";
 import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { queryMailMessageWithReplyTargets } from "../outbox/replyContext.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
@@ -26,6 +27,11 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
     ) ?? null,
   "mail.listFolder": (ctx, p) =>
     listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
+  "mail.getSignature": (ctx, p) => {
+    const accountId = str(p, "accountId");
+    const signature = ctx.mode === "live" ? readMailSignature(accountId) : undefined;
+    return signature === undefined ? null : { html: signature.html };
+  },
   "mail.keepFiles": (ctx, p) => {
     const ids = Array.isArray(p["ids"]) ? p["ids"].map(String) : [];
     keepOutgoingFiles(ctx.dataDir, ids);
