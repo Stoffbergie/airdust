@@ -225,6 +225,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onOpenSnooze={props.onOpenSnooze}
+        onEnableSend={props.onEnableSend}
         onOpenChannelStream={props.onOpenChannel}
         onSendMessage={(body, sendId) =>
           props.onSendChatMessage({

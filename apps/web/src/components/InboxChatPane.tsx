@@ -24,6 +24,7 @@ interface InboxChatPaneProps {
   readonly onSettle: (id: string) => void;
   readonly onRestoreToInbox: (id: string) => void;
   readonly onOpenSnooze: () => void;
+  readonly onEnableSend: () => void;
   readonly onOpenChannelStream: (channelId: string, threadParentId?: string) => void;
   readonly onSendMessage: (body: string, sendId: string | undefined) => Promise<boolean>;
 }
@@ -82,6 +83,7 @@ export function InboxChatPane({
   onSettle,
   onRestoreToInbox,
   onOpenSnooze,
+  onEnableSend,
   onOpenChannelStream,
   onSendMessage,
 }: InboxChatPaneProps) {
@@ -152,6 +154,7 @@ export function InboxChatPane({
         placeholder={isThread ? "Reply in thread..." : `Message ${item.title}...`}
         lockedAccount=""
         allowSend={allowSend}
+        onEnableSend={onEnableSend}
         onSend={(body, _recipients, _files, sendId) => onSendMessage(body, sendId)}
       />
     </main>
