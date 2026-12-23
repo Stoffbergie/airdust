@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { useIsCovered } from "../lib/useIsCovered.ts";
-import { useIsWideWindow } from "../lib/useIsWideWindow.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type {
   ChannelDetailsView,
@@ -43,16 +42,21 @@ interface ChatStreamViewProps {
   readonly onOpenSources?: (() => void) | undefined;
 }
 
-function resolveActiveChatMeta(props: ChatStreamViewProps) {
-  const activeDm = props.directMessages.find((dm) => dm.id === props.activeChannelId) ?? null;
-  const activeChannel = props.channels.find((ch) => ch.id === props.activeChannelId);
-  const workspaceName = activeDm?.workspaceName ?? activeChannel?.workspaceName ?? "";
+function resolveActiveChat(props: ChatStreamViewProps) {
+  const activeDm = props.directMessages.find((dm) => dm.id === props.activeChannelId);
+  const activeChannel = props.channels.find((channel) => channel.id === props.activeChannelId);
+  const active = activeDm ?? activeChannel;
   return {
-    activeDm,
-    channelId: activeDm?.id ?? activeChannel?.id ?? "",
-    channelName: activeDm?.name ?? activeChannel?.name ?? "Chats",
-    workspaceName,
+    channelId: active?.id ?? "",
+    channelName: active?.name ?? "Chats",
+    workspaceName: active?.workspaceName ?? "",
+    activeDm: activeDm ?? null,
+    isDirectMessage: activeDm !== undefined,
     hasThreads: activeChannel !== undefined || activeDm?.source === "slack",
+    details:
+      props.channelDetails?.channelId === active?.id
+        ? (props.channelDetails ?? undefined)
+        : undefined,
   };
 }
 
@@ -67,107 +71,106 @@ function resolveOpenThread(props: ChatStreamViewProps) {
     : { parentId, parentMessage, replies };
 }
 
-function ChatMainCanvas(props: {
+/**
+ * The pane beside a conversation: a thread, or the details once asked for. Where it lies over the
+ * conversation, going somewhere else closes the details, or they would hide what was picked.
+ */
+function useSidePane(options: {
   readonly view: ChatStreamViewProps;
-  readonly meta: ReturnType<typeof resolveActiveChatMeta>;
+  readonly chat: ReturnType<typeof resolveActiveChat>;
+  readonly hasThread: boolean;
+  readonly conversationRef: React.RefObject<HTMLElement | null>;
+}) {
+  const { chat, hasThread } = options;
+  const { channelId } = chat;
+  const { focusedMessage } = options.view;
+  const [wantsDetails, setWantsDetails] = useState(false);
+  const [place, setPlace] = useState({ channelId, focusedMessage });
+  const canShowDetails = !hasThread && !chat.isDirectMessage && chat.details !== undefined;
+  const showsDetails = wantsDetails && canShowDetails;
+  const hasSidePane = showsDetails || hasThread;
+  const isCovered = useIsCovered(options.conversationRef, hasSidePane);
+  if (place.channelId !== channelId || place.focusedMessage !== focusedMessage) {
+    setPlace({ channelId, focusedMessage });
+    if (isCovered) setWantsDetails(false);
+  }
+  return { showsDetails, setWantsDetails, hasSidePane, isCovered };
+}
+
+function ConversationPane(props: {
+  readonly view: ChatStreamViewProps;
+  readonly chat: ReturnType<typeof resolveActiveChat>;
   readonly showsDetails: boolean;
-  readonly openThread: ReturnType<typeof resolveOpenThread>;
+  /** In a narrow window the pane beside a conversation lies over it. */
+  readonly hasSidePane: boolean;
+  readonly isCovered: boolean;
+  readonly conversationRef: React.RefObject<HTMLDivElement | null>;
   readonly actions: ChatMessageActions;
   readonly composerRef: React.RefObject<HTMLTextAreaElement | null>;
-  readonly onSelectConversation: (id: string) => void;
   readonly onToggleDetails: () => void;
-  readonly onCloseThread: () => void;
 }) {
-  const { view, meta, openThread } = props;
-  const conversationRef = useRef<HTMLDivElement>(null);
-  const isCovered = useIsCovered(conversationRef, openThread !== undefined);
+  const { view, chat, composerRef } = props;
+  const { channelId } = chat;
   return (
-    <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
-      <div
-        ref={conversationRef}
-        className={`flex min-w-0 flex-1 flex-col overflow-hidden ${openThread === undefined ? "" : "@max-[700px]/chat:invisible"}`}
-      >
-        <ChatHeaderBar
-          activeDm={meta.activeDm}
-          channelId={meta.channelId}
-          channelName={meta.channelName}
-          subtitle={meta.workspaceName}
-          showsDetails={props.showsDetails}
-          onOpenSearch={view.onOpenSearch}
-          onToggleDetails={props.onToggleDetails}
-        />
-        <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <div className="@container flex min-w-0 flex-1 flex-col overflow-hidden">
-            <ChatMessagesTimeline
-              channelId={meta.channelId}
-              isLoaded={view.channelDetails?.channelId === meta.channelId}
-              isCovered={isCovered}
-              messages={view.messages}
-              focusedMessage={view.focusedMessage}
-              actions={props.actions}
-              hasConversations={view.channels.length + view.directMessages.length > 0}
-              hasOlderMessages={view.hasOlderMessages}
-              onLoadOlder={view.onLoadOlderMessages}
-              onOpenSources={view.onOpenSources}
-            />
-            {meta.channelId.length > 0 && (
-              <LockedComposerBar
-                key={meta.channelId}
-                isChat
-                draftKey={chatDraftKey(meta.channelId)}
-                inputRef={props.composerRef}
-                placeholder={`Message ${meta.channelName}...`}
-                lockedAccount=""
-                allowSend={view.allowSend}
-                onEnableSend={view.onEnableSend}
-                onSend={(body, _recipients, _files, sendId) =>
-                  view.onSendChatMessage({ sendId, channelId: meta.channelId, body })
-                }
-              />
-            )}
-          </div>
-          {props.showsDetails && view.channelDetails !== null && (
-            <ChatDetailsInspector
-              details={view.channelDetails}
-              onStartDm={props.onSelectConversation}
-            />
-          )}
-        </div>
-      </div>
-      {openThread !== undefined && (
-        <ChatThreadDrawer
-          key={openThread.parentId}
-          channelId={meta.channelId}
-          channelName={meta.channelName}
-          {...openThread}
-          focusedMessage={view.focusedMessage}
-          revision={view.revision}
+    <div
+      ref={props.conversationRef}
+      className={`@container flex min-w-0 flex-1 flex-col overflow-hidden ${props.hasSidePane ? "@max-[700px]/chat:invisible" : ""}`}
+    >
+      <ChatHeaderBar
+        activeDm={chat.activeDm}
+        channelId={channelId}
+        channelName={chat.channelName}
+        subtitle={chat.workspaceName}
+        showsDetails={props.showsDetails}
+        onOpenSearch={view.onOpenSearch}
+        onToggleDetails={props.onToggleDetails}
+      />
+      <ChatMessagesTimeline
+        channelId={channelId}
+        isLoaded={chat.details !== undefined}
+        isCovered={props.isCovered}
+        messages={view.messages}
+        focusedMessage={view.focusedMessage}
+        actions={props.actions}
+        hasConversations={view.channels.length + view.directMessages.length > 0}
+        hasOlderMessages={view.hasOlderMessages}
+        onLoadOlder={view.onLoadOlderMessages}
+        onOpenSources={view.onOpenSources}
+      />
+      {channelId.length > 0 && (
+        <LockedComposerBar
+          key={channelId}
+          isChat
+          draftKey={chatDraftKey(channelId)}
+          inputRef={composerRef}
+          placeholder={`Message ${chat.channelName}...`}
+          lockedAccount=""
           allowSend={view.allowSend}
-          actions={props.actions}
-          messageBoxRef={props.composerRef}
           onEnableSend={view.onEnableSend}
-          onSendReply={view.onSendChatMessage}
-          onClose={props.onCloseThread}
+          onSend={(body, _recipients, _files, sendId) =>
+            view.onSendChatMessage({ sendId, channelId, body })
+          }
         />
       )}
-    </main>
+    </div>
   );
 }
 
-/** Live Teams & Slack chat workspace with chat-native New Message picker and composer focus. */
+/** Teams and Slack conversations: the list, the picked one, and its thread or details beside it. */
 export function ChatStreamView(props: ChatStreamViewProps) {
-  const isWideWindow = useIsWideWindow();
-  const [detailsChoice, setDetailsChoice] = useState<boolean | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const meta = resolveActiveChatMeta(props);
-  useOpenedConversation(meta.channelId);
-  const openThread = meta.channelId.length > 0 ? resolveOpenThread(props) : undefined;
-  const showsDetails =
-    (detailsChoice ?? isWideWindow) &&
-    openThread === undefined &&
-    meta.activeDm === null &&
-    props.channelDetails?.channelId === meta.channelId;
+  const conversationRef = useRef<HTMLDivElement>(null);
+  const chat = resolveActiveChat(props);
+  const { channelId, details } = chat;
+  useOpenedConversation(channelId);
+  const openThread = channelId.length > 0 ? resolveOpenThread(props) : undefined;
+  const { showsDetails, setWantsDetails, hasSidePane, isCovered } = useSidePane({
+    view: props,
+    chat,
+    hasThread: openThread !== undefined,
+    conversationRef,
+  });
 
   const selectConversation = (id: string) => {
     props.onSelectThreadParent(null);
@@ -184,7 +187,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     else setPickerOpen(true);
   };
   const actions: ChatMessageActions = {
-    onOpenThread: meta.hasThreads ? props.onSelectThreadParent : undefined,
+    onOpenThread: chat.hasThreads ? props.onSelectThreadParent : undefined,
     onToggleReaction: props.onToggleReaction,
     onOpenChannel: writeInConversation,
   };
@@ -194,27 +197,53 @@ export function ChatStreamView(props: ChatStreamViewProps) {
       <ChatListPane
         channels={props.channels}
         directMessages={props.directMessages}
-        activeChannelId={meta.channelId}
-        activeDmId={meta.activeDm?.id ?? null}
+        activeChannelId={channelId}
+        activeDmId={chat.isDirectMessage ? channelId : null}
         onSelectChannel={selectConversation}
         onSelectDm={selectConversation}
         onOpenSearch={props.onOpenSearch}
         onOpenCompose={handleNewChatMessage}
       />
-      <ChatMainCanvas
-        view={props}
-        meta={meta}
-        showsDetails={showsDetails}
-        openThread={openThread}
-        actions={actions}
-        composerRef={composerRef}
-        onSelectConversation={selectConversation}
-        onToggleDetails={() => {
-          props.onSelectThreadParent(null);
-          setDetailsChoice(!showsDetails);
-        }}
-        onCloseThread={() => props.onSelectThreadParent(null)}
-      />
+      <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
+        <ConversationPane
+          view={props}
+          chat={chat}
+          showsDetails={showsDetails}
+          hasSidePane={hasSidePane}
+          isCovered={isCovered}
+          conversationRef={conversationRef}
+          actions={actions}
+          composerRef={composerRef}
+          onToggleDetails={() => {
+            props.onSelectThreadParent(null);
+            setWantsDetails(!showsDetails);
+          }}
+        />
+        {showsDetails && details !== undefined && (
+          <ChatDetailsInspector
+            details={details}
+            messageBoxRef={composerRef}
+            onOpenChat={selectConversation}
+            onClose={() => setWantsDetails(false)}
+          />
+        )}
+        {openThread !== undefined && (
+          <ChatThreadDrawer
+            key={openThread.parentId}
+            channelId={channelId}
+            channelName={chat.channelName}
+            {...openThread}
+            focusedMessage={props.focusedMessage}
+            revision={props.revision}
+            allowSend={props.allowSend}
+            actions={actions}
+            messageBoxRef={composerRef}
+            onEnableSend={props.onEnableSend}
+            onSendReply={props.onSendChatMessage}
+            onClose={() => props.onSelectThreadParent(null)}
+          />
+        )}
+      </main>
       {pickerOpen && (
         <ChatPickerModal
           channels={props.channels}
