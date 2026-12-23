@@ -2,7 +2,7 @@
 import * as NodeFS from "node:fs";
 
 import { findAttachmentSidecar } from "./attachmentSidecar.ts";
-import { htmlToParagraphs, withoutComments } from "./htmlText.ts";
+import { decodeEntities, htmlToParagraphs, withoutComments } from "./htmlText.ts";
 import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 import {
   contentIdKey,
@@ -253,9 +253,9 @@ function markShownPictures(
   attachments: ReadonlyArray<ParsedEmlxAttachment>,
   html: string,
 ): ReadonlyArray<ParsedEmlxAttachment> {
-  const shown = new Set(
-    Array.from(withoutComments(html).matchAll(PICTURE_LINK_RE), ([, id = ""]) => contentIdKey(id)),
-  );
+  if (attachments.every((att) => att.contentId === undefined)) return attachments;
+  const links = decodeEntities(withoutComments(html)).matchAll(PICTURE_LINK_RE);
+  const shown = new Set(Array.from(links, ([, id = ""]) => contentIdKey(id)));
   return attachments.map((att) => {
     const isShown = att.contentId !== undefined && shown.has(contentIdKey(att.contentId));
     return isShown && att.mimeType.startsWith("image/") ? { ...att, isInline: true } : att;

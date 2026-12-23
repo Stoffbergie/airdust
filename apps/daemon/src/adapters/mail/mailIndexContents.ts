@@ -20,6 +20,8 @@ export interface MailIndexContents {
   readonly accounts: ReadonlyMap<string, ResolvedAppleMailAccount>;
   readonly envelopes: ReadonlyArray<MailEnvelopeRecord>;
   readonly newestRowId: number;
+  /** When Apple Mail had last written to its index before it was read. */
+  readonly writtenAt: number;
   /** What the folder list shows, to notice a change to it. */
   readonly folders: string;
   readonly locateBody: (env: MailEnvelopeRecord) => string | undefined;
@@ -37,6 +39,7 @@ export function readMailIndex(
   storedRows: ReadonlyArray<StoredMailIdentity>,
   awaited: ReadonlyArray<StoredMailIdentity>,
 ): MailIndexContents {
+  const writtenAt = readIndexWrittenAt(found.indexPath);
   const contents = withEnvelopeIndex(
     found.indexPath,
     (db) => ({
@@ -52,6 +55,7 @@ export function readMailIndex(
     accounts,
     envelopes,
     newestRowId,
+    writtenAt,
     folders: JSON.stringify(discoverMailFolders(found.mailRoot)),
     locateBody: (env) =>
       resolveEmlxPath({
@@ -70,6 +74,13 @@ export function readMailIndex(
       return bodyRef?.startsWith(mailbox) === true && !bodyRef.endsWith(".partial.emlx");
     },
   };
+}
+
+function readIndexWrittenAt(indexPath: string): number {
+  const times = [indexPath, `${indexPath}-wal`].map(
+    (path) => NodeFS.statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0,
+  );
+  return Math.max(...times);
 }
 
 /** Changes whenever Apple Mail has written to its index. */

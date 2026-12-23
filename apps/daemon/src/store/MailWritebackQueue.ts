@@ -265,8 +265,11 @@ export function forgetFinishedMailMove(store: StoreDb, inboxId: string): void {
     .run(inboxId);
 }
 
-/** Clears finished moves and shows mail that is still in the inbox. Returns whether any were. */
-export function settleFinishedMailMoves(store: StoreDb, indexReadAt: number): boolean {
+/**
+ * Clears finished moves and shows mail that is still in the inbox, once Apple Mail has written its
+ * index after the move. Until then the index has the mail where it was. Returns whether any were.
+ */
+export function settleFinishedMailMoves(store: StoreDb, indexWrittenAt: number): boolean {
   const finished = `SELECT inbox_id FROM mail_writeback
     WHERE aspect = 'move' AND state = 'moved'
       AND (run_at < ? OR inbox_id NOT IN (SELECT id FROM inbox_items))`;
@@ -275,12 +278,12 @@ export function settleFinishedMailMoves(store: StoreDb, indexReadAt: number): bo
       `UPDATE local_triage_intent SET state = 'open', snoozed_until = NULL, snooze_label = NULL
        WHERE inbox_id IN (${finished})`,
     )
-    .run(indexReadAt);
+    .run(indexWrittenAt);
   store.db
     .prepare(`UPDATE inbox_items SET state = 'open', rev = rev + 1 WHERE id IN (${finished})`)
-    .run(indexReadAt);
+    .run(indexWrittenAt);
   const cleared = store.db
     .prepare(`DELETE FROM mail_writeback WHERE aspect = 'move' AND inbox_id IN (${finished})`)
-    .run(indexReadAt);
+    .run(indexWrittenAt);
   return cleared.changes > 0;
 }
