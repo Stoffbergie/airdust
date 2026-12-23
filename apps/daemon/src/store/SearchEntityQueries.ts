@@ -36,7 +36,7 @@ export function buildVisibleItemCondition(table: "i" | "a"): string {
   return `(${table}.source NOT IN ('teams', 'slack')
     OR ${table}.container_id IN (SELECT id FROM containers WHERE is_included = 1))
     AND NOT (${table}.source = 'mail' AND ${table}.thread_id IN (
-      SELECT thread_id FROM inbox_items WHERE state = 'deleted'))`;
+      SELECT thread_id FROM inbox_items WHERE state = 'deleted' AND kind = 'mail'))`;
 }
 
 function matchesEvent(row: CalendarSearchRow, foldedTerms: ReadonlyArray<string>): boolean {
