@@ -38,6 +38,23 @@ export const InboxTriageState = Schema.Literals([
 ]);
 export type InboxTriageState = typeof InboxTriageState.Type;
 
+/** Where an inbox item sits, enough to put it back exactly where it was. */
+export const InboxPlace = Schema.Struct({
+  state: InboxTriageState,
+  snoozedUntil: Schema.optional(Schema.Number),
+  snoozeLabel: Schema.optional(Schema.String),
+});
+export type InboxPlace = typeof InboxPlace.Type;
+
+/** Outcome of moving an inbox item, including whether Apple Mail will follow. */
+export const InboxTriageResult = Schema.Struct({
+  ok: Schema.Literal(true),
+  state: InboxTriageState,
+  previous: InboxPlace,
+  mail: Schema.optional(Schema.Literals(["queued", "local", "blocked"])),
+});
+export type InboxTriageResult = typeof InboxTriageResult.Type;
+
 /** Narrow hot row projected into the Unified Inbox list. */
 export const InboxItemView = Schema.Struct({
   id: Schema.String,

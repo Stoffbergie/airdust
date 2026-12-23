@@ -2,6 +2,7 @@
 import * as NodeFS from "node:fs";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
+import { settleFinishedMailMoves } from "../store/MailWritebackQueue.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readEmlxFile } from "./mail/emlxParser.ts";
@@ -255,7 +256,7 @@ function applySyncedMailBatch(
     for (const messages of byConv.values()) {
       upsertMailInboxRow(store, { messages, nowMs, startMode, cutoffMs, isFixture });
     }
-    reconcileRemovedMailRows(store, membership);
+    reconcileRemovedMailRows(store, membership, nowMs);
     if (!isFixture) pruneRemovedMailAccounts(store, syncedAccountIds);
   });
 }
@@ -280,6 +281,7 @@ export function syncMailFromDisk(
   const nextSnapshot = captureSparseMailSnapshot(foundIndex.indexPath);
   if (options.force !== true && isSnapshotUnchanged(store, nextSnapshot)) {
     lastMailFileStamps.set(store, fileStamp);
+    if (settleFinishedMailMoves(store, options.nowMs)) store.bumpRevision();
     return isFixture ? 0 : retryMissingMailBodies(store, options.nowMs, options.mailRoot);
   }
   const discoveredAccounts = discoverAppleMailAccounts(foundIndex.indexPath);

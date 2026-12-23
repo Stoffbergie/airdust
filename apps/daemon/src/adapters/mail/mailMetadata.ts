@@ -10,7 +10,7 @@ import {
   extractEmailAliasAddresses,
   extractPlistEmails,
 } from "./appleAccountsPlist.ts";
-import { decodeUrlSegment } from "./envelopeReader.ts";
+import { decodeUrlSegment, isInboxPath } from "./mailPaths.ts";
 
 /** Full non-deleted and inbox-active message ROWID sets from Apple Mail's `Envelope Index`. */
 export interface MailMembershipSets {
@@ -230,7 +230,6 @@ export function discoverAppleMailAccounts(
   return result;
 }
 
-const INBOX_PATH_RE = /(?:^|\/)inbox(?:\.mbox)?$/i;
 const PURGED_MAILBOX_PATTERN =
   /(?:^|\/)(?:\[gmail\]\/)?(?:trash|deleted messages|deleted items|bin|junk|spam|bulk|junk email|drafts?)(?:\.mbox)?$/i;
 
@@ -250,7 +249,7 @@ function collectMailboxGroups(db: DatabaseSync): {
     if (PURGED_MAILBOX_PATTERN.test(decodedPath)) continue;
     const mbId = Math.trunc(mb.id);
     survivingIds.push(mbId);
-    if (INBOX_PATH_RE.test(decodedPath)) inboxIds.push(mbId);
+    if (isInboxPath(decodedPath)) inboxIds.push(mbId);
   }
   return { survivingIds, inboxIds };
 }

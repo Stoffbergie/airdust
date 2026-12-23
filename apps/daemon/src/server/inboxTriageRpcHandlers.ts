@@ -1,0 +1,113 @@
+import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
+
+import {
+  markInboxItemRead,
+  setInboxItemState,
+  toggleInboxItemFlag,
+} from "../store/InboxMutations.ts";
+import { dropWaitingMailMove } from "../store/MailWritebackQueue.ts";
+import { sqlGet } from "../store/queryRows.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { applyInboxUndo, optStr, str } from "./rpcHelpers.ts";
+
+type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+
+const MAIL_MOVE_BY_STATE: Readonly<Record<string, "archive" | "trash" | undefined>> = {
+  archived: "archive",
+  deleted: "trash",
+};
+
+/** Has Apple Mail follow an item to where it is now, when that is somewhere Apple Mail knows. */
+function recordMailMove(
+  ctx: DaemonRpcContext,
+  id: string,
+  state: InboxTriageState,
+): InboxTriageResult["mail"] {
+  const action = MAIL_MOVE_BY_STATE[state];
+  return action === undefined ? undefined : ctx.mailTriage?.record(id, action);
+}
+
+function moveInboxItem(
+  ctx: DaemonRpcContext,
+  place: InboxPlace & { readonly id: string },
+): InboxTriageResult {
+  const moved = ctx.store.transaction(() => {
+    if (ctx.mailTriage?.cancelMove(place.id) === false) {
+      throw new Error("Apple Mail is already moving that message");
+    }
+    const previous = setInboxItemState(ctx.store, place);
+    if (previous === undefined) throw new Error("That item is no longer in Airdust");
+    const mail = recordMailMove(ctx, place.id, place.state);
+    if (place.state === "archived" && mail === "local") {
+      dropWaitingMailMove(ctx.store, place.id, "trash");
+    }
+    return { previous, mail };
+  });
+  ctx.onMutate();
+  return { ok: true, state: place.state, ...moved };
+}
+
+/** Refuses the undo of a move once its item has changed, and keeps that move from Apple Mail. */
+function refuseOutdatedUndo(ctx: DaemonRpcContext, id: string, expected: string | undefined): void {
+  if (expected === undefined) return;
+  const current = sqlGet<{ readonly state: string }>(
+    ctx.store.db,
+    `SELECT state FROM local_triage_intent WHERE inbox_id = ?`,
+    id,
+  );
+  if (current?.state === expected) return;
+  const action = MAIL_MOVE_BY_STATE[expected];
+  if (action !== undefined) dropWaitingMailMove(ctx.store, id, action);
+  throw new Error("That message has changed since, so it stays where it is");
+}
+
+/** Inbox triage RPCs: every way an inbox item moves, is marked, or is brought back. */
+export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "inbox.settle": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "settled" }),
+  "inbox.archive": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "archived" }),
+  "inbox.delete": (ctx, p) => moveInboxItem(ctx, { id: str(p, "id"), state: "deleted" }),
+  "inbox.snooze": (ctx, p) =>
+    moveInboxItem(ctx, {
+      id: str(p, "id"),
+      state: "snoozed",
+      snoozeLabel: str(p, "label", "Later today"),
+      snoozedUntil: typeof p["wakeAt"] === "number" ? p["wakeAt"] : undefined,
+    }),
+  "inbox.markRead": (ctx, p) => {
+    const id = str(p, "id");
+    const changed = ctx.store.transaction(() => {
+      if (!markInboxItemRead(ctx.store, id)) return false;
+      ctx.mailTriage?.record(id, "markRead");
+      return true;
+    });
+    if (changed) ctx.onMutate();
+    return { ok: true };
+  },
+  "inbox.flag": (ctx, p) => {
+    const id = str(p, "id");
+    ctx.store.transaction(() => {
+      toggleInboxItemFlag(ctx.store, id);
+      const row = sqlGet<{ readonly flagged: number }>(
+        ctx.store.db,
+        `SELECT flagged FROM inbox_items WHERE id = ?`,
+        id,
+      );
+      if (row === undefined) throw new Error("That item is no longer in Airdust");
+      ctx.mailTriage?.record(id, row.flagged === 1 ? "flag" : "unflag");
+    });
+    ctx.onMutate();
+    return { ok: true };
+  },
+  "inbox.undo": (ctx, p) => {
+    const id = str(p, "id");
+    refuseOutdatedUndo(ctx, id, optStr(p, "expected"));
+    ctx.store.transaction(() => {
+      if (ctx.mailTriage?.cancelMove(id) === false) {
+        throw new Error("Already moved in Apple Mail. Move it back there to see it here");
+      }
+      recordMailMove(ctx, id, applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState));
+    });
+    ctx.onMutate();
+    return { ok: true };
+  },
+};

@@ -1,6 +1,12 @@
-import type { CalendarEventMutationInput, InboxItemView, MailFolderKind } from "@airdust/contracts";
+import type {
+  CalendarEventMutationInput,
+  InboxItemView,
+  InboxPlace,
+  MailFolderKind,
+} from "@airdust/contracts";
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
+import type { setInboxItemState } from "../store/InboxMutations.ts";
 import { queryMailItemsByStates } from "../store/InboxQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -146,13 +152,31 @@ export function listMailFolderRpc(
   });
 }
 
+const RESTORABLE_STATES = ["open", "settled", "archived", "deleted", "snoozed"] as const;
+
+function readRestorePlace(value: unknown): InboxPlace {
+  const place = typeof value === "object" && value !== null ? value : {};
+  const requested = "state" in place ? place.state : undefined;
+  const state = RESTORABLE_STATES.find((known) => known === requested) ?? "open";
+  if (state !== "snoozed") return { state };
+  const wakeAt = "snoozedUntil" in place ? place.snoozedUntil : undefined;
+  const label = "snoozeLabel" in place ? place.snoozeLabel : undefined;
+  return {
+    state,
+    snoozedUntil: typeof wakeAt === "number" ? wakeAt : undefined,
+    snoozeLabel: typeof label === "string" ? label : undefined,
+  };
+}
+
+/** Puts an item back where a move took it from, and returns the state it has again. */
 export function applyInboxUndo(
   store: StoreDb,
   p: Record<string, unknown>,
   nowMs: number,
-  setState: (s: StoreDb, input: { readonly id: string; readonly state: "open" }) => void,
-): void {
+  setState: typeof setInboxItemState,
+): InboxPlace["state"] {
   const id = str(p, "id");
+  const place = readRestorePlace(p["restore"]);
   const outboxId = optStr(p, "outboxId");
   store.transaction(() => {
     if (outboxId !== undefined) {
@@ -170,9 +194,12 @@ export function applyInboxUndo(
         throw new Error("Message is already being sent or has already been sent");
       }
     }
-    setState(store, { id, state: "open" });
+    if (setState(store, { id, ...place }) === undefined) {
+      throw new Error("That item is no longer in Airdust");
+    }
     store.db
       .prepare(`UPDATE drafts SET state = 'pending_review', updated_at = ? WHERE inbox_id = ?`)
       .run(nowMs, id);
   });
+  return place.state;
 }

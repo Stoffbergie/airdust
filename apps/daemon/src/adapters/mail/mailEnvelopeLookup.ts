@@ -1,16 +1,39 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { DatabaseSync } from "node:sqlite";
 
-import { decodeUrlSegment, findEnvelopeIndex } from "./mailPaths.ts";
+import { sqlAll } from "../../store/queryRows.ts";
+import {
+  identifyEnvelopeRow,
+  type MailEnvelopeIdentity,
+  type RawEnvelopeIdentity,
+} from "./envelopeReader.ts";
+import { isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
+import { decodeUrlSegment, findEnvelopeIndex, isInboxPath } from "./mailPaths.ts";
 
-/** Resolved Apple Mail mailbox location for a live Envelope Index message row. */
+/** Where Apple Mail keeps a stored message now, under the number it has there now. */
 export interface MailScriptTarget {
+  readonly message: StoredMailIdentity;
   readonly rowId: string;
   readonly accountUuid: string;
   readonly mailboxPath: ReadonlyArray<string>;
   readonly isLocal: boolean;
   readonly isGmail: boolean;
+  readonly isInInbox: boolean;
+  readonly hasArchive: boolean;
 }
+
+/** Mailbox names mail accounts use for their archive in different languages, in the order tried. */
+export const ARCHIVE_MAILBOX_NAMES = [
+  "Archive",
+  "Archives",
+  "Archiv",
+  "Archief",
+  "Argief",
+  "Archivo",
+  "Archivio",
+  "Arquivo",
+  "Arkiv",
+] as const;
 
 function parseMailboxUrlForScript(url: string): {
   readonly accountUuid: string;
@@ -34,41 +57,161 @@ function parseMailboxUrlForScript(url: string): {
   return { accountUuid, mailboxPath, isLocal, isGmail };
 }
 
-/** Looks up live Apple Mail mailbox targets for numeric row IDs directly in `Envelope Index`. */
-export function lookupMailScriptTargets(
-  rowIds: ReadonlyArray<string>,
-  overrideIndexPath?: string,
+function toMailboxName(mailboxPath: ReadonlyArray<string>): string {
+  return mailboxPath.join("/").replace(/\.mbox$/i, "");
+}
+
+function readLabelledInboxRows(
+  db: DatabaseSync,
+  rowIds: ReadonlyArray<number>,
+  inboxIds: ReadonlySet<number>,
+): Set<number> {
+  const hasLabels =
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'labels'`).get() !==
+    undefined;
+  if (!hasLabels) return new Set();
+  const rows = db
+    .prepare(
+      `SELECT message_id AS rowId, mailbox_id AS mailboxId FROM labels
+       WHERE message_id IN (${rowIds.map(() => "?").join(", ")})`,
+    )
+    .all(...rowIds) as Array<{ readonly rowId: number; readonly mailboxId: number }>;
+  return new Set(rows.filter((row) => inboxIds.has(row.mailboxId)).map((row) => row.rowId));
+}
+
+function readMailboxRoles(db: DatabaseSync): {
+  readonly inboxIds: ReadonlySet<number>;
+  readonly accountsWithArchive: ReadonlySet<string>;
+} {
+  const inboxIds = new Set<number>();
+  const accountsWithArchive = new Set<string>();
+  const gmailAccounts = new Set<string>();
+  for (const row of db
+    .prepare(`SELECT ROWID AS id, url FROM mailboxes WHERE url IS NOT NULL`)
+    .all() as Array<{ readonly id: number; readonly url: string }>) {
+    const parsed = parseMailboxUrlForScript(row.url);
+    if (parsed === null) continue;
+    const path = toMailboxName(parsed.mailboxPath);
+    if (isInboxPath(path)) inboxIds.add(row.id);
+    if (parsed.isGmail) gmailAccounts.add(parsed.accountUuid);
+    if (ARCHIVE_MAILBOX_NAMES.some((name) => name === path)) {
+      accountsWithArchive.add(parsed.accountUuid);
+    }
+  }
+  return { inboxIds, accountsWithArchive: accountsWithArchive.difference(gmailAccounts) };
+}
+
+function readEnvelopeIdentities(
+  db: DatabaseSync,
+  condition: string,
+  values: ReadonlyArray<number | string>,
+): Array<MailEnvelopeIdentity> {
+  return sqlAll<RawEnvelopeIdentity>(
+    db,
+    `SELECT m.ROWID AS rowId, m.global_message_id AS globalId, m.date_received AS dateReceived,
+            mb.url AS mailboxUrl, coalesce(a.address, '') AS senderEmail,
+            coalesce(mgd.message_id_header, '') AS rfcMessageId
+     FROM messages m
+     JOIN mailboxes mb ON mb.ROWID = m.mailbox
+     LEFT JOIN addresses a ON a.ROWID = m.sender
+     LEFT JOIN message_global_data mgd ON mgd.ROWID = m.global_message_id
+     WHERE m.deleted = 0 AND ${condition}`,
+    JSON.stringify(values),
+  ).flatMap((row) => identifyEnvelopeRow(row) ?? []);
+}
+
+/** Reads what Apple Mail has now under some numbers, whichever mailbox it is in. */
+function readEnvelopesByRowId(
+  db: DatabaseSync,
+  rowIds: ReadonlyArray<number>,
+): Array<MailEnvelopeIdentity> {
+  return readEnvelopeIdentities(db, `m.ROWID IN (SELECT value FROM json_each(?))`, rowIds);
+}
+
+/** Reads every copy Apple Mail has now of some messages, whichever mailbox it is in. */
+function readEnvelopesByMessageId(
+  db: DatabaseSync,
+  messageIds: ReadonlyArray<string>,
+): Array<MailEnvelopeIdentity> {
+  return readEnvelopeIdentities(
+    db,
+    `m.global_message_id IN (
+       SELECT ROWID FROM message_global_data
+       WHERE message_id_header IN (SELECT value FROM json_each(?)))`,
+    messageIds,
+  );
+}
+
+/** Everything in the index that may be one of the messages, by number or else by Message-ID. */
+function readCandidates(
+  db: DatabaseSync,
+  messages: ReadonlyArray<StoredMailIdentity>,
+): Array<MailEnvelopeIdentity> {
+  const numbered = readEnvelopesByRowId(
+    db,
+    messages.map((stored) => Number(stored.external_id)),
+  );
+  const envByRowId = new Map(numbered.map((env) => [env.rowId, env]));
+  const renumbered = messages.filter((stored) => {
+    const env = envByRowId.get(Number(stored.external_id));
+    return env === undefined || !isSameMessage(stored, env);
+  });
+  if (renumbered.length === 0) return numbered;
+  const copies = readEnvelopesByMessageId(
+    db,
+    renumbered.map((stored) => stored.global_key),
+  );
+  return [...numbered, ...copies.filter((env) => !envByRowId.has(env.rowId))];
+}
+
+function readScriptTargets(
+  db: DatabaseSync,
+  messages: ReadonlyArray<StoredMailIdentity>,
 ): Array<MailScriptTarget> {
-  const numericIds = rowIds.filter((id) => /^\d{1,18}$/.test(id)).map((id) => Number(id));
-  if (numericIds.length === 0) return [];
+  const { inboxIds, accountsWithArchive } = readMailboxRoles(db);
+  const candidates = readCandidates(db, messages);
+  const labelledInbox = readLabelledInboxRows(
+    db,
+    candidates.map((env) => env.rowId),
+    inboxIds,
+  );
+  const located = candidates.flatMap((env) => {
+    const mailbox = parseMailboxUrlForScript(env.mailboxUrl);
+    if (mailbox === null) return [];
+    const isInInbox =
+      isInboxPath(toMailboxName(mailbox.mailboxPath)) || labelledInbox.has(env.rowId);
+    const hasArchive = accountsWithArchive.has(mailbox.accountUuid);
+    return [{ env, target: { ...mailbox, rowId: String(env.rowId), isInInbox, hasArchive } }];
+  });
+  const takenRowIds = new Set<string>();
+  return messages.flatMap((message) => {
+    const copies = located
+      .filter(({ env, target }) => !takenRowIds.has(target.rowId) && isSameMessage(message, env))
+      .map(({ target }) => target);
+    const target =
+      copies.find((copy) => copy.rowId === message.external_id) ??
+      copies.find((copy) => copy.isInInbox) ??
+      copies[0];
+    if (target === undefined) return [];
+    takenRowIds.add(target.rowId);
+    return [{ ...target, message }];
+  });
+}
+
+/**
+ * Finds where Apple Mail keeps stored messages now, leaving out those it no longer has. Undefined
+ * when its index cannot be found.
+ */
+export function lookupMailScriptTargets(
+  messages: ReadonlyArray<StoredMailIdentity>,
+  overrideIndexPath?: string,
+): Array<MailScriptTarget> | undefined {
+  if (messages.length === 0) return [];
   const indexPath = overrideIndexPath ?? findEnvelopeIndex()?.indexPath;
-  if (indexPath === undefined) return [];
+  if (indexPath === undefined) return undefined;
   const db = new DatabaseSync(indexPath, { readOnly: true, timeout: 1500 });
   try {
-    const placeholders = numericIds.map(() => "?").join(", ");
-    const rows = db
-      .prepare(
-        `SELECT m.ROWID AS rowId, mb.url AS mailboxUrl
-         FROM messages m
-         JOIN mailboxes mb ON mb.ROWID = m.mailbox
-         WHERE m.ROWID IN (${placeholders}) AND m.deleted = 0`,
-      )
-      .all(...numericIds) as Array<{ readonly rowId: number; readonly mailboxUrl: string }>;
-    const targets: Array<MailScriptTarget> = [];
-    for (const row of rows) {
-      const parsed = parseMailboxUrlForScript(row.mailboxUrl);
-      if (parsed === null) continue;
-      targets.push({
-        rowId: String(row.rowId),
-        accountUuid: parsed.accountUuid,
-        mailboxPath: parsed.mailboxPath,
-        isLocal: parsed.isLocal,
-        isGmail: parsed.isGmail,
-      });
-    }
-    return targets;
-  } catch {
-    return [];
+    return readScriptTargets(db, messages);
   } finally {
     db.close();
   }

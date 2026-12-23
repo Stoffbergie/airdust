@@ -9,12 +9,12 @@ import type {
   RsvpHorizonView,
 } from "@airdust/contracts";
 
+import { type InboxMove, moveInboxItem, undoInboxMove } from "./inboxMoves.ts";
 import {
   createAgentAndSourceActions,
   createCalendarActions,
   runRpcWithToast,
   toastRpcError,
-  undoInboxItem,
 } from "./workspaceActionHelpers.ts";
 import { createChatActions } from "./workspaceChatActions.ts";
 import type { NavSection } from "./workspaceTypes.ts";
@@ -22,7 +22,6 @@ import type { NavSection } from "./workspaceTypes.ts";
 /** Context needed to create daemon-backed workspace action dispatchers. */
 export interface WorkspaceActionContext {
   readonly allowSend: boolean;
-  readonly allowWriteback: boolean;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly agents: ReadonlyArray<AgentConnectionView>;
   readonly refreshSnapshot: () => Promise<void>;
@@ -152,36 +151,23 @@ function clearRemovedSelection(ctx: WorkspaceActionContext, removedId: string): 
 }
 
 function createInboxAndMailActions(ctx: WorkspaceActionContext) {
-  const runRemoval = (
-    id: string,
-    method: string,
-    params: Record<string, unknown>,
-    toastText: string,
-  ) => {
-    void runRpcWithToast(ctx, { method, params, toastText, undo: { inboxId: id } }).then((ok) => {
+  const runMove = (id: string, move: InboxMove) => {
+    void moveInboxItem(ctx, id, move).then((ok) => {
       if (ok) clearRemovedSelection(ctx, id);
     });
   };
   return {
-    settleItem: (id: string) => runRemoval(id, "inbox.settle", { id }, "Settled locally"),
-    archiveItem: (id: string) =>
-      runRemoval(
-        id,
-        "inbox.archive",
-        { id },
-        ctx.allowWriteback ? "Archived (syncing to Mail)" : "Archived locally",
-      ),
-    deleteItem: (id: string) =>
-      runRemoval(
-        id,
-        "inbox.delete",
-        { id },
-        ctx.allowWriteback ? "Deleted (syncing to Mail)" : "Removed from inbox",
-      ),
-    restoreToInbox: (id: string) => void undoInboxItem(ctx, id),
+    settleItem: (id: string) => runMove(id, { method: "inbox.settle", doneText: "Settled" }),
+    archiveItem: (id: string) => runMove(id, { method: "inbox.archive", doneText: "Archived" }),
+    deleteItem: (id: string) => runMove(id, { method: "inbox.delete", doneText: "Deleted" }),
+    restoreToInbox: (id: string) => void undoInboxMove(ctx, { id }),
     toggleFlag: (id: string) => void runRpcWithToast(ctx, { method: "inbox.flag", params: { id } }),
     snoozeItem: (id: string, label: string, wakeAt?: number) =>
-      runRemoval(id, "inbox.snooze", { id, label, wakeAt }, `Snoozed until ${label}`),
+      runMove(id, {
+        method: "inbox.snooze",
+        doneText: `Snoozed until ${label}`,
+        params: { label, wakeAt },
+      }),
     stageMailReply: (input: StageMailReplyInput): Promise<boolean> => runStageMailReply(ctx, input),
     stageNewMail: (input: StageNewMailInput): Promise<boolean> => runStageNewMail(ctx, input),
     cancelOutboxItem: (outboxId: string, inboxId?: string): Promise<void> =>
@@ -216,7 +202,7 @@ function createDraftActions(ctx: WorkspaceActionContext) {
               action: {
                 label: "Undo",
                 onAction: () => {
-                  void undoInboxItem(ctx, inboxId, res?.outboxId);
+                  void undoInboxMove(ctx, { id: inboxId, outboxId: res?.outboxId });
                 },
               },
             },

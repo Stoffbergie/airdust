@@ -1,19 +1,38 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
+import type { InboxPlace } from "@airdust/contracts";
+
+import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-/** Updates local inbox triage state (`settled`, `archived`, `deleted`, `snoozed`, or `open` undo). */
+function readInboxPlace(store: StoreDb, id: string): InboxPlace | undefined {
+  const row = sqlGet<{
+    readonly state: InboxPlace["state"];
+    readonly snoozed_until: number | null;
+    readonly snooze_label: string | null;
+  }>(
+    store.db,
+    `SELECT i.state, t.snoozed_until, t.snooze_label FROM inbox_items i
+     LEFT JOIN local_triage_intent t ON t.inbox_id = i.id WHERE i.id = ?`,
+    id,
+  );
+  if (row === undefined) return undefined;
+  if (row.state !== "snoozed") return { state: row.state };
+  return {
+    state: row.state,
+    snoozedUntil: row.snoozed_until ?? undefined,
+    snoozeLabel: row.snooze_label ?? undefined,
+  };
+}
+
+/** Moves an inbox item and returns where it was, or undefined when Airdust has no such item. */
 export function setInboxItemState(
   store: StoreDb,
-  options: {
-    readonly id: string;
-    readonly state: "open" | "settled" | "archived" | "deleted" | "snoozed";
-    readonly snoozeLabel?: string | undefined;
-    readonly snoozedUntil?: number | undefined;
-  },
-): void {
-  const now = Date.now();
+  options: InboxPlace & { readonly id: string },
+): InboxPlace | undefined {
+  const previous = readInboxPlace(store, options.id);
+  if (previous === undefined) return undefined;
   store.transaction(() => {
     store.db
       .prepare(
@@ -32,7 +51,7 @@ export function setInboxItemState(
         options.state,
         options.snoozedUntil ?? null,
         options.snoozeLabel ?? null,
-        now,
+        Date.now(),
         options.id,
       );
     store.db
@@ -40,6 +59,7 @@ export function setInboxItemState(
       .run(options.state, options.id);
   });
   store.bumpRevision();
+  return previous;
 }
 
 /** Reopens any snoozed inbox items whose `snoozed_until` timestamp is due (`<= nowMs`). */

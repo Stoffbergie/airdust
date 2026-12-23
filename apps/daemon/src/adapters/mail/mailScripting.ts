@@ -14,6 +14,7 @@ export type MailScriptRunResult =
       readonly reason:
         | "not_darwin"
         | "mail_not_running"
+        | "outdated"
         | "automation_denied"
         | "timed_out"
         | "worker_failed"
@@ -23,7 +24,12 @@ export type MailScriptRunResult =
 
 /** Interface implemented by `MailScriptingWorker` and test doubles. */
 export interface MailScriptRunner {
-  readonly runAppleScript: (source: string, timeoutMs?: number) => Promise<MailScriptRunResult>;
+  /** Runs a script when its turn comes, unless `isCurrent` then says it no longer applies. */
+  readonly runAppleScript: (
+    source: string,
+    timeoutMs?: number,
+    isCurrent?: () => boolean,
+  ) => Promise<MailScriptRunResult>;
   readonly dispose: () => void;
 }
 
@@ -213,13 +219,18 @@ export class MailScriptingWorker implements MailScriptRunner {
     return child;
   }
 
-  private async runLocked(source: string, timeoutMs: number): Promise<MailScriptRunResult> {
+  private async runLocked(
+    source: string,
+    timeoutMs: number,
+    isCurrent: () => boolean,
+  ): Promise<MailScriptRunResult> {
     if (process.platform !== "darwin") {
       return { ok: false, reason: "not_darwin" };
     }
     if (!(await isMailRunningAsync())) {
       return { ok: false, reason: "mail_not_running" };
     }
+    if (!isCurrent()) return { ok: false, reason: "outdated" };
     const child = this.ensureWorker();
     const id = this.nextId;
     this.nextId += 1;
@@ -248,8 +259,9 @@ export class MailScriptingWorker implements MailScriptRunner {
   runAppleScript(
     source: string,
     timeoutMs = DEFAULT_SCRIPT_TIMEOUT_MS,
+    isCurrent = () => true,
   ): Promise<MailScriptRunResult> {
-    const task = this.queue.then(() => this.runLocked(source, timeoutMs));
+    const task = this.queue.then(() => this.runLocked(source, timeoutMs, isCurrent));
     this.queue = task.then(
       () => undefined,
       () => undefined,

@@ -7,6 +7,7 @@ import {
   decodeUrlSegment,
   EXCLUDED_MAILBOX_PATTERN,
   findEnvelopeIndex,
+  isInboxPath,
   resolveEmlxPath,
 } from "./mailPaths.ts";
 import type { SparseMailSnapshot } from "./mailSnapshotDiff.ts";
@@ -36,6 +37,12 @@ export interface MailEnvelopeRecord {
   readonly emlxPath?: string | undefined;
   readonly attachments: ReadonlyArray<{ readonly attachmentId: string; readonly name: string }>;
 }
+
+/** What tells a message in Apple Mail's index apart from others, and where it is kept. */
+export type MailEnvelopeIdentity = Pick<
+  MailEnvelopeRecord,
+  "rowId" | "rfcMessageId" | "accountId" | "mailboxUrl" | "senderEmail" | "dateReceivedMs"
+>;
 
 /** Captures a compact sparse sorted snapshot of `messages` and `labels` for exact periodic diffs. */
 export function captureSparseMailSnapshot(indexPath: string): SparseMailSnapshot {
@@ -79,20 +86,24 @@ export function captureSparseMailSnapshot(indexPath: string): SparseMailSnapshot
   }
 }
 
-interface RawEnvelopeRow {
+/** The columns of Apple Mail's index a message is recognised by. */
+export interface RawEnvelopeIdentity {
   readonly rowId: number;
   readonly globalId: number;
-  readonly convId: number;
   readonly dateReceived: number;
+  readonly mailboxUrl: string;
+  readonly senderEmail: string;
+  readonly rfcMessageId: string;
+}
+
+interface RawEnvelopeRow extends RawEnvelopeIdentity {
+  readonly convId: number;
   readonly read: number;
   readonly flagged: number;
   readonly deleted: number;
-  readonly mailboxUrl: string;
-  readonly senderEmail: string;
   readonly senderName: string;
   readonly subject: string;
   readonly summary: string;
-  readonly rfcMessageId: string;
 }
 
 interface HydrateContext {
@@ -129,40 +140,45 @@ function parseActiveMailboxUrl(
   return { rawAccount: match[2], rawPath: match[3], decodedPath };
 }
 
+export function identifyEnvelopeRow(row: RawEnvelopeIdentity): MailEnvelopeIdentity | undefined {
+  const rawAccount = /^[a-z0-9+.-]+:\/\/([^/]+)\//i.exec(row.mailboxUrl)?.[1];
+  if (rawAccount === undefined) return undefined;
+  const account = decodeUrlSegment(rawAccount);
+  const rawDateMs = row.dateReceived > 1e11 ? row.dateReceived : row.dateReceived * 1000;
+  const isPlausibleDate = rawDateMs >= 0 && rawDateMs <= 4_102_444_800_000;
+  return {
+    rowId: row.rowId,
+    rfcMessageId: row.rfcMessageId || `<global-${String(row.globalId)}@airdust.local>`,
+    accountId: account.includes("@") ? `mail:${account.toLowerCase()}` : `mail:uuid:${account}`,
+    mailboxUrl: row.mailboxUrl,
+    senderEmail: row.senderEmail,
+    dateReceivedMs: isPlausibleDate ? rawDateMs : 0,
+  };
+}
+
 function hydrateEnvelopeRow(
   db: DatabaseSync,
   row: RawEnvelopeRow,
   ctx: HydrateContext,
 ): MailEnvelopeRecord | undefined {
   const parsed = parseActiveMailboxUrl(row.mailboxUrl);
-  if (parsed === null) return undefined;
+  const identity = identifyEnvelopeRow(row);
+  if (parsed === null || identity === undefined) return undefined;
   const { attachments, labelMailboxIds } = readRowExtras(db, row.rowId, ctx);
-  const accountSegment = decodeUrlSegment(parsed.rawAccount);
   const emlxPath = resolveEmlxPath({
     versionRoot: ctx.versionRoot,
     mailboxRelPath: buildMailboxRelPath(parsed.rawAccount, parsed.rawPath),
     storeUuid: ctx.storeUuid,
     rowId: row.rowId,
   });
-  const rawDateMs = row.dateReceived > 1e11 ? row.dateReceived : row.dateReceived * 1000;
-  const dateMs =
-    Number.isFinite(rawDateMs) && rawDateMs >= 0 && rawDateMs <= 4_102_444_800_000 ? rawDateMs : 0;
-  const accountId = accountSegment.includes("@")
-    ? `mail:${accountSegment.toLowerCase()}`
-    : `mail:uuid:${accountSegment}`;
   return {
-    rowId: row.rowId,
+    ...identity,
     globalMessageId: row.globalId,
-    rfcMessageId: row.rfcMessageId || `<global-${String(row.globalId)}@airdust.local>`,
     conversationId: row.convId,
-    accountId,
-    accountAddress: accountSegment,
-    mailboxUrl: row.mailboxUrl,
+    accountAddress: decodeUrlSegment(parsed.rawAccount),
     senderName: decodeMimeHeaderWord(row.senderName),
-    senderEmail: row.senderEmail,
     subject: decodeMimeHeaderWord(row.subject),
     summary: row.summary,
-    dateReceivedMs: dateMs,
     read: row.read === 1,
     flagged: row.flagged === 1,
     deleted: row.deleted !== 0,
@@ -172,7 +188,6 @@ function hydrateEnvelopeRow(
   };
 }
 
-const INBOX_MAILBOX_PATH_RE = /(?:^|\/)inbox(?:\.mbox)?$/i;
 const DEFAULT_PER_ACCOUNT_LIMIT = 400;
 
 const ENVELOPE_SELECT_COLUMNS = `
@@ -197,7 +212,7 @@ function collectInboxMailboxIdsByAccount(db: DatabaseSync): Map<string, Array<nu
   );
   for (const row of rows) {
     const parsed = parseActiveMailboxUrl(row.url);
-    if (parsed === null || !INBOX_MAILBOX_PATH_RE.test(parsed.decodedPath)) continue;
+    if (parsed === null || !isInboxPath(parsed.decodedPath)) continue;
     const list = byAccount.get(parsed.rawAccount) ?? [];
     list.push(Math.trunc(row.id));
     byAccount.set(parsed.rawAccount, list);

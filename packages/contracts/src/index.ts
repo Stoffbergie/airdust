@@ -40,6 +40,8 @@ export {
   HoverPeekView,
   InboxItemKind,
   InboxItemView,
+  InboxPlace,
+  InboxTriageResult,
   InboxTriageState,
   MailFolderKind,
   MailFolderSummary,

@@ -11,7 +11,7 @@ import type { EventKitWriteResult } from "../adapters/calendar/eventKitBridge.ts
 import { messageSpecifier, quoteText } from "../adapters/mail/appleScriptText.ts";
 import { hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
-import { applyMailTriageWriteback } from "../adapters/mail/mailWriteback.ts";
+import { planMailWriteback, runMailWriteback } from "../adapters/mail/mailWriteback.ts";
 import { upsertLocalCalendarEvent } from "../store/CalendarMutations.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { StoreDb } from "../store/StoreDb.ts";
@@ -253,59 +253,52 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
         dispose: () => undefined,
       };
 
-      const gatedOff = await applyMailTriageWriteback(store, {
-        mode: "live",
-        inboxId: "inbox-42",
-        action: "markRead",
-        runner,
-        lookupTargets: () => [
-          {
-            rowId: "42",
-            accountUuid: "ACC-1",
-            mailboxPath: ["INBOX"],
-            isLocal: false,
-            isGmail: false,
-          },
-        ],
-      });
-      expect(gatedOff.skippedReason).toBe("writeback_disabled");
-      expect(scriptsRun.length).toBe(0);
-
+      const message = {
+        external_id: "42",
+        account_id: "mail:dirk@tidewell.co",
+        global_key: "<42@example.com>",
+        sender_email: "a@example.com",
+        created_at: 1,
+      };
+      const inboxTarget = {
+        message,
+        rowId: "42",
+        accountUuid: "ACC-1",
+        mailboxPath: ["INBOX"],
+        isLocal: false,
+        isGmail: false,
+        isInInbox: true,
+        hasArchive: true,
+      };
       store.setSafetyPolicy({ allowSend: false, allowWriteback: true });
-      const gmailArchive = await applyMailTriageWriteback(store, {
-        mode: "live",
+      const gmailArchive = planMailWriteback(store, {
         inboxId: "inbox-42",
         action: "archive",
-        runner,
         lookupTargets: () => [
-          {
-            rowId: "42",
-            accountUuid: "ACC-GM",
-            mailboxPath: ["[Gmail]", "All Mail"],
-            isLocal: false,
-            isGmail: true,
-          },
+          { ...inboxTarget, mailboxPath: ["[Gmail]", "All Mail"], isGmail: true },
         ],
       });
-      expect(gmailArchive.skippedReason).toBe("gmail_or_local_settle_only");
-      expect(scriptsRun.length).toBe(0);
-
-      const imapRead = await applyMailTriageWriteback(store, {
-        mode: "live",
+      expect(gmailArchive).toEqual([]);
+      const filedElsewhere = planMailWriteback(store, {
+        inboxId: "inbox-42",
+        action: "trash",
+        lookupTargets: () => [{ ...inboxTarget, mailboxPath: ["Projects"], isInInbox: false }],
+      });
+      expect(filedElsewhere).toEqual([]);
+      const messages = planMailWriteback(store, {
         inboxId: "inbox-42",
         action: "markRead",
-        runner,
-        lookupTargets: () => [
-          {
-            rowId: "42",
-            accountUuid: "ACC-1",
-            mailboxPath: ["INBOX"],
-            isLocal: false,
-            isGmail: false,
-          },
-        ],
+        lookupTargets: () => [inboxTarget],
       });
-      expect(imapRead).toEqual({ ok: true, applied: 1 });
+      expect(messages).toEqual([message]);
+
+      const imapRead = await runMailWriteback({
+        action: "markRead",
+        messages,
+        runner,
+        lookupTargets: () => [inboxTarget],
+      });
+      expect(imapRead).toEqual({ status: "done" });
       expect(scriptsRun[0]).toContain("whose id is 42");
 
       store.upsertAccount({

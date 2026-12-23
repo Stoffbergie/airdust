@@ -1,0 +1,213 @@
+import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
+import { setInboxItemState } from "./InboxMutations.ts";
+import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import type { StoreDb } from "./StoreDb.ts";
+
+/** Supported native Apple Mail triage writeback operations. */
+export type MailWritebackAction =
+  | "markRead"
+  | "markUnread"
+  | "flag"
+  | "unflag"
+  | "trash"
+  | "archive";
+
+type WritebackAspect = "read" | "flag" | "move";
+
+/** One Apple Mail change waiting to be made, naming the exact messages it was asked for. */
+export interface QueuedMailWriteback {
+  readonly inboxId: string;
+  readonly aspect: WritebackAspect;
+  readonly action: MailWritebackAction;
+  readonly messages: ReadonlyArray<StoredMailIdentity>;
+  readonly attempts: number;
+}
+
+const ASPECT_BY_ACTION: Readonly<Record<MailWritebackAction, WritebackAspect>> = {
+  markRead: "read",
+  markUnread: "read",
+  flag: "flag",
+  unflag: "flag",
+  trash: "move",
+  archive: "move",
+};
+
+/** Queues a change, replacing an earlier one of the same kind for the same thread. */
+export function enqueueMailWriteback(
+  store: StoreDb,
+  entry: {
+    readonly inboxId: string;
+    readonly action: MailWritebackAction;
+    readonly messages: ReadonlyArray<StoredMailIdentity>;
+    readonly runAt: number;
+  },
+): void {
+  store.db
+    .prepare(
+      `INSERT OR REPLACE INTO mail_writeback(inbox_id, aspect, action, row_ids_json, state, run_at, attempts)
+       VALUES (?, ?, ?, ?, 'waiting', ?, 0)`,
+    )
+    .run(
+      entry.inboxId,
+      ASPECT_BY_ACTION[entry.action],
+      entry.action,
+      JSON.stringify(entry.messages),
+      entry.runAt,
+    );
+}
+
+/** Takes the next due change and marks it running, so an undo can tell it is too late. */
+export function claimDueMailWriteback(
+  store: StoreDb,
+  nowMs: number,
+): QueuedMailWriteback | undefined {
+  const row = sqlGet<{
+    readonly inbox_id: string;
+    readonly aspect: string;
+    readonly action: string;
+    readonly row_ids_json: string;
+    readonly attempts: number;
+  }>(
+    store.db,
+    `SELECT inbox_id, aspect, action, row_ids_json, attempts FROM mail_writeback
+     WHERE state = 'waiting' AND run_at <= ? ORDER BY run_at ASC LIMIT 1`,
+    nowMs,
+  );
+  if (row === undefined) return undefined;
+  store.db
+    .prepare(`UPDATE mail_writeback SET state = 'running' WHERE inbox_id = ? AND aspect = ?`)
+    .run(row.inbox_id, row.aspect);
+  return {
+    inboxId: row.inbox_id,
+    aspect: row.aspect as WritebackAspect,
+    action: row.action as MailWritebackAction,
+    messages: parseJsonSafe<Array<StoredMailIdentity>>(row.row_ids_json, []),
+    attempts: row.attempts,
+  };
+}
+
+/** Closes a running change. A move stays recorded, with when it finished, until the next sync. */
+export function completeMailWriteback(
+  store: StoreDb,
+  entry: QueuedMailWriteback,
+  finishedAt: number,
+): void {
+  store.db
+    .prepare(
+      `UPDATE mail_writeback SET state = 'moved', run_at = ?
+       WHERE inbox_id = ? AND aspect = 'move' AND aspect = ? AND state = 'running'
+         AND inbox_id IN (
+           SELECT inbox_id FROM local_triage_intent WHERE state IN ('archived', 'deleted')
+         )`,
+    )
+    .run(finishedAt, entry.inboxId, entry.aspect);
+  dropMailWriteback(store, entry);
+}
+
+/** Gives up on a running change. A move puts its thread back in the inbox. */
+export function giveUpMailWriteback(store: StoreDb, entry: QueuedMailWriteback): void {
+  if (entry.aspect === "move") setInboxItemState(store, { id: entry.inboxId, state: "open" });
+  dropMailWriteback(store, entry);
+}
+
+/** Forgets a change Apple Mail was given, whether or not it went through. */
+export function dropMailWriteback(store: StoreDb, entry: QueuedMailWriteback): void {
+  store.db
+    .prepare(`DELETE FROM mail_writeback WHERE inbox_id = ? AND aspect = ? AND state = 'running'`)
+    .run(entry.inboxId, entry.aspect);
+}
+
+/** Puts a running change back to be tried again at `runAt`. */
+export function retryMailWriteback(
+  store: StoreDb,
+  entry: QueuedMailWriteback,
+  next: { readonly runAt: number; readonly attempts: number },
+): void {
+  store.db
+    .prepare(
+      `UPDATE mail_writeback SET state = 'waiting', run_at = ?, attempts = ?
+       WHERE inbox_id = ? AND aspect = ? AND state = 'running'`,
+    )
+    .run(next.runAt, next.attempts, entry.inboxId, entry.aspect);
+}
+
+/** Requeues changes a previous run was in the middle of when it stopped. */
+export function resumeInterruptedMailWriteback(store: StoreDb): void {
+  store.db.prepare(`UPDATE mail_writeback SET state = 'waiting' WHERE state = 'running'`).run();
+}
+
+/** Forgets every change that has not reached Apple Mail yet. */
+export function discardWaitingMailWriteback(store: StoreDb): void {
+  store.db.prepare(`DELETE FROM mail_writeback WHERE state = 'waiting'`).run();
+}
+
+/** Reads when the next waiting change is due. */
+export function nextMailWritebackAt(store: StoreDb): number | undefined {
+  const row = sqlGet<{ readonly run_at: number | null }>(
+    store.db,
+    `SELECT MIN(run_at) AS run_at FROM mail_writeback WHERE state = 'waiting'`,
+  );
+  return row?.run_at ?? undefined;
+}
+
+/**
+ * Cancels a waiting archive or delete, unless a reply has brought its thread back since. Returns
+ * false when Apple Mail already has it.
+ */
+export function cancelMailMove(store: StoreDb, inboxId: string): boolean {
+  store.db
+    .prepare(
+      `DELETE FROM mail_writeback WHERE inbox_id = ? AND aspect = 'move' AND state = 'waiting'
+         AND inbox_id IN (SELECT id FROM inbox_items WHERE state IN ('archived', 'deleted'))`,
+    )
+    .run(inboxId);
+  const remaining = sqlGet<{ readonly state: string }>(
+    store.db,
+    `SELECT state FROM mail_writeback WHERE inbox_id = ? AND aspect = 'move' AND state <> 'waiting'`,
+    inboxId,
+  );
+  return remaining === undefined;
+}
+
+/** Forgets an archive or delete that Apple Mail has not been given yet. */
+export function dropWaitingMailMove(
+  store: StoreDb,
+  inboxId: string,
+  action: "archive" | "trash",
+): void {
+  store.db
+    .prepare(
+      `DELETE FROM mail_writeback
+       WHERE inbox_id = ? AND aspect = 'move' AND state = 'waiting' AND action = ?`,
+    )
+    .run(inboxId, action);
+}
+
+/** Forgets a finished move once new mail has brought its thread back. */
+export function forgetFinishedMailMove(store: StoreDb, inboxId: string): void {
+  store.db
+    .prepare(
+      `DELETE FROM mail_writeback WHERE inbox_id = ? AND aspect = 'move' AND state = 'moved'`,
+    )
+    .run(inboxId);
+}
+
+/** Clears finished moves and shows mail that is still in the inbox. Returns whether any were. */
+export function settleFinishedMailMoves(store: StoreDb, indexReadAt: number): boolean {
+  const finished = `SELECT inbox_id FROM mail_writeback
+    WHERE aspect = 'move' AND state = 'moved'
+      AND (run_at < ? OR inbox_id NOT IN (SELECT id FROM inbox_items))`;
+  store.db
+    .prepare(
+      `UPDATE local_triage_intent SET state = 'open', snoozed_until = NULL, snooze_label = NULL
+       WHERE inbox_id IN (${finished})`,
+    )
+    .run(indexReadAt);
+  store.db
+    .prepare(`UPDATE inbox_items SET state = 'open', rev = rev + 1 WHERE id IN (${finished})`)
+    .run(indexReadAt);
+  const cleared = store.db
+    .prepare(`DELETE FROM mail_writeback WHERE aspect = 'move' AND inbox_id IN (${finished})`)
+    .run(indexReadAt);
+  return cleared.changes > 0;
+}

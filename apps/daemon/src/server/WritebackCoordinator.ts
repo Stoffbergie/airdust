@@ -1,20 +1,14 @@
 // @effect-diagnostics globalTimers:off
 import { hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
-import {
-  applyMailTriageWriteback,
-  type MailWritebackAction,
-} from "../adapters/mail/mailWriteback.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-
-const DESTRUCTIVE_MAIL_UNDO_DELAY_MS = 8_000;
+import { MailTriageWriteback } from "./MailTriageWriteback.ts";
 
 /** Coordinates gated native Mail writeback and single-dispatcher outbox delivery. */
 export class WritebackCoordinator {
   private readonly mailRunner = new MailScriptingWorker();
-  private readonly pendingMailTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private readonly appliedDestructiveMail = new Set<string>();
+  readonly mailTriage: MailTriageWriteback;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
   private outboxInFlight = false;
   private closed = false;
@@ -33,6 +27,11 @@ export class WritebackCoordinator {
     this.mode = args.mode;
     this.dataDir = args.dataDir;
     this.onNotify = args.onNotify;
+    this.mailTriage = new MailTriageWriteback({
+      store: args.store,
+      mode: args.mode,
+      runner: this.mailRunner,
+    });
   }
 
   async runOutboxTick(): Promise<void> {
@@ -74,64 +73,9 @@ export class WritebackCoordinator {
     this.outboxTimer.unref();
   }
 
-  cancelPendingMailWriteback(inboxId: string): boolean {
-    const existing = this.pendingMailTimers.get(inboxId);
-    if (existing !== undefined) {
-      clearTimeout(existing);
-      this.pendingMailTimers.delete(inboxId);
-      return true;
-    }
-    if (this.appliedDestructiveMail.delete(inboxId)) {
-      return false;
-    }
-    return true;
-  }
-
-  triggerMailWriteback(inboxId: string, action: MailWritebackAction): void {
-    if (this.closed || this.mode !== "live" || !this.store.allowWriteback) {
-      return;
-    }
-    const isDestructive = action === "trash" || action === "archive";
-    const runNow = () => {
-      if (this.closed || !this.store.allowWriteback) return;
-      if (isDestructive) {
-        this.appliedDestructiveMail.add(inboxId);
-      }
-      void applyMailTriageWriteback(this.store, {
-        mode: this.mode,
-        inboxId,
-        action,
-        runner: this.mailRunner,
-      })
-        .then((res) => {
-          if (isDestructive && !res.ok && res.applied === 0) {
-            this.appliedDestructiveMail.delete(inboxId);
-          }
-        })
-        .catch(() => {
-          if (isDestructive) this.appliedDestructiveMail.delete(inboxId);
-        });
-    };
-    if (isDestructive) {
-      this.appliedDestructiveMail.delete(inboxId);
-      this.cancelPendingMailWriteback(inboxId);
-      const timer = setTimeout(() => {
-        this.pendingMailTimers.delete(inboxId);
-        runNow();
-      }, DESTRUCTIVE_MAIL_UNDO_DELAY_MS);
-      timer.unref();
-      this.pendingMailTimers.set(inboxId, timer);
-      return;
-    }
-    runNow();
-  }
-
   dispose(): void {
     this.closed = true;
-    for (const timer of this.pendingMailTimers.values()) {
-      clearTimeout(timer);
-    }
-    this.pendingMailTimers.clear();
+    this.mailTriage.dispose();
     if (this.outboxTimer !== undefined) {
       clearTimeout(this.outboxTimer);
       this.outboxTimer = undefined;

@@ -1,3 +1,4 @@
+import { forgetFinishedMailMove, settleFinishedMailMoves } from "../../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
@@ -70,6 +71,7 @@ function reopenForNewMail(store: StoreDb, inboxId: string, arrivedAt: number, no
        WHERE inbox_id = ?`,
     )
     .run(nowMs, arrivedAt, inboxId);
+  forgetFinishedMailMove(store, inboxId);
 }
 
 function dropMatchedOverrides(
@@ -175,7 +177,11 @@ export function removeItemOfOtherAccount(store: StoreDb, itemId: string, account
   }
 }
 
-export function reconcileRemovedMailRows(store: StoreDb, membership: MailMembershipSets): void {
+export function reconcileRemovedMailRows(
+  store: StoreDb,
+  membership: MailMembershipSets,
+  indexReadAt: number,
+): void {
   const existingItems = sqlAll<{ readonly id: string; readonly external_id: string }>(
     store.db,
     `SELECT id, external_id FROM items WHERE source = 'mail' AND kind = 'mail'`,
@@ -204,4 +210,5 @@ export function reconcileRemovedMailRows(store: StoreDb, membership: MailMembers
       store.db.prepare(`DELETE FROM handles WHERE handle = ?`).run(`airdust:mail/${row.id}`);
     }
   }
+  settleFinishedMailMoves(store, indexReadAt);
 }

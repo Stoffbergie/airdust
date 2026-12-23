@@ -23,30 +23,12 @@ export async function runRpcWithToast(
     readonly method: string;
     readonly params: Record<string, unknown>;
     readonly toastText?: string | undefined;
-    readonly undo?:
-      | { readonly inboxId: string; readonly outboxId?: string | undefined }
-      | undefined;
   },
 ): Promise<boolean> {
   try {
     await callDaemonRpc(options.method, options.params);
     await ctx.refreshSnapshot();
-    if (options.toastText === undefined) {
-      return true;
-    }
-    const undo = options.undo;
-    if (undo !== undefined) {
-      toast(options.toastText, {
-        action: {
-          label: "Undo",
-          onAction: () => {
-            void undoInboxItem(ctx, undo.inboxId, undo.outboxId);
-          },
-        },
-      });
-    } else {
-      toast(options.toastText);
-    }
+    if (options.toastText !== undefined) toast(options.toastText);
     return true;
   } catch (err) {
     toastRpcError(err, `Action ${options.method} failed`);
@@ -65,25 +47,6 @@ function recheckPermissions(ctx: WorkspaceActionContext): Promise<void> {
       runningRecheck = undefined;
     });
   return runningRecheck;
-}
-
-export async function undoInboxItem(
-  ctx: WorkspaceActionContext,
-  inboxId: string,
-  outboxId?: string,
-): Promise<void> {
-  try {
-    const res = await callDaemonRpc<{ readonly writebackCancelled?: boolean }>("inbox.undo", {
-      id: inboxId,
-      outboxId,
-    });
-    await ctx.refreshSnapshot();
-    if (res.writebackCancelled === false) {
-      toast("Restored in Airdust — already moved in Apple Mail");
-    }
-  } catch (err) {
-    toastRpcError(err, "Undo failed");
-  }
 }
 
 export function createCalendarActions(ctx: WorkspaceActionContext) {
