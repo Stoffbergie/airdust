@@ -6,6 +6,7 @@ import type {
   ConfiguredSourceId,
   RsvpHorizonView,
   RsvpStatus,
+  SafetySwitches,
   SourceConfigMap,
 } from "@airdust/contracts";
 
@@ -175,14 +176,11 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
       }),
     connectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>): Promise<boolean> =>
       runConnectAgentAction(ctx, clientLabel, accountIds),
-    setSafetyMode: (patch: {
-      readonly allowSend?: boolean | undefined;
-      readonly allowWriteback?: boolean | undefined;
-    }): Promise<boolean> =>
+    setSafetyMode: (patch: Partial<SafetySwitches>): Promise<boolean> =>
       runPrivilegedAction(ctx, {
         method: "system.setSafetyMode",
         params: { ...patch },
-        requiresConfirmation: patch.allowSend === true || patch.allowWriteback === true,
+        requiresConfirmation: Object.values(patch).includes(true),
         toastText: "Updated safety settings",
       }),
     ...createSystemAndAccountActions(ctx),

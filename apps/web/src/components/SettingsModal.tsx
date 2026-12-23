@@ -1,6 +1,8 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { X } from "lucide-react";
 
+import type { SafetySwitches } from "@airdust/contracts";
+
 import type {
   AppIconTheme,
   SourceSetupId,
@@ -22,8 +24,7 @@ interface SettingsModalProps {
   readonly launchAtLogin: boolean;
   readonly daemonVersion: string;
   readonly daemonMode: "live" | "local-fixtures";
-  readonly allowSend: boolean;
-  readonly allowWriteback: boolean;
+  readonly safety: SafetySwitches | null;
   readonly sources: ReadonlyArray<SourceStatusSummary>;
   readonly notesCount: number;
   readonly remindersCount: number;
@@ -32,10 +33,7 @@ interface SettingsModalProps {
   readonly onChangeAppIcon: (icon: AppIconTheme) => void;
   readonly onChangeUnloadOnClose: (next: boolean) => void;
   readonly onChangeLaunchAtLogin: (next: boolean) => void;
-  readonly onChangeSafetyMode: (patch: {
-    readonly allowSend?: boolean | undefined;
-    readonly allowWriteback?: boolean | undefined;
-  }) => Promise<boolean>;
+  readonly onChangeSafetyMode: (patch: Partial<SafetySwitches>) => Promise<boolean>;
   readonly onOpenSourceSetup: (source: SourceSetupId) => void;
   readonly onClose: () => void;
 }
@@ -231,11 +229,10 @@ export function SettingsModal(props: SettingsModalProps) {
           onChangeUnloadOnClose={props.onChangeUnloadOnClose}
           onChangeLaunchAtLogin={props.onChangeLaunchAtLogin}
         />
-        {props.workspaceLoaded && (
+        {props.safety !== null && (
           <SettingsSafetySection
             daemonMode={props.daemonMode}
-            allowSend={props.allowSend}
-            allowWriteback={props.allowWriteback}
+            safety={props.safety}
             onChangeSafetyMode={props.onChangeSafetyMode}
           />
         )}

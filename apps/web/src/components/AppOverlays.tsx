@@ -76,8 +76,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         workspaceLoaded={ws.snapshot !== null}
         daemonVersion={ws.snapshot?.daemonVersion ?? "0.2.2"}
         daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
-        allowSend={ws.snapshot?.allowSend ?? false}
-        allowWriteback={ws.snapshot?.allowWriteback ?? false}
+        safety={ws.snapshot}
         accounts={ws.accounts}
         accountId={findOpenAccount(ws)}
         channels={ws.channels}

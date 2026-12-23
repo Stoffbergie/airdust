@@ -1,3 +1,5 @@
+import type { SafetySwitches } from "@airdust/contracts";
+
 import type { JumpTo } from "../lib/paletteActions.ts";
 import type { SavedEmail } from "../lib/savedDrafts.ts";
 import type {
@@ -36,8 +38,7 @@ interface WorkspaceModalsProps {
   readonly launchAtLogin: boolean;
   readonly daemonVersion: string;
   readonly daemonMode: "live" | "local-fixtures";
-  readonly allowSend: boolean;
-  readonly allowWriteback: boolean;
+  readonly safety: SafetySwitches | null;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly accountId: string | null;
   readonly channels: ReadonlyArray<ChatChannel>;
@@ -58,10 +59,7 @@ interface WorkspaceModalsProps {
   readonly onChangeAppIcon: (icon: AppIconTheme) => void;
   readonly onChangeUnloadOnClose: (next: boolean) => void;
   readonly onChangeLaunchAtLogin: (next: boolean) => void;
-  readonly onChangeSafetyMode: (patch: {
-    readonly allowSend?: boolean | undefined;
-    readonly allowWriteback?: boolean | undefined;
-  }) => Promise<boolean>;
+  readonly onChangeSafetyMode: (patch: Partial<SafetySwitches>) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onSaveCalendarEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
   readonly onDeleteCalendarEvent: (eventId: string) => Promise<boolean>;
@@ -113,8 +111,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           launchAtLogin={props.launchAtLogin}
           daemonVersion={props.daemonVersion}
           daemonMode={props.daemonMode}
-          allowSend={props.allowSend}
-          allowWriteback={props.allowWriteback}
+          safety={props.safety}
           sources={props.sources}
           notesCount={props.notes.length}
           remindersCount={props.reminders.length}
@@ -159,7 +156,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           event={props.calendarEvent}
           accounts={props.accounts}
           useUtc={props.daemonMode === "local-fixtures"}
-          canWrite={props.allowWriteback || props.daemonMode === "local-fixtures"}
+          canWrite={props.safety?.allowWriteback === true || props.daemonMode === "local-fixtures"}
           onAllowWriteback={() => props.onChangeSafetyMode({ allowWriteback: true })}
           onChangeRsvp={props.onChangeRsvp}
           onSaveEvent={props.onSaveCalendarEvent}
