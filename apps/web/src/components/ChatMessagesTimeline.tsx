@@ -11,6 +11,7 @@ interface ChatMessagesTimelineProps {
   readonly channelId: string;
   /** False until the conversation was read from the store once. */
   readonly isLoaded: boolean;
+  readonly isCovered: boolean;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly hasConversations: boolean;
   readonly hasOlderMessages: boolean;
@@ -64,6 +65,7 @@ export function ChatMessagesTimeline(props: ChatMessagesTimelineProps) {
     <ChatScrollArea
       key={props.channelId}
       channelId={props.channelId}
+      isCovered={props.isCovered}
       messages={props.messages}
       hasOlderMessages={props.hasOlderMessages}
       onLoadOlder={props.onLoadOlder}
