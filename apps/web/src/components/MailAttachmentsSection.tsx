@@ -176,13 +176,23 @@ function PdfAttachmentCard({
   );
 }
 
-function MissingAttachmentChip({ att }: { readonly att: AttachmentView }) {
+function MissingAttachmentChip({
+  itemId,
+  att,
+}: {
+  readonly itemId: string;
+  readonly att: AttachmentView;
+}) {
   return (
-    <div className="inline-flex items-center gap-2 rounded-[7px] border border-hairline px-2 py-1 text-[12.5px] text-ink-muted">
+    <button
+      type="button"
+      onClick={() => void handleAttachmentOpen(itemId, att, "quickLook")}
+      className="inline-flex cursor-pointer items-center gap-2 rounded-[7px] border border-hairline px-2 py-1 text-[12.5px] text-ink-muted hover:border-hairline-strong"
+    >
       <FileText size={14} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
       <span className="max-w-[200px] truncate font-medium">{att.name}</span>
       <span className="text-[11.5px]">Not downloaded in Apple Mail</span>
-    </div>
+    </button>
   );
 }
 
@@ -273,7 +283,7 @@ export function MailAttachmentsSection({
             att.isDownloaded ? (
               <InteractiveAttachmentChip key={att.id} itemId={itemId} att={att} />
             ) : (
-              <MissingAttachmentChip key={att.id} att={att} />
+              <MissingAttachmentChip key={att.id} itemId={itemId} att={att} />
             ),
           )}
         </div>

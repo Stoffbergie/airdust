@@ -181,6 +181,7 @@ function* applyConversations(
   envelopes: ReadonlyArray<MailEnvelopeRecord>,
   options: MailSyncOptions & {
     readonly plan: MailSyncPlan;
+    readonly indexWrittenAt: number;
     readonly ingest: (env: MailEnvelopeRecord) => void;
   },
 ): Generator<void, number> {
@@ -217,7 +218,7 @@ function* applyConversations(
   yield* inSteps(store, listWork(), (work) => work());
   store.transaction(() => {
     changedRows += removeStaleInboxRows(store, currentIds);
-    if (settleFinishedMailMoves(store, nowMs)) changedRows += 1;
+    if (settleFinishedMailMoves(store, options.indexWrittenAt)) changedRows += 1;
   });
   return changedRows;
 }
@@ -249,6 +250,7 @@ function* applyPlan(
   const changedRows = yield* applyConversations(store, options.envelopes, {
     ...options,
     plan,
+    indexWrittenAt: index.writtenAt,
     ingest: (env) => ingest(env, openMailFile(store, env.rowId, index.locateBody(env))),
   });
   yield* inSteps(store, plan.removedIds, (id) => store.deleteItem(id));

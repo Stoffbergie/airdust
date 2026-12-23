@@ -200,7 +200,10 @@ export function readMovedConversations(store: StoreDb): Map<string, Array<string
   return moved;
 }
 
-/** Hands a conversation the latest triage and everything queued for it under its earlier ids. */
+/**
+ * Hands a conversation the latest triage and everything queued for it under its earlier ids. A flag
+ * set on either of them stays.
+ */
 export function restoreMovedConversation(
   store: StoreDb,
   moved: ReadonlyMap<string, ReadonlyArray<string>>,
@@ -215,6 +218,13 @@ export function restoreMovedConversation(
     }
   }
   for (const previousId of previousIds) {
+    store.db
+      .prepare(
+        `UPDATE local_triage_intent SET flagged_override = coalesce(flagged_override,
+           (SELECT max(flagged_override) FROM local_triage_intent WHERE inbox_id IN (:now, :before)))
+         WHERE inbox_id IN (:now, :before)`,
+      )
+      .run({ now: inboxId, before: previousId });
     store.db
       .prepare(
         `DELETE FROM local_triage_intent WHERE inbox_id = ? AND updated_at <

@@ -87,7 +87,8 @@ function stripMarkup(html: string): string {
   return out.join("");
 }
 
-function decodeEntities(text: string): string {
+/** Reads `&amp;`-style escapes as the characters they stand for. */
+export function decodeEntities(text: string): string {
   if (!text.includes("&")) return text;
   const [decoded] = parseFragment(text.replaceAll("<", "&lt;")).childNodes;
   return decoded !== undefined && "value" in decoded ? decoded.value : text;
