@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { formatReceivedAt } from "../lib/pastTime.ts";
 import type { ReplyMode } from "../lib/savedDrafts.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
-import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
+import type { AttachedFileItem, InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { MailActionHeader } from "./MailActionHeader.tsx";
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
@@ -20,6 +20,7 @@ interface MailReplyTarget {
   readonly cc?: string | undefined;
   readonly replyToItemId?: string | undefined;
   readonly replyMode?: ReplyMode | undefined;
+  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
 }
 
 interface MailDetailPaneProps {
@@ -245,6 +246,7 @@ export function MailDetailPane({
         key={item.id}
         draftKey={`mail:${item.id}`}
         sendWithModifier
+        acceptsFiles
         inputRef={composerRef}
         placeholder="Write a reply..."
         lockedAccount={accountAddress}
@@ -253,8 +255,8 @@ export function MailDetailPane({
         replyTargets={detailLoaded ? detail.replyTargets : undefined}
         sendBlocked={!detailLoaded}
         onEnableSend={replyActions.onEnableSend}
-        onSend={(body, recipients) =>
-          onSendReply(body, { ...recipients, replyToItemId: latest?.id })
+        onSend={(body, recipients, attachments) =>
+          onSendReply(body, { ...recipients, attachments, replyToItemId: latest?.id })
         }
       />
     </main>

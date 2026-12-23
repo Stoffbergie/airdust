@@ -36,6 +36,7 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
       cc: str(p, "cc"),
       replyToItemId: optStr(p, "replyToItemId"),
       replyMode: optStr(p, "replyMode"),
+      attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
     });
     return reportStaged(ctx, staged);
   },

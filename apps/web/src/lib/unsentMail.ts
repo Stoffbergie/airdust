@@ -44,6 +44,10 @@ function useRepliedItems(inboxIds: ReadonlyArray<string>): ReadonlyArray<InboxIt
   return items;
 }
 
+function listNames(files: ReadonlyArray<{ readonly name: string }>): string {
+  return files.map((file) => file.name).join(", ");
+}
+
 function describeHeld(held: UnsentMailView, items: ReadonlyArray<InboxItemView>): UnsentMail {
   const item = items.find((entry) => entry.id === held.inboxId);
   return {
@@ -76,7 +80,7 @@ export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
       id: `draft-${email.id}`,
       title: email.subject || "(no subject)",
       recipients: labelRecipients({ ...email, to: email.target }),
-      preview: email.body,
+      preview: email.body.trim() || listNames(email.attachments),
       status: "Not finished.",
       isProblem: false,
       canEdit: true,
@@ -88,7 +92,7 @@ export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
         id: `reply-${reply.inboxId}`,
         title: item === undefined ? "Reply" : `Re: ${item.title}`,
         recipients: reply.recipients ?? labelRecipients({ to: item?.sender ?? "" }),
-        preview: reply.text,
+        preview: reply.text.trim() || listNames(reply.attachments),
         status: "Not finished.",
         isProblem: false,
         canEdit: item !== undefined,

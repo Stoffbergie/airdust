@@ -2,6 +2,7 @@ import { stageMailReply } from "../store/InboxMutations.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { saveQuote } from "./originalMail.ts";
 import { toReplySubject } from "./outboxPolicy.ts";
+import type { OutgoingFile } from "./outgoingFiles.ts";
 import {
   findThreadMessage,
   queryMailThreadWithReplyTargets,
@@ -18,6 +19,7 @@ export interface ReplyInput {
   readonly cc: string;
   readonly replyToItemId?: string | undefined;
   readonly replyMode?: string | undefined;
+  readonly attachments: ReadonlyArray<OutgoingFile>;
 }
 
 /** Stages a reply with its recipients, subject and threading fixed to the message on screen. */

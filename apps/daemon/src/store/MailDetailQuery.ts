@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { MailThreadDetail, MailThreadMessage } from "@airdust/contracts";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
+import { listFileNames } from "../outbox/outgoingFiles.ts";
 import { mapLiveMessage, queryThreadMessage, queryThreadMessages } from "./MailThreadMessages.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -32,10 +33,11 @@ function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
     `%"inboxId":"${inboxId}"%`,
   );
   return stagedRows.map((r) => {
-    const parsed = parseJsonSafe<{ readonly body?: string; readonly recipients?: string }>(
-      r.payload_json,
-      {},
-    );
+    const parsed = parseJsonSafe<{
+      readonly body?: string;
+      readonly recipients?: string;
+      readonly attachments?: unknown;
+    }>(r.payload_json, {});
     const acc = sqlGet<{ readonly label: string; readonly display_name: string }>(
       db,
       `SELECT label, display_name FROM accounts WHERE id = ?`,
@@ -46,7 +48,7 @@ function queryStagedMailReplies(db: DatabaseSync, inboxId: string) {
       id: r.id,
       author,
       time: formatOutboxStatusLabel(r.state),
-      body: parsed.body ?? "",
+      body: parsed.body || listFileNames(parsed),
       account: r.account_address,
       recipients: parsed.recipients,
       stagedNoSend: r.state === "staged_no_send",

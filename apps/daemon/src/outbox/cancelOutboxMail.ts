@@ -14,6 +14,7 @@ export function describeMail(
 ) {
   const held = mayHaveBeenSent ? { mayHaveBeenSent } : {};
   const text = (key: string) => (typeof payload[key] === "string" ? payload[key] : "");
+  const attachments = parseOutgoingFiles(payload["attachments"]);
   if (kind === "mail_reply") {
     const { addresses, invalid } = parseMailAddresses(text("recipients"));
     const legacyMode = addresses.length + invalid.length > 1 ? "all" : "single";
@@ -24,6 +25,7 @@ export function describeMail(
       text: text("body"),
       replyMode,
       recipients: labelRecipients({ to: text("to") || text("recipients"), cc: text("cc") }),
+      attachments,
       outboxIds: [id],
       ...held,
     };
@@ -38,7 +40,7 @@ export function describeMail(
     bcc: text("bcc"),
     subject: text("subject"),
     body: text("body"),
-    attachments: parseOutgoingFiles(payload["attachments"]),
+    attachments,
     missingFiles: payload["attachmentNames"] ?? [],
     original: parseOutgoingFiles([payload["original"]])[0],
     ...held,
