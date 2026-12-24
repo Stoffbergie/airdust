@@ -1,4 +1,7 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import { UNSENT_SQL } from "./chatDelivery.ts";
+import { sqlAll } from "./queryRows.ts";
 
 const CANNOT_BE_READ_SQL = `'reconnect_required', 'permission_required', 'degraded'`;
 
@@ -8,12 +11,7 @@ function buildRankSql(account: string): string {
     (${account}.meta_json ->> '$.teamId' = ${account}.meta_json ->> '$.enterpriseId'))`;
 }
 
-/**
- * SQL listing the chats that lists leave out because they show under another account. Slack lists
- * the chats of an organisation there and again in each workspace the person signed in to, and says
- * only in the organisation how far they were read. A chat with an unsent message always shows.
- */
-export const REPEATED_CHATS_SQL = `SELECT c.id FROM accounts here
+const REPEATED_PAIRS_SQL = `FROM accounts here
   JOIN accounts other ON other.source = 'slack' AND other.enabled = 1
     AND other.meta_json ->> '$.enterpriseId' = here.meta_json ->> '$.enterpriseId'
     AND other.meta_json ->> '$.userId' = here.meta_json ->> '$.userId'
@@ -21,5 +19,48 @@ export const REPEATED_CHATS_SQL = `SELECT c.id FROM accounts here
   JOIN containers twin ON twin.id = other.id || ':' || c.external_id
     AND (twin.is_included, ${buildRankSql("other")}, here.id)
       > (c.is_included, ${buildRankSql("here")}, other.id)
-  WHERE here.source = 'slack'
-    AND NOT EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id)`;
+  WHERE here.source = 'slack'`;
+
+/**
+ * SQL listing the chats that lists leave out because they show under another account. Slack lists
+ * the chats of an organisation there and again in each workspace the person signed in to, and says
+ * only in the organisation how far they were read. A chat with an unsent message always shows.
+ */
+export const REPEATED_CHATS_SQL = `SELECT c.id ${REPEATED_PAIRS_SQL}
+  AND NOT EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id)`;
+
+/** The copies that go before each chat that has any, the first one first. */
+export type RepeatedChats = ReadonlyMap<string, ReadonlyArray<string>>;
+
+/** Reads the chats that have a copy that goes before them, also those with an unsent message. */
+export function readRepeatedChats(db: DatabaseSync): RepeatedChats {
+  const pairs = sqlAll<{ readonly id: string; readonly twinId: string }>(
+    db,
+    `SELECT c.id, twin.id AS twinId ${REPEATED_PAIRS_SQL}
+     ORDER BY twin.is_included DESC, ${buildRankSql("other")} DESC, other.id`,
+  );
+  const repeatedChats = new Map<string, Array<string>>();
+  for (const { id, twinId } of pairs) {
+    repeatedChats.set(id, [...(repeatedChats.get(id) ?? []), twinId]);
+  }
+  return repeatedChats;
+}
+
+/**
+ * Shows what was found in several copies of a chat once: the first copy, in the place of the best
+ * match. What only one copy has stays. The id of what Slack has in a chat contains the chat's id.
+ */
+export function mergeFoundCopies<Found extends { readonly id: string }>(
+  found: ReadonlyArray<Found>,
+  repeatedChats: RepeatedChats,
+  readChatId: (one: Found) => string | null | undefined,
+): Array<Found> {
+  const byId = new Map(found.map((one) => [one.id, one]));
+  const firstCopies = found.map((one) => {
+    const chatId = readChatId(one) ?? "";
+    const twinIds = repeatedChats.get(chatId) ?? [];
+    const copies = twinIds.map((twinId) => byId.get(one.id.replace(chatId, twinId)));
+    return copies.find((copy) => copy !== undefined) ?? one;
+  });
+  return [...new Set(firstCopies)];
+}

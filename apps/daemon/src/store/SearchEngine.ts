@@ -13,6 +13,7 @@ import { readTeamName } from "@airdust/shared/chatPlace";
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { sqlAll } from "./queryRows.ts";
+import { mergeFoundCopies, readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
 import {
   buildVisibleItemCondition,
   readSharedTeamNames,
@@ -69,6 +70,7 @@ export interface SearchContext {
   readonly foldedTerms: ReadonlyArray<string>;
   readonly isConnectionSearch: boolean;
   readonly sharedTeamNames: ReadonlySet<string>;
+  readonly repeatedChats: RepeatedChats;
 }
 
 function inferHitKind(source: string): SearchHitView["kind"] {
@@ -212,12 +214,17 @@ function searchWithCorrectedSpelling(
   return { hits, correctedQuery: spellings.size > 0 ? [...spellings].join(" or ") : undefined };
 }
 
-function pickBestHits(hits: ReadonlyArray<SearchHitView>, limit: number): Array<SearchHitView> {
+function pickBestHits(
+  ctx: SearchContext,
+  hits: ReadonlyArray<SearchHitView>,
+  limit: number,
+): Array<SearchHitView> {
   const byId = new Map<string, SearchHitView>();
-  for (const hit of [...hits].sort((a, b) => b.score - a.score)) {
+  for (const hit of hits.toSorted((a, b) => b.score - a.score)) {
     if (!byId.has(hit.id)) byId.set(hit.id, hit);
   }
-  return [...byId.values()].slice(0, limit);
+  const best = [...byId.values()];
+  return mergeFoundCopies(best, ctx.repeatedChats, (hit) => hit.channelId).slice(0, limit);
 }
 
 /** Runs an isolated per-account cross-source search with zero cross-account BM25 leakage. */
@@ -247,6 +254,7 @@ export function runScopedSearch(
     foldedTerms,
     isConnectionSearch: options.isConnectionSearch === true,
     sharedTeamNames: readSharedTeamNames(db, accountIds),
+    repeatedChats: readRepeatedChats(db),
   };
   const hits = searchCalendarMatches(ctx, accountIds);
   for (const account of options.allowedAccounts) {
@@ -264,7 +272,7 @@ export function runScopedSearch(
     hasNoMatch && !ctx.isConnectionSearch
       ? searchWithCorrectedSpelling(ctx, options.allowedAccounts, terms)
       : undefined;
-  const bestHits = pickBestHits(corrected?.hits ?? hits, limit);
+  const bestHits = pickBestHits(ctx, corrected?.hits ?? hits, limit);
   return {
     query: options.query,
     correctedQuery: corrected?.correctedQuery,
