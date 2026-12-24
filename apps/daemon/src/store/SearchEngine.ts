@@ -134,7 +134,7 @@ const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id,
 const NOT_A_LOCKED_NOTE = `i.id NOT IN (SELECT 'item-' || id FROM notes_index WHERE locked = 1)`;
 
 function buildVisibleCondition(ctx: SearchContext): string {
-  const visibleItem = buildVisibleItemCondition(ctx, "i");
+  const visibleItem = buildVisibleItemCondition("i");
   return ctx.isConnectionSearch ? `${visibleItem} AND ${NOT_A_LOCKED_NOTE}` : visibleItem;
 }
 

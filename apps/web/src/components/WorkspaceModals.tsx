@@ -92,7 +92,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
       return (
         <CommandPaletteModal
           recentItems={props.recentItems}
-          channels={props.channels}
+          channels={props.channels.filter((channel) => !channel.isRepeated)}
           revision={props.revision}
           onSearch={props.onSearch}
           onClose={props.onClose}

@@ -7,7 +7,7 @@ function buildRankSql(account: string): string {
 }
 
 /**
- * SQL listing the chats the window leaves out because they show under another account. Slack lists
+ * SQL listing the chats that lists leave out because they show under another account. Slack lists
  * the chats of an organisation there and again in each workspace the person signed in to, and says
  * only in the organisation how far they were read. A chat with an unsent message always shows.
  */
@@ -17,6 +17,7 @@ export const REPEATED_CHATS_SQL = `SELECT c.id FROM accounts here
     AND other.meta_json ->> '$.userId' = here.meta_json ->> '$.userId'
   JOIN containers c ON c.account_id = here.id
   JOIN containers twin ON twin.id = other.id || ':' || c.external_id
-    AND (twin.is_included, ${buildRankSql("other")}) > (c.is_included, ${buildRankSql("here")})
+    AND (twin.is_included, ${buildRankSql("other")}, here.id)
+      > (c.is_included, ${buildRankSql("here")}, other.id)
   WHERE here.source = 'slack'
     AND NOT EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id)`;

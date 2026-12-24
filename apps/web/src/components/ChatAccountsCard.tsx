@@ -4,12 +4,6 @@ import type { AccountSummary, ChatChannel } from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
-/** Channels that show under another account are not counted, so none may be left. */
-function describeChannelCount(count: number): string {
-  if (count === 0) return "Connected";
-  return count === 1 ? "1 channel" : `${String(count)} channels`;
-}
-
 function describeAccount(
   account: AccountSummary,
   options: { readonly appName: string; readonly channelCount: number; readonly isOn: boolean },
@@ -27,7 +21,7 @@ function describeAccount(
     case "unavailable":
       return "Getting conversations…";
     case "live":
-      return describeChannelCount(options.channelCount);
+      return options.channelCount === 1 ? "1 channel" : `${String(options.channelCount)} channels`;
   }
 }
 

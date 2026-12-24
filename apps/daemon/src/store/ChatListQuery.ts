@@ -93,12 +93,22 @@ function describeLastMessage(row: LastMessageRow, namesSender: boolean): string 
 /** Older versions stored a Teams chat with one person as if it were a group. */
 const IS_GROUP_ID_SQL = `c.external_id NOT LIKE '%@unq.gbl.spaces'`;
 
-const HAS_UNSENT_SQL = `EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id)`;
+interface ListedChatRow extends LastMessageRow {
+  readonly has_unsent: number;
+  readonly is_repeated: number;
+}
+
+const CHAT_FLAGS_SQL = `EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id) AS has_unsent,
+  c.id IN (${REPEATED_CHATS_SQL}) AS is_repeated`;
+
+function readChatFlags(row: ListedChatRow) {
+  return { hasUnsent: row.has_unsent === 1, isRepeated: row.is_repeated === 1 };
+}
 
 /** Reads all chat channels across Teams and Slack. */
 export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<ChatChannelView> {
   const rows = sqlAll<
-    LastMessageRow & {
+    ListedChatRow & {
       readonly id: string;
       readonly account_id: string;
       readonly source: string;
@@ -107,13 +117,12 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
       readonly topic: string;
       readonly unread_count: number;
       readonly member_count: number;
-      readonly has_unsent: number;
       readonly unread_mentions: number;
     }
   >(
     db,
     `SELECT c.id, c.account_id, c.source, c.workspace_name, c.name, c.topic, c.unread_count,
-            c.member_count, ${HAS_UNSENT_SQL} AS has_unsent,
+            c.member_count, ${CHAT_FLAGS_SQL},
             ${UNREAD_MENTIONS_SQL} AS unread_mentions, ${LAST_MESSAGE_COLUMNS_SQL}
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
@@ -121,7 +130,7 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
        SELECT row FROM (SELECT * FROM (${NEWEST_MENTION_SQL})
                         UNION ALL SELECT * FROM (${NEWEST_UNSENT_SQL}))
        ORDER BY created_at DESC LIMIT 1)
-     WHERE c.kind = 'channel' AND c.is_included = 1 AND c.id NOT IN (${REPEATED_CHATS_SQL})
+     WHERE c.kind = 'channel' AND c.is_included = 1
      ORDER BY c.source ASC, c.name ASC`,
   );
   return rows.map((r) => ({
@@ -141,7 +150,7 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
             time: formatChatActivityTime(r.last_ms, clock),
             preview: describeLastMessage(r, true),
           },
-    hasUnsent: r.has_unsent === 1,
+    ...readChatFlags(r),
     memberCount: r.member_count,
   }));
 }
@@ -149,7 +158,7 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
 /** Reads direct message conversations joined with account-scoped identity presence. */
 export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<DirectMessageView> {
   const rows = sqlAll<
-    LastMessageRow & {
+    ListedChatRow & {
       readonly id: string;
       readonly account_id: string;
       readonly source: string;
@@ -164,7 +173,6 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
       readonly presence: string | null;
       readonly last_activity_ms: number | null;
       readonly is_group: number | null;
-      readonly has_unsent: number;
     }
   >(
     db,
@@ -173,7 +181,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
             e.value_norm = c.external_id AND ${IS_GROUP_ID_SQL} AS is_group, ${LAST_MESSAGE_COLUMNS_SQL},
             COALESCE(m.created_at,
                      NULLIF(json_extract(c.meta_json, '$.latestMs'), 0)) AS last_activity_ms,
-            ${HAS_UNSENT_SQL} AS has_unsent
+            ${CHAT_FLAGS_SQL}
      FROM containers c
      JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
      LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id
@@ -181,7 +189,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
      LEFT JOIN items m ON m.rowid = (
        SELECT i.rowid FROM items i WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0
        ORDER BY i.created_at DESC LIMIT 1)
-     WHERE c.kind = 'dm' AND c.is_included = 1 AND c.id NOT IN (${REPEATED_CHATS_SQL})
+     WHERE c.kind = 'dm' AND c.is_included = 1
      ORDER BY last_activity_ms DESC NULLS LAST, c.id ASC`,
   );
   return rows.map((r) => ({
@@ -202,7 +210,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
       preview: r.last_ms === null ? r.topic : describeLastMessage(r, r.is_group === 1),
     },
     unread: r.unread_count,
-    hasUnsent: r.has_unsent === 1,
+    ...readChatFlags(r),
     presence:
       readPersonPresence(r.id) ?? ((r.presence ?? "unknown") as DirectMessageView["presence"]),
   }));

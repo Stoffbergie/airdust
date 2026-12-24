@@ -14,6 +14,6 @@ export function findChats<Chat extends ChatChannel | DirectMessageThread>(
   const words = foldText(query).split(/\s+/);
   return chats.filter((chat) => {
     const text = foldText(`${chat.name} ${chat.workspaceName}`);
-    return words.every((word) => text.includes(word));
+    return !chat.isRepeated && words.every((word) => text.includes(word));
   });
 }
