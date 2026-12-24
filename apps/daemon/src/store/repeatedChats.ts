@@ -1,8 +1,10 @@
 import { UNSENT_SQL } from "./chatDelivery.ts";
 
-/** Higher for an account that is signed in, then for a whole organisation. */
+const CANNOT_BE_READ_SQL = `'reconnect_required', 'permission_required', 'degraded'`;
+
+/** Higher for an account that can be read, then for a whole organisation. */
 function buildRankSql(account: string): string {
-  return `(IIF(${account}.freshness = 'reconnect_required', 0, 2) +
+  return `(IIF(${account}.freshness IN (${CANNOT_BE_READ_SQL}), 0, 2) +
     (${account}.meta_json ->> '$.teamId' = ${account}.meta_json ->> '$.enterpriseId'))`;
 }
 
