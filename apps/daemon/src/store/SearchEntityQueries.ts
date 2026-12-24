@@ -10,6 +10,7 @@ import {
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
+import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
 import { foldText, matchesEveryTerm } from "./searchText.ts";
@@ -37,13 +38,19 @@ function sqlPlaceholders(values: ReadonlyArray<string>): string {
   return values.map(() => "?").join(", ");
 }
 
+/** SQL that is true for a chat the search covers. A connection may have only one of two copies. */
+function buildVisibleChatCondition(ctx: SearchContext): string {
+  if (ctx.isConnectionSearch) return "is_included = 1";
+  return `is_included = 1 AND id NOT IN (${REPEATED_CHATS_SQL})`;
+}
+
 /**
  * SQL that leaves out deleted mail, and chats that are switched off or were left, before a limit
  * applies.
  */
-export function buildVisibleItemCondition(table: "i" | "a"): string {
+export function buildVisibleItemCondition(ctx: SearchContext, table: "i" | "a"): string {
   return `(${table}.source NOT IN ('teams', 'slack')
-    OR ${table}.container_id IN (SELECT id FROM containers WHERE is_included = 1))
+    OR ${table}.container_id IN (SELECT id FROM containers WHERE ${buildVisibleChatCondition(ctx)}))
     AND NOT (${table}.source = 'mail' AND ${table}.thread_id IN (
       SELECT thread_id FROM inbox_items WHERE state = 'deleted' AND kind = 'mail'))`;
 }
@@ -150,7 +157,8 @@ export function searchChannels(
   const channels = sqlAll<GlobalSearchResponse["channels"][number]>(
     ctx.db,
     `SELECT id, source, name, topic, workspace_name AS workspaceName FROM containers
-     WHERE account_id IN (${sqlPlaceholders(accountIds)}) AND kind = 'channel' AND is_included = 1
+     WHERE account_id IN (${sqlPlaceholders(accountIds)}) AND kind = 'channel'
+       AND ${buildVisibleChatCondition(ctx)}
      ORDER BY name, workspace_name`,
     ...accountIds,
   );
@@ -183,7 +191,7 @@ function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>
     ctx.db,
     `SELECT a.id, a.filename FROM attachments a
      WHERE a.account_id IN (${sqlPlaceholders(accountIds)}) AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
-       AND ${buildVisibleItemCondition("a")}
+       AND ${buildVisibleItemCondition(ctx, "a")}
      ORDER BY a.created_at DESC`,
     ...accountIds,
   )

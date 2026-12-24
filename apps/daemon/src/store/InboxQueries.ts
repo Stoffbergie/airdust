@@ -12,6 +12,7 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 import { readSenderAvatarUrl } from "./chatAvatars.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 
 interface InboxRowSql {
   readonly id: string;
@@ -142,10 +143,13 @@ const NOT_A_HIDDEN_CHAT_SQL = `((i.channel_id IS NULL AND i.kind != 'channel') O
   SELECT 1 FROM containers c
   WHERE c.id = i.channel_id AND c.account_id = i.account_id AND c.is_included = 1))`;
 
+const NOT_A_REPEATED_CHAT_SQL = `IFNULL(i.channel_id, '') NOT IN (${REPEATED_CHATS_SQL})`;
+
 interface InboxListOptions {
   readonly includeSettled?: boolean;
   readonly accountIds?: ReadonlyArray<string>;
   readonly skipHiddenChats?: boolean;
+  readonly skipRepeatedChats?: boolean;
   readonly liveNowMs?: number | undefined;
   readonly limit?: number | undefined;
 }
@@ -169,6 +173,9 @@ function readNewestRows(
   }
   if (options.skipHiddenChats === true) {
     whereParts.push(NOT_A_HIDDEN_CHAT_SQL);
+  }
+  if (options.skipRepeatedChats === true) {
+    whereParts.push(NOT_A_REPEATED_CHAT_SQL);
   }
   const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : "";
   return sqlAll<ListedRowSql>(
@@ -232,7 +239,7 @@ export function queryInboxItemsByStates(
     `${INBOX_SELECT}
      JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
      WHERE i.state IN (${states.map(() => "?").join(", ")})${accountClause}
-       AND ${NOT_A_HIDDEN_CHAT_SQL}
+       AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
      ORDER BY CASE WHEN i.state = 'snoozed' THEN t.snoozed_until END ASC, i.arrived_at DESC
      LIMIT ?`,
     ...params,
@@ -252,7 +259,8 @@ export function queryPutAwayCounts(db: DatabaseSync): {
       `SELECT count(*) AS c
        FROM inbox_items i
        JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.state = 'snoozed' AND ${NOT_A_HIDDEN_CHAT_SQL}`,
+       WHERE i.state = 'snoozed'
+         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}`,
     )?.c ?? 0;
   const settledCount =
     sqlGet<{ readonly c: number }>(
@@ -260,7 +268,8 @@ export function queryPutAwayCounts(db: DatabaseSync): {
       `SELECT count(*) AS c
        FROM inbox_items i
        JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
-       WHERE i.state IN ('settled', 'archived') AND ${NOT_A_HIDDEN_CHAT_SQL}`,
+       WHERE i.state IN ('settled', 'archived')
+         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}`,
     )?.c ?? 0;
   return { snoozedCount, settledCount };
 }

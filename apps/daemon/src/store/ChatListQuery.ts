@@ -8,6 +8,7 @@ import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
 import { readPersonPictureUrl } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
+import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "./shownInChannel.ts";
 import { isUnnamedChat } from "./unnamedChat.ts";
 
@@ -120,7 +121,7 @@ export function queryChatChannels(db: DatabaseSync, clock: ChatClock): Array<Cha
        SELECT row FROM (SELECT * FROM (${NEWEST_MENTION_SQL})
                         UNION ALL SELECT * FROM (${NEWEST_UNSENT_SQL}))
        ORDER BY created_at DESC LIMIT 1)
-     WHERE c.kind = 'channel' AND c.is_included = 1
+     WHERE c.kind = 'channel' AND c.is_included = 1 AND c.id NOT IN (${REPEATED_CHATS_SQL})
      ORDER BY c.source ASC, c.name ASC`,
   );
   return rows.map((r) => ({
@@ -180,7 +181,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
      LEFT JOIN items m ON m.rowid = (
        SELECT i.rowid FROM items i WHERE i.container_id = c.id AND (i.flags_mask & 64) = 0
        ORDER BY i.created_at DESC LIMIT 1)
-     WHERE c.kind = 'dm' AND c.is_included = 1
+     WHERE c.kind = 'dm' AND c.is_included = 1 AND c.id NOT IN (${REPEATED_CHATS_SQL})
      ORDER BY last_activity_ms DESC NULLS LAST, c.id ASC`,
   );
   return rows.map((r) => ({
