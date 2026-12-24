@@ -10,6 +10,7 @@ import {
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
+import { leaveOutFoundTwice } from "./repeatedChats.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
 import { foldText, matchesEveryTerm } from "./searchText.ts";
@@ -160,7 +161,8 @@ export function searchChannels(
   const byTeam = channels.filter((row) =>
     matches(`${row.name}\n${row.topic}\n${row.workspaceName}`),
   );
-  return [...new Set([...named, ...byTopic, ...byTeam])].slice(0, MAX_CHANNEL_HITS);
+  const found = [...new Set([...named, ...byTopic, ...byTeam])];
+  return leaveOutFoundTwice(found, ctx.repeatedChats, (row) => row.id).slice(0, MAX_CHANNEL_HITS);
 }
 
 /** Team names that more than one organisation has, so they only tell a team apart with both. */
@@ -179,18 +181,22 @@ export function readSharedTeamNames(
 }
 
 function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>): Array<string> {
-  return sqlAll<{ readonly id: string; readonly filename: string }>(
+  const files = sqlAll<{
+    readonly id: string;
+    readonly filename: string;
+    readonly container_id: string | null;
+  }>(
     ctx.db,
-    `SELECT a.id, a.filename FROM attachments a
+    `SELECT a.id, a.filename, a.container_id FROM attachments a
      WHERE a.account_id IN (${sqlPlaceholders(accountIds)}) AND NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
        AND ${buildVisibleItemCondition("a")}
      ORDER BY a.created_at DESC`,
     ...accountIds,
-  )
-    .filter((row) => {
-      const filename = foldText(row.filename);
-      return ctx.foldedTerms.every((term) => filename.includes(term));
-    })
+  ).filter((row) => {
+    const filename = foldText(row.filename);
+    return ctx.foldedTerms.every((term) => filename.includes(term));
+  });
+  return leaveOutFoundTwice(files, ctx.repeatedChats, (row) => row.container_id)
     .slice(0, MAX_ENTITY_HITS)
     .map((row) => row.id);
 }
