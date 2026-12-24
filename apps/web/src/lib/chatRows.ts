@@ -46,11 +46,11 @@ export function listChatRows(
   directMessages: ReadonlyArray<DirectMessageThread>,
   accounts: ReadonlyArray<AccountSummary>,
 ): ReadonlyArray<ChatRow> {
-  const rows = directMessages.map((chat) =>
-    toRow(chat, chat.lastMessage, { place: "", unread: chat.unread }),
-  );
+  const rows = directMessages
+    .filter((chat) => !chat.isRepeated)
+    .map((chat) => toRow(chat, chat.lastMessage, { place: "", unread: chat.unread }));
   for (const channel of channels) {
-    if (channel.lastForUser === undefined) continue;
+    if (channel.isRepeated || channel.lastForUser === undefined) continue;
     const place = readTeamName(channel.source, channel.workspaceName);
     rows.push(toRow(channel, channel.lastForUser, { place, unread: channel.unreadMentions }));
   }

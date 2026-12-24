@@ -96,6 +96,7 @@ function querySnapshotCollections(
       sqlGet<{ readonly c: number }>(db, `SELECT count(*) AS c FROM items`)?.c ?? 0,
     inboxItems: queryInboxItems(db, {
       accountIds: enabledAccounts,
+      skipRepeatedChats: true,
       liveNowMs: options.mode === "live" ? options.nowMs : undefined,
     }),
     rsvpById: collectRsvpById(calendarEvents),

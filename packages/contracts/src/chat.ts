@@ -24,6 +24,8 @@ export const ChatChannelView = Schema.Struct({
   lastForUser: Schema.optional(ChatActivityView),
   /** True while a message written here was not delivered. */
   hasUnsent: Schema.Boolean,
+  /** True for a copy that lists leave out because the chat shows under another account. */
+  isRepeated: Schema.Boolean,
   memberCount: Schema.Number,
 });
 export type ChatChannelView = typeof ChatChannelView.Type;
@@ -54,6 +56,8 @@ export const DirectMessageView = Schema.Struct({
   unread: Schema.Number,
   /** True while a message written here was not delivered. */
   hasUnsent: Schema.Boolean,
+  /** True for a copy that lists leave out because the chat shows under another account. */
+  isRepeated: Schema.Boolean,
   /** "unknown" shows no mark: nobody could tell, or it was too long ago. Always so for a group. */
   presence: ChatPresence,
 });
