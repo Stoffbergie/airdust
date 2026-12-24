@@ -11,6 +11,7 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 import { readTeamName } from "@airdust/shared/chatPlace";
 
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
+import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { sqlAll } from "./queryRows.ts";
 import {
   buildVisibleItemCondition,
@@ -43,7 +44,7 @@ export interface ScopedSearchOptions {
   readonly isSuperseded?: (() => boolean) | undefined;
 }
 
-interface RawFtsRow extends StoredMailIdentity {
+interface RawFtsRow extends StoredMailIdentity, ChatSenderRow {
   readonly rowid: number;
   readonly id: string;
   readonly source: string;
@@ -55,7 +56,6 @@ interface RawFtsRow extends StoredMailIdentity {
   readonly sender_name: string;
   readonly sender_initials: string;
   readonly sender_tint: string;
-  readonly sender_avatar_url: string | null;
   readonly subject: string;
   readonly snippet: string;
   readonly score?: number | undefined;
@@ -105,7 +105,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
     time: formatSearchRecencyTime(row.created_at, ctx.nowMs),
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,
-    avatarUrl: row.sender_avatar_url ?? undefined,
+    avatarUrl: readSenderAvatarUrl(ctx.db, row),
     senderEmail: row.sender_email.length > 0 ? row.sender_email : undefined,
     channelId: row.container_id ?? undefined,
     threadParentId: row.parent_item_id ?? undefined,
@@ -128,6 +128,7 @@ const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id,
   (SELECT c.workspace_name FROM containers c WHERE c.id = i.container_id) AS workspace_name,
   (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id,
   i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
+  i.sender_subject_id, (i.flags_mask & 8) != 0 AS is_self,
   i.subject, i.snippet, i.created_at`;
 
 const NOT_A_LOCKED_NOTE = `i.id NOT IN (SELECT 'item-' || id FROM notes_index WHERE locked = 1)`;

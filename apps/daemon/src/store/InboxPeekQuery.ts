@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AttachmentView, AvatarTint, HoverPeekView, InboxItemKind } from "@airdust/contracts";
 
+import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { DM_UNREAD_SQL } from "./ChatListQuery.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -26,17 +27,19 @@ interface PeekInboxRow {
 
 function buildChannelPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
   const channelId = row.channel_id ?? "";
-  const msgs = sqlAll<{
-    readonly sender_name: string;
-    readonly sender_avatar_url: string | null;
-    readonly sender_initials: string;
-    readonly sender_tint: string;
-    readonly snippet: string;
-    readonly flags_mask: number;
-    readonly reply_count: number;
-  }>(
+  const msgs = sqlAll<
+    ChatSenderRow & {
+      readonly sender_name: string;
+      readonly sender_initials: string;
+      readonly sender_tint: string;
+      readonly snippet: string;
+      readonly flags_mask: number;
+      readonly reply_count: number;
+    }
+  >(
     db,
-    `SELECT sender_name, sender_avatar_url, sender_initials, sender_tint, snippet, flags_mask, reply_count
+    `SELECT account_id, sender_subject_id, sender_name, sender_avatar_url, sender_initials, sender_tint,
+            snippet, flags_mask, (flags_mask & 8) != 0 AS is_self, reply_count
      FROM items WHERE container_id = ? AND account_id = ? AND parent_item_id IS NULL
      ORDER BY created_at DESC LIMIT 2`,
     channelId,
@@ -65,7 +68,7 @@ function buildChannelPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
       ch !== undefined && ch.unread_count > 0 ? `${String(ch.unread_count)} unread` : undefined,
     chatPreviewLines: msgs.reverse().map((m) => ({
       author: m.sender_name.split(" ")[0] ?? m.sender_name,
-      avatarUrl: m.sender_avatar_url ?? undefined,
+      avatarUrl: readSenderAvatarUrl(db, m),
       initials: m.sender_initials,
       tint: m.sender_tint as AvatarTint,
       body: m.snippet,
