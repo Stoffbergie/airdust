@@ -157,11 +157,9 @@ CREATE TABLE IF NOT EXISTS person_pictures (
   picture_id TEXT UNIQUE,
   content_type TEXT,
   bytes BLOB,
-  content_hash TEXT,
   read_at INTEGER NOT NULL,
   PRIMARY KEY (account_id, person_key)
 );
-CREATE INDEX IF NOT EXISTS idx_person_pictures_content ON person_pictures(content_hash, account_id);
 
 CREATE TABLE IF NOT EXISTS _rowid_reset (
   id INTEGER PRIMARY KEY
