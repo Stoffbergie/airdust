@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AvatarTint, ChatChannelView, DirectMessageView } from "@airdust/contracts";
 
 import { queryGroupAvatars } from "./chatAvatars.ts";
-import { UNSENT_SQL, UNSENT_STATES_SQL } from "./chatDelivery.ts";
+import { WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
 import { readPersonPictureUrl } from "./personPictures.ts";
@@ -19,10 +19,8 @@ const IS_MENTION_SQL = `(i.flags_mask & 24) = 16`;
 const NEWEST_MENTION_SQL = `SELECT i.rowid AS row, i.created_at FROM items i
   WHERE i.container_id = c.id AND ${IS_MENTION_SQL} ORDER BY i.created_at DESC LIMIT 1`;
 
-const NEWEST_UNSENT_SQL = `SELECT unsent.rowid AS row, unsent.created_at
-  FROM outbox u JOIN items unsent ON unsent.id = u.op_id
-  WHERE u.state IN (${UNSENT_STATES_SQL}) AND unsent.container_id = c.id
-  ORDER BY unsent.created_at DESC LIMIT 1`;
+const NEWEST_UNSENT_SQL = `${WITH_UNSENT_SQL} SELECT unsent.row, unsent.created_at FROM unsent
+  WHERE unsent.container_id = c.id ORDER BY unsent.created_at DESC LIMIT 1`;
 
 /** Moment up to which a conversation was read, as `chatReadUpToMs` tells it. */
 const READ_UP_TO_SQL = `COALESCE(
@@ -98,7 +96,8 @@ interface ListedChatRow extends LastMessageRow {
   readonly is_repeated: number;
 }
 
-const CHAT_FLAGS_SQL = `EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id) AS has_unsent,
+const CHAT_FLAGS_SQL = `EXISTS (${WITH_UNSENT_SQL} SELECT 1 FROM unsent
+          WHERE unsent.container_id = c.id) AS has_unsent,
   c.id IN (${REPEATED_CHATS_SQL}) AS is_repeated`;
 
 function readChatFlags(row: ListedChatRow) {

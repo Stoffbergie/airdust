@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { UNSENT_SQL } from "./chatDelivery.ts";
+import { WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { sqlAll } from "./queryRows.ts";
 
 const CANNOT_BE_READ_SQL = `'reconnect_required', 'permission_required', 'degraded'`;
@@ -27,7 +27,7 @@ const REPEATED_PAIRS_SQL = `FROM accounts here
  * only in the organisation how far they were read. A chat with an unsent message always shows.
  */
 export const REPEATED_CHATS_SQL = `SELECT c.id ${REPEATED_PAIRS_SQL}
-  AND NOT EXISTS (${UNSENT_SQL} AND unsent.container_id = c.id)`;
+  AND NOT EXISTS (${WITH_UNSENT_SQL} SELECT 1 FROM unsent WHERE unsent.container_id = c.id)`;
 
 /** The copies that go before each chat that has any, the first one first. */
 export type RepeatedChats = ReadonlyMap<string, ReadonlyArray<string>>;
