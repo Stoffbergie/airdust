@@ -4,7 +4,7 @@ import type { AvatarTint, ChatMessageView } from "@airdust/contracts";
 
 import { type ChatSenderRow, queryReplierAvatars, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { createChannelLinker } from "./chatChannelLinks.ts";
-import { describeChatDelivery, UNSENT_SQL } from "./chatDelivery.ts";
+import { describeChatDelivery, WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { readBodyBlocks } from "./chatMessageBody.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import { type ChatClock, formatChatDayLabel, formatChatMessageTime } from "./chatTimeLabels.ts";
@@ -43,7 +43,8 @@ const CHAT_ITEM_SELECT = `
          i.container_id, i.parent_item_id, i.sender_name, i.sender_email, i.sender_initials,
          i.sender_tint, i.sender_avatar_url, i.created_at, i.edited_at, i.snippet, i.flags_mask,
          i.reply_count, i.reactions_json, b.rich_codec, b.rich_ir_blob,
-         EXISTS (${UNSENT_SQL} AND unsent.parent_item_id = i.id) AS has_unsent_reply,
+         EXISTS (${WITH_UNSENT_SQL} SELECT 1 FROM unsent WHERE unsent.parent_item_id = i.id)
+           AS has_unsent_reply,
          o.id AS outbox_id, o.state AS outbox_state, o.provider_ref AS outbox_ref
   FROM items i
   LEFT JOIN item_blobs b ON b.item_rowid = i.rowid

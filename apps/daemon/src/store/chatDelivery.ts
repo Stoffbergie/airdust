@@ -1,11 +1,16 @@
 import type { ChatDeliveryView } from "@airdust/contracts";
 
 /** Outbox states of a message that was not delivered, as an SQL list. */
-export const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
+const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
 
-/** SQL listing the messages `unsent` that were written here and not delivered. */
-export const UNSENT_SQL = `SELECT 1 FROM outbox u JOIN items unsent ON unsent.id = u.op_id
-  WHERE u.state IN (${UNSENT_STATES_SQL})`;
+/**
+ * Start of an SQL query on `unsent`, the messages that were written here and not delivered. They
+ * are collected once for all chats, starting from the outbox, which is far smaller than `items`.
+ */
+export const WITH_UNSENT_SQL = `WITH unsent AS MATERIALIZED (
+  SELECT i.rowid AS row, i.container_id, i.parent_item_id, i.created_at
+  FROM outbox u CROSS JOIN items i ON i.id = u.op_id
+  WHERE u.state IN (${UNSENT_STATES_SQL}))`;
 
 const FAILURE_REASONS: Record<string, string> = {
   account_disabled: "This account is turned off in Settings.",
