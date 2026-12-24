@@ -13,7 +13,7 @@ import { readTeamName } from "@airdust/shared/chatPlace";
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { sqlAll } from "./queryRows.ts";
-import { leaveOutFoundTwice, readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
+import { mergeFoundCopies, readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
 import {
   buildVisibleItemCondition,
   readSharedTeamNames,
@@ -219,12 +219,12 @@ function pickBestHits(
   hits: ReadonlyArray<SearchHitView>,
   limit: number,
 ): Array<SearchHitView> {
-  const foundOnce = leaveOutFoundTwice(hits, ctx.repeatedChats, (hit) => hit.channelId);
   const byId = new Map<string, SearchHitView>();
-  for (const hit of foundOnce.toSorted((a, b) => b.score - a.score)) {
+  for (const hit of hits.toSorted((a, b) => b.score - a.score)) {
     if (!byId.has(hit.id)) byId.set(hit.id, hit);
   }
-  return [...byId.values()].slice(0, limit);
+  const best = [...byId.values()];
+  return mergeFoundCopies(best, ctx.repeatedChats, (hit) => hit.channelId).slice(0, limit);
 }
 
 /** Runs an isolated per-account cross-source search with zero cross-account BM25 leakage. */

@@ -10,7 +10,7 @@ import {
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
-import { leaveOutFoundTwice } from "./repeatedChats.ts";
+import { mergeFoundCopies } from "./repeatedChats.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
 import { foldText, matchesEveryTerm } from "./searchText.ts";
@@ -162,7 +162,7 @@ export function searchChannels(
     matches(`${row.name}\n${row.topic}\n${row.workspaceName}`),
   );
   const found = [...new Set([...named, ...byTopic, ...byTeam])];
-  return leaveOutFoundTwice(found, ctx.repeatedChats, (row) => row.id).slice(0, MAX_CHANNEL_HITS);
+  return mergeFoundCopies(found, ctx.repeatedChats, (row) => row.id).slice(0, MAX_CHANNEL_HITS);
 }
 
 /** Team names that more than one organisation has, so they only tell a team apart with both. */
@@ -196,7 +196,7 @@ function findAttachmentIds(ctx: SearchContext, accountIds: ReadonlyArray<string>
     const filename = foldText(row.filename);
     return ctx.foldedTerms.every((term) => filename.includes(term));
   });
-  return leaveOutFoundTwice(files, ctx.repeatedChats, (row) => row.container_id)
+  return mergeFoundCopies(files, ctx.repeatedChats, (row) => row.container_id)
     .slice(0, MAX_ENTITY_HITS)
     .map((row) => row.id);
 }
