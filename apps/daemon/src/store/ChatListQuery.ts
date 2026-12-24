@@ -20,7 +20,7 @@ const NEWEST_MENTION_SQL = `SELECT i.rowid AS row, i.created_at FROM items i
   WHERE i.container_id = c.id AND ${IS_MENTION_SQL} ORDER BY i.created_at DESC LIMIT 1`;
 
 const NEWEST_UNSENT_SQL = `${WITH_UNSENT_SQL} SELECT unsent.row, unsent.created_at FROM unsent
-  WHERE unsent.container_id = c.id ORDER BY unsent.created_at DESC LIMIT 1`;
+  WHERE unsent.container_id = c.id ORDER BY unsent.created_at DESC, unsent.row DESC LIMIT 1`;
 
 /** Moment up to which a conversation was read, as `chatReadUpToMs` tells it. */
 const READ_UP_TO_SQL = `COALESCE(
