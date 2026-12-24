@@ -11,12 +11,7 @@ import { DAY_MS, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isChatAccountPaused } from "./chatAccountSync.ts";
 import type { ChatDriver } from "./chatDriver.ts";
-import {
-  classifyChatProblem,
-  isNotFound,
-  isUnknownToSlack,
-  readRetryAfterMs,
-} from "./chatProblem.ts";
+import { classifyChatProblem, isUnknownToSlack, readRetryAfterMs } from "./chatProblem.ts";
 import { isChatAccountOn } from "./chatSourceSync.ts";
 
 const MAX_PEOPLE_PER_PASS = 40;
@@ -64,17 +59,11 @@ function listPeople(store: StoreDb, { accountId, selfId }: ChatDriver): Map<stri
   return people;
 }
 
-/** Asks for one picture. Someone Teams does not know has none. */
-async function readPicture(
+function readPicture(
   driver: ChatDriver,
   { person, teamId }: ListedPerson,
 ): Promise<PersonPicture | undefined> {
-  try {
-    return await driver.fetchPicture(person, teamId ?? undefined);
-  } catch (err) {
-    if (isNotFound(err)) return undefined;
-    throw err;
-  }
+  return driver.fetchPicture(person, teamId ?? undefined);
 }
 
 /** A refusal mostly concerns the whole account. Skips this person longer, so the others get a turn. */
