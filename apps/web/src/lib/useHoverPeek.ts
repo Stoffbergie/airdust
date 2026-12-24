@@ -10,7 +10,8 @@ import type { InboxItem } from "./workspaceTypes.ts";
 function usePeekContent(item: InboxItem | null, isOpen: boolean): HoverPeekView | undefined {
   const [loaded, setLoaded] = useState<{ readonly peek: HoverPeekView; readonly key: string }>();
   const id = item?.id;
-  const key = item === null ? "" : [item.id, item.rev, item.arrivedAt, item.unread].join(":");
+  const key =
+    item === null ? "" : [item.id, item.rev, item.arrivedAt, item.unread, item.avatarUrl].join(":");
   useEffect(() => {
     if (id === undefined || !isOpen) return;
     let active = true;
