@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { AvatarTint, AttachmentView } from "./inbox.ts";
+import { AvatarTint, AttachmentView, ChatPresence } from "./inbox.ts";
 
 /** The message a conversation is listed by. */
 const ChatActivityView = Schema.Struct({
@@ -55,7 +55,7 @@ export const DirectMessageView = Schema.Struct({
   /** True while a message written here was not delivered. */
   hasUnsent: Schema.Boolean,
   /** "unknown" shows no mark: nobody could tell, or it was too long ago. Always so for a group. */
-  presence: Schema.Literals(["online", "busy", "meeting", "idle", "offline", "unknown"]),
+  presence: ChatPresence,
 });
 export type DirectMessageView = typeof DirectMessageView.Type;
 

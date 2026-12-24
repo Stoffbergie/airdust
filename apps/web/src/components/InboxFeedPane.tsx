@@ -103,6 +103,7 @@ const InboxFeedRow = memo(function InboxFeedRow({
           initials={item.initials}
           tint={item.tint}
           avatarUrl={item.avatarUrl}
+          presence={item.presence}
           senderEmail={item.senderEmail}
           app={chatAppOf(item.source)}
           calendarDay={calDay}

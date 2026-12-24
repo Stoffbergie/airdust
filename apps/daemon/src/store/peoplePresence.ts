@@ -9,17 +9,19 @@ const FORGOTTEN_AFTER_MS = 4 * 60_000;
 /** Lives in memory only. What someone was doing earlier is nobody's business. */
 const seenByChat = new Map<string, { readonly presence: PersonPresence; readonly atMs: number }>();
 
+function isTooOld(containerId: string): boolean {
+  const seen = seenByChat.get(containerId);
+  return seen !== undefined && Date.now() - seen.atMs >= FORGOTTEN_AFTER_MS;
+}
+
 /** Forgets a state that is too old, and returns whether there was one. */
 export function forgetOldPresence(containerId: string): boolean {
-  const seen = seenByChat.get(containerId);
-  if (seen === undefined || Date.now() - seen.atMs < FORGOTTEN_AFTER_MS) return false;
-  return seenByChat.delete(containerId);
+  return isTooOld(containerId) && seenByChat.delete(containerId);
 }
 
 /** Reads how the person in a one-to-one chat was seen a moment ago, or nothing. */
 export function readPersonPresence(containerId: string): PersonPresence | undefined {
-  forgetOldPresence(containerId);
-  return seenByChat.get(containerId)?.presence;
+  return isTooOld(containerId) ? undefined : seenByChat.get(containerId)?.presence;
 }
 
 /** Remembers how the person in a one-to-one chat was seen just now. */

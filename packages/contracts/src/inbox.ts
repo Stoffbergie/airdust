@@ -6,6 +6,16 @@ import { SourceKind } from "./accounts.ts";
 export const AvatarTint = Schema.Literals(["a", "b", "c", "d", "e", "f", "g"]);
 export type AvatarTint = typeof AvatarTint.Type;
 
+/** Whether the person on the other side of a one-to-one chat is there. */
+export const ChatPresence = Schema.Literals([
+  "online",
+  "busy",
+  "meeting",
+  "idle",
+  "offline",
+  "unknown",
+]);
+
 /** Polymorphic inbox row archetype rendered in the Unified Inbox feed. */
 export const InboxItemKind = Schema.Literals(["mail", "channel", "calendar", "agent", "reminder"]);
 export type InboxItemKind = typeof InboxItemKind.Type;
@@ -81,6 +91,8 @@ export const InboxItemView = Schema.Struct({
   initials: Schema.optional(Schema.String),
   tint: Schema.optional(AvatarTint),
   avatarUrl: Schema.optional(Schema.String),
+  /** Set for a one-to-one chat while it is known. */
+  presence: Schema.optional(ChatPresence),
   channelId: Schema.optional(Schema.String),
   /** Set when the newest chat message is a reply inside a thread. */
   threadParentId: Schema.optional(Schema.String),

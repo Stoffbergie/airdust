@@ -9,6 +9,8 @@ import type {
 } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
+import { readSenderAvatarUrl } from "./chatAvatars.ts";
+import { readPersonPresence } from "./peoplePresence.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
 interface InboxRowSql {
@@ -34,7 +36,9 @@ interface InboxRowSql {
   readonly event_start_at: number | null;
   readonly initials: string | null;
   readonly tint: string | null;
-  readonly avatar_url: string | null;
+  readonly sender_avatar_url: string | null;
+  readonly sender_subject_id: string;
+  readonly is_self: number;
   readonly unread: number;
   readonly flagged: number;
   readonly overlap_cue: string | null;
@@ -82,7 +86,11 @@ function readThreadParentId(row: InboxRowSql): string | undefined {
   return row.thread_id;
 }
 
-function mapInboxRow(row: InboxRowSql, liveNowMs: number | undefined): InboxItemView {
+function mapInboxRow(
+  db: DatabaseSync,
+  row: InboxRowSql,
+  liveNowMs: number | undefined,
+): InboxItemView {
   const shown = describeInboxTime(row, liveNowMs);
   return {
     id: row.id,
@@ -100,7 +108,8 @@ function mapInboxRow(row: InboxRowSql, liveNowMs: number | undefined): InboxItem
     eventStartAt: row.event_start_at ?? undefined,
     initials: row.initials ?? undefined,
     tint: (row.tint ?? undefined) as AvatarTint | undefined,
-    avatarUrl: row.avatar_url ?? undefined,
+    avatarUrl: readSenderAvatarUrl(db, row),
+    presence: readPersonPresence(row.channel_id ?? ""),
     channelId: row.channel_id ?? undefined,
     threadParentId: readThreadParentId(row),
     calendarDay: row.calendar_day ?? undefined,
@@ -121,11 +130,13 @@ const MIN_LISTED_PER_ACCOUNT = 200;
 const INBOX_SELECT = `
   SELECT i.id, i.account_id, i.account_label, i.source, i.kind, i.target_id, i.thread_id,
          i.channel_id, i.calendar_day, i.calendar_day_num, i.draft_ref, i.agent_client, i.sender,
-         (SELECT it.sender_email FROM items it WHERE it.id = i.target_id AND it.account_id = i.account_id LIMIT 1) AS sender_email,
+         it.sender_email, COALESCE(it.sender_subject_id, '') AS sender_subject_id,
+         COALESCE(it.flags_mask & 8, 0) != 0 AS is_self,
          i.title, i.snippet, i.time_label, i.group_label, i.arrived_at, i.event_start_at,
-         i.initials, i.tint, i.avatar_url, i.unread, i.flagged, i.overlap_cue, i.rev, i.state,
+         i.initials, i.tint, i.avatar_url AS sender_avatar_url, i.unread, i.flagged, i.overlap_cue, i.rev, i.state,
          t.snoozed_until, t.woke_at
-  FROM inbox_items i LEFT JOIN local_triage_intent t ON t.inbox_id = i.id`;
+  FROM inbox_items i LEFT JOIN local_triage_intent t ON t.inbox_id = i.id
+  LEFT JOIN items it ON it.id = i.target_id AND it.account_id = i.account_id`;
 
 const NOT_A_HIDDEN_CHAT_SQL = `((i.channel_id IS NULL AND i.kind != 'channel') OR EXISTS (
   SELECT 1 FROM containers c
@@ -198,7 +209,7 @@ export function queryInboxItems(db: DatabaseSync, options: InboxListOptions): Ar
   const newest = readNewestRows(db, options, options.limit ?? MAX_LISTED_ITEMS);
   const isCutShort = options.limit === undefined && newest.length === MAX_LISTED_ITEMS;
   const rows = isCutShort ? addQuietAccounts(db, options, newest) : newest;
-  return rows.map((row) => mapInboxRow(row, options.liveNowMs));
+  return rows.map((row) => mapInboxRow(db, row, options.liveNowMs));
 }
 
 /** Reads items in specific triage states, with snoozed items in the order they come back. */
@@ -227,7 +238,7 @@ export function queryInboxItemsByStates(
     ...params,
     options.limit ?? MAX_LISTED_ITEMS,
   );
-  return rows.map((row) => mapInboxRow(row, options.liveNowMs));
+  return rows.map((row) => mapInboxRow(db, row, options.liveNowMs));
 }
 
 /** Counts snoozed and settled or archived items for sidebar badges. */
@@ -270,5 +281,5 @@ export function queryInboxItemById(
     options.id,
     options.id,
   );
-  return row === undefined ? undefined : mapInboxRow(row, options.liveNowMs);
+  return row === undefined ? undefined : mapInboxRow(db, row, options.liveNowMs);
 }
