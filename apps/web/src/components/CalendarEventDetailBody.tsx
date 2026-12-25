@@ -51,7 +51,7 @@ export function CalendarEventDetailBody({ ev }: { readonly ev: CalendarEventItem
   return (
     <div className="mt-4 flex flex-col items-start gap-3 text-[13px] leading-5 text-ink-secondary">
       {ev.overlapSummary !== undefined && <OverlapCue label={ev.overlapSummary} />}
-      {ev.locationName !== undefined && ev.locationName !== joinUrl && (
+      {ev.locationName !== undefined && !isVideoCallUrl(ev.locationName) && (
         <div className="flex items-start gap-2 text-[12.5px] text-ink">
           <MapPin size={13.5} className="mt-0.5 shrink-0 text-ink-muted" />
           <span className="min-w-0 [overflow-wrap:anywhere] break-words">
