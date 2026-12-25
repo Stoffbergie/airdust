@@ -26,14 +26,14 @@ import {
   type OpenedMailFile,
   openMailFile,
 } from "./mail/mailIngest.ts";
-import type { ResolvedAppleMailAccount } from "./mail/mailMetadata.ts";
 import { findEnvelopeIndex, readIndexFileStamp } from "./mail/mailPaths.ts";
 import { removeStraySearchEntries } from "./mail/mailSearchRepair.ts";
 import {
-  ensureMailAccount,
   inboxIdOfThread,
   makeThreadAndInboxIds,
   readMailAccounts,
+  readOwnAddress,
+  storeMailAccounts,
 } from "./mail/mailSyncHelpers.ts";
 import { type MailSyncPlan, planMailSync, readStoredMailRows } from "./mail/mailSyncPlan.ts";
 import {
@@ -129,30 +129,6 @@ function* inSteps<T>(
       }
     });
     yield;
-  }
-}
-
-/** The address of an account in lower case, or nothing when it is only a guess. */
-function readOwnAddress(account: ResolvedAppleMailAccount | undefined): string | null {
-  return account === undefined || account.isEmailGuessed ? null : account.email.toLowerCase();
-}
-
-function applyAccounts(store: StoreDb, index: MailIndexContents, isFixture: boolean): void {
-  const markOwnAddress = store.db.prepare(
-    `UPDATE identity_endpoints SET is_self = (subject_id IS :address)
-     WHERE account_id = :accountId AND source = 'mail' AND is_self <> (subject_id IS :address)`,
-  );
-  for (const account of index.accounts.values()) {
-    markOwnAddress.run({ address: readOwnAddress(account), accountId: account.accountId });
-    ensureMailAccount(store, {
-      accountId: account.accountId,
-      accountAddress: account.email,
-      isAddressGuessed: account.isEmailGuessed,
-      aliases: account.aliases,
-      displayName: account.displayName,
-      isPersonalHint: account.isPersonal,
-      isFixture,
-    });
   }
 }
 
@@ -299,7 +275,7 @@ function* mailSyncSteps(store: StoreDb, options: MailSyncOptions): Generator<voi
         renameFolderReplies(store, found.indexPath, generation);
       rememberMovedConversations(store, storedRows, envelopes, generation);
     }
-    applyAccounts(store, index, isFixture);
+    storeMailAccounts(store, index.accounts, isFixture);
   });
   yield;
   const changed = yield* applyPlan(store, plan, index, { ...options, envelopes });

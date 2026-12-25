@@ -1,6 +1,8 @@
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { storeAccountsWithNames } from "../returningAccountNames.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
+import type { ResolvedAppleMailAccount } from "./mailMetadata.ts";
 
 const FIXTURE_AVATARS: Record<
   string,
@@ -185,7 +187,7 @@ export function readMailAccounts(store: StoreDb): string {
   );
 }
 
-export function ensureMailAccount(
+function ensureMailAccount(
   store: StoreDb,
   options: {
     readonly accountId: string;
@@ -230,4 +232,36 @@ export function ensureMailAccount(
       .run(JSON.stringify(options.aliases), accountId);
   }
   return accountId;
+}
+
+/** The address of an account in lower case, or nothing when it is only a guess. */
+export function readOwnAddress(account: ResolvedAppleMailAccount | undefined): string | null {
+  return account === undefined || account.isEmailGuessed ? null : account.email.toLowerCase();
+}
+
+/** Stores the accounts found in Apple Mail, and gives the ones that came back their name again. */
+export function storeMailAccounts(
+  store: StoreDb,
+  accounts: ReadonlyMap<string, ResolvedAppleMailAccount>,
+  isFixture: boolean,
+): void {
+  const markOwnAddress = store.db.prepare(
+    `UPDATE identity_endpoints SET is_self = (subject_id IS :address)
+     WHERE account_id = :accountId AND source = 'mail' AND is_self <> (subject_id IS :address)`,
+  );
+  const storeAccounts = (): void => {
+    for (const account of accounts.values()) {
+      markOwnAddress.run({ address: readOwnAddress(account), accountId: account.accountId });
+      ensureMailAccount(store, {
+        accountId: account.accountId,
+        accountAddress: account.email,
+        isAddressGuessed: account.isEmailGuessed,
+        aliases: account.aliases,
+        displayName: account.displayName,
+        isPersonalHint: account.isPersonal,
+        isFixture,
+      });
+    }
+  };
+  storeAccountsWithNames(store, "mail", { presentIds: new Set(accounts.keys()), storeAccounts });
 }
