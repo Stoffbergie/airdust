@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 
 import type { AgentKeyProblem, SafetySwitches } from "@airdust/contracts";
 import { packEventRowid } from "@airdust/shared/accountKey";
@@ -20,6 +20,7 @@ import { ALL_OFF } from "./SafetyPolicy.ts";
 import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
 import { tightenSqliteFilePermissions } from "./sqliteFilePermissions.ts";
 import { upsertAccountRecord } from "./storeAccountHelper.ts";
+import { StoreConnection } from "./StoreConnection.ts";
 import {
   deleteAccountFtsItem,
   indexAccountFtsItem,
@@ -82,7 +83,8 @@ export class StoreDb {
       NodeFS.mkdirSync(NodePath.dirname(options.dbPath), { recursive: true, mode: 0o700 });
       NodeFS.chmodSync(NodePath.dirname(options.dbPath), 0o700);
     }
-    this.db = new DatabaseSync(options.dbPath, { timeout: 2000 });
+    const connection = new StoreConnection(options.dbPath, { timeout: 2000 });
+    this.db = connection;
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
@@ -92,7 +94,7 @@ export class StoreDb {
       PRAGMA foreign_keys = ON;
     `);
     applyStoreSchema(this.db);
-    this.tableChanges = new TableChanges(this.db);
+    this.tableChanges = new TableChanges(connection);
     this.chatListings = new KnownChatListings(this.db);
     if (options.dbPath !== ":memory:") {
       tightenSqliteFilePermissions(options.dbPath);
