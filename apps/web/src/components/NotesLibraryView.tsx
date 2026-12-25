@@ -17,12 +17,8 @@ interface NotesLibraryViewProps {
   readonly onOpenCompose: () => void;
 }
 
-function useNoteSearchIds({
-  notes,
-  place,
-  onChangePlace,
-}: NotesLibraryViewProps): ReadonlySet<string> | null {
-  const { matches } = place;
+/** Looks up the query. Until the answer is in, the matches are those of an earlier query. */
+function useNoteSearch({ notes, place, onChangePlace }: NotesLibraryViewProps): void {
   const trimmed = place.query.trim();
   useEffect(() => {
     if (trimmed.length === 0) return;
@@ -32,35 +28,35 @@ function useNoteSearchIds({
         if (active) onChangePlace({ matches: { query: trimmed, notes, ids: new Set(ids) } });
       })
       .catch(() => {
-        void 0;
+        if (active) onChangePlace({ matches: null });
       });
     return () => {
       active = false;
     };
   }, [trimmed, notes, onChangePlace]);
-  return trimmed.length > 0 && matches?.query === trimmed ? matches.ids : null;
+}
+
+function fitsTitle({ title, snippet, folderName }: NoteSummaryView, q: string): boolean {
+  return [title, snippet, folderName].some((text) => text.toLowerCase().includes(q));
 }
 
 /** Two-pane read-only Apple Notes browser shown when Notes placement is set to sidebar. */
 export function NotesLibraryView(props: NotesLibraryViewProps) {
   const { notes, place, onChangePlace } = props;
-  const { query } = place;
+  const { query, matches } = place;
   const listRef = useKeptScroll("notes");
 
   const folders = [SHOW_ALL, ...Array.from(new Set(notes.map((n) => n.folderName))).sort()];
   const folderFilter = folders.includes(place.folder) ? place.folder : SHOW_ALL;
-  const remoteMatchIds = useNoteSearchIds(props);
+  useNoteSearch(props);
   const q = query.trim().toLowerCase();
-  const visible = notes.filter((note) => {
-    if (folderFilter !== SHOW_ALL && note.folderName !== folderFilter) return false;
-    if (q.length === 0) return true;
-    if (remoteMatchIds !== null) return remoteMatchIds.has(note.id);
-    return (
-      note.title.toLowerCase().includes(q) ||
-      note.snippet.toLowerCase().includes(q) ||
-      note.folderName.toLowerCase().includes(q)
-    );
-  });
+  const inFolder = notes.filter(
+    (note) => folderFilter === SHOW_ALL || note.folderName === folderFilter,
+  );
+  const found = inFolder.filter((note) => matches?.ids.has(note.id));
+  const byTitle = inFolder.filter((note) => fitsTitle(note, q));
+  const isAnswered = matches?.query === query.trim();
+  const visible = isAnswered || byTitle.length === 0 ? found : byTitle;
   const activeNote = visible.find((n) => n.id === place.openId) ?? visible[0];
 
   return (
