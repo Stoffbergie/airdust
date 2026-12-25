@@ -15,6 +15,11 @@ function freshnessFor(ctx: SourceSummaryContext, src: SourceKind): AdapterFreshn
   );
 }
 
+function isSwitchedOff(ctx: SourceSummaryContext, source: SourceKind): boolean {
+  const accounts = ctx.accounts.filter((account) => account.source === source);
+  return accounts.length > 0 && accounts.every((account) => !account.enabled);
+}
+
 function buildMailSourceSummary(
   ctx: SourceSummaryContext,
   fdaDenied: boolean,
@@ -67,14 +72,16 @@ function buildNotesSourceSummary(
           ctx.configs.notes.folders.meetings,
           ctx.configs.notes.folders.personal,
         ]);
+  const isOff = isSwitchedOff(ctx, "notes");
   let summary = "No notes found";
   if (fdaDenied) summary = "Full Disk Access required";
+  else if (isOff) summary = "Switched off";
   else if (noteN > 0) summary = plural(noteN, "folder");
   return {
     id: "notes",
     name: "Apple Notes",
     summary,
-    configured: !fdaDenied && noteN > 0,
+    configured: !fdaDenied && (isOff || noteN > 0),
     freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, "notes"),
   };
 }
@@ -91,14 +98,16 @@ function buildRemindersSourceSummary(
           ctx.configs.reminders.lists.followups,
           ctx.configs.reminders.lists.personal,
         ]);
+  const isOff = isSwitchedOff(ctx, "reminders");
   let summary = "No lists found";
   if (fdaDenied) summary = "Full Disk Access required";
+  else if (isOff) summary = "Switched off";
   else if (remN > 0) summary = plural(remN, "list");
   return {
     id: "reminders",
     name: "Apple Reminders",
     summary,
-    configured: !fdaDenied && remN > 0,
+    configured: !fdaDenied && (isOff || remN > 0),
     freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, "reminders"),
   };
 }
@@ -120,13 +129,11 @@ function describeLostAccess(
 
 function withProblem(ctx: SourceSummaryContext, source: SourceStatusSummary): SourceStatusSummary {
   if (ctx.mode !== "live") return source;
-  const accounts = ctx.accounts.filter((a) => a.source === source.id);
-  const hasEnabledAccount = accounts.some((a) => a.enabled);
+  const hasEnabledAccount = ctx.accounts.some((a) => a.source === source.id && a.enabled);
   if (source.freshness === "permission_required") {
     return { ...source, notice: describeLostAccess(ctx, source.id, hasEnabledAccount) };
   }
-  const isSwitchedOff = accounts.length > 0 && !hasEnabledAccount;
-  if (isSwitchedOff || !ctx.failingSources.includes(source.id)) return source;
+  if (isSwitchedOff(ctx, source.id) || !ctx.failingSources.includes(source.id)) return source;
   const notice = `${source.name} has stopped updating. Airdust keeps trying.`;
   return { ...source, notice, summary: "Not updating", freshness: "degraded" };
 }

@@ -61,6 +61,17 @@ function hasTerm(db: DatabaseSync, isSent: string, index: number): string {
     ${hasTable(db, "recipients") ? isToFoundPerson : ""})`;
 }
 
+/** SQL for whether any mail can have a term. It holds for all at once, so it spares a look at each. */
+function occursAnywhere(index: number): string {
+  const inWords = ["subjects", "summaries", "addresses"].map(
+    (table) =>
+      `EXISTS (SELECT 1 FROM words_${table} WHERE words_${table} MATCH :words${String(index)})`,
+  );
+  const inPrefixes = `EXISTS (
+    SELECT 1 FROM prefixes WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))`;
+  return `(${[...inWords, inPrefixes].join(" OR ")})`;
+}
+
 /** Finds the numbers of the messages that contain every term, newest first, as they are needed. */
 function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generator<number> {
   const mailboxes = readMailboxCatalog(db).filter(({ accountId }) =>
@@ -82,7 +93,8 @@ function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generato
   const rows = db
     .prepare(
       `SELECT m.ROWID AS rowId FROM messages m
-       WHERE ${starts.map((_, index) => hasTerm(db, isSent, index)).join(" AND ")}
+       WHERE ${starts.map((_, index) => occursAnywhere(index)).join(" AND ")}
+         AND ${starts.map((_, index) => hasTerm(db, isSent, index)).join(" AND ")}
          AND ${isShownMail(db, mailboxes)}
        ORDER BY m.date_received DESC`,
     )

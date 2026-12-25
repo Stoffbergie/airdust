@@ -244,7 +244,7 @@ export function LockedComposerBar({
       recipients: replyTargets && resolveActiveRecipients(replyTargets, replyMode),
       onSend,
       onSent: () => {
-        if (sendWithModifier) box?.blur();
+        if (sendWithModifier && box?.value === draft) box.blur();
       },
     });
   };
