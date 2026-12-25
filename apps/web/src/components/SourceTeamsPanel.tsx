@@ -4,6 +4,7 @@ import { useChatAccountEdits } from "../lib/useChatAccountEdits.ts";
 import type { AccountSummary, ChatChannel, TeamsSourceConfig } from "../lib/workspaceTypes.ts";
 import { ChatAccountsCard } from "./ChatAccountsCard.tsx";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { SourceSetupTitle } from "./SourceSetupTitle.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
@@ -120,10 +121,8 @@ export function SourceTeamsPanel({
       stepIndex={fromSettings ? undefined : 4}
       onClose={fromSettings ? onBack : undefined}
     >
-      <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.025em] text-ink">
-        Configure Microsoft Teams
-      </h1>
-      <p className="mt-1.5 mb-3.5 text-[13.5px] leading-5 text-ink-secondary">
+      <SourceSetupTitle source="teams">Configure Microsoft Teams</SourceSetupTitle>
+      <p className="mb-3.5 text-[13.5px] leading-5 text-ink-secondary">
         {isLive
           ? "Uses the Microsoft Teams sign-in on this Mac. No password needed."
           : "Reuses your signed-in Tidewell session on this Mac. Pick which channels reach your inbox."}

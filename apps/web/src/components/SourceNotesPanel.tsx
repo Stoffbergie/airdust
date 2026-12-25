@@ -7,6 +7,7 @@ import type {
   SystemPermissionsState,
 } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { SourceSetupTitle } from "./SourceSetupTitle.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 
@@ -15,6 +16,7 @@ interface SourceNotesPanelProps {
   readonly permissions: SystemPermissionsState;
   readonly notes: ReadonlyArray<NoteSummaryView>;
   readonly initialConfig: NotesSourceConfig;
+  readonly fromSettings: boolean;
   readonly onBack: () => void;
   readonly onSave: (config: NotesSourceConfig) => void;
 }
@@ -122,6 +124,7 @@ export function SourceNotesPanel({
   permissions,
   notes,
   initialConfig,
+  fromSettings,
   onBack,
   onSave,
 }: SourceNotesPanelProps) {
@@ -136,11 +139,9 @@ export function SourceNotesPanel({
   };
 
   return (
-    <SourceSetupShell onClose={onBack}>
-      <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.025em] text-ink">
-        Configure Apple Notes
-      </h1>
-      <p className="mt-1.5 mb-5 text-[13.5px] leading-5 text-ink-secondary">
+    <SourceSetupShell stepIndex={fromSettings ? undefined : 1} onClose={onBack}>
+      <SourceSetupTitle source="notes">Configure Apple Notes</SourceSetupTitle>
+      <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Index local Apple Notes folders read-only on this Mac so you and authorized agents can
         search them instantly.
       </p>

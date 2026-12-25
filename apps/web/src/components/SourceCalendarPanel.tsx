@@ -7,10 +7,10 @@ import type {
   SystemPermissionsState,
 } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { SourceSetupTitle } from "./SourceSetupTitle.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 interface SourceCalendarPanelProps {
   readonly daemonMode: "live" | "local-fixtures";
@@ -198,12 +198,7 @@ export function SourceCalendarPanel({
       stepIndex={fromSettings ? undefined : 3}
       onClose={fromSettings ? onBack : undefined}
     >
-      <div className="mb-2 flex items-center gap-3">
-        <SourceBrandIcon kind="calendar" size={32} />
-        <h1 className="text-[22px] leading-[28px] font-semibold tracking-[-0.025em] text-ink">
-          Configure Apple Calendar
-        </h1>
-      </div>
+      <SourceSetupTitle source="calendar">Configure Apple Calendar</SourceSetupTitle>
       <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Reads macOS EventKit directly with zero sign-in and private cross-calendar overlap checks.
       </p>

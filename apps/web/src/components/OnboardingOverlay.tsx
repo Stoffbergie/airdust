@@ -63,6 +63,7 @@ function AdditionalSourceStep(props: {
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly sourceConfigs: SourceConfigMap;
+  readonly fromSettings: boolean;
   readonly onUnlockSlackSession: () => Promise<boolean>;
   readonly onUpdateAccount: OnboardingOverlayProps["onUpdateAccount"];
   readonly onBack: () => void;
@@ -76,6 +77,7 @@ function AdditionalSourceStep(props: {
         permissions={props.permissions}
         notes={props.notes}
         initialConfig={props.sourceConfigs.notes}
+        fromSettings={props.fromSettings}
         onBack={props.onBack}
         onSave={(config) => {
           props.onSaveSourceConfig("notes", config);
@@ -91,6 +93,7 @@ function AdditionalSourceStep(props: {
         permissions={props.permissions}
         reminders={props.reminders}
         initialConfig={props.sourceConfigs.reminders}
+        fromSettings={props.fromSettings}
         onBack={props.onBack}
         onSave={(config) => {
           props.onSaveSourceConfig("reminders", config);
@@ -105,6 +108,7 @@ function AdditionalSourceStep(props: {
       accounts={props.accounts}
       channels={props.channels}
       initialConfig={props.sourceConfigs.slack}
+      fromSettings={props.fromSettings}
       onUnlockSession={props.onUnlockSlackSession}
       onUpdateAccount={props.onUpdateAccount}
       onBack={props.onBack}
@@ -263,6 +267,7 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
           reminders={props.reminders}
           channels={props.channels}
           sourceConfigs={props.sourceConfigs}
+          fromSettings={fromSettings}
           onUnlockSlackSession={props.onUnlockSlackSession}
           onUpdateAccount={props.onUpdateAccount}
           onBack={() => handleBack("choose")}
