@@ -55,9 +55,9 @@ export function CustomSelect({
                 aria-hidden="true"
               />
             )}
-            <span className="truncate">{selected?.label ?? placeholder}</span>
+            <span className="max-w-full shrink-0 truncate">{selected?.label ?? placeholder}</span>
             {selected?.sublabel !== undefined && (
-              <span className="shrink-0 text-[11px] text-ink-muted">{selected.sublabel}</span>
+              <span className="truncate text-[11px] text-ink-muted">{selected.sublabel}</span>
             )}
           </span>
           <ChevronDown
