@@ -15,8 +15,11 @@ import type { UnsentMail } from "./unsentMail.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
+/** The states of a mail that only goes out when asked to. */
+export type HeldState = Exclude<UnsentMailView["state"], "waiting">;
+
 /** What the button that sends a held mail says. */
-export const SEND_LABELS: Record<UnsentMailView["state"], string> = {
+export const SEND_LABELS: Record<HeldState, string> = {
   staged_no_send: "Send",
   failed: "Try again",
   uncertain: "Send again",
@@ -24,6 +27,7 @@ export const SEND_LABELS: Record<UnsentMailView["state"], string> = {
 
 const SEND_FAILURES: Record<string, string> = {
   mail_not_running: "Mail could not be opened.",
+  timed_out: "Mail did not answer in time.",
   automation_denied:
     "Airdust is not allowed to control Mail. Allow it in System Settings under Privacy & Security, Automation.",
   sender_rejected_by_mail: "Mail cannot send from this address.",
@@ -36,8 +40,12 @@ const SEND_FAILURES: Record<string, string> = {
 export const MAY_HAVE_BEEN_SENT =
   "This may have been sent already. Look in Sent before sending it again.";
 
+export const WAITING_FOR_MAIL =
+  "Waiting for Apple Mail. If macOS asks whether Airdust may control Mail, choose Allow.";
+
 /** Says in plain words why a mail did not go out, or what to check first. */
 export function describeHeldMail(state: string | undefined, reason?: string): string | undefined {
+  if (reason === "waiting_for_mail") return WAITING_FOR_MAIL;
   const known = SEND_FAILURES[reason ?? ""];
   if (state === "uncertain") {
     return known === undefined ? MAY_HAVE_BEEN_SENT : `${known} ${MAY_HAVE_BEEN_SENT}`;

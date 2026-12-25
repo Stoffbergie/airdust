@@ -5,7 +5,7 @@ import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { reconcileChatOutboxItem, WITHOUT_CHAT_FILTER } from "./chatOutboxReconcile.ts";
+import { type HeldKinds, heldKindsFilter, reconcileChatOutboxItem } from "./chatOutboxReconcile.ts";
 import type { SentCopyCheck } from "./heldMail.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
@@ -14,17 +14,17 @@ import {
   type OutboxDeliveryOutcome,
   verifyAgentDraftPolicy,
 } from "./outboxPolicy.ts";
+import { UNDO_GRACE_MS } from "./waitingMail.ts";
 
 export { type ClaimedOutboxRow };
 
-const DEFAULT_UNDO_GRACE_MS = 5_000;
 const MAX_BATCH_PER_TICK = 5;
 
 /** Injectable chat send adapter plugged into the single outbox dispatcher. */
 export type OutboxChatSender = (row: ClaimedOutboxRow) => Promise<OutboxDeliveryOutcome>;
 
 /** Options controlling one bounded outbox dispatch pass. */
-export interface OutboxDispatchOptions {
+export interface OutboxDispatchOptions extends HeldKinds {
   readonly mode: "live" | "local-fixtures";
   readonly dataDir: string;
   readonly runner: MailScriptRunner;
@@ -33,7 +33,6 @@ export interface OutboxDispatchOptions {
   readonly mailSender?: ((req: MailSendRequest) => Promise<OutboxDeliveryOutcome>) | undefined;
   readonly chatSender?: OutboxChatSender | undefined;
   readonly hasSentCopy?: SentCopyCheck | undefined;
-  readonly holdChat?: boolean | undefined;
 }
 
 interface RawOutboxRow {
@@ -140,12 +139,12 @@ function claimNextEligibleRow(
     if (!store.allowSend) {
       return undefined;
     }
-    const cutoff = nowMs - (options.undoGraceMs ?? DEFAULT_UNDO_GRACE_MS);
+    const cutoff = nowMs - (options.undoGraceMs ?? UNDO_GRACE_MS);
     const candidates = sqlAll<RawOutboxRow>(
       store.db,
       `SELECT id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
-       WHERE state = 'pending_undo' AND created_at <= ? ${options.holdChat === true ? WITHOUT_CHAT_FILTER : ""}
+       WHERE state = 'pending_undo' AND created_at <= ? ${heldKindsFilter(options)}
        ORDER BY created_at ASC
        LIMIT ?`,
       cutoff,

@@ -15,6 +15,8 @@ import {
 import { queryOwnMailAddresses, resolveMailAuthor } from "./ownMail.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
+const SAYS_WHY = new Set(["pending_undo", "failed", "uncertain"]);
+
 function formatOutboxStatusLabel(state: string): string {
   if (state === "pending_undo") return "Queued to send";
   if (state === "dispatching") return "Sending…";
@@ -75,7 +77,7 @@ function queryStagedMailReplies(
       recipients: parsed.recipients,
       stagedNoSend: r.state === "staged_no_send",
       outboxState: r.state,
-      reason: ["failed", "uncertain"].includes(r.state) ? (r.provider_ref ?? undefined) : undefined,
+      reason: SAYS_WHY.has(r.state) ? (r.provider_ref ?? undefined) : undefined,
     };
   });
 }

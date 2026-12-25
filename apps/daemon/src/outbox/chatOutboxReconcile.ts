@@ -8,6 +8,20 @@ import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts"
 /** Leaves the messages for Teams and Slack out of an outbox query. */
 export const WITHOUT_CHAT_FILTER = `AND account_id NOT LIKE 'teams:%' AND account_id NOT LIKE 'slack:%'`;
 
+const ONLY_CHAT_FILTER = `AND (account_id LIKE 'teams:%' OR account_id LIKE 'slack:%')`;
+
+/** Which messages have to stay queued for now. */
+export interface HeldKinds {
+  readonly holdChat?: boolean | undefined;
+  readonly holdMail?: boolean | undefined;
+}
+
+/** Leaves the messages that have to stay queued out of an outbox query. */
+export function heldKindsFilter(held: HeldKinds): string {
+  const withoutChat = held.holdChat === true ? WITHOUT_CHAT_FILTER : "";
+  return held.holdMail === true ? `${withoutChat} ${ONLY_CHAT_FILTER}` : withoutChat;
+}
+
 function resolveCanonicalChatItemId(
   store: StoreDb,
   row: ClaimedOutboxRow,
