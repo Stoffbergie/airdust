@@ -4,7 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import { renderMailHtmlFromMarkdown } from "./markdownMailHtml.ts";
 import type { OriginalMail } from "./originalMail.ts";
 
-const ENCODED_WORD_BYTES = 45;
+const ENCODED_WORD_BYTES = 39;
 const MAX_PLAIN_SUBJECT = 900;
 const NOT_BASE64_TYPE_RE = /^(?:message|multipart)\//i;
 const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n][^\s@<>",;\r\n.]*\.[^\s@<>",;\r\n]+$/;
@@ -70,9 +70,13 @@ function encodeWord(text: string): string {
   return `=?UTF-8?B?${Buffer.from(text, "utf8").toString("base64")}?=`;
 }
 
+function toOneLine(text: string): string {
+  return text.replace(/[\r\n\0]+/g, " ").trim();
+}
+
 /** Writes a subject over several lines when needed, since mail servers refuse very long ones. */
 function encodeSubject(text: string): string {
-  const cleaned = text.replace(/[\r\n\0]+/g, " ").trim();
+  const cleaned = toOneLine(text);
   if (/^[\x20-\x7e]*$/.test(cleaned) && cleaned.length <= MAX_PLAIN_SUBJECT) return cleaned;
   const words = [""];
   for (const character of cleaned) {
@@ -177,7 +181,7 @@ function attachmentNameParameters(name: string): {
 }
 
 function buildAttachmentPart(attachment: Rfc822Attachment, contentId?: string): string {
-  const nameParameters = attachmentNameParameters(attachment.name);
+  const nameParameters = attachmentNameParameters(toOneLine(attachment.name));
   const mimeType = NOT_BASE64_TYPE_RE.test(attachment.mimeType)
     ? "application/octet-stream"
     : attachment.mimeType;
