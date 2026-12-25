@@ -175,10 +175,10 @@ export function SnoozeModal({ context, onPick, onClose }: SnoozeModalProps) {
             key={opt.id}
             type="button"
             onClick={() => onPick(opt.label, opt.wakeAt)}
-            className="airdust-row flex h-[38px] w-full cursor-pointer items-center justify-between rounded-[8px] px-2.5 text-[13px] outline-none focus:bg-surface-selected"
+            className="airdust-row flex h-[38px] w-full cursor-pointer items-center justify-between gap-3 rounded-[8px] px-2.5 text-left text-[13px] outline-none focus:bg-surface-selected"
           >
-            <span className="font-medium text-ink">{opt.label}</span>
-            <span className="text-[12px] text-ink-muted tabular-nums">{opt.detail}</span>
+            <span className="truncate font-medium text-ink">{opt.label}</span>
+            <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">{opt.detail}</span>
           </button>
         ))}
       </div>
