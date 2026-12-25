@@ -32,6 +32,7 @@ import {
   ensureMailAccount,
   inboxIdOfThread,
   makeThreadAndInboxIds,
+  readMailAccounts,
 } from "./mail/mailSyncHelpers.ts";
 import { type MailSyncPlan, planMailSync, readStoredMailRows } from "./mail/mailSyncPlan.ts";
 import {
@@ -52,12 +53,6 @@ interface LastMailSync {
 }
 
 const lastMailSyncs = new WeakMap<StoreDb, LastMailSync>();
-
-function readMailAccounts(store: StoreDb): string {
-  return JSON.stringify(
-    sqlAll(store.db, `SELECT id, label, address FROM accounts WHERE source = 'mail' ORDER BY id`),
-  );
-}
 
 /** Whether a message was stored without its whole text, or from a file Apple Mail has moved since. */
 function hasMissingBodies(store: StoreDb, index: MailIndexContents): boolean {
@@ -146,6 +141,7 @@ function applyAccounts(store: StoreDb, index: MailIndexContents, isFixture: bool
     ensureMailAccount(store, {
       accountId: account.accountId,
       accountAddress: account.email,
+      aliases: account.aliases,
       displayName: account.displayName,
       isPersonalHint: account.isPersonal,
       isFixture,

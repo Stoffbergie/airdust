@@ -99,7 +99,11 @@ function queryFolderMessageDetail(
   }>(db, `SELECT address, label, enabled FROM accounts WHERE id = ?`, env.accountId);
   if (account === undefined || account.enabled !== 1) return undefined;
   const fallbackTo = account.address || account.label || env.accountId;
-  const author = resolveMailAuthor(env, fallbackTo, queryOwnMailAddresses(db));
+  const author = resolveMailAuthor(
+    env,
+    queryOwnMailAddresses(db, env.accountId),
+    queryOwnMailAddresses(db),
+  );
   const message = mapLiveMessage({ db, fallbackTo, nowMs }, env, { author, withBody: true });
   return {
     inboxId,
