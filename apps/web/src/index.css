@@ -496,12 +496,22 @@
   animation: airdust-drawer-right-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/** The ending shows only while the name before it is cut, which is when that has a scroll range. */
+/**
+ * The ending shows only while the name does not fit, which is when an unseen copy of it has a scroll
+ * range. The name itself cannot tell, because the ending takes room from it.
+ */
 .airdust-file-name {
+  position: relative;
   timeline-scope: --file-name;
 }
 
-.airdust-file-name-text {
+.airdust-file-name::before {
+  content: attr(title);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  visibility: hidden;
   scroll-timeline: --file-name inline;
 }
 
