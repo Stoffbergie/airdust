@@ -189,6 +189,7 @@ function ReplyTextarea(props: {
       value={props.text}
       onChange={(e) => props.onChange(e.target.value)}
       onKeyDown={(e) => {
+        if (props.sendWithModifier && e.key === "Escape") e.currentTarget.blur();
         if (!isSendKey(e, props.sendWithModifier)) return;
         e.preventDefault();
         if (!e.repeat) props.onSubmit();
@@ -235,6 +236,7 @@ export function LockedComposerBar({
 
   const handleSubmit = () => {
     if (!canSubmit) return;
+    if (sendWithModifier) textareaRef.current?.blur();
     void sendDraft(draftKey, async () => {
       const ok = await onSend(
         draft.trim(),

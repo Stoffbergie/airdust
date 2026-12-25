@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useState, type RefObject } from "react";
+import { type KeyboardEvent, type RefObject, useState } from "react";
 
 import type { EmailDraft, FormatKind } from "../lib/composeHelpers.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
@@ -143,8 +143,18 @@ function ComposeHeaderBar({
 
 /** Compose form view matching Doop `12` (`44px` header, separate From/To/Subject rows, 460px shell). */
 export function ComposeFormView(props: ComposeFormViewProps) {
+  const handleKeyDown = (event: KeyboardEvent) => {
+    const isSendKey = (event.metaKey || event.ctrlKey) && event.key === "Enter";
+    if (!isSendKey || event.defaultPrevented) return;
+    event.preventDefault();
+    if (!event.repeat) props.onSend();
+  };
   return (
-    <div className="flex min-h-0 flex-col" {...fileDropHandlers(props.onAttachFiles)}>
+    <div
+      className="flex min-h-0 flex-col"
+      onKeyDown={handleKeyDown}
+      {...fileDropHandlers(props.onAttachFiles)}
+    >
       <ComposeHeaderBar onCancel={props.onCancel} onStartAnother={props.onStartAnother} />
       {props.current.mayHaveBeenSent === true && (
         <p className="border-b border-hairline px-5 py-2 text-[12.5px] text-danger">
@@ -183,12 +193,6 @@ export function ComposeFormView(props: ComposeFormViewProps) {
           aria-label="Message body"
           value={props.current.body}
           onChange={(e) => props.onUpdateCurrent({ body: e.target.value })}
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-              e.preventDefault();
-              if (!e.repeat) props.onSend();
-            }
-          }}
           placeholder="Write your message..."
           className="w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
         />
