@@ -19,7 +19,7 @@ import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
 import { queryInboxItems, queryPutAwayCounts } from "./InboxQueries.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { describeAllPresence } from "./peoplePresence.ts";
-import { DAY_MS, sqlGet } from "./queryRows.ts";
+import { DAY_MS, sqlAll, sqlGet } from "./queryRows.ts";
 import {
   queryContacts,
   queryNoteSummaries,
@@ -40,31 +40,29 @@ export interface LiveSyncState {
   readonly failingSources: ReadonlyArray<ConfiguredSourceId>;
 }
 
-function collectRsvpById(
-  calendarEvents: ReadonlyArray<WorkspaceSnapshot["calendarEvents"][number]>,
-): Record<string, RsvpStatus> {
-  const rsvpById: Record<string, RsvpStatus> = {};
-  for (const ev of calendarEvents) {
-    if (ev.inviteId !== undefined) rsvpById[ev.inviteId] = ev.rsvpStatus;
-  }
-  return rsvpById;
+function queryRsvpById(db: DatabaseSync): Record<string, RsvpStatus> {
+  const invites = sqlAll<{ readonly invite_id: string; readonly rsvp_status: RsvpStatus }>(
+    db,
+    `SELECT invite_id, rsvp_status FROM calendar_events WHERE invite_id > ''`,
+  );
+  return Object.fromEntries(invites.map((invite) => [invite.invite_id, invite.rsvp_status]));
 }
 
-function resolveSnapshotMonthWindow(nowMs: number, useUtc: boolean) {
-  const nowDate = new Date(nowMs);
-  const year = useUtc ? nowDate.getUTCFullYear() : nowDate.getFullYear();
-  const monthIndex = useUtc ? nowDate.getUTCMonth() : nowDate.getMonth();
-  const monthStartMs = useUtc
-    ? Date.UTC(year, monthIndex, 1)
-    : new Date(year, monthIndex, 1).getTime();
-  const monthEndMs = useUtc
+/** The next event of the coming days, or else of the rest of the month and two weeks after it. */
+function queryNextUpcomingEvent(
+  db: DatabaseSync,
+  { mode, nowMs }: SnapshotOptions,
+): WorkspaceSnapshot["nextUpcomingEvent"] {
+  const useUtc = mode === "local-fixtures";
+  const { year, monthIndex } = toWallClock(nowMs, useUtc);
+  const nextMonthMs = useUtc
     ? Date.UTC(year, monthIndex + 1, 1)
     : new Date(year, monthIndex + 1, 1).getTime();
-  return {
-    rangeStartMs: monthStartMs - 7 * DAY_MS,
-    rangeEndMs: monthEndMs + 14 * DAY_MS,
-    todayDayOfMonth: useUtc ? nowDate.getUTCDate() : nowDate.getDate(),
+  const findBefore = (rangeEndMs: number) => {
+    const range = { rangeStartMs: nowMs - DAY_MS, rangeEndMs };
+    return findNextEvent(queryVisibleCalendarEvents(db, { ...range, mode, nowMs }), nowMs, useUtc);
   };
+  return findBefore(nowMs + 2 * DAY_MS) ?? findBefore(nextMonthMs + 14 * DAY_MS);
 }
 
 function buildPermissionsState(
@@ -101,23 +99,6 @@ function findFirstAfter(nowMs: number, times: ReadonlyArray<number>): number {
 /** A row dated ahead of this Mac's clock shows the time it is now. */
 function nextMinuteMs(nowMs: number): number {
   return (Math.floor(nowMs / MINUTE_MS) + 1) * MINUTE_MS;
-}
-
-function readCalendarEvents(
-  db: DatabaseSync,
-  options: SnapshotOptions,
-  range: { readonly rangeStartMs: number; readonly rangeEndMs: number },
-): WorkspaceSnapshot["calendarEvents"] {
-  const { mode, nowMs, parts } = options;
-  return parts.read("calendarEvents", nowMs, {
-    inputs: [describeDay(options)],
-    read: () => queryVisibleCalendarEvents(db, { ...range, mode, nowMs }),
-    changesAtMs: (events) =>
-      findFirstAfter(
-        nowMs,
-        events.map((event) => event.endAt + 1),
-      ),
-  });
 }
 
 function readNotesAndReminders(db: DatabaseSync, options: SnapshotOptions) {
@@ -207,11 +188,6 @@ export function queryWorkspaceSnapshot(
   const accounts = parts.read("accounts", nowMs, { inputs: [], read: () => queryAccounts(db) });
   const sourceConfigs = querySourceConfigs(db);
   const permissions = buildPermissionsState(db, mode, accounts, liveSync);
-  const { todayDayOfMonth, ...range } = resolveSnapshotMonthWindow(
-    nowMs,
-    mode === "local-fixtures",
-  );
-  const calendarEvents = readCalendarEvents(db, options, range);
   const { notes, reminders } = readNotesAndReminders(db, options);
   return {
     daemonVersion: options.daemonVersion,
@@ -219,7 +195,7 @@ export function queryWorkspaceSnapshot(
     firstSyncPending: liveSync?.firstSyncPending ?? false,
     ...store.safety,
     nowMs,
-    todayDayOfMonth,
+    todayDayOfMonth: toWallClock(nowMs, mode === "local-fixtures").day,
     permissions,
     accounts,
     mailFolders: parts.read("mailFolders", nowMs, {
@@ -236,8 +212,7 @@ export function queryWorkspaceSnapshot(
       liveReminderLists: new Set(reminders.map((r) => r.listName)).size,
     }),
     sourceConfigs,
-    calendarEvents,
-    rsvpById: collectRsvpById(calendarEvents),
+    rsvpById: parts.read("rsvpById", nowMs, { inputs: [], read: () => queryRsvpById(db) }),
     agents: queryAgents(store),
     agentKeyProblem: store.macKeyProblem,
     notes,
@@ -245,6 +220,6 @@ export function queryWorkspaceSnapshot(
     ...readChatLists(db, options),
     ...readInbox(db, accounts, options),
     ...readContactsAndDrafts(db, options),
-    nextUpcomingEvent: findNextEvent(calendarEvents, nowMs, mode === "local-fixtures"),
+    nextUpcomingEvent: queryNextUpcomingEvent(db, options),
   };
 }
