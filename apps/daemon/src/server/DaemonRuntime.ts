@@ -134,10 +134,7 @@ export class DaemonRuntime {
     this.raiseRevisionForNews();
     if (this.chatNewsTimer !== undefined) return;
     const waitMs = Math.max(0, this.lastChatNewsAtMs + CHAT_NEWS_GAP_MS - performance.now());
-    this.chatNewsTimer = setTimeout(() => {
-      this.lastChatNewsAtMs = performance.now();
-      this.sendRevision();
-    }, waitMs);
+    this.chatNewsTimer = setTimeout(() => this.sendRevision(), waitMs);
     this.chatNewsTimer.unref();
   }
 
@@ -157,6 +154,7 @@ export class DaemonRuntime {
   }
 
   private sendRevision(): void {
+    if (this.chatNewsTimer !== undefined) this.lastChatNewsAtMs = performance.now();
     this.forgetWaitingChatNews();
     const revision = this.revisionForWindow();
     for (const listener of this.listeners) listener(revision);
