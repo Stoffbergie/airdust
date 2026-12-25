@@ -78,7 +78,9 @@ function ImageAttachmentTile(props: {
       </button>
       <div className="mt-1.5 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <FileName name={att.name} className="max-w-full text-[12.5px] font-medium text-ink" />
+          <div title={att.name} className="truncate text-[12.5px] font-medium text-ink">
+            {att.name}
+          </div>
           <div className="text-[11.5px] text-ink-muted tabular-nums">{att.sizeLabel}</div>
         </div>
         <div className="inline-flex shrink-0 items-center gap-0.5">

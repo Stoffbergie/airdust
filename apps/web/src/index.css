@@ -518,7 +518,7 @@
 .airdust-file-name-ending {
   max-width: 0;
   overflow: hidden;
-  white-space: pre;
+  white-space: nowrap;
   animation: airdust-file-name-cut linear;
   animation-timeline: --file-name;
 }
