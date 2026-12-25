@@ -29,6 +29,7 @@ export interface DaemonRuntimeOptions {
 
 const DEFAULT_FIXTURE_NOW_MS = Date.UTC(2026, 11, 8, 9, 45);
 const DEFAULT_LIVE_SYNC_INTERVAL_MS = 15_000;
+const CHAT_NEWS_GAP_MS = 2000;
 
 /** Core daemon runtime coordinating `StoreDb`, `SearchLane`, `ScopeGuard`, and provider sync. */
 export class DaemonRuntime {
@@ -41,6 +42,8 @@ export class DaemonRuntime {
   readonly daemonVersion = "0.2.2";
   private readonly listeners = new Set<(revision: number) => void>();
   private windowRevision = -1;
+  private lastChatNewsAtMs = Number.NEGATIVE_INFINITY;
+  private chatNewsTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly writeback: WritebackCoordinator;
   private readonly liveSync: LiveSyncEngine | undefined;
   private readonly calendarWriteback: CalendarWriteback | undefined;
@@ -84,6 +87,7 @@ export class DaemonRuntime {
         store: this.store,
         intervalMs: options.syncIntervalMs ?? DEFAULT_LIVE_SYNC_INTERVAL_MS,
         onChanged: () => this.notifyListeners(),
+        onChatChanged: () => this.announceChatNews(),
         runOutboxTick: () => this.writeback.runOutboxTick(),
         isWindowOpen: options.isWindowOpen ?? (() => false),
       });
@@ -128,8 +132,33 @@ export class DaemonRuntime {
     return this.windowRevision;
   }
 
+  /** Tells windows at once, or together with what else arrives while many chats are read. */
+  private announceChatNews(): void {
+    this.raiseRevisionForNews();
+    if (this.chatNewsTimer !== undefined) return;
+    const waitMs = Math.max(0, this.lastChatNewsAtMs + CHAT_NEWS_GAP_MS - performance.now());
+    this.chatNewsTimer = setTimeout(() => this.sendRevision(), waitMs);
+    this.chatNewsTimer.unref();
+  }
+
+  private forgetWaitingChatNews(): void {
+    clearTimeout(this.chatNewsTimer);
+    this.chatNewsTimer = undefined;
+  }
+
   private notifyListeners(): void {
+    this.raiseRevisionForNews();
+    this.sendRevision();
+  }
+
+  /** News can be about something that is not in the store, such as who is there. */
+  private raiseRevisionForNews(): void {
     if (this.store.revision === this.windowRevision) this.store.bumpRevision();
+  }
+
+  private sendRevision(): void {
+    if (this.chatNewsTimer !== undefined) this.lastChatNewsAtMs = performance.now();
+    this.forgetWaitingChatNews();
     const revision = this.revisionForWindow();
     for (const listener of this.listeners) listener(revision);
   }
@@ -158,7 +187,8 @@ export class DaemonRuntime {
           this.store.bumpRevision();
           this.notifyListeners();
         },
-        onConnectChat: (source) => this.liveSync?.connectChat(source),
+        onConnectChat: (source) =>
+          this.liveSync?.connectChat(source).finally(() => this.notifyListeners()),
         mailTriage: this.writeback.mailTriage,
         calendarWriteback: this.calendarWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
@@ -181,6 +211,7 @@ export class DaemonRuntime {
 
   close(): void {
     this.stopLiveSync();
+    this.forgetWaitingChatNews();
     this.agentCalls.dispose();
     this.writeback.dispose();
     this.searchLane.close();

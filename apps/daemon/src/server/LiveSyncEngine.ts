@@ -23,6 +23,8 @@ interface LiveSyncEngineOptions {
   readonly store: StoreDb;
   readonly intervalMs: number;
   readonly onChanged: () => void;
+  /** Called for every chat that was read, which can be many in a row. */
+  readonly onChatChanged: () => void;
   readonly runOutboxTick: () => Promise<void>;
   readonly isWindowOpen: () => boolean;
 }
@@ -105,7 +107,7 @@ export class LiveSyncEngine {
   }
 
   private readonly notifyUnlessStopped = (): void => {
-    if (!this.stopped) this.options.onChanged();
+    if (!this.stopped) this.options.onChatChanged();
   };
 
   private async tick(): Promise<void> {
