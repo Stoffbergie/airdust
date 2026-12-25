@@ -3,6 +3,8 @@ import { Download, X } from "lucide-react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
+import { FileName } from "./ui/file-name.tsx";
+
 /** Fullscreen top-layer lightbox for viewing downloaded image attachments. */
 export function MailImageLightbox(props: {
   readonly src: string;
@@ -29,7 +31,7 @@ export function MailImageLightbox(props: {
             />
           </button>
           <div className="flex items-center gap-2 rounded-full border border-white/15 bg-black/75 px-3.5 py-1.5 text-[12px] text-white backdrop-blur-md">
-            <span className="max-w-[280px] truncate font-medium">{props.att.name}</span>
+            <FileName name={props.att.name} className="max-w-[280px] font-medium" />
             <span className="text-white/65 tabular-nums">{props.att.sizeLabel}</span>
             <button
               type="button"
