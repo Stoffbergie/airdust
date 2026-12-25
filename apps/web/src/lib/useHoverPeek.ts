@@ -50,7 +50,7 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
       return;
     }
     if (next !== undefined) setHovered(next);
-    if (open) forgetPeek();
+    if (next?.kind === "calendar") forgetPeek();
     setIsOpen(open);
   };
 
