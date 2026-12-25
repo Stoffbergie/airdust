@@ -66,6 +66,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       onSetUnread={ws.setUnread}
       onChangeRsvp={ws.setInviteRsvp}
       onSendMailReply={ws.stageMailReply}
+      onToggleReaction={ws.toggleChatReaction}
       onSendChatMessage={ws.stageChatMessage}
       onOpenSearch={() => ws.setActiveModal("command-palette")}
       onOpenCompose={() => ws.setActiveModal("compose")}
