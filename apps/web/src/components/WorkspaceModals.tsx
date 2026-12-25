@@ -49,7 +49,6 @@ interface WorkspaceModalsProps {
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly outbox: ReadonlyArray<OutboxEntryView>;
   readonly recentItems: ReadonlyArray<InboxItem>;
-  readonly calendarEventId: string;
   readonly calendarEvent: CalendarEventItem | null | undefined;
   readonly nowMs: number;
   readonly snoozeContext: SnoozeContextView | null;
@@ -82,11 +81,11 @@ interface WorkspaceModalsProps {
   readonly onSnoozeCurrent: (label: string, wakeAt: number) => void;
 }
 
-/** Modal host connecting all overlays to live `airdustd` RPC queries and mutations. */
-export function WorkspaceModals(props: WorkspaceModalsProps) {
+function OpenModal(props: WorkspaceModalsProps) {
   switch (props.activeModal) {
     case null:
     case "unsent":
+    case "calendar-event":
       return null;
     case "command-palette":
       return (
@@ -149,24 +148,30 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           }}
         />
       );
-    case "calendar-event":
-      return (
-        <CalendarEventModal
-          key={props.calendarEventId}
-          event={props.calendarEvent}
-          accounts={props.accounts}
-          useUtc={props.daemonMode === "local-fixtures"}
-          canWrite={
-            props.safety?.allowCalendarChanges === true || props.daemonMode === "local-fixtures"
-          }
-          onAllowWriteback={() => props.onChangeSafetyMode({ allowCalendarChanges: true })}
-          onChangeRsvp={props.onChangeRsvp}
-          onSaveEvent={props.onSaveCalendarEvent}
-          onDeleteEvent={props.onDeleteCalendarEvent}
-          onDiscardKeptEdit={props.onDiscardKeptEdit}
-          onAnswerInCalendar={props.onAnswerInCalendar}
-          onClose={props.onClose}
-        />
-      );
   }
+}
+
+/** Modal host connecting all overlays to live `airdustd` RPC queries and mutations. */
+export function WorkspaceModals(props: WorkspaceModalsProps) {
+  return (
+    <>
+      <CalendarEventModal
+        isOpen={props.activeModal === "calendar-event"}
+        event={props.calendarEvent}
+        accounts={props.accounts}
+        useUtc={props.daemonMode === "local-fixtures"}
+        canWrite={
+          props.safety?.allowCalendarChanges === true || props.daemonMode === "local-fixtures"
+        }
+        onAllowWriteback={() => props.onChangeSafetyMode({ allowCalendarChanges: true })}
+        onChangeRsvp={props.onChangeRsvp}
+        onSaveEvent={props.onSaveCalendarEvent}
+        onDeleteEvent={props.onDeleteCalendarEvent}
+        onDiscardKeptEdit={props.onDiscardKeptEdit}
+        onAnswerInCalendar={props.onAnswerInCalendar}
+        onClose={props.onClose}
+      />
+      <OpenModal {...props} />
+    </>
+  );
 }

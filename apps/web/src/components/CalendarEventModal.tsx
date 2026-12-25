@@ -8,6 +8,7 @@ import {
   MIN_DRAWER_WIDTH,
   useResizableDrawerWidth,
 } from "../lib/useResizableDrawerWidth.ts";
+import { useShownEvent } from "../lib/useShownEvent.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
@@ -20,8 +21,10 @@ import { CalendarEventEditor, type EventEditorTarget } from "./CalendarEventEdit
 import { CalendarInviteAnswer } from "./CalendarInviteAnswer.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { DrawerResizeHandle } from "./ui/drawer-resize-handle.tsx";
+import { SideDrawer } from "./ui/side-drawer.tsx";
 
 interface CalendarEventModalProps {
+  readonly isOpen: boolean;
   readonly event: CalendarEventItem | null | undefined;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly useUtc: boolean;
@@ -41,8 +44,6 @@ const RSVP_LABELS: Record<"accepted" | "maybe" | "declined", string> = {
   declined: "Decline",
 };
 
-const DRAWER_CLASS =
-  "airdust-drawer-right-enter fixed inset-y-0 right-0 left-auto z-40 m-0 flex h-full max-w-[calc(100vw-32px)] flex-col border-0 border-l border-hairline bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-popover)]";
 const HEADER_BUTTON_CLASS =
   "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] hover:bg-surface-selected disabled:cursor-default disabled:opacity-40";
 
@@ -81,22 +82,21 @@ function EventRsvpControls(props: {
 }
 
 function EventDrawerHeader(props: {
-  readonly canEdit: boolean;
-  readonly busy: boolean;
-  readonly onEdit: () => void;
-  readonly onDelete: () => void;
+  readonly change?:
+    | { readonly busy: boolean; readonly onEdit: () => void; readonly onDelete: () => void }
+    | undefined;
   readonly onClose: () => void;
 }) {
   return (
     <header className="flex h-[54px] shrink-0 items-center justify-end border-b border-hairline px-5">
       <div className="inline-flex shrink-0 items-center gap-1">
-        {props.canEdit && (
+        {props.change !== undefined && (
           <>
             <button
               type="button"
               aria-label="Edit event"
-              disabled={props.busy}
-              onClick={props.onEdit}
+              disabled={props.change.busy}
+              onClick={props.change.onEdit}
               className={`${HEADER_BUTTON_CLASS} hover:text-ink`}
             >
               <Pencil size={14} />
@@ -104,8 +104,8 @@ function EventDrawerHeader(props: {
             <button
               type="button"
               aria-label="Delete event"
-              disabled={props.busy}
-              onClick={props.onDelete}
+              disabled={props.change.busy}
+              onClick={props.change.onDelete}
               className={`${HEADER_BUTTON_CLASS} hover:text-danger`}
             >
               <Trash2 size={14} />
@@ -125,31 +125,6 @@ function EventDrawerHeader(props: {
   );
 }
 
-function MissingEventDrawer(props: { readonly widthPx: number; readonly onClose: () => void }) {
-  return (
-    <dialog
-      open
-      aria-label="Event not found"
-      style={{ width: `${String(props.widthPx)}px` }}
-      className={DRAWER_CLASS}
-    >
-      <header className="flex h-[54px] shrink-0 items-center justify-end border-b border-hairline px-5">
-        <button
-          type="button"
-          aria-label="Close event details"
-          onClick={props.onClose}
-          className={`${HEADER_BUTTON_CLASS} hover:text-ink`}
-        >
-          <X size={15} />
-        </button>
-      </header>
-      <p className="p-5 text-[13.5px] text-ink-secondary">
-        This event is no longer in your calendar.
-      </p>
-    </dialog>
-  );
-}
-
 /** Whether an older version kept the event in Airdust alone, so it has yet to get a calendar. */
 function isInNoCalendar(ev: CalendarEventItem): boolean {
   return ev.onlyInAirdust && ev.id.startsWith("ev-local-");
@@ -165,116 +140,79 @@ function toEditorTarget(
   return { kind: "new", event, startAt, endAt, isAllDay, accountId, calendars };
 }
 
-/** Closes this drawer after a change, but not whatever was opened while the change was running. */
-function useCloseIfOpen(onClose: () => void): () => void {
-  const isOpen = useRef(true);
+/** Leaves an Escape alone that already closed something in front, like the editor. */
+function useCloseOnEscape(isActive: boolean, onClose: () => void): void {
   useEffect(() => {
-    isOpen.current = true;
-    return () => {
-      isOpen.current = false;
-    };
-  }, []);
-  return () => {
-    if (isOpen.current) onClose();
-  };
-}
-
-/**
- * Resizable right-side Calendar Event Detail drawer with slide-in transition, built-in collapsible
- * description, and Edit/Delete actions.
- */
-export function CalendarEventModal(props: CalendarEventModalProps) {
-  const [editing, setEditing] = useState<CalendarEventItem | null>(null);
-  const [request, setRequest] = useState<EventChangeRequest | null>(null);
-  const [busy, setBusy] = useState(false);
-  const { widthPx, startResize, stepResize } = useResizableDrawerWidth();
-
-  const { onClose } = props;
-  const closeIfOpen = useCloseIfOpen(onClose);
-  const editorEvent = request === "edit" && props.canWrite ? editing : null;
-  useEffect(() => {
-    if (editorEvent !== null) return;
+    if (!isActive) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, editorEvent]);
+  }, [onClose, isActive]);
+}
 
-  if (editorEvent !== null) {
-    return (
-      <CalendarEventEditor
-        target={toEditorTarget(editorEvent, props.accounts)}
-        useUtc={props.useUtc}
-        onSave={props.onSaveEvent}
-        onCancel={() => setRequest(null)}
-        onSaved={closeIfOpen}
-      />
-    );
-  }
-  const ev = props.event;
-  if (ev === undefined) return null;
-  if (ev === null) return <MissingEventDrawer widthPx={widthPx} onClose={onClose} />;
-  const inviteId = ev.inviteId;
-  const edit = () => {
-    setEditing(ev);
-    setRequest("edit");
+/** Closes this drawer after a change, but not whatever was opened while the change was running. */
+function useCloseIfOpen(isOpen: boolean, onClose: () => void): () => void {
+  const isStillOpen = useRef(isOpen);
+  useEffect(() => {
+    isStillOpen.current = isOpen;
+    return () => {
+      isStillOpen.current = false;
+    };
+  }, [isOpen]);
+  return () => {
+    if (isStillOpen.current) onClose();
   };
-  const organizerText = ev.organizerName?.trim() || "";
+}
 
+function EventBody(props: {
+  readonly view: CalendarEventModalProps;
+  readonly event: CalendarEventItem;
+  readonly request: EventChangeRequest | null;
+  readonly busy: boolean;
+  readonly onBusy: (busy: boolean) => void;
+  readonly onRequest: (request: EventChangeRequest | null) => void;
+  readonly onEdit: () => void;
+  readonly onDone: () => void;
+}) {
+  const { view, event: ev } = props;
+  const inviteId = ev.inviteId;
+  const organizerText = ev.organizerName?.trim() || "";
   return (
-    <dialog
-      open
-      aria-label={ev.title}
-      style={{ width: `${String(widthPx)}px` }}
-      className={DRAWER_CLASS}
-    >
-      <DrawerResizeHandle
-        widthPx={widthPx}
-        minWidth={MIN_DRAWER_WIDTH}
-        maxWidth={MAX_DRAWER_WIDTH}
-        onStartResize={startResize}
-        onStepResize={stepResize}
-      />
-      <EventDrawerHeader
-        canEdit={ev.canEdit}
-        busy={busy}
-        onEdit={edit}
-        onDelete={() => setRequest("delete")}
-        onClose={props.onClose}
-      />
+    <>
       <div className="flex-1 overflow-y-auto p-5">
         <h2 className="text-[19px] leading-6 font-[650] tracking-[-0.02em] text-ink">{ev.title}</h2>
         <div className="mt-1 text-[13px] text-ink-secondary tabular-nums">
-          {formatEventWhen(ev, props.useUtc)}
+          {formatEventWhen(ev, view.useUtc)}
         </div>
         <CalendarEventChanges
           event={ev}
-          canWrite={props.canWrite}
-          request={request}
-          busy={busy}
-          onBusy={setBusy}
-          onRequest={setRequest}
-          onAllowWriteback={props.onAllowWriteback}
-          onDelete={() => props.onDeleteEvent(ev.id)}
-          onDiscardKeptEdit={() => props.onDiscardKeptEdit(ev.id)}
-          onChooseCalendar={isInNoCalendar(ev) ? edit : undefined}
-          onSaveToCalendar={() => props.onSaveEvent({ id: ev.id })}
-          onDone={closeIfOpen}
+          canWrite={view.canWrite}
+          request={props.request}
+          busy={props.busy}
+          onBusy={props.onBusy}
+          onRequest={props.onRequest}
+          onAllowWriteback={view.onAllowWriteback}
+          onDelete={() => view.onDeleteEvent(ev.id)}
+          onDiscardKeptEdit={() => view.onDiscardKeptEdit(ev.id)}
+          onChooseCalendar={isInNoCalendar(ev) ? props.onEdit : undefined}
+          onSaveToCalendar={() => view.onSaveEvent({ id: ev.id })}
+          onDone={props.onDone}
         />
         <CalendarEventDetailBody ev={ev} />
         {ev.rsvpCapability === "calendar_handoff" && (
-          <CalendarInviteAnswer event={ev} onAnswerInCalendar={props.onAnswerInCalendar} />
+          <CalendarInviteAnswer event={ev} onAnswerInCalendar={view.onAnswerInCalendar} />
         )}
         {inviteId !== undefined && ev.rsvpCapability === "teams_native" && (
           <EventRsvpControls
             inviteId={inviteId}
             hasOverlap={ev.overlapSummary !== undefined}
             rsvpStatus={ev.rsvpStatus}
-            onChangeRsvp={props.onChangeRsvp}
+            onChangeRsvp={view.onChangeRsvp}
           />
         )}
       </div>
@@ -283,6 +221,83 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
           <span className="truncate">{organizerText}</span>
         </footer>
       )}
-    </dialog>
+    </>
+  );
+}
+
+/** The opened event. Its editor holds a copy, so it stays when the event goes away meanwhile. */
+function EventDetails(props: {
+  readonly view: CalendarEventModalProps;
+  readonly event: CalendarEventItem | null;
+  readonly isOpen: boolean;
+}) {
+  const { view, event, isOpen } = props;
+  const [editing, setEditing] = useState<CalendarEventItem | null>(null);
+  const [request, setRequest] = useState<EventChangeRequest | null>(null);
+  const [busy, setBusy] = useState(false);
+  const closeIfOpen = useCloseIfOpen(isOpen, view.onClose);
+  const editorEvent = isOpen && request === "edit" && view.canWrite ? editing : null;
+  useCloseOnEscape(isOpen && editorEvent === null, view.onClose);
+  const edit = () => {
+    setEditing(event);
+    setRequest("edit");
+  };
+  const change = { busy, onEdit: edit, onDelete: () => setRequest("delete") };
+
+  return (
+    <>
+      <EventDrawerHeader
+        change={event?.canEdit === true ? change : undefined}
+        onClose={view.onClose}
+      />
+      {event === null ? (
+        <p className="p-5 text-[13.5px] text-ink-secondary">
+          This event is no longer in your calendar.
+        </p>
+      ) : (
+        <EventBody
+          view={view}
+          event={event}
+          request={request}
+          busy={busy}
+          onBusy={setBusy}
+          onRequest={setRequest}
+          onEdit={edit}
+          onDone={closeIfOpen}
+        />
+      )}
+      {editorEvent !== null && (
+        <CalendarEventEditor
+          target={toEditorTarget(editorEvent, view.accounts)}
+          useUtc={view.useUtc}
+          onSave={view.onSaveEvent}
+          onCancel={() => setRequest(null)}
+          onSaved={closeIfOpen}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Resizable right-side Calendar Event Detail drawer with built-in collapsible description, and
+ * Edit/Delete actions. Stays mounted, so moving to another event swaps what it holds in place.
+ */
+export function CalendarEventModal(props: CalendarEventModalProps) {
+  const { widthPx, startResize, stepResize } = useResizableDrawerWidth();
+  const { isOpen, event, contentKey } = useShownEvent(props.isOpen, props.event);
+  return (
+    <SideDrawer isOpen={isOpen} label={event?.title ?? "Event not found"} widthPx={widthPx}>
+      <DrawerResizeHandle
+        widthPx={widthPx}
+        minWidth={MIN_DRAWER_WIDTH}
+        maxWidth={MAX_DRAWER_WIDTH}
+        onStartResize={startResize}
+        onStepResize={stepResize}
+      />
+      {event !== undefined && (
+        <EventDetails key={contentKey} view={props} event={event} isOpen={isOpen} />
+      )}
+    </SideDrawer>
   );
 }
