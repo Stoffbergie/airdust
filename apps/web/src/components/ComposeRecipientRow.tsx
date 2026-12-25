@@ -1,7 +1,12 @@
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { completeRecipient, currentRecipientQuery } from "../lib/recipientInput.ts";
+import {
+  completeRecipient,
+  currentRecipientQuery,
+  pasteRecipients,
+  type RecipientEdit,
+} from "../lib/recipientInput.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 
 const MAX_SUGGESTIONS = 4;
@@ -38,12 +43,21 @@ export function ComposeRecipientRow(props: {
   const query = currentRecipientQuery(props.value, cursor);
   const matches = showList ? findContacts(props.contacts, query) : [];
 
-  const choose = (contact: ContactSuggestionView | undefined) => {
-    if (contact === undefined) return;
-    const completed = completeRecipient(props.value, cursor, contact);
-    flushSync(() => props.onChange(completed.value));
-    inputRef.current?.setSelectionRange(completed.cursor, completed.cursor);
+  const write = (next: RecipientEdit) => {
+    flushSync(() => props.onChange(next.value));
+    inputRef.current?.setSelectionRange(next.cursor, next.cursor);
     setShowList(false);
+  };
+
+  const choose = (contact: ContactSuggestionView | undefined) => {
+    if (contact !== undefined) write(completeRecipient(props.value, cursor, contact));
+  };
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = pasteRecipients(event.currentTarget, event.clipboardData.getData("text/plain"));
+    if (pasted === undefined) return;
+    event.preventDefault();
+    write(pasted);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -87,6 +101,7 @@ export function ComposeRecipientRow(props: {
             setActiveIdx(0);
           }}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           placeholder="Recipient name or email..."
           className="min-w-0 flex-1 border-0 bg-transparent text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
         />
