@@ -4,7 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { decryptChromiumCookieValue } from "../teams/tokenCrypto.ts";
+import { type ChromiumCookieKeys, decryptChromiumCookieValue } from "../teams/tokenCrypto.ts";
 
 /** Which Slack Desktop build is installed. */
 export type SlackInstallFlavor = "dmg" | "app-store";
@@ -100,12 +100,15 @@ function resolveSlackCookiePaths(installRoot: string): ReadonlyArray<string> {
 }
 
 /** Decrypts the Slack session cookies of a desktop profile in memory. */
-export function extractSlackDCookies(installRoot: string, aesKey: Buffer): ReadonlyArray<string> {
+export function extractSlackDCookies(
+  installRoot: string,
+  cookieKeys: ChromiumCookieKeys,
+): ReadonlyArray<string> {
   const cookies = new Set<string>();
   for (const cookiesPath of resolveSlackCookiePaths(installRoot)) {
     for (const enc of readSlackEncryptedDCookies(cookiesPath)) {
       try {
-        const plain = decryptChromiumCookieValue(Buffer.from(enc), aesKey);
+        const plain = decryptChromiumCookieValue(Buffer.from(enc), cookieKeys);
         const match = XOXD_RE.exec(plain);
         if (match?.[0] !== undefined) cookies.add(match[0]);
       } catch {

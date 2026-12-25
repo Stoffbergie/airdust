@@ -23,7 +23,7 @@ import { syncLiveSlackAsync } from "../slack/syncSlack.ts";
 import { syncLiveTeamsAsync } from "./syncTeams.ts";
 import { clearTeamsApiSessions, ensureTeamsSession } from "./teamsApi.ts";
 import { sendTeamsOutboxRow } from "./teamsSend.ts";
-import { deriveChromiumAesKey, isTrustedTeamsUrl } from "./tokenCrypto.ts";
+import { deriveChromiumCookieKeys, isTrustedTeamsUrl } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked, lockTeamsSession, unlockTeamsSession } from "./tokenStore.ts";
 
 const TEMP_DIRS: Array<string> = [];
@@ -45,7 +45,7 @@ function makeFakeJwt(payload: Record<string, unknown>): string {
 }
 
 function encryptV10(plain: string, password: string): Uint8Array {
-  const key = deriveChromiumAesKey(Buffer.from(password, "utf8"));
+  const key = deriveChromiumCookieKeys(Buffer.from(password, "utf8")).v10;
   const iv = Buffer.alloc(16, 0x20);
   const cipher = NodeCrypto.createCipheriv("aes-128-cbc", key, iv);
   const out = Buffer.concat([Buffer.from("v10"), cipher.update(plain, "utf8"), cipher.final()]);

@@ -7,8 +7,10 @@ import { DatabaseSync } from "node:sqlite";
 
 import type { ChatProblemKind } from "../chatProblem.ts";
 import {
+  type ChromiumCookieKeys,
   type ChromiumCookieRow,
-  deriveChromiumAesKey,
+  clearChromiumCookieKeys,
+  deriveChromiumCookieKeys,
   type DiscoveredTeamsAccount,
   type ExtractedTeamsToken,
   extractTeamsTokensFromRows,
@@ -40,7 +42,7 @@ const COOKIES_SQL = `SELECT host_key, name, encrypted_value
 
 const TOKEN_CACHE_TTL_MS = 60_000;
 
-let memoryAesKey: Buffer | null = null;
+let memoryCookieKeys: ChromiumCookieKeys | null = null;
 let memoryTokenCache: {
   readonly dbPath: string;
   readonly fingerprint: string;
@@ -62,14 +64,14 @@ export function hasTeamsLocalProfile(cookiesPath = DEFAULT_TEAMS_COOKIES): boole
 
 /** Reports whether the user has explicitly unlocked the Teams Keychain session in memory. */
 export function isTeamsSessionUnlocked(): boolean {
-  return memoryAesKey !== null;
+  return memoryCookieKeys !== null;
 }
 
 /** Zeroes and clears the in-memory Teams decryption key and cached tokens. */
 export function lockTeamsSession(): void {
-  if (memoryAesKey !== null) {
-    memoryAesKey.fill(0);
-    memoryAesKey = null;
+  if (memoryCookieKeys !== null) {
+    clearChromiumCookieKeys(memoryCookieKeys);
+    memoryCookieKeys = null;
   }
   memoryTokenCache = null;
 }
@@ -156,7 +158,7 @@ function readCookieRowsFromDisk(dbPath: string): ReadonlyArray<ChromiumCookieRow
 }
 
 function readUnlockedTokens(deps?: TeamsTokenStoreDeps): ReadonlyArray<ExtractedTeamsToken> {
-  if (memoryAesKey === null) return [];
+  if (memoryCookieKeys === null) return [];
   const dbPath = deps?.cookiesPath ?? DEFAULT_TEAMS_COOKIES;
   if (!NodeFS.existsSync(dbPath)) return [];
   const nowMs = deps?.nowMs?.() ?? Date.now();
@@ -170,17 +172,19 @@ function readUnlockedTokens(deps?: TeamsTokenStoreDeps): ReadonlyArray<Extracted
     return memoryTokenCache.tokens.filter((t) => t.expiresAtMs > nowMs);
   }
   const rows = readCookieRowsFromDisk(dbPath);
-  const { tokens } = extractTeamsTokensFromRows(rows, memoryAesKey, Math.floor(nowMs / 1000));
+  const { tokens } = extractTeamsTokensFromRows(rows, memoryCookieKeys, Math.floor(nowMs / 1000));
   memoryTokenCache = { dbPath, fingerprint, cachedAtMs: nowMs, tokens };
   return tokens;
 }
 
-async function deriveTeamsAesFromKeychain(deps?: TeamsTokenStoreDeps): Promise<Buffer | undefined> {
+async function deriveTeamsKeysFromKeychain(
+  deps?: TeamsTokenStoreDeps,
+): Promise<ChromiumCookieKeys | undefined> {
   try {
     const safePassword = await (deps?.readSafeStoragePassword ?? readTeamsSafeStorageKeychain)();
-    const aesKey = deriveChromiumAesKey(safePassword);
+    const cookieKeys = deriveChromiumCookieKeys(safePassword);
     safePassword.fill(0);
-    return aesKey;
+    return cookieKeys;
   } catch {
     return undefined;
   }
@@ -195,7 +199,7 @@ export interface TeamsUnlockResult {
 }
 
 /**
- * Reads the Teams 2 key from the Keychain, which may make macOS ask, and keeps the derived AES key
+ * Reads the Teams 2 key from the Keychain, which may make macOS ask, and keeps the derived AES keys
  * strictly in memory (never written to disk or SQLite).
  */
 export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<TeamsUnlockResult> {
@@ -216,8 +220,8 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
       error: "Live Microsoft Teams session unlock is only available on macOS.",
     };
   }
-  const aesKey = await deriveTeamsAesFromKeychain(deps);
-  if (aesKey === undefined) {
+  const cookieKeys = await deriveTeamsKeysFromKeychain(deps);
+  if (cookieKeys === undefined) {
     return {
       ok: false,
       accounts: [],
@@ -230,7 +234,7 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
   try {
     rows = readCookieRowsFromDisk(dbPath);
   } catch {
-    aesKey.fill(0);
+    clearChromiumCookieKeys(cookieKeys);
     return {
       ok: false,
       accounts: [],
@@ -238,9 +242,9 @@ export async function unlockTeamsSession(deps?: TeamsTokenStoreDeps): Promise<Te
       error: "Could not read Microsoft Teams cookies. Grant Full Disk Access and try again.",
     };
   }
-  const { tokens } = extractTeamsTokensFromRows(rows, aesKey, Math.floor(nowMs / 1000));
+  const { tokens } = extractTeamsTokensFromRows(rows, cookieKeys, Math.floor(nowMs / 1000));
   lockTeamsSession();
-  memoryAesKey = aesKey;
+  memoryCookieKeys = cookieKeys;
   memoryTokenCache = {
     dbPath,
     fingerprint: readCookiesFingerprint(dbPath),
