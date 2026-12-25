@@ -42,7 +42,7 @@ interface ComposeModalProps {
   readonly openedEmail?: SavedEmail | undefined;
   readonly onStageEmail: (input: {
     readonly sendId: string;
-    readonly accountAddress: string;
+    readonly accountId: string;
     readonly target: string;
     readonly cc: string;
     readonly bcc: string;
@@ -86,9 +86,7 @@ function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<Acc
   const [isReopened, setIsReopened] = useState(saved !== undefined);
   const attachments = saved?.attachments ?? written.attachments;
   const draft = { ...written, attachments };
-  const sender = props.accounts.find(
-    (account) => account.source === "mail" && account.address === draft.fromAddress,
-  );
+  const sender = mailAccounts.find((account) => account.address === draft.fromAddress);
   const signature = useMailSignature(sender?.id);
   const startAnother = () => {
     setWritten(createDraft("live"));
@@ -96,6 +94,7 @@ function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<Acc
   };
   return {
     draft,
+    sender,
     signature,
     updateDraft: (patch: Partial<SavedEmail>) => {
       const next = { ...draft, ...patch };
@@ -126,7 +125,7 @@ function useIsShown() {
 /** Compose New Message modal matching Doop `12` (`600px`, clean From/To/Subject/body/footer). */
 export function ComposeModal(props: ComposeModalProps) {
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
-  const { draft, signature, updateDraft, attach, startAnother } = useEmailDraft(
+  const { draft, sender, signature, updateDraft, attach, startAnother } = useEmailDraft(
     props,
     mailAccounts,
   );
@@ -138,11 +137,10 @@ export function ComposeModal(props: ComposeModalProps) {
   const fromRef = useRef<HTMLButtonElement>(null);
   const targetRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const hasAccount = mailAccounts.some((account) => account.address === fromAddress);
   const canSend =
     !isSending &&
     !isAttaching &&
-    (!hasAccount || isSignatureKnown(signature, draft.withSignature)) &&
+    (sender === undefined || isSignatureKnown(signature, draft.withSignature)) &&
     mailAccounts.length > 0 &&
     `${draft.target}${draft.cc}${draft.bcc}`.trim().length > 0 &&
     (draft.body.trim().length > 0 || draft.attachments.length > 0 || draft.original !== undefined);
@@ -172,12 +170,12 @@ export function ComposeModal(props: ComposeModalProps) {
   };
 
   const handleSend = () => {
-    if (canSend && !hasAccount) fromRef.current?.focus({ focusVisible: true });
-    if (!canSend || !hasAccount) return;
+    if (canSend && sender === undefined) fromRef.current?.focus({ focusVisible: true });
+    if (!canSend || sender === undefined) return;
     void sendDraft(draft.id, async () => {
       const ok = await props.onStageEmail({
         sendId: draft.id,
-        accountAddress: fromAddress,
+        accountId: sender.id,
         target: draft.target.trim(),
         cc: draft.cc.trim(),
         bcc: draft.bcc.trim(),

@@ -13,7 +13,7 @@ function stageComposedEmail(
   ws: Workspace,
   input: {
     readonly sendId: string;
-    readonly accountAddress: string;
+    readonly accountId: string;
     readonly target: string;
     readonly cc: string;
     readonly bcc: string;
@@ -24,13 +24,9 @@ function stageComposedEmail(
     readonly withSignature?: boolean | undefined;
   },
 ): Promise<boolean> {
-  const matched = ws.accounts.find(
-    (a) => a.source === "mail" && a.address === input.accountAddress,
-  );
   return ws.stageNewMail({
     sendId: input.sendId,
-    accountId: matched?.id,
-    accountAddress: input.accountAddress,
+    accountId: input.accountId,
     to: input.target,
     cc: input.cc,
     bcc: input.bcc,

@@ -70,7 +70,7 @@ interface WorkspaceModalsProps {
   readonly onOpenCompose: () => void;
   readonly onStageEmail: (input: {
     readonly sendId: string;
-    readonly accountAddress: string;
+    readonly accountId: string;
     readonly target: string;
     readonly cc: string;
     readonly bcc: string;

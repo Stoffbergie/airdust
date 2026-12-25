@@ -3,7 +3,7 @@ import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
 import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { queryMailMessageWithReplyTargets } from "../outbox/replyContext.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
-import { stageReplyToThread } from "../outbox/stageReply.ts";
+import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
 import { stageNewMail } from "../store/InboxMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
@@ -40,11 +40,11 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
     const queue = () => {
-      const account = resolveMailAccount(ctx.store, p, inboxId);
+      const thread = requireMailThread(ctx.store, inboxId);
       return stageReplyToThread(ctx.store, ctx.dataDir, {
         inboxId,
-        ...account,
-        ...signMail(ctx, account.accountId, p["withSignature"]),
+        thread,
+        ...signMail(ctx, thread.accountId, p["withSignature"]),
         body: str(p, "body"),
         to: optStr(p, "to"),
         cc: str(p, "cc"),
