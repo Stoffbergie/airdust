@@ -30,6 +30,7 @@ interface CalendarRowSql {
   readonly end_at: number;
   readonly is_all_day: number;
   readonly is_recurring: number;
+  readonly is_cancelled: number;
   readonly can_edit: number;
   readonly only_in_airdust: number;
   readonly organizer_name: string;
@@ -72,6 +73,7 @@ function mapCalendarRow(row: CalendarRowSql, nowMs: number, useUtc: boolean): Ca
     durationMinutes: Math.round((row.end_at - row.start_at) / 60_000),
     isAllDay,
     isRecurring: row.is_recurring === 1,
+    isCancelled: row.is_cancelled === 1,
     canEdit: row.can_edit === 1,
     onlyInAirdust: !useUtc && row.only_in_airdust === 1,
     past: row.end_at < nowMs,
@@ -99,7 +101,7 @@ function attachOverlapSummaries(
   const positioned = layoutCalendarDayEvents(dayEvents);
   return positioned.map((ev) => {
     const firstConflict = findOverlappingEvents(ev, positioned)[0];
-    if (firstConflict === undefined) {
+    if (firstConflict === undefined || ev.isCancelled) {
       return ev;
     }
     const overlapMins = Math.round(
@@ -116,7 +118,7 @@ function attachOverlapSummaries(
 const CAL_SELECT = `SELECT id, account_id, calendar_id, calendar_label, provider_event_id, occurrence_key,
   ical_uid, title, description, start_at, end_at, is_all_day, organizer_name, organizer_email, rsvp_status,
   proposed_slot_label, rsvp_capability, invite_id, location_name, location_address, join_url,
-  linked_thread_id, reminder_minutes, attendees_json, is_recurring, can_edit,
+  linked_thread_id, reminder_minutes, attendees_json, is_recurring, is_cancelled, can_edit,
   (id LIKE 'ev-local-%' OR EXISTS (
     SELECT 1 FROM local_calendar_overrides kept WHERE kept.event_id = id AND kept.title IS NOT NULL
   )) AS only_in_airdust FROM calendar_events`;

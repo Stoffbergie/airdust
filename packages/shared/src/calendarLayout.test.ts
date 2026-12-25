@@ -43,6 +43,7 @@ function makeEvent(
     timeRange: "10:00 – 11:00",
     isAllDay: false,
     isRecurring: false,
+    isCancelled: false,
     canEdit: true,
     onlyInAirdust: false,
     pending: overrides.pending ?? false,

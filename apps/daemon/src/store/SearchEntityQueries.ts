@@ -34,6 +34,7 @@ interface CalendarSearchRow extends EventText {
   readonly day_of_month: number;
   readonly duration_minutes: number;
   readonly is_all_day: number;
+  readonly is_cancelled: number;
   readonly start_at: number;
   readonly end_at: number;
 }
@@ -66,6 +67,16 @@ function compareToNow(a: CalendarSearchRow, b: CalendarSearchRow, nowMs: number)
   return Math.abs(a.start_at - nowMs) - Math.abs(b.start_at - nowMs);
 }
 
+/**
+ * Orders the dates of a series. Among those to come, and among those past, one that is on goes
+ * first.
+ */
+function compareOccurrences(a: CalendarSearchRow, b: CalendarSearchRow, nowMs: number): number {
+  const isSameSideOfNow = a.end_at < nowMs === b.end_at < nowMs;
+  if (isSameSideOfNow && a.is_cancelled !== b.is_cancelled) return a.is_cancelled - b.is_cancelled;
+  return compareToNow(a, b, nowMs);
+}
+
 /** Shows where an event takes place, or the part of its description that only the search found. */
 function describeEventMatch(row: CalendarSearchRow, foldedTerms: ReadonlyArray<string>): string {
   const location = row.location_name ?? "";
@@ -85,6 +96,7 @@ function describeEventMatch(row: CalendarSearchRow, foldedTerms: ReadonlyArray<s
 
 function toEventHit(ctx: SearchContext, row: CalendarSearchRow, score: number): SearchHitView {
   const isAllDay = row.is_all_day === 1;
+  const state = row.is_cancelled === 1 ? "Cancelled" : "";
   const duration = isAllDay ? "All day" : `${String(row.duration_minutes)} min`;
   return {
     id: row.id,
@@ -92,7 +104,7 @@ function toEventHit(ctx: SearchContext, row: CalendarSearchRow, score: number): 
     source: "calendar",
     accountId: row.account_id,
     title: row.title,
-    subtitle: [row.organizer_name, duration].filter((part) => part.length > 0).join(" · "),
+    subtitle: [row.organizer_name, duration, state].filter((part) => part.length > 0).join(" · "),
     snippet: describeEventMatch(row, ctx.foldedTerms),
     time: formatEventStart(row.start_at, isAllDay, ctx.nowMs),
     calendarDayNum: row.day_of_month,
@@ -122,7 +134,7 @@ function findMatchingEvents(
   }
   const rows = sqlAll<Omit<CalendarSearchRow, keyof EventText> & { readonly rowid: number }>(
     ctx.db,
-    `SELECT rowid, id, account_id, ical_uid, day_of_month, duration_minutes, is_all_day, start_at, end_at
+    `SELECT rowid, id, account_id, ical_uid, day_of_month, duration_minutes, is_all_day, is_cancelled, start_at, end_at
      FROM calendar_events WHERE rowid IN (SELECT value FROM json_each(?))
      ORDER BY account_id, calendar_id, provider_event_id, occurrence_key`,
     JSON.stringify([...textByRowid.keys()]),
@@ -145,7 +157,7 @@ export function searchCalendarMatches(
   for (const row of findMatchingEvents(ctx, accountIds)) {
     const seriesKey = `${row.account_id}|${dropOccurrenceMark(row.ical_uid)}|${row.title}`;
     const current = bySeries.get(seriesKey);
-    if (current === undefined || compareToNow(row, current, ctx.nowMs) < 0) {
+    if (current === undefined || compareOccurrences(row, current, ctx.nowMs) < 0) {
       bySeries.set(seriesKey, row);
     }
   }

@@ -1,4 +1,4 @@
-import { isAllDayLike } from "@airdust/shared/calendarLayout";
+import { isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
 
 import {
   allDayChipClass,
@@ -44,7 +44,7 @@ function DayAllDayStrip(props: {
               props.accountsById,
               props.hiddenAccountIds,
             );
-            const isDeclined = ev.rsvpStatus === "declined";
+            const attended = isAttended(ev);
             const isPending = isTentative(ev);
             return (
               <button
@@ -54,13 +54,13 @@ function DayAllDayStrip(props: {
                 style={calendarEventCardStyle(colorHex, {
                   past: ev.past,
                   pending: isPending,
-                  declined: isDeclined,
+                  attended,
                 })}
-                className={`airdust-press inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${allDayChipClass(isDeclined, isPending)}`}
+                className={`airdust-press inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${allDayChipClass(attended, isPending)}`}
               >
                 <span
                   className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ background: isDeclined ? "var(--ev-past-dot)" : colorHex }}
+                  style={{ background: attended ? colorHex : "var(--ev-past-dot)" }}
                   aria-hidden="true"
                 />
                 <span>{ev.title}</span>

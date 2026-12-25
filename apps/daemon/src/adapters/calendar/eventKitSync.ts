@@ -37,8 +37,8 @@ const EVENTKIT_UPSERT_SQL = `INSERT INTO calendar_events(
   id, account_id, source, calendar_id, calendar_label, provider_event_id, occurrence_key, ical_uid,
   title, description, start_at, end_at, day_of_month, start_hour, duration_minutes, is_all_day, is_long,
   organizer_name, organizer_email, rsvp_status, proposed_slot_label, rsvp_capability, invite_id,
-  location_name, join_url, attendees_json, is_recurring, can_edit
-) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'calendar_handoff', ?, ?, ?, ?, ?, ?)
+  location_name, join_url, attendees_json, is_recurring, is_cancelled, can_edit
+) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'calendar_handoff', ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   account_id = excluded.account_id, calendar_id = excluded.calendar_id, calendar_label = excluded.calendar_label,
   title = excluded.title, description = excluded.description, start_at = excluded.start_at,
@@ -49,7 +49,7 @@ ON CONFLICT(id) DO UPDATE SET
   proposed_slot_label = excluded.proposed_slot_label,
   invite_id = excluded.invite_id, location_name = excluded.location_name,
   join_url = excluded.join_url, attendees_json = excluded.attendees_json,
-  is_recurring = excluded.is_recurring, can_edit = excluded.can_edit`;
+  is_recurring = excluded.is_recurring, is_cancelled = excluded.is_cancelled, can_edit = excluded.can_edit`;
 
 const CALENDARS_KEY = "calendars";
 
@@ -212,11 +212,12 @@ function upsertEvent(
     ev.organizerName,
     ev.organizerEmail,
     ev.rsvpStatus,
-    ev.rsvpStatus === "pending" ? toInviteId(ev) : null,
+    ev.rsvpStatus === "pending" && ev.isCancelled !== true ? toInviteId(ev) : null,
     fields.location,
     ev.url ?? null,
     describeAttendees(ev),
     ev.isRecurring === true ? 1 : 0,
+    ev.isCancelled === true ? 1 : 0,
     ev.canEdit === false ? 0 : 1,
   );
 }

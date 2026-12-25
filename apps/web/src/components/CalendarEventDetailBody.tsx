@@ -58,6 +58,7 @@ export function CalendarEventDetailBody({ ev }: { readonly ev: CalendarEventItem
 
   return (
     <div className="mt-4 flex flex-col items-start gap-3 text-[13px] leading-5 text-ink-secondary">
+      {ev.isCancelled && <span className="font-medium text-ink">Cancelled</span>}
       {ev.overlapSummary !== undefined && <OverlapCue label={ev.overlapSummary} />}
       {place.length > 0 && (
         <div className="flex items-start gap-2 text-[12.5px] text-ink">

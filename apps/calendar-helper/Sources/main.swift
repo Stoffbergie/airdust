@@ -38,6 +38,7 @@ struct ExportedEvent: Encodable {
     let endMs: Int64
     let isAllDay: Bool
     let isRecurring: Bool
+    let isCancelled: Bool
     let canEdit: Bool
     let organizerName: String
     let organizerEmail: String
@@ -237,6 +238,7 @@ func runSnapshot(from start: Date, to end: Date) {
                 endMs: endMs,
                 isAllDay: ev.isAllDay,
                 isRecurring: ev.hasRecurrenceRules || ev.isDetached,
+                isCancelled: ev.status == .canceled,
                 canEdit: ev.calendar.allowsContentModifications && (ev.organizer?.isCurrentUser ?? true),
                 organizerName: ev.organizer?.name ?? orgEmail,
                 organizerEmail: orgEmail,
