@@ -200,12 +200,11 @@ function ReplyTextarea(props: {
 }
 
 /** Leaves the box a moment after a reply went out, unless something is typed or sent by then. */
-function useLeaveAfterSend(inputRef: RefObject<HTMLTextAreaElement | null>) {
+function useLeaveAfterSend() {
   const timerRef = useRef<number>(undefined);
   return {
     stay: () => window.clearTimeout(timerRef.current),
-    leaveSoon: (textInBox: string) => {
-      const box = inputRef.current;
+    leaveSoon: (box: HTMLTextAreaElement | null, textInBox: string) => {
       timerRef.current = window.setTimeout(() => {
         if (box?.value === textInBox) box.blur();
       }, TYPING_PAUSE_MS);
@@ -236,7 +235,7 @@ export function LockedComposerBar({
   const layout = isChat ? CHAT_LAYOUT : MAIL_LAYOUT;
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const textareaRef = inputRef ?? internalRef;
-  const { stay, leaveSoon } = useLeaveAfterSend(textareaRef);
+  const { stay, leaveSoon } = useLeaveAfterSend();
   const { saved, submitting, isAttaching, updateReply, handleFiles } = useReplyDraft(
     draftKey,
     replyTargets,
@@ -249,7 +248,8 @@ export function LockedComposerBar({
 
   const handleSubmit = () => {
     if (!canSubmit) return;
-    textareaRef.current?.focus();
+    const box = textareaRef.current;
+    box?.focus();
     stay();
     if (isChat) {
       void sendChatText(draftKey, saved, onSend);
@@ -258,7 +258,7 @@ export function LockedComposerBar({
     void sendMailReply(draftKey, {
       recipients: replyTargets && resolveActiveRecipients(replyTargets, replyMode),
       onSend,
-      onSent: leaveSoon,
+      onSent: (textInBox) => leaveSoon(box, textInBox),
     });
   };
 
