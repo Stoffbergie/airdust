@@ -90,6 +90,7 @@ function listConversation(
         value: conv.peerMri ?? conv.externalId,
       },
     },
+    people: [...conv.memberNames, ...(unnamedMemberIds ?? [])],
     nameFrom: (otherSenderNames) => nameConversation(store, account, conv, otherSenderNames),
     needsNameOf: (senderSubjectId) =>
       unnamedMemberIds?.some((id) => senderSubjectId.toLowerCase().endsWith(id)) ?? true,

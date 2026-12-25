@@ -14,6 +14,7 @@ import {
   serializeMacRecord,
 } from "./connectionMac.ts";
 import { heldStateSql } from "./heldState.ts";
+import { KnownChatListings } from "./KnownChatListings.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { ALL_OFF } from "./SafetyPolicy.ts";
 import { applyStoreSchema, ensureAccountPartitions } from "./schema.ts";
@@ -64,6 +65,7 @@ export class StoreDb {
   readonly db: DatabaseSync;
   readonly dbPath: string;
   readonly tableChanges: TableChanges;
+  readonly chatListings: KnownChatListings;
   private macKey: MacKeyState;
   private sendingStopCount = 0;
   private switches: SafetySwitches;
@@ -91,6 +93,7 @@ export class StoreDb {
     `);
     applyStoreSchema(this.db);
     this.tableChanges = new TableChanges(this.db);
+    this.chatListings = new KnownChatListings(this.db);
     if (options.dbPath !== ":memory:") {
       tightenSqliteFilePermissions(options.dbPath);
     }
