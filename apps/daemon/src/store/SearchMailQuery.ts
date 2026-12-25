@@ -4,8 +4,7 @@ import type { AvatarTint, SearchHitView } from "@airdust/contracts";
 
 import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
 import {
-  identityOfCurrent,
-  identityOfStored,
+  isSameMessage,
   shownFolderMessageId,
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
@@ -64,6 +63,18 @@ function readDeletedCheck(ctx: SearchContext): (env: MailEnvelopeRecord) => bool
   return (env) => deleted.has(inboxIdOf(env));
 }
 
+/** Finds out which messages Airdust has stored, and so found already. */
+function readStoredCheck(db: DatabaseSync): (env: MailEnvelopeRecord) => boolean {
+  const receivedThen = db.prepare(
+    `SELECT external_id, account_id, global_key, sender_email, created_at FROM items
+     WHERE account_id = ? AND created_at = ? AND source = 'mail'`,
+  );
+  return (env) => {
+    const stored: unknown = receivedThen.all(env.accountId, env.dateReceivedMs);
+    return (stored as ReadonlyArray<StoredMailIdentity>).some((mail) => isSameMessage(mail, env));
+  };
+}
+
 function isMailEnabled(db: DatabaseSync): boolean {
   const account = sqlGet(db, `SELECT 1 FROM accounts WHERE source = 'mail' AND enabled = 1`);
   return account !== undefined;
@@ -91,19 +102,14 @@ export function searchUnstoredMail(
   isSuperseded: () => boolean,
 ): Array<SearchHitView> {
   if (!isMailEnabled(ctx.db)) return [];
-  const stored = sqlAll<StoredMailIdentity>(
-    ctx.db,
-    `SELECT external_id, account_id, global_key, sender_email, created_at
-     FROM items WHERE source = 'mail'`,
-  );
-  const known = new Set(stored.map(identityOfStored));
   try {
+    const isStored = readStoredCheck(ctx.db);
     const isDeleted = readDeletedCheck(ctx);
     return searchAppleMail({
       terms: ctx.terms,
       accountIds,
       ownAddresses: queryOwnMailAddresses(ctx.db),
-      isLeftOut: (env) => known.has(identityOfCurrent(env)) || isDeleted(env),
+      isLeftOut: (env) => isStored(env) || isDeleted(env),
       isSuperseded,
     }).map((env, rankIndex) => toMailHit(ctx, env, rankIndex));
   } catch {
