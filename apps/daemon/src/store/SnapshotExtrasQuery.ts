@@ -14,6 +14,8 @@ import { formatSearchRecencyTime } from "./searchScoring.ts";
 import { foldKeepingSymbols } from "./searchText.ts";
 
 const IS_SWITCHED_ON_SQL = `account_id IN (SELECT id FROM accounts WHERE enabled = 1)`;
+const TEAMS_THREAD_ID_PATTERN = "%:%@%";
+const IS_MAIL_ADDRESS_SQL = `value_norm LIKE '%@%' AND value_norm NOT LIKE '${TEAMS_THREAD_ID_PATTERN}'`;
 
 /** Lists notes for the workspace snapshot, most recently changed first. */
 export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteSummaryView> {
@@ -138,7 +140,7 @@ export function queryContacts(db: DatabaseSync): Array<ContactSuggestionView> {
     db,
     `SELECT subject_id, display_name, value_norm, initials, tint, avatar_url, source
      FROM identity_endpoints
-     WHERE is_self = 0 AND value_norm LIKE '%@%' AND ${IS_SWITCHED_ON_SQL}
+     WHERE is_self = 0 AND ${IS_MAIL_ADDRESS_SQL} AND ${IS_SWITCHED_ON_SQL}
      GROUP BY value_norm
      ORDER BY display_name ASC`,
   ).map((c) => ({
