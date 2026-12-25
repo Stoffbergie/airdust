@@ -5,22 +5,25 @@ import { type MailAddress, parseMailAddresses, withoutAddresses } from "./mailAd
 
 const GROUP_LABEL = /(?<=^|[,;])(?:"(?:\\.|[^"\\])*"|[^"\\,;:<>@()])+:/;
 const QUOTED_TEXT = /(?<!\\)"(?:\\.|[^"\\])*"/;
-const TRAILING_COMMENT = /(?<!\\)\((?:\\.|[^()\\])*\)(?=\s*(?:[,;]|$))/;
+const COMMENT = /(?<!\\)\((?:\\.|[^()\\])*\)/;
+const TRAILING_COMMENT = new RegExp(`${COMMENT.source}(?=\\s*(?:[,;]|$))`);
 const LABELS_AND_COMMENTS_RE = new RegExp(
   `${GROUP_LABEL.source}|(${QUOTED_TEXT.source})|${TRAILING_COMMENT.source}`,
   "g",
 );
 
-const EVERY_QUOTED_TEXT_RE = new RegExp(QUOTED_TEXT.source, "g");
+const QUOTES_AND_COMMENTS_RE = new RegExp(`${QUOTED_TEXT.source}|${COMMENT.source}`, "g");
 
 /**
  * Finds the colons that belong to a name, as in `Support: Billing <...>`. One before an address
- * without brackets is the end of a group label, and so is one with the semicolon of a group after.
+ * without brackets is the end of a group label, and so is one whose group ends in a semicolon.
  */
 function findNameColons(header: string): (index: number) => boolean {
-  const unquoted = header.replace(EVERY_QUOTED_TEXT_RE, (text) => "_".repeat(text.length));
-  const lastSemicolon = unquoted.lastIndexOf(";");
-  return (index) => index > lastSemicolon && /^[^,;<]*</.test(unquoted.slice(index));
+  const plain = header.replace(QUOTES_AND_COMMENTS_RE, (text) => "_".repeat(text.length));
+  return (index) => {
+    const rest = plain.slice(index + 1);
+    return /^[^,;<]*</.test(rest) && !/^[^:;]*;/.test(rest);
+  };
 }
 
 /** Parses one address header, without its group labels and comments, and decodes the names. */
