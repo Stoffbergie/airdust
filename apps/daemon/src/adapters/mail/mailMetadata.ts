@@ -10,7 +10,7 @@ import {
   extractEmailAliasAddresses,
   extractPlistEmails,
 } from "./appleAccountsPlist.ts";
-import { hasTable } from "./envelopeReader.ts";
+import { hasTable, readMailboxCatalog } from "./envelopeReader.ts";
 import { decodeUrlSegment } from "./mailPaths.ts";
 
 /** One discovered Apple Mail account resolved against macOS `Accounts4.sqlite`. */
@@ -18,6 +18,8 @@ export interface ResolvedAppleMailAccount {
   readonly accountId: string;
   readonly rawSegment: string;
   readonly email: string;
+  /** Whether `email` is only the address most mail goes to, which can be a list or someone else. */
+  readonly isEmailGuessed: boolean;
   /** Other addresses mail to this account can be sent to, unless macOS's list was not readable. */
   readonly aliases: ReadonlyArray<string> | undefined;
   readonly displayName: string;
@@ -143,7 +145,7 @@ function readAccounts4Map(accountsDbPath: string): Map<string, Accounts4Entry> {
 
 const ADDRESS_SAMPLE_SIZE = 300;
 
-const SENT_MAILBOX_URL = /\/sent(?:%20(?:messages|items|mail))?(?:\.mbox)?$/i;
+const SENT_MAILBOX_NAME = /^sent(?: (?:messages|items|mail))?$/i;
 
 /** Finds the address seen most often in the newest messages of some mailboxes. */
 function mostCommonAddress(
@@ -171,26 +173,27 @@ function mostCommonAddress(
  */
 function inferEmailFromEnvelopeIndex(
   db: DatabaseSync,
-  rawSegment: string,
+  accountId: string,
   isListed: boolean,
-): string | undefined {
-  const mailboxes = sqlAll<{ readonly rowId: number; readonly url: string }>(
-    db,
-    `SELECT ROWID AS rowId, url FROM mailboxes WHERE lower(url) LIKE ?`,
-    `%://${rawSegment.toLowerCase()}/%`,
+): { readonly address: string | undefined; readonly isGuessed: boolean } {
+  const mailboxes = readMailboxCatalog(db).filter((mailbox) => mailbox.accountId === accountId);
+  const sent = mailboxes.filter(
+    ({ role, path }) => role === "sent" || SENT_MAILBOX_NAME.test(path.at(-1) ?? ""),
   );
-  const sent = mailboxes.filter((mailbox) => SENT_MAILBOX_URL.test(mailbox.url));
   const sender = mostCommonAddress(
     db,
     sent.map((mailbox) => mailbox.rowId),
     `JOIN addresses a ON a.ROWID = m.sender`,
   );
-  if (sender !== undefined || isListed || !hasTable(db, "recipients")) return sender;
-  return mostCommonAddress(
+  if (sender !== undefined || isListed || !hasTable(db, "recipients")) {
+    return { address: sender, isGuessed: false };
+  }
+  const receiver = mostCommonAddress(
     db,
     mailboxes.map((mailbox) => mailbox.rowId),
     `JOIN recipients r ON r.message = m.ROWID JOIN addresses a ON a.ROWID = r.address`,
   );
+  return { address: receiver, isGuessed: receiver !== undefined };
 }
 
 function buildDiscoveredAccount(
@@ -204,9 +207,9 @@ function buildDiscoveredAccount(
   const resolved = accounts4.get(rawSegment.toUpperCase());
   const inferred =
     resolved?.email === undefined && UUID_RE.test(rawSegment)
-      ? inferEmailFromEnvelopeIndex(db, rawSegment, resolved !== undefined)
+      ? inferEmailFromEnvelopeIndex(db, accountId, resolved !== undefined)
       : undefined;
-  const address = resolved?.email ?? inferred;
+  const address = resolved?.email ?? inferred?.address;
   const names = resolved?.names ?? [];
   const chosenName = names.find((name) => !PROVIDER_NAME_RE.test(name));
   const email = address ?? chosenName ?? resolved?.login ?? names[0] ?? rawSegment;
@@ -214,6 +217,7 @@ function buildDiscoveredAccount(
     accountId,
     rawSegment,
     email,
+    isEmailGuessed: inferred?.isGuessed === true,
     aliases: resolved?.aliases,
     displayName: chosenName ?? email,
     isPersonal: resolved?.isIcloud === true ? true : undefined,

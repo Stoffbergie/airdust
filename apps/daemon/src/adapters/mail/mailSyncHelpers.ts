@@ -178,7 +178,8 @@ export function readMailAccounts(store: StoreDb): string {
   return JSON.stringify(
     sqlAll(
       store.db,
-      `SELECT id, label, address, json_extract(meta_json, '$.aliases') AS aliases
+      `SELECT id, label, address, json_extract(meta_json, '$.aliases') AS aliases,
+              json_extract(meta_json, '$.isAddressGuessed') AS is_address_guessed
        FROM accounts WHERE source = 'mail' ORDER BY id`,
     ),
   );
@@ -189,6 +190,7 @@ export function ensureMailAccount(
   options: {
     readonly accountId: string;
     readonly accountAddress: string;
+    readonly isAddressGuessed: boolean;
     readonly aliases: ReadonlyArray<string> | undefined;
     readonly displayName?: string | undefined;
     readonly isPersonalHint?: boolean | undefined;
@@ -215,6 +217,11 @@ export function ensureMailAccount(
     freshness: "live",
     enabled: true,
   });
+  store.db
+    .prepare(
+      `UPDATE accounts SET meta_json = json_set(meta_json, '$.isAddressGuessed', json(?)) WHERE id = ?`,
+    )
+    .run(JSON.stringify(options.isAddressGuessed), accountId);
   if (options.aliases !== undefined) {
     store.db
       .prepare(

@@ -17,7 +17,7 @@ export interface OpenedMailFile {
 export interface MailIngest {
   readonly env: MailEnvelopeRecord;
   readonly file: OpenedMailFile | undefined;
-  readonly ownAddress: string;
+  readonly ownAddress: string | null;
   readonly isFixture: boolean;
 }
 
@@ -107,7 +107,7 @@ function upsertSenderEndpoint(store: StoreDb, ingest: MailIngest): void {
       meta.initials,
       meta.tint,
       meta.avatar ?? null,
-      subjectId === ownAddress.toLowerCase() ? 1 : 0,
+      subjectId === ownAddress ? 1 : 0,
     );
 }
 

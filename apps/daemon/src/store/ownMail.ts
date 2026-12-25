@@ -2,13 +2,17 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { sqlAll } from "./queryRows.ts";
 
-/** The addresses of one mail account, or of all of them, and their aliases, in lower case. */
+/**
+ * The addresses of one mail account, or of all of them, and their aliases, in lower case. Leaves
+ * out an address that is only a guess, as it can belong to a list or to someone else.
+ */
 export function queryOwnMailAddresses(db: DatabaseSync, accountId?: string): ReadonlySet<string> {
   const rows = sqlAll<{ readonly address: string }>(
     db,
     `WITH mine AS (SELECT address, meta_json FROM accounts
                    WHERE source = 'mail' AND id = coalesce(?, id))
-     SELECT lower(address) AS address FROM mine WHERE address != ''
+     SELECT lower(address) AS address FROM mine
+     WHERE address != '' AND json_extract(meta_json, '$.isAddressGuessed') IS NOT 1
      UNION
      SELECT lower(alias.value) FROM mine, json_each(mine.meta_json, '$.aliases') AS alias`,
     accountId ?? null,
