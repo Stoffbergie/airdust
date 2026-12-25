@@ -12,6 +12,7 @@ import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 import { sliceEventByDay, startOfDay, toWallClock } from "./calendarDaySlices.ts";
 import { queryCalendarEvent } from "./CalendarQueries.ts";
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
+import { toPlainDescription } from "./eventDescription.ts";
 import { formatHour, sqlGet } from "./queryRows.ts";
 
 function computeOverlapMeta(target: CalendarEventView, conflict: CalendarEventView | undefined) {
@@ -127,7 +128,7 @@ function buildHorizonContext(
     dayNum: String(target.dayOfMonth),
     title: target.title,
     subtitle: `${target.dayLabel}, ${String(target.dayOfMonth)} ${monthLabel} · ${target.timeRange} · ${target.calendarLabel}${target.isRecurring ? " · Repeats" : ""} · Organized by ${target.organizerName ?? "Organizer"}`,
-    description: target.description,
+    description: toPlainDescription(target.description),
     rsvpStatus: target.rsvpStatus,
     proposedSlotLabel: target.proposedSlotLabel,
     rsvpCapability: target.rsvpCapability,

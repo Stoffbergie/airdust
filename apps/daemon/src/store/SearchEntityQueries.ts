@@ -9,6 +9,7 @@ import {
   shownMessageId,
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
+import { toPlainDescription } from "./eventDescription.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
 import type { SearchContext } from "./SearchEngine.ts";
@@ -114,7 +115,8 @@ export function searchCalendarMatches(
     ...accountIds,
   );
   const bySeries = new Map<string, CalendarSearchRow>();
-  for (const row of rows) {
+  for (const stored of rows) {
+    const row = { ...stored, description: toPlainDescription(stored.description) };
     if (!matchesEvent(row, ctx.foldedTerms)) continue;
     const seriesKey = `${row.account_id}|${dropOccurrenceMark(row.ical_uid)}|${row.title}`;
     const current = bySeries.get(seriesKey);
