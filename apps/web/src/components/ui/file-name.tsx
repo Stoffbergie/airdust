@@ -10,11 +10,7 @@ export function FileName({
 }) {
   const start = name.replace(ENDING_RE, "");
   return (
-    <span
-      dir="auto"
-      title={name}
-      className={`relative inline-flex min-w-0 align-bottom ${className}`}
-    >
+    <span dir="auto" title={name} className={`relative flex w-fit min-w-0 ${className}`}>
       <span className="sr-only">{name}</span>
       <span aria-hidden="true" className="overflow-hidden text-ellipsis whitespace-pre">
         {start}
