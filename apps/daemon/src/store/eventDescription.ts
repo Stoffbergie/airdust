@@ -3,7 +3,7 @@ import { dropMeetNotice } from "@airdust/shared/eventNotes";
 import { decodeEntities, htmlToParagraphs } from "../adapters/mail/htmlText.ts";
 
 const MARKUP_RE =
-  /<\/?(?:html|body|p|div|br|span|a|b|i|u|strong|em|ul|ol|li|table|h[1-6])(?=[\s/>])[^>]*>/i;
+  /<\/?(?:html|body|p|div|br|span|a|b|i|u|strong|em|ul|ol|li|table|pre|font|blockquote|h[1-6])(?=[\s/>])[^>]*>/i;
 
 /** Plain text can hold a web address, where `&region=eu` is not an escape. */
 const ESCAPE_RE = /&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/gi;
