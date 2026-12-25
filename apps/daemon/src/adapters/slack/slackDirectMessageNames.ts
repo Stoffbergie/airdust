@@ -1,4 +1,4 @@
-import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
+import { nameChatWithSelf, UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import type { ParsedSlackConversation, SlackApiDeps, SlackWorkspaceSession } from "./slackApi.ts";
 import {
@@ -24,7 +24,8 @@ async function resolveName(
     return resolveSlackGroupName({ session, channelId, workspaceTeamId, deps });
   }
   const name = await resolveSlackUserName(session, dmUserId, deps, workspaceTeamId);
-  return name === UNNAMED_PERSON ? undefined : name;
+  if (name === undefined || name === UNNAMED_PERSON) return undefined;
+  return dmUserId === session.userId ? nameChatWithSelf(name) : name;
 }
 
 /** Looks up who is in a few more direct messages, given latest first. */
