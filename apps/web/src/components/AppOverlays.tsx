@@ -89,6 +89,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         reminders={ws.reminders}
         outbox={ws.outbox}
         recentItems={ws.inboxItems}
+        calendarEventId={ws.selectedEventId}
         calendarEvent={ws.openedCalendarEvent}
         nowMs={ws.nowMs}
         snoozeContext={ws.snoozeContext}

@@ -25,6 +25,7 @@ import { SideDrawer } from "./ui/side-drawer.tsx";
 
 interface CalendarEventModalProps {
   readonly isOpen: boolean;
+  readonly eventId: string;
   readonly event: CalendarEventItem | null | undefined;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly useUtc: boolean;
@@ -85,6 +86,7 @@ function EventDrawerHeader(props: {
   readonly change?:
     | { readonly busy: boolean; readonly onEdit: () => void; readonly onDelete: () => void }
     | undefined;
+  readonly isCurrent: boolean;
   readonly onClose: () => void;
 }) {
   return (
@@ -95,6 +97,7 @@ function EventDrawerHeader(props: {
             <button
               type="button"
               aria-label="Edit event"
+              inert={!props.isCurrent}
               disabled={props.change.busy}
               onClick={props.change.onEdit}
               className={`${HEADER_BUTTON_CLASS} hover:text-ink`}
@@ -104,6 +107,7 @@ function EventDrawerHeader(props: {
             <button
               type="button"
               aria-label="Delete event"
+              inert={!props.isCurrent}
               disabled={props.change.busy}
               onClick={props.change.onDelete}
               className={`${HEADER_BUTTON_CLASS} hover:text-danger`}
@@ -172,6 +176,7 @@ function useCloseIfOpen(isOpen: boolean, onClose: () => void): () => void {
 function EventBody(props: {
   readonly view: CalendarEventModalProps;
   readonly event: CalendarEventItem;
+  readonly isCurrent: boolean;
   readonly request: EventChangeRequest | null;
   readonly busy: boolean;
   readonly onBusy: (busy: boolean) => void;
@@ -184,7 +189,7 @@ function EventBody(props: {
   const organizerText = ev.organizerName?.trim() || "";
   return (
     <>
-      <div className="flex-1 overflow-y-auto p-5">
+      <div inert={!props.isCurrent} className="flex-1 overflow-y-auto p-5">
         <h2 className="text-[19px] leading-6 font-[650] tracking-[-0.02em] text-ink">{ev.title}</h2>
         <div className="mt-1 text-[13px] text-ink-secondary tabular-nums">
           {formatEventWhen(ev, view.useUtc)}
@@ -225,17 +230,21 @@ function EventBody(props: {
   );
 }
 
-/** The opened event. Its editor holds a copy, so it stays when the event goes away meanwhile. */
+/**
+ * The opened event. Its editor holds a copy, so it stays when the event goes away meanwhile. Once
+ * another event is chosen it is no longer current, and nothing here can be changed.
+ */
 function EventDetails(props: {
   readonly view: CalendarEventModalProps;
   readonly event: CalendarEventItem | null;
   readonly isOpen: boolean;
+  readonly isCurrent: boolean;
 }) {
-  const { view, event, isOpen } = props;
+  const { view, event, isOpen, isCurrent } = props;
   const [editing, setEditing] = useState<CalendarEventItem | null>(null);
   const [request, setRequest] = useState<EventChangeRequest | null>(null);
   const [busy, setBusy] = useState(false);
-  const closeIfOpen = useCloseIfOpen(isOpen, view.onClose);
+  const closeIfOpen = useCloseIfOpen(isCurrent, view.onClose);
   const editorEvent = isOpen && request === "edit" && view.canWrite ? editing : null;
   useCloseOnEscape(isOpen && editorEvent === null, view.onClose);
   const edit = () => {
@@ -248,6 +257,7 @@ function EventDetails(props: {
     <>
       <EventDrawerHeader
         change={event?.canEdit === true ? change : undefined}
+        isCurrent={isCurrent}
         onClose={view.onClose}
       />
       {event === null ? (
@@ -258,6 +268,7 @@ function EventDetails(props: {
         <EventBody
           view={view}
           event={event}
+          isCurrent={isCurrent}
           request={request}
           busy={busy}
           onBusy={setBusy}
@@ -284,8 +295,9 @@ function EventDetails(props: {
  * Edit/Delete actions. Stays mounted, so moving to another event swaps what it holds in place.
  */
 export function CalendarEventModal(props: CalendarEventModalProps) {
-  const { widthPx, startResize, stepResize } = useResizableDrawerWidth();
-  const { isOpen, event, contentKey } = useShownEvent(props.isOpen, props.event);
+  const { isOpen, event, contentKey } = useShownEvent(props.isOpen, props.eventId, props.event);
+  const { widthPx, startResize, stepResize } = useResizableDrawerWidth(isOpen);
+  useCloseOnEscape(props.isOpen && !isOpen, props.onClose);
   return (
     <SideDrawer isOpen={isOpen} label={event?.title ?? "Event not found"} widthPx={widthPx}>
       <DrawerResizeHandle
@@ -296,7 +308,13 @@ export function CalendarEventModal(props: CalendarEventModalProps) {
         onStepResize={stepResize}
       />
       {event !== undefined && (
-        <EventDetails key={contentKey} view={props} event={event} isOpen={isOpen} />
+        <EventDetails
+          key={contentKey}
+          view={props}
+          event={event}
+          isOpen={isOpen}
+          isCurrent={isOpen && props.event !== undefined}
+        />
       )}
     </SideDrawer>
   );

@@ -49,6 +49,7 @@ interface WorkspaceModalsProps {
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly outbox: ReadonlyArray<OutboxEntryView>;
   readonly recentItems: ReadonlyArray<InboxItem>;
+  readonly calendarEventId: string;
   readonly calendarEvent: CalendarEventItem | null | undefined;
   readonly nowMs: number;
   readonly snoozeContext: SnoozeContextView | null;
@@ -157,6 +158,7 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
     <>
       <CalendarEventModal
         isOpen={props.activeModal === "calendar-event"}
+        eventId={props.calendarEventId}
         event={props.calendarEvent}
         accounts={props.accounts}
         useUtc={props.daemonMode === "local-fixtures"}

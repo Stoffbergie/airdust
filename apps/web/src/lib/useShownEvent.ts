@@ -5,6 +5,7 @@ import type { CalendarEventItem } from "./workspaceTypes.ts";
 interface ShownEvent {
   readonly isOpen: boolean;
   readonly event: CalendarEventItem | null | undefined;
+  readonly eventId: string;
   readonly openCount: number;
   /** Stays the same while one event is open, also once that event is gone from the calendar. */
   readonly contentKey: string;
@@ -16,22 +17,24 @@ interface ShownEvent {
  */
 export function useShownEvent(
   isWanted: boolean,
+  wantedId: string,
   loadedEvent: CalendarEventItem | null | undefined,
 ): ShownEvent {
   const [shown, setShown] = useState<ShownEvent>({
     isOpen: false,
     event: undefined,
+    eventId: "",
     openCount: 0,
     contentKey: "",
   });
-  const isOpen = isWanted && (loadedEvent !== undefined || shown.isOpen);
-  const event = isWanted && loadedEvent !== undefined ? loadedEvent : shown.event;
-  if (isOpen === shown.isOpen && event === shown.event) return shown;
-  const isOpening = isOpen && !shown.isOpen;
-  const openCount = shown.openCount + (isOpening ? 1 : 0);
-  const keepsContent = !isOpening && event?.id === undefined;
-  const contentKey = keepsContent ? shown.contentKey : `${String(openCount)} ${event?.id ?? ""}`;
-  const next = { isOpen, event, openCount, contentKey };
+  const isLoaded = isWanted && loadedEvent !== undefined;
+  const isOpen = isWanted && (isLoaded || shown.isOpen);
+  const event = isLoaded ? loadedEvent : shown.event;
+  const eventId = isLoaded ? wantedId : shown.eventId;
+  if (isOpen === shown.isOpen && event === shown.event && eventId === shown.eventId) return shown;
+  const openCount = shown.openCount + (isOpen && !shown.isOpen ? 1 : 0);
+  const contentKey = `${String(openCount)} ${eventId}`;
+  const next = { isOpen, event, eventId, openCount, contentKey };
   setShown(next);
   return next;
 }
