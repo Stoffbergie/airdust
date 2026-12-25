@@ -92,7 +92,6 @@ export const WorkspaceSnapshot = Schema.Struct({
   mode: Schema.Literals(["live", "local-fixtures"]),
   firstSyncPending: Schema.Boolean,
   ...SafetySwitches.fields,
-  totalIndexedItems: Schema.Number,
   nowMs: Schema.Number,
   todayDayOfMonth: Schema.Number,
   permissions: SystemPermissionsState,

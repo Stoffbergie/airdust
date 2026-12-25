@@ -14,7 +14,7 @@ import { CustomSelect } from "./ui/custom-select.tsx";
 
 interface ComposeFormViewProps {
   readonly draftId: string;
-  readonly fromAddress: string;
+  readonly fromAccountId: string | undefined;
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly current: EmailDraft;
@@ -24,7 +24,7 @@ interface ComposeFormViewProps {
   readonly targetRef: RefObject<HTMLInputElement | null>;
   readonly textareaRef: RefObject<HTMLTextAreaElement | null>;
   readonly fileInputRef: RefObject<HTMLInputElement | null>;
-  readonly onChangeFrom: (address: string) => void;
+  readonly onChangeFrom: (accountId: string) => void;
   readonly onUpdateCurrent: (patch: Partial<EmailDraft>) => void;
   readonly onFormat: (kind: FormatKind) => void;
   readonly isAttaching: boolean;
@@ -85,9 +85,9 @@ function ComposeRecipientRows(props: {
 
 function ComposeFromRow(props: {
   readonly fromRef: RefObject<HTMLButtonElement | null>;
-  readonly fromAddress: string;
+  readonly fromAccountId: string | undefined;
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
-  readonly onChangeFrom: (address: string) => void;
+  readonly onChangeFrom: (accountId: string) => void;
 }) {
   return (
     <div className="flex min-h-[42px] items-center gap-3 border-b border-hairline px-5 py-1 text-[13px]">
@@ -96,12 +96,12 @@ function ComposeFromRow(props: {
         <CustomSelect
           triggerRef={props.fromRef}
           ariaLabel="From account"
-          value={props.fromAddress}
+          value={props.fromAccountId ?? ""}
           onChange={props.onChangeFrom}
           placeholder="Choose an account"
           className="min-w-0 flex-1"
           options={props.mailAccounts.map((acc) => ({
-            value: acc.address,
+            value: acc.id,
             label: acc.address,
             sublabel: acc.label !== acc.address ? acc.label : undefined,
           }))}
@@ -166,7 +166,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
       )}
       <ComposeFromRow
         fromRef={props.fromRef}
-        fromAddress={props.fromAddress}
+        fromAccountId={props.fromAccountId}
         mailAccounts={props.mailAccounts}
         onChangeFrom={props.onChangeFrom}
       />

@@ -1,4 +1,5 @@
 import { toWallClock } from "../../store/calendarDaySlices.ts";
+import { toPlainDescription } from "../../store/eventDescription.ts";
 import { formatHour, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { EventKitExportedEvent } from "./eventKitBridge.ts";
@@ -113,7 +114,7 @@ function saveInviteRow(store: StoreDb, invite: PendingInviteRow): boolean {
       start.day,
       invite.title,
       `${time} · ${invite.organizer_name || invite.account_name}`,
-      invite.description.slice(0, SNIPPET_LENGTH),
+      toPlainDescription(invite.description).slice(0, SNIPPET_LENGTH),
       `${start.dayLabel} ${String(start.day)} ${start.monthLabel}`,
       invite.start_at,
       invite.start_at,

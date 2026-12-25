@@ -1,16 +1,23 @@
 import { ListboxItem } from "@ui-sdk/react/listbox";
 import { memo } from "react";
 
-import type { ChatRow } from "../lib/chatRows.ts";
+import { chatRowLabel, type ChatRow } from "../lib/chatRows.ts";
 import { ChatAvatar } from "./ui/chat-avatar.tsx";
 
 /** One conversation in the chat list: who or where, the last message, and what is unread. */
-export const ChatListRow = memo(function ChatListRow({ row }: { readonly row: ChatRow }) {
+export const ChatListRow = memo(function ChatListRow({
+  row,
+  index,
+}: {
+  readonly row: ChatRow;
+  readonly index: number;
+}) {
   const isUnread = row.unread > 0;
   return (
     <ListboxItem
       value={row.id}
-      label={`${row.chat.name} ${row.place}`}
+      index={index}
+      label={chatRowLabel(row)}
       data-chat-id={row.id}
       className="airdust-row flex h-[52px] w-full shrink-0 cursor-pointer items-center gap-3 rounded-[8px] px-2.5 text-left -outline-offset-2 select-none data-[selected]:bg-surface-selected data-[selected]:outline-none"
     >

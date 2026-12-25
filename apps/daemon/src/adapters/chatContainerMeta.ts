@@ -1,4 +1,4 @@
-import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import { READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
@@ -47,6 +47,19 @@ export function readChatContainerMeta(store: StoreDb, containerId: string): Chat
     containerId,
   );
   return parseJsonSafe<ChatContainerMeta>(row?.meta_json, {});
+}
+
+/** Reads what the sync remembers about each conversation of an account. */
+export function readAccountChatMetas(
+  store: StoreDb,
+  accountId: string,
+): ReadonlyMap<string, ChatContainerMeta> {
+  const rows = sqlAll<{ readonly id: string; readonly meta_json: string }>(
+    store.db,
+    `SELECT id, meta_json FROM containers WHERE account_id = ?`,
+    accountId,
+  );
+  return new Map(rows.map((row) => [row.id, parseJsonSafe<ChatContainerMeta>(row.meta_json, {})]));
 }
 
 /** Updates part of what the sync remembers about a conversation. */

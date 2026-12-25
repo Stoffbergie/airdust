@@ -16,7 +16,11 @@ export interface UpsertAccountFields {
   readonly metaJson?: string | undefined;
 }
 
-/** Upserts an account row, upgrades stale UUID inbox labels, and provisions FTS5 partitions. */
+/**
+ * Upserts an account row, upgrades stale UUID inbox labels, and provisions FTS5 partitions. A Slack
+ * label that is the display name without its "(address)" ending was given by default, so it follows
+ * the workspace. Any other label was chosen by the owner and stays.
+ */
 export function upsertAccountRecord(
   db: DatabaseSync,
   seqByAccount: Map<string, number>,
@@ -35,6 +39,7 @@ export function upsertAccountRecord(
        address = excluded.address,
        label = CASE
          WHEN accounts.label = '' OR accounts.label = accounts.address OR accounts.label = accounts.display_name
+           OR (accounts.source = 'slack' AND accounts.display_name = accounts.label || ' (' || accounts.address || ')')
          THEN excluded.label
          ELSE accounts.label
        END,

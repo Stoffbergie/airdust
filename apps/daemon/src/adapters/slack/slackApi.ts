@@ -41,6 +41,11 @@ function formatSlackAccountId(teamId: string, userId: string): string {
   return `slack:${teamId}:${userId}`;
 }
 
+function readSlackDomain(rawUrl: string): string | undefined {
+  if (!isTrustedSlackUrl(rawUrl)) return undefined;
+  return new URL(rawUrl).hostname.replace(/\.?slack\.com$/, "") || undefined;
+}
+
 function parseSlackSession(
   data: Record<string, unknown>,
   credentials: { readonly xoxcToken: string; readonly dCookie: string },
@@ -55,6 +60,7 @@ function parseSlackSession(
     accountId: formatSlackAccountId(teamId, userId),
     teamId,
     teamName: asString(data["team"]) || teamId,
+    domain: readSlackDomain(asString(data["url"])),
     userId,
     userName: asString(data["user"]) || userId,
     ...credentials,

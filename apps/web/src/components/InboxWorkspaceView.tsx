@@ -44,7 +44,6 @@ interface InboxWorkspaceViewProps {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly chatMessages: ReadonlyArray<ChatEntry>;
   readonly revision: number;
-  readonly totalIndexedItems: number;
   readonly hasAccounts?: boolean | undefined;
   readonly readingFirstTime: boolean;
   readonly nextUpcomingEvent?: NextUpcomingEvent;
@@ -161,8 +160,6 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       onSendReply={(body, target) =>
         props.onSendMailReply({
           inboxId: item.id,
-          accountId: item.accountId,
-          accountAddress: props.mailDetail?.accountAddress ?? item.account,
           body,
           ...target,
         })
@@ -179,7 +176,6 @@ function NothingSelectedPane(props: InboxWorkspaceViewProps) {
     <InboxZeroPane
       accountFilter={props.accountFilter}
       folderLabel={props.folderLabel}
-      totalIndexedItems={props.totalIndexedItems}
       hasAccounts={props.hasAccounts}
       readingFirstTime={props.readingFirstTime}
       nextUpcomingEvent={props.nextUpcomingEvent}

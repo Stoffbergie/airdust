@@ -257,7 +257,7 @@ export function InviteRsvpPane({
             />
           )}
 
-          <p className="mb-7 max-w-[60ch] text-[14.5px] leading-[23px] text-ink-secondary">
+          <p className="mb-7 max-w-[60ch] text-[14.5px] leading-[23px] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-secondary">
             {horizon?.description ?? item.snippet}
           </p>
           <InviteAttendeeList

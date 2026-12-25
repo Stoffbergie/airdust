@@ -17,7 +17,6 @@ import { CalendarSync } from "./CalendarSync.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
 
 const FIRST_SYNC_DELAY_MS = 3000;
-const CHAT_SYNC_INTERVAL_MS = 10_000;
 
 interface LiveSyncEngineOptions {
   readonly store: StoreDb;
@@ -42,9 +41,7 @@ export class LiveSyncEngine {
   private queuedPass: Promise<void> | undefined;
   private mailReingestRequests = 0;
   private mailReingestsDone = 0;
-  private chatSyncInFlight = false;
   private readonly heldChats: Set<ChatSourceId>;
-  private lastChatSyncAtMs = 0;
   private fullDiskAccess = probeFullDiskAccess("live");
   private firstSyncDone: boolean;
   private stopped = false;
@@ -174,11 +171,8 @@ export class LiveSyncEngine {
     this.options.onChanged();
   }
 
+  /** Teams and Slack each go on by themselves, so the slower one never holds up the other. */
   private async refreshChat(): Promise<void> {
-    const now = Date.now();
-    if (this.chatSyncInFlight || now - this.lastChatSyncAtMs < CHAT_SYNC_INTERVAL_MS) return;
-    this.chatSyncInFlight = true;
-    this.lastChatSyncAtMs = now;
     try {
       await syncChatProviders(this.options.store, {
         onChanged: this.notifyUnlessStopped,
@@ -188,8 +182,6 @@ export class LiveSyncEngine {
       });
     } catch (err) {
       reportSyncError("chat", err);
-    } finally {
-      this.chatSyncInFlight = false;
     }
   }
 }

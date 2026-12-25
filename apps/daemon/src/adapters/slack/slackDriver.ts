@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { buildChatContainerId, readStoredChatName } from "../chatContainerStore.ts";
 import type {
@@ -86,10 +87,27 @@ async function readDirectory(
   return directory;
 }
 
+/** Reads what the workspace is called in Airdust, which can differ from its name in Slack. */
+function readWorkspaceName(store: StoreDb, session: SlackWorkspaceSession): string {
+  const account = sqlGet<{ readonly label: string }>(
+    store.db,
+    `SELECT label FROM accounts WHERE id = ?`,
+    session.accountId,
+  );
+  return account?.label || session.teamName;
+}
+
 function listConversation(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
-  activity: SlackActivityMap | undefined,
+  {
+    names,
+    activity,
+    workspaceName,
+  }: Pick<SlackDirectory, "names"> & {
+    readonly activity?: SlackActivityMap | undefined;
+    readonly workspaceName: string;
+  },
 ): ListedChatConversation {
   const identityValue = conv.dmUserId ?? conv.externalId;
   const known = activity?.get(conv.externalId);
@@ -100,8 +118,8 @@ function listConversation(
       source: "slack",
       kind: conv.kind,
       externalId: conv.externalId,
-      workspaceName: session.teamName,
-      name: conv.name,
+      workspaceName,
+      name: names.get(conv.externalId) ?? conv.name,
       topic: conv.topic,
       memberCount: conv.memberCount,
       identity: { subjectId: identityValue, kind: "slack_user", value: identityValue },
@@ -124,19 +142,20 @@ async function listConversations(
   const directory = await readDirectory(session, activity, deps);
   const { conversations, names, warnings, isCut } = directory;
   const directMessages = conversations.filter((conv) => conv.kind === "dm");
-  await nameSlackDirectMessages(session, directMessages, names, deps);
   const hasNewNames = await fillMissingSlackNames(store, session, deps);
   const nameOf = (conv: ParsedSlackConversation) =>
     names.get(conv.externalId) ??
     readStoredChatName(store, buildChatContainerId(session.accountId, conv.externalId)) ??
     describeUnnamedSlackDm(session, conv);
+  const workspaceName = readWorkspaceName(store, session);
   return {
     conversations: conversations.map((conv) => ({
-      ...listConversation(session, conv, activity),
+      ...listConversation(session, conv, { names, activity, workspaceName }),
       nameFrom: conv.kind === "dm" ? () => nameOf(conv) : undefined,
     })),
     isComplete: !isCut && warnings.length === 0 && conversations.length > 0,
     hasNewNames,
+    findNames: () => nameSlackDirectMessages(session, directMessages, names, deps),
   };
 }
 

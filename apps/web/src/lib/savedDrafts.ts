@@ -38,14 +38,17 @@ export interface SavedReply {
 /** An unfinished new email, kept until it is sent or discarded. */
 export interface SavedEmail extends EmailDraft {
   readonly id: string;
-  readonly fromAddress: string;
+  /** The mailbox it goes out from. Another one can have the same address. */
+  readonly fromAccountId?: string | undefined;
+  /** What a draft saved by an earlier version has instead. */
+  readonly fromAddress?: string | undefined;
 }
 
 /** A new email as the daemon hands it over: cancelled, or prepared for forwarding. */
 export interface PreparedEmail {
   readonly kind: "new";
   readonly id: string;
-  readonly accountAddress: string;
+  readonly accountId: string;
   readonly to: string;
   readonly cc: string;
   readonly bcc: string;
@@ -236,13 +239,13 @@ export function useSavedEmail(id: string): SavedEmail | undefined {
   );
 }
 
-/** Returns the address the user last sent a new email from. */
-export function lastFromAddress(): string {
+/** Returns the account the user last sent a new email from, or its address in an earlier version. */
+export function lastSender(): string {
   return readRaw(LAST_FROM_KEY);
 }
 
-export function rememberFromAddress(address: string): void {
-  writeRaw(LAST_FROM_KEY, address);
+export function rememberSender(accountId: string): void {
+  writeRaw(LAST_FROM_KEY, accountId);
 }
 
 export function removeSavedEmail(id: string): void {
@@ -267,7 +270,7 @@ export function addFilesToEmail(id: string, files: ReadonlyArray<AttachedFileIte
 export function toEmailDraft(mail: PreparedEmail): SavedEmail {
   return {
     id: mail.id,
-    fromAddress: mail.accountAddress,
+    fromAccountId: mail.accountId,
     target: mail.to,
     cc: mail.cc,
     bcc: mail.bcc,
@@ -346,11 +349,14 @@ function restoreEmail(mail: PreparedEmail): SavedEmail {
   return email;
 }
 
-/** Puts text back in the box it was written in, in front of any text typed since. */
-export function restoreReplyText(key: string, text: string): void {
+/**
+ * Puts text back in the box it was written in, in front of any text typed since. The id it had
+ * keeps it from being posted twice when the answer to sending it got lost.
+ */
+export function restoreReplyText(key: string, text: string, id?: string): void {
   const current = readReply(key);
   const parts = [text, current.text].filter((part) => part.length > 0);
-  saveReply(key, { ...current, text: parts.join("\n\n") });
+  saveReply(key, { ...current, id: id ?? current.id, text: parts.join("\n\n") });
 }
 
 /**

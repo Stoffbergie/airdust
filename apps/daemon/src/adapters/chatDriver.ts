@@ -4,11 +4,18 @@ import type { SyncedChatContainer } from "./chatContainerStore.ts";
 import type { ParsedChatMessage } from "./chatMessage.ts";
 import type { ChatMessageTarget } from "./chatMessageStore.ts";
 
-/** A conversation as the provider lists it, before any of its messages are downloaded. */
+/**
+ * A conversation as the provider lists it, before any of its messages are downloaded. One listed as
+ * before is not stored again, so what `nameFrom` depends on must be in here, in the messages of the
+ * conversation, or reported by `findNames`. Otherwise a change of it has to call
+ * `chatListings.forgetAll`.
+ */
 export interface ListedChatConversation {
   readonly container: SyncedChatContainer;
+  /** The names of its people and the ids of those without one, when `nameFrom` uses them. */
+  readonly people?: ReadonlyArray<ReadonlyArray<string> | undefined> | undefined;
   /** Names a conversation the provider sends no name for, after the people writing in it. */
-  readonly nameFrom?: ((otherSenderNames: ReadonlyArray<string>) => string) | undefined;
+  readonly nameFrom?: ((readOtherSenderNames: () => ReadonlyArray<string>) => string) | undefined;
   /** Leaves out senders already named by the provider or no longer in the conversation. */
   readonly needsNameOf?: ((senderSubjectId: string) => boolean) | undefined;
   readonly workspaceTeamId?: string | undefined;

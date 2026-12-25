@@ -123,6 +123,10 @@ export function SidebarAccountsList(props: {
   readonly onOpenAccountMenu: (account: AccountSummary, x: number, y: number) => void;
 }) {
   const pendingToggle = useRef<number | undefined>(undefined);
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+  }, [props]);
   useEffect(() => () => window.clearTimeout(pendingToggle.current), []);
 
   if (props.mailAccounts.length === 0) return null;
@@ -141,7 +145,9 @@ export function SidebarAccountsList(props: {
     if (e.detail === 1) {
       pendingToggle.current = window.setTimeout(() => {
         pendingToggle.current = undefined;
-        props.onSelectAccount(accountId);
+        const { activeSection, activeAccountFilter, onSelectAccount } = latest.current;
+        const isStillShown = activeSection === "inbox" && activeAccountFilter === accountId;
+        if (isStillShown) onSelectAccount(accountId);
       }, ACTIVE_CLICK_DELAY_MS);
     }
   };

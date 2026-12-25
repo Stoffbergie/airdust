@@ -28,19 +28,22 @@ async function resolveName(
   return dmUserId === session.userId ? nameChatWithSelf(name) : name;
 }
 
-/** Looks up who is in a few more direct messages, given latest first. */
+/** Looks up who is in a few more direct messages, latest first, and returns whether any got a name. */
 export async function nameSlackDirectMessages(
   session: SlackWorkspaceSession,
   directMessages: ReadonlyArray<ParsedSlackConversation>,
   names: SlackDirectMessageNames,
   deps?: SlackApiDeps,
-): Promise<void> {
+): Promise<boolean> {
   const unnamed = directMessages.filter((conv) => !names.has(conv.externalId));
+  let hasFoundNames = false;
   for (const conv of unnamed.slice(0, MAX_NAMED_PER_PASS)) {
     const name = await resolveName(session, conv, deps);
-    if (isSlackNamingPaused(session)) return;
+    if (isSlackNamingPaused(session)) return hasFoundNames;
     names.set(conv.externalId, name);
+    hasFoundNames ||= name !== undefined;
   }
+  return hasFoundNames;
 }
 
 /** What to call a direct message as long as nobody in it has a known name. */

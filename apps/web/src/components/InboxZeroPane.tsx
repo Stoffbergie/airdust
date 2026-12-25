@@ -12,7 +12,6 @@ export type NextUpcomingEvent = WorkspaceSnapshot["nextUpcomingEvent"];
 interface InboxZeroPaneProps {
   readonly accountFilter?: string | null | undefined;
   readonly folderLabel: string | null;
-  readonly totalIndexedItems: number;
   readonly hasAccounts?: boolean | undefined;
   readonly readingFirstTime: boolean;
   readonly nextUpcomingEvent?: NextUpcomingEvent;
@@ -44,11 +43,10 @@ function resolveZeroCopy(
   return { title: "Clear.", subtitle: describeNextEvent(nextUpcomingEvent) };
 }
 
-/** Inbox Zero calm state driven by live local index count and next calendar event. */
+/** Inbox Zero calm state, with the next calendar event or a way to set up sources. */
 export function InboxZeroPane({
   accountFilter = null,
   folderLabel,
-  totalIndexedItems,
   hasAccounts = true,
   readingFirstTime,
   nextUpcomingEvent,
@@ -62,7 +60,7 @@ export function InboxZeroPane({
       </main>
     );
   }
-  const unconfigured = !hasAccounts && totalIndexedItems === 0 && accountFilter === null;
+  const unconfigured = !hasAccounts && accountFilter === null;
   if (readingFirstTime && accountFilter === null) {
     return (
       <main className="airdust-sheet-canvas flex min-w-0 items-center justify-center text-[13px] text-ink-muted">
