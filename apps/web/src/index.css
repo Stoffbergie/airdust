@@ -557,6 +557,40 @@
   transition: none !important;
 }
 
+/**
+ * The ending shows only while the name does not fit, which is when an unseen copy of it has a scroll
+ * range. The name itself cannot tell, because the ending takes room from it.
+ */
+.airdust-file-name {
+  position: relative;
+  timeline-scope: --file-name;
+}
+
+.airdust-file-name::before {
+  content: attr(title);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  visibility: hidden;
+  scroll-timeline: --file-name inline;
+}
+
+.airdust-file-name-ending {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: airdust-file-name-cut linear;
+  animation-timeline: --file-name;
+}
+
+@keyframes airdust-file-name-cut {
+  from,
+  to {
+    max-width: 20em;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

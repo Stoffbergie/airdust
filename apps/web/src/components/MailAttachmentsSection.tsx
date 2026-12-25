@@ -6,6 +6,7 @@ import type { AttachmentView } from "@airdust/contracts";
 
 import { openDesktopAttachment, saveDesktopAttachment } from "../lib/desktopHost.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
+import { FileName } from "./ui/file-name.tsx";
 
 const RASTER_IMAGE_MIMES = new Set([
   "image/png",
@@ -77,7 +78,9 @@ function ImageAttachmentTile(props: {
       </button>
       <div className="mt-1.5 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="truncate text-[12.5px] font-medium text-ink">{att.name}</div>
+          <div title={att.name} className="truncate text-[12.5px] font-medium text-ink">
+            {att.name}
+          </div>
           <div className="text-[11.5px] text-ink-muted tabular-nums">{att.sizeLabel}</div>
         </div>
         <div className="inline-flex shrink-0 items-center gap-0.5">
@@ -111,7 +114,7 @@ function PdfAttachmentCard({
   readonly att: AttachmentView;
 }) {
   return (
-    <div>
+    <div className="w-[224px]">
       <button
         type="button"
         onClick={() => void handleAttachmentOpen(itemId, att, "quickLook")}
@@ -124,9 +127,10 @@ function PdfAttachmentCard({
         </div>
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <div className="truncate text-[13.5px] leading-4 font-semibold">
-              {att.previewTitle ?? att.name}
-            </div>
+            <FileName
+              name={att.previewTitle ?? att.name}
+              className="max-w-full text-[13.5px] leading-4 font-semibold"
+            />
             <div className="mt-1 text-[10.5px] text-white/70">{att.sizeLabel}</div>
           </div>
           <div className="flex items-end gap-1" aria-hidden="true">
@@ -142,7 +146,7 @@ function PdfAttachmentCard({
       </button>
       <div className="mt-2 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="truncate text-[13px] font-medium text-ink">{att.name}</div>
+          <FileName name={att.name} className="max-w-full text-[13px] font-medium text-ink" />
           <div className="text-[12px] text-ink-muted">{att.sizeLabel} · PDF</div>
         </div>
         <div className="inline-flex shrink-0 items-center gap-1">
@@ -190,7 +194,7 @@ function MissingAttachmentChip({
       className="inline-flex cursor-pointer items-center gap-2 rounded-[7px] border border-hairline px-2 py-1 text-[12.5px] text-ink-muted hover:border-hairline-strong"
     >
       <FileText size={14} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
-      <span className="max-w-[200px] truncate font-medium">{att.name}</span>
+      <FileName name={att.name} className="max-w-[200px] font-medium" />
       <span className="text-[11.5px]">Not downloaded in Apple Mail</span>
     </button>
   );
@@ -216,7 +220,7 @@ function InteractiveAttachmentChip({
           className="shrink-0 text-ink-muted"
           aria-hidden="true"
         />
-        <span className="max-w-[200px] truncate font-medium text-ink">{att.name}</span>
+        <FileName name={att.name} className="max-w-[200px] font-medium text-ink" />
         <span className="text-[11.5px] text-ink-muted tabular-nums">{att.sizeLabel}</span>
       </button>
       <button
