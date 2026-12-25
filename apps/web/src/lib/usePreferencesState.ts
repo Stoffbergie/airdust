@@ -1,6 +1,6 @@
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { toast } from "@ui-sdk/react/toast";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import {
   getDesktopShellPrefs,
@@ -63,6 +63,16 @@ function useResolvedTheme(theme: ThemeId): ResolvedThemeId {
     return prefersDark ? "cold-carbon" : "daylight";
   }
   return theme;
+}
+
+/** Turns transitions off while a theme takes over, or parts with one trail behind all the others. */
+function useSwitchedAtOnce(theme: ResolvedThemeId): void {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset["themeSwitching"] = theme;
+    root.getBoundingClientRect();
+    delete root.dataset["themeSwitching"];
+  }, [theme]);
 }
 
 /** Global shortcuts that may open something now; only Settings works without a workspace. */
@@ -147,6 +157,7 @@ export function usePreferencesState(
     readStoredBool("airdust.launchAtLogin", false),
   );
   const resolvedTheme = useResolvedTheme(theme);
+  useSwitchedAtOnce(resolvedTheme);
   useGlobalShortcuts(availableShortcuts, onOpenModal);
   useHydrateDesktopPrefs({ setAppIconState, setUnloadState, setLaunchState });
 

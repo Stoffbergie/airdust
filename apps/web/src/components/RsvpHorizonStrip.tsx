@@ -53,7 +53,7 @@ function HorizonLaneBlocks(props: {
               left: props.toPct(effStart),
               width: `${String((block.durationMinutes / 60 / props.span) * 100)}%`,
             }}
-            className={`absolute ${topCls} z-[3] flex h-8 items-center overflow-hidden rounded-[6px] px-2.5 text-[12px] font-medium transition-all duration-200 ${blockToneClass(
+            className={`absolute ${topCls} z-[3] flex h-8 items-center overflow-hidden rounded-[6px] px-2.5 text-[12px] font-medium transition-colors duration-200 ${blockToneClass(
               block.calendarTone,
               block.isTarget,
               block.past,

@@ -164,7 +164,7 @@ export function CalendarEventBlock({
         onClick={onClick}
         title={`${ev.title} (${st.timeText})`}
         style={cardStyle}
-        className={`h-full w-full cursor-pointer overflow-hidden rounded-[7px] text-left transition-all duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
+        className={`h-full w-full cursor-pointer overflow-hidden rounded-[7px] text-left transition-[filter] duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
       >
         <div
           className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}
