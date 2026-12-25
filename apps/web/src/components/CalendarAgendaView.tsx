@@ -24,6 +24,7 @@ interface CalendarAgendaViewProps {
   readonly todayDateKey: string;
   readonly selectedDateKey: string;
   readonly events: ReadonlyArray<CalendarEventItem>;
+  readonly hasFailed: boolean;
   readonly accounts?: ReadonlyArray<AccountSummary> | undefined;
   readonly viewMode: CalendarViewMode;
   readonly visibility: ReturnType<typeof useCalendarVisibility>;
@@ -90,7 +91,12 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
           onNewEvent={writableCalendars.length > 0 ? () => setCreating(true) : undefined}
         />
 
-        {viewMode !== "day" ? (
+        {props.hasFailed && (
+          <p className="px-6 py-7 text-center text-[13px] text-ink-muted">
+            Your calendar could not be loaded.
+          </p>
+        )}
+        {!props.hasFailed && viewMode !== "day" && (
           <CalendarPeriodGrid
             nowMs={nowMs}
             useUtc={useUtc}
@@ -107,7 +113,8 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
               onChangeViewMode("day");
             }}
           />
-        ) : (
+        )}
+        {!props.hasFailed && viewMode === "day" && (
           <CalendarDayGrid
             nowMs={nowMs}
             useUtc={useUtc}
