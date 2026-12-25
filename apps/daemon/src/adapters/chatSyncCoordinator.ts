@@ -119,6 +119,7 @@ export function connectChatSource(
 }
 
 function shouldReconnect(store: StoreDb, source: ChatSourceId): boolean {
+  if (runningConnects.has(source)) return true;
   if (triedSources.has(source)) return false;
   return listConnectedChatAccountIds(store, source).length > 0;
 }
