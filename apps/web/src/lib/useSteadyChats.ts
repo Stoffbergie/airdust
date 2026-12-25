@@ -17,10 +17,9 @@ import {
   placeByTime,
   type PlacedChat,
 } from "./steadyChats.ts";
+import { LINE_HEIGHT, ROW_HEIGHT } from "./useRowsInView.ts";
 
-const ROW_HEIGHT = 52;
-const LINE_HEIGHT = 54;
-const LIST_PADDING = 8;
+export const LIST_PADDING = 8;
 const NEWS_AGE_MS = 2 * 60_000;
 
 interface ChatOrder {
@@ -161,6 +160,7 @@ export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
   };
   return {
     chats: order.chats,
+    listRef,
     listProps: {
       ref: listRef,
       onPointerDown,

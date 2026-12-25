@@ -1,12 +1,14 @@
 import { Listbox } from "@ui-sdk/react/listbox";
-import { type KeyboardEvent, type MouseEvent, useMemo } from "react";
+import { type KeyboardEvent, type MouseEvent, type SyntheticEvent, useMemo, useState } from "react";
 
-import { listChatRows } from "../lib/chatRows.ts";
+import { chatRowLabel, type ChatRow, listChatRows } from "../lib/chatRows.ts";
+import { useRowsInView } from "../lib/useRowsInView.ts";
 import { noteTyping, useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
-import { useSteadyChats } from "../lib/useSteadyChats.ts";
+import { LIST_PADDING, useSteadyChats } from "../lib/useSteadyChats.ts";
 import type { AccountSummary, ChatChannel, DirectMessageThread } from "../lib/workspaceTypes.ts";
 import { ChatListRow } from "./ChatListRow.tsx";
 import { ListHeaderBar } from "./ListHeaderBar.tsx";
+import { WindowedRows } from "./ui/windowed-rows.tsx";
 
 interface ChatListPaneProps {
   readonly channels: ReadonlyArray<ChatChannel>;
@@ -39,20 +41,32 @@ function ChatListEmpty(props: {
   );
 }
 
+function chatIdAt(event: SyntheticEvent): string | null {
+  const row = (event.target as Element).closest<HTMLElement>("[data-chat-id]");
+  return row?.dataset["chatId"] ?? null;
+}
+
 function noteTypedName(event: KeyboardEvent) {
   const isTyping = event.key.length === 1 && event.key !== " ";
   if (isTyping && !event.metaKey && !event.ctrlKey) noteTyping(event);
 }
 
-/** Direct messages, group chats and channels that mentioned the user in one list, newest first. */
-export function ChatListPane(props: ChatListPaneProps) {
-  const { channels, directMessages, accounts, activeChatId } = props;
-  const rows = useMemo(
-    () => listChatRows(channels, directMessages, accounts),
-    [channels, directMessages, accounts],
+function ChatList(props: {
+  readonly rows: ReadonlyArray<ChatRow>;
+  readonly activeChatId: string;
+  readonly shortcutsDisabled: boolean;
+  readonly onSelectChat: (id: string) => void;
+}) {
+  const { activeChatId } = props;
+  const { chats, listRef, listProps } = useSteadyChats(props.rows, activeChatId);
+  const inView = useRowsInView(listRef);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const items = useMemo(
+    () => chats.map(({ row }) => ({ value: row.id, label: chatRowLabel(row) })),
+    [chats],
   );
-  const { chats, listProps } = useSteadyChats(rows, activeChatId);
   const activeIndex = chats.findIndex(({ row }) => row.id === activeChatId);
+  const focusedIndex = chats.findIndex(({ row }) => row.id === focusedId);
   const next = chats[activeIndex + 1];
   const previous = chats[activeIndex - 1];
   const openNext = () => {
@@ -62,8 +76,7 @@ export function ChatListPane(props: ChatListPaneProps) {
     if (previous !== undefined) props.onSelectChat(previous.row.id);
   };
   const returnToOpenChat = (event: MouseEvent) => {
-    const row = (event.target as Element).closest<HTMLElement>("[data-chat-id]");
-    if (row?.dataset["chatId"] === activeChatId) props.onSelectChat(activeChatId);
+    if (chatIdAt(event) === activeChatId) props.onSelectChat(activeChatId);
   };
   useSingleKeyShortcuts(!props.shortcutsDisabled, {
     j: openNext,
@@ -71,6 +84,45 @@ export function ChatListPane(props: ChatListPaneProps) {
     arrowdown: next === undefined ? undefined : openNext,
     arrowup: previous === undefined ? undefined : openPrevious,
   });
+
+  return (
+    <Listbox
+      {...listProps}
+      aria-label="Chats"
+      activation="automatic"
+      items={items}
+      value={activeIndex >= 0 ? activeChatId : null}
+      onValueChange={(id) => {
+        if (id !== null) props.onSelectChat(id);
+      }}
+      onHighlight={setFocusedId}
+      onFocus={(event) => setFocusedId(chatIdAt(event))}
+      onClick={returnToOpenChat}
+      onKeyDownCapture={noteTypedName}
+      className="flex-1 overflow-y-auto px-2 py-2 outline-none select-none [overflow-anchor:none]"
+    >
+      <WindowedRows
+        count={chats.length}
+        top={LIST_PADDING}
+        inView={inView}
+        kept={[Math.max(activeIndex, 0), focusedIndex]}
+      >
+        {(index) => {
+          const { row } = chats[index]!;
+          return <ChatListRow key={row.id} row={row} index={index} />;
+        }}
+      </WindowedRows>
+    </Listbox>
+  );
+}
+
+/** Direct messages, group chats and channels that mentioned the user in one list, newest first. */
+export function ChatListPane(props: ChatListPaneProps) {
+  const { channels, directMessages, accounts } = props;
+  const rows = useMemo(
+    () => listChatRows(channels, directMessages, accounts),
+    [channels, directMessages, accounts],
+  );
 
   return (
     <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
@@ -82,22 +134,12 @@ export function ChatListPane(props: ChatListPaneProps) {
       {rows.length === 0 ? (
         <ChatListEmpty hasChannels={channels.length > 0} onOpenPicker={props.onOpenCompose} />
       ) : (
-        <Listbox
-          {...listProps}
-          aria-label="Chats"
-          activation="automatic"
-          value={activeIndex >= 0 ? activeChatId : null}
-          onValueChange={(id) => {
-            if (id !== null) props.onSelectChat(id);
-          }}
-          onClick={returnToOpenChat}
-          onKeyDownCapture={noteTypedName}
-          className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 outline-none select-none [overflow-anchor:none]"
-        >
-          {chats.map(({ row }) => (
-            <ChatListRow key={row.id} row={row} />
-          ))}
-        </Listbox>
+        <ChatList
+          rows={rows}
+          activeChatId={props.activeChatId}
+          shortcutsDisabled={props.shortcutsDisabled}
+          onSelectChat={props.onSelectChat}
+        />
       )}
     </section>
   );
