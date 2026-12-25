@@ -2,7 +2,12 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ChatMessageView } from "@airdust/contracts";
 
-import { readPersonPictureUrl, SELF_PERSON, toPersonKey } from "./personPictures.ts";
+import {
+  type FindPictureUrl,
+  readPersonPictureUrl,
+  SELF_PERSON,
+  toPersonKey,
+} from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 
 type ChatAvatar = ChatMessageView["replierAvatars"][number];
@@ -23,31 +28,36 @@ interface ChatSenderLookRow extends ChatSenderRow {
 const SENDER_LOOK_COLUMNS = `account_id, sender_subject_id, sender_initials, sender_tint,
   sender_avatar_url, (flags_mask & 8) != 0 AS is_self`;
 
-/** Reads the picture of whoever wrote a message, if there is one. */
-export function readSenderAvatarUrl(db: DatabaseSync, row: ChatSenderRow): string | undefined {
+/** Finds the picture of whoever wrote a message, if there is one. */
+export function findSenderAvatarUrl(
+  findPicture: FindPictureUrl,
+  row: ChatSenderRow,
+): string | undefined {
   const person = row.is_self === 1 ? SELF_PERSON : row.sender_subject_id;
-  return row.sender_avatar_url ?? readPersonPictureUrl(db, row.account_id, person);
+  return row.sender_avatar_url ?? findPicture(row.account_id, person);
 }
 
-function toChatAvatar(db: DatabaseSync, row: ChatSenderLookRow): ChatAvatar {
-  return {
-    initials: row.sender_initials,
-    tint: row.sender_tint as AvatarTint,
-    avatarUrl: readSenderAvatarUrl(db, row),
-  };
+/** Reads the picture of whoever wrote one message, if there is one. */
+export function readSenderAvatarUrl(db: DatabaseSync, row: ChatSenderRow): string | undefined {
+  return findSenderAvatarUrl((...person) => readPersonPictureUrl(db, ...person), row);
 }
 
-function toChatAvatars(
-  db: DatabaseSync,
-  rows: ReadonlyArray<ChatSenderLookRow>,
+/** Takes no more rows than it needs to find this many people. */
+function pickFirstPeople(
+  rows: Iterable<ChatSenderLookRow>,
   maxPeople: number,
-): ReadonlyArray<ChatAvatar> {
+): ReadonlyArray<ChatSenderLookRow> {
   const people = new Map<string, ChatSenderLookRow>();
   for (const row of rows) {
     const person = row.is_self === 1 ? SELF_PERSON : toPersonKey(row.sender_subject_id);
     if (!people.has(person)) people.set(person, row);
+    if (people.size === maxPeople) break;
   }
-  return [...people.values()].slice(0, maxPeople).map((row) => toChatAvatar(db, row));
+  return [...people.values()];
+}
+
+function toChatAvatar(row: ChatSenderLookRow, avatarUrl: string | undefined): ChatAvatar {
+  return { initials: row.sender_initials, tint: row.sender_tint as AvatarTint, avatarUrl };
 }
 
 /** Lists up to three people who replied under a message. */
@@ -58,21 +68,22 @@ export function queryReplierAvatars(db: DatabaseSync, itemId: string): ReadonlyA
      WHERE parent_item_id = ? AND id NOT LIKE 'msg-local-%'`,
     itemId,
   );
-  return toChatAvatars(db, rows, 3);
+  return pickFirstPeople(rows, 3).map((row) => toChatAvatar(row, readSenderAvatarUrl(db, row)));
 }
 
 /** Lists the two others who last wrote in a group. */
 export function queryGroupAvatars(
   db: DatabaseSync,
   containerId: string,
+  findPicture: FindPictureUrl,
 ): ReadonlyArray<ChatAvatar> {
-  const rows = sqlAll<ChatSenderLookRow>(
-    db,
-    `SELECT ${SENDER_LOOK_COLUMNS}, MAX(created_at) AS last_written_ms
-     FROM (SELECT * FROM items WHERE container_id = ? AND (flags_mask & 8) = 0
-           ORDER BY created_at DESC LIMIT 200)
-     GROUP BY sender_subject_id ORDER BY last_written_ms DESC`,
-    containerId,
+  const newest: Iterable<unknown> = db
+    .prepare(
+      `SELECT ${SENDER_LOOK_COLUMNS} FROM items WHERE container_id = ? AND (flags_mask & 8) = 0
+       ORDER BY created_at DESC LIMIT 200`,
+    )
+    .iterate(containerId);
+  return pickFirstPeople(newest as Iterable<ChatSenderLookRow>, 2).map((row) =>
+    toChatAvatar(row, findSenderAvatarUrl(findPicture, row)),
   );
-  return toChatAvatars(db, rows, 2);
 }

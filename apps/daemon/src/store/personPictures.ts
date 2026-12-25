@@ -23,7 +23,30 @@ export function toPersonKey(subjectId: string): string {
   return subjectId.slice(subjectId.lastIndexOf("/") + 1).toLowerCase();
 }
 
-/** Reads the local address of someone's picture. The same person in another account is not them. */
+/** Finds the local address of someone's picture. The same person in another account is not them. */
+export type FindPictureUrl = (accountId: string, subjectId: string) => string | undefined;
+
+function toPictureUrl(pictureId: string): string {
+  return `/api/person-picture?id=${pictureId}`;
+}
+
+/** Reads who has a picture all at once, for a list with many people. */
+export function readPictureUrls(db: DatabaseSync): FindPictureUrl {
+  const rows = sqlAll<{
+    readonly account_id: string;
+    readonly person_key: string;
+    readonly picture_id: string;
+  }>(
+    db,
+    `SELECT account_id, person_key, picture_id FROM person_pictures WHERE picture_id IS NOT NULL`,
+  );
+  const urls = new Map(
+    rows.map((row) => [`${row.account_id} ${row.person_key}`, toPictureUrl(row.picture_id)]),
+  );
+  return (accountId, subjectId) => urls.get(`${accountId} ${toPersonKey(subjectId)}`);
+}
+
+/** Reads the local address of one person's picture. */
 export function readPersonPictureUrl(
   db: DatabaseSync,
   accountId: string,
@@ -36,7 +59,7 @@ export function readPersonPictureUrl(
     toPersonKey(subjectId),
   );
   const pictureId = row?.picture_id ?? undefined;
-  return pictureId && `/api/person-picture?id=${pictureId}`;
+  return pictureId && toPictureUrl(pictureId);
 }
 
 /** Reads a picture by the id in its local address. */
