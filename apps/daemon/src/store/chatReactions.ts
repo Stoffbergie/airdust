@@ -87,3 +87,13 @@ export function setOwnChatReaction(
   setAtMsByItem.set(itemId, Date.now());
   store.bumpRevision();
 }
+
+/** Undoes a reaction that was not saved, and trusts the next download to know better. */
+export function undoOwnChatReaction(
+  store: StoreDb,
+  itemId: string,
+  own: { readonly emoji: string; readonly key: string; readonly isOn: boolean },
+): void {
+  setOwnChatReaction(store, itemId, { ...own, isOn: !own.isOn });
+  setAtMsByItem.delete(itemId);
+}

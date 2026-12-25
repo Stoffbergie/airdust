@@ -1,4 +1,8 @@
-import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
+import {
+  readChatReactions,
+  setOwnChatReaction,
+  undoOwnChatReaction,
+} from "../store/chatReactions.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { findReachableChatConversation } from "./chatOpenedConversations.ts";
@@ -34,10 +38,28 @@ function describeUnreachableConversation(containerId: string): string {
   return isUnlocked ? FAILURES.unreachable : FAILURES.denied;
 }
 
-/** Adds or removes the person's reaction in Teams or Slack, and shows it here once that worked. */
+/** The newest change of each reaction that Teams or Slack has not answered yet. */
+const unanswered = new Map<string, Promise<void>>();
+
+/** Sends the changes of one reaction in the order they were made. */
+async function sendInOrder(changeKey: string, send: () => Promise<void>): Promise<void> {
+  const change = (unanswered.get(changeKey) ?? Promise.resolve()).catch(() => undefined).then(send);
+  unanswered.set(changeKey, change);
+  try {
+    await change;
+  } finally {
+    if (unanswered.get(changeKey) === change) unanswered.delete(changeKey);
+  }
+}
+
+/**
+ * Adds or removes the person's reaction. It shows here at once, and is undone when Teams or Slack
+ * did not take it, unless it was changed again since.
+ */
 export async function toggleProviderReaction(
   store: StoreDb,
   target: { readonly itemId: string; readonly emoji: string },
+  onShown: () => void,
 ): Promise<void> {
   const { itemId, emoji } = target;
   if (!store.allowSend) throw new Error(SENDING_IS_OFF);
@@ -58,11 +80,19 @@ export async function toggleProviderReaction(
   const key = existing?.key ?? driver.reactionKeyOf(emoji);
   if (key === undefined) throw new Error(FAILURES.refused);
   const isOn = existing?.meReacted !== true;
+  const changeKey = `${itemId}:${emoji}`;
+  setOwnChatReaction(store, itemId, { emoji, key, isOn });
+  onShown();
   try {
-    await driver.setReaction(toConversationRef(listed), message.external_id, { key, isOn });
+    await sendInOrder(changeKey, () =>
+      driver.setReaction(toConversationRef(listed), message.external_id, { key, isOn }),
+    );
   } catch (err) {
+    if (!unanswered.has(changeKey)) {
+      undoOwnChatReaction(store, itemId, { emoji, key, isOn });
+      onShown();
+    }
     if (!store.allowSend) throw new Error(SENDING_IS_OFF, { cause: err });
     throw new Error(describeReactionFailure(err), { cause: err });
   }
-  setOwnChatReaction(store, itemId, { emoji, key, isOn });
 }

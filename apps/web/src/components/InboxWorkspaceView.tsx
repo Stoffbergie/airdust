@@ -23,9 +23,8 @@ import type { OpenMailFolder } from "./InboxFeedEmpty.tsx";
 import { InboxFeedPane } from "./InboxFeedPane.tsx";
 import { InboxZeroPane } from "./InboxZeroPane.tsx";
 import { InviteRsvpPane } from "./InviteRsvpPane.tsx";
+import { KnowledgeDetailPane } from "./KnowledgeDetailPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
-import { NoteDetailPane } from "./NoteDetailPane.tsx";
-import { ReminderDetailPane } from "./ReminderDetailPane.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
 interface InboxWorkspaceViewProps {
@@ -71,6 +70,7 @@ interface InboxWorkspaceViewProps {
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => void;
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
+  readonly onToggleReaction: (messageId: string, emoji: string) => void;
   readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
@@ -86,19 +86,6 @@ interface InboxWorkspaceViewProps {
   readonly onOpenCalendar: (eventId?: string) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
-}
-
-function KnowledgeDetailPane({ item }: { readonly item: NonNullable<SelectedKnowledgeItem> }) {
-  if (item.kind === "loading") return <main className="airdust-sheet-canvas" />;
-  if (item.kind === "missing") {
-    return (
-      <main className="airdust-sheet-canvas flex min-w-0 items-center justify-center text-[13px] text-ink-muted">
-        This item is no longer available.
-      </main>
-    );
-  }
-  if (item.kind === "note") return <NoteDetailPane note={item.note} />;
-  return <ReminderDetailPane reminder={item.reminder} />;
 }
 
 function ReminderInboxDetailPane(props: {
@@ -227,6 +214,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onOpenSnooze={props.onOpenSnooze}
         onEnableSend={props.onEnableSend}
         onOpenChannelStream={props.onOpenChannel}
+        onToggleReaction={props.onToggleReaction}
         onSendMessage={(body, sendId) =>
           props.onSendChatMessage({
             sendId,

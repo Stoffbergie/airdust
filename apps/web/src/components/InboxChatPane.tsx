@@ -26,6 +26,7 @@ interface InboxChatPaneProps {
   readonly onOpenSnooze: () => void;
   readonly onEnableSend: () => void;
   readonly onOpenChannelStream: (channelId: string, threadParentId?: string) => void;
+  readonly onToggleReaction: (messageId: string, emoji: string) => void;
   readonly onSendMessage: (body: string, sendId: string | undefined) => Promise<boolean>;
 }
 
@@ -85,6 +86,7 @@ export function InboxChatPane({
   onOpenSnooze,
   onEnableSend,
   onOpenChannelStream,
+  onToggleReaction,
   onSendMessage,
 }: InboxChatPaneProps) {
   const channelId = item.channelId ?? item.sender;
@@ -132,6 +134,7 @@ export function InboxChatPane({
             onOpenThread: hasThreads
               ? (parentId) => onOpenChannelStream(channelId, parentId)
               : undefined,
+            onToggleReaction,
             onOpenChannel: onOpenChannelStream,
           }}
         />
