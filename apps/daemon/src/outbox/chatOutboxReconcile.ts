@@ -1,12 +1,15 @@
 // @effect-diagnostics globalDate:off
+import type { ChatSourceId } from "../adapters/chatSyncCoordinator.ts";
 import { slackTsToMs } from "../adapters/slack/slackMessage.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { buildChatClientMessageId } from "./chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 
-/** Leaves the messages for Teams and Slack out of an outbox query. */
-export const WITHOUT_CHAT_FILTER = `AND account_id NOT LIKE 'teams:%' AND account_id NOT LIKE 'slack:%'`;
+/** Leaves the messages for these chat sources out of an outbox query. */
+export function withoutChatFilter(sources: ReadonlySet<ChatSourceId>): string {
+  return [...sources].map((source) => `AND account_id NOT LIKE '${source}:%'`).join(" ");
+}
 
 function resolveCanonicalChatItemId(
   store: StoreDb,

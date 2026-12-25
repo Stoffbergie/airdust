@@ -1,4 +1,5 @@
 // @effect-diagnostics globalTimers:off
+import type { ChatSourceId } from "../adapters/chatSyncCoordinator.ts";
 import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
@@ -16,20 +17,20 @@ export class WritebackCoordinator {
   private readonly store: StoreDb;
   private readonly mode: "live" | "local-fixtures";
   private readonly dataDir: string;
-  private readonly isChatReady: () => boolean;
+  private readonly heldChatSources: () => ReadonlySet<ChatSourceId>;
   private readonly onNotify: () => void;
 
   constructor(args: {
     readonly store: StoreDb;
     readonly mode: "live" | "local-fixtures";
     readonly dataDir: string;
-    readonly isChatReady: () => boolean;
+    readonly heldChatSources: () => ReadonlySet<ChatSourceId>;
     readonly onNotify: () => void;
   }) {
     this.store = args.store;
     this.mode = args.mode;
     this.dataDir = args.dataDir;
-    this.isChatReady = args.isChatReady;
+    this.heldChatSources = args.heldChatSources;
     this.onNotify = args.onNotify;
     this.mailTriage = new MailTriageWriteback({
       store: args.store,
@@ -53,7 +54,7 @@ export class WritebackCoordinator {
           dataDir: this.dataDir,
           runner: this.mailRunner,
           hasSentCopy,
-          holdChat: !this.isChatReady(),
+          heldChatSources: this.heldChatSources,
         });
       }
       if (this.store.revision !== before && !this.closed) {
