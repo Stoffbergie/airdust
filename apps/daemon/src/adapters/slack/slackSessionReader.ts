@@ -1,6 +1,10 @@
 // @effect-diagnostics globalDate:off
 import { type ChatProblemKind, classifyChatProblem, readRetryAfterMs } from "../chatProblem.ts";
-import { deriveChromiumAesKey } from "../teams/tokenCrypto.ts";
+import {
+  type ChromiumCookieKeys,
+  clearChromiumCookieKeys,
+  deriveChromiumCookieKeys,
+} from "../teams/tokenCrypto.ts";
 import {
   clearSlackApiCaches,
   type SlackApiDeps,
@@ -25,7 +29,7 @@ const RESCAN_AFTER_SIGN_OUT_MS = 30_000;
 
 interface UnlockedSlackProfile {
   readonly root: string;
-  readonly aesKey: Buffer;
+  readonly cookieKeys: ChromiumCookieKeys;
   readonly apiDeps: SlackApiDeps | undefined;
   readonly sessions: Map<string, SlackWorkspaceSession>;
   readonly checkedCredentials: Set<string>;
@@ -61,7 +65,7 @@ export function isSlackSessionUnlocked(): boolean {
 
 /** Clears all memory-only Slack workspace tokens and cached API lookups. */
 export function lockSlackSession(): void {
-  unlockedProfile?.aesKey.fill(0);
+  if (unlockedProfile !== null) clearChromiumCookieKeys(unlockedProfile.cookieKeys);
   unlockedProfile = null;
   clearSlackApiCaches();
 }
@@ -155,7 +159,7 @@ async function validateOneToken(
 async function scanSlackProfile(profile: UnlockedSlackProfile): Promise<void> {
   profile.scannedAtMs = Date.now();
   profile.scannedTag = readSlackProfileTag(profile.root);
-  const dCookies = extractSlackDCookies(profile.root, profile.aesKey);
+  const dCookies = extractSlackDCookies(profile.root, profile.cookieKeys);
   const { tokens, enterpriseTeamHints } = extractSlackLocalStorageData(profile.root);
   const found = new Set<string>();
   let isUnreachable = false;
@@ -241,7 +245,7 @@ export async function unlockSlackSession(
   if (!passwordResult.ok) return { ...passwordResult, workspaces: [] };
   const profile: UnlockedSlackProfile = {
     root: install.root,
-    aesKey: deriveChromiumAesKey(passwordResult.password),
+    cookieKeys: deriveChromiumCookieKeys(passwordResult.password),
     apiDeps: deps?.apiDeps,
     sessions: new Map(),
     checkedCredentials: new Set(),

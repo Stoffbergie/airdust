@@ -31,26 +31,41 @@ export interface DiscoveredTeamsAccount {
   readonly skypeId: string;
 }
 
-const PBKDF2_SALT = Buffer.from("saltysalt");
-const V10_PREFIX = Buffer.from("v10");
+/**
+ * Opens cookies by the tag they start with. Both keys come from the same Keychain password.
+ * Chromium writes `v11` for an app outside the default data folder, as Teams does since December 2026.
+ */
+export interface ChromiumCookieKeys {
+  readonly v10: Buffer;
+  readonly v11: Buffer;
+}
+
+const ENCRYPTION_TAG_LENGTH = 3;
 const JWT_RE = /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/;
 const BEARER_ENCODED_RE =
   /Bearer(?:%3D|%20|\s+)(eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/;
 
-/** Derives the 16-byte AES-128-CBC key used by Chromium/Electron Safe Storage on macOS. */
-export function deriveChromiumAesKey(safeStoragePassword: Buffer): Buffer {
-  return NodeCrypto.pbkdf2Sync(safeStoragePassword, PBKDF2_SALT, 1003, 16, "sha1");
+/** Derives the AES-128-CBC keys used by Chromium/Electron Safe Storage on macOS. */
+export function deriveChromiumCookieKeys(safeStoragePassword: Buffer): ChromiumCookieKeys {
+  const deriveKey = (salt: string) =>
+    NodeCrypto.pbkdf2Sync(safeStoragePassword, salt, 1003, 16, "sha1");
+  return { v10: deriveKey("saltysalt"), v11: deriveKey("pepper") };
 }
 
-/** Decrypts a Chromium macOS `v10` cookie value with a memory-only AES-128-CBC key. */
-export function decryptChromiumCookieValue(encrypted: Buffer, aesKey: Buffer): string {
-  if (encrypted.length === 0) return "";
-  if (encrypted.length < 3 || !encrypted.subarray(0, 3).equals(V10_PREFIX)) {
-    return encrypted.toString("utf8");
-  }
+/** Zeroes the keys, so they do not stay behind in memory. */
+export function clearChromiumCookieKeys(keys: ChromiumCookieKeys): void {
+  keys.v10.fill(0);
+  keys.v11.fill(0);
+}
+
+/** Decrypts a Chromium macOS cookie value with the memory-only key its tag asks for. */
+export function decryptChromiumCookieValue(encrypted: Buffer, keys: ChromiumCookieKeys): string {
+  const tag = encrypted.toString("latin1", 0, ENCRYPTION_TAG_LENGTH);
+  if (tag !== "v10" && tag !== "v11") return encrypted.toString("utf8");
   const iv = Buffer.alloc(16, 0x20);
-  const decipher = NodeCrypto.createDecipheriv("aes-128-cbc", aesKey, iv);
-  const plain = Buffer.concat([decipher.update(encrypted.subarray(3)), decipher.final()]);
+  const decipher = NodeCrypto.createDecipheriv("aes-128-cbc", keys[tag], iv);
+  const encryptedBody = encrypted.subarray(ENCRYPTION_TAG_LENGTH);
+  const plain = Buffer.concat([decipher.update(encryptedBody), decipher.final()]);
   return plain.toString("utf8");
 }
 
@@ -114,7 +129,7 @@ function parseTeamsTokenRow(
 /** Decrypts Teams 2 cookie rows in memory and returns active JWT tokens sorted freshest first. */
 export function extractTeamsTokensFromRows(
   rows: ReadonlyArray<ChromiumCookieRow>,
-  aesKey: Buffer,
+  keys: ChromiumCookieKeys,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): { readonly tokens: ReadonlyArray<ExtractedTeamsToken>; readonly decryptFailures: number } {
   const tokens: Array<ExtractedTeamsToken> = [];
@@ -122,7 +137,7 @@ export function extractTeamsTokensFromRows(
   for (const row of rows) {
     let decrypted = "";
     try {
-      decrypted = decryptChromiumCookieValue(Buffer.from(row.encrypted_value), aesKey);
+      decrypted = decryptChromiumCookieValue(Buffer.from(row.encrypted_value), keys);
     } catch {
       decryptFailures += 1;
       continue;

@@ -12,7 +12,7 @@ import { stageChatMessage } from "../../store/ChatCalendarMutations.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import { StoreDb } from "../../store/StoreDb.ts";
 import type { MailScriptRunner } from "../mail/mailScripting.ts";
-import { deriveChromiumAesKey } from "../teams/tokenCrypto.ts";
+import { deriveChromiumCookieKeys } from "../teams/tokenCrypto.ts";
 import {
   decompressSnappy,
   extractLeveldbLogRecords,
@@ -121,7 +121,7 @@ function buildFragmentedWalLog(part1: Buffer, part2: Buffer): Buffer {
 }
 
 function encryptV10(plain: string, password: string): Uint8Array {
-  const key = deriveChromiumAesKey(Buffer.from(password, "utf8"));
+  const key = deriveChromiumCookieKeys(Buffer.from(password, "utf8")).v10;
   const iv = Buffer.alloc(16, 0x20);
   const cipher = NodeCrypto.createCipheriv("aes-128-cbc", key, iv);
   return new Uint8Array(
