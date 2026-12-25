@@ -114,7 +114,7 @@ export function useIsAttaching(id: string): boolean {
   return useSyncExternalStore(subscribe, () => uploads.has(id));
 }
 
-function readReply(key: string): SavedReply {
+export function readReply(key: string): SavedReply {
   return { ...EMPTY_REPLY, ...parseSaved(readRaw(key), EMPTY_REPLY) };
 }
 
@@ -375,7 +375,7 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
     return undefined;
   }
   if (hasTextOf(current, new Set(cancelled.outboxIds))) return undefined;
-  if (!isStarted(current)) saveReply(key, cancelled);
+  if (!isStarted(current)) saveReply(key, { ...cancelled, setAside: current.setAside });
   else if (isSameReply(current, cancelled)) {
     saveReply(key, {
       withSignature: cancelled.withSignature,

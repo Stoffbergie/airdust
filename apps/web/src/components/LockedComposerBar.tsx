@@ -244,9 +244,9 @@ export function LockedComposerBar({
     void sendMailReply(draftKey, {
       recipients: replyTargets && resolveActiveRecipients(replyTargets, replyMode),
       onSend,
-      onSent: () =>
+      onSent: (textInBox) =>
         window.setTimeout(() => {
-          if (box?.value === "") box.blur();
+          if (box?.value === textInBox) box.blur();
         }, TYPING_PAUSE_MS),
     });
   };
