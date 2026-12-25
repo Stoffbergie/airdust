@@ -1,11 +1,17 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useId, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
-interface ScrimState {
-  readonly openDialogs: number;
+interface OpenDialog {
+  readonly id: string;
   readonly isInstant: boolean;
 }
 
-let scrim: ScrimState = { openDialogs: 0, isInstant: false };
+interface ScrimState {
+  /** The dialogs on screen, the one in front last. */
+  readonly openDialogs: ReadonlyArray<OpenDialog>;
+  readonly isInstant: boolean;
+}
+
+let scrim: ScrimState = { openDialogs: [], isInstant: false };
 const listeners = new Set<() => void>();
 
 function updateScrim(next: ScrimState): void {
@@ -25,13 +31,18 @@ export function useOverlayScrim(): ScrimState {
 
 /**
  * Dims the app while a dialog is open. Says how the dialog appears: at once when it takes over from
- * another one, or when it never animates.
+ * another one, or when it never animates. A dialog in front of another one dims that one itself.
  */
-export function useDimmedApp(isInstant: boolean): { readonly appearsAtOnce: boolean } {
-  const [isTakingOver] = useState(() => scrim.openDialogs > 0);
+export function useDimmedApp(isInstant: boolean) {
+  const id = useId();
+  const [isTakingOver] = useState(() => scrim.openDialogs.length > 0);
   useLayoutEffect(() => {
-    updateScrim({ openDialogs: scrim.openDialogs + 1, isInstant });
-    return () => updateScrim({ ...scrim, openDialogs: scrim.openDialogs - 1 });
-  }, [isInstant]);
-  return { appearsAtOnce: isInstant || isTakingOver };
+    updateScrim({ openDialogs: [...scrim.openDialogs, { id, isInstant }], isInstant });
+    return () => {
+      const openDialogs = scrim.openDialogs.filter((dialog) => dialog.id !== id);
+      updateScrim({ openDialogs, isInstant: openDialogs.at(-1)?.isInstant ?? isInstant });
+    };
+  }, [id, isInstant]);
+  const isInFront = useOverlayScrim().openDialogs.findIndex((dialog) => dialog.id === id) > 0;
+  return { appearsAtOnce: isInstant || isTakingOver, isInFront };
 }

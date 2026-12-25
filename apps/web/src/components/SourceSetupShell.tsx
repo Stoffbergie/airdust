@@ -1,4 +1,4 @@
-import { Dialog, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
+import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import type { ReactNode } from "react";
 
 import { useDimmedApp } from "../lib/overlayScrim.ts";
@@ -30,7 +30,7 @@ export function SourceSetupShell({
   onClose,
   children,
 }: SourceSetupShellProps) {
-  const { appearsAtOnce } = useDimmedApp(false);
+  const { appearsAtOnce, isInFront } = useDimmedApp(false);
   return (
     <Dialog
       open
@@ -40,6 +40,9 @@ export function SourceSetupShell({
         }
       }}
     >
+      {isInFront && (
+        <DialogBackdrop className="fixed inset-0 z-50 bg-[var(--backdrop-scrim)] backdrop-blur-[2px]" />
+      )}
       <DialogContent
         className={`airdust-setup-dialog fixed inset-x-0 z-50 mx-auto flex h-fit w-[580px] max-w-[calc(100vw-32px)] flex-col overflow-y-auto rounded-[18px] border border-hairline bg-[var(--sheet-canvas)] px-[44px] pt-[30px] pb-[28px] text-ink shadow-[var(--shadow-modal)] outline-none ${
           appearsAtOnce ? "" : "airdust-dialog-center-enter"

@@ -6,9 +6,9 @@ export function OverlayScrim() {
   return (
     <div
       aria-hidden="true"
-      data-shown={scrim.openDialogs > 0}
+      data-shown={scrim.openDialogs.length > 0}
       data-instant={scrim.isInstant}
-      className="airdust-scrim pointer-events-none fixed inset-0 z-50 bg-[var(--backdrop-scrim)] backdrop-blur-[2px]"
+      className="airdust-scrim pointer-events-none fixed inset-0 z-[80] bg-[var(--backdrop-scrim)] backdrop-blur-[2px]"
     />
   );
 }
