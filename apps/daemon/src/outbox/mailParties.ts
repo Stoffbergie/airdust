@@ -11,14 +11,31 @@ const LABELS_AND_COMMENTS_RE = new RegExp(
   "g",
 );
 
+const EVERY_QUOTED_TEXT_RE = new RegExp(QUOTED_TEXT.source, "g");
+
+/**
+ * Finds the colons that belong to a name, as in `Support: Billing <...>`. One before an address
+ * without brackets is the end of a group label, and so is one with the semicolon of a group after.
+ */
+function findNameColons(header: string): (index: number) => boolean {
+  const unquoted = header.replace(EVERY_QUOTED_TEXT_RE, (text) => "_".repeat(text.length));
+  const lastSemicolon = unquoted.lastIndexOf(";");
+  return (index) => index > lastSemicolon && /^[^,;<]*</.test(unquoted.slice(index));
+}
+
 /** Parses one address header, without its group labels and comments, and decodes the names. */
 export function headerAddresses(
   headers: ReadonlyMap<string, string>,
   name: string,
 ): Array<MailAddress> {
-  const list = (headers.get(name) ?? "").replace(
+  const header = headers.get(name) ?? "";
+  const isNameColon = findNameColons(header);
+  const list = header.replace(
     LABELS_AND_COMMENTS_RE,
-    (_match, quoted: string | undefined) => quoted ?? "",
+    (match, quoted: string | undefined, start: number) => {
+      const isInName = match.endsWith(":") && isNameColon(start + match.length - 1);
+      return quoted ?? (isInName ? match : "");
+    },
   );
   return parseMailAddresses(list).addresses.map((entry) => ({
     name: decodeMimeHeaderWord(entry.name),
