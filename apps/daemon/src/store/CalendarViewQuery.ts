@@ -73,9 +73,10 @@ export function queryCalendarEventById(
     rangeEndMs: Math.max(event.startAt + 1, event.endAt),
   });
   const shown = sameDays.filter((candidate) => isSameOccurrence(candidate, event));
+  const overlapping = shown.find((day) => day.overlapSummary !== undefined);
   return {
     ...event,
     joinUrl: event.joinUrl ?? shown[0]?.joinUrl,
-    overlapSummary: shown.find((day) => day.overlapSummary !== undefined)?.overlapSummary,
+    overlapSummary: event.isCancelled ? undefined : overlapping?.overlapSummary,
   };
 }

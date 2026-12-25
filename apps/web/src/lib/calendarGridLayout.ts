@@ -58,7 +58,7 @@ function placeCluster(cluster: ReadonlyArray<CalendarEventItem>): Array<Calendar
   return [
     ...placeInColumns(attended, { from: 0, share: attendedShare }),
     ...placeInColumns(unattended, { from: attendedShare, share: UNATTENDED_SHARE }),
-  ];
+  ].toSorted((a, b) => a.startHour - b.startHour);
 }
 
 /** Recomputes side-by-side overlap columns for timed events on a single day. */
