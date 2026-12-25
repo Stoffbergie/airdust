@@ -37,13 +37,17 @@ interface Accounts4Row {
 }
 
 interface Accounts4Entry {
-  readonly email: string;
+  readonly email: string | undefined;
   readonly aliases: ReadonlyArray<string>;
-  readonly displayName: string;
+  readonly names: ReadonlyArray<string>;
+  readonly login: string | undefined;
   readonly isIcloud: boolean;
 }
 
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+/** Names macOS gives an account by itself, which do not tell two accounts apart. */
+const PROVIDER_NAME_RE =
+  /^(?:microsoft )?(?:exchange|office ?365|outlook(?:\.com)?|hotmail|google|gmail|icloud|yahoo!?|aol)$/i;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function readPropertyValue(db: DatabaseSync, owners: ReadonlyArray<number>, key: string): unknown {
@@ -80,6 +84,10 @@ function readAccountAddresses(
   return { email: known[0], aliases: [...new Set(every)] };
 }
 
+function isUsableName(name: string): boolean {
+  return name.length > 0 && !UUID_RE.test(name);
+}
+
 function toAccounts4Entry(
   db: DatabaseSync,
   row: Accounts4Row,
@@ -90,13 +98,17 @@ function toAccounts4Entry(
     row.parentType === "com.apple.account.AppleAccount" ||
     row.type === "com.apple.account.AppleAccount";
   const { email, aliases } = readAccountAddresses(db, row, isIcloud);
-  const rawDesc = row.description?.trim() || row.parentDescription?.trim() || "";
-  const displayName = rawDesc.length > 0 && !UUID_RE.test(rawDesc) ? rawDesc : (email ?? id);
-  if (email === undefined && UUID_RE.test(displayName)) return null;
-  return {
-    key: id.toUpperCase(),
-    entry: { email: email ?? displayName, aliases, displayName, isIcloud },
-  };
+  const [name = "", parentName = "", ownLogin = "", parentLogin = ""] = [
+    row.description,
+    row.parentDescription,
+    row.username,
+    row.parentUsername,
+  ].map((value) => value?.trim() ?? "");
+  const isLogin = parentName.toLowerCase() === parentLogin.toLowerCase();
+  const names = [name, isLogin ? "" : parentName].filter(isUsableName);
+  const login = [ownLogin, parentLogin].find(isUsableName);
+  if (email === undefined && names.length === 0 && login === undefined) return null;
+  return { key: id.toUpperCase(), entry: { email, aliases, names, login, isIcloud } };
 }
 
 function readAccounts4Map(accountsDbPath: string): Map<string, Accounts4Entry> {
@@ -153,7 +165,15 @@ function mostCommonAddress(
   return address !== undefined && EMAIL_RE.test(address) ? address : undefined;
 }
 
-function inferEmailFromEnvelopeIndex(db: DatabaseSync, rawSegment: string): string | undefined {
+/**
+ * Finds the address of an account in its messages: the one its sent mail comes from or, for an
+ * account macOS does not list, the one most mail goes to.
+ */
+function inferEmailFromEnvelopeIndex(
+  db: DatabaseSync,
+  rawSegment: string,
+  isListed: boolean,
+): string | undefined {
   const mailboxes = sqlAll<{ readonly rowId: number; readonly url: string }>(
     db,
     `SELECT ROWID AS rowId, url FROM mailboxes WHERE lower(url) LIKE ?`,
@@ -165,7 +185,7 @@ function inferEmailFromEnvelopeIndex(db: DatabaseSync, rawSegment: string): stri
     sent.map((mailbox) => mailbox.rowId),
     `JOIN addresses a ON a.ROWID = m.sender`,
   );
-  if (sender !== undefined || !hasTable(db, "recipients")) return sender;
+  if (sender !== undefined || isListed || !hasTable(db, "recipients")) return sender;
   return mostCommonAddress(
     db,
     mailboxes.map((mailbox) => mailbox.rowId),
@@ -183,16 +203,19 @@ function buildDiscoveredAccount(
     : `mail:uuid:${rawSegment}`;
   const resolved = accounts4.get(rawSegment.toUpperCase());
   const inferred =
-    resolved === undefined && UUID_RE.test(rawSegment)
-      ? inferEmailFromEnvelopeIndex(db, rawSegment)
+    resolved?.email === undefined && UUID_RE.test(rawSegment)
+      ? inferEmailFromEnvelopeIndex(db, rawSegment, resolved !== undefined)
       : undefined;
-  const email = resolved?.email ?? inferred ?? rawSegment;
+  const address = resolved?.email ?? inferred;
+  const names = resolved?.names ?? [];
+  const chosenName = names.find((name) => !PROVIDER_NAME_RE.test(name));
+  const email = address ?? chosenName ?? resolved?.login ?? names[0] ?? rawSegment;
   return {
     accountId,
     rawSegment,
     email,
     aliases: resolved?.aliases,
-    displayName: resolved?.displayName ?? email,
+    displayName: chosenName ?? email,
     isPersonal: resolved?.isIcloud === true ? true : undefined,
   };
 }
