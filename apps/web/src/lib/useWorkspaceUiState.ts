@@ -4,6 +4,8 @@ import type { AgentConnectResult } from "@airdust/contracts";
 
 import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
 import type { SavedEmail } from "./savedDrafts.ts";
+import { forgetKeptScroll } from "./useKeptScroll.ts";
+import { SHOW_ALL, useLibraryPlaces } from "./useLibraryPlaces.ts";
 import type {
   ActiveModal,
   FocusedChatMessage,
@@ -179,9 +181,21 @@ function useOverlayState() {
 /** Local selection, navigation, and overlay state for `useAirdustWorkspace`. */
 export function useWorkspaceUiState() {
   const [selectedReminderId, setSelectedReminderId] = useState<string | null>(null);
+  const libraryPlaces = useLibraryPlaces();
+  const { changeRemindersPlace } = libraryPlaces;
+  const openReminder = useCallback(
+    (reminderId: string) => {
+      setSelectedReminderId(reminderId);
+      changeRemindersPlace({ list: SHOW_ALL });
+      forgetKeptScroll("reminders");
+    },
+    [changeRemindersPlace],
+  );
   return {
     ...useSelectionState(),
     ...useOverlayState(),
+    ...libraryPlaces,
+    openReminder,
     calendarVisibility: useCalendarVisibility(),
     selectedReminderId,
     setSelectedReminderId,
