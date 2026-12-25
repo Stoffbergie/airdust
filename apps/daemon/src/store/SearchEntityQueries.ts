@@ -10,7 +10,7 @@ import {
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
 import { toPlainDescription } from "./eventDescription.ts";
-import { formatBytesLabel, sqlAll } from "./queryRows.ts";
+import { formatBytesLabel, parseJsonSafe, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
@@ -20,14 +20,17 @@ const MAX_ENTITY_HITS = 6;
 const MAX_CHANNEL_HITS = 20;
 const WORDS_BEFORE_MATCH = 5;
 
-interface CalendarSearchRow {
-  readonly id: string;
-  readonly account_id: string;
-  readonly ical_uid: string;
+interface EventText {
   readonly title: string;
   readonly description: string;
   readonly organizer_name: string;
   readonly location_name: string | null;
+}
+
+interface CalendarSearchRow extends EventText {
+  readonly id: string;
+  readonly account_id: string;
+  readonly ical_uid: string;
   readonly day_of_month: number;
   readonly duration_minutes: number;
   readonly is_all_day: number;
@@ -50,7 +53,7 @@ export function buildVisibleItemCondition(table: "i" | "a"): string {
       SELECT thread_id FROM inbox_items WHERE state = 'deleted' AND kind = 'mail'))`;
 }
 
-function matchesEvent(row: CalendarSearchRow, foldedTerms: ReadonlyArray<string>): boolean {
+function matchesEvent(row: EventText, foldedTerms: ReadonlyArray<string>): boolean {
   const text = [row.title, row.organizer_name, row.location_name ?? "", row.description].join("\n");
   return matchesEveryTerm(foldText(text), foldedTerms);
 }
@@ -99,6 +102,37 @@ function toEventHit(ctx: SearchContext, row: CalendarSearchRow, score: number): 
   };
 }
 
+/** Finds matching events. The occurrences of a series share their text, so each text is read once. */
+function findMatchingEvents(
+  ctx: SearchContext,
+  accountIds: ReadonlyArray<string>,
+): Array<CalendarSearchRow> {
+  const texts = sqlAll<EventText & { readonly rowids: string }>(
+    ctx.db,
+    `SELECT title, organizer_name, location_name, description, json_group_array(rowid) AS rowids
+     FROM calendar_events WHERE account_id IN (${sqlPlaceholders(accountIds)})
+     GROUP BY title, organizer_name, location_name, description`,
+    ...accountIds,
+  );
+  const textByRowid = new Map<number, EventText>();
+  for (const { rowids, ...stored } of texts) {
+    const text = { ...stored, description: toPlainDescription(stored.description) };
+    if (!matchesEvent(text, ctx.foldedTerms)) continue;
+    for (const rowid of parseJsonSafe<Array<number>>(rowids, [])) textByRowid.set(rowid, text);
+  }
+  const rows = sqlAll<Omit<CalendarSearchRow, keyof EventText> & { readonly rowid: number }>(
+    ctx.db,
+    `SELECT rowid, id, account_id, ical_uid, day_of_month, duration_minutes, is_all_day, start_at, end_at
+     FROM calendar_events WHERE rowid IN (SELECT value FROM json_each(?))
+     ORDER BY account_id, calendar_id, provider_event_id, occurrence_key`,
+    JSON.stringify([...textByRowid.keys()]),
+  );
+  return rows.flatMap(({ rowid, ...row }) => {
+    const text = textByRowid.get(rowid);
+    return text === undefined ? [] : [{ ...row, ...text }];
+  });
+}
+
 /**
  * Searches calendar events: the next ones first, then the latest past ones. A repeating event shows
  * once, at its next occurrence. An event scores at least as high as every event listed after it.
@@ -107,17 +141,8 @@ export function searchCalendarMatches(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
 ): Array<SearchHitView> {
-  const rows = sqlAll<CalendarSearchRow>(
-    ctx.db,
-    `SELECT id, account_id, ical_uid, title, description, organizer_name, location_name,
-            day_of_month, duration_minutes, is_all_day, start_at, end_at
-     FROM calendar_events WHERE account_id IN (${sqlPlaceholders(accountIds)})`,
-    ...accountIds,
-  );
   const bySeries = new Map<string, CalendarSearchRow>();
-  for (const stored of rows) {
-    const row = { ...stored, description: toPlainDescription(stored.description) };
-    if (!matchesEvent(row, ctx.foldedTerms)) continue;
+  for (const row of findMatchingEvents(ctx, accountIds)) {
     const seriesKey = `${row.account_id}|${dropOccurrenceMark(row.ical_uid)}|${row.title}`;
     const current = bySeries.get(seriesKey);
     if (current === undefined || compareToNow(row, current, ctx.nowMs) < 0) {
