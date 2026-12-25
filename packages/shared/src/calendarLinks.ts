@@ -75,9 +75,10 @@ export function findVideoCallUrl(ev: CallLinkSource): string | undefined {
   return findCallLink(ev.joinUrl) ?? findCallLink(ev.locationName) ?? findCallLink(ev.description);
 }
 
-/** Whether the location of an event is nothing but the link that Join opens. */
+/** Whether the location of an event is nothing but the link that Join opens, or opened before. */
 export function isJoinLinkLocation(ev: CallLinkSource): boolean {
-  return isVideoCallUrl(ev.locationName) && findCallLink(ev.locationName) === findVideoCallUrl(ev);
+  const joinUrl = findVideoCallUrl({ ...ev, isCancelled: false });
+  return isVideoCallUrl(ev.locationName) && findCallLink(ev.locationName) === joinUrl;
 }
 
 /** Whether a text is a web or mail address that can be opened. */
