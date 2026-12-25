@@ -55,6 +55,10 @@ interface ComposeModalProps {
   readonly onClose: () => void;
 }
 
+/**
+ * Starts an email from the account on screen or used last. With several and neither, nobody is
+ * guessed.
+ */
 function createEmailDraft(
   daemonMode: "live" | "local-fixtures",
   accounts: ReadonlyArray<AccountSummary>,
@@ -63,7 +67,7 @@ function createEmailDraft(
   const fromAccount =
     accounts.find((account) => account.id === accountId) ??
     accounts.find((account) => account.address === lastFromAddress()) ??
-    accounts[0];
+    (accounts.length === 1 ? accounts[0] : undefined);
   return {
     ...(daemonMode === "local-fixtures" ? INITIAL_EMAIL_DRAFT : EMPTY_EMAIL_DRAFT),
     id: newDraftId("email"),
