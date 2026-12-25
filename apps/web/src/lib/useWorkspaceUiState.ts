@@ -62,18 +62,14 @@ function useOpenings() {
   return { countOpening, watchOpenings };
 }
 
-function useSelectionState() {
-  const place = useOpenPlace();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+/** Which account or mail folder the list shows, and what is open in it. */
+function useShownMail(countOpening: () => void) {
   const [accountFilter, setAccountFilterRaw] = useState<string | null>(null);
   const [activeMailFolder, setActiveMailFolderRaw] = useState<MailFolderSelection | null>(null);
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(null);
   const [inspectedHistoryId, setInspectedHistoryId] = useState<string | null>(null);
-  const [pickCount, setPickCount] = useState(0);
-  const countPick = useCallback(() => setPickCount((count) => count + 1), []);
-  const { countOpening, watchOpenings } = useOpenings();
   const setAccountFilter = useCallback(
-    (next: string | null | ((prev: string | null) => string | null)) => {
+    (next: string | null) => {
       countOpening();
       setInspectedHistoryId(null);
       setActiveMailFolderRaw(null);
@@ -81,6 +77,11 @@ function useSelectionState() {
     },
     [countOpening],
   );
+  const showEveryAccount = useCallback(() => {
+    setInspectedHistoryId(null);
+    setAccountFilterRaw(null);
+    setActiveMailFolderRaw(null);
+  }, []);
   const setActiveMailFolder = useCallback(
     (next: MailFolderSelection | null) => {
       countOpening();
@@ -91,6 +92,26 @@ function useSelectionState() {
     },
     [countOpening],
   );
+  return {
+    accountFilter,
+    setAccountFilter,
+    showEveryAccount,
+    activeMailFolder,
+    setActiveMailFolder,
+    selectedInboxId,
+    setSelectedInboxId,
+    inspectedHistoryId,
+    setInspectedHistoryId,
+  };
+}
+
+function useSelectionState() {
+  const place = useOpenPlace();
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [pickCount, setPickCount] = useState(0);
+  const countPick = useCallback(() => setPickCount((count) => count + 1), []);
+  const { countOpening, watchOpenings } = useOpenings();
+  const shownMail = useShownMail(countOpening);
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const { viewMode, changeViewMode } = useCalendarViewMode();
   const [selectedEventId, setSelectedEventId] = useState<string>("");
@@ -99,14 +120,7 @@ function useSelectionState() {
     ...place,
     sidebarOpen,
     setSidebarOpen,
-    accountFilter,
-    setAccountFilter,
-    activeMailFolder,
-    setActiveMailFolder,
-    selectedInboxId,
-    setSelectedInboxId,
-    inspectedHistoryId,
-    setInspectedHistoryId,
+    ...shownMail,
     pickCount,
     countPick,
     countOpening,
