@@ -23,21 +23,12 @@ export function OverlayShell({
       ? "airdust-dialog-top-enter inset-x-0 top-[96px] bottom-auto mx-auto"
       : "airdust-dialog-center-enter inset-0 m-auto";
 
-  const handleClose = () => {
-    onClose();
-    window.requestAnimationFrame(() => {
-      if (document.activeElement instanceof HTMLButtonElement) {
-        document.activeElement.blur();
-      }
-    });
-  };
-
   return (
     <Dialog
       open
       onOpenChange={(next) => {
         if (!next) {
-          handleClose();
+          onClose();
         }
       }}
     >

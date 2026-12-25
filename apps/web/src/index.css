@@ -313,6 +313,10 @@
     outline-offset: 2px;
   }
 
+  [data-rings-wait] :focus-visible:not(input, textarea) {
+    outline: none;
+  }
+
   input:focus-visible,
   textarea:focus-visible {
     outline: 2px solid var(--focus-ring);
