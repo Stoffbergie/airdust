@@ -59,12 +59,12 @@ function readPropertyValue(db: DatabaseSync, owners: ReadonlyArray<number>, key:
   return null;
 }
 
-/** Finds the addresses of an account, the one it sends from first. */
+/** Finds the address an account sends from, and every address it can receive mail at. */
 function readAccountAddresses(
   db: DatabaseSync,
   row: Accounts4Row,
   isIcloud: boolean,
-): ReadonlyArray<string> {
+): { readonly email: string | undefined; readonly aliases: ReadonlyArray<string> } {
   const owners = row.parentPk !== null ? [row.pk, row.parentPk] : [row.pk];
   const aliases = readPropertyValue(db, owners, "EmailAliases");
   const keys = isIcloud ? ["appleIDAliases"] : ["IdentityEmailAddress", "DAAccountEmailAddress"];
@@ -77,7 +77,7 @@ function readAccountAddresses(
     .filter((candidate) => EMAIL_RE.test(candidate));
   const known = sending.length > 0 ? sending : direct.slice(0, 1);
   const every = [...known, ...extractEmailAliasAddresses(aliases, true)];
-  return [...new Set(every)];
+  return { email: known[0], aliases: [...new Set(every)] };
 }
 
 function toAccounts4Entry(
@@ -89,7 +89,7 @@ function toAccounts4Entry(
   const isIcloud =
     row.parentType === "com.apple.account.AppleAccount" ||
     row.type === "com.apple.account.AppleAccount";
-  const [email, ...aliases] = readAccountAddresses(db, row, isIcloud);
+  const { email, aliases } = readAccountAddresses(db, row, isIcloud);
   const rawDesc = row.description?.trim() || row.parentDescription?.trim() || "";
   const displayName = rawDesc.length > 0 && !UUID_RE.test(rawDesc) ? rawDesc : (email ?? id);
   if (email === undefined && UUID_RE.test(displayName)) return null;
