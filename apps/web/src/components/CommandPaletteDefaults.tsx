@@ -6,7 +6,7 @@ import { chatAppOf } from "./ui/avatar-marks.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 
 const ITEM_CLASS =
-  "mx-2.5 flex h-[44px] w-[calc(100%-20px)] cursor-pointer items-center justify-between gap-3 rounded-[9px] px-2.5 text-left text-[13.5px] transition-colors";
+  "mx-2.5 flex h-[44px] w-[calc(100%-20px)] cursor-pointer items-center justify-between gap-3 rounded-[9px] px-2.5 text-left text-[13.5px]";
 
 function DefaultInboxGroup(props: {
   readonly items: ReadonlyArray<InboxItem>;

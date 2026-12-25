@@ -2,17 +2,19 @@ import { Paperclip, SquarePen } from "lucide-react";
 
 import {
   computePaletteOffsets,
+  hasPaletteUtility,
   type PaletteActionEntry,
   type PaletteUtilityEntry,
   type PaletteUtilityMatches,
 } from "../lib/paletteActions.ts";
 import type { GlobalSearchResponse } from "../lib/workspaceTypes.ts";
+import { CommandPaletteNote } from "./CommandPaletteNote.tsx";
 import { PaletteItemIcon } from "./PaletteItemIcon.tsx";
 import { chatAppOf } from "./ui/avatar-marks.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 
 const ITEM_CLASS =
-  "mx-2.5 flex h-[44px] w-[calc(100%-20px)] cursor-pointer items-center justify-between gap-3 rounded-[9px] px-2.5 text-left text-[13.5px] transition-colors";
+  "mx-2.5 flex h-[44px] w-[calc(100%-20px)] cursor-pointer items-center justify-between gap-3 rounded-[9px] px-2.5 text-left text-[13.5px]";
 
 interface PaletteGroupProps {
   readonly startIdx: number;
@@ -216,6 +218,8 @@ function AttachmentsGroup(
 /** Renders live FTS5 + fuzzy search hits and matched app utilities without modal collapse. */
 export function CommandPaletteHits(props: {
   readonly query: string;
+  /** The query `result` answers, the previous one while the next is still being searched. */
+  readonly searchedQuery: string;
   readonly loading: boolean;
   readonly error: boolean;
   readonly result: GlobalSearchResponse | null;
@@ -225,25 +229,22 @@ export function CommandPaletteHits(props: {
   readonly flatActions: ReadonlyArray<PaletteActionEntry>;
 }) {
   if (props.error && props.flatActions.length === 0) {
-    return (
-      <div className="px-5 py-7 text-center text-[13px] text-ink-muted">
-        Search unavailable right now.
-      </div>
-    );
+    return <CommandPaletteNote text="Search unavailable right now." />;
   }
-  const { result, utilities } = props;
   if (props.flatActions.length === 0) {
-    return (
-      <div className="px-5 py-7 text-center text-[13.5px] text-ink-muted">
-        {props.loading ? `Searching “${props.query}”…` : `No matches for “${props.query}”`}
-      </div>
-    );
+    const hadNoMatches = props.result !== null && !hasPaletteUtility(props.searchedQuery);
+    const isWaiting = props.loading && !hadNoMatches;
+    const text = isWaiting
+      ? `Searching “${props.query}”…`
+      : `No matches for “${props.searchedQuery}”`;
+    return <CommandPaletteNote text={text} isWaiting={isWaiting} />;
   }
 
+  const { result, utilities } = props;
   const offsets = computePaletteOffsets(result, utilities);
   const runAt = (idx: number) => props.flatActions[idx]?.run();
   return (
-    <div className={props.loading ? "opacity-75" : ""}>
+    <div>
       <UtilityGroup
         utilities={utilities.named}
         startIdx={0}
