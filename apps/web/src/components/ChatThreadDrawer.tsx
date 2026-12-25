@@ -49,6 +49,8 @@ function useThreadScroll(props: ChatThreadDrawerProps) {
   return scroll;
 }
 
+const LOADING_NOTE = "Loading replies…";
+
 /** What the thread says about replies that are not here. */
 function describeMissingReplies(
   props: ChatThreadDrawerProps,
@@ -59,8 +61,8 @@ function describeMissingReplies(
   const isStartMissing = parentMessage === undefined && loadStatus !== "loading";
   const isMissingSome = isStartMissing || (parentMessage?.replyCount ?? 0) > deliveredCount;
   if (!isMissingSome) return undefined;
-  if (loadStatus === "loading") return "Loading replies…";
-  if (loadStatus === "loaded" && deliveredCount === 0) return "Loading replies…";
+  if (loadStatus === "loading") return LOADING_NOTE;
+  if (loadStatus === "loaded" && deliveredCount === 0) return LOADING_NOTE;
   return ["unreachable", "failed"].includes(loadStatus)
     ? "Not all replies could be loaded."
     : undefined;
@@ -106,7 +108,11 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
           )}
           {replyTotal > 0 && <ChatDividerLine label={formatReplyCount(replyTotal)} />}
           {missingNote !== undefined && (
-            <p className="airdust-late mt-3 pl-10 text-[13px] text-ink-muted">{missingNote}</p>
+            <p
+              className={`mt-3 pl-10 text-[13px] text-ink-muted ${missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
+            >
+              {missingNote}
+            </p>
           )}
           <ChatMessageList
             messages={replies}

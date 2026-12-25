@@ -436,6 +436,13 @@
   }
 }
 
+@keyframes airdust-appear {
+  from {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 @keyframes airdust-fade-out {
   to {
     opacity: 0;
@@ -516,11 +523,13 @@
 }
 
 .airdust-popover-enter[data-ending-style] {
-  animation: airdust-fade-out 90ms ease-out both;
+  animation:
+    airdust-popover-in 130ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    airdust-fade-out 90ms ease-out both;
 }
 
 .airdust-late {
-  animation: airdust-fade-in 0ms 150ms both;
+  animation: airdust-appear 0ms 150ms both;
 }
 
 .airdust-side-drawer {
