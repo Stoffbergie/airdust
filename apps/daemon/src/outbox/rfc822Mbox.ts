@@ -189,7 +189,7 @@ function attachmentNameParameters(name: string): {
   readonly type: string;
   readonly disposition: string;
 } {
-  const isPlain = /^[\x20-\x7e]*$/.test(name);
+  const isPlain = /^[\x20-\x7e]*$/.test(name) && name.length <= FILE_NAME_LINE_BYTES;
   const quoted = `"${name.replace(/["\\]/g, "_")}"`;
   if (isPlain && quoted === `"${name}"`) {
     return { type: `name=${quoted}`, disposition: `filename=${quoted}` };
