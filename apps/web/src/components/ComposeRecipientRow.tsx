@@ -24,6 +24,14 @@ function findContacts(
     .slice(0, MAX_SUGGESTIONS);
 }
 
+function pasteSeparated(event: React.ClipboardEvent<HTMLInputElement>): void {
+  const text = event.clipboardData.getData("text/plain");
+  const separated = separatePastedRecipients(event.currentTarget, text);
+  if (separated === undefined) return;
+  event.preventDefault();
+  document.execCommand("insertText", false, separated);
+}
+
 /** One To, Cc or Bcc line that completes the recipient being typed. */
 export function ComposeRecipientRow(props: {
   readonly label: string;
@@ -50,14 +58,6 @@ export function ComposeRecipientRow(props: {
     flushSync(() => props.onChange(completed.value));
     inputRef.current?.setSelectionRange(completed.cursor, completed.cursor);
     setShowList(false);
-  };
-
-  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
-    const text = event.clipboardData.getData("text/plain");
-    const separated = separatePastedRecipients(event.currentTarget, text);
-    if (separated === undefined) return;
-    event.preventDefault();
-    document.execCommand("insertText", false, separated);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -101,7 +101,7 @@ export function ComposeRecipientRow(props: {
             setChosenEmail(undefined);
           }}
           onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
+          onPaste={pasteSeparated}
           placeholder="Recipient name or email..."
           className="min-w-0 flex-1 border-0 bg-transparent text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
         />
