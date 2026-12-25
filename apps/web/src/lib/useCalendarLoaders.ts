@@ -30,6 +30,7 @@ function loadMonth(
     readonly isAhead?: boolean;
   },
   onLoaded: (events: ReadonlyArray<CalendarEventView>) => void,
+  onFailed?: () => void,
 ): () => void {
   let isWanted = true;
   void callDaemonRpc<ReadonlyArray<CalendarEventView>>("calendar.listDays", days)
@@ -37,7 +38,7 @@ function loadMonth(
       if (isWanted) onLoaded(events);
     })
     .catch(() => {
-      void 0;
+      if (isWanted) onFailed?.();
     });
   return () => {
     isWanted = false;
@@ -52,27 +53,38 @@ function toMonthDays(dateKey: string) {
 
 /**
  * Loads the events around the month of a date, then the months next to it. A month seen or loaded
- * before shows at once and is refreshed.
+ * before shows at once and is refreshed. The month of today is there before the calendar is opened,
+ * so the calendar never opens empty.
  */
 function useCalendarMonthEvents(options: {
   readonly active: boolean;
+  readonly isTodayKnown: boolean;
   readonly dateKey: string;
   readonly revision: number;
-}): ReadonlyArray<CalendarEventView> {
-  const { active, revision } = options;
+}) {
+  const { active, isTodayKnown, revision } = options;
   const [cache, setCache] = useState<MonthEvents>(new Map());
   const { fromDateKey, dayCount } = toMonthDays(options.dateKey);
+  const [failedMonth, setFailedMonth] = useState<string>();
+  const isMissing = !cache.has(fromDateKey);
+  const isPreload = isTodayKnown && isMissing && !active;
   const missingNeighbour = [1, -1]
     .map((months) => toMonthDays(addMonths(options.dateKey, months)).fromDateKey)
     .find((monthKey) => !cache.has(monthKey));
-  const neighbourToLoad = cache.has(fromDateKey) ? missingNeighbour : undefined;
+  const neighbourToLoad = isMissing ? undefined : missingNeighbour;
 
   useEffect(() => {
-    if (!active) return;
-    return loadMonth({ fromDateKey, dayCount }, (events) =>
-      setCache((prev) => rememberMonth(prev, fromDateKey, { revision, events })),
+    if (!active && !isPreload) return;
+    const cancel = loadMonth(
+      { fromDateKey, dayCount, isAhead: isPreload },
+      (events) => setCache((prev) => rememberMonth(prev, fromDateKey, { revision, events })),
+      () => setFailedMonth(active ? fromDateKey : undefined),
     );
-  }, [active, fromDateKey, dayCount, revision]);
+    return () => {
+      cancel();
+      setFailedMonth(undefined);
+    };
+  }, [active, isPreload, fromDateKey, dayCount, revision]);
 
   useEffect(() => {
     if (!active || neighbourToLoad === undefined) return;
@@ -81,7 +93,10 @@ function useCalendarMonthEvents(options: {
     );
   }, [active, neighbourToLoad, dayCount, revision]);
 
-  return cache.get(fromDateKey)?.events ?? [];
+  return {
+    calendarEvents: cache.get(fromDateKey)?.events ?? [],
+    hasCalendarFailed: isMissing && failedMonth === fromDateKey,
+  };
 }
 
 /** Keeps the opened event current. `undefined` while loading, `null` once it no longer exists. */
@@ -123,6 +138,7 @@ export function useCalendarData(
   ui: ReturnType<typeof useWorkspaceUiState>,
   daemon: { readonly nowMs: number; readonly daemonMode: "live" | "local-fixtures" },
   revision: number,
+  isTodayKnown: boolean,
 ) {
   const todayDateKey = toDateKey(daemon.nowMs, daemon.daemonMode === "local-fixtures");
   const selectedDateKey = ui.selectedDateKey ?? todayDateKey;
@@ -132,8 +148,9 @@ export function useCalendarData(
     if (mode === "work-week" && isWeekend) ui.setSelectedDateKey(workday);
     ui.setCalendarViewMode(mode);
   };
-  const calendarEvents = useCalendarMonthEvents({
+  const { calendarEvents, hasCalendarFailed } = useCalendarMonthEvents({
     active: ui.section === "calendar",
+    isTodayKnown,
     dateKey: selectedDateKey,
     revision,
   });
@@ -149,6 +166,7 @@ export function useCalendarData(
       ui.calendarViewMode === "work-week" && isWeekend ? ("week" as const) : ui.calendarViewMode,
     setCalendarViewMode,
     calendarEvents,
+    hasCalendarFailed,
     openedCalendarEvent,
   };
 }

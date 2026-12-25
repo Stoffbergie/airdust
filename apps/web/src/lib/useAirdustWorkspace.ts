@@ -182,7 +182,7 @@ export function useAirdustWorkspace() {
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
   const snoozeContext = useSnoozeContext(ui.activeModal === "snooze");
-  const calendar = useCalendarData(ui, slices, revision);
+  const calendar = useCalendarData(ui, slices, revision, snapshot !== null);
   const actions = buildActionsForWorkspace({
     allowSend: snapshot?.allowSend ?? false,
     ui,

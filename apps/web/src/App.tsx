@@ -149,6 +149,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         todayDateKey={ws.todayDateKey}
         selectedDateKey={ws.selectedDateKey}
         events={ws.calendarEvents}
+        hasFailed={ws.hasCalendarFailed}
         accounts={ws.accounts}
         viewMode={ws.calendarViewMode}
         visibility={ws.calendarVisibility}
