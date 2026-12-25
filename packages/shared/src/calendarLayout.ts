@@ -33,11 +33,11 @@ export function dedupeCalendarEvents(
       ? existing.owningAccounts
       : [...existing.owningAccounts, event.accountId];
     const preferNext = existing.calendarId === "teams" && event.calendarId === "work";
-    const winner = preferNext ? event : existing;
+    const [winner, other] = preferNext ? [event, existing] : [existing, event];
     byKey.set(key, {
       ...winner,
       owningAccounts: mergedOwners,
-      joinUrl: winner.joinUrl ?? existing.joinUrl ?? event.joinUrl,
+      joinUrl: winner.joinUrl ?? (other.isCancelled ? undefined : other.joinUrl),
       linkedThreadId: winner.linkedThreadId ?? existing.linkedThreadId ?? event.linkedThreadId,
     });
   }

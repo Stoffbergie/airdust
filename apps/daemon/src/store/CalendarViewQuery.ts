@@ -76,7 +76,7 @@ export function queryCalendarEventById(
   const overlapping = shown.find((day) => day.overlapSummary !== undefined);
   return {
     ...event,
-    joinUrl: event.joinUrl ?? shown[0]?.joinUrl,
+    joinUrl: event.joinUrl ?? shown.find((day) => !day.isCancelled)?.joinUrl,
     overlapSummary: event.isCancelled ? undefined : overlapping?.overlapSummary,
   };
 }

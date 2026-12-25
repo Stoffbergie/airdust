@@ -181,7 +181,7 @@ export function queryRsvpHorizon(
     rangeStartMs: startMs,
     rangeEndMs: endMs,
   });
-  const copy = sameDay.find((ev) => isSameOccurrence(ev, event));
+  const copy = sameDay.find((ev) => isSameOccurrence(ev, event) && !ev.isCancelled);
   const others = sameDay.filter((ev) => !isSameOccurrence(ev, event));
   return {
     ...buildHorizonContext(target, [...others, target], nowMs, useUtc),
