@@ -125,6 +125,15 @@ export const WorkspaceSnapshot = Schema.Struct({
 });
 export type WorkspaceSnapshot = typeof WorkspaceSnapshot.Type;
 
+/**
+ * Answer to `workspace.snapshot` for a window that sent the `heldTags` of the parts it has. A part
+ * with a tag that is not in `changed` is still the one the window holds.
+ */
+export interface WorkspaceSnapshotUpdate {
+  readonly tags: Readonly<Record<string, string>>;
+  readonly changed: Partial<WorkspaceSnapshot>;
+}
+
 /** Wire RPC envelope sent from client-runtime to `airdustd`. */
 export const DaemonRpcRequest = Schema.Struct({
   method: Schema.NonEmptyString,

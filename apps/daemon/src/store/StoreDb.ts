@@ -25,6 +25,7 @@ import {
   persistItemRow,
   type UpsertItemInput,
 } from "./StoreFtsHelpers.ts";
+import { TableChanges } from "./TableChanges.ts";
 
 export { type ConnectionMacRecord, hashBearerToken };
 
@@ -62,6 +63,7 @@ function computeHmac(secret: string, payload: string): string {
 export class StoreDb {
   readonly db: DatabaseSync;
   readonly dbPath: string;
+  readonly tableChanges: TableChanges;
   private macKey: MacKeyState;
   private sendingStopCount = 0;
   private switches: SafetySwitches;
@@ -88,6 +90,7 @@ export class StoreDb {
       PRAGMA foreign_keys = ON;
     `);
     applyStoreSchema(this.db);
+    this.tableChanges = new TableChanges(this.db);
     if (options.dbPath !== ":memory:") {
       tightenSqliteFilePermissions(options.dbPath);
     }

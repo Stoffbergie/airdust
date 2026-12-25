@@ -7,14 +7,10 @@ import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { settleFinishedMailMoves } from "../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { findEnvelopeIndex, type MailEnvelopeRecord } from "./mail/envelopeReader.ts";
+import type { MailEnvelopeRecord } from "./mail/envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mail/mailCursors.ts";
 import { renameFolderReplies } from "./mail/mailFolderEnvelope.ts";
-import {
-  type MailIndexContents,
-  readIndexFileStamp,
-  readMailIndex,
-} from "./mail/mailIndexContents.ts";
+import { type MailIndexContents, readMailIndex } from "./mail/mailIndexContents.ts";
 import {
   forgetMovedConversations,
   inGeneration,
@@ -30,6 +26,7 @@ import {
   type OpenedMailFile,
   openMailFile,
 } from "./mail/mailIngest.ts";
+import { findEnvelopeIndex, readIndexFileStamp } from "./mail/mailPaths.ts";
 import { removeStraySearchEntries } from "./mail/mailSearchRepair.ts";
 import {
   ensureMailAccount,

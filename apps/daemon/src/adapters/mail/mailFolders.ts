@@ -20,6 +20,7 @@ import {
 } from "./envelopeReader.ts";
 import { type CatalogMailbox, isContainerMailbox } from "./mailboxCatalog.ts";
 import { shownFolderMessageId } from "./mailIdentity.ts";
+import { readIndexFileStamp } from "./mailPaths.ts";
 import { personMeta } from "./mailSyncHelpers.ts";
 
 interface MailboxCountRow {
@@ -61,8 +62,17 @@ function readMailFolders(indexPath: string): Array<MailFolderSummary> {
 
 let lastRead: {
   readonly mailRoot: string | undefined;
+  readonly fileStamp: string | undefined;
   readonly folders: ReadonlyArray<MailFolderSummary>;
-} = { mailRoot: undefined, folders: [] };
+} = { mailRoot: undefined, fileStamp: undefined, folders: [] };
+
+function readFoldersAgain(mailRoot: string | undefined): void {
+  const found = findEnvelopeIndex(mailRoot);
+  if (found === undefined) return;
+  const fileStamp = `${found.indexPath} ${readIndexFileStamp(found.indexPath)}`;
+  if (fileStamp === lastRead.fileStamp) return;
+  lastRead = { mailRoot, fileStamp, folders: readMailFolders(found.indexPath) };
+}
 
 /**
  * Discovers all real Apple Mail folders with their counts from `Envelope Index`. While Mail has the
@@ -72,10 +82,9 @@ export function discoverMailFolders(
   mailRoot?: string,
   enabledAccountIds?: ReadonlySet<string>,
 ): Array<MailFolderSummary> {
-  if (lastRead.mailRoot !== mailRoot) lastRead = { mailRoot, folders: [] };
-  const found = findEnvelopeIndex(mailRoot);
+  if (lastRead.mailRoot !== mailRoot) lastRead = { mailRoot, fileStamp: undefined, folders: [] };
   try {
-    if (found !== undefined) lastRead = { mailRoot, folders: readMailFolders(found.indexPath) };
+    readFoldersAgain(mailRoot);
   } catch {
     void 0;
   }

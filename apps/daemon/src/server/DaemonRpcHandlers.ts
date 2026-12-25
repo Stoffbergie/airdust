@@ -12,6 +12,7 @@ import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
+import type { SnapshotParts } from "../store/SnapshotParts.ts";
 import { querySnoozeContext } from "../store/SnoozeContextQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
@@ -29,6 +30,7 @@ export interface DaemonRpcContext {
   readonly store: StoreDb;
   readonly dataDir: string;
   readonly searchLane: SearchLane;
+  readonly snapshotParts: SnapshotParts;
   readonly daemonVersion: string;
   readonly mode: "live" | "local-fixtures";
   readonly nowMs: () => number;
@@ -53,15 +55,18 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
 }
 
 const RPC_TABLE: Record<string, RpcHandler> = {
-  "workspace.snapshot": (ctx) => {
+  "workspace.snapshot": (ctx, { heldTags }) => {
     const now = ctx.nowMs();
     wakeDueSnoozedItems(ctx.store, now);
-    return queryWorkspaceSnapshot(ctx.store, {
+    const snapshot = queryWorkspaceSnapshot(ctx.store, {
       daemonVersion: ctx.daemonVersion,
       mode: ctx.mode,
       nowMs: now,
       liveSync: ctx.liveSyncState?.(),
+      parts: ctx.snapshotParts,
     });
+    if (typeof heldTags !== "object" || heldTags === null) return snapshot;
+    return ctx.snapshotParts.leaveOutHeld(snapshot, { ...heldTags });
   },
   ...INBOX_TRIAGE_RPC_HANDLERS,
   "inbox.hoverPeek": (ctx, p) =>
