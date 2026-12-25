@@ -40,29 +40,32 @@ export interface LiveSyncState {
   readonly failingSources: ReadonlyArray<ConfiguredSourceId>;
 }
 
+/** The answer to each invite. One given on any copy goes before a copy that still waits. */
 function queryRsvpById(db: DatabaseSync): Record<string, RsvpStatus> {
   const invites = sqlAll<{ readonly invite_id: string; readonly rsvp_status: RsvpStatus }>(
     db,
-    `SELECT invite_id, rsvp_status FROM calendar_events WHERE invite_id > ''`,
+    `SELECT invite_id, rsvp_status FROM calendar_events WHERE invite_id > ''
+     ORDER BY rsvp_status <> 'pending'`,
   );
   return Object.fromEntries(invites.map((invite) => [invite.invite_id, invite.rsvp_status]));
 }
 
-/** The next event of the coming days, or else of the rest of the month and two weeks after it. */
+/** Reads from last month into the next, so that copies of a moved event are seen together. */
 function queryNextUpcomingEvent(
   db: DatabaseSync,
   { mode, nowMs }: SnapshotOptions,
 ): WorkspaceSnapshot["nextUpcomingEvent"] {
   const useUtc = mode === "local-fixtures";
   const { year, monthIndex } = toWallClock(nowMs, useUtc);
-  const nextMonthMs = useUtc
-    ? Date.UTC(year, monthIndex + 1, 1)
-    : new Date(year, monthIndex + 1, 1).getTime();
-  const findBefore = (rangeEndMs: number) => {
-    const range = { rangeStartMs: nowMs - DAY_MS, rangeEndMs };
-    return findNextEvent(queryVisibleCalendarEvents(db, { ...range, mode, nowMs }), nowMs, useUtc);
-  };
-  return findBefore(nowMs + 2 * DAY_MS) ?? findBefore(nextMonthMs + 14 * DAY_MS);
+  const startOfMonth = (month: number) =>
+    useUtc ? Date.UTC(year, month, 1) : new Date(year, month, 1).getTime();
+  const events = queryVisibleCalendarEvents(db, {
+    rangeStartMs: startOfMonth(monthIndex) - 7 * DAY_MS,
+    rangeEndMs: startOfMonth(monthIndex + 1) + 14 * DAY_MS,
+    mode,
+    nowMs,
+  });
+  return findNextEvent(events, nowMs, useUtc);
 }
 
 function buildPermissionsState(
