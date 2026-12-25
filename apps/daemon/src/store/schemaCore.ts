@@ -18,6 +18,13 @@ CREATE TABLE IF NOT EXISTS accounts (
   meta_json TEXT NOT NULL DEFAULT '{}'
 );
 
+CREATE TABLE IF NOT EXISTS removed_accounts (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  chosen_name TEXT NOT NULL,
+  address TEXT
+);
+
 CREATE TABLE IF NOT EXISTS source_settings (
   id TEXT PRIMARY KEY,
   config_json TEXT NOT NULL,

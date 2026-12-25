@@ -3,6 +3,7 @@ import * as NodeCrypto from "node:crypto";
 
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { storeAccountsWithNames } from "../returningAccountNames.ts";
 import { buildSenderVisual } from "../teams/teamsParser.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
 import { classifyCalendarTone, upsertEventKitCalendarAccount } from "./eventKitProjection.ts";
@@ -259,10 +260,13 @@ function findRemovedRowIds(
 }
 
 function replaceCalendars(store: StoreDb, read: EventKitReadResult): void {
-  for (const calendar of read.calendars) {
-    upsertEventKitCalendarAccount(store, calendar);
-  }
   const present = new Set(read.calendars.map((calendar) => calendar.accountId));
+  storeAccountsWithNames(store, "calendar", {
+    presentIds: present,
+    storeAccounts: () => {
+      for (const calendar of read.calendars) upsertEventKitCalendarAccount(store, calendar);
+    },
+  });
   const known = sqlAll<{ readonly id: string }>(
     store.db,
     `SELECT id FROM accounts WHERE source = 'calendar'`,
