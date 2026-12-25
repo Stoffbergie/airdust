@@ -1,42 +1,43 @@
-// @effect-diagnostics globalDate:off
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { WITHOUT_CHAT_FILTER } from "./chatOutboxReconcile.ts";
-
-/** How long a message can still be cancelled before it goes out. */
-export const UNDO_GRACE_MS = 5_000;
 
 /** Why a queued mail has not left yet: Mail, or macOS on its behalf, has not answered Airdust. */
 export const WAITING_FOR_MAIL = "waiting_for_mail";
 
-const DUE_MAIL_FILTER = `state = 'pending_undo' AND created_at <= ? ${WITHOUT_CHAT_FILTER}`;
+/** Whether Mail answers: "quiet" when it was asked a while ago and still does not. */
+export type MailAnswer = () => "asked" | "quiet" | "answered";
 
-function hasDueMail(store: StoreDb, cutoffMs: number): boolean {
-  const row = sqlGet(store.db, `SELECT 1 FROM outbox WHERE ${DUE_MAIL_FILTER} LIMIT 1`, cutoffMs);
-  return row !== undefined;
+/** Whether a message in the outbox goes out with Mail. */
+export function isMail(kind: string, payload: Record<string, unknown>): boolean {
+  if (kind === "agent_draft_approve") return payload["kind"] === "mail";
+  return kind === "mail_new" || kind === "mail_reply";
 }
 
-function markDueMail(store: StoreDb, cutoffMs: number, isWaiting: boolean): void {
-  const note = isWaiting ? WAITING_FOR_MAIL : null;
-  const marked = store.db
-    .prepare(
-      `UPDATE outbox SET provider_ref = ? WHERE ${DUE_MAIL_FILTER} AND provider_ref IS NOT ?`,
-    )
-    .run(note, cutoffMs, note);
-  if (marked.changes > 0) store.bumpRevision();
+/** Whether something is queued that may go out with Mail. */
+export function hasQueuedMail(store: StoreDb): boolean {
+  const queued = sqlGet(
+    store.db,
+    `SELECT 1 FROM outbox WHERE state = 'pending_undo'
+       AND kind IN ('mail_new', 'mail_reply', 'agent_draft_approve') LIMIT 1`,
+  );
+  return store.allowSend && queued !== undefined;
 }
 
 /**
- * Whether the mail that is due has to stay queued, because Mail does not answer yet. It can still
- * be cancelled then, and says in the window what it waits for.
+ * Whether a mail has to stay queued because Mail does not answer yet. It can still be cancelled
+ * then, and after a while says in the window what it waits for.
  */
-export async function holdUnansweredMail(
+export function holdUnansweredMail(
   store: StoreDb,
-  isMailAnswering: () => Promise<boolean>,
-): Promise<boolean> {
-  const cutoffMs = Date.now() - UNDO_GRACE_MS;
-  if (!hasDueMail(store, cutoffMs)) return false;
-  const isWaiting = !(await isMailAnswering());
-  markDueMail(store, cutoffMs, isWaiting);
-  return isWaiting;
+  id: string,
+  checkMail: MailAnswer = () => "answered",
+): boolean {
+  const answer = checkMail();
+  if (answer === "quiet") {
+    const marked = store.db
+      .prepare(`UPDATE outbox SET provider_ref = ? WHERE id = ? AND provider_ref IS NULL`)
+      .run(WAITING_FOR_MAIL, id);
+    if (marked.changes > 0) store.bumpRevision();
+  }
+  return answer !== "answered";
 }

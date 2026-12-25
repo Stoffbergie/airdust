@@ -7,14 +7,10 @@ import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { settleFinishedMailMoves } from "../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { findEnvelopeIndex, type MailEnvelopeRecord } from "./mail/envelopeReader.ts";
+import type { MailEnvelopeRecord } from "./mail/envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mail/mailCursors.ts";
 import { renameFolderReplies } from "./mail/mailFolderEnvelope.ts";
-import {
-  type MailIndexContents,
-  readIndexFileStamp,
-  readMailIndex,
-} from "./mail/mailIndexContents.ts";
+import { type MailIndexContents, readMailIndex } from "./mail/mailIndexContents.ts";
 import {
   forgetMovedConversations,
   inGeneration,
@@ -30,11 +26,13 @@ import {
   type OpenedMailFile,
   openMailFile,
 } from "./mail/mailIngest.ts";
+import { findEnvelopeIndex, readIndexFileStamp } from "./mail/mailPaths.ts";
 import { removeStraySearchEntries } from "./mail/mailSearchRepair.ts";
 import {
   ensureMailAccount,
   inboxIdOfThread,
   makeThreadAndInboxIds,
+  readMailAccounts,
 } from "./mail/mailSyncHelpers.ts";
 import { type MailSyncPlan, planMailSync, readStoredMailRows } from "./mail/mailSyncPlan.ts";
 import {
@@ -55,12 +53,6 @@ interface LastMailSync {
 }
 
 const lastMailSyncs = new WeakMap<StoreDb, LastMailSync>();
-
-function readMailAccounts(store: StoreDb): string {
-  return JSON.stringify(
-    sqlAll(store.db, `SELECT id, label, address FROM accounts WHERE source = 'mail' ORDER BY id`),
-  );
-}
 
 /** Whether a message was stored without its whole text, or from a file Apple Mail has moved since. */
 function hasMissingBodies(store: StoreDb, index: MailIndexContents): boolean {
@@ -149,6 +141,7 @@ function applyAccounts(store: StoreDb, index: MailIndexContents, isFixture: bool
     ensureMailAccount(store, {
       accountId: account.accountId,
       accountAddress: account.email,
+      aliases: account.aliases,
       displayName: account.displayName,
       isPersonalHint: account.isPersonal,
       isFixture,

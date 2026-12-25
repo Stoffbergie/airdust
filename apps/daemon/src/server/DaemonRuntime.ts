@@ -7,6 +7,7 @@ import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { SearchLane } from "../store/SearchLane.ts";
+import { SnapshotParts } from "../store/SnapshotParts.ts";
 import { StoreDb } from "../store/StoreDb.ts";
 import { openAgentKey } from "./agentKey.ts";
 import { dispatchDaemonRpc } from "./DaemonRpcHandlers.ts";
@@ -35,6 +36,7 @@ export class DaemonRuntime {
   readonly mode: "live" | "local-fixtures";
   readonly store: StoreDb;
   readonly searchLane: SearchLane;
+  private readonly snapshotParts: SnapshotParts;
   private readonly agentCalls: LocalAgentCalls;
   readonly daemonVersion = "0.2.2";
   private readonly listeners = new Set<(revision: number) => void>();
@@ -55,6 +57,7 @@ export class DaemonRuntime {
       allowSend: initialAllowSend,
       macSecret: options.macSecret,
     });
+    this.snapshotParts = new SnapshotParts(this.store.tableChanges);
     if (options.macSecret === undefined) openAgentKey(this);
     const resolvedSafety = loadSafetyPolicy(this.store.db, this.mode, {
       allowSend: initialAllowSend,
@@ -73,7 +76,7 @@ export class DaemonRuntime {
       store: this.store,
       mode: this.mode,
       dataDir: this.dataDir,
-      isChatReady: () => this.liveSync?.isChatReady() ?? true,
+      heldChatSources: () => this.liveSync?.heldChatSources() ?? new Set(),
       onNotify: () => this.notifyListeners(),
     });
     if (this.mode === "live") {
@@ -137,6 +140,7 @@ export class DaemonRuntime {
         store: this.store,
         dataDir: this.dataDir,
         searchLane: this.searchLane,
+        snapshotParts: this.snapshotParts,
         daemonVersion: this.daemonVersion,
         mode: this.mode,
         nowMs: () => this.nowMs(),

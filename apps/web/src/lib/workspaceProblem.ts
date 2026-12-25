@@ -24,13 +24,12 @@ function describeConnectionProblem({ snapshot, connectionLost, loadError }: Work
 export function resolveWorkspaceProblem(ws: Workspace): WorkspaceProblem | null {
   const connectionProblem = describeConnectionProblem(ws);
   if (connectionProblem !== null) return { message: connectionProblem };
-  if (ws.snapshot?.unsentMail?.some((mail) => mail.state === "waiting") === true) {
-    return { message: WAITING_FOR_MAIL };
-  }
   const troubled = ws.sources.filter((entry) => entry.notice !== undefined);
   const lostAccess = troubled.find((entry) => entry.freshness === "permission_required");
   const signedOut = troubled.find((entry) => entry.freshness === "reconnect_required");
-  const source = lostAccess ?? signedOut ?? troubled[0];
+  const isMailWaiting = ws.snapshot?.unsentMail?.some((mail) => mail.state === "waiting");
+  const other = isMailWaiting ? { notice: WAITING_FOR_MAIL, freshness: undefined } : troubled[0];
+  const source = lostAccess ?? signedOut ?? other;
   if (source?.notice === undefined) return null;
   const openSetup = (step: SourceSetupId) => {
     ws.setSetupOrigin("settings");

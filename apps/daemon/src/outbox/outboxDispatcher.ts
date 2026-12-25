@@ -5,7 +5,7 @@ import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { type HeldKinds, heldKindsFilter, reconcileChatOutboxItem } from "./chatOutboxReconcile.ts";
+import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
 import type { SentCopyCheck } from "./heldMail.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
@@ -14,17 +14,18 @@ import {
   type OutboxDeliveryOutcome,
   verifyAgentDraftPolicy,
 } from "./outboxPolicy.ts";
-import { UNDO_GRACE_MS } from "./waitingMail.ts";
+import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
 
 export { type ClaimedOutboxRow };
 
+const DEFAULT_UNDO_GRACE_MS = 5_000;
 const MAX_BATCH_PER_TICK = 5;
 
 /** Injectable chat send adapter plugged into the single outbox dispatcher. */
 export type OutboxChatSender = (row: ClaimedOutboxRow) => Promise<OutboxDeliveryOutcome>;
 
 /** Options controlling one bounded outbox dispatch pass. */
-export interface OutboxDispatchOptions extends HeldKinds {
+export interface OutboxDispatchOptions {
   readonly mode: "live" | "local-fixtures";
   readonly dataDir: string;
   readonly runner: MailScriptRunner;
@@ -33,6 +34,8 @@ export interface OutboxDispatchOptions extends HeldKinds {
   readonly mailSender?: ((req: MailSendRequest) => Promise<OutboxDeliveryOutcome>) | undefined;
   readonly chatSender?: OutboxChatSender | undefined;
   readonly hasSentCopy?: SentCopyCheck | undefined;
+  readonly heldChatSources?: HeldChats | undefined;
+  readonly checkMail?: MailAnswer | undefined;
 }
 
 interface RawOutboxRow {
@@ -109,13 +112,16 @@ function tryClaimCandidate(
   store: StoreDb,
   row: RawOutboxRow,
   nowMs: number,
+  checkMail: MailAnswer | undefined,
 ): ClaimedOutboxRow | undefined {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const refusal = findRefusal(store, { accountId: row.account_id, kind: row.kind, payload });
   if (refusal !== undefined) return failPreClaimRow(store, row, payload, refusal);
+  if (isMail(row.kind, payload) && holdUnansweredMail(store, row.id, checkMail)) return undefined;
   const updated = store.db
     .prepare(
-      `UPDATE outbox SET state = 'dispatching', updated_at = ? WHERE id = ? AND state = 'pending_undo'`,
+      `UPDATE outbox SET state = 'dispatching', provider_ref = NULL, updated_at = ?
+       WHERE id = ? AND state = 'pending_undo'`,
     )
     .run(nowMs, row.id);
   if (updated.changes === 0) {
@@ -139,19 +145,17 @@ function claimNextEligibleRow(
     if (!store.allowSend) {
       return undefined;
     }
-    const cutoff = nowMs - (options.undoGraceMs ?? UNDO_GRACE_MS);
+    const cutoff = nowMs - (options.undoGraceMs ?? DEFAULT_UNDO_GRACE_MS);
     const candidates = sqlAll<RawOutboxRow>(
       store.db,
       `SELECT id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
-       WHERE state = 'pending_undo' AND created_at <= ? ${heldKindsFilter(options)}
-       ORDER BY created_at ASC
-       LIMIT ?`,
+       WHERE state = 'pending_undo' AND created_at <= ? ${withoutHeld(options.heldChatSources)}
+       ORDER BY created_at ASC`,
       cutoff,
-      MAX_BATCH_PER_TICK,
     );
     for (const row of candidates) {
-      const next = tryClaimCandidate(store, row, nowMs);
+      const next = tryClaimCandidate(store, row, nowMs, options.checkMail);
       if (next !== undefined) {
         store.bumpRevision();
         return next;
@@ -209,11 +213,7 @@ async function deliverSingleClaimedRow(
   row: ClaimedOutboxRow,
   options: OutboxDispatchOptions,
 ): Promise<OutboxDeliveryOutcome> {
-  const isMail =
-    row.kind === "mail_new" ||
-    row.kind === "mail_reply" ||
-    (row.kind === "agent_draft_approve" && row.payload["kind"] === "mail");
-  if (isMail) {
+  if (isMail(row.kind, row.payload)) {
     const earlier = checkEarlierSend(row, options.hasSentCopy);
     if (earlier !== undefined) return earlier;
     const req = buildRequestOrError(store, row);

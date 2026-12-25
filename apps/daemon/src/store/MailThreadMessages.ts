@@ -238,12 +238,13 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
     thread.accountId,
   );
   const { messages, locateFile } = readMailConversation(context, rows);
+  const accountAddresses = queryOwnMailAddresses(context.db, thread.accountId);
   const ownAddresses = queryOwnMailAddresses(context.db);
   const sentIds = new Set(messages.filter((live) => live.inSent).map((live) => live.rfcMessageId));
   const authorOf = (messageId: string, senderEmail: string) =>
     resolveMailAuthor(
       { senderEmail, inSent: sentIds.has(messageId) },
-      context.fallbackTo,
+      accountAddresses,
       ownAddresses,
     );
   const copies = pickCopies(messages);

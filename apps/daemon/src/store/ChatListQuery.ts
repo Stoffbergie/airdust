@@ -6,7 +6,7 @@ import { queryGroupAvatars } from "./chatAvatars.ts";
 import { WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
-import { readPersonPictureUrl } from "./personPictures.ts";
+import { readPictureUrls } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "./shownInChannel.ts";
@@ -191,6 +191,7 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
      WHERE c.kind = 'dm' AND c.is_included = 1
      ORDER BY last_activity_ms DESC NULLS LAST, c.id ASC`,
   );
+  const findPicture = readPictureUrls(db);
   return rows.map((r) => ({
     id: r.id,
     accountId: r.account_id,
@@ -201,8 +202,8 @@ export function queryDirectMessages(db: DatabaseSync, clock: ChatClock): Array<D
     email: r.value_norm ?? undefined,
     initials: isUnnamedChat(r.name) ? "" : (r.initials ?? r.name.slice(0, 2).toUpperCase()),
     tint: (r.tint ?? "a") as AvatarTint,
-    avatarUrl: r.avatar_url ?? readPersonPictureUrl(db, r.account_id, r.value_norm ?? ""),
-    groupAvatars: r.is_group === 1 ? queryGroupAvatars(db, r.id) : undefined,
+    avatarUrl: r.avatar_url ?? findPicture(r.account_id, r.value_norm ?? ""),
+    groupAvatars: r.is_group === 1 ? queryGroupAvatars(db, r.id, findPicture) : undefined,
     lastMessage: {
       atMs: r.last_activity_ms ?? 0,
       time: formatChatActivityTime(r.last_activity_ms, clock),

@@ -24,6 +24,12 @@ export function readPersonPresence(containerId: string): PersonPresence | undefi
   return isTooOld(containerId) ? undefined : seenByChat.get(containerId)?.presence;
 }
 
+/** Everyone's state as text, which differs as soon as one of them does. */
+export function describeAllPresence(): string {
+  const chats = [...seenByChat.keys()];
+  return chats.map((chat) => `${chat} ${readPersonPresence(chat) ?? ""}`).join("\n");
+}
+
 /** Remembers how the person in a one-to-one chat was seen just now. */
 export function rememberPersonPresence(containerId: string, presence: PersonPresence): void {
   seenByChat.set(containerId, { presence, atMs: Date.now() });
