@@ -2,7 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarEventView, SnoozeContextView, SnoozePresetView } from "@airdust/contracts";
-import { findOpenSlotHour, isAllDayLike } from "@airdust/shared/calendarLayout";
+import { findOpenSlotHour, isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
 import { formatClock, formatDayLabel, timeOnDay } from "@airdust/shared/inboxTime";
 
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
@@ -136,7 +136,7 @@ export function querySnoozeContext(db: DatabaseSync, clock: SnoozeClock): Snooze
     rangeEndMs: timeOnDay(nowMs, { dayOffset: LOOKAHEAD_DAYS }, useUtc),
     nowMs,
     mode: useUtc ? "local-fixtures" : "live",
-  });
+  }).filter(isAttended);
   const todayDay = useUtc ? new Date(nowMs).getUTCDate() : new Date(nowMs).getDate();
   const todayEvents = events.filter((event) => event.dayOfMonth === todayDay && !event.isAllDay);
   const nextFreeAt = findNextFreeAt(todayEvents, clock);

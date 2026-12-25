@@ -59,21 +59,26 @@ function findCallLink(text = ""): string | undefined {
   return listLinks(text).find((link) => joinsCall(unwrapLink(link)));
 }
 
-type CallLinkSource = Pick<CalendarEventView, "joinUrl" | "locationName" | "description">;
+type CallLinkSource = Pick<
+  CalendarEventView,
+  "joinUrl" | "locationName" | "description" | "isCancelled"
+>;
 
 /** Whether a text is nothing but the web address of a video call. */
 export function isVideoCallUrl(text: string | undefined): text is string {
   return ONLY_LINK_RE.test(text ?? "") && findCallLink(text) !== undefined;
 }
 
-/** The link that joins the video call of an event, from its link, location or notes. */
+/** The link that joins the call of an event, from its link, location or notes. None once cancelled. */
 export function findVideoCallUrl(ev: CallLinkSource): string | undefined {
+  if (ev.isCancelled) return undefined;
   return findCallLink(ev.joinUrl) ?? findCallLink(ev.locationName) ?? findCallLink(ev.description);
 }
 
-/** Whether the location of an event is nothing but the link that Join opens. */
+/** Whether the location of an event is nothing but the link that Join opens, or opened before. */
 export function isJoinLinkLocation(ev: CallLinkSource): boolean {
-  return isVideoCallUrl(ev.locationName) && findCallLink(ev.locationName) === findVideoCallUrl(ev);
+  const joinUrl = findVideoCallUrl({ ...ev, isCancelled: false });
+  return isVideoCallUrl(ev.locationName) && findCallLink(ev.locationName) === joinUrl;
 }
 
 /** Whether a text is a web or mail address that can be opened. */

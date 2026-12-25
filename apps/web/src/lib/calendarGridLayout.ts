@@ -1,9 +1,11 @@
-import { isAllDayLike } from "@airdust/shared/calendarLayout";
+import { isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
 
 import { toDateKey } from "./calendarDates.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
 
 const MIN_BLOCK_HOURS = 0.25;
+/** The part of the width that is left for meetings that are off, next to those that go on. */
+const UNATTENDED_SHARE = 0.2;
 
 export const HOURS_PER_DAY = 24;
 /** The hour lines of a day, midnight at both ends included. */
@@ -24,6 +26,39 @@ export function findOpeningHour(
   const starting = timedEvents.filter((ev) => toDateKey(ev.startAt, useUtc) === ev.dateKey);
   const opening = starting.length > 0 ? starting : timedEvents;
   return Math.min(8, ...opening.map((ev) => Math.floor(ev.startHour)));
+}
+
+/** Puts events next to each other within a part of the width of the day. */
+function placeInColumns(
+  events: ReadonlyArray<CalendarEventItem>,
+  { from, share }: { readonly from: number; readonly share: number },
+): Array<CalendarEventItem> {
+  const colEnds: Array<number> = [];
+  const placed = events.map((ev) => {
+    const freeCol = colEnds.findIndex((end) => end <= ev.startHour);
+    const col = freeCol === -1 ? colEnds.length : freeCol;
+    colEnds[col] = findVisibleEnd(ev);
+    return { ev, col };
+  });
+  const conflictColumns = colEnds.length / share;
+  return placed.map(({ ev, col }) => ({
+    ...ev,
+    conflictColumn: col + from * conflictColumns,
+    conflictColumns,
+  }));
+}
+
+function placeCluster(cluster: ReadonlyArray<CalendarEventItem>): Array<CalendarEventItem> {
+  const attended = cluster.filter(isAttended);
+  if (attended.length === 0 || attended.length === cluster.length) {
+    return placeInColumns(cluster, { from: 0, share: 1 });
+  }
+  const unattended = cluster.filter((ev) => !isAttended(ev));
+  const attendedShare = 1 - UNATTENDED_SHARE;
+  return [
+    ...placeInColumns(attended, { from: 0, share: attendedShare }),
+    ...placeInColumns(unattended, { from: attendedShare, share: UNATTENDED_SHARE }),
+  ].toSorted((a, b) => a.startHour - b.startHour);
 }
 
 /** Recomputes side-by-side overlap columns for timed events on a single day. */
@@ -49,30 +84,7 @@ export function recomputeVisibleOverlapColumns(
   }
   if (current.length > 0) clusters.push(current);
 
-  const out: Array<CalendarEventItem> = [];
-  for (const cluster of clusters) {
-    const colEnds: Array<number> = [];
-    const assigned: Array<{ readonly ev: CalendarEventItem; readonly col: number }> = [];
-    for (const ev of cluster) {
-      let col = colEnds.findIndex((end) => end <= ev.startHour);
-      if (col === -1) {
-        col = colEnds.length;
-        colEnds.push(findVisibleEnd(ev));
-      } else {
-        colEnds[col] = findVisibleEnd(ev);
-      }
-      assigned.push({ ev, col });
-    }
-    const cols = Math.max(1, colEnds.length);
-    for (const entry of assigned) {
-      out.push({
-        ...entry.ev,
-        conflictColumn: entry.col,
-        conflictColumns: cols,
-      });
-    }
-  }
-  return out;
+  return clusters.flatMap(placeCluster);
 }
 
 /** Partitions calendar events across visible period date keys into all-day vs timed buckets. */

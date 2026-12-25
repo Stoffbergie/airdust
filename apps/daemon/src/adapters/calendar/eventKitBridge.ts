@@ -36,6 +36,7 @@ export interface EventKitExportedEvent {
   readonly endMs: number;
   readonly isAllDay: boolean;
   readonly isRecurring?: boolean | undefined;
+  readonly isCancelled?: boolean | undefined;
   readonly canEdit?: boolean | undefined;
   readonly organizerName: string;
   readonly organizerEmail: string;

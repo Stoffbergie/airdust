@@ -33,11 +33,11 @@ export function dedupeCalendarEvents(
       ? existing.owningAccounts
       : [...existing.owningAccounts, event.accountId];
     const preferNext = existing.calendarId === "teams" && event.calendarId === "work";
-    const winner = preferNext ? event : existing;
+    const [winner, other] = preferNext ? [event, existing] : [existing, event];
     byKey.set(key, {
       ...winner,
       owningAccounts: mergedOwners,
-      joinUrl: winner.joinUrl ?? existing.joinUrl ?? event.joinUrl,
+      joinUrl: winner.joinUrl ?? (other.isCancelled ? undefined : other.joinUrl),
       linkedThreadId: winner.linkedThreadId ?? existing.linkedThreadId ?? event.linkedThreadId,
     });
   }
@@ -93,6 +93,11 @@ export function layoutCalendarDayEvents(
   return result;
 }
 
+/** Whether the event goes on and the reader has not declined it. */
+export function isAttended(ev: Pick<CalendarEventView, "isCancelled" | "rsvpStatus">): boolean {
+  return !ev.isCancelled && ev.rsvpStatus !== "declined";
+}
+
 /** Finds all events strictly overlapping `[startAt, endAt)` (boundary touches do not overlap). */
 export function findOverlappingEvents(
   target: { readonly id: string; readonly startAt: number; readonly endAt: number },
@@ -101,7 +106,7 @@ export function findOverlappingEvents(
   return candidates.filter(
     (other) =>
       other.id !== target.id &&
-      other.rsvpStatus !== "declined" &&
+      isAttended(other) &&
       !other.isAllDay &&
       other.startAt < target.endAt &&
       other.endAt > target.startAt,

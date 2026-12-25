@@ -41,6 +41,7 @@ export const CalendarEventView = Schema.Struct({
   durationMinutes: Schema.Number,
   isAllDay: Schema.Boolean,
   isRecurring: Schema.Boolean,
+  isCancelled: Schema.Boolean,
   canEdit: Schema.Boolean,
   onlyInAirdust: Schema.Boolean,
   past: Schema.Boolean,

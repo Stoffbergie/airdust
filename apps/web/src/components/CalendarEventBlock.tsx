@@ -1,5 +1,6 @@
 import { Video } from "lucide-react";
 
+import { isAttended } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { calendarEventCardStyle, isTentative } from "../lib/calendarColors.ts";
@@ -20,8 +21,8 @@ function eventColumnStyle(ev: CalendarEventItem) {
   };
 }
 
-function resolveEventStateClass(isDeclined: boolean, past: boolean): string {
-  if (isDeclined) return "line-through opacity-55";
+function resolveEventStateClass(attended: boolean, past: boolean): string {
+  if (!attended) return "line-through opacity-55";
   if (past) return "opacity-75";
   return "";
 }
@@ -40,7 +41,7 @@ function computeEventBlockState(
     readonly compact: boolean;
   },
 ) {
-  const isDeclined = ev.rsvpStatus === "declined";
+  const attended = isAttended(ev);
   const isPending = isTentative(ev);
   const isProposed = ev.rsvpStatus === "proposed";
   const topPx = Math.max(0, ev.startHour * options.hourHeight);
@@ -49,7 +50,7 @@ function computeEventBlockState(
   const isShort = ev.durationMinutes <= 30 || heightPx < 34;
   const { timeText, startOnly } = resolveEventTimeParts(ev, isProposed);
   return {
-    isDeclined,
+    attended,
     isPending,
     isProposed,
     topPx,
@@ -58,7 +59,7 @@ function computeEventBlockState(
     timeText,
     startOnly,
     borderClass: isPending ? "border-[1.5px] border-dashed" : "border",
-    stateClass: resolveEventStateClass(isDeclined, ev.past),
+    stateClass: resolveEventStateClass(attended, ev.past),
     paddingClass: options.compact ? "px-1.5 py-1" : "px-2.5 py-1.5",
     layoutClass: isShort
       ? "flex items-center justify-between gap-1.5"
@@ -69,13 +70,13 @@ function computeEventBlockState(
 function EventStatusLeading({
   colorHex,
   isPending,
-  isDeclined,
+  attended,
 }: {
   readonly colorHex: string;
   readonly isPending: boolean;
-  readonly isDeclined: boolean;
+  readonly attended: boolean;
 }) {
-  const dotColor = isDeclined ? "var(--ev-past-dot)" : colorHex;
+  const dotColor = attended ? colorHex : "var(--ev-past-dot)";
   if (isPending) {
     return (
       <span
@@ -147,7 +148,7 @@ export function CalendarEventBlock({
   const cardStyle = calendarEventCardStyle(calendarColor, {
     past: ev.past,
     pending: st.isPending,
-    declined: st.isDeclined,
+    attended: st.attended,
   });
 
   return (
@@ -173,7 +174,7 @@ export function CalendarEventBlock({
             <EventStatusLeading
               colorHex={calendarColor}
               isPending={st.isPending}
-              isDeclined={st.isDeclined}
+              attended={st.attended}
             />
             {!compact && (
               <span className="shrink-0 text-[11.5px] font-medium tabular-nums opacity-75">

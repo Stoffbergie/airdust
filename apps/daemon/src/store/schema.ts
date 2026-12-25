@@ -42,6 +42,7 @@ const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCA
 const ADDED_COLUMNS = [
   { table: "activity_log", column: "target_account_id", type: "TEXT" },
   { table: "calendar_events", column: "can_edit", type: "INTEGER NOT NULL DEFAULT 1" },
+  { table: "calendar_events", column: "is_cancelled", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "calendar_events", column: "is_recurring", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "local_calendar_overrides", column: "provider_base", type: "TEXT" },
   { table: "local_triage_intent", column: "seen_arrived_at", type: "INTEGER" },

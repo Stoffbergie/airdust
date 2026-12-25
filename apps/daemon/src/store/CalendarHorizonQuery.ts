@@ -5,6 +5,7 @@ import type { CalendarEventView, RsvpHorizonView } from "@airdust/contracts";
 import {
   findOpenSlotHour,
   findOverlappingEvents,
+  isAttended,
   isSameOccurrence,
 } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
@@ -45,6 +46,7 @@ function buildHorizonLaneBlocks(
     .filter(
       (ev) =>
         !ev.isAllDay &&
+        !ev.isCancelled &&
         ev.startHour + ev.durationMinutes / 60 > windowStartHour &&
         ev.startHour < windowEndHour,
     )
@@ -74,7 +76,7 @@ function resolveSuggestedSlot(
   const durationMinutes = Math.round((target.endAt - target.startAt) / 60_000);
   const openHour = findOpenSlotHour({
     busy: dayEvents
-      .filter((ev) => ev.id !== target.id && ev.rsvpStatus !== "declined" && !ev.isAllDay)
+      .filter((ev) => ev.id !== target.id && isAttended(ev) && !ev.isAllDay)
       .map((ev) => ({ startHour: ev.startHour, durationMinutes: ev.durationMinutes })),
     durationMinutes,
     windowStartHour: Math.max(earliestFutureHour, window.windowStartHour),
@@ -179,7 +181,7 @@ export function queryRsvpHorizon(
     rangeStartMs: startMs,
     rangeEndMs: endMs,
   });
-  const copy = sameDay.find((ev) => isSameOccurrence(ev, event));
+  const copy = sameDay.find((ev) => isSameOccurrence(ev, event) && !ev.isCancelled);
   const others = sameDay.filter((ev) => !isSameOccurrence(ev, event));
   return {
     ...buildHorizonContext(target, [...others, target], nowMs, useUtc),
