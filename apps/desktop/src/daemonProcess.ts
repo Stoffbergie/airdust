@@ -2,6 +2,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
@@ -42,14 +43,14 @@ function readTokenFile(dataDir: string, filename: string): string | null {
   }
 }
 
-function computeBinaryBuildId(binaryPath: string): string | null {
+/** Reads and hashes in two steps that leave the main thread free to open the window. */
+async function computeBinaryBuildId(binaryPath: string): Promise<string | null> {
   try {
-    if (!NodeFS.existsSync(binaryPath)) {
-      return null;
-    }
-    const hash = NodeCrypto.createHash("sha256");
-    hash.update(NodeFS.readFileSync(binaryPath));
-    return hash.digest("hex").slice(0, 16);
+    await using file = await NodeFSP.open(binaryPath);
+    const { size } = await file.stat();
+    const { buffer } = await file.read(Buffer.allocUnsafeSlow(size), 0, size, 0);
+    const digest = await NodeCrypto.subtle.digest("SHA-256", buffer);
+    return Buffer.from(digest).toString("hex").slice(0, 16);
   } catch {
     return null;
   }
@@ -207,10 +208,12 @@ export async function ensureDaemonRunning(options: {
     override: process.env["AIRDUST_DATA_DIR"],
   });
   const port = Number(process.env["AIRDUST_PORT"] ?? DEFAULT_PORT);
-  const expectedBuildId = computeBinaryBuildId(options.daemonBinaryPath);
   const existingToken = readTokenFile(dataDir, "ui.token");
   const existingConfirmToken = readTokenFile(dataDir, "confirm.token");
-  const health = await fetchDaemonHealth(port);
+  const [expectedBuildId, health] = await Promise.all([
+    computeBinaryBuildId(options.daemonBinaryPath),
+    fetchDaemonHealth(port),
+  ]);
   if (existingToken !== null) {
     if (existingConfirmToken !== null && isMatchingHealth(health, expectedBuildId)) {
       return { port, uiToken: existingToken, confirmToken: existingConfirmToken, dataDir };
