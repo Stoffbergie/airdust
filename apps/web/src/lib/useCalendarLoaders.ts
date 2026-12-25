@@ -11,14 +11,21 @@ const MAX_CACHED_MONTHS = 12;
 
 interface LoadedMonth {
   readonly revision: number;
+  /** Loaded before it was on screen. */
+  readonly isAhead: boolean;
   readonly events: ReadonlyArray<CalendarEventView>;
 }
 
 type MonthEvents = ReadonlyMap<string, LoadedMonth>;
 
-/** Keeps the newest answer for a month, in whichever order they come. */
+/**
+ * Keeps the newest answer for a month. One loaded ahead can come late, so it replaces older ones
+ * only.
+ */
 function rememberMonth(cache: MonthEvents, monthKey: string, month: LoadedMonth): MonthEvents {
-  if ((cache.get(monthKey)?.revision ?? 0) > month.revision) return cache;
+  const knownRevision = cache.get(monthKey)?.revision ?? -1;
+  const isKept = month.isAhead ? knownRevision < month.revision : knownRevision <= month.revision;
+  if (!isKept) return cache;
   const kept = [...cache].filter(([key]) => key !== monthKey).slice(1 - MAX_CACHED_MONTHS);
   return new Map([...kept, [monthKey, month]]);
 }
@@ -78,8 +85,9 @@ function useCalendarMonthEvents(options: {
     return loadMonth(
       { fromDateKey, dayCount, isAhead: isPreload },
       (events) => {
-        setCache((prev) => rememberMonth(prev, fromDateKey, { revision, events }));
-        setFailedMonth(undefined);
+        const loaded = { revision, isAhead: isPreload, events };
+        setCache((prev) => rememberMonth(prev, fromDateKey, loaded));
+        setFailedMonth((failed) => (failed === fromDateKey ? undefined : failed));
       },
       () => setFailedMonth(active ? fromDateKey : undefined),
     );
@@ -93,7 +101,7 @@ function useCalendarMonthEvents(options: {
   useEffect(() => {
     if (!active || neighbourToLoad === undefined) return;
     return loadMonth({ fromDateKey: neighbourToLoad, dayCount, isAhead: true }, (events) =>
-      setCache((prev) => rememberMonth(prev, neighbourToLoad, { revision, events })),
+      setCache((prev) => rememberMonth(prev, neighbourToLoad, { revision, isAhead: true, events })),
     );
   }, [active, neighbourToLoad, dayCount, revision]);
 
