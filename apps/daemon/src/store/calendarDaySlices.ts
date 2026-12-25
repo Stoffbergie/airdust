@@ -1,9 +1,11 @@
 // @effect-diagnostics globalDate:off
-import type { CalendarEventView } from "@airdust/contracts";
+import type { CalendarEventView, WorkspaceSnapshot } from "@airdust/contracts";
 import { isAllDayLike } from "@airdust/shared/calendarLayout";
+import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { formatHour } from "./queryRows.ts";
 
+const JOIN_LATE_MS = 15 * 60_000;
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_NAMES = [
   "Jan",
@@ -96,25 +98,37 @@ export function sliceEventByDay(
   return slices;
 }
 
-/** The next timed event that has yet to start, with the day named when it is not today. */
+/**
+ * The next timed event, with the day named when it is not today. One that has just started still
+ * counts, for whoever is late.
+ */
 export function findNextEvent(
   events: ReadonlyArray<CalendarEventView>,
   nowMs: number,
   useUtc: boolean,
-): { readonly title: string; readonly timeLabel: string } | undefined {
+): WorkspaceSnapshot["nextUpcomingEvent"] {
   const next = events.find(
-    (ev) => ev.startAt > nowMs && ev.rsvpStatus !== "declined" && !ev.isAllDay,
+    (ev) =>
+      ev.startAt > nowMs - JOIN_LATE_MS &&
+      ev.endAt > nowMs &&
+      ev.rsvpStatus !== "declined" &&
+      !ev.isAllDay,
   );
   if (next === undefined) return undefined;
+  const shown = {
+    title: next.title,
+    hasStarted: next.startAt <= nowMs,
+    joinUrl: findVideoCallUrl(next),
+  };
   const start = toWallClock(next.startAt, useUtc);
   const time = formatHour(start.hour);
   if (start.dateKey === toWallClock(nowMs, useUtc).dateKey) {
-    return { title: next.title, timeLabel: time };
+    return { ...shown, timeLabel: time };
   }
   const tomorrow = toWallClock(startOfDay(nowMs, useUtc, 1), useUtc);
   const day =
     start.dateKey === tomorrow.dateKey
       ? "tomorrow"
       : `on ${start.dayLabel} ${String(start.day)} ${start.monthLabel}`;
-  return { title: next.title, timeLabel: `${time} ${day}` };
+  return { ...shown, timeLabel: `${time} ${day}` };
 }

@@ -120,6 +120,8 @@ export const WorkspaceSnapshot = Schema.Struct({
     Schema.Struct({
       title: Schema.String,
       timeLabel: Schema.String,
+      hasStarted: Schema.Boolean,
+      joinUrl: Schema.optional(Schema.String),
     }),
   ),
 });

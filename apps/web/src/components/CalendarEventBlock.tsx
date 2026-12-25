@@ -3,6 +3,7 @@ import { Video } from "lucide-react";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { calendarEventCardStyle, isTentative } from "../lib/calendarColors.ts";
+import { openExternalLink } from "../lib/desktopHost.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
 
 export const CALENDAR_HOUR_HEIGHT = 84;
@@ -107,14 +108,6 @@ function EventStatusTrailing({
   if (compact) return null;
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
-      {findVideoCallUrl(ev) !== undefined && ev.rsvpStatus !== "pending" && (
-        <Video
-          size={12}
-          strokeWidth={2}
-          className={`opacity-65 ${isPending ? "@max-[140px]:hidden" : ""}`}
-          aria-hidden="true"
-        />
-      )}
       {isPending && (
         <span className="text-[11px] font-semibold opacity-80">
           {ev.rsvpStatus === "maybe" ? "Maybe" : "Pending"}
@@ -143,6 +136,7 @@ export function CalendarEventBlock({
   readonly onClick: () => void;
 }) {
   const st = computeEventBlockState(ev, { hourHeight, compact });
+  const joinUrl = compact || ev.rsvpStatus === "pending" ? undefined : findVideoCallUrl(ev);
   const cardStyle = calendarEventCardStyle(calendarColor, {
     past: ev.past,
     pending: st.isPending,
@@ -150,58 +144,72 @@ export function CalendarEventBlock({
   });
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={`${ev.title} (${st.timeText})`}
+    <div
+      className="absolute"
       style={{
         top: `${String(st.topPx)}px`,
         height: `${String(st.heightPx)}px`,
         ...eventColumnStyle(ev),
-        ...cardStyle,
       }}
-      className={`@container absolute cursor-pointer overflow-hidden rounded-[7px] text-left transition-all duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass}`}
     >
-      <div
-        className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}
+      <button
+        type="button"
+        onClick={onClick}
+        title={`${ev.title} (${st.timeText})`}
+        style={cardStyle}
+        className={`@container h-full w-full cursor-pointer overflow-hidden rounded-[7px] text-left transition-all duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "pr-9"}`}
       >
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <EventStatusLeading
-            colorHex={calendarColor}
-            isPending={st.isPending}
-            isDeclined={st.isDeclined}
-          />
-          {!compact && (
-            <span className="shrink-0 text-[11.5px] font-medium tabular-nums opacity-75">
-              {st.startOnly}
+        <div
+          className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}
+        >
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <EventStatusLeading
+              colorHex={calendarColor}
+              isPending={st.isPending}
+              isDeclined={st.isDeclined}
+            />
+            {!compact && (
+              <span className="shrink-0 text-[11.5px] font-medium tabular-nums opacity-75">
+                {st.startOnly}
+              </span>
+            )}
+            <span
+              className={`truncate font-semibold tracking-[-0.01em] ${
+                compact ? "text-[11.5px] leading-[14px]" : "text-[13px] leading-[17px]"
+              }`}
+            >
+              {ev.title}
             </span>
-          )}
+          </span>
+          <EventStatusTrailing
+            ev={ev}
+            isPending={st.isPending}
+            isProposed={st.isProposed}
+            compact={compact}
+          />
+        </div>
+        {!st.isShort && (
           <span
-            className={`truncate font-semibold tracking-[-0.01em] ${
-              compact ? "text-[11.5px] leading-[14px]" : "text-[13px] leading-[17px]"
+            className={`truncate opacity-75 ${
+              compact
+                ? "pl-3 text-[10.5px] leading-3.5 tabular-nums"
+                : "pl-3.5 text-[11.5px] leading-4"
             }`}
           >
-            {ev.title}
+            {compact ? st.startOnly : ev.detail}
           </span>
-        </span>
-        <EventStatusTrailing
-          ev={ev}
-          isPending={st.isPending}
-          isProposed={st.isProposed}
-          compact={compact}
-        />
-      </div>
-      {!st.isShort && (
-        <span
-          className={`truncate opacity-75 ${
-            compact
-              ? "pl-3 text-[10.5px] leading-3.5 tabular-nums"
-              : "pl-3.5 text-[11.5px] leading-4"
-          }`}
+        )}
+      </button>
+      {joinUrl !== undefined && (
+        <button
+          type="button"
+          aria-label={`Join ${ev.title}`}
+          onClick={() => openExternalLink(joinUrl)}
+          className={`absolute right-1.5 ${st.isShort ? "inset-y-0 my-auto" : "top-[5px]"} inline-flex h-[18px] w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink opacity-65 hover:bg-surface-selected hover:opacity-100`}
         >
-          {compact ? st.startOnly : ev.detail}
-        </span>
+          <Video size={12} strokeWidth={2} />
+        </button>
       )}
-    </button>
+    </div>
   );
 }

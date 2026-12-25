@@ -7,6 +7,7 @@ import {
   findOverlappingEvents,
   isSameOccurrence,
 } from "@airdust/shared/calendarLayout";
+import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { sliceEventByDay, startOfDay, toWallClock } from "./calendarDaySlices.ts";
 import { queryCalendarEvent, queryCalendarEvents } from "./CalendarQueries.ts";
@@ -131,7 +132,7 @@ function buildHorizonContext(
     rsvpCapability: target.rsvpCapability,
     organizerName: target.organizerName ?? "Organizer",
     organizerEmail: target.organizerEmail ?? "",
-    joinUrl: target.joinUrl,
+    joinUrl: findVideoCallUrl(target),
     linkedThreadId: target.linkedThreadId,
     windowStartHour,
     windowEndHour,
