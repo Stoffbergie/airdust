@@ -81,8 +81,9 @@ export class SnapshotParts {
       const tag = this.kept.get(name)?.tag;
       return tag !== undefined && heldTags[name] === tag;
     };
+    const withValue = [...this.kept].filter(([, { value }]) => value !== undefined);
     return {
-      tags: Object.fromEntries([...this.kept].map(([name, { tag }]) => [name, tag])),
+      tags: Object.fromEntries(withValue.map(([name, { tag }]) => [name, tag])),
       changed: Object.fromEntries(Object.entries(snapshot).filter(([name]) => !isHeld(name))),
     };
   }

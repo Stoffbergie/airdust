@@ -220,6 +220,10 @@ export function queryWorkspaceSnapshot(
     ...readChatLists(db, options),
     ...readInbox(db, accounts, options),
     ...readContactsAndDrafts(db, options),
-    nextUpcomingEvent: queryNextUpcomingEvent(db, options),
+    nextUpcomingEvent: parts.read("nextUpcomingEvent", nowMs, {
+      inputs: [describeDay(options)],
+      read: () => queryNextUpcomingEvent(db, options),
+      changesAtMs: () => nextMinuteMs(nowMs),
+    }),
   };
 }
