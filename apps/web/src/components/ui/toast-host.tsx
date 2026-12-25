@@ -18,7 +18,9 @@ function useLeavesBehindOtherWindow(id: string, durationMs: number) {
   useEffect(() => {
     let timer = 0;
     const leave = () => {
-      if (toastRef.current?.matches(":hover, :focus-within")) startTimer();
+      const element = toastRef.current;
+      const isHeld = element?.matches(":hover") || element?.contains(document.activeElement);
+      if (isHeld) startTimer();
       else toast.dismiss(id);
     };
     const startTimer = () => {
@@ -69,7 +71,7 @@ export function ToastHost() {
       align="center"
       maxVisible={3}
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 top-[62px] z-[90] mx-auto flex w-fit max-w-[calc(100vw-24px)] translate-none flex-col items-center gap-2"
+      className="pointer-events-none fixed inset-x-0 top-[62px] mx-auto flex w-fit max-w-[calc(100vw-24px)] translate-none flex-col items-center gap-2"
     >
       {(entry) => <HostedToast key={entry.id} entry={entry} />}
     </ToastRegion>
