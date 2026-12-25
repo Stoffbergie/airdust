@@ -137,6 +137,12 @@ export function matchPaletteUtilities(query: string): PaletteUtilityMatches {
   };
 }
 
+/** Whether a query lists a command, also when the search itself finds nothing. */
+export function hasPaletteUtility(query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return UTILITY_COMMANDS.some((entry) => isNamedByQuery(entry, q) || isRelatedToQuery(entry, q));
+}
+
 export function computePaletteOffsets(
   result: GlobalSearchResponse | null,
   utilities: PaletteUtilityMatches,

@@ -156,7 +156,7 @@ function usePaletteRows(options: PaletteRowsOptions) {
     flatActions,
     activeIndex,
     displayedResult,
-    isLoading,
+    searchedQuery: searchState.query,
     hasFailed: searchState.query === trimmed && searchState.error,
     hoverIndex,
     moveSelection,
@@ -230,7 +230,8 @@ export function CommandPaletteModal({
         {trimmed.length > 0 ? (
           <CommandPaletteHits
             query={trimmed}
-            loading={rows.isLoading}
+            searchedQuery={rows.searchedQuery}
+            loading={rows.searchedQuery !== trimmed}
             error={rows.hasFailed}
             result={rows.displayedResult}
             utilities={rows.utilities}
