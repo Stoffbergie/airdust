@@ -7,6 +7,7 @@ import {
   isLink,
   isVideoCallUrl,
 } from "@airdust/shared/calendarLinks";
+import { dropMeetNotice } from "@airdust/shared/eventNotes";
 
 import { openExternalLink } from "../lib/desktopHost.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
@@ -34,8 +35,7 @@ function collectPlainText(node: Node, out: Array<string>): void {
 }
 
 function cleanEventDescription(raw: string): string {
-  const withoutMeetBoilerplate = raw.replace(/-::~:~::~[\s\S]*?::~:~::-\s*/g, "");
-  const doc = new DOMParser().parseFromString(withoutMeetBoilerplate, "text/html");
+  const doc = new DOMParser().parseFromString(dropMeetNotice(raw), "text/html");
   const parts: Array<string> = [];
   collectPlainText(doc.body, parts);
   return parts
