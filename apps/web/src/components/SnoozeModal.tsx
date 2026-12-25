@@ -103,7 +103,8 @@ function SnoozeBusyStrip({ context }: { readonly context: SnoozeContextView | nu
 
 /**
  * Anchored Snooze popover (`01d`, `11`) pinned below the reader Snooze clock with no dimmed
- * backdrop scrim, a compact 6px availability strip, and `Pick date & time…`.
+ * backdrop scrim, a compact 6px availability strip, and `Pick date & time…`. It appears with its
+ * times in place, and without them only when they take a while.
  */
 export function SnoozeModal({ context, onPick, onClose }: SnoozeModalProps) {
   const [pickingCustom, setPickingCustom] = useState(false);
@@ -157,7 +158,9 @@ export function SnoozeModal({ context, onPick, onClose }: SnoozeModalProps) {
       open
       tabIndex={-1}
       aria-label="Snooze until"
-      className="airdust-popover-enter fixed top-[52px] right-[44px] left-auto z-50 m-0 w-[310px] overflow-hidden rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-popover)] outline-none"
+      className={`fixed top-[52px] right-[44px] left-auto z-50 m-0 w-[310px] overflow-hidden rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-popover)] outline-none ${
+        isLoaded ? "" : "airdust-late"
+      }`}
     >
       <div className="flex items-center justify-between px-3.5 pt-3 pb-2">
         <span className="text-[12.5px] font-semibold text-ink">Snooze until</span>
