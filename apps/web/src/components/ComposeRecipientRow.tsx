@@ -30,13 +30,14 @@ export function ComposeRecipientRow(props: {
   readonly children?: ReactNode;
 }) {
   const [showList, setShowList] = useState(false);
-  const [activeIdx, setActiveIdx] = useState(0);
+  const [chosenIdx, setChosenIdx] = useState(0);
   const [movedCursor, setCursor] = useState<number>();
   const cursor = movedCursor ?? props.value.length;
   const ownRef = useRef<HTMLInputElement>(null);
   const inputRef = props.inputRef ?? ownRef;
   const query = currentRecipientQuery(props.value, cursor);
   const matches = showList ? findContacts(props.contacts, query) : [];
+  const activeIdx = Math.min(chosenIdx, matches.length - 1);
 
   const choose = (contact: ContactSuggestionView | undefined) => {
     if (contact === undefined) return;
@@ -51,10 +52,10 @@ export function ComposeRecipientRow(props: {
     const completesName = event.key === "Tab" && !event.shiftKey && !query.includes("@");
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIdx((prev) => (prev + 1) % matches.length);
+      setChosenIdx((activeIdx + 1) % matches.length);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIdx((prev) => (prev - 1 + matches.length) % matches.length);
+      setChosenIdx((activeIdx - 1 + matches.length) % matches.length);
     } else if (event.key === "Enter" || completesName) {
       event.preventDefault();
       choose(matches[activeIdx]);
@@ -77,14 +78,14 @@ export function ComposeRecipientRow(props: {
           onBlur={() => setShowList(false)}
           onSelect={(e) => {
             const next = e.currentTarget.selectionStart ?? props.value.length;
-            if (next !== cursor) setActiveIdx(0);
+            if (next !== cursor) setChosenIdx(0);
             setCursor(next);
           }}
           onChange={(e) => {
             props.onChange(e.target.value);
             setCursor(e.target.selectionStart ?? e.target.value.length);
             setShowList(true);
-            setActiveIdx(0);
+            setChosenIdx(0);
           }}
           onKeyDown={handleKeyDown}
           placeholder="Recipient name or email..."
