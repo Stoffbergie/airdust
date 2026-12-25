@@ -26,6 +26,7 @@ import {
   type OpenedMailFile,
   openMailFile,
 } from "./mail/mailIngest.ts";
+import type { ResolvedAppleMailAccount } from "./mail/mailMetadata.ts";
 import { findEnvelopeIndex, readIndexFileStamp } from "./mail/mailPaths.ts";
 import { removeStraySearchEntries } from "./mail/mailSearchRepair.ts";
 import {
@@ -131,16 +132,22 @@ function* inSteps<T>(
   }
 }
 
+/** The address of an account in lower case, or nothing when it is only a guess. */
+function readOwnAddress(account: ResolvedAppleMailAccount | undefined): string | null {
+  return account === undefined || account.isEmailGuessed ? null : account.email.toLowerCase();
+}
+
 function applyAccounts(store: StoreDb, index: MailIndexContents, isFixture: boolean): void {
   const markOwnAddress = store.db.prepare(
-    `UPDATE identity_endpoints SET is_self = (subject_id = :address)
-     WHERE account_id = :accountId AND source = 'mail' AND is_self <> (subject_id = :address)`,
+    `UPDATE identity_endpoints SET is_self = (subject_id IS :address)
+     WHERE account_id = :accountId AND source = 'mail' AND is_self <> (subject_id IS :address)`,
   );
   for (const account of index.accounts.values()) {
-    markOwnAddress.run({ address: account.email.toLowerCase(), accountId: account.accountId });
+    markOwnAddress.run({ address: readOwnAddress(account), accountId: account.accountId });
     ensureMailAccount(store, {
       accountId: account.accountId,
       accountAddress: account.email,
+      isAddressGuessed: account.isEmailGuessed,
       aliases: account.aliases,
       displayName: account.displayName,
       isPersonalHint: account.isPersonal,
@@ -227,7 +234,7 @@ function* applyPlan(
     ingestMailMessage(store, {
       env,
       file,
-      ownAddress: index.accounts.get(env.accountId)?.email ?? "",
+      ownAddress: readOwnAddress(index.accounts.get(env.accountId)),
       isFixture: options.isFixture ?? false,
     });
   const reflag = store.db.prepare(`UPDATE items SET flags_mask = ? WHERE id = ?`);
