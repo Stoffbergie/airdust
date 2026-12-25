@@ -99,7 +99,7 @@ function ChatList(props: {
       onFocus={(event) => setFocusedId(chatIdAt(event))}
       onClick={returnToOpenChat}
       onKeyDownCapture={noteTypedName}
-      className="flex-1 overflow-y-auto px-2 py-2 outline-none select-none [overflow-anchor:none]"
+      className="flex-1 overflow-y-auto px-2 py-[8px] outline-none select-none [overflow-anchor:none]"
     >
       <WindowedRows
         count={chats.length}
