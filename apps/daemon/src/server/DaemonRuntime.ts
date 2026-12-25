@@ -76,7 +76,7 @@ export class DaemonRuntime {
       store: this.store,
       mode: this.mode,
       dataDir: this.dataDir,
-      isChatReady: () => this.liveSync?.isChatReady() ?? true,
+      heldChatSources: () => this.liveSync?.heldChatSources() ?? new Set(),
       onNotify: () => this.notifyListeners(),
     });
     if (this.mode === "live") {

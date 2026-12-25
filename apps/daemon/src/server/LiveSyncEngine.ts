@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off globalTimers:off
+import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
 import {
   type ChatConnectResult,
   connectChatSource,
@@ -40,7 +41,7 @@ export class LiveSyncEngine {
   private mailReingestRequests = 0;
   private mailReingestsDone = 0;
   private chatSyncInFlight = false;
-  private chatReconnected = false;
+  private readonly heldChats: Set<ChatSourceId>;
   private lastChatSyncAtMs = 0;
   private fullDiskAccess = probeFullDiskAccess("live");
   private firstSyncDone: boolean;
@@ -48,6 +49,7 @@ export class LiveSyncEngine {
 
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
+    this.heldChats = new Set(options.intervalMs > 0 ? ["teams", "slack"] : []);
     this.firstSyncDone = hasFinishedFirstSync(options.store);
     this.calendar = new CalendarSync({
       store: options.store,
@@ -82,9 +84,9 @@ export class LiveSyncEngine {
     };
   }
 
-  /** False until the chat sign-ins were read after launch; a message sent before would fail. */
-  isChatReady(): boolean {
-    return this.options.intervalMs <= 0 || this.chatReconnected;
+  /** Sources whose sign-ins were not read yet after launch; a message sent before would fail. */
+  heldChatSources(): ReadonlySet<ChatSourceId> {
+    return this.heldChats;
   }
 
   /** Resolves once a provider pass that began after this call has finished. */
@@ -176,14 +178,16 @@ export class LiveSyncEngine {
     this.chatSyncInFlight = true;
     this.lastChatSyncAtMs = now;
     try {
-      await syncChatProviders(this.options.store, this.notifyUnlessStopped);
+      await syncChatProviders(this.options.store, {
+        onChanged: this.notifyUnlessStopped,
+        onSignInsRead: (source) => {
+          if (this.heldChats.delete(source)) void this.options.runOutboxTick();
+        },
+      });
     } catch (err) {
       reportSyncError("chat", err);
     } finally {
       this.chatSyncInFlight = false;
-      const wasReconnecting = !this.chatReconnected;
-      this.chatReconnected = true;
-      if (wasReconnecting) void this.options.runOutboxTick();
     }
   }
 }
