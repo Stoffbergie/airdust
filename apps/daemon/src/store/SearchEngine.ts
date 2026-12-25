@@ -54,6 +54,7 @@ interface RawFtsRow extends StoredMailIdentity, ChatSenderRow {
   readonly container_id: string | null;
   readonly parent_item_id: string | null;
   readonly workspace_name: string | null;
+  readonly chat_name: string | null;
   readonly inbox_id: string | null;
   readonly sender_name: string;
   readonly sender_initials: string;
@@ -97,7 +98,7 @@ function describeOrigin(ctx: SearchContext, row: RawFtsRow): string {
 function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): SearchHitView {
   const isChat = row.source === "teams" || row.source === "slack";
   const targetSection = isChat ? "chats" : "inbox";
-  const title = row.subject.length > 0 ? row.subject : row.snippet.slice(0, 60);
+  const title = (isChat ? row.chat_name : row.subject) || row.snippet.slice(0, 60);
   return {
     id: row.id,
     kind: inferHitKind(row.source),
@@ -130,6 +131,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
 const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id, i.global_key, i.container_id,
   i.parent_item_id,
   (SELECT c.workspace_name FROM containers c WHERE c.id = i.container_id) AS workspace_name,
+  (SELECT c.name FROM containers c WHERE c.id = i.container_id) AS chat_name,
   (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id,
   i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
   i.sender_subject_id, (i.flags_mask & 8) != 0 AS is_self,
