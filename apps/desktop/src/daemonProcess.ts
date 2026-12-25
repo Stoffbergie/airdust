@@ -48,8 +48,14 @@ async function computeBinaryBuildId(binaryPath: string): Promise<string | null> 
   try {
     await using file = await NodeFSP.open(binaryPath);
     const { size } = await file.stat();
-    const { buffer } = await file.read(Buffer.allocUnsafeSlow(size), 0, size, 0);
-    const digest = await NodeCrypto.subtle.digest("SHA-256", buffer);
+    const binary = Buffer.allocUnsafeSlow(size);
+    let length = 0;
+    let bytesRead = -1;
+    while (length < size && bytesRead !== 0) {
+      ({ bytesRead } = await file.read(binary, length, size - length, length));
+      length += bytesRead;
+    }
+    const digest = await NodeCrypto.subtle.digest("SHA-256", binary.subarray(0, length));
     return Buffer.from(digest).toString("hex").slice(0, 16);
   } catch {
     return null;

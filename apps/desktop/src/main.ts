@@ -226,9 +226,10 @@ if (!isOnlyInstance) {
     openOrFocusMainWindow();
   });
   Electron.app.on("window-all-closed", () => {
-    if (process.platform !== "darwin" || shellPrefs.unloadOnClose) {
-      Electron.app.quit();
-    }
+    if (process.platform === "darwin" && !shellPrefs.unloadOnClose) return;
+    void connection.reach().then(() => {
+      if (mainWindow === null) Electron.app.quit();
+    });
   });
 
   void Electron.app
@@ -241,6 +242,8 @@ if (!isOnlyInstance) {
       const opening = connection.open();
       if (devUrl === undefined || devUrl.length === 0) {
         handleAppProtocol(paths.webDir, connection);
+      } else {
+        await opening;
       }
       targetUrl = new URL(devUrl && devUrl.length > 0 ? devUrl : APP_URL);
       const launchedInBackground = isBackgroundLaunch();
