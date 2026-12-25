@@ -9,8 +9,9 @@ import type {
 } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
-import { readSenderAvatarUrl } from "./chatAvatars.ts";
+import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
+import { type FindPictureUrl, readPersonPictureUrl, readPictureUrls } from "./personPictures.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { REPEATED_CHATS_SQL } from "./repeatedChats.ts";
 
@@ -88,9 +89,9 @@ function readThreadParentId(row: InboxRowSql): string | undefined {
 }
 
 function mapInboxRow(
-  db: DatabaseSync,
   row: InboxRowSql,
   liveNowMs: number | undefined,
+  findPicture: FindPictureUrl,
 ): InboxItemView {
   const shown = describeInboxTime(row, liveNowMs);
   return {
@@ -109,7 +110,7 @@ function mapInboxRow(
     eventStartAt: row.event_start_at ?? undefined,
     initials: row.initials ?? undefined,
     tint: (row.tint ?? undefined) as AvatarTint | undefined,
-    avatarUrl: readSenderAvatarUrl(db, row),
+    avatarUrl: findSenderAvatarUrl(findPicture, row),
     presence: readPersonPresence(row.channel_id ?? ""),
     channelId: row.channel_id ?? undefined,
     threadParentId: readThreadParentId(row),
@@ -216,7 +217,8 @@ export function queryInboxItems(db: DatabaseSync, options: InboxListOptions): Ar
   const newest = readNewestRows(db, options, options.limit ?? MAX_LISTED_ITEMS);
   const isCutShort = options.limit === undefined && newest.length === MAX_LISTED_ITEMS;
   const rows = isCutShort ? addQuietAccounts(db, options, newest) : newest;
-  return rows.map((row) => mapInboxRow(db, row, options.liveNowMs));
+  const findPicture = readPictureUrls(db);
+  return rows.map((row) => mapInboxRow(row, options.liveNowMs, findPicture));
 }
 
 /** Reads items in specific triage states, with snoozed items in the order they come back. */
@@ -245,7 +247,8 @@ export function queryInboxItemsByStates(
     ...params,
     options.limit ?? MAX_LISTED_ITEMS,
   );
-  return rows.map((row) => mapInboxRow(db, row, options.liveNowMs));
+  const findPicture = readPictureUrls(db);
+  return rows.map((row) => mapInboxRow(row, options.liveNowMs, findPicture));
 }
 
 /** Counts snoozed and settled or archived items for sidebar badges. */
@@ -290,5 +293,6 @@ export function queryInboxItemById(
     options.id,
     options.id,
   );
-  return row === undefined ? undefined : mapInboxRow(db, row, options.liveNowMs);
+  if (row === undefined) return undefined;
+  return mapInboxRow(row, options.liveNowMs, (...person) => readPersonPictureUrl(db, ...person));
 }

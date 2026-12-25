@@ -1,7 +1,11 @@
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { completeRecipient, currentRecipientQuery } from "../lib/recipientInput.ts";
+import {
+  completeRecipient,
+  currentRecipientQuery,
+  separatePastedRecipients,
+} from "../lib/recipientInput.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 
 const MAX_SUGGESTIONS = 4;
@@ -20,6 +24,14 @@ function findContacts(
     .slice(0, MAX_SUGGESTIONS);
 }
 
+function pasteSeparated(event: React.ClipboardEvent<HTMLInputElement>): void {
+  const text = event.clipboardData.getData("text/plain");
+  const separated = separatePastedRecipients(event.currentTarget, text);
+  if (separated === undefined) return;
+  event.preventDefault();
+  document.execCommand("insertText", false, separated);
+}
+
 /** One To, Cc or Bcc line that completes the recipient being typed. */
 export function ComposeRecipientRow(props: {
   readonly label: string;
@@ -30,13 +42,15 @@ export function ComposeRecipientRow(props: {
   readonly children?: ReactNode;
 }) {
   const [showList, setShowList] = useState(false);
-  const [activeIdx, setActiveIdx] = useState(0);
+  const [chosenEmail, setChosenEmail] = useState<string>();
   const [movedCursor, setCursor] = useState<number>();
   const cursor = movedCursor ?? props.value.length;
   const ownRef = useRef<HTMLInputElement>(null);
   const inputRef = props.inputRef ?? ownRef;
   const query = currentRecipientQuery(props.value, cursor);
   const matches = showList ? findContacts(props.contacts, query) : [];
+  const chosenIdx = matches.findIndex((contact) => contact.email === chosenEmail);
+  const activeIdx = Math.max(0, chosenIdx);
 
   const choose = (contact: ContactSuggestionView | undefined) => {
     if (contact === undefined) return;
@@ -51,10 +65,10 @@ export function ComposeRecipientRow(props: {
     const completesName = event.key === "Tab" && !event.shiftKey && !query.includes("@");
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIdx((prev) => (prev + 1) % matches.length);
+      setChosenEmail(matches[(activeIdx + 1) % matches.length]?.email);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIdx((prev) => (prev - 1 + matches.length) % matches.length);
+      setChosenEmail(matches[(activeIdx - 1 + matches.length) % matches.length]?.email);
     } else if (event.key === "Enter" || completesName) {
       event.preventDefault();
       choose(matches[activeIdx]);
@@ -77,16 +91,17 @@ export function ComposeRecipientRow(props: {
           onBlur={() => setShowList(false)}
           onSelect={(e) => {
             const next = e.currentTarget.selectionStart ?? props.value.length;
-            if (next !== cursor) setActiveIdx(0);
+            if (next !== cursor) setChosenEmail(undefined);
             setCursor(next);
           }}
           onChange={(e) => {
             props.onChange(e.target.value);
             setCursor(e.target.selectionStart ?? e.target.value.length);
             setShowList(true);
-            setActiveIdx(0);
+            setChosenEmail(undefined);
           }}
           onKeyDown={handleKeyDown}
+          onPaste={pasteSeparated}
           placeholder="Recipient name or email..."
           className="min-w-0 flex-1 border-0 bg-transparent text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
         />

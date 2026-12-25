@@ -1,12 +1,18 @@
 // @effect-diagnostics globalDate:off
+import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
 import { slackTsToMs } from "../adapters/slack/slackMessage.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { buildChatClientMessageId } from "./chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 
-/** Leaves the messages for Teams and Slack out of an outbox query. */
-export const WITHOUT_CHAT_FILTER = `AND account_id NOT LIKE 'teams:%' AND account_id NOT LIKE 'slack:%'`;
+/** The chat sources whose messages have to wait at this moment. */
+export type HeldChats = () => ReadonlySet<ChatSourceId>;
+
+/** Leaves the messages of the held chat sources out of an outbox query. */
+export function withoutHeld(heldChats: HeldChats = () => new Set()): string {
+  return [...heldChats()].map((source) => `AND account_id NOT LIKE '${source}:%'`).join(" ");
+}
 
 function resolveCanonicalChatItemId(
   store: StoreDb,

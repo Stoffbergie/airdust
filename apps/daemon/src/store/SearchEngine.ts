@@ -11,7 +11,8 @@ import { toPartitionTableName } from "@airdust/shared/accountKey";
 import { readTeamName } from "@airdust/shared/chatPlace";
 
 import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
+import { type ChatSenderRow, findSenderAvatarUrl } from "./chatAvatars.ts";
+import { type FindPictureUrl, readPictureUrls } from "./personPictures.ts";
 import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
 import {
@@ -71,6 +72,7 @@ export interface SearchContext {
   readonly isConnectionSearch: boolean;
   readonly sharedTeamNames: ReadonlySet<string>;
   readonly repeatedChats: RepeatedChats;
+  readonly findPicture: FindPictureUrl;
 }
 
 function inferHitKind(source: string): SearchHitView["kind"] {
@@ -107,7 +109,7 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
     time: formatSearchRecencyTime(row.created_at, ctx.nowMs),
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,
-    avatarUrl: readSenderAvatarUrl(ctx.db, row),
+    avatarUrl: findSenderAvatarUrl(ctx.findPicture, row),
     senderEmail: row.sender_email.length > 0 ? row.sender_email : undefined,
     channelId: row.container_id ?? undefined,
     threadParentId: row.parent_item_id ?? undefined,
@@ -255,6 +257,7 @@ export function runScopedSearch(
     isConnectionSearch: options.isConnectionSearch === true,
     sharedTeamNames: readSharedTeamNames(db, accountIds),
     repeatedChats: readRepeatedChats(db),
+    findPicture: readPictureUrls(db),
   };
   const hits = searchCalendarMatches(ctx, accountIds);
   for (const account of options.allowedAccounts) {
