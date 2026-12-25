@@ -106,7 +106,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
           )}
           {replyTotal > 0 && <ChatDividerLine label={formatReplyCount(replyTotal)} />}
           {missingNote !== undefined && (
-            <p className="mt-3 pl-10 text-[13px] text-ink-muted">{missingNote}</p>
+            <p className="airdust-late mt-3 pl-10 text-[13px] text-ink-muted">{missingNote}</p>
           )}
           <ChatMessageList
             messages={replies}

@@ -167,7 +167,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
         width: `${String(MENU_WIDTH)}px`,
         maxHeight: `calc(100vh - ${String(clampedY + 8)}px)`,
       }}
-      className="airdust-no-drag airdust-popover-enter fixed z-50 overflow-y-auto rounded-[10px] border border-hairline bg-[var(--sheet-canvas)] p-1.5 text-ink shadow-[var(--shadow-popover)]"
+      className="airdust-no-drag fixed z-50 overflow-y-auto rounded-[10px] border border-hairline bg-[var(--sheet-canvas)] p-1.5 text-ink shadow-[var(--shadow-popover)]"
     >
       {items.map((entry) => (
         <ContextMenuRow key={entry.id} entry={entry} onClose={onClose} />
