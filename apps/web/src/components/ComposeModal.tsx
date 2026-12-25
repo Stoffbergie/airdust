@@ -13,10 +13,10 @@ import { attachFiles } from "../lib/outgoingFiles.ts";
 import {
   addFilesToEmail,
   isEmptyEmail,
-  lastFromAddress,
+  lastSender,
   latestSavedEmail,
   newDraftId,
-  rememberFromAddress,
+  rememberSender,
   removeSavedEmail,
   type SavedEmail,
   saveEmail,
@@ -64,14 +64,15 @@ function createEmailDraft(
   accounts: ReadonlyArray<AccountSummary>,
   accountId: string | null,
 ): SavedEmail {
+  const last = lastSender();
   const fromAccount =
     accounts.find((account) => account.id === accountId) ??
-    accounts.find((account) => account.address === lastFromAddress()) ??
+    accounts.find((account) => account.id === last || account.address === last) ??
     (accounts.length === 1 ? accounts[0] : undefined);
   return {
     ...(daemonMode === "local-fixtures" ? INITIAL_EMAIL_DRAFT : EMPTY_EMAIL_DRAFT),
     id: newDraftId("email"),
-    fromAddress: fromAccount?.address ?? "",
+    fromAccountId: fromAccount?.id,
   };
 }
 
@@ -86,7 +87,11 @@ function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<Acc
   const [isReopened, setIsReopened] = useState(saved !== undefined);
   const attachments = saved?.attachments ?? written.attachments;
   const draft = { ...written, attachments };
-  const sender = mailAccounts.find((account) => account.address === draft.fromAddress);
+  const sender = mailAccounts.find((account) =>
+    draft.fromAccountId === undefined
+      ? account.address === draft.fromAddress
+      : account.id === draft.fromAccountId,
+  );
   const signature = useMailSignature(sender?.id);
   const startAnother = () => {
     setWritten(createDraft("live"));
@@ -131,7 +136,6 @@ export function ComposeModal(props: ComposeModalProps) {
   );
   const isSending = useIsSending(draft.id);
   const isShown = useIsShown();
-  const { fromAddress } = draft;
   const isAttaching = useIsAttaching(draft.id);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fromRef = useRef<HTMLButtonElement>(null);
@@ -186,7 +190,7 @@ export function ComposeModal(props: ComposeModalProps) {
         withSignature: chooseSignature(signature, draft.withSignature),
       });
       if (!ok) return;
-      rememberFromAddress(fromAddress);
+      rememberSender(sender.id);
       removeSavedEmail(draft.id);
       if (isShown.current) props.onClose();
     });
@@ -202,7 +206,7 @@ export function ComposeModal(props: ComposeModalProps) {
       <fieldset disabled={isSending} className="contents">
         <ComposeFormView
           draftId={draft.id}
-          fromAddress={fromAddress}
+          fromAccountId={sender?.id}
           mailAccounts={mailAccounts}
           contacts={props.contacts}
           current={draft}
@@ -212,7 +216,7 @@ export function ComposeModal(props: ComposeModalProps) {
           targetRef={targetRef}
           textareaRef={textareaRef}
           fileInputRef={fileInputRef}
-          onChangeFrom={(address) => updateDraft({ fromAddress: address })}
+          onChangeFrom={(accountId) => updateDraft({ fromAccountId: accountId })}
           onUpdateCurrent={updateDraft}
           onFormat={handleFormat}
           isAttaching={isAttaching}
