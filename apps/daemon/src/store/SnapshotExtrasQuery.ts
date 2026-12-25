@@ -13,6 +13,8 @@ import { formatDueLong, resolveDueTime } from "./reminderDue.ts";
 import { formatSearchRecencyTime } from "./searchScoring.ts";
 import { foldKeepingSymbols } from "./searchText.ts";
 
+const IS_SWITCHED_ON_SQL = `account_id IN (SELECT id FROM accounts WHERE enabled = 1)`;
+
 /** Lists notes for the workspace snapshot, most recently changed first. */
 export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteSummaryView> {
   return sqlAll<{
@@ -27,7 +29,7 @@ export function queryNoteSummaries(db: DatabaseSync, nowMs: number): Array<NoteS
   }>(
     db,
     `SELECT id, folder_name, title, snippet, updated_at, locked, checklist_done, checklist_total
-     FROM notes_index ORDER BY updated_at DESC`,
+     FROM notes_index WHERE ${IS_SWITCHED_ON_SQL} ORDER BY updated_at DESC`,
   ).map((n) => ({
     id: n.id,
     folderName: n.folder_name,
@@ -60,7 +62,7 @@ export function queryReminderSummaries(
   }>(
     db,
     `SELECT id, list_name, title, notes, due_at, is_all_day, flagged, completed, tags_json, section_name
-     FROM reminders_index ORDER BY id ASC`,
+     FROM reminders_index WHERE ${IS_SWITCHED_ON_SQL} ORDER BY id ASC`,
   ).map((r) => {
     const due = r.due_at === null ? undefined : { dueAt: r.due_at, isAllDay: r.is_all_day === 1 };
     return {
@@ -109,7 +111,8 @@ export function searchNoteIds(db: DatabaseSync, query: string): Array<string> {
     readonly locked: number;
   }>(
     db,
-    `SELECT id, title, folder_name, body_text, locked FROM notes_index ORDER BY updated_at DESC`,
+    `SELECT id, title, folder_name, body_text, locked
+     FROM notes_index WHERE ${IS_SWITCHED_ON_SQL} ORDER BY updated_at DESC`,
   );
   return rows
     .filter(
@@ -135,7 +138,7 @@ export function queryContacts(db: DatabaseSync): Array<ContactSuggestionView> {
     db,
     `SELECT subject_id, display_name, value_norm, initials, tint, avatar_url, source
      FROM identity_endpoints
-     WHERE is_self = 0 AND value_norm LIKE '%@%'
+     WHERE is_self = 0 AND value_norm LIKE '%@%' AND ${IS_SWITCHED_ON_SQL}
      GROUP BY value_norm
      ORDER BY display_name ASC`,
   ).map((c) => ({

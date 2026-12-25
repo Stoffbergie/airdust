@@ -35,6 +35,7 @@ export function withFiles(
   }));
 }
 
+/** Reads the message under its number, and its copies when that is not enough to find its file. */
 function readCurrentCopies(
   message: StoredMailFile,
   mailRoot: string | undefined,
@@ -42,15 +43,15 @@ function readCurrentCopies(
   try {
     const found = findEnvelopeIndex(mailRoot);
     if (found === undefined) return [];
-    return withEnvelopeIndex(found.indexPath, (db) =>
-      withFiles(
-        [
-          ...readEnvelopesByRowId(db, [Number(message.external_id)]),
-          ...readEnvelopesByMessageId(db, [message.global_key]),
-        ],
-        { versionRoot: found.versionRoot, storeUuid: readMailStoreUuid(db) },
-      ),
-    );
+    return withEnvelopeIndex(found.indexPath, (db) => {
+      const store = { versionRoot: found.versionRoot, storeUuid: readMailStoreUuid(db) };
+      const numbered = withFiles(readEnvelopesByRowId(db, [Number(message.external_id)]), store);
+      const isFound = numbered.some(
+        (env) => env.emlxPath !== undefined && isSameMessage(message, env),
+      );
+      if (isFound) return numbered;
+      return [...numbered, ...withFiles(readEnvelopesByMessageId(db, [message.global_key]), store)];
+    });
   } catch {
     return [];
   }

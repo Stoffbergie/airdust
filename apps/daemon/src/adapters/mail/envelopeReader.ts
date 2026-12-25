@@ -144,6 +144,7 @@ export function readMailboxCatalog(db: DatabaseSync): Array<CatalogMailbox> {
   );
 }
 
+/** Takes the newest of each mailbox first, which its index has in order. */
 function readNewestRowIds(
   db: DatabaseSync,
   mailboxIds: ReadonlyArray<number>,
@@ -157,9 +158,12 @@ function readNewestRowIds(
     WHERE m.deleted = 0 AND l.mailbox_id IN (${mailboxes})`;
   return sqlAll<{ readonly rowId: number }>(
     db,
-    `SELECT ROWID AS rowId, date_received AS receivedAt FROM messages
-     WHERE deleted = 0 AND mailbox IN (${mailboxes}) ${hasTable(db, "labels") ? labelled : ""}
-     ORDER BY receivedAt DESC LIMIT ?`,
+    `SELECT m.ROWID AS rowId, m.date_received AS receivedAt
+     FROM mailboxes mb JOIN messages m ON m.ROWID IN (
+       SELECT ROWID FROM messages WHERE mailbox = mb.ROWID AND deleted = 0
+       ORDER BY date_received DESC LIMIT ?1)
+     WHERE mb.ROWID IN (${mailboxes}) ${hasTable(db, "labels") ? labelled : ""}
+     ORDER BY receivedAt DESC LIMIT ?1`,
     limit,
   ).map((row) => row.rowId);
 }
