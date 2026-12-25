@@ -11,10 +11,12 @@ import type { InboxItem } from "./workspaceTypes.ts";
 const PRELOAD_DELAY_MS = 60;
 const MAX_WAIT_MS = 400;
 const MAX_KEPT_PEEKS = 60;
+const MAX_INVITE_AGE_MS = 2000;
 
 interface KeptPeek {
   readonly key: string;
   readonly peek: HoverPeekView;
+  readonly loadedAt: number;
 }
 
 interface HoveredRow {
@@ -42,9 +44,12 @@ function createHoveredRow() {
     row = next;
     for (const listener of listeners) listener();
   };
+  /** An invite is kept only for a moment, as the events it overlaps can change without it. */
   const findKept = (item: InboxItem) => {
     const kept = keptPeeks.get(item.id);
-    return kept?.key === toPeekKey(item) ? kept.peek : undefined;
+    if (kept?.key !== toPeekKey(item)) return undefined;
+    const isTooOld = performance.now() - kept.loadedAt > MAX_INVITE_AGE_MS;
+    return item.kind === "calendar" && isTooOld ? undefined : kept.peek;
   };
   const load = async (id: string, key: string): Promise<HoverPeekView | null> => {
     const peek = await callDaemonRpc<HoverPeekView | null>("inbox.hoverPeek", { id }).catch(
@@ -52,7 +57,7 @@ function createHoveredRow() {
     );
     if (peek === null) return null;
     keptPeeks.delete(id);
-    keptPeeks.set(id, { key, peek });
+    keptPeeks.set(id, { key, peek, loadedAt: performance.now() });
     const [oldestId] = keptPeeks.keys();
     if (keptPeeks.size > MAX_KEPT_PEEKS && oldestId !== undefined) keptPeeks.delete(oldestId);
     if (row?.item.id === id && row.key === key && row.peek === undefined) update({ ...row, peek });
@@ -65,8 +70,7 @@ function createHoveredRow() {
       return () => listeners.delete(listener);
     },
     open: (item: InboxItem) => {
-      const loaded = item.kind === "calendar" ? undefined : findKept(item);
-      update({ item, key: toPeekKey(item), peek: isFolderRow(item) ? null : loaded });
+      update({ item, key: toPeekKey(item), peek: isFolderRow(item) ? null : findKept(item) });
     },
     preload: (item: InboxItem) => {
       if (!isFolderRow(item) && findKept(item) === undefined) void load(item.id, toPeekKey(item));
@@ -102,9 +106,13 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
     prefetchMailDetail(openedId);
     if (!isLoadable) return;
     hoveredRow.loadOpened(openedId, openedKey);
+  }, [hoveredRow, openedId, openedKey, isLoadable]);
+
+  useEffect(() => {
+    if (openedId === undefined) return;
     const timer = window.setTimeout(() => hoveredRow.stopWaiting(openedId), MAX_WAIT_MS);
     return () => window.clearTimeout(timer);
-  }, [hoveredRow, openedId, openedKey, isLoadable]);
+  }, [hoveredRow, openedId]);
 
   useEffect(() => () => window.clearTimeout(preloadTimer.current), []);
 
