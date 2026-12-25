@@ -13,6 +13,7 @@ export class WritebackCoordinator {
   readonly mailTriage: MailTriageWriteback;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
   private outboxInFlight = false;
+  private outboxAskedAgain = false;
   private closed = false;
   private readonly store: StoreDb;
   private readonly mode: "live" | "local-fixtures";
@@ -41,10 +42,13 @@ export class WritebackCoordinator {
   }
 
   async runOutboxTick(): Promise<void> {
-    if (this.closed || this.mode !== "live" || this.outboxInFlight) {
+    if (this.closed || this.mode !== "live") return;
+    if (this.outboxInFlight) {
+      this.outboxAskedAgain = true;
       return;
     }
     this.outboxInFlight = true;
+    this.outboxAskedAgain = false;
     try {
       const before = this.store.revision;
       reconcileUncertainMailOutbox(this.store, hasSentCopyByMessageId);
@@ -65,6 +69,7 @@ export class WritebackCoordinator {
       void 0;
     } finally {
       this.outboxInFlight = false;
+      if (this.outboxAskedAgain) void this.runOutboxTick();
     }
   }
 
