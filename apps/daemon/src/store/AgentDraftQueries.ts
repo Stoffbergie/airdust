@@ -13,6 +13,7 @@ import type {
   SourceKind,
 } from "@airdust/contracts";
 
+import { isFirstChatRead } from "./firstChatReads.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 /** Default source config matching the Airdust onboarding/settings spec. */
@@ -92,7 +93,16 @@ export function querySourceConfigs(db: DatabaseSync): SourceConfigMap {
   };
 }
 
-/** Reads all synced accounts. */
+function countMessagesSoFar(db: DatabaseSync, accountId: string): number {
+  const row = sqlGet<{ readonly count: number }>(
+    db,
+    `SELECT count(*) AS count FROM items WHERE account_id = ?`,
+    accountId,
+  );
+  return row?.count ?? 0;
+}
+
+/** Reads all synced accounts. Counts messages only for one that is being read for the first time. */
 export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
   const rows = sqlAll<{
     readonly seq: number;
@@ -113,6 +123,7 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
     const meta = parseJsonSafe<Record<string, unknown>>(r.meta_json, {});
     const rawColor = meta["color"];
     const rawIcon = meta["icon"];
+    const isBeingRead = r.enabled === 1 && r.freshness === "unavailable" && isFirstChatRead(r.id);
     return {
       seq: r.seq,
       id: r.id as AccountId,
@@ -123,6 +134,7 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
       isPersonal: r.is_personal === 1,
       freshness: r.freshness as AdapterFreshness,
       enabled: r.enabled === 1,
+      messagesSoFar: isBeingRead ? countMessagesSoFar(db, r.id) : undefined,
       color:
         r.source === "calendar" && typeof rawColor === "string" && rawColor.startsWith("#")
           ? rawColor
