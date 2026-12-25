@@ -21,6 +21,7 @@ import {
 } from "../lib/savedDrafts.ts";
 import {
   type ComposerRecipients,
+  restoreWaitingTexts,
   sendChatText,
   sendMailReply,
   type SendReply,
@@ -134,7 +135,10 @@ function useReplyDraft(
   const saved = useSavedReply(draftKey, answeredItemId);
   const submitting = useIsSending(draftKey);
   const isAttaching = useIsAttaching(saved.id ?? "");
-  useEffect(() => releaseEmptyReply(draftKey), [draftKey]);
+  useEffect(() => {
+    restoreWaitingTexts(draftKey);
+    releaseEmptyReply(draftKey);
+  }, [draftKey]);
 
   const labelTargets = (replyMode: ReplyMode) =>
     targets && labelRecipients(resolveActiveRecipients(targets, replyMode));
