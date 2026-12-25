@@ -29,8 +29,8 @@ function parseAddressEntry(entry: string): MailAddress | undefined {
 /** Whether an entry names someone besides the address it goes to, because a comma is missing. */
 function namesSomeoneElse(entry: string): boolean {
   const [, written = "", address = ""] = /^(.*)<([^<>]*)>$/s.exec(entry) ?? [];
-  const name = written.replace(QUOTED_TEXT_RE, "").trim();
-  return /[<>]|\S@\S/.test(name) && name.toLowerCase() !== address.trim().toLowerCase();
+  const name = written.replace(QUOTED_TEXT_RE, "").toLowerCase();
+  return /[<>]|\S@[^\s@.]*\.\S/.test(name.replaceAll(address.trim().toLowerCase(), ""));
 }
 
 /** Splits a recipient list on commas outside quotes, keeping entries that are not addresses. */
