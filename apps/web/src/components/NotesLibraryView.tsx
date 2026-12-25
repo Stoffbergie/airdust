@@ -1,5 +1,5 @@
 import { Lock, Search } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
@@ -17,28 +17,47 @@ interface NotesLibraryViewProps {
   readonly onOpenCompose: () => void;
 }
 
-function useNoteSearchIds({
-  notes,
-  place,
-  onChangePlace,
-}: NotesLibraryViewProps): ReadonlySet<string> | null {
+function fitsTitle({ title, snippet, folderName }: NoteSummaryView, query: string): boolean {
+  const q = query.toLowerCase();
+  return [title, snippet, folderName].some((text) => text.toLowerCase().includes(q));
+}
+
+/**
+ * Finds the notes for what is typed. Notes with a fitting title show at once. When there are none,
+ * the notes listed before stay until the search has answered.
+ */
+function useFoundNotes(
+  { notes, place, onChangePlace }: NotesLibraryViewProps,
+  inFolder: ReadonlyArray<NoteSummaryView>,
+): ReadonlyArray<NoteSummaryView> {
   const { matches } = place;
-  const trimmed = place.query.trim();
+  const query = place.query.trim();
+  const [listedQuery, setListedQuery] = useState(query);
+  const [failedQuery, setFailedQuery] = useState<string | null>(null);
   useEffect(() => {
-    if (trimmed.length === 0) return;
+    if (query.length === 0) return;
     let active = true;
-    void callDaemonRpc<ReadonlyArray<string>>("notes.search", { query: trimmed })
+    void callDaemonRpc<ReadonlyArray<string>>("notes.search", { query })
       .then((ids) => {
-        if (active) onChangePlace({ matches: { query: trimmed, notes, ids: new Set(ids) } });
+        if (active) onChangePlace({ matches: { query, notes, ids: new Set(ids) } });
       })
       .catch(() => {
-        void 0;
+        if (active) setFailedQuery(query);
       });
     return () => {
       active = false;
     };
-  }, [trimmed, notes, onChangePlace]);
-  return trimmed.length > 0 && matches?.query === trimmed ? matches.ids : null;
+  }, [query, notes, onChangePlace]);
+
+  const findNotes = (wanted: string) =>
+    inFolder.filter((note) =>
+      matches?.query === wanted ? matches.ids.has(note.id) : fitsTitle(note, wanted),
+    );
+  const found = findNotes(query);
+  const isSettled = matches?.query === query || failedQuery === query;
+  if (found.length === 0 && !isSettled) return findNotes(listedQuery);
+  if (listedQuery !== query) setListedQuery(query);
+  return found;
 }
 
 /** Two-pane read-only Apple Notes browser shown when Notes placement is set to sidebar. */
@@ -49,18 +68,10 @@ export function NotesLibraryView(props: NotesLibraryViewProps) {
 
   const folders = [SHOW_ALL, ...Array.from(new Set(notes.map((n) => n.folderName))).sort()];
   const folderFilter = folders.includes(place.folder) ? place.folder : SHOW_ALL;
-  const remoteMatchIds = useNoteSearchIds(props);
-  const q = query.trim().toLowerCase();
-  const visible = notes.filter((note) => {
-    if (folderFilter !== SHOW_ALL && note.folderName !== folderFilter) return false;
-    if (q.length === 0) return true;
-    if (remoteMatchIds !== null) return remoteMatchIds.has(note.id);
-    return (
-      note.title.toLowerCase().includes(q) ||
-      note.snippet.toLowerCase().includes(q) ||
-      note.folderName.toLowerCase().includes(q)
-    );
-  });
+  const inFolder = notes.filter(
+    (note) => folderFilter === SHOW_ALL || note.folderName === folderFilter,
+  );
+  const visible = useFoundNotes(props, inFolder);
   const activeNote = visible.find((n) => n.id === place.openId) ?? visible[0];
 
   return (
