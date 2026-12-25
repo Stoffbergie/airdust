@@ -1,5 +1,11 @@
-const WEB_ADDRESS_RE = /https?:\/\/(?:(?!\]\()[^\s<>"])+/gi;
-const ENDS_SENTENCE = new Set([".", ",", ";", ":", "!", "?", "'", "’", "”", ")", "]", "*"]);
+const ADDRESS_START_RE = /https?:\/\//gi;
+const NOT_IN_ADDRESS_RE = /[\s<>"“”„‘’`]/;
+const OPENING_BRACKET = new Map([
+  [")", "("],
+  ["]", "["],
+  ["}", "{"],
+]);
+const ENDS_SENTENCE = new Set([".", ",", ";", ":", "!", "?", "'", "*"]);
 
 /** A piece of plain text, with where it leads when it is a web address. */
 export interface TextPiece {
@@ -8,31 +14,37 @@ export interface TextPiece {
   readonly href?: string | undefined;
 }
 
-/** Leaves out the punctuation of the sentence around an address, but not a bracket it opened. */
-function trimAddress(found: string): string {
-  let unopened = found.split(")").length - found.split("(").length;
-  let end = found.length;
-  while (ENDS_SENTENCE.has(found.charAt(end - 1))) {
-    if (found.charAt(end - 1) === ")") {
-      if (unopened <= 0) break;
-      unopened -= 1;
-    }
-    end -= 1;
+/** Ends an address at a bracket it did not open, without the punctuation of the sentence. */
+function findAddressEnd(text: string, start: number): number {
+  const opened: Array<string> = [];
+  let end = start;
+  while (end < text.length) {
+    const character = text.charAt(end);
+    const opening = OPENING_BRACKET.get(character);
+    if (NOT_IN_ADDRESS_RE.test(character)) break;
+    if (opening !== undefined && opened.pop() !== opening) break;
+    if ("([{".includes(character)) opened.push(character);
+    end += 1;
   }
-  return found.slice(0, end);
+  if (text.charAt(start - 1) === "<" && text.charAt(end) === ">") return end;
+  while (ENDS_SENTENCE.has(text.charAt(end - 1))) end -= 1;
+  return end;
 }
 
 /** Splits plain text into web addresses and the text between them. */
 export function splitWebLinks(text: string): ReadonlyArray<TextPiece> {
   const pieces: Array<TextPiece> = [];
-  let end = 0;
-  for (const match of text.matchAll(WEB_ADDRESS_RE)) {
-    const href = trimAddress(match[0]);
+  let written = 0;
+  let searched = 0;
+  for (const { index: start } of text.matchAll(ADDRESS_START_RE)) {
+    if (start < searched) continue;
+    searched = findAddressEnd(text, start);
+    const href = text.slice(start, searched);
     if (!URL.canParse(href)) continue;
-    if (match.index > end) pieces.push({ text: text.slice(end, match.index), start: end });
-    pieces.push({ text: href, start: match.index, href });
-    end = match.index + href.length;
+    if (start > written) pieces.push({ text: text.slice(written, start), start: written });
+    pieces.push({ text: href, start, href });
+    written = searched;
   }
-  if (end < text.length) pieces.push({ text: text.slice(end), start: end });
+  if (written < text.length) pieces.push({ text: text.slice(written), start: written });
   return pieces;
 }

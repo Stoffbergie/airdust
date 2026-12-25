@@ -13,17 +13,18 @@ function LinkedText({ text }: { readonly text: string }) {
   );
 }
 
-/** The text of a mail without HTML, with the web addresses in it as links. */
+/** The text of a mail without HTML. A preview may end inside an address, so it has no links. */
 export function MailParagraphs(props: {
   readonly messageId: string;
   readonly paragraphs: ReadonlyArray<string>;
+  readonly isPreview: boolean;
 }) {
   return props.paragraphs.map((paragraph, idx) => (
     <p
       key={`${props.messageId}-p-${String(idx)}`}
       className="[overflow-wrap:anywhere] break-words whitespace-pre-wrap"
     >
-      <LinkedText text={paragraph} />
+      {props.isPreview ? paragraph : <LinkedText text={paragraph} />}
     </p>
   ));
 }

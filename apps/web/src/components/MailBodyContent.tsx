@@ -41,7 +41,11 @@ export function MailBodyContent(props: {
   const paragraphs = props.message?.bodyParagraphs ?? [props.item.snippet];
   return (
     <div className="mt-6 max-w-[66ch] space-y-3.5 text-[15px] leading-[1.6] tracking-[-0.006em] text-ink">
-      <MailParagraphs messageId={props.message?.id ?? props.item.id} paragraphs={paragraphs} />
+      <MailParagraphs
+        messageId={props.message?.id ?? props.item.id}
+        paragraphs={paragraphs}
+        isPreview={props.message?.isPartial !== false}
+      />
       {props.message?.isPartial === true && <MailNotDownloadedNote />}
     </div>
   );

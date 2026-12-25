@@ -17,7 +17,11 @@ function PriorMessageBody({ message }: { readonly message: MailThreadMessage }) 
       {message.bodyHtml !== undefined ? (
         <MailHtmlFrame html={message.bodyHtml} />
       ) : (
-        <MailParagraphs messageId={message.id} paragraphs={message.bodyParagraphs} />
+        <MailParagraphs
+          messageId={message.id}
+          paragraphs={message.bodyParagraphs}
+          isPreview={message.isPartial}
+        />
       )}
       {message.isPartial && <MailNotDownloadedNote />}
       <MailAttachmentsSection itemId={message.id} attachments={message.attachments} />
