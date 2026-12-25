@@ -17,20 +17,15 @@ export type ChatTextPart = { readonly isSpaced: boolean } & (
   | { readonly kind: "list"; readonly items: ReadonlyArray<ChatListItem> }
 );
 
-const GOES_ON = /^[\w/%#&=-]/;
 const LIST_MARKER = /^(\s*)([•◦▪*–-]|\d{1,3}[.)])\s+/;
 
-/** Makes links of the web addresses typed as plain text, unless one goes on in the next span. */
-function linkAddresses(line: Line): Line {
-  return line.flatMap((span, index) => {
-    const isPlain = span.href === undefined && span.channelId === undefined && span.code !== true;
-    if (!isPlain) return [span];
-    const goesOn = GOES_ON.test(line[index + 1]?.text ?? "");
-    return splitWebLinks(span.text).map(({ text, start, href }) => {
-      const isCutOff = goesOn && start + text.length === span.text.length;
-      return href === undefined || isCutOff ? { ...span, text } : { ...span, text, href };
-    });
-  });
+/** Makes links of the web addresses that were typed as plain text. */
+function linkAddresses(span: ChatTextSpan): Line {
+  const isPlain = span.href === undefined && span.channelId === undefined && span.code !== true;
+  if (!isPlain) return [span];
+  return splitWebLinks(span.text).map(({ text, href }) =>
+    href === undefined ? { ...span, text } : { ...span, text, href },
+  );
 }
 
 function splitLines(spans: Line): ReadonlyArray<Line> {
@@ -38,10 +33,10 @@ function splitLines(spans: Line): ReadonlyArray<Line> {
   for (const span of spans) {
     span.text.split("\n").forEach((text, index) => {
       if (index > 0) lines.push([]);
-      if (text.length > 0) lines.at(-1)?.push({ ...span, text });
+      if (text.length > 0) lines.at(-1)?.push(...linkAddresses({ ...span, text }));
     });
   }
-  return lines.map(linkAddresses);
+  return lines;
 }
 
 /** Code and links that start with a number stay whole. */
