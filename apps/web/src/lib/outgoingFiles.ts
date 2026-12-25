@@ -30,7 +30,8 @@ export function formatFileSize(sizeBytes: number): string {
 
 /** Whether a paste is text that comes with a picture of itself, as when copied from Excel. */
 function isFormattedText(clipboard: DataTransfer): boolean {
-  return clipboard.getData("text/html") !== "" && clipboard.getData("text/plain").trim() !== "";
+  const html = new DOMParser().parseFromString(clipboard.getData("text/html"), "text/html");
+  return html.body.textContent.trim() !== "" && clipboard.getData("text/plain").trim() !== "";
 }
 
 /** Event handlers that take files dropped or pasted onto an element. */
@@ -44,7 +45,10 @@ export function fileDropHandlers(onFiles: (files: ReadonlyArray<File>) => void) 
     onDragOver: (event: DragEvent) => event.preventDefault(),
     onDrop: (event: DragEvent) => takeFiles(event, event.dataTransfer.files),
     onPaste: (event: ClipboardEvent) => {
-      if (!isFormattedText(event.clipboardData)) takeFiles(event, event.clipboardData.files);
+      const isInTextField =
+        event.target instanceof HTMLElement && event.target.matches("input, textarea");
+      if (isInTextField && isFormattedText(event.clipboardData)) return;
+      takeFiles(event, event.clipboardData.files);
     },
   };
 }
