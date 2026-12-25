@@ -1,15 +1,22 @@
 // @effect-diagnostics globalTimers:off
+import { MailAnswerCheck } from "../adapters/mail/MailAnswerCheck.ts";
 import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
+import { hasQueuedMail } from "../outbox/waitingMail.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { MailTriageWriteback } from "./MailTriageWriteback.ts";
 
 /** Coordinates gated native Mail writeback and single-dispatcher outbox delivery. */
 export class WritebackCoordinator {
   private readonly mailRunner = new MailScriptingWorker();
+  private readonly mailAnswerCheck = new MailAnswerCheck({
+    runner: this.mailRunner,
+    isMailWaiting: () => !this.closed && hasQueuedMail(this.store),
+    onChange: () => void this.runOutboxTick(),
+  });
   readonly mailTriage: MailTriageWriteback;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
   private outboxInFlight = false;
@@ -59,6 +66,7 @@ export class WritebackCoordinator {
           runner: this.mailRunner,
           hasSentCopy,
           heldChatSources: this.heldChatSources,
+          checkMail: this.mailAnswerCheck.check,
         });
       }
       if (this.store.revision !== before && !this.closed) {

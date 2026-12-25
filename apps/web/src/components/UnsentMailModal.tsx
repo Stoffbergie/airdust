@@ -18,8 +18,49 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-function UnsentRow({ ws, mail }: { readonly ws: Workspace; readonly mail: UnsentMail }) {
+function UnsentButtons({ ws, mail }: { readonly ws: Workspace; readonly mail: UnsentMail }) {
   const { held } = mail;
+  if (held?.state === "waiting") {
+    return (
+      <ActionButton
+        tone="secondary"
+        size="sm"
+        onClick={() => void ws.cancelOutboxItem(held.id, held.inboxId)}
+      >
+        Cancel
+      </ActionButton>
+    );
+  }
+  return (
+    <>
+      <ActionButton tone="ghost" size="sm" onClick={() => void ws.discardUnsentMail(mail)}>
+        Discard
+      </ActionButton>
+      {mail.canEdit && (
+        <ActionButton tone="secondary" size="sm" onClick={() => void ws.editUnsentMail(mail)}>
+          Edit
+        </ActionButton>
+      )}
+      {!mail.canEdit && held === undefined && (
+        <ActionButton tone="secondary" size="sm" onClick={() => void copyText(mail.preview)}>
+          Copy text
+        </ActionButton>
+      )}
+      {held !== undefined && (
+        <ActionButton
+          tone="secondary"
+          size="sm"
+          disabled={ws.snapshot?.allowSend !== true}
+          onClick={() => void ws.sendHeldMail(held.id, held.inboxId)}
+        >
+          {SEND_LABELS[held.state]}
+        </ActionButton>
+      )}
+    </>
+  );
+}
+
+function UnsentRow({ ws, mail }: { readonly ws: Workspace; readonly mail: UnsentMail }) {
   return (
     <li className="border-b border-hairline px-5 py-3 last:border-b-0">
       <div className="flex items-center justify-between gap-3">
@@ -30,29 +71,7 @@ function UnsentRow({ ws, mail }: { readonly ws: Workspace; readonly mail: Unsent
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <ActionButton tone="ghost" size="sm" onClick={() => void ws.discardUnsentMail(mail)}>
-            Discard
-          </ActionButton>
-          {mail.canEdit && (
-            <ActionButton tone="secondary" size="sm" onClick={() => void ws.editUnsentMail(mail)}>
-              Edit
-            </ActionButton>
-          )}
-          {!mail.canEdit && held === undefined && (
-            <ActionButton tone="secondary" size="sm" onClick={() => void copyText(mail.preview)}>
-              Copy text
-            </ActionButton>
-          )}
-          {held !== undefined && (
-            <ActionButton
-              tone="secondary"
-              size="sm"
-              disabled={ws.snapshot?.allowSend !== true}
-              onClick={() => void ws.sendHeldMail(held.id, held.inboxId)}
-            >
-              {SEND_LABELS[held.state]}
-            </ActionButton>
-          )}
+          <UnsentButtons ws={ws} mail={mail} />
         </div>
       </div>
       {mail.preview.length > 0 && (
