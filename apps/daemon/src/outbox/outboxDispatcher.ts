@@ -14,6 +14,7 @@ import {
   type OutboxDeliveryOutcome,
   verifyAgentDraftPolicy,
 } from "./outboxPolicy.ts";
+import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
 
 export { type ClaimedOutboxRow };
 
@@ -34,6 +35,7 @@ export interface OutboxDispatchOptions {
   readonly chatSender?: OutboxChatSender | undefined;
   readonly hasSentCopy?: SentCopyCheck | undefined;
   readonly heldChatSources?: HeldChats | undefined;
+  readonly checkMail?: MailAnswer | undefined;
 }
 
 interface RawOutboxRow {
@@ -110,13 +112,16 @@ function tryClaimCandidate(
   store: StoreDb,
   row: RawOutboxRow,
   nowMs: number,
+  checkMail: MailAnswer | undefined,
 ): ClaimedOutboxRow | undefined {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const refusal = findRefusal(store, { accountId: row.account_id, kind: row.kind, payload });
   if (refusal !== undefined) return failPreClaimRow(store, row, payload, refusal);
+  if (isMail(row.kind, payload) && holdUnansweredMail(store, row.id, checkMail)) return undefined;
   const updated = store.db
     .prepare(
-      `UPDATE outbox SET state = 'dispatching', updated_at = ? WHERE id = ? AND state = 'pending_undo'`,
+      `UPDATE outbox SET state = 'dispatching', provider_ref = NULL, updated_at = ?
+       WHERE id = ? AND state = 'pending_undo'`,
     )
     .run(nowMs, row.id);
   if (updated.changes === 0) {
@@ -146,13 +151,11 @@ function claimNextEligibleRow(
       `SELECT id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
        WHERE state = 'pending_undo' AND created_at <= ? ${withoutHeld(options.heldChatSources)}
-       ORDER BY created_at ASC
-       LIMIT ?`,
+       ORDER BY created_at ASC`,
       cutoff,
-      MAX_BATCH_PER_TICK,
     );
     for (const row of candidates) {
-      const next = tryClaimCandidate(store, row, nowMs);
+      const next = tryClaimCandidate(store, row, nowMs, options.checkMail);
       if (next !== undefined) {
         store.bumpRevision();
         return next;
@@ -210,11 +213,7 @@ async function deliverSingleClaimedRow(
   row: ClaimedOutboxRow,
   options: OutboxDispatchOptions,
 ): Promise<OutboxDeliveryOutcome> {
-  const isMail =
-    row.kind === "mail_new" ||
-    row.kind === "mail_reply" ||
-    (row.kind === "agent_draft_approve" && row.payload["kind"] === "mail");
-  if (isMail) {
+  if (isMail(row.kind, row.payload)) {
     const earlier = checkEarlierSend(row, options.hasSentCopy);
     if (earlier !== undefined) return earlier;
     const req = buildRequestOrError(store, row);

@@ -118,7 +118,7 @@ export function showMailInFrame(
   }
 
   const measure = () => onHeight(measureContentHeight(iframe, doc));
-  const frameRequest = window.requestAnimationFrame(measure);
+  measure();
   const settleCap = window.setTimeout(measure, 100);
   const observer = new ResizeObserver(measure);
   observer.observe(doc.body);
@@ -154,7 +154,6 @@ export function showMailInFrame(
   );
 
   return () => {
-    window.cancelAnimationFrame(frameRequest);
     window.clearTimeout(settleCap);
     observer.disconnect();
     listeners.abort();

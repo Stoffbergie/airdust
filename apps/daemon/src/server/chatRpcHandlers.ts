@@ -123,11 +123,11 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     const itemId = str(p, "itemId");
     const emoji = str(p, "emoji", "👍");
     if (ctx.mode === "live") {
-      await toggleProviderReaction(ctx.store, { itemId, emoji });
-    } else {
-      const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
-      setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
+      await toggleProviderReaction(ctx.store, { itemId, emoji }, ctx.onMutate);
+      return { ok: true };
     }
+    const own = readChatReactions(ctx.store, itemId).find((reaction) => reaction.emoji === emoji);
+    setOwnChatReaction(ctx.store, itemId, { emoji, isOn: own?.meReacted !== true });
     return mutate(ctx);
   },
 };
