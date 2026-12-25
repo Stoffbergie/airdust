@@ -202,6 +202,7 @@ export function InboxFeedList(props: {
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly hoverController: HoverCardController<InboxItem>;
   readonly onReachEnd?: (() => void) | undefined;
+  readonly onPointAt: (id: string) => void;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
   readonly onOpenContextMenu: (item: InboxItem, event: ReactMouseEvent) => void;
 }) {
@@ -237,6 +238,10 @@ export function InboxFeedList(props: {
         const id = inboxIdAt(event);
         const item = items.find((entry) => entry.id === id);
         if (item !== undefined) props.onOpenContextMenu(item, event);
+      }}
+      onPointerOver={(event) => {
+        const id = inboxIdAt(event);
+        if (id !== null) props.onPointAt(id);
       }}
       onScroll={(event) => {
         const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;

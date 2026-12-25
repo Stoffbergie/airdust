@@ -72,6 +72,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
             rsvpById={props.rsvpById}
             hoverController={hoverPeek.controller}
             onReachEnd={props.folder?.loadMore}
+            onPointAt={hoverPeek.preloadAround}
             onSelectItem={props.onSelectItem}
             onOpenContextMenu={(item, event) => {
               event.preventDefault();
@@ -84,11 +85,11 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
             align="start"
             sideOffset={10}
             collisionPadding={12}
-            className="airdust-popover-enter z-40 w-[360px] rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)] px-4 py-[15px] text-ink shadow-[var(--shadow-popover)] transition-[transform,opacity] duration-150 outline-none"
+            className="airdust-popover-enter z-40 w-[360px] rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)] px-4 py-[15px] text-ink shadow-[var(--shadow-popover)] transition-[transform,opacity] duration-150 outline-none empty:invisible"
           >
-            {hoverPeek.item !== null && (
+            {hoverPeek.item !== null && hoverPeek.peek !== undefined && (
               <InboxHoverPeekContent
-                peek={hoverPeek.peek}
+                peek={hoverPeek.peek ?? undefined}
                 fallbackTitle={hoverPeek.item.title}
                 fallbackSnippet={hoverPeek.item.snippet}
               />
