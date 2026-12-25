@@ -10,7 +10,8 @@ import {
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { sliceEventByDay, startOfDay, toWallClock } from "./calendarDaySlices.ts";
-import { queryCalendarEvent, queryCalendarEvents } from "./CalendarQueries.ts";
+import { queryCalendarEvent } from "./CalendarQueries.ts";
+import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { formatHour, sqlGet } from "./queryRows.ts";
 
 function computeOverlapMeta(target: CalendarEventView, conflict: CalendarEventView | undefined) {
@@ -171,11 +172,11 @@ export function queryRsvpHorizon(
   const startMs = startOfDay(event.startAt, useUtc);
   const endMs = startOfDay(event.startAt, useUtc, 1);
   const [target = event] = sliceEventByDay(event, { startMs, endMs, useUtc });
-  const sameDay = queryCalendarEvents(db, {
+  const sameDay = queryVisibleCalendarEvents(db, {
+    mode: useUtc ? "local-fixtures" : "live",
+    nowMs,
     rangeStartMs: startMs,
     rangeEndMs: endMs,
-    nowMs,
-    useUtc,
   });
   const copy = sameDay.find((ev) => isSameOccurrence(ev, event));
   const others = sameDay.filter((ev) => !isSameOccurrence(ev, event));
