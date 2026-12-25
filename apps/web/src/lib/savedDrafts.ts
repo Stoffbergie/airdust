@@ -6,7 +6,8 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
-import { listSavedKeys, notify, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
+import { isAttaching, isDraftSending } from "./draftActivity.ts";
+import { listSavedKeys, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const EMAILS_KEY = "emails";
@@ -71,59 +72,20 @@ interface SavedDrafts {
   readonly replies: ReadonlyArray<SavedReply & { readonly inboxId: string }>;
 }
 
-const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all", attachments: [] };
+export const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all", attachments: [] };
 const NOT_FROM_OUTBOX = { mayHaveBeenSent: undefined, outboxIds: undefined };
-const sending = new Set<string>();
-const uploads = new Map<string, ReadonlyArray<File>>();
 let listed: SavedDrafts | undefined;
 subscribe(() => {
   listed = undefined;
 });
 
-/** Hands over a draft. Until that has ended it cannot be sent again, also not from another view. */
-export async function sendDraft<T>(id: string, send: () => Promise<T>): Promise<T> {
-  sending.add(id);
-  notify();
-  try {
-    return await send();
-  } finally {
-    sending.delete(id);
-    notify();
-  }
-}
-
-export function isDraftSending(id: string): boolean {
-  return sending.has(id);
-}
-
-/** Whether a draft is being handed over. */
-export function useIsSending(id: string): boolean {
-  return useSyncExternalStore(subscribe, () => sending.has(id));
-}
-
-/** The files that are still being attached to a draft, on screen or not. */
-export function readUploads(id: string): ReadonlyArray<File> {
-  return uploads.get(id) ?? [];
-}
-
-export function setUploads(id: string, files: ReadonlyArray<File>): void {
-  if (files.length === 0) uploads.delete(id);
-  else uploads.set(id, files);
-  notify();
-}
-
-/** Whether files are still being attached to a draft. */
-export function useIsAttaching(id: string): boolean {
-  return useSyncExternalStore(subscribe, () => uploads.has(id));
-}
-
-function readReply(key: string): SavedReply {
+export function readReply(key: string): SavedReply {
   return { ...EMPTY_REPLY, ...parseSaved(readRaw(key), EMPTY_REPLY) };
 }
 
 /** Whether there is anything in a reply to keep, a file that is still being attached included. */
 export function isStarted(reply: SavedReply): boolean {
-  return reply.text.length > 0 || reply.attachments.length > 0 || uploads.has(reply.id ?? "");
+  return reply.text.length > 0 || reply.attachments.length > 0 || isAttaching(reply.id ?? "");
 }
 
 export function newDraftId(kind: "email" | "reply"): string {
@@ -163,6 +125,7 @@ export function readStartedReply(key: string): SavedReply {
  * attaching a file to it.
  */
 export function releaseEmptyReply(key: string): void {
+  if (isDraftSending(key)) return;
   const reply = readStartedReply(key);
   const { id, replyMode } = reply;
   saveReply(key, isStarted(reply) ? reply : { ...EMPTY_REPLY, id, replyMode });
@@ -220,13 +183,13 @@ function writeEmails(emails: ReadonlyArray<SavedEmail>): void {
 
 /** Returns the unfinished email that was edited last. */
 export function latestSavedEmail(): SavedEmail | undefined {
-  return readEmails().findLast((email) => !sending.has(email.id));
+  return readEmails().findLast((email) => !isDraftSending(email.id));
 }
 
 /** Whether nothing is left in an email that would be worth keeping. */
 export function isEmptyEmail(email: SavedEmail): boolean {
   const written = `${email.target}${email.cc}${email.bcc}${email.subject}${email.body}`;
-  const hasFiles = email.attachments.length > 0 || uploads.has(email.id);
+  const hasFiles = email.attachments.length > 0 || isAttaching(email.id);
   return written.trim().length === 0 && !hasFiles && email.original === undefined;
 }
 
@@ -299,13 +262,13 @@ function hasTextOf(reply: SavedReply, outboxIds: ReadonlySet<string>): boolean {
 
 function listReplyIds(): ReadonlyArray<string> {
   return listSavedKeys("mail:")
-    .filter((key) => !sending.has(key))
+    .filter((key) => !isDraftSending(key))
     .map((key) => key.slice("mail:".length));
 }
 
 function listDrafts(): SavedDrafts {
   listed ??= {
-    emails: readEmails().filter((email) => !sending.has(email.id)),
+    emails: readEmails().filter((email) => !isDraftSending(email.id)),
     replies: listReplyIds()
       .map((inboxId) => ({ ...readStartedReply(`mail:${inboxId}`), inboxId }))
       .filter(isStarted),
@@ -377,7 +340,7 @@ export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefine
     return undefined;
   }
   if (hasTextOf(current, new Set(cancelled.outboxIds))) return undefined;
-  if (!isStarted(current)) saveReply(key, cancelled);
+  if (!isStarted(current)) saveReply(key, { ...cancelled, setAside: current.setAside });
   else if (isSameReply(current, cancelled)) {
     saveReply(key, {
       withSignature: cancelled.withSignature,

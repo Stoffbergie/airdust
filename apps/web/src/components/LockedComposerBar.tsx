@@ -6,6 +6,7 @@ import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
+import { useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import { attachFiles, fileDropHandlers } from "../lib/outgoingFiles.ts";
 import {
@@ -15,8 +16,6 @@ import {
   releaseEmptyReply,
   type ReplyMode,
   type SavedReply,
-  useIsAttaching,
-  useIsSending,
   useSavedReply,
 } from "../lib/savedDrafts.ts";
 import {
@@ -26,6 +25,7 @@ import {
   sendMailReply,
   type SendReply,
 } from "../lib/sendReply.ts";
+import { TYPING_PAUSE_MS } from "../lib/useSingleKeyShortcuts.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
 import { ComposerFooterRow } from "./ComposerFooterRow.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
@@ -199,6 +199,20 @@ function ReplyTextarea(props: {
   );
 }
 
+/** Leaves the box a moment after a reply went out, unless something is typed or sent by then. */
+function useLeaveAfterSend(inputRef: RefObject<HTMLTextAreaElement | null>) {
+  const timerRef = useRef<number>(undefined);
+  return {
+    stay: () => window.clearTimeout(timerRef.current),
+    leaveSoon: (textInBox: string) => {
+      const box = inputRef.current;
+      timerRef.current = window.setTimeout(() => {
+        if (box?.value === textInBox) box.blur();
+      }, TYPING_PAUSE_MS);
+    },
+  };
+}
+
 /** Account-locked multi-line reply & chat composer with inline formatting and send-gate toggle. */
 export function LockedComposerBar({
   isChat = false,
@@ -222,6 +236,7 @@ export function LockedComposerBar({
   const layout = isChat ? CHAT_LAYOUT : MAIL_LAYOUT;
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const textareaRef = inputRef ?? internalRef;
+  const { stay, leaveSoon } = useLeaveAfterSend(textareaRef);
   const { saved, submitting, isAttaching, updateReply, handleFiles } = useReplyDraft(
     draftKey,
     replyTargets,
@@ -234,18 +249,16 @@ export function LockedComposerBar({
 
   const handleSubmit = () => {
     if (!canSubmit) return;
-    const box = textareaRef.current;
+    textareaRef.current?.focus();
+    stay();
     if (isChat) {
-      box?.focus();
       void sendChatText(draftKey, saved, onSend);
       return;
     }
-    void sendMailReply(draftKey, saved, {
+    void sendMailReply(draftKey, {
       recipients: replyTargets && resolveActiveRecipients(replyTargets, replyMode),
       onSend,
-      onSent: () => {
-        if (sendWithModifier && box?.value === draft) box.blur();
-      },
+      onSent: leaveSoon,
     });
   };
 

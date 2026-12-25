@@ -4,7 +4,7 @@ import type { ClipboardEvent, DragEvent, SyntheticEvent } from "react";
 
 import type { DaemonRpcEnvelope } from "@airdust/client-runtime/daemonClient";
 
-import { isDraftSending, readUploads, setUploads } from "./savedDrafts.ts";
+import { isDraftSending, readUploads, setUploads } from "./draftActivity.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;

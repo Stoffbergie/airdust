@@ -4,13 +4,12 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView, UnsentMailView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
+import { isDraftSending, readUploads } from "./draftActivity.ts";
 import { describeHeldMail } from "./heldMailActions.ts";
 import { isFolderRow } from "./inboxItems.ts";
 import {
-  isDraftSending,
   isStarted,
   readStartedReply,
-  readUploads,
   removeSavedReply,
   type SavedEmail,
   type SavedReply,
