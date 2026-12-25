@@ -30,7 +30,7 @@ function RowSpace({ rows }: { readonly rows: number }) {
 export function WindowedRows(props: WindowedRowsProps) {
   const indexes = indexesToRender(props);
   return (
-    <div className="flex shrink-0 flex-col gap-0.5">
+    <div className="flex shrink-0 flex-col gap-[2px]">
       {indexes.flatMap((index, place) => {
         const row = props.children(index);
         const skipped = index - (indexes[place - 1] ?? -1) - 1;
