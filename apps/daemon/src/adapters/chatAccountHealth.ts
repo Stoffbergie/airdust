@@ -37,6 +37,14 @@ function resolveFreshness(
   }
 }
 
+/** Says that an account could not be read to the end the first time, so nobody waits for it. */
+function giveUpWaiting(store: StoreDb, accountId: string): boolean {
+  const updated = store.db
+    .prepare(`UPDATE accounts SET freshness = 'stale' WHERE id = ? AND freshness = 'unavailable'`)
+    .run(accountId);
+  return Number(updated.changes) > 0;
+}
+
 /** Records whether a tenant or workspace is still being read, and returns whether that changed. */
 export function recordChatAccountHealth(
   store: StoreDb,
@@ -44,7 +52,7 @@ export function recordChatAccountHealth(
   problem: ChatProblemKind | undefined,
 ): boolean {
   const freshness = resolveFreshness(accountId, problem);
-  if (freshness === undefined) return false;
+  if (freshness === undefined) return giveUpWaiting(store, accountId);
   const updated = store.db
     .prepare(`UPDATE accounts SET freshness = ? WHERE id = ? AND freshness <> ?`)
     .run(freshness, accountId, freshness);

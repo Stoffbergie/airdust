@@ -69,6 +69,7 @@ export const AccountSummary = Schema.Struct({
   isPersonal: Schema.Boolean,
   freshness: AdapterFreshness,
   enabled: Schema.Boolean,
+  messagesSoFar: Schema.optional(Schema.Number),
   color: Schema.optional(Schema.String),
   readOnly: Schema.optional(Schema.Boolean),
   icon: Schema.optional(Schema.String),

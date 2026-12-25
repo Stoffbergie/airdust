@@ -38,7 +38,7 @@ function describeProblem(
     case "degraded":
       return `${name} refuses to show the conversations of ${accountNames}.`;
     case "stale":
-      return `${name} cannot be reached for ${accountNames}. Airdust keeps trying.`;
+      return `${name} cannot be read for ${accountNames} right now. Airdust keeps trying.`;
     case "live":
     case "unavailable":
       return undefined;

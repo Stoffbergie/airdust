@@ -1,3 +1,4 @@
+import { beginFirstChatRead, endFirstChatRead, isFirstChatRead } from "../store/firstChatReads.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb, UpsertAccountInput } from "../store/StoreDb.ts";
 import {
@@ -68,10 +69,12 @@ async function syncJob(
   { account, driver, onSignedOut }: ChatAccountJob,
   onStored: () => void,
 ): Promise<void> {
-  const isAnswerAwaited = AWAITING_ANSWER.has(readAccountRow(store, account.id)?.freshness ?? "");
+  const freshness = readAccountRow(store, account.id)?.freshness ?? "";
+  if (freshness === "unavailable") beginFirstChatRead(account.id);
+  const isAnswerAwaited = AWAITING_ANSWER.has(freshness) || isFirstChatRead(account.id);
   const isStillOn = () => isChatAccountOn(store, account.id);
   const showProgress = () => {
-    recordChatAccountAnswered(store, account.id);
+    if (freshness !== "stale") recordChatAccountAnswered(store, account.id);
     onStored();
   };
   const { changed, problem } = await syncChatAccount(store, driver, {
@@ -80,6 +83,7 @@ async function syncJob(
     onNewestStored: onStored,
   });
   if (!isStillOn()) return;
+  if (problem === undefined) endFirstChatRead(account.id);
   const healthChanged = recordChatAccountHealth(store, account.id, problem);
   if (problem === "signed_out") onSignedOut?.();
   if (changed || healthChanged) onStored();

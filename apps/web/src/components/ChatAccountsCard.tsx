@@ -4,6 +4,15 @@ import type { AccountSummary, ChatChannel } from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
+function plural(count: number, noun: string): string {
+  return `${count.toLocaleString()} ${count === 1 ? noun : `${noun}s`}`;
+}
+
+function describeFirstRead(messageCount: number): string {
+  if (messageCount === 0) return "Getting conversations…";
+  return `Getting conversations… ${plural(messageCount, "message")} so far`;
+}
+
 function describeAccount(
   account: AccountSummary,
   options: { readonly appName: string; readonly channelCount: number; readonly isOn: boolean },
@@ -17,11 +26,11 @@ function describeAccount(
     case "degraded":
       return `${options.appName} refuses to show its conversations.`;
     case "stale":
-      return "Cannot be reached right now.";
+      return "Cannot be read right now. Airdust keeps trying.";
     case "unavailable":
-      return "Getting conversations…";
+      return describeFirstRead(account.messagesSoFar ?? 0);
     case "live":
-      return options.channelCount === 1 ? "1 channel" : `${String(options.channelCount)} channels`;
+      return plural(options.channelCount, "channel");
   }
 }
 
