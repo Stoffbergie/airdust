@@ -102,7 +102,7 @@ function buildActionsForWorkspace(args: {
     setSelectedAgentId: ui.setSelectedAgentId,
     openCalendarEvent: (eventId) =>
       void openEventById(ui, eventId, slices.daemonMode === "local-fixtures"),
-    setSelectedReminderId: ui.setSelectedReminderId,
+    openReminder: ui.openReminder,
     setActiveChannelId: (id) => {
       ui.setActiveChannelId(id);
       ui.setActiveThreadParentId(null);

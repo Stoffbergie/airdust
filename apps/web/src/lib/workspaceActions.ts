@@ -60,7 +60,7 @@ export interface WorkspaceActionContext {
   readonly setSection: (sec: NavSection) => void;
   readonly setSelectedAgentId: (id: string) => void;
   readonly openCalendarEvent: (eventId: string) => void;
-  readonly setSelectedReminderId: (id: string | null) => void;
+  readonly openReminder: (reminderId: string) => void;
   readonly setActiveChannelId: (id: string) => void;
   readonly focusChatMessage: (messageId: string, threadParentId: string | null) => void;
   readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;

@@ -142,7 +142,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
         ctx.openCalendarEvent(targetId);
       }
       if (targetSection === "reminders" && targetId !== undefined) {
-        ctx.setSelectedReminderId(targetId);
+        ctx.openReminder(targetId);
       }
       if (channelId !== undefined) ctx.setActiveChannelId(channelId);
       if (targetSection === "chats" && targetId !== undefined) {

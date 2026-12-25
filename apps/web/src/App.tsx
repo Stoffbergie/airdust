@@ -171,6 +171,8 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
     return (
       <NotesLibraryView
         notes={ws.notes}
+        place={ws.notesPlace}
+        onChangePlace={ws.changeNotesPlace}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onOpenCompose={() => ws.setActiveModal("compose")}
       />
@@ -180,6 +182,8 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
     return (
       <RemindersView
         reminders={ws.reminders}
+        place={ws.remindersPlace}
+        onChangePlace={ws.changeRemindersPlace}
         selectedReminderId={ws.selectedReminderId}
         onSelectReminder={ws.setSelectedReminderId}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
