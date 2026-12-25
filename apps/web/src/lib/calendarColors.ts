@@ -74,15 +74,15 @@ export function resolveEventCalendarColor(
 
 /** Whether an event may or may not happen for the reader: unanswered, or answered with maybe. */
 export function isTentative(ev: CalendarEventItem): boolean {
-  return ev.rsvpStatus === "pending" || ev.rsvpStatus === "maybe";
+  return !ev.isCancelled && (ev.rsvpStatus === "pending" || ev.rsvpStatus === "maybe");
 }
 
 /** Computes theme-adaptive background, border, and text styles from a calendar's hex color. */
 export function calendarEventCardStyle(
   colorHex: string,
-  state: { readonly past: boolean; readonly pending: boolean; readonly declined: boolean },
+  state: { readonly past: boolean; readonly pending: boolean; readonly attended: boolean },
 ): CSSProperties {
-  if (state.declined) {
+  if (!state.attended) {
     return {
       backgroundColor: "var(--ev-past-bg)",
       borderColor: "var(--ev-past-border)",
@@ -106,8 +106,8 @@ export function calendarEventCardStyle(
 }
 
 /** Returns border/opacity classes for all-day event chips reflecting RSVP state. */
-export function allDayChipClass(isDeclined: boolean, isPending: boolean): string {
-  if (isDeclined) return "border line-through opacity-55";
+export function allDayChipClass(attended: boolean, isPending: boolean): string {
+  if (!attended) return "border line-through opacity-55";
   if (isPending) return "border-[1.5px] border-dashed";
   return "border";
 }

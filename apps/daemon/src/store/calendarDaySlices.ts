@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
 import type { CalendarEventView, WorkspaceSnapshot } from "@airdust/contracts";
-import { isAllDayLike } from "@airdust/shared/calendarLayout";
+import { isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { formatHour } from "./queryRows.ts";
@@ -113,10 +113,7 @@ export function findNextEvent(
   useUtc: boolean,
 ): WorkspaceSnapshot["nextUpcomingEvent"] {
   const next = events.find(
-    (ev) =>
-      (ev.startAt > nowMs || canStillJoin(ev, nowMs)) &&
-      ev.rsvpStatus !== "declined" &&
-      !ev.isAllDay,
+    (ev) => (ev.startAt > nowMs || canStillJoin(ev, nowMs)) && isAttended(ev) && !ev.isAllDay,
   );
   if (next === undefined) return undefined;
   const shown = {

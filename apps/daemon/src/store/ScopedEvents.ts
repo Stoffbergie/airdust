@@ -24,6 +24,7 @@ interface EventRow {
   readonly is_all_day: number;
   readonly organizer_name: string;
   readonly rsvp_status: string;
+  readonly is_cancelled: number;
   readonly location_name: string | null;
   readonly join_url: string | null;
   readonly attendees_json: string;
@@ -42,12 +43,14 @@ function mapEvent(row: EventRow): ScopedItem {
     end: isAllDay ? formatLocalIso(row.end_at).slice(0, 10) : formatLocalIso(row.end_at),
     allDay: isAllDay,
     myResponse: row.rsvp_status,
+    cancelled: row.is_cancelled === 1 || undefined,
     location: row.location_name ?? undefined,
     link: row.join_url ?? undefined,
     joinUrl: findVideoCallUrl({
       joinUrl: row.join_url ?? undefined,
       locationName: row.location_name ?? undefined,
       description: row.description,
+      isCancelled: row.is_cancelled === 1,
     }),
     organizer: row.organizer_name || undefined,
     attendees: attendees.map((person) => person.name || person.email),

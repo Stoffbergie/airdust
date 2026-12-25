@@ -19,7 +19,8 @@ export function CalendarInviteAnswer(props: {
 }) {
   const { event } = props;
   const me = event.attendees.find((attendee) => attendee.role === "You");
-  if (me === undefined || (event.canEdit && event.rsvpStatus !== "pending")) return null;
+  if (event.isCancelled || me === undefined || (event.canEdit && event.rsvpStatus !== "pending"))
+    return null;
   const isAnswerUnknown = event.rsvpStatus === "accepted" && me.responseStatus !== "accepted";
   return (
     <div className="mt-4 flex items-center justify-between gap-2 border-t border-hairline pt-3 text-[13px] text-ink-secondary">
