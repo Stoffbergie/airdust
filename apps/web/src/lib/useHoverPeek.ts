@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { HoverPeekView } from "@airdust/contracts";
 
+import { isFolderRow } from "./inboxItems.ts";
 import { prefetchMailDetail } from "./useWorkspaceLoaders.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
 
@@ -13,100 +14,71 @@ const MAX_KEPT_PEEKS = 60;
 
 interface KeptPeek {
   readonly key: string;
-  /** `null` when the last load failed or found nothing. */
-  readonly peek: HoverPeekView | null;
+  readonly peek: HoverPeekView;
 }
 
-type Peeks = ReadonlyMap<string, KeptPeek>;
-type PeekEntry = readonly [string, KeptPeek];
+interface HoveredRow {
+  readonly item: InboxItem;
+  /** The state of the row that `peek` belongs to. */
+  readonly key: string;
+  /** Missing while it loads, `null` when the row itself is all there is to show. */
+  readonly peek: HoverPeekView | null | undefined;
+}
 
 function toPeekKey(item: InboxItem): string {
   return [item.rev, item.arrivedAt, item.unread, item.avatarUrl].join(":");
 }
 
-async function fetchPeek(id: string, key: string): Promise<PeekEntry> {
-  const peek = await callDaemonRpc<HoverPeekView | null>("inbox.hoverPeek", { id }).catch(
-    () => null,
-  );
-  return [id, { key, peek }];
-}
-
-function addPeeks(kept: Peeks, entries: ReadonlyArray<PeekEntry>): Peeks {
-  return new Map([...new Map([...kept, ...entries])].slice(-MAX_KEPT_PEEKS));
-}
-
 /**
- * Peeks by row. The rows around the pointer load ahead, so a card opens with all it has to show.
- * Finds nothing while a peek is loading, and `null` when it failed or takes too long. A late one
- * waits for the next time the card opens, so the open card keeps its height.
+ * The row the card is for, with its peek. React draws a store before the next frame, which is when
+ * the card moves. The first answer stays until the row itself changes, so an open card keeps its
+ * height; later ones wait for the next time it opens.
  */
-function usePeeks(items: ReadonlyArray<InboxItem>, opened: InboxItem | null) {
-  const [peeks, setPeeks] = useState<Peeks>(new Map());
-  const preloadTimer = useRef(0);
-  const openedId = opened?.id;
-  const openedKey = opened === null ? "" : toPeekKey(opened);
-  const [overdueId, setOverdueId] = useState<string>();
-  const isWaiting = openedId !== undefined && !peeks.has(openedId);
-
-  useEffect(() => {
-    if (openedId === undefined) return;
-    let active = true;
-    prefetchMailDetail(openedId);
-    void fetchPeek(openedId, openedKey).then((entry) => {
-      if (active) setPeeks((prev) => addPeeks(prev, [entry]));
-    });
-    return () => {
-      active = false;
-    };
-  }, [openedId, openedKey]);
-
-  useEffect(() => {
-    if (!isWaiting) return;
-    const timer = window.setTimeout(() => setOverdueId(openedId), MAX_WAIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [isWaiting, openedId]);
-
-  useEffect(() => () => window.clearTimeout(preloadTimer.current), []);
-
-  const preloadAround = (id: string) => {
-    window.clearTimeout(preloadTimer.current);
-    preloadTimer.current = window.setTimeout(() => {
-      const index = items.findIndex((item) => item.id === id);
-      const nearby = items.slice(Math.max(0, index - 1), index + 2);
-      const missing = nearby.filter((item) => {
-        const kept = peeks.get(item.id);
-        return !kept?.peek || kept.key !== toPeekKey(item);
-      });
-      void Promise.all(missing.map((item) => fetchPeek(item.id, toPeekKey(item)))).then((loaded) =>
-        setPeeks((prev) => addPeeks(prev, loaded)),
-      );
-    }, PRELOAD_DELAY_MS);
-  };
-
-  const startPeek = (item: InboxItem) => {
-    setOverdueId(undefined);
-    if (item.kind !== "calendar") return;
-    setPeeks((prev) => new Map([...prev].filter(([keptId]) => keptId !== item.id)));
-  };
-
-  const findPeek = (id: string) => (id === overdueId ? null : peeks.get(id)?.peek);
-
-  return { findPeek, startPeek, preloadAround };
-}
-
-/** The row the card is for. React draws a store before the next frame, which is when the card moves. */
 function createHoveredRow() {
-  let row: InboxItem | null = null;
+  let row: HoveredRow | null = null;
+  const keptPeeks = new Map<string, KeptPeek>();
   const listeners = new Set<() => void>();
+  const update = (next: HoveredRow) => {
+    row = next;
+    for (const listener of listeners) listener();
+  };
+  const findKept = (item: InboxItem) => {
+    const kept = keptPeeks.get(item.id);
+    return kept?.key === toPeekKey(item) ? kept.peek : undefined;
+  };
+  const load = async (id: string, key: string): Promise<HoverPeekView | null> => {
+    const peek = await callDaemonRpc<HoverPeekView | null>("inbox.hoverPeek", { id }).catch(
+      () => null,
+    );
+    if (peek === null) return null;
+    keptPeeks.delete(id);
+    keptPeeks.set(id, { key, peek });
+    const [oldestId] = keptPeeks.keys();
+    if (keptPeeks.size > MAX_KEPT_PEEKS && oldestId !== undefined) keptPeeks.delete(oldestId);
+    if (row?.item.id === id && row.key === key && row.peek === undefined) update({ ...row, peek });
+    return peek;
+  };
   return {
     get: () => row,
-    set: (next: InboxItem) => {
-      row = next;
-      for (const listener of listeners) listener();
-    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    open: (item: InboxItem) => {
+      const loaded = item.kind === "calendar" ? undefined : findKept(item);
+      update({ item, key: toPeekKey(item), peek: isFolderRow(item) ? null : loaded });
+    },
+    preload: (item: InboxItem) => {
+      if (!isFolderRow(item) && findKept(item) === undefined) void load(item.id, toPeekKey(item));
+    },
+    loadOpened: (id: string, key: string) => {
+      void load(id, key).then((peek) => {
+        if (row?.item.id !== id || (row.peek !== undefined && row.key === key)) return;
+        update({ ...row, key, peek: peek ?? row.peek ?? null });
+      });
+    },
+    stopWaiting: (id: string) => {
+      if (row?.item.id === id && row.peek === undefined) update({ ...row, peek: null });
     },
   };
 }
@@ -116,13 +88,39 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
   const [controller] = useState(() => createHoverCardController<InboxItem>());
   const [hoveredRow] = useState(createHoveredRow);
   const hovered = useSyncExternalStore(hoveredRow.subscribe, hoveredRow.get);
-  const item = items.find((entry) => entry.id === hovered?.id) ?? hovered;
+  const item = items.find((entry) => entry.id === hovered?.item.id) ?? hovered?.item ?? null;
   const [isOpen, setIsOpen] = useState(false);
-  const { findPeek, startPeek, preloadAround } = usePeeks(items, isOpen ? item : null);
+  const preloadTimer = useRef(0);
+  const opened = isOpen ? item : null;
+  const openedId = opened?.id;
+  const openedKey = opened === null ? "" : toPeekKey(opened);
+  const isLoadable = opened !== null && !isFolderRow(opened);
   const isOverOpenItem = isOpen && item?.id === selectedId;
+
+  useEffect(() => {
+    if (openedId === undefined) return;
+    prefetchMailDetail(openedId);
+    if (!isLoadable) return;
+    hoveredRow.loadOpened(openedId, openedKey);
+    const timer = window.setTimeout(() => hoveredRow.stopWaiting(openedId), MAX_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [hoveredRow, openedId, openedKey, isLoadable]);
+
+  useEffect(() => () => window.clearTimeout(preloadTimer.current), []);
+
   useEffect(() => {
     if (isOverOpenItem) controller.close();
   }, [controller, isOverOpenItem]);
+
+  const preloadAround = (id: string) => {
+    window.clearTimeout(preloadTimer.current);
+    preloadTimer.current = window.setTimeout(() => {
+      const index = items.findIndex((entry) => entry.id === id);
+      for (const nearby of items.slice(Math.max(0, index - 1), index + 2)) {
+        hoveredRow.preload(nearby);
+      }
+    }, PRELOAD_DELAY_MS);
+  };
 
   const onOpenChange = (open: boolean, details: { readonly cancel: () => void }) => {
     const next = open ? controller.getPayload() : undefined;
@@ -130,10 +128,7 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
       details.cancel();
       return;
     }
-    if (next !== undefined) {
-      startPeek(next);
-      hoveredRow.set(next);
-    }
+    if (next !== undefined) hoveredRow.open(next);
     setIsOpen(open);
   };
 
@@ -144,10 +139,8 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
       controller.close();
       return;
     }
-    if (next.id !== hovered?.id) startPeek(next);
-    hoveredRow.set(next);
+    if (next.id !== hovered?.item.id) hoveredRow.open(next);
   };
 
-  const peek = item === null ? undefined : findPeek(item.id);
-  return { controller, item, peek, preloadAround, onOpenChange, onPayloadChange };
+  return { controller, item, peek: hovered?.peek, preloadAround, onOpenChange, onPayloadChange };
 }
