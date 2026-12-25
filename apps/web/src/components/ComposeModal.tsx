@@ -8,6 +8,7 @@ import {
   wrapSelection,
   type FormatKind,
 } from "../lib/composeHelpers.ts";
+import { focusWithRing } from "../lib/focusRings.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import { attachFiles } from "../lib/outgoingFiles.ts";
 import {
@@ -135,13 +136,15 @@ export function ComposeModal(props: ComposeModalProps) {
   const { fromAddress } = draft;
   const isAttaching = useIsAttaching(draft.id);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fromRef = useRef<HTMLButtonElement>(null);
   const targetRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const hasAccount = mailAccounts.some((account) => account.address === fromAddress);
   const canSend =
     !isSending &&
     !isAttaching &&
-    isSignatureKnown(signature, draft.withSignature) &&
-    mailAccounts.some((account) => account.address === fromAddress) &&
+    (!hasAccount || isSignatureKnown(signature, draft.withSignature)) &&
+    mailAccounts.length > 0 &&
     `${draft.target}${draft.cc}${draft.bcc}`.trim().length > 0 &&
     (draft.body.trim().length > 0 || draft.attachments.length > 0 || draft.original !== undefined);
 
@@ -170,7 +173,8 @@ export function ComposeModal(props: ComposeModalProps) {
   };
 
   const handleSend = () => {
-    if (!canSend) return;
+    if (canSend && !hasAccount) focusWithRing(fromRef.current);
+    if (!canSend || !hasAccount) return;
     void sendDraft(draft.id, async () => {
       const ok = await props.onStageEmail({
         sendId: draft.id,
@@ -207,6 +211,7 @@ export function ComposeModal(props: ComposeModalProps) {
           current={draft}
           signature={signature}
           canSend={canSend}
+          fromRef={fromRef}
           targetRef={targetRef}
           textareaRef={textareaRef}
           fileInputRef={fileInputRef}

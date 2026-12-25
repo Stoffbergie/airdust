@@ -1,24 +1,35 @@
 import { Check, Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { WorkspaceSnapshot } from "@airdust/contracts";
+
 import { ActionButton } from "./ui/action-button.tsx";
 import { EmptyState } from "./ui/empty-state.tsx";
+import { JoinCallButton } from "./ui/join-call-button.tsx";
+
+export type NextUpcomingEvent = WorkspaceSnapshot["nextUpcomingEvent"];
 
 interface InboxZeroPaneProps {
   readonly accountFilter?: string | null | undefined;
   readonly folderLabel: string | null;
-  readonly totalIndexedItems: number;
   readonly hasAccounts?: boolean | undefined;
   readonly readingFirstTime: boolean;
-  readonly nextUpcomingEvent?: { readonly title: string; readonly timeLabel: string } | undefined;
+  readonly nextUpcomingEvent?: NextUpcomingEvent;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onOpenSources?: (() => void) | undefined;
+}
+
+function describeNextEvent(event: NextUpcomingEvent): string {
+  if (event === undefined) return "Nothing waiting right now.";
+  return event.hasStarted
+    ? `Started at ${event.timeLabel} · ${event.title}`
+    : `Next up · ${event.title} at ${event.timeLabel}`;
 }
 
 function resolveZeroCopy(
   unconfigured: boolean,
   accountFilter: string | null,
-  nextUpcomingEvent: { readonly title: string; readonly timeLabel: string } | undefined,
+  nextUpcomingEvent: NextUpcomingEvent,
 ): { readonly title: string; readonly subtitle: string } {
   if (unconfigured) {
     return {
@@ -29,20 +40,13 @@ function resolveZeroCopy(
   if (accountFilter !== null) {
     return { title: "All caught up.", subtitle: `Nothing waiting in ${accountFilter}.` };
   }
-  return {
-    title: "Clear.",
-    subtitle:
-      nextUpcomingEvent !== undefined
-        ? `Next up · ${nextUpcomingEvent.title} at ${nextUpcomingEvent.timeLabel}`
-        : "Nothing waiting right now.",
-  };
+  return { title: "Clear.", subtitle: describeNextEvent(nextUpcomingEvent) };
 }
 
-/** Inbox Zero calm state driven by live local index count and next calendar event. */
+/** Inbox Zero calm state, with the next calendar event or a way to set up sources. */
 export function InboxZeroPane({
   accountFilter = null,
   folderLabel,
-  totalIndexedItems,
   hasAccounts = true,
   readingFirstTime,
   nextUpcomingEvent,
@@ -56,7 +60,7 @@ export function InboxZeroPane({
       </main>
     );
   }
-  const unconfigured = !hasAccounts && totalIndexedItems === 0 && accountFilter === null;
+  const unconfigured = !hasAccounts && accountFilter === null;
   if (readingFirstTime && accountFilter === null) {
     return (
       <main className="airdust-sheet-canvas flex min-w-0 items-center justify-center text-[13px] text-ink-muted">
@@ -79,6 +83,8 @@ export function InboxZeroPane({
         Show all accounts
       </ActionButton>
     );
+  } else if (nextUpcomingEvent?.joinUrl !== undefined) {
+    actions = <JoinCallButton joinUrl={nextUpcomingEvent.joinUrl} />;
   }
 
   return (

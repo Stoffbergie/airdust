@@ -1,5 +1,6 @@
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@ui-sdk/react/select";
 import { Check, ChevronDown } from "lucide-react";
+import type { RefObject } from "react";
 
 /** One selectable option in `CustomSelect`. */
 export interface CustomSelectOption {
@@ -16,6 +17,7 @@ interface CustomSelectProps {
   readonly ariaLabel: string;
   readonly placeholder?: string | undefined;
   readonly className?: string | undefined;
+  readonly triggerRef?: RefObject<HTMLButtonElement | null> | undefined;
 }
 
 /** Custom accessible top-layer dropdown selector replacing native `<select>` across Airdust. */
@@ -26,6 +28,7 @@ export function CustomSelect({
   ariaLabel,
   placeholder = "Select…",
   className = "",
+  triggerRef,
 }: CustomSelectProps) {
   const selected = options.find((opt) => opt.value === value);
 
@@ -40,6 +43,7 @@ export function CustomSelect({
         }}
       >
         <SelectTrigger
+          ref={triggerRef}
           aria-label={ariaLabel}
           className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] border border-hairline-strong bg-surface-subtle px-2.5 py-1.5 text-left text-[12.5px] text-ink transition-colors hover:bg-surface-hover"
         >

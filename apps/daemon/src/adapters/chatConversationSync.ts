@@ -60,7 +60,8 @@ function nameFromStoredMessages(
   const containerId = buildChatContainerId(container.accountId, container.externalId);
   const isLeftOut = (senderSubjectId: string) =>
     driver.isSelf(senderSubjectId) || listed.needsNameOf?.(senderSubjectId) === false;
-  return { ...container, name: nameFrom(listOtherSenderNames(store, containerId, isLeftOut)) };
+  const readOtherSenderNames = () => listOtherSenderNames(store, containerId, isLeftOut);
+  return { ...container, name: nameFrom(readOtherSenderNames) };
 }
 
 /** Updates the unread count and inbox row to match how far the person has read. */

@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off globalTimers:off
+import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
 import {
   type ChatConnectResult,
   connectChatSource,
@@ -16,12 +17,13 @@ import { CalendarSync } from "./CalendarSync.ts";
 import { SystemTimeZone } from "./systemTimeZone.ts";
 
 const FIRST_SYNC_DELAY_MS = 3000;
-const CHAT_SYNC_INTERVAL_MS = 10_000;
 
 interface LiveSyncEngineOptions {
   readonly store: StoreDb;
   readonly intervalMs: number;
   readonly onChanged: () => void;
+  /** Called for every chat that was read, which can be many in a row. */
+  readonly onChatChanged: () => void;
   readonly runOutboxTick: () => Promise<void>;
   readonly isWindowOpen: () => boolean;
 }
@@ -39,15 +41,14 @@ export class LiveSyncEngine {
   private queuedPass: Promise<void> | undefined;
   private mailReingestRequests = 0;
   private mailReingestsDone = 0;
-  private chatSyncInFlight = false;
-  private chatReconnected = false;
-  private lastChatSyncAtMs = 0;
+  private readonly heldChats: Set<ChatSourceId>;
   private fullDiskAccess = probeFullDiskAccess("live");
   private firstSyncDone: boolean;
   private stopped = false;
 
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
+    this.heldChats = new Set(options.intervalMs > 0 ? ["teams", "slack"] : []);
     this.firstSyncDone = hasFinishedFirstSync(options.store);
     this.calendar = new CalendarSync({
       store: options.store,
@@ -82,9 +83,9 @@ export class LiveSyncEngine {
     };
   }
 
-  /** False until the chat sign-ins were read after launch; a message sent before would fail. */
-  isChatReady(): boolean {
-    return this.options.intervalMs <= 0 || this.chatReconnected;
+  /** Sources whose sign-ins were not read yet after launch; a message sent before would fail. */
+  heldChatSources(): ReadonlySet<ChatSourceId> {
+    return this.heldChats;
   }
 
   /** Resolves once a provider pass that began after this call has finished. */
@@ -103,7 +104,7 @@ export class LiveSyncEngine {
   }
 
   private readonly notifyUnlessStopped = (): void => {
-    if (!this.stopped) this.options.onChanged();
+    if (!this.stopped) this.options.onChatChanged();
   };
 
   private async tick(): Promise<void> {
@@ -170,20 +171,17 @@ export class LiveSyncEngine {
     this.options.onChanged();
   }
 
+  /** Teams and Slack each go on by themselves, so the slower one never holds up the other. */
   private async refreshChat(): Promise<void> {
-    const now = Date.now();
-    if (this.chatSyncInFlight || now - this.lastChatSyncAtMs < CHAT_SYNC_INTERVAL_MS) return;
-    this.chatSyncInFlight = true;
-    this.lastChatSyncAtMs = now;
     try {
-      await syncChatProviders(this.options.store, this.notifyUnlessStopped);
+      await syncChatProviders(this.options.store, {
+        onChanged: this.notifyUnlessStopped,
+        onSignInsRead: (source) => {
+          if (this.heldChats.delete(source)) void this.options.runOutboxTick();
+        },
+      });
     } catch (err) {
       reportSyncError("chat", err);
-    } finally {
-      this.chatSyncInFlight = false;
-      const wasReconnecting = !this.chatReconnected;
-      this.chatReconnected = true;
-      if (wasReconnecting) void this.options.runOutboxTick();
     }
   }
 }

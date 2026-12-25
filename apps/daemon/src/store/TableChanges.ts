@@ -1,6 +1,5 @@
-import { constants, type DatabaseSync, type StatementSync } from "node:sqlite";
-
 import { sqlAll } from "./queryRows.ts";
+import type { StoreConnection } from "./StoreConnection.ts";
 
 /** The tables a read used, each with how often it had changed by then. */
 export type TableReads = ReadonlyMap<string, number>;
@@ -13,10 +12,10 @@ const NOT_COUNTED = Number.NaN;
  * one that writes to the store.
  */
 export class TableChanges {
-  private readonly readCounts: StatementSync;
-  private tablesRead = new Set<string>();
+  private readonly db: StoreConnection;
 
-  constructor(db: DatabaseSync) {
+  constructor(db: StoreConnection) {
+    this.db = db;
     db.exec(`CREATE TEMP TABLE table_changes(name TEXT PRIMARY KEY, count INTEGER) WITHOUT ROWID`);
     const tables = sqlAll<{ readonly name: string }>(
       db,
@@ -30,26 +29,23 @@ export class TableChanges {
           BEGIN UPDATE table_changes SET count = count + 1 WHERE name = '${name}'; END`);
       }
     }
-    this.readCounts = db.prepare(`SELECT name, count FROM table_changes`);
-    db.setAuthorizer((action, table) => {
-      if (action === constants.SQLITE_READ && table !== null) this.tablesRead.add(table);
-      return constants.SQLITE_OK;
-    });
   }
 
-  private listCounts(): ReadonlyMap<unknown, unknown> {
-    return new Map(this.readCounts.all().map((row) => [row["name"], row["count"]]));
+  private listCounts(): ReadonlyMap<string, number> {
+    const rows = sqlAll<{ readonly name: string; readonly count: number }>(
+      this.db,
+      `SELECT name, count FROM table_changes`,
+    );
+    return new Map(rows.map((row) => [row.name, row.count]));
   }
 
   /** Reads from the store and tells which tables that took. */
   record<T>(read: () => T): { readonly value: T; readonly reads: TableReads } {
-    this.tablesRead = new Set();
+    this.db.takeTablesRead();
     const value = read();
+    const tables = this.db.takeTablesRead();
     const counts = this.listCounts();
-    const reads = [...this.tablesRead].map((table) => {
-      const count = counts.get(table);
-      return [table, typeof count === "number" ? count : NOT_COUNTED] as const;
-    });
+    const reads = [...tables].map((table) => [table, counts.get(table) ?? NOT_COUNTED] as const);
     return { value, reads: new Map(reads) };
   }
 

@@ -4,6 +4,7 @@ import type { UnsentMailView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { listFileNames } from "../outbox/outgoingFiles.ts";
+import { WAITING_FOR_MAIL } from "../outbox/waitingMail.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 
 const MAX_UNSENT = 200;
@@ -19,7 +20,7 @@ interface UnsentRow {
   readonly id: string;
   readonly kind: string;
   readonly account_address: string;
-  readonly state: UnsentMailView["state"];
+  readonly state: Exclude<UnsentMailView["state"], "waiting"> | "pending_undo";
   readonly provider_ref: string | null;
   readonly payload_json: string;
 }
@@ -46,7 +47,7 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
   return {
     id: row.id,
     kind: UNSENT_KINDS[row.kind] ?? "new",
-    state: row.state,
+    state: row.state === "pending_undo" ? "waiting" : row.state,
     reason: row.state === "staged_no_send" ? undefined : (row.provider_ref ?? undefined),
     inboxId: text("inboxId") || undefined,
     accountAddress: row.account_address,
@@ -56,12 +57,16 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
   };
 }
 
-/** Lists mail that was held back, failed, or may not have arrived, newest first. */
+/**
+ * Lists mail that waits for Apple Mail, was held back, failed, or may not have arrived, newest
+ * first.
+ */
 export function queryUnsentMail(db: DatabaseSync): Array<UnsentMailView> {
   return sqlAll<UnsentRow>(
     db,
     `SELECT id, kind, account_address, state, provider_ref, payload_json FROM outbox
-     WHERE state IN ('staged_no_send', 'failed', 'uncertain')
+     WHERE (state IN ('staged_no_send', 'failed', 'uncertain')
+         OR state = 'pending_undo' AND provider_ref = '${WAITING_FOR_MAIL}')
        AND (kind IN ('mail_new', 'mail_reply')
          OR (kind = 'agent_draft_approve' AND json_extract(payload_json, '$.kind') = 'mail'))
      ORDER BY created_at DESC LIMIT ?`,

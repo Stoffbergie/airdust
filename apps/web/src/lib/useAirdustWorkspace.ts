@@ -117,6 +117,16 @@ function buildActionsForWorkspace(args: {
   });
 }
 
+/** Whether the list shows one account that was switched off or removed since. */
+function isShownAccountOff(
+  snapshot: WorkspaceSnapshot | null,
+  { accountFilter, activeMailFolder }: ReturnType<typeof useWorkspaceUiState>,
+): boolean {
+  const shownId = accountFilter ?? activeMailFolder?.accountId;
+  if (snapshot === null || shownId === undefined) return false;
+  return !snapshot.accounts.some((account) => account.id === shownId && account.enabled);
+}
+
 function createSelectionHelpers(
   ui: ReturnType<typeof useWorkspaceUiState>,
   visibleInboxItems: ReadonlyArray<InboxItemView>,
@@ -154,6 +164,7 @@ export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
   const { snapshot, revision, connectionLost, loadError, refreshSnapshot } = useDaemonSnapshot();
   useRefusedMoveNotice(revision);
+  if (isShownAccountOff(snapshot, ui)) ui.showEveryAccount();
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);
   const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), ui.setActiveModal);

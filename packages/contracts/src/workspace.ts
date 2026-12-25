@@ -2,7 +2,6 @@ import * as Schema from "effect/Schema";
 
 import { AccountSummary, SourceConfigMap, SourceStatusSummary } from "./accounts.ts";
 import { AgentConnectionView, AgentDraftDetailView, AgentKeyProblem } from "./agents.ts";
-import { CalendarEventView } from "./calendar.ts";
 import { ChatChannelView, DirectMessageView } from "./chat.ts";
 import { InboxItemView, MailFolderSummary, RsvpStatus } from "./inbox.ts";
 import { ContactSuggestionView } from "./search.ts";
@@ -56,11 +55,11 @@ export const OutboxEntryView = Schema.Struct({
 });
 export type OutboxEntryView = typeof OutboxEntryView.Type;
 
-/** A mail in the outbox that was held back, failed, or may not have arrived. */
+/** A mail in the outbox that waits for Apple Mail, was held back, failed, or may not have arrived. */
 export const UnsentMailView = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["new", "reply", "agent-draft"]),
-  state: Schema.Literals(["staged_no_send", "failed", "uncertain"]),
+  state: Schema.Literals(["waiting", "staged_no_send", "failed", "uncertain"]),
   reason: Schema.optional(Schema.String),
   inboxId: Schema.optional(Schema.String),
   accountAddress: Schema.String,
@@ -93,7 +92,6 @@ export const WorkspaceSnapshot = Schema.Struct({
   mode: Schema.Literals(["live", "local-fixtures"]),
   firstSyncPending: Schema.Boolean,
   ...SafetySwitches.fields,
-  totalIndexedItems: Schema.Number,
   nowMs: Schema.Number,
   todayDayOfMonth: Schema.Number,
   permissions: SystemPermissionsState,
@@ -107,7 +105,6 @@ export const WorkspaceSnapshot = Schema.Struct({
   rsvpById: Schema.Record(Schema.String, RsvpStatus),
   channels: Schema.Array(ChatChannelView),
   directMessages: Schema.Array(DirectMessageView),
-  calendarEvents: Schema.Array(CalendarEventView),
   agents: Schema.Array(AgentConnectionView),
   agentKeyProblem: Schema.optional(AgentKeyProblem),
   drafts: Schema.Array(AgentDraftDetailView),
@@ -120,6 +117,8 @@ export const WorkspaceSnapshot = Schema.Struct({
     Schema.Struct({
       title: Schema.String,
       timeLabel: Schema.String,
+      hasStarted: Schema.Boolean,
+      joinUrl: Schema.optional(Schema.String),
     }),
   ),
 });

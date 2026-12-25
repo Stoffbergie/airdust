@@ -89,7 +89,10 @@ async function readDirectory(
 function listConversation(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
-  activity: SlackActivityMap | undefined,
+  {
+    names,
+    activity,
+  }: Pick<SlackDirectory, "names"> & { readonly activity?: SlackActivityMap | undefined },
 ): ListedChatConversation {
   const identityValue = conv.dmUserId ?? conv.externalId;
   const known = activity?.get(conv.externalId);
@@ -101,7 +104,7 @@ function listConversation(
       kind: conv.kind,
       externalId: conv.externalId,
       workspaceName: session.teamName,
-      name: conv.name,
+      name: names.get(conv.externalId) ?? conv.name,
       topic: conv.topic,
       memberCount: conv.memberCount,
       identity: { subjectId: identityValue, kind: "slack_user", value: identityValue },
@@ -124,7 +127,6 @@ async function listConversations(
   const directory = await readDirectory(session, activity, deps);
   const { conversations, names, warnings, isCut } = directory;
   const directMessages = conversations.filter((conv) => conv.kind === "dm");
-  await nameSlackDirectMessages(session, directMessages, names, deps);
   const hasNewNames = await fillMissingSlackNames(store, session, deps);
   const nameOf = (conv: ParsedSlackConversation) =>
     names.get(conv.externalId) ??
@@ -132,11 +134,12 @@ async function listConversations(
     describeUnnamedSlackDm(session, conv);
   return {
     conversations: conversations.map((conv) => ({
-      ...listConversation(session, conv, activity),
+      ...listConversation(session, conv, { names, activity }),
       nameFrom: conv.kind === "dm" ? () => nameOf(conv) : undefined,
     })),
     isComplete: !isCut && warnings.length === 0 && conversations.length > 0,
     hasNewNames,
+    findNames: () => nameSlackDirectMessages(session, directMessages, names, deps),
   };
 }
 

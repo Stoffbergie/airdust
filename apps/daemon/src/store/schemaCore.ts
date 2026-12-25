@@ -113,6 +113,8 @@ CREATE INDEX IF NOT EXISTS idx_items_mentions ON items(container_id, created_at 
   WHERE (flags_mask & 24) = 16;
 CREATE INDEX IF NOT EXISTS idx_items_parent_time ON items(parent_item_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_items_acc_time ON items(account_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_items_mail ON items(created_at) WHERE source = 'mail';
+CREATE INDEX IF NOT EXISTS idx_items_unnamed ON items(account_id) WHERE (flags_mask & 256) != 0;
 
 CREATE TABLE IF NOT EXISTS item_containers (
   item_id TEXT NOT NULL,

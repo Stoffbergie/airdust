@@ -1,5 +1,9 @@
 import type { StoreDb } from "../store/StoreDb.ts";
-import { listConnectedChatAccountIds, recordMissingChatSessions } from "./chatAccountHealth.ts";
+import {
+  type ChatSourceId,
+  listConnectedChatAccountIds,
+  recordMissingChatSessions,
+} from "./chatAccountHealth.ts";
 import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection.ts";
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";
 import { refreshPeoplePictures } from "./chatPeoplePictures.ts";
@@ -19,8 +23,6 @@ import {
   lockTeamsSession,
   unlockTeamsSession,
 } from "./teams/tokenStore.ts";
-
-type ChatSourceId = "teams" | "slack";
 
 const SOURCES = {
   teams: {
@@ -117,33 +119,54 @@ export function connectChatSource(
 }
 
 function shouldReconnect(store: StoreDb, source: ChatSourceId): boolean {
+  if (runningConnects.has(source)) return true;
   if (triedSources.has(source)) return false;
   return listConnectedChatAccountIds(store, source).length > 0;
+}
+
+async function reconnectChatSource(
+  store: StoreDb,
+  source: ChatSourceId,
+  onChanged: () => void,
+): Promise<void> {
+  if (shouldReconnect(store, source)) await connectChatSource(store, source, onChanged);
 }
 
 async function refreshChatSource(
   store: StoreDb,
   source: ChatSourceId,
-  onChanged: () => void,
+  { onChanged, onSignInsRead }: ChatSyncListeners,
 ): Promise<void> {
-  if (SOURCES[source].isUnlocked()) return syncAfterRunning(store, source, onChanged);
-  if (!shouldReconnect(store, source)) return;
-  await connectChatSource(store, source, onChanged);
+  if (SOURCES[source].isUnlocked()) {
+    onSignInsRead(source);
+    return syncAfterRunning(store, source, onChanged);
+  }
+  await reconnectChatSource(store, source, onChanged).finally(() => onSignInsRead(source));
   await lastSyncs.get(source);
+}
+
+/** Who hears about a sync while it runs. */
+export interface ChatSyncListeners {
+  readonly onChanged: () => void;
+  /** The sign-ins of this source were read, or there are none; its messages can go out. */
+  readonly onSignInsRead: (source: ChatSourceId) => void;
 }
 
 /**
  * Refreshes Teams and Slack side by side. After a restart, or once an account is turned on again,
  * this first picks up the sign-ins of a source that was connected before.
  */
-export async function syncChatProviders(store: StoreDb, onChanged: () => void): Promise<void> {
+export async function syncChatProviders(
+  store: StoreDb,
+  listeners: ChatSyncListeners,
+): Promise<void> {
   await Promise.all([
-    refreshChatSource(store, "teams", onChanged),
-    refreshChatSource(store, "slack", onChanged),
+    refreshChatSource(store, "teams", listeners),
+    refreshChatSource(store, "slack", listeners),
   ]);
   if (!refreshChatInboxLabels(store)) return;
   store.bumpRevision();
-  onChanged();
+  listeners.onChanged();
 }
 
 /** Reads who is there and what people look like, for as long as someone wants to know. */

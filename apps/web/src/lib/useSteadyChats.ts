@@ -45,6 +45,10 @@ function readView(list: HTMLElement, openId: string, moment: ListMoment): ChatLi
   };
 }
 
+function isAloneAtTop(list: HTMLElement | null): boolean {
+  return list !== null && list.scrollTop < 1 && !list.matches(":hover");
+}
+
 function isInOrder({ chats }: ChatOrder): boolean {
   return chats.every(({ row }, place) => row.lastMs >= (chats[place + 1]?.row.lastMs ?? 0));
 }
@@ -153,10 +157,15 @@ export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
   const isListed = order.chats.some(({ row }) => row.id === openId);
   useOpenChatInView(listRef, isPressed, { id: openId, isListed });
 
-  /** Late chats go where they belong once they are out of view. */
+  /** Late chats go where they belong once they are out of view, or once the scroll ends at the top. */
   const sortWhileScrolling = () => {
     const isOwnScroll = consumeOwnScroll();
-    if (!isPressed.current && !isOwnScroll && !isInOrder(order)) takeIn("scrolling");
+    if (isPressed.current || isOwnScroll || isInOrder(order)) return;
+    if (!isAloneAtTop(listRef.current)) takeIn("scrolling");
+  };
+  const sortAtTop = () => {
+    if (isPressed.current || isInOrder(order)) return;
+    if (isAloneAtTop(listRef.current)) leave();
   };
   return {
     chats: order.chats,
@@ -168,6 +177,7 @@ export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
         if (!isPressed.current) leave();
       },
       onScroll: sortWhileScrolling,
+      onScrollEnd: sortAtTop,
     },
   };
 }
