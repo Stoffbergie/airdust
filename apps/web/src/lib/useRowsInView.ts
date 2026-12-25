@@ -20,7 +20,7 @@ function rowsAround(scrollTop: number, height: number): RowsInView {
 }
 
 /** Follows which part of a long list is near the screen, in steps so most scrolling renders nothing. */
-export function useRowsInView(listRef: RefObject<HTMLElement | null>): RowsInView {
+export function useRowsInView(listRef: RefObject<HTMLElement | null>, startsAt = 0): RowsInView {
   const inView = useRef<RowsInView>(undefined);
   const subscribe = useCallback(
     (onChange: () => void) => {
@@ -45,6 +45,6 @@ export function useRowsInView(listRef: RefObject<HTMLElement | null>): RowsInVie
   );
   return useSyncExternalStore(
     subscribe,
-    () => (inView.current ??= rowsAround(0, window.innerHeight)),
+    () => (inView.current ??= rowsAround(startsAt, window.innerHeight)),
   );
 }

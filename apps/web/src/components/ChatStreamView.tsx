@@ -29,6 +29,8 @@ interface ChatStreamViewProps {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly activeChannelId: string;
+  /** Goes up whenever a chat is opened, also the one that is open already. */
+  readonly openCount: number;
   readonly activeThreadParentId: string | null;
   readonly focusedMessage: FocusedChatMessage | null;
   readonly messages: ReadonlyArray<ChatEntry>;
@@ -212,6 +214,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         directMessages={props.directMessages}
         accounts={props.accounts}
         activeChatId={channelId}
+        openCount={props.openCount}
         shortcutsDisabled={props.shortcutsDisabled || pickerOpen}
         onSelectChat={selectConversation}
         onOpenSearch={props.onOpenSearch}
