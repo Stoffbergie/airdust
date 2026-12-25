@@ -145,7 +145,7 @@ function ComposeHeaderBar({
 export function ComposeFormView(props: ComposeFormViewProps) {
   const handleKeyDown = (event: KeyboardEvent) => {
     const isSendKey = (event.metaKey || event.ctrlKey) && event.key === "Enter";
-    if (!isSendKey || event.defaultPrevented) return;
+    if (!isSendKey || event.defaultPrevented || event.nativeEvent.isComposing) return;
     event.preventDefault();
     if (!event.repeat) props.onSend();
   };
