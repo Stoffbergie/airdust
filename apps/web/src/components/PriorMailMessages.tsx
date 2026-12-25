@@ -8,6 +8,7 @@ import { useMailMessage } from "../lib/useMailMessage.ts";
 import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
 import { MailHtmlFrame } from "./MailHtmlFrame.tsx";
 import { MailNotDownloadedNote } from "./MailNotDownloadedNote.tsx";
+import { MailParagraphs } from "./MailParagraphs.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
 function PriorMessageBody({ message }: { readonly message: MailThreadMessage }) {
@@ -16,14 +17,7 @@ function PriorMessageBody({ message }: { readonly message: MailThreadMessage }) 
       {message.bodyHtml !== undefined ? (
         <MailHtmlFrame html={message.bodyHtml} />
       ) : (
-        message.bodyParagraphs.map((para, idx) => (
-          <p
-            key={`${message.id}-p-${String(idx)}`}
-            className="[overflow-wrap:anywhere] break-words whitespace-pre-wrap"
-          >
-            {para}
-          </p>
-        ))
+        <MailParagraphs messageId={message.id} paragraphs={message.bodyParagraphs} />
       )}
       {message.isPartial && <MailNotDownloadedNote />}
       <MailAttachmentsSection itemId={message.id} attachments={message.attachments} />
