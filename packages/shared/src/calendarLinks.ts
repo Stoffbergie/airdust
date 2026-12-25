@@ -4,7 +4,8 @@ const WEB_LINK_RE = /https?:\/\/[^\s<>()"'[\]]+/gi;
 const ONLY_LINK_RE = /^\s*https?:\/\/[^\s<>"]+\s*$/i;
 const PROOFPOINT_RE = /^https:\/\/urldefense\.com\/v3\/__(.+?)__;/i;
 const SAFE_LINKS_HOST_RE = /(?:^|\.)safelinks\.protection\.outlook\.(?:com|us)$/;
-const TEAMS_SAFE_LINKS_PATH_RE = /\/atp-safelinks\.html$/;
+const TEAMS_SAFE_LINKS_RE =
+  /^statics\.(?:[a-z0-9-]+\.)*(?:office\.net|live\.net|microsoft\.(?:com|us))\/.*\/atp-safelinks\.html$/;
 
 const TEAMS_HOST_RE =
   /^(?:teams\.(?:microsoft\.com|live\.com|cloud\.microsoft)|(?:gov|dod)\.teams\.microsoft\.us)$/;
@@ -31,7 +32,8 @@ function unwrapLink(link: string): string {
   const url = parseUrl(link);
   const isSafeLink =
     url !== undefined &&
-    (SAFE_LINKS_HOST_RE.test(url.hostname) || TEAMS_SAFE_LINKS_PATH_RE.test(url.pathname));
+    (SAFE_LINKS_HOST_RE.test(url.hostname) ||
+      TEAMS_SAFE_LINKS_RE.test(url.hostname + url.pathname));
   return isSafeLink ? (url.searchParams.get("url") ?? link) : link;
 }
 
@@ -48,10 +50,8 @@ function joinsCall(link: string): boolean {
 }
 
 function listLinks(text: string): Array<string> {
-  if (ONLY_LINK_RE.test(text)) return [text.trim()];
-  return [...text.matchAll(WEB_LINK_RE)].map(([link]) =>
-    link.replaceAll("&amp;", "&").replace(/[.,;:!?]+$/, ""),
-  );
+  const links = ONLY_LINK_RE.test(text) ? [text.trim()] : (text.match(WEB_LINK_RE) ?? []);
+  return links.map((link) => link.replaceAll("&amp;", "&").replace(/[.,;:!?]+$/, ""));
 }
 
 /** Finds the first call link. A wrapped one stays wrapped, so the mail filter still checks it. */
