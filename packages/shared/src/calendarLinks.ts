@@ -1,32 +1,30 @@
 import type { CalendarEventView } from "@airdust/contracts";
 
 const WEB_LINK_RE = /https?:\/\/[^\s<>()"'[\]]+/gi;
+const ONLY_LINK_RE = /^\s*https?:\/\/[^\s<>"]+\s*$/i;
 const PROOFPOINT_RE = /^https:\/\/urldefense\.com\/v3\/__(.+?)__;/i;
 const SAFE_LINKS_HOST_RE = /(?:^|\.)safelinks\.protection\.outlook\.(?:com|us)$/;
 const TEAMS_SAFE_LINKS_PATH_RE = /\/atp-safelinks\.html$/;
 
-/** Which addresses of a service join a call. The rest are its help, settings or messages. */
-const CALL_SERVICES: ReadonlyArray<{ readonly host: RegExp; readonly address: RegExp }> = [
-  {
-    host: /^(?:teams\.(?:microsoft\.com|live\.com|cloud\.microsoft)|(?:gov|dod)\.teams\.microsoft\.us)$/,
-    address: /(?:\/|%2f)(?:l(?:\/|%2f)meetup-join|meet)(?:\/|%2f)/i,
-  },
-  { host: /^(?:[a-z0-9-]+\.)?zoom(?:gov)?\.(?:us|com)$/, address: /^\/(?:j|my|s|w|wc)\/./ },
-  { host: /^meet\.google\.com$/, address: /^\/(?!landing|new\b)./ },
-  { host: /^(?!(?:www|help)\.)[a-z0-9-]+\.webex\.com$/, address: /^\/(?!.*globalcallin)./ },
-  { host: /^app\.slack\.com$/, address: /^\/huddle\/./ },
-  { host: /^facetime\.apple\.com$/, address: /^\/join/ },
-  { host: /^(?:app\.)?whereby\.com$/, address: /^\/./ },
+const TEAMS_HOST_RE =
+  /^(?:teams\.(?:microsoft\.com|live\.com|cloud\.microsoft)|(?:gov|dod)\.teams\.microsoft\.us)$/;
+const TEAMS_CALL_RE = /(?:\/|%2f)(?:l(?:\/|%2f)meetup-join|meet)(?:\/|%2f)/i;
+
+/** Which paths of a service join a call. The rest are its help, settings or messages. */
+const CALL_SERVICES: ReadonlyArray<{ readonly host: RegExp; readonly path: RegExp }> = [
+  { host: /^(?:[a-z0-9-]+\.)?zoom(?:gov)?\.(?:us|com)$/, path: /^\/(?:j|my|s|w|wc)\/./ },
+  { host: /^meet\.google\.com$/, path: /^\/(?!(?:landing|new)(?:\/|$))./ },
+  { host: /^(?!(?:www|help)\.)[a-z0-9-]+\.webex\.com$/, path: /^\/(?!.*globalcallin)./ },
+  { host: /^app\.slack\.com$/, path: /^\/huddle\/./ },
+  { host: /^facetime\.apple\.com$/, path: /^\/join/ },
+  { host: /^(?:app\.)?whereby\.com$/, path: /^\/./ },
 ];
 
 function parseUrl(text: string): URL | undefined {
   return URL.canParse(text) ? new URL(text) : undefined;
 }
 
-/**
- * Reads the address behind a link that a mail filter has wrapped in one of its own. Proofpoint
- * writes some characters as `*`, so such an address only opens through the wrapped link.
- */
+/** Reads the address behind a link that a mail filter has wrapped in one of its own. */
 function unwrapLink(link: string): string {
   const proofpointTarget = PROOFPOINT_RE.exec(link)?.[1];
   if (proofpointTarget !== undefined) return proofpointTarget;
@@ -37,34 +35,45 @@ function unwrapLink(link: string): string {
   return isSafeLink ? (url.searchParams.get("url") ?? link) : link;
 }
 
+/** Teams also names the call after a `#` or inside a query, in the links of its web client. */
 function joinsCall(link: string): boolean {
   const url = parseUrl(link);
   if (url === undefined || !/^https?:$/.test(url.protocol)) return false;
-  const address = url.pathname + url.search + url.hash;
+  if (TEAMS_HOST_RE.test(url.hostname)) {
+    return TEAMS_CALL_RE.test(url.pathname + url.search + url.hash);
+  }
   return CALL_SERVICES.some(
-    (service) => service.host.test(url.hostname) && service.address.test(address),
+    (service) => service.host.test(url.hostname) && service.path.test(url.pathname),
   );
 }
 
-function findCallLink(text: string | undefined): string | undefined {
-  for (const [found] of (text ?? "").matchAll(WEB_LINK_RE)) {
-    const link = found.replaceAll("&amp;", "&").replace(/[.,;:!?]+$/, "");
-    const target = unwrapLink(link);
-    if (joinsCall(target)) return target.includes("*") ? link : target;
-  }
-  return undefined;
+function listLinks(text: string): Array<string> {
+  if (ONLY_LINK_RE.test(text)) return [text.trim()];
+  return [...text.matchAll(WEB_LINK_RE)].map(([link]) =>
+    link.replaceAll("&amp;", "&").replace(/[.,;:!?]+$/, ""),
+  );
 }
+
+/** Finds the first call link. A wrapped one stays wrapped, so the mail filter still checks it. */
+function findCallLink(text = ""): string | undefined {
+  return listLinks(text).find((link) => joinsCall(unwrapLink(link)));
+}
+
+type CallLinkSource = Pick<CalendarEventView, "joinUrl" | "locationName" | "description">;
 
 /** Whether a text is nothing but the web address of a video call. */
 export function isVideoCallUrl(text: string | undefined): text is string {
-  return /^https?:\/\/\S+$/i.test(text?.trim() ?? "") && findCallLink(text) !== undefined;
+  return ONLY_LINK_RE.test(text ?? "") && findCallLink(text) !== undefined;
 }
 
 /** The link that joins the video call of an event, from its link, location or notes. */
-export function findVideoCallUrl(
-  ev: Pick<CalendarEventView, "joinUrl" | "locationName" | "description">,
-): string | undefined {
+export function findVideoCallUrl(ev: CallLinkSource): string | undefined {
   return findCallLink(ev.joinUrl) ?? findCallLink(ev.locationName) ?? findCallLink(ev.description);
+}
+
+/** Whether the location of an event is nothing but the link that Join opens. */
+export function isJoinLinkLocation(ev: CallLinkSource): boolean {
+  return isVideoCallUrl(ev.locationName) && findCallLink(ev.locationName) === findVideoCallUrl(ev);
 }
 
 /** Whether a text is a web or mail address that can be opened. */

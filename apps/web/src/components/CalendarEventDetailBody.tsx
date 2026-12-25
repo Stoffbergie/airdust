@@ -1,7 +1,12 @@
 import { ChevronDown, ChevronRight, ExternalLink, Link, MapPin, Video } from "lucide-react";
 import { useState } from "react";
 
-import { findVideoCallUrl, isLink, isVideoCallUrl } from "@airdust/shared/calendarLinks";
+import {
+  findVideoCallUrl,
+  isJoinLinkLocation,
+  isLink,
+  isVideoCallUrl,
+} from "@airdust/shared/calendarLinks";
 
 import { openExternalLink } from "../lib/desktopHost.ts";
 import type { CalendarEventItem } from "../lib/workspaceTypes.ts";
@@ -46,18 +51,18 @@ export function CalendarEventDetailBody({ ev }: { readonly ev: CalendarEventItem
   const [descriptionOpen, setDescriptionOpen] = useState(true);
   const joinUrl = findVideoCallUrl(ev);
   const pageUrl = isLink(ev.joinUrl) && !isVideoCallUrl(ev.joinUrl) ? ev.joinUrl : undefined;
+  const place = [isJoinLinkLocation(ev) ? undefined : ev.locationName, ev.locationAddress]
+    .filter((part) => part !== undefined)
+    .join(" · ");
   const cleanedText = cleanEventDescription(ev.description);
 
   return (
     <div className="mt-4 flex flex-col items-start gap-3 text-[13px] leading-5 text-ink-secondary">
       {ev.overlapSummary !== undefined && <OverlapCue label={ev.overlapSummary} />}
-      {ev.locationName !== undefined && !isVideoCallUrl(ev.locationName) && (
+      {place.length > 0 && (
         <div className="flex items-start gap-2 text-[12.5px] text-ink">
           <MapPin size={13.5} className="mt-0.5 shrink-0 text-ink-muted" />
-          <span className="min-w-0 [overflow-wrap:anywhere] break-words">
-            {ev.locationName}
-            {ev.locationAddress !== undefined ? ` · ${ev.locationAddress}` : ""}
-          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere] break-words">{place}</span>
         </div>
       )}
       {joinUrl !== undefined && (
