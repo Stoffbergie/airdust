@@ -15,6 +15,7 @@ export const WITH_UNSENT_SQL = `WITH unsent AS MATERIALIZED (
 const FAILURE_REASONS: Record<string, string> = {
   account_disabled: "This account is turned off in Settings.",
   attachments_unsupported: "Files cannot be sent from here yet.",
+  http_413: "The message is too long.",
   is_archived: "This channel is archived.",
   msg_too_long: "The message is too long.",
   not_in_channel: "You are not in this channel.",

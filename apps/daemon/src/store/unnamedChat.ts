@@ -5,3 +5,8 @@ export const UNNAMED_CHAT = { direct: "Direct message", group: "Group chat" } as
 export function isUnnamedChat(name: string): boolean {
   return name === UNNAMED_CHAT.direct || name === UNNAMED_CHAT.group;
 }
+
+/** What the chat someone has with themselves is called. */
+export function nameChatWithSelf(ownName: string): string {
+  return `${ownName} (you)`;
+}

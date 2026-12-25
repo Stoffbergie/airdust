@@ -124,12 +124,9 @@ export function searchNoteIds(db: DatabaseSync, query: string): Array<string> {
     .map((r) => r.id);
 }
 
-/** Queries contact autocomplete suggestions and recent outbox rows for the workspace snapshot. */
-export function queryContactsAndOutbox(db: DatabaseSync): {
-  readonly contacts: Array<ContactSuggestionView>;
-  readonly outbox: Array<OutboxEntryView>;
-} {
-  const contactRows = sqlAll<{
+/** Lists everyone an email address is known of, for suggestions while writing a mail. */
+export function queryContacts(db: DatabaseSync): Array<ContactSuggestionView> {
+  return sqlAll<{
     readonly subject_id: string;
     readonly display_name: string;
     readonly value_norm: string;
@@ -144,8 +141,20 @@ export function queryContactsAndOutbox(db: DatabaseSync): {
      WHERE is_self = 0 AND value_norm LIKE '%@%' AND ${IS_SWITCHED_ON_SQL}
      GROUP BY value_norm
      ORDER BY display_name ASC`,
-  );
-  const outboxRows = sqlAll<{
+  ).map((c) => ({
+    id: c.subject_id,
+    name: c.display_name,
+    email: c.value_norm,
+    initials: c.initials,
+    tint: c.tint as AvatarTint,
+    avatarUrl: c.avatar_url ?? undefined,
+    sourceLabel: c.source,
+  }));
+}
+
+/** Lists what was last handed to the outbox. */
+export function queryRecentOutbox(db: DatabaseSync): Array<OutboxEntryView> {
+  return sqlAll<{
     readonly id: string;
     readonly kind: string;
     readonly account_address: string;
@@ -155,24 +164,12 @@ export function queryContactsAndOutbox(db: DatabaseSync): {
   }>(
     db,
     `SELECT id, kind, account_address, summary, state, created_at FROM outbox ORDER BY created_at DESC LIMIT 20`,
-  );
-  return {
-    contacts: contactRows.map((c) => ({
-      id: c.subject_id,
-      name: c.display_name,
-      email: c.value_norm,
-      initials: c.initials,
-      tint: c.tint as AvatarTint,
-      avatarUrl: c.avatar_url ?? undefined,
-      sourceLabel: c.source,
-    })),
-    outbox: outboxRows.map((o) => ({
-      id: o.id,
-      kind: o.kind,
-      accountAddress: o.account_address,
-      summary: o.summary,
-      state: o.state as OutboxEntryView["state"],
-      createdAt: o.created_at,
-    })),
-  };
+  ).map((o) => ({
+    id: o.id,
+    kind: o.kind,
+    accountAddress: o.account_address,
+    summary: o.summary,
+    state: o.state as OutboxEntryView["state"],
+    createdAt: o.created_at,
+  }));
 }

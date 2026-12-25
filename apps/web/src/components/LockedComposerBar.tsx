@@ -189,6 +189,8 @@ function ReplyTextarea(props: {
       value={props.text}
       onChange={(e) => props.onChange(e.target.value)}
       onKeyDown={(e) => {
+        const leaves = props.sendWithModifier && e.key === "Escape" && !e.nativeEvent.isComposing;
+        if (leaves) e.currentTarget.blur();
         if (!isSendKey(e, props.sendWithModifier)) return;
         e.preventDefault();
         if (!e.repeat) props.onSubmit();
@@ -235,6 +237,7 @@ export function LockedComposerBar({
 
   const handleSubmit = () => {
     if (!canSubmit) return;
+    const box = textareaRef.current;
     void sendDraft(draftKey, async () => {
       const ok = await onSend(
         draft.trim(),
@@ -242,7 +245,9 @@ export function LockedComposerBar({
         attachments,
         saved.id,
       );
-      if (ok !== false) saved.clearSent({ text: draft, attachments });
+      if (ok === false) return;
+      saved.clearSent({ text: draft, attachments });
+      if (sendWithModifier) box?.blur();
     });
   };
 

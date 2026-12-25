@@ -5,7 +5,7 @@ import type { CalendarEventView, SnoozeContextView, SnoozePresetView } from "@ai
 import { findOpenSlotHour, isAllDayLike } from "@airdust/shared/calendarLayout";
 import { formatClock, formatDayLabel, timeOnDay } from "@airdust/shared/inboxTime";
 
-import { queryCalendarEvents } from "./CalendarQueries.ts";
+import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -131,11 +131,11 @@ function describeWakeAt(
 /** Computes today's availability strip and the calendar-aware times an item can be snoozed to. */
 export function querySnoozeContext(db: DatabaseSync, clock: SnoozeClock): SnoozeContextView {
   const { nowMs, useUtc } = clock;
-  const events = queryCalendarEvents(db, {
+  const events = queryVisibleCalendarEvents(db, {
     rangeStartMs: timeOnDay(nowMs, {}, useUtc),
     rangeEndMs: timeOnDay(nowMs, { dayOffset: LOOKAHEAD_DAYS }, useUtc),
     nowMs,
-    useUtc,
+    mode: useUtc ? "local-fixtures" : "live",
   });
   const todayDay = useUtc ? new Date(nowMs).getUTCDate() : new Date(nowMs).getDate();
   const todayEvents = events.filter((event) => event.dayOfMonth === todayDay && !event.isAllDay);

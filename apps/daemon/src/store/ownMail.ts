@@ -2,31 +2,36 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { sqlAll } from "./queryRows.ts";
 
-/** The addresses of every mail account, in lower case. */
-export function queryOwnMailAddresses(db: DatabaseSync): ReadonlySet<string> {
+/** The addresses of one mail account, or of all of them, and their aliases, in lower case. */
+export function queryOwnMailAddresses(db: DatabaseSync, accountId?: string): ReadonlySet<string> {
   const rows = sqlAll<{ readonly address: string }>(
     db,
-    `SELECT lower(address) AS address FROM accounts WHERE source = 'mail' AND address != ''`,
+    `WITH mine AS (SELECT address, meta_json FROM accounts
+                   WHERE source = 'mail' AND id = coalesce(?, id))
+     SELECT lower(address) AS address FROM mine WHERE address != ''
+     UNION
+     SELECT lower(alias.value) FROM mine, json_each(mine.meta_json, '$.aliases') AS alias`,
+    accountId ?? null,
   );
   return new Set(rows.map((row) => row.address));
 }
 
 /**
- * Whose mail it is, as seen from the account whose conversation it is in. A mail from the account's
- * own address that Apple Mail does not have among its sent mail may be a website or another program
- * writing in my name.
+ * Whose mail it is, as seen from the account whose conversation it is in. A mail from one of the
+ * account's own addresses that Apple Mail does not have among its sent mail may be a website or
+ * another program writing in my name.
  */
 export type MailAuthor = "sent" | "this-account" | "other-account" | "someone-else";
 
 /** Works out whose mail it is from where Apple Mail keeps it and the address it came from. */
 export function resolveMailAuthor(
   mail: { readonly senderEmail: string; readonly inSent: boolean },
-  accountAddress: string,
+  accountAddresses: ReadonlySet<string>,
   ownAddresses: ReadonlySet<string>,
 ): MailAuthor {
   const sender = mail.senderEmail.toLowerCase();
   if (mail.inSent) return "sent";
-  if (sender === accountAddress.toLowerCase()) return "this-account";
+  if (accountAddresses.has(sender)) return "this-account";
   return ownAddresses.has(sender) ? "other-account" : "someone-else";
 }
 
