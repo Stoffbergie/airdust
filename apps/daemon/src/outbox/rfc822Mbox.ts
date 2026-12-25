@@ -4,6 +4,8 @@ import * as NodeCrypto from "node:crypto";
 import { renderMailHtmlFromMarkdown } from "./markdownMailHtml.ts";
 import type { OriginalMail } from "./originalMail.ts";
 
+const ENCODED_WORD_BYTES = 45;
+const MAX_PLAIN_SUBJECT = 900;
 const NOT_BASE64_TYPE_RE = /^(?:message|multipart)\//i;
 const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n][^\s@<>",;\r\n.]*\.[^\s@<>",;\r\n]+$/;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -64,12 +66,21 @@ export function isValidEmailAddress(address: string): boolean {
   return EMAIL_ADDRESS_RE.test(address.trim());
 }
 
-function encodeHeaderText(text: string): string {
+function encodeWord(text: string): string {
+  return `=?UTF-8?B?${Buffer.from(text, "utf8").toString("base64")}?=`;
+}
+
+/** Writes a subject over several lines when needed, since mail servers refuse very long ones. */
+function encodeSubject(text: string): string {
   const cleaned = text.replace(/[\r\n\0]+/g, " ").trim();
-  if (/^[\x20-\x7e]*$/.test(cleaned)) {
-    return cleaned;
+  if (/^[\x20-\x7e]*$/.test(cleaned) && cleaned.length <= MAX_PLAIN_SUBJECT) return cleaned;
+  const words = [""];
+  for (const character of cleaned) {
+    const longer = `${words.at(-1) ?? ""}${character}`;
+    if (Buffer.byteLength(longer) > ENCODED_WORD_BYTES) words.push(character);
+    else words[words.length - 1] = longer;
   }
-  return `=?UTF-8?B?${Buffer.from(cleaned, "utf8").toString("base64")}?=`;
+  return words.map(encodeWord).join("\r\n ");
 }
 
 function formatRfc2822UtcDate(date: Date): string {
@@ -141,8 +152,8 @@ function buildRecipientHeaders(input: Rfc822MessageInput): Array<string> {
     throw new Error("Invalid Cc recipient address");
   }
   return [
-    `To: ${to.length > 0 ? to.join(", ") : "undisclosed-recipients:;"}`,
-    ...(cc.length > 0 ? [`Cc: ${cc.join(", ")}`] : []),
+    `To: ${to.length > 0 ? to.join(",\r\n ") : "undisclosed-recipients:;"}`,
+    ...(cc.length > 0 ? [`Cc: ${cc.join(",\r\n ")}`] : []),
   ];
 }
 
@@ -160,7 +171,7 @@ function attachmentNameParameters(name: string): {
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
   );
   return {
-    type: isPlain ? `name=${quoted}` : `name="${encodeHeaderText(name)}"`,
+    type: isPlain ? `name=${quoted}` : `name="${encodeWord(name)}"`,
     disposition: `filename*=UTF-8''${percentEncoded}`,
   };
 }
@@ -227,7 +238,7 @@ export function buildRfc822PlainTextMessage(input: Rfc822MessageInput): Uint8Arr
   const headers: Array<string> = [
     `From: ${from}`,
     ...recipients,
-    `Subject: ${encodeHeaderText(input.subject)}`,
+    `Subject: ${encodeSubject(input.subject)}`,
     `Date: ${formatRfc2822UtcDate(input.date ?? new Date())}`,
     `Message-ID: ${messageId}`,
     ...buildThreadingHeaders(input),
