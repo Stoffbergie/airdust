@@ -30,14 +30,15 @@ export function ComposeRecipientRow(props: {
   readonly children?: ReactNode;
 }) {
   const [showList, setShowList] = useState(false);
-  const [chosenIdx, setChosenIdx] = useState(0);
+  const [chosenEmail, setChosenEmail] = useState<string>();
   const [movedCursor, setCursor] = useState<number>();
   const cursor = movedCursor ?? props.value.length;
   const ownRef = useRef<HTMLInputElement>(null);
   const inputRef = props.inputRef ?? ownRef;
   const query = currentRecipientQuery(props.value, cursor);
   const matches = showList ? findContacts(props.contacts, query) : [];
-  const activeIdx = Math.min(chosenIdx, matches.length - 1);
+  const chosenIdx = matches.findIndex((contact) => contact.email === chosenEmail);
+  const activeIdx = Math.max(0, chosenIdx);
 
   const choose = (contact: ContactSuggestionView | undefined) => {
     if (contact === undefined) return;
@@ -52,10 +53,10 @@ export function ComposeRecipientRow(props: {
     const completesName = event.key === "Tab" && !event.shiftKey && !query.includes("@");
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setChosenIdx((activeIdx + 1) % matches.length);
+      setChosenEmail(matches[(activeIdx + 1) % matches.length]?.email);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setChosenIdx((activeIdx - 1 + matches.length) % matches.length);
+      setChosenEmail(matches[(activeIdx - 1 + matches.length) % matches.length]?.email);
     } else if (event.key === "Enter" || completesName) {
       event.preventDefault();
       choose(matches[activeIdx]);
@@ -78,14 +79,14 @@ export function ComposeRecipientRow(props: {
           onBlur={() => setShowList(false)}
           onSelect={(e) => {
             const next = e.currentTarget.selectionStart ?? props.value.length;
-            if (next !== cursor) setChosenIdx(0);
+            if (next !== cursor) setChosenEmail(undefined);
             setCursor(next);
           }}
           onChange={(e) => {
             props.onChange(e.target.value);
             setCursor(e.target.selectionStart ?? e.target.value.length);
             setShowList(true);
-            setChosenIdx(0);
+            setChosenEmail(undefined);
           }}
           onKeyDown={handleKeyDown}
           placeholder="Recipient name or email..."
