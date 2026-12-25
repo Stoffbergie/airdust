@@ -7,7 +7,7 @@ import type { HoverPeekView } from "@airdust/contracts";
 import { prefetchMailDetail } from "./useWorkspaceLoaders.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
 
-function usePeekContent(item: InboxItem | null, isOpen: boolean): HoverPeekView | undefined {
+function usePeekContent(item: InboxItem | null, isOpen: boolean) {
   const [loaded, setLoaded] = useState<{ readonly peek: HoverPeekView; readonly key: string }>();
   const id = item?.id;
   const key =
@@ -25,7 +25,10 @@ function usePeekContent(item: InboxItem | null, isOpen: boolean): HoverPeekView 
       active = false;
     };
   }, [id, key, isOpen]);
-  return loaded !== undefined && loaded.peek.inboxId === id ? loaded.peek : undefined;
+  return {
+    peek: loaded !== undefined && loaded.peek.inboxId === id ? loaded.peek : undefined,
+    forgetPeek: () => setLoaded(undefined),
+  };
 }
 
 /** The hover card beside the list. It loads each time it opens and stays away from the open item. */
@@ -34,7 +37,7 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
   const [hovered, setHovered] = useState<InboxItem | null>(null);
   const item = items.find((entry) => entry.id === hovered?.id) ?? hovered;
   const [isOpen, setIsOpen] = useState(false);
-  const peek = usePeekContent(item, isOpen);
+  const { peek, forgetPeek } = usePeekContent(item, isOpen);
   const isOverOpenItem = isOpen && item?.id === selectedId;
   useEffect(() => {
     if (isOverOpenItem) controller.close();
@@ -47,6 +50,7 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
       return;
     }
     if (next !== undefined) setHovered(next);
+    if (open) forgetPeek();
     setIsOpen(open);
   };
 
