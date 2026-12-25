@@ -66,4 +66,5 @@ export {
   SafetySwitches,
   SystemPermissionsState,
   WorkspaceSnapshot,
+  type WorkspaceSnapshotUpdate,
 } from "./workspace.ts";
