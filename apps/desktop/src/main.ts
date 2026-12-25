@@ -173,6 +173,13 @@ let shellPrefs: DesktopShellPrefs = {
   launchAtLogin: false,
 };
 
+function isBackgroundLaunch(): boolean {
+  return (
+    process.argv.includes("--background") ||
+    (process.platform === "darwin" && Electron.app.getLoginItemSettings().wasOpenedAtLogin)
+  );
+}
+
 function openOrFocusMainWindow(): void {
   if (mainWindow !== null && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -219,9 +226,10 @@ if (!isOnlyInstance) {
     openOrFocusMainWindow();
   });
   Electron.app.on("window-all-closed", () => {
-    if (process.platform !== "darwin" || shellPrefs.unloadOnClose) {
-      Electron.app.quit();
-    }
+    if (process.platform === "darwin" && !shellPrefs.unloadOnClose) return;
+    void connection.reach().then(() => {
+      if (mainWindow === null) Electron.app.quit();
+    });
   });
 
   void Electron.app
@@ -231,21 +239,17 @@ if (!isOnlyInstance) {
       shellPrefs = loadDesktopShellPrefs();
       applyDesktopDockIcon(paths.iconsDir, shellPrefs.appIcon);
       const devUrl = process.env["VITE_DEV_SERVER_URL"]?.trim();
-      await connection.open();
+      const opening = connection.open();
       if (devUrl === undefined || devUrl.length === 0) {
         handleAppProtocol(paths.webDir, connection);
+      } else {
+        await opening;
       }
       targetUrl = new URL(devUrl && devUrl.length > 0 ? devUrl : APP_URL);
-      const launchedInBackground =
-        process.argv.includes("--background") ||
-        (process.platform === "darwin" && Electron.app.getLoginItemSettings().wasOpenedAtLogin);
-      if (launchedInBackground && !userActivated) {
-        if (shellPrefs.unloadOnClose && mainWindow === null) {
-          Electron.app.quit();
-        }
-        return;
-      }
-      openOrFocusMainWindow();
+      const launchedInBackground = isBackgroundLaunch();
+      if (!launchedInBackground || userActivated) openOrFocusMainWindow();
+      await opening;
+      if (launchedInBackground && !userActivated && shellPrefs.unloadOnClose) Electron.app.quit();
     })
     .catch((error: unknown) => {
       const detail = error instanceof Error ? error.message : String(error);

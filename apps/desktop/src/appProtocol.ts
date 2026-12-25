@@ -44,7 +44,7 @@ function daemonUnavailable(): Response {
 }
 
 async function proxyDaemonApi(request: Request, connection: DaemonConnection): Promise<Response> {
-  const daemon = connection.current();
+  const daemon = await connection.reach();
   if (daemon === null) return daemonUnavailable();
   const incoming = new URL(request.url);
   if (incoming.pathname === "/api/confirm" || incoming.pathname.startsWith("/api/confirm/")) {
