@@ -27,7 +27,7 @@ const CHANGED_READ_MS = 10_000;
 /** Newly active conversations in one pass while the provider limits how often it may be asked. */
 const MAX_CHANGED_WHEN_LIMITED = 8;
 /** Failures in a row after which a pass leaves the other newly active conversations for later. */
-const MAX_FAILED_IN_A_ROW = 5;
+const MAX_FAILED_IN_A_ROW = 8;
 /** Quiet recent conversations looked at again in one pass, for edits, reactions and replies. */
 const MAX_RECHECKED_PER_PASS = 3;
 const MAX_RECHECKED_WITHOUT_ACTIVITY = 10;
@@ -77,6 +77,10 @@ function recheckOrder(containerId: string): number {
   return wasChatConversationJustOpened(containerId) ? -1 : (checkedAtMs.get(containerId) ?? 0);
 }
 
+function isOnScreen(listed: ListedChatConversation): boolean {
+  return wasChatConversationJustOpened(containerIdOf(listed));
+}
+
 function pickConversationsToDownload(
   metas: ChatMetas,
   conversations: ReadonlyArray<ListedChatConversation>,
@@ -84,7 +88,7 @@ function pickConversationsToDownload(
 ) {
   const changed = conversations
     .filter((listed) => hasNewActivity(metas, listed))
-    .sort((a, b) => b.latestMs - a.latestMs)
+    .sort((a, b) => Number(isOnScreen(b)) - Number(isOnScreen(a)) || b.latestMs - a.latestMs)
     .slice(0, maxChanged);
   const knowsActivity = conversations.some((listed) => listed.activityKey !== undefined);
   const recentSinceMs = Date.now() - RECHECK_WINDOW_MS;
@@ -92,9 +96,7 @@ function pickConversationsToDownload(
     .filter((listed) => !changed.includes(listed))
     .filter(
       (listed) =>
-        listed.activityKey === undefined ||
-        listed.latestMs > recentSinceMs ||
-        wasChatConversationJustOpened(containerIdOf(listed)),
+        listed.activityKey === undefined || listed.latestMs > recentSinceMs || isOnScreen(listed),
     )
     .sort((a, b) => recheckOrder(containerIdOf(a)) - recheckOrder(containerIdOf(b)))
     .slice(0, knowsActivity ? MAX_RECHECKED_PER_PASS : MAX_RECHECKED_WITHOUT_ACTIVITY);
@@ -322,12 +324,13 @@ export async function syncChatAccount(
     const eligible = listing.conversations.filter(
       (listed) => !failedLastPass.delete(containerIdOf(listed)),
     );
+    const isLimited = hasRequestLimit(driver);
     const picked = pickConversationsToDownload(
       readAccountChatMetas(store, driver.accountId),
       eligible,
-      hasRequestLimit(driver) ? MAX_CHANGED_WHEN_LIMITED : Infinity,
+      isLimited ? MAX_CHANGED_WHEN_LIMITED : Infinity,
     );
-    const stopAtMs = Date.now() + CHANGED_READ_MS;
+    const stopAtMs = isLimited ? Infinity : Date.now() + CHANGED_READ_MS;
     const download = { ...options, progress };
     await downloadConversations(store, driver, picked.changed, { ...download, stopAtMs });
     await downloadConversations(store, driver, picked.rechecked, {
