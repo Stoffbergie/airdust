@@ -29,7 +29,7 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
       dayCount: typeof p["dayCount"] === "number" ? p["dayCount"] : 1,
       useUtc: ctx.mode === "local-fixtures",
     });
-    ctx.onCalendarViewed?.(window);
+    if (p["isAhead"] !== true) ctx.onCalendarViewed?.(window);
     return queryVisibleCalendarEvents(ctx.store.db, {
       rangeStartMs: window.fromMs,
       rangeEndMs: window.toMs,
