@@ -124,7 +124,6 @@ async function listConversations(
   const directory = await readDirectory(session, activity, deps);
   const { conversations, names, warnings, isCut } = directory;
   const directMessages = conversations.filter((conv) => conv.kind === "dm");
-  await nameSlackDirectMessages(session, directMessages, names, deps);
   const hasNewNames = await fillMissingSlackNames(store, session, deps);
   const nameOf = (conv: ParsedSlackConversation) =>
     names.get(conv.externalId) ??
@@ -137,6 +136,7 @@ async function listConversations(
     })),
     isComplete: !isCut && warnings.length === 0 && conversations.length > 0,
     hasNewNames,
+    findNames: () => nameSlackDirectMessages(session, directMessages, names, deps),
   };
 }
 
