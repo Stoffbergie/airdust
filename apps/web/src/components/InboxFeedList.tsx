@@ -13,7 +13,15 @@ import {
 } from "react";
 
 import { isSameItem } from "../lib/inboxItems.ts";
-import { LINE_HEIGHT, ROW_HEIGHT, type RowsInView, useRowsInView } from "../lib/useRowsInView.ts";
+import {
+  GROUP_LABEL_HEIGHT,
+  groupItems,
+  type InboxGroup,
+  isGroupNear,
+  measureGroupSpace,
+  useHeldRows,
+} from "../lib/inboxRows.ts";
+import { type RowsInView, useRowsInView } from "../lib/useRowsInView.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { chatAppOf } from "./ui/avatar-marks.tsx";
@@ -21,10 +29,6 @@ import { OverlapCue } from "./ui/overlap-cue.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
 const LOAD_MORE_DISTANCE = 600;
-const LIST_PADDING = 8;
-const LIST_GAP = LINE_HEIGHT - ROW_HEIGHT;
-const GROUP_LABEL_HEIGHT = 21.25;
-const GROUP_MARGIN = 12;
 
 function resolveRowSubtitle(item: InboxItem, rsvp: RsvpStatus | undefined): string {
   if (item.kind === "calendar" && rsvp === "proposed") return `Proposed new time · ${item.title}`;
@@ -136,35 +140,6 @@ const InboxFeedRow = memo(function InboxFeedRow({
   );
 }, isSameRow);
 
-interface InboxGroup {
-  readonly name: string;
-  readonly items: ReadonlyArray<InboxItem>;
-  readonly firstIndex: number;
-  /** Where the group starts and ends, in pixels from the top of the list. */
-  readonly top: number;
-  readonly bottom: number;
-}
-
-function groupItems(items: ReadonlyArray<InboxItem>): ReadonlyArray<InboxGroup> {
-  let firstIndex = 0;
-  let top = LIST_PADDING;
-  return [...Map.groupBy(items, (item) => item.group)].map(([name, inGroup]) => {
-    const bottom = top + GROUP_LABEL_HEIGHT + inGroup.length * LINE_HEIGHT - LIST_GAP;
-    const group = { name, items: inGroup, firstIndex, top, bottom };
-    firstIndex += inGroup.length;
-    top = bottom + LIST_GAP + GROUP_MARGIN;
-    return group;
-  });
-}
-
-function isGroupNear(group: InboxGroup, inView: RowsInView, kept: ReadonlyArray<number>): boolean {
-  const { firstIndex, items } = group;
-  const isOnScreen = group.bottom > inView.top && group.top < inView.bottom;
-  return (
-    isOnScreen || kept.some((index) => index >= firstIndex && index < firstIndex + items.length)
-  );
-}
-
 /** Leaves room for the groups between two that are rendered, or before the first or after the last. */
 function GroupSpace(props: {
   readonly after: InboxGroup | undefined;
@@ -172,8 +147,8 @@ function GroupSpace(props: {
 }) {
   const { after, last } = props;
   if (last === undefined || last === after) return null;
-  const top = after === undefined ? LIST_PADDING : after.bottom + LIST_GAP;
-  return <div aria-hidden="true" className="shrink-0" style={{ height: last.bottom - top }} />;
+  const height = measureGroupSpace(after, last);
+  return <div aria-hidden="true" className="shrink-0" style={{ height }} />;
 }
 
 function inboxIdAt(event: SyntheticEvent): string | null {
@@ -190,7 +165,7 @@ function InboxFeedGroup(props: {
 }) {
   const { name, items, firstIndex, top } = props.group;
   return (
-    <ListboxGroup className={firstIndex === 0 ? "" : "mt-3"}>
+    <ListboxGroup className={firstIndex === 0 ? "" : "mt-[12px]"}>
       <ListboxGroupLabel
         style={{ height: GROUP_LABEL_HEIGHT }}
         className="px-2.5 pb-1 text-[11.5px] font-medium text-ink-muted select-none"
@@ -242,7 +217,8 @@ export function InboxFeedList(props: {
   const selectedIndex = items.findIndex((item) => item.id === props.selectedId);
   const focusedIndex = items.findIndex((item) => item.id === focusedId);
   const tabStop = Math.max(selectedIndex, 0);
-  const kept = [tabStop - 1, tabStop, tabStop + 1, focusedIndex];
+  const held = useHeldRows(items, groups, inView);
+  const kept = [tabStop - 1, tabStop, tabStop + 1, focusedIndex, ...held];
   const near = [...groups.keys()].filter((place) => isGroupNear(groups[place]!, inView, kept));
 
   return (
@@ -266,7 +242,7 @@ export function InboxFeedList(props: {
         const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
         if (scrollHeight - scrollTop - clientHeight < LOAD_MORE_DISTANCE) props.onReachEnd?.();
       }}
-      className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2 outline-none select-none focus-visible:outline-none"
+      className="flex flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-[8px] outline-none select-none focus-visible:outline-none"
     >
       {near.map((place, order) => (
         <Fragment key={groups[place]!.name}>
