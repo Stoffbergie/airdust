@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off globalTimers:off
+import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
 import {
   type ChatConnectResult,
-  type ChatSourceId,
   connectChatSource,
   lockAllChatSessions,
   refreshChatPeople,

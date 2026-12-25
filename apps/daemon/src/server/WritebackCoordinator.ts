@@ -1,7 +1,7 @@
 // @effect-diagnostics globalTimers:off
-import type { ChatSourceId } from "../adapters/chatSyncCoordinator.ts";
 import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
+import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -17,14 +17,14 @@ export class WritebackCoordinator {
   private readonly store: StoreDb;
   private readonly mode: "live" | "local-fixtures";
   private readonly dataDir: string;
-  private readonly heldChatSources: () => ReadonlySet<ChatSourceId>;
+  private readonly heldChatSources: HeldChats;
   private readonly onNotify: () => void;
 
   constructor(args: {
     readonly store: StoreDb;
     readonly mode: "live" | "local-fixtures";
     readonly dataDir: string;
-    readonly heldChatSources: () => ReadonlySet<ChatSourceId>;
+    readonly heldChatSources: HeldChats;
     readonly onNotify: () => void;
   }) {
     this.store = args.store;

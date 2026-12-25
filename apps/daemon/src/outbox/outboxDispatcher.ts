@@ -1,12 +1,11 @@
 // @effect-diagnostics globalDate:off
-import type { ChatSourceId } from "../adapters/chatSyncCoordinator.ts";
 import type { MailScriptRunner } from "../adapters/mail/mailScripting.ts";
 import { sendSlackOutboxRow } from "../adapters/slack/slackSend.ts";
 import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { reconcileChatOutboxItem, withoutChatFilter } from "./chatOutboxReconcile.ts";
+import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
 import type { SentCopyCheck } from "./heldMail.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
@@ -34,7 +33,7 @@ export interface OutboxDispatchOptions {
   readonly mailSender?: ((req: MailSendRequest) => Promise<OutboxDeliveryOutcome>) | undefined;
   readonly chatSender?: OutboxChatSender | undefined;
   readonly hasSentCopy?: SentCopyCheck | undefined;
-  readonly heldChatSources?: (() => ReadonlySet<ChatSourceId>) | undefined;
+  readonly heldChatSources?: HeldChats | undefined;
 }
 
 interface RawOutboxRow {
@@ -142,12 +141,11 @@ function claimNextEligibleRow(
       return undefined;
     }
     const cutoff = nowMs - (options.undoGraceMs ?? DEFAULT_UNDO_GRACE_MS);
-    const heldChats = options.heldChatSources?.() ?? new Set<ChatSourceId>();
     const candidates = sqlAll<RawOutboxRow>(
       store.db,
       `SELECT id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
-       WHERE state = 'pending_undo' AND created_at <= ? ${withoutChatFilter(heldChats)}
+       WHERE state = 'pending_undo' AND created_at <= ? ${withoutHeld(options.heldChatSources)}
        ORDER BY created_at ASC
        LIMIT ?`,
       cutoff,

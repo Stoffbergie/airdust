@@ -1,5 +1,9 @@
 import type { StoreDb } from "../store/StoreDb.ts";
-import { listConnectedChatAccountIds, recordMissingChatSessions } from "./chatAccountHealth.ts";
+import {
+  type ChatSourceId,
+  listConnectedChatAccountIds,
+  recordMissingChatSessions,
+} from "./chatAccountHealth.ts";
 import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection.ts";
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";
 import { refreshPeoplePictures } from "./chatPeoplePictures.ts";
@@ -19,9 +23,6 @@ import {
   lockTeamsSession,
   unlockTeamsSession,
 } from "./teams/tokenStore.ts";
-
-/** A source whose messages are sent by Airdust itself, with the sign-in of its own app. */
-export type ChatSourceId = "teams" | "slack";
 
 const SOURCES = {
   teams: {
