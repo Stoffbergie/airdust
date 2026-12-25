@@ -45,7 +45,6 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       directMessages={ws.directMessages}
       chatMessages={ws.chatMessages}
       revision={ws.revision}
-      totalIndexedItems={ws.snapshot?.totalIndexedItems ?? 0}
       hasAccounts={ws.accounts.length > 0}
       readingFirstTime={readingFirstTime}
       nextUpcomingEvent={ws.snapshot?.nextUpcomingEvent}
