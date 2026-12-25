@@ -28,6 +28,11 @@ export function formatFileSize(sizeBytes: number): string {
   return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${String(kb)} KB`;
 }
 
+/** Whether a paste is text that comes with a picture of itself, as when copied from Excel. */
+function isFormattedText(clipboard: DataTransfer): boolean {
+  return clipboard.getData("text/html") !== "" && clipboard.getData("text/plain").trim() !== "";
+}
+
 /** Event handlers that take files dropped or pasted onto an element. */
 export function fileDropHandlers(onFiles: (files: ReadonlyArray<File>) => void) {
   const takeFiles = (event: SyntheticEvent, files: FileList): void => {
@@ -38,7 +43,9 @@ export function fileDropHandlers(onFiles: (files: ReadonlyArray<File>) => void) 
   return {
     onDragOver: (event: DragEvent) => event.preventDefault(),
     onDrop: (event: DragEvent) => takeFiles(event, event.dataTransfer.files),
-    onPaste: (event: ClipboardEvent) => takeFiles(event, event.clipboardData.files),
+    onPaste: (event: ClipboardEvent) => {
+      if (!isFormattedText(event.clipboardData)) takeFiles(event, event.clipboardData.files);
+    },
   };
 }
 
