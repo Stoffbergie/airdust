@@ -3,7 +3,8 @@ import { useEffect, useRef } from "react";
 /** Actions keyed by lower-case `KeyboardEvent.key`. A missing action leaves the key alone. */
 export type KeyActions = Readonly<Record<string, (() => void) | undefined>>;
 
-const TYPING_PAUSE_MS = 500;
+/** How long someone who typed counts as still typing. */
+export const TYPING_PAUSE_MS = 500;
 let typingUntil = 0;
 
 const REPEATABLE_KEYS = new Set(["j", "k", "arrowdown", "arrowup"]);

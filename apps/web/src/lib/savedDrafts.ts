@@ -68,7 +68,7 @@ interface SavedDrafts {
   readonly replies: ReadonlyArray<SavedReply & { readonly inboxId: string }>;
 }
 
-const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all", attachments: [] };
+export const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all", attachments: [] };
 const NOT_FROM_OUTBOX = { mayHaveBeenSent: undefined, outboxIds: undefined };
 const sending = new Set<string>();
 const uploads = new Map<string, ReadonlyArray<File>>();
@@ -160,6 +160,7 @@ export function readStartedReply(key: string): SavedReply {
  * attaching a file to it.
  */
 export function releaseEmptyReply(key: string): void {
+  if (sending.has(key)) return;
   const reply = readStartedReply(key);
   const { id, replyMode } = reply;
   saveReply(key, isStarted(reply) ? reply : { ...EMPTY_REPLY, id, replyMode });

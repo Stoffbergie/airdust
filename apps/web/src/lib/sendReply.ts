@@ -1,5 +1,14 @@
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
-import { type ReplyMode, restoreReplyText, sendDraft, type useSavedReply } from "./savedDrafts.ts";
+import {
+  EMPTY_REPLY,
+  readStartedReply,
+  type ReplyMode,
+  restoreCancelledMail,
+  restoreReplyText,
+  saveReply,
+  sendDraft,
+  type useSavedReply,
+} from "./savedDrafts.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 export interface ComposerRecipients {
@@ -68,21 +77,37 @@ export async function sendChatText(
   }
 }
 
-/** Keeps the reply in its box until it was handed over. */
+/**
+ * Empties the box at once. Until the reply was accepted it is set aside behind what is typed next,
+ * and when it was refused it comes back in front of that.
+ */
 export async function sendMailReply(
   draftKey: string,
-  saved: ReturnType<typeof useSavedReply>,
   mail: {
     readonly recipients: ComposerRecipients | undefined;
     readonly onSend: SendReply;
     readonly onSent: () => void;
   },
 ): Promise<void> {
-  const { id, text, attachments } = saved;
-  await sendDraft(draftKey, async () => {
-    const ok = await mail.onSend(text.trim(), mail.recipients, attachments, id);
-    if (ok === false) return;
-    saved.clearSent({ text, attachments });
-    mail.onSent();
+  const sent = readStartedReply(draftKey);
+  const { setAside, ...reply } = sent;
+  const { replyMode, answeredItemId, recipients } = sent;
+  saveReply(draftKey, {
+    ...EMPTY_REPLY,
+    replyMode,
+    answeredItemId,
+    recipients,
+    setAside: sent,
   });
+  const ok = await sendDraft(draftKey, async () =>
+    mail.onSend(sent.text.trim(), mail.recipients, sent.attachments, sent.id),
+  );
+  const typed = readStartedReply(draftKey);
+  const hasTypedOn = typed.id !== sent.id;
+  if (hasTypedOn) saveReply(draftKey, { ...typed, setAside });
+  else saveReply(draftKey, ok === false ? sent : (setAside ?? EMPTY_REPLY));
+  if (ok !== false) mail.onSent();
+  else if (hasTypedOn) {
+    restoreCancelledMail({ kind: "reply", inboxId: draftKey.slice("mail:".length), ...reply });
+  }
 }

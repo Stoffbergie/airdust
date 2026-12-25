@@ -26,6 +26,7 @@ import {
   sendMailReply,
   type SendReply,
 } from "../lib/sendReply.ts";
+import { TYPING_PAUSE_MS } from "../lib/useSingleKeyShortcuts.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
 import { ComposerFooterRow } from "./ComposerFooterRow.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
@@ -235,17 +236,18 @@ export function LockedComposerBar({
   const handleSubmit = () => {
     if (!canSubmit) return;
     const box = textareaRef.current;
+    box?.focus();
     if (isChat) {
-      box?.focus();
       void sendChatText(draftKey, saved, onSend);
       return;
     }
-    void sendMailReply(draftKey, saved, {
+    void sendMailReply(draftKey, {
       recipients: replyTargets && resolveActiveRecipients(replyTargets, replyMode),
       onSend,
-      onSent: () => {
-        if (sendWithModifier && box?.value === draft) box.blur();
-      },
+      onSent: () =>
+        window.setTimeout(() => {
+          if (box?.value === "") box.blur();
+        }, TYPING_PAUSE_MS),
     });
   };
 
