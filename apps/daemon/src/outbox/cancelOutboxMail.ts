@@ -40,7 +40,7 @@ export function describeMail(
   return {
     kind: "new",
     id: text("sendId") || id,
-    accountAddress: text("accountAddress"),
+    accountId: text("accountId"),
     to: text("to"),
     cc: text("cc"),
     bcc: text("bcc"),

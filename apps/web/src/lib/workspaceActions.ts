@@ -75,8 +75,6 @@ export interface WorkspaceActionContext {
 export interface StageMailReplyInput {
   readonly sendId?: string | undefined;
   readonly inboxId: string;
-  readonly accountId: string;
-  readonly accountAddress: string;
   readonly body: string;
   readonly to?: string | undefined;
   readonly cc?: string | undefined;
@@ -89,8 +87,7 @@ export interface StageMailReplyInput {
 /** Input payload for staging a brand-new composed email locally (no-send). */
 export interface StageNewMailInput {
   readonly sendId: string;
-  readonly accountId?: string | undefined;
-  readonly accountAddress: string;
+  readonly accountId: string;
   readonly to: string;
   readonly cc: string;
   readonly bcc: string;

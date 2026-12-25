@@ -67,7 +67,7 @@ export function prepareForward(
     mail: {
       kind: "new",
       id: `forward-${NodeCrypto.randomUUID()}`,
-      accountAddress: detail?.accountAddress,
+      accountId: detail?.accountId,
       to: "",
       cc: "",
       bcc: "",

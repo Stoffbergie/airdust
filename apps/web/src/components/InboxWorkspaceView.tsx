@@ -160,8 +160,6 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
       onSendReply={(body, target) =>
         props.onSendMailReply({
           inboxId: item.id,
-          accountId: item.accountId,
-          accountAddress: props.mailDetail?.accountAddress ?? item.account,
           body,
           ...target,
         })

@@ -56,6 +56,11 @@ export function CustomSelect({
               />
             )}
             <span className="truncate">{selected?.label ?? placeholder}</span>
+            {selected?.sublabel !== undefined && (
+              <span className="flex-1 truncate text-[11px] text-ink-muted">
+                {selected.sublabel}
+              </span>
+            )}
           </span>
           <ChevronDown
             size={13.5}
