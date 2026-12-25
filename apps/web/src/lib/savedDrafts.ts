@@ -346,11 +346,14 @@ function restoreEmail(mail: PreparedEmail): SavedEmail {
   return email;
 }
 
-/** Puts text back in the box it was written in, in front of any text typed since. */
-export function restoreReplyText(key: string, text: string): void {
+/**
+ * Puts text back in the box it was written in, in front of any text typed since. The id it had
+ * keeps it from being posted twice when the answer to sending it got lost.
+ */
+export function restoreReplyText(key: string, text: string, id?: string): void {
   const current = readReply(key);
   const parts = [text, current.text].filter((part) => part.length > 0);
-  saveReply(key, { ...current, text: parts.join("\n\n") });
+  saveReply(key, { ...current, id: id ?? current.id, text: parts.join("\n\n") });
 }
 
 /**
