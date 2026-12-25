@@ -203,7 +203,13 @@ export function CommandPaletteModal({
   };
 
   return (
-    <OverlayShell onClose={onClose} title="Search Airdust" align="top" widthClass="w-[640px]">
+    <OverlayShell
+      onClose={onClose}
+      title="Search Airdust"
+      align="top"
+      isInstant
+      widthClass="w-[640px]"
+    >
       <header className="flex h-[50px] shrink-0 items-center gap-3 border-b border-hairline px-5">
         <Search size={16} strokeWidth={2} className="shrink-0 text-ink-muted" aria-hidden="true" />
         <input

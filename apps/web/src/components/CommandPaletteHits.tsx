@@ -243,7 +243,7 @@ export function CommandPaletteHits(props: {
   const offsets = computePaletteOffsets(result, utilities);
   const runAt = (idx: number) => props.flatActions[idx]?.run();
   return (
-    <div className={props.loading ? "opacity-75 transition-opacity" : ""}>
+    <div className={props.loading ? "opacity-75" : ""}>
       <UtilityGroup
         utilities={utilities.named}
         startIdx={0}
