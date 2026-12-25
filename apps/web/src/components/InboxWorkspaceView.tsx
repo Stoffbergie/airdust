@@ -21,7 +21,7 @@ import { AgentDraftPane } from "./AgentDraftPane.tsx";
 import { InboxChatPane } from "./InboxChatPane.tsx";
 import type { OpenMailFolder } from "./InboxFeedEmpty.tsx";
 import { InboxFeedPane } from "./InboxFeedPane.tsx";
-import { InboxZeroPane } from "./InboxZeroPane.tsx";
+import { InboxZeroPane, type NextUpcomingEvent } from "./InboxZeroPane.tsx";
 import { InviteRsvpPane } from "./InviteRsvpPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
 import { NoteDetailPane } from "./NoteDetailPane.tsx";
@@ -48,7 +48,7 @@ interface InboxWorkspaceViewProps {
   readonly totalIndexedItems: number;
   readonly hasAccounts?: boolean | undefined;
   readonly readingFirstTime: boolean;
-  readonly nextUpcomingEvent?: { readonly title: string; readonly timeLabel: string } | undefined;
+  readonly nextUpcomingEvent?: NextUpcomingEvent;
   readonly allowSend: boolean;
   readonly shortcutsDisabled?: boolean | undefined;
   readonly accountFilter?: string | null | undefined;

@@ -1,6 +1,7 @@
 // @effect-diagnostics globalTimers:off
 import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
+import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -12,24 +13,25 @@ export class WritebackCoordinator {
   readonly mailTriage: MailTriageWriteback;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
   private outboxInFlight = false;
+  private outboxAskedAgain = false;
   private closed = false;
   private readonly store: StoreDb;
   private readonly mode: "live" | "local-fixtures";
   private readonly dataDir: string;
-  private readonly isChatReady: () => boolean;
+  private readonly heldChatSources: HeldChats;
   private readonly onNotify: () => void;
 
   constructor(args: {
     readonly store: StoreDb;
     readonly mode: "live" | "local-fixtures";
     readonly dataDir: string;
-    readonly isChatReady: () => boolean;
+    readonly heldChatSources: HeldChats;
     readonly onNotify: () => void;
   }) {
     this.store = args.store;
     this.mode = args.mode;
     this.dataDir = args.dataDir;
-    this.isChatReady = args.isChatReady;
+    this.heldChatSources = args.heldChatSources;
     this.onNotify = args.onNotify;
     this.mailTriage = new MailTriageWriteback({
       store: args.store,
@@ -40,10 +42,13 @@ export class WritebackCoordinator {
   }
 
   async runOutboxTick(): Promise<void> {
-    if (this.closed || this.mode !== "live" || this.outboxInFlight) {
+    if (this.closed || this.mode !== "live") return;
+    if (this.outboxInFlight) {
+      this.outboxAskedAgain = true;
       return;
     }
     this.outboxInFlight = true;
+    this.outboxAskedAgain = false;
     try {
       const before = this.store.revision;
       reconcileUncertainMailOutbox(this.store, hasSentCopyByMessageId);
@@ -53,7 +58,7 @@ export class WritebackCoordinator {
           dataDir: this.dataDir,
           runner: this.mailRunner,
           hasSentCopy,
-          holdChat: !this.isChatReady(),
+          heldChatSources: this.heldChatSources,
         });
       }
       if (this.store.revision !== before && !this.closed) {
@@ -64,6 +69,7 @@ export class WritebackCoordinator {
       void 0;
     } finally {
       this.outboxInFlight = false;
+      if (this.outboxAskedAgain) void this.runOutboxTick();
     }
   }
 

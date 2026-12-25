@@ -6,6 +6,7 @@ const RECOVERY_INTERVAL_MS = 10_000;
 export class DaemonConnection {
   private readonly paths: Parameters<typeof ensureDaemonRunning>[0];
   private endpoint: DaemonEndpoint | null = null;
+  private opening: Promise<void> = Promise.resolve();
   private recovering = false;
   private lastRecoveryAtMs = Number.NEGATIVE_INFINITY;
 
@@ -17,8 +18,17 @@ export class DaemonConnection {
     return this.endpoint;
   }
 
-  async open(): Promise<void> {
-    this.endpoint = await ensureDaemonRunning(this.paths);
+  open(): Promise<void> {
+    this.opening = ensureDaemonRunning(this.paths).then((endpoint) => {
+      this.endpoint = endpoint;
+    });
+    return this.opening;
+  }
+
+  /** The way to reach the daemon, after waiting for one that is still starting. */
+  async reach(): Promise<DaemonEndpoint | null> {
+    if (this.endpoint === null) await this.opening.catch(() => undefined);
+    return this.endpoint;
   }
 
   /** Called when a request found no daemon or was refused by one that replaced ours. */

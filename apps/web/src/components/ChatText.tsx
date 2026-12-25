@@ -3,10 +3,8 @@ import type { ReactNode } from "react";
 import type { ChatTextSpan } from "@airdust/contracts";
 
 import { splitChatText, type ChatTextPart } from "../lib/chatTextParts.ts";
-import { openExternalLink } from "../lib/desktopHost.ts";
+import { ExternalLink, MESSAGE_LINK } from "./ExternalLink.tsx";
 
-const LINK =
-  "cursor-pointer underline decoration-hairline-strong underline-offset-[3px] hover:decoration-ink";
 /** Four spaces in front of a marker are one level deeper. */
 const INSET_PER_SPACE_PX = 5;
 const BARE_LINK = /^https?:\/\/\S+$/i;
@@ -37,26 +35,6 @@ function spanClassName(span: ChatTextSpan): string {
   return names.join(" ");
 }
 
-function ExternalLink(props: {
-  readonly href: string;
-  readonly className: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <a
-      href={props.href}
-      title={props.href}
-      onClick={(event) => {
-        event.preventDefault();
-        openExternalLink(props.href);
-      }}
-      className={`${LINK} ${props.className}`}
-    >
-      {props.children}
-    </a>
-  );
-}
-
 function ChatSpan(props: {
   readonly span: ChatTextSpan;
   readonly onOpenChannel: (channelId: string) => void;
@@ -68,7 +46,7 @@ function ChatSpan(props: {
       <button
         type="button"
         onClick={() => onOpenChannel(channelId)}
-        className={`inline text-left font-medium ${LINK}`}
+        className={`inline text-left font-medium ${MESSAGE_LINK}`}
       >
         <span className={spanClassName({ ...span, mention: false })}>{span.text}</span>
       </button>

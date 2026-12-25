@@ -5,6 +5,7 @@ import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import { RsvpHorizonStrip } from "./RsvpHorizonStrip.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { JoinCallButton } from "./ui/join-call-button.tsx";
 import { OverlapCue } from "./ui/overlap-cue.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
@@ -239,13 +240,14 @@ export function InviteRsvpPane({
             <div className="my-5 border-t border-hairline" />
           )}
 
-          {horizon?.rsvpCapability === "calendar_handoff" && (
-            <div className="mb-7">
+          <div className="mb-7 flex flex-wrap items-center gap-2 empty:hidden">
+            {horizon?.rsvpCapability === "calendar_handoff" && (
               <ActionButton onClick={() => void onAnswerInCalendar(horizon.eventId)}>
                 Answer in Calendar
               </ActionButton>
-            </div>
-          )}
+            )}
+            {horizon?.joinUrl !== undefined && <JoinCallButton joinUrl={horizon.joinUrl} />}
+          </div>
           {isTeams && (
             <InviteActionRow
               suggestedLabel={horizon.suggestedSlot?.label}

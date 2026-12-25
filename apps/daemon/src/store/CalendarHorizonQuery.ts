@@ -7,6 +7,7 @@ import {
   findOverlappingEvents,
   isSameOccurrence,
 } from "@airdust/shared/calendarLayout";
+import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
 import { sliceEventByDay, startOfDay, toWallClock } from "./calendarDaySlices.ts";
 import { queryCalendarEvent } from "./CalendarQueries.ts";
@@ -132,7 +133,6 @@ function buildHorizonContext(
     rsvpCapability: target.rsvpCapability,
     organizerName: target.organizerName ?? "Organizer",
     organizerEmail: target.organizerEmail ?? "",
-    joinUrl: target.joinUrl,
     linkedThreadId: target.linkedThreadId,
     windowStartHour,
     windowEndHour,
@@ -172,11 +172,19 @@ export function queryRsvpHorizon(
   const startMs = startOfDay(event.startAt, useUtc);
   const endMs = startOfDay(event.startAt, useUtc, 1);
   const [target = event] = sliceEventByDay(event, { startMs, endMs, useUtc });
-  const others = queryVisibleCalendarEvents(db, {
+  const sameDay = queryVisibleCalendarEvents(db, {
+    mode: useUtc ? "local-fixtures" : "live",
+    nowMs,
     rangeStartMs: startMs,
     rangeEndMs: endMs,
-    nowMs,
-    mode: useUtc ? "local-fixtures" : "live",
-  }).filter((ev) => !isSameOccurrence(ev, event));
-  return { ...buildHorizonContext(target, [...others, target], nowMs, useUtc), inviteId };
+  });
+  const copy = sameDay.find((ev) => isSameOccurrence(ev, event));
+  const others = sameDay.filter((ev) => !isSameOccurrence(ev, event));
+  return {
+    ...buildHorizonContext(target, [...others, target], nowMs, useUtc),
+    inviteId,
+    joinUrl:
+      findVideoCallUrl({ ...target, joinUrl: target.joinUrl ?? copy?.joinUrl }) ??
+      (copy && findVideoCallUrl(copy)),
+  };
 }

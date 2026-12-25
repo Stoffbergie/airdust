@@ -247,7 +247,7 @@ export function LockedComposerBar({
       );
       if (ok === false) return;
       saved.clearSent({ text: draft, attachments });
-      if (sendWithModifier) box?.blur();
+      if (sendWithModifier && box?.value === draft) box.blur();
     });
   };
 
