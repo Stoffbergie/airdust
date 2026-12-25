@@ -48,6 +48,7 @@ export function describeUnnamedSlackDm(
   session: SlackWorkspaceSession,
   conv: ParsedSlackConversation,
 ): string {
+  if (conv.dmUserId === session.userId) return nameChatWithSelf(session.userName);
   if (conv.dmUserId !== undefined) return UNNAMED_CHAT.direct;
   return readSlackGroupHandles(session, conv.name);
 }
