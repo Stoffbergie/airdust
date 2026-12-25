@@ -5,6 +5,7 @@ import { renderMailHtmlFromMarkdown } from "./markdownMailHtml.ts";
 import type { OriginalMail } from "./originalMail.ts";
 
 const ENCODED_WORD_BYTES = 39;
+const FILE_NAME_LINE_BYTES = 255;
 const MAX_PLAIN_SUBJECT = 900;
 const NOT_BASE64_TYPE_RE = /^(?:message|multipart)\//i;
 const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n][^\s@<>",;\r\n.]*\.[^\s@<>",;\r\n]+$/;
@@ -66,8 +67,21 @@ export function isValidEmailAddress(address: string): boolean {
   return EMAIL_ADDRESS_RE.test(address.trim());
 }
 
-function encodeWord(text: string): string {
-  return `=?UTF-8?B?${Buffer.from(text, "utf8").toString("base64")}?=`;
+/** Cuts text into pieces of at most `maxBytes`, never inside a character. */
+function splitByBytes(text: string, maxBytes: number): Array<string> {
+  const pieces = [""];
+  for (const character of text) {
+    const longer = `${pieces.at(-1) ?? ""}${character}`;
+    if (Buffer.byteLength(longer) > maxBytes) pieces.push(character);
+    else pieces[pieces.length - 1] = longer;
+  }
+  return pieces;
+}
+
+function encodeWords(text: string): string {
+  return splitByBytes(text, ENCODED_WORD_BYTES)
+    .map((piece) => `=?UTF-8?B?${Buffer.from(piece, "utf8").toString("base64")}?=`)
+    .join("\r\n ");
 }
 
 function toOneLine(text: string): string {
@@ -78,13 +92,7 @@ function toOneLine(text: string): string {
 function encodeSubject(text: string): string {
   const cleaned = toOneLine(text);
   if (/^[\x20-\x7e]*$/.test(cleaned) && cleaned.length <= MAX_PLAIN_SUBJECT) return cleaned;
-  const words = [""];
-  for (const character of cleaned) {
-    const longer = `${words.at(-1) ?? ""}${character}`;
-    if (Buffer.byteLength(longer) > ENCODED_WORD_BYTES) words.push(character);
-    else words[words.length - 1] = longer;
-  }
-  return words.map(encodeWord).join("\r\n ");
+  return encodeWords(cleaned);
 }
 
 function formatRfc2822UtcDate(date: Date): string {
@@ -161,22 +169,34 @@ function buildRecipientHeaders(input: Rfc822MessageInput): Array<string> {
   ];
 }
 
+function percentEncode(text: string): string {
+  return encodeURIComponent(text).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+/** Writes a file name in numbered pieces when it is too long for one line. */
+function encodeFileName(name: string): string {
+  const pieces = splitByBytes(name, FILE_NAME_LINE_BYTES).map(percentEncode);
+  if (pieces.length === 1) return `filename*=UTF-8''${pieces.join("")}`;
+  return pieces
+    .map((piece, index) => `filename*${index}*=${index === 0 ? "UTF-8''" : ""}${piece}`)
+    .join(";\r\n ");
+}
+
 function attachmentNameParameters(name: string): {
   readonly type: string;
   readonly disposition: string;
 } {
-  const isPlain = /^[\x20-\x7e]*$/.test(name);
+  const isPlain = /^[\x20-\x7e]*$/.test(name) && name.length <= FILE_NAME_LINE_BYTES;
   const quoted = `"${name.replace(/["\\]/g, "_")}"`;
   if (isPlain && quoted === `"${name}"`) {
     return { type: `name=${quoted}`, disposition: `filename=${quoted}` };
   }
-  const percentEncoded = encodeURIComponent(name).replace(
-    /['()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
   return {
-    type: isPlain ? `name=${quoted}` : `name="${encodeWord(name)}"`,
-    disposition: `filename*=UTF-8''${percentEncoded}`,
+    type: isPlain ? `name=${quoted}` : `name="${encodeWords(name)}"`,
+    disposition: encodeFileName(name),
   };
 }
 
