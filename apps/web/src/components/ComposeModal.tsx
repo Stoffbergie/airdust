@@ -8,6 +8,7 @@ import {
   wrapSelection,
   type FormatKind,
 } from "../lib/composeHelpers.ts";
+import { sendDraft, useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
 import { focusWithRing } from "../lib/focusRings.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import { attachFiles } from "../lib/outgoingFiles.ts";
@@ -21,9 +22,6 @@ import {
   removeSavedEmail,
   type SavedEmail,
   saveEmail,
-  sendDraft,
-  useIsAttaching,
-  useIsSending,
   useSavedEmail,
 } from "../lib/savedDrafts.ts";
 import type {

@@ -1,3 +1,4 @@
+import { sendDraft } from "./draftActivity.ts";
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
 import {
   EMPTY_REPLY,
@@ -10,7 +11,6 @@ import {
   restoreReplyText,
   type SavedReply,
   saveReply,
-  sendDraft,
   type useSavedReply,
 } from "./savedDrafts.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";

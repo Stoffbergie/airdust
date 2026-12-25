@@ -2,9 +2,10 @@ import type { RefObject } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
 
+import { useIsSending } from "../lib/draftActivity.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import { useFollowedMessage } from "../lib/openedMessage.ts";
-import { isStarted, type ReplyMode, useIsSending, useSavedReply } from "../lib/savedDrafts.ts";
+import { isStarted, type ReplyMode, useSavedReply } from "../lib/savedDrafts.ts";
 import { useMailMessage } from "../lib/useMailMessage.ts";
 import type { AttachedFileItem, InboxItem } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";

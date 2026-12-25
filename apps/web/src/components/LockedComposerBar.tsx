@@ -6,6 +6,7 @@ import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { wrapSelection, type FormatKind } from "../lib/composeHelpers.ts";
+import { useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import { attachFiles, fileDropHandlers } from "../lib/outgoingFiles.ts";
 import {
@@ -15,8 +16,6 @@ import {
   releaseEmptyReply,
   type ReplyMode,
   type SavedReply,
-  useIsAttaching,
-  useIsSending,
   useSavedReply,
 } from "../lib/savedDrafts.ts";
 import {
