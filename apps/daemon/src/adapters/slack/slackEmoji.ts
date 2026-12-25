@@ -22,7 +22,7 @@ facepalm 🤦 man-shrugging 🤷‍♂️ woman-shrugging 🤷‍♀️ man-face
 broken_heart 💔 orange_heart 🧡 yellow_heart 💛 green_heart 💚 blue_heart 💙 purple_heart 💜
 black_heart 🖤 white_heart 🤍 sparkling_heart 💖 two_hearts 💕 100 💯 boom 💥 collision 💥
 dizzy 💫 zzz 💤 fire 🔥 sparkles ✨ star ⭐ star2 🌟 zap ⚡ rainbow 🌈 sunny ☀️ cloud ☁️
-snowflake ❄️ ocean 🌊 tada 🎉 confetti_ball 🎊 balloon 🎈 birthday 🎂 gift 🎁 trophy 🏆 medal 🏅
+snowflake ❄️ ocean 🌊 tada 🎉 confetti_ball 🎊 balloon 🎈 birthday 🎂 gift 🎁 trophy 🏆 medal 🎖️
 first_place_medal 🥇 dart 🎯 rocket 🚀 airplane ✈️ car 🚗 ship 🚢 house 🏠 office 🏢
 coffee ☕ tea 🍵 beer 🍺 beers 🍻 wine_glass 🍷 champagne 🍾 clinking_glasses 🥂 pizza 🍕
 hamburger 🍔 cake 🍰 cookie 🍪 taco 🌮 popcorn 🍿 dog 🐶 cat 🐱 unicorn_face 🦄 bug 🐛 bee 🐝
@@ -32,12 +32,12 @@ no_entry ⛔ no_entry_sign 🚫 question ❓ grey_question ❔ exclamation ❗ h
 bangbang ‼️ heavy_plus_sign ➕ heavy_minus_sign ➖ arrow_right ➡️ arrow_left ⬅️ arrow_up ⬆️
 arrow_down ⬇️ red_circle 🔴 large_orange_circle 🟠 large_yellow_circle 🟡 large_green_circle 🟢
 large_blue_circle 🔵 large_purple_circle 🟣 white_circle ⚪ black_circle ⚫ rotating_light 🚨
-construction 🚧 hourglass ⌛ hourglass_flowing_sand ⏳ alarm_clock ⏰ stopwatch ⏱️ calendar 📅
+construction 🚧 hourglass ⌛ hourglass_flowing_sand ⏳ alarm_clock ⏰ stopwatch ⏱️ calendar 📆
 date 📅 spiral_calendar_pad 🗓️ memo 📝 pencil 📝 pencil2 ✏️ book 📖 books 📚 bookmark 🔖
 paperclip 📎 pushpin 📌 round_pushpin 📍 link 🔗 mag 🔍 mag_right 🔎 lock 🔒 unlock 🔓 key 🔑
 hammer 🔨 wrench 🔧 hammer_and_wrench 🛠️ gear ⚙️ package 📦 inbox_tray 📥 outbox_tray 📤
-email 📧 envelope ✉️ phone ☎️ telephone_receiver 📞 iphone 📱 computer 💻 desktop_computer 🖥️
-bulb 💡 battery 🔋 bell 🔔 no_bell 🔕 mega 📣 loudspeaker 📢 speech_balloon 💬 thought_balloon 💭
+email ✉️ e-mail 📧 envelope ✉️ phone ☎️ telephone_receiver 📞 iphone 📱 computer 💻
+desktop_computer 🖥️ bulb 💡 battery 🔋 bell 🔔 no_bell 🔕 mega 📣 loudspeaker 📢 speech_balloon 💬 thought_balloon 💭
 chart_with_upwards_trend 📈 chart_with_downwards_trend 📉 bar_chart 📊 moneybag 💰 money_with_wings 💸
 dollar 💵 credit_card 💳 test_tube 🧪 microscope 🔬 shield 🛡️ checkered_flag 🏁 bow 🙇 ok 🆗
 cool 🆒 new 🆕 sos 🆘 recycle ♻️ repeat 🔁 arrows_counterclockwise 🔄 musical_note 🎵 headphones 🎧
@@ -63,6 +63,7 @@ two 2️⃣ three 3️⃣ four 4️⃣ five 5️⃣ six 6️⃣ seven 7️⃣ ei
 infinity ♾️ speaking_head_in_silhouette 🗣️ walking 🚶 baby 👶 monkey_face 🐵 monkey 🐒 dog2 🐕
 elephant 🐘 lion_face 🦁 sloth 🦥 duck 🦆 otter 🦦 goat 🐐 sheep 🐑 ladybug 🐞 butterfly 🦋
 crossed_flags 🎌 waving_white_flag 🏳️ triangular_flag_on_post 🚩 racing_car 🏎️ clock1 🕐
+flag-england 🏴󠁧󠁢󠁥󠁮󠁧󠁿 flag-scotland 🏴󠁧󠁢󠁳󠁣󠁴󠁿 flag-wales 🏴󠁧󠁢󠁷󠁬󠁳󠁿
 left_speech_bubble 🗨️ mailbox 📫 lower_left_ballpoint_pen 🖊️ spiral_note_pad 🗒️
 card_index_dividers 🗂️ relaxed ☺️ stuck_out_tongue_closed_eyes 😝 money_mouth_face 🤑
 lying_face 🤥 woozy_face 🥴 face_with_symbols_on_mouth 🤬 face_exhaling 😮‍💨 dotted_line_face 🫥
