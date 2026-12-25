@@ -83,3 +83,12 @@ export function resolveEmlxPath(options: {
   const partial = NodePath.join(messagesDir, `${String(options.rowId)}.partial.emlx`);
   return NodeFS.existsSync(partial) ? partial : undefined;
 }
+
+/** Changes whenever Apple Mail has written to its index. */
+export function readIndexFileStamp(indexPath: string): string {
+  const part = (path: string): string => {
+    const stat = NodeFS.statSync(path, { throwIfNoEntry: false });
+    return stat === undefined ? "none" : `${String(stat.mtimeMs)}:${String(stat.size)}`;
+  };
+  return `${part(indexPath)}|${part(`${indexPath}-wal`)}`;
+}

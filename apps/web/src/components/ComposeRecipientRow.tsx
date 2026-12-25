@@ -1,7 +1,11 @@
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { completeRecipient, currentRecipientQuery } from "../lib/recipientInput.ts";
+import {
+  completeRecipient,
+  currentRecipientQuery,
+  separatePastedRecipients,
+} from "../lib/recipientInput.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 
 const MAX_SUGGESTIONS = 4;
@@ -46,6 +50,14 @@ export function ComposeRecipientRow(props: {
     setShowList(false);
   };
 
+  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = event.clipboardData.getData("text/plain");
+    const separated = separatePastedRecipients(event.currentTarget, text);
+    if (separated === undefined) return;
+    event.preventDefault();
+    document.execCommand("insertText", false, separated);
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (matches.length === 0) return;
     const completesName = event.key === "Tab" && !event.shiftKey && !query.includes("@");
@@ -87,6 +99,7 @@ export function ComposeRecipientRow(props: {
             setActiveIdx(0);
           }}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           placeholder="Recipient name or email..."
           className="min-w-0 flex-1 border-0 bg-transparent text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
         />

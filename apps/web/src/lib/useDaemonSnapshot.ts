@@ -5,7 +5,9 @@ import {
   callDaemonRpcAtRevision,
   subscribeDaemonEvents,
 } from "@airdust/client-runtime/daemonClient";
-import type { WorkspaceSnapshot } from "@airdust/contracts";
+import type { WorkspaceSnapshot, WorkspaceSnapshotUpdate } from "@airdust/contracts";
+
+import { keepUnchanged } from "./keepUnchanged.ts";
 
 const DISCONNECT_NOTICE_DELAY_MS = 2000;
 const LOAD_RETRY_DELAY_MS = 2000;
@@ -17,9 +19,15 @@ interface LoadedSnapshot {
   readonly loadCount: number;
 }
 
+/** A snapshot with the tags the daemon knows its parts by. */
+interface HeldSnapshot {
+  readonly snapshot: WorkspaceSnapshot;
+  readonly tags: WorkspaceSnapshotUpdate["tags"];
+}
+
 interface RevisionLoaderOptions {
-  readonly load: () => Promise<{ readonly result: unknown; readonly revision: number }>;
-  readonly onLoaded: (snapshot: WorkspaceSnapshot) => void;
+  readonly load: () => Promise<{ readonly held: HeldSnapshot; readonly revision: number }>;
+  readonly onLoaded: (held: HeldSnapshot) => void;
   readonly onFailed: (error: unknown) => void;
 }
 
@@ -35,13 +43,13 @@ function createRevisionLoader({ load, onLoaded, onFailed }: RevisionLoaderOption
   const loadOnce = async (startedIn: number): Promise<boolean> => {
     const wantedAtStart = wantedRevision;
     try {
-      const { result, revision } = await load();
+      const { held, revision } = await load();
       if (generation !== startedIn) return false;
       isRetry = false;
       heldRevision = revision;
       const daemonRestarted = revision < wantedAtStart;
       if (daemonRestarted) wantedRevision = revision;
-      onLoaded(result as WorkspaceSnapshot);
+      onLoaded(held);
       return true;
     } catch (err) {
       if (generation !== startedIn) return false;
@@ -83,12 +91,39 @@ function createRevisionLoader({ load, onLoaded, onFailed }: RevisionLoaderOption
   };
 }
 
+/** Asks only for the parts that differ from what is held, and fills in the rest from there. */
+async function loadSnapshot(before: HeldSnapshot | null) {
+  const { result, revision } = await callDaemonRpcAtRevision("workspace.snapshot", {
+    heldTags: before?.tags ?? {},
+  });
+  const { tags, changed } = result as WorkspaceSnapshotUpdate;
+  const heldParts = Object.entries(before?.snapshot ?? {}).filter(
+    ([name]) => name in tags && !(name in changed),
+  );
+  const complete = { ...Object.fromEntries(heldParts), ...changed } as WorkspaceSnapshot;
+  return { held: { tags, snapshot: keepUnchanged(before?.snapshot, complete) }, revision };
+}
+
+function createSnapshotLoader(options: {
+  readonly onLoaded: (snapshot: WorkspaceSnapshot) => void;
+  readonly onFailed: (error: unknown) => void;
+}) {
+  let latest: HeldSnapshot | null = null;
+  return createRevisionLoader({
+    load: () => loadSnapshot(latest),
+    onLoaded: (held) => {
+      latest = held;
+      options.onLoaded(held.snapshot);
+    },
+    onFailed: options.onFailed,
+  });
+}
+
 function useSnapshotLoader() {
   const [loaded, setLoaded] = useState<LoadedSnapshot>({ snapshot: null, loadCount: 0 });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loader] = useState(() =>
-    createRevisionLoader({
-      load: () => callDaemonRpcAtRevision("workspace.snapshot"),
+    createSnapshotLoader({
       onLoaded: (snapshot) => {
         setLoaded((prev) => ({ snapshot, loadCount: prev.loadCount + 1 }));
         setLoadError(null);

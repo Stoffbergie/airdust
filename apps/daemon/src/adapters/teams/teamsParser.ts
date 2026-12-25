@@ -18,7 +18,7 @@ export function buildSenderVisual(name: string): {
   const words = name
     .trim()
     .split(/\s+/)
-    .filter((w) => w.length > 0);
+    .filter((w, index) => w.length > 0 && (index === 0 || !w.startsWith("(")));
   const first = words[0]?.[0] ?? "?";
   const second = words.length > 1 ? (words[1]?.[0] ?? "") : (words[0]?.[1] ?? "");
   const initials = `${first}${second}`.toUpperCase() || "??";

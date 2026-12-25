@@ -4,8 +4,9 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CalendarEventView, CalendarTone } from "@airdust/contracts";
 import { isSameOccurrence } from "@airdust/shared/calendarLayout";
 
-import { queryAccounts, querySourceConfigs } from "./AgentDraftQueries.ts";
+import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { queryCalendarEvent, queryCalendarEvents } from "./CalendarQueries.ts";
+import { sqlAll } from "./queryRows.ts";
 
 interface CalendarViewContext {
   readonly mode: "live" | "local-fixtures";
@@ -19,10 +20,11 @@ export function queryVisibleCalendarEvents(
   db: DatabaseSync,
   options: CalendarViewContext & { readonly rangeStartMs: number; readonly rangeEndMs: number },
 ): Array<CalendarEventView> {
-  const calendars = queryAccounts(db).filter((account) => account.source === "calendar");
-  const enabledIds = calendars
-    .filter((calendar) => calendar.enabled)
-    .map((calendar) => calendar.id);
+  const calendars = sqlAll<{ readonly id: string; readonly enabled: number }>(
+    db,
+    `SELECT id, enabled FROM accounts WHERE source = 'calendar'`,
+  );
+  const enabledIds = calendars.filter((calendar) => calendar.enabled === 1).map(({ id }) => id);
   const enabledTones = querySourceConfigs(db).calendar.cals;
   return queryCalendarEvents(db, {
     rangeStartMs: options.rangeStartMs,
