@@ -18,8 +18,8 @@ export interface ResolvedAppleMailAccount {
   readonly accountId: string;
   readonly rawSegment: string;
   readonly email: string;
-  /** Other addresses mail to this account can be sent to. */
-  readonly aliases: ReadonlyArray<string>;
+  /** Other addresses mail to this account can be sent to, unless macOS's list was not readable. */
+  readonly aliases: ReadonlyArray<string> | undefined;
   readonly displayName: string;
   readonly isPersonal: boolean | undefined;
 }
@@ -66,19 +66,18 @@ function readAccountAddresses(
   isIcloud: boolean,
 ): ReadonlyArray<string> {
   const owners = row.parentPk !== null ? [row.pk, row.parentPk] : [row.pk];
-  const aliasEmails = extractEmailAliasAddresses(readPropertyValue(db, owners, "EmailAliases"));
-  if (aliasEmails.length > 0) return aliasEmails;
+  const aliases = readPropertyValue(db, owners, "EmailAliases");
   const keys = isIcloud ? ["appleIDAliases"] : ["IdentityEmailAddress", "DAAccountEmailAddress"];
-  for (const key of keys) {
-    const found = extractPlistEmails(readPropertyValue(db, owners, key));
-    if (found.length > 0) return found;
-  }
-  const direct = [row.username, row.parentUsername, row.description, row.parentDescription];
-  for (const cand of direct) {
-    const trimmed = cand?.trim() ?? "";
-    if (EMAIL_RE.test(trimmed)) return [trimmed];
-  }
-  return [];
+  const sending = [
+    ...extractEmailAliasAddresses(aliases),
+    ...keys.flatMap((key) => extractPlistEmails(readPropertyValue(db, owners, key))),
+  ];
+  const direct = [row.username, row.parentUsername, row.description, row.parentDescription]
+    .map((candidate) => candidate?.trim() ?? "")
+    .filter((candidate) => EMAIL_RE.test(candidate));
+  const known = sending.length > 0 ? sending : direct.slice(0, 1);
+  const every = [...known, ...extractEmailAliasAddresses(aliases, true)];
+  return [...new Set(every)];
 }
 
 function toAccounts4Entry(
@@ -192,7 +191,7 @@ function buildDiscoveredAccount(
     accountId,
     rawSegment,
     email,
-    aliases: resolved?.aliases ?? [],
+    aliases: resolved?.aliases,
     displayName: resolved?.displayName ?? email,
     isPersonal: resolved?.isIcloud === true ? true : undefined,
   };

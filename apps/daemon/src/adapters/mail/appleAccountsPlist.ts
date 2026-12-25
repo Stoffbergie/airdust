@@ -67,9 +67,12 @@ function collectValidEmails(value: unknown): Array<string> {
   return [];
 }
 
-function extractAliasGroupAddresses(entry: Record<string, unknown>): Array<string> {
+function extractAliasGroupAddresses(
+  entry: Record<string, unknown>,
+  withDisabled: boolean,
+): Array<string> {
   const rawList = Array.isArray(entry.EmailAddresses)
-    ? entry.EmailAddresses.filter(isRecord).filter((a) => a.IsEnabled !== false)
+    ? entry.EmailAddresses.filter(isRecord).filter((a) => withDisabled || a.IsEnabled !== false)
     : [];
   const sorted = [
     ...rawList.filter((a) => a.IsDefault === true),
@@ -82,17 +85,22 @@ function extractAliasGroupAddresses(entry: Record<string, unknown>): Array<strin
   return out;
 }
 
-/** Extracts primary sending email addresses from a decoded `EmailAliases` plist value. */
-export function extractEmailAliasAddresses(value: unknown): Array<string> {
+/**
+ * Extracts primary sending email addresses from a decoded `EmailAliases` plist value. Addresses
+ * turned off for sending can still receive mail, and are only included `withDisabled`.
+ */
+export function extractEmailAliasAddresses(value: unknown, withDisabled = false): Array<string> {
   if (!Array.isArray(value)) return [];
-  const enabled = value.filter(isRecord).filter((entry) => entry.IsEnabled !== false);
+  const enabled = value
+    .filter(isRecord)
+    .filter((entry) => withDisabled || entry.IsEnabled !== false);
   const ordered = [
     ...enabled.filter((entry) => entry.IsPrimary === true),
     ...enabled.filter((entry) => entry.IsPrimary !== true),
   ];
   const out: Array<string> = [];
   for (const entry of ordered) {
-    out.push(...extractAliasGroupAddresses(entry));
+    out.push(...extractAliasGroupAddresses(entry, withDisabled));
   }
   return out;
 }

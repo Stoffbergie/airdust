@@ -1,3 +1,4 @@
+import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 
@@ -172,12 +173,23 @@ function isLikelyPersonalMailAddress(address: string): boolean {
   return PERSONAL_MAIL_DOMAINS.has(domain);
 }
 
+/** What replies and the account list depend on, to tell whether it changed. */
+export function readMailAccounts(store: StoreDb): string {
+  return JSON.stringify(
+    sqlAll(
+      store.db,
+      `SELECT id, label, address, json_extract(meta_json, '$.aliases') AS aliases
+       FROM accounts WHERE source = 'mail' ORDER BY id`,
+    ),
+  );
+}
+
 export function ensureMailAccount(
   store: StoreDb,
   options: {
     readonly accountId: string;
     readonly accountAddress: string;
-    readonly aliases: ReadonlyArray<string>;
+    readonly aliases: ReadonlyArray<string> | undefined;
     readonly displayName?: string | undefined;
     readonly isPersonalHint?: boolean | undefined;
     readonly isFixture: boolean;
@@ -203,10 +215,12 @@ export function ensureMailAccount(
     freshness: "live",
     enabled: true,
   });
-  store.db
-    .prepare(
-      `UPDATE accounts SET meta_json = json_set(meta_json, '$.aliases', json(?)) WHERE id = ?`,
-    )
-    .run(JSON.stringify(options.aliases), accountId);
+  if (options.aliases !== undefined) {
+    store.db
+      .prepare(
+        `UPDATE accounts SET meta_json = json_set(meta_json, '$.aliases', json(?)) WHERE id = ?`,
+      )
+      .run(JSON.stringify(options.aliases), accountId);
+  }
   return accountId;
 }
