@@ -111,7 +111,9 @@ function EventStatusTrailing({
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
       {isPending && (
-        <span className="hidden text-[11px] font-semibold opacity-80 @min-[200px]:inline">
+        <span
+          className={`text-[11px] font-semibold opacity-80 ${hasCall ? "@min-[120px]:@max-[200px]:hidden" : ""}`}
+        >
           {ev.rsvpStatus === "maybe" ? "Maybe" : "Pending"}
         </span>
       )}
