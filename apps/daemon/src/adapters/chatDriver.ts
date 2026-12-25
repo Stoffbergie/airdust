@@ -12,8 +12,8 @@ import type { ChatMessageTarget } from "./chatMessageStore.ts";
  */
 export interface ListedChatConversation {
   readonly container: SyncedChatContainer;
-  /** The names or ids of its people, when `nameFrom` uses them. */
-  readonly people?: ReadonlyArray<string> | undefined;
+  /** The names of its people and the ids of those without one, when `nameFrom` uses them. */
+  readonly people?: ReadonlyArray<ReadonlyArray<string> | undefined> | undefined;
   /** Names a conversation the provider sends no name for, after the people writing in it. */
   readonly nameFrom?: ((otherSenderNames: ReadonlyArray<string>) => string) | undefined;
   /** Leaves out senders already named by the provider or no longer in the conversation. */
