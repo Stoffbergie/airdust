@@ -1,6 +1,4 @@
-const ENDING_RE = /.{10}$/su;
-
-/** A file name on one line. A long one is cut before its ending, which says what kind of file it is. */
+/** A file name on one line. One that does not fit is cut before its ending, but copied whole. */
 export function FileName({
   name,
   className = "max-w-full font-medium",
@@ -8,15 +6,11 @@ export function FileName({
   readonly name: string;
   readonly className?: string;
 }) {
-  const start = name.replace(ENDING_RE, "");
   return (
-    <span dir="auto" title={name} className={`relative flex w-fit min-w-0 ${className}`}>
-      <span className="sr-only">{name}</span>
-      <span aria-hidden="true" className="overflow-hidden text-ellipsis whitespace-pre">
-        {start}
-      </span>
-      <span aria-hidden="true" className="shrink-0 whitespace-pre">
-        {name.slice(start.length)}
+    <span dir="auto" title={name} className={`airdust-file-name flex w-fit min-w-0 ${className}`}>
+      <span className="airdust-file-name-text truncate">{name}</span>
+      <span aria-hidden="true" className="airdust-file-name-ending shrink-0 select-none">
+        {name.match(/.{0,10}$/su)}
       </span>
     </span>
   );

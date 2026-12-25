@@ -496,6 +496,30 @@
   animation: airdust-drawer-right-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/** The ending shows only while the name before it is cut, which is when that has a scroll range. */
+.airdust-file-name {
+  timeline-scope: --file-name;
+}
+
+.airdust-file-name-text {
+  scroll-timeline: --file-name inline;
+}
+
+.airdust-file-name-ending {
+  max-width: 0;
+  overflow: hidden;
+  white-space: pre;
+  animation: airdust-file-name-cut linear;
+  animation-timeline: --file-name;
+}
+
+@keyframes airdust-file-name-cut {
+  from,
+  to {
+    max-width: 20em;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
