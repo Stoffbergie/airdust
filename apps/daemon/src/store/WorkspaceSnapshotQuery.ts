@@ -19,7 +19,7 @@ import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
 import { queryInboxItems, queryPutAwayCounts } from "./InboxQueries.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { describeAllPresence } from "./peoplePresence.ts";
-import { DAY_MS, sqlAll, sqlGet } from "./queryRows.ts";
+import { DAY_MS, sqlAll } from "./queryRows.ts";
 import {
   queryContacts,
   queryNoteSummaries,
@@ -166,8 +166,6 @@ function readContactsAndDrafts(db: DatabaseSync, { nowMs, parts }: SnapshotOptio
     drafts: parts.read("drafts", nowMs, { inputs: [], read: () => queryDrafts(db) }),
     outbox: queryRecentOutbox(db),
     unsentMail: queryUnsentMail(db),
-    totalIndexedItems:
-      sqlGet<{ readonly c: number }>(db, `SELECT count(*) AS c FROM items`)?.c ?? 0,
   };
 }
 
