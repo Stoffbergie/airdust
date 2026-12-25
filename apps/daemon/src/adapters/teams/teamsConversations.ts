@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { UNNAMED_CHAT } from "../../store/unnamedChat.ts";
+import { nameChatWithSelf, UNNAMED_CHAT } from "../../store/unnamedChat.ts";
 import { chatBodyToText } from "../chatBody.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { readTeamsBlocks } from "./teamsParser.ts";
@@ -25,9 +25,11 @@ export interface ParsedTeamsConversation {
 interface TeamsIdentity {
   readonly upn: string;
   readonly oid: string;
+  readonly displayName: string;
 }
 
 const NOISE_THREAD_TYPES = new Set(["streamofnotifications", "notes"]);
+const SELF_CHAT_ID = "48:notes";
 const IGNORED_ID_PREFIXES = ["48:", "19:meeting_"];
 const ONE_TO_ONE_THREAD_RE = /^19:([0-9a-f-]{36})_([0-9a-f-]{36})@unq\.gbl\.spaces$/i;
 const MAX_LISTED_NAMES = 3;
@@ -40,6 +42,7 @@ export function resolveTeamsTenantName(upn: string): string {
 }
 
 function isIgnoredThread(id: string, threadType: string): boolean {
+  if (id === SELF_CHAT_ID) return false;
   const isIgnoredId = IGNORED_ID_PREFIXES.some((prefix) => id.startsWith(prefix));
   return isIgnoredId || NOISE_THREAD_TYPES.has(threadType);
 }
@@ -83,10 +86,20 @@ function resolveTeamName(
 }
 
 function resolvePeerMri(externalId: string, selfOid: string): string | undefined {
+  if (externalId === SELF_CHAT_ID) return `8:orgid:${selfOid.toLowerCase()}`;
   const match = ONE_TO_ONE_THREAD_RE.exec(externalId);
   if (match === null) return undefined;
   const peerOid = [match[1], match[2]].find((oid) => oid?.toLowerCase() !== selfOid.toLowerCase());
   return peerOid === undefined ? undefined : `8:orgid:${peerOid.toLowerCase()}`;
+}
+
+function readChatName(
+  externalId: string,
+  threadProps: Record<string, unknown>,
+  identity: TeamsIdentity,
+): string | undefined {
+  if (externalId === SELF_CHAT_ID) return nameChatWithSelf(identity.displayName);
+  return asString(threadProps["topic"]) || undefined;
 }
 
 function readPeerName(
@@ -165,7 +178,7 @@ function parseSingleTeamsConversation(
     topic: lastPreview,
     isGroup: peerMri === undefined,
     workspaceName: tenantName,
-    name: asString(threadProps["topic"]) || undefined,
+    name: readChatName(externalId, threadProps, identity),
     memberNames: others.names.length > 0 ? others.names : readPeerName(lastMsg, peerMri),
     unnamedMemberIds: others.unnamedIds,
     peerMri,
