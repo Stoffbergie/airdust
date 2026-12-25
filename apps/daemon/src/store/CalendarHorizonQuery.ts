@@ -9,7 +9,8 @@ import {
 } from "@airdust/shared/calendarLayout";
 
 import { sliceEventByDay, startOfDay, toWallClock } from "./calendarDaySlices.ts";
-import { queryCalendarEvent, queryCalendarEvents } from "./CalendarQueries.ts";
+import { queryCalendarEvent } from "./CalendarQueries.ts";
+import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { formatHour, sqlGet } from "./queryRows.ts";
 
 function computeOverlapMeta(target: CalendarEventView, conflict: CalendarEventView | undefined) {
@@ -171,11 +172,11 @@ export function queryRsvpHorizon(
   const startMs = startOfDay(event.startAt, useUtc);
   const endMs = startOfDay(event.startAt, useUtc, 1);
   const [target = event] = sliceEventByDay(event, { startMs, endMs, useUtc });
-  const others = queryCalendarEvents(db, {
+  const others = queryVisibleCalendarEvents(db, {
     rangeStartMs: startMs,
     rangeEndMs: endMs,
     nowMs,
-    useUtc,
+    mode: useUtc ? "local-fixtures" : "live",
   }).filter((ev) => !isSameOccurrence(ev, event));
   return { ...buildHorizonContext(target, [...others, target], nowMs, useUtc), inviteId };
 }
