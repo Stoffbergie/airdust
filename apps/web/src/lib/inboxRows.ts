@@ -58,19 +58,26 @@ function findIdsInView(groups: ReadonlyArray<InboxGroup>, inView: RowsInView): R
   return new Set(ids);
 }
 
+const NO_IDS: ReadonlySet<string> = new Set();
+
 /**
- * Finds the rows that were near the screen before others came in or left above them. While those
- * stay rendered the browser keeps them where they are, however far they moved down the list.
+ * Finds the rows that were near the screen just before others came in or left above them. While
+ * those stay rendered the browser keeps them where they are, however far they moved down the list.
  */
 export function useHeldRows(
   items: ReadonlyArray<InboxItem>,
   groups: ReadonlyArray<InboxGroup>,
   inView: RowsInView,
 ): ReadonlyArray<number> {
-  const [seen, setSeen] = useState(() => ({ inView, items, ids: findIdsInView(groups, inView) }));
-  if (seen.inView !== inView) setSeen({ inView, items, ids: findIdsInView(groups, inView) });
+  const [last, setLast] = useState({ items, groups, inView, heldIds: NO_IDS });
+  if (last.items !== items) {
+    setLast({ items, groups, inView, heldIds: findIdsInView(last.groups, last.inView) });
+  } else if (last.inView !== inView) {
+    setLast({ items, groups, inView, heldIds: NO_IDS });
+  }
+  const { heldIds } = last;
   return useMemo(() => {
-    if (seen.items === items) return [];
-    return [...items.keys()].filter((index) => seen.ids.has(items[index]!.id));
-  }, [items, seen]);
+    if (heldIds.size === 0) return [];
+    return [...items.keys()].filter((index) => heldIds.has(items[index]!.id));
+  }, [items, heldIds]);
 }
