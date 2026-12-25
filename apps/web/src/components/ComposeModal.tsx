@@ -142,7 +142,7 @@ export function ComposeModal(props: ComposeModalProps) {
   const canSend =
     !isSending &&
     !isAttaching &&
-    isSignatureKnown(signature, draft.withSignature) &&
+    (!hasAccount || isSignatureKnown(signature, draft.withSignature)) &&
     mailAccounts.length > 0 &&
     `${draft.target}${draft.cc}${draft.bcc}`.trim().length > 0 &&
     (draft.body.trim().length > 0 || draft.attachments.length > 0 || draft.original !== undefined);
@@ -172,7 +172,7 @@ export function ComposeModal(props: ComposeModalProps) {
   };
 
   const handleSend = () => {
-    if (canSend && !hasAccount) fromRef.current?.focus();
+    if (canSend && !hasAccount) fromRef.current?.focus({ focusVisible: true });
     if (!canSend || !hasAccount) return;
     void sendDraft(draft.id, async () => {
       const ok = await props.onStageEmail({

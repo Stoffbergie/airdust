@@ -47,7 +47,7 @@ export function ComposeRecipientRow(props: {
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (matches.length === 0) return;
+    if (matches.length === 0 || event.metaKey || event.ctrlKey) return;
     const completesName = event.key === "Tab" && !event.shiftKey && !query.includes("@");
     if (event.key === "ArrowDown") {
       event.preventDefault();
