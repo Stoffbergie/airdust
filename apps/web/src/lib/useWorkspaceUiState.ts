@@ -31,9 +31,11 @@ function useOpenPlace() {
     setSectionRaw(next);
   }, []);
   const [activeChannelId, setActiveChannelIdRaw] = useState("");
+  const [chatOpenCount, setChatOpenCount] = useState(0);
   const setActiveChannelId = useCallback(
     (id: string) => {
       if (id !== activeChannelId) setFocusedChatMessage(null);
+      setChatOpenCount((count) => count + 1);
       setActiveChannelIdRaw(id);
     },
     [activeChannelId],
@@ -43,6 +45,7 @@ function useOpenPlace() {
     setSection,
     activeChannelId,
     setActiveChannelId,
+    chatOpenCount,
     focusedChatMessage,
     setFocusedChatMessage,
     activeThreadParentId,

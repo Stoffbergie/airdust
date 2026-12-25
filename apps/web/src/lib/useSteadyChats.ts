@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { leaveChatList, type LeftChatList, readLeftChatList } from "./chatListPlace.ts";
 import type { ChatRow } from "./chatRows.ts";
 import {
   arrangeChats,
@@ -102,31 +103,78 @@ function useScrollAlong(listRef: RefObject<HTMLElement | null>, order: ChatOrder
   }, [listRef]);
 }
 
-/** Brings the open chat into view, also when it is listed only after it was opened. */
+function countLinesToFollow(
+  before: ReadonlyArray<PlacedChat>,
+  after: ReadonlyArray<PlacedChat>,
+  view: ChatListView,
+): number {
+  return view.isAtTop ? 0 : countLinesMoved(before, after, view);
+}
+
+/** Starts at the newest chat, or with the chats on screen that were there when the list was left. */
+function startOrder(rows: ReadonlyArray<ChatRow>, left: LeftChatList | null): ChatOrder {
+  if (left === null) return { chats: placeByTime(rows) };
+  const chats = arrangeChats(rows, left.chats, left.view);
+  const linesMoved = countLinesToFollow(left.chats, chats, left.view);
+  return { chats, scrollTop: left.scrollTop + linesMoved * LINE_HEIGHT };
+}
+
+interface LatestChats {
+  readonly rows: ReadonlyArray<ChatRow>;
+  readonly openId: string;
+  readonly openCount: number;
+  readonly order: ChatOrder;
+}
+
+/** Remembers what the list shows when the reader goes to another section. */
+function useNoteOnLeaving(
+  listRef: RefObject<HTMLElement | null>,
+  latest: RefObject<LatestChats>,
+): void {
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list === null) return;
+    const noteLatest = () => {
+      const { openId, openCount, order } = latest.current;
+      const view = readView(list, openId, "leaving");
+      leaveChatList({ chats: order.chats, view, scrollTop: list.scrollTop, openCount });
+    };
+    return noteLatest;
+  }, [listRef, latest]);
+}
+
+/**
+ * Brings the open chat into view, also when it is listed only after it was opened. A list that
+ * starts where it was left stays there.
+ */
 function useOpenChatInView(
   listRef: RefObject<HTMLElement | null>,
   isPressed: RefObject<boolean>,
-  open: { readonly id: string; readonly isListed: boolean },
+  isPlaceKept: boolean,
+  open: { readonly id: string; readonly openCount: number; readonly isListed: boolean },
 ) {
-  const shownId = useRef("");
+  const { id, openCount, isListed } = open;
+  const shown = useRef(isPlaceKept ? open : undefined);
   useEffect(() => {
     const list = listRef.current;
-    const isJustOpened = shownId.current !== open.id;
-    shownId.current = open.id;
-    if (list === null || !open.isListed) return;
-    const row = list.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(open.id)}"]`);
+    const isJustOpened = shown.current?.openCount !== openCount;
+    if (!isJustOpened && shown.current?.isListed === isListed) return;
+    shown.current = { id, openCount, isListed };
+    if (list === null || !isListed) return;
+    const row = list.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(id)}"]`);
     if (row === null) return;
     const mayScroll = isJustOpened ? !isPressed.current : !list.matches(":hover");
     if (mayScroll) row.scrollIntoView({ block: "nearest" });
     if (list.contains(document.activeElement)) row.focus({ preventScroll: true });
-  }, [listRef, isPressed, open.id, open.isListed]);
+  }, [listRef, isPressed, id, openCount, isListed]);
 }
 
 /** Keeps the chats on screen where they are while others arrive, move or go. */
-export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
+export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string, openCount: number) {
   const listRef = useRef<HTMLDivElement>(null);
-  const [order, setOrder] = useState<ChatOrder>(() => ({ chats: placeByTime(rows) }));
-  const latest = useRef({ rows, openId, order });
+  const [left] = useState(() => readLeftChatList(openCount));
+  const [order, setOrder] = useState(() => startOrder(rows, left));
+  const latest = useRef({ rows, openId, openCount, order });
   const consumeOwnScroll = useScrollAlong(listRef, order);
 
   const takeIn = useCallback((moment: ListMoment) => {
@@ -141,7 +189,7 @@ export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
     const chats = arrangeChats(current.rows, before, view);
     const isSameOrder = chats.every(({ row }, place) => row.id === before[place]?.row.id);
     if (moment === "scrolling" && isSameOrder) return;
-    const linesMoved = view.isAtTop ? 0 : countLinesMoved(before, chats, view);
+    const linesMoved = countLinesToFollow(before, chats, view);
     const scrollTop = linesMoved === 0 ? undefined : list.scrollTop + linesMoved * LINE_HEIGHT;
     setOrder({ chats, scrollTop });
   }, []);
@@ -150,12 +198,13 @@ export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
 
   useLayoutEffect(() => {
     const hasChanged = latest.current.rows !== rows;
-    latest.current = { rows, openId, order };
+    latest.current = { rows, openId, openCount, order };
     if (hasChanged && !isPressed.current) takeIn("arriving");
-  }, [takeIn, isPressed, rows, openId, order]);
+  }, [takeIn, isPressed, rows, openId, openCount, order]);
+  useNoteOnLeaving(listRef, latest);
 
   const isListed = order.chats.some(({ row }) => row.id === openId);
-  useOpenChatInView(listRef, isPressed, { id: openId, isListed });
+  useOpenChatInView(listRef, isPressed, left !== null, { id: openId, openCount, isListed });
 
   /** Late chats go where they belong once they are out of view, or once the scroll ends at the top. */
   const sortWhileScrolling = () => {
@@ -170,6 +219,8 @@ export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
   return {
     chats: order.chats,
     listRef,
+    startsAt: order.scrollTop ?? 0,
+    isPlaceKept: left !== null,
     listProps: {
       ref: listRef,
       onPointerDown,

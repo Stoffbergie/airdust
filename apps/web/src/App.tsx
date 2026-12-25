@@ -107,6 +107,7 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
       directMessages={ws.directMessages}
       accounts={ws.accounts}
       activeChannelId={ws.activeChannelId}
+      openCount={ws.chatOpenCount}
       activeThreadParentId={ws.activeThreadParentId}
       focusedMessage={ws.focusedChatMessage}
       messages={ws.chatMessages}

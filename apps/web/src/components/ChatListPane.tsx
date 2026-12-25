@@ -15,6 +15,7 @@ interface ChatListPaneProps {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly activeChatId: string;
+  readonly openCount: number;
   readonly shortcutsDisabled: boolean;
   readonly onSelectChat: (id: string) => void;
   readonly onOpenSearch: () => void;
@@ -54,12 +55,17 @@ function noteTypedName(event: KeyboardEvent) {
 function ChatList(props: {
   readonly rows: ReadonlyArray<ChatRow>;
   readonly activeChatId: string;
+  readonly openCount: number;
   readonly shortcutsDisabled: boolean;
   readonly onSelectChat: (id: string) => void;
 }) {
   const { activeChatId } = props;
-  const { chats, listRef, listProps } = useSteadyChats(props.rows, activeChatId);
-  const inView = useRowsInView(listRef);
+  const { chats, listRef, startsAt, isPlaceKept, listProps } = useSteadyChats(
+    props.rows,
+    activeChatId,
+    props.openCount,
+  );
+  const inView = useRowsInView(listRef, startsAt);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const items = useMemo(
     () => chats.map(({ row }) => ({ value: row.id, label: chatRowLabel(row) })),
@@ -90,6 +96,7 @@ function ChatList(props: {
       {...listProps}
       aria-label="Chats"
       activation="automatic"
+      keepInView={!isPlaceKept || focusedId !== null}
       items={items}
       value={activeIndex >= 0 ? activeChatId : null}
       onValueChange={(id) => {
@@ -137,6 +144,7 @@ export function ChatListPane(props: ChatListPaneProps) {
         <ChatList
           rows={rows}
           activeChatId={props.activeChatId}
+          openCount={props.openCount}
           shortcutsDisabled={props.shortcutsDisabled}
           onSelectChat={props.onSelectChat}
         />
