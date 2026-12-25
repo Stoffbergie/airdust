@@ -31,12 +31,15 @@ function saveDrawerWidth(width: number): void {
   }
 }
 
-/** Width of the event drawer, remembered between sessions. */
-export function useResizableDrawerWidth() {
+/** Width of the event drawer, remembered between sessions. Closing it ends a resize. */
+export function useResizableDrawerWidth(isOpen: boolean) {
   const [widthPx, setWidthPx] = useState<number>(readSavedDrawerWidth);
   const cleanupRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => () => cleanupRef.current?.(), []);
+  useEffect(() => {
+    if (!isOpen) return;
+    return () => cleanupRef.current?.();
+  }, [isOpen]);
 
   const startResize = (startX: number) => {
     cleanupRef.current?.();

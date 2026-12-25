@@ -1,6 +1,8 @@
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import type { ReactNode } from "react";
 
+import { useDimmedApp } from "../lib/overlayScrim.ts";
+
 interface SourceSetupShellProps {
   readonly stepIndex?: number | undefined;
   readonly totalSteps?: number | undefined;
@@ -18,13 +20,17 @@ function stepClass(index: number, current: number): string {
   return "bg-hairline-strong";
 }
 
-/** Centered modal shell for onboarding, source configuration, and agent setup over the live app. */
+/**
+ * Modal shell for onboarding, source configuration, and agent setup over the live app. Its top edge
+ * stays in one place while steps of different heights replace each other.
+ */
 export function SourceSetupShell({
   stepIndex,
   totalSteps = 6,
   onClose,
   children,
 }: SourceSetupShellProps) {
+  const { appearsAtOnce, isInFront } = useDimmedApp(false);
   return (
     <Dialog
       open
@@ -34,8 +40,14 @@ export function SourceSetupShell({
         }
       }}
     >
-      <DialogBackdrop className="airdust-backdrop-enter fixed inset-0 z-50 bg-[var(--backdrop-scrim)] backdrop-blur-[2px]" />
-      <DialogContent className="airdust-dialog-center-enter fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100vh-48px)] w-[580px] max-w-[calc(100vw-32px)] flex-col overflow-y-auto rounded-[18px] border border-hairline bg-[var(--sheet-canvas)] px-[44px] pt-[30px] pb-[28px] text-ink shadow-[var(--shadow-modal)] outline-none">
+      {isInFront && (
+        <DialogBackdrop className="fixed inset-0 z-50 bg-[var(--backdrop-scrim)] backdrop-blur-[2px]" />
+      )}
+      <DialogContent
+        className={`airdust-setup-dialog fixed inset-x-0 z-50 mx-auto flex h-fit w-[580px] max-w-[calc(100vw-32px)] flex-col overflow-y-auto rounded-[18px] border border-hairline bg-[var(--sheet-canvas)] px-[44px] pt-[30px] pb-[28px] text-ink shadow-[var(--shadow-modal)] outline-none ${
+          appearsAtOnce ? "" : "airdust-dialog-center-enter"
+        }`}
+      >
         <DialogTitle className="sr-only">Airdust setup</DialogTitle>
         {stepIndex !== undefined && (
           <div

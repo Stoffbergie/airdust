@@ -1,3 +1,4 @@
+import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { type ChatAccountJob, type ChatSourceJobs, syncChatSource } from "../chatSourceSync.ts";
 import type { SlackApiDeps, SlackWorkspaceSession } from "./slackApi.ts";
@@ -10,17 +11,40 @@ import {
   refreshSlackSessions,
 } from "./slackSessionReader.ts";
 
+/**
+ * Adds the address of a workspace to its name when another one, signed in or not, is called the
+ * same.
+ */
+function nameWorkspace(
+  store: StoreDb,
+  { accountId, teamName, domain }: SlackWorkspaceSession,
+  sessions: ReadonlyArray<SlackWorkspaceSession>,
+): string {
+  if (domain === undefined) return teamName;
+  const isShared = sessions.some(
+    (other) => other.accountId !== accountId && other.teamName === teamName,
+  );
+  const listed = sqlGet(
+    store.db,
+    `SELECT 1 FROM accounts
+     WHERE source = 'slack' AND id NOT LIKE '%:detected' AND id <> ? AND label = ?`,
+    accountId,
+    teamName,
+  );
+  return isShared || listed !== undefined ? `${teamName} (${domain})` : teamName;
+}
+
 function toAccountJob(
   store: StoreDb,
-  session: SlackWorkspaceSession,
+  { session, label }: { readonly session: SlackWorkspaceSession; readonly label: string },
   deps?: SlackApiDeps,
 ): ChatAccountJob {
   return {
     account: {
       id: session.accountId,
       source: "slack",
-      displayName: `${session.teamName} (${session.userName})`,
-      label: session.teamName,
+      displayName: `${label} (${session.userName})`,
+      label,
       address: session.userName,
       isPersonal: false,
       enabled: true,
@@ -37,9 +61,12 @@ function toAccountJob(
 
 /** Lists the signed-in workspaces of the unlocked Slack session. */
 export function listSlackJobs(store: StoreDb, deps?: SlackApiDeps): ChatSourceJobs {
+  const sessions = listUnlockedSlackSessions();
   return {
     source: "slack",
-    jobs: listUnlockedSlackSessions().map((session) => toAccountJob(store, session, deps)),
+    jobs: sessions.map((session) =>
+      toAccountJob(store, { session, label: nameWorkspace(store, session, sessions) }, deps),
+    ),
     missingProblem: readMissingSlackSessionProblem(),
   };
 }

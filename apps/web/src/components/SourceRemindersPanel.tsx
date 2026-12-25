@@ -7,6 +7,7 @@ import type {
   SystemPermissionsState,
 } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { SourceSetupTitle } from "./SourceSetupTitle.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
@@ -17,6 +18,7 @@ interface SourceRemindersPanelProps {
   readonly permissions: SystemPermissionsState;
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly initialConfig: RemindersSourceConfig;
+  readonly fromSettings: boolean;
   readonly onBack: () => void;
   readonly onSave: (config: RemindersSourceConfig) => void;
 }
@@ -111,6 +113,7 @@ export function SourceRemindersPanel({
   permissions,
   reminders,
   initialConfig,
+  fromSettings,
   onBack,
   onSave,
 }: SourceRemindersPanelProps) {
@@ -126,11 +129,9 @@ export function SourceRemindersPanel({
   };
 
   return (
-    <SourceSetupShell onClose={onBack}>
-      <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.025em] text-ink">
-        Configure Apple Reminders
-      </h1>
-      <p className="mt-1.5 mb-5 text-[13.5px] leading-5 text-ink-secondary">
+    <SourceSetupShell stepIndex={fromSettings ? undefined : 1} onClose={onBack}>
+      <SourceSetupTitle source="reminders">Configure Apple Reminders</SourceSetupTitle>
+      <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Keep due tasks searchable and optionally surface them in your Unified Inbox.
       </p>
       <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Reminders access</div>

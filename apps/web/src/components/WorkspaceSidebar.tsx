@@ -23,9 +23,9 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
     }
   }
   const selectAccount = (accountId: string) => {
-    const inMailboxFolder = ws.activeMailFolder !== null;
+    const isShown = ws.section === "inbox" && ws.accountFilter === accountId;
     ws.setSection("inbox");
-    ws.setAccountFilter((prev) => (!inMailboxFolder && prev === accountId ? null : accountId));
+    ws.setAccountFilter(isShown ? null : accountId);
   };
   const selectAccountInbox = (accountId: string) => {
     ws.setSection("inbox");
@@ -54,6 +54,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         unsentEntry={<UnsentMailEntry ws={ws} collapsed />}
         activeSection={ws.section}
         activeAccountFilter={ws.accountFilter}
+        activeMailFolder={ws.activeMailFolder}
         accounts={ws.accounts}
         mailFolders={ws.mailFolders}
         mailByAccount={mailByAccount}

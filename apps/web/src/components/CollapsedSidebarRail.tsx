@@ -72,7 +72,7 @@ function CollapsedAccountsList(props: {
 function CollapsedNavButtons(props: {
   readonly items: ReadonlyArray<{ readonly id: NavSection; readonly label: string }>;
   readonly activeSection: NavSection;
-  readonly activeAccountFilter: string | null;
+  readonly hasInboxSubSelection: boolean;
   readonly onSelectSection: (section: NavSection) => void;
   readonly onOpenInboxMenu: (x: number, y: number) => void;
 }) {
@@ -80,8 +80,7 @@ function CollapsedNavButtons(props: {
     <nav className="flex shrink-0 flex-col items-center gap-1" aria-label="Primary">
       {props.items.map((item) => {
         const isActive =
-          props.activeSection === item.id &&
-          !(item.id === "inbox" && props.activeAccountFilter !== null);
+          props.activeSection === item.id && !(item.id === "inbox" && props.hasInboxSubSelection);
         return (
           <IconTooltip key={item.id} label={item.label}>
             <button
@@ -116,6 +115,7 @@ export function CollapsedSidebarRail(props: {
   readonly unsentEntry: ReactNode;
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
+  readonly activeMailFolder: MailFolderSelection | null;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly mailFolders: ReadonlyArray<MailFolderSummary>;
   readonly mailByAccount: Readonly<Record<string, number>>;
@@ -160,7 +160,9 @@ export function CollapsedSidebarRail(props: {
         <CollapsedNavButtons
           items={items}
           activeSection={props.activeSection}
-          activeAccountFilter={props.activeAccountFilter}
+          hasInboxSubSelection={
+            props.activeAccountFilter !== null || props.activeMailFolder !== null
+          }
           onSelectSection={props.onSelectSection}
           onOpenInboxMenu={(x, y) => setMenu({ kind: "inbox", x, y })}
         />

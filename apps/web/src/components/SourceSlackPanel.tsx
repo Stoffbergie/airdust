@@ -4,6 +4,7 @@ import { useChatAccountEdits } from "../lib/useChatAccountEdits.ts";
 import type { AccountSummary, ChatChannel, SlackSourceConfig } from "../lib/workspaceTypes.ts";
 import { ChatAccountsCard } from "./ChatAccountsCard.tsx";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { SourceSetupTitle } from "./SourceSetupTitle.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { ChannelEmblem } from "./ui/channel-emblem.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
@@ -20,6 +21,7 @@ interface SourceSlackPanelProps {
     readonly accountId: string;
     readonly enabled: boolean;
   }) => void;
+  readonly fromSettings: boolean;
   readonly onBack: () => void;
   readonly onSave: (config: SlackSourceConfig) => void;
 }
@@ -90,6 +92,7 @@ export function SourceSlackPanel({
   accounts,
   channels: syncedChannels,
   initialConfig,
+  fromSettings,
   onUnlockSession,
   onUpdateAccount,
   onBack,
@@ -104,11 +107,9 @@ export function SourceSlackPanel({
   const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
 
   return (
-    <SourceSetupShell onClose={onBack}>
-      <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.025em] text-ink">
-        Configure Slack
-      </h1>
-      <p className="mt-1.5 mb-4 text-[13.5px] leading-5 text-ink-secondary">
+    <SourceSetupShell stepIndex={fromSettings ? undefined : 1} onClose={onBack}>
+      <SourceSetupTitle source="slack">Configure Slack</SourceSetupTitle>
+      <p className="mb-4 text-[13.5px] leading-5 text-ink-secondary">
         Uses the Slack sign-in on this Mac. No password needed.
       </p>
       {isLive ? (

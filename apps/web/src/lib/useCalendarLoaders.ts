@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { CalendarEventView } from "@airdust/contracts";
 
-import { buildMonthCells, toDateKey, toWorkday } from "./calendarDates.ts";
+import { addMonths, buildMonthCells, toDateKey, toWorkday } from "./calendarDates.ts";
 import type { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
 import type { CalendarViewMode } from "./workspaceTypes.ts";
 
@@ -21,7 +21,39 @@ function rememberMonth(cache: MonthEvents, monthKey: string, month: LoadedMonth)
   return new Map([...kept, [monthKey, month]]);
 }
 
-/** Loads the events around the month of a date. A month seen before shows at once and is refreshed. */
+/** Loads the events of a month. Returns a function that ignores the answer if it is still to come. */
+function loadMonth(
+  days: {
+    readonly fromDateKey: string;
+    readonly dayCount: number;
+    /** The month is not on screen yet, so the daemon keeps following the one that is. */
+    readonly isAhead?: boolean;
+  },
+  onLoaded: (events: ReadonlyArray<CalendarEventView>) => void,
+): () => void {
+  let isWanted = true;
+  void callDaemonRpc<ReadonlyArray<CalendarEventView>>("calendar.listDays", days)
+    .then((events) => {
+      if (isWanted) onLoaded(events);
+    })
+    .catch(() => {
+      void 0;
+    });
+  return () => {
+    isWanted = false;
+  };
+}
+
+/** The days on screen around the month of a date, in the form the daemon takes. */
+function toMonthDays(dateKey: string) {
+  const cells = buildMonthCells(dateKey);
+  return { fromDateKey: cells[0]?.dateKey ?? dateKey, dayCount: cells.length };
+}
+
+/**
+ * Loads the events around the month of a date, then the months next to it. A month seen or loaded
+ * before shows at once and is refreshed.
+ */
 function useCalendarMonthEvents(options: {
   readonly active: boolean;
   readonly dateKey: string;
@@ -29,27 +61,25 @@ function useCalendarMonthEvents(options: {
 }): ReadonlyArray<CalendarEventView> {
   const { active, revision } = options;
   const [cache, setCache] = useState<MonthEvents>(new Map());
-  const cells = buildMonthCells(options.dateKey);
-  const fromDateKey = cells[0]?.dateKey ?? options.dateKey;
-  const dayCount = cells.length;
+  const { fromDateKey, dayCount } = toMonthDays(options.dateKey);
+  const missingNeighbour = [1, -1]
+    .map((months) => toMonthDays(addMonths(options.dateKey, months)).fromDateKey)
+    .find((monthKey) => !cache.has(monthKey));
+  const neighbourToLoad = cache.has(fromDateKey) ? missingNeighbour : undefined;
 
   useEffect(() => {
     if (!active) return;
-    let current = true;
-    void callDaemonRpc<ReadonlyArray<CalendarEventView>>("calendar.listDays", {
-      fromDateKey,
-      dayCount,
-    })
-      .then((events) => {
-        if (current) setCache((prev) => rememberMonth(prev, fromDateKey, { revision, events }));
-      })
-      .catch(() => {
-        void 0;
-      });
-    return () => {
-      current = false;
-    };
+    return loadMonth({ fromDateKey, dayCount }, (events) =>
+      setCache((prev) => rememberMonth(prev, fromDateKey, { revision, events })),
+    );
   }, [active, fromDateKey, dayCount, revision]);
+
+  useEffect(() => {
+    if (!active || neighbourToLoad === undefined) return;
+    return loadMonth({ fromDateKey: neighbourToLoad, dayCount, isAhead: true }, (events) =>
+      setCache((prev) => rememberMonth(prev, neighbourToLoad, { revision, events })),
+    );
+  }, [active, neighbourToLoad, dayCount, revision]);
 
   return cache.get(fromDateKey)?.events ?? [];
 }

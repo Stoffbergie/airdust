@@ -5,6 +5,7 @@ import { useKeepSavedFiles } from "../lib/savedDrafts.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
+import { OverlayScrim } from "./ui/overlay-scrim.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -13,7 +14,7 @@ function stageComposedEmail(
   ws: Workspace,
   input: {
     readonly sendId: string;
-    readonly accountAddress: string;
+    readonly accountId: string;
     readonly target: string;
     readonly cc: string;
     readonly bcc: string;
@@ -24,13 +25,9 @@ function stageComposedEmail(
     readonly withSignature?: boolean | undefined;
   },
 ): Promise<boolean> {
-  const matched = ws.accounts.find(
-    (a) => a.source === "mail" && a.address === input.accountAddress,
-  );
   return ws.stageNewMail({
     sendId: input.sendId,
-    accountId: matched?.id,
-    accountAddress: input.accountAddress,
+    accountId: input.accountId,
     to: input.target,
     cc: input.cc,
     bcc: input.bcc,
@@ -68,6 +65,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   useKeepSavedFiles(ws.snapshot !== null);
   return (
     <>
+      <OverlayScrim />
       <WorkspaceModals
         activeModal={ws.activeModal}
         composedEmail={ws.composedEmail}

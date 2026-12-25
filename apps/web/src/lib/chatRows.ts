@@ -62,3 +62,8 @@ export function listChatRows(
     (a, b) => b.lastMs - a.lastMs || a.id.localeCompare(b.id),
   );
 }
+
+/** What someone can type to find a chat in the list. */
+export function chatRowLabel(row: ChatRow): string {
+  return `${row.chat.name} ${row.place}`;
+}

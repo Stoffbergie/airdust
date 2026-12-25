@@ -12,11 +12,11 @@ import type {
   SystemPermissionsState,
 } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
+import { SourceSetupTitle } from "./SourceSetupTitle.tsx";
 import { AccountIconPicker } from "./ui/account-icon-picker.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { CheckBox } from "./ui/check-box.tsx";
 import { SetupFooter } from "./ui/setup-footer.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 interface AccountEditState {
   readonly enabled: boolean;
@@ -225,12 +225,7 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
       stepIndex={fromSettings ? undefined : 2}
       onClose={fromSettings ? onBack : undefined}
     >
-      <div className="mb-2 flex items-center gap-3">
-        <SourceBrandIcon kind="mail" size={32} />
-        <h1 className="text-[22px] leading-[28px] font-[650] tracking-[-0.025em] text-ink">
-          Configure Apple Mail
-        </h1>
-      </div>
+      <SourceSetupTitle source="mail">Configure Apple Mail</SourceSetupTitle>
       <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Reads your local Mail store directly. No sign-in required; nothing is moved or uploaded.
       </p>

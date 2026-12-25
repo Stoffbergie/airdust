@@ -5,7 +5,7 @@ import {
   hideLeftChatContainers,
   readStoredChatName,
 } from "./chatContainerStore.ts";
-import { storeListedConversation } from "./chatConversationSync.ts";
+import { renameListedConversation, storeListedConversation } from "./chatConversationSync.ts";
 import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
 
 function containerIdOf({ container }: ListedChatConversation): string {
@@ -22,7 +22,7 @@ function isNamed(store: StoreDb, listed: ListedChatConversation): boolean {
  * Stores every conversation the provider lists, and returns whether that changed anything. Leaves
  * out those listed as they were the last time, when nothing about them changed here since.
  */
-export function storeChatListing(
+function storeChatListing(
   store: StoreDb,
   driver: ChatDriver,
   { conversations, isComplete }: ChatListing,
@@ -42,4 +42,33 @@ export function storeChatListing(
     if (isNamed(store, listed)) chatListings.remember(containerIdOf(listed), listed);
   }
   return isChanged;
+}
+
+interface ChatListingOptions {
+  readonly isStillOn: () => boolean;
+  readonly onStored?: (() => void) | undefined;
+}
+
+/** Stores the list at once, and new names when people without one were found. */
+export async function storeNamedListing(
+  store: StoreDb,
+  driver: ChatDriver,
+  listing: ChatListing,
+  { isStillOn, onStored }: ChatListingOptions,
+): Promise<boolean> {
+  const listed = storeChatListing(store, driver, listing);
+  onStored?.();
+  const hasFoundNames = await listing.findNames?.();
+  if (hasFoundNames !== true) return listed;
+  if (!isStillOn()) {
+    store.chatListings.forgetAll();
+    return listed;
+  }
+  const renamed = store.transaction(() =>
+    listing.conversations.filter((conversation) =>
+      renameListedConversation(store, driver, conversation),
+    ),
+  );
+  if (renamed.length > 0) onStored?.();
+  return renamed.length > 0 || listed;
 }

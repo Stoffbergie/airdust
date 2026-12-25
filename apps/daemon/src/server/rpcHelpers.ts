@@ -42,53 +42,19 @@ export function optStr(p: Record<string, unknown>, key: string): string | undefi
   return typeof p[key] === "string" ? p[key] : undefined;
 }
 
+/** Finds the mailbox a new mail goes out from, which has to be switched on. Never guesses. */
 export function resolveMailAccount(
   store: StoreDb,
   p: Record<string, unknown>,
-  inboxId?: string,
 ): { readonly accountId: string; readonly accountAddress: string } {
-  const explicitId = optStr(p, "accountId");
-  const explicitAddress = optStr(p, "accountAddress");
-  if (explicitId !== undefined) {
-    const stored = sqlGet<{ readonly id: string; readonly address: string }>(
-      store.db,
-      `SELECT id, address FROM accounts WHERE id = ?`,
-      explicitId,
-    );
-    if (stored !== undefined && stored.address.length > 0) {
-      return { accountId: stored.id, accountAddress: stored.address };
-    }
-    if (explicitAddress !== undefined) {
-      return { accountId: explicitId, accountAddress: explicitAddress };
-    }
-  }
-  if (inboxId !== undefined && inboxId.length > 0) {
-    const row = sqlGet<{ readonly account_id: string; readonly address: string }>(
-      store.db,
-      `SELECT i.account_id, COALESCE(a.address, i.account_label) AS address
-       FROM inbox_items i LEFT JOIN accounts a ON a.id = i.account_id
-       WHERE i.id = ?`,
-      inboxId,
-    );
-    if (row !== undefined) {
-      return { accountId: row.account_id, accountAddress: row.address };
-    }
-  }
-  const named = sqlGet<{ readonly id: string; readonly address: string }>(
+  const account = sqlGet<{ readonly accountId: string; readonly accountAddress: string }>(
     store.db,
-    `SELECT id, address FROM accounts
-     WHERE source = 'mail' AND lower(address) = lower(?) ORDER BY enabled DESC, seq ASC LIMIT 1`,
-    explicitAddress ?? "",
+    `SELECT id AS accountId, address AS accountAddress FROM accounts
+     WHERE id = ? AND source = 'mail' AND enabled = 1 AND address != ''`,
+    str(p, "accountId"),
   );
-  if (named !== undefined) return { accountId: named.id, accountAddress: named.address };
-  const fallback = sqlGet<{ readonly id: string; readonly address: string }>(
-    store.db,
-    `SELECT id, address FROM accounts WHERE source = 'mail' AND enabled = 1 ORDER BY seq ASC LIMIT 1`,
-  );
-  if (fallback === undefined) {
-    throw new Error("No mail account available for staging");
-  }
-  return { accountId: fallback.id, accountAddress: explicitAddress ?? fallback.address };
+  if (account === undefined) throw new Error("Choose an account to send from");
+  return account;
 }
 
 function optNum(p: Record<string, unknown>, key: string): number | undefined {

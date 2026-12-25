@@ -1,5 +1,7 @@
 import type { ChatTextSpan } from "@airdust/contracts";
 
+import { splitWebLinks } from "./webLinks.ts";
+
 type Line = ReadonlyArray<ChatTextSpan>;
 
 /** One item of a list. Deeper ones have more spaces in front of their marker. */
@@ -17,12 +19,21 @@ export type ChatTextPart = { readonly isSpaced: boolean } & (
 
 const LIST_MARKER = /^(\s*)([•◦▪*–-]|\d{1,3}[.)])\s+/;
 
+/** Makes links of the web addresses that were typed as plain text. */
+function linkAddresses(span: ChatTextSpan): Line {
+  const isPlain = span.href === undefined && span.channelId === undefined && span.code !== true;
+  if (!isPlain) return [span];
+  return splitWebLinks(span.text).map(({ text, href }) =>
+    href === undefined ? { ...span, text } : { ...span, text, href },
+  );
+}
+
 function splitLines(spans: Line): ReadonlyArray<Line> {
   const lines: Array<Array<ChatTextSpan>> = [[]];
   for (const span of spans) {
     span.text.split("\n").forEach((text, index) => {
       if (index > 0) lines.push([]);
-      if (text.length > 0) lines.at(-1)?.push({ ...span, text });
+      if (text.length > 0) lines.at(-1)?.push(...linkAddresses({ ...span, text }));
     });
   }
   return lines;
