@@ -14,7 +14,7 @@ function SignaturePreview({ signature }: { readonly signature: SignatureView | "
   }
   return (
     <div inert className="min-w-0 flex-1 opacity-75">
-      <MailHtmlFrame html={signature.html} title="Signature" firstHeight={72} />
+      <MailHtmlFrame html={signature.html} title="Signature" />
     </div>
   );
 }

@@ -92,7 +92,7 @@ export function querySourceConfigs(db: DatabaseSync): SourceConfigMap {
   };
 }
 
-/** Reads all synced accounts along with indexed item counts. */
+/** Reads all synced accounts. */
 export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
   const rows = sqlAll<{
     readonly seq: number;
@@ -105,10 +105,9 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
     readonly freshness: string;
     readonly enabled: number;
     readonly meta_json: string;
-    readonly cnt: number;
   }>(
     db,
-    `SELECT a.seq, a.id, a.source, a.display_name, a.label, a.address, a.is_personal, a.freshness, a.enabled, a.meta_json, (SELECT count(*) FROM items i WHERE i.account_id = a.id) AS cnt FROM accounts a ORDER BY a.seq ASC`,
+    `SELECT a.seq, a.id, a.source, a.display_name, a.label, a.address, a.is_personal, a.freshness, a.enabled, a.meta_json FROM accounts a ORDER BY a.seq ASC`,
   );
   return rows.map((r) => {
     const meta = parseJsonSafe<Record<string, unknown>>(r.meta_json, {});
@@ -124,7 +123,6 @@ export function queryAccounts(db: DatabaseSync): Array<AccountSummary> {
       isPersonal: r.is_personal === 1,
       freshness: r.freshness as AdapterFreshness,
       enabled: r.enabled === 1,
-      indexedCount: r.cnt,
       color:
         r.source === "calendar" && typeof rawColor === "string" && rawColor.startsWith("#")
           ? rawColor

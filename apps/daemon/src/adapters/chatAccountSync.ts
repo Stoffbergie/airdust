@@ -2,21 +2,19 @@
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   chatReadUpToMs,
+  readAccountChatMetas,
   readChatContainerMeta,
   updateChatContainerMeta,
 } from "./chatContainerMeta.ts";
-import { buildChatContainerId, hideLeftChatContainers } from "./chatContainerStore.ts";
-import {
-  renameListedConversation,
-  storeChatPage,
-  storeListedConversation,
-} from "./chatConversationSync.ts";
+import { buildChatContainerId } from "./chatContainerStore.ts";
+import { renameListedConversation, storeChatPage } from "./chatConversationSync.ts";
 import type {
   ChatDriver,
   ChatListing,
   ChatMessagePage,
   ListedChatConversation,
 } from "./chatDriver.ts";
+import { storeChatListing } from "./chatListingStore.ts";
 import {
   endWaitForChatConversations,
   rememberChatListing,
@@ -61,11 +59,13 @@ export function isChatAccountPaused(accountId: string): boolean {
   return Date.now() < (pausedUntilMs.get(accountId) ?? 0);
 }
 
-function hasNewActivity(store: StoreDb, listed: ListedChatConversation): boolean {
+type ChatMetas = ReturnType<typeof readAccountChatMetas>;
+
+function hasNewActivity(metas: ChatMetas, listed: ListedChatConversation): boolean {
   if (listed.activityKey === undefined) return false;
   const containerId = containerIdOf(listed);
   if (refusedActivity.get(containerId) === listed.activityKey) return false;
-  return readChatContainerMeta(store, containerId).activityKey !== listed.activityKey;
+  return metas.get(containerId)?.activityKey !== listed.activityKey;
 }
 
 /** The conversation on screen first, then those with threads left, then by longest ago. */
@@ -74,11 +74,11 @@ function recheckOrder(containerId: string): number {
 }
 
 function pickConversationsToDownload(
-  store: StoreDb,
+  metas: ChatMetas,
   conversations: ReadonlyArray<ListedChatConversation>,
 ): ReadonlyArray<ListedChatConversation> {
   const changed = conversations
-    .filter((listed) => hasNewActivity(store, listed))
+    .filter((listed) => hasNewActivity(metas, listed))
     .sort((a, b) => b.latestMs - a.latestMs)
     .slice(0, MAX_CHANGED_PER_PASS);
   const knowsActivity = conversations.some((listed) => listed.activityKey !== undefined);
@@ -159,13 +159,13 @@ export function noteChatProblem(accountId: string, err: unknown): ChatProblemKin
  * among them is missing. Waits until every conversation has its newest messages.
  */
 function findChannelWithOlderUnread(
-  store: StoreDb,
+  metas: ChatMetas,
   conversations: ReadonlyArray<ListedChatConversation>,
 ): ListedChatConversation | undefined {
-  if (conversations.some((listed) => hasNewActivity(store, listed))) return undefined;
+  if (conversations.some((listed) => hasNewActivity(metas, listed))) return undefined;
   return conversations.find((listed) => {
     if (listed.container.kind !== "channel" || listed.mayHaveUnreadMention === false) return false;
-    const meta = readChatContainerMeta(store, containerIdOf(listed));
+    const meta = metas.get(containerIdOf(listed)) ?? {};
     const { completeFromMs = 0, unreadSearchedFromMs = 0 } = meta;
     const isUnreadLeftOut = completeFromMs > (chatReadUpToMs(meta) ?? Infinity);
     return isUnreadLeftOut && completeFromMs > unreadSearchedFromMs;
@@ -227,17 +227,6 @@ async function syncOrSkipConversation(
   }
 }
 
-function storeListing(store: StoreDb, driver: ChatDriver, listing: ChatListing): boolean {
-  return store.transaction(() => {
-    const updated = listing.conversations.filter((listed) =>
-      storeListedConversation(store, driver, listed),
-    );
-    const externalIds = listing.conversations.map((listed) => listed.container.externalId);
-    const left = listing.isComplete && hideLeftChatContainers(store, driver.accountId, externalIds);
-    return updated.length > 0 || left;
-  });
-}
-
 interface ChatAccountSyncOptions {
   readonly isStillOn: () => boolean;
   readonly onStored?: (() => void) | undefined;
@@ -252,10 +241,14 @@ async function storeNamedListing(
   listing: ChatListing,
   { isStillOn, onStored }: ChatAccountSyncOptions,
 ): Promise<boolean> {
-  const listed = storeListing(store, driver, listing);
+  const listed = storeChatListing(store, driver, listing);
   onStored?.();
   const hasFoundNames = await listing.findNames?.();
-  if (hasFoundNames !== true || !isStillOn()) return listed;
+  if (hasFoundNames !== true) return listed;
+  if (!isStillOn()) {
+    store.chatListings.forgetAll();
+    return listed;
+  }
   const renamed = store.transaction(() =>
     listing.conversations.filter((conversation) =>
       renameListedConversation(store, driver, conversation),
@@ -286,7 +279,10 @@ async function downloadOlderUnread(
   const conversations = options.conversations.filter(
     (listed) => !failedHistoryLastPass.delete(containerIdOf(listed)),
   );
-  const behind = findChannelWithOlderUnread(store, conversations);
+  const behind = findChannelWithOlderUnread(
+    readAccountChatMetas(store, driver.accountId),
+    conversations,
+  );
   if (behind === undefined) return;
   onStart();
   await downloadBackToRead(store, driver, { listed: behind, isStillOn, onStored });
@@ -312,7 +308,10 @@ export async function syncChatAccount(
     const eligible = listing.conversations.filter(
       (listed) => !failedLastPass.delete(containerIdOf(listed)),
     );
-    const picked = pickConversationsToDownload(store, eligible);
+    const picked = pickConversationsToDownload(
+      readAccountChatMetas(store, driver.accountId),
+      eligible,
+    );
     let failed = 0;
     for (const listed of picked) {
       if (!options.isStillOn()) break;

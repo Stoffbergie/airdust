@@ -313,6 +313,10 @@
     outline-offset: 2px;
   }
 
+  [data-rings-wait] :focus-visible:not(input, textarea) {
+    outline: none;
+  }
+
   input:focus-visible,
   textarea:focus-visible {
     outline: 2px solid var(--focus-ring);
@@ -377,10 +381,6 @@
     transform: scale(0.95);
   }
 
-  .airdust-row {
-    transition: background-color 110ms ease;
-  }
-
   .airdust-row[aria-selected="true"],
   [data-palette-active="true"] {
     --avatar-ground: var(--surface-selected);
@@ -388,7 +388,6 @@
 
   .airdust-row:hover:not([aria-selected="true"]) {
     --avatar-ground: var(--surface-hover);
-    transition-duration: 0ms;
     background: var(--surface-hover);
   }
 
@@ -483,6 +482,30 @@
 
 .airdust-backdrop-enter {
   animation: airdust-fade-in 140ms ease-out both;
+}
+
+.airdust-scrim {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 120ms ease-out,
+    visibility 0ms 120ms;
+}
+
+.airdust-scrim[data-shown="true"] {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 140ms ease-out;
+}
+
+.airdust-scrim[data-instant="true"] {
+  transition: none;
+}
+
+.airdust-setup-dialog {
+  --setup-top: max(24px, calc(50vh - 330px));
+  top: var(--setup-top);
+  max-height: calc(100vh - 24px - var(--setup-top));
 }
 
 .airdust-dialog-center-enter {

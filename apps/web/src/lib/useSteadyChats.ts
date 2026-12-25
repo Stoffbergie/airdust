@@ -17,10 +17,9 @@ import {
   placeByTime,
   type PlacedChat,
 } from "./steadyChats.ts";
+import { LINE_HEIGHT, ROW_HEIGHT } from "./useRowsInView.ts";
 
-const ROW_HEIGHT = 52;
-const LINE_HEIGHT = 54;
-const LIST_PADDING = 8;
+export const LIST_PADDING = 8;
 const NEWS_AGE_MS = 2 * 60_000;
 
 interface ChatOrder {
@@ -44,6 +43,10 @@ function readView(list: HTMLElement, openId: string, moment: ListMoment): ChatLi
     openId,
     newsFromMs: Date.now() - NEWS_AGE_MS,
   };
+}
+
+function isAloneAtTop(list: HTMLElement | null): boolean {
+  return list !== null && list.scrollTop < 1 && !list.matches(":hover");
 }
 
 function isInOrder({ chats }: ChatOrder): boolean {
@@ -154,13 +157,19 @@ export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
   const isListed = order.chats.some(({ row }) => row.id === openId);
   useOpenChatInView(listRef, isPressed, { id: openId, isListed });
 
-  /** Late chats go where they belong once they are out of view. */
+  /** Late chats go where they belong once they are out of view, or once the scroll ends at the top. */
   const sortWhileScrolling = () => {
     const isOwnScroll = consumeOwnScroll();
-    if (!isPressed.current && !isOwnScroll && !isInOrder(order)) takeIn("scrolling");
+    if (isPressed.current || isOwnScroll || isInOrder(order)) return;
+    if (!isAloneAtTop(listRef.current)) takeIn("scrolling");
+  };
+  const sortAtTop = () => {
+    if (isPressed.current || isInOrder(order)) return;
+    if (isAloneAtTop(listRef.current)) leave();
   };
   return {
     chats: order.chats,
+    listRef,
     listProps: {
       ref: listRef,
       onPointerDown,
@@ -168,6 +177,7 @@ export function useSteadyChats(rows: ReadonlyArray<ChatRow>, openId: string) {
         if (!isPressed.current) leave();
       },
       onScroll: sortWhileScrolling,
+      onScrollEnd: sortAtTop,
     },
   };
 }

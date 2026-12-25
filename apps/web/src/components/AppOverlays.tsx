@@ -5,6 +5,7 @@ import { useKeepSavedFiles } from "../lib/savedDrafts.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
+import { OverlayScrim } from "./ui/overlay-scrim.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -64,6 +65,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   useKeepSavedFiles(ws.snapshot !== null);
   return (
     <>
+      <OverlayScrim />
       <WorkspaceModals
         activeModal={ws.activeModal}
         composedEmail={ws.composedEmail}

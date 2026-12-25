@@ -1,9 +1,7 @@
 import { ShieldOff, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { UnsentMailView } from "@airdust/contracts";
-
-import { describeHeldMail, SEND_LABELS } from "../lib/heldMailActions.ts";
+import { describeHeldMail, type HeldState, SEND_LABELS } from "../lib/heldMailActions.ts";
 import type { MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { MailSenderDetailsPopover } from "./MailSenderDetailsPopover.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -28,7 +26,7 @@ export interface StagedReplyActions {
 
 type StagedReply = MailThreadDetail["stagedReplies"][number];
 
-function isHeld(state: string | undefined): state is UnsentMailView["state"] {
+function isHeld(state: string | undefined): state is HeldState {
   return state !== undefined && Object.hasOwn(SEND_LABELS, state);
 }
 

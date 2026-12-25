@@ -46,7 +46,7 @@ function nameConversation(
   store: StoreDb,
   account: DiscoveredTeamsAccount,
   conv: ParsedTeamsConversation,
-  otherSenderNames: ReadonlyArray<string>,
+  readOtherSenderNames: () => ReadonlyArray<string>,
 ): string {
   const { accountId, tenantId } = account;
   const storedName = readStoredChatName(store, buildChatContainerId(accountId, conv.externalId));
@@ -57,7 +57,7 @@ function nameConversation(
   }
   const lookedUp = people.flatMap((mri) => readTeamsPersonName(tenantId, mri) ?? []);
   const isEveryoneKnown = people.length > 0 && lookedUp.length === people.length;
-  const names = isEveryoneKnown ? lookedUp : [...lookedUp, ...otherSenderNames];
+  const names = isEveryoneKnown ? lookedUp : [...lookedUp, ...readOtherSenderNames()];
   if (names.length > 0 || conv.memberNames.length > 0) {
     return resolveTeamsConversationName(conv, names);
   }
@@ -90,7 +90,11 @@ function listConversation(
         value: conv.peerMri ?? conv.externalId,
       },
     },
-    nameFrom: (otherSenderNames) => nameConversation(store, account, conv, otherSenderNames),
+    people: [conv.memberNames, unnamedMemberIds],
+    nameFrom:
+      conv.name === undefined
+        ? (readOtherSenderNames) => nameConversation(store, account, conv, readOtherSenderNames)
+        : undefined,
     needsNameOf: (senderSubjectId) =>
       unnamedMemberIds?.some((id) => senderSubjectId.toLowerCase().endsWith(id)) ?? true,
     activityKey: conv.activityKey,

@@ -15,12 +15,17 @@ import {
   releaseEmptyReply,
   type ReplyMode,
   type SavedReply,
-  sendDraft,
   useIsAttaching,
   useIsSending,
   useSavedReply,
 } from "../lib/savedDrafts.ts";
-import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
+import {
+  type ComposerRecipients,
+  restoreWaitingTexts,
+  sendChatText,
+  sendMailReply,
+  type SendReply,
+} from "../lib/sendReply.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
 import { ComposerFooterRow } from "./ComposerFooterRow.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
@@ -39,12 +44,6 @@ const MAIL_LAYOUT = {
   field: "px-3.5 pt-2.5 pb-2",
 };
 
-interface ComposerRecipients {
-  readonly to: string;
-  readonly cc: string;
-  readonly replyMode: ReplyMode;
-}
-
 interface LockedComposerBarProps {
   readonly isChat?: boolean | undefined;
   readonly draftKey: string;
@@ -62,12 +61,7 @@ interface LockedComposerBarProps {
   readonly signature?: ReactNode;
   readonly inputRef?: RefObject<HTMLTextAreaElement | null> | undefined;
   readonly onEnableSend?: (() => void) | undefined;
-  readonly onSend: (
-    text: string,
-    recipients?: ComposerRecipients,
-    attachments?: ReadonlyArray<AttachedFileItem>,
-    sendId?: string,
-  ) => Promise<boolean> | void;
+  readonly onSend: SendReply;
 }
 
 function ReplyScopeHeader(props: {
@@ -141,7 +135,10 @@ function useReplyDraft(
   const saved = useSavedReply(draftKey, answeredItemId);
   const submitting = useIsSending(draftKey);
   const isAttaching = useIsAttaching(saved.id ?? "");
-  useEffect(() => releaseEmptyReply(draftKey), [draftKey]);
+  useEffect(() => {
+    restoreWaitingTexts(draftKey);
+    releaseEmptyReply(draftKey);
+  }, [draftKey]);
 
   const labelTargets = (replyMode: ReplyMode) =>
     targets && labelRecipients(resolveActiveRecipients(targets, replyMode));
@@ -238,16 +235,17 @@ export function LockedComposerBar({
   const handleSubmit = () => {
     if (!canSubmit) return;
     const box = textareaRef.current;
-    void sendDraft(draftKey, async () => {
-      const ok = await onSend(
-        draft.trim(),
-        replyTargets && resolveActiveRecipients(replyTargets, replyMode),
-        attachments,
-        saved.id,
-      );
-      if (ok === false) return;
-      saved.clearSent({ text: draft, attachments });
-      if (sendWithModifier && box?.value === draft) box.blur();
+    if (isChat) {
+      box?.focus();
+      void sendChatText(draftKey, saved, onSend);
+      return;
+    }
+    void sendMailReply(draftKey, saved, {
+      recipients: replyTargets && resolveActiveRecipients(replyTargets, replyMode),
+      onSend,
+      onSent: () => {
+        if (sendWithModifier && box?.value === draft) box.blur();
+      },
     });
   };
 
