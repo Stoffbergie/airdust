@@ -132,7 +132,6 @@ function buildHorizonContext(
     rsvpCapability: target.rsvpCapability,
     organizerName: target.organizerName ?? "Organizer",
     organizerEmail: target.organizerEmail ?? "",
-    joinUrl: findVideoCallUrl(target),
     linkedThreadId: target.linkedThreadId,
     windowStartHour,
     windowEndHour,
@@ -172,11 +171,17 @@ export function queryRsvpHorizon(
   const startMs = startOfDay(event.startAt, useUtc);
   const endMs = startOfDay(event.startAt, useUtc, 1);
   const [target = event] = sliceEventByDay(event, { startMs, endMs, useUtc });
-  const others = queryCalendarEvents(db, {
+  const sameDay = queryCalendarEvents(db, {
     rangeStartMs: startMs,
     rangeEndMs: endMs,
     nowMs,
     useUtc,
-  }).filter((ev) => !isSameOccurrence(ev, event));
-  return { ...buildHorizonContext(target, [...others, target], nowMs, useUtc), inviteId };
+  });
+  const copy = sameDay.find((ev) => isSameOccurrence(ev, event));
+  const others = sameDay.filter((ev) => !isSameOccurrence(ev, event));
+  return {
+    ...buildHorizonContext(target, [...others, target], nowMs, useUtc),
+    inviteId,
+    joinUrl: findVideoCallUrl(target) ?? (copy && findVideoCallUrl(copy)),
+  };
 }

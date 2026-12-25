@@ -98,8 +98,13 @@ export function sliceEventByDay(
   return slices;
 }
 
+function canStillJoin(ev: CalendarEventView, nowMs: number): boolean {
+  const hasJustStarted = ev.startAt > nowMs - JOIN_LATE_MS && ev.endAt > nowMs;
+  return hasJustStarted && findVideoCallUrl(ev) !== undefined;
+}
+
 /**
- * The next timed event, with the day named when it is not today. One that has just started still
+ * The next timed event, with the day named when it is not today. A call that has just started still
  * counts, for whoever is late.
  */
 export function findNextEvent(
@@ -109,8 +114,7 @@ export function findNextEvent(
 ): WorkspaceSnapshot["nextUpcomingEvent"] {
   const next = events.find(
     (ev) =>
-      ev.startAt > nowMs - JOIN_LATE_MS &&
-      ev.endAt > nowMs &&
+      (ev.startAt > nowMs || canStillJoin(ev, nowMs)) &&
       ev.rsvpStatus !== "declined" &&
       !ev.isAllDay,
   );

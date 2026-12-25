@@ -136,7 +136,7 @@ export function CalendarEventBlock({
   readonly onClick: () => void;
 }) {
   const st = computeEventBlockState(ev, { hourHeight, compact });
-  const joinUrl = compact || ev.rsvpStatus === "pending" ? undefined : findVideoCallUrl(ev);
+  const joinUrl = compact ? undefined : findVideoCallUrl(ev);
   const cardStyle = calendarEventCardStyle(calendarColor, {
     past: ev.past,
     pending: st.isPending,
@@ -145,7 +145,7 @@ export function CalendarEventBlock({
 
   return (
     <div
-      className="absolute"
+      className="@container absolute"
       style={{
         top: `${String(st.topPx)}px`,
         height: `${String(st.heightPx)}px`,
@@ -157,7 +157,7 @@ export function CalendarEventBlock({
         onClick={onClick}
         title={`${ev.title} (${st.timeText})`}
         style={cardStyle}
-        className={`@container h-full w-full cursor-pointer overflow-hidden rounded-[7px] text-left transition-all duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "pr-9"}`}
+        className={`h-full w-full cursor-pointer overflow-hidden rounded-[7px] text-left transition-all duration-150 hover:brightness-[0.96] ${st.borderClass} ${st.stateClass} ${st.paddingClass} ${st.layoutClass} ${joinUrl === undefined ? "" : "@min-[120px]:pr-9"}`}
       >
         <div
           className={`flex items-center justify-between gap-1.5 ${st.isShort ? "min-w-0" : "w-full"}`}
@@ -205,7 +205,7 @@ export function CalendarEventBlock({
           type="button"
           aria-label={`Join ${ev.title}`}
           onClick={() => openExternalLink(joinUrl)}
-          className={`absolute right-1.5 ${st.isShort ? "inset-y-0 my-auto" : "top-[5px]"} inline-flex h-[18px] w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink opacity-65 hover:bg-surface-selected hover:opacity-100`}
+          className={`absolute right-1.5 ${st.isShort ? "inset-y-0 my-auto" : "top-[5px]"} hidden h-[18px] w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink opacity-65 hover:bg-surface-selected hover:opacity-100 @min-[120px]:inline-flex`}
         >
           <Video size={12} strokeWidth={2} />
         </button>
