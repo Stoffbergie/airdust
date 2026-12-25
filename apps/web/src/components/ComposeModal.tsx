@@ -8,6 +8,7 @@ import {
   wrapSelection,
   type FormatKind,
 } from "../lib/composeHelpers.ts";
+import { focusWithRing } from "../lib/focusRings.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import { attachFiles } from "../lib/outgoingFiles.ts";
 import {
@@ -172,7 +173,7 @@ export function ComposeModal(props: ComposeModalProps) {
   };
 
   const handleSend = () => {
-    if (canSend && !hasAccount) fromRef.current?.focus({ focusVisible: true });
+    if (canSend && !hasAccount) focusWithRing(fromRef.current);
     if (!canSend || !hasAccount) return;
     void sendDraft(draft.id, async () => {
       const ok = await props.onStageEmail({
