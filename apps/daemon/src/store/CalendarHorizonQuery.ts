@@ -183,6 +183,8 @@ export function queryRsvpHorizon(
   return {
     ...buildHorizonContext(target, [...others, target], nowMs, useUtc),
     inviteId,
-    joinUrl: findVideoCallUrl(target) ?? (copy && findVideoCallUrl(copy)),
+    joinUrl:
+      findVideoCallUrl({ ...target, joinUrl: target.joinUrl ?? copy?.joinUrl }) ??
+      (copy && findVideoCallUrl(copy)),
   };
 }
