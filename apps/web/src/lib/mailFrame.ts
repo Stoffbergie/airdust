@@ -14,12 +14,14 @@ function buildFrameDocument(html: string, isDarkHost: boolean): string {
   const bg = useLightCard ? "#ffffff" : "transparent";
   const fg = useLightCard ? "#18181b" : "#f4f4f6";
   const linkColor = useLightCard ? "#2563eb" : "#60a5fa";
+  const colorScheme = useLightCard ? "light" : "dark";
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="${FRAME_CSP_WITH_REMOTE}" />
 <style>
+  html { color-scheme: ${colorScheme}; }
   html, body {
     margin: 0;
     padding: 0;
