@@ -20,6 +20,7 @@ interface ComposeFormViewProps {
   readonly current: EmailDraft;
   readonly signature: LookedUpSignature;
   readonly canSend: boolean;
+  readonly fromRef: RefObject<HTMLButtonElement | null>;
   readonly targetRef: RefObject<HTMLInputElement | null>;
   readonly textareaRef: RefObject<HTMLTextAreaElement | null>;
   readonly fileInputRef: RefObject<HTMLInputElement | null>;
@@ -83,6 +84,7 @@ function ComposeRecipientRows(props: {
 }
 
 function ComposeFromRow(props: {
+  readonly fromRef: RefObject<HTMLButtonElement | null>;
   readonly fromAddress: string;
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
   readonly onChangeFrom: (address: string) => void;
@@ -92,6 +94,7 @@ function ComposeFromRow(props: {
       <span className="w-12 shrink-0 text-ink-muted">From</span>
       {props.mailAccounts.length > 0 ? (
         <CustomSelect
+          triggerRef={props.fromRef}
           ariaLabel="From account"
           value={props.fromAddress}
           onChange={props.onChangeFrom}
@@ -162,6 +165,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         </p>
       )}
       <ComposeFromRow
+        fromRef={props.fromRef}
         fromAddress={props.fromAddress}
         mailAccounts={props.mailAccounts}
         onChangeFrom={props.onChangeFrom}
