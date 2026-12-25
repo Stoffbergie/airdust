@@ -141,6 +141,12 @@ export class DaemonRuntime {
     this.chatNewsTimer.unref();
   }
 
+  /** Tells windows at once, and lets the first chats that follow through without the usual gap. */
+  private announceChatConnected(): void {
+    this.notifyListeners();
+    this.lastChatNewsAtMs = Number.NEGATIVE_INFINITY;
+  }
+
   private forgetWaitingChatNews(): void {
     clearTimeout(this.chatNewsTimer);
     this.chatNewsTimer = undefined;
@@ -188,7 +194,7 @@ export class DaemonRuntime {
           this.notifyListeners();
         },
         onConnectChat: (source) =>
-          this.liveSync?.connectChat(source).finally(() => this.notifyListeners()),
+          this.liveSync?.connectChat(source).finally(() => this.announceChatConnected()),
         mailTriage: this.writeback.mailTriage,
         calendarWriteback: this.calendarWriteback,
         onOutboxStaged: () => this.writeback.scheduleOutboxSweep(),
