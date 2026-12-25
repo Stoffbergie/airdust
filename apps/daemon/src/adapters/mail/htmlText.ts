@@ -52,7 +52,7 @@ function endOfHiddenElement(html: string, tagName: string, start: number): numbe
 
 function breakAfterTag(tagName: string, isClosing: boolean): string {
   if (tagName === "br" || tagName === "li") return "\n";
-  if (!isClosing) return "";
+  if (!isClosing) return BLOCK_BREAK_TAGS.has(tagName) ? " " : "";
   if (tagName === "td" || tagName === "th") return " ";
   return BLOCK_BREAK_TAGS.has(tagName) ? "\n" : "";
 }
