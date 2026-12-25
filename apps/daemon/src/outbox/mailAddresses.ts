@@ -7,6 +7,7 @@ export interface MailAddress {
 }
 
 const ADDRESS_ENTRY_RE = /(?:(?<!\\)"(?:\\.|[^"\\])*"|<[^<>]*>|[^,;])+/gs;
+const QUOTED_TEXT_RE = /"(?:\\.|[^"\\])*"/gs;
 const NEEDS_QUOTES_RE = /[",;<>()@]/;
 
 function splitAddressEntries(raw: string): Array<string> {
@@ -23,6 +24,13 @@ function parseAddressEntry(entry: string): MailAddress | undefined {
     .replace(/^"(.*)"$/s, "$1")
     .replace(/\\(.)/g, "$1");
   return { name, address };
+}
+
+/** Whether an entry names someone besides the address it goes to, because a comma is missing. */
+function namesSomeoneElse(entry: string): boolean {
+  const [, written = "", address = ""] = /^(.*)<([^<>]*)>$/s.exec(entry) ?? [];
+  const name = written.replace(QUOTED_TEXT_RE, "").toLowerCase();
+  return /[<>]|\S@[^\s@.]*\.\S/.test(name.replaceAll(address.trim().toLowerCase(), ""));
 }
 
 /** Splits a recipient list on commas outside quotes, keeping entries that are not addresses. */
@@ -46,6 +54,8 @@ export function requireMailAddresses(raw: string): Array<MailAddress> {
   if (invalid[0] !== undefined) {
     throw new Error(`"${invalid[0]}" is not an email address`);
   }
+  const joined = splitAddressEntries(raw).find(namesSomeoneElse);
+  if (joined !== undefined) throw new Error(`Put a comma between the addresses in "${joined}"`);
   return withoutAddresses(addresses, []);
 }
 
