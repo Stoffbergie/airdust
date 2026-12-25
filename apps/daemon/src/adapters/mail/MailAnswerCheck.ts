@@ -34,20 +34,17 @@ export class MailAnswerCheck {
     if (this.isAsking) return Promise.resolve(false);
     return new Promise((resolve) => {
       let isLate = false;
-      const waitQuietly = (): boolean => {
-        setTimeout(() => {
-          isLate = true;
-          resolve(false);
-        }, QUIET_MS).unref();
-        return true;
-      };
+      setTimeout(() => {
+        isLate = true;
+        resolve(false);
+      }, QUIET_MS).unref();
       const finish = (): void => {
         this.isAsking = false;
         if (isLate) this.onLateAnswer();
         else resolve(true);
       };
       this.isAsking = true;
-      runScriptWithMailOpen(this.runner, QUESTION, ANSWER_TIMEOUT_MS, waitQuietly).then(
+      runScriptWithMailOpen(this.runner, QUESTION, ANSWER_TIMEOUT_MS, () => true).then(
         finish,
         finish,
       );

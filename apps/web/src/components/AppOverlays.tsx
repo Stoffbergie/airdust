@@ -3,7 +3,6 @@ import type { CalendarEventMutationInput } from "@airdust/contracts";
 import type { ForwardedOriginal } from "../lib/composeHelpers.ts";
 import { useKeepSavedFiles } from "../lib/savedDrafts.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
-import { useWaitingMailNotice } from "../lib/useWaitingMailNotice.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
@@ -67,7 +66,6 @@ function findOpenAccount(ws: Workspace): string | null {
 /** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
 export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   useKeepSavedFiles(ws.snapshot !== null);
-  useWaitingMailNotice(ws.snapshot);
   return (
     <>
       <WorkspaceModals

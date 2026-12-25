@@ -11,10 +11,10 @@ import { MailTriageWriteback } from "./MailTriageWriteback.ts";
 /** Coordinates gated native Mail writeback and single-dispatcher outbox delivery. */
 export class WritebackCoordinator {
   private readonly mailRunner = new MailScriptingWorker();
-  private readonly mailAnswerCheck = new MailAnswerCheck(
-    this.mailRunner,
-    () => void this.runOutboxTick(),
-  );
+  private readonly mailAnswerCheck = new MailAnswerCheck(this.mailRunner, () => {
+    if (this.outboxInFlight) this.scheduleOutboxSweep();
+    else void this.runOutboxTick();
+  });
   readonly mailTriage: MailTriageWriteback;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
   private outboxInFlight = false;

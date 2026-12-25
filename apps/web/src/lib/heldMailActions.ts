@@ -45,7 +45,8 @@ export const WAITING_FOR_MAIL =
 
 /** Says in plain words why a mail did not go out, or what to check first. */
 export function describeHeldMail(state: string | undefined, reason?: string): string | undefined {
-  if (reason === "waiting_for_mail") return WAITING_FOR_MAIL;
+  const isQueued = state === "waiting" || state === "pending_undo";
+  if (isQueued && reason === "waiting_for_mail") return WAITING_FOR_MAIL;
   const known = SEND_FAILURES[reason ?? ""];
   if (state === "uncertain") {
     return known === undefined ? MAY_HAVE_BEEN_SENT : `${known} ${MAY_HAVE_BEEN_SENT}`;

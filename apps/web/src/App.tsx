@@ -1,5 +1,3 @@
-import { DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
-
 import { AgentsView } from "./components/AgentsView.tsx";
 import { AppOverlays } from "./components/AppOverlays.tsx";
 import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
@@ -9,12 +7,12 @@ import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
 import { RemindersView } from "./components/RemindersView.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
 import { UnsentMailModal } from "./components/UnsentMailModal.tsx";
-import { WorkspaceNotice, type WorkspaceProblem } from "./components/WorkspaceNotice.tsx";
+import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
+import { resolveWorkspaceProblem } from "./lib/workspaceProblem.ts";
 import { canOpenActivity } from "./lib/workspaceSlices.ts";
-import type { SourceSetupId } from "./lib/workspaceTypes.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -212,46 +210,6 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       onNavigateActivity={ws.navigateTo}
     />
   );
-}
-
-function describeConnectionProblem({ snapshot, connectionLost, loadError }: Workspace) {
-  if (snapshot === null && loadError !== null && loadError !== DAEMON_UNREACHABLE_MESSAGE) {
-    return `Airdust could not load your workspace. ${loadError}`;
-  }
-  if (snapshot === null && (connectionLost || loadError !== null)) {
-    return "Waiting for Airdust’s background service to start.";
-  }
-  if (connectionLost) {
-    return "Airdust’s background service stopped responding. What you see may be out of date.";
-  }
-  return loadError !== null ? `Airdust could not refresh. ${loadError}` : null;
-}
-
-function resolveWorkspaceProblem(ws: Workspace): WorkspaceProblem | null {
-  const connectionProblem = describeConnectionProblem(ws);
-  if (connectionProblem !== null) return { message: connectionProblem };
-  const troubled = ws.sources.filter((entry) => entry.notice !== undefined);
-  const lostAccess = troubled.find((entry) => entry.freshness === "permission_required");
-  const signedOut = troubled.find((entry) => entry.freshness === "reconnect_required");
-  const source = lostAccess ?? signedOut ?? troubled[0];
-  if (source?.notice === undefined) return null;
-  const openSetup = (step: SourceSetupId) => {
-    ws.setSetupOrigin("settings");
-    ws.setSetupStep(step);
-  };
-  if (source.freshness === "permission_required") {
-    return {
-      message: source.notice,
-      fix: { label: "Fix access", onSelect: () => openSetup("permissions") },
-    };
-  }
-  if (source.freshness === "reconnect_required") {
-    return {
-      message: source.notice,
-      fix: { label: "Reconnect", onSelect: () => openSetup(source.id) },
-    };
-  }
-  return { message: source.notice };
 }
 
 /** Root UI shell for Airdust powered live by `airdustd` over RPC + SSE push. */
