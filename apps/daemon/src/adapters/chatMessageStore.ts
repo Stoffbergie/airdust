@@ -211,7 +211,11 @@ export function removeChatMessages(
   return removed;
 }
 
-/** Finds stored messages missing from a complete page of the conversation, oldest edge included. */
+/**
+ * Finds stored messages missing from a complete page of the conversation, oldest edge included. The
+ * plus sign keeps SQLite from looking through the messages of every other conversation, which have
+ * no parent either.
+ */
 export function findMissingChatMessages(
   store: StoreDb,
   target: ChatMessageTarget,
@@ -224,10 +228,11 @@ export function findMissingChatMessages(
 ): ReadonlyArray<string> {
   const parentId =
     page.parentExternalId !== undefined ? buildChatMessageId(target, page.parentExternalId) : null;
+  const parentColumn = parentId === null ? "+parent_item_id" : "parent_item_id";
   const stored = sqlAll<{ readonly external_id: string }>(
     store.db,
     `SELECT external_id FROM items
-     WHERE container_id = ? AND parent_item_id IS ? AND created_at >= ? AND created_at < ?
+     WHERE container_id = ? AND ${parentColumn} IS ? AND created_at >= ? AND created_at < ?
        AND id LIKE ?`,
     target.containerId,
     parentId,
