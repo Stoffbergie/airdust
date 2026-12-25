@@ -5,7 +5,7 @@ const ONLY_LINK_RE = /^\s*https?:\/\/[^\s<>"]+\s*$/i;
 const PROOFPOINT_RE = /^https:\/\/urldefense\.com\/v3\/__(.+?)__;/i;
 const SAFE_LINKS_HOST_RE = /(?:^|\.)safelinks\.protection\.outlook\.(?:com|us)$/;
 const TEAMS_SAFE_LINKS_RE =
-  /^statics\.(?:[a-z0-9-]+\.)*(?:office\.net|live\.net|microsoft\.(?:com|us))\/.*\/atp-safelinks\.html$/;
+  /^(?:[a-z0-9-]+\.)+(?:office\.net|live\.net|microsoft\.(?:com|us)|static\.microsoft)\/.*\/atp-safelinks\.html$/;
 
 const TEAMS_HOST_RE =
   /^(?:teams\.(?:microsoft\.com|live\.com|cloud\.microsoft)|(?:gov|dod)\.teams\.microsoft\.us)$/;
