@@ -149,6 +149,7 @@ function applyAccounts(store: StoreDb, index: MailIndexContents, isFixture: bool
     ensureMailAccount(store, {
       accountId: account.accountId,
       accountAddress: account.email,
+      aliases: account.aliases,
       displayName: account.displayName,
       isPersonalHint: account.isPersonal,
       isFixture,

@@ -2,11 +2,14 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { sqlAll } from "./queryRows.ts";
 
-/** The addresses of every mail account, in lower case. */
+/** The addresses of every mail account and their aliases, in lower case. */
 export function queryOwnMailAddresses(db: DatabaseSync): ReadonlySet<string> {
   const rows = sqlAll<{ readonly address: string }>(
     db,
-    `SELECT lower(address) AS address FROM accounts WHERE source = 'mail' AND address != ''`,
+    `SELECT lower(address) AS address FROM accounts WHERE source = 'mail' AND address != ''
+     UNION
+     SELECT lower(alias.value) FROM accounts, json_each(accounts.meta_json, '$.aliases') AS alias
+     WHERE source = 'mail'`,
   );
   return new Set(rows.map((row) => row.address));
 }

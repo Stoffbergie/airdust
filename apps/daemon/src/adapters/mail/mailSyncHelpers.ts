@@ -177,6 +177,7 @@ export function ensureMailAccount(
   options: {
     readonly accountId: string;
     readonly accountAddress: string;
+    readonly aliases: ReadonlyArray<string>;
     readonly displayName?: string | undefined;
     readonly isPersonalHint?: boolean | undefined;
     readonly isFixture: boolean;
@@ -202,5 +203,10 @@ export function ensureMailAccount(
     freshness: "live",
     enabled: true,
   });
+  store.db
+    .prepare(
+      `UPDATE accounts SET meta_json = json_set(meta_json, '$.aliases', json(?)) WHERE id = ?`,
+    )
+    .run(JSON.stringify(options.aliases), accountId);
   return accountId;
 }

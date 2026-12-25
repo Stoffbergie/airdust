@@ -18,6 +18,8 @@ export interface ResolvedAppleMailAccount {
   readonly accountId: string;
   readonly rawSegment: string;
   readonly email: string;
+  /** Other addresses mail to this account can be sent to. */
+  readonly aliases: ReadonlyArray<string>;
   readonly displayName: string;
   readonly isPersonal: boolean | undefined;
 }
@@ -36,6 +38,7 @@ interface Accounts4Row {
 
 interface Accounts4Entry {
   readonly email: string;
+  readonly aliases: ReadonlyArray<string>;
   readonly displayName: string;
   readonly isIcloud: boolean;
 }
@@ -56,25 +59,26 @@ function readPropertyValue(db: DatabaseSync, owners: ReadonlyArray<number>, key:
   return null;
 }
 
-function resolveEmailFromProperties(
+/** Finds the addresses of an account, the one it sends from first. */
+function readAccountAddresses(
   db: DatabaseSync,
   row: Accounts4Row,
   isIcloud: boolean,
-): string | null {
+): ReadonlyArray<string> {
   const owners = row.parentPk !== null ? [row.pk, row.parentPk] : [row.pk];
   const aliasEmails = extractEmailAliasAddresses(readPropertyValue(db, owners, "EmailAliases"));
-  if (aliasEmails[0] !== undefined) return aliasEmails[0];
+  if (aliasEmails.length > 0) return aliasEmails;
   const keys = isIcloud ? ["appleIDAliases"] : ["IdentityEmailAddress", "DAAccountEmailAddress"];
   for (const key of keys) {
     const found = extractPlistEmails(readPropertyValue(db, owners, key));
-    if (found[0] !== undefined) return found[0];
+    if (found.length > 0) return found;
   }
   const direct = [row.username, row.parentUsername, row.description, row.parentDescription];
   for (const cand of direct) {
     const trimmed = cand?.trim() ?? "";
-    if (EMAIL_RE.test(trimmed)) return trimmed;
+    if (EMAIL_RE.test(trimmed)) return [trimmed];
   }
-  return null;
+  return [];
 }
 
 function toAccounts4Entry(
@@ -86,11 +90,14 @@ function toAccounts4Entry(
   const isIcloud =
     row.parentType === "com.apple.account.AppleAccount" ||
     row.type === "com.apple.account.AppleAccount";
-  const email = resolveEmailFromProperties(db, row, isIcloud);
+  const [email, ...aliases] = readAccountAddresses(db, row, isIcloud);
   const rawDesc = row.description?.trim() || row.parentDescription?.trim() || "";
   const displayName = rawDesc.length > 0 && !UUID_RE.test(rawDesc) ? rawDesc : (email ?? id);
-  if (email === null && UUID_RE.test(displayName)) return null;
-  return { key: id.toUpperCase(), entry: { email: email ?? displayName, displayName, isIcloud } };
+  if (email === undefined && UUID_RE.test(displayName)) return null;
+  return {
+    key: id.toUpperCase(),
+    entry: { email: email ?? displayName, aliases, displayName, isIcloud },
+  };
 }
 
 function readAccounts4Map(accountsDbPath: string): Map<string, Accounts4Entry> {
@@ -185,6 +192,7 @@ function buildDiscoveredAccount(
     accountId,
     rawSegment,
     email,
+    aliases: resolved?.aliases ?? [],
     displayName: resolved?.displayName ?? email,
     isPersonal: resolved?.isIcloud === true ? true : undefined,
   };
