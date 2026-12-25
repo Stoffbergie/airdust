@@ -21,6 +21,8 @@ export interface SlackWorkspaceSession {
   readonly accountId: string;
   readonly teamId: string;
   readonly teamName: string;
+  /** What stands before `.slack.com` in the address of the workspace. */
+  readonly domain?: string | undefined;
   readonly userId: string;
   readonly userName: string;
   readonly xoxcToken: string;

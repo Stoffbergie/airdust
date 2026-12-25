@@ -39,6 +39,9 @@ export function updateAccountSettings(
     store.db
       .prepare(`UPDATE inbox_items SET account_label = ? WHERE account_id = ?`)
       .run(nextLabel, input.accountId);
+    store.db
+      .prepare(`UPDATE containers SET workspace_name = ? WHERE account_id = ? AND source = 'slack'`)
+      .run(nextLabel, input.accountId);
   }
   store.bumpRevision();
 }
