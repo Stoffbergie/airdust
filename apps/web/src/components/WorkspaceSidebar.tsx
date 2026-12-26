@@ -2,6 +2,7 @@ import { listChatRows } from "../lib/chatRows.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import { findSourceProblem } from "../lib/workspaceProblem.ts";
 import { CollapsedSidebarRail } from "./CollapsedSidebarRail.tsx";
+import { SidebarNetworkSign } from "./SidebarNetworkSign.tsx";
 import { SidebarRail } from "./SidebarRail.tsx";
 import { UnsentMailEntry } from "./UnsentMailEntry.tsx";
 
@@ -13,47 +14,66 @@ function countPendingInvites({ inboxItems, rsvpById }: Workspace): number {
   ).length;
 }
 
+function countMailByAccount(items: Workspace["inboxItems"]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const item of items) {
+    if (item.kind === "mail") counts[item.accountId] = (counts[item.accountId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+function createSidebarHandlers(ws: Workspace) {
+  return {
+    selectAccount: (accountId: string) => {
+      const isShown = ws.section === "inbox" && ws.accountFilter === accountId;
+      ws.setSection("inbox");
+      ws.setAccountFilter(isShown ? null : accountId);
+    },
+    selectAccountInbox: (accountId: string) => {
+      ws.setSection("inbox");
+      ws.setActiveMailFolder(null);
+      ws.setAccountFilter(accountId);
+    },
+    selectMailFolder: (selection: Parameters<typeof ws.setActiveMailFolder>[0]) => {
+      ws.setSection("inbox");
+      ws.setAccountFilter(selection?.accountId ?? null);
+      ws.setActiveMailFolder(selection);
+    },
+    openMailSettings: () => {
+      ws.setSetupOrigin("settings");
+      ws.setSetupStep("mail");
+    },
+    selectSection: (next: Parameters<typeof ws.setSection>[0]) => {
+      ws.setSection(next);
+      if (next === "inbox") {
+        ws.setAccountFilter(null);
+        ws.setActiveMailFolder(null);
+      }
+    },
+  };
+}
+
 /** Renders either the expanded `SidebarRail` or the `CollapsedSidebarRail` bound to workspace state. */
 export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const problem = findSourceProblem(ws);
   const showRemindersSection = ws.reminders.length > 0;
-  const mailByAccount: Record<string, number> = {};
-  for (const item of ws.inboxItems) {
-    if (item.kind === "mail") {
-      mailByAccount[item.accountId] = (mailByAccount[item.accountId] ?? 0) + 1;
-    }
-  }
-  const selectAccount = (accountId: string) => {
-    const isShown = ws.section === "inbox" && ws.accountFilter === accountId;
-    ws.setSection("inbox");
-    ws.setAccountFilter(isShown ? null : accountId);
-  };
-  const selectAccountInbox = (accountId: string) => {
-    ws.setSection("inbox");
-    ws.setActiveMailFolder(null);
-    ws.setAccountFilter(accountId);
-  };
-  const selectMailFolder = (selection: Parameters<typeof ws.setActiveMailFolder>[0]) => {
-    ws.setSection("inbox");
-    ws.setAccountFilter(selection?.accountId ?? null);
-    ws.setActiveMailFolder(selection);
-  };
-  const openMailSettings = () => {
-    ws.setSetupOrigin("settings");
-    ws.setSetupStep("mail");
-  };
-  const selectSection = (next: Parameters<typeof ws.setSection>[0]) => {
-    ws.setSection(next);
-    if (next === "inbox") {
-      ws.setAccountFilter(null);
-      ws.setActiveMailFolder(null);
-    }
-  };
+  const mailByAccount = countMailByAccount(ws.inboxItems);
+  const handlers = createSidebarHandlers(ws);
+  const networkSign = (
+    <SidebarNetworkSign
+      network={ws.snapshot?.network}
+      collapsed={!ws.sidebarOpen}
+      onTryAgain={ws.checkNetwork}
+      onStayOffline={ws.setStayOffline}
+      onOpenWhatToKeep={() => ws.setActiveModal("settings")}
+    />
+  );
   if (!ws.sidebarOpen) {
     return (
       <CollapsedSidebarRail
         unsentEntry={<UnsentMailEntry ws={ws} collapsed />}
         problem={problem}
+        networkSign={networkSign}
         activeSection={ws.section}
         activeAccountFilter={ws.accountFilter}
         activeMailFolder={ws.activeMailFolder}
@@ -64,11 +84,11 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         settledCount={ws.settledCount}
         showRemindersSection={showRemindersSection}
         onExpand={() => ws.setSidebarOpen(true)}
-        onSelectSection={selectSection}
-        onSelectAccount={selectAccount}
-        onSelectAccountInbox={selectAccountInbox}
-        onSelectMailFolder={selectMailFolder}
-        onOpenMailSettings={openMailSettings}
+        onSelectSection={handlers.selectSection}
+        onSelectAccount={handlers.selectAccount}
+        onSelectAccountInbox={handlers.selectAccountInbox}
+        onSelectMailFolder={handlers.selectMailFolder}
+        onOpenMailSettings={handlers.openMailSettings}
         onOpenSettings={() => ws.setActiveModal("settings")}
       />
     );
@@ -81,6 +101,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
     <SidebarRail
       unsentEntry={<UnsentMailEntry ws={ws} />}
       problem={problem}
+      networkSign={networkSign}
       activeSection={ws.section}
       activeAccountFilter={ws.accountFilter}
       activeMailFolder={ws.activeMailFolder}
@@ -97,12 +118,12 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
         settled: ws.settledCount,
         mailByAccount,
       }}
-      onSelectSection={selectSection}
-      onSelectAccount={selectAccount}
-      onSelectAccountInbox={selectAccountInbox}
-      onSelectMailFolder={selectMailFolder}
+      onSelectSection={handlers.selectSection}
+      onSelectAccount={handlers.selectAccount}
+      onSelectAccountInbox={handlers.selectAccountInbox}
+      onSelectMailFolder={handlers.selectMailFolder}
       onRenameAccount={(accountId, label) => ws.updateAccount({ accountId, label })}
-      onOpenMailSettings={openMailSettings}
+      onOpenMailSettings={handlers.openMailSettings}
       onOpenSettings={() => ws.setActiveModal("settings")}
       onToggleCollapse={() => ws.setSidebarOpen(false)}
     />
