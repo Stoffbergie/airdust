@@ -18,7 +18,8 @@ import type {
   MailFolderSelection,
   MailFolderSummary,
 } from "../lib/workspaceTypes.ts";
-import { ContextMenu, type ContextMenuEntry } from "./ui/context-menu.tsx";
+import { ContextMenu } from "./ui/context-menu.tsx";
+import type { MenuEntry } from "./ui/menu-entry.tsx";
 
 const MAILBOX_ROLES: ReadonlyArray<{ readonly role: MailFolderKind; readonly label: string }> = [
   { role: "snoozed", label: "Snoozed" },
@@ -51,6 +52,10 @@ function mailboxIcon(role: MailFolderKind) {
     case "mailbox":
       return <Folder size={13.5} strokeWidth={1.9} />;
   }
+}
+
+function describeCount(count: number): string | undefined {
+  return count > 0 ? String(count) : undefined;
 }
 
 function countForRole(
@@ -93,7 +98,7 @@ function buildCustomFolderMenuItems(
   account: AccountSummary,
   mailFolders: ReadonlyArray<MailFolderSummary>,
   onSelectMailFolder: (selection: MailFolderSelection) => void,
-): Array<ContextMenuEntry> {
+): Array<MenuEntry> {
   const customFolders = mailFolders.filter(
     (f) => f.accountId === account.id && f.role === "mailbox" && f.totalCount > 0,
   );
@@ -101,12 +106,12 @@ function buildCustomFolderMenuItems(
   return [
     { type: "separator", id: "sep-folders" },
     { type: "label", id: "lbl-folders", label: "Folders" },
-    ...customFolders.map((folder): ContextMenuEntry => ({
+    ...customFolders.map((folder): MenuEntry => ({
       type: "item",
       id: `folder-${folder.id}`,
       label: folder.name,
       icon: mailboxIcon("mailbox"),
-      count: folder.totalCount,
+      note: describeCount(folder.totalCount),
       onSelect: () =>
         onSelectMailFolder({
           role: "mailbox",
@@ -125,10 +130,10 @@ function buildAccountMenuItems(props: {
   readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
   readonly onStartRename?: ((accountId: string) => void) | undefined;
   readonly onOpenMailSettings: () => void;
-}): Array<ContextMenuEntry> {
+}): Array<MenuEntry> {
   const { account } = props;
   const accountLabel = account.label || account.address;
-  const items: Array<ContextMenuEntry> = [
+  const items: Array<MenuEntry> = [
     { type: "label", id: "hdr", label: accountLabel },
     {
       type: "item",
@@ -137,15 +142,15 @@ function buildAccountMenuItems(props: {
       icon: mailboxIcon("inbox"),
       onSelect: () => props.onSelectAccountInbox(account.id),
     },
-    ...MAILBOX_ROLES.map((mb): ContextMenuEntry => ({
+    ...MAILBOX_ROLES.map((mb): MenuEntry => ({
       type: "item",
       id: mb.role,
       label: mb.label,
       icon: mailboxIcon(mb.role),
-      count:
+      note:
         mb.role === "snoozed" || mb.role === "settled"
           ? undefined
-          : countForRole(props.mailFolders, mb.role, account.id),
+          : describeCount(countForRole(props.mailFolders, mb.role, account.id)),
       onSelect: () =>
         props.onSelectMailFolder({
           role: mb.role,
@@ -181,8 +186,8 @@ function buildInboxMenuItems(props: {
   readonly snoozedCount: number;
   readonly settledCount: number;
   readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
-}): Array<ContextMenuEntry> {
-  const items: Array<ContextMenuEntry> = [{ type: "label", id: "hdr", label: "All mailboxes" }];
+}): Array<MenuEntry> {
+  const items: Array<MenuEntry> = [{ type: "label", id: "hdr", label: "All mailboxes" }];
   for (const mb of MAILBOX_ROLES) {
     let count = countForRole(props.mailFolders, mb.role);
     if (mb.role === "snoozed") count = props.snoozedCount;
@@ -192,7 +197,7 @@ function buildInboxMenuItems(props: {
       id: mb.role,
       label: mb.label,
       icon: mailboxIcon(mb.role),
-      count,
+      note: describeCount(count),
       onSelect: () => props.onSelectMailFolder({ role: mb.role, label: mb.label }),
     });
   }

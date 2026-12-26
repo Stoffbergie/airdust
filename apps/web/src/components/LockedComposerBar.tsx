@@ -263,7 +263,7 @@ export function LockedComposerBar({
   };
 
   return (
-    <div className={`pt-2 pb-[18px] ${layout.column}`}>
+    <div className={`airdust-message-box pt-2 pb-[18px] ${layout.column}`}>
       <div className={layout.frame}>
         {notice}
         {replyTargets !== undefined && (

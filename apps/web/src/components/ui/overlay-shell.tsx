@@ -10,9 +10,11 @@ interface OverlayShellProps {
   readonly align?: "center" | "top";
   readonly isInstant?: boolean;
   readonly widthClass?: string;
+  readonly heightClass?: string;
   readonly initialFocus?: () => HTMLElement | null;
 }
 
+/** Every dialog: rounded, a soft shadow, the app behind it dimmed and blurred. Escape closes it. */
 export function OverlayShell({
   children,
   onClose,
@@ -20,6 +22,7 @@ export function OverlayShell({
   align = "center",
   isInstant = false,
   widthClass = "w-[560px]",
+  heightClass = "h-fit",
   initialFocus,
 }: OverlayShellProps) {
   const { appearsAtOnce, isInFront } = useDimmedApp(isInstant);
@@ -41,7 +44,7 @@ export function OverlayShell({
       )}
       <DialogContent
         {...(initialFocus !== undefined && { initialFocus })}
-        className={`fixed z-50 flex h-fit max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[16px] border border-hairline bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-modal)] outline-none ${appearsAtOnce ? "" : enterClass} ${positionClass} ${widthClass}`}
+        className={`airdust-dialog fixed z-50 flex max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[18px] border border-hairline bg-[var(--sheet-canvas)] p-0 text-ink shadow-[var(--shadow-modal)] outline-none ${appearsAtOnce ? "" : enterClass} ${positionClass} ${widthClass} ${heightClass}`}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {children}
