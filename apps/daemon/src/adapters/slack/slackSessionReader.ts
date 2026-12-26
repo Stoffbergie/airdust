@@ -38,7 +38,7 @@ interface UnlockedSlackProfile {
   scannedTag: string;
   askedToWaitUntilMs: number;
   wasUnreachable: boolean;
-  wasSignedOut: boolean;
+  readonly signedOutIds: Set<string>;
 }
 
 let unlockedProfile: UnlockedSlackProfile | null = null;
@@ -84,12 +84,13 @@ export function getUnlockedSlackSession(accountId: string): SlackWorkspaceSessio
 export function dropSlackSession(session: SlackWorkspaceSession): void {
   if (unlockedProfile?.sessions.get(session.accountId) !== session) return;
   unlockedProfile.sessions.delete(session.accountId);
-  unlockedProfile.wasSignedOut = true;
+  unlockedProfile.signedOutIds.add(session.accountId);
   unlockedProfile.scannedTag = "";
 }
 
 /** Why a workspace has no session: Slack did not answer yet, or no longer accepts the sign-in. */
-export function readMissingSlackSessionProblem(): ChatProblemKind {
+export function readMissingSlackSessionProblem(accountId = ""): ChatProblemKind {
+  if (unlockedProfile?.signedOutIds.has(accountId) === true) return "signed_out";
   return unlockedProfile?.wasUnreachable === true ? "unreachable" : "signed_out";
 }
 
@@ -175,9 +176,9 @@ async function scanSlackProfile(profile: UnlockedSlackProfile): Promise<void> {
       continue;
     found.add(session.accountId);
     profile.sessions.set(session.accountId, attachEnterpriseHints(session, enterpriseTeamHints));
+    profile.signedOutIds.delete(session.accountId);
   }
   profile.wasUnreachable = isUnreachable;
-  if (found.size > 0) profile.wasSignedOut = false;
 }
 
 /**
@@ -188,7 +189,8 @@ export function refreshSlackSessions(): void {
   const profile = unlockedProfile;
   if (profile === null || profile.isScanning || Date.now() < profile.askedToWaitUntilMs) return;
   if (!profile.wasUnreachable) {
-    const intervalMs = profile.wasSignedOut ? RESCAN_AFTER_SIGN_OUT_MS : RESCAN_INTERVAL_MS;
+    const intervalMs =
+      profile.signedOutIds.size > 0 ? RESCAN_AFTER_SIGN_OUT_MS : RESCAN_INTERVAL_MS;
     if (Date.now() - profile.scannedAtMs < intervalMs) return;
     if (readSlackProfileTag(profile.root) === profile.scannedTag) return;
   }
@@ -254,7 +256,7 @@ export async function unlockSlackSession(
     scannedTag: "",
     askedToWaitUntilMs: 0,
     wasUnreachable: false,
-    wasSignedOut: false,
+    signedOutIds: new Set(),
   };
   passwordResult.password.fill(0);
   await scanSlackProfile(profile);

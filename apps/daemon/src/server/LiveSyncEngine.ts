@@ -118,9 +118,9 @@ export class LiveSyncEngine {
   private async tick(): Promise<void> {
     const { connectivity } = this.options;
     connectivity.checkLink();
-    const isOnline = !connectivity.isOffline();
+    const startedAtMs = Date.now();
     if (this.timeZone.followChange()) this.calendar.reapplyEverything();
-    void this.calendar.refresh();
+    const calendarRefresh = this.calendar.refresh();
     const chatRefresh = areChatRequestsPaused() ? Promise.resolve() : this.refreshChat();
     const isWanted = () => !this.stopped && !areChatRequestsPaused() && this.options.isWindowOpen();
     if (isWanted()) void refreshChatPeople(this.options.store, isWanted, this.notifyUnlessStopped);
@@ -129,7 +129,8 @@ export class LiveSyncEngine {
     await chatRefresh;
     if (this.stopped) return;
     await connectivity.check();
-    if (isOnline) connectivity.noteSynced();
+    await calendarRefresh;
+    if (!this.stopped) connectivity.noteSynced(startedAtMs);
   }
 
   private startPass(): Promise<void> {

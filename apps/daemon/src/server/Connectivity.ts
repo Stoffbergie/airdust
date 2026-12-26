@@ -1,11 +1,14 @@
 // @effect-diagnostics globalDate:off
 import type { NetworkView } from "@airdust/contracts";
 
-import { isEveryChatSilent, pauseChatRequests } from "../adapters/chatReach.ts";
+import { pauseChatRequests, readChatReach } from "../adapters/chatReach.ts";
 import { doesNetworkAnswer, type NetworkLink, readNetworkLink } from "../adapters/networkLink.ts";
-import { holdForNetwork, releaseFromNetwork } from "../outbox/waitingForNetwork.ts";
+import { hasUntriedMessage, holdForNetwork } from "../outbox/waitingForNetwork.ts";
 import { readNetworkState, writeNetworkState } from "../store/networkState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+
+const ASK_AGAIN_MS = 60_000;
+const SAVE_AGAIN_MS = 60_000;
 
 interface ConnectivityOptions {
   readonly store: StoreDb;
@@ -18,15 +21,19 @@ interface ConnectivityOptions {
 /**
  * Knows whether Airdust is offline and holds back the outbox while it is. Being on no network at
  * all is something macOS tells for free. A network that leads nowhere is noticed when no chat
- * account answers any more, and only then is the network itself asked. A bridge is asked first.
+ * account answers any more, and only then is the network itself asked, or now and then when there
+ * are no chats. A bridge is asked first.
  */
 export class Connectivity {
   private readonly options: ConnectivityOptions;
   private link: NetworkLink = "network";
   private hasInternet = true;
-  private isCatchingUp = false;
+  private hasNetworkAnswered = false;
+  private askedAtMs = 0;
+  private catchingUpSinceMs: number | undefined;
   private isStayingOffline: boolean;
   private lastSyncedAt: number | undefined;
+  private savedAtMs = 0;
 
   constructor(options: ConnectivityOptions) {
     this.options = options;
@@ -36,7 +43,6 @@ export class Connectivity {
     if (options.mode === "live") this.follow(readNetworkLink());
     this.followPause();
     if (this.isOffline()) holdForNetwork(options.store);
-    else releaseFromNetwork(options.store);
   }
 
   isOffline(): boolean {
@@ -44,7 +50,7 @@ export class Connectivity {
   }
 
   view(): NetworkView {
-    const reached = this.isCatchingUp ? "syncing" : "online";
+    const reached = this.catchingUpSinceMs !== undefined ? "syncing" : "online";
     return {
       state: this.isOffline() ? "offline" : reached,
       isStayingOffline: this.isStayingOffline,
@@ -63,8 +69,7 @@ export class Connectivity {
   async check(): Promise<void> {
     this.checkLink();
     if (this.options.mode !== "live" || this.link === "none" || this.isStayingOffline) return;
-    const isInDoubt = isEveryChatSilent() || (this.link === "bridge" && !this.hasInternet);
-    const hasInternet = !isInDoubt || (await doesNetworkAnswer());
+    const hasInternet = await this.findInternet();
     if (hasInternet !== this.hasInternet) this.change(() => (this.hasInternet = hasInternet));
   }
 
@@ -77,35 +82,55 @@ export class Connectivity {
     this.save();
   }
 
-  /** Everything was read and sent once, which ends catching up after a time offline. */
-  noteSynced(): void {
-    if (this.isOffline() || isEveryChatSilent()) return;
+  /** A pass is done. Ends catching up once everything that waited was tried as well. */
+  noteSynced(startedAtMs: number): void {
+    if (this.isOffline()) return;
+    const sinceMs = this.catchingUpSinceMs;
+    if (sinceMs !== undefined) {
+      if (startedAtMs < sinceMs || hasUntriedMessage(this.options.store, sinceMs)) return;
+      this.catchingUpSinceMs = undefined;
+    }
     this.lastSyncedAt = Date.now();
-    if (!this.isCatchingUp) return;
-    this.isCatchingUp = false;
-    this.options.onChanged();
+    if (Date.now() - this.savedAtMs >= SAVE_AGAIN_MS) this.save();
+    if (sinceMs !== undefined) this.options.onChanged();
+  }
+
+  private async findInternet(): Promise<boolean> {
+    const reach = readChatReach();
+    if (reach === "answered" && (this.hasInternet || this.link !== "bridge")) return true;
+    const wasJustAsked = Date.now() - this.askedAtMs < ASK_AGAIN_MS;
+    if (reach === "unasked" && this.hasInternet && wasJustAsked) return true;
+    this.askedAtMs = Date.now();
+    const hasAnswered = await doesNetworkAnswer();
+    this.hasNetworkAnswered ||= hasAnswered;
+    return hasAnswered || !this.isSilenceMeaningful(reach);
+  }
+
+  /** Without chats, a network may just not let the page through that is asked for, until it did. */
+  private isSilenceMeaningful(reach: ReturnType<typeof readChatReach>): boolean {
+    return reach === "silent" || this.link === "bridge" || this.hasNetworkAnswered;
   }
 
   private follow(link: NetworkLink): void {
     this.link = link;
     this.hasInternet = link !== "bridge";
+    this.hasNetworkAnswered = false;
+    this.askedAtMs = 0;
   }
 
   private change(apply: () => void): void {
     const wasOffline = this.isOffline();
     apply();
     this.followPause();
-    const isOffline = this.isOffline();
-    if (isOffline === wasOffline) return;
-    this.isCatchingUp = !isOffline && this.options.mode === "live";
-    if (isOffline) {
+    const isBack = wasOffline && !this.isOffline();
+    if (isBack && this.options.mode === "live") this.catchingUpSinceMs = Date.now();
+    if (!wasOffline && this.isOffline()) {
+      this.catchingUpSinceMs = undefined;
       holdForNetwork(this.options.store);
       this.save();
-    } else {
-      releaseFromNetwork(this.options.store);
     }
     this.options.onChanged();
-    if (!isOffline) this.options.onBack();
+    if (isBack) this.options.onBack();
   }
 
   /** On a network that leads nowhere the chats are still asked, to notice when it does again. */
@@ -115,6 +140,7 @@ export class Connectivity {
 
   private save(): void {
     const { isStayingOffline, lastSyncedAt } = this;
+    this.savedAtMs = Date.now();
     writeNetworkState(this.options.store, { isStayingOffline, lastSyncedAt });
   }
 }

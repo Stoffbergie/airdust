@@ -199,7 +199,7 @@ export async function sendSlackOutboxRow(
   }
   const session = getUnlockedSlackSession(row.accountId);
   if (session === undefined) {
-    const isUnreachable = readMissingSlackSessionProblem() === "unreachable";
+    const isUnreachable = readMissingSlackSessionProblem(row.accountId) === "unreachable";
     return { status: "failed", reason: isUnreachable ? "error:offline" : "error:signed_out" };
   }
   const target = validateSlackTarget(store, row);

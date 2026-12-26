@@ -1,5 +1,6 @@
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { WAITING_FOR_NETWORK } from "./waitingForNetwork.ts";
 
 /** Why a queued mail has not left yet: Mail, or macOS on its behalf, has not answered Airdust. */
 export const WAITING_FOR_MAIL = "waiting_for_mail";
@@ -35,8 +36,11 @@ export function holdUnansweredMail(
   const answer = checkMail();
   if (answer === "quiet") {
     const marked = store.db
-      .prepare(`UPDATE outbox SET provider_ref = ? WHERE id = ? AND provider_ref IS NULL`)
-      .run(WAITING_FOR_MAIL, id);
+      .prepare(
+        `UPDATE outbox SET provider_ref = ?
+         WHERE id = ? AND (provider_ref IS NULL OR provider_ref = ?)`,
+      )
+      .run(WAITING_FOR_MAIL, id, WAITING_FOR_NETWORK);
     if (marked.changes > 0) store.bumpRevision();
   }
   return answer !== "answered";

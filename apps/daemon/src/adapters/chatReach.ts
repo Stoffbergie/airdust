@@ -19,9 +19,10 @@ export function keepChatReach(source: string, askedAccountIds: ReadonlyArray<str
   }
 }
 
-/** Whether accounts were asked and not one of them answered. */
-export function isEveryChatSilent(): boolean {
-  return answeredByAccount.size > 0 && ![...answeredByAccount.values()].includes(true);
+/** Whether any account answered the last time it was asked. */
+export function readChatReach(): "answered" | "silent" | "unasked" {
+  if (answeredByAccount.size === 0) return "unasked";
+  return [...answeredByAccount.values()].includes(true) ? "answered" : "silent";
 }
 
 /** Stops or resumes all requests to Teams and Slack, for as long as Airdust is offline. */
