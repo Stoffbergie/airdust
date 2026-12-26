@@ -1,9 +1,8 @@
-import { FileText } from "lucide-react";
-
 import type { ChatBodyBlock } from "@airdust/contracts";
 
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatText } from "./ChatText.tsx";
+import { FileRow } from "./ui/file-row.tsx";
 
 function EditedLabel() {
   return <span className="ml-1 text-[12px] text-ink-muted"> (edited)</span>;
@@ -40,28 +39,11 @@ function ChatBlock(props: {
   );
 }
 
-function ChatFiles({ files }: { readonly files: ChatEntry["attachments"] }) {
+function ChatFiles({ msg }: { readonly msg: ChatEntry }) {
   return (
-    <div className="mt-0.5 flex flex-wrap gap-1.5">
-      {files.map((file) => (
-        <span
-          key={file.id}
-          title={file.name}
-          className="inline-flex h-8 max-w-full min-w-0 items-center gap-2 rounded-[8px] bg-ink/5 pr-3 pl-2.5 text-[13px]"
-        >
-          <FileText
-            size={15}
-            strokeWidth={2}
-            aria-hidden="true"
-            className="shrink-0 text-ink-muted"
-          />
-          <span className="truncate font-medium">{file.name}</span>
-          {file.sizeLabel.length > 0 && (
-            <span className="shrink-0 text-[12px] text-ink-secondary tabular-nums">
-              {file.sizeLabel}
-            </span>
-          )}
-        </span>
+    <div className="grid justify-items-start gap-0.5">
+      {msg.attachments.map((file) => (
+        <FileRow key={file.id} itemId={msg.id} file={file} />
       ))}
     </div>
   );
@@ -86,7 +68,7 @@ export function ChatMessageContent(props: {
           onOpenChannel={props.onOpenChannel}
         />
       ))}
-      {msg.attachments.length > 0 && <ChatFiles files={msg.attachments} />}
+      {msg.attachments.length > 0 && <ChatFiles msg={msg} />}
       {isEdited && editedText === undefined && <EditedLabel />}
     </div>
   );

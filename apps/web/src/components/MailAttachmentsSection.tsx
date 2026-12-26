@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
-import { openDesktopAttachment, saveDesktopAttachment } from "../lib/desktopHost.ts";
+import { openFile, saveFile } from "../lib/fileTransfers.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
 import { FileName } from "./ui/file-name.tsx";
 
@@ -30,7 +30,8 @@ async function handleAttachmentOpen(
   att: AttachmentView,
   mode: "quickLook" | "open",
 ) {
-  const res = await openDesktopAttachment(itemId, att.id, mode);
+  const res = await openFile({ itemId, partId: att.id }, mode);
+  if (res.isCancelled === true) return;
   if (!res.ok) {
     toast(res.error ?? "Attachment not downloaded yet");
     return;
@@ -41,7 +42,8 @@ async function handleAttachmentOpen(
 }
 
 async function handleAttachmentSave(itemId: string, att: AttachmentView) {
-  const res = await saveDesktopAttachment(itemId, att.id);
+  const res = await saveFile({ itemId, partId: att.id });
+  if (res.isCancelled === true) return;
   if (!res.ok) {
     toast(res.error ?? "Attachment not downloaded yet");
     return;

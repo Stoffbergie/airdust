@@ -51,6 +51,8 @@ export interface FetchedSlackThreadPage extends SlackThreadPage {
   readonly repliesAtStart: string | undefined;
   /** What Slack said about the replies, unless the newest may still be on its way. */
   readonly settledReplies?: string | undefined;
+  /** True when read only to find an older attachment, so a newer sync cursor stays put. */
+  readonly isOlderLookup?: boolean | undefined;
 }
 
 /** A thread that was read to its end, and what was known about it then. */
@@ -127,6 +129,15 @@ function noteThreadRead(
   longThreads.set(reader.session, reads);
   if (page.isEnd && page.completeFromMs === 0) {
     reads.delete(rootId);
+    return;
+  }
+  const existing = reads.get(rootId);
+  if (
+    page.isOlderLookup === true &&
+    existing !== undefined &&
+    !page.isEnd &&
+    (existing.isComplete || Number(page.readToTs) <= Number(existing.readToTs))
+  ) {
     return;
   }
   const repliesAtStart = hasDeletedReplies(reader, target, page) ? undefined : page.repliesAtStart;
@@ -270,11 +281,13 @@ export async function fetchWholeThread(
   };
   let page = await fetchSlackThreadReplies(request, deps);
   const pages = [page];
+  let isOlderLookup = false;
   if (!page.isEnd) {
     const newestStart = findNewestPartStart(reader, rootExternalId, longRead);
     const isFurther = Number(newestStart) > Number(page.readToTs);
     const nextStart = isFurther ? newestStart : page.readToTs;
     const isLeftOut = reachesMs >= page.completeToMs && reachesMs <= Number(nextStart) * 1000;
+    isOlderLookup = isLeftOut;
     const afterTs = isLeftOut ? toSlackTs(reachesMs - 1) : nextStart;
     page = await fetchSlackThreadReplies({ ...request, afterTs }, deps);
     pages.push(page);
@@ -283,5 +296,6 @@ export async function fetchWholeThread(
     ...part,
     parentExternalId: rootExternalId,
     repliesAtStart: longRead?.repliesAtStart,
+    isOlderLookup,
   }));
 }

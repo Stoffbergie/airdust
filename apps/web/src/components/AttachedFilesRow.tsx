@@ -1,4 +1,4 @@
-import { formatFileSize } from "../lib/outgoingFiles.ts";
+import { formatFileSize } from "../lib/fileSize.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { AttachmentChip } from "./ui/attachment-chip.tsx";
 

@@ -40,12 +40,6 @@ async function saveFile(file: PickedFile): Promise<AttachedFileItem> {
   return payload.result;
 }
 
-/** Formats a file size the way Finder does for small files. */
-export function formatFileSize(sizeBytes: number): string {
-  const kb = Math.max(1, Math.round(sizeBytes / 1024));
-  return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${String(kb)} KB`;
-}
-
 /** Whether a paste is text, also when a picture of itself comes along as from Excel. */
 export function isPastedText(clipboard: DataTransfer): boolean {
   if (clipboard.files.length === 0) return true;

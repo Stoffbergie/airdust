@@ -45,6 +45,16 @@ function daemonUnavailable(): Response {
   return Response.json({ ok: false, error }, { status: 503 });
 }
 
+function forwardDaemonHeaders(request: Request, uiToken: string): Headers {
+  const headers = new Headers();
+  for (const name of FORWARDED_HEADERS) {
+    const value = request.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  headers.set("x-airdust-ui-token", uiToken);
+  return headers;
+}
+
 async function proxyDaemonApi(request: Request, connection: DaemonConnection): Promise<Response> {
   const daemon = await connection.reach();
   if (daemon === null) return daemonUnavailable();
@@ -59,20 +69,17 @@ async function proxyDaemonApi(request: Request, connection: DaemonConnection): P
     `${incoming.pathname}${incoming.search}`,
     `http://127.0.0.1:${daemon.port}`,
   );
-  const headers = new Headers();
-  for (const name of FORWARDED_HEADERS) {
-    const value = request.headers.get(name);
-    if (value !== null) headers.set(name, value);
-  }
-  headers.set("x-airdust-ui-token", daemon.uiToken);
+  const headers = forwardDaemonHeaders(request, daemon.uiToken);
 
   const method = request.method.toUpperCase();
   const body = method === "GET" || method === "HEAD" ? undefined : await request.arrayBuffer();
   const upstream = await fetch(target.toString(), {
     method,
     headers,
+    signal: request.signal,
     ...(body !== undefined ? { body } : {}),
   }).catch(() => null);
+  if (request.signal.aborted) return new Response(null, { status: 499 });
   if (upstream === null || upstream.status === 401) void connection.recover();
   if (upstream === null) return daemonUnavailable();
   return new Response(upstream.body, {

@@ -1,4 +1,3 @@
-// @effect-diagnostics globalFetch:off
 import type { Appearance } from "./workspaceTypes.ts";
 
 export type DesktopSystemSettingsPane =
@@ -21,6 +20,28 @@ export interface DesktopAttachmentResult {
   readonly filename?: string | undefined;
   readonly action?: "quickLook" | "opened" | "revealed" | undefined;
   readonly error?: string | undefined;
+  readonly isCancelled?: boolean | undefined;
+}
+
+/** Names the file of a mail or chat message. */
+export interface FileRef {
+  readonly itemId: string;
+  readonly partId: string;
+}
+
+/** How much of a file is here. The total is missing when its source does not say. */
+export interface FileProgress {
+  readonly receivedBytes: number;
+  readonly totalBytes?: number | undefined;
+}
+
+interface DesktopFilesApi {
+  readonly openAttachment: (
+    input: FileRef & { readonly mode: "quickLook" | "open" },
+  ) => Promise<DesktopAttachmentResult>;
+  readonly saveAttachment: (input: FileRef) => Promise<DesktopAttachmentResult>;
+  readonly cancelAttachment: (input: FileRef) => Promise<void>;
+  readonly onAttachmentProgress: (listener: (progress: FileRef & FileProgress) => void) => void;
 }
 
 export interface DesktopShellPrefsView {
@@ -35,7 +56,7 @@ export interface DesktopConfirmationResult {
   readonly error?: string | undefined;
 }
 
-interface DesktopBridgeApi {
+interface DesktopBridgeApi extends DesktopFilesApi {
   readonly openSystemSettings: (pane: DesktopSystemSettingsPane) => Promise<boolean>;
   readonly relaunchApp: () => Promise<boolean>;
   readonly setAppIcon: (theme: DesktopIconVariant) => Promise<boolean>;
@@ -50,15 +71,6 @@ interface DesktopBridgeApi {
       }) => Promise<DesktopConfirmationResult>)
     | undefined;
   readonly checkForUpdates: () => Promise<DesktopUpdateCheckResult>;
-  readonly openAttachment: (input: {
-    readonly itemId: string;
-    readonly partId: string;
-    readonly mode: "quickLook" | "open";
-  }) => Promise<DesktopAttachmentResult>;
-  readonly saveAttachment: (input: {
-    readonly itemId: string;
-    readonly partId: string;
-  }) => Promise<DesktopAttachmentResult>;
 }
 
 declare global {
@@ -160,50 +172,7 @@ export function saveAsDownload(content: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
 }
 
-async function triggerBrowserAttachmentDownload(
-  itemId: string,
-  partId: string,
-): Promise<DesktopAttachmentResult> {
-  try {
-    const res = await fetch(
-      `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}`,
-    );
-    if (!res.ok) return { ok: false, error: "Attachment not downloaded yet" };
-    const rawName = res.headers.get("x-airdust-filename") ?? "attachment";
-    let filename = rawName;
-    try {
-      filename = decodeURIComponent(rawName);
-    } catch {
-      filename = rawName;
-    }
-    saveAsDownload(await res.blob(), filename);
-    return { ok: true, filename };
-  } catch {
-    return { ok: false, error: "Could not download attachment" };
-  }
-}
-
-/** Opens or Quick Looks a mail attachment through the Electron main process. */
-export async function openDesktopAttachment(
-  itemId: string,
-  partId: string,
-  mode: "quickLook" | "open",
-): Promise<DesktopAttachmentResult> {
-  const api = desktopBridge();
-  if (api !== undefined) {
-    return api.openAttachment({ itemId, partId, mode });
-  }
-  return triggerBrowserAttachmentDownload(itemId, partId);
-}
-
-/** Saves a mail attachment into the user's Downloads folder and reveals it in Finder. */
-export async function saveDesktopAttachment(
-  itemId: string,
-  partId: string,
-): Promise<DesktopAttachmentResult> {
-  const api = desktopBridge();
-  if (api !== undefined) {
-    return api.saveAttachment({ itemId, partId });
-  }
-  return triggerBrowserAttachmentDownload(itemId, partId);
+/** What the desktop app can do with the file of a mail or chat message. */
+export function desktopFiles(): DesktopFilesApi | undefined {
+  return desktopBridge();
 }

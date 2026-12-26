@@ -34,7 +34,7 @@ export function formatHour(hour: number): string {
 /** Formats a byte count into a short KB/MB label. */
 export function formatBytesLabel(bytes: number): string {
   if (bytes >= 1_048_576) {
-    return `${(bytes / 1_048_576).toFixed(1)} MB`;
+    return `${String(Number((bytes / 1_048_576).toFixed(1)))} MB`;
   }
   return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
 }
