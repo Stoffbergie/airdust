@@ -179,6 +179,8 @@ export const MailReplyTargets = Schema.Struct({
   replyAllTo: Schema.String,
   replyAllCc: Schema.String,
   replyAllCount: Schema.Number,
+  /** What the reply is called unless the user changes it, such as "Re: Q4 runway numbers". */
+  subject: Schema.String,
   /** The message is not on this Mac, so whom it asks to answer and who else got it is unknown. */
   isSenderOnly: Schema.optional(Schema.Boolean),
 });
@@ -236,7 +238,10 @@ export const MailThreadDetail = Schema.Struct({
       time: Schema.String,
       body: Schema.String,
       account: Schema.String,
-      recipients: Schema.optional(Schema.String),
+      to: Schema.String,
+      cc: Schema.String,
+      bcc: Schema.String,
+      subject: Schema.optional(Schema.String),
       stagedNoSend: Schema.Boolean,
       outboxState: Schema.optional(Schema.String),
       reason: Schema.optional(Schema.String),

@@ -1,9 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { ChatMembersView } from "@airdust/contracts";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
-import { buildSenderVisual } from "../adapters/teams/teamsParser.ts";
 import { readLatestPresence } from "./peoplePresence.ts";
 import { readPictureUrls, SELF_PERSON } from "./personPictures.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";

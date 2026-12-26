@@ -2,12 +2,12 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { InboxPlace } from "@airdust/contracts";
-
 import {
   formatMailAddresses,
   type MailAddress,
   requireMailAddresses,
-} from "../outbox/mailAddresses.ts";
+} from "@airdust/shared/mailAddresses";
+
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import type { MessageText } from "../outbox/writtenContent.ts";
@@ -177,6 +177,23 @@ function requireSomeone(...lists: ReadonlyArray<ReadonlyArray<MailAddress>>): vo
   if (lists.every((list) => list.length === 0)) throw new Error("Add at least one recipient");
 }
 
+/** Validates To, Cc and Bcc and refuses a mail unless at least one valid address is named. */
+export function validateMailRecipients(recipients: {
+  readonly to: string;
+  readonly cc?: string | undefined;
+  readonly bcc?: string | undefined;
+}): {
+  readonly to: Array<MailAddress>;
+  readonly cc: Array<MailAddress>;
+  readonly bcc: Array<MailAddress>;
+} {
+  const to = requireMailAddresses(recipients.to);
+  const cc = requireMailAddresses(recipients.cc ?? "");
+  const bcc = requireMailAddresses(recipients.bcc ?? "");
+  requireSomeone(to, cc, bcc);
+  return { to, cc, bcc };
+}
+
 /** Stages a mail reply into the durable `outbox` (strictly no-send when `allowSend = false`). */
 export function stageMailReply(
   store: StoreDb,
@@ -189,6 +206,7 @@ export function stageMailReply(
       readonly accountAddress: string;
       readonly to: string;
       readonly cc: string;
+      readonly bcc: string;
       readonly subject: string;
       readonly inReplyTo?: string | undefined;
       readonly references: string;
@@ -198,9 +216,7 @@ export function stageMailReply(
       readonly original?: OutgoingFile | undefined;
     },
 ): { readonly outboxId: string; readonly state: string } {
-  const to = requireMailAddresses(options.to);
-  requireSomeone(to);
-  const cc = requireMailAddresses(options.cc);
+  const { to, cc, bcc } = validateMailRecipients(options);
   const opId = `mail-reply-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const messageId = buildStampedMessageId(options.accountAddress);
   return store.transaction(() => {
@@ -214,7 +230,8 @@ export function stageMailReply(
         ...options,
         to: formatMailAddresses(to),
         cc: formatMailAddresses(cc),
-        recipients: formatMailAddresses([...to, ...cc]),
+        bcc: formatMailAddresses(bcc),
+        recipients: formatMailAddresses([...to, ...cc, ...bcc]),
         messageId,
       },
     });

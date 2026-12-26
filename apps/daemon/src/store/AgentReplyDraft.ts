@@ -2,12 +2,12 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { MailReplyTargets } from "@airdust/contracts";
+import { type MailAddress, parseMailAddresses } from "@airdust/shared/mailAddresses";
 import { findShownMessage } from "@airdust/shared/mailMessageId";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import { type MailAddress, parseMailAddresses } from "../outbox/mailAddresses.ts";
-import { isKnownCorrespondent, toReplySubject } from "../outbox/outboxPolicy.ts";
-import { queryReplyTargets, queryReplyThreading } from "../outbox/replyContext.ts";
+import { isKnownCorrespondent } from "../outbox/outboxPolicy.ts";
+import { queryReplyTargets, queryReplyThreading, toReplySubject } from "../outbox/replyContext.ts";
 import { insertDraftInboxRow } from "./draftInboxRow.ts";
 import {
   type AuthoredMailMessage,

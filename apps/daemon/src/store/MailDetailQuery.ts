@@ -73,8 +73,13 @@ function queryStagedMailReplies(
     const parsed = parseJsonSafe<{
       readonly body?: string;
       readonly recipients?: string;
+      readonly to?: string;
+      readonly cc?: string;
+      readonly bcc?: string;
+      readonly subject?: string;
       readonly attachments?: unknown;
     }>(r.payload_json, {});
+    const { to = parsed.recipients ?? "", cc = "", bcc = "" } = parsed;
     const acc = sqlGet<{ readonly label: string; readonly display_name: string }>(
       db,
       `SELECT label, display_name FROM accounts WHERE id = ?`,
@@ -88,7 +93,10 @@ function queryStagedMailReplies(
       time: formatOutboxStatusLabel(r.state, r.provider_ref),
       body: parsed.body || listFileNames(parsed),
       account: r.account_address,
-      recipients: parsed.recipients,
+      to,
+      cc,
+      bcc,
+      subject: parsed.subject || undefined,
       stagedNoSend: r.state === "staged_no_send",
       outboxState: r.state,
       reason: saysWhy ? (r.provider_ref ?? undefined) : undefined,

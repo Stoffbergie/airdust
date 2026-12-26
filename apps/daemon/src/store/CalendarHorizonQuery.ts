@@ -10,8 +10,8 @@ import {
   layoutCalendarDayEvents,
 } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { buildSenderVisual } from "../adapters/teams/teamsParser.ts";
 import { sliceEventByDay, startOfDay, toWallClock } from "./calendarDaySlices.ts";
 import { queryCalendarEvent } from "./CalendarQueries.ts";
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";

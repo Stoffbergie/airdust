@@ -1,3 +1,5 @@
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
+
 import { decodeLosslessBlob } from "../../store/blobCodec.ts";
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
@@ -6,7 +8,6 @@ import { chatBodyToSearchText, chatBodyToText } from "../chatBody.ts";
 import { refreshChatInboxRow } from "../chatInboxProjection.ts";
 import { UNNAMED_PERSON } from "../chatMessage.ts";
 import { UNNAMED_FLAG } from "../chatMessageStore.ts";
-import { buildSenderVisual } from "../teams/teamsParser.ts";
 import {
   asRecord,
   asString,

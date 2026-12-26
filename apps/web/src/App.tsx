@@ -42,6 +42,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       openedMessageId={ws.inspectedHistoryId}
       pickCount={ws.pickCount}
       onRetryMailDetail={ws.retryMailDetail}
+      contacts={ws.contacts}
       rsvpHorizon={ws.rsvpHorizon}
       fixedNowMs={ws.snapshot?.mode === "local-fixtures" ? ws.nowMs : undefined}
       drafts={ws.drafts}

@@ -102,6 +102,8 @@ export interface StageMailReplyInput {
   readonly written?: WrittenText | undefined;
   readonly to?: string | undefined;
   readonly cc?: string | undefined;
+  readonly bcc?: string | undefined;
+  readonly subject?: string | undefined;
   readonly replyToItemId?: string | undefined;
   readonly replyMode?: ReplyMode | undefined;
   readonly withSignature?: boolean | undefined;

@@ -1,12 +1,13 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeCrypto from "node:crypto";
 
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
+
 import { followNewUid } from "../../store/CalendarAttachedItems.ts";
 import { rememberArrivedMeetings } from "../../store/MeetingOverlay.ts";
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { storeAccountsWithNames } from "../returningAccountNames.ts";
-import { buildSenderVisual } from "../teams/teamsParser.ts";
 import type { EventKitExportedEvent, EventKitReadResult } from "./eventKitBridge.ts";
 import { classifyCalendarTone, upsertEventKitCalendarAccount } from "./eventKitProjection.ts";
 import { toInviteId } from "./inviteInbox.ts";

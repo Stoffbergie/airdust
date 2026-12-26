@@ -4,7 +4,7 @@ import { useRef } from "react";
 import type { DraftText } from "../lib/draftText.ts";
 import { useFollowedMessage } from "../lib/openedMessage.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
-import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
+import type { ContactSuggestionView, InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { MailActionHeader } from "./MailActionHeader.tsx";
 import { MailConversation } from "./MailConversation.tsx";
 import { MailReplyBar, type MailReplyTarget } from "./MailReplyBar.tsx";
@@ -25,7 +25,9 @@ interface MailDetailPaneProps {
   readonly onToggleFlag: (id: string) => void;
   readonly onForward: (id: string, itemId?: string) => void;
   readonly onOpenSnooze: () => void;
-  readonly replyActions: StagedReplyActions;
+  readonly replyActions: StagedReplyActions & {
+    readonly contacts: ReadonlyArray<ContactSuggestionView>;
+  };
   readonly onSendReply: (text: DraftText, target: MailReplyTarget) => Promise<boolean>;
 }
 
@@ -87,9 +89,7 @@ export function MailDetailPane({
         onDelete={() => onDelete(item.id)}
         onCopyRef={() => void handleCopyRef()}
         onSettle={() => onSettle(item.id)}
-        onRestoreToInbox={
-          onRestoreToInbox !== undefined ? () => onRestoreToInbox(item.id) : undefined
-        }
+        onRestoreToInbox={onRestoreToInbox && (() => onRestoreToInbox(item.id))}
         onToggleFlag={() => onToggleFlag(item.id)}
         onOpenSnooze={onOpenSnooze}
       />
@@ -110,9 +110,8 @@ export function MailDetailPane({
         messageToAnswerId={messageToAnswerId}
         isOpenedGone={detailLoaded && !isOpenedKnown && !isFolderRow}
         accountAddress={accountAddress}
-        allowSend={replyActions.allowSend}
+        {...replyActions}
         inputRef={composerRef}
-        onEnableSend={replyActions.onEnableSend}
         onSendReply={onSendReply}
       />
     </main>

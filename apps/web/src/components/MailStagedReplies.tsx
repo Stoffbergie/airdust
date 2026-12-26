@@ -1,5 +1,7 @@
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
+import { labelRecipients } from "@airdust/shared/mailRecipients";
+
 import {
   describeHeldMail,
   type HeldState,
@@ -30,6 +32,7 @@ type StagedReply = MailThreadDetail["stagedReplies"][number];
 
 interface StagedReplyProps {
   readonly inboxId: string;
+  readonly threadSubject: string;
   readonly reply: StagedReply;
   readonly actions: StagedReplyActions;
   readonly viewportRef: RefObject<HTMLElement | null>;
@@ -147,18 +150,27 @@ function StagedReplyButtons({
   );
 }
 
-function describeRoute({ recipients, account }: StagedReply, hasMoreAccounts: boolean): string {
+function describeRoute(reply: StagedReply, hasMoreAccounts: boolean): string {
   const parts = [
-    recipients === undefined ? "" : describeTypedRecipients(recipients),
-    hasMoreAccounts ? `via ${account}` : "",
+    reply.to !== "" ? describeTypedRecipients(reply.to) : "",
+    reply.cc !== "" ? `cc ${describeTypedRecipients(reply.cc).slice(3)}` : "",
+    reply.bcc !== "" ? `bcc ${describeTypedRecipients(reply.bcc).slice(3)}` : "",
+    hasMoreAccounts ? `via ${reply.account}` : "",
   ];
   return parts.filter((part) => part !== "").join(" · ");
+}
+
+function isEditedSubject(subject: string | undefined, threadSubject: string): boolean {
+  if (subject === undefined || subject.length === 0) return false;
+  const replySubject = /^re:/i.test(threadSubject) ? threadSubject : `Re: ${threadSubject}`;
+  return subject !== threadSubject && subject !== replySubject;
 }
 
 function StagedReplyEntry(props: StagedReplyProps) {
   const { reply, actions, viewportRef } = props;
   const departure = useDeparture(reply);
   const route = describeRoute(reply, actions.hasMoreAccounts);
+  const hasEditedSubject = isEditedSubject(reply.subject, props.threadSubject);
   const actionsRef = useRef<HTMLDivElement>(null);
   useVisibleReplyUndo(reply.id, reply.outboxState === "pending_undo", actionsRef, viewportRef);
   const problem =
@@ -173,9 +185,15 @@ function StagedReplyEntry(props: StagedReplyProps) {
       when={describeProgress(reply, departure, actions.isOffline)}
     >
       {route !== "" && (
-        <p title={reply.recipients} className="truncate text-[13px] leading-[22px] text-ink-muted">
+        <p
+          title={labelRecipients(reply)}
+          className="truncate text-[13px] leading-[22px] text-ink-muted"
+        >
           {route}
         </p>
+      )}
+      {hasEditedSubject && (
+        <p className="mt-0.5 text-[13px] font-medium text-ink-secondary">{reply.subject}</p>
       )}
       <p className="mt-0.5 text-[15px] leading-6 tracking-[-0.003em] whitespace-pre-wrap text-ink">
         {reply.body}
@@ -197,6 +215,7 @@ function StagedReplyEntry(props: StagedReplyProps) {
 /** Replies that wait to go out or were not sent, in the shape of the mails they follow. */
 export function MailStagedReplies(props: {
   readonly inboxId: string;
+  readonly threadSubject: string;
   readonly replies: ReadonlyArray<StagedReply>;
   readonly actions: StagedReplyActions;
   readonly viewportRef: RefObject<HTMLElement | null>;
@@ -205,6 +224,7 @@ export function MailStagedReplies(props: {
     <StagedReplyEntry
       key={reply.id}
       inboxId={props.inboxId}
+      threadSubject={props.threadSubject}
       reply={reply}
       actions={props.actions}
       viewportRef={props.viewportRef}

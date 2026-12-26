@@ -1,10 +1,11 @@
 import type { WrittenText } from "@airdust/contracts";
+import { requireMailAddresses } from "@airdust/shared/mailAddresses";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { requireMailAddresses } from "./mailAddresses.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
+import { toReplySubject } from "./replyContext.ts";
 import { readWritten } from "./writtenContent.ts";
 
 /** Claimed outbox row handed to a transport outside the `BEGIN IMMEDIATE` transaction. */
@@ -178,19 +179,15 @@ function buildLegacyReplyPayload(
   };
 }
 
-/** Prefixes `Re:` unless the subject already carries it. */
-export function toReplySubject(subject: string): string {
-  return /^re:/i.test(subject) ? subject : `Re: ${subject}`;
-}
-
 function buildMailReplyPayload(
   store: StoreDb,
   row: ClaimedOutboxRow,
-): Pick<NormalizedMailPayload, "to" | "cc" | "subject" | "inReplyTo" | "references"> {
+): Pick<NormalizedMailPayload, "to" | "cc" | "bcc" | "subject" | "inReplyTo" | "references"> {
   if (typeof row.payload["to"] !== "string") return buildLegacyReplyPayload(store, row);
   return {
     to: payloadAddresses(row, "to"),
     cc: payloadAddresses(row, "cc"),
+    bcc: payloadAddresses(row, "bcc"),
     subject: payloadText(row, "subject"),
     inReplyTo: payloadText(row, "inReplyTo") || undefined,
     references: payloadText(row, "references") || undefined,

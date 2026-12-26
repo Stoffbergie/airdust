@@ -1,0 +1,99 @@
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Check, ChevronDown } from "lucide-react";
+
+import type { MailReplyTargets } from "@airdust/contracts";
+import type { MailAddress } from "@airdust/shared/mailAddresses";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
+
+import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
+import { listPeople, shortNames } from "../lib/replyPeople.ts";
+import type { ReplyMode } from "../lib/savedDrafts.ts";
+import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
+import { AvatarBadge } from "./ui/avatar-badge.tsx";
+
+const MAX_FACES = 3;
+
+function Faces(props: {
+  readonly people: ReadonlyArray<MailAddress>;
+  readonly contacts: ReadonlyArray<ContactSuggestionView>;
+}) {
+  return (
+    <span className="inline-flex shrink-0">
+      {props.people.slice(0, MAX_FACES).map(({ name, address }, index) => {
+        const email = address.toLowerCase();
+        const contact = props.contacts.find((entry) => entry.email.toLowerCase() === email);
+        const face = contact ?? buildSenderVisual(name || address);
+        return (
+          <span
+            key={address}
+            className={`rounded-full bg-[var(--sheet-canvas)] p-px ${index === 0 ? "" : "-ml-3"}`}
+          >
+            <AvatarBadge
+              size="sm"
+              initials={face.initials}
+              tint={face.tint}
+              avatarUrl={contact?.avatarUrl}
+              senderEmail={address}
+            />
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** Chooses between everyone who got a mail and only the one it is from. */
+export function ReplyRecipientMenu(props: {
+  readonly label: string;
+  readonly targets: MailReplyTargets;
+  readonly replyMode: ReplyMode;
+  readonly contacts: ReadonlyArray<ContactSuggestionView>;
+  readonly onChange: (mode: "all" | "single") => void;
+}) {
+  const { targets, contacts } = props;
+  const everyone = listPeople(targets.replyAllTo, targets.replyAllCc);
+  const sender = listPeople(targets.reply);
+  const choices = [
+    { mode: "all", label: "Everyone", people: everyone },
+    { mode: "single", label: `Just ${shortNames(sender).join(", ")}`, people: sender },
+  ] as const;
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-label={`Who gets this reply: ${props.label}`}
+        className="airdust-press inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink/6 px-2.5 font-semibold text-ink outline-none hover:bg-ink/12 data-[open]:bg-ink/12"
+      >
+        {props.label}
+        <ChevronDown size={13} strokeWidth={2.2} aria-hidden="true" />
+      </MenuTrigger>
+      <MenuContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        collisionPadding={12}
+        className={`w-[236px] p-[5px] ${COMPOSER_POPOVER}`}
+      >
+        <MenuRadioGroup
+          value={props.replyMode}
+          onValueChange={(mode) => props.onChange(mode === "single" ? "single" : "all")}
+        >
+          {choices.map((choice) => (
+            <MenuRadioItem
+              key={choice.mode}
+              value={choice.mode}
+              label={choice.label}
+              closeOnSelect
+              className="flex h-9 cursor-pointer items-center gap-2.5 rounded-[9px] px-1.5 text-[14px] font-medium text-ink outline-none data-[highlighted]:bg-soft"
+            >
+              <Faces people={choice.people} contacts={contacts} />
+              <span className="min-w-0 flex-1 truncate">{choice.label}</span>
+              {choice.mode === props.replyMode && (
+                <Check size={15} strokeWidth={2.2} className="mr-1 shrink-0" aria-hidden="true" />
+              )}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
+  );
+}
