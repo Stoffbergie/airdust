@@ -144,6 +144,9 @@ function OpenModal(props: WorkspaceModalsProps) {
           fixedNowMs={props.daemonMode === "local-fixtures" ? props.nowMs : undefined}
           revision={props.revision}
           calendars={{ accounts: props.accounts, hiddenAccountIds: props.hiddenAccountIds }}
+          isCalendarRead={props.sources.some(
+            ({ id, configured }) => id === "calendar" && configured,
+          )}
           onClose={props.onClose}
           onPick={(label, wakeAt) => {
             props.onSnoozeCurrent(label, wakeAt);

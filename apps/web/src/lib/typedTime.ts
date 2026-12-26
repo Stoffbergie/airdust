@@ -1,11 +1,17 @@
 // @effect-diagnostics globalDate:off
 import { addDays, parseDateKey, toDateKey } from "./calendarDates.ts";
-import { addMinutes, type DayTime, findNextHalfHour, MINUTES_PER_DAY } from "./dayTime.ts";
+import {
+  addMinutes,
+  type DayTime,
+  findNextHalfHour,
+  isPast,
+  MINUTES_PER_DAY,
+  toDayTime,
+  toShownTime,
+} from "./dayTime.ts";
+import type { Clock } from "./useClock.ts";
 
-const MORNING = 9 * 60;
-const AFTERNOON = 14 * 60;
-const EVENING = 18 * 60;
-const TONIGHT = 19 * 60;
+const MINUTE_MS = 60_000;
 const NOON = 12 * 60;
 
 const MONTH_NAMES =
@@ -14,202 +20,236 @@ const WEEKDAY_NAMES =
   "(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)";
 const MONTH_KEYS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
 const WEEKDAY_KEYS = "sun mon tue wed thu fri sat".split(" ");
-const CLOCK = "(\\d{1,2})(?:[:.](\\d{2}))? ?(am|pm)?";
+const DAY_NUMBER = "(\\d{1,2})(?:st|nd|rd|th)?";
+const YEAR = "(?:,? (20\\d{2})(?![:.\\d]| ?[ap]m\\b))?";
 
-/** What the words about time say. Only what is said is filled in. */
-interface Reading {
-  readonly dateKey?: string | undefined;
-  readonly startMinutes?: number | undefined;
-}
+const WEEKDAY = new RegExp(`\\b(?:this |(next ))?${WEEKDAY_NAMES}\\b`);
+const NEXT_WEEK = /\bnext week\b/;
+const PART_OF_DAY = /\b(?:in the )?(morning|afternoon|evening|night)\b/;
+const HOURS_FROM_NOW =
+  /\bin (half an|an?|\d{1,3}(?:[.,]\d+)?) ?(?:hours?|hrs?|h)(?![a-z])(?:( and a half)\b| ?(?:and )?(\d{1,2}) ?(?:minutes?|mins?|m)?\b)?/;
+const MINUTES_FROM_NOW = /\bin (an?|\d{1,4}) ?(?:minutes?|mins?)\b/;
+const CLOCK_WITH_HALF = /(?:\bat |@ ?|\b)(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)\b/;
+const CLOCK_WITH_MINUTES = /(?:\bat |@ ?|\b)(\d{1,2})[:.](\d{2})\b/;
+const NOON_WORD = /\bnoon\b/;
+const ONLY_A_CLOCK = /^(\d{1,2})(\d{2})?$/;
+const JOINING_WORDS = /\b(?:at|on|the)\b|[,@]/g;
+
+/** What a text says about something: nothing, a value, or what cannot be, such as `31 feb`. */
+type Said<T> = T | "impossible" | undefined;
 
 type Groups = ReadonlyArray<string | undefined>;
 
-interface Rule {
-  readonly pattern: RegExp;
-  /** Gives nothing when the words match but make no time, such as `31 feb`. */
-  readonly read: (groups: Groups, now: DayTime) => Reading | undefined;
+interface PartOfDay {
+  readonly from: number;
+  readonly until: number;
+  /** The time that is meant when no hour is said. */
+  readonly usual: number;
 }
+
+const PARTS_OF_DAY: Readonly<Record<string, PartOfDay>> = {
+  morning: { from: 0, until: NOON, usual: 9 * 60 },
+  afternoon: { from: NOON, until: 19 * 60, usual: 14 * 60 },
+  evening: { from: 17 * 60, until: MINUTES_PER_DAY, usual: 18 * 60 },
+  night: { from: 17 * 60, until: MINUTES_PER_DAY, usual: 19 * 60 },
+};
+
+/** Hands out a text in pieces. What is taken is gone, so no word counts twice. */
+function splitWords(text: string) {
+  let rest = text
+    .toLowerCase()
+    .replaceAll(/\s+/g, " ")
+    .replace(/\btonight\b/, "today night")
+    .replace(/\bthis (?=morning|afternoon|evening)/, "today ");
+  return {
+    take: (pattern: RegExp): Groups | undefined => {
+      const match = pattern.exec(rest);
+      if (match === null) return undefined;
+      rest = `${rest.slice(0, match.index)},${rest.slice(match.index + match[0].length)}`;
+      return match.slice(1);
+    },
+    /** What was not taken, without the words that only join the others. */
+    readRest: () => rest.replaceAll(JOINING_WORDS, " ").trim(),
+  };
+}
+
+type Words = ReturnType<typeof splitWords>;
 
 function findDateInMonth(year: number, monthIndex: number, day: number): string | undefined {
   const dateKey = toDateKey(Date.UTC(year, monthIndex, day), true);
   return parseDateKey(dateKey).day === day ? dateKey : undefined;
 }
 
-function firstFrom(
-  today: string,
-  candidates: ReadonlyArray<string | undefined>,
-): Reading | undefined {
-  const dateKey = candidates.find((candidate) => candidate !== undefined && candidate >= today);
-  return dateKey === undefined ? undefined : { dateKey };
+function firstFrom(today: string, candidates: ReadonlyArray<string | undefined>): Said<string> {
+  return candidates.find((date) => date !== undefined && date >= today) ?? "impossible";
 }
 
-function readDateInYear(dayText = "", monthText = "", today: string): Reading | undefined {
-  const { year } = parseDateKey(today);
-  const monthIndex = MONTH_KEYS.indexOf(monthText.slice(0, 3).toLowerCase());
-  const comingYears = [year, year + 1, year + 2, year + 3, year + 4];
+function readDate(day: string | undefined, month = "", year: string | undefined, today: string) {
+  const thisYear = parseDateKey(today).year;
+  const years =
+    year === undefined ? [0, 1, 2, 3, 4].map((later) => thisYear + later) : [Number(year)];
+  const monthIndex = MONTH_KEYS.indexOf(month.slice(0, 3));
   return firstFrom(
     today,
-    comingYears.map((candidate) => findDateInMonth(candidate, monthIndex, Number(dayText))),
+    years.map((candidate) => findDateInMonth(candidate, monthIndex, Number(day))),
   );
 }
 
-function readDayOfMonth(dayText = "", today: string): Reading | undefined {
+function readDayOfMonth(day: string | undefined, today: string): Said<string> {
   const { year, monthIndex } = parseDateKey(today);
   return firstFrom(
     today,
-    [0, 1, 2].map((months) => findDateInMonth(year, monthIndex + months, Number(dayText))),
+    [0, 1, 2].map((months) => findDateInMonth(year, monthIndex + months, Number(day))),
   );
 }
 
+function toCount(text = ""): number {
+  if (text === "half an") return 0.5;
+  return /^an?$/.test(text) ? 1 : Number(text.replace(",", "."));
+}
+
+const DAY_RULES: ReadonlyArray<{
+  readonly pattern: RegExp;
+  readonly read: (groups: Groups, today: string) => Said<string>;
+}> = [
+  {
+    pattern: new RegExp(`\\b${DAY_NUMBER}(?: of)? ${MONTH_NAMES}\\b${YEAR}`),
+    read: ([day, month, year], today) => readDate(day, month, year, today),
+  },
+  {
+    pattern: new RegExp(`\\b${MONTH_NAMES} ${DAY_NUMBER}\\b(?![:.]\\d)${YEAR}`),
+    read: ([month, day, year], today) => readDate(day, month, year, today),
+  },
+  {
+    pattern: /\b(\d{1,2})(?:st|nd|rd|th)\b/,
+    read: ([day], today) => readDayOfMonth(day, today),
+  },
+  {
+    pattern: /\bin (\d{1,3}|an?) (day|week)s?\b/,
+    read: ([count, unit], today) => addDays(today, toCount(count) * (unit === "week" ? 7 : 1)),
+  },
+  { pattern: /\bday after tomorrow\b/, read: (_, today) => addDays(today, 2) },
+  { pattern: /\btomorrow\b/, read: (_, today) => addDays(today, 1) },
+  { pattern: /\btoday\b/, read: (_, today) => today },
+];
+
+function findWeekday(name = ""): number {
+  return WEEKDAY_KEYS.indexOf(name.slice(0, 3));
+}
+
 /** `friday` is the first one after today, `next friday` the one in the week after this one. */
-function readWeekday(nextText: string | undefined, name = "", today: string): Reading {
+function readWeekday([nextText, name]: Groups, today: string): string {
   const { weekday } = parseDateKey(today);
-  const wanted = WEEKDAY_KEYS.indexOf(name.slice(0, 3).toLowerCase());
-  const daysAhead = (wanted - weekday + 7) % 7 || 7;
+  const daysAhead = (findWeekday(name) - weekday + 7) % 7 || 7;
   const daysLeftInWeek = (7 - weekday) % 7;
   const isThisWeek = daysAhead <= daysLeftInWeek;
-  return {
-    dateKey: addDays(today, nextText !== undefined && isThisWeek ? daysAhead + 7 : daysAhead),
-  };
+  return addDays(today, nextText !== undefined && isThisWeek ? daysAhead + 7 : daysAhead);
 }
 
-function toCount(text = ""): number {
-  return /^half/i.test(text) ? 0.5 : Number(text) || 1;
+function readDayNextWeek(weekday: Groups | undefined, today: string): string {
+  const monday = addDays(today, (8 - parseDateKey(today).weekday) % 7 || 7);
+  return weekday === undefined ? monday : addDays(monday, (findWeekday(weekday[1]) + 6) % 7);
 }
 
-function toLength(countText: string | undefined, unit = ""): number {
-  return Math.round(toCount(countText) * (/^h/i.test(unit) ? 60 : 1));
+/** Reads which day is meant. Two days that are not the same one make no day. */
+function readDay(words: Words, today: string): Said<string> {
+  const said = DAY_RULES.flatMap(({ pattern, read }) => {
+    const groups = words.take(pattern);
+    return groups === undefined ? [] : [read(groups, today)];
+  });
+  const isNextWeek = words.take(NEXT_WEEK) !== undefined;
+  const weekday = words.take(WEEKDAY);
+  if (said.length + Number(isNextWeek) > 1) return "impossible";
+  if (isNextWeek) return readDayNextWeek(weekday, today);
+  const [date] = said;
+  if (weekday === undefined || date === "impossible") return date;
+  if (date === undefined) return readWeekday(weekday, today);
+  return parseDateKey(date).weekday === findWeekday(weekday[1]) ? date : "impossible";
 }
 
-function readFromNow(countText: string | undefined, unit: string | undefined, now: DayTime) {
-  const { dateKey, minutes } = addMinutes(now, toLength(countText, unit));
-  return { dateKey, startMinutes: minutes };
-}
-
-function toHour(hourText: string, meridiem: string | undefined): number {
+/** The hours that a number can stand for. From 1 to 7 is the afternoon when nothing else is said. */
+function listHours(hourText: string, half: string | undefined, part: PartOfDay | undefined) {
   const hour = Number(hourText);
-  if (/^p/i.test(meridiem ?? "")) return hour < 12 ? hour + 12 : hour;
-  if (/^a/i.test(meridiem ?? "")) return hour === 12 ? 0 : hour;
-  const isLikelyAfternoon = hour > 0 && hour < 8 && !hourText.startsWith("0");
-  return isLikelyAfternoon ? hour + 12 : hour;
-}
-
-/** Reads a time on the clock. From 1 to 7 without `am` or a leading zero is the afternoon. */
-function readClock(hourText = "", minuteText = "0", meridiem?: string): number | undefined {
-  const minutes = Number(minuteText);
-  const hour = toHour(hourText, meridiem);
-  return hour > 23 || minutes > 59 ? undefined : hour * 60 + minutes;
-}
-
-function readStart([hour, minute, meridiem]: Groups): Reading | undefined {
-  const startMinutes = readClock(hour, minute, meridiem);
-  return startMinutes === undefined ? undefined : { startMinutes };
-}
-
-const DAY_RULES: ReadonlyArray<Rule> = [
-  {
-    pattern: new RegExp(
-      `\\b(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH_NAMES}\\b`,
-      "i",
-    ),
-    read: ([day, month], now) => readDateInYear(day, month, now.dateKey),
-  },
-  {
-    pattern: new RegExp(`\\b(?:on )?${MONTH_NAMES} (\\d{1,2})(?:st|nd|rd|th)?\\b(?![:.]\\d)`, "i"),
-    read: ([month, day], now) => readDateInYear(day, month, now.dateKey),
-  },
-  {
-    pattern: /\b(?:on )?the (\d{1,2})(?:st|nd|rd|th)\b/i,
-    read: ([day], now) => readDayOfMonth(day, now.dateKey),
-  },
-  {
-    pattern: /\bin (\d{1,3}|an?|half an) ?(min(?:ute)?s?|h(?:ou)?rs?|h)\b/i,
-    read: ([count, unit], now) => readFromNow(count, unit, now),
-  },
-  {
-    pattern: /\bin (\d{1,3}|an?) (day|week)s?\b/i,
-    read: ([count, unit], now) => ({
-      dateKey: addDays(now.dateKey, toCount(count) * (/^w/i.test(unit ?? "") ? 7 : 1)),
-    }),
-  },
-  {
-    pattern: /\bnext week\b/i,
-    read: (_, now) => ({
-      dateKey: addDays(now.dateKey, (8 - parseDateKey(now.dateKey).weekday) % 7 || 7),
-    }),
-  },
-  {
-    pattern: /\btonight\b/i,
-    read: (_, now) => ({ dateKey: now.dateKey, startMinutes: TONIGHT }),
-  },
-  { pattern: /\btoday\b/i, read: (_, now) => ({ dateKey: now.dateKey }) },
-  { pattern: /\btomorrow\b/i, read: (_, now) => ({ dateKey: addDays(now.dateKey, 1) }) },
-  {
-    pattern: new RegExp(`\\b(?:on )?(next )?${WEEKDAY_NAMES}\\b`, "i"),
-    read: ([next, name], now) => readWeekday(next, name, now.dateKey),
-  },
-];
-
-const PART_OF_DAY_RULES: ReadonlyArray<Rule> = [
-  { pattern: /\bmorning\b/i, read: () => ({ startMinutes: MORNING }) },
-  { pattern: /\bafternoon\b/i, read: () => ({ startMinutes: AFTERNOON }) },
-  { pattern: /\bevening\b/i, read: () => ({ startMinutes: EVENING }) },
-];
-
-const CLOCK_RULES: ReadonlyArray<Rule> = [
-  { pattern: new RegExp(`(?:\\bat |@ ?)${CLOCK}\\b`, "i"), read: readStart },
-  { pattern: /\b(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)\b/i, read: readStart },
-  { pattern: /\b(\d{1,2}):(\d{2})\b/, read: readStart },
-  { pattern: /\b(?:at )?noon\b/i, read: () => ({ startMinutes: NOON }) },
-];
-
-interface Scan {
-  /** The text with what is understood blanked out, so no word counts twice. */
-  readonly rest: string;
-  readonly found: Reading;
-}
-
-function applyFirst(scan: Scan, rules: ReadonlyArray<Rule>, now: DayTime): Scan {
-  for (const { pattern, read } of rules) {
-    const match = pattern.exec(scan.rest);
-    const reading = match === null ? undefined : read(match.slice(1), now);
-    if (match === null || reading === undefined) continue;
-    const end = match.index + match[0].length;
-    return {
-      rest: scan.rest.slice(0, match.index) + " ".repeat(match[0].length) + scan.rest.slice(end),
-      found: { ...scan.found, ...reading },
-    };
+  if (half !== undefined) {
+    const isOnClock = hour >= 1 && hour <= 12;
+    return isOnClock ? [(hour % 12) + (half === "pm" ? 12 : 0)] : [];
   }
-  return scan;
+  if (hour > 12 || hourText.startsWith("0")) return [hour];
+  if (part !== undefined) return [hour, hour + 12];
+  return [hour > 0 && hour < 8 ? hour + 12 : hour];
 }
 
-function scanText(text: string, now: DayTime): Scan {
-  const withDay = applyFirst({ rest: text, found: {} }, DAY_RULES, now);
-  const hasDay = withDay.found.dateKey !== undefined;
-  const withPart = hasDay ? applyFirst(withDay, PART_OF_DAY_RULES, now) : withDay;
-  return applyFirst(withPart, CLOCK_RULES, now);
+function readClock([hour = "", minute = "0", half]: Groups, part?: PartOfDay): Said<number> {
+  const { from, until } = part ?? { from: 0, until: MINUTES_PER_DAY };
+  if (Number(minute) > 59) return "impossible";
+  const times = listHours(hour, half, part).map((candidate) => candidate * 60 + Number(minute));
+  return times.find((time) => time >= from && time < until) ?? "impossible";
+}
+
+function readTime(words: Words, part: PartOfDay | undefined): Said<number> {
+  const said = words.take(CLOCK_WITH_HALF) ?? words.take(CLOCK_WITH_MINUTES);
+  if (said !== undefined) return readClock(said, part);
+  if (words.take(NOON_WORD) !== undefined) return NOON;
+  const rest = words.readRest();
+  const onlyClock = ONLY_A_CLOCK.test(rest) ? words.take(/(\d{1,2})(\d{2})?(?!\d)/) : undefined;
+  return onlyClock === undefined ? part?.usual : readClock(onlyClock, part);
+}
+
+function readMinutesFromNow(words: Words): number | undefined {
+  const hours = words.take(HOURS_FROM_NOW);
+  if (hours !== undefined) {
+    const [count, half, minutes] = hours;
+    const extra = half === undefined ? Number(minutes ?? 0) : 30;
+    return Math.round(toCount(count) * 60) + extra;
+  }
+  const minutes = words.take(MINUTES_FROM_NOW);
+  return minutes === undefined ? undefined : toCount(minutes[0]);
+}
+
+function readFromNow(words: Words, { nowMs, useUtc }: Clock): Said<DayTime> {
+  const minutes = readMinutesFromNow(words);
+  if (minutes === undefined) return undefined;
+  if (minutes === 0 || words.readRest() !== "") return "impossible";
+  return toDayTime(nowMs + minutes * MINUTE_MS, useUtc);
+}
+
+/** What a text says about the day and the time. Nothing when some of it is not understood. */
+function readDayAndTime(words: Words, today: string): Partial<DayTime> | undefined {
+  const dateKey = readDay(words, today);
+  const partName = words.take(PART_OF_DAY)?.[0] ?? "";
+  const minutes = readTime(words, PARTS_OF_DAY[partName]);
+  if (dateKey === "impossible" || minutes === "impossible") return undefined;
+  if (words.readRest() !== "") return undefined;
+  if (dateKey === undefined && minutes === undefined) return undefined;
+  const day = dateKey === undefined ? {} : { dateKey };
+  const time = minutes === undefined ? {} : { minutes };
+  return { ...day, ...time };
 }
 
 /** Reads a field that holds nothing but a time: `9`, `9:15`, `0915` or `3pm`. */
 export function readTypedClock(text: string): number | undefined {
-  const match = /^\s*(\d{1,2})(?:[:.]?(\d{2}))?\s*(am|pm)?\s*$/i.exec(text);
-  return match === null ? undefined : readClock(match[1], match[2], match[3]);
+  const match = /^\s*(\d{1,2})(?:[:.]?(\d{2}))?\s*(am|pm)?\s*$/.exec(text.toLowerCase());
+  const time = match === null ? undefined : readClock(match.slice(1));
+  return time === "impossible" ? undefined : time;
 }
 
 /**
- * Reads a line that is only about when. A number left over is the time, so `friday 3` works. What
- * is not said comes from `base`, and a time that is over today means tomorrow.
+ * Reads a line that is only about when, such as `friday 3` or `day after tomorrow at 9`. A word it
+ * does not know, or a day that cannot be, means no answer. What is not said comes from `base`, and
+ * a time that is over today means tomorrow.
  */
-export function readTypedMoment(text: string, now: DayTime, base: DayTime): DayTime | undefined {
-  const { rest, found } = scanText(text, now);
-  const typedMinutes = found.startMinutes ?? readTypedClock(rest);
-  if (found.dateKey === undefined && typedMinutes === undefined) return undefined;
-  const moment = {
-    dateKey: found.dateKey ?? base.dateKey,
-    minutes: typedMinutes ?? base.minutes,
-  };
-  const isOver = moment.dateKey === now.dateKey && moment.minutes <= now.minutes;
-  if (!isOver) return moment;
-  if (found.dateKey === undefined) return addMinutes(moment, MINUTES_PER_DAY);
-  return typedMinutes === undefined ? findNextHalfHour(now) : moment;
+export function readTypedMoment(text: string, clock: Clock, base: DayTime): DayTime | undefined {
+  const words = splitWords(text);
+  const fromNow = readFromNow(words, clock);
+  if (fromNow !== undefined) return fromNow === "impossible" ? undefined : fromNow;
+  const now = toDayTime(clock.nowMs, clock.useUtc);
+  const said = readDayAndTime(words, now.dateKey);
+  if (said === undefined) return undefined;
+  const moment = { ...base, ...said };
+  const isOverToday = moment.dateKey === now.dateKey && isPast(moment, clock);
+  if (isOverToday && said.dateKey === undefined) {
+    return toShownTime(addMinutes(moment, MINUTES_PER_DAY), clock);
+  }
+  if (isOverToday && said.minutes === undefined) return findNextHalfHour(now);
+  return toShownTime(moment, clock);
 }

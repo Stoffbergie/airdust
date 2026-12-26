@@ -13,6 +13,8 @@ export interface SnoozeSurroundings {
   readonly now: DayTime;
   readonly revision: number;
   readonly calendars: ShownCalendars;
+  /** False until the calendar was read, or when it may not be. Then no time is called free. */
+  readonly isCalendarRead: boolean;
 }
 
 /** One line about a time, in the parts the clash line takes. */
@@ -24,9 +26,19 @@ interface TimeStatus {
 }
 
 const QUIET_COLOR = "var(--ink-muted)";
+const NOTHING_TO_SAY: TimeStatus = { color: "transparent", label: "" };
+const STEP = 15;
+
+/** Shown when a typed line is no time. */
+export const TYPING_HINT = "Try “tomorrow 9:30” or “in 2 hours”";
 
 export function describeMoment({ dateKey, minutes }: DayTime, now: DayTime): string {
   return `${formatDayName(dateKey, now.dateKey)} ${formatMinutes(minutes)}`;
+}
+
+/** The first quarter still ahead on a day, in minutes after midnight. Late today it is tomorrow. */
+export function findEarliest(dateKey: string, now: DayTime): number {
+  return dateKey === now.dateKey ? (Math.floor(now.minutes / STEP) + 1) * STEP : 0;
 }
 
 /** The day of a chosen time: what is planned on it, and what to say about the time. */
@@ -34,8 +46,9 @@ export function readSnoozeDay(moment: DayTime, events: MonthEvents, around: Snoo
   const { clock, calendars } = around;
   const isKnown = typeof events !== "string";
   const blocks = isKnown ? listDayBlocks(events, moment.dateKey) : [];
-  const status = findStatusBeforeCalendar(moment, events, clock);
-  const clash = status === undefined ? findBlockAt(blocks, moment.minutes) : undefined;
+  const earlyStatus = findStatusBeforeCalendar(moment, events, clock);
+  const clash = earlyStatus === undefined ? findBlockAt(blocks, moment.minutes) : undefined;
+  const isFreeKnown = clash !== undefined || around.isCalendarRead;
   return {
     blocks,
     clash,
@@ -47,8 +60,11 @@ export function readSnoozeDay(moment: DayTime, events: MonthEvents, around: Snoo
       color: findEventColor(event, calendars),
     })),
     /** Set when nothing can be said about the calendar at that time. */
-    status,
-    freeFrom: clash === undefined ? undefined : findFreeFrom(blocks, moment.minutes),
+    status: earlyStatus ?? (isFreeKnown ? undefined : NOTHING_TO_SAY),
+    freeFrom:
+      clash === undefined || !around.isCalendarRead
+        ? undefined
+        : findFreeFrom(blocks, moment.minutes),
   };
 }
 
@@ -58,7 +74,7 @@ function findStatusBeforeCalendar(
   clock: Clock,
 ): TimeStatus | undefined {
   if (isPast(moment, clock)) return { color: QUIET_COLOR, label: "Already past" };
-  if (events === "loading") return { color: "transparent", label: "" };
+  if (events === "loading") return NOTHING_TO_SAY;
   if (events === "failed") return { color: QUIET_COLOR, label: "Your calendar did not load" };
   return undefined;
 }

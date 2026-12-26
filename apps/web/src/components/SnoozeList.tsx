@@ -4,12 +4,14 @@ import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import type { SnoozePresetView } from "@airdust/contracts";
 
 import { addDays, formatDayName } from "../lib/calendarDates.ts";
-import { type DayTime, formatMinutes, isPast, toDayTime } from "../lib/dayTime.ts";
+import { type DayTime, formatMinutes, isPast, onDay, toDayTime } from "../lib/dayTime.ts";
 import {
   describeMoment,
   describeTimeOnDay,
+  findEarliest,
   readSnoozeDay,
   type SnoozeSurroundings,
+  TYPING_HINT,
 } from "../lib/snoozeDay.ts";
 import { readTypedMoment } from "../lib/typedTime.ts";
 import { useMonthEvents } from "../lib/useSnoozeData.ts";
@@ -17,7 +19,6 @@ import { ClashLine } from "./ui/clash-line.tsx";
 import { DayTimeBar } from "./ui/day-time-bar.tsx";
 
 const MORNING = 9 * 60;
-const STEP = 15;
 const OWN_TIME = "own";
 const PICK_DATE = "pick-date";
 
@@ -46,7 +47,6 @@ function ChosenDay(props: {
   const { now } = around;
   const events = useMonthEvents(moment.dateKey, around.revision);
   const day = readSnoozeDay(moment, events, around);
-  const earliest = moment.dateKey === now.dateKey ? now.minutes + STEP : 0;
   return (
     <div className="border-t border-hairline bg-ink/3 px-[17px] pt-3 pb-2">
       <div className="mb-6 text-[13px] leading-[18px] font-semibold">
@@ -57,7 +57,8 @@ function ChosenDay(props: {
         blocks={day.bars}
         valueText={describeMoment(moment, now)}
         labels="time"
-        onChange={(minutes) => onMove({ ...moment, minutes: Math.max(earliest, minutes) })}
+        earliest={findEarliest(moment.dateKey, now)}
+        onChange={(minutes) => onMove(onDay(moment.dateKey, minutes))}
       />
       <ClashLine size="sm" {...describeTimeOnDay(moment.minutes, day, around)} />
     </div>
@@ -114,7 +115,7 @@ function listRows(
   dragged: DayTime | null,
 ): ReadonlyArray<SnoozeRow> {
   const { now, clock, presets } = props;
-  const typed = readTypedMoment(text, now, { dateKey: now.dateKey, minutes: MORNING });
+  const typed = readTypedMoment(text, clock, { dateKey: now.dateKey, minutes: MORNING });
   const own = dragged ?? typed;
   const words = text.trim().toLowerCase();
   const matching = presets.filter((preset) => preset.label.toLowerCase().includes(words));
@@ -202,7 +203,7 @@ export function SnoozeList(props: SnoozeListProps) {
         />
         {isUnclear && (
           <p role="status" className="flex h-[38px] items-center px-[11px] text-ink-muted">
-            Try “tomorrow 9:30” or “in 2 hours”
+            {TYPING_HINT}
           </p>
         )}
         <div id={listId} role="listbox" aria-label="Snooze until">

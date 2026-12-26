@@ -74,15 +74,16 @@ function describeDay(dateKey: string, eventCount: number): string {
 export function MonthGrid(props: MonthGridProps) {
   const { selectedDateKey, todayDateKey, eventCounts, onSelect } = props;
   const gridRef = useRef<HTMLDivElement>(null);
+  const movedByKey = useRef(false);
   const cells = listShownCells(props.shownDateKey);
   const isSelectedShown = cells.some((cell) => cell.dateKey === selectedDateKey);
   const firstOpenDateKey = cells.find((cell) => cell.dateKey >= todayDateKey)?.dateKey;
   const reachableDateKey = isSelectedShown ? selectedDateKey : firstOpenDateKey;
 
   useLayoutEffect(() => {
-    const grid = gridRef.current;
-    if (grid === null || !grid.contains(document.activeElement)) return;
-    grid.querySelector<HTMLElement>(`[data-date="${selectedDateKey}"]`)?.focus();
+    if (!movedByKey.current) return;
+    movedByKey.current = false;
+    gridRef.current?.querySelector<HTMLElement>(`[data-date="${selectedDateKey}"]`)?.focus();
   }, [selectedDateKey]);
 
   function moveWithArrow(event: KeyboardEvent): void {
@@ -93,7 +94,9 @@ export function MonthGrid(props: MonthGridProps) {
       isSelectedShown ? selectedDateKey : (firstOpenDateKey ?? todayDateKey),
       step,
     );
-    if (next >= todayDateKey) onSelect(next);
+    if (next < todayDateKey || next === selectedDateKey) return;
+    movedByKey.current = true;
+    onSelect(next);
   }
 
   return (

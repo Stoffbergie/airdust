@@ -12,6 +12,7 @@ interface SnoozeModalProps {
   readonly fixedNowMs: number | undefined;
   readonly revision: number;
   readonly calendars: ShownCalendars;
+  readonly isCalendarRead: boolean;
   readonly onPick: (label: string, wakeAt: number) => void;
   readonly onClose: () => void;
 }
@@ -24,6 +25,7 @@ export function SnoozeModal({
   fixedNowMs,
   revision,
   calendars,
+  isCalendarRead,
   onPick,
   onClose,
 }: SnoozeModalProps) {
@@ -66,14 +68,15 @@ export function SnoozeModal({
     };
   }, []);
 
-  const shared = { clock, revision, calendars, now: toDayTime(clock.nowMs, clock.useUtc) };
-  const choose = (label: string, moment: DayTime) => onPick(label, toInstant(moment, clock.useUtc));
+  const now = toDayTime(clock.nowMs, clock.useUtc);
+  const shared = { clock, now, revision, calendars, isCalendarRead };
+  const choose = (label: string, moment: DayTime) => onPick(label, toInstant(moment, clock));
   return (
     <dialog
       ref={popoverRef}
       open
       aria-label="Snooze until"
-      className={`fixed top-[52px] right-[44px] left-auto z-50 m-0 w-[310px] overflow-clip rounded-[15px] border border-hairline-strong bg-[var(--sheet-canvas)] p-0 text-[14px] leading-5 text-ink shadow-[var(--shadow-popover)] outline-none ${
+      className={`airdust-pop fixed top-[52px] right-[44px] left-auto z-50 m-0 w-[310px] overflow-clip p-0 text-[14px] leading-5 outline-none ${
         presets === null ? "airdust-late" : ""
       }`}
     >

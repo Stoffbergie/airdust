@@ -3,10 +3,23 @@ import { useState } from "react";
 
 import { addMonths, formatDayInSentence, parseDateKey } from "../lib/calendarDates.ts";
 import { countEventsPerDate } from "../lib/dayBlocks.ts";
-import { type DayTime, findNextHalfHour, formatMinutes, isPast } from "../lib/dayTime.ts";
-import { describeMoment, readSnoozeDay, type SnoozeSurroundings } from "../lib/snoozeDay.ts";
+import {
+  type DayTime,
+  findNextHalfHour,
+  formatMinutes,
+  isPast,
+  onDay,
+  toShownTime,
+} from "../lib/dayTime.ts";
+import {
+  describeMoment,
+  findEarliest,
+  readSnoozeDay,
+  type SnoozeSurroundings,
+  TYPING_HINT,
+} from "../lib/snoozeDay.ts";
 import { readTypedClock, readTypedMoment } from "../lib/typedTime.ts";
-import { useMonthEvents } from "../lib/useSnoozeData.ts";
+import { type MonthEvents, useMonthEvents } from "../lib/useSnoozeData.ts";
 import { ActionButton } from "./ui/action-button.tsx";
 import { ClashLine } from "./ui/clash-line.tsx";
 import { DayTimeBar } from "./ui/day-time-bar.tsx";
@@ -22,18 +35,16 @@ interface SnoozePickerProps extends SnoozeSurroundings {
 }
 
 function MonthPart(props: {
-  readonly moment: DayTime;
-  readonly around: SnoozeSurroundings;
+  readonly today: string;
+  readonly shownDateKey: string;
+  readonly selectedDateKey: string;
+  readonly events: MonthEvents;
+  readonly onBrowse: (dateKey: string) => void;
   readonly onSelectDay: (dateKey: string) => void;
 }) {
-  const { moment, around, onSelectDay } = props;
-  const today = around.now.dateKey;
-  const [browsed, setBrowsed] = useState<{ readonly from: string; readonly dateKey: string }>();
-  const shownDateKey = browsed?.from === moment.dateKey ? browsed.dateKey : moment.dateKey;
-  const events = useMonthEvents(shownDateKey, around.revision);
+  const { today, shownDateKey, events } = props;
   const month = parseDateKey(shownDateKey);
-  const browse = (months: number) =>
-    setBrowsed({ from: moment.dateKey, dateKey: addMonths(shownDateKey, months) });
+  const browse = (months: number) => props.onBrowse(addMonths(shownDateKey, months));
   return (
     <>
       <div className="flex items-center pt-2 pr-2 pb-0.5 pl-[18px]">
@@ -61,10 +72,10 @@ function MonthPart(props: {
       <div className="px-3.5">
         <MonthGrid
           shownDateKey={shownDateKey}
-          selectedDateKey={moment.dateKey}
+          selectedDateKey={props.selectedDateKey}
           todayDateKey={today}
           eventCounts={countEventsPerDate(typeof events === "string" ? [] : events)}
-          onSelect={onSelectDay}
+          onSelect={props.onSelectDay}
         />
       </div>
     </>
@@ -98,10 +109,12 @@ function TimeField(props: {
 function TimePart(props: {
   readonly moment: DayTime;
   readonly around: SnoozeSurroundings;
+  readonly events: MonthEvents;
+  /** The typed line is no time, so nothing is said about the one that was chosen before. */
+  readonly isUnclear: boolean;
   readonly onChange: (minutes: number) => void;
 }) {
-  const { moment, around, onChange } = props;
-  const events = useMonthEvents(moment.dateKey, around.revision);
+  const { moment, around, events, onChange } = props;
   const { bars, clash, freeFrom, status } = readSnoozeDay(moment, events, around);
   const clashBar = bars.find((bar) => bar.id === clash?.event.id);
   const line =
@@ -115,22 +128,29 @@ function TimePart(props: {
         blocks={bars}
         valueText={describeMoment(moment, around.now)}
         labels="hours"
+        earliest={findEarliest(moment.dateKey, around.now)}
         onChange={onChange}
       />
-      <div className="mt-2.5 flex items-center gap-3">
-        <TimeField minutes={moment.minutes} onChange={onChange} />
-        <div className="min-w-0 flex-1 font-medium">
-          <ClashLine
-            size="sm"
-            {...(status ?? line)}
-            wayOut={
-              freeFrom === undefined
-                ? undefined
-                : { label: `Use ${formatMinutes(freeFrom)}`, onClick: () => onChange(freeFrom) }
-            }
-          />
+      {props.isUnclear ? (
+        <p role="status" className="mt-2.5 flex h-[34px] items-center text-[13px] text-ink-muted">
+          {TYPING_HINT}
+        </p>
+      ) : (
+        <div className="mt-2.5 flex items-center gap-3">
+          <TimeField minutes={moment.minutes} onChange={onChange} />
+          <div className="min-w-0 flex-1 font-medium">
+            <ClashLine
+              size="sm"
+              {...(status ?? line)}
+              wayOut={
+                freeFrom === undefined
+                  ? undefined
+                  : { label: `Use ${formatMinutes(freeFrom)}`, onClick: () => onChange(freeFrom) }
+              }
+            />
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -138,14 +158,22 @@ function TimePart(props: {
 /** Chooses any day and time to come back, by month, by dragging on the day, or by typing. */
 export function SnoozePicker(props: SnoozePickerProps) {
   const { initialMoment, onChoose, onBack, ...around } = props;
-  const { now, clock } = around;
+  const { now, clock, revision } = around;
   const [settled, setSettled] = useState(initialMoment);
   const [text, setText] = useState("");
-  const moment = readTypedMoment(text, now, settled) ?? settled;
-  const isOver = isPast(moment, clock);
+  const [browsed, setBrowsed] = useState<{ readonly from: string; readonly dateKey: string }>();
+  const typed = readTypedMoment(text, clock, settled);
+  const moment = typed ?? settled;
+  const isUnclear = text.trim() !== "" && typed === undefined;
+  const canChoose = !isUnclear && !isPast(moment, clock);
+
+  const shownDateKey = browsed?.from === moment.dateKey ? browsed.dateKey : moment.dateKey;
+  const isDayShown = shownDateKey.slice(0, 7) === moment.dateKey.slice(0, 7);
+  const shownEvents = useMonthEvents(shownDateKey, revision);
+  const otherEvents = useMonthEvents(isDayShown ? undefined : moment.dateKey, revision);
 
   function settle(next: DayTime): void {
-    setSettled(next);
+    setSettled(toShownTime(next, clock));
     setText("");
   }
 
@@ -158,7 +186,7 @@ export function SnoozePicker(props: SnoozePickerProps) {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!isOver) onChoose(describeMoment(moment, now), moment);
+        if (canChoose) onChoose(describeMoment(moment, now), moment);
       }}
       className="pb-3.5"
     >
@@ -181,18 +209,27 @@ export function SnoozePicker(props: SnoozePickerProps) {
           className="h-[34px] min-w-0 flex-1 bg-transparent px-1 text-[14px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-ink-muted"
         />
       </header>
-      <MonthPart moment={moment} around={around} onSelectDay={selectDay} />
+      <MonthPart
+        today={now.dateKey}
+        shownDateKey={shownDateKey}
+        selectedDateKey={moment.dateKey}
+        events={shownEvents}
+        onBrowse={(dateKey) => setBrowsed({ from: moment.dateKey, dateKey })}
+        onSelectDay={selectDay}
+      />
       <TimePart
         moment={moment}
         around={around}
-        onChange={(minutes) => settle({ dateKey: moment.dateKey, minutes })}
+        events={isDayShown ? shownEvents : otherEvents}
+        isUnclear={isUnclear}
+        onChange={(minutes) => settle(onDay(moment.dateKey, minutes))}
       />
       <div className="px-3.5 pt-3">
         <ActionButton
           type="submit"
           tone="primary"
           size="lg"
-          disabled={isOver}
+          disabled={!canChoose}
           className="w-full rounded-full!"
         >
           {`Back ${formatDayInSentence(moment.dateKey, now.dateKey)} at ${formatMinutes(moment.minutes)}`}

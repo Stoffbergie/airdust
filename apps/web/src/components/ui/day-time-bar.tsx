@@ -19,12 +19,17 @@ interface DayTimeBarProps {
   readonly valueText: string;
   /** Shows the chosen time above the knob, or the hours of the day below the bar. */
   readonly labels: "time" | "hours";
+  /** The first time that can be chosen, which may be after midnight when the day is over. */
+  readonly earliest: number;
   readonly onChange: (minutes: number) => void;
 }
 
+function keepOnBar(minutes: number): number {
+  return Math.max(FROM, Math.min(UNTIL, minutes));
+}
+
 function toPercent(minutes: number): number {
-  const inside = Math.max(FROM, Math.min(UNTIL, minutes));
-  return ((inside - FROM) / (UNTIL - FROM)) * 100;
+  return ((keepOnBar(minutes) - FROM) / (UNTIL - FROM)) * 100;
 }
 
 function HourLabels() {
@@ -50,7 +55,8 @@ function HourLabels() {
 }
 
 /** A day from 08:00 to 20:00 with what is planned on it, and a knob to choose a time. */
-export function DayTimeBar({ minutes, blocks, valueText, labels, onChange }: DayTimeBarProps) {
+export function DayTimeBar(props: DayTimeBarProps) {
+  const { minutes, blocks, valueText, labels, earliest, onChange } = props;
   const percent = toPercent(minutes);
   return (
     <div>
@@ -74,10 +80,10 @@ export function DayTimeBar({ minutes, blocks, valueText, labels, onChange }: Day
           min={FROM}
           max={UNTIL}
           step={STEP}
-          value={minutes}
+          value={keepOnBar(minutes)}
           aria-label="Time"
           aria-valuetext={valueText}
-          onChange={(event) => onChange(Number(event.target.value))}
+          onChange={(event) => onChange(Math.max(earliest, Number(event.target.value)))}
           className="peer absolute inset-y-0 -left-[9px] z-10 m-0 h-full w-[calc(100%+18px)] cursor-grab appearance-none opacity-0 active:cursor-grabbing [&::-webkit-slider-thumb]:h-7 [&::-webkit-slider-thumb]:w-[18px] [&::-webkit-slider-thumb]:appearance-none"
         />
         <span

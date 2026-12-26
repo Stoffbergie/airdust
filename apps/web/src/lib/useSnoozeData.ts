@@ -34,14 +34,18 @@ interface LoadedMonth {
   readonly events: MonthEvents;
 }
 
-/** Loads the events around the month of a date and keeps them current with `revision`. */
-export function useMonthEvents(dateKey: string, revision: number): MonthEvents {
-  const cells = buildMonthCells(dateKey);
-  const fromDateKey = cells[0]?.dateKey ?? dateKey;
+/**
+ * Loads the events around the month of a date and keeps them current with `revision`. Without a
+ * date there is nothing to load.
+ */
+export function useMonthEvents(dateKey: string | undefined, revision: number): MonthEvents {
+  const cells = dateKey === undefined ? [] : buildMonthCells(dateKey);
+  const fromDateKey = cells[0]?.dateKey;
   const dayCount = cells.length;
   const [month, setMonth] = useState<LoadedMonth>();
 
   useEffect(() => {
+    if (fromDateKey === undefined) return;
     let isCurrent = true;
     void callDaemonRpc<ReadonlyArray<CalendarEventItem>>("calendar.listDays", {
       fromDateKey,
@@ -58,5 +62,5 @@ export function useMonthEvents(dateKey: string, revision: number): MonthEvents {
     };
   }, [fromDateKey, dayCount, revision]);
 
-  return month?.fromDateKey === fromDateKey ? month.events : "loading";
+  return month !== undefined && month.fromDateKey === fromDateKey ? month.events : "loading";
 }
