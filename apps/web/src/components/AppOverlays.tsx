@@ -157,6 +157,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         appIcon={ws.appIcon}
         unloadOnClose={ws.unloadOnClose}
         launchAtLogin={ws.launchAtLogin}
+        isStayingOffline={ws.snapshot?.network?.isStayingOffline ?? false}
         workspaceLoaded={ws.snapshot !== null}
         daemonVersion={ws.snapshot?.daemonVersion ?? "0.2.2"}
         daemonMode={ws.snapshot?.mode ?? "local-fixtures"}
@@ -182,6 +183,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onChangeAppIcon={ws.setAppIcon}
         onChangeUnloadOnClose={ws.setUnloadOnClose}
         onChangeLaunchAtLogin={ws.setLaunchAtLogin}
+        onStayOffline={ws.setStayOffline}
         onChangeSafetyMode={ws.setSafetyMode}
         onChangeRsvp={ws.setInviteRsvp}
         onSaveCalendarEvent={ws.saveCalendarEvent}

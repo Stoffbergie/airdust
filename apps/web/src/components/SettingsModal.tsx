@@ -5,6 +5,7 @@ import type { SafetySwitches } from "@airdust/contracts";
 import { APPEARANCES, type Look } from "../lib/look.ts";
 import type { AppIconTheme, SourceSetupId, SourceStatusSummary } from "../lib/workspaceTypes.ts";
 import { SettingsFooter } from "./SettingsFooter.tsx";
+import { SettingsOfflineSection } from "./SettingsOfflineSection.tsx";
 import { SettingsSafetySection } from "./SettingsSafetySection.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
 import { AppIconTile } from "./ui/app-icon-tile.tsx";
@@ -21,6 +22,8 @@ interface SettingsModalProps {
   readonly appIcon: AppIconTheme;
   readonly unloadOnClose: boolean;
   readonly launchAtLogin: boolean;
+  readonly isStayingOffline: boolean;
+  readonly revision: number;
   readonly daemonVersion: string;
   readonly daemonMode: "live" | "local-fixtures";
   readonly safety: SafetySwitches | null;
@@ -32,6 +35,7 @@ interface SettingsModalProps {
   readonly onChangeAppIcon: (icon: AppIconTheme) => void;
   readonly onChangeUnloadOnClose: (next: boolean) => void;
   readonly onChangeLaunchAtLogin: (next: boolean) => void;
+  readonly onStayOffline: (next: boolean) => Promise<unknown>;
   readonly onChangeSafetyMode: (patch: Partial<SafetySwitches>) => Promise<boolean>;
   readonly onOpenSourceSetup: (source: SourceSetupId) => void;
   readonly onClose: () => void;
@@ -167,6 +171,13 @@ export function SettingsModal(props: SettingsModalProps) {
           onChangeUnloadOnClose={props.onChangeUnloadOnClose}
           onChangeLaunchAtLogin={props.onChangeLaunchAtLogin}
         />
+        {props.workspaceLoaded && (
+          <SettingsOfflineSection
+            isStayingOffline={props.isStayingOffline}
+            revision={props.revision}
+            onStayOffline={props.onStayOffline}
+          />
+        )}
         {props.safety !== null && (
           <SettingsSafetySection
             daemonMode={props.daemonMode}

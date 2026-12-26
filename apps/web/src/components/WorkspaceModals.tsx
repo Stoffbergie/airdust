@@ -37,6 +37,7 @@ interface WorkspaceModalsProps {
   readonly appIcon: AppIconTheme;
   readonly unloadOnClose: boolean;
   readonly launchAtLogin: boolean;
+  readonly isStayingOffline: boolean;
   readonly daemonVersion: string;
   readonly daemonMode: "live" | "local-fixtures";
   readonly safety: SafetySwitches | null;
@@ -61,6 +62,7 @@ interface WorkspaceModalsProps {
   readonly onChangeAppIcon: (icon: AppIconTheme) => void;
   readonly onChangeUnloadOnClose: (next: boolean) => void;
   readonly onChangeLaunchAtLogin: (next: boolean) => void;
+  readonly onStayOffline: (next: boolean) => Promise<unknown>;
   readonly onChangeSafetyMode: (patch: Partial<SafetySwitches>) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onSaveCalendarEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
@@ -121,6 +123,9 @@ function OpenModal(props: WorkspaceModalsProps) {
           onChangeAppIcon={props.onChangeAppIcon}
           onChangeUnloadOnClose={props.onChangeUnloadOnClose}
           onChangeLaunchAtLogin={props.onChangeLaunchAtLogin}
+          isStayingOffline={props.isStayingOffline}
+          revision={props.revision}
+          onStayOffline={props.onStayOffline}
           onChangeSafetyMode={props.onChangeSafetyMode}
           onOpenSourceSetup={props.onOpenSourceSetup}
           onClose={props.onClose}
