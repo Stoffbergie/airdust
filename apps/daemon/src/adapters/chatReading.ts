@@ -5,7 +5,12 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { syncChatConversation } from "./chatAccountSync.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
 import { refreshChatUnread, storeChatPage, storeChatThread } from "./chatConversationSync.ts";
-import type { ChatConversationRef, ChatPosition, ListedChatConversation } from "./chatDriver.ts";
+import type {
+  ChatConversationRef,
+  ChatDriver,
+  ChatPosition,
+  ListedChatConversation,
+} from "./chatDriver.ts";
 import {
   awaitChatConversation,
   findReachableChatConversation,
@@ -62,6 +67,22 @@ export async function refreshOpenedChat(store: StoreDb, containerId: string): Pr
   return refresh;
 }
 
+async function downloadThread(
+  store: StoreDb,
+  { driver, listed }: ReachableChatConversation,
+  { channelId, parentId }: { readonly channelId: string; readonly parentId: string },
+  fetchThread: NonNullable<ChatDriver["fetchThread"]>,
+): Promise<ChatRefresh> {
+  const { accountId } = driver;
+  const root = findChatThreadRoot(store, { channelId, accountId, parentId });
+  if (root === undefined) return NOT_REFRESHED;
+  if (root.length === 0) return WHOLE_THREAD;
+  const page = await fetchThread(toConversationRef(listed), root);
+  const changed = storeChatThread(store, driver, { listed, page });
+  if (changed) store.bumpRevision();
+  return { changed, completeFromMs: page.completeFromMs };
+}
+
 /** Downloads the replies of the thread the person just opened. */
 export async function refreshOpenedThread(
   store: StoreDb,
@@ -71,15 +92,9 @@ export async function refreshOpenedThread(
   const conversation = findUsableConversation(containerId);
   if (conversation === undefined) awaitChatConversation(containerId);
   if (conversation === undefined || parentId.startsWith("msg-local-")) return NOT_REFRESHED;
-  const { driver, listed } = conversation;
-  if (driver.fetchThread === undefined) return refreshOpenedChat(store, containerId);
-  const { accountId } = driver;
-  const root = findChatThreadRoot(store, { channelId: containerId, accountId, parentId });
-  if (root === undefined) return NOT_REFRESHED;
-  const page = await driver.fetchThread(toConversationRef(listed), root);
-  const changed = storeChatThread(store, driver, { listed, page });
-  if (changed) store.bumpRevision();
-  return { changed, completeFromMs: page.completeFromMs };
+  const { fetchThread } = conversation.driver;
+  if (fetchThread === undefined) return refreshOpenedChat(store, containerId);
+  return downloadThread(store, conversation, { channelId: containerId, parentId }, fetchThread);
 }
 
 /**
@@ -94,8 +109,9 @@ export async function readChatAgain(
   const conversation = findUsableConversation(containerId);
   if (conversation === undefined) return NOT_REFRESHED;
   const { driver, listed } = conversation;
-  if (parentId !== undefined && driver.fetchThread !== undefined) {
-    return refreshOpenedThread(store, containerId, parentId);
+  const fetchThread = driver.fetchThread ?? driver.fetchOldThread;
+  if (parentId !== undefined && fetchThread !== undefined) {
+    return downloadThread(store, conversation, { channelId: containerId, parentId }, fetchThread);
   }
   const refresh = await syncChatConversation(store, driver, listed);
   if (refresh.changed) store.bumpRevision();
@@ -118,18 +134,11 @@ export async function refreshThreadStart(
     `SELECT created_at FROM items WHERE id = ?`,
     parentId,
   );
-  const { driver, listed } = conversation;
+  const { fetchOldThread } = conversation.driver;
   const { completeFromMs = Infinity } = readChatContainerMeta(store, containerId);
   const isStartStored = start !== undefined && start.created_at >= completeFromMs;
-  if (driver.fetchOldThread === undefined || isStartStored) return WHOLE_THREAD;
-  const { accountId } = driver;
-  const root = findChatThreadRoot(store, { channelId: containerId, accountId, parentId });
-  if (root === undefined) return NOT_REFRESHED;
-  if (root.length === 0) return WHOLE_THREAD;
-  const page = await driver.fetchOldThread(toConversationRef(listed), root);
-  const changed = storeChatThread(store, driver, { listed, page });
-  if (changed) store.bumpRevision();
-  return { changed, completeFromMs: page.completeFromMs };
+  if (fetchOldThread === undefined || isStartStored) return WHOLE_THREAD;
+  return downloadThread(store, conversation, { channelId: containerId, parentId }, fetchOldThread);
 }
 
 /** Has a thread that failed to load asked for again once its account answers, unless refused. */

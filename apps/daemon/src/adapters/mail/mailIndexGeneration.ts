@@ -51,7 +51,7 @@ export interface IndexGeneration {
  * index that has not given out all of those numbers yet is a new one Mail is still filling. Nothing
  * is returned when that sync showed no mail to compare.
  */
-function isNumberedAnew(store: StoreDb, indexPath: string): boolean | undefined {
+function isNumberedAnew(store: Pick<StoreDb, "db">, indexPath: string): boolean | undefined {
   const shown = sqlAll<{
     readonly rowId: number;
     readonly account_id: string;
@@ -86,7 +86,7 @@ function isNumberedAnew(store: StoreDb, indexPath: string): boolean | undefined 
  * user did to one conversation can end up on another.
  */
 export function resolveIndexGeneration(
-  store: StoreDb,
+  store: Pick<StoreDb, "db">,
   found: { readonly versionRoot: string; readonly indexPath: string },
   isFixture: boolean,
 ): IndexGeneration {
@@ -131,9 +131,9 @@ function readIndexGeneration(store: Pick<StoreDb, "db">): number {
  */
 export function readCurrentGeneration(store: Pick<StoreDb, "db">): number {
   const found = findEnvelopeIndex();
-  const isSynced = readMailCursor(store, "index_identity") !== undefined;
-  const isRebuilt = isSynced && found !== undefined && !isIndexOfLastSync(store, found);
-  return readIndexGeneration(store) + (isRebuilt ? 1 : 0);
+  return found === undefined
+    ? readIndexGeneration(store)
+    : resolveIndexGeneration(store, found, false).number;
 }
 
 /** Marks a message's conversation as belonging to a generation after the first. */
