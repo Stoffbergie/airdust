@@ -1,7 +1,22 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { isPlaceholderAccount } from "@airdust/shared/accountKey";
+
+import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { sqlGet } from "./queryRows.ts";
 import { ensureAccountPartitions } from "./schema.ts";
+
+const SWITCHABLE_SOURCES = new Set(["mail", "calendar", "notes", "reminders", "teams", "slack"]);
+
+function isSourceSwitchedOff(db: DatabaseSync, source: string): boolean {
+  if (!SWITCHABLE_SOURCES.has(source)) return false;
+  const row = sqlGet<{ readonly isOff: number | null }>(
+    db,
+    `SELECT json_extract(config_json, ?) AS isOff FROM source_settings WHERE id = 'default'`,
+    `$.${source}.isOff`,
+  );
+  return row?.isOff === 1;
+}
 
 /** Input fields required to upsert an account row and its FTS5 partitions. */
 export interface UpsertAccountFields {
@@ -27,6 +42,11 @@ function writeAccount(db: DatabaseSync, input: UpsertAccountFields): number {
     `SELECT label FROM accounts WHERE id = ?`,
     input.id,
   );
+  const initialEnabled =
+    input.enabled &&
+    (input.id === OWN_NOTES_ACCOUNT_ID ||
+      isPlaceholderAccount(input.id) ||
+      !isSourceSwitchedOff(db, input.source));
   db.prepare(
     `INSERT INTO accounts(id, source, display_name, label, address, is_personal, freshness, enabled, meta_json)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -52,7 +72,7 @@ function writeAccount(db: DatabaseSync, input: UpsertAccountFields): number {
     input.address,
     input.isPersonal ? 1 : 0,
     input.freshness,
-    input.enabled ? 1 : 0,
+    initialEnabled ? 1 : 0,
     input.metaJson ?? "{}",
   );
   const updated = sqlGet<{ readonly seq: number; readonly label: string }>(

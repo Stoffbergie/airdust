@@ -1,12 +1,48 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import type {
   AdapterFreshness,
   ConfiguredSourceId,
+  SourceConfigMap,
   SourceKind,
   SourceStatusSummary,
 } from "@airdust/contracts";
 
-import { buildSlackSourceSummary, buildTeamsSourceSummary } from "./chatSourceSummary.ts";
-import { countEnabled, plural, type SourceSummaryContext } from "./sourceSummaryContext.ts";
+import { isNoteFolderIncluded, isReminderListIncluded } from "../adapters/noteReminderSettings.ts";
+import { buildChatSourceSummary } from "./chatSourceSummary.ts";
+import { countEnabledFolderParts } from "./FolderPartInventory.ts";
+import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
+import { findSourceState, plural, type SourceSummaryContext } from "./sourceSummaryContext.ts";
+
+/** Counts enabled Apple Notes folders and Reminders lists, including empty stored ones. */
+export function summarizeFolderCounts(
+  db: DatabaseSync,
+  options: {
+    readonly configs: SourceConfigMap;
+    readonly isFixture: boolean;
+    readonly notes: ReadonlyArray<{
+      readonly isOwn?: boolean | undefined;
+      readonly folderKey?: string | undefined;
+      readonly folderName: string;
+    }>;
+    readonly reminders: ReadonlyArray<{
+      readonly listKey?: string | undefined;
+      readonly listName: string;
+    }>;
+  },
+): { readonly noteFolderCount: number; readonly reminderListCount: number } {
+  const { configs, isFixture, notes, reminders } = options;
+  return {
+    noteFolderCount:
+      countEnabledFolderParts(db, "notes", (_src, name, key) =>
+        isNoteFolderIncluded(name, configs.notes, isFixture, key),
+      ) ?? new Set(notes.filter((n) => !n.isOwn).map((n) => n.folderKey ?? n.folderName)).size,
+    reminderListCount:
+      countEnabledFolderParts(db, "reminders", (_src, name, key) =>
+        isReminderListIncluded(name, configs.reminders, isFixture, key),
+      ) ?? new Set(reminders.map((r) => r.listKey ?? r.listName)).size,
+  };
+}
 
 function freshnessFor(ctx: SourceSummaryContext, src: SourceKind): AdapterFreshness {
   return (
@@ -15,102 +51,73 @@ function freshnessFor(ctx: SourceSummaryContext, src: SourceKind): AdapterFreshn
   );
 }
 
-function isSwitchedOff(ctx: SourceSummaryContext, source: SourceKind): boolean {
-  const accounts = ctx.accounts.filter((account) => account.source === source);
-  return accounts.length > 0 && accounts.every((account) => !account.enabled);
-}
-
 function buildMailSourceSummary(
   ctx: SourceSummaryContext,
   fdaDenied: boolean,
 ): SourceStatusSummary {
-  const mailN =
-    ctx.mode === "live"
-      ? ctx.accounts.filter((a) => a.source === "mail" && a.enabled).length
-      : countEnabled([ctx.configs.mail.workEnabled, ctx.configs.mail.personalEnabled]);
+  const state = findSourceState(ctx, "mail");
+  const names = ctx.accounts
+    .filter((account) => account.source === "mail" && account.enabled)
+    .map((account) => account.label || account.address);
+  let summary = names.join(", ") || "No accounts";
+  if (fdaDenied) summary = "Full Disk Access required";
+  else if (state === "off") summary = "Off";
   return {
     id: "mail",
     name: "Apple Mail",
-    summary: fdaDenied ? "Full Disk Access required" : plural(mailN, "account"),
-    configured: !fdaDenied && mailN > 0,
+    summary,
+    configured: !fdaDenied && names.length > 0,
+    state,
     freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, "mail"),
   };
 }
 
 function buildCalendarSourceSummary(ctx: SourceSummaryContext): SourceStatusSummary {
   const isLive = ctx.mode === "live";
-  const calN = isLive
-    ? ctx.accounts.filter((a) => a.source === "calendar" && a.enabled).length
-    : countEnabled([
-        ctx.configs.calendar.cals.work,
-        ctx.configs.calendar.cals.personal,
-        ctx.configs.calendar.cals.teams,
-      ]);
-  const calUnchecked = isLive && ctx.permissions.calendar === "unknown" && calN === 0;
-  const calGranted = isLive ? ctx.permissions.calendar === "granted" : ctx.configs.calendar.granted;
+  const state = findSourceState(ctx, "calendar");
+  const teamsCount = !isLive && ctx.configs.calendar.cals.teams && state !== "off" ? 1 : 0;
+  const count =
+    ctx.accounts.filter((a) => a.source === "calendar" && a.enabled).length + teamsCount;
+  const isUnchecked = isLive && ctx.permissions.calendar === "unknown";
+  const isGranted = isLive ? ctx.permissions.calendar === "granted" : ctx.configs.calendar.granted;
   let summary = "Calendar access required";
-  if (calGranted) summary = plural(calN, "calendar");
-  else if (calUnchecked) {
+  if (state === "off") summary = "Off";
+  else if (isGranted) summary = plural(count, "calendar");
+  else if (isUnchecked) {
     summary = ctx.calendarStatus === "not_asked" ? "Not allowed yet" : "Not checked yet";
   }
   return {
     id: "calendar",
     name: "Apple Calendar",
     summary,
-    configured: calGranted && calN > 0,
-    freshness: calGranted ? freshnessFor(ctx, "calendar") : "permission_required",
+    configured: isGranted && count > 0,
+    state,
+    freshness: isGranted ? freshnessFor(ctx, "calendar") : "permission_required",
   };
 }
 
-function buildNotesSourceSummary(
-  ctx: SourceSummaryContext,
-  fdaDenied: boolean,
-): SourceStatusSummary {
-  const noteN =
-    ctx.mode === "live"
-      ? ctx.liveNoteFolders
-      : countEnabled([
-          ctx.configs.notes.folders.work,
-          ctx.configs.notes.folders.meetings,
-          ctx.configs.notes.folders.personal,
-        ]);
-  const isOff = isSwitchedOff(ctx, "notes");
-  let summary = "No notes found";
-  if (fdaDenied) summary = "Full Disk Access required";
-  else if (isOff) summary = "Switched off";
-  else if (noteN > 0) summary = plural(noteN, "folder");
-  return {
-    id: "notes",
-    name: "Apple Notes",
-    summary,
-    configured: !fdaDenied && (isOff || noteN > 0),
-    freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, "notes"),
-  };
-}
+const FOLDER_SOURCES = {
+  notes: { name: "Apple Notes", noun: "folder", none: "No notes found" },
+  reminders: { name: "Apple Reminders", noun: "list", none: "No lists found" },
+};
 
-function buildRemindersSourceSummary(
+function buildFolderSourceSummary(
   ctx: SourceSummaryContext,
+  source: { readonly id: "notes" | "reminders"; readonly count: number },
   fdaDenied: boolean,
 ): SourceStatusSummary {
-  const remN =
-    ctx.mode === "live"
-      ? ctx.liveReminderLists
-      : countEnabled([
-          ctx.configs.reminders.lists.work,
-          ctx.configs.reminders.lists.followups,
-          ctx.configs.reminders.lists.personal,
-        ]);
-  const isOff = isSwitchedOff(ctx, "reminders");
-  let summary = "No lists found";
+  const { name, noun, none } = FOLDER_SOURCES[source.id];
+  const state = findSourceState(ctx, source.id);
+  let summary = source.count > 0 ? plural(source.count, noun) : none;
   if (fdaDenied) summary = "Full Disk Access required";
-  else if (isOff) summary = "Switched off";
-  else if (remN > 0) summary = plural(remN, "list");
+  else if (state === "off") summary = "Off";
   return {
-    id: "reminders",
-    name: "Apple Reminders",
+    id: source.id,
+    name,
     summary,
-    configured: !fdaDenied && (isOff || remN > 0),
-    freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, "reminders"),
+    configured: !fdaDenied && (state === "off" || source.count > 0),
+    state,
+    freshness: fdaDenied ? "permission_required" : freshnessFor(ctx, source.id),
   };
 }
 
@@ -119,7 +126,7 @@ function describeLostAccess(
   sourceId: ConfiguredSourceId,
   hasEnabledAccount: boolean,
 ): string | undefined {
-  const hasLocalItems = ctx.liveNoteFolders > 0 || ctx.liveReminderLists > 0;
+  const hasLocalItems = ctx.noteFolderCount > 0 || ctx.reminderListCount > 0;
   if (sourceId === "mail" && (hasEnabledAccount || hasLocalItems)) {
     return "Airdust cannot read Mail, Notes and Reminders while Full Disk Access is off.";
   }
@@ -131,11 +138,13 @@ function describeLostAccess(
 
 function withProblem(ctx: SourceSummaryContext, source: SourceStatusSummary): SourceStatusSummary {
   if (ctx.mode !== "live") return source;
-  const hasEnabledAccount = ctx.accounts.some((a) => a.source === source.id && a.enabled);
+  const hasEnabledAccount = ctx.accounts.some(
+    (a) => a.source === source.id && a.id !== OWN_NOTES_ACCOUNT_ID && a.enabled,
+  );
   if (source.freshness === "permission_required") {
     return { ...source, notice: describeLostAccess(ctx, source.id, hasEnabledAccount) };
   }
-  if (isSwitchedOff(ctx, source.id) || !ctx.failingSources.includes(source.id)) return source;
+  if (source.state === "off" || !ctx.failingSources.includes(source.id)) return source;
   const notice = `${source.name} has stopped updating. Airdust keeps trying.`;
   return { ...source, notice, summary: "Not updating", freshness: "degraded" };
 }
@@ -145,11 +154,11 @@ export function summarizeWorkspaceSources(ctx: SourceSummaryContext): Array<Sour
   const fdaDenied = ctx.mode === "live" && ctx.permissions.fullDiskAccess === "denied";
   const sources: Array<SourceStatusSummary> = [
     buildMailSourceSummary(ctx, fdaDenied),
-    buildTeamsSourceSummary(ctx),
+    buildChatSourceSummary(ctx, "teams"),
     buildCalendarSourceSummary(ctx),
-    buildNotesSourceSummary(ctx, fdaDenied),
-    buildRemindersSourceSummary(ctx, fdaDenied),
-    buildSlackSourceSummary(ctx),
+    buildFolderSourceSummary(ctx, { id: "notes", count: ctx.noteFolderCount }, fdaDenied),
+    buildFolderSourceSummary(ctx, { id: "reminders", count: ctx.reminderListCount }, fdaDenied),
+    buildChatSourceSummary(ctx, "slack"),
   ];
   return sources.map((source) => withProblem(ctx, source));
 }

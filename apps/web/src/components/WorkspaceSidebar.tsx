@@ -38,10 +38,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
     ws.setAccountFilter(selection?.accountId ?? null);
     ws.setActiveMailFolder(selection);
   };
-  const openMailSettings = () => {
-    ws.setSetupOrigin("settings");
-    ws.setSetupStep("mail");
-  };
+  const openMailSettings = () => ws.openSettings("mail");
   const selectSection = (next: Parameters<typeof ws.setSection>[0]) => {
     ws.setSection(next);
     if (next === "inbox") {
@@ -101,7 +98,7 @@ export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
       onSelectAccount={selectAccount}
       onSelectAccountInbox={selectAccountInbox}
       onSelectMailFolder={selectMailFolder}
-      onRenameAccount={(accountId, label) => ws.updateAccount({ accountId, label })}
+      onRenameAccount={(accountId, label) => void ws.updateAccount({ accountId, label })}
       onOpenMailSettings={openMailSettings}
       onOpenSettings={() => ws.setActiveModal("settings")}
       onToggleCollapse={() => ws.setSidebarOpen(false)}

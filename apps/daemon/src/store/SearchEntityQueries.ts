@@ -1,6 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { GlobalSearchResponse, SearchHitView, SourceKind } from "@airdust/contracts";
+import type {
+  CalendarTone,
+  GlobalSearchResponse,
+  SearchHitView,
+  SourceKind,
+} from "@airdust/contracts";
 import { readTeamName } from "@airdust/shared/chatPlace";
 
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
@@ -9,8 +14,9 @@ import {
   shownMessageId,
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
+import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toPlainDescription } from "./eventDescription.ts";
-import { formatBytesLabel, parseJsonSafe, sqlAll } from "./queryRows.ts";
+import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { formatEventStart, scoreSearchHit } from "./searchScoring.ts";
@@ -30,6 +36,7 @@ interface EventText {
 interface CalendarSearchRow extends EventText {
   readonly id: string;
   readonly account_id: string;
+  readonly calendar_id: string;
   readonly ical_uid: string;
   readonly day_of_month: number;
   readonly duration_minutes: number;
@@ -121,12 +128,27 @@ function findMatchingEvents(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
 ): Array<CalendarSearchRow> {
+  const { cals } = querySourceConfigs(ctx.db).calendar;
+  const isSample =
+    sqlGet<{ readonly n: number }>(
+      ctx.db,
+      `SELECT 1 AS n FROM accounts WHERE id IN ('calendar:work', 'calendar:personal') LIMIT 1`,
+    ) !== undefined;
+  const extraTeams =
+    isSample && cals.teams && !ctx.isConnectionSearch
+      ? sqlAll<{ readonly id: string }>(
+          ctx.db,
+          `SELECT id FROM accounts WHERE source = 'teams'`,
+        ).map((row) => row.id)
+      : [];
+  const searchIds = [...new Set([...accountIds, ...extraTeams])];
+  if (searchIds.length === 0) return [];
   const texts = sqlAll<EventText & { readonly rowids: string }>(
     ctx.db,
     `SELECT title, organizer_name, location_name, description, json_group_array(rowid) AS rowids
-     FROM calendar_events WHERE account_id IN (${sqlPlaceholders(accountIds)})
+     FROM calendar_events WHERE account_id IN (${sqlPlaceholders(searchIds)})
      GROUP BY title, organizer_name, location_name, description`,
-    ...accountIds,
+    ...searchIds,
   );
   const textByRowid = new Map<number, EventText>();
   for (const { rowids, ...stored } of texts) {
@@ -136,14 +158,16 @@ function findMatchingEvents(
   }
   const rows = sqlAll<Omit<CalendarSearchRow, keyof EventText> & { readonly rowid: number }>(
     ctx.db,
-    `SELECT rowid, id, account_id, ical_uid, day_of_month, duration_minutes, is_all_day, is_cancelled, start_at, end_at
+    `SELECT rowid, id, account_id, calendar_id, ical_uid, day_of_month, duration_minutes, is_all_day, is_cancelled, start_at, end_at
      FROM calendar_events WHERE rowid IN (SELECT value FROM json_each(?))
      ORDER BY account_id, calendar_id, provider_event_id, occurrence_key`,
     JSON.stringify([...textByRowid.keys()]),
   );
   return rows.flatMap(({ rowid, ...row }) => {
     const text = textByRowid.get(rowid);
-    return text === undefined ? [] : [{ ...row, ...text }];
+    const hidden =
+      isSample && Object.hasOwn(cals, row.calendar_id) && !cals[row.calendar_id as CalendarTone];
+    return text === undefined || hidden ? [] : [{ ...row, ...text }];
   });
 }
 
@@ -155,6 +179,7 @@ export function searchCalendarMatches(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
 ): Array<SearchHitView> {
+  if (querySourceConfigs(ctx.db).calendar.isOff === true) return [];
   const bySeries = new Map<string, CalendarSearchRow>();
   for (const row of findMatchingEvents(ctx, accountIds)) {
     const seriesKey = `${row.account_id}|${dropOccurrenceMark(row.ical_uid)}|${row.title}`;

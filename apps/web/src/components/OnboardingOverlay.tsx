@@ -51,7 +51,6 @@ interface OnboardingOverlayProps {
   readonly onUnlockTeamsSession: () => Promise<boolean>;
   readonly onUnlockSlackSession: () => Promise<boolean>;
   readonly onConnectAgent: (request: AgentRequest) => Promise<void>;
-  readonly onReturnToSettings: () => void;
   readonly onCloseToAgents: () => void;
   readonly onFinishOnboarding: () => void;
 }
@@ -65,12 +64,11 @@ function AdditionalSourceStep(props: {
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly sourceConfigs: SourceConfigMap;
-  readonly fromSettings: boolean;
   readonly onUnlockSlackSession: () => Promise<boolean>;
   readonly onUpdateAccount: OnboardingOverlayProps["onUpdateAccount"];
   readonly onBack: () => void;
   readonly onSaveSourceConfig: OnboardingOverlayProps["onSaveSourceConfig"];
-  readonly onReturnToSettings: () => void;
+  readonly onSaved: () => void;
 }) {
   if (props.step === "notes") {
     return (
@@ -79,11 +77,10 @@ function AdditionalSourceStep(props: {
         permissions={props.permissions}
         notes={props.notes}
         initialConfig={props.sourceConfigs.notes}
-        fromSettings={props.fromSettings}
         onBack={props.onBack}
         onSave={(config) => {
           props.onSaveSourceConfig("notes", config);
-          props.onReturnToSettings();
+          props.onSaved();
         }}
       />
     );
@@ -95,11 +92,10 @@ function AdditionalSourceStep(props: {
         permissions={props.permissions}
         reminders={props.reminders}
         initialConfig={props.sourceConfigs.reminders}
-        fromSettings={props.fromSettings}
         onBack={props.onBack}
         onSave={(config) => {
           props.onSaveSourceConfig("reminders", config);
-          props.onReturnToSettings();
+          props.onSaved();
         }}
       />
     );
@@ -110,13 +106,12 @@ function AdditionalSourceStep(props: {
       accounts={props.accounts}
       channels={props.channels}
       initialConfig={props.sourceConfigs.slack}
-      fromSettings={props.fromSettings}
       onUnlockSession={props.onUnlockSlackSession}
       onUpdateAccount={props.onUpdateAccount}
       onBack={props.onBack}
       onSave={(config) => {
         props.onSaveSourceConfig("slack", config);
-        props.onReturnToSettings();
+        props.onSaved();
       }}
     />
   );
@@ -125,7 +120,6 @@ function AdditionalSourceStep(props: {
 function CoreSourceStep(
   props: OnboardingOverlayProps & {
     readonly step: "mail" | "calendar" | "teams";
-    readonly fromSettings: boolean;
     readonly openedFromChoose: boolean;
     readonly onBack: (previousStep: SourceSetupId) => void;
     readonly onSaveAndReturn: () => void;
@@ -140,7 +134,6 @@ function CoreSourceStep(
         accounts={props.accounts}
         firstSyncPending={props.firstSyncPending}
         initialConfig={props.sourceConfigs.mail}
-        fromSettings={props.fromSettings}
         onBack={() => props.onBack("choose")}
         onUpdateAccount={props.onUpdateAccount}
         onSaveReturn={(config) => {
@@ -161,7 +154,6 @@ function CoreSourceStep(
         permissions={props.permissions}
         accounts={props.accounts}
         initialConfig={props.sourceConfigs.calendar}
-        fromSettings={props.fromSettings}
         onBack={() => props.onBack(props.openedFromChoose ? "choose" : "mail")}
         onAskForCalendar={props.onAskForCalendar}
         onUpdateAccount={props.onUpdateAccount}
@@ -183,7 +175,6 @@ function CoreSourceStep(
       accounts={props.accounts}
       channels={props.channels}
       initialConfig={props.sourceConfigs.teams}
-      fromSettings={props.fromSettings}
       onUnlockSession={props.onUnlockTeamsSession}
       onUpdateAccount={props.onUpdateAccount}
       onBack={() => props.onBack(props.openedFromChoose ? "choose" : "calendar")}
@@ -202,17 +193,14 @@ function CoreSourceStep(
 /** Coordinates macOS permissions, source configuration, and agent connection onboarding. */
 export function OnboardingOverlay(props: OnboardingOverlayProps) {
   const [openedFromChoose, setOpenedFromChoose] = useState(false);
-  const fromSettings = props.origin === "settings";
   const handleBack = (previousStep: SourceSetupId) => {
     setOpenedFromChoose(false);
-    if (props.origin === "settings") props.onReturnToSettings();
-    else if (props.origin === "agents") props.onCloseToAgents();
+    if (props.origin === "agents") props.onCloseToAgents();
     else props.onChangeStep(previousStep);
   };
   const handleSaveReturn = () => {
     setOpenedFromChoose(false);
-    if (props.origin === "settings") props.onReturnToSettings();
-    else props.onChangeStep("choose");
+    props.onChangeStep("choose");
   };
   const handleProceedStep = (next: SourceSetupId) => {
     setOpenedFromChoose(false);
@@ -224,11 +212,10 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
       return (
         <OnboardingPermissionsPanel
           permissions={props.permissions}
-          fromSettings={fromSettings}
           onRecheckPermissions={props.onRecheckPermissions}
           onAskForCalendar={props.onAskForCalendar}
           onContinue={() => handleProceedStep("choose")}
-          onSkip={fromSettings ? props.onReturnToSettings : props.onFinishOnboarding}
+          onSkip={props.onFinishOnboarding}
         />
       );
     case "choose":
@@ -250,7 +237,6 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
         <CoreSourceStep
           {...props}
           step={props.step}
-          fromSettings={fromSettings}
           openedFromChoose={openedFromChoose}
           onBack={handleBack}
           onSaveAndReturn={handleSaveReturn}
@@ -270,12 +256,11 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
           reminders={props.reminders}
           channels={props.channels}
           sourceConfigs={props.sourceConfigs}
-          fromSettings={fromSettings}
           onUnlockSlackSession={props.onUnlockSlackSession}
           onUpdateAccount={props.onUpdateAccount}
           onBack={() => handleBack("choose")}
           onSaveSourceConfig={props.onSaveSourceConfig}
-          onReturnToSettings={handleSaveReturn}
+          onSaved={handleSaveReturn}
         />
       );
     case "agent":

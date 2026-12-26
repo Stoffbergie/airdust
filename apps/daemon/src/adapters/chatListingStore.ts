@@ -1,12 +1,21 @@
 import type { StoreDb } from "../store/StoreDb.ts";
 import { isUnnamedChat } from "../store/unnamedChat.ts";
+import { readChatContainerMeta } from "./chatContainerMeta.ts";
 import {
   buildChatContainerId,
   hideLeftChatContainers,
   readStoredChatName,
 } from "./chatContainerStore.ts";
 import { renameListedConversation, storeListedConversation } from "./chatConversationSync.ts";
-import type { ChatDriver, ChatListing, ListedChatConversation } from "./chatDriver.ts";
+import type {
+  ChatDriver,
+  ChatListing,
+  ChatMessagePage,
+  ListedChatConversation,
+} from "./chatDriver.ts";
+
+/** Pages read to catch up with a conversation after a while away. */
+export const MAX_CATCH_UP_PAGES = 5;
 
 function containerIdOf({ container }: ListedChatConversation): string {
   return buildChatContainerId(container.accountId, container.externalId);
@@ -71,4 +80,33 @@ export async function storeNamedListing(
   );
   if (renamed.length > 0) onStored?.();
   return renamed.length > 0 || listed;
+}
+
+/** Fetches the newest messages, and the ones before them until nothing since last time is left out. */
+export async function fetchNewMessages(
+  store: StoreDb,
+  driver: ChatDriver,
+  listed: ListedChatConversation,
+  isStillOn?: () => boolean,
+): Promise<ChatMessagePage> {
+  const { workspaceTeamId } = listed;
+  const conversation = { externalId: listed.container.externalId, workspaceTeamId };
+  const { completeToMs } = readChatContainerMeta(store, containerIdOf(listed));
+  const newest = await driver.fetchMessages(conversation);
+  const pages = [newest];
+  let fromMs = newest.completeFromMs;
+  const hasGap = () => Number.isFinite(fromMs) && fromMs > (completeToMs ?? fromMs);
+  while (hasGap() && pages.length < MAX_CATCH_UP_PAGES) {
+    if (isStillOn?.() === false) break;
+    const page = await driver.fetchOlderMessages(conversation, { ms: fromMs });
+    pages.push(page);
+    fromMs = Math.min(fromMs, page.completeFromMs);
+  }
+  return {
+    messages: pages.flatMap((page) => page.messages),
+    completeFromMs: fromMs,
+    hasMoreThreads: newest.hasMoreThreads,
+    findDeleted: (target) => pages.flatMap((page) => page.findDeleted(target)),
+    onStored: (target) => pages.forEach((page) => page.onStored?.(target)),
+  };
 }

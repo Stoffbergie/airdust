@@ -159,8 +159,7 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
       onOpenSearch={() => ws.setActiveModal("command-palette")}
       onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
       onOpenSources={() => {
-        ws.setSetupOrigin("settings");
-        ws.setSetupStep("teams");
+        ws.openSettings("teams");
       }}
     />
   );

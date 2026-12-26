@@ -18,21 +18,39 @@ export interface StageChatMessageInput {
   readonly written?: WrittenText | undefined;
 }
 
+interface UnlockSessionOptions {
+  readonly accountId?: string | undefined;
+  readonly onSignedIn?: ((ids: ReadonlyArray<string>) => void) | undefined;
+}
+
 async function runChatSessionUnlock(
   ctx: WorkspaceActionContext,
   method: "sources.unlockTeamsSession" | "sources.unlockSlackSession",
   label: string,
+  options?: UnlockSessionOptions,
 ): Promise<boolean> {
   try {
     const res = await callDaemonRpc<{
       readonly ok: boolean;
       readonly isReading: boolean;
+      readonly signedInAccountIds?: ReadonlyArray<string> | undefined;
       readonly error?: string;
     }>(method, {});
     await ctx.refreshSnapshot();
     if (!res.ok) {
       toast(res.error ?? `Could not connect ${label}`);
       return false;
+    }
+    if (
+      options?.accountId !== undefined &&
+      res.signedInAccountIds !== undefined &&
+      !res.signedInAccountIds.includes(options.accountId)
+    ) {
+      toast(`Sign in to that workspace in ${label} first`);
+      return false;
+    }
+    if (res.signedInAccountIds !== undefined) {
+      options?.onSignedIn?.(res.signedInAccountIds);
     }
     toast(
       res.isReading
@@ -83,8 +101,9 @@ export function createChatActions(ctx: WorkspaceActionContext) {
         }
       })();
     },
-    unlockTeamsSession: () =>
-      runChatSessionUnlock(ctx, "sources.unlockTeamsSession", "Microsoft Teams"),
-    unlockSlackSession: () => runChatSessionUnlock(ctx, "sources.unlockSlackSession", "Slack"),
+    unlockTeamsSession: (options?: UnlockSessionOptions) =>
+      runChatSessionUnlock(ctx, "sources.unlockTeamsSession", "Microsoft Teams", options),
+    unlockSlackSession: (options?: UnlockSessionOptions) =>
+      runChatSessionUnlock(ctx, "sources.unlockSlackSession", "Slack", options),
   };
 }

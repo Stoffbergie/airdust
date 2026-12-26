@@ -1,13 +1,11 @@
 import type { SafetySwitches } from "@airdust/contracts";
 
 import { useCallLobby } from "../lib/callLobby.ts";
-import type { Look } from "../lib/look.ts";
 import type { JumpTo } from "../lib/paletteActions.ts";
 import type { SavedEmail } from "../lib/savedDrafts.ts";
 import type {
   AccountSummary,
   ActiveModal,
-  AppIconTheme,
   AttachedFileItem,
   CalendarEventItem,
   CalendarEventMutationInput,
@@ -15,28 +13,17 @@ import type {
   ContactSuggestionView,
   GlobalSearchResponse,
   InboxItem,
-  NoteSummaryView,
-  OutboxEntryView,
-  ReminderSummaryView,
   RsvpStatus,
-  SourceSetupId,
   SourceStatusSummary,
 } from "../lib/workspaceTypes.ts";
 import { CalendarEventModal } from "./CalendarEventModal.tsx";
 import { CommandPaletteModal } from "./CommandPaletteModal.tsx";
 import { ComposeModal } from "./ComposeModal.tsx";
-import { SettingsModal } from "./SettingsModal.tsx";
 import { SnoozeModal } from "./SnoozeModal.tsx";
 
 interface WorkspaceModalsProps {
   readonly activeModal: ActiveModal;
   readonly composedEmail?: SavedEmail | undefined;
-  readonly workspaceLoaded: boolean;
-  readonly look: Look;
-  readonly appIcon: AppIconTheme;
-  readonly unloadOnClose: boolean;
-  readonly launchAtLogin: boolean;
-  readonly daemonVersion: string;
   readonly daemonMode: "live" | "local-fixtures";
   readonly safety: SafetySwitches | null;
   readonly accounts: ReadonlyArray<AccountSummary>;
@@ -45,9 +32,6 @@ interface WorkspaceModalsProps {
   readonly revision: number;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly sources: ReadonlyArray<SourceStatusSummary>;
-  readonly notes: ReadonlyArray<NoteSummaryView>;
-  readonly reminders: ReadonlyArray<ReminderSummaryView>;
-  readonly outbox: ReadonlyArray<OutboxEntryView>;
   readonly recentItems: ReadonlyArray<InboxItem>;
   readonly calendarEventId: string;
   readonly calendarEvent: CalendarEventItem | null | undefined;
@@ -55,10 +39,6 @@ interface WorkspaceModalsProps {
   readonly hiddenAccountIds: ReadonlySet<string>;
   readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
-  readonly onChangeLook: (patch: Partial<Look>) => void;
-  readonly onChangeAppIcon: (icon: AppIconTheme) => void;
-  readonly onChangeUnloadOnClose: (next: boolean) => void;
-  readonly onChangeLaunchAtLogin: (next: boolean) => void;
   readonly onChangeSafetyMode: (patch: Partial<SafetySwitches>) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onSaveCalendarEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
@@ -78,7 +58,6 @@ interface WorkspaceModalsProps {
     readonly body: string;
     readonly attachments: ReadonlyArray<AttachedFileItem>;
   }) => Promise<boolean>;
-  readonly onOpenSourceSetup: (source: SourceSetupId) => void;
   readonly onSnoozeCurrent: (label: string, wakeAt: number) => void;
 }
 
@@ -87,6 +66,7 @@ function OpenModal(props: WorkspaceModalsProps) {
     case null:
     case "unsent":
     case "calendar-event":
+    case "settings":
       return null;
     case "command-palette":
       return (
@@ -99,30 +79,6 @@ function OpenModal(props: WorkspaceModalsProps) {
           onJumpTo={props.onJumpTo}
           onOpenChannel={props.onOpenChannel}
           onOpenCompose={props.onOpenCompose}
-        />
-      );
-    case "settings":
-      return (
-        <SettingsModal
-          workspaceLoaded={props.workspaceLoaded}
-          look={props.look}
-          appIcon={props.appIcon}
-          unloadOnClose={props.unloadOnClose}
-          launchAtLogin={props.launchAtLogin}
-          daemonVersion={props.daemonVersion}
-          daemonMode={props.daemonMode}
-          safety={props.safety}
-          sources={props.sources}
-          notesCount={props.notes.length}
-          remindersCount={props.reminders.length}
-          stagedOutboxCount={props.outbox.filter((o) => o.state === "staged_no_send").length}
-          onChangeLook={props.onChangeLook}
-          onChangeAppIcon={props.onChangeAppIcon}
-          onChangeUnloadOnClose={props.onChangeUnloadOnClose}
-          onChangeLaunchAtLogin={props.onChangeLaunchAtLogin}
-          onChangeSafetyMode={props.onChangeSafetyMode}
-          onOpenSourceSetup={props.onOpenSourceSetup}
-          onClose={props.onClose}
         />
       );
     case "compose":

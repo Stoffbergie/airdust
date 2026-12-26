@@ -3,6 +3,7 @@
 import * as NodeFS from "node:fs";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
+import { rememberNoteFolders, rememberReminderLists } from "../store/FolderPartInventory.ts";
 import { APPLE_NOTES_ACCOUNT_ID, writeNoteIndex } from "../store/noteIndex.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { resolveDueTime } from "../store/reminderDue.ts";
@@ -192,7 +193,7 @@ function indexReminderRow(store: StoreDb, reminder: ReminddRecord): void {
  */
 export function showReminderFromCopy(store: StoreDb, reminder: ReminddRecord): void {
   const cfg = querySourceConfigs(store.db).reminders;
-  if (!isReminderListIncluded(reminder.listName, cfg, false)) return;
+  if (!isReminderListIncluded(reminder.listName, cfg, false, reminder.listKey)) return;
   store.transaction(() => {
     indexReminderRow(store, reminder);
     syncReminderInboxRow(store, reminder);
@@ -216,12 +217,17 @@ export function syncNotesFromDisk(
   }
   const cfg = querySourceConfigs(store.db).notes;
   const isIncluded = (note: AppleNoteSummary) =>
-    isNoteFolderIncluded(note.folderName, cfg, isFixture);
+    isNoteFolderIncluded(note.folderName, cfg, isFixture, note.folderKey);
   const isCurrent = (note: AppleNoteSummary) => isSameNoteVersion(note, indexed.get(note.id));
-  const { notes, changed: readNotes } = readAppleNotes(
+  const {
+    folders,
+    notes,
+    changed: readNotes,
+  } = readAppleNotes(
     (note) => isIncluded(note) && (!isCurrent(note) || indexed.get(note.id)?.isIncomplete === true),
     notesDbPath,
   );
+  rememberNoteFolders(store, notes, folders);
   const changed = readNotes.filter(
     (note) => !isCurrent(note) || hasMoreText(store, note, indexed.get(note.id)),
   );
@@ -252,11 +258,17 @@ export function syncRemindersFromDisk(
     throw new Error("The Apple Reminders stores were read before but cannot be found now.");
   }
   const cfg = querySourceConfigs(store.db).reminders;
+  rememberReminderLists(store, readout.reminders, {
+    lists: readout.lists,
+    readListKeys: readout.listKeys,
+    partial: readout.readError !== undefined,
+  });
   const beingRemoved = loadRemovedReminderIds(store, readout);
-  const reminders = readout.reminders.filter(
-    (reminder) =>
-      isReminderListIncluded(reminder.listName, cfg, isFixture) && !beingRemoved.has(reminder.id),
-  );
+  const kept = readout.reminders.filter((reminder) => !beingRemoved.has(reminder.id));
+  const isIncluded = (r: ReminddRecord) =>
+    isReminderListIncluded(r.listName, cfg, isFixture, r.listKey);
+  const reminders = kept.filter(isIncluded);
+  const switchedOffIds = kept.filter((r) => !isIncluded(r)).map((r) => r.id);
   const changed = reminders.filter(
     (reminder) => indexed.get(reminder.id)?.provider_rev !== fingerprintReminder(reminder),
   );
@@ -280,6 +292,7 @@ export function syncRemindersFromDisk(
     const hasInboxChanged = syncReminderInboxRows(store, reminders, {
       surfaceInInbox: cfg.surfaceInInbox,
       unreadIds,
+      switchedOffIds,
     });
     if (changed.length + removedIds.length > 0 || hasInboxChanged) store.bumpRevision();
   });

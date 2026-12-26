@@ -21,20 +21,26 @@ export function queryVisibleCalendarEvents(
   db: DatabaseSync,
   options: CalendarViewContext & { readonly rangeStartMs: number; readonly rangeEndMs: number },
 ): Array<CalendarEventView> {
-  const calendars = sqlAll<{ readonly id: string; readonly enabled: number }>(
-    db,
-    `SELECT id, enabled FROM accounts WHERE source = 'calendar'`,
-  );
-  const enabledIds = calendars.filter((calendar) => calendar.enabled === 1).map(({ id }) => id);
-  const enabledTones = querySourceConfigs(db).calendar.cals;
+  const calendarConfig = querySourceConfigs(db).calendar;
+  if (calendarConfig.isOff === true) return [];
+  const accounts = sqlAll<{
+    readonly id: string;
+    readonly source: string;
+    readonly enabled: number;
+  }>(db, `SELECT id, source, enabled FROM accounts WHERE source IN ('calendar', 'teams')`);
+  const isFixture = options.mode === "local-fixtures";
+  const hasCalendars = accounts.some((account) => account.source === "calendar");
+  const enabledIds = accounts
+    .filter((account) => account.enabled === 1 || (isFixture && account.source === "teams"))
+    .map(({ id }) => id);
+  const enabledTones = calendarConfig.cals;
   return queryCalendarEvents(db, {
     rangeStartMs: options.rangeStartMs,
     rangeEndMs: options.rangeEndMs,
     nowMs: options.nowMs,
-    useUtc: options.mode === "local-fixtures",
-    enabledTones: CALENDAR_TONES.filter((tone) => enabledTones[tone]),
-    enabledAccountIds:
-      options.mode === "live" && calendars.length > 0 ? new Set(enabledIds) : undefined,
+    useUtc: isFixture,
+    enabledTones: isFixture ? CALENDAR_TONES.filter((tone) => enabledTones[tone]) : undefined,
+    enabledAccountIds: hasCalendars ? new Set(enabledIds) : undefined,
   });
 }
 
