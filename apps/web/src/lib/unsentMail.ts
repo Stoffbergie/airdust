@@ -4,11 +4,12 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { InboxItemView, UnsentMailView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
-import { isDraftSending, readUploads } from "./draftActivity.ts";
+import { isDraftOpen, isDraftSending, readUploads } from "./draftActivity.ts";
 import { describeHeldMail, LOOKING_FOR_ANSWERS } from "./heldMailActions.ts";
 import { isFolderRow } from "./inboxItems.ts";
 import {
   isStarted,
+  readReply,
   readStartedReply,
   removeSavedReply,
   type SavedEmail,
@@ -28,6 +29,8 @@ export interface UnsentMail {
   readonly isProblem: boolean;
   readonly canEdit: boolean;
   readonly inboxId?: string | undefined;
+  readonly draftKey?: string | undefined;
+  readonly reminderId?: string | undefined;
   readonly held?: UnsentMailView | undefined;
   readonly email?: SavedEmail | undefined;
 }
@@ -36,9 +39,14 @@ const WAITS_BY_ITSELF = new Set<string | undefined>(["waiting_for_network", LOOK
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
+interface ReplyLookup {
+  readonly inboxId: string;
+  readonly draftKey?: string | undefined;
+}
+
 interface RepliedItems {
   readonly revision: number;
-  readonly items: ReadonlyArray<InboxItemView>;
+  readonly items: ReadonlyMap<string, InboxItemView>;
 }
 
 function getItem(id: string): Promise<InboxItemView | null> {
@@ -49,13 +57,23 @@ function getItem(id: string): Promise<InboxItemView | null> {
  * Moves an unfinished reply to the conversation its message is in now. It stays where it is while
  * it is being sent or gets a file, and while that conversation has an unfinished reply of its own.
  */
-function moveSavedReply(reply: SavedReply, from: string, to: string): void {
+function moveSavedReply(reply: SavedReply, from: string, to: string): boolean {
   const current = readStartedReply(`mail:${from}`);
   const isBusy = isDraftSending(`mail:${from}`) || readUploads(current.id ?? "").length > 0;
   const isTaken = isStarted(readStartedReply(`mail:${to}`));
-  if (isBusy || isTaken || current.answeredItemId !== reply.answeredItemId) return;
+  if (isBusy || isTaken || current.answeredItemId !== reply.answeredItemId) return false;
   saveReply(`mail:${to}`, { ...current, setAside: undefined });
   removeSavedReply(from);
+  return true;
+}
+
+function updateReminderInboxId(draftKey: string, nextInboxId: string): boolean {
+  if (isDraftSending(draftKey)) return false;
+  const current = readReply(draftKey);
+  if (current.mailInboxId !== nextInboxId) {
+    saveReply(draftKey, { ...current, mailInboxId: nextInboxId });
+  }
+  return true;
 }
 
 /**
@@ -63,13 +81,21 @@ function moveSavedReply(reply: SavedReply, from: string, to: string): void {
  * the message the reply answers leads there. A mail that was only filed keeps its reply where it
  * is, because its conversation comes back under the same id.
  */
-async function findRepliedItem(inboxId: string): Promise<InboxItemView | null> {
+async function findRepliedItem({ inboxId, draftKey }: ReplyLookup): Promise<InboxItemView | null> {
   const item = await getItem(inboxId);
-  const reply = readStartedReply(`mail:${inboxId}`);
+  const key = draftKey ?? `mail:${inboxId}`;
+  const reply = readStartedReply(key);
   if (item !== null || reply.answeredItemId === undefined) return item;
   const moved = await getItem(reply.answeredItemId);
-  if (moved !== null && !isFolderRow(moved)) moveSavedReply(reply, inboxId, moved.id);
-  return moved;
+  if (moved === null || isFolderRow(moved)) return null;
+  const didUpdate = key.startsWith("mail:")
+    ? moveSavedReply(reply, inboxId, moved.id)
+    : updateReminderInboxId(key, moved.id);
+  return didUpdate ? moved : null;
+}
+
+function lookupKeyOf({ inboxId, draftKey }: ReplyLookup): string {
+  return draftKey ?? inboxId;
 }
 
 /**
@@ -78,28 +104,34 @@ async function findRepliedItem(inboxId: string): Promise<InboxItemView | null> {
  * before.
  */
 function useRepliedItems(
-  inboxIds: ReadonlyArray<string>,
+  lookups: ReadonlyArray<ReplyLookup>,
   revision: number,
-): ReadonlyArray<InboxItemView> {
-  const [found, setFound] = useState<RepliedItems>({ revision, items: [] });
-  const idList = [...new Set(inboxIds)].join("\n");
+): ReadonlyMap<string, InboxItemView> {
+  const [found, setFound] = useState<RepliedItems>({ revision, items: new Map() });
+  const serialized = JSON.stringify([
+    ...new Map(lookups.map((entry) => [lookupKeyOf(entry), entry])).values(),
+  ]);
   useEffect(() => {
     let active = true;
-    const ids = idList.split("\n").filter((id) => id.length > 0);
-    const lookups = ids.map((id) => findRepliedItem(id).catch(() => undefined));
-    void Promise.all(lookups).then((answers) => {
-      if (!active) return;
-      setFound((before) => {
-        const items = answers.map((answer, index) =>
-          answer === undefined ? before.items.find(({ id }) => id === ids[index]) : answer,
-        );
-        return { revision, items: items.filter((item) => item !== undefined && item !== null) };
-      });
-    });
+    const entries = JSON.parse(serialized) as ReadonlyArray<ReplyLookup>;
+    void Promise.all(entries.map((entry) => findRepliedItem(entry).catch(() => undefined))).then(
+      (answers) => {
+        if (!active) return;
+        setFound((before) => {
+          const next = new Map<string, InboxItemView>();
+          entries.forEach((entry, index) => {
+            const key = lookupKeyOf(entry);
+            const answer = answers[index] === undefined ? before.items.get(key) : answers[index];
+            if (answer !== undefined && answer !== null) next.set(key, answer);
+          });
+          return { revision, items: next };
+        });
+      },
+    );
     return () => {
       active = false;
     };
-  }, [idList, revision]);
+  }, [serialized, revision]);
   return found.items;
 }
 
@@ -115,10 +147,10 @@ function describeStatus({ state, reason }: UnsentMailView, isOffline: boolean): 
 
 function describeHeld(
   held: UnsentMailView,
-  items: ReadonlyArray<InboxItemView>,
+  items: ReadonlyMap<string, InboxItemView>,
   isOffline: boolean,
 ): UnsentMail {
-  const item = items.find((entry) => entry.id === held.inboxId);
+  const item = held.inboxId === undefined ? undefined : items.get(held.inboxId);
   return {
     id: held.id,
     title: held.subject || (item === undefined ? "(no subject)" : `Re: ${item.title}`),
@@ -132,19 +164,29 @@ function describeHeld(
   };
 }
 
+function titleForReply(item: InboxItemView | undefined, reminderTitle: string | undefined): string {
+  if (item !== undefined) return `Re: ${item.title}`;
+  return reminderTitle ?? "Reply";
+}
+
 /** Everything written but not sent, leaving out the text that is on screen right now. */
 export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
   const { emails, replies } = useSavedDrafts();
   const isListOpen = ws.activeModal === "unsent";
   const openReplyId = ws.section === "inbox" ? ws.selectedInboxItem?.id : undefined;
   const shownEmails = ws.activeModal === "compose" ? [] : emails;
-  const shownReplies = replies.filter((reply) => isListOpen || reply.inboxId !== openReplyId);
+  const shownReplies = replies.filter((reply) => {
+    if (isListOpen) return true;
+    if (reply.reminderId !== undefined) return !isDraftOpen(reply.draftKey);
+    return reply.inboxId !== openReplyId;
+  });
   const heldMail = ws.snapshot?.unsentMail ?? [];
   const isOffline = ws.snapshot?.network?.state === "offline";
-  const items = useRepliedItems(
-    [...heldMail, ...shownReplies].flatMap(({ inboxId }) => inboxId ?? []),
-    ws.revision,
-  );
+  const lookups: ReadonlyArray<ReplyLookup> = [
+    ...heldMail.flatMap(({ inboxId }) => (inboxId === undefined ? [] : [{ inboxId }])),
+    ...shownReplies.map(({ inboxId, draftKey }) => ({ inboxId, draftKey })),
+  ];
+  const items = useRepliedItems(lookups, ws.revision);
   return [
     ...heldMail.map((held) => describeHeld(held, items, isOffline)),
     ...shownEmails.map((email) => ({
@@ -158,16 +200,22 @@ export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
       email,
     })),
     ...shownReplies.map((reply) => {
-      const item = items.find((entry) => entry.id === reply.inboxId);
+      const item = items.get(reply.draftKey) ?? items.get(reply.inboxId);
+      const reminder =
+        reply.reminderId === undefined
+          ? undefined
+          : ws.reminders.find(({ id }) => id === reply.reminderId);
       return {
-        id: `reply-${reply.inboxId}`,
-        title: item === undefined ? "Reply" : `Re: ${item.title}`,
+        id: `reply-${reply.draftKey}`,
+        title: titleForReply(item, reminder?.title),
         recipients: reply.recipients ?? labelRecipients({ to: item?.sender ?? "" }),
         preview: reply.text.trim() || listNames(reply.attachments),
         status: "Not finished.",
         isProblem: false,
-        canEdit: item !== undefined,
-        inboxId: reply.inboxId,
+        canEdit: reminder?.completed === true || item !== undefined,
+        inboxId: item?.id ?? reply.inboxId,
+        draftKey: reply.draftKey,
+        reminderId: reply.reminderId,
       };
     }),
   ];

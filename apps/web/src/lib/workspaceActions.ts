@@ -28,6 +28,7 @@ import {
 } from "./inboxMoves.ts";
 import { createNoteActions } from "./notes/noteActions.ts";
 import { createReminderActions } from "./reminderActions.ts";
+import { rememberMailDraftKey, resolveMailDraftKey } from "./reminderDraftKey.ts";
 import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
 import type { CancelledMail, ReplyMode, SavedEmail } from "./savedDrafts.ts";
 import { describeApproval, undoTime } from "./undoTime.ts";
@@ -86,6 +87,8 @@ export interface WorkspaceActionContext {
   readonly openCalendarEvent: (eventId: string) => void;
   readonly openReminder: (reminderId: string) => void;
   readonly openNote: (noteId: string) => void;
+  /** Opens a reminder from Unsent if it still exists, returning false when it was deleted. */
+  readonly openReminderDraft: (reminderId: string) => boolean;
   readonly setActiveChannelId: (id: string) => void;
   readonly focusChatMessage: (messageId: string, threadParentId: string | null) => void;
   readonly setLastConnectedToken: (info: AgentConnectResult | null) => void;
@@ -151,12 +154,16 @@ function describeCancel(res: CancelledSend, isInView: boolean): string | undefin
 async function cancelStagedReply(
   ctx: WorkspaceActionContext,
   { outboxId, inboxId, isInView }: QueuedMail,
+  draftKey?: string,
 ): Promise<void> {
+  const rememberedKey =
+    draftKey ??
+    (isInView && inboxId !== undefined ? `mail:${inboxId}` : resolveMailDraftKey(outboxId));
   try {
     const res = await callDaemonRpc<CancelledSend>("outbox.cancel", { outboxId });
     endReplyUndo(outboxId);
     if (res.cancelled === true && res.isHeld !== true) {
-      const email = await putBackMail(res.mail, inboxId, outboxId);
+      const email = await putBackMail(res.mail, inboxId, outboxId, rememberedKey);
       if (email !== undefined) ctx.openCompose(email);
     }
     await ctx.refreshSnapshot();
@@ -172,9 +179,11 @@ async function cancelStagedReply(
 async function runStageMailReply(
   ctx: WorkspaceActionContext,
   input: StageMailReplyInput,
+  draftKey?: string,
 ): Promise<boolean> {
   try {
     const res = await callDaemonRpc<StagedMail>("mail.stageReply", { ...input });
+    rememberMailDraftKey(res.outboxId, input.inboxId, draftKey, res.state);
     void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
     if (res.state !== "pending_undo") toast(describeNotQueued(res.state));
     else {
@@ -182,7 +191,7 @@ async function runStageMailReply(
       keepReplyUndo(res.outboxId, {
         text: res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Reply queued to send",
         sendsAt: res.sendsAt,
-        undo: () => void cancelStagedReply(ctx, mail),
+        undo: () => void cancelStagedReply(ctx, mail, draftKey),
       });
     }
     return true;
@@ -232,7 +241,9 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
         doneText: `Snoozed until ${describeWakeTime(wakeAt, ctx.fixedNowMs)}`,
         params: { label, wakeAt },
       }),
-    stageMailReply: (input: StageMailReplyInput): Promise<boolean> => runStageMailReply(ctx, input),
+    /** Sends a reply. `draftKey` names the box it was written in, when that is not the thread's. */
+    stageMailReply: (input: StageMailReplyInput, draftKey?: string): Promise<boolean> =>
+      runStageMailReply(ctx, input, draftKey),
     stageNewMail: (input: StageNewMailInput): Promise<boolean> => runStageNewMail(ctx, input),
     cancelOutboxItem: (mail: QueuedMail): Promise<void> => cancelStagedReply(ctx, mail),
   };

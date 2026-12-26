@@ -1,6 +1,7 @@
 import { sendDraft } from "./draftActivity.ts";
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
 import { type DraftText, joinDraftTexts } from "./draftText.ts";
+import { restoreCancelledMail, restoreChatText } from "./restoreDraft.ts";
 import {
   EMPTY_REPLY,
   isTied,
@@ -8,8 +9,6 @@ import {
   readReply,
   readStartedReply,
   type ReplyMode,
-  restoreCancelledMail,
-  restoreChatText,
   type SavedReply,
   saveReply,
   type useSavedReply,
@@ -41,6 +40,16 @@ const handingOver = new Set<string>();
 /** Reads the texts sent from a chat box that were not accepted yet, oldest first. */
 function readWaiting(draftKey: string): ReadonlyArray<WaitingText> {
   return parseSaved<ReadonlyArray<WaitingText>>(readRaw(`waiting:${draftKey}`), []);
+}
+
+/** Whether a chat box still has texts waiting to be handed over, such as after a reload. */
+export function hasWaitingTexts(draftKey: string): boolean {
+  return readWaiting(draftKey).length > 0;
+}
+
+/** Whether a chat box is currently handing a message over to the daemon. */
+export function isChatHandingOver(draftKey: string): boolean {
+  return handingOver.has(draftKey);
 }
 
 function saveWaiting(draftKey: string, texts: ReadonlyArray<WaitingText>): void {
@@ -131,7 +140,7 @@ export async function sendMailReply(
     if (!hasTypedOn) mail.onSent(rest.text);
   } else if (hasTypedOn) {
     saveReply(draftKey, rest);
-    restoreCancelledMail({ kind: "reply", inboxId: draftKey.slice("mail:".length), ...reply, id });
+    restoreCancelledMail({ kind: "reply", inboxId: "", ...reply, id }, draftKey);
     saveReply(draftKey, { ...readReply(draftKey), id });
   } else {
     saveReply(draftKey, { ...sent, setAside: isTied(rest) ? rest : undefined });

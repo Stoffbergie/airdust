@@ -30,7 +30,9 @@ interface ReminderChangeOptions {
   readonly prepareRemove?: ((reminderId: string) => () => void) | undefined;
   /** Runs when Undo is clicked; returns what to do once the reminder is back. */
   readonly prepareRestore?: (() => (reminderId: string) => void) | undefined;
-  /** Called when a tick starts or is reverted after a failure or refusal. */
+  /** Keeps a reminder in place while a tick is in flight, and releases it on refusal or untick. */
+  readonly onHoldInPlace?: ((reminderId: string, isHeld: boolean) => void) | undefined;
+  /** Called once Apple Reminders confirms a tick or untick as asked. */
   readonly onCompleted?: ((reminderId: string, isCompleted: boolean) => void) | undefined;
 }
 
@@ -133,6 +135,7 @@ async function sendChange(
   reminder: ReminderSummaryView,
   change: ReminderChange,
   options: ReminderChangeOptions,
+  onConfirmed?: () => void,
 ): Promise<"done" | "needs_access" | "failed"> {
   try {
     const result = await callDaemonRpc<ReminderChangeResult>("reminders.change", {
@@ -143,6 +146,7 @@ async function sendChange(
     if (result.state === "needs_access") return "needs_access";
     if (result.state === "removed") return "done";
     if (isAsAsked(change, result.readBack)) {
+      onConfirmed?.();
       await options.tools.whenCurrent();
       return "done";
     }
@@ -177,6 +181,33 @@ function withLiveCallbacks(
     prepareRemove: (id) => optionsRef.current.prepareRemove?.(id) ?? (() => undefined),
     prepareRestore: () => optionsRef.current.prepareRestore?.() ?? (() => undefined),
   };
+}
+
+async function runReminderChange(run: {
+  readonly reminder: ReminderSummaryView;
+  readonly wanted: ReminderChange;
+  readonly options: ReminderChangeOptions;
+  readonly optionsRef: { readonly current: ReminderChangeOptions };
+  readonly ask: ReturnType<typeof useAskedValues<ReminderSummaryView>>["ask"];
+  readonly isNewest: () => boolean;
+}): Promise<"done" | "needs_access" | "failed"> {
+  const { reminder, wanted, options, optionsRef, ask, isNewest } = run;
+  const isTicking = "completed" in wanted && wanted.completed;
+  if (isTicking) optionsRef.current.onHoldInPlace?.(reminder.id, true);
+  let wasConfirmed = false;
+  const giveWay = ask(reminder.id, describeShown(wanted));
+  const outcome = await sendChange(reminder, wanted, options, () => {
+    wasConfirmed = true;
+    if ("completed" in wanted && isNewest()) {
+      optionsRef.current.onCompleted?.(reminder.id, wanted.completed);
+    }
+  });
+  giveWay();
+  if ("completed" in wanted && isNewest()) {
+    const shouldRelease = wanted.completed ? !wasConfirmed : wasConfirmed;
+    if (shouldRelease) optionsRef.current.onHoldInPlace?.(reminder.id, false);
+  }
+  return outcome;
 }
 
 /**
@@ -214,13 +245,14 @@ export function useReminderChanges(options: ReminderChangeOptions) {
       offerAccess(options, { id: key, question, isAllowed, retry });
       return;
     }
-    if ("completed" in wanted) optionsRef.current.onCompleted?.(reminder.id, wanted.completed);
-    const giveWay = ask(reminder.id, describeShown(wanted));
-    const outcome = await sendChange(reminder, wanted, options);
-    giveWay();
-    if ("completed" in wanted && wanted.completed && outcome !== "done" && isNewest()) {
-      optionsRef.current.onCompleted?.(reminder.id, false);
-    }
+    const outcome = await runReminderChange({
+      reminder,
+      wanted,
+      options,
+      optionsRef,
+      ask,
+      isNewest,
+    });
     if (outcome === "needs_access" && isNewest()) {
       offerAccess(options, { id: key, question, isAllowed, retry });
     }

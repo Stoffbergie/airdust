@@ -1,16 +1,14 @@
 // @effect-diagnostics cryptoRandomUUID:off
-import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
-import { isSameMailPeople } from "@airdust/shared/mailAddresses";
-import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
 import { isAttaching, isDraftSending } from "./draftActivity.ts";
 import { listSavedKeys, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
-import { type DraftText, isSameDraftText, joinDraftTexts } from "./draftText.ts";
+import { type DraftText, isSameDraftText } from "./draftText.ts";
+import { parseReminderDraftKey } from "./reminderDraftKey.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const EMAILS_KEY = "emails";
@@ -42,6 +40,10 @@ export interface SavedReply extends DraftText {
   readonly recipients?: string | undefined;
   /** The message this reply was started on, which stays the one it answers. */
   readonly answeredItemId?: string | undefined;
+  /** The mail conversation id when a reply is saved under a non-thread key such as a reminder. */
+  readonly mailInboxId?: string | undefined;
+  /** True while the text is only an unedited ready-reply suggestion, never kept across restarts. */
+  readonly isSuggested?: boolean | undefined;
   /** False when the signature is left out of this reply. */
   readonly withSignature?: boolean | undefined;
   /** An unfinished reply to another message or other people, which comes back after this one. */
@@ -80,9 +82,15 @@ export type CancelledMail =
   | ({ readonly kind: "reply"; readonly inboxId: string } & SavedReply)
   | PreparedEmail;
 
+export interface SavedReplyEntry extends SavedReply {
+  readonly draftKey: string;
+  readonly inboxId: string;
+  readonly reminderId?: string | undefined;
+}
+
 interface SavedDrafts {
   readonly emails: ReadonlyArray<SavedEmail>;
-  readonly replies: ReadonlyArray<SavedReply & { readonly inboxId: string }>;
+  readonly replies: ReadonlyArray<SavedReplyEntry>;
 }
 
 export const EMPTY_REPLY: SavedReply = { text: "", replyMode: "all", attachments: [] };
@@ -100,6 +108,11 @@ export function readReply(key: string): SavedReply {
 export function isStarted(reply: SavedReply): boolean {
   const hasFiles = reply.attachments.length > 0 || isAttaching(reply.id ?? "");
   return reply.text.length > 0 || hasFiles;
+}
+
+/** Whether a reply, or one set aside behind it during send staging, has unsent content. */
+export function hasSavedReply(reply: SavedReply): boolean {
+  return isStarted(reply) || (reply.setAside !== undefined && hasSavedReply(reply.setAside));
 }
 
 /** Whether a reply stays with its message. Newer mail would change who was chosen to get it. */
@@ -127,7 +140,9 @@ function addFilesToReply(
   id: string,
   files: ReadonlyArray<AttachedFileItem>,
 ): SavedReply {
-  if (reply.id === id) return { ...reply, attachments: [...reply.attachments, ...files] };
+  if (reply.id === id) {
+    return { ...reply, isSuggested: undefined, attachments: [...reply.attachments, ...files] };
+  }
   const { setAside } = reply;
   return setAside ? { ...reply, setAside: addFilesToReply(setAside, id, files) } : reply;
 }
@@ -169,7 +184,7 @@ export function useSavedReply(key: string, openItemId?: string) {
   return {
     ...reply,
     update: (patch: Partial<SavedReply>) => {
-      const reply = { ...readReply(key), ...patch };
+      const reply = { ...readReply(key), ...patch, isSuggested: undefined };
       const next = isStarted(reply) ? reply : { ...reply, ...NOT_FROM_OUTBOX };
       const answeredItemId = next.answeredItemId ?? (isTied(next) ? openItemId : undefined);
       saveReply(key, { ...next, answeredItemId });
@@ -188,7 +203,7 @@ export function useSavedReply(key: string, openItemId?: string) {
   };
 }
 
-function readEmails(): ReadonlyArray<SavedEmail> {
+export function readEmails(): ReadonlyArray<SavedEmail> {
   const emails = parseSaved<ReadonlyArray<SavedEmail>>(readRaw(EMAILS_KEY), []);
   return emails.filter((email) => !isEmptyEmail(email));
 }
@@ -263,37 +278,36 @@ export function toEmailDraft(mail: PreparedEmail): SavedEmail {
   };
 }
 
-/** Whether two replies answer the same message and people, so that their texts may be joined. */
-function isSameReply(a: SavedReply, b: SavedReply): boolean {
-  const samePeople =
-    a.people === undefined || b.people === undefined
-      ? a.people === b.people
-      : isSameMailPeople(a.people, b.people);
-  return (
-    a.replyMode === b.replyMode &&
-    samePeople &&
-    isSameShownMessage(a.answeredItemId ?? "", b.answeredItemId ?? "")
-  );
-}
-
-/** Whether a reply, or one set aside behind it, already has the text of one of these mails. */
-function hasTextOf(reply: SavedReply, outboxIds: ReadonlySet<string>): boolean {
-  if (reply.outboxIds?.some((id) => outboxIds.has(id)) === true) return true;
-  return reply.setAside !== undefined && hasTextOf(reply.setAside, outboxIds);
-}
-
 function listReplyIds(): ReadonlyArray<string> {
   return listSavedKeys("mail:")
     .filter((key) => !isDraftSending(key))
     .map((key) => key.slice("mail:".length));
 }
 
+function listReplyEntries(): ReadonlyArray<SavedReplyEntry> {
+  const mailEntries = listReplyIds().map((inboxId) => ({
+    ...readStartedReply(`mail:${inboxId}`),
+    draftKey: `mail:${inboxId}`,
+    inboxId,
+  }));
+  const reminderEntries = listSavedKeys("reminder:")
+    .filter((key) => !isDraftSending(key))
+    .flatMap((key) => {
+      const parsed = parseReminderDraftKey(key);
+      if (parsed?.mailMark === undefined) return [];
+      const reply = readStartedReply(key);
+      const inboxId = reply.mailInboxId ?? reply.answeredItemId ?? parsed.mailMark;
+      return [{ ...reply, draftKey: key, inboxId, reminderId: parsed.reminderId }];
+    });
+  return [...mailEntries, ...reminderEntries].filter(
+    (entry) => isStarted(entry) && entry.isSuggested !== true,
+  );
+}
+
 function listDrafts(): SavedDrafts {
   listed ??= {
     emails: readEmails().filter((email) => !isDraftSending(email.id)),
-    replies: listReplyIds()
-      .map((inboxId) => ({ ...readStartedReply(`mail:${inboxId}`), inboxId }))
-      .filter(isStarted),
+    replies: listReplyEntries(),
   };
   return listed;
 }
@@ -307,7 +321,9 @@ export function useKeepSavedFiles(isLoaded: boolean): void {
   useEffect(() => {
     if (!isLoaded) return;
     const { emails } = listDrafts();
-    const replies = listReplyIds().flatMap((id) => withSetAside(readReply(`mail:${id}`)));
+    const mailKeys = listReplyIds().map((id) => `mail:${id}`);
+    const keys = [...mailKeys, ...listSavedKeys("reminder:")];
+    const replies = keys.flatMap((key) => withSetAside(readReply(key)));
     const files = [...emails, ...replies].flatMap(({ attachments }) => attachments);
     const originals = emails.flatMap(({ original }) => original ?? []);
     const ids = [...files, ...originals].map((file) => file.id);
@@ -321,60 +337,9 @@ export function useSavedDrafts(): SavedDrafts {
 }
 
 /** Forgets the unfinished reply to one mail and returns what was in it. */
-export function removeSavedReply(inboxId: string): CancelledMail {
-  const { setAside, ...reply } = readStartedReply(`mail:${inboxId}`);
-  saveReply(`mail:${inboxId}`, setAside ?? EMPTY_REPLY);
+export function removeSavedReply(inboxId: string, draftKey?: string): CancelledMail {
+  const key = draftKey ?? `mail:${inboxId}`;
+  const { setAside, ...reply } = readStartedReply(key);
+  saveReply(key, setAside ?? EMPTY_REPLY);
   return { kind: "reply", inboxId, ...reply };
-}
-
-function restoreEmail(mail: PreparedEmail): SavedEmail {
-  const saved = readEmails().find((entry) => entry.id === mail.id) ?? toEmailDraft(mail);
-  const email = { ...saved, mayHaveBeenSent: mail.mayHaveBeenSent ?? saved.mayHaveBeenSent };
-  saveEmail(email);
-  return email;
-}
-
-/**
- * Puts text back in the box it was written in, in front of any text typed since. The id it had
- * keeps it from being posted twice when the answer to sending it got lost.
- */
-export function restoreChatText(key: string, text: DraftText, id?: string): void {
-  const current = readReply(key);
-  const joined = joinDraftTexts([text, current], "plain");
-  saveReply(key, { ...current, ...joined, id: id ?? current.id });
-}
-
-/**
- * Puts a cancelled mail back where it was written, and returns it when it was a new email. A reply
- * goes in front of text typed since for the same message and people. Any other text is set aside. A
- * mail that is back already is left as it is now.
- */
-export function restoreCancelledMail(mail: CancelledMail): SavedEmail | undefined {
-  if (mail.kind === "new") return restoreEmail(mail);
-  const { kind: _kind, inboxId, ...cancelled } = mail;
-  const key = `mail:${inboxId}`;
-  releaseEmptyReply(key);
-  const current = readReply(key);
-  const isStillThere = cancelled.id !== undefined && cancelled.id === current.id;
-  if (isStillThere && isStarted(current)) {
-    const mayHaveBeenSent = cancelled.mayHaveBeenSent ?? current.mayHaveBeenSent;
-    saveReply(key, { ...current, mayHaveBeenSent });
-    return undefined;
-  }
-  if (hasTextOf(current, new Set(cancelled.outboxIds))) return undefined;
-  if (!isStarted(current)) saveReply(key, { ...cancelled, setAside: current.setAside });
-  else if (isSameReply(current, cancelled)) {
-    saveReply(key, {
-      withSignature: cancelled.withSignature,
-      ...current,
-      ...joinDraftTexts([cancelled, current], "markdown"),
-      attachments: [...cancelled.attachments, ...current.attachments],
-      outboxIds: [...(cancelled.outboxIds ?? []), ...(current.outboxIds ?? [])],
-      mayHaveBeenSent: cancelled.mayHaveBeenSent === true || current.mayHaveBeenSent,
-    });
-  } else {
-    saveReply(key, { ...cancelled, setAside: current });
-    toast("Your other reply comes back after this one");
-  }
-  return undefined;
 }

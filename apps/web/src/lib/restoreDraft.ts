@@ -1,0 +1,108 @@
+import { toast } from "@ui-sdk/react/toast";
+
+import { isSameMailPeople } from "@airdust/shared/mailAddresses";
+import { isSameShownMessage } from "@airdust/shared/mailMessageId";
+
+import { type DraftText, joinDraftTexts } from "./draftText.ts";
+import {
+  type CancelledMail,
+  isStarted,
+  type PreparedEmail,
+  readEmails,
+  readReply,
+  releaseEmptyReply,
+  type SavedEmail,
+  type SavedReply,
+  saveEmail,
+  saveReply,
+  toEmailDraft,
+} from "./savedDrafts.ts";
+
+/** Whether two replies answer the same message and people, so that their texts may be joined. */
+function isSameReply(a: SavedReply, b: SavedReply): boolean {
+  const samePeople =
+    a.people === undefined || b.people === undefined
+      ? a.people === b.people
+      : isSameMailPeople(a.people, b.people);
+  return (
+    a.replyMode === b.replyMode &&
+    samePeople &&
+    isSameShownMessage(a.answeredItemId ?? "", b.answeredItemId ?? "")
+  );
+}
+
+/** Whether a reply, or one set aside behind it, already has the text of one of these mails. */
+function hasTextOf(reply: SavedReply, outboxIds: ReadonlySet<string>): boolean {
+  if (reply.outboxIds?.some((id) => outboxIds.has(id)) === true) return true;
+  return reply.setAside !== undefined && hasTextOf(reply.setAside, outboxIds);
+}
+
+function restoreEmail(mail: PreparedEmail): SavedEmail {
+  const saved = readEmails().find((entry) => entry.id === mail.id) ?? toEmailDraft(mail);
+  const email = { ...saved, mayHaveBeenSent: mail.mayHaveBeenSent ?? saved.mayHaveBeenSent };
+  saveEmail(email);
+  return email;
+}
+
+/**
+ * Puts text back in the box it was written in, in front of any text typed since. The id it had
+ * keeps it from being posted twice when the answer to sending it got lost.
+ */
+export function restoreChatText(key: string, text: DraftText, id?: string): void {
+  const current = readReply(key);
+  const joined = joinDraftTexts([text, current], "plain");
+  saveReply(key, { ...current, ...joined, id: id ?? current.id, isSuggested: undefined });
+}
+
+function mergeSameReply(key: string, current: SavedReply, cancelled: SavedReply): void {
+  saveReply(key, {
+    withSignature: cancelled.withSignature,
+    ...current,
+    ...joinDraftTexts([cancelled, current], "markdown"),
+    attachments: [...cancelled.attachments, ...current.attachments],
+    outboxIds: [...(cancelled.outboxIds ?? []), ...(current.outboxIds ?? [])],
+    mayHaveBeenSent: cancelled.mayHaveBeenSent === true || current.mayHaveBeenSent,
+    isSuggested: undefined,
+  });
+}
+
+function withRestoredInboxId(
+  reply: SavedReply,
+  inboxId: string,
+  draftKey: string | undefined,
+): SavedReply {
+  if (draftKey === undefined || draftKey.startsWith("mail:") || inboxId.length === 0) return reply;
+  return { ...reply, mailInboxId: reply.mailInboxId ?? inboxId };
+}
+
+/**
+ * Puts a cancelled mail back where it was written, and returns it when it was a new email. A reply
+ * goes in front of text typed since for the same message and people. Any other text is set aside. A
+ * mail that is back already is left as it is now. `draftKey` names the box of a reply that was not
+ * written in its thread.
+ */
+export function restoreCancelledMail(
+  mail: CancelledMail,
+  draftKey?: string,
+): SavedEmail | undefined {
+  if (mail.kind === "new") return restoreEmail(mail);
+  const { kind: _kind, inboxId, ...rawCancelled } = mail;
+  const key = draftKey ?? `mail:${inboxId}`;
+  const cancelled = withRestoredInboxId(rawCancelled, inboxId, draftKey);
+  releaseEmptyReply(key);
+  const current = readReply(key);
+  const isStillThere = cancelled.id !== undefined && cancelled.id === current.id;
+  if (isStillThere && isStarted(current)) {
+    const mayHaveBeenSent = cancelled.mayHaveBeenSent ?? current.mayHaveBeenSent;
+    saveReply(key, { ...current, mayHaveBeenSent });
+    return undefined;
+  }
+  if (hasTextOf(current, new Set(cancelled.outboxIds))) return undefined;
+  if (!isStarted(current)) saveReply(key, { ...cancelled, setAside: current.setAside });
+  else if (isSameReply(current, cancelled)) mergeSameReply(key, current, cancelled);
+  else {
+    saveReply(key, { ...cancelled, setAside: current });
+    toast("Your other reply comes back after this one");
+  }
+  return undefined;
+}

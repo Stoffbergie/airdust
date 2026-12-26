@@ -73,6 +73,18 @@ function openMailById(ui: ReturnType<typeof useWorkspaceUiState>, inboxId: strin
   ui.setInspectedHistoryId(inboxId);
 }
 
+function openReminderDraftById(
+  ui: ReturnType<typeof useWorkspaceUiState>,
+  reminders: ReadonlyArray<{ readonly id: string }>,
+  reminderId: string,
+): boolean {
+  if (!reminders.some(({ id }) => id === reminderId)) return false;
+  ui.setActiveModal(null);
+  ui.setSection("reminders");
+  ui.openReminder(reminderId);
+  return true;
+}
+
 function buildActionsForWorkspace(args: {
   readonly allowSend: boolean;
   readonly isOffline: boolean;
@@ -106,6 +118,7 @@ function buildActionsForWorkspace(args: {
       void openEventById(ui, eventId, slices.daemonMode === "local-fixtures"),
     openReminder: ui.openReminder,
     openNote: ui.setOpenNoteId,
+    openReminderDraft: (reminderId) => openReminderDraftById(ui, slices.reminders, reminderId),
     setActiveChannelId: (id) => {
       ui.setActiveChannelId(id);
       ui.setActiveThreadParentId(null);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { isFolderRow, isPutAway } from "./inboxItems.ts";
 import { type KeyActions, useSingleKeyShortcuts } from "./useSingleKeyShortcuts.ts";
@@ -50,13 +50,37 @@ function useUnreadToggle({ selectedItem, onSetUnread }: InboxShortcutOptions): (
   };
 }
 
+function findMoveTargetIndex(index: number, removedIndex: number, step: number): number {
+  if (index >= 0) return index + step;
+  if (removedIndex < 0) return step > 0 ? 0 : -1;
+  return step > 0 ? removedIndex : removedIndex - 1;
+}
+
 /** Binds the keys that move through the list and act on whatever kind of item is open. */
 export function useInboxShortcuts(options: InboxShortcutOptions): void {
   const { items, selectedItem } = options;
   const toggleUnread = useUnreadToggle(options);
+  const lastSelectedRef = useRef<{ readonly id: string; readonly index: number } | null>(null);
+  const selectedId = selectedItem?.id;
+  const currentIndex = items.findIndex((item) => item.id === selectedId);
+  useEffect(() => {
+    if (currentIndex >= 0 && selectedId !== undefined) {
+      lastSelectedRef.current = { id: selectedId, index: currentIndex };
+    } else if (selectedId !== undefined) {
+      lastSelectedRef.current = null;
+    }
+  }, [currentIndex, selectedId]);
+
   const move = (step: number) => {
     const index = items.findIndex((item) => item.id === selectedItem?.id);
-    const next = items[index + step];
+    const last = lastSelectedRef.current;
+    const isRemoved =
+      index < 0 &&
+      selectedItem === null &&
+      last !== null &&
+      !items.some(({ id }) => id === last.id);
+    const targetIndex = findMoveTargetIndex(index, isRemoved ? last.index : -1, step);
+    const next = items[targetIndex];
     if (next === undefined) return;
     options.onSelectItem(next.id, { markRead: false });
     document

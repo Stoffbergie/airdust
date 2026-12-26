@@ -5,6 +5,23 @@ import type { PickedFile } from "./outgoingFiles.ts";
 
 const sending = new Set<string>();
 const uploads = new Map<string, ReadonlyArray<PickedFile>>();
+const openDrafts = new Map<string, number>();
+
+/** Marks a draft box as currently open on screen so Unsent hides it only while it is visible. */
+export function markDraftOpen(draftKey: string): () => void {
+  openDrafts.set(draftKey, (openDrafts.get(draftKey) ?? 0) + 1);
+  notify();
+  return () => {
+    const left = (openDrafts.get(draftKey) ?? 1) - 1;
+    if (left <= 0) openDrafts.delete(draftKey);
+    else openDrafts.set(draftKey, left);
+    notify();
+  };
+}
+
+export function isDraftOpen(draftKey: string): boolean {
+  return (openDrafts.get(draftKey) ?? 0) > 0;
+}
 
 /** Hands over a draft. Until that has ended it cannot be sent again, also not from another view. */
 export async function sendDraft<T>(id: string, send: () => Promise<T>): Promise<T> {

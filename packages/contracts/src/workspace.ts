@@ -86,6 +86,8 @@ export const ReminderOriginView = Schema.Struct({
   accountId: Schema.String,
   placeName: Schema.String,
   isDirectMessage: Schema.Boolean,
+  /** The mail thread it is in. */
+  inboxId: Schema.optional(Schema.String),
   channelId: Schema.optional(Schema.String),
   threadParentId: Schema.optional(Schema.String),
   isOwn: Schema.Boolean,

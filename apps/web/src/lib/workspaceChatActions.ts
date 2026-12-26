@@ -3,7 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
 
-import { announceChatSend, chatDraftKey } from "./chatDelivery.ts";
+import { announceChatSend, chatDraftKey, rememberChatDraftKey } from "./chatDelivery.ts";
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
@@ -49,17 +49,25 @@ async function runChatSessionUnlock(
 /** Chat message staging, reaction toggle, and explicit Teams/Slack session unlock actions. */
 export function createChatActions(ctx: WorkspaceActionContext) {
   return {
-    stageChatMessage: async (input: StageChatMessageInput): Promise<boolean> => {
+    /** Sends a message. `draftKey` names the box it was written in, when that is not the chat's. */
+    stageChatMessage: async (input: StageChatMessageInput, draftKey?: string): Promise<boolean> => {
       const { channelId, parentId } = input;
+      const defaultKey = chatDraftKey(channelId, parentId);
+      const boxKey = draftKey ?? defaultKey;
       try {
         const res = await callDaemonRpc<{
           readonly outboxId?: string;
           readonly state?: string;
         }>("chat.stageMessage", { ...input });
+        if (res.outboxId !== undefined && res.state !== "confirmed" && boxKey !== defaultKey) {
+          rememberChatDraftKey(res.outboxId, boxKey);
+        }
         if (res.state === "pending_undo" && res.outboxId !== undefined) {
           const sending = parentId !== undefined ? "Sending thread reply…" : "Sending message…";
           const label = ctx.isOffline ? WAITING_FOR_NETWORK : sending;
-          announceChatSend(res.outboxId, chatDraftKey(channelId, parentId), label);
+          announceChatSend(res.outboxId, defaultKey, label, {
+            useRememberedBox: boxKey !== defaultKey,
+          });
         } else if (res.state === "staged_no_send") {
           toast("Sending is off, so this message was not sent");
         } else if (res.state === "uncertain") {
