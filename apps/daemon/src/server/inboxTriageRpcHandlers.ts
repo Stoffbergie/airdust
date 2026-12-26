@@ -12,7 +12,7 @@ import {
   dropWaitingMailMove,
   type MailTargetFolder,
   readWaitingFolder,
-  readWaitingMove,
+  readWaitingMoveAt,
   takeRefusedMailMoves,
 } from "../store/MailWritebackQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
@@ -56,37 +56,39 @@ function moveInboxItem(
   ctx: DaemonRpcContext,
   place: InboxPlace & { readonly id: string },
 ): InboxTriageResult {
-  const moved = ctx.store.transaction(() => {
+  const result = ctx.store.transaction(() => {
     const folder = cancelEarlierMove(ctx, place.id);
     if (place.state === "deleted") withdrawApprovedDraft(ctx.store, place.id);
     const previous = setInboxItemState(ctx.store, place);
     if (previous === undefined) throw new Error("That item is no longer in Airdust");
     const mail = recordMailMove(ctx, place.id, place.state);
     if (mail === "local") dropWaitingMailMove(ctx.store, place.id);
-    return { restore: withFolder(previous, folder), mail };
+    const mailMoveAt = mail === undefined ? undefined : readWaitingMoveAt(ctx.store, place.id);
+    const undo = { restore: withFolder(previous, folder), expected: place.state, mailMoveAt };
+    return { ok: true, undo, mail } as const;
   });
   ctx.onMutate();
-  const { restore, mail } = moved;
-  return { ok: true, undo: { restore, expected: place.state }, mail };
+  return result;
 }
 
 /**
- * Refuses the undo of a move once its item has changed, and keeps that move from Apple Mail. The
- * move is known by the state it left the item in, or as `folder` when it went to one.
+ * Refuses the undo of a move once its item has changed, and keeps that move from Apple Mail. A
+ * later move that waits for Apple Mail is not touched.
  */
-function refuseOutdatedUndo(ctx: DaemonRpcContext, id: string, expected: string | undefined): void {
+function refuseOutdatedUndo(ctx: DaemonRpcContext, p: Record<string, unknown>): void {
+  const id = str(p, "id");
+  const expected = optStr(p, "expected");
   if (expected === undefined) return;
   const current = sqlGet<{ readonly state: string }>(
     ctx.store.db,
     `SELECT state FROM local_triage_intent WHERE inbox_id = ?`,
     id,
   );
-  const move = expected === "folder" ? "folder" : MAIL_MOVE_BY_STATE[expected];
-  const waiting = readWaitingMove(ctx.store, id);
-  const isMovedAgain = move !== undefined && waiting !== undefined && waiting !== move;
-  const state = expected === "folder" ? "archived" : expected;
-  if (current?.state === state && !isMovedAgain) return;
-  if (move !== undefined) dropWaitingMailMove(ctx.store, id, move);
+  const isMailMove = MAIL_MOVE_BY_STATE[expected] !== undefined;
+  const waitingAt = isMailMove ? readWaitingMoveAt(ctx.store, id) : undefined;
+  const isOwnMove = waitingAt === p["mailMoveAt"];
+  if (current?.state === expected && (waitingAt === undefined || isOwnMove)) return;
+  if (waitingAt !== undefined && isOwnMove) dropWaitingMailMove(ctx.store, id);
   throw new Error("That message has changed since, so it stays where it is");
 }
 
@@ -96,7 +98,7 @@ function moveToFolder(
   id: string,
   folder: MailTargetFolder,
 ): InboxTriageResult {
-  const moved = ctx.store.transaction(() => {
+  const result = ctx.store.transaction(() => {
     const earlierFolder = cancelEarlierMove(ctx, id);
     const previous = setInboxItemState(ctx.store, { id, state: "archived" });
     if (previous === undefined) throw new Error("That item is no longer in Airdust");
@@ -104,22 +106,42 @@ function moveToFolder(
     if (mail === undefined || mail === "local") {
       throw new Error("That mail is no longer in the inbox of Apple Mail");
     }
-    return { restore: withFolder(previous, earlierFolder), mail };
+    const restore = withFolder(previous, earlierFolder);
+    const mailMoveAt = readWaitingMoveAt(ctx.store, id);
+    return { ok: true, undo: { restore, expected: "archived", mailMoveAt }, mail } as const;
   });
   ctx.onMutate();
-  const { restore, mail } = moved;
-  return { ok: true, undo: { restore, expected: "folder" }, mail };
+  return result;
 }
 
-function markInboxItem(ctx: DaemonRpcContext, id: string, unread: boolean): { readonly ok: true } {
-  const changed = ctx.store.transaction(() => {
-    if (!setInboxItemUnread(ctx.store, id, unread)) return false;
+function readExpectedArrivedAt(p: Record<string, unknown>): number | undefined {
+  const value = p["expectedArrivedAt"];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function markInboxItem(
+  ctx: DaemonRpcContext,
+  id: string,
+  unread: boolean,
+  expectedArrivedAt?: number,
+): { readonly ok: true; readonly changed: boolean; readonly arrivedAt?: number } {
+  const result = ctx.store.transaction(() => {
+    if (!setInboxItemUnread(ctx.store, id, unread, expectedArrivedAt)) {
+      return { changed: false, arrivedAt: undefined };
+    }
     noteChatInboxMark(ctx.store, id, unread);
     ctx.mailTriage?.record(id, { action: unread ? "markUnread" : "markRead" });
-    return true;
+    const row = sqlGet<{ readonly arrived_at: number }>(
+      ctx.store.db,
+      `SELECT arrived_at FROM inbox_items WHERE id = ?`,
+      id,
+    );
+    return { changed: true, arrivedAt: row?.arrived_at };
   });
-  if (changed) ctx.onMutate();
-  return { ok: true };
+  if (result.changed) ctx.onMutate();
+  return result.arrivedAt === undefined
+    ? { ok: true, changed: result.changed }
+    : { ok: true, changed: result.changed, arrivedAt: result.arrivedAt };
 }
 
 /** Inbox triage RPCs: every way an inbox item moves, is marked, or is brought back. */
@@ -147,7 +169,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "inbox.moveToFolder": (ctx, p) => moveToFolder(ctx, str(p, "id"), requireTargetFolder(ctx, p)),
   "inbox.takeRefusedMoves": (ctx) => takeRefusedMailMoves(ctx.store),
-  "inbox.markRead": (ctx, p) => markInboxItem(ctx, str(p, "id"), false),
+  "inbox.markRead": (ctx, p) => markInboxItem(ctx, str(p, "id"), false, readExpectedArrivedAt(p)),
   "inbox.markUnread": (ctx, p) => markInboxItem(ctx, str(p, "id"), true),
   "inbox.flag": (ctx, p) => {
     const id = str(p, "id");
@@ -167,7 +189,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "inbox.undo": (ctx, p) => {
     const id = str(p, "id");
-    refuseOutdatedUndo(ctx, id, optStr(p, "expected"));
+    refuseOutdatedUndo(ctx, p);
     ctx.store.transaction(() => {
       if (ctx.mailTriage?.cancelMove(id) === false) {
         throw new Error("Already moved in Apple Mail. Move it back there to see it here");

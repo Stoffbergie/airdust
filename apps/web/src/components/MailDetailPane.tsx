@@ -2,13 +2,21 @@ import { toast } from "@ui-sdk/react/toast";
 import { useRef } from "react";
 
 import type { DraftText } from "../lib/draftText.ts";
+import type { ChosenFolder } from "../lib/moveFolders.ts";
 import { useFollowedMessage } from "../lib/openedMessage.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { ContactSuggestionView, InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { MailActionHeader } from "./MailActionHeader.tsx";
 import { MailConversation } from "./MailConversation.tsx";
+import type { MailFiling } from "./MailMoreMenu.tsx";
 import { MailReplyBar, type MailReplyTarget } from "./MailReplyBar.tsx";
 import type { StagedReplyActions } from "./MailStagedReplies.tsx";
+
+interface FilingActions {
+  readonly onMarkUnread: (id: string) => void;
+  readonly onMoveToFolder: (id: string, folder: ChosenFolder) => void;
+  readonly onDelete: (id: string) => void;
+}
 
 interface MailDetailPaneProps {
   readonly item: InboxItem;
@@ -21,7 +29,7 @@ interface MailDetailPaneProps {
   readonly onSettle: (id: string) => void;
   readonly onRestoreToInbox?: ((id: string) => void) | undefined;
   readonly onArchive: (id: string) => void;
-  readonly onDelete: (id: string) => void;
+  readonly filing: FilingActions;
   readonly onToggleFlag: (id: string) => void;
   readonly onForward: (id: string, itemId?: string) => void;
   readonly onOpenSnooze: () => void;
@@ -53,6 +61,16 @@ function resolveShownIds(args: {
   return { isOpenedKnown, messageToAnswerId, shownMessageId };
 }
 
+function createFiling({ id }: InboxItem, actions: FilingActions): MailFiling | undefined {
+  if (id.startsWith("folder-row-")) return undefined;
+  return {
+    inboxId: id,
+    onMarkUnread: () => actions.onMarkUnread(id),
+    onMoveToFolder: (folder) => actions.onMoveToFolder(id, folder),
+    onDelete: () => actions.onDelete(id),
+  };
+}
+
 /** An open mail conversation: what can be done with it, its mails, and a reply. */
 export function MailDetailPane({
   item,
@@ -65,7 +83,7 @@ export function MailDetailPane({
   onSettle,
   onRestoreToInbox,
   onArchive,
-  onDelete,
+  filing,
   onToggleFlag,
   onForward,
   onOpenSnooze,
@@ -101,12 +119,10 @@ export function MailDetailPane({
         title={loadedDetail?.subject ?? item.title}
         detail={loadedDetail}
         messageId={shownMessageId}
-        isFolderRow={isFolderRow}
         isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={handleForward}
-        onMoveToFolder={() => onArchive(item.id)}
-        onDelete={() => onDelete(item.id)}
-        onCopyRef={() => void handleCopyRef()}
+        onArchive={() => onArchive(item.id)}
+        filing={createFiling(item, filing)}
         onSettle={() => onSettle(item.id)}
         onRestoreToInbox={onRestoreToInbox && (() => onRestoreToInbox(item.id))}
         onToggleFlag={() => onToggleFlag(item.id)}

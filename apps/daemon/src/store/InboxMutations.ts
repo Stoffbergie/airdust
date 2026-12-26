@@ -125,12 +125,20 @@ export function wakeDueSnoozedItems(store: StoreDb, nowMs: number): number {
 }
 
 /** Marks an inbox item read or unread and keeps it so across syncs. Returns whether it changed. */
-export function setInboxItemUnread(store: StoreDb, id: string, unread: boolean): boolean {
+export function setInboxItemUnread(
+  store: StoreDb,
+  id: string,
+  unread: boolean,
+  expectedArrivedAt?: number,
+): boolean {
   const next = unread ? 1 : 0;
   const changed = store.transaction(() => {
     const updated = store.db
-      .prepare(`UPDATE inbox_items SET unread = ?, rev = rev + 1 WHERE id = ? AND unread <> ?`)
-      .run(next, id, next);
+      .prepare(
+        `UPDATE inbox_items SET unread = ?, rev = rev + 1
+         WHERE id = ? AND unread <> ? AND (? IS NULL OR arrived_at = ?)`,
+      )
+      .run(next, id, next, expectedArrivedAt ?? null, expectedArrivedAt ?? null);
     if (updated.changes === 0) return false;
     store.db
       .prepare(
