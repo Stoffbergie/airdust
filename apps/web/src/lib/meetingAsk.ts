@@ -1,11 +1,12 @@
+// @effect-diagnostics globalDate:off
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
-import { formatLocalGmtOffset, toDateKey } from "./calendarDates.ts";
+import { formatLocalGmtOffset, parseDateKey, toDateKey } from "./calendarDates.ts";
 import { formatHourOfDay } from "./meetingTimes.ts";
 import type { RsvpHorizonView } from "./workspaceTypes.ts";
 
 const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
+const MINUTES_PER_DAY = 1_440;
 
 type MeetingAsk = NonNullable<RsvpHorizonView["ask"]>;
 type LaneBlock = RsvpHorizonView["laneBlocks"][number];
@@ -27,8 +28,12 @@ export interface QuestionWords {
 }
 
 /** The moment that an hour of the day stands for, on the day of the meeting. */
-export function toStartAt(meeting: RsvpHorizonView, fromHour: number, hour: number): number {
-  return meeting.startAt + Math.round((hour - fromHour) * HOUR_MS);
+export function toStartAt(meeting: RsvpHorizonView, hour: number, useUtc: boolean): number {
+  const { year, monthIndex, day } = parseDateKey(toDateKey(meeting.startAt, useUtc));
+  const minutes = Math.round(hour * 60);
+  return useUtc
+    ? Date.UTC(year, monthIndex, day, 0, minutes)
+    : new Date(year, monthIndex, day, 0, minutes).getTime();
 }
 
 /** Names a day by its date, never as `Tomorrow`, as it can be read on another day. */
@@ -69,19 +74,64 @@ function writeTimes({ askedTime, meetingTime }: QuestionWords): string {
   return `${askedTime} instead of ${meetingTime}`;
 }
 
-/** Writes the question that the person can change before it goes out. */
-export function writeQuestion(meeting: RsvpHorizonView, words: QuestionWords): string {
-  return `Hi ${nameOrganizer(meeting)}, could we move ${meeting.title} on ${words.day} to ${writeTimes(words)} (${words.clock})? That works better for me.`;
+function writeTimedClock(words: QuestionWords): string {
+  return `${writeTimes(words)} (${words.clock})`;
 }
 
-/** Puts the new times in a question, but only where they still stand as they were filled in. */
+function writeSchedule(words: QuestionWords): string {
+  return `on ${words.day} to ${writeTimedClock(words)}`;
+}
+
+/** Writes the question that the person can change before it goes out. */
+export function writeQuestion(meeting: RsvpHorizonView, words: QuestionWords): string {
+  return `Hi ${nameOrganizer(meeting)}, could we move ${meeting.title} ${writeSchedule(words)}? That works better for me.`;
+}
+
+/** Puts the new times, day and zone in a question where they still stand as filled in. */
 export function rewriteTimes(text: string, from: QuestionWords, to: QuestionWords): string {
-  return text.replace(writeTimes(from), () => writeTimes(to));
+  const pairs: ReadonlyArray<readonly [string, string]> = [
+    [writeSchedule(from), writeSchedule(to)],
+    [writeTimedClock(from), writeTimedClock(to)],
+    [writeTimes(from), writeTimes(to)],
+  ];
+  for (const [before, after] of pairs) {
+    if (text.includes(before)) return text.replace(before, () => after);
+  }
+  return text;
+}
+
+/** Removes the parts Airdust filled in, leaving only the person's own words. */
+export function stripGeneratedWords(
+  text: string,
+  suggestedText: string,
+  words: QuestionWords,
+): string {
+  for (const generated of [
+    suggestedText,
+    writeSchedule(words),
+    writeTimedClock(words),
+    writeTimes(words),
+  ]) {
+    if (text.includes(generated)) return text.replace(generated, "");
+  }
+  return text;
+}
+
+function toUtcMidnight(dateKey: string): number {
+  const { year, monthIndex, day } = parseDateKey(dateKey);
+  return Date.UTC(year, monthIndex, day);
 }
 
 /** The hour on the day of the meeting that a moment falls on. The reverse of `toStartAt`. */
-export function toHour(meeting: RsvpHorizonView, fromHour: number, startAt: number): number {
-  return fromHour + (startAt - meeting.startAt) / HOUR_MS;
+export function toHour(meeting: RsvpHorizonView, startAt: number, useUtc: boolean): number {
+  const meetingDay = toDateKey(meeting.startAt, useUtc);
+  const pickDay = toDateKey(startAt, useUtc);
+  const dayDiff = Math.round((toUtcMidnight(pickDay) - toUtcMidnight(meetingDay)) / DAY_MS);
+  const date = new Date(startAt);
+  const minutes = useUtc
+    ? date.getUTCHours() * 60 + date.getUTCMinutes()
+    : date.getHours() * 60 + date.getMinutes();
+  return (dayDiff * MINUTES_PER_DAY + minutes) / 60;
 }
 
 /** How long a meeting takes, also past midnight, where the strip of its day ends. */
@@ -118,13 +168,15 @@ export function describeAsk(
 
 /** The first event a meeting would run into at another time of the day. */
 export function findClashAt(meeting: RsvpHorizonView, startHour: number): RsvpHorizonView["clash"] {
-  const endHour = startHour + measureMinutes(meeting) / 60;
-  const endOf = (block: LaneBlock) => block.startHour + block.durationMinutes / 60;
+  const startMin = Math.round(startHour * 60);
+  const endMin = startMin + measureMinutes(meeting);
+  const startOf = (block: LaneBlock) => Math.round(block.startHour * 60);
+  const endOf = (block: LaneBlock) => startOf(block) + block.durationMinutes;
   const [other] = meeting.laneBlocks
-    .filter((block) => !block.isTarget && block.startHour < endHour && endOf(block) > startHour)
+    .filter((block) => !block.isTarget && startOf(block) < endMin && endOf(block) > startMin)
     .toSorted((a, b) => a.startHour - b.startHour);
   if (other === undefined) return undefined;
-  const sharedHours = Math.min(endHour, endOf(other)) - Math.max(startHour, other.startHour);
+  const sharedMinutes = Math.min(endMin, endOf(other)) - Math.max(startMin, startOf(other));
   const { title, accountId, calendarId, owningAccounts } = other;
   return {
     title,
@@ -132,6 +184,6 @@ export function findClashAt(meeting: RsvpHorizonView, startHour: number): RsvpHo
     calendarId,
     owningAccounts,
     startHour: other.startHour,
-    minutes: Math.round(sharedHours * 60),
+    minutes: sharedMinutes,
   };
 }

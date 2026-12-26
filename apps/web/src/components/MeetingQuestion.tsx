@@ -12,7 +12,6 @@ import type { MeetingDayProps } from "./MeetingDayLine.tsx";
 import { ClashLine } from "./ui/clash-line.tsx";
 
 interface MeetingQuestionProps extends MeetingDayProps {
-  readonly target: RsvpHorizonView["laneBlocks"][number];
   readonly route: NonNullable<RsvpHorizonView["askRoute"]>;
   readonly draft: MeetingDraft;
   /** Whether the strip can still be used to pick another time. */
@@ -80,8 +79,8 @@ function findBlocker(props: MeetingQuestionProps): ReactNode {
 }
 
 /** Says when the reader is no longer free at the time that was picked. */
-function PickedTimeClash({ horizon, calendars, target, draft }: MeetingQuestionProps) {
-  const hour = toHour(horizon, target.startHour, draft.startAt);
+function PickedTimeClash({ horizon, clock, calendars, draft }: MeetingQuestionProps) {
+  const hour = toHour(horizon, draft.startAt, clock.useUtc);
   const clash = findClashAt(horizon, hour);
   if (clash === undefined) return null;
   const endHour = hour + measureMinutes(horizon) / 60;

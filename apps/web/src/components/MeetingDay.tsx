@@ -17,15 +17,13 @@ import { MeetingDayLine, type MeetingDayProps } from "./MeetingDayLine.tsx";
 import { MeetingDayStrip } from "./MeetingDayStrip.tsx";
 import { MeetingQuestion } from "./MeetingQuestion.tsx";
 
-const HOUR_MS = 3_600_000;
-
 type LaneBlock = RsvpHorizonView["laneBlocks"][number];
 
 /** The hour that was asked for or proposed, for as long as it stands. */
-function findRequestedHour(props: MeetingDayProps, target: LaneBlock): number | undefined {
+function findRequestedHour(props: MeetingDayProps): number | undefined {
   const { ask, proposedSlotLabel } = props.horizon;
   if (ask !== undefined && isAskUnderWay(ask)) {
-    return toHour(props.horizon, target.startHour, ask.startAt);
+    return toHour(props.horizon, ask.startAt, props.clock.useUtc);
   }
   return props.rsvpStatus === "proposed" && proposedSlotLabel !== undefined
     ? readStartHour(proposedSlotLabel)
@@ -37,10 +35,10 @@ function placeMeeting(props: MeetingDayProps, target: LaneBlock, movedTo: number
   const { horizon, clock, rsvpStatus } = props;
   const { suggestedSlot } = horizon;
   const phase = findMeetingPhase(horizon, clock.nowMs);
-  const nowHour = target.startHour + (clock.nowMs - horizon.startAt) / HOUR_MS;
+  const nowHour = toHour(horizon, clock.nowMs, clock.useUtc);
   const isOpen = phase === "ahead" && rsvpStatus !== "declined";
   const isSlotAhead = suggestedSlot !== undefined && suggestedSlot.startHour >= nowHour;
-  const wantedHour = movedTo ?? findRequestedHour(props, target) ?? target.startHour;
+  const wantedHour = movedTo ?? findRequestedHour(props) ?? target.startHour;
   const isOnStrip = wantedHour >= horizon.windowStartHour && wantedHour < horizon.windowEndHour;
   const startHour = isOnStrip ? wantedHour : target.startHour;
   return {
@@ -64,7 +62,7 @@ function useTriedHour(meetingStartAt: number) {
 }
 
 /** The time the meeting is tried at, and the question about it that was not sent yet. */
-function usePickedTime({ horizon, clock }: MeetingDayProps, homeHour: number) {
+function usePickedTime({ horizon, clock }: MeetingDayProps) {
   const { startAt, askRoute, ask } = horizon;
   const { triedHour, tryHour } = useTriedHour(startAt);
   const { draft: savedDraft, ...question } = useMeetingDraft(horizon.inviteId);
@@ -72,7 +70,7 @@ function usePickedTime({ horizon, clock }: MeetingDayProps, homeHour: number) {
   const draft = isWaiting || askRoute === undefined ? undefined : savedDraft;
   const isTimeOpen = draft?.meetingStartAt !== startAt || draft.startAt <= clock.nowMs;
   const canShow = !isWaiting && clock.nowMs < startAt;
-  const pickedHour = isTimeOpen ? triedHour : toHour(horizon, homeHour, draft.startAt);
+  const pickedHour = isTimeOpen ? triedHour : toHour(horizon, draft.startAt, clock.useUtc);
   return {
     draft,
     question,
@@ -88,7 +86,7 @@ export function MeetingDay(props: MeetingDayProps) {
   const { horizon } = props;
   const { askRoute } = horizon;
   const target = horizon.laneBlocks.find((block) => block.isTarget);
-  const picked = usePickedTime(props, target?.startHour ?? 0);
+  const picked = usePickedTime(props);
   const { draft, question, tryHour, isTimeOpen, movedTo } = picked;
   const [hasStarted, setHasStarted] = useState(false);
   const dayRef = useRef<HTMLDivElement>(null);
@@ -105,7 +103,7 @@ export function MeetingDay(props: MeetingDayProps) {
     const words = nameTimes(horizon, { from: target.startHour, to: hour }, useUtc);
     return {
       meetingStartAt: horizon.startAt,
-      startAt: toStartAt(horizon, target.startHour, hour),
+      startAt: toStartAt(horizon, hour, useUtc),
       routeId,
       suggestedText: writeQuestion(horizon, words),
       words,
@@ -130,7 +128,6 @@ export function MeetingDay(props: MeetingDayProps) {
           {draft !== undefined && askRoute !== undefined ? (
             <MeetingQuestion
               {...props}
-              target={target}
               route={askRoute}
               draft={draft}
               canPickAgain={canAsk}
@@ -138,7 +135,7 @@ export function MeetingDay(props: MeetingDayProps) {
               takesFocus={hasStarted}
               onUpdate={question.update}
               onPickAgain={(hour) => {
-                question.pickAgain(describePick(hour, askRoute.id));
+                question.pickAgain(describePick(hour, draft.routeId));
                 moveFocus("question");
               }}
               onSent={() => {
