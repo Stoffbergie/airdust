@@ -15,7 +15,12 @@ import {
   rememberChatListing,
   wasChatConversationJustOpened,
 } from "./chatOpenedConversations.ts";
-import { type ChatProblemKind, classifyChatProblem, didProviderAnswer } from "./chatProblem.ts";
+import {
+  type ChatProblemKind,
+  classifyChatProblem,
+  didProviderAnswer,
+  isConnectionLost,
+} from "./chatProblem.ts";
 import {
   isChatAccountPaused,
   noteChatProblem,
@@ -338,7 +343,8 @@ export async function syncChatAccount(
     });
     return { changed: progress.changed, problem: describeFailures(progress) };
   } catch (err) {
-    noteChatReach(driver.accountId, didProviderAnswer(err));
+    const hasAnswered = didProviderAnswer(err);
+    if (hasAnswered || isConnectionLost(err)) noteChatReach(driver.accountId, hasAnswered);
     return { changed: progress.changed, problem: noteChatProblem(driver.accountId, err) };
   }
 }

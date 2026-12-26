@@ -1,5 +1,10 @@
 // @effect-diagnostics globalDate:off
-import { type ChatProblemKind, classifyChatProblem, readRetryAfterMs } from "../chatProblem.ts";
+import {
+  type ChatProblemKind,
+  classifyChatProblem,
+  isConnectionLost,
+  readRetryAfterMs,
+} from "../chatProblem.ts";
 import {
   type ChromiumCookieKeys,
   clearChromiumCookieKeys,
@@ -32,12 +37,14 @@ interface UnlockedSlackProfile {
   readonly cookieKeys: ChromiumCookieKeys;
   readonly apiDeps: SlackApiDeps | undefined;
   readonly sessions: Map<string, SlackWorkspaceSession>;
+  readonly triedCredentials: Set<string>;
   readonly checkedCredentials: Set<string>;
   isScanning: boolean;
   scannedAtMs: number;
   scannedTag: string;
   askedToWaitUntilMs: number;
   wasUnreachable: boolean;
+  isSilent: boolean;
   readonly signedOutIds: Set<string>;
 }
 
@@ -94,6 +101,11 @@ export function readMissingSlackSessionProblem(accountId = ""): ChatProblemKind 
   return unlockedProfile?.wasUnreachable === true ? "unreachable" : "signed_out";
 }
 
+/** Whether no connection to Slack could be made when the sign-ins were last looked at. */
+export function isSlackSilent(): boolean {
+  return unlockedProfile?.isSilent === true;
+}
+
 async function loadSlackSafeStoragePassword(
   flavor: SlackInstallFlavor,
   deps?: SlackSessionReaderDeps,
@@ -133,14 +145,21 @@ function attachEnterpriseHints(
   return { ...session, enterpriseTeamIds: hints };
 }
 
+/** Any sign-in that was not there before can be the one of a workspace that was signed out. */
+function noteTriedCredentials(profile: UnlockedSlackProfile, credentials: string): void {
+  if (!profile.triedCredentials.has(credentials)) profile.signedOutIds.clear();
+  profile.triedCredentials.add(credentials);
+}
+
 async function validateOneToken(
   profile: UnlockedSlackProfile,
   token: string,
   dCookies: ReadonlyArray<string>,
-): Promise<SlackWorkspaceSession | "unreachable" | undefined> {
+): Promise<SlackWorkspaceSession | "silent" | "unreachable" | undefined> {
   for (const dCookie of dCookies) {
     const credentials = `${token} ${dCookie}`;
     if (profile.checkedCredentials.has(credentials)) continue;
+    noteTriedCredentials(profile, credentials);
     if (Date.now() < profile.askedToWaitUntilMs) return "unreachable";
     try {
       const session = await slackAuthTest(token, dCookie, profile.apiDeps);
@@ -151,7 +170,7 @@ async function validateOneToken(
         const untilMs = Date.now() + readRetryAfterMs(err);
         profile.askedToWaitUntilMs = Math.max(profile.askedToWaitUntilMs, untilMs);
       }
-      return "unreachable";
+      return isConnectionLost(err) ? "silent" : "unreachable";
     }
   }
   return undefined;
@@ -171,14 +190,14 @@ async function scanSlackProfile(profile: UnlockedSlackProfile): Promise<void> {
       .map((token) => validateOneToken(profile, token, dCookies)),
   );
   for (const session of checkedSessions) {
-    if (session === "unreachable") isUnreachable = true;
-    if (session === undefined || session === "unreachable" || found.has(session.accountId))
+    if (typeof session === "string") isUnreachable = true;
+    if (session === undefined || typeof session === "string" || found.has(session.accountId))
       continue;
     found.add(session.accountId);
     profile.sessions.set(session.accountId, attachEnterpriseHints(session, enterpriseTeamHints));
-    profile.signedOutIds.delete(session.accountId);
   }
   profile.wasUnreachable = isUnreachable;
+  profile.isSilent = checkedSessions.includes("silent");
 }
 
 /**
@@ -250,12 +269,14 @@ export async function unlockSlackSession(
     cookieKeys: deriveChromiumCookieKeys(passwordResult.password),
     apiDeps: deps?.apiDeps,
     sessions: new Map(),
+    triedCredentials: new Set(),
     checkedCredentials: new Set(),
     isScanning: false,
     scannedAtMs: 0,
     scannedTag: "",
     askedToWaitUntilMs: 0,
     wasUnreachable: false,
+    isSilent: false,
     signedOutIds: new Set(),
   };
   passwordResult.password.fill(0);

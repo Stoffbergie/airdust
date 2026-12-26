@@ -111,8 +111,9 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     await ctx.connectivity.check();
     return ctx.connectivity.view();
   },
-  "network.stayOffline": (ctx, p) => {
+  "network.stayOffline": async (ctx, p) => {
     ctx.connectivity.stayOffline(p["isStayingOffline"] === true);
+    await ctx.connectivity.check();
     return ctx.connectivity.view();
   },
   "sources.unlockTeamsSession": (ctx) =>

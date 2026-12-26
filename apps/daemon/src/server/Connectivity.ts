@@ -1,9 +1,14 @@
 // @effect-diagnostics globalDate:off
 import type { NetworkView } from "@airdust/contracts";
 
-import { pauseChatRequests, readChatReach } from "../adapters/chatReach.ts";
+import {
+  forgetChatReach,
+  hasChatAccountAnswered,
+  pauseChatRequests,
+  readChatReach,
+} from "../adapters/chatReach.ts";
 import { doesNetworkAnswer, type NetworkLink, readNetworkLink } from "../adapters/networkLink.ts";
-import { hasUntriedMessage, holdForNetwork } from "../outbox/waitingForNetwork.ts";
+import { holdForNetwork, listWaitingAccounts } from "../outbox/waitingForNetwork.ts";
 import { readNetworkState, writeNetworkState } from "../store/networkState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
@@ -27,6 +32,7 @@ interface ConnectivityOptions {
 export class Connectivity {
   private readonly options: ConnectivityOptions;
   private link: NetworkLink = "network";
+  private linkChanges = 0;
   private hasInternet = true;
   private hasNetworkAnswered = false;
   private askedAtMs = 0;
@@ -69,16 +75,15 @@ export class Connectivity {
   async check(): Promise<void> {
     this.checkLink();
     if (this.options.mode !== "live" || this.link === "none" || this.isStayingOffline) return;
+    const { linkChanges } = this;
     const hasInternet = await this.findInternet();
+    if (linkChanges !== this.linkChanges) return;
     if (hasInternet !== this.hasInternet) this.change(() => (this.hasInternet = hasInternet));
   }
 
   stayOffline(isStayingOffline: boolean): void {
     if (isStayingOffline === this.isStayingOffline) return;
-    this.change(() => {
-      this.isStayingOffline = isStayingOffline;
-      this.follow(this.link);
-    });
+    this.change(() => (this.isStayingOffline = isStayingOffline));
     this.save();
   }
 
@@ -87,7 +92,7 @@ export class Connectivity {
     if (this.isOffline()) return;
     const sinceMs = this.catchingUpSinceMs;
     if (sinceMs !== undefined) {
-      if (startedAtMs < sinceMs || hasUntriedMessage(this.options.store, sinceMs)) return;
+      if (startedAtMs < sinceMs || this.isStillSending()) return;
       this.catchingUpSinceMs = undefined;
     }
     this.lastSyncedAt = Date.now();
@@ -95,24 +100,34 @@ export class Connectivity {
     if (sinceMs !== undefined) this.options.onChanged();
   }
 
+  /** What waits for a chat account that does not answer can wait longer than catching up takes. */
+  private isStillSending(): boolean {
+    return listWaitingAccounts(this.options.store).some(
+      (id) => id.startsWith("mail:") || hasChatAccountAnswered(id),
+    );
+  }
+
   private async findInternet(): Promise<boolean> {
     const reach = readChatReach();
-    if (reach === "answered" && (this.hasInternet || this.link !== "bridge")) return true;
+    if (reach === "answered") return true;
     const wasJustAsked = Date.now() - this.askedAtMs < ASK_AGAIN_MS;
     if (reach === "unasked" && this.hasInternet && wasJustAsked) return true;
     this.askedAtMs = Date.now();
+    const { linkChanges } = this;
     const hasAnswered = await doesNetworkAnswer();
-    this.hasNetworkAnswered ||= hasAnswered;
+    if (linkChanges === this.linkChanges) this.hasNetworkAnswered ||= hasAnswered;
     return hasAnswered || !this.isSilenceMeaningful(reach);
   }
 
   /** Without chats, a network may just not let the page through that is asked for, until it did. */
   private isSilenceMeaningful(reach: ReturnType<typeof readChatReach>): boolean {
-    return reach === "silent" || this.link === "bridge" || this.hasNetworkAnswered;
+    return reach === "silent" || !this.hasInternet || this.hasNetworkAnswered;
   }
 
   private follow(link: NetworkLink): void {
     this.link = link;
+    this.linkChanges += 1;
+    forgetChatReach();
     this.hasInternet = link !== "bridge";
     this.hasNetworkAnswered = false;
     this.askedAtMs = 0;

@@ -19,6 +19,15 @@ export function keepChatReach(source: string, askedAccountIds: ReadonlyArray<str
   }
 }
 
+export function hasChatAccountAnswered(accountId: string): boolean {
+  return answeredByAccount.get(accountId) === true;
+}
+
+/** What answered on one network says nothing about the next. */
+export function forgetChatReach(): void {
+  answeredByAccount.clear();
+}
+
 /** Whether any account answered the last time it was asked. */
 export function readChatReach(): "answered" | "silent" | "unasked" {
   if (answeredByAccount.size === 0) return "unasked";

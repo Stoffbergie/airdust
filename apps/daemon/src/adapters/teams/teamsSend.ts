@@ -131,10 +131,15 @@ async function postTeamsMessageDirect(
   return { status: "confirmed", providerRef: `teams:${String(arrival)}` };
 }
 
+/** Teams is writing its sign-ins at this moment, so they can be read a little later. */
+function isDatabaseBusy(err: unknown): boolean {
+  return err instanceof Error && "errcode" in err;
+}
+
 function describeSignInFailure(err: unknown): OutboxDeliveryOutcome {
   const problem = classifyChatProblem(err);
   if (problem !== "unreachable") return { status: "failed", reason: `error:${problem}` };
-  const isTemporary = didProviderAnswer(err) || isConnectionLost(err);
+  const isTemporary = didProviderAnswer(err) || isConnectionLost(err) || isDatabaseBusy(err);
   return { status: "failed", reason: isTemporary ? "error:offline" : "error:sign_in_failed" };
 }
 

@@ -24,6 +24,8 @@ export interface ChatSourceJobs {
   readonly source: "teams" | "slack";
   readonly jobs: ReadonlyArray<ChatAccountJob>;
   readonly missingProblem: ChatProblemKind;
+  /** No connection could be made to find out which accounts are signed in. */
+  readonly isSilent?: boolean | undefined;
 }
 
 /** States of an account that was never read, or whose sign-in did not work until now. */
@@ -113,7 +115,7 @@ export async function syncChatSource(
     sourceJobs.source,
     enabledJobs.map((job) => job.account.id),
   );
-  const { source, jobs, missingProblem } = sourceJobs;
-  if (jobs.length === 0 && missingProblem === "unreachable") noteChatReach(`${source}:`, false);
+  const { source, jobs, isSilent } = sourceJobs;
+  if (jobs.length === 0 && isSilent === true) noteChatReach(`${source}:`, false);
   await Promise.all(enabledJobs.map((job) => syncJob(store, job, showStored)));
 }

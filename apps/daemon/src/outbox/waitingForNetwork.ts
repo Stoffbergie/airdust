@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off
 import { heldStateSql } from "../store/heldState.ts";
-import { sqlGet } from "../store/queryRows.ts";
+import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 /** Why a queued message has not left yet: there is no connection. */
@@ -20,15 +20,13 @@ export function holdForNetwork(store: StoreDb): void {
   if (held.changes > 0) store.bumpRevision();
 }
 
-/** Whether something that waited for a connection was not tried since there is one again. */
-export function hasUntriedMessage(store: StoreDb, backAtMs: number): boolean {
-  const untried = sqlGet(
+/** Lists the accounts something still waits for. */
+export function listWaitingAccounts(store: StoreDb): Array<string> {
+  return sqlAll<{ readonly account_id: string }>(
     store.db,
-    `SELECT 1 FROM outbox WHERE state = 'pending_undo' AND provider_ref = ? AND updated_at <= ?`,
+    `SELECT DISTINCT account_id FROM outbox WHERE state = 'pending_undo' AND provider_ref = ?`,
     WAITING_FOR_NETWORK,
-    backAtMs,
-  );
-  return untried !== undefined;
+  ).map((row) => row.account_id);
 }
 
 /**
@@ -47,9 +45,9 @@ export function returnToQueue(store: StoreDb, outboxId: string, sendingStopsAtCl
     .run(WAITING_FOR_NETWORK, Date.now(), outboxId);
   store.db
     .prepare(
-      `UPDATE outbox SET provider_ref = ?, updated_at = ?
-       WHERE state = 'pending_undo' AND account_id = (SELECT account_id FROM outbox WHERE id = ?)`,
+      `UPDATE outbox SET provider_ref = ? WHERE state = 'pending_undo' AND provider_ref IS NULL
+         AND account_id = (SELECT account_id FROM outbox WHERE id = ?)`,
     )
-    .run(WAITING_FOR_NETWORK, Date.now(), outboxId);
+    .run(WAITING_FOR_NETWORK, outboxId);
   store.bumpRevision();
 }

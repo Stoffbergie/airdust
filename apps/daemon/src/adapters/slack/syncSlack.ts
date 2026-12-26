@@ -6,6 +6,7 @@ import { createSlackDriver } from "./slackDriver.ts";
 import {
   dropSlackSession,
   isSlackSessionUnlocked,
+  isSlackSilent,
   listUnlockedSlackSessions,
   readMissingSlackSessionProblem,
   refreshSlackSessions,
@@ -68,6 +69,7 @@ export function listSlackJobs(store: StoreDb, deps?: SlackApiDeps): ChatSourceJo
       toAccountJob(store, { session, label: nameWorkspace(store, session, sessions) }, deps),
     ),
     missingProblem: readMissingSlackSessionProblem(),
+    isSilent: isSlackSilent(),
   };
 }
 
