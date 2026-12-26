@@ -6,6 +6,7 @@ import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import { UncertainMeetingCheck } from "../adapters/teams/teamsMeetingCheck.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { ConversationLooks } from "../outbox/ConversationLooks.ts";
+import type { MeetingCalendar } from "../outbox/mailMeeting.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import { nextSendAt } from "../outbox/sendGrace.ts";
@@ -28,6 +29,8 @@ export class WritebackCoordinator {
   private readonly meetingCheck = new UncertainMeetingCheck();
   readonly mailTriage: MailTriageWriteback;
   private readonly looks: ConversationLooks;
+  /** Changes Apple Calendar for an invite that goes out by mail. */
+  calendar: MeetingCalendar | undefined;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
   private outboxInFlight = false;
   private outboxAskedAgain = false;
@@ -101,6 +104,7 @@ export class WritebackCoordinator {
           heldChatSources: this.heldChatSources,
           checkMail: this.mailAnswerCheck.check,
           isOffline: () => this.connectivity.isOffline(),
+          calendar: this.calendar,
         });
         this.outboxAskedAgain ||= hasMore;
       }

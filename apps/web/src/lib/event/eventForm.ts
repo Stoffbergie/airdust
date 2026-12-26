@@ -36,6 +36,8 @@ export interface EventForm {
   readonly times: EventSpan;
   readonly accountId: string;
   readonly people: ReadonlyArray<EventPerson>;
+  /** Who invites them by mail, once another account than the usual one is chosen. */
+  readonly mailAccountId?: string | undefined;
   readonly place?: EventPlace | undefined;
   /** Left out until the person says so, or when the event has one already. */
   readonly withCall?: boolean | undefined;

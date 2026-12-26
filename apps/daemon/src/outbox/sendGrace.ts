@@ -6,7 +6,7 @@ import { WAITS_FOR_NETWORK_SQL } from "./waitReasons.ts";
 const MAIL_GRACE_MS = 8_000;
 const CHAT_GRACE_MS = 5_000;
 
-const IS_MAIL_SQL = `(kind IN ('mail_new', 'mail_reply')
+const IS_MAIL_SQL = `(kind IN ('mail_new', 'mail_reply') OR kind LIKE 'mail_meeting_%'
   OR kind = 'agent_draft_approve' AND payload_json ->> '$.kind' = 'mail')`;
 
 /** SQL for when a queued message goes out, which leaves time to undo it. A mail gets longer. */

@@ -42,6 +42,10 @@ export const MeetingProblem = Schema.Literals([
   "over",
   "not_organizer",
   "refused",
+  /** Apple Calendar did not take it, so nobody was mailed. */
+  "calendar",
+  /** The calendar has it, but Apple Mail did not send it. */
+  "mail",
 ]);
 export type MeetingProblem = typeof MeetingProblem.Type;
 
@@ -56,12 +60,16 @@ export const MeetingSendView = Schema.Struct({
   proposedEndAt: Schema.optional(Schema.Number),
   /** Whether an answer was for the whole series and not for this one time. */
   isForSeries: Schema.optional(Schema.Boolean),
+  /** Whether people hear about it by mail instead of through Teams. */
+  isByMail: Schema.optional(Schema.Boolean),
 });
 export type MeetingSendView = typeof MeetingSendView.Type;
 
-/** What can be done with an event through the Teams account it belongs to. */
+/** What can be done with an event through the account that tells the other people about it. */
 export const MeetingView = Schema.Struct({
   teamsAccountId: Schema.optional(Schema.String),
+  /** The mail account that invites people, for an event in a calendar without Teams. */
+  mailAccountId: Schema.optional(Schema.String),
   canAnswer: Schema.Boolean,
   canChange: Schema.Boolean,
   /** Whether an answer without another time counts for every date of the series. */
@@ -82,12 +90,14 @@ export const MeetingAnswerInput = Schema.Struct({
 export type MeetingAnswerInput = typeof MeetingAnswerInput.Type;
 
 /**
- * A new meeting for the calendar of a Teams account. Make one `sendId` when the form opens and keep
- * it until the form closes, so that pressing the button twice invites everyone once.
+ * A new meeting for the calendar of a Teams account, or for another calendar with invites by mail
+ * from `mailAccountId`. Make one `sendId` when the form opens and keep it until the form closes, so
+ * that pressing the button twice invites everyone once.
  */
 export const NewMeetingInput = Schema.Struct({
   sendId: Schema.NonEmptyString,
   calendarAccountId: Schema.String,
+  mailAccountId: Schema.optional(Schema.String),
   title: Schema.NonEmptyString,
   /** Midnight at the start of the first day when it is all day. */
   startAt: Schema.Number,
@@ -120,6 +130,8 @@ export const MeetingChangeInput = Schema.Struct({
   people: Schema.optional(Schema.Array(MeetingPerson)),
   /** The addresses of rooms it no longer needs, so that others can book them. */
   releasedRooms: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+  /** Who mails the people, when nobody was invited to this event before. */
+  mailAccountId: Schema.optional(Schema.String),
 });
 export type MeetingChangeInput = typeof MeetingChangeInput.Type;
 
@@ -138,6 +150,16 @@ export const MeetingCalendarView = Schema.Struct({
   address: Schema.String,
 });
 export type MeetingCalendarView = typeof MeetingCalendarView.Type;
+
+/** A calendar without Teams, whose people are invited by mail. */
+export const MailCalendarView = Schema.Struct({
+  calendarAccountId: Schema.String,
+  /** The mail account that sends, or the one that was chosen last when several can. */
+  mailAccountId: Schema.String,
+  /** The accounts to choose from when the calendar has none of its own, and otherwise none. */
+  choices: Schema.Array(Schema.Struct({ mailAccountId: Schema.String, address: Schema.String })),
+});
+export type MailCalendarView = typeof MailCalendarView.Type;
 
 /** When someone is busy, as Teams told it. Nothing is known when `isKnown` is false. */
 export const BusyTimesView = Schema.Struct({

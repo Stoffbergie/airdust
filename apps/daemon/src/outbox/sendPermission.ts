@@ -33,7 +33,7 @@ export function watchPermission(
 ): SendCheck {
   const { sendingStops } = store;
   return () => {
-    if (store.sendingStops !== sendingStops) return "error:sending_off";
+    if (!store.allowSend || store.sendingStops !== sendingStops) return "error:sending_off";
     return findRefusal(store, row) ?? (isOffline() ? NEVER_CONNECTED : undefined);
   };
 }

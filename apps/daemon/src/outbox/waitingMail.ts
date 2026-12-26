@@ -1,3 +1,4 @@
+import { isMailMeeting } from "../store/meetingPayload.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { WAITING_FOR_MAIL, WAITING_FOR_NETWORK } from "./waitReasons.ts";
@@ -8,7 +9,7 @@ export type MailAnswer = () => "asked" | "quiet" | "answered";
 /** Whether a message in the outbox goes out with Mail. */
 export function isMail(kind: string, payload: Record<string, unknown>): boolean {
   if (kind === "agent_draft_approve") return payload["kind"] === "mail";
-  return kind === "mail_new" || kind === "mail_reply";
+  return kind === "mail_new" || kind === "mail_reply" || isMailMeeting(kind);
 }
 
 /** Whether something is queued that may go out with Mail. */
@@ -16,7 +17,8 @@ export function hasQueuedMail(store: StoreDb): boolean {
   const queued = sqlGet(
     store.db,
     `SELECT 1 FROM outbox WHERE state = 'pending_undo'
-       AND kind IN ('mail_new', 'mail_reply', 'agent_draft_approve') LIMIT 1`,
+       AND (kind IN ('mail_new', 'mail_reply', 'agent_draft_approve')
+         OR kind LIKE 'mail_meeting_%') LIMIT 1`,
   );
   return store.allowSend && queued !== undefined;
 }

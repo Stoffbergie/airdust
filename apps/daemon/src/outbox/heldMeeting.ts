@@ -1,17 +1,31 @@
 // @effect-diagnostics globalDate:off
+import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { settleUncertainMeetings } from "../adapters/teams/teamsMeetingCheck.ts";
-import { requireMeetingSwitches } from "../store/MeetingMutations.ts";
+import { IS_MEETING_SQL, isMailMeeting } from "../store/meetingPayload.ts";
+import { requireMeetingSwitches } from "../store/meetingQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { settleMeetingMail } from "./mailMeetingResult.ts";
 
-const MEETING_FILTER = `id = ? AND kind LIKE 'teams_meeting_%'`;
+const MEETING_FILTER = `id = ? AND ${IS_MEETING_SQL}`;
 
-function readState(store: StoreDb, outboxId: string): string | undefined {
-  return sqlGet<{ readonly state: string }>(
+interface HeldMeeting {
+  readonly state: string;
+  readonly kind: string;
+  readonly account_id: string;
+  readonly message_id: string | null;
+  /** Whether the calendar was changed and the mail was handed over. */
+  readonly has_mail: number;
+}
+
+function readHeld(store: StoreDb, outboxId: string): HeldMeeting | undefined {
+  return sqlGet<HeldMeeting>(
     store.db,
-    `SELECT state FROM outbox WHERE ${MEETING_FILTER}`,
+    `SELECT state, kind, account_id, payload_json ->> '$.messageId' AS message_id,
+       payload_json ->> '$.mail' IS NOT NULL AS has_mail
+     FROM outbox WHERE ${MEETING_FILTER}`,
     outboxId,
-  )?.state;
+  );
 }
 
 /** Takes something back that did not go out, or that nobody knows about any more. */
@@ -26,14 +40,41 @@ export function takeBackMeetingSend(store: StoreDb, outboxId: string): { isTaken
   return { isTakenBack: result.changes > 0 };
 }
 
-/** Sends something again that Teams certainly did not take. */
+/** Looks in Sent for a mail that may have gone out. It only goes again when it is not there. */
+function settleUncertainMail(store: StoreDb, outboxId: string, held: HeldMeeting): void {
+  if (held.has_mail === 0) {
+    throw new Error(
+      "Airdust cannot tell whether your calendar saved this. Look in Calendar first.",
+    );
+  }
+  const isFound = hasSentCopy(held.message_id ?? "", held.account_id);
+  if (isFound === undefined) {
+    throw new Error("Airdust cannot tell whether this was sent. Look in Sent first.");
+  }
+  const outcome = isFound
+    ? `state = 'confirmed', provider_ref = payload_json ->> '$.messageId'`
+    : `state = 'failed', payload_json = json_set(payload_json, '$.mayHaveBeenSent', 1)`;
+  store.db
+    .prepare(`UPDATE outbox SET ${outcome}, updated_at = ? WHERE id = ? AND state = 'uncertain'`)
+    .run(Date.now(), outboxId);
+  if (isFound) settleMeetingMail(store, outboxId);
+  store.bumpRevision();
+}
+
+async function settleUncertain(store: StoreDb, outboxId: string, held: HeldMeeting): Promise<void> {
+  if (isMailMeeting(held.kind)) settleUncertainMail(store, outboxId, held);
+  else await settleUncertainMeetings(store);
+}
+
+/** Sends something again that certainly did not go out. */
 export async function sendMeetingAgain(
   store: StoreDb,
   outboxId: string,
 ): Promise<{ readonly state: string }> {
-  if (readState(store, outboxId) === "uncertain") {
-    await settleUncertainMeetings(store);
-    const state = readState(store, outboxId);
+  const held = readHeld(store, outboxId);
+  if (held?.state === "uncertain") {
+    await settleUncertain(store, outboxId, held);
+    const state = readHeld(store, outboxId)?.state;
     if (state === "confirmed") return { state };
     if (state === "uncertain") {
       throw new Error("Airdust cannot tell yet whether Teams took this. Look in Teams first.");
