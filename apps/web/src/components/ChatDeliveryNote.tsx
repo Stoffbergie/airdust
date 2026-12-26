@@ -1,4 +1,9 @@
-import { chatDraftKey, sendChatMessageAgain, takeBackChatMessage } from "../lib/chatDelivery.ts";
+import {
+  chatDraftKey,
+  isSharedChatSend,
+  sendChatMessageAgain,
+  takeBackChatMessage,
+} from "../lib/chatDelivery.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 
 const NOTE_ACTION = "cursor-pointer font-semibold text-ink hover:underline";
@@ -14,16 +19,17 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
   if (delivery === undefined || delivery.state === "sending") return null;
   const { outboxId } = delivery;
   const draftKey = chatDraftKey(msg.channelId, msg.parentId);
+  const isShared = isSharedChatSend(outboxId);
+  const takeBack = () =>
+    void takeBackChatMessage(outboxId, isShared ? undefined : draftKey, {
+      isUncertain: delivery.state === "uncertain",
+    });
   if (delivery.state === "waiting") {
     return (
       <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] leading-5 text-ink-muted">
         <span>Waiting to send</span>
-        <button
-          type="button"
-          className={NOTE_ACTION}
-          onClick={() => void takeBackChatMessage(outboxId, draftKey)}
-        >
-          Edit
+        <button type="button" className={NOTE_ACTION} onClick={takeBack}>
+          {isShared ? "Cancel" : "Edit"}
         </button>
       </div>
     );
@@ -40,16 +46,16 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
       <button
         type="button"
         className={NOTE_ACTION}
-        onClick={() => void sendChatMessageAgain(outboxId, draftKey)}
+        onClick={() =>
+          void sendChatMessageAgain(outboxId, draftKey, {
+            isUncertain: delivery.state === "uncertain",
+          })
+        }
       >
         Send again
       </button>
-      <button
-        type="button"
-        className={NOTE_ACTION}
-        onClick={() => void takeBackChatMessage(outboxId, draftKey)}
-      >
-        Edit
+      <button type="button" className={NOTE_ACTION} onClick={takeBack}>
+        {isShared ? "Dismiss" : "Edit"}
       </button>
     </div>
   );

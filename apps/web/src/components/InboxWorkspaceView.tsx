@@ -4,6 +4,7 @@ import type { ShownCalendars } from "../lib/calendarColors.ts";
 import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
+import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -93,6 +94,7 @@ interface InboxWorkspaceViewProps {
   readonly onOpenCalendar: (eventId?: string) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onNavigateCitation: JumpTo;
+  readonly onMailNote: NoteSharing["onSendAsMail"];
 }
 
 function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxItem }) {
@@ -162,6 +164,12 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         revision={props.revision}
         onOpenNote={(noteId) => props.onNavigateCitation("inbox", noteId)}
         onJumpTo={props.onNavigateCitation}
+        sharing={{
+          channels: props.channels,
+          directMessages: props.directMessages,
+          onSendToChat: props.conversationActions.onSendChatMessage,
+          onSendAsMail: props.onMailNote,
+        }}
       />
     );
   }

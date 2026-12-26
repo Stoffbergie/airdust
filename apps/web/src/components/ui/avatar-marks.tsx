@@ -29,9 +29,11 @@ type Presence = DirectMessageThread["presence"];
 export function AvatarMarks(props: {
   readonly app?: AvatarApp | undefined;
   readonly presence?: Presence | undefined;
+  /** For an avatar twice the usual size. */
+  readonly isLarge?: boolean;
   readonly children: ReactNode;
 }) {
-  const { app, presence = "unknown" } = props;
+  const { app, presence = "unknown", isLarge = false } = props;
   if (app === undefined && presence === "unknown") return props.children;
   return (
     <span className="relative inline-flex shrink-0">
@@ -40,9 +42,9 @@ export function AvatarMarks(props: {
         <span
           role="img"
           aria-label={APP_NAME[app]}
-          className="absolute -right-[5px] -bottom-[5px] inline-flex h-[15px] w-[15px] items-center justify-center rounded-[5px] bg-[var(--avatar-ground,var(--sheet-canvas))]"
+          className={`absolute -right-[5px] -bottom-[5px] inline-flex items-center justify-center rounded-[5px] bg-[var(--avatar-ground,var(--sheet-canvas))] ${isLarge ? "h-5 w-5" : "h-[15px] w-[15px]"}`}
         >
-          <SourceBrandIcon kind={app} size={12} isBare />
+          <SourceBrandIcon kind={app} size={isLarge ? 17 : 12} isBare />
         </span>
       )}
       <PresenceMark presence={presence} corner={app === undefined ? "lower" : "upper"} />
