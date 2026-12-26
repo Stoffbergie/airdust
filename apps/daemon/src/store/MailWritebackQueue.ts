@@ -12,7 +12,15 @@ export type MailWritebackAction =
   | "flag"
   | "unflag"
   | "trash"
-  | "archive";
+  | "archive"
+  | "folder";
+
+/** The folder of its own account that a conversation goes to, made first when it is new. */
+export interface MailTargetFolder {
+  readonly name: string;
+  readonly path: ReadonlyArray<string>;
+  readonly isNew: boolean;
+}
 
 type WritebackAspect = "read" | "readOthers" | "flag" | "move";
 
@@ -22,6 +30,7 @@ export interface QueuedMailWriteback {
   readonly aspect: WritebackAspect;
   readonly action: MailWritebackAction;
   readonly messages: ReadonlyArray<StoredMailIdentity>;
+  readonly folder?: MailTargetFolder | undefined;
   readonly attempts: number;
 }
 
@@ -32,22 +41,32 @@ const ASPECT_BY_ACTION: Readonly<Record<MailWritebackAction, WritebackAspect>> =
   unflag: "flag",
   trash: "move",
   archive: "move",
+  folder: "move",
 };
 
 interface NewMailWriteback {
   readonly inboxId: string;
   readonly action: MailWritebackAction;
   readonly messages: ReadonlyArray<StoredMailIdentity>;
+  readonly folder?: MailTargetFolder | undefined;
   readonly runAt: number;
 }
 
 function insertWaiting(store: StoreDb, aspect: WritebackAspect, entry: NewMailWriteback): void {
   store.db
     .prepare(
-      `INSERT OR REPLACE INTO mail_writeback(inbox_id, aspect, action, row_ids_json, state, run_at, attempts)
-       VALUES (?, ?, ?, ?, 'waiting', ?, 0)`,
+      `INSERT OR REPLACE INTO mail_writeback(
+         inbox_id, aspect, action, row_ids_json, folder_json, state, run_at, attempts
+       ) VALUES (?, ?, ?, ?, ?, 'waiting', ?, 0)`,
     )
-    .run(entry.inboxId, aspect, entry.action, JSON.stringify(entry.messages), entry.runAt);
+    .run(
+      entry.inboxId,
+      aspect,
+      entry.action,
+      JSON.stringify(entry.messages),
+      entry.folder === undefined ? null : JSON.stringify(entry.folder),
+      entry.runAt,
+    );
 }
 
 function keepReadsOfOtherMessages(store: StoreDb, unread: NewMailWriteback): void {
@@ -92,10 +111,11 @@ export function claimDueMailWriteback(
     readonly aspect: string;
     readonly action: string;
     readonly row_ids_json: string;
+    readonly folder_json: string | null;
     readonly attempts: number;
   }>(
     store.db,
-    `SELECT rowid, aspect, action, row_ids_json, attempts FROM mail_writeback
+    `SELECT rowid, aspect, action, row_ids_json, folder_json, attempts FROM mail_writeback
      WHERE state = 'waiting' AND run_at <= ? ORDER BY run_at ASC LIMIT 1`,
     nowMs,
   );
@@ -106,6 +126,7 @@ export function claimDueMailWriteback(
     aspect: row.aspect as WritebackAspect,
     action: row.action as MailWritebackAction,
     messages: parseJsonSafe<Array<StoredMailIdentity>>(row.row_ids_json, []),
+    folder: parseJsonSafe<MailTargetFolder | undefined>(row.folder_json, undefined),
     attempts: row.attempts,
   };
 }
@@ -141,17 +162,26 @@ export function giveUpMailWriteback(store: StoreDb, entry: QueuedMailWriteback):
     dropMailWriteback(store, entry);
     return;
   }
-  store.transaction(() => {
-    const refused = sqlGet<{ readonly inbox_id: string }>(
-      store.db,
-      `UPDATE mail_writeback SET state = 'refused'
-       WHERE rowid = ? AND state = 'running' RETURNING inbox_id`,
-      entry.rowid,
-    );
-    if (refused === undefined) return;
-    const place = { id: refused.inbox_id, state: "open" } as const;
-    if (setInboxItemState(store, place) === undefined) setAbsentInboxItemState(store, place);
-  });
+  store.transaction(() => refuseMailMove(store, entry.rowid));
+}
+
+/** Marks a move as refused, unless its thread was snoozed or settled since, which then stands. */
+function refuseMailMove(store: StoreDb, rowid: number): void {
+  store.db
+    .prepare(
+      `DELETE FROM mail_writeback WHERE rowid = ? AND inbox_id IN (
+         SELECT inbox_id FROM local_triage_intent WHERE state IN ('snoozed', 'settled'))`,
+    )
+    .run(rowid);
+  const refused = sqlGet<{ readonly inbox_id: string }>(
+    store.db,
+    `UPDATE mail_writeback SET state = 'refused'
+     WHERE rowid = ? AND state IN ('waiting', 'running') RETURNING inbox_id`,
+    rowid,
+  );
+  if (refused === undefined) return;
+  const place = { id: refused.inbox_id, state: "open" } as const;
+  if (setInboxItemState(store, place) === undefined) setAbsentInboxItemState(store, place);
 }
 
 /**
@@ -160,9 +190,13 @@ export function giveUpMailWriteback(store: StoreDb, entry: QueuedMailWriteback):
  */
 export function takeRefusedMailMoves(store: StoreDb): Array<RefusedMailMove> {
   return store.transaction(() => {
-    const refused = sqlAll<RefusedMailMove>(
+    const refused = sqlAll<{
+      readonly action: RefusedMailMove["action"];
+      readonly sender: string;
+      readonly folderName: string | null;
+    }>(
       store.db,
-      `SELECT w.action, i.sender FROM mail_writeback w
+      `SELECT w.action, i.sender, w.folder_json ->> '$.name' AS folderName FROM mail_writeback w
        JOIN inbox_items i ON i.id = w.inbox_id WHERE w.state = 'refused'`,
     );
     store.db
@@ -172,7 +206,7 @@ export function takeRefusedMailMoves(store: StoreDb): Array<RefusedMailMove> {
              OR inbox_id NOT IN (SELECT inbox_id FROM mail_moved_conversations))`,
       )
       .run();
-    return refused;
+    return refused.map((move) => ({ ...move, folderName: move.folderName ?? undefined }));
   });
 }
 
@@ -207,9 +241,19 @@ export function resumeInterruptedMailWriteback(store: StoreDb): void {
   store.db.prepare(`UPDATE mail_writeback SET state = 'waiting' WHERE state = 'running'`).run();
 }
 
-/** Forgets every change that has not reached Apple Mail yet. */
+/**
+ * Drops every change that has not reached Apple Mail yet. A thread on its way to a folder comes
+ * back to the inbox and the user is told, because Apple Mail still has it there.
+ */
 export function discardWaitingMailWriteback(store: StoreDb): void {
-  store.db.prepare(`DELETE FROM mail_writeback WHERE state = 'waiting'`).run();
+  store.transaction(() => {
+    const folderMoves = sqlAll<{ readonly rowid: number }>(
+      store.db,
+      `SELECT rowid FROM mail_writeback WHERE state = 'waiting' AND action = 'folder'`,
+    );
+    for (const { rowid } of folderMoves) refuseMailMove(store, rowid);
+    store.db.prepare(`DELETE FROM mail_writeback WHERE state = 'waiting'`).run();
+  });
 }
 
 /** Reads when the next waiting change is due. */
@@ -222,8 +266,8 @@ export function nextMailWritebackAt(store: StoreDb): number | undefined {
 }
 
 /**
- * Cancels an archive or delete that has not happened, unless a reply has brought its thread back
- * since. Returns false when Apple Mail already has it.
+ * Cancels a move that has not happened, unless a reply has brought its thread back since. Returns
+ * false when Apple Mail already has it.
  */
 export function cancelMailMove(store: StoreDb, inboxId: string): boolean {
   store.db
@@ -242,18 +286,18 @@ export function cancelMailMove(store: StoreDb, inboxId: string): boolean {
   return remaining === undefined;
 }
 
-/** Forgets an archive or delete that Apple Mail has not been given yet. */
+/** Forgets the move behind an archived or deleted thread that Apple Mail has not been given yet. */
 export function dropWaitingMailMove(
   store: StoreDb,
   inboxId: string,
-  action: "archive" | "trash",
+  state: "archived" | "deleted",
 ): void {
   store.db
     .prepare(
       `DELETE FROM mail_writeback
-       WHERE inbox_id = ? AND aspect = 'move' AND state = 'waiting' AND action = ?`,
+       WHERE inbox_id = ? AND aspect = 'move' AND state = 'waiting' AND (action = 'trash') = ?`,
     )
-    .run(inboxId, action);
+    .run(inboxId, state === "deleted" ? 1 : 0);
 }
 
 /** Forgets a finished move once new mail has brought its thread back. */

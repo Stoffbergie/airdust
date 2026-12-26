@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS mail_writeback (
   state TEXT NOT NULL,
   run_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
+  folder_json TEXT,
   PRIMARY KEY (inbox_id, aspect)
 );
 

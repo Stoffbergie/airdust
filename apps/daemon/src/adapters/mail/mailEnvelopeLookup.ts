@@ -25,7 +25,8 @@ export interface MailScriptTarget {
   readonly hasArchive: boolean;
 }
 
-function parseMailboxUrlForScript(url: string): {
+/** Splits a mailbox URL into what a script names it by, with every folder name as Mail has it. */
+export function parseMailboxUrlForScript(url: string): {
   readonly accountUuid: string;
   readonly mailboxPath: ReadonlyArray<string>;
   readonly isLocal: boolean;
