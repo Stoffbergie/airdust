@@ -5,7 +5,7 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
 
 import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
-import { isAttaching, isDraftSending } from "./draftActivity.ts";
+import { isAttaching, isDraftSending, queueDiscardedFiles } from "./draftActivity.ts";
 import { listSavedKeys, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
 import { type DraftText, isSameDraftText } from "./draftText.ts";
 import { parseReminderDraftKey } from "./reminderDraftKey.ts";
@@ -265,10 +265,13 @@ export function saveEmail(email: SavedEmail): void {
 
 /** Adds files to an unfinished email whose uploads ended, unless it was sent or discarded. */
 export function addFilesToEmail(id: string, files: ReadonlyArray<AttachedFileItem>): void {
-  const emails = readEmails().map((email) =>
-    email.id === id ? { ...email, attachments: [...email.attachments, ...files] } : email,
+  const current = readEmails();
+  if (!current.some((email) => email.id === id)) return queueDiscardedFiles(id, files);
+  writeEmails(
+    current.map((email) =>
+      email.id === id ? { ...email, attachments: [...email.attachments, ...files] } : email,
+    ),
   );
-  writeEmails(emails);
 }
 
 /** Turns an email the daemon prepared into a draft for compose, without saving it. */

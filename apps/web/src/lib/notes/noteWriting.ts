@@ -7,7 +7,7 @@ import { toastRpcError } from "../workspaceActionHelpers.ts";
 import { addPicturesAt, capturePictureTarget, type PictureTarget } from "./noteAdding.ts";
 import { NoteEditor } from "./noteEditor.ts";
 import type { NoteItemPlace } from "./noteItemLinks.ts";
-import type { MergedText } from "./noteMerge.ts";
+import type { MergedText, NoteText } from "./noteMerge.ts";
 import { uploadPicture } from "./notePictures.ts";
 import { NoteSaver, type SaveProblem } from "./noteSaver.ts";
 import { createNoteId, type NoteState, openState, withoutLastLines } from "./noteState.ts";
@@ -68,6 +68,11 @@ export class NoteWriting {
       stopEditor();
       window.removeEventListener("pagehide", keep);
     };
+  }
+
+  /** The note as it is on the page now, also when that is not saved yet. */
+  get text(): NoteText {
+    return this.saver.text;
   }
 
   changeTitle(title: string): void {

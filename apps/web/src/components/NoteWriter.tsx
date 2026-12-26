@@ -1,11 +1,12 @@
 import { Trash2 } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useRef, useState } from "react";
 
 import type { NoteDocument } from "@airdust/contracts";
 
 import { deleteNote } from "../lib/notes/noteActions.ts";
 import type { NoteItemPlace } from "../lib/notes/noteItemLinks.ts";
 import type { SaveProblem } from "../lib/notes/noteSaver.ts";
+import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import { useLineDragging } from "../lib/notes/useLineDragging.ts";
 import { useNoteTools } from "../lib/notes/useNoteTools.ts";
 import { useNoteWriting } from "../lib/notes/useNoteWriting.ts";
@@ -13,6 +14,7 @@ import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { NoteGrip } from "./NoteGrip.tsx";
 import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteItemIcons } from "./NoteItemIcons.tsx";
+import { NoteShare } from "./NoteShare.tsx";
 import { NoteTextTools } from "./NoteTextTools.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 
@@ -27,12 +29,13 @@ interface NoteWriterProps {
   readonly onOpenNote: (noteId: string) => void;
   readonly onDeleted: () => void;
   readonly onRestored?: (() => void) | undefined;
+  readonly sharing: NoteSharing;
   readonly onOpenItem: (place: NoteItemPlace) => void;
 }
 
 /** A note made in Airdust, open for writing. */
 export function NoteWriter(props: NoteWriterProps) {
-  const { note, document, onOpenNote, onDeleted, onRestored, onOpenItem } = props;
+  const { note, document, onOpenNote, onDeleted, onRestored, onOpenItem, sharing } = props;
   const rootRef = useRef<HTMLDivElement>(null);
   const { tools, follow, close, askForItem } = useNoteTools(rootRef);
   const writing = useNoteWriting(rootRef, document, { onSelect: follow, onOpenItem });
@@ -56,6 +59,10 @@ export function NoteWriter(props: NoteWriterProps) {
       setIsDeleting(false);
     }
   };
+  const readOwnNote = useCallback(
+    () => Promise.resolve(writing.writingRef.current?.text),
+    [writing.writingRef],
+  );
   return (
     <>
       <NoteHeader
@@ -80,7 +87,7 @@ export function NoteWriter(props: NoteWriterProps) {
             )}
           </>
         }
-        actions={null}
+        actions={<NoteShare noteId={note.id} sharing={sharing} readNote={readOwnNote} />}
         deletion={
           <IconButton label="Delete" disabled={isDeleting} onClick={() => void remove()}>
             <Trash2 size={17} strokeWidth={1.6} />

@@ -21,10 +21,15 @@ export function escapeHtml(text: string): string {
 
 /** HTML shows a tab or several spaces in a row as one space, and none at the start of a line. */
 function renderText(spans: ReadonlyArray<WrittenSpan>, index: number): string {
-  const html = escapeHtml(spans[index]?.text ?? "").replaceAll("\t", "    ");
+  const html = escapeHtml(spans[index]?.text ?? "")
+    .replaceAll("\t", "    ")
+    .replaceAll("\n", "<br>");
   const isSpaceNext = /^[ \t]/.test(spans[index + 1]?.text ?? "");
-  const spaced = html.replaceAll(isSpaceNext ? / (?= |$)/g : / (?= )/g, "&nbsp;");
-  return index === 0 ? spaced.replace(/^ /, "&nbsp;") : spaced;
+  const spaced = html
+    .replaceAll(isSpaceNext ? / (?= |$)/g : / (?= )/g, "&nbsp;")
+    .replaceAll("<br> ", "<br>&nbsp;");
+  const startsLine = index === 0 || spans[index - 1]?.text.endsWith("\n") === true;
+  return startsLine ? spaced.replace(/^ /, "&nbsp;") : spaced;
 }
 
 function addStyle({ underline, italic, bold }: WrittenSpan, html: string): string {

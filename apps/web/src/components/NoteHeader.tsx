@@ -30,7 +30,7 @@ export function NoteHeader({ note, title, actions, deletion }: NoteHeaderProps) 
       <div className="flex min-w-0 flex-1 items-center gap-2">{title}</div>
       <div className="flex shrink-0 items-center gap-0.5">
         {actions}
-        {!note.isOwn && <span className="mx-1.5 h-[18px] w-px bg-hairline-strong" />}
+        <span className="mx-1.5 h-[18px] w-px bg-hairline-strong" />
         <IconButton
           label={isFlagged ? "Remove flag" : "Flag"}
           isPressed={isFlagged}
