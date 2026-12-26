@@ -31,6 +31,7 @@ export {
 } from "./calendar.ts";
 export { EventClashView } from "./clash.ts";
 export { MeetingAskRoute, MeetingAskView } from "./meetingAsk.ts";
+export { RelatedItemView } from "./relatedItems.ts";
 export {
   ChannelDetailsView,
   ChannelMemberView,

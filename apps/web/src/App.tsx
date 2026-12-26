@@ -58,6 +58,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       hasMoreMailAccounts={ws.accounts.filter((a) => a.source === "mail" && a.enabled).length > 1}
       shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
       accountFilter={filterLabel}
+      shownAccount={ws.accountFilter ?? undefined}
       rsvpById={ws.rsvpById}
       onClearFilter={() => {
         ws.setAccountFilter(null);
@@ -73,8 +74,11 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       onToggleFlag={ws.toggleFlag}
       onSetUnread={ws.setUnread}
       onChangeRsvp={ws.setInviteRsvp}
-      onAskOrganizer={ws.askOrganizer}
-      onTakeBackAsk={ws.takeBackAsk}
+      askActions={{
+        allowSend: ws.snapshot?.allowSend ?? false,
+        onAsk: ws.askOrganizer,
+        onTakeBackAsk: ws.takeBackAsk,
+      }}
       onSendMailReply={ws.stageMailReply}
       onToggleReaction={ws.toggleChatReaction}
       onSendChatMessage={ws.stageChatMessage}

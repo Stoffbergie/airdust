@@ -4,6 +4,7 @@ import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { findChatHeading } from "../lib/chatHeading.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
+import type { JumpTo } from "../lib/paletteActions.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
 import type { OpenedMention } from "../lib/useOpenInboxThread.ts";
@@ -18,7 +19,6 @@ import type {
   DirectMessageThread,
   InboxItem,
   MailThreadDetail,
-  NavSection,
   RsvpHorizonView,
   RsvpStatus,
 } from "../lib/workspaceTypes.ts";
@@ -62,6 +62,7 @@ interface InboxWorkspaceViewProps {
   readonly hasMoreMailAccounts: boolean;
   readonly shortcutsDisabled?: boolean | undefined;
   readonly accountFilter?: string | null | undefined;
+  readonly shownAccount: string | undefined;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
@@ -80,9 +81,8 @@ interface InboxWorkspaceViewProps {
   readonly onToggleFlag: (id: string) => void;
   readonly onSetUnread: (id: string, unread: boolean) => Promise<boolean>;
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
-  readonly onAskOrganizer: AskActions["onAsk"];
-  readonly onTakeBackAsk: AskActions["onTakeBackAsk"];
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
+  readonly askActions: AskActions;
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
   readonly onToggleReaction: (messageId: string, emoji: string) => void;
   readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
@@ -100,7 +100,7 @@ interface InboxWorkspaceViewProps {
   readonly onOpenChannel: (channelId: string, threadParentId?: string) => void;
   readonly onOpenCalendar: (eventId?: string) => void;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
-  readonly onNavigateCitation: (section: NavSection, inboxId?: string, channelId?: string) => void;
+  readonly onNavigateCitation: JumpTo;
 }
 
 function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxItem }) {
@@ -213,17 +213,15 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         fixedNowMs={props.fixedNowMs}
         rsvpStatus={props.rsvpById[selectedItem.id] ?? "pending"}
         onChangeRsvp={(status) => props.onChangeRsvp(selectedItem.id, status)}
-        askActions={{
-          allowSend: props.allowSend,
-          onAsk: props.onAskOrganizer,
-          onTakeBackAsk: props.onTakeBackAsk,
-        }}
+        askActions={props.askActions}
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onOpenSnooze={props.onOpenSnooze}
         onToggleFlag={props.onToggleFlag}
         onOpenCalendar={() => props.onOpenCalendar(props.rsvpHorizon?.eventId)}
         onAnswerInCalendar={props.onAnswerInCalendar}
+        shownAccount={props.shownAccount}
+        onJumpTo={props.onNavigateCitation}
       />
     );
   }

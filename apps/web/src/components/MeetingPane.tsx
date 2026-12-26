@@ -4,12 +4,14 @@ import { formatDayLabel } from "@airdust/shared/inboxTime";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { describeCountdown, findMeetingPhase } from "../lib/meetingTimes.ts";
+import type { JumpTo } from "../lib/paletteActions.ts";
 import { type Clock, useClock } from "../lib/useClock.ts";
 import type { InboxItem, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { MeetingDay } from "./MeetingDay.tsx";
 import type { AskActions } from "./MeetingDayLine.tsx";
 import { MeetingHeader, type MeetingTriage } from "./MeetingHeader.tsx";
 import { MeetingPeople } from "./MeetingPeople.tsx";
+import { MeetingRelated } from "./MeetingRelated.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
 type ChangeRsvp = (status: RsvpStatus) => void;
@@ -21,6 +23,9 @@ interface MeetingBodyProps {
   readonly onChangeRsvp: ChangeRsvp;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly askActions: AskActions;
+  /** The account the inbox shows, when it shows only one. */
+  readonly shownAccount: string | undefined;
+  readonly onJumpTo: JumpTo;
 }
 
 interface MeetingPaneProps extends MeetingBodyProps, MeetingTriage {
@@ -144,9 +149,18 @@ function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock
         askActions={props.askActions}
       />
       <div className="mt-[26px] grid gap-x-11 gap-y-8 @[680px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <p className="max-w-[68ch] text-[15px] leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap text-ink empty:hidden">
-          {horizon.description}
-        </p>
+        <div className="min-w-0 empty:hidden">
+          {horizon.description !== "" && (
+            <p className="max-w-[68ch] text-[15px] leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap text-ink">
+              {horizon.description}
+            </p>
+          )}
+          <MeetingRelated
+            inviteId={horizon.inviteId}
+            shownAccount={props.shownAccount}
+            onJumpTo={props.onJumpTo}
+          />
+        </div>
         <MeetingPeople horizon={horizon} ownAddress={props.item.account} />
       </div>
     </div>
