@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { CalendarAttachedItem, type RsvpStatus } from "@airdust/contracts";
 
+import { askForCalendarAccess } from "../adapters/calendar/eventKitBridge.ts";
 import { queryAttachedItems, setAttachedItems } from "../store/CalendarAttachedItems.ts";
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import { queryCalendarPlaces } from "../store/CalendarPlacesQuery.ts";
@@ -76,6 +77,12 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
   "calendar.openEvent": async (ctx, p) => {
     if (ctx.calendarWriteback === undefined) throw new Error("Sample events are not in Calendar");
     await ctx.calendarWriteback.openInCalendar(str(p, "eventId"));
+    return { ok: true };
+  },
+  "calendar.askForAccess": async (ctx) => {
+    if (ctx.mode !== "live") return { ok: true };
+    await askForCalendarAccess();
+    await ctx.onRecheckPermissions?.();
     return { ok: true };
   },
   "calendar.setRsvp": (ctx, p) => {

@@ -11,6 +11,7 @@ export interface SourceSummaryContext {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly mode: "live" | "local-fixtures";
   readonly permissions: SystemPermissionsState;
+  readonly calendarStatus?: "unknown" | "granted" | "denied" | "not_asked" | undefined;
   readonly failingSources: ReadonlyArray<ConfiguredSourceId>;
   readonly liveNoteFolders: number;
   readonly liveReminderLists: number;

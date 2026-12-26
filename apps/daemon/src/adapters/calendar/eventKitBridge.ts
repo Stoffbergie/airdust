@@ -8,7 +8,20 @@ import type { CalendarRepeat, NewCalendarRepeat } from "@airdust/contracts";
 
 const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 15_000;
+const ASK_TIMEOUT_MS = 45_000;
 const MAX_READ_BYTES = 128 * 1024 * 1024;
+const activeHelperChildren = new Set<NodeChildProcess.ChildProcess>();
+
+/**
+ * Stops any in-flight calendar helper process so daemon shutdown never waits on an unanswered
+ * prompt.
+ */
+export function stopCalendarHelperChildren(): void {
+  for (const child of activeHelperChildren) {
+    child.kill("SIGTERM");
+  }
+  activeHelperChildren.clear();
+}
 
 /** One macOS EventKit calendar metadata entry returned by `airdust-calendar-helper`. */
 export interface EventKitExportedCalendar {
@@ -61,7 +74,8 @@ export interface EventKitExportedEvent {
 /** Outcome of invoking the Swift EventKit helper, distinguishing failure from an empty calendar. */
 export interface EventKitReadResult {
   readonly ok: boolean;
-  readonly permissionDenied?: boolean | undefined;
+  /** Why macOS let nothing be read: the person said no, or was never asked. */
+  readonly refusal?: "denied" | "not_asked" | undefined;
   readonly calendars: Array<EventKitExportedCalendar>;
   readonly events: Array<EventKitExportedEvent>;
 }
@@ -72,6 +86,11 @@ function sortAttendees(ev: EventKitExportedEvent): EventKitExportedEvent {
   );
   return { ...ev, attendees };
 }
+
+const REFUSALS: Readonly<Record<string, EventKitReadResult["refusal"]>> = {
+  calendar_permission_denied: "denied",
+  calendar_access_not_asked: "not_asked",
+};
 
 function parseEventKitOutput(raw: string): EventKitReadResult {
   const parsed = JSON.parse(raw.trim()) as unknown;
@@ -94,7 +113,7 @@ function parseEventKitOutput(raw: string): EventKitReadResult {
     }
     return {
       ok: false,
-      permissionDenied: obj.error === "calendar_permission_denied",
+      refusal: typeof obj.error === "string" ? REFUSALS[obj.error] : undefined,
       calendars: [],
       events: [],
     };
@@ -113,7 +132,7 @@ export function resolveCalendarHelperPath(): string {
   );
 }
 
-/** Reads every calendar, and the events inside a window, without blocking other requests. */
+/** Reads every calendar, and the events inside a window. Never brings up the question of macOS. */
 export function readEventKitEventsAsync(window: {
   readonly fromMs: number;
   readonly toMs: number;
@@ -189,6 +208,7 @@ interface HelperCommand {
   readonly flag: string;
   readonly payload: object;
   readonly timeoutMs: number;
+  readonly cancelOnStop?: boolean | undefined;
 }
 
 /** Runs one command of the signed helper, which reads JSON and answers with whether it worked. */
@@ -205,18 +225,22 @@ export function runHelperCommand<
     const child = NodeChildProcess.spawn(helperPath, [command.flag], {
       stdio: ["pipe", "pipe", "pipe"],
     });
+    if (command.cancelOnStop === true) activeHelperChildren.add(child);
     const chunks: Array<Buffer> = [];
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
+      activeHelperChildren.delete(child);
       resolve({ ok: false, error: "calendar_helper_timeout" });
     }, command.timeoutMs);
     child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
     child.on("error", () => {
       clearTimeout(timer);
+      activeHelperChildren.delete(child);
       resolve({ ok: false, error: "calendar_helper_spawn_failed" });
     });
     child.on("close", () => {
       clearTimeout(timer);
+      activeHelperChildren.delete(child);
       let outcome: Result | HelperFailure = { ok: false, error: "invalid_response" };
       try {
         const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8").trim()) as Result;
@@ -244,4 +268,20 @@ export function runEventKitCommandAsync(
     payload,
     timeoutMs: WRITE_TIMEOUT_MS,
   });
+}
+
+/** Lets macOS ask the person whether Airdust may use Calendar. Only call it when they ask to. */
+export async function askForCalendarAccess(): Promise<void> {
+  const result = await runHelperCommand<{ readonly ok: boolean; readonly error?: string }>(
+    resolveCalendarHelperPath(),
+    {
+      flag: "--ask",
+      payload: {},
+      timeoutMs: ASK_TIMEOUT_MS,
+      cancelOnStop: true,
+    },
+  );
+  if (!result.ok && result.error !== undefined) {
+    throw new Error(`Calendar helper failed: ${result.error}`);
+  }
 }

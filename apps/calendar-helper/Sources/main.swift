@@ -193,6 +193,16 @@ func recurrenceRule(for repeats: String?) -> EKRecurrenceRule? {
     }
 }
 
+/// Says why the calendar cannot be read, without ever asking macOS for access.
+func calendarAccessProblem() -> String? {
+    switch EKEventStore.authorizationStatus(for: .event) {
+    case .fullAccess: return nil
+    case .notDetermined: return "calendar_access_not_asked"
+    default: return "calendar_permission_denied"
+    }
+}
+
+/// Lets macOS ask the person for access when it has not yet. Only runs for something they chose to do.
 func requestEventStore() -> EKEventStore? {
     let store = EKEventStore()
     let semaphore = DispatchSemaphore(value: 0)
@@ -247,10 +257,11 @@ func findEvent(store: EKEventStore, req: WriteEventRequest) -> EKEvent? {
 }
 
 func runSnapshot(from start: Date, to end: Date) {
-    guard let store = requestEventStore() else {
-        print("{\"error\":\"calendar_permission_denied\"}")
+    if let problem = calendarAccessProblem() {
+        print("{\"error\":\"\(problem)\"}")
         return
     }
+    let store = EKEventStore()
 
     let exportedCalendars: [ExportedCalendar] = store.calendars(for: .event).map { cal in
         ExportedCalendar(
@@ -394,10 +405,11 @@ func writeFailure(_ code: String) {
 }
 
 func runEventCommand(mode: String) {
-    guard let store = requestEventStore() else {
-        writeFailure("calendar_permission_denied")
+    if let problem = calendarAccessProblem() {
+        writeFailure(problem)
         return
     }
+    let store = EKEventStore()
     let stdinData = FileHandle.standardInput.readDataToEndOfFile()
     guard let req = try? JSONDecoder().decode(WriteEventRequest.self, from: stdinData) else {
         writeFailure("invalid_request_json")
@@ -489,6 +501,12 @@ func runEventCommand(mode: String) {
     }
 }
 
+/// Lets macOS ask the person for access, after they chose to allow it.
+func askForCalendarAccess() {
+    _ = requestEventStore()
+    print("{\"ok\":\(calendarAccessProblem() == nil)}")
+}
+
 func dateArgument(_ name: String, defaultDaysFromNow: Double) -> Date {
     let args = CommandLine.arguments
     if let index = args.firstIndex(of: name), index + 1 < args.count, let ms = Double(args[index + 1]) {
@@ -502,6 +520,8 @@ if args.count >= 2 && ["--create", "--update", "--delete", "--open"].contains(ar
     runEventCommand(mode: args[1])
 } else if args.count >= 2 && ["--reminder-create", "--reminder-update", "--reminder-delete"].contains(args[1]) {
     runReminderCommand(mode: args[1])
+} else if args.count >= 2 && args[1] == "--ask" {
+    askForCalendarAccess()
 } else if args.count >= 2 && args[1] == "--reminder-access" {
     reportReminderAccess()
 } else if args.count >= 2 && args[1] == "--reminder-ask" {

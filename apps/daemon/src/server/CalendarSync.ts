@@ -2,6 +2,7 @@
 import {
   type EventKitReadResult,
   readEventKitEventsAsync,
+  stopCalendarHelperChildren,
 } from "../adapters/calendar/eventKitBridge.ts";
 import { applyEventKitRead, type CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
@@ -29,6 +30,9 @@ function covers(outer: CalendarWindow, inner: CalendarWindow): boolean {
   return outer.fromMs <= inner.fromMs && outer.toMs >= inner.toMs;
 }
 
+/** What macOS lets Airdust do with the calendar, as far as the last read could tell. */
+export type CalendarAccess = "unknown" | "granted" | "denied" | "not_asked";
+
 interface CalendarSyncOptions {
   readonly store: StoreDb;
   readonly health: SyncHealth;
@@ -50,14 +54,14 @@ export class CalendarSync {
     | undefined;
   private nextWideReadAtMs = 0;
   private writesFinished = 0;
-  private access: "unknown" | "granted" | "denied" = "unknown";
+  private access: CalendarAccess = "unknown";
   private stopped = false;
 
   constructor(options: CalendarSyncOptions) {
     this.options = options;
   }
 
-  get permission(): "unknown" | "granted" | "denied" {
+  get permission(): CalendarAccess {
     return this.access;
   }
 
@@ -100,6 +104,7 @@ export class CalendarSync {
 
   stop(): void {
     this.stopped = true;
+    stopCalendarHelperChildren();
   }
 
   private enqueue(task: () => Promise<void>): Promise<void> {
@@ -145,7 +150,7 @@ export class CalendarSync {
   }
 
   private recordHealth(read: EventKitReadResult): void {
-    if (!read.ok && read.permissionDenied !== true) {
+    if (!read.ok && read.refusal === undefined) {
       throw new Error("The calendar helper gave no usable answer");
     }
     this.options.health.recordSuccess("calendar");
@@ -162,7 +167,7 @@ export class CalendarSync {
       return undefined;
     }
     if (read.ok) this.access = "granted";
-    else if (read.permissionDenied === true) this.access = "denied";
+    else if (read.refusal !== undefined) this.access = read.refusal;
     if (!read.ok) return read;
     const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });
     if (applied.mayReachFurther) this.nextWideReadAtMs = 0;

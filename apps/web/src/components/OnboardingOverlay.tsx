@@ -46,6 +46,7 @@ interface OnboardingOverlayProps {
     readonly icon?: string | undefined;
   }) => void;
   readonly onRecheckPermissions: () => Promise<void>;
+  readonly onAskForCalendar: () => Promise<void>;
   readonly onUnlockTeamsSession: () => Promise<boolean>;
   readonly onUnlockSlackSession: () => Promise<boolean>;
   readonly onConnectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>) => void;
@@ -161,7 +162,7 @@ function CoreSourceStep(
         initialConfig={props.sourceConfigs.calendar}
         fromSettings={props.fromSettings}
         onBack={() => props.onBack(props.openedFromChoose ? "choose" : "mail")}
-        onRecheckPermissions={props.onRecheckPermissions}
+        onAskForCalendar={props.onAskForCalendar}
         onUpdateAccount={props.onUpdateAccount}
         onSaveReturn={(config) => {
           props.onSaveSourceConfig("calendar", config);
@@ -224,6 +225,7 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
           permissions={props.permissions}
           fromSettings={fromSettings}
           onRecheckPermissions={props.onRecheckPermissions}
+          onAskForCalendar={props.onAskForCalendar}
           onContinue={() => handleProceedStep("choose")}
           onSkip={fromSettings ? props.onReturnToSettings : props.onFinishOnboarding}
         />

@@ -46,11 +46,13 @@ function buildCalendarSourceSummary(ctx: SourceSummaryContext): SourceStatusSumm
         ctx.configs.calendar.cals.personal,
         ctx.configs.calendar.cals.teams,
       ]);
-  const calUnchecked = isLive && ctx.permissions.calendar === "unknown";
+  const calUnchecked = isLive && ctx.permissions.calendar === "unknown" && calN === 0;
   const calGranted = isLive ? ctx.permissions.calendar === "granted" : ctx.configs.calendar.granted;
   let summary = "Calendar access required";
   if (calGranted) summary = plural(calN, "calendar");
-  else if (calUnchecked) summary = "Not checked yet";
+  else if (calUnchecked) {
+    summary = ctx.calendarStatus === "not_asked" ? "Not allowed yet" : "Not checked yet";
+  }
   return {
     id: "calendar",
     name: "Apple Calendar",
@@ -121,8 +123,8 @@ function describeLostAccess(
   if (sourceId === "mail" && (hasEnabledAccount || hasLocalItems)) {
     return "Airdust cannot read Mail, Notes and Reminders while Full Disk Access is off.";
   }
-  if (sourceId === "calendar" && ctx.permissions.calendar === "denied" && hasEnabledAccount) {
-    return "Calendar access was turned off, so your calendar is no longer updating.";
+  if (sourceId === "calendar" && hasEnabledAccount) {
+    return "Airdust has no access to Calendar, so your calendar is no longer updating.";
   }
   return undefined;
 }

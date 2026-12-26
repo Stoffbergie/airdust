@@ -19,7 +19,7 @@ interface SourceCalendarPanelProps {
   readonly initialConfig: CalendarSourceConfig;
   readonly fromSettings: boolean;
   readonly onBack: () => void;
-  readonly onRecheckPermissions: () => Promise<void>;
+  readonly onAskForCalendar: () => Promise<void>;
   readonly onUpdateAccount: (patch: {
     readonly accountId: string;
     readonly enabled?: boolean | undefined;
@@ -164,7 +164,7 @@ export function SourceCalendarPanel({
   initialConfig,
   fromSettings,
   onBack,
-  onRecheckPermissions,
+  onAskForCalendar,
   onUpdateAccount,
   onSaveReturn,
   onContinue,
@@ -207,7 +207,7 @@ export function SourceCalendarPanel({
         granted={granted}
         denied={permissions.calendar === "denied"}
         onAllow={() => {
-          if (isLive) void onRecheckPermissions();
+          if (isLive) void onAskForCalendar();
           else setFixtureGranted(true);
         }}
       />
