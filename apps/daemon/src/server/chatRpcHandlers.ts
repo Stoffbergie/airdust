@@ -1,5 +1,6 @@
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
 import { isChatConversationAwaited } from "../adapters/chatOpenedConversations.ts";
+import { refreshChatMembers, refreshChatPerson } from "../adapters/chatPeople.ts";
 import { toggleProviderReaction } from "../adapters/chatReactions.ts";
 import {
   findUsableConversation,
@@ -14,6 +15,8 @@ import {
 import { sendHeldChat } from "../outbox/heldChat.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
 import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
+import { queryChatMembers } from "../store/ChatMembersQuery.ts";
+import { queryChatPerson } from "../store/ChatPersonQuery.ts";
 import { queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
 import type { ChatClock } from "../store/chatTimeLabels.ts";
@@ -72,6 +75,20 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     }),
   "chat.getDetails": (ctx, p) =>
     queryChannelDetails(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
+  "chat.getMembers": (ctx, p) => queryChatMembers(ctx.store.db, str(p, "channelId")) ?? null,
+  "chat.openMembers": async (ctx, p) => {
+    await refreshChatMembers(ctx.store, str(p, "channelId"), ctx.onMutate);
+    return { ok: true };
+  },
+  "chat.getPerson": (ctx, p) => {
+    const person = { channelId: str(p, "channelId"), personId: str(p, "personId") };
+    return queryChatPerson(ctx.store.db, person, chatClock(ctx)) ?? null;
+  },
+  "chat.openPerson": async (ctx, p) => {
+    const person = { channelId: str(p, "channelId"), personId: str(p, "personId") };
+    await refreshChatPerson(ctx.store, person.channelId, person.personId, ctx.onMutate);
+    return queryChatPerson(ctx.store.db, person, chatClock(ctx)) ?? null;
+  },
   "chat.open": async (ctx, p) => {
     const { changed } = await refreshOpenedChat(ctx.store, str(p, "channelId"));
     return changed ? mutate(ctx) : { ok: true };

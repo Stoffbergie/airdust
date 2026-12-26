@@ -77,6 +77,27 @@ export interface PresenceQuestion {
   readonly onSeen: (person: string, presence: PersonPresence) => void;
 }
 
+/** What the provider says about someone. A role or address it does not give is empty. */
+export interface ChatPersonFacts {
+  readonly personId: string;
+  readonly name: string;
+  readonly role: string;
+  readonly email: string;
+  readonly isBot: boolean;
+}
+
+/** What goes with the question who people are. */
+export interface PeopleQuestion {
+  readonly workspaceTeamId?: string | undefined;
+  readonly onFound: (people: ReadonlyArray<ChatPersonFacts>) => void;
+}
+
+/** Who is in a conversation, and whether that is everyone. */
+export interface ChatMemberIds {
+  readonly personIds: ReadonlyArray<string>;
+  readonly isComplete: boolean;
+}
+
 /** One signed-in Teams tenant or Slack workspace the sync can read. */
 export interface ChatDriver {
   readonly source: "teams" | "slack";
@@ -104,6 +125,15 @@ export interface ChatDriver {
   readonly fetchPresence: (
     people: ReadonlyArray<string>,
     question: PresenceQuestion,
+  ) => Promise<void>;
+  readonly fetchMemberIds: (conversation: ChatConversationRef) => Promise<ChatMemberIds>;
+  /**
+   * Reads who these people are, and passes on each answer, also when a later one fails. Leaves out
+   * those the provider does not know.
+   */
+  readonly fetchPeople: (
+    personIds: ReadonlyArray<string>,
+    question: PeopleQuestion,
   ) => Promise<void>;
   /** Reads someone's small picture, or nothing when they have none. */
   readonly fetchPicture: (
