@@ -40,7 +40,7 @@ export interface TeamsCalendarEvent {
 }
 
 /** Reads a time of Teams, which is in UTC when it does not say so. */
-function readTeamsTime(value: unknown): number {
+export function readTeamsTime(value: unknown): number {
   const text = asString(value);
   return Date.parse(HAS_ZONE_RE.test(text) ? text : `${text.slice(0, 19)}Z`);
 }

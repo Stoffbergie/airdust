@@ -18,6 +18,7 @@ import {
   isMove,
   MEETING_KINDS,
   NEW_MEETING_PREFIX,
+  readSeriesUid,
   toSeriesUid,
 } from "./meetingPayload.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
@@ -103,7 +104,7 @@ function applyAnswer(
     isForSeries === true &&
     row.account_id === target.calendarAccountId &&
     !isChangedOccurrence(row.ical_uid) &&
-    toSeriesUid(row.ical_uid) === toSeriesUid(target.icalUid);
+    toSeriesUid(row.ical_uid) === readSeriesUid(target);
   const isAsBefore = row.rsvp_status === target.rsvpStatus;
   const isUnheard = isSameTime && (isAsBefore || stored.rsvp_status === target.rsvpStatus);
   return isUnheard || (isInSeries && isAsBefore) ? { ...row, rsvp_status: answer } : row;
@@ -119,12 +120,22 @@ function describePeople(
   const added = people.filter(
     (person) => !staying.some(({ email }) => email.toLowerCase() === person.email.toLowerCase()),
   );
-  const invited = added.map((person) => ({
-    ...person,
-    ...buildSenderVisual(person.name),
+  const invited = added.map(({ name, email, isRoom }) => ({
+    name,
+    email,
+    ...(isRoom === true ? { role: "Room" } : {}),
+    ...buildSenderVisual(name),
     responseStatus: "pending",
   }));
   return JSON.stringify([...staying, ...invited]);
+}
+
+function changePeople(before: string, { people, releasedRooms = [] }: ChangePayload["change"]) {
+  const released = new Set(releasedRooms.map((email) => email.toLowerCase()));
+  const staying = parseJsonSafe<Array<CalendarAttendeeView>>(before, []).filter(
+    ({ role, email }) => role !== "Room" || !released.has(email.toLowerCase()),
+  );
+  return people === undefined ? JSON.stringify(staying) : describePeople(people, staying);
 }
 
 function applyChange(row: CalendarRowSql, { target, change }: ChangePayload): CalendarRowSql {
@@ -139,9 +150,7 @@ function applyChange(row: CalendarRowSql, { target, change }: ChangePayload): Ca
       change.reminderMinutes === undefined ? row.reminder_minutes : change.reminderMinutes,
     location_name: change.locationName ?? row.location_name,
     description: change.description ?? row.description,
-    attendees_json: change.people
-      ? describePeople(change.people, parseJsonSafe(row.attendees_json, []))
-      : row.attendees_json,
+    attendees_json: changePeople(row.attendees_json, change),
   };
 }
 

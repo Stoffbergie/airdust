@@ -1,0 +1,39 @@
+import { getNowMarker, toDateKey } from "../calendarDates.ts";
+import { isWritableCalendar } from "../calendarEventDraft.ts";
+import { readStoredText, storeText } from "../storedPreference.ts";
+import type { AccountSummary } from "../workspaceTypes.ts";
+import type { EventFormTarget } from "./eventForm.ts";
+import { atMinute, MINUTE_MS } from "./formTimes.ts";
+
+const LAST_CALENDAR_KEY = "airdust.calendar.lastUsed";
+const HOUR = 60;
+const FIRST_HOUR = 9;
+const LAST_HOUR = 23;
+
+/**
+ * A new event of an hour: the next one today, or the first of another day. It goes in the calendar
+ * that was used last, or in none yet.
+ */
+export function startNewEvent(options: {
+  readonly dateKey: string;
+  readonly nowMs: number;
+  readonly useUtc: boolean;
+  readonly accounts: ReadonlyArray<AccountSummary>;
+}): EventFormTarget {
+  const { dateKey, nowMs, useUtc } = options;
+  const nextHour = Math.min(LAST_HOUR, Math.floor(getNowMarker(nowMs, useUtc).hour) + 1);
+  const hour = dateKey === toDateKey(nowMs, useUtc) ? nextHour : FIRST_HOUR;
+  const startAt = atMinute(dateKey, hour * HOUR, useUtc);
+  const lastUsed = readStoredText(LAST_CALENDAR_KEY);
+  const calendar = options.accounts.filter(isWritableCalendar).find(({ id }) => id === lastUsed);
+  return {
+    kind: "new",
+    times: { startAt, endAt: startAt + HOUR * MINUTE_MS, isAllDay: false },
+    accountId: calendar?.id ?? "",
+  };
+}
+
+/** Remembers the calendar for the next new event. */
+export function rememberCalendar(accountId: string): void {
+  storeText(LAST_CALENDAR_KEY, accountId);
+}

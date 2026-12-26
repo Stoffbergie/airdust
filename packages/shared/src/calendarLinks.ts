@@ -107,6 +107,13 @@ export function removeJoinText(notes: string): string {
   return [above, below].filter((part) => part !== "").join("\n");
 }
 
+/** Changes the notes of an event and keeps what Teams wrote in them below. */
+export function replaceNotes(notes: string, words: string): string {
+  const joinText = findJoinText(notes);
+  if (joinText === undefined) return words;
+  return `${words.trimEnd()}\n\n${notes.slice(joinText.start, joinText.end)}`;
+}
+
 /** Finds the first call link. A wrapped one stays wrapped, so the mail filter still checks it. */
 function findCallLink(text = ""): string | undefined {
   return listLinks(text).find((link) => joinsCall(unwrapLink(link)));

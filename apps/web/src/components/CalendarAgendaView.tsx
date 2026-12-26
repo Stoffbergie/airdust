@@ -5,22 +5,20 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
-import {
-  isRealCalendar,
-  matchesVisibleCalendars,
-  type useCalendarVisibility,
-} from "../lib/calendarVisibility.ts";
+import { filterVisibleEvents, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
+import type { EventFormTarget } from "../lib/event/eventForm.ts";
+import { rememberCalendar, startNewEvent } from "../lib/event/newEvent.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
-  CalendarEventMutationInput,
   CalendarViewMode,
+  ContactSuggestionView,
 } from "../lib/workspaceTypes.ts";
 import { CalendarDayGrid } from "./CalendarDayGrid.tsx";
 import { CalendarHeaderBar } from "./CalendarHeaderBar.tsx";
-import { CalendarNewEvent } from "./CalendarNewEvent.tsx";
 import { CalendarPeriodGrid } from "./CalendarPeriodGrid.tsx";
 import { CalendarSidebarPane } from "./CalendarSidebarPane.tsx";
+import { EventForm } from "./event/EventForm.tsx";
 
 interface CalendarAgendaViewProps {
   readonly nowMs: number;
@@ -38,12 +36,46 @@ interface CalendarAgendaViewProps {
   readonly onOpenSearch: () => void;
   readonly canWrite: boolean;
   readonly onAllowWriteback: () => Promise<boolean>;
-  readonly onSaveEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
+  readonly contacts: ReadonlyArray<ContactSuggestionView>;
+  readonly allowSend: boolean;
+  readonly revision: number;
 }
 
 function layoutDay(events: ReadonlyArray<CalendarEventItem>): Array<CalendarEventItem> {
   const timedEvents = events.filter((ev) => !isAllDayLike(ev));
   return [...events.filter(isAllDayLike), ...recomputeVisibleOverlapColumns(timedEvents)];
+}
+
+function NewEventForm(props: {
+  readonly target: EventFormTarget;
+  readonly view: CalendarAgendaViewProps;
+  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly onClose: () => void;
+}) {
+  const { view } = props;
+  return (
+    <EventForm
+      target={props.target}
+      context={{
+        accounts: props.accounts,
+        contacts: view.contacts,
+        visibility: view.visibility,
+        allowSend: view.allowSend,
+        nowMs: view.nowMs,
+        useUtc: view.useUtc,
+        revision: view.revision,
+      }}
+      canWrite={view.canWrite}
+      onAllowWriteback={view.onAllowWriteback}
+      onSaved={({ accountId, startAt }) => {
+        props.onClose();
+        rememberCalendar(accountId);
+        view.visibility.setAccountsVisible([accountId], true);
+        view.onSelectDate(toDateKey(startAt, view.useUtc));
+      }}
+      onClose={props.onClose}
+    />
+  );
 }
 
 /** Multi-calendar Day/Work Week/Week view (default Week) with per-calendar colors. */
@@ -52,17 +84,17 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
   const { onSelectDate, onChangeViewMode, onOpenEventModal } = props;
   const { visibleCals, hiddenAccountIds, toggleCal, toggleAccountCal, setAccountsVisible } =
     props.visibility;
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<EventFormTarget>();
   const accountList = accounts ?? [];
   const writableCalendars = accountList.filter(isWritableCalendar);
   const accountsById = new Map(accountList.map((acc) => [acc.id, acc]));
-  const useRealCalendars = accountList.some(isRealCalendar);
 
-  const filteredEvents = events.filter((ev) =>
-    matchesVisibleCalendars(ev, visibleCals, hiddenAccountIds, useRealCalendars),
-  );
+  const filteredEvents = filterVisibleEvents(events, accountList, props.visibility);
   const datesWithEvents = new Set(events.map((ev) => ev.dateKey));
   const dayEvents = layoutDay(filteredEvents.filter((ev) => ev.dateKey === selectedDateKey));
+
+  const startEvent = () =>
+    setCreating(startNewEvent({ dateKey: selectedDateKey, nowMs, useUtc, accounts: accountList }));
 
   return (
     <>
@@ -87,7 +119,7 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
           onSelectDate={onSelectDate}
           onChangeViewMode={onChangeViewMode}
           onOpenSearch={props.onOpenSearch}
-          onNewEvent={writableCalendars.length > 0 ? () => setCreating(true) : undefined}
+          onNewEvent={writableCalendars.length > 0 ? startEvent : undefined}
         />
 
         {props.hasFailed && (
@@ -127,22 +159,12 @@ export function CalendarAgendaView(props: CalendarAgendaViewProps) {
           />
         )}
       </main>
-      {creating && (
-        <CalendarNewEvent
-          nowMs={nowMs}
-          useUtc={useUtc}
-          dateKey={selectedDateKey}
-          todayDateKey={todayDateKey}
-          calendars={writableCalendars}
-          canWrite={props.canWrite}
-          onAllowWriteback={props.onAllowWriteback}
-          onSave={props.onSaveEvent}
-          onCreated={({ accountId, startAt }) => {
-            setCreating(false);
-            if (accountId !== undefined) setAccountsVisible([accountId], true);
-            if (startAt !== undefined) onSelectDate(toDateKey(startAt, useUtc));
-          }}
-          onClose={() => setCreating(false)}
+      {creating !== undefined && (
+        <NewEventForm
+          target={creating}
+          view={props}
+          accounts={accountList}
+          onClose={() => setCreating(undefined)}
         />
       )}
     </>

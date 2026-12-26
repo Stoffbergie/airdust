@@ -4,8 +4,12 @@ import * as Schema from "effect/Schema";
 export const MeetingAnswer = Schema.Literals(["accepted", "maybe", "declined"]);
 export type MeetingAnswer = typeof MeetingAnswer.Type;
 
-/** Someone who is invited to a meeting. */
-export const MeetingPerson = Schema.Struct({ name: Schema.String, email: Schema.NonEmptyString });
+/** Someone who is invited to a meeting, or the room it is in. */
+export const MeetingPerson = Schema.Struct({
+  name: Schema.String,
+  email: Schema.NonEmptyString,
+  isRoom: Schema.optional(Schema.Boolean),
+});
 export type MeetingPerson = typeof MeetingPerson.Type;
 
 /**
@@ -96,6 +100,8 @@ export const NewMeetingInput = Schema.Struct({
   reminderMinutes: Schema.NullOr(Schema.Number),
   people: Schema.Array(MeetingPerson),
   withCall: Schema.Boolean,
+  /** An older local-only event that this meeting replaces once Teams confirms it. */
+  replacesEventId: Schema.optional(Schema.String),
 });
 export type NewMeetingInput = typeof NewMeetingInput.Type;
 
@@ -110,8 +116,10 @@ export const MeetingChangeInput = Schema.Struct({
   locationName: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
   reminderMinutes: Schema.optional(Schema.NullOr(Schema.Number)),
-  /** Everyone who is invited from now on. Rooms and the organiser always stay. */
+  /** Everyone who is invited from now on. The organiser stays, and so do rooms not released. */
   people: Schema.optional(Schema.Array(MeetingPerson)),
+  /** The addresses of rooms it no longer needs, so that others can book them. */
+  releasedRooms: Schema.optional(Schema.Array(Schema.NonEmptyString)),
 });
 export type MeetingChangeInput = typeof MeetingChangeInput.Type;
 
@@ -130,3 +138,17 @@ export const MeetingCalendarView = Schema.Struct({
   address: Schema.String,
 });
 export type MeetingCalendarView = typeof MeetingCalendarView.Type;
+
+/** When someone is busy, as Teams told it. Nothing is known when `isKnown` is false. */
+export const BusyTimesView = Schema.Struct({
+  email: Schema.String,
+  isKnown: Schema.Boolean,
+  busy: Schema.Array(
+    Schema.Struct({
+      startAt: Schema.Number,
+      endAt: Schema.Number,
+      status: Schema.Literals(["busy", "maybe", "away"]),
+    }),
+  ),
+});
+export type BusyTimesView = typeof BusyTimesView.Type;

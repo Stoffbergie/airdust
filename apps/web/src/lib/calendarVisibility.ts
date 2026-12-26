@@ -32,6 +32,23 @@ export function matchesVisibleCalendars(
   return false;
 }
 
+type Visibility = Pick<
+  ReturnType<typeof useCalendarVisibility>,
+  "visibleCals" | "hiddenAccountIds"
+>;
+
+/** Leaves out the events of calendars that are switched off. */
+export function filterVisibleEvents(
+  events: ReadonlyArray<CalendarEventItem>,
+  accounts: ReadonlyArray<AccountSummary>,
+  { visibleCals, hiddenAccountIds }: Visibility,
+): ReadonlyArray<CalendarEventItem> {
+  const useRealCalendars = accounts.some(isRealCalendar);
+  return events.filter((event) =>
+    matchesVisibleCalendars(event, visibleCals, hiddenAccountIds, useRealCalendars),
+  );
+}
+
 function readHiddenCalendars(): ReadonlySet<string> {
   try {
     const stored: unknown = JSON.parse(readStoredText(HIDDEN_CALENDARS_KEY) ?? "[]");

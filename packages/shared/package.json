@@ -15,6 +15,7 @@
     "./mailRecipients": "./src/mailRecipients.ts",
     "./noteText": "./src/noteText.ts",
     "./senderVisual": "./src/senderVisual.ts",
+    "./timeInText": "./src/timeInText.ts",
     "./webLinks": "./src/webLinks.ts",
     "./writtenMarkdown": "./src/writtenMarkdown.ts",
     "./writtenText": "./src/writtenText.ts"

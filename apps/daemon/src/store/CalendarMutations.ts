@@ -47,9 +47,7 @@ export function setCalendarRsvp(
     `SELECT id, account_id, title FROM calendar_events WHERE invite_id = ? LIMIT 1`,
     options.inviteId,
   );
-  if (row === undefined) {
-    return;
-  }
+  if (row === undefined) return;
   let resolvedProposedLabel = options.status === "proposed" ? options.proposedSlotLabel : undefined;
   if (options.status === "proposed" && resolvedProposedLabel === undefined) {
     const horizon = queryRsvpHorizon(
@@ -187,7 +185,11 @@ export function mergeEventFields(
   const given = Object.fromEntries(
     Object.entries(input).filter(([, value]) => value !== undefined),
   ) as Partial<CalendarEventFields>;
-  const merged = { ...current, ...given, accountId: current.accountId };
+  const isLocalMove = input.id?.startsWith("ev-local-") && input.accountId !== undefined;
+  const calendar = isLocalMove
+    ? resolveCalendarAccount(store, input.accountId)
+    : { accountId: current.accountId };
+  const merged = { ...current, ...given, ...calendar };
   if (merged.title.trim() === "") throw new Error("Give the event a title");
   if (!(merged.endAt >= merged.startAt)) throw new Error("The event has to end after it starts");
   return {

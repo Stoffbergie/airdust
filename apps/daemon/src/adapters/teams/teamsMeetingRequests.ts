@@ -87,7 +87,7 @@ function toAttendee(person: MeetingPerson) {
   return {
     address: person.email,
     name: person.name || person.email,
-    type: "Required",
+    type: person.isRoom === true ? "Resource" : "Required",
     role: "User",
   };
 }
@@ -152,18 +152,27 @@ function replaceNotes(event: Record<string, unknown>, text: string): string {
   return `${toNotesHtml(text)}<p><a href="${href}">Join the meeting</a></p>`;
 }
 
-const STAYING_TYPES = new Set(["organizer", "resource", "room"]);
+const STAYING_TYPES = new Set(["resource", "room"]);
 
+/** Without a list of people everyone stays, besides the rooms that are released. */
 function changeAttendees(
   event: Record<string, unknown>,
-  people: ReadonlyArray<MeetingPerson>,
+  { people, releasedRooms = [] }: MeetingChangeInput,
 ): Array<unknown> {
-  const wanted = new Map(people.map((person) => [person.email.toLowerCase(), person]));
+  const wanted = new Map(people?.map((person) => [person.email.toLowerCase(), person]));
+  const released = new Set(releasedRooms.map((email) => email.toLowerCase()));
   const current = Array.isArray(event["attendees"]) ? event["attendees"].map(asRecord) : [];
   const staying = current.filter((attendee) => {
     const address = asString(attendee["address"]).toLowerCase();
-    const isWanted = wanted.delete(address);
-    return isWanted || STAYING_TYPES.has(asString(attendee["type"]).toLowerCase());
+    const type = asString(attendee["type"]).toLowerCase();
+    const incoming = wanted.get(address);
+    if (incoming !== undefined) {
+      if (incoming.isRoom === true && !STAYING_TYPES.has(type)) return false;
+      wanted.delete(address);
+      return true;
+    }
+    if (type === "organizer") return true;
+    return !released.has(address) && (people === undefined || STAYING_TYPES.has(type));
   });
   return [...staying, ...[...wanted.values()].map(toAttendee)];
 }
@@ -200,6 +209,8 @@ export function buildChangedEvent(
           isReminderSet: change.reminderMinutes !== null,
           reminderMinutesBeforeStart: change.reminderMinutes ?? 0,
         }),
-    ...(change.people === undefined ? {} : { attendees: changeAttendees(raw, change.people) }),
+    ...((change.people ?? change.releasedRooms) === undefined
+      ? {}
+      : { attendees: changeAttendees(raw, change) }),
   };
 }
