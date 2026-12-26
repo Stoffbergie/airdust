@@ -19,6 +19,7 @@ export {
   DraftClaimView,
 } from "./agents.ts";
 export {
+  CalendarAttachedItem,
   CalendarAttendeeView,
   CalendarEventMutationInput,
   CalendarEventView,

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { GlobalSearchResponse, SearchHitView } from "@airdust/contracts";
+import type { GlobalSearchResponse, SearchHitView, SourceKind } from "@airdust/contracts";
 import { readTeamName } from "@airdust/shared/chatPlace";
 
 import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
@@ -278,6 +278,7 @@ export function searchAttachments(
       readonly mime_type: string;
       readonly size_bytes: number;
       readonly source: string;
+      readonly sender_name: string;
       readonly item_id: string;
       readonly container_id: string | null;
       readonly inbox_id: string | null;
@@ -287,7 +288,7 @@ export function searchAttachments(
     ctx.db,
     `SELECT a.id, a.filename, a.mime_type, a.size_bytes, a.source, a.item_id, a.container_id,
             i.external_id, i.account_id, i.global_key, i.sender_email, i.created_at,
-            i.parent_item_id,
+            i.parent_item_id, i.sender_name,
             (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = a.thread_id LIMIT 1) AS inbox_id
      FROM attachments a JOIN items i ON i.id = a.item_id WHERE a.id IN (${sqlPlaceholders(ids)}) ORDER BY a.created_at DESC`,
     ...ids,
@@ -295,7 +296,10 @@ export function searchAttachments(
     const isChat = row.source === "teams" || row.source === "slack";
     return {
       id: row.id,
+      source: row.source as SourceKind,
+      accountId: row.account_id,
       name: row.filename,
+      author: row.sender_name,
       sizeLabel: formatBytesLabel(row.size_bytes),
       mimeType: row.mime_type,
       targetSection: isChat ? "chats" : "inbox",

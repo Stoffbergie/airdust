@@ -55,6 +55,14 @@ CREATE TABLE IF NOT EXISTS local_calendar_overrides (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS calendar_attached_items (
+  event_uid TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  account_id TEXT NOT NULL,
+  item_json TEXT NOT NULL,
+  PRIMARY KEY (event_uid, position)
+);
+
 CREATE TABLE IF NOT EXISTS busy_mirror_map (
   source_event_id TEXT PRIMARY KEY,
   dest_event_id TEXT NOT NULL,
