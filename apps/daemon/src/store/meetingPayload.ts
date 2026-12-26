@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 
-import { MeetingAnswer, MeetingChangeInput, NewMeetingInput, RsvpStatus } from "@airdust/contracts";
+import {
+  MeetingAnswer,
+  MeetingChangeInput,
+  MeetingPerson,
+  NewMeetingInput,
+  RsvpStatus,
+} from "@airdust/contracts";
 
 /** Outbox rows that go to the calendar of a Teams account. */
 export const MEETING_KINDS = {
@@ -9,6 +15,20 @@ export const MEETING_KINDS = {
   change: "teams_meeting_change",
   cancel: "teams_meeting_cancel",
 } as const;
+
+/** Outbox rows that go to Apple Calendar first and then tell the people by mail. */
+export const MAIL_MEETING_KINDS = {
+  create: "mail_meeting_create",
+  change: "mail_meeting_change",
+  cancel: "mail_meeting_cancel",
+  /** Tells people who were taken off that it is off for them. */
+  removal: "mail_meeting_removal",
+} as const;
+
+/** SQL for every row of the outbox about a meeting, through Teams or by mail. */
+export const IS_MEETING_SQL = `(kind LIKE 'teams_meeting_%' OR kind LIKE 'mail_meeting_%')`;
+
+export const isMailMeeting = (kind: string) => kind.startsWith("mail_meeting_");
 
 /** What Apple Calendar knew about the event, used to find the same one in Teams. */
 export const MeetingTarget = Schema.Struct({
@@ -53,15 +73,57 @@ export const MadeMeeting = Schema.Struct({
 });
 export type MadeMeeting = typeof MadeMeeting.Type;
 
+/** An event as the people in it get to see it. */
+export const MeetingContent = Schema.Struct({
+  title: Schema.String,
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  isAllDay: Schema.Boolean,
+  locationName: Schema.String,
+  description: Schema.String,
+});
+export type MeetingContent = typeof MeetingContent.Type;
+
+/** The mail that tells people about an event, kept once it is written. */
+export const MeetingMail = Schema.Struct({
+  method: Schema.Literals(["REQUEST", "CANCEL"]),
+  inviteUid: Schema.String,
+  /** The event in the calendar it is about. */
+  eventUid: Schema.String,
+  calendarAccountId: Schema.String,
+  sequence: Schema.Number,
+  timeSequence: Schema.Number,
+  /** Who it goes to. The others know this already. */
+  to: Schema.Array(Schema.String),
+  /** Everyone who is invited from now on. */
+  people: Schema.Array(MeetingPerson),
+  /** People it is off for from now on, who are told in a mail of their own. */
+  removed: Schema.Array(MeetingPerson),
+  content: MeetingContent,
+  comment: Schema.String,
+  /** Whether nobody it goes to heard of the event before. */
+  isFirst: Schema.Boolean,
+});
+export type MeetingMail = typeof MeetingMail.Type;
+
 export const CreatePayload = Schema.Struct({
   target: Schema.Struct({ eventId: Schema.String }),
   meeting: NewMeetingInput,
   call: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   made: Schema.optional(MadeMeeting),
+  mail: Schema.optional(MeetingMail),
 });
 export type CreatePayload = typeof CreatePayload.Type;
 
-export const ChangePayload = Schema.Struct({ target: MeetingTarget, change: MeetingChangeInput });
+export const ChangePayload = Schema.Struct({
+  target: MeetingTarget,
+  change: MeetingChangeInput,
+  /** Everyone who is invited after the change, for a mail about it. */
+  people: Schema.optional(Schema.Array(MeetingPerson)),
+  /** Whether the calendar has the change. */
+  isSaved: Schema.optional(Schema.Boolean),
+  mail: Schema.optional(MeetingMail),
+});
 export type ChangePayload = typeof ChangePayload.Type;
 export const isChange = Schema.is(ChangePayload);
 
@@ -69,7 +131,11 @@ export const isChange = Schema.is(ChangePayload);
 export const isMove = (payload: unknown): payload is ChangePayload =>
   isChange(payload) && (payload.change.startAt ?? payload.change.endAt) !== undefined;
 
-export const CancelPayload = Schema.Struct({ target: MeetingTarget, comment: Schema.String });
+export const CancelPayload = Schema.Struct({
+  target: MeetingTarget,
+  comment: Schema.String,
+  mail: Schema.optional(MeetingMail),
+});
 export type CancelPayload = typeof CancelPayload.Type;
 
 /** Apple Calendar marks an occurrence that differs from its series behind the id that Teams knows. */

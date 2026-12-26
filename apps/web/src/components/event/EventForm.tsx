@@ -46,6 +46,7 @@ function OpenEventForm({ target, context, onSaved, onClose }: EventFormProps) {
         isNew,
         sendId,
         isMeeting: view.isMeeting,
+        mailAccountId: form.mailAccountId ?? view.inviter.mail?.mailAccountId,
         withCall: view.withCall,
         useUtc: context.useUtc,
       });

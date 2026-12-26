@@ -8,7 +8,7 @@ import { WAITING_FOR_NETWORK } from "../heldMailActions.ts";
 import { undoTime } from "../undoTime.ts";
 import { toastRpcError } from "../workspaceActionHelpers.ts";
 
-/** Something that is on its way to Teams, and when it goes. */
+/** Something that is on its way to others, and when it goes. */
 export interface QueuedSend {
   readonly outboxId: string;
   readonly state: string;
@@ -41,7 +41,7 @@ export async function takeBackSend(outboxId: string): Promise<boolean> {
   }
 }
 
-/** Says that something goes to Teams, with an undo for as long as it did not leave. */
+/** Says that something goes to others, with an undo for as long as it did not leave. */
 export function announceSend({ outboxId, state, sendsAt }: QueuedSend, label: string): void {
   if (state === "staged_no_send") {
     toast("Kept here. Sending is off, so nobody hears about it");
@@ -106,11 +106,11 @@ export function cancelMeeting(eventId: string): Promise<boolean> {
   }, "The meeting could not be cancelled");
 }
 
-/** Sends again what Teams did not take. What is not known yet is looked up first. */
+/** Sends again what did not go out. What is not known yet is looked up first. */
 export function sendAgain(outboxId: string): Promise<boolean> {
   return attempt(async () => {
     const queued = await callDaemonRpc<QueuedSend>("meetings.sendAgain", { outboxId });
-    if (queued.state === "confirmed") toast("Teams took it");
+    if (queued.state === "confirmed") toast("It did go out");
     else announceSend(queued, "Sending again…");
   }, "It could not be sent");
 }

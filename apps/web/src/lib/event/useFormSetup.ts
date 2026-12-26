@@ -5,15 +5,18 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type {
   CalendarAttachedItem,
   CalendarPlaceView,
+  MailCalendarView,
   MeetingCalendarView,
   MeetingView,
 } from "@airdust/contracts";
 
 /** What the form asks for once, when it opens. */
 export interface FormSetup {
+  /** The calendars that invite people through Teams, and those that do it by mail. */
   readonly calendars: ReadonlyArray<MeetingCalendarView>;
+  readonly mailCalendars: ReadonlyArray<MailCalendarView>;
   readonly places: ReadonlyArray<CalendarPlaceView>;
-  /** What can be done with the edited event through Teams. */
+  /** What can be done with the edited event for the people in it. */
   readonly meeting?: MeetingView | undefined;
   readonly attached: ReadonlyArray<CalendarAttachedItem>;
 }
@@ -22,6 +25,7 @@ const PLACES_RETRY_MS = 5000;
 
 interface CoreSetup {
   readonly calendars: ReadonlyArray<MeetingCalendarView>;
+  readonly mailCalendars: ReadonlyArray<MailCalendarView>;
   readonly meeting?: MeetingView | undefined;
   readonly attached: ReadonlyArray<CalendarAttachedItem>;
 }
@@ -31,8 +35,9 @@ async function loadCoreSetup(
   loadMeeting: boolean,
 ): Promise<CoreSetup> {
   const eventInput = { eventId };
-  const [calendars, meeting, attached] = await Promise.all([
+  const [calendars, mailCalendars, meeting, attached] = await Promise.all([
     callDaemonRpc<ReadonlyArray<MeetingCalendarView>>("meetings.listCalendars"),
+    callDaemonRpc<ReadonlyArray<MailCalendarView>>("meetings.listMailCalendars"),
     eventId === undefined || !loadMeeting
       ? undefined
       : callDaemonRpc<MeetingView>("meetings.get", eventInput),
@@ -40,7 +45,7 @@ async function loadCoreSetup(
       ? []
       : callDaemonRpc<ReadonlyArray<CalendarAttachedItem>>("calendar.listAttached", eventInput),
   ]);
-  return { calendars, meeting, attached };
+  return { calendars, mailCalendars, meeting, attached };
 }
 
 function useFormPlaces(): ReadonlyArray<CalendarPlaceView> {

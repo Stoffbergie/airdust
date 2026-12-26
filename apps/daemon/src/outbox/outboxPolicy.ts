@@ -4,6 +4,7 @@ import { joinWritten, readPlainText } from "@airdust/shared/writtenText";
 
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { CalendarPart } from "./mailCalendarPart.ts";
 import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
 import { toReplySubject } from "./replyContext.ts";
 import { readWritten } from "./writtenContent.ts";
@@ -40,6 +41,7 @@ export interface NormalizedMailPayload {
   readonly original?: OutgoingFile | undefined;
   readonly quote?: OutgoingFile | undefined;
   readonly signature?: OutgoingFile | undefined;
+  readonly calendar?: CalendarPart | undefined;
 }
 
 interface DraftPolicyRow {

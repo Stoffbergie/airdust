@@ -29,7 +29,7 @@ interface ExtrasState {
   readonly hasFailed: boolean;
 }
 
-/** Loads what Teams can do with the event and what is kept with it, again after every change. */
+/** Loads what can be done with the event and what is kept with it, again after every change. */
 function useEventExtras(event: CalendarEventItem) {
   const [state, setState] = useState<ExtrasState>({ hasFailed: false });
   const [failedOn, setFailedOn] = useState<CalendarEventItem>();
@@ -175,9 +175,6 @@ function judgeChoice(planned: EventSpan, chosen: EventSpan, avoid: TimesToAvoid)
   return { verdict, freeStarts };
 }
 
-const needsMeetingExtras = (event: CalendarEventItem, isShared: boolean) =>
-  !event.isCancelled && (isShared || event.isUnsent === true);
-
 const isUncertainUnsent = (event: CalendarEventItem, meeting: MeetingView | undefined) =>
   event.isUnsent === true && meeting?.lastSend?.state === "uncertain";
 
@@ -221,7 +218,21 @@ const canAnswerEvent = (
   !hasUncertainAnswer(meeting) &&
   (allowSend || isSampleInvite(event));
 
-/** What can be done with an event, by its calendar or through Teams. */
+const ACTIVE_SEND_STATES = new Set(["waiting", "sending", "uncertain", "held"]);
+
+const hasActiveSend = (meeting: MeetingView | undefined) =>
+  meeting?.lastSend !== undefined && ACTIVE_SEND_STATES.has(meeting.lastSend.state);
+
+const isSharedEvent = (
+  event: CalendarEventItem,
+  hasGuests: boolean,
+  meeting: MeetingView | undefined,
+) => hasGuests || listRooms(event).length > 0 || hasActiveSend(meeting);
+
+const isMailGuarded = (meeting: MeetingView | undefined) =>
+  meeting?.mailAccountId !== undefined && !meeting.canChange;
+
+/** What can be done with an event, by its calendar or for everyone in it. */
 function readPowers(
   event: CalendarEventItem,
   meeting: MeetingView | undefined,
@@ -242,19 +253,21 @@ function readPowers(
       canMove: false,
     };
   }
-  const isShared = hasGuests || listRooms(event).length > 0;
-  const isReady = options.isLoaded || !needsMeetingExtras(event, isShared);
-  const canChangeInTeams = meeting?.canChange === true;
-  const isMeeting = canChangeInTeams && (isShared || !event.canEdit);
+  const isReady = options.isLoaded || event.isCancelled;
+  const canChangeForAll = meeting?.canChange === true;
+  const isMeeting = canChangeForAll && (isSharedEvent(event, hasGuests, meeting) || !event.canEdit);
   const canChange =
-    isReady && (!isMeeting || options.allowSend) && (event.canEdit || canChangeInTeams);
+    isReady &&
+    !isMailGuarded(meeting) &&
+    (!isMeeting || options.allowSend) &&
+    (event.canEdit || canChangeForAll);
   const canAnswer = canAnswerEvent(event, meeting, options.allowSend);
   return {
     hasGuests,
     canChange,
     canRemove: canRemoveEvent(event, meeting, canChange, isReady),
     canAnswer,
-    /** Whether a change goes through Teams, because other people or a room hear about it. */
+    /** Whether a change goes through Teams or the mail, because others hear about it. */
     isMeeting,
     /** Whether another time can be saved, or asked for. */
     canMove: isOpenEvent(event) && (canChange || canAnswer),

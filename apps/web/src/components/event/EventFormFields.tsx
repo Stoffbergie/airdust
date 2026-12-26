@@ -102,8 +102,8 @@ export function EventFormFields(props: FieldsProps) {
         known={view.known}
         useUtc={useUtc}
         withCall={view.withCall}
-        canChangeCall={isNew && view.canInvite && context.allowSend}
-        canRemovePlace={isNew || view.canInvite || form.place?.kind !== "room"}
+        canChangeCall={isNew && view.hasTeams && context.allowSend}
+        canRemovePlace={isNew || view.hasTeams || form.place?.kind !== "room"}
         onChangePlace={(place) => change({ place })}
         onChangeCall={(withCall) => change({ withCall })}
       />

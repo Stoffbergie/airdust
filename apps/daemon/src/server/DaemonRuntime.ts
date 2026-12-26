@@ -101,6 +101,7 @@ export class DaemonRuntime {
         store: this.store,
         readBack: (eventId, spans) => liveSync.calendar.readAfterWrite(eventId, spans),
       });
+      this.writeback.calendar = this.calendarWriteback;
       this.reminderWriteback = new ReminderWriteback({
         store: this.store,
         onNotify: () => this.notifyListeners(),

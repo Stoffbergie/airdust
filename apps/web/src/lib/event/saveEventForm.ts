@@ -23,8 +23,10 @@ export interface SaveOptions {
   readonly isNew: boolean;
   /** One for as long as the form is open, so that pressing twice invites everyone once. */
   readonly sendId: string;
-  /** Whether this goes through Teams, because other people hear about it or it has a call. */
+  /** Whether it goes through Teams or the mail, because others hear about it or it has a call. */
   readonly isMeeting: boolean;
+  /** Who invites the people of a calendar without Teams. */
+  readonly mailAccountId?: string | undefined;
   readonly withCall: boolean;
   readonly useUtc: boolean;
   /** Sends reminderMinutes even if stale event props match it. */
@@ -48,6 +50,7 @@ function buildMeeting(form: EventForm, options: SaveOptions): NewMeetingInput {
   return {
     sendId: options.sendId,
     calendarAccountId: form.accountId,
+    ...(options.mailAccountId !== undefined && { mailAccountId: options.mailAccountId }),
     title: form.title.trim(),
     ...toEventSpan(form.times, options.useUtc),
     locationName: describePlace(form.place),
@@ -138,7 +141,10 @@ function buildMeetingChange(
     sendId: options.sendId,
     eventId: event.id,
     ...changes,
-    ...(hasOtherPeople(form, event) && { people: listPeople(form) }),
+    ...(hasOtherPeople(form, event) && {
+      people: listPeople(form),
+      ...(options.mailAccountId !== undefined && { mailAccountId: options.mailAccountId }),
+    }),
     ...(released.length > 0 && { releasedRooms: released }),
   };
 }

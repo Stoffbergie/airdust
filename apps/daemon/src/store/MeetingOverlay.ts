@@ -8,6 +8,7 @@ import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { classifyCalendarTone } from "../adapters/calendar/eventKitProjection.ts";
 import type { CalendarRowSql } from "./CalendarQueries.ts";
+import { loadMailGuests } from "./mailMeetingOverlay.ts";
 import {
   AnswerPayload,
   CancelPayload,
@@ -16,6 +17,7 @@ import {
   isChange,
   isChangedOccurrence,
   isMove,
+  MAIL_MEETING_KINDS,
   MEETING_KINDS,
   NEW_MEETING_PREFIX,
   readSeriesUid,
@@ -44,6 +46,9 @@ const HAS_ARRIVED_SQL = `(payload_json ->> '$.hasArrived' IS NOT NULL OR EXISTS 
     ELSE lower(copy.ical_uid) = lower(payload_json ->> '$.made.icalUid')
   END))`;
 
+const NEW_KINDS: ReadonlyArray<string> = [MEETING_KINDS.create, MAIL_MEETING_KINDS.create];
+const IS_NEW_SQL = `kind IN ('${NEW_KINDS.join("', '")}')`;
+
 interface SentRow {
   readonly id: string;
   readonly kind: string;
@@ -68,17 +73,17 @@ export interface MeetingOverlay {
   readonly hasAnswers: boolean;
 }
 
+/** A change that went out by mail is in the calendar already, so only the others count. */
 function listSent(db: DatabaseSync): Array<SentRow> {
   return sqlAll<SentRow>(
     db,
     `SELECT id, kind, state, payload_json, updated_at FROM outbox
-     WHERE kind LIKE 'teams_meeting_%' AND (
-       state = 'confirmed' AND updated_at > ? AND NOT (kind = ? AND ${HAS_ARRIVED_SQL})
-       OR kind = ? AND state NOT IN ('confirmed', 'cancelled')
+     WHERE (kind LIKE 'teams_meeting_%' OR kind = '${MAIL_MEETING_KINDS.cancel}' OR ${IS_NEW_SQL}) AND (
+       state = 'confirmed' AND updated_at > ? AND NOT (${IS_NEW_SQL} AND ${HAS_ARRIVED_SQL})
+       OR ${IS_NEW_SQL} AND state NOT IN ('confirmed', 'cancelled')
+         AND NOT (payload_json ->> '$.made.icalUid' IS NOT NULL AND ${HAS_ARRIVED_SQL})
      ) ORDER BY created_at, rowid`,
     Date.now() - CATCH_UP_MS,
-    MEETING_KINDS.create,
-    MEETING_KINDS.create,
   );
 }
 
@@ -89,8 +94,8 @@ function listSent(db: DatabaseSync): Array<SentRow> {
 export function rememberArrivedMeetings(db: DatabaseSync): void {
   db.prepare(
     `UPDATE outbox SET payload_json = json_set(payload_json, '$.hasArrived', json('true'))
-     WHERE kind = ? AND state = 'confirmed' AND updated_at > ? AND ${HAS_ARRIVED_SQL}`,
-  ).run(MEETING_KINDS.create, Date.now() - CATCH_UP_MS);
+     WHERE ${IS_NEW_SQL} AND state = 'confirmed' AND updated_at > ? AND ${HAS_ARRIVED_SQL}`,
+  ).run(Date.now() - CATCH_UP_MS);
 }
 
 function updateOwnResponse(attendeesJson: string, answer: AnswerPayload["answer"]): string {
@@ -273,9 +278,10 @@ export function loadMeetingOverlay(db: DatabaseSync): MeetingOverlay {
     row,
     payload: followNewEvent(db, row, parseJsonSafe<unknown>(row.payload_json, undefined)),
   }));
-  const taken = sent.filter(({ row }) => row.kind !== MEETING_KINDS.create);
+  const taken = sent.filter(({ row }) => !NEW_KINDS.includes(row.kind));
+  const addMailGuests = loadMailGuests(db);
   const apply = (event: CalendarRowSql) => {
-    let current: CalendarRowSql | undefined = event;
+    let current: CalendarRowSql | undefined = addMailGuests(event);
     for (const { payload } of taken) {
       if (current === undefined) return undefined;
       current = applySent(current, event, payload);

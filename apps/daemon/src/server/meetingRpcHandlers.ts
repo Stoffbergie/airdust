@@ -15,14 +15,19 @@ import { parseTeamsAccountId } from "../adapters/teams/tokenCrypto.ts";
 import { sendMeetingAgain, takeBackMeetingSend } from "../outbox/heldMeeting.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
 import {
-  findQueuedMeeting,
-  type QueuedMeeting,
+  stageMailMeetingCancel,
+  stageMailMeetingChange,
+  stageNewMailMeeting,
+} from "../outbox/stageMailMeeting.ts";
+import { queryAnyMeeting, queryMailCalendars } from "../store/MailMeetingQueries.ts";
+import {
   stageMeetingAnswer,
   stageMeetingCancel,
   stageMeetingChange,
   stageNewMeeting,
 } from "../store/MeetingMutations.ts";
-import { queryMeeting, queryMeetingCalendars } from "../store/MeetingQueries.ts";
+import { queryMeetingCalendars } from "../store/MeetingQueries.ts";
+import { findQueuedMeeting, type QueuedMeeting } from "../store/meetingQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
@@ -53,10 +58,33 @@ function stageForEvent<T extends { readonly sendId: string; readonly eventId: st
   return afterQueue(ctx, queued ?? stage(ctx.store, requireEvent(ctx, input.eventId), input));
 }
 
+const isByMail = (store: StoreDb, event: CalendarEventView) =>
+  queryAnyMeeting(store.db, event).mailAccountId !== undefined;
+
+/** People are invited through Teams when the calendar belongs to it, and otherwise by mail. */
+function stageNew(store: StoreDb, input: NewMeetingInput): QueuedMeeting {
+  const isTeams = queryMeetingCalendars(store.db).some(
+    ({ calendarAccountId }) => calendarAccountId === input.calendarAccountId,
+  );
+  return isTeams ? stageNewMeeting(store, input) : stageNewMailMeeting(store, input);
+}
+
+function stageChange(store: StoreDb, event: CalendarEventView, input: MeetingChangeInput) {
+  const stage = isByMail(store, event) ? stageMailMeetingChange : stageMeetingChange;
+  return stage(store, event, input);
+}
+
+function stageCancel(store: StoreDb, event: CalendarEventView, input: MeetingCancelInput) {
+  const stage = isByMail(store, event) ? stageMailMeetingCancel : stageMeetingCancel;
+  return stage(store, event, input);
+}
+
 /** Tells the window how it ended either way, since other sends can be settled on the way. */
 async function sendAgain(ctx: DaemonRpcContext, outboxId: string) {
   try {
-    return afterQueue(ctx, { outboxId, ...(await sendMeetingAgain(ctx.store, outboxId)) });
+    const queued = await sendMeetingAgain(ctx.store, outboxId);
+    if (queued.state === "confirmed") ctx.onSendNow?.();
+    return afterQueue(ctx, { outboxId, ...queued });
   } finally {
     refreshInviteInbox(ctx.store, ctx.nowMs());
     ctx.onMutate();
@@ -87,16 +115,17 @@ async function askBusyTimes(ctx: DaemonRpcContext, p: Record<string, unknown>) {
 
 /** Handlers for everything that goes through the Teams account an event belongs to. */
 export const MEETING_RPC_HANDLERS: Record<string, RpcHandler> = {
-  "meetings.get": (ctx, p) => queryMeeting(ctx.store.db, requireEvent(ctx, str(p, "eventId"))),
+  "meetings.get": (ctx, p) => queryAnyMeeting(ctx.store.db, requireEvent(ctx, str(p, "eventId"))),
   "meetings.listCalendars": (ctx) => queryMeetingCalendars(ctx.store.db),
+  "meetings.listMailCalendars": (ctx) => queryMailCalendars(ctx.store.db),
   "meetings.listBusyTimes": askBusyTimes,
   "meetings.answer": (ctx, p) => stageForEvent(ctx, decodeAnswer(p), stageMeetingAnswer),
-  "meetings.create": (ctx, p) => afterQueue(ctx, stageNewMeeting(ctx.store, decodeNew(p))),
+  "meetings.create": (ctx, p) => afterQueue(ctx, stageNew(ctx.store, decodeNew(p))),
   "meetings.change": (ctx, p) => {
     const input = decodeChange(p);
-    return afterQueue(ctx, stageMeetingChange(ctx.store, requireEvent(ctx, input.eventId), input));
+    return afterQueue(ctx, stageChange(ctx.store, requireEvent(ctx, input.eventId), input));
   },
-  "meetings.cancel": (ctx, p) => stageForEvent(ctx, decodeCancel(p), stageMeetingCancel),
+  "meetings.cancel": (ctx, p) => stageForEvent(ctx, decodeCancel(p), stageCancel),
   "meetings.takeBack": (ctx, p) => {
     const result = takeBackMeetingSend(ctx.store, str(p, "outboxId"));
     ctx.onMutate();

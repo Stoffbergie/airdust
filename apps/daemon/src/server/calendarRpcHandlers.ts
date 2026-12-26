@@ -112,7 +112,7 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
     const eventId =
       ctx.calendarWriteback === undefined
         ? upsertLocalCalendarEvent(ctx.store, change)
-        : await ctx.calendarWriteback.save(change);
+        : (await ctx.calendarWriteback.save(change)).eventId;
     return mutate(ctx, { ok: true, eventId });
   },
   "calendar.deleteEvent": async (ctx, p) => {
