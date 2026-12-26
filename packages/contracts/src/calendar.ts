@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { EventClashView } from "./clash.ts";
 import { AvatarTint, RsvpStatus } from "./inbox.ts";
 
 /** Visual calendar source bucket preserving authentic Apple Calendar palette roles. */
@@ -84,9 +85,8 @@ export const RsvpHorizonView = Schema.Struct({
   windowEndHour: Schema.Number,
   nowHour: Schema.Number,
   nowLabel: Schema.String,
-  hasOverlap: Schema.Boolean,
-  overlapBannerTitle: Schema.optional(Schema.String),
-  overlapBannerDetail: Schema.optional(Schema.String),
+  /** The first event this one runs into, also when the reader is not going. */
+  clash: Schema.optional(EventClashView),
   overlapRange: Schema.optional(
     Schema.Struct({
       startHour: Schema.Number,

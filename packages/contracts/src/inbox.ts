@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { SourceKind } from "./accounts.ts";
+import { EventClashView } from "./clash.ts";
 
 /** Visual avatar tint key bound to a person identity. */
 export const AvatarTint = Schema.Literals(["a", "b", "c", "d", "e", "f", "g"]);
@@ -224,7 +225,7 @@ export const HoverPeekView = Schema.Struct({
   ),
   footerMeta: Schema.optional(Schema.String),
   draftRef: Schema.optional(Schema.String),
-  overlapLabel: Schema.optional(Schema.String),
+  clash: Schema.optional(EventClashView),
   openSlotLabel: Schema.optional(Schema.String),
   horizonBlocks: Schema.optional(
     Schema.Array(
