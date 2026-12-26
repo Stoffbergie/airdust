@@ -1,18 +1,32 @@
+import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
 import type { HoverPeekView } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { OverlapCue } from "./ui/overlap-cue.tsx";
+import { ClashLine } from "./ui/clash-line.tsx";
 
 interface InboxHoverPeekContentProps {
   readonly peek: HoverPeekView | undefined;
   readonly fallbackTitle: string;
   readonly fallbackSnippet: string;
+  readonly calendars: ShownCalendars;
 }
 
-function PeekBodySection({ peek }: { readonly peek: HoverPeekView }) {
-  if (peek.kind === "calendar" && peek.overlapLabel !== undefined) {
+function PeekBodySection({
+  peek,
+  calendars,
+}: {
+  readonly peek: HoverPeekView;
+  readonly calendars: ShownCalendars;
+}) {
+  if (peek.kind === "calendar" && peek.clash !== undefined) {
     return (
       <div className="flex flex-col gap-1.5 rounded-[8px] bg-surface-subtle p-2">
-        <OverlapCue label={peek.overlapLabel} compact />
+        <ClashLine
+          color={findEventColor(peek.clash, calendars)}
+          label="Overlaps"
+          name={peek.clash.title}
+          detail={`by ${String(peek.clash.minutes)} min`}
+          size="sm"
+        />
         {peek.openSlotLabel !== undefined && (
           <span className="text-[11.5px] text-ink-secondary">
             Open slot: <strong className="font-semibold text-ink">{peek.openSlotLabel}</strong>
@@ -54,6 +68,7 @@ export function InboxHoverPeekContent({
   peek,
   fallbackTitle,
   fallbackSnippet,
+  calendars,
 }: InboxHoverPeekContentProps) {
   if (peek === undefined) {
     return (
@@ -86,7 +101,7 @@ export function InboxHoverPeekContent({
           </span>
         )}
       </div>
-      <PeekBodySection peek={peek} />
+      <PeekBodySection peek={peek} calendars={calendars} />
       {footerText !== undefined && (
         <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2 text-[11.5px] text-ink-muted">
           <span className="truncate">{footerText}</span>

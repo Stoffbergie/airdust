@@ -19,6 +19,7 @@ export function queryInvitePeek(
   clock: { readonly nowMs: number; readonly useUtc: boolean },
 ): HoverPeekView {
   const horizon = queryRsvpHorizon(db, row.id, clock.nowMs, clock.useUtc);
+  const isGoing = horizon?.rsvpStatus !== "declined";
   return {
     inboxId: row.id,
     kind: "calendar",
@@ -27,7 +28,7 @@ export function queryInvitePeek(
     timeLabel: row.time_label,
     title: row.sender,
     subtitle: horizon?.subtitle ?? row.title,
-    overlapLabel: horizon?.overlapBannerTitle,
+    clash: isGoing ? horizon?.clash : undefined,
     openSlotLabel: horizon?.suggestedSlot?.label,
     horizonBlocks: horizon?.laneBlocks.map((b) => ({
       title: b.title,

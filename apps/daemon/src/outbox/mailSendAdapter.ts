@@ -3,6 +3,8 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import type { WrittenText } from "@airdust/contracts";
+
 import { indent, lines, mailboxPathText, quoteText } from "../adapters/mail/appleScriptText.ts";
 import { findImportedMailboxPath } from "../adapters/mail/mailEnvelopeLookup.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "../adapters/mail/mailScripting.ts";
@@ -29,6 +31,7 @@ export interface MailSendRequest {
   readonly bcc?: ReadonlyArray<string> | undefined;
   readonly subject: string;
   readonly bodyText: string;
+  readonly written?: WrittenText | undefined;
   readonly messageId: string;
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
@@ -209,15 +212,7 @@ export async function sendMailViaAppleMail(
   try {
     const now = new Date();
     const raw = buildRfc822PlainTextMessage({
-      from: input.from,
-      to: input.to,
-      cc: input.cc,
-      bcc: input.bcc,
-      subject: input.subject,
-      bodyText: input.bodyText,
-      messageId: input.messageId,
-      inReplyTo: input.inReplyTo,
-      references: input.references,
+      ...input,
       attachments: readOutgoingFiles(deps.dataDir, input.attachments ?? []),
       original: readMailBelow(deps.dataDir, input),
       date: now,

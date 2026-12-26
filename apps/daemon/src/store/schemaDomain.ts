@@ -207,7 +207,18 @@ CREATE TABLE IF NOT EXISTS reminders_index (
   section_name TEXT,
   provider_rev TEXT NOT NULL DEFAULT '1',
   is_all_day INTEGER NOT NULL DEFAULT 0,
-  notes TEXT NOT NULL DEFAULT ''
+  notes TEXT NOT NULL DEFAULT '',
+  completed_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS reminder_removals (
+  reminder_id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  copy_json TEXT NOT NULL,
+  remove_at INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  removed_at INTEGER,
+  failure TEXT
 );
 
 CREATE TABLE IF NOT EXISTS handles (

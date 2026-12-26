@@ -28,6 +28,10 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
   return (
     <InboxWorkspaceView
       folderLabel={ws.activeMailFolder?.label ?? null}
+      calendars={{
+        accounts: ws.accounts,
+        hiddenAccountIds: ws.calendarVisibility.hiddenAccountIds,
+      }}
       items={ws.visibleInboxItems}
       selectedItem={ws.selectedInboxItem}
       openedMention={ws.openedMention}
@@ -204,7 +208,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       lastConnectedToken={ws.lastConnectedToken}
       onDismissToken={() => ws.setLastConnectedToken(null)}
       onSelectAgent={ws.setSelectedAgentId}
-      onChangeAccount={ws.setAgentAccount}
+      onChangeAccounts={ws.setAgentAccounts}
       onSetRevoked={ws.setAgentRevoked}
       onRemoveAgent={ws.removeAgent}
       onConnectAgent={() => {

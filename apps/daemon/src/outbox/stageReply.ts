@@ -6,12 +6,12 @@ import { saveQuote } from "./originalMail.ts";
 import { toReplySubject } from "./outboxPolicy.ts";
 import type { OutgoingFile } from "./outgoingFiles.ts";
 import { findThreadMessage, queryReplyTargets, queryReplyThreading } from "./replyContext.ts";
+import type { MessageText } from "./writtenContent.ts";
 
 /** A reply as written, before it is tied to the message it answers. */
-export interface ReplyInput extends SignedMail {
+export interface ReplyInput extends SignedMail, MessageText {
   readonly inboxId: string;
   readonly thread: AuthoredMailThread;
-  readonly body: string;
   readonly to?: string | undefined;
   readonly cc: string;
   readonly replyToItemId?: string | undefined;

@@ -6,6 +6,7 @@ import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { parseMailAddresses } from "./mailAddresses.ts";
 import { parseOutgoingFiles } from "./outgoingFiles.ts";
+import { readWritten } from "./writtenContent.ts";
 
 /** Describes a mail outbox row the way the composer needs it to edit the mail again. */
 export function describeMail(
@@ -27,6 +28,7 @@ export function describeMail(
       id: text("sendId") || undefined,
       inboxId: text("inboxId"),
       text: text("body"),
+      written: readWritten(payload["written"]),
       replyMode,
       recipients: labelRecipients({ to: text("to") || text("recipients"), cc: text("cc") }),
       attachments,
@@ -46,6 +48,7 @@ export function describeMail(
     bcc: text("bcc"),
     subject: text("subject"),
     body: text("body"),
+    written: readWritten(payload["written"]),
     attachments,
     missingFiles: payload["attachmentNames"] ?? [],
     original: parseOutgoingFiles([payload["original"]])[0],

@@ -16,21 +16,25 @@ import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { formatHour, sqlGet } from "./queryRows.ts";
 
-function computeOverlapMeta(target: CalendarEventView, conflict: CalendarEventView | undefined) {
-  if (conflict === undefined) {
-    return { hasOverlap: false, bannerTitle: undefined, overlapRange: undefined };
-  }
-  const mins = Math.round(
-    (Math.min(target.endAt, conflict.endAt) - Math.max(target.startAt, conflict.startAt)) / 60_000,
-  );
+function describeClash(
+  target: CalendarEventView,
+  other: CalendarEventView | undefined,
+): Pick<RsvpHorizonView, "clash" | "overlapRange"> {
+  if (other === undefined || target.isCancelled) return {};
+  const sharedMs = Math.min(target.endAt, other.endAt) - Math.max(target.startAt, other.startAt);
   return {
-    hasOverlap: target.rsvpStatus !== "declined",
-    bannerTitle: `Overlaps ${conflict.title} on ${conflict.calendarLabel} (${String(mins)} min)`,
+    clash: {
+      title: other.title,
+      accountId: other.accountId,
+      calendarId: other.calendarId,
+      owningAccounts: other.owningAccounts,
+      minutes: Math.round(sharedMs / 60_000),
+    },
     overlapRange: {
-      startHour: Math.max(target.startHour, conflict.startHour),
+      startHour: Math.max(target.startHour, other.startHour),
       endHour: Math.min(
         target.startHour + target.durationMinutes / 60,
-        conflict.startHour + conflict.durationMinutes / 60,
+        other.startHour + other.durationMinutes / 60,
       ),
     },
   };
@@ -120,7 +124,6 @@ function buildHorizonContext(
     conflict === undefined
       ? undefined
       : resolveSuggestedSlot(target, dayEvents, { windowStartHour, windowEndHour, nowHour });
-  const overlap = computeOverlapMeta(target, conflict);
   const { monthLabel } = toWallClock(target.startAt, useUtc);
 
   return {
@@ -141,11 +144,7 @@ function buildHorizonContext(
     windowEndHour,
     nowHour,
     nowLabel: formatHour(toWallClock(nowMs, useUtc).hour),
-    hasOverlap: overlap.hasOverlap,
-    overlapBannerTitle: overlap.bannerTitle,
-    overlapBannerDetail:
-      suggestedSlot !== undefined ? `You are open at ${suggestedSlot.label}` : undefined,
-    overlapRange: overlap.overlapRange,
+    ...describeClash(target, conflict),
     suggestedSlot,
     laneBlocks: buildHorizonLaneBlocks(dayEvents, target.id, windowStartHour, windowEndHour),
     attendees: target.attendees,

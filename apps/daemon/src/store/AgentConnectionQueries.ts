@@ -92,6 +92,23 @@ export function queryGrantableAccounts(db: DatabaseSync): Array<GrantableAccount
   return queryKnownAccounts(db).filter((account) => account.state === "on");
 }
 
+/** Finds the accounts to give a connection, and refuses all of them when one is not switched on. */
+export function requireGrantableAccounts(
+  db: DatabaseSync,
+  accountIds: ReadonlyArray<string>,
+): Array<GrantableAccount> {
+  if (accountIds.length === 0) throw new Error("Choose an account first");
+  const known = new Map(queryKnownAccounts(db).map((account) => [account.id, account]));
+  const missingId = accountIds.find((id) => known.get(id)?.state !== "on");
+  if (missingId !== undefined) {
+    const name = known.get(missingId)?.name;
+    const reason = name === undefined ? "One account is no longer set up" : `${name} is off`;
+    throw new Error(`${reason}, so nothing was changed`);
+  }
+  const wanted = new Set(accountIds);
+  return [...known.values()].filter((account) => wanted.has(account.id));
+}
+
 function summarizeAgentStatus(agent: {
   readonly isRevoked: boolean;
   readonly isPaused: boolean;

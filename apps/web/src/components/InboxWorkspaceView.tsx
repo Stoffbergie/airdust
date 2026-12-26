@@ -1,3 +1,4 @@
+import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { findChatHeading } from "../lib/chatHeading.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
@@ -29,6 +30,7 @@ import { ActionButton } from "./ui/action-button.tsx";
 
 interface InboxWorkspaceViewProps {
   readonly folderLabel: string | null;
+  readonly calendars: ShownCalendars;
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
   readonly openedMention: OpenedMention;
@@ -226,6 +228,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     return (
       <InviteRsvpPane
         item={selectedItem}
+        calendars={props.calendars}
         horizon={props.rsvpHorizon}
         rsvpStatus={props.rsvpById[selectedItem.id] ?? "pending"}
         onChangeRsvp={(status, proposedSlotLabel) =>
@@ -267,6 +270,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
   return (
     <>
       <InboxFeedPane
+        calendars={props.calendars}
         title={props.folderLabel ?? "Inbox"}
         items={props.items}
         folder={props.mailFolder}

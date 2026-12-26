@@ -7,11 +7,13 @@ import {
   type GrantableAccount,
   queryGrantableAccounts,
   queryKnownAccounts,
+  requireGrantableAccounts,
 } from "../store/AgentConnectionQueries.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import { SAMPLE_MODE_REFUSAL } from "../store/SafetyPolicy.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { timingSafeTokenMatch } from "./httpHelpers.ts";
+import { readStringList } from "./rpcHelpers.ts";
 
 const CONFIRM_TTL_MS = 5 * 60_000;
 const MAX_PENDING_CONFIRMATIONS = 32;
@@ -66,7 +68,7 @@ function loadConnectionSummary(store: StoreDb, agentId: string) {
 const STATE_NOTES = { on: "", off: " (off now)", gone: " (no longer set up)" };
 
 function describeAccount(account: GrantableAccount): string {
-  const name = sanitizeLabel(account.name, account.id) + STATE_NOTES[account.state];
+  const name = `"${sanitizeLabel(account.name, account.id)}"${STATE_NOTES[account.state]}`;
   return account.isPrivate ? `private ${name}` : name;
 }
 
@@ -89,9 +91,7 @@ function evaluateConnectConfirmation(
 ): ConfirmationRequirement {
   store.requireMacSecret();
   const clientLabel = sanitizeLabel(params["clientLabel"], "Local agent");
-  const requested = Array.isArray(params["accountIds"])
-    ? new Set(params["accountIds"].filter((v): v is string => typeof v === "string"))
-    : new Set<string>();
+  const requested = new Set(readStringList(params, "accountIds"));
   const granted = queryGrantableAccounts(store.db).filter((acc) => requested.has(acc.id));
   return {
     required: true,
@@ -100,7 +100,7 @@ function evaluateConnectConfirmation(
   };
 }
 
-function evaluateSetAccountConfirmation(
+function evaluateSetAccountsConfirmation(
   store: StoreDb,
   params: Record<string, unknown>,
 ): ConfirmationRequirement {
@@ -112,14 +112,12 @@ function evaluateSetAccountConfirmation(
   if (conn === undefined) {
     throw new Error("This connection no longer exists");
   }
-  const target = queryGrantableAccounts(store.db).find((acc) => acc.id === params["accountId"]);
-  if (target === undefined) {
-    throw new Error("This account is not available");
-  }
+  const targets = requireGrantableAccounts(store.db, readStringList(params, "accountIds"));
+  const names = targets.map(describeAccount).join(", ");
   return {
     required: true,
-    reason: `give ${sanitizeLabel(conn.name, "agent")} access to ${describeAccount(target)}`,
-    fingerprint: JSON.stringify([target, conn.account_ids_json]),
+    reason: `give ${sanitizeLabel(conn.name, "agent")} access to ${names}`,
+    fingerprint: JSON.stringify([targets, conn.account_ids_json]),
   };
 }
 
@@ -159,6 +157,7 @@ const SAFETY_PROMPTS: Readonly<Record<keyof SafetySwitches, string>> = {
   allowCalendarChanges: "turn on changes to Apple Calendar",
   allowMailChanges: "turn on changes to Apple Mail",
   allowChatReadMarks: "turn on marking chats read in Teams and Slack",
+  allowReminderChanges: "turn on changes to Apple Reminders",
 };
 
 function evaluateStartOverConfirmation(store: StoreDb): ConfirmationRequirement {
@@ -202,8 +201,8 @@ export function evaluateConfirmationRequirement(
   switch (method) {
     case "agents.connect":
       return evaluateConnectConfirmation(store, params);
-    case "agents.setAccount":
-      return evaluateSetAccountConfirmation(store, params);
+    case "agents.setAccounts":
+      return evaluateSetAccountsConfirmation(store, params);
     case "agents.setRevoked":
       return evaluateSetRevokedConfirmation(store, params);
     case "agents.startOver":

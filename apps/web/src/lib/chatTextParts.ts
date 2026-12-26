@@ -1,6 +1,5 @@
 import type { ChatTextSpan } from "@airdust/contracts";
-
-import { splitWebLinks } from "./webLinks.ts";
+import { splitWebLinks } from "@airdust/shared/webLinks";
 
 type Line = ReadonlyArray<ChatTextSpan>;
 

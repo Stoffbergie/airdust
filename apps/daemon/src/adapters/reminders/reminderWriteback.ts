@@ -1,0 +1,244 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
+import * as NodeTimersPromises from "node:timers/promises";
+
+import { sqlGet } from "../../store/queryRows.ts";
+import type { StoreDb } from "../../store/StoreDb.ts";
+import { removeStoredRows } from "../noteReminderSettings.ts";
+import { reportSyncError } from "../syncAllProviders.ts";
+import { showReminderFromCopy, syncRemindersFromDisk } from "../syncNotesReminders.ts";
+import { isMadeUpReminderId, type ReminddRecord } from "./reminddReader.ts";
+import {
+  askForReminderAccess,
+  readReminderAccess,
+  type ReminderHelperResult,
+  writeReminder,
+} from "./reminderHelper.ts";
+import {
+  addReminderRemoval,
+  cancelReminderRemoval,
+  claimDueReminderRemoval,
+  failReminderRemoval,
+  markReminderRemoved,
+  nextReminderRemovalAt,
+  releaseReminderRemovals,
+  type ReminderRemoval,
+} from "./reminderRemovals.ts";
+import { loadStoredReminder } from "./storedReminder.ts";
+
+/** Longer than the undo toast stays up, so an undo the user can see always wins. */
+const REMOVE_DELAY_MS = 10_000;
+const READ_BACK_TRIES = 6;
+const READ_BACK_GAP_MS = 250;
+
+const ACCESS_NOT_ASKED = "reminders_access_not_asked";
+
+const FAILURE_MESSAGES: Record<string, string> = {
+  [ACCESS_NOT_ASKED]: "macOS does not let Airdust use Reminders yet",
+  reminders_permission_denied:
+    "macOS does not let Airdust use Reminders. Allow it in System Settings, under Privacy & Security, Reminders.",
+  reminder_not_found: "This reminder is no longer in Apple Reminders",
+  reminder_changed: "This reminder was changed in Apple Reminders. Check it and try again.",
+  reminder_not_writable: "This list cannot be changed",
+  calendar_helper_timeout:
+    "Apple Reminders did not answer in time. Check the reminder before you try again.",
+};
+
+/** The reminder a person acted on, with the title their window showed. */
+interface ShownReminder {
+  readonly id: string;
+  readonly title: string;
+}
+
+function toFailure(result: ReminderHelperResult): Error {
+  return new Error(
+    FAILURE_MESSAGES[result.error ?? ""] ?? "Apple Reminders did not accept this change",
+  );
+}
+
+/**
+ * Changes Apple Reminders first and then reads the result back, so what Airdust shows is always
+ * what Reminders holds. A deleted reminder is hidden at once and deleted when undo is over.
+ */
+export class ReminderWriteback {
+  private readonly store: StoreDb;
+  private readonly onNotify: () => void;
+  private chain: Promise<unknown> = Promise.resolve();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private closed = false;
+
+  constructor(args: { readonly store: StoreDb; readonly onNotify: () => void }) {
+    this.store = args.store;
+    this.onNotify = args.onNotify;
+    releaseReminderRemovals(this.store);
+    this.schedule();
+  }
+
+  /**
+   * Ticks a reminder off or back on, or moves it to another time. Changes nothing and says so when
+   * macOS never asked the person for access, because only they may bring that question up.
+   */
+  change(
+    shown: ShownReminder,
+    change: { readonly isCompleted?: boolean | undefined; readonly dueMs?: number | undefined },
+  ): Promise<"changed" | "needs_access"> {
+    return this.enqueue(async () => {
+      this.requireAllowed();
+      this.requireReminder(shown);
+      const revisionBefore = this.readRevision(shown.id);
+      const result = await writeReminder("update", {
+        reminderId: shown.id,
+        expectedTitle: shown.title,
+        ...change,
+      });
+      await this.readBack(shown.id, result.ok ? revisionBefore : undefined);
+      if (result.error === ACCESS_NOT_ASKED) return "needs_access";
+      if (!result.ok) throw toFailure(result);
+      return "changed";
+    });
+  }
+
+  /** Hides a reminder and deletes it once undo is over, if macOS lets Airdust do that at all. */
+  async remove(shown: ShownReminder): Promise<"changed" | "needs_access"> {
+    this.requireAllowed();
+    this.requireReminder(shown);
+    const access = await readReminderAccess();
+    if (access.error === ACCESS_NOT_ASKED) return "needs_access";
+    if (!access.ok) throw toFailure(access);
+    const copy = this.requireReminder(shown);
+    this.store.transaction(() => {
+      addReminderRemoval(this.store, {
+        reminderId: shown.id,
+        title: shown.title,
+        removeAt: Date.now() + REMOVE_DELAY_MS,
+        copy,
+      });
+      removeStoredRows(this.store, "reminders_index", [shown.id]);
+      this.store.db.prepare(`DELETE FROM inbox_items WHERE id = ?`).run(`rem-${shown.id}`);
+      this.store.bumpRevision();
+    });
+    this.schedule();
+    return "changed";
+  }
+
+  /** Brings a deleted reminder back. Returns false once Apple Reminders is deleting it. */
+  restore(reminderId: string): boolean {
+    const removal = cancelReminderRemoval(this.store, reminderId);
+    if (removal === undefined) return false;
+    this.showAgain(removal.copy);
+    return this.readRevision(reminderId) !== undefined;
+  }
+
+  /** Lets macOS ask the person for access, after they chose to allow changes here. */
+  async askForAccess(): Promise<void> {
+    this.requireAllowed();
+    const result = await askForReminderAccess();
+    if (!result.ok) throw toFailure(result);
+  }
+
+  dispose(): void {
+    this.closed = true;
+    clearTimeout(this.timer);
+  }
+
+  private requireAllowed(): void {
+    if (!this.store.safety.allowReminderChanges) {
+      throw new Error("Airdust is not allowed to change Apple Reminders yet");
+    }
+  }
+
+  /** Finds the reminder, and refuses when it is no longer the one the person was looking at. */
+  private requireReminder(shown: ShownReminder): ReminddRecord {
+    if (isMadeUpReminderId(shown.id)) {
+      throw new Error("Airdust cannot change this reminder yet. Change it in Apple Reminders");
+    }
+    const reminder = loadStoredReminder(this.store, shown.id);
+    if (reminder === undefined) throw new Error(FAILURE_MESSAGES["reminder_not_found"]);
+    if (reminder.title !== shown.title) throw new Error(FAILURE_MESSAGES["reminder_changed"]);
+    return reminder;
+  }
+
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(task);
+    this.chain = next.catch(() => undefined);
+    return next;
+  }
+
+  /** Returns whether everything in Apple Reminders could be read. */
+  private readFromDisk(): boolean {
+    if (this.closed) return false;
+    try {
+      syncRemindersFromDisk(this.store);
+      return true;
+    } catch (err) {
+      reportSyncError("reminders", err);
+      return false;
+    }
+  }
+
+  /** Shows a reminder that was hidden, from the copy kept of it when it cannot be read again. */
+  private showAgain(copy: ReminddRecord): void {
+    const hasRead = this.readFromDisk();
+    if (hasRead || this.readRevision(copy.id) !== undefined) return;
+    showReminderFromCopy(this.store, copy);
+  }
+
+  private readRevision(reminderId: string): string | undefined {
+    return sqlGet<{ readonly provider_rev: string }>(
+      this.store.db,
+      `SELECT provider_rev FROM reminders_index WHERE id = ?`,
+      reminderId,
+    )?.provider_rev;
+  }
+
+  /** Reads until the change from `revisionBefore` has reached the store that Reminders keeps. */
+  private async readBack(reminderId: string, revisionBefore: string | undefined): Promise<void> {
+    for (let attempt = 1; attempt <= READ_BACK_TRIES; attempt += 1) {
+      this.readFromDisk();
+      if (this.closed || revisionBefore === undefined) return;
+      if (this.readRevision(reminderId) !== revisionBefore) return;
+      await NodeTimersPromises.setTimeout(READ_BACK_GAP_MS);
+    }
+  }
+
+  private schedule(): void {
+    if (this.closed) return;
+    clearTimeout(this.timer);
+    const nextAt = nextReminderRemovalAt(this.store);
+    if (nextAt === undefined) return;
+    const waitMs = Math.max(0, nextAt - Date.now());
+    this.timer = setTimeout(() => {
+      void this.enqueue(() => this.removeDue())
+        .catch((err: unknown) => reportSyncError("reminders", err))
+        .then(() => this.schedule());
+    }, waitMs);
+    this.timer.unref();
+  }
+
+  private async removeDue(): Promise<void> {
+    if (this.closed) return;
+    const due = claimDueReminderRemoval(this.store, Date.now());
+    if (due === undefined) return;
+    const failure = await this.deleteFromReminders(due);
+    if (this.closed) return;
+    if (failure === undefined) {
+      markReminderRemoved(this.store, due.reminderId);
+      return;
+    }
+    failReminderRemoval(this.store, due.reminderId, failure);
+    this.showAgain(due.copy);
+    this.onNotify();
+  }
+
+  /** Returns why the reminder is still there, or nothing once it is gone. */
+  private async deleteFromReminders(due: ReminderRemoval): Promise<string | undefined> {
+    if (!this.store.safety.allowReminderChanges) {
+      return "Changing Apple Reminders was turned off";
+    }
+    const result = await writeReminder("delete", {
+      reminderId: due.reminderId,
+      expectedTitle: due.title,
+    });
+    const isGone = result.ok || result.error === "reminder_not_found";
+    return isGone ? undefined : toFailure(result).message;
+  }
+}

@@ -4,6 +4,7 @@ import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles
 import { queryMailMessageWithReplyTargets } from "../outbox/replyContext.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
 import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
+import { readMessageText } from "../outbox/writtenContent.ts";
 import { stageNewMail } from "../store/InboxMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
@@ -45,7 +46,7 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
         inboxId,
         thread,
         ...signMail(ctx, thread.accountId, p["withSignature"]),
-        body: str(p, "body"),
+        ...readMessageText(p),
         to: optStr(p, "to"),
         cc: str(p, "cc"),
         replyToItemId: optStr(p, "replyToItemId"),
@@ -71,7 +72,7 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
         cc: str(p, "cc"),
         bcc: str(p, "bcc"),
         subject: str(p, "subject"),
-        body: str(p, "body"),
+        ...readMessageText(p),
         attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
         original: requireOutgoingFiles(ctx.dataDir, p["original"] && [p["original"]])[0],
       });

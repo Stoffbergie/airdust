@@ -25,6 +25,7 @@ export {
   CalendarTone,
   RsvpHorizonView,
 } from "./calendar.ts";
+export { EventClashView } from "./clash.ts";
 export {
   ChannelDetailsView,
   ChannelMemberView,
@@ -48,6 +49,7 @@ export {
   RefusedMailMove,
   MailFolderKind,
   MailFolderSummary,
+  MailPerson,
   MailReplyTargets,
   MailThreadDetail,
   MailThreadMessage,
@@ -63,9 +65,11 @@ export {
   NoteSummaryView,
   OutboxEntryView,
   UnsentMailView,
+  FailedReminderRemoval,
   ReminderSummaryView,
   SafetySwitches,
   SystemPermissionsState,
   WorkspaceSnapshot,
   type WorkspaceSnapshotUpdate,
 } from "./workspace.ts";
+export { WrittenLine, WrittenSpan, WrittenText } from "./written.ts";

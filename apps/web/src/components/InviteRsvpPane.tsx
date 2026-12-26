@@ -1,16 +1,18 @@
 import type { CalendarAttendeeView } from "@airdust/contracts";
 
+import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
 import type { InboxItem, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import { RsvpHorizonStrip } from "./RsvpHorizonStrip.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { ClashLine } from "./ui/clash-line.tsx";
 import { JoinCallButton } from "./ui/join-call-button.tsx";
-import { OverlapCue } from "./ui/overlap-cue.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 interface InviteRsvpPaneProps {
   readonly item: InboxItem;
+  readonly calendars: ShownCalendars;
   readonly horizon: RsvpHorizonView | null;
   readonly rsvpStatus: RsvpStatus;
   readonly onChangeRsvp: (status: RsvpStatus, proposedSlotLabel?: string) => void;
@@ -134,7 +136,6 @@ function InviteHeroBlock(props: {
 }
 
 function InviteActionRow(props: {
-  readonly suggestedLabel: string | undefined;
   readonly rsvpStatus: RsvpStatus;
   readonly onChangeRsvp: (next: RsvpStatus, proposedSlotLabel?: string) => void;
   readonly onOpenCalendar: () => void;
@@ -145,15 +146,6 @@ function InviteActionRow(props: {
 
   return (
     <div className="mb-7 flex flex-wrap items-center gap-2">
-      {props.suggestedLabel !== undefined && props.rsvpStatus === "pending" && (
-        <button
-          type="button"
-          onClick={() => props.onChangeRsvp("proposed", props.suggestedLabel)}
-          className={`${baseBtn} bg-accent font-semibold text-accent-fg hover:opacity-92`}
-        >
-          Propose {props.suggestedLabel}
-        </button>
-      )}
       {props.rsvpStatus !== "pending" && (
         <button
           type="button"
@@ -161,6 +153,15 @@ function InviteActionRow(props: {
           className={`${baseBtn} border border-hairline-strong bg-[var(--sheet-canvas)] font-medium text-ink hover:bg-surface-hover`}
         >
           View in Calendar
+        </button>
+      )}
+      {props.rsvpStatus !== "pending" && (
+        <button
+          type="button"
+          onClick={() => props.onChangeRsvp("pending")}
+          className={`${baseBtn} border border-hairline-strong bg-[var(--sheet-canvas)] font-medium text-ink hover:bg-surface-hover`}
+        >
+          Undo
         </button>
       )}
       {(["accepted", "maybe", "declined"] as const).map((choice) => {
@@ -184,9 +185,22 @@ function InviteActionRow(props: {
   );
 }
 
+/** Only sample events can be answered here. A real one is answered in Calendar. */
+function findWayOut(
+  horizon: RsvpHorizonView,
+  rsvpStatus: RsvpStatus,
+  onChangeRsvp: InviteRsvpPaneProps["onChangeRsvp"],
+) {
+  const slot = horizon.suggestedSlot?.label;
+  if (horizon.rsvpCapability !== "teams_native" || rsvpStatus !== "pending") return undefined;
+  if (slot === undefined) return undefined;
+  return { label: `Propose ${slot}`, onClick: () => onChangeRsvp("proposed", slot) };
+}
+
 /** Live Calendar Invite RSVP canvas backed by `calendar.getHorizon` cross-calendar overlap data. */
 export function InviteRsvpPane({
   item,
+  calendars,
   horizon,
   rsvpStatus,
   onChangeRsvp,
@@ -216,20 +230,19 @@ export function InviteRsvpPane({
         <div className="mx-auto flex w-full max-w-[740px] flex-col px-10 pt-[30px] pb-8">
           <InviteHeroBlock item={item} horizon={horizon} pill={pill} />
 
-          {horizon?.overlapBannerTitle !== undefined && (
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-[14px] leading-[22px] text-ink-secondary">
-              <OverlapCue label={horizon.overlapBannerTitle} />
-              {horizon.overlapBannerDetail !== undefined && (
-                <span>{horizon.overlapBannerDetail}</span>
-              )}
-              {rsvpStatus !== "pending" && (
-                <button
-                  type="button"
-                  onClick={() => onChangeRsvp("pending")}
-                  className="ml-1 cursor-pointer font-semibold text-ink underline-offset-2 hover:underline"
-                >
-                  Undo
-                </button>
+          {horizon?.clash !== undefined && rsvpStatus !== "declined" && (
+            <div className="mt-4">
+              <ClashLine
+                color={findEventColor(horizon.clash, calendars)}
+                label="Runs into"
+                name={horizon.clash.title}
+                detail={`by ${String(horizon.clash.minutes)} min`}
+                wayOut={findWayOut(horizon, rsvpStatus, onChangeRsvp)}
+              />
+              {!isTeams && horizon.suggestedSlot !== undefined && (
+                <p className="text-[14.5px] text-ink-muted">
+                  You are free {horizon.suggestedSlot.label}
+                </p>
               )}
             </div>
           )}
@@ -250,7 +263,6 @@ export function InviteRsvpPane({
           </div>
           {isTeams && (
             <InviteActionRow
-              suggestedLabel={horizon.suggestedSlot?.label}
               rsvpStatus={rsvpStatus}
               onChangeRsvp={onChangeRsvp}
               onOpenCalendar={onOpenCalendar}

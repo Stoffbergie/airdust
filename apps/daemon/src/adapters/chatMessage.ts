@@ -34,8 +34,8 @@ export interface ParsedChatMessage {
   readonly latestReplyMs?: number | undefined;
   readonly reactions: ReadonlyArray<ChatReactionView>;
   readonly files: ReadonlyArray<ParsedChatFile>;
-  /** The text as the provider wrote it, kept while someone in the message still has to be named. */
-  readonly unnamedMarkup?: string | undefined;
+  /** What the provider sent, kept while someone in the message still has to be named. */
+  readonly unnamedSource?: unknown;
 }
 
 /** Text shown where only one line fits, naming the files when a message has no words. */

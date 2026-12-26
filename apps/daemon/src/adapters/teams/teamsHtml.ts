@@ -28,6 +28,7 @@ const STYLE_BY_TAG: Readonly<Record<string, Context["style"]>> = {
   h3: { bold: true },
   i: { italic: true },
   em: { italic: true },
+  u: { underline: true },
   s: { strike: true },
   strike: { strike: true },
   del: { strike: true },

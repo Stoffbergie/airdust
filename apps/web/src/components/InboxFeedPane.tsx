@@ -1,6 +1,7 @@
 import { HoverCard, HoverCardContent } from "@ui-sdk/react/hover-card";
 import { useState } from "react";
 
+import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { useHoverPeek } from "../lib/useHoverPeek.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxFeedEmpty, type OpenMailFolder } from "./InboxFeedEmpty.tsx";
@@ -11,6 +12,7 @@ import { ListHeaderBar } from "./ListHeaderBar.tsx";
 import { MailFolderFailure } from "./MailFolderFailure.tsx";
 
 interface InboxFeedPaneProps {
+  readonly calendars: ShownCalendars;
   readonly title?: string | undefined;
   readonly items: ReadonlyArray<InboxItem>;
   readonly folder?: OpenMailFolder | undefined;
@@ -92,6 +94,7 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
                 peek={hoverPeek.peek ?? undefined}
                 fallbackTitle={hoverPeek.item.title}
                 fallbackSnippet={hoverPeek.item.snippet}
+                calendars={props.calendars}
               />
             )}
           </HoverCardContent>

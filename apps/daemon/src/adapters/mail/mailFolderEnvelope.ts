@@ -1,20 +1,72 @@
+import type { DatabaseSync } from "node:sqlite";
+
 import { rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   findEnvelopeIndex,
+  hasTable,
   type MailEnvelopeRecord,
   readEnvelopesByRowId,
   readMailStoreUuid,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
-import { shownFolderMessageId } from "./mailIdentity.ts";
+import { identityOfCurrent, shownFolderMessageId } from "./mailIdentity.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
+import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
+
+/** Who a message went to, each as `Name <address>` or the bare address. */
+export interface MailRecipients {
+  readonly to: ReadonlyArray<string>;
+  readonly cc: ReadonlyArray<string>;
+}
+
+/** Apple Mail's numbers for the headers a recipient can be in; Bcc has another one. */
+const TO = 0;
+const CC = 1;
+
+/** Reads who messages went to without opening their files, by their `identityOfCurrent`. */
+export function readRecipients(
+  db: DatabaseSync,
+  messages: ReadonlyArray<MailEnvelopeRecord>,
+): ReadonlyMap<string, MailRecipients> {
+  if (messages.length === 0 || !hasTable(db, "recipients")) return new Map();
+  const rows = sqlAll<{
+    readonly rowId: number;
+    readonly type: number;
+    readonly name: string;
+    readonly address: string;
+  }>(
+    db,
+    `SELECT r.message AS rowId, r.type, coalesce(trim(a.comment), '') AS name,
+            trim(a.address) AS address
+     FROM recipients r JOIN addresses a ON a.ROWID = r.address
+     WHERE r.message IN (SELECT value FROM json_each(?)) AND trim(a.address) <> ''
+     ORDER BY r.message, r.type, r.position`,
+    JSON.stringify(messages.map((message) => message.rowId)),
+  );
+  const byRowId = Map.groupBy(rows, (row) => row.rowId);
+  const listFor = (rowId: number, type: number) =>
+    (byRowId.get(rowId) ?? [])
+      .filter((row) => row.type === type)
+      .map(({ name, address }) =>
+        name === "" ? address : `${decodeMimeHeaderWord(name)} <${address}>`,
+      );
+  return new Map(
+    messages
+      .filter((message) => byRowId.has(message.rowId))
+      .map((message) => [
+        identityOfCurrent(message),
+        { to: listFor(message.rowId, TO), cc: listFor(message.rowId, CC) },
+      ]),
+  );
+}
 
 /** A message read directly from an Apple Mail folder, with its file when Mail keeps one. */
 export interface FolderEnvelopeDetailRow extends MailEnvelopeRecord {
   readonly emlxPath?: string | undefined;
+  readonly recipients?: MailRecipients | undefined;
 }
 
 /** Reads a single Apple Mail envelope + `.emlx` path by ROWID for folder message detail view. */
@@ -30,6 +82,7 @@ export function readMailFolderEnvelopeById(
       if (env === undefined) return undefined;
       return {
         ...env,
+        recipients: readRecipients(db, [env]).get(identityOfCurrent(env)),
         emlxPath: resolveEmlxPath({
           versionRoot: found.versionRoot,
           mailboxRelPath: mailboxDirectory(env.mailboxUrl),

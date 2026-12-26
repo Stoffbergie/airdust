@@ -7,8 +7,9 @@ import { sanitizeMailHtml } from "../adapters/mail/sanitizeMailHtml.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { formatMailAddresses } from "./mailAddresses.ts";
 import { headerAddresses } from "./mailParties.ts";
-import { escapeHtml, renderPlainText } from "./markdownMailHtml.ts";
 import { type OutgoingFile, readOutgoingFiles, saveOutgoingFile } from "./outgoingFiles.ts";
+import { escapeHtml } from "./writtenHtml.ts";
+import { renderPlainText } from "./writtenMailHtml.ts";
 
 const QUOTE_STYLE = "margin:0 0 0 0.8ex;border-left:1px solid #ccc;padding-left:1ex";
 

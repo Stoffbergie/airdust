@@ -18,7 +18,7 @@ import {
   connectNewAgent,
   removeAgent,
   saveSourceConfig,
-  setAgentAccount,
+  setAgentAccounts,
   setAgentRevoked,
 } from "../store/AgentSourceMutations.ts";
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
@@ -27,7 +27,7 @@ import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { retryAgentKey, startAgentsOver } from "./agentKey.ts";
 import { describeAgentSetup } from "./agentSetup.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { optStr, parseSourceConfigPatch, str } from "./rpcHelpers.ts";
+import { optStr, parseSourceConfigPatch, readStringList, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -38,10 +38,10 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
 
 /** Agent, account, source, safety, and outbox RPC handlers registered on `DaemonRpcHandlers`. */
 export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
-  "agents.setAccount": (ctx, p) => {
-    setAgentAccount(ctx.store, {
+  "agents.setAccounts": (ctx, p) => {
+    setAgentAccounts(ctx.store, {
       agentId: str(p, "agentId"),
-      accountId: str(p, "accountId"),
+      accountIds: readStringList(p, "accountIds"),
       enabled: p["enabled"] === true,
     });
     return mutate(ctx);
@@ -63,12 +63,9 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     return { ok: true };
   },
   "agents.connect": (ctx, p) => {
-    const accountIds = Array.isArray(p["accountIds"])
-      ? p["accountIds"].filter((v): v is string => typeof v === "string")
-      : [];
     const minted = connectNewAgent(ctx.store, {
       clientLabel: str(p, "clientLabel", "Claude Desktop"),
-      accountIds,
+      accountIds: readStringList(p, "accountIds"),
     });
     return mutate(ctx, {
       ...minted,

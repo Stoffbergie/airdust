@@ -1,15 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
-function subscribeToFocus(onChange: () => void): () => void {
-  window.addEventListener("focus", onChange);
-  window.addEventListener("blur", onChange);
-  return () => {
-    window.removeEventListener("focus", onChange);
-    window.removeEventListener("blur", onChange);
-  };
-}
+import { useWindowFocus } from "./useWindowFocus.ts";
 
 /** Asks for the newest messages of a conversation when it opens. */
 export function useOpenedConversation(channelId: string): void {
@@ -80,7 +73,7 @@ export function useConversationReading(options: {
   readonly isNewestVisible: boolean;
 }): void {
   const { channelId, threadParentId, newestMessageId, isNewestVisible } = options;
-  const isFocused = useSyncExternalStore(subscribeToFocus, () => document.hasFocus());
+  const isFocused = useWindowFocus();
   useEffect(() => {
     if (!isFocused || !isNewestVisible || newestMessageId.length === 0) return;
     const marked =

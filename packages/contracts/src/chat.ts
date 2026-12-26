@@ -77,6 +77,7 @@ export const ChatTextSpan = Schema.Struct({
   text: Schema.String,
   bold: Schema.optional(Schema.Boolean),
   italic: Schema.optional(Schema.Boolean),
+  underline: Schema.optional(Schema.Boolean),
   strike: Schema.optional(Schema.Boolean),
   code: Schema.optional(Schema.Boolean),
   mention: Schema.optional(Schema.Boolean),

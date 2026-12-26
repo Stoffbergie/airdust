@@ -49,6 +49,7 @@ const ADDED_COLUMNS = [
   { table: "local_triage_intent", column: "woke_at", type: "INTEGER" },
   { table: "reminders_index", column: "is_all_day", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "reminders_index", column: "notes", type: "TEXT NOT NULL DEFAULT ''" },
+  { table: "reminders_index", column: "completed_at", type: "INTEGER" },
 ] as const;
 
 /** Adds columns introduced after a table first shipped, so stores from older versions keep working. */

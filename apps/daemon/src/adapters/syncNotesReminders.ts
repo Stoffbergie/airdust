@@ -28,6 +28,7 @@ import {
   returnReminderWhenDue,
   syncReminderInboxRows,
 } from "./reminders/reminderInboxSync.ts";
+import { loadRemovedReminderIds } from "./reminders/reminderRemovals.ts";
 
 function ensureSystemAccount(
   store: StoreDb,
@@ -160,8 +161,8 @@ function indexReminderRow(store: StoreDb, reminder: ReminddRecord): void {
     .prepare(
       `INSERT OR REPLACE INTO reminders_index(
          id, account_id, list_key, list_name, title, due_at, is_all_day, flagged,
-         completed, tags_json, section_name, notes, provider_rev
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         completed, tags_json, section_name, notes, completed_at, provider_rev
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       reminder.id,
@@ -176,6 +177,7 @@ function indexReminderRow(store: StoreDb, reminder: ReminddRecord): void {
       JSON.stringify(reminder.tags),
       sectionName ?? null,
       reminder.notes,
+      reminder.completedAtMs ?? null,
       fingerprintReminder(reminder),
     );
   store.deleteItem(`item-${reminder.id}`);
@@ -198,6 +200,22 @@ function indexReminderRow(store: StoreDb, reminder: ReminddRecord): void {
     snippet: [sectionName, reminder.notes].filter(Boolean).join(" · ").slice(0, 140),
     bodyText: [sectionName, reminder.notes, ...reminder.tags].filter(Boolean).join("\n"),
     bodyState: 1,
+  });
+}
+
+/**
+ * Shows a reminder from a copy while Apple Reminders cannot be read, unless its list is switched
+ * off. The next read corrects it.
+ */
+export function showReminderFromCopy(store: StoreDb, reminder: ReminddRecord): void {
+  const cfg = querySourceConfigs(store.db).reminders;
+  if (!isReminderListIncluded(reminder.listName, cfg, false)) return;
+  const { surfaceInInbox } = cfg;
+  const otherIds = [...loadIndexedReminders(store).keys()];
+  store.transaction(() => {
+    indexReminderRow(store, reminder);
+    syncReminderInboxRows(store, [reminder], { surfaceInInbox, unreadIds: otherIds });
+    store.bumpRevision();
   });
 }
 
@@ -251,8 +269,10 @@ export function syncRemindersFromDisk(
     throw new Error("The Apple Reminders stores were read before but cannot be found now.");
   }
   const cfg = querySourceConfigs(store.db).reminders;
-  const reminders = readout.reminders.filter((reminder) =>
-    isReminderListIncluded(reminder.listName, cfg, isFixture),
+  const beingRemoved = loadRemovedReminderIds(store, readout);
+  const reminders = readout.reminders.filter(
+    (reminder) =>
+      isReminderListIncluded(reminder.listName, cfg, isFixture) && !beingRemoved.has(reminder.id),
   );
   const changed = reminders.filter(
     (reminder) => indexed.get(reminder.id)?.provider_rev !== fingerprintReminder(reminder),

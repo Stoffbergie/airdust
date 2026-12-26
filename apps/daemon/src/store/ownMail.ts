@@ -4,7 +4,8 @@ import { sqlAll } from "./queryRows.ts";
 
 /**
  * The addresses of one mail account, or of all of them, and their aliases, in lower case. Leaves
- * out an address that is only a guess, as it can belong to a list or to someone else.
+ * out an address that is only a guess, as it can belong to a list or to someone else. An accented
+ * capital, which SQLite does not lower, is in it both ways.
  */
 export function queryOwnMailAddresses(db: DatabaseSync, accountId?: string): ReadonlySet<string> {
   const rows = sqlAll<{ readonly address: string }>(
@@ -17,7 +18,7 @@ export function queryOwnMailAddresses(db: DatabaseSync, accountId?: string): Rea
      SELECT lower(alias.value) FROM mine, json_each(mine.meta_json, '$.aliases') AS alias`,
     accountId ?? null,
   );
-  return new Set(rows.map((row) => row.address));
+  return new Set(rows.flatMap(({ address }) => [address, address.toLowerCase()]));
 }
 
 /**

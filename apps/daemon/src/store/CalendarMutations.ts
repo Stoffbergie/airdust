@@ -61,11 +61,7 @@ export function setCalendarRsvp(
       )
       .run(options.status, resolvedProposedLabel ?? null, options.inviteId);
     recordRsvpOverride(store, row.id, options.status, resolvedProposedLabel);
-    if (options.status === "declined") {
-      store.db
-        .prepare(`UPDATE inbox_items SET overlap_cue = NULL, rev = rev + 1 WHERE id = ?`)
-        .run(options.inviteId);
-    }
+    store.db.prepare(`UPDATE inbox_items SET rev = rev + 1 WHERE id = ?`).run(options.inviteId);
     store.stageOutboxAction({
       opId: `rsvp-${options.inviteId}-${options.status}-${String(Date.now())}`,
       accountId: row.account_id,
