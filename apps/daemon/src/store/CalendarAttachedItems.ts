@@ -7,6 +7,7 @@ import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
+import { moveMailMeeting } from "./MailMeetings.ts";
 import { toSeriesUid } from "./meetingPayload.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { readDeletedCheck } from "./SearchMailQuery.ts";
@@ -219,11 +220,14 @@ export function dropAttachedItems(db: DatabaseSync, eventId: string): void {
 
 /** A calendar server can give an event its own id later, and what was kept with it goes along. */
 export function followNewUid(db: DatabaseSync, eventRowId: string, icalUid: string): void {
-  const stored = sqlGet<{ readonly ical_uid: string }>(
+  const stored = sqlGet<{ readonly ical_uid: string; readonly account_id: string }>(
     db,
-    `SELECT ical_uid FROM calendar_events WHERE id = ? AND ical_uid <> ?`,
+    `SELECT ical_uid, account_id FROM calendar_events WHERE id = ? AND ical_uid <> ?`,
     eventRowId,
     icalUid,
   );
-  if (stored !== undefined && icalUid !== "") moveAttachedItems(db, stored.ical_uid, icalUid);
+  if (stored === undefined || icalUid === "") return;
+  const uids = { from: stored.ical_uid, to: icalUid };
+  moveAttachedItems(db, uids.from, uids.to);
+  moveMailMeeting(db, stored.account_id, uids);
 }

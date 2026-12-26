@@ -75,6 +75,7 @@ export {
   BusyTimesView,
   MeetingAnswer,
   MeetingAnswerInput,
+  MailCalendarView,
   MeetingCalendarView,
   MeetingCancelInput,
   MeetingChangeInput,

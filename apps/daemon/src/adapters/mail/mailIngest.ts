@@ -1,6 +1,7 @@
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import { moveCompletedMailLinks } from "../../store/storedReminderLinks.ts";
+import { keepInviteReply } from "../calendar/inviteReplies.ts";
 import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { htmlToParagraphs } from "./htmlText.ts";
@@ -184,5 +185,7 @@ export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
     bodyState: ownFile !== undefined ? 0 : 1,
     bodyRef: ownFile?.path,
   });
-  if (parsed !== undefined) ingestAttachments(store, ingest, parsed);
+  if (parsed === undefined) return;
+  ingestAttachments(store, ingest, parsed);
+  keepInviteReply(store, env, parsed);
 }

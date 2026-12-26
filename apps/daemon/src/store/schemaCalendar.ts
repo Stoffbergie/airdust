@@ -63,6 +63,20 @@ CREATE TABLE IF NOT EXISTS calendar_attached_items (
   PRIMARY KEY (event_uid, position)
 );
 
+CREATE TABLE IF NOT EXISTS mail_meetings (
+  invite_uid TEXT PRIMARY KEY,
+  event_uid TEXT NOT NULL,
+  calendar_account_id TEXT NOT NULL,
+  mail_account_id TEXT NOT NULL,
+  sequence INTEGER NOT NULL,
+  time_sequence INTEGER NOT NULL,
+  people_json TEXT NOT NULL,
+  content_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_meetings_event
+  ON mail_meetings(calendar_account_id, event_uid);
+
 CREATE TABLE IF NOT EXISTS busy_mirror_map (
   source_event_id TEXT PRIMARY KEY,
   dest_event_id TEXT NOT NULL,

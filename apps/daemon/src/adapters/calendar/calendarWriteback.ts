@@ -40,6 +40,13 @@ const FAILURE_MESSAGES: Record<string, string> = {
     "Apple Calendar did not answer in time. Check the event before you try again.",
 };
 
+/** An event after it was saved. */
+export interface SavedEvent {
+  /** Which one it now is, when Apple Calendar already shows it. */
+  readonly eventId?: string | undefined;
+  readonly icalUid?: string | undefined;
+}
+
 interface StoredEvent {
   readonly account_id: string;
   readonly provider_event_id: string;
@@ -130,6 +137,10 @@ function findSavedEvent(
   )?.id;
 }
 
+function describeSaved(store: StoreDb, accountId: string, result: EventKitWriteResult): SavedEvent {
+  return { eventId: findSavedEvent(store, accountId, result), icalUid: result.icalUid };
+}
+
 function forgetLocalCopy(store: StoreDb, eventId: string): void {
   store.transaction(() => {
     store.db.prepare(`DELETE FROM local_calendar_overrides WHERE event_id = ?`).run(eventId);
@@ -172,8 +183,7 @@ export class CalendarWriteback {
       ((op, payload) => runEventKitCommandAsync(resolveCalendarHelperPath(), op, payload));
   }
 
-  /** Saves an event and tells which one it now is, when Apple Calendar already shows it. */
-  save(input: CalendarEventMutationInput): Promise<string | undefined> {
+  save(input: CalendarEventMutationInput): Promise<SavedEvent> {
     return this.enqueue(() => this.saveNow(input));
   }
 
@@ -202,7 +212,7 @@ export class CalendarWriteback {
     return next;
   }
 
-  private async saveNow(input: CalendarEventMutationInput): Promise<string | undefined> {
+  private async saveNow(input: CalendarEventMutationInput): Promise<SavedEvent> {
     const fields = mergeEventFields(this.store, input);
     const everything = {
       ...fields,
@@ -220,7 +230,7 @@ export class CalendarWriteback {
         calendarId: toNativeCalendarId(calendar.accountId),
       };
       const made = await this.write("create", payload, { eventId: input.id, spans: [spanNow] });
-      return findSavedEvent(this.store, calendar.accountId, made);
+      return describeSaved(this.store, calendar.accountId, made);
     }
     const event = loadEditableEvent(this.store, input.id);
     const change = event.has_kept_edit === 1 ? everything : input;
@@ -229,11 +239,11 @@ export class CalendarWriteback {
       { ...toPayload(change), ...locateOccurrence(event) },
       { eventId: input.id, spans: [{ fromMs: event.start_at, toMs: event.end_at }, spanNow] },
     );
-    const savedId = findSavedEvent(this.store, event.account_id, saved);
+    const savedEvent = describeSaved(this.store, event.account_id, saved);
     if (fields.startAt !== event.provider_start_at) {
-      noteOwnCalendarMove(this.store, savedId ?? input.id);
+      noteOwnCalendarMove(this.store, savedEvent.eventId ?? input.id);
     }
-    return savedId;
+    return savedEvent;
   }
 
   private async removeNow(eventId: string): Promise<void> {
@@ -286,6 +296,7 @@ export class CalendarWriteback {
     if (!result.ok) {
       throw new Error(
         FAILURE_MESSAGES[result.error ?? ""] ?? "Apple Calendar did not accept this change",
+        { cause: result.error },
       );
     }
     return result;

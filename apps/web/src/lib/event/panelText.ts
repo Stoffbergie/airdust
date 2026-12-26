@@ -11,6 +11,12 @@ import { formatLength, MINUTE_MS, nameDay, nameMoment } from "./formTimes.ts";
 
 const SOON_MINUTES = 120;
 
+const MAIL_PROBLEMS: Partial<Record<MeetingProblem, string>> = {
+  not_found: "it is no longer in your calendar",
+  not_arrived: "it is not in Sent",
+  over: "it is over",
+};
+
 const PROBLEMS: Record<MeetingProblem, string> = {
   offline: "there was no connection",
   signed_out: "you are signed out of Teams",
@@ -22,6 +28,8 @@ const PROBLEMS: Record<MeetingProblem, string> = {
   over: "the meeting is over",
   not_organizer: "only the organiser can do that",
   refused: "Teams did not accept it",
+  calendar: "Apple Calendar did not save it",
+  mail: "Apple Mail did not send it",
 };
 
 const SENT_THINGS: Record<MeetingSendView["kind"], string> = {
@@ -42,7 +50,23 @@ export interface SendTrouble {
   readonly offersCalendar: boolean;
 }
 
-/** Says why something did not reach Teams. Nothing is said about what is on its way or arrived. */
+function explainFailure({ isByMail, problem }: MeetingSendView): string {
+  if (isByMail !== true) return PROBLEMS[problem ?? "refused"];
+  const actual = problem ?? "mail";
+  return MAIL_PROBLEMS[actual] ?? PROBLEMS[actual];
+}
+
+function describeFailure(send: MeetingSendView): SendTrouble {
+  const { problem } = send;
+  const isFinal = problem !== undefined && FINAL_PROBLEMS.has(problem);
+  return {
+    text: `${SENT_THINGS[send.kind]} did not go out, because ${explainFailure(send)}`,
+    retryLabel: isFinal ? undefined : "Try again",
+    offersCalendar: isFinal || problem === undefined || problem === "refused",
+  };
+}
+
+/** Says why something did not reach the others. Nothing is said about what is on its way or arrived. */
 export function describeTrouble(send: MeetingSendView | undefined): SendTrouble | undefined {
   if (send === undefined) return undefined;
   const { state, problem } = send;
@@ -59,18 +83,12 @@ export function describeTrouble(send: MeetingSendView | undefined): SendTrouble 
   }
   if (state === "uncertain") {
     return {
-      text: `${thing} may not have reached Teams`,
+      text: `${thing} may not have ${send.isByMail === true ? "gone out" : "reached Teams"}`,
       retryLabel: "Check again",
       offersCalendar: true,
     };
   }
-  if (state !== "failed") return undefined;
-  const isFinal = problem !== undefined && FINAL_PROBLEMS.has(problem);
-  return {
-    text: `${thing} did not go out, because ${PROBLEMS[problem ?? "refused"]}`,
-    retryLabel: isFinal ? undefined : "Try again",
-    offersCalendar: isFinal || problem === undefined || problem === "refused",
-  };
+  return state === "failed" ? describeFailure(send) : undefined;
 }
 
 /** The answer that is on its way, which shows as chosen until Teams refuses it. */

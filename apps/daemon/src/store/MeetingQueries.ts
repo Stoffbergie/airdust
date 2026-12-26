@@ -14,7 +14,10 @@ import {
 import { WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import {
   AnswerPayload,
+  IS_MEETING_SQL,
   isChangedOccurrence,
+  isMailMeeting,
+  MAIL_MEETING_KINDS,
   MEETING_KINDS,
   type MeetingTarget,
   NEW_MEETING_PREFIX,
@@ -25,6 +28,7 @@ import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 /** A meeting row of the outbox. */
 export interface MeetingOutboxRow {
   readonly id: string;
+  readonly account_id: string;
   readonly kind: string;
   readonly state: string;
   readonly provider_ref: string | null;
@@ -43,6 +47,13 @@ const SEND_STATES: Record<string, MeetingSendState> = {
   staged_no_send: "held",
   failed: "failed",
   uncertain: "uncertain",
+};
+const SENT_KINDS: Record<string, MeetingSendView["kind"]> = {
+  [MEETING_KINDS.answer]: "answer",
+  [MEETING_KINDS.create]: "create",
+  [MAIL_MEETING_KINDS.create]: "create",
+  [MEETING_KINDS.cancel]: "cancel",
+  [MAIL_MEETING_KINDS.cancel]: "cancel",
 };
 const isMeetingProblem = Schema.is(MeetingProblem);
 const isAnswerPayload = Schema.is(AnswerPayload);
@@ -81,34 +92,56 @@ function readProblem(row: MeetingOutboxRow): MeetingProblem | undefined {
   if (row.state === "pending_undo" && row.provider_ref === WAITING_FOR_NETWORK) return "offline";
   if (row.state !== "failed") return undefined;
   const reason = (row.provider_ref ?? "").replace(/^error:/, "");
-  return isMeetingProblem(reason) ? reason : "refused";
+  if (isMeetingProblem(reason)) return reason;
+  return isMailMeeting(row.kind) ? "mail" : "refused";
 }
 
 function describeSend(row: MeetingOutboxRow): MeetingSendView {
-  const kinds = Object.keys(MEETING_KINDS) as Array<keyof typeof MEETING_KINDS>;
   const payload = parseJsonSafe<unknown>(row.payload_json, undefined);
   const answer = isAnswerPayload(payload) ? payload : undefined;
   return {
     outboxId: row.id,
-    kind: kinds.find((kind) => MEETING_KINDS[kind] === row.kind) ?? "change",
+    kind: SENT_KINDS[row.kind] ?? "change",
     state: SEND_STATES[row.state] ?? "uncertain",
     problem: readProblem(row),
     answer: answer?.answer,
     proposedStartAt: answer?.proposed?.startAt,
     proposedEndAt: answer?.proposed?.endAt,
     isForSeries: answer?.isForSeries,
+    isByMail: isMailMeeting(row.kind) || undefined,
   };
 }
 
 /** The newest thing sent for an event that was not taken back. */
-export function findLastSend(db: DatabaseSync, eventId: string): MeetingOutboxRow | undefined {
-  return sqlGet<MeetingOutboxRow>(
+export function findLastSend(
+  db: DatabaseSync,
+  eventId: string,
+  match?: Pick<CalendarEventView, "accountId" | "icalUid">,
+): MeetingOutboxRow | undefined {
+  const byId = sqlGet<MeetingOutboxRow>(
     db,
-    `SELECT id, kind, state, provider_ref, payload_json FROM outbox
-     WHERE kind LIKE 'teams_meeting_%' AND state <> 'cancelled'
+    `SELECT id, account_id, kind, state, provider_ref, payload_json FROM outbox
+     WHERE ${IS_MEETING_SQL} AND state <> 'cancelled'
        AND json_extract(payload_json, '$.target.eventId') = ?
      ORDER BY created_at DESC, rowid DESC LIMIT 1`,
     eventId,
+  );
+  if (byId !== undefined || !match?.icalUid) return byId;
+  return sqlGet<MeetingOutboxRow>(
+    db,
+    `SELECT id, account_id, kind, state, provider_ref, payload_json FROM outbox
+     WHERE ${IS_MEETING_SQL} AND state <> 'cancelled'
+       AND coalesce(
+         json_extract(payload_json, '$.meeting.calendarAccountId'),
+         json_extract(payload_json, '$.target.calendarAccountId')
+       ) = ?
+       AND lower(coalesce(
+         json_extract(payload_json, '$.made.icalUid'),
+         json_extract(payload_json, '$.target.icalUid')
+       )) = lower(?)
+     ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+    match.accountId,
+    match.icalUid,
   );
 }
 
@@ -172,7 +205,7 @@ export function queryMeeting(db: DatabaseSync, event: CalendarEventView): Meetin
   const own = readOwnAddress({ ...event, organizerEmail: organizer });
   const account = findTeamsAccount(listTeamsAccounts(db), own);
   const isOrganizer = normalize(organizer) === own;
-  const lastSend = findLastSend(db, event.id);
+  const lastSend = findLastSend(db, event.id, event);
   const canSend = account !== undefined && !event.isCancelled && event.isUnsent !== true;
   const canAnswer = canSend && !isOrganizer && !event.past;
   return {

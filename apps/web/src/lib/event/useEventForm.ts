@@ -4,21 +4,12 @@ import { addDays, addMonths, toDateKey } from "../calendarDates.ts";
 import { isWritableCalendar } from "../calendarEventDraft.ts";
 import { toEventSpan } from "../calendarEventTimes.ts";
 import { filterVisibleEvents, type useCalendarVisibility } from "../calendarVisibility.ts";
-import type {
-  AccountSummary,
-  CalendarEventItem,
-  ContactSuggestionView,
-} from "../workspaceTypes.ts";
-import {
-  type EventForm,
-  type EventFormTarget,
-  type EventPerson,
-  listInvited,
-  listRooms,
-} from "./eventForm.ts";
+import type { AccountSummary, ContactSuggestionView } from "../workspaceTypes.ts";
+import type { EventForm, EventFormTarget, EventPerson } from "./eventForm.ts";
 import { collectPeople, toFirstName } from "./eventPeople.ts";
 import { type FormState, readPeopleAgain, startFormState } from "./formState.ts";
 import { listGoodTimes, type PersonTimes } from "./freeTimes.ts";
+import { findInviter, hasCall, isForOthers } from "./inviter.ts";
 import {
   collectRoomEmails,
   filterPlacesForCompany,
@@ -27,7 +18,7 @@ import {
   type KnownTimes,
   listRoomBusy,
 } from "./roomTimes.ts";
-import { cleanTitle, isEating } from "./titleReading.ts";
+import { cleanTitle } from "./titleReading.ts";
 import { listBusyDateKeys, useBusyTimes } from "./useBusyTimes.ts";
 import { listSpanMonths, useFormEvents } from "./useFormEvents.ts";
 import { type FormSetup, useFormSetup } from "./useFormSetup.ts";
@@ -45,48 +36,6 @@ export interface EventFormContext {
   readonly nowMs: number;
   readonly useUtc: boolean;
   readonly revision?: number | undefined;
-}
-
-function findTeamsAccount(
-  target: EventFormTarget,
-  accountId: string,
-  setup: FormSetup | undefined,
-): string | undefined {
-  if (target.kind === "existing") {
-    return setup?.meeting?.canChange === true ? setup.meeting.teamsAccountId : undefined;
-  }
-  return setup?.calendars.find((calendar) => calendar.calendarAccountId === accountId)
-    ?.teamsAccountId;
-}
-
-/** The address that people are invited from, which says who the colleagues are. */
-function findCompanyAddress(teamsAccountId: string | undefined, setup: FormSetup | undefined) {
-  return setup?.calendars.find((calendar) => calendar.teamsAccountId === teamsAccountId)?.address;
-}
-
-/**
- * Whether there is a Teams call. A new event gets one until the person says otherwise, but not a
- * lunch, one with a link of its own, one in the past, or one that repeats.
- */
-function hasCall(
-  { form, readsTitle }: FormState,
-  canInvite: boolean,
-  { allowSend, nowMs, useUtc }: Pick<EventFormContext, "allowSend" | "nowMs" | "useUtc">,
-) {
-  if (form.withCall !== undefined) return form.withCall && (canInvite || !readsTitle);
-  const isPlain = form.place?.kind !== "link" && form.repeats === undefined;
-  const { endAt } = toEventSpan(form.times, useUtc);
-  return canInvite && allowSend && isPlain && endAt > nowMs && !isEating(form.title);
-}
-
-const hasGuests = (event: CalendarEventItem) =>
-  listInvited(event).length > 0 || listRooms(event).length > 0;
-
-/** Whether other people hear about it, so that Teams has to do it instead of the calendar. */
-function isTeamsMeeting(target: EventFormTarget, state: FormState, withCall: boolean): boolean {
-  const { people, place } = state.form;
-  const needsTeams = target.kind === "existing" ? hasGuests(target.event) : withCall;
-  return needsTeams || people.length > 0 || place?.email !== undefined;
 }
 
 function listPersonTimes(
@@ -218,8 +167,8 @@ function useFormSurroundings(
   const endKey = toDateKey(filledIn.times.endAt, useUtc);
   const { setup, hasFailed, retry } = useFormSetup(target.event?.id, target.kind === "existing");
   const form = chooseCalendar(filledIn, setup, accounts);
-  const teamsAccountId = findTeamsAccount(target, form.accountId, setup);
-  const companyAddress = findCompanyAddress(teamsAccountId, setup);
+  const inviter = findInviter(target, form.accountId, setup);
+  const { companyAddress } = inviter;
   const goodEndKey = addDays(options.goodFromKey, 14);
   const shownMonth = options.monthKey ?? startKey;
   const spanMonths = listSpanMonths(startKey, endKey);
@@ -259,13 +208,51 @@ function useFormSurroundings(
     setupFailed: hasFailed,
     retrySetup: retry,
     places,
-    teamsAccountId,
-    companyAddress,
+    inviter,
     people,
     ownEvents,
     events,
     hasVerdictLoaded: spanMonths.every(loaded.hasLoaded),
     hasGoodLoaded: loaded.hasLoaded(options.goodFromKey) && loaded.hasLoaded(goodEndKey),
+  };
+}
+
+function useFormAvailability(
+  target: EventFormTarget,
+  state: FormState,
+  around: ReturnType<typeof useFormSurroundings>,
+  options: { readonly context: EventFormContext },
+) {
+  const { form, busyDateKeys, inviter } = around;
+  const { nowMs, useUtc, revision } = options.context;
+  const hasTeams = inviter.teamsAccountId !== undefined;
+  const watched = hasTeams ? form.people : [];
+  const rooms = collectRoomEmails(hasTeams, around.places, form.place);
+  const told = useBusyTimes({
+    teamsAccountId: inviter.teamsAccountId,
+    emails: [...watched.map(({ email }) => email), ...rooms],
+    dateKeys: busyDateKeys,
+    useUtc,
+    revision,
+  });
+  const known = leaveOutEvent(told, target);
+  const avoid = { own: around.ownEvents, people: listPersonTimes(watched, known), nowMs, useUtc };
+  const avoidWithRoom = { ...avoid, people: [...avoid.people, ...listRoomBusy(form.place, known)] };
+  const hasGuestsKnown =
+    avoid.people.length === watched.length && isRoomKnown(hasTeams, form.place, known);
+  return {
+    hasTeams,
+    watched,
+    known,
+    avoid,
+    goodTimes:
+      around.hasGoodLoaded && hasGuestsKnown
+        ? listGoodTimes(state.form, state.goodFrom, avoidWithRoom)
+        : [],
+    verdict:
+      around.hasVerdictLoaded && hasGuestsKnown
+        ? judgeTime(form.times, avoid, avoidWithRoom)
+        : undefined,
   };
 }
 
@@ -276,61 +263,38 @@ export function useEventForm(target: EventFormTarget, context: EventFormContext)
   const [monthKey, setMonthKey] = useState<string>();
   const goodFromKey = toDateKey(Math.max(nowMs, state.goodFrom), useUtc);
   const around = useFormSurroundings(target, state.form, { context, monthKey, goodFromKey });
-  const { form, busyDateKeys, setup, teamsAccountId, events } = around;
-
-  const canInvite = teamsAccountId !== undefined;
+  const { form, setup, inviter, events } = around;
+  const { canInvite } = inviter;
   const todayKey = toDateKey(nowMs, useUtc);
   useReadPeople([state, setState], canInvite ? around.people.near : undefined, {
     todayKey,
     useUtc,
   });
-  const guests = canInvite ? form.people : [];
-  const rooms = collectRoomEmails(canInvite, around.places, form.place);
-  const told = useBusyTimes({
-    teamsAccountId,
-    emails: [...guests.map(({ email }) => email), ...rooms],
-    dateKeys: busyDateKeys,
-    useUtc,
-    revision: context.revision,
-  });
-  const known = leaveOutEvent(told, target);
-  const avoid = { own: around.ownEvents, people: listPersonTimes(guests, known), nowMs, useUtc };
-  const avoidWithRoom = { ...avoid, people: [...avoid.people, ...listRoomBusy(form.place, known)] };
-  const hasGuestsKnown =
-    avoid.people.length === guests.length && isRoomKnown(canInvite, form.place, known);
-
-  const withCall = hasCall(state, canInvite, context);
-  const isMeeting = canInvite && isTeamsMeeting(target, state, withCall);
+  const availability = useFormAvailability(target, state, around, { context });
+  const withCall = hasCall(state, availability.hasTeams, context);
+  const isMeeting =
+    canInvite && isForOthers(target, form, { hasTeams: availability.hasTeams, withCall });
 
   return {
     ...around,
+    ...availability,
     state,
     setState,
     setMonthKey,
     todayKey,
     canInvite,
-    guests,
-    known,
-    avoid,
+    guests: canInvite ? form.people : [],
     busyDays: new Set(events.map(({ dateKey }) => dateKey)),
     withCall,
     isMeeting,
     ...checkForm(target, form, {
       invite: canInvite,
-      unbookableRoom: findUnbookableRoom(form.place, canInvite, around.companyAddress),
+      unbookableRoom: findUnbookableRoom(form.place, availability.hasTeams, inviter.companyAddress),
       isMeeting,
       isLoaded: setup !== undefined,
       read: state.read,
       context,
     }),
-    goodTimes:
-      around.hasGoodLoaded && hasGuestsKnown
-        ? listGoodTimes(state.form, state.goodFrom, avoidWithRoom)
-        : [],
-    verdict:
-      around.hasVerdictLoaded && hasGuestsKnown
-        ? judgeTime(form.times, avoid, avoidWithRoom)
-        : undefined,
   };
 }
 

@@ -6,6 +6,7 @@ import { isValidEmailAddress } from "@airdust/shared/mailAddresses";
 import { readMarkdown } from "@airdust/shared/writtenMarkdown";
 import { toPlainText } from "@airdust/shared/writtenText";
 
+import { type CalendarPart, describeCalendarPart, toInviteFile } from "./mailCalendarPart.ts";
 import type { OriginalMail } from "./originalMail.ts";
 import { renderWrittenMailHtml } from "./writtenMailHtml.ts";
 
@@ -58,6 +59,7 @@ export interface Rfc822MessageInput {
   readonly references?: string | undefined;
   readonly attachments?: ReadonlyArray<Rfc822Attachment> | undefined;
   readonly original?: OriginalMail | undefined;
+  readonly calendar?: CalendarPart | undefined;
   readonly date?: Date | undefined;
 }
 
@@ -114,34 +116,37 @@ function foldBase64(b64: string): string {
   return lines.join("\r\n");
 }
 
-function buildBodyParts({ bodyText, written, original }: Rfc822MessageInput): {
+const toBase64Lines = (text: string) => foldBase64(Buffer.from(text, "utf8").toString("base64"));
+
+function buildBodyParts({ bodyText, written, original, calendar }: Rfc822MessageInput): {
   readonly contentTypeHeader: string;
   readonly body: string;
 } {
   const ownText = written === undefined ? bodyText : toPlainText(written, { withAddresses: true });
   const plainText = [ownText, original?.text ?? ""].filter((text) => text !== "").join("\n\n");
-  const plainB64 = foldBase64(Buffer.from(plainText, "utf8").toString("base64"));
   const renderedHtml = renderWrittenMailHtml(written ?? readMarkdown(bodyText), original?.html);
-  if (renderedHtml === null) {
+  const calendarPart = calendar === undefined ? [] : [describeCalendarPart(calendar)];
+  if (renderedHtml === null && calendar === undefined) {
     return {
       contentTypeHeader:
         'Content-Type: text/plain; charset="UTF-8"\r\nContent-Transfer-Encoding: base64',
-      body: plainB64,
+      body: toBase64Lines(plainText),
     };
   }
-  const htmlB64 = foldBase64(Buffer.from(renderedHtml, "utf8").toString("base64"));
   const boundary = `airdust-alt-${NodeCrypto.randomBytes(12).toString("hex")}`;
+  const parts = [
+    ['Content-Type: text/plain; charset="UTF-8"', plainText],
+    ...(renderedHtml === null ? [] : [['Content-Type: text/html; charset="UTF-8"', renderedHtml]]),
+    ...calendarPart,
+  ];
   const multipartBody = [
-    `--${boundary}`,
-    'Content-Type: text/plain; charset="UTF-8"',
-    "Content-Transfer-Encoding: base64",
-    "",
-    plainB64,
-    `--${boundary}`,
-    'Content-Type: text/html; charset="UTF-8"',
-    "Content-Transfer-Encoding: base64",
-    "",
-    htmlB64,
+    ...parts.flatMap(([contentType = "", text = ""]) => [
+      `--${boundary}`,
+      contentType,
+      "Content-Transfer-Encoding: base64",
+      "",
+      toBase64Lines(text),
+    ]),
     `--${boundary}--`,
   ].join("\r\n");
   return {
@@ -236,7 +241,8 @@ function buildMessageParts(input: Rfc822MessageInput): BodyPart {
     buildAttachmentPart({ ...image, bytes: Buffer.from(image.base64, "base64") }, image.contentId),
   );
   const text = joinParts("related", buildBodyParts(input), images);
-  const files = (input.attachments ?? []).map((file) => buildAttachmentPart(file));
+  const invite = input.calendar === undefined ? [] : [toInviteFile(input.calendar)];
+  const files = [...(input.attachments ?? []), ...invite].map((file) => buildAttachmentPart(file));
   return joinParts("mixed", text, files);
 }
 

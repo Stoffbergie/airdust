@@ -26,7 +26,7 @@ function toSpan(
 
 function listLanes(view: EventFormView, useUtc: boolean): ReadonlyArray<DayLane> {
   const { times } = view.state.form;
-  return view.guests.map((person) => {
+  return view.watched.map((person) => {
     const answer = view.known.get(person.email.toLowerCase());
     const busy = answer?.busy ?? [];
     return {
@@ -95,7 +95,7 @@ export function EventFormDay(props: {
         shownVerdict !== undefined && (
           <TimeVerdictLine
             verdict={shownVerdict}
-            guests={view.guests.length}
+            guests={view.watched.length}
             isAllDay={times.isAllDay}
             useUtc={useUtc}
             colorOf={colorOf}

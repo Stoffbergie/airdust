@@ -1,5 +1,3 @@
-import type { DatabaseSync } from "node:sqlite";
-
 import * as Schema from "effect/Schema";
 
 import type {
@@ -12,53 +10,21 @@ import type {
 } from "@airdust/contracts";
 
 import { copyHiddenAttachedItems } from "./CalendarAttachedItems.ts";
+import { AnswerPayload, isMove, MEETING_KINDS, NEW_MEETING_PREFIX } from "./meetingPayload.ts";
+import { findLastSend, queryMeeting, queryMeetingCalendars } from "./MeetingQueries.ts";
 import {
-  AnswerPayload,
-  isMove,
-  MEETING_KINDS,
-  type MeetingTarget,
-  NEW_MEETING_PREFIX,
-  toSeriesUid,
-} from "./meetingPayload.ts";
-import {
-  findLastSend,
-  queryMeeting,
-  queryMeetingCalendars,
-  readCalendarAddress,
-} from "./MeetingQueries.ts";
-import {
+  describeTarget,
   findQueuedMeeting,
+  keepDifferences,
+  queue,
   type QueuedMeeting,
-  queueMeetingAction,
   replacePendingLocalCreate,
-  requireMeetingSwitches,
   reuseQueuedMeeting,
 } from "./meetingQueue.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-export { findQueuedMeeting, type QueuedMeeting, requireMeetingSwitches };
-
 const isAnswerPayload = Schema.is(AnswerPayload);
-
-function describeTarget(db: DatabaseSync, event: CalendarEventView): MeetingTarget {
-  return {
-    eventId: event.id,
-    calendarAccountId: event.accountId,
-    icalUid: [event.id, event.providerEventId].includes(event.icalUid) ? "" : event.icalUid,
-    seriesUid: toSeriesUid(event.icalUid),
-    title: event.title,
-    startAt: event.startAt,
-    endAt: event.endAt,
-    isAllDay: event.isAllDay,
-    isRecurring: event.isRecurring,
-    organizerEmail: event.organizerEmail || readCalendarAddress(db, event) || "",
-    joinUrl: event.joinUrl,
-    changedAt: event.changedAt ?? null,
-    rsvpStatus: event.rsvpStatus,
-  };
-}
-
 const ANSWER_SUMMARIES = {
   accepted: "Going to",
   maybe: "Maybe going to",
@@ -106,14 +72,14 @@ export function stageMeetingAnswer(
   const isPlain = proposed === undefined && comment.trim() === "";
   const same = isPlain ? findSameAnswer(store, event, answer) : undefined;
   if (same !== undefined) return same;
-  return queueMeetingAction(store, {
+  return queue(store, {
     sendId: input.sendId,
-    teamsAccountId,
+    senderId: teamsAccountId,
     kind: MEETING_KINDS.answer,
     summary: `${ANSWER_SUMMARIES[answer]} ${event.title}`,
     eventId: event.id,
     payload: {
-      target: describeTarget(store.db, event),
+      target: describeTarget(event, store.db),
       answer,
       comment: comment.trim(),
       isForSeries: isAnswerForSeries && proposed === undefined,
@@ -148,9 +114,9 @@ export function stageNewMeeting(store: StoreDb, input: NewMeetingInput): QueuedM
       }
       copyHiddenAttachedItems(store.db, input.replacesEventId, eventId);
     }
-    return queueMeetingAction(store, {
+    return queue(store, {
       sendId: input.sendId,
-      teamsAccountId: calendar.teamsAccountId,
+      senderId: calendar.teamsAccountId,
       kind: MEETING_KINDS.create,
       summary: `Invite to ${title}`,
       eventId,
@@ -181,55 +147,6 @@ function requireOwnMeeting(
   return teamsAccountId;
 }
 
-const describePeople = (
-  people: ReadonlyArray<{ readonly email: string; readonly isRoom?: boolean | undefined }>,
-) =>
-  people
-    .map(({ email, isRoom }) => `${email.toLowerCase()}:${isRoom === true ? "room" : "person"}`)
-    .toSorted()
-    .join();
-
-/** Leaves out everything that already is as asked. Turning all day on or off needs both times. */
-function keepDifferences(event: CalendarEventView, change: MeetingChangeInput) {
-  const isAllDayChange = change.isAllDay !== undefined && change.isAllDay !== event.isAllDay;
-  const asked = new Set(change.people?.map(({ email }) => email.toLowerCase()));
-  const rooms = new Set(
-    event.attendees.flatMap(({ role, email }) => (role === "Room" ? email.toLowerCase() : [])),
-  );
-  const releasedRooms = (change.releasedRooms ?? []).filter((email) =>
-    rooms.has(email.toLowerCase()),
-  );
-  const invited = event.attendees
-    .filter(
-      ({ role, email }) =>
-        role === undefined || (role === "Room" && asked.has(email.toLowerCase())),
-    )
-    .map(({ email, role }) => ({ email, isRoom: role === "Room" }));
-  const isAsked: Record<Exclude<keyof MeetingChangeInput, "sendId" | "eventId">, boolean> = {
-    title: change.title !== event.title,
-    startAt: isAllDayChange || change.startAt !== event.startAt,
-    endAt: isAllDayChange || change.endAt !== event.endAt,
-    isAllDay: isAllDayChange,
-    locationName: change.locationName?.trim() !== (event.locationName ?? ""),
-    description: change.description?.trim() !== event.description.trim(),
-    reminderMinutes: change.reminderMinutes !== (event.reminderMinutes ?? null),
-    people: describePeople(change.people ?? []) !== describePeople(invited),
-    releasedRooms: releasedRooms.length > 0,
-  };
-  const wholeDays = isAllDayChange
-    ? { startAt: change.startAt ?? event.startAt, endAt: change.endAt ?? event.endAt }
-    : {};
-  const differences = Object.entries({ ...change, ...wholeDays, releasedRooms }).filter(
-    ([field, value]) => value !== undefined && isAsked[field as keyof typeof isAsked],
-  );
-  if (differences.length === 0) return undefined;
-  return {
-    ...Object.fromEntries(differences),
-    sendId: change.sendId,
-    eventId: change.eventId,
-  };
-}
-
 /** Queues a change to a meeting of the account itself. Teams tells everyone who is invited. */
 export function stageMeetingChange(
   store: StoreDb,
@@ -241,19 +158,21 @@ export function stageMeetingChange(
   if (!((change.endAt ?? event.endAt) > (change.startAt ?? event.startAt))) {
     throw new Error("The event has to end after it starts");
   }
-  const differences = keepDifferences(event, change);
-  if (differences === undefined) {
+  let differences: ReturnType<typeof keepDifferences>;
+  try {
+    differences = keepDifferences(event, change);
+  } catch (error) {
     const existing = findQueuedMeeting(store, input.sendId);
     if (existing?.state === "confirmed") return existing;
-    throw new Error("Nothing was changed");
+    throw error;
   }
-  const payload = { target: describeTarget(store.db, event), change: differences };
+  const payload = { target: describeTarget(event, store.db), change: differences };
   const queued = reuseQueuedMeeting(store, input.sendId, payload);
   if (queued !== undefined) return queued;
   const teamsAccountId = requireOwnMeeting(store, event, input.sendId);
-  return queueMeetingAction(store, {
+  return queue(store, {
     sendId: change.sendId,
-    teamsAccountId,
+    senderId: teamsAccountId,
     kind: MEETING_KINDS.change,
     summary: `Change ${change.title ?? event.title}`,
     eventId: event.id,
@@ -269,12 +188,12 @@ export function stageMeetingCancel(
 ): QueuedMeeting {
   const queued = findQueuedMeeting(store, input.sendId);
   if (queued !== undefined) return queued;
-  return queueMeetingAction(store, {
+  return queue(store, {
     sendId: input.sendId,
-    teamsAccountId: requireOwnMeeting(store, event),
+    senderId: requireOwnMeeting(store, event),
     kind: MEETING_KINDS.cancel,
     summary: `Cancel ${event.title}`,
     eventId: event.id,
-    payload: { target: describeTarget(store.db, event), comment: input.comment?.trim() ?? "" },
+    payload: { target: describeTarget(event, store.db), comment: input.comment?.trim() ?? "" },
   });
 }

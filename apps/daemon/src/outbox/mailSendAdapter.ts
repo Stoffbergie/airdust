@@ -9,6 +9,7 @@ import { indent, lines, mailboxPathText, quoteText } from "../adapters/mail/appl
 import { findImportedMailboxPath } from "../adapters/mail/mailEnvelopeLookup.ts";
 import type { MailScriptRunner, MailScriptRunResult } from "../adapters/mail/mailScripting.ts";
 import { runScriptWithMailOpen } from "../adapters/mail/openMail.ts";
+import type { CalendarPart } from "./mailCalendarPart.ts";
 import { readMailBelow } from "./originalMail.ts";
 import { type OutgoingFile, readOutgoingFiles } from "./outgoingFiles.ts";
 import { buildRfc822PlainTextMessage, toMbox } from "./rfc822Mbox.ts";
@@ -40,6 +41,7 @@ export interface MailSendRequest {
   readonly original?: OutgoingFile | undefined;
   readonly quote?: OutgoingFile | undefined;
   readonly signature?: OutgoingFile | undefined;
+  readonly calendar?: CalendarPart | undefined;
 }
 
 /** Delivery outcome distinguishing guaranteed pre-send failures from uncertain in-flight states. */

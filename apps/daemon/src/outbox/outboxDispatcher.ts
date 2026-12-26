@@ -14,18 +14,17 @@ import {
 } from "./answeredMeanwhile.ts";
 import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
 import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
+import type { MeetingCalendar } from "./mailMeeting.ts";
+import { removeCancelledEvents, settleMeetingMail } from "./mailMeetingResult.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
-import {
-  buildMailRequestFromOutbox,
-  type ClaimedOutboxRow,
-  type OutboxDeliveryOutcome,
-} from "./outboxPolicy.ts";
+import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
+import { prepareMail } from "./prepareMail.ts";
 import { sendsAtSql } from "./sendGrace.ts";
 import { findRefusal, watchPermission } from "./sendPermission.ts";
 import { NEVER_CONNECTED, returnToQueue } from "./waitingForNetwork.ts";
 import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
 
-export { type ClaimedOutboxRow };
+export type { ClaimedOutboxRow };
 
 const MAX_BATCH_PER_TICK = 5;
 const CHAT_KINDS = new Set(["agent_draft_approve", "chat_message", "chat_thread_reply"]);
@@ -46,6 +45,7 @@ export interface OutboxDispatchOptions {
   readonly heldChatSources?: HeldChats | undefined;
   readonly isOffline?: (() => boolean) | undefined;
   readonly checkMail?: MailAnswer | undefined;
+  readonly calendar?: MeetingCalendar | undefined;
 }
 
 interface RawOutboxRow extends OutboxPlace {
@@ -176,17 +176,6 @@ function deliverChatRow(
   return Promise.resolve({ status: "failed", reason: "error:transport_unavailable" });
 }
 
-function buildRequestOrError(
-  store: StoreDb,
-  row: ClaimedOutboxRow,
-): ReturnType<typeof buildMailRequestFromOutbox> {
-  try {
-    return buildMailRequestFromOutbox(store, row);
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "error:invalid_message" };
-  }
-}
-
 async function deliverSingleClaimedRow(
   store: StoreDb,
   row: ClaimedOutboxRow,
@@ -195,17 +184,20 @@ async function deliverSingleClaimedRow(
   if (isMail(row.kind, row.payload)) {
     const earlier = checkEarlierSend(row, options.hasSentCopy);
     if (earlier !== undefined) return earlier;
-    const req = buildRequestOrError(store, row);
-    if ("error" in req) return { status: "failed", reason: req.error };
+    const findRefusal = watchPermission(store, row, options.isOffline);
+    const next = await prepareMail(store, row, options.calendar);
+    if ("status" in next) return next;
+    const stopped = findRefusal();
+    if (stopped !== undefined) return { status: "failed", reason: stopped };
     const sender =
       options.mailSender ??
       ((mailReq: MailSendRequest) =>
         sendMailViaAppleMail(mailReq, {
           dataDir: options.dataDir,
           runner: options.runner,
-          findRefusal: watchPermission(store, row, options.isOffline),
+          findRefusal,
         }));
-    return sender(req);
+    return sender(next.request);
   }
   if (row.kind.startsWith("teams_meeting_")) return sendTeamsMeeting(store, row);
   const isChat = CHAT_KINDS.has(row.kind);
@@ -228,6 +220,7 @@ function persistDeliveryOutcome(
       expectedState: "dispatching",
     });
     reconcileChatOutboxItem(store, row, outcome);
+    if (outcome.status === "confirmed") settleMeetingMail(store, row.id);
   });
   return outcome.status;
 }
@@ -286,6 +279,7 @@ export async function dispatchPendingOutbox(
     }
     done[persistDeliveryOutcome(store, row, outcome)] += 1;
   }
+  await removeCancelledEvents(store, options.calendar);
   return { claimed, ...done, hasMore: countDone() === MAX_BATCH_PER_TICK };
 }
 
@@ -297,7 +291,8 @@ export function reconcileUncertainMailOutbox(
   const rows = sqlAll<{ readonly id: string; readonly payload_json: string }>(
     store.db,
     `SELECT id, payload_json FROM outbox
-     WHERE state = 'uncertain' AND kind IN ('mail_new', 'mail_reply', 'agent_draft_approve')`,
+     WHERE state = 'uncertain'
+       AND (kind IN ('mail_new', 'mail_reply', 'agent_draft_approve') OR kind LIKE 'mail_meeting_%')`,
   );
   let reconciled = 0;
   for (const row of rows) {
@@ -309,6 +304,7 @@ export function reconcileUncertainMailOutbox(
           `UPDATE outbox SET state = 'confirmed', provider_ref = ?, updated_at = ? WHERE id = ? AND state = 'uncertain'`,
         )
         .run(messageId, Date.now(), row.id);
+      settleMeetingMail(store, row.id);
       reconciled += 1;
     }
   }
