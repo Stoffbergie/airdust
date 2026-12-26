@@ -173,6 +173,10 @@ export interface ChatDriver {
   readonly fetchOwnEmoji?: () => Promise<ReadonlyArray<OwnEmoji>>;
   /** The page where people add emoji to the workspace. */
   readonly addEmojiUrl?: string | undefined;
+  /** Opens an existing 1:1 or group chat with these people, or creates one. */
+  readonly openConversation?: (
+    personIds: ReadonlyArray<string>,
+  ) => Promise<{ readonly externalId: string }>;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */

@@ -15,6 +15,7 @@
   --ok-soft: light-dark(#e8f5ee, rgba(74, 222, 128, 0.14));
   --text-highlight: rgba(255, 216, 77, 0.46);
   --text-selection: rgba(74, 134, 255, 0.3);
+  --prompt-mark: light-dark(rgba(47, 107, 255, 0.15), rgba(106, 165, 255, 0.24));
   --maybe-bg: light-dark(#f1f1f3, #1d1d1d);
   --maybe-fg: light-dark(#55555c, #c6c6c6);
   --now-line: light-dark(#f05e5e, #f87171);

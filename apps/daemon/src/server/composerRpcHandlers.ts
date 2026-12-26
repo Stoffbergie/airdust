@@ -1,9 +1,11 @@
+import { openOrCreateChat } from "../adapters/chatOpenOrCreate.ts";
 import { findChatDriver } from "../adapters/chatSyncCoordinator.ts";
 import { refreshOwnEmoji } from "../adapters/ownEmoji.ts";
+import { queryNewChatDirectory } from "../store/NewChatQuery.ts";
 import { queryNewMessageHints } from "../store/NewMessageHintsQuery.ts";
 import { listOwnEmoji } from "../store/ownEmoji.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { readStringList, requireActiveAccountId, str } from "./rpcHelpers.ts";
+import { optStr, readStringList, requireActiveAccountId, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -17,6 +19,13 @@ export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
     }
     return { ...listOwnEmoji(ctx.store.db, accountId), addUrl: driver?.addEmojiUrl };
   },
+  "chat.listNewChatOptions": (ctx) => queryNewChatDirectory(ctx.store.db),
+  "chat.openOrCreate": (ctx, p) =>
+    openOrCreateChat(ctx, {
+      channelId: optStr(p, "channelId"),
+      accountId: optStr(p, "accountId"),
+      personIds: readStringList(p, "personIds"),
+    }),
   "mail.getNewMessageHints": (ctx, p) =>
     queryNewMessageHints(ctx.store.db, {
       accountId: requireActiveAccountId(ctx.store, p),

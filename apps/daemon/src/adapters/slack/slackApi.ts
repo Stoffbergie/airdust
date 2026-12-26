@@ -195,3 +195,24 @@ export async function fetchSlackThreadReplies(
     isEnd,
   };
 }
+
+/** Opens an existing Slack 1:1 or group DM with these user IDs, or creates one. */
+export async function openSlackConversation(
+  session: SlackWorkspaceSession,
+  personIds: ReadonlyArray<string>,
+  deps?: SlackApiDeps,
+): Promise<{ readonly externalId: string }> {
+  const users = [...new Set(personIds.map((id) => id.trim().toUpperCase()).filter(Boolean))].join(
+    ",",
+  );
+  if (users.length === 0) throw new Error("Choose at least one person.");
+  const data = await slackPostForWorkspace({
+    method: "conversations.open",
+    session,
+    params: { users, return_im: "true" },
+    deps,
+  });
+  const externalId = asString(asRecord(data["channel"])["id"]);
+  if (externalId.length === 0) throw new Error("Slack did not return a conversation.");
+  return { externalId };
+}

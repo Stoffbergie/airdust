@@ -9,9 +9,9 @@ import type {
   InboxItem,
 } from "../lib/workspaceTypes.ts";
 import { ChatListPane } from "./ChatListPane.tsx";
-import { ChatPickerModal } from "./ChatPickerModal.tsx";
 import { type ChatTriage, ChatTriageButtons } from "./ChatTriageButtons.tsx";
 import { type ConversationActions, ConversationPane } from "./ConversationPane.tsx";
+import { NewChatModal } from "./NewChatModal.tsx";
 
 interface ChatStreamViewProps {
   readonly channels: ReadonlyArray<ChatChannel>;
@@ -30,6 +30,13 @@ interface ChatStreamViewProps {
   readonly onChangePicking: (isPicking: boolean) => void;
   readonly onSelectChannel: (id: string) => void;
   readonly onOpenSources: () => void;
+}
+
+function hasChatDestination(props: ChatStreamViewProps): boolean {
+  return (
+    props.accounts.some((a) => (a.source === "teams" || a.source === "slack") && a.enabled) ||
+    props.channels.length + props.directMessages.length > 0
+  );
 }
 
 /** Teams and Slack conversations: the list, and the picked one. */
@@ -74,11 +81,12 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     selectConversation(id);
     window.requestAnimationFrame(() => messageBoxRef.current?.focus());
   };
-  const handleNewChatMessage = () => {
-    const [first, second] = [...props.channels, ...props.directMessages];
-    if (first === undefined) props.onOpenSources();
-    else if (second === undefined) writeInConversation(first.id);
-    else props.onChangePicking(true);
+  const handleNewChatMessage = () =>
+    hasChatDestination(props) ? props.onChangePicking(true) : props.onOpenSources();
+  const handleOpenedNewChat = (id: string, sentMessage: boolean) => {
+    if (sentMessage) selectConversation(id);
+    else writeInConversation(id);
+    props.onChangePicking(false);
   };
 
   return (
@@ -105,13 +113,13 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         onOpenSources={props.onOpenSources}
       />
       {props.isPicking && (
-        <ChatPickerModal
+        <NewChatModal
           channels={props.channels}
           directMessages={props.directMessages}
-          onPick={(id) => {
-            writeInConversation(id);
-            props.onChangePicking(false);
-          }}
+          allowSend={props.conversationActions.allowSend}
+          onEnableSend={props.conversationActions.onEnableSend}
+          onSendChatMessage={props.conversationActions.onSendChatMessage}
+          onOpened={handleOpenedNewChat}
           onClose={() => props.onChangePicking(false)}
         />
       )}

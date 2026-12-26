@@ -20,6 +20,7 @@ import { fetchSlackActivity, type SlackConversationActivity } from "./slackActiv
 import {
   fetchSlackConversations,
   fetchSlackHistory,
+  openSlackConversation,
   type ParsedSlackConversation,
   type SlackApiDeps,
   type SlackConversationList,
@@ -295,6 +296,7 @@ export function createSlackDriver(
     fetchFile: (url, request) => fetchSlackFile(session, url, request, deps),
     fetchOwnEmoji: () => fetchSlackOwnEmoji(session, deps),
     addEmojiUrl: session.domain && `https://${session.domain}.slack.com/customize/emoji`,
+    openConversation: (personIds) => openSlackConversation(session, personIds, deps),
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
     reactionKeyOf: slackEmojiToShortcode,
     setReaction: (channel, ts, reaction) =>

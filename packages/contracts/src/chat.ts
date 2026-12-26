@@ -255,3 +255,53 @@ export const ChannelDetailsView = Schema.Struct({
   hasOlderMessages: Schema.Boolean,
 });
 export type ChannelDetailsView = typeof ChannelDetailsView.Type;
+
+/** One account through which a person can be reached when starting a chat. */
+export const NewChatTargetOption = Schema.Struct({
+  accountId: Schema.String,
+  source: Schema.Literals(["teams", "slack"]),
+  workspaceName: Schema.String,
+  personId: Schema.String,
+  dmId: Schema.optional(Schema.String),
+});
+export type NewChatTargetOption = typeof NewChatTargetOption.Type;
+
+/** A person shown in the New chat picker, merged across accounts when reachable on more than one. */
+export const NewChatPersonOption = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  email: Schema.optional(Schema.String),
+  initials: Schema.String,
+  tint: AvatarTint,
+  avatarUrl: Schema.optional(Schema.String),
+  presence: ChatPresence,
+  targets: Schema.Array(NewChatTargetOption),
+});
+export type NewChatPersonOption = typeof NewChatPersonOption.Type;
+
+/** A channel or group chat shown or matched in the New chat picker. */
+export const NewChatChannelOption = Schema.Struct({
+  id: Schema.String,
+  accountId: Schema.String,
+  source: Schema.Literals(["teams", "slack"]),
+  workspaceName: Schema.String,
+  name: Schema.String,
+  isGroup: Schema.Boolean,
+  memberCount: Schema.Number,
+  memberPersonIds: Schema.Array(Schema.String),
+});
+export type NewChatChannelOption = typeof NewChatChannelOption.Type;
+
+/** Directory of people and channels offered in the New chat picker. */
+export const NewChatDirectoryView = Schema.Struct({
+  people: Schema.Array(NewChatPersonOption),
+  channels: Schema.Array(NewChatChannelOption),
+});
+export type NewChatDirectoryView = typeof NewChatDirectoryView.Type;
+
+/** Result of opening an existing conversation or creating a new one. */
+export const OpenOrCreateChatResult = Schema.Struct({
+  channelId: Schema.String,
+  created: Schema.Boolean,
+});
+export type OpenOrCreateChatResult = typeof OpenOrCreateChatResult.Type;
