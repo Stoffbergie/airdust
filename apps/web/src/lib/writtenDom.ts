@@ -71,7 +71,7 @@ function readKeepsSpace({ tagName, style }: HTMLElement, outer: boolean): boolea
 }
 
 function isSameStyle(a: Style, b: Style): boolean {
-  return (["bold", "italic", "underline", "href", "emoji"] as const).every(
+  return (["bold", "italic", "underline", "href", "mentionId", "emoji"] as const).every(
     (key) => a[key] === b[key],
   );
 }
@@ -151,6 +151,13 @@ class LineReader {
     this.current(place.kind).spans.push({ ...place.style, text, emoji });
   }
 
+  /** Copied text may go to another conversation, where the person is somebody else or nobody. */
+  private addMention({ dataset, textContent }: HTMLElement, place: Place): void {
+    const { mention: mentionId } = dataset;
+    if (mentionId === undefined || this.isPasted) this.addText(textContent, place);
+    else this.append(textContent, { ...place, style: { ...place.style, mentionId } });
+  }
+
   startLine(): void {
     this.isOpen = false;
   }
@@ -165,6 +172,10 @@ class LineReader {
     if (SKIPPED.has(tagName)) return;
     if (tagName === "BR") {
       this.breakLine(place.kind);
+      return;
+    }
+    if (element.dataset["mention"] !== undefined) {
+      this.addMention(element, place);
       return;
     }
     const isBlock = BLOCKS.has(tagName);
@@ -243,10 +254,19 @@ function renderEmoji(name: string, accountId: string | undefined): Node {
   return picture;
 }
 
+function renderMention(id: string, text: string): Node {
+  const name = document.createElement("span");
+  name.dataset["mention"] = id;
+  name.contentEditable = "false";
+  name.append(text);
+  return name;
+}
+
 function renderSpan(span: WrittenSpan, accountId: string | undefined): Node {
-  const { text, bold, italic, underline, href, emoji } = span;
+  const { text, bold, italic, underline, href, mentionId, emoji } = span;
   if (emoji !== undefined) return renderEmoji(emoji, accountId);
-  let node: Node = document.createTextNode(text);
+  let node: Node =
+    mentionId === undefined ? document.createTextNode(text) : renderMention(mentionId, text);
   if (href !== undefined && LINK_RE.test(href)) {
     const link = document.createElement("a");
     link.href = href;

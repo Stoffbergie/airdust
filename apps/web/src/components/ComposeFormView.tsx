@@ -9,6 +9,8 @@ import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import type { LookedUpSignature } from "../lib/mailSignature.ts";
 import { fileDropHandlers, type PickedFile } from "../lib/outgoingFiles.ts";
 import { findNamesakes } from "../lib/recipientInput.ts";
+import { listMentionable } from "../lib/replyPeople.ts";
+import { useMentions } from "../lib/useMentions.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
 import { ComposerBar } from "./ComposerBar.tsx";
@@ -174,6 +176,11 @@ function ComposeHeaderBar({
 
 /** Compose form view matching Doop `12` (`44px` header, separate From/To/Subject rows, 460px shell). */
 export function ComposeFormView(props: ComposeFormViewProps) {
+  const { target: to, cc } = props.current;
+  const ownAddress = props.mailAccounts.find(({ id }) => id === props.fromAccountId)?.address;
+  const mentions = useMentions(props.boxRef, {
+    people: listMentionable({ to, cc }, props.contacts, ownAddress),
+  });
   const handleKeyDown = (event: KeyboardEvent) => {
     const isSendKey = (event.metaKey || event.ctrlKey) && event.key === "Enter";
     if (!isSendKey || event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -224,11 +231,12 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         />
       </label>
 
-      <div className="@container min-h-0 overflow-y-auto pb-3">
+      <div className="@container min-h-0 overflow-y-auto pb-3" onKeyDown={mentions.takeKey}>
         <ComposerTextBox
           key={props.draftId}
           takesFiles
           boxRef={props.boxRef}
+          mentions={mentions}
           label="Message body"
           placeholder="Write something"
           written={props.written}
@@ -261,6 +269,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
 
       <ComposerBar
         boxRef={props.boxRef}
+        mentions={mentions}
         allowSend={props.allowSend}
         canSend={props.canSend}
         accountId={props.fromAccountId}

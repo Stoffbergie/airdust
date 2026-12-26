@@ -209,6 +209,7 @@ export function ConversationPane(props: ConversationPaneProps) {
             <LockedComposerBar
               key={channelId}
               isChat
+              channelId={channelId}
               draftKey={chatDraftKey(channelId)}
               inputRef={messageBoxRef}
               accountId={heading.accountId}

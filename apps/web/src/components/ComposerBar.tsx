@@ -4,10 +4,12 @@ import type { ReactNode, RefObject } from "react";
 import { useIsOffline } from "../lib/networkContext.ts";
 import type { AcceptedFiles, PickedFile } from "../lib/outgoingFiles.ts";
 import { useActiveFormats } from "../lib/useActiveFormats.ts";
+import type { Mentions } from "../lib/useMentions.ts";
 import { type TextFormat, toggleFormat } from "../lib/writtenEditing.ts";
 import { ComposerAttachMenu } from "./ComposerAttachMenu.tsx";
 import { ComposerEmojiTool } from "./ComposerEmojiTool.tsx";
 import { ComposerLinkTool } from "./ComposerLinkTool.tsx";
+import { ComposerMentionTool } from "./ComposerMentionTool.tsx";
 import { ComposerTool } from "./ComposerTool.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
@@ -26,6 +28,7 @@ const FORMAT_TOOLS: ReadonlyArray<{
 export interface ComposerBarProps {
   /** The text box the buttons work on. */
   readonly boxRef: RefObject<HTMLElement | null>;
+  readonly mentions: Mentions;
   readonly allowSend: boolean;
   readonly canSend: boolean;
   /** The account the message goes out from, whose files can be sent again. */
@@ -62,7 +65,7 @@ function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onS
 }
 
 /**
- * The bar under every message: files, emoji, formatting, links and send. Its box is a size
+ * The bar under every message: files, emoji, people, formatting, links and send. Its box is a size
  * container.
  */
 export function ComposerBar(props: ComposerBarProps) {
@@ -84,6 +87,7 @@ export function ComposerBar(props: ComposerBarProps) {
           />
         )}
         <ComposerEmojiTool boxRef={boxRef} accountId={props.accountId} />
+        <ComposerMentionTool mentions={props.mentions} />
         <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
         {FORMAT_TOOLS.map(({ format, label, icon, shortcut }) => (
           <ComposerTool

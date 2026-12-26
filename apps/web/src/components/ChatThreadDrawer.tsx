@@ -110,6 +110,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
       {props.notice}
       <LockedComposerBar
         isChat
+        channelId={channelId}
         draftKey={chatDraftKey(channelId, parentId)}
         inputRef={inputRef}
         accountId={props.accountId}

@@ -3,10 +3,9 @@ import { Check, ChevronDown } from "lucide-react";
 
 import type { MailReplyTargets } from "@airdust/contracts";
 import type { MailAddress } from "@airdust/shared/mailAddresses";
-import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
-import { listPeople, shortNames } from "../lib/replyPeople.ts";
+import { describePerson, listPeople, shortNames } from "../lib/replyPeople.ts";
 import type { ReplyMode } from "../lib/savedDrafts.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -19,10 +18,9 @@ function Faces(props: {
 }) {
   return (
     <span className="inline-flex shrink-0">
-      {props.people.slice(0, MAX_FACES).map(({ name, address }, index) => {
-        const email = address.toLowerCase();
-        const contact = props.contacts.find((entry) => entry.email.toLowerCase() === email);
-        const face = contact ?? buildSenderVisual(name || address);
+      {props.people.slice(0, MAX_FACES).map((person, index) => {
+        const { address } = person;
+        const face = describePerson(person, props.contacts);
         return (
           <span
             key={address}
@@ -32,7 +30,7 @@ function Faces(props: {
               size="sm"
               initials={face.initials}
               tint={face.tint}
-              avatarUrl={contact?.avatarUrl}
+              avatarUrl={face.avatarUrl}
               senderEmail={address}
             />
           </span>

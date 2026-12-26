@@ -58,7 +58,7 @@ export function joinRecipients({ chosen, typed }: ShownRecipients): string {
 }
 
 /** What somebody is called where they get a mail: by their name, or by address without one. */
-export function nameRecipient(
+function nameRecipient(
   { name, address }: MailAddress,
   contacts: ReadonlyArray<ContactSuggestionView>,
 ): string {

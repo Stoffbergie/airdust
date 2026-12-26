@@ -2,8 +2,10 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useRef } from "reac
 
 import type { WrittenText } from "@airdust/contracts";
 
+import type { MentionSource } from "../lib/mentions.ts";
 import { type AcceptedFiles, fileDropHandlers, type PickedFile } from "../lib/outgoingFiles.ts";
 import { useKeptFocus } from "../lib/useKeptFocus.ts";
+import { type Mentions, useMentions } from "../lib/useMentions.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { insertLine } from "../lib/writtenEditing.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
@@ -32,6 +34,8 @@ export interface MessageComposerProps {
   readonly onChange: (written: WrittenText) => void;
   /** The account it goes out from. */
   readonly accountId: string | undefined;
+  /** Whom the text can name. */
+  readonly mentionable?: MentionSource | undefined;
   readonly sendKey: SendKey;
   readonly allowSend: boolean;
   readonly canSend: boolean;
@@ -49,12 +53,22 @@ export interface MessageComposerProps {
   readonly actions?: ReactNode;
 }
 
-function handleTextKey(event: KeyboardEvent, props: MessageComposerProps): void {
-  if (props.isDisabled === true || event.nativeEvent.isComposing) return;
+const NO_MENTIONS: MentionSource = { people: [] };
+
+function isSendKey(event: KeyboardEvent, isMail: boolean): boolean {
+  return isMail ? event.metaKey || event.ctrlKey : !event.shiftKey;
+}
+
+function handleTextKey(
+  event: KeyboardEvent,
+  props: MessageComposerProps,
+  mentions: Mentions,
+): void {
+  if (props.isDisabled === true || event.nativeEvent.isComposing || mentions.takeKey(event)) return;
   const isMail = props.sendKey === "modifier-enter";
   if (event.key === "Escape" && isMail) props.boxRef.current?.blur();
   if (event.key !== "Enter") return;
-  const sends = isMail ? event.metaKey || event.ctrlKey : !event.shiftKey;
+  const sends = isSendKey(event, isMail);
   if (!sends && !event.shiftKey) return;
   event.preventDefault();
   if (!sends) insertLine();
@@ -69,6 +83,7 @@ export function MessageComposer(props: MessageComposerProps) {
   const { boxRef, files } = props;
   const areaRef = useRef<HTMLDivElement>(null);
   useKeptFocus(areaRef, boxRef);
+  const mentions = useMentions(boxRef, props.mentionable ?? NO_MENTIONS);
   return (
     <div
       ref={areaRef}
@@ -79,7 +94,7 @@ export function MessageComposer(props: MessageComposerProps) {
         {props.top}
         <div
           className="max-h-[240px] overflow-y-auto"
-          onKeyDown={(event) => handleTextKey(event, props)}
+          onKeyDown={(event) => handleTextKey(event, props, mentions)}
         >
           {props.aboveText}
           <ComposerTextBox
@@ -87,6 +102,7 @@ export function MessageComposer(props: MessageComposerProps) {
             takesFiles={files !== undefined}
             isDisabled={props.isDisabled}
             boxRef={boxRef}
+            mentions={mentions}
             label={props.label}
             placeholder={props.placeholder}
             written={props.written}
@@ -108,6 +124,7 @@ export function MessageComposer(props: MessageComposerProps) {
       </div>
       <ComposerBar
         boxRef={boxRef}
+        mentions={mentions}
         allowSend={props.allowSend}
         canSend={props.canSend}
         accountId={props.accountId}

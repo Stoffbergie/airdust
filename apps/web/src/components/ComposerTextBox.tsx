@@ -10,11 +10,17 @@ import type { WrittenText } from "@airdust/contracts";
 
 import { hasWords, isSameDraftText, toDraftText } from "../lib/draftText.ts";
 import { isPastedText } from "../lib/outgoingFiles.ts";
+import type { Mentions } from "../lib/useMentions.ts";
 import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
-import { insertWritten, moveCursorToEnd, startListAfterDash } from "../lib/writtenEditing.ts";
+import {
+  insertWritten,
+  leaveMention,
+  moveCursorToEnd,
+  startListAfterDash,
+} from "../lib/writtenEditing.ts";
 
 const TEXT_STYLE =
-  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em]";
+  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em] [&_[data-mention]]:rounded-[5px] [&_[data-mention]]:bg-ink/8 [&_[data-mention]]:px-[5px] [&_[data-mention]]:font-semibold";
 
 /** Shows a text that was changed elsewhere. What was typed here is in the box already. */
 function useShownText(
@@ -41,6 +47,16 @@ function useTypedLists(boxRef: RefObject<HTMLDivElement | null>): void {
     };
     box.addEventListener("beforeinput", onBeforeInput);
     return () => box.removeEventListener("beforeinput", onBeforeInput);
+  }, [boxRef]);
+}
+
+function useMentionClicks(boxRef: RefObject<HTMLDivElement | null>): void {
+  useEffect(() => {
+    const box = boxRef.current;
+    if (box === null) return;
+    const onClick = () => leaveMention(box);
+    box.addEventListener("click", onClick);
+    return () => box.removeEventListener("click", onClick);
   }, [boxRef]);
 }
 
@@ -86,6 +102,8 @@ export function ComposerTextBox(props: {
   readonly written: WrittenText;
   /** The account it goes out from, whose workspace may have its own emoji. */
   readonly accountId?: string | undefined;
+  /** The list of people that opens while a name is typed. */
+  readonly mentions?: Mentions | undefined;
   readonly label: string;
   readonly placeholder: string;
   readonly isDisabled?: boolean | undefined;
@@ -94,11 +112,13 @@ export function ComposerTextBox(props: {
   readonly className?: string | undefined;
   readonly onChange: (written: WrittenText) => void;
 }) {
-  const { boxRef, written, isDisabled = false } = props;
+  const { boxRef, written, mentions, isDisabled = false } = props;
   useShownText(boxRef, written, props.accountId);
   useTypedLists(boxRef);
+  useMentionClicks(boxRef);
   const showsPlaceholder =
     !hasWords(written) && written.length < 2 && written.every(({ kind }) => kind === "text");
+  const hasMentionOptions = mentions !== undefined && mentions.isOpen && mentions.people.length > 0;
   return (
     <div className="group grid">
       {showsPlaceholder && (
@@ -114,6 +134,11 @@ export function ComposerTextBox(props: {
         data-account-id={props.accountId}
         role="textbox"
         aria-multiline="true"
+        aria-autocomplete={mentions !== undefined ? "list" : undefined}
+        aria-controls={hasMentionOptions ? mentions.listId : undefined}
+        aria-activedescendant={
+          hasMentionOptions ? `${mentions.listId}-${String(mentions.activeIndex)}` : undefined
+        }
         aria-label={props.label}
         aria-disabled={isDisabled}
         tabIndex={isDisabled ? -1 : 0}

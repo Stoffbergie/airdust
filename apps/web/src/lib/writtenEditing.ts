@@ -21,7 +21,8 @@ function change(command: string, value?: string): boolean {
   return document.execCommand(command, false, value);
 }
 
-function rangeIn(box: HTMLElement): Range | undefined {
+/** What is selected in a text box, or where the cursor is. */
+export function selectionIn(box: HTMLElement): Range | undefined {
   const selection = window.getSelection();
   const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
   return range !== undefined && box.contains(range.commonAncestorContainer) ? range : undefined;
@@ -40,13 +41,24 @@ function selectRange(range: Range): void {
   selection?.addRange(range);
 }
 
+/** Puts the cursor behind a name that was clicked: nothing can be typed inside of it. */
+export function leaveMention(box: HTMLElement): void {
+  const node = selectionIn(box)?.commonAncestorContainer;
+  const element = node instanceof Element ? node : node?.parentElement;
+  const mention = element?.closest("[data-mention]");
+  if (!(mention instanceof HTMLElement)) return;
+  const behind = document.createRange();
+  behind.setStartAfter(mention);
+  selectRange(behind);
+}
+
 /**
  * Gives a text box the keyboard, with the cursor where it was or at the end of the text. One that
  * has it is left alone: selecting again would turn off a format chosen for what is typed next.
  */
 function focusTextBox(box: HTMLElement | null): void {
   if (box === null || box === document.activeElement) return;
-  const range = rangeIn(box)?.cloneRange();
+  const range = selectionIn(box)?.cloneRange();
   box.focus();
   if (range === undefined) moveCursorToEnd(box);
   else selectRange(range);
@@ -54,7 +66,7 @@ function focusTextBox(box: HTMLElement | null): void {
 
 /** The formats the text at the cursor has. The line under a link does not count as one. */
 export function readActiveFormats(box: HTMLElement | null): ReadonlyArray<TextFormat> {
-  const range = box === null ? undefined : rangeIn(box);
+  const range = box === null ? undefined : selectionIn(box);
   if (range === undefined) return [];
   const { startContainer: node } = range;
   const element = node instanceof Element ? node : node.parentElement;
@@ -120,7 +132,7 @@ export function keepSelection(box: HTMLElement | null): {
   readonly text: string;
   readonly restore: () => void;
 } {
-  const range = box === null ? undefined : rangeIn(box)?.cloneRange();
+  const range = box === null ? undefined : selectionIn(box)?.cloneRange();
   const startNode = range?.startContainer;
   return {
     text: range?.toString() ?? "",
@@ -135,7 +147,7 @@ export function keepSelection(box: HTMLElement | null): {
 
 /** Turns a dash typed at the start of a line into a list. */
 export function startListAfterDash(box: HTMLElement): boolean {
-  const range = rangeIn(box);
+  const range = selectionIn(box);
   const node = range?.startContainer;
   if (range?.collapsed !== true || !(node instanceof Text) || node.data !== "-") return false;
   const line = node.parentElement?.closest("div, li, blockquote");

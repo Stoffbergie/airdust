@@ -134,7 +134,10 @@ async function postTeamsMessageDirect(
         amsreferences: args.pictures.ids,
         clientmessageid: args.clientMessageId,
         imdisplayname: session.displayName,
-        properties: { importance: "", ...(mentions.length > 0 && { mentions }) },
+        properties: {
+          importance: "",
+          ...(mentions.length > 0 && { mentions: JSON.stringify(mentions) }),
+        },
       }),
     },
     deps?.fetchImpl ?? fetch,
