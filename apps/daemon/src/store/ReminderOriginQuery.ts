@@ -11,12 +11,13 @@ import {
 import {
   messageIdForms,
   shownFolderMessageId,
+  shownMessageId,
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
 import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { queryItemAttachments, readLiveBody } from "./MailThreadMessages.ts";
-import { resolveItemId } from "./OpenedItemQuery.ts";
+import { findNamedItemId, resolveItemId } from "./OpenedItemQuery.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { findMessageLink, type LinkedMessage } from "./reminderLinks.ts";
@@ -106,51 +107,92 @@ function toFolderOrigin(db: DatabaseSync, env: MailEnvelopeRecord): ReminderOrig
 }
 
 /**
- * Finds a mail that Airdust does not keep in Apple Mail, outside its trash, junk and drafts and the
- * conversations deleted in Airdust. The newest one, when several have the same Message-ID.
+ * The origin among copies from Apple Mail's index: the newest one that is only in Apple Mail, or
+ * nothing when it was deleted in Airdust.
  */
-function readFolderOrigin(
+function readCopyOrigin(
   db: DatabaseSync,
-  messageId: string,
-  isMeant: (env: MailEnvelopeRecord) => boolean = () => true,
+  copies: ReadonlyArray<MailEnvelopeRecord>,
 ): ReminderOriginView | undefined {
+  const newestFirst = copies.toSorted((a, b) => b.dateReceivedMs - a.dateReceivedMs);
+  const isDeleted = readDeletedCheck({ db });
+  const newest = newestFirst.find((mail) => !isDeleted(mail));
+  return newest === undefined ? undefined : toFolderOrigin(db, newest);
+}
+
+/** The copies of a mail in Apple Mail in the accounts that are on, found through its own index. */
+function readShownCopies(db: DatabaseSync, messageId: string): ReadonlyArray<MailEnvelopeRecord> {
   const accounts = sqlAll<{ readonly id: string }>(db, `SELECT id FROM accounts WHERE enabled = 1`);
   const enabled = new Set(accounts.map(({ id }) => id));
-  const isDeleted = readDeletedCheck({ db });
-  const env = readMailByMessageId(messageId)
-    .filter((mail) => enabled.has(mail.accountId) && isMeant(mail) && !isDeleted(mail))
-    .toSorted((a, b) => b.dateReceivedMs - a.dateReceivedMs)
-    .at(0);
-  return env === undefined ? undefined : toFolderOrigin(db, env);
+  return readMailByMessageId(messageId).filter((mail) => enabled.has(mail.accountId));
+}
+
+interface StoredCopyRow extends StoredMailIdentity {
+  readonly id: string;
+  readonly thread_id: string;
+  readonly is_shown: number;
+}
+
+/** The stored copies of a mail in the accounts that are on: first the shown ones, then the newest. */
+function readStoredCopies(db: DatabaseSync, messageId: string): ReadonlyArray<StoredCopyRow> {
+  return sqlAll<StoredCopyRow>(
+    db,
+    `SELECT i.id, i.thread_id, i.external_id, i.account_id, i.global_key, i.sender_email,
+            i.created_at, ${IS_SHOWN_SQL} AS is_shown
+     FROM items i
+     WHERE i.source = 'mail' AND i.global_key IN (?, ?) AND ${IS_ACCOUNT_ON_SQL}
+     ORDER BY is_shown DESC, i.created_at DESC, i.id`,
+    ...messageIdForms(messageId),
+  );
+}
+
+/**
+ * A mail by its Message-ID. What Airdust keeps comes first, so it is also found while Apple Mail's
+ * index cannot be read, and stays gone when it was deleted in Airdust. When `requireSingleThread`
+ * is set, matching copies across multiple conversations are refused rather than picking
+ * arbitrarily.
+ */
+function readMailOrigin(
+  db: DatabaseSync,
+  messageId: string,
+  options?: {
+    readonly isMeant?: (shownId: string) => boolean;
+    readonly requireSingleThread?: boolean;
+  },
+): ReminderOriginView | undefined {
+  const isMeant = options?.isMeant ?? (() => true);
+  const matched = readStoredCopies(db, messageId).filter((row) => isMeant(shownMessageId(row)));
+  if (matched.length > 0) {
+    if (options?.requireSingleThread && new Set(matched.map((row) => row.thread_id)).size > 1) {
+      return undefined;
+    }
+    const [first] = matched;
+    return first?.is_shown === 1 ? readStoredOrigin(db, first.id) : undefined;
+  }
+  const copies = readShownCopies(db, messageId);
+  return readCopyOrigin(
+    db,
+    copies.filter((mail) => isMeant(shownFolderMessageId(mail))),
+  );
 }
 
 /** The very message a reminder was made from, or nothing when that one is gone or deleted. */
 function readLinkedOrigin(db: DatabaseSync, link: ReminderLink): ReminderOriginView | undefined {
-  const itemId = resolveItemId(db, link.itemId);
+  const itemId = findNamedItemId(db, link.itemId);
   const isStored = sqlGet(db, `SELECT 1 FROM items WHERE id = ?`, itemId ?? "") !== undefined;
   if (itemId !== undefined && isStored) return readStoredOrigin(db, itemId);
-  if (link.messageId === null) return undefined;
-  return readFolderOrigin(db, link.messageId, (env) =>
-    isSameShownMessage(shownFolderMessageId(env), link.itemId),
-  );
-}
-
-/** The mail of a link in the notes, one of them when several accounts have it. */
-function readMailLinkOrigin(db: DatabaseSync, messageId: string): ReminderOriginView | undefined {
-  const copies = sqlAll<{ readonly id: string; readonly is_shown: number }>(
-    db,
-    `SELECT i.id, ${IS_SHOWN_SQL} AS is_shown FROM items i
-     WHERE i.source = 'mail' AND i.global_key IN (?, ?) AND ${IS_ACCOUNT_ON_SQL}
-     ORDER BY is_shown DESC, i.created_at DESC, i.id LIMIT 1`,
-    ...messageIdForms(messageId),
-  );
-  const [copy] = copies;
-  if (copy === undefined) return readFolderOrigin(db, messageId);
-  return copy.is_shown === 1 ? readStoredOrigin(db, copy.id) : undefined;
+  if (link.messageId === null) {
+    const resolvedId = resolveItemId(db, link.itemId);
+    return resolvedId === undefined ? undefined : readStoredOrigin(db, resolvedId);
+  }
+  return readMailOrigin(db, link.messageId, {
+    isMeant: (shownId) => isSameShownMessage(shownId, link.itemId),
+    requireSingleThread: true,
+  });
 }
 
 function readNotesOrigin(db: DatabaseSync, link: LinkedMessage): ReminderOriginView | undefined {
-  if (link.source === "mail") return readMailLinkOrigin(db, link.messageId);
+  if (link.source === "mail") return readMailOrigin(db, link.messageId);
   const message = sqlGet<{ readonly id: string }>(
     db,
     `SELECT i.id FROM items i JOIN containers c ON c.id = i.container_id
@@ -165,7 +207,8 @@ function readNotesOrigin(db: DatabaseSync, link: LinkedMessage): ReminderOriginV
 
 /**
  * The message or note a shown reminder came from. Known when the reminder was made from it in
- * Airdust or when its notes hold a link to it, never guessed from the words.
+ * Airdust or when its notes hold a link to it, never guessed from the words. It is asked for after
+ * every change in the store, so it never goes through all stored mail.
  */
 export function queryReminderOrigin(
   db: DatabaseSync,
