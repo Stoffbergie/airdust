@@ -1,13 +1,95 @@
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { ArrowUpRight, Download, X } from "lucide-react";
+import { ArrowUpRight, Check, Download, X } from "lucide-react";
 import { useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
+import { cancelFile, type FileTransfer, useFileTransfer } from "../lib/fileTransfers.ts";
 import { FileName } from "./ui/file-name.tsx";
+
+const PILL_BUTTON =
+  "ml-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11.5px] font-medium hover:bg-white/25";
+
+function describeLightboxSave(
+  name: string,
+  transfer: FileTransfer | undefined,
+): { readonly text: string; readonly label: string; readonly title: string } {
+  if (transfer?.state === "running") {
+    if (transfer.action !== "save") {
+      return {
+        text: "Save",
+        label: `Wait for ${name} to finish opening`,
+        title: "Wait for file to finish opening",
+      };
+    }
+    return {
+      text: "Cancel",
+      label: `Stop downloading ${name}`,
+      title: "Stop downloading",
+    };
+  }
+  if (transfer?.state === "saved") {
+    const confirmed = transfer.isConfirmed;
+    return {
+      text: confirmed ? "Saved" : "Started",
+      label: confirmed ? `Saved ${name} to Downloads` : `Download started for ${name}`,
+      title: confirmed ? "Saved to Downloads" : "Download started",
+    };
+  }
+  if (transfer?.state === "failed" && transfer.action === "save") {
+    return { text: "Retry", label: `Retry downloading ${name}`, title: "Couldn’t download" };
+  }
+  return { text: "Save", label: `Save ${name}`, title: "Save" };
+}
+
+function LightboxSaveIcon(props: { readonly transfer: FileTransfer | undefined }) {
+  if (props.transfer?.state === "running" && props.transfer.action === "save") {
+    return <X size={11.5} />;
+  }
+  if (props.transfer?.state === "saved") return <Check size={11.5} />;
+  return <Download size={11.5} />;
+}
+
+function LightboxSaveButton(props: {
+  readonly itemId: string;
+  readonly att: AttachmentView;
+  readonly onSave: () => void;
+}) {
+  const ref = { itemId: props.itemId, partId: props.att.id };
+  const transfer = useFileTransfer(ref);
+  const copy = describeLightboxSave(props.att.name, transfer);
+  const isSaving = transfer?.state === "running" && transfer.action === "save";
+  const isOpening = transfer?.state === "running" && transfer.action === "open";
+  const isSaved = transfer?.state === "saved";
+
+  const handleClick = () => {
+    if (isSaving) cancelFile(ref);
+    else if (!isSaved && !isOpening) props.onSave();
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={isOpening}
+        aria-label={copy.label}
+        title={copy.title}
+        onClick={handleClick}
+        className={`${PILL_BUTTON} disabled:cursor-not-allowed disabled:opacity-45`}
+      >
+        <LightboxSaveIcon transfer={transfer} />
+        <span>{copy.text}</span>
+      </button>
+      <span role="status" aria-live="polite" className="sr-only">
+        {isSaved ? copy.label : ""}
+      </span>
+    </>
+  );
+}
 
 /** Fullscreen top-layer lightbox for viewing downloaded image attachments. */
 export function MailImageLightbox(props: {
+  readonly itemId: string;
   readonly src: string;
   readonly att: AttachmentView;
   readonly onSave?: (() => void) | undefined;
@@ -16,6 +98,8 @@ export function MailImageLightbox(props: {
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const hasFailed = failedSrc === props.src;
+  const isDownloading =
+    useFileTransfer({ itemId: props.itemId, partId: props.att.id })?.state === "running";
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogBackdrop className="airdust-backdrop-enter fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px]" />
@@ -45,20 +129,15 @@ export function MailImageLightbox(props: {
             <FileName name={props.att.name} className="max-w-[280px] font-medium" />
             <span className="text-white/65 tabular-nums">{props.att.sizeLabel}</span>
             {props.onSave !== undefined && (
-              <button
-                type="button"
-                onClick={props.onSave}
-                className="ml-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11.5px] font-medium hover:bg-white/25"
-              >
-                <Download size={11.5} />
-                <span>Save</span>
-              </button>
+              <LightboxSaveButton itemId={props.itemId} att={props.att} onSave={props.onSave} />
             )}
-            {props.onSave === undefined && props.onOpenExternal !== undefined && (
+            {props.onOpenExternal !== undefined && (
               <button
                 type="button"
+                disabled={isDownloading}
+                title={isDownloading ? "Wait for the download to finish" : undefined}
                 onClick={props.onOpenExternal}
-                className="ml-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11.5px] font-medium hover:bg-white/25"
+                className={`${PILL_BUTTON} disabled:cursor-not-allowed disabled:opacity-45`}
               >
                 <ArrowUpRight size={11.5} />
                 <span>Open</span>

@@ -5,17 +5,24 @@ import { readMailAttachmentBytes } from "../adapters/mail/attachmentReader.ts";
 import { isChatItem } from "../store/chatFiles.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { findChatFile, serveChatFile } from "./chatFileHttp.ts";
-import { buildFileHeaders } from "./fileHeaders.ts";
+import { buildFileHeaders, isPdfMimeType, isShownByWindow } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
 
-const SAFE_INLINE_IMAGE_MIME = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/jpg",
-  "image/gif",
-  "image/webp",
-  "image/avif",
-]);
+const PDF_START = "%PDF-";
+const PDF_END = "%%EOF";
+/** Readers accept a PDF header or trailer within 1 KB of the start or end of the file. */
+const PDF_MARKER_WINDOW = 1024;
+
+/** Whether the window may show a file itself: a picture, video or sound, or what really is a PDF. */
+function canShowInline(mimeType: string, bytes: Buffer): boolean {
+  if (isShownByWindow(mimeType)) return true;
+  if (!isPdfMimeType(mimeType)) return false;
+  const tailStart = Math.max(0, bytes.length - PDF_MARKER_WINDOW);
+  return (
+    bytes.subarray(0, PDF_MARKER_WINDOW).includes(PDF_START) &&
+    bytes.subarray(tailStart).includes(PDF_END)
+  );
+}
 
 function parseAttachmentRoute(
   pathname: string,
@@ -29,6 +36,43 @@ function parseAttachmentRoute(
   } catch {
     return { error: "Malformed attachment identifier" };
   }
+}
+
+/** The part a player asks for when somebody jumps ahead, or nothing when it wants it all. */
+function readRange(
+  header: string | undefined,
+  size: number,
+): { readonly start: number; readonly end: number } | "invalid" | undefined {
+  if (header === undefined || !header.startsWith("bytes=")) return undefined;
+  const [, from = "", to = ""] = /^bytes=(\d*)-(\d*)$/.exec(header) ?? [];
+  if (from === "" && to === "") return undefined;
+  if (size === 0) return "invalid";
+  const start = from === "" ? Math.max(0, size - Number(to)) : Number(from);
+  const end = from === "" || to === "" ? size - 1 : Math.min(Number(to), size - 1);
+  return start <= end && start < size ? { start, end } : "invalid";
+}
+
+function sendBytes(
+  bytes: Buffer,
+  headers: Record<string, string>,
+  { req, res }: { readonly req: NodeHttp.IncomingMessage; readonly res: NodeHttp.ServerResponse },
+): void {
+  const range = readRange(req.headers.range, bytes.length);
+  if (range === "invalid") {
+    res.writeHead(416, { "content-range": `bytes */${String(bytes.length)}` }).end();
+    return;
+  }
+  const sent = range === undefined ? bytes : bytes.subarray(range.start, range.end + 1);
+  const partHeaders = range && {
+    "content-range": `bytes ${String(range.start)}-${String(range.end)}/${String(bytes.length)}`,
+  };
+  res.writeHead(range === undefined ? 200 : 206, {
+    ...headers,
+    ...partHeaders,
+    "accept-ranges": "bytes",
+    "content-length": String(sent.length),
+  });
+  res.end(sent);
 }
 
 /** Sends one attachment of a mail or a chat message with non-executable headers. */
@@ -60,17 +104,13 @@ export function serveAttachmentHttpRequest(
       return;
     }
     const mimeLower = attachment.mimeType.toLowerCase();
-    const serveInline =
-      parsedUrl.searchParams.get("inline") === "1" && SAFE_INLINE_IMAGE_MIME.has(mimeLower);
-    res.writeHead(200, {
-      ...buildFileHeaders({
-        filename: attachment.filename,
-        mimeType: mimeLower,
-        isInline: serveInline,
-      }),
-      "content-length": String(attachment.bytes.length),
-    });
-    res.end(attachment.bytes);
+    const isInline = parsedUrl.searchParams.get("inline") === "1";
+    if (isInline && !canShowInline(mimeLower, attachment.bytes)) {
+      sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
+      return;
+    }
+    const { filename, bytes } = attachment;
+    sendBytes(bytes, buildFileHeaders({ filename, mimeType: mimeLower, isInline }), { req, res });
   } catch {
     if (!res.headersSent) {
       sendJson(res, 500, { ok: false, error: "Attachment read failed" });
