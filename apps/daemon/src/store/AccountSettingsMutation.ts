@@ -1,4 +1,5 @@
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { clearSourceOff, rememberLastAccount, syncSampleCalendarTones } from "./SourceSwitches.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 function resolveNextMetaJson(existingJson: string, icon: string | undefined): string {
@@ -32,6 +33,11 @@ export function updateAccountSettings(
   const nextLabel =
     (input.label !== undefined ? input.label.trim() : existing.label) || existing.label;
   const nextMetaJson = resolveNextMetaJson(existing.meta_json, input.icon);
+  if (input.enabled === false) rememberLastAccount(store, input.accountId);
+  if (input.enabled === true) clearSourceOff(store, input.accountId);
+  if (typeof input.enabled === "boolean") {
+    syncSampleCalendarTones(store, [[input.accountId, input.enabled]]);
+  }
   store.db
     .prepare(`UPDATE accounts SET enabled = ?, label = ?, meta_json = ? WHERE id = ?`)
     .run(nextEnabled, nextLabel, nextMetaJson, input.accountId);

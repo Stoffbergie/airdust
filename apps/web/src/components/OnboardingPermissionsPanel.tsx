@@ -1,18 +1,18 @@
 import { Calendar, CheckCircle2, HardDrive, RefreshCw, RotateCw, ShieldAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
   isDesktopHost,
   openDesktopSystemSettings,
   relaunchDesktopApp,
 } from "../lib/desktopHost.ts";
+import { usePermissionChecks } from "../lib/usePermissionChecks.ts";
 import type { SystemPermissionsState } from "../lib/workspaceTypes.ts";
 import { SourceSetupShell } from "./SourceSetupShell.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
 interface OnboardingPermissionsPanelProps {
   readonly permissions: SystemPermissionsState;
-  readonly fromSettings?: boolean | undefined;
   readonly onRecheckPermissions: () => Promise<void>;
   readonly onAskForCalendar: () => Promise<void>;
   readonly onContinue: () => void;
@@ -124,25 +124,17 @@ function PermissionsListCard(props: {
 /** Real macOS TCC onboarding screen for Full Disk Access and Apple Calendar permissions. */
 export function OnboardingPermissionsPanel({
   permissions,
-  fromSettings = false,
   onRecheckPermissions,
   onAskForCalendar,
   onContinue,
   onSkip,
 }: OnboardingPermissionsPanelProps) {
   const [checking, setChecking] = useState(false);
-  const fdaGranted = permissions.fullDiskAccess !== "denied";
-  const calGranted =
-    permissions.calendar === "granted" || permissions.calendar === "not_applicable";
+  const { canReadFiles: fdaGranted, canReadCalendars: calGranted } = usePermissionChecks(
+    { permissions, recheckPermissions: onRecheckPermissions },
+    { pollUnknownCalendar: true },
+  );
   const allGranted = fdaGranted && calGranted;
-
-  useEffect(() => {
-    if (allGranted) return;
-    const timer = window.setInterval(() => {
-      void onRecheckPermissions();
-    }, 2500);
-    return () => window.clearInterval(timer);
-  }, [allGranted, onRecheckPermissions]);
 
   const handleRecheck = async () => {
     setChecking(true);
@@ -154,7 +146,7 @@ export function OnboardingPermissionsPanel({
   };
 
   return (
-    <SourceSetupShell stepIndex={fromSettings ? undefined : 0}>
+    <SourceSetupShell stepIndex={0}>
       <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.025em] text-ink">
         Grant macOS permissions
       </h1>
@@ -190,10 +182,10 @@ export function OnboardingPermissionsPanel({
 
       <div className="mt-auto flex items-center justify-between pt-5">
         <ActionButton tone="ghost" size="md" onClick={onSkip}>
-          {fromSettings ? "Close" : "Skip setup"}
+          Skip setup
         </ActionButton>
         <ActionButton tone="primary" size="lg" onClick={onContinue}>
-          {fromSettings ? "Configure sources" : "Continue to sources"}
+          Continue to sources
         </ActionButton>
       </div>
     </SourceSetupShell>

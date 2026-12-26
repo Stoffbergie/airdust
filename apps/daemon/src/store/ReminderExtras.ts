@@ -29,7 +29,11 @@ export function queryReminderSteps(
 }
 
 function requireReminder(store: StoreDb, reminderId: string): void {
-  const row = sqlGet(store.db, `SELECT 1 FROM reminders_index WHERE id = ?`, reminderId);
+  const row = sqlGet(
+    store.db,
+    `SELECT 1 FROM reminders_index WHERE id = ? AND is_included = 1`,
+    reminderId,
+  );
   if (row === undefined) throw new Error("This reminder is no longer in Apple Reminders");
 }
 

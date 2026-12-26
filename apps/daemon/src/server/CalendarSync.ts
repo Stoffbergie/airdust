@@ -161,7 +161,8 @@ export class CalendarSync {
     if (near !== undefined) this.recordHealth(near);
   }
 
-  private refreshInvites(): void {
+  /** Rebuilds calendar invite rows in the inbox after calendars are switched on or off. */
+  refreshInvites(): void {
     if (!this.stopped && refreshInviteInbox(this.options.store, Date.now())) {
       this.options.onChanged();
     }

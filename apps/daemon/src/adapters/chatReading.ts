@@ -4,6 +4,7 @@ import { SHOWN_IN_CHANNEL_SQL } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { syncChatConversation } from "./chatAccountSync.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
+import { isChatContainerActive } from "./chatContainerStore.ts";
 import { refreshChatUnread, storeChatPage, storeChatThread } from "./chatConversationSync.ts";
 import type {
   ChatConversationRef,
@@ -28,11 +29,21 @@ export function toConversationRef(listed: ListedChatConversation): ChatConversat
   };
 }
 
-/** Finds a conversation that can be reached now, or nothing while its account is paused. */
-export function findUsableConversation(containerId: string): ReachableChatConversation | undefined {
+/**
+ * Finds a conversation that can be reached now, or nothing while its account is paused or switched
+ * off in Settings.
+ */
+export function findUsableConversation(
+  containerId: string,
+  store: StoreDb,
+): ReachableChatConversation | undefined {
   const conversation = findReachableChatConversation(containerId);
   if (conversation === undefined) return undefined;
-  return isChatAccountPaused(conversation.driver.accountId) ? undefined : conversation;
+  if (isChatAccountPaused(conversation.driver.accountId)) return undefined;
+  if (!isChatContainerActive(store, conversation.driver.accountId, containerId)) {
+    return undefined;
+  }
+  return conversation;
 }
 
 function readNewestMessage(store: StoreDb, containerId: string): ChatPosition | undefined {
@@ -60,7 +71,7 @@ const WHOLE_THREAD: ChatRefresh = { changed: false, completeFromMs: 0 };
 /** Downloads the conversation the person just opened. */
 export async function refreshOpenedChat(store: StoreDb, containerId: string): Promise<ChatRefresh> {
   noteChatConversationOpened(containerId);
-  const conversation = findUsableConversation(containerId);
+  const conversation = findUsableConversation(containerId, store);
   if (conversation === undefined) return NOT_REFRESHED;
   const refresh = await syncChatConversation(store, conversation.driver, conversation.listed);
   if (refresh.changed) store.bumpRevision();
@@ -74,10 +85,12 @@ async function downloadThread(
   fetchThread: NonNullable<ChatDriver["fetchThread"]>,
 ): Promise<ChatRefresh> {
   const { accountId } = driver;
+  if (!isChatContainerActive(store, accountId, channelId)) return NOT_REFRESHED;
   const root = findChatThreadRoot(store, { channelId, accountId, parentId });
   if (root === undefined) return NOT_REFRESHED;
   if (root.length === 0) return WHOLE_THREAD;
   const page = await fetchThread(toConversationRef(listed), root);
+  if (!isChatContainerActive(store, accountId, channelId)) return NOT_REFRESHED;
   const changed = storeChatThread(store, driver, { listed, page });
   if (changed) store.bumpRevision();
   return { changed, completeFromMs: page.completeFromMs };
@@ -89,7 +102,7 @@ export async function refreshOpenedThread(
   containerId: string,
   parentId: string,
 ): Promise<ChatRefresh> {
-  const conversation = findUsableConversation(containerId);
+  const conversation = findUsableConversation(containerId, store);
   if (conversation === undefined) awaitChatConversation(containerId);
   if (conversation === undefined || parentId.startsWith("msg-local-")) return NOT_REFRESHED;
   const { fetchThread } = conversation.driver;
@@ -106,7 +119,7 @@ export async function readChatAgain(
   containerId: string,
   parentId: string | undefined,
 ): Promise<ChatRefresh> {
-  const conversation = findUsableConversation(containerId);
+  const conversation = findUsableConversation(containerId, store);
   if (conversation === undefined) return NOT_REFRESHED;
   const { driver, listed } = conversation;
   const fetchThread = driver.fetchThread ?? driver.fetchOldThread;
@@ -127,7 +140,7 @@ export async function refreshThreadStart(
   containerId: string,
   parentId: string,
 ): Promise<ChatRefresh> {
-  const conversation = findUsableConversation(containerId);
+  const conversation = findUsableConversation(containerId, store);
   if (conversation === undefined) return NOT_REFRESHED;
   const start = sqlGet<{ readonly created_at: number }>(
     store.db,
@@ -152,15 +165,17 @@ export function retryOpenedThreadLater(containerId: string, err: unknown): boole
 
 /** Downloads messages from before the oldest one shown, and returns whether anything changed. */
 export async function loadOlderChatMessages(store: StoreDb, containerId: string): Promise<boolean> {
-  const conversation = findUsableConversation(containerId);
-  if (conversation === undefined) {
+  const conversation = findReachableChatConversation(containerId);
+  if (conversation === undefined || isChatAccountPaused(conversation.driver.accountId)) {
     throw new Error("Earlier messages are only available while Airdust is connected.");
   }
   const { driver, listed } = conversation;
+  if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
   const fromMs = readChatContainerMeta(store, containerId).completeFromMs;
   if (fromMs === undefined) return (await refreshOpenedChat(store, containerId)).changed;
   if (fromMs === 0) return false;
   const page = await driver.fetchOlderMessages(toConversationRef(listed), { ms: fromMs });
+  if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
   const changed = storeChatPage(store, driver, { listed, page, olderThanMs: fromMs });
   if (changed) store.bumpRevision();
   return changed;
@@ -184,7 +199,7 @@ export function markChatRead(store: StoreDb, containerId: string, nowMs: number)
 
 /** Marks a conversation read in Teams or Slack too, unless it already is. */
 export async function markProviderChatRead(store: StoreDb, containerId: string): Promise<void> {
-  const conversation = findUsableConversation(containerId);
+  const conversation = findUsableConversation(containerId, store);
   const newest = readNewestMessage(store, containerId);
   if (conversation === undefined || newest === undefined) return;
   const { providerReadMs, sentReadMs } = readChatContainerMeta(store, containerId);

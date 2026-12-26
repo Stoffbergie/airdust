@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
-import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
+import type { ConfiguredSourceId, SourceConfigMap, SourceConfigPatch } from "@airdust/contracts";
 
 import {
   DRAFTING_GROUP,
@@ -13,6 +13,8 @@ import {
 } from "./AgentConnectionQueries.ts";
 import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { applySourceSideEffects, mergeSourceSection } from "./SourceConfigSideEffects.ts";
+import { writeSourceConfigs } from "./SourceSwitches.ts";
 import { hashBearerToken, type StoreDb } from "./StoreDb.ts";
 
 function loadConnectionRow(store: StoreDb, agentId: string): SignedConnectionRow {
@@ -191,102 +193,20 @@ export function connectNewAgent(
   return { agentId: id, token: rawToken };
 }
 
-function applyChannelToggles(
-  store: StoreDb,
-  entries: ReadonlyArray<readonly [string, boolean]>,
-): void {
-  const stmt = store.db.prepare(`UPDATE containers SET is_included = ? WHERE id = ?`);
-  for (const [id, enabled] of entries) {
-    stmt.run(enabled ? 1 : 0, id);
-  }
-}
-
-/** Drops what the mail sync noted by itself, not the user, to keep a conversation in the inbox. */
-function forgetKeptOpenMail(store: StoreDb): void {
-  store.db
-    .prepare(
-      `DELETE FROM local_triage_intent
-       WHERE inbox_id LIKE 'mail:%' AND state = 'open' AND updated_at = seen_arrived_at
-         AND unread_override IS NULL AND flagged_override IS NULL`,
-    )
-    .run();
-}
-
-function applyMailConfigChanges(
-  store: StoreDb,
-  nextMail: SourceConfigMap["mail"],
-  startModeChanged: boolean,
-  applyLegacyAccountBuckets: boolean,
-): void {
-  if (applyLegacyAccountBuckets) {
-    const workMarkedPersonal = nextMail.workLabel.trim().toLowerCase() === "personal";
-    store.db
-      .prepare(
-        `UPDATE accounts SET enabled = ?, label = ?, is_personal = ? WHERE source = 'mail' AND is_personal = 0`,
-      )
-      .run(nextMail.workEnabled ? 1 : 0, nextMail.workLabel, workMarkedPersonal ? 1 : 0);
-    store.db
-      .prepare(
-        `UPDATE accounts SET enabled = ?, label = ? WHERE source = 'mail' AND is_personal = 1`,
-      )
-      .run(nextMail.personalEnabled ? 1 : 0, nextMail.personalLabel);
-  }
-  if (startModeChanged && nextMail.startMode === "zero") {
-    store.db
-      .prepare(
-        `INSERT INTO sync_cursors(account_id, container_id, cursor_value, updated_at)
-         VALUES ('mail:config', 'start_cutoff', ?, ?)
-         ON CONFLICT(account_id, container_id) DO UPDATE SET cursor_value = excluded.cursor_value, updated_at = excluded.updated_at`,
-      )
-      .run(String(Date.now()), Date.now());
-    forgetKeptOpenMail(store);
-  }
-}
-
-/** Persists validated source configuration and updates account/channel inclusion in SQLite. */
+/** Persists the changed source settings and updates account/channel inclusion in SQLite. */
 export function saveSourceConfig<K extends ConfiguredSourceId>(
   store: StoreDb,
   sourceId: K,
-  patch: SourceConfigMap[K],
+  patch: SourceConfigPatch<K>,
   mode: "live" | "local-fixtures" = "local-fixtures",
 ): void {
   if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
     throw new Error(`Invalid source config patch for ${sourceId}`);
   }
   const existing = querySourceConfigs(store.db);
-  const mergedSection = { ...existing[sourceId], ...patch };
+  const mergedSection = mergeSourceSection(existing[sourceId], patch);
   const next: SourceConfigMap = { ...existing, [sourceId]: mergedSection };
-  store.db
-    .prepare(
-      `INSERT INTO source_settings(id, config_json, updated_at) VALUES ('default', ?, ?)
-       ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at`,
-    )
-    .run(JSON.stringify(next), Date.now());
-
-  if (sourceId === "mail") {
-    applyMailConfigChanges(
-      store,
-      next.mail,
-      existing.mail.startMode !== next.mail.startMode,
-      mode === "local-fixtures",
-    );
-  } else if (sourceId === "teams") {
-    applyChannelToggles(store, [
-      ["product-launch", next.teams.channels.launch],
-      ["architecture", next.teams.channels.arch],
-      ["design-crit", next.teams.channels.crit],
-      ["release-ops", next.teams.channels.ops],
-    ]);
-  } else if (sourceId === "slack") {
-    if (mode === "local-fixtures") {
-      store.db
-        .prepare(`UPDATE accounts SET enabled = ? WHERE source = 'slack'`)
-        .run(next.slack.connected ? 1 : 0);
-    }
-    applyChannelToggles(store, [
-      ["slack-engineering", next.slack.connected && next.slack.channels.engineering],
-      ["slack-design", next.slack.connected && next.slack.channels.design],
-    ]);
-  }
+  writeSourceConfigs(store, next);
+  applySourceSideEffects(store, { sourceId, patch, existing, next, mode });
   store.bumpRevision();
 }

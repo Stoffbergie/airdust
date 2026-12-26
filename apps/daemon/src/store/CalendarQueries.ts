@@ -214,7 +214,7 @@ export function queryCalendarEvents(
     readonly rangeEndMs: number;
     readonly nowMs: number;
     readonly useUtc?: boolean | undefined;
-    readonly enabledTones?: ReadonlyArray<CalendarTone>;
+    readonly enabledTones?: ReadonlyArray<CalendarTone> | undefined;
     readonly enabledAccountIds?: ReadonlySet<string> | undefined;
     readonly disabledAccountIds?: ReadonlySet<string> | undefined;
   },
@@ -225,8 +225,11 @@ export function queryCalendarEvents(
     .map((row) => mapCalendarRow(row, options.nowMs, useUtc))
     .filter((event) => {
       if (options.disabledAccountIds?.has(event.accountId) === true) return false;
-      if (options.enabledAccountIds !== undefined) {
-        return options.enabledAccountIds.has(event.accountId);
+      if (
+        options.enabledAccountIds !== undefined &&
+        !options.enabledAccountIds.has(event.accountId)
+      ) {
+        return false;
       }
       return options.enabledTones === undefined || options.enabledTones.includes(event.calendarId);
     });

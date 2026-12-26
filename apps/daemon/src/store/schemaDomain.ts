@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS local_triage_intent (
   snooze_event_ref TEXT,
   updated_at INTEGER NOT NULL,
   seen_arrived_at INTEGER,
+  seen_due_at INTEGER,
   woke_at INTEGER
 );
 
@@ -165,7 +166,9 @@ CREATE TABLE IF NOT EXISTS reminders_index (
   provider_rev TEXT NOT NULL DEFAULT '1',
   is_all_day INTEGER NOT NULL DEFAULT 0,
   notes TEXT NOT NULL DEFAULT '',
-  completed_at INTEGER
+  completed_at INTEGER,
+  is_included INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS reminder_steps (

@@ -62,6 +62,7 @@ const SEND_FAILURES: Record<string, string> = {
   sent_not_readable: "Airdust could not look in Sent.",
   "error:sending_off": "Sending was turned off before this went out.",
   "error:account_disabled": "This account is turned off in Airdust.",
+  "error:channel_disabled": "This channel is turned off in Airdust.",
   "error:agent_revoked": "The connection that wrote this was revoked.",
   "error:agent_account_not_scoped":
     "The connection that wrote this may no longer use this account.",

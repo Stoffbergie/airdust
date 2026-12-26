@@ -54,32 +54,126 @@ function useRevisionRefresh(
   }, [busy, refresh, revision, watchTrim]);
 }
 
-function useKeptDataState(revision: number) {
+function shouldWatchTrim(view: KeptDataView): boolean {
+  const trimmingChats = !(view.range === "everything" && view.keepChats) && view.chatBytes > 0;
+  const clearingFiles = !view.keepFiles && view.fileBytes > 0;
+  return trimmingChats || clearingFiles;
+}
+
+interface KeptDataSetters {
+  readonly mountedRef: { readonly current: boolean };
+  readonly requestIdRef: { current: number };
+  readonly revisionRef: { readonly current: number };
+  readonly setKept: (view: KeptDataView) => void;
+  readonly setLoadFailed: (failed: boolean) => void;
+  readonly setBusy: (busy: boolean) => void;
+  readonly isWatchingTrim: boolean;
+  readonly onWatchTrimChange: (watching: boolean) => void;
+}
+
+function isTrimChangeRpc(rpc: {
+  readonly method: string;
+  readonly params: Record<string, unknown>;
+}): boolean {
+  if (rpc.method === "keptData.setRange" || rpc.method === "keptData.setKeepChats") return true;
+  return rpc.method === "keptData.setKeepFiles" && rpc.params["keepFiles"] === false;
+}
+
+async function commitKeptDataUpdate(
+  rpc: {
+    readonly method: string;
+    readonly params: Record<string, unknown>;
+    readonly fallback: string;
+  },
+  state: KeptDataSetters,
+): Promise<void> {
+  const reqId = ++state.requestIdRef.current;
+  const isTrimChange = isTrimChangeRpc(rpc);
+  const wasWatching = state.isWatchingTrim;
+  const isLatest = () => state.mountedRef.current && state.requestIdRef.current === reqId;
+  if (isTrimChange) state.onWatchTrimChange(true);
+  state.setBusy(true);
+  try {
+    const updated = await callDaemonRpc<KeptDataView>(rpc.method, rpc.params);
+    if (isLatest()) {
+      if (isTrimChange) state.onWatchTrimChange(shouldWatchTrim(updated));
+      state.setKept(updated);
+      state.setLoadFailed(false);
+    }
+  } catch (err) {
+    if (isTrimChange && isLatest()) state.onWatchTrimChange(wasWatching);
+    toastRpcError(err, rpc.fallback);
+  } finally {
+    if (state.mountedRef.current) state.setBusy(false);
+  }
+}
+
+function fetchKeptSizes(
+  state: Pick<
+    KeptDataSetters,
+    | "mountedRef"
+    | "requestIdRef"
+    | "revisionRef"
+    | "setKept"
+    | "setLoadFailed"
+    | "onWatchTrimChange"
+  >,
+  onDone?: () => void,
+): void {
+  const reqId = ++state.requestIdRef.current;
+  const startRevision = state.revisionRef.current;
+  void callDaemonRpc<KeptDataView>("keptData.get")
+    .then((view) => {
+      if (!state.mountedRef.current || state.requestIdRef.current !== reqId) return;
+      const clearingFiles = !view.keepFiles && view.fileBytes > 0;
+      const watching = shouldWatchTrim(view);
+      if (clearingFiles) {
+        state.onWatchTrimChange(true);
+      } else if (!watching) {
+        state.onWatchTrimChange(false);
+      }
+      state.setKept(view);
+      state.setLoadFailed(false);
+      if (watching && state.revisionRef.current !== startRevision) {
+        fetchKeptSizes(state);
+      }
+    })
+    .catch(() => {
+      if (state.mountedRef.current && state.requestIdRef.current === reqId) {
+        state.setLoadFailed(true);
+      }
+    })
+    .finally(() => {
+      if (state.mountedRef.current) onDone?.();
+    });
+}
+
+function useKeptDataState(options: {
+  readonly revision: number;
+  readonly isWatchingTrim: boolean;
+  readonly onWatchTrimChange: (watching: boolean) => void;
+}) {
+  const { revision, isWatchingTrim, onWatchTrimChange } = options;
   const [kept, setKept] = useState<KeptDataView | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [watchTrim, setWatchTrim] = useState(false);
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
+  const revisionRef = useRef(revision);
 
-  const loadSizes = useCallback((onDone?: () => void) => {
-    const reqId = requestIdRef.current + 1;
-    requestIdRef.current = reqId;
-    void callDaemonRpc<KeptDataView>("keptData.get")
-      .then((view) => {
-        if (!mountedRef.current || requestIdRef.current !== reqId) return;
-        setKept(view);
-        setLoadFailed(false);
-      })
-      .catch(() => {
-        if (!mountedRef.current || requestIdRef.current !== reqId) return;
-        setLoadFailed(true);
-      })
-      .finally(() => {
-        if (mountedRef.current) onDone?.();
-      });
-  }, []);
+  useEffect(() => {
+    revisionRef.current = revision;
+  }, [revision]);
+
+  const loadSizes = useCallback(
+    (onDone?: () => void) =>
+      fetchKeptSizes(
+        { mountedRef, requestIdRef, revisionRef, setKept, setLoadFailed, onWatchTrimChange },
+        onDone,
+      ),
+    [onWatchTrimChange],
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -89,32 +183,27 @@ function useKeptDataState(revision: number) {
     };
   }, [loadSizes]);
 
-  useRevisionRefresh(revision, watchTrim, busy, loadSizes);
+  useRevisionRefresh(revision, isWatchingTrim, busy, loadSizes);
 
   const retry = () => {
     setRetrying(true);
     loadSizes(() => setRetrying(false));
   };
 
-  const runUpdate = async (method: string, params: Record<string, unknown>, fallback: string) => {
-    const reqId = requestIdRef.current + 1;
-    requestIdRef.current = reqId;
-    setBusy(true);
-    try {
-      const updated = await callDaemonRpc<KeptDataView>(method, params);
-      if (mountedRef.current && requestIdRef.current === reqId) {
-        setKept(updated);
-        setLoadFailed(false);
-        if (method === "keptData.setRange" || method === "keptData.setKeepChats") {
-          setWatchTrim(true);
-        }
-      }
-    } catch (err) {
-      toastRpcError(err, fallback);
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  };
+  const runUpdate = (method: string, params: Record<string, unknown>, fallback: string) =>
+    commitKeptDataUpdate(
+      { method, params, fallback },
+      {
+        mountedRef,
+        requestIdRef,
+        revisionRef,
+        setKept,
+        setLoadFailed,
+        setBusy,
+        isWatchingTrim,
+        onWatchTrimChange,
+      },
+    );
 
   return { kept, loadFailed, retrying, busy, retry, runUpdate };
 }
@@ -122,13 +211,19 @@ function useKeptDataState(revision: number) {
 interface SettingsOfflineSectionProps {
   readonly isStayingOffline: boolean;
   readonly revision: number;
+  readonly isWatchingTrim: boolean;
+  readonly onWatchTrimChange: (watching: boolean) => void;
   readonly onStayOffline: (next: boolean) => Promise<unknown>;
 }
 
 /** Offline retention, real disk sizes (Mail read-only), and Work offline switch for This Mac. */
 export function SettingsOfflineSection(props: SettingsOfflineSectionProps) {
-  const { isStayingOffline, revision, onStayOffline } = props;
-  const { kept, loadFailed, retrying, busy, retry, runUpdate } = useKeptDataState(revision);
+  const { isStayingOffline, revision, isWatchingTrim, onWatchTrimChange, onStayOffline } = props;
+  const { kept, loadFailed, retrying, busy, retry, runUpdate } = useKeptDataState({
+    revision,
+    isWatchingTrim,
+    onWatchTrimChange,
+  });
   const range: KeepRange = kept?.range ?? "everything";
   const controlsDisabled = busy || kept === null;
 

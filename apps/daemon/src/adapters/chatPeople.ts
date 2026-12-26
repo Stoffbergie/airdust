@@ -1,6 +1,5 @@
 // @effect-diagnostics globalDate:off
 import {
-  isAccountOn,
   listChatMemberKeys,
   listPeopleReadSince,
   saveChatMembers,
@@ -15,6 +14,7 @@ import { toPersonKey } from "../store/personPictures.ts";
 import { DAY_MS } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
+import { isChatContainerActive } from "./chatContainerStore.ts";
 import type { ChatDriver, ChatPersonFacts } from "./chatDriver.ts";
 import type { ReachableChatConversation } from "./chatOpenedConversations.ts";
 import { refreshPersonPicture } from "./chatPeoplePictures.ts";
@@ -37,13 +37,20 @@ const askedAtMs = new Map<string, number>();
 
 const runningReads = new Map<string, Promise<unknown>>();
 
-/** Saves what was read, unless the account was switched off in the meantime. */
-function saveWhileOn(store: StoreDb, accountId: string, save: () => boolean): boolean {
-  return store.transaction(() => isAccountOn(store.db, accountId) && save());
+/** Saves what was read, unless the account or conversation was switched off in the meantime. */
+function saveWhileActive(
+  store: StoreDb,
+  accountId: string,
+  containerId: string,
+  save: () => boolean,
+): boolean {
+  return store.transaction(() => isChatContainerActive(store, accountId, containerId) && save());
 }
 
 async function readPresence(
+  store: StoreDb,
   driver: ChatDriver,
+  containerId: string,
   personIds: ReadonlyArray<string>,
 ): Promise<boolean> {
   const { accountId, isSelf, source } = driver;
@@ -52,11 +59,13 @@ async function readPresence(
     .filter((id) => !isSelf(id) && isUnknown(id))
     .slice(0, MAX_PRESENCE_READS[source]);
   let hasAnswer = false;
+  const isWanted = () => isChatContainerActive(store, accountId, containerId);
   const onSeen = (person: string, presence: PersonPresence) => {
+    if (!isWanted()) return;
     rememberMemberPresence(accountId, person, presence);
     hasAnswer = true;
   };
-  await askPeoplePresence(driver, wanted, { isWanted: () => true, onSeen });
+  await askPeoplePresence(driver, wanted, { isWanted, onSeen });
   return hasAnswer;
 }
 
@@ -65,12 +74,13 @@ async function readPeople(
   store: StoreDb,
   { driver, listed }: ReachableChatConversation,
   question: {
+    readonly containerId: string;
     readonly personIds: ReadonlyArray<string>;
     readonly shownIn: "list" | "card";
     readonly onChanged: () => void;
   },
 ): Promise<void> {
-  const { personIds, shownIn, onChanged } = question;
+  const { containerId, personIds, shownIn, onChanged } = question;
   const { accountId, isSelf } = driver;
   const nowMs = Date.now();
   const againAfterMs = PERSON_READ_AGAIN_AFTER_MS[shownIn];
@@ -84,7 +94,7 @@ async function readPeople(
   let hasNews = false;
   const onFound = (people: ReadonlyArray<ChatPersonFacts>) => {
     const stored = people.map((person) => ({ ...person, isSelf: isSelf(person.personId) }));
-    const isNew = saveWhileOn(store, accountId, () =>
+    const isNew = saveWhileActive(store, accountId, containerId, () =>
       saveChatPeople(store.db, accountId, stored, Date.now()),
     );
     hasNews ||= isNew;
@@ -92,7 +102,9 @@ async function readPeople(
   };
   try {
     await driver.fetchPeople(wanted, { workspaceTeamId: listed.workspaceTeamId, onFound });
-    for (const askKey of unknown) askedAtMs.set(askKey, nowMs);
+    if (isChatContainerActive(store, accountId, containerId)) {
+      for (const askKey of unknown) askedAtMs.set(askKey, nowMs);
+    }
   } finally {
     if (hasNews) {
       store.bumpRevision();
@@ -109,7 +121,7 @@ async function readMembers(
   const { membersReadAtMs = 0 } = readChatContainerMeta(store, containerId);
   if (Date.now() - membersReadAtMs < MEMBERS_READ_AGAIN_AFTER_MS) return false;
   const { personIds, isComplete } = await driver.fetchMemberIds(toConversationRef(listed));
-  const hasMoved = saveWhileOn(store, driver.accountId, () => {
+  const hasMoved = saveWhileActive(store, driver.accountId, containerId, () => {
     updateChatContainerMeta(store, containerId, {
       membersReadAtMs: Date.now(),
       hasAllMembers: isComplete,
@@ -139,14 +151,16 @@ async function readConversationPeople(
   containerId: string,
   onChanged: () => void,
 ): Promise<void> {
-  const conversation = findUsableConversation(containerId);
+  const conversation = findUsableConversation(containerId, store);
   if (conversation === undefined) return;
   const { driver } = conversation;
   try {
     if (await readMembers(store, containerId, conversation)) onChanged();
+    if (!isChatContainerActive(store, driver.accountId, containerId)) return;
     const personIds = listChatMemberKeys(store.db, containerId);
-    await readPeople(store, conversation, { personIds, shownIn: "list", onChanged });
-    if (await readPresence(driver, personIds)) onChanged();
+    await readPeople(store, conversation, { containerId, personIds, shownIn: "list", onChanged });
+    if (!isChatContainerActive(store, driver.accountId, containerId)) return;
+    if (await readPresence(store, driver, containerId, personIds)) onChanged();
   } catch (err) {
     noteChatProblem(driver.accountId, err);
   }
@@ -167,16 +181,18 @@ async function readPerson(
   personId: string,
   onChanged: () => void,
 ): Promise<boolean> {
-  const conversation = findUsableConversation(containerId);
+  const conversation = findUsableConversation(containerId, store);
   if (conversation === undefined) return false;
   const { driver, listed } = conversation;
   try {
     const personIds = [personId];
-    await readPeople(store, conversation, { personIds, shownIn: "card", onChanged });
-    if (await readPresence(driver, personIds)) onChanged();
+    await readPeople(store, conversation, { containerId, personIds, shownIn: "card", onChanged });
+    if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
+    if (await readPresence(store, driver, containerId, personIds)) onChanged();
   } catch (err) {
     noteChatProblem(driver.accountId, err);
   }
+  if (!isChatContainerActive(store, driver.accountId, containerId)) return false;
   try {
     const hasPicture = await refreshPersonPicture(store, driver, {
       personId,

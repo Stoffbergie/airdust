@@ -16,7 +16,6 @@ interface SourceNotesPanelProps {
   readonly permissions: SystemPermissionsState;
   readonly notes: ReadonlyArray<NoteSummaryView>;
   readonly initialConfig: NotesSourceConfig;
-  readonly fromSettings: boolean;
   readonly onBack: () => void;
   readonly onSave: (config: NotesSourceConfig) => void;
 }
@@ -124,7 +123,6 @@ export function SourceNotesPanel({
   permissions,
   notes,
   initialConfig,
-  fromSettings,
   onBack,
   onSave,
 }: SourceNotesPanelProps) {
@@ -139,7 +137,7 @@ export function SourceNotesPanel({
   };
 
   return (
-    <SourceSetupShell stepIndex={fromSettings ? undefined : 1} onClose={onBack}>
+    <SourceSetupShell stepIndex={1} onClose={onBack}>
       <SourceSetupTitle source="notes">Configure Apple Notes</SourceSetupTitle>
       <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Index local Apple Notes folders read-only on this Mac so you and authorized agents can

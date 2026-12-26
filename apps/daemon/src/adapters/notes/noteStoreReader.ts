@@ -34,8 +34,16 @@ export interface DecodedAppleNote extends AppleNoteSummary {
   readonly checklistTotal: number;
 }
 
+/** A folder in Apple Notes, including empty folders. */
+export interface AppleNoteFolder {
+  readonly key: string;
+  readonly name: string;
+  readonly accountName?: string | undefined;
+}
+
 /** Every current note, with the bodies of those that were asked for. */
 export interface AppleNotesReadout {
+  readonly folders: ReadonlyArray<AppleNoteFolder>;
   readonly notes: ReadonlyArray<AppleNoteSummary>;
   readonly changed: ReadonlyArray<DecodedAppleNote>;
 }
@@ -74,7 +82,7 @@ function listNoteRows(db: DatabaseSync, columns: ReadonlySet<string>): Array<Not
     `SELECT n.Z_PK AS pk,
             coalesce(n.ZIDENTIFIER, cast(n.Z_PK as TEXT)) AS id,
             n.ZTITLE1 AS title,
-            f.ZIDENTIFIER AS folderId,
+            coalesce(f.ZIDENTIFIER, cast(f.Z_PK as TEXT)) AS folderId,
             coalesce(f.ZTITLE2, 'Notes') AS folderName,
             coalesce(n.ZMODIFICATIONDATE1, 0) AS modSec,
             coalesce(n.ZISPASSWORDPROTECTED, 0) AS locked
@@ -141,6 +149,31 @@ function decodeNoteRow(
   }
 }
 
+function listFolders(db: DatabaseSync, columns: ReadonlySet<string>): Array<AppleNoteFolder> {
+  const hidden = [
+    ...(columns.has("ZFOLDERTYPE") ? [`coalesce(f.ZFOLDERTYPE, 0) = 1`] : []),
+    `coalesce(f.ZIDENTIFIER, '') LIKE 'TrashFolder%'`,
+  ];
+  const hasAccount = columns.has("ZACCOUNT") && columns.has("ZNAME");
+  const accountSelect = hasAccount ? `, a.ZNAME AS accountName` : `, NULL AS accountName`;
+  const accountJoin = hasAccount ? `LEFT JOIN ZICCLOUDSYNCINGOBJECT a ON a.Z_PK = f.ZACCOUNT` : ``;
+  return sqlAll<{
+    readonly folderId: string | null;
+    readonly name: string;
+    readonly accountName: string | null;
+  }>(
+    db,
+    `SELECT coalesce(f.ZIDENTIFIER, cast(f.Z_PK as TEXT)) AS folderId, f.ZTITLE2 AS name${accountSelect}
+     FROM ZICCLOUDSYNCINGOBJECT f ${accountJoin}
+     WHERE f.ZTITLE2 IS NOT NULL AND coalesce(f.ZMARKEDFORDELETION, 0) = 0
+       AND NOT (${hidden.join(" OR ")})`,
+  ).map((row) => ({
+    key: `folder:${row.folderId ?? ""}`,
+    name: row.name,
+    accountName: row.accountName ?? undefined,
+  }));
+}
+
 /**
  * Lists Apple Notes read-only and reads the bodies `needsBody` asks for. Throws when the store
  * cannot be read, so that a failed read is never mistaken for deleted notes.
@@ -152,9 +185,11 @@ export function readAppleNotes(
   const db = new DatabaseSync(notesDbPath, { readOnly: true, timeout: 2000 });
   try {
     const columns = readObjectColumns(db);
+    const folders = listFolders(db, columns);
     const rows = listNoteRows(db, columns);
     const readAttachment = createAttachmentReader(db, columns);
     return {
+      folders,
       notes: rows.map(toSummary),
       changed: rows
         .filter((row) => needsBody(toSummary(row)))
