@@ -17,6 +17,7 @@ import { formatBytesLabel, sqlGet } from "./queryRows.ts";
 export interface HydratedMailBody {
   readonly paragraphs: Array<string>;
   readonly bodyHtml: string | undefined;
+  /** Who it went to, or nobody when there is no file that says so. */
   readonly toList: Array<string>;
   readonly ccList: Array<string>;
   readonly isPartial: boolean;
@@ -44,22 +45,22 @@ function buildInlineImagesMap(parsed: ParsedEmlxMessage): Map<string, string> {
 }
 
 /** What can be shown of a message Apple Mail has not downloaded. */
-export function missingMailBody(snippet: string, fallbackTo: string): HydratedMailBody {
+export function missingMailBody(snippet: string): HydratedMailBody {
   return {
     paragraphs: [snippet],
     bodyHtml: undefined,
-    toList: [fallbackTo],
+    toList: [],
     ccList: [],
     isPartial: true,
   };
 }
 
 /** Stands in for a body that is only read once the message is opened. */
-export function deferredMailBody(fallbackTo: string): HydratedMailBody {
+export function deferredMailBody(): HydratedMailBody {
   return {
     paragraphs: [],
     bodyHtml: undefined,
-    toList: [fallbackTo],
+    toList: [],
     ccList: [],
     isPartial: false,
     isDeferred: true,
@@ -72,10 +73,9 @@ export function hydrateMailBodyFromEmlx(
   bodyRef: string,
   messageId: string,
   fallbackSnippet: string,
-  fallbackTo: string,
 ): HydratedMailBody {
   const parsed = readMessageFile(bodyRef, messageId);
-  if (parsed === undefined) return missingMailBody(fallbackSnippet, fallbackTo);
+  if (parsed === undefined) return missingMailBody(fallbackSnippet);
   const inlineImages = buildInlineImagesMap(parsed);
   const safeHtml =
     parsed.htmlBody.trim().length > 0 ? sanitizeMailHtml(parsed.htmlBody, inlineImages) : "";
@@ -99,7 +99,7 @@ export function hydrateMailBodyFromEmlx(
   return {
     paragraphs: paragraphs.length > 0 ? paragraphs : [fallbackSnippet],
     bodyHtml: safeHtml.length > 0 ? safeHtml : undefined,
-    toList: parsed.to.length > 0 ? [...parsed.to] : [fallbackTo],
+    toList: [...parsed.to],
     ccList: [...parsed.cc],
     isPartial: parsed.isPartial && paragraphs.length === 0,
     parsedAttachments,
@@ -116,10 +116,9 @@ export function hydrateStoredMailBody(
     readonly body_ref: string | null;
     readonly global_key: string;
   },
-  fallbackTo: string,
 ): HydratedMailBody {
   if (row.body_state === 0 && row.body_ref !== null) {
-    return hydrateMailBodyFromEmlx(row.body_ref, row.global_key, row.snippet, fallbackTo);
+    return hydrateMailBodyFromEmlx(row.body_ref, row.global_key, row.snippet);
   }
   if (row.body_state === 1) {
     const blob = sqlGet<{ readonly rich_codec: number; readonly rich_ir_blob: Uint8Array }>(
@@ -139,11 +138,11 @@ export function hydrateStoredMailBody(
             ? [...decoded.paragraphs]
             : [row.snippet],
         bodyHtml: undefined,
-        toList: decoded.to !== undefined && decoded.to.length > 0 ? [...decoded.to] : [fallbackTo],
-        ccList: decoded.cc !== undefined ? [...decoded.cc] : [],
+        toList: [...(decoded.to ?? [])],
+        ccList: [...(decoded.cc ?? [])],
         isPartial: false,
       };
     }
   }
-  return missingMailBody(row.snippet, fallbackTo);
+  return missingMailBody(row.snippet);
 }

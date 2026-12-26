@@ -145,11 +145,26 @@ export const MailReplyTargets = Schema.Struct({
 });
 export type MailReplyTargets = typeof MailReplyTargets.Type;
 
+/** Somebody a mail went to. The name is the address when Apple Mail knows no other. */
+export const MailPerson = Schema.Struct({
+  name: Schema.String,
+  email: Schema.String,
+  initials: Schema.String,
+  /** Whether it is one of the user's own addresses, in any account. */
+  isMe: Schema.Boolean,
+});
+export type MailPerson = typeof MailPerson.Type;
+
 /** One parsed message inside an email thread (lazy-loaded from `.emlx`). */
 export const MailThreadMessage = Schema.Struct({
   id: Schema.String,
   senderName: Schema.String,
   senderEmail: Schema.String,
+  /** Whether the user wrote it, from any of their accounts. */
+  isOwn: Schema.Boolean,
+  /** Everyone it went to; both lists are empty while that is not known. */
+  to: Schema.Array(MailPerson),
+  cc: Schema.Array(MailPerson),
   recipientsSummary: Schema.String,
   toList: Schema.Array(Schema.String),
   ccList: Schema.Array(Schema.String),

@@ -5,6 +5,7 @@ import type { MailThreadDetail } from "@airdust/contracts";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { listFileNames } from "../outbox/outgoingFiles.ts";
+import { isWrittenByMe } from "./mailCorrespondence.ts";
 import {
   type AuthoredMailMessage,
   mapLiveMessage,
@@ -101,12 +102,17 @@ function queryFolderMessageDetail(
   }>(db, `SELECT address, label, enabled FROM accounts WHERE id = ?`, env.accountId);
   if (account === undefined || account.enabled !== 1) return undefined;
   const fallbackTo = account.address || account.label || env.accountId;
-  const author = resolveMailAuthor(
-    env,
-    queryOwnMailAddresses(db, env.accountId),
-    queryOwnMailAddresses(db),
-  );
-  const message = mapLiveMessage({ db, fallbackTo, nowMs }, env, { author, withBody: true });
+  const ownAddresses = queryOwnMailAddresses(db);
+  const author = resolveMailAuthor(env, queryOwnMailAddresses(db, env.accountId), ownAddresses);
+  const { recipients, rfcMessageId: messageId, senderEmail } = env;
+  const mail = { messageId, senderEmail, author, locateFile: () => env.emlxPath };
+  const message = mapLiveMessage({ db, fallbackTo, nowMs }, env, {
+    author,
+    isOwn: () => isWrittenByMe(mail, recipients, ownAddresses),
+    recipients,
+    ownAddresses,
+    withBody: true,
+  });
   return {
     inboxId,
     threadId: inboxId,
