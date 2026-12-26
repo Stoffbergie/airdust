@@ -221,14 +221,14 @@ export function useWorkspaceUiState() {
   const libraryPlaces = useLibraryPlaces();
   const selection = useSelectionState();
   const overlay = useOverlayState();
-  const { setSection: setSectionRaw } = selection;
+  const { section, setSection: setSectionRaw } = selection;
   const { setActiveModal } = overlay;
   const setSection = useCallback(
     (next: NavSection) => {
       setSectionRaw(next);
-      setActiveModal(null);
+      if (next !== section) setActiveModal(null);
     },
-    [setSectionRaw, setActiveModal],
+    [section, setSectionRaw, setActiveModal],
   );
   const { changeRemindersPlace } = libraryPlaces;
   const openReminder = useCallback(

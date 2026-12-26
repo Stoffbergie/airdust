@@ -31,9 +31,23 @@ function PopMenuRow({
     );
   }
   const className = `gap-3 rounded-[9px] px-2.5 py-2 text-[14px] leading-[19px] ${menuRowClass(entry)}`;
-  if (entry.isChosen !== undefined && !reselect) {
+  if (entry.isChosen !== undefined) {
+    const reselectChosen = reselect && entry.isChosen;
     return (
-      <MenuRadioItem value={entry.id} label={entry.label} closeOnSelect className={className}>
+      <MenuRadioItem
+        value={entry.id}
+        label={entry.label}
+        closeOnSelect
+        onClick={reselectChosen ? entry.onSelect : undefined}
+        onKeyDown={
+          reselectChosen
+            ? (event) => {
+                if (event.key === "Enter" || event.key === " ") entry.onSelect();
+              }
+            : undefined
+        }
+        className={className}
+      >
         <MenuItemContent entry={entry} />
       </MenuRadioItem>
     );
@@ -68,7 +82,7 @@ function PopMenuGroup({
   const rows = entries.map((entry) => (
     <PopMenuRow key={entry.id} entry={entry} reselect={reselect} />
   ));
-  if (reselect || items.every((item) => item.isChosen === undefined)) {
+  if (items.every((item) => item.isChosen === undefined)) {
     return <MenuGroup>{rows}</MenuGroup>;
   }
   return (

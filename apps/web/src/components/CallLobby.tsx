@@ -101,7 +101,7 @@ function DeviceNote(props: {
 function resolveJoinUrl(loaded: LobbyEventState, initialUrl: string): string | undefined {
   if (loaded.status === "loading") return initialUrl;
   if (loaded.status === "missing" || loaded.event.isCancelled) return undefined;
-  return findVideoCallUrl(loaded.event) ?? loaded.event.joinUrl;
+  return findVideoCallUrl(loaded.event);
 }
 
 /**
@@ -130,11 +130,12 @@ export function CallLobby(props: {
       if (keyEvent.key !== "Escape" || keyEvent.defaultPrevented) return;
       if (document.querySelector('[role="menu"]') !== null) return;
       keyEvent.preventDefault();
+      keyEvent.stopPropagation();
       stopTestTone();
       closeCallLobby();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   const join = () => {

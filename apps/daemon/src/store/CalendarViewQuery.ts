@@ -76,9 +76,16 @@ export function queryCalendarEventById(
   const shown = sameDays.filter((candidate) => isSameOccurrence(candidate, event));
   const copy = shown.find((day) => !day.isCancelled);
   const overlapping = shown.find((day) => day.overlapSummary !== undefined);
+  const ownCall = findVideoCallUrl(event);
+  const copyUrl =
+    ownCall !== undefined &&
+    findVideoCallUrl({ joinUrl: copy?.joinUrl, description: "", isCancelled: false }) !== undefined
+      ? undefined
+      : copy?.joinUrl;
+  const fallbackCall = ownCall !== undefined ? undefined : copy && findVideoCallUrl(copy);
   return {
     ...event,
-    joinUrl: event.joinUrl ?? (copy && findVideoCallUrl(copy)),
+    joinUrl: event.joinUrl ?? fallbackCall ?? copyUrl,
     overlapSummary: event.isCancelled ? undefined : overlapping?.overlapSummary,
   };
 }
