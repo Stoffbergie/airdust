@@ -1,8 +1,9 @@
 import * as NodeSea from "node:sea";
 import * as NodeWorkerThreads from "node:worker_threads";
 
-import type { GlobalSearchResponse } from "@airdust/contracts";
+import type { GlobalSearchResponse, RelatedItemView } from "@airdust/contracts";
 
+import { queryRelatedItems, type RelatedLook } from "./RelatedItemsQuery.ts";
 import { runScopedSearch } from "./SearchEngine.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -14,22 +15,33 @@ export interface SearchLaneWorkerData {
   readonly preparesMail: boolean;
 }
 
-/** One search request posted to the search worker. */
+/** What the search worker is asked to do. */
+export type SearchLaneTask =
+  | {
+      readonly kind: "search";
+      readonly query: string;
+      readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
+    }
+  | { readonly kind: "related"; readonly look: RelatedLook };
+
+/** One request posted to the search worker. */
 export interface SearchLaneRequest {
   readonly id: number;
   readonly slot: number;
   readonly seq: number;
-  readonly query: string;
-  readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
+  readonly task: SearchLaneTask;
 }
 
-/** The worker's answer to one request. A failed search carries its error and no response. */
+/** What the worker found for a task. */
+export type SearchLaneResponse = GlobalSearchResponse | ReadonlyArray<RelatedItemView>;
+
+/** The worker's answer to one request. A failed one carries its error and no response. */
 export type SearchLaneReply =
-  | { readonly id: number; readonly response: GlobalSearchResponse }
+  | { readonly id: number; readonly response: SearchLaneResponse }
   | { readonly id: number; readonly error: string };
 
-interface PendingSearch {
-  readonly resolve: (res: GlobalSearchResponse) => void;
+interface PendingRequest {
+  readonly resolve: (response: SearchLaneResponse) => void;
   readonly reject: (err: Error) => void;
 }
 
@@ -48,7 +60,7 @@ export class SearchLane {
   private readonly preparesMail: boolean;
   private readonly genArr: Int32Array;
   private readonly clientSlots = new Map<string, number>();
-  private readonly pending = new Map<number, PendingSearch>();
+  private readonly pending = new Map<number, PendingRequest>();
   private nextReqId = 1;
   private worker: NodeWorkerThreads.Worker | undefined;
 
@@ -104,6 +116,24 @@ export class SearchLane {
     return next;
   }
 
+  /** Has the worker do a task, in place of the last one of the same client. */
+  private async postTask(
+    worker: NodeWorkerThreads.Worker,
+    clientKey: string,
+    task: SearchLaneTask,
+  ): Promise<SearchLaneResponse> {
+    const slot = this.resolveClientSlot(clientKey);
+    const seq = Atomics.add(this.genArr, slot, 1) + 1;
+    const id = this.nextReqId;
+    this.nextReqId += 1;
+    return new Promise<SearchLaneResponse>((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      const request: SearchLaneRequest = { id, slot, seq, task };
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin
+      worker.postMessage(request);
+    });
+  }
+
   /** Runs an off-main-thread search with per-client `Atomics` latest-wins cancellation. */
   async searchAsync(
     query: string,
@@ -113,17 +143,15 @@ export class SearchLane {
     if (this.worker === undefined || query.trim().length === 0) {
       return runScopedSearch(this.store.db, { query, allowedAccounts });
     }
-    const slot = this.resolveClientSlot(clientKey);
-    const seq = Atomics.add(this.genArr, slot, 1) + 1;
-    const id = this.nextReqId;
-    this.nextReqId += 1;
-    const worker = this.worker;
-    return new Promise<GlobalSearchResponse>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      const request: SearchLaneRequest = { id, slot, seq, query, allowedAccounts };
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin
-      worker.postMessage(request);
-    });
+    const task: SearchLaneTask = { kind: "search", query, allowedAccounts };
+    return (await this.postTask(this.worker, clientKey, task)) as GlobalSearchResponse;
+  }
+
+  /** Finds what is worth a look before a meeting. Only the last meeting asked for is looked up. */
+  async findRelatedAsync(look: RelatedLook): Promise<ReadonlyArray<RelatedItemView>> {
+    if (this.worker === undefined) return queryRelatedItems(this.store.db, look);
+    const task: SearchLaneTask = { kind: "related", look };
+    return (await this.postTask(this.worker, "related", task)) as ReadonlyArray<RelatedItemView>;
   }
 
   close(): void {

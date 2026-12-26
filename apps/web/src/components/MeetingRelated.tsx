@@ -4,13 +4,8 @@ import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 /** What the people in a meeting wrote about it, and notes on it. Left out when nothing fits. */
-export function MeetingRelated(props: {
-  readonly inviteId: string;
-  /** The account the inbox shows, when it shows only one. */
-  readonly shownAccount: string | undefined;
-  readonly onJumpTo: JumpTo;
-}) {
-  const items = useRelatedItems(props.inviteId, props.shownAccount);
+export function MeetingRelated(props: { readonly inviteId: string; readonly onJumpTo: JumpTo }) {
+  const items = useRelatedItems(props.inviteId);
   if (items.length === 0) return null;
   return (
     <section

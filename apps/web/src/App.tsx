@@ -58,7 +58,6 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       hasMoreMailAccounts={ws.accounts.filter((a) => a.source === "mail" && a.enabled).length > 1}
       shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
       accountFilter={filterLabel}
-      shownAccount={ws.accountFilter ?? undefined}
       rsvpById={ws.rsvpById}
       onClearFilter={() => {
         ws.setAccountFilter(null);

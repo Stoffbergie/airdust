@@ -62,7 +62,6 @@ interface InboxWorkspaceViewProps {
   readonly hasMoreMailAccounts: boolean;
   readonly shortcutsDisabled?: boolean | undefined;
   readonly accountFilter?: string | null | undefined;
-  readonly shownAccount: string | undefined;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onClearFilter?: (() => void) | undefined;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
@@ -220,7 +219,6 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onToggleFlag={props.onToggleFlag}
         onOpenCalendar={() => props.onOpenCalendar(props.rsvpHorizon?.eventId)}
         onAnswerInCalendar={props.onAnswerInCalendar}
-        shownAccount={props.shownAccount}
         onJumpTo={props.onNavigateCitation}
       />
     );

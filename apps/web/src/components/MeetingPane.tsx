@@ -23,8 +23,6 @@ interface MeetingBodyProps {
   readonly onChangeRsvp: ChangeRsvp;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly askActions: AskActions;
-  /** The account the inbox shows, when it shows only one. */
-  readonly shownAccount: string | undefined;
   readonly onJumpTo: JumpTo;
 }
 
@@ -155,11 +153,7 @@ function MeetingBody(props: MeetingBodyProps & { horizon: RsvpHorizonView; clock
               {horizon.description}
             </p>
           )}
-          <MeetingRelated
-            inviteId={horizon.inviteId}
-            shownAccount={props.shownAccount}
-            onJumpTo={props.onJumpTo}
-          />
+          <MeetingRelated inviteId={horizon.inviteId} onJumpTo={props.onJumpTo} />
         </div>
         <MeetingPeople horizon={horizon} ownAddress={props.item.account} />
       </div>
