@@ -1,13 +1,16 @@
-// @effect-diagnostics globalTimers:off
+// @effect-diagnostics globalTimers:off globalDate:off
 import { MailAnswerCheck } from "../adapters/mail/MailAnswerCheck.ts";
 import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
+import { nextSendAt } from "../outbox/sendGrace.ts";
 import { hasQueuedMail } from "../outbox/waitingMail.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { MailTriageWriteback } from "./MailTriageWriteback.ts";
+
+const SWEEP_MARGIN_MS = 50;
 
 /** Coordinates gated native Mail writeback and single-dispatcher outbox delivery. */
 export class WritebackCoordinator {
@@ -78,20 +81,29 @@ export class WritebackCoordinator {
     } finally {
       this.outboxInFlight = false;
       if (this.outboxAskedAgain) void this.runOutboxTick();
+      else this.scheduleOutboxSweep();
     }
   }
 
+  /** Has the outbox looked at again once the next message can no longer be undone. */
   scheduleOutboxSweep(): void {
     if (this.closed || this.mode !== "live" || !this.store.allowSend) {
       return;
     }
     if (this.outboxTimer !== undefined) {
       clearTimeout(this.outboxTimer);
-    }
-    this.outboxTimer = setTimeout(() => {
       this.outboxTimer = undefined;
-      void this.runOutboxTick();
-    }, 5_500);
+    }
+    const now = Date.now();
+    const next = nextSendAt(this.store, now - SWEEP_MARGIN_MS);
+    if (next === undefined) return;
+    this.outboxTimer = setTimeout(
+      () => {
+        this.outboxTimer = undefined;
+        void this.runOutboxTick();
+      },
+      next - now + SWEEP_MARGIN_MS,
+    );
     this.outboxTimer.unref();
   }
 

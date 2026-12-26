@@ -58,7 +58,7 @@ export async function sendHeldChat(
   store.transaction(() => {
     store.db
       .prepare(
-        `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, created_at = ?, updated_at = ?
+        `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, send_at = NULL, created_at = ?, updated_at = ?
          WHERE id = ? AND ${HELD_CHAT_FILTER}`,
       )
       .run(now, now, outboxId);

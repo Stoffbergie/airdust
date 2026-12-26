@@ -68,7 +68,7 @@ export function sendHeldMail(
   const now = Date.now();
   store.db
     .prepare(
-      `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, created_at = ?, updated_at = ?,
+      `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, send_at = NULL, created_at = ?, updated_at = ?,
          payload_json = ${mark ?? "payload_json"}
        WHERE id = ? AND ${HELD_MAIL_FILTER}`,
     )

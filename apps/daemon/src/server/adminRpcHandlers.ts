@@ -12,6 +12,7 @@ import {
   sendHeldMail,
   takeHeldMailToEdit,
 } from "../outbox/heldMail.ts";
+import { readSendsAt, sendQueuedMailNow } from "../outbox/sendGrace.ts";
 import { updateAccountSettings } from "../store/AccountSettingsMutation.ts";
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import {
@@ -121,8 +122,14 @@ export const ADMIN_RPC_HANDLERS: Record<string, RpcHandler> = {
     mutate(ctx, cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") })),
   "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),
   "outbox.send": (ctx, p) => {
-    const result = sendHeldMail(ctx.store, str(p, "outboxId"), hasSentCopy);
+    const outboxId = str(p, "outboxId");
+    const result = sendHeldMail(ctx.store, outboxId, hasSentCopy);
     ctx.onOutboxStaged?.();
+    return mutate(ctx, { ...result, sendsAt: readSendsAt(ctx.store, outboxId) });
+  },
+  "outbox.sendNow": (ctx, p) => {
+    const result = sendQueuedMailNow(ctx.store, str(p, "outboxId"));
+    ctx.onSendNow?.();
     return mutate(ctx, result);
   },
   "outbox.edit": (ctx, p) =>
