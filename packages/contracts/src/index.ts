@@ -22,7 +22,9 @@ export {
   CalendarAttendeeView,
   CalendarEventMutationInput,
   CalendarEventView,
+  CalendarRepeat,
   CalendarTone,
+  NewCalendarRepeat,
   RsvpHorizonView,
 } from "./calendar.ts";
 export {

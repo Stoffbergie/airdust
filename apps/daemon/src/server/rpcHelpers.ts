@@ -1,8 +1,9 @@
-import type {
-  CalendarEventMutationInput,
-  InboxItemView,
-  InboxPlace,
-  MailFolderKind,
+import {
+  type CalendarEventMutationInput,
+  type InboxItemView,
+  type InboxPlace,
+  type MailFolderKind,
+  NewCalendarRepeat,
 } from "@airdust/contracts";
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
@@ -70,7 +71,8 @@ export function buildCalendarMutation(p: Record<string, unknown>): CalendarEvent
     endAt: optNum(p, "endAt"),
     isAllDay: typeof p["isAllDay"] === "boolean" ? p["isAllDay"] : undefined,
     locationName: optStr(p, "locationName"),
-    reminderMinutes: optNum(p, "reminderMinutes"),
+    reminderMinutes: p["reminderMinutes"] === null ? null : optNum(p, "reminderMinutes"),
+    repeats: NewCalendarRepeat.literals.find((known) => known === p["repeats"]),
     description: optStr(p, "description"),
   };
 }
