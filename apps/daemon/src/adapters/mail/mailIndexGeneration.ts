@@ -121,8 +121,19 @@ export function readInboxIdNaming(
 }
 
 /** Which generation the conversation numbers of the last sync belong to. */
-export function readIndexGeneration(store: Pick<StoreDb, "db">): number {
+function readIndexGeneration(store: Pick<StoreDb, "db">): number {
   return Number(readMailCursor(store, "index_generation") ?? "0");
+}
+
+/**
+ * Which generation the numbers in Apple Mail's index belong to now. After a rebuild that is the one
+ * the next sync is about to write.
+ */
+export function readCurrentGeneration(store: Pick<StoreDb, "db">): number {
+  const found = findEnvelopeIndex();
+  const isSynced = readMailCursor(store, "index_identity") !== undefined;
+  const isRebuilt = isSynced && found !== undefined && !isIndexOfLastSync(store, found);
+  return readIndexGeneration(store) + (isRebuilt ? 1 : 0);
 }
 
 /** Marks a message's conversation as belonging to a generation after the first. */

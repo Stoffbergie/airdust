@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { MailThreadDetail } from "@airdust/contracts";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
-import { inGeneration, readIndexGeneration } from "../adapters/mail/mailIndexGeneration.ts";
+import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
 import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
 import { listFileNames } from "../outbox/outgoingFiles.ts";
 import {
@@ -125,7 +125,8 @@ function queryFolderMessageDetail(
   });
   return {
     inboxId,
-    threadId: makeThreadAndInboxIds(inGeneration(env, readIndexGeneration({ db })), false).threadId,
+    threadId: makeThreadAndInboxIds(inGeneration(env, readCurrentGeneration({ db })), false)
+      .threadId,
     handle: `airdust:mail/${inboxId}`,
     accountId: env.accountId,
     accountAddress: fallbackTo,

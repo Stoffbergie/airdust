@@ -13,6 +13,10 @@ import {
 /** Leaves out what waited for a connection, until its conversation was looked at again. */
 export const IS_LOOKED_AT_SQL = `json_extract(payload_json, '$.newestSeenAt') IS NULL`;
 
+/** Finds a reply by its id and when it last changed, if it still waits to be looked at. */
+export const IS_STILL_CHECKED_SQL = `id = ? AND updated_at = ? AND state = 'pending_undo'
+  AND NOT ${IS_LOOKED_AT_SQL}`;
+
 export interface WaitedRow {
   readonly id: string;
   readonly account_id: string;
@@ -84,13 +88,14 @@ function readNewestFromOthers(store: StoreDb, row: WaitedRow): number | undefine
 
 /**
  * Remembers how far each waiting reply was a reply to, to notice what is written after it. Does so
- * for one of them when its id is given.
+ * for one of them when its id is given. What the person chose to send anyway is left alone.
  */
 export function rememberWhatIsAnswered(store: StoreDb, outboxId?: string): void {
   const rows = sqlAll<WaitedRow>(
     store.db,
     `SELECT ${WAITED_COLUMNS_SQL} FROM outbox
-     WHERE state = 'pending_undo' AND ${IS_LOOKED_AT_SQL} AND id = coalesce(?, id)`,
+     WHERE state = 'pending_undo' AND ${IS_LOOKED_AT_SQL} AND id = coalesce(?, id)
+       AND json_extract(payload_json, '$.sendAnyway') IS NULL`,
     outboxId ?? null,
   );
   const remember = store.db.prepare(
@@ -164,7 +169,7 @@ export function releaseOrHold(store: StoreDb, row: WaitedRow, isRead: boolean): 
     .prepare(
       `UPDATE outbox SET state = ${state}, provider_ref = ?, updated_at = ?,
          payload_json = json_remove(payload_json, '$.newestSeenAt')
-       WHERE id = ? AND state = 'pending_undo' AND NOT ${IS_LOOKED_AT_SQL} AND updated_at = ?`,
+       WHERE ${IS_STILL_CHECKED_SQL}`,
     )
     .run(reason ?? WAITING_FOR_NETWORK, Date.now(), row.id, row.updated_at);
   if (decided.changes > 0) store.bumpRevision();

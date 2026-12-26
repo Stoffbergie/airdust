@@ -3,7 +3,12 @@ import { hasChatAccountAnswered, isChatAccountPaused } from "../adapters/chatRea
 import { findUsableConversation, readChatAgain } from "../adapters/chatReading.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { listNotLookedAt, releaseOrHold, type WaitedRow } from "./answeredMeanwhile.ts";
+import {
+  IS_STILL_CHECKED_SQL,
+  listNotLookedAt,
+  releaseOrHold,
+  type WaitedRow,
+} from "./answeredMeanwhile.ts";
 import { holdUnansweredMail, type MailAnswer } from "./waitingMail.ts";
 import { LOOKING_FOR_ANSWERS } from "./waitReasons.ts";
 
@@ -33,29 +38,33 @@ function isRefusedAnyway(store: StoreDb, accountId: string): boolean {
   return account?.enabled !== 1 || LOST_SIGN_IN.has(account.freshness);
 }
 
+/**
+ * Reads a conversation again and returns from when on everything in it is known now. That is never
+ * when it cannot be read, and nothing is returned when that has to be tried again.
+ */
 async function readConversation(
   store: StoreDb,
-  row: WaitedRow,
+  accountId: string,
   { channelId, thread }: { readonly channelId: string; readonly thread: string | undefined },
-): Promise<Look> {
+): Promise<number | undefined> {
   if (findUsableConversation(channelId) === undefined) {
-    const isMissing =
-      hasChatAccountAnswered(row.account_id) && !isChatAccountPaused(row.account_id);
-    return isMissing ? "refused" : "later";
+    const isMissing = hasChatAccountAnswered(accountId) && !isChatAccountPaused(accountId);
+    return isMissing ? Infinity : undefined;
   }
   try {
-    const { completeFromMs } = await readChatAgain(store, channelId, thread);
-    return completeFromMs <= row.created_at ? "read" : "refused";
+    return (await readChatAgain(store, channelId, thread)).completeFromMs;
   } catch (err) {
-    return classifyChatProblem(err) === "refused" ? "refused" : "later";
+    return classifyChatProblem(err) === "refused" ? Infinity : undefined;
   }
 }
 
 /** Has a reply say that it is being checked, so that losing the connection shows on it. */
 function sayLooking(store: StoreDb, row: WaitedRow): void {
   const said = store.db
-    .prepare(`UPDATE outbox SET provider_ref = ?1 WHERE id = ?2 AND provider_ref IS NOT ?1`)
-    .run(LOOKING_FOR_ANSWERS, row.id);
+    .prepare(
+      `UPDATE outbox SET provider_ref = ? WHERE ${IS_STILL_CHECKED_SQL} AND provider_ref IS NOT ?`,
+    )
+    .run(LOOKING_FOR_ANSWERS, row.id, row.updated_at, LOOKING_FOR_ANSWERS);
   if (said.changes > 0) store.bumpRevision();
 }
 
@@ -80,7 +89,9 @@ export class ConversationLooks {
   start(): void {
     const { store } = this.options;
     if (!store.allowSend || !this.canGoOn()) return;
-    for (const accountId of new Set(listNotLookedAt(store).map((row) => row.account_id))) {
+    const rows = listNotLookedAt(store);
+    this.forgetOthers(new Set(rows.map((row) => row.id)));
+    for (const accountId of new Set(rows.map((row) => row.account_id))) {
       if (this.busyAccounts.has(accountId)) continue;
       this.busyAccounts.add(accountId);
       void this.lookAtAccount(accountId)
@@ -93,6 +104,11 @@ export class ConversationLooks {
     this.isStopped = true;
   }
 
+  /** Forgets how long a reply could not be checked once it went out, is held or was taken back. */
+  private forgetOthers(waitingIds: ReadonlySet<string>): void {
+    for (const id of this.failing.keys()) if (!waitingIds.has(id)) this.failing.delete(id);
+  }
+
   private canGoOn(): boolean {
     return !this.isStopped && !this.options.isOffline();
   }
@@ -100,13 +116,12 @@ export class ConversationLooks {
   private async lookAtAccount(accountId: string): Promise<void> {
     const { store, onChanged } = this.options;
     const isMail = accountId.startsWith("mail:");
-    const looks = new Map<string, Look>();
+    const reads = new Map<string, number | undefined>();
     for (const row of listNotLookedAt(store).filter((entry) => entry.account_id === accountId)) {
       const before = store.revision;
-      const look = isMail ? this.lookAtMail(row) : await this.lookAtChat(row, looks);
+      const look = isMail ? this.lookAtMail(row) : await this.lookAtChat(row, reads);
       if (!this.canGoOn()) break;
       if (look !== "later" || this.hasFailedTooLong(row)) {
-        this.failing.delete(row.id);
         releaseOrHold(store, row, look === "read");
       }
       if (store.revision !== before) onChanged();
@@ -114,7 +129,7 @@ export class ConversationLooks {
     }
   }
 
-  private async lookAtChat(row: WaitedRow, looks: Map<string, Look>): Promise<Look> {
+  private async lookAtChat(row: WaitedRow, reads: Map<string, number | undefined>): Promise<Look> {
     const { store } = this.options;
     const { channelId, parentId } = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
     const thread = typeof parentId === "string" ? parentId : undefined;
@@ -122,10 +137,12 @@ export class ConversationLooks {
     sayLooking(store, row);
     const place = { channelId: String(channelId), thread };
     const key = JSON.stringify(place);
-    const look = looks.get(key) ?? (await readConversation(store, row, place));
-    looks.set(key, look);
+    if (!reads.has(key)) reads.set(key, await readConversation(store, row.account_id, place));
     if (!this.canGoOn()) return "later";
-    return look !== "read" && isRefusedAnyway(store, row.account_id) ? "read" : look;
+    const completeFromMs = reads.get(key);
+    if (completeFromMs !== undefined && completeFromMs <= row.created_at) return "read";
+    if (isRefusedAnyway(store, row.account_id)) return "read";
+    return completeFromMs === undefined ? "later" : "refused";
   }
 
   private lookAtMail(row: WaitedRow): Look {
