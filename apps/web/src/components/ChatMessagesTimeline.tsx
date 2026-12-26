@@ -2,6 +2,7 @@ import { MessageSquare } from "lucide-react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { useFirstUnread } from "../lib/useFirstUnread.ts";
+import { useOlderFiles } from "../lib/useOlderFiles.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { type ChatMessageActions, ChatMessageList } from "./ChatMessageList.tsx";
 import { ChatScrollArea } from "./ChatScrollArea.tsx";
@@ -10,6 +11,7 @@ import { EmptyState } from "./ui/empty-state.tsx";
 
 interface ChatMessagesTimelineProps {
   readonly channelId: string;
+  readonly revision: number;
   /** False until the conversation was read from the store once. */
   readonly isLoaded: boolean;
   readonly isCovered: boolean;
@@ -56,6 +58,7 @@ function NotConnected({ onOpenSources }: Pick<ChatMessagesTimelineProps, "onOpen
 function VisitedTimeline(props: ChatMessagesTimelineProps) {
   const { messages } = props;
   const firstUnread = useFirstUnread(props);
+  useOlderFiles(props.channelId, messages, props.revision);
   if (messages.length === 0) return <TimelineNote text="No messages yet." />;
   return (
     <ChatScrollArea

@@ -1,4 +1,5 @@
 import { markChatThreadRead } from "../adapters/chatInboxProjection.ts";
+import { readOlderFiles } from "../adapters/chatOlderFiles.ts";
 import { isChatConversationAwaited } from "../adapters/chatOpenedConversations.ts";
 import { refreshChatMembers, refreshChatPerson } from "../adapters/chatPeople.ts";
 import { toggleProviderReaction } from "../adapters/chatReactions.ts";
@@ -105,6 +106,15 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
       if (hasFailed || !retryOpenedThreadLater(channelId, error)) throw error;
       return { isReached: false, hasFailed: true };
     }
+  },
+  "chat.readOlderFiles": async (ctx, p) => {
+    const { isReached, hasRead } = await readOlderFiles(
+      ctx.store,
+      str(p, "channelId"),
+      str(p, "messageId"),
+    );
+    if (hasRead) ctx.onMutate();
+    return { isReached };
   },
   "chat.loadOlder": async (ctx, p) => {
     const changed = await loadOlderChatMessages(ctx.store, str(p, "channelId"));

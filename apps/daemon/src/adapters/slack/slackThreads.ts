@@ -16,6 +16,7 @@ import {
   type SlackThreadPage,
   type SlackWorkspaceSession,
 } from "./slackApi.ts";
+import { toSlackTs } from "./slackMessage.ts";
 
 const MAX_THREADS_PER_DOWNLOAD = 5;
 const NEWEST_REPLIES_READ_AGAIN = 1800;
@@ -109,7 +110,7 @@ function hasDeletedReplies(
 ): boolean {
   const missing = findMissingChatMessages(reader.store, target, {
     parentExternalId: page.parentExternalId,
-    fromMs: page.completeFromMs,
+    fromMs: page.checkedFromMs,
     beforeMs: page.completeToMs,
     externalIds: new Set(page.messages.map((message) => message.externalId)),
   });
@@ -250,10 +251,14 @@ function findNewestPartStart(
   )?.external_id;
 }
 
-/** Fetches a thread from its start, and its newest replies when it is a long one. */
+/**
+ * Fetches a thread from its start, and its newest replies when it is a long one. When the replies
+ * of `reachesMs` would be left out in between, it goes on from there instead.
+ */
 export async function fetchWholeThread(
   reader: SlackChannelReader,
   rootExternalId: string,
+  reachesMs = Infinity,
 ): Promise<ReadonlyArray<FetchedSlackThreadPage>> {
   const { session, channel, deps } = reader;
   const longRead = findLongThreadRead(reader, rootExternalId);
@@ -268,7 +273,9 @@ export async function fetchWholeThread(
   if (!page.isEnd) {
     const newestStart = findNewestPartStart(reader, rootExternalId, longRead);
     const isFurther = Number(newestStart) > Number(page.readToTs);
-    const afterTs = isFurther ? newestStart : page.readToTs;
+    const nextStart = isFurther ? newestStart : page.readToTs;
+    const isLeftOut = reachesMs >= page.completeToMs && reachesMs <= Number(nextStart) * 1000;
+    const afterTs = isLeftOut ? toSlackTs(reachesMs - 1) : nextStart;
     page = await fetchSlackThreadReplies({ ...request, afterTs }, deps);
     pages.push(page);
   }

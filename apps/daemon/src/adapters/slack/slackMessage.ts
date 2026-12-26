@@ -162,6 +162,11 @@ export function slackTsToMs(ts: string): number {
   return Math.floor(Number(ts) * 1000);
 }
 
+/** Names a moment the way Slack does. */
+export function toSlackTs(ms: number): string {
+  return (ms / 1000).toFixed(6);
+}
+
 /** Parses one Slack message, or returns nothing for joins, topic changes and empty rows. */
 export async function parseSlackMessage(args: {
   readonly session: SlackWorkspaceSession;

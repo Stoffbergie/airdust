@@ -4,6 +4,7 @@ import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
 import { useConversationReading, useOpenedThread } from "../lib/useConversationReading.ts";
+import { useOlderFiles } from "../lib/useOlderFiles.ts";
 import { useTimelineScroll } from "../lib/useTimelineScroll.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
@@ -83,6 +84,7 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
   const { channelId, parentId, parentMessage, replies } = props;
   const loadStatus = useOpenedThread(channelId, parentId, props.revision);
   const scroll = useThreadScroll(props);
+  useOlderFiles(channelId, parentMessage ? [parentMessage, ...replies] : replies, props.revision);
   const inputRef = useFocusedInput();
   const missingNote = describeMissingReplies(props, loadStatus);
   const deliveredCount = replies.filter((reply) => reply.delivery === undefined).length;

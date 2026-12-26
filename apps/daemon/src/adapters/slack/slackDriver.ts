@@ -35,6 +35,7 @@ import {
 import { slackEmojiToShortcode } from "./slackEmoji.ts";
 import { fetchSlackFile } from "./slackFiles.ts";
 import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
+import { toSlackTs } from "./slackMessage.ts";
 import { fillMissingSlackNames } from "./slackMissingNames.ts";
 import { createSlackPeopleReader } from "./slackPeople.ts";
 import { setSlackReaction } from "./slackReactions.ts";
@@ -54,7 +55,7 @@ interface SlackDirectory extends SlackConversationList {
   readonly readAtMs: number;
 }
 
-interface FetchedSlackPage extends SlackMessagePage {
+interface FetchedSlackPage extends Pick<SlackMessagePage, "messages" | "checkedFromMs"> {
   readonly parentExternalId?: string | undefined;
   readonly completeToMs?: number | undefined;
 }
@@ -159,17 +160,13 @@ async function listConversations(
   };
 }
 
-function toSlackTs(ms: number): string {
-  return (ms / 1000).toFixed(6);
-}
-
 /** Says these messages have no replies, so ones stored before the last was deleted are removed. */
 function toEmptyThreadPages(
   messages: ReadonlyArray<ParsedChatMessage>,
 ): ReadonlyArray<FetchedSlackPage> {
   return messages
     .filter((message) => message.parentExternalId === undefined && message.replyCount === 0)
-    .map((root) => ({ messages: [], completeFromMs: 0, parentExternalId: root.externalId }));
+    .map((root) => ({ messages: [], checkedFromMs: 0, parentExternalId: root.externalId }));
 }
 
 function findDeletedMessages(
@@ -181,7 +178,7 @@ function findDeletedMessages(
   return pages.flatMap((page) =>
     findMissingChatMessages(store, target, {
       parentExternalId: page.parentExternalId,
-      fromMs: page.completeFromMs,
+      fromMs: page.checkedFromMs,
       beforeMs: Math.min(checkedUntilMs, page.completeToMs ?? checkedUntilMs),
       externalIds: new Set(page.messages.map((message) => message.externalId)),
     }),
@@ -235,6 +232,7 @@ async function fetchPage(
   return {
     messages: pages.flatMap((page) => page.messages),
     completeFromMs: history.completeFromMs,
+    checkedTimes: [{ fromMs: history.checkedFromMs, beforeMs: Infinity }],
     hasMoreThreads: !threads.isCaughtUp,
     findDeleted: (target) => findDeletedMessages(store, target, pages, checkedUntilMs),
     onStored: (target) => {
@@ -247,12 +245,17 @@ async function fetchPage(
 async function fetchThread(
   reader: SlackChannelReader,
   rootExternalId: string,
+  reachesMs?: number,
 ): Promise<ChatMessagePage> {
   const checkedUntilMs = Date.now() - JUST_SENT_MARGIN_MS;
-  const pages = await fetchWholeThread(reader, rootExternalId);
+  const pages = await fetchWholeThread(reader, rootExternalId, reachesMs);
   return {
     messages: pages.flatMap((page) => page.messages),
     completeFromMs: pages.some((page) => page.isEnd) ? 0 : Infinity,
+    checkedTimes: pages.map((page) => ({
+      fromMs: page.checkedFromMs,
+      beforeMs: page.completeToMs,
+    })),
     findDeleted: (target) => findDeletedMessages(reader.store, target, pages, checkedUntilMs),
     onStored: (target) => noteStoredThreads(reader, target, pages),
   };
@@ -276,8 +279,8 @@ export function createSlackDriver(
     listConversations: () => listConversations(store, session, deps),
     fetchMessages: (channel) => fetchPage({ store, session, channel, deps }),
     fetchOlderMessages: (channel, before) => fetchPage({ store, session, channel, deps }, before),
-    fetchThread: (channel, rootExternalId) =>
-      fetchThread({ store, session, channel, deps }, rootExternalId),
+    fetchThread: (channel, rootExternalId, reachesMs) =>
+      fetchThread({ store, session, channel, deps }, rootExternalId, reachesMs),
     ...createSlackPeopleReader(session, deps),
     fetchFile: (url, request) => fetchSlackFile(session, url, request, deps),
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
