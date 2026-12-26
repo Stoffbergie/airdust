@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
@@ -25,6 +26,7 @@ export interface ConversationActions {
   readonly onToggleReaction: (itemId: string, emoji: string) => void;
   readonly onOpenSearch: () => void;
   readonly onEnableSend: () => void;
+  readonly onOpenCalendarEvent?: ((eventId: string) => void) | undefined;
 }
 
 interface ConversationPaneProps extends ConversationActions {
@@ -100,6 +102,51 @@ function ConversationHeader(props: {
   );
 }
 
+function ConversationSideContent(props: {
+  readonly view: ConversationPaneProps;
+  readonly channelId: string;
+  readonly pane: ReturnType<typeof useSidePane>;
+  readonly actions: ChatMessageActions;
+  readonly onLookAt: ReturnType<typeof useChatSpotlight>["setLookedAt"];
+}) {
+  const { view, channelId, pane, actions } = props;
+  const { conversation, heading, messageBoxRef } = view;
+  if (pane.details !== null) {
+    return (
+      <ChatDetailsInspector
+        key={channelId}
+        details={pane.details}
+        isDirectMessage={heading?.isDirectMessage === true}
+        revision={view.revision}
+        messageBoxRef={messageBoxRef}
+        onOpenChat={view.onOpenChat}
+        onShowMessage={conversation.showMessage}
+        onLookAt={props.onLookAt}
+        onClose={() => pane.setWantsDetails(false)}
+      />
+    );
+  }
+  if (pane.openThread === undefined) return null;
+  return (
+    <ChatThreadDrawer
+      key={pane.openThread.parentId}
+      channelId={channelId}
+      {...pane.openThread}
+      allowSend={view.allowSend}
+      onEnableSend={view.onEnableSend}
+      isOpened={conversation.isOpened}
+      takesFocus={conversation.isThreadPicked}
+      focusedMessage={conversation.focusedMessage}
+      notice={pane.isCovered ? view.notice : undefined}
+      revision={view.revision}
+      actions={actions}
+      messageBoxRef={messageBoxRef}
+      onSendReply={view.onSendChatMessage}
+      onClose={() => conversation.selectThread(null)}
+    />
+  );
+}
+
 /** A Teams or Slack conversation with its thread or details beside it, in Inbox and in Chats. */
 export function ConversationPane(props: ConversationPaneProps) {
   const { conversation, heading, messageBoxRef } = props;
@@ -115,85 +162,71 @@ export function ConversationPane(props: ConversationPaneProps) {
     onToggleReaction: props.onToggleReaction,
     onOpenChannel: props.onOpenChat,
   };
-  const send = { allowSend: props.allowSend, onEnableSend: props.onEnableSend };
 
   return (
-    <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
-      <div
-        ref={conversationRef}
-        className={`@container flex min-w-0 flex-1 flex-col overflow-hidden ${pane.hasSidePane ? "@max-[700px]/chat:invisible" : ""}`}
-      >
-        <ConversationHeader
+    <ChatPersonContext
+      value={{
+        channelId,
+        revision: props.revision,
+        onOpenChat: props.onOpenChat,
+        onOpenCalendarEvent: props.onOpenCalendarEvent,
+      }}
+    >
+      <main className="airdust-sheet-canvas @container/chat relative flex min-w-0 overflow-hidden">
+        <div
+          ref={conversationRef}
+          className={`@container flex min-w-0 flex-1 flex-col overflow-hidden ${pane.hasSidePane ? "@max-[700px]/chat:invisible" : ""}`}
+        >
+          <ConversationHeader
+            view={props}
+            showsDetails={pane.details !== null}
+            onToggleDetails={() => {
+              selectThread(null);
+              pane.setWantsDetails(pane.details === null);
+            }}
+          />
+          <ChatSpotlightContext value={spotlight}>
+            <ChatMessagesTimeline
+              channelId={channelId}
+              revision={props.revision}
+              isLoaded={details !== null}
+              isOpened={conversation.isOpened}
+              isCovered={pane.isCovered}
+              messages={conversation.messages}
+              readUpToMs={details?.readUpToMs}
+              lastLooked={details?.lastLooked}
+              focusedMessage={conversation.focusedMessage}
+              actions={actions}
+              hasConversations={props.hasConversations}
+              hasOlderMessages={conversation.hasOlderMessages}
+              onLoadOlder={conversation.loadOlderMessages}
+              onOpenSources={props.onOpenSources}
+            />
+          </ChatSpotlightContext>
+          {props.notice}
+          {heading !== undefined && (
+            <LockedComposerBar
+              key={channelId}
+              isChat
+              draftKey={chatDraftKey(channelId)}
+              inputRef={messageBoxRef}
+              label={`Message ${heading.name}`}
+              allowSend={props.allowSend}
+              onEnableSend={props.onEnableSend}
+              onSend={(text, _recipients, _files, sendId) =>
+                props.onSendChatMessage({ sendId, channelId, ...toSentText(text, "plain") })
+              }
+            />
+          )}
+        </div>
+        <ConversationSideContent
           view={props}
-          showsDetails={pane.details !== null}
-          onToggleDetails={() => {
-            selectThread(null);
-            pane.setWantsDetails(pane.details === null);
-          }}
-        />
-        <ChatSpotlightContext value={spotlight}>
-          <ChatMessagesTimeline
-            channelId={channelId}
-            revision={props.revision}
-            isLoaded={details !== null}
-            isOpened={conversation.isOpened}
-            isCovered={pane.isCovered}
-            messages={conversation.messages}
-            readUpToMs={details?.readUpToMs}
-            lastLooked={details?.lastLooked}
-            focusedMessage={conversation.focusedMessage}
-            actions={actions}
-            hasConversations={props.hasConversations}
-            hasOlderMessages={conversation.hasOlderMessages}
-            onLoadOlder={conversation.loadOlderMessages}
-            onOpenSources={props.onOpenSources}
-          />
-        </ChatSpotlightContext>
-        {props.notice}
-        {heading !== undefined && (
-          <LockedComposerBar
-            key={channelId}
-            isChat
-            draftKey={chatDraftKey(channelId)}
-            inputRef={messageBoxRef}
-            label={`Message ${heading.name}`}
-            {...send}
-            onSend={(text, _recipients, _files, sendId) =>
-              props.onSendChatMessage({ sendId, channelId, ...toSentText(text, "plain") })
-            }
-          />
-        )}
-      </div>
-      {pane.details !== null && (
-        <ChatDetailsInspector
-          key={channelId}
-          details={pane.details}
-          isDirectMessage={heading?.isDirectMessage === true}
-          revision={props.revision}
-          messageBoxRef={messageBoxRef}
-          onOpenChat={props.onOpenChat}
-          onShowMessage={conversation.showMessage}
-          onLookAt={setLookedAt}
-          onClose={() => pane.setWantsDetails(false)}
-        />
-      )}
-      {pane.openThread !== undefined && (
-        <ChatThreadDrawer
-          key={pane.openThread.parentId}
           channelId={channelId}
-          {...pane.openThread}
-          {...send}
-          isOpened={conversation.isOpened}
-          takesFocus={conversation.isThreadPicked}
-          focusedMessage={conversation.focusedMessage}
-          notice={pane.isCovered ? props.notice : undefined}
-          revision={props.revision}
+          pane={pane}
           actions={actions}
-          messageBoxRef={messageBoxRef}
-          onSendReply={props.onSendChatMessage}
-          onClose={() => selectThread(null)}
+          onLookAt={setLookedAt}
         />
-      )}
-    </main>
+      </main>
+    </ChatPersonContext>
   );
 }

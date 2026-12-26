@@ -1,10 +1,139 @@
-import { saveChatPeople } from "../store/chatPeople.ts";
+import type { ChatBodyBlock, ChatTextSpan } from "@airdust/contracts";
+
+import { saveChatMembers, saveChatPeople } from "../store/chatPeople.ts";
+import { rememberMemberPresence } from "../store/peoplePresence.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { CHANNELS_SEED, MEMBERS_SEED, WORKSPACE_ACCOUNTS_SEED } from "./chatAccountsSeed.ts";
+import { updateChatContainerMeta } from "./chatContainerMeta.ts";
 import { CHAT_INBOX_SEED, CHAT_MESSAGES_SEED } from "./chatMessagesSeed.ts";
 
 const DAY_MS = 86_400_000;
+const TEAMS_ACCOUNT_ID = "teams:tidewell:dirk";
+const SLACK_ACCOUNT_ID = "slack:acme:ws1:dirk";
+const SLACK_MEMBER_BY_EMAIL = new Map<
+  string,
+  { readonly sub: string; readonly member: (typeof MEMBERS_SEED)[number] }
+>(
+  MEMBERS_SEED.map((member) => [
+    member.email.replace("tidewell.co", "acme-studio.co"),
+    { sub: `u0${(member.name.split(" ")[0] ?? "").toLowerCase()}`, member },
+  ]),
+);
+const MEMBER_BY_EMAIL = new Map<string, (typeof MEMBERS_SEED)[number]>(
+  MEMBERS_SEED.map((member) => [member.email, member]),
+);
+const MEMBER_BY_FIRST = new Map<string, (typeof MEMBERS_SEED)[number]>(
+  MEMBERS_SEED.map((member) => [member.name.split(" ")[0]?.toLowerCase() ?? "", member]),
+);
+
+function seedSenderSubjectId(message: { readonly src: string; readonly email: string }): string {
+  if (message.src === "slack") {
+    return SLACK_MEMBER_BY_EMAIL.get(message.email)?.sub ?? message.email;
+  }
+  return MEMBER_BY_EMAIL.get(message.email)?.sub ?? message.email;
+}
+
+function buildSeedBlocks(body: string): ReadonlyArray<ChatBodyBlock> {
+  const spans: Array<ChatTextSpan> = [];
+  let cursor = 0;
+  for (const match of body.matchAll(/@([A-Za-z]+)/g)) {
+    const start = match.index;
+    const person = MEMBER_BY_FIRST.get((match[1] ?? "").toLowerCase());
+    if (person === undefined) continue;
+    if (start > cursor) spans.push({ text: body.slice(cursor, start) });
+    spans.push({ text: match[0], mention: true, personId: person.sub });
+    cursor = start + match[0].length;
+  }
+  if (cursor < body.length) spans.push({ text: body.slice(cursor) });
+  return [{ kind: "text", spans: spans.length > 0 ? spans : [{ text: body }] }];
+}
+
+function seedTeamsMemberEndpoints(store: StoreDb, nowMs: number): void {
+  store.db
+    .prepare(
+      `DELETE FROM identity_endpoints
+       WHERE account_id = ? AND source = 'teams' AND subject_id NOT LIKE '8:%'`,
+    )
+    .run(TEAMS_ACCOUNT_ID);
+  const insMember = store.db.prepare(
+    `INSERT OR REPLACE INTO identity_endpoints(
+       account_id, source, subject_id, kind, value_norm, display_name, initials, tint, avatar_url, is_self, presence, presence_observed_at, dm_id
+     ) VALUES (?, 'teams', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insDm = store.db.prepare(
+    `INSERT INTO containers(id, account_id, source, kind, external_id, workspace_name, name, topic, unread_count, member_count, is_included)
+     VALUES (?, 'teams:tidewell:dirk', 'teams', 'dm', ?, 'Tidewell Teams', ?, ?, 0, 2, 1)
+     ON CONFLICT(id) DO UPDATE SET
+       name = excluded.name,
+       topic = excluded.topic`,
+  );
+  for (const m of MEMBERS_SEED) {
+    const rest = [m.name, m.init, m.tint, m.av, m.self, m.pres, nowMs] as const;
+    insMember.run(TEAMS_ACCOUNT_ID, m.sub, "mri", m.sub, ...rest, m.dm);
+    insMember.run(TEAMS_ACCOUNT_ID, m.email, "email", m.email, ...rest, null);
+    if (m.self === 0) rememberMemberPresence(TEAMS_ACCOUNT_ID, m.sub, m.pres);
+    if (m.dm !== null) insDm.run(m.dm, m.dm, m.name, m.preview);
+  }
+}
+
+function seedTeamsDemoPeople(store: StoreDb, nowMs: number): void {
+  seedTeamsMemberEndpoints(store, nowMs);
+  saveChatPeople(
+    store.db,
+    TEAMS_ACCOUNT_ID,
+    MEMBERS_SEED.map((m) => ({
+      personId: m.sub,
+      name: m.name,
+      role: m.role,
+      email: m.email,
+      isSelf: m.self === 1,
+      isBot: false,
+    })),
+    nowMs,
+  );
+  updateChatContainerMeta(store, "product-launch", {
+    membersReadAtMs: nowMs,
+    hasAllMembers: true,
+  });
+  saveChatMembers(store.db, "product-launch", {
+    personIds: MEMBERS_SEED.map((m) => m.sub),
+    isComplete: true,
+  });
+}
+
+function seedSlackDemoPeople(store: StoreDb, nowMs: number): void {
+  const insMember = store.db.prepare(
+    `INSERT OR REPLACE INTO identity_endpoints(
+       account_id, source, subject_id, kind, value_norm, display_name, initials, tint, avatar_url, is_self, presence, presence_observed_at, dm_id
+     ) VALUES (?, 'slack', ?, 'slack_user', ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+  );
+  const people = [];
+  for (const [slackEmail, { sub, member }] of SLACK_MEMBER_BY_EMAIL) {
+    insMember.run(
+      SLACK_ACCOUNT_ID,
+      sub,
+      sub,
+      member.name,
+      member.init,
+      member.tint,
+      member.av,
+      member.self,
+      member.pres,
+      nowMs,
+    );
+    if (member.self === 0) rememberMemberPresence(SLACK_ACCOUNT_ID, sub, member.pres);
+    people.push({
+      personId: sub,
+      name: member.name,
+      role: member.role,
+      email: slackEmail,
+      isSelf: member.self === 1,
+      isBot: false,
+    });
+  }
+  saveChatPeople(store.db, SLACK_ACCOUNT_ID, people, nowMs);
+}
 
 function seedChannelsAndIdentities(store: StoreDb, nowMs: number): void {
   const insContainer = store.db.prepare(
@@ -20,33 +149,8 @@ function seedChannelsAndIdentities(store: StoreDb, nowMs: number): void {
   for (const ch of CHANNELS_SEED) {
     insContainer.run(ch.id, ch.acc, ch.src, ch.id, ch.ws, ch.name, ch.topic, ch.unread, ch.members);
   }
-  const insMember = store.db.prepare(
-    `INSERT OR REPLACE INTO identity_endpoints(
-       account_id, source, subject_id, kind, value_norm, display_name, initials, tint, avatar_url, is_self, presence, presence_observed_at, dm_id
-     ) VALUES ('teams:tidewell:dirk', 'teams', ?, 'mri', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-  const insDm = store.db.prepare(
-    `INSERT INTO containers(id, account_id, source, kind, external_id, workspace_name, name, topic, unread_count, member_count, is_included)
-     VALUES (?, 'teams:tidewell:dirk', 'teams', 'dm', ?, 'Tidewell Teams', ?, ?, 0, 2, 1)
-     ON CONFLICT(id) DO UPDATE SET
-       name = excluded.name,
-       topic = excluded.topic`,
-  );
-  const people = MEMBERS_SEED.map(({ email, name, self }) => ({
-    personId: email,
-    name,
-    role: "",
-    email,
-    isSelf: self === 1,
-    isBot: false,
-  }));
-  saveChatPeople(store.db, "teams:tidewell:dirk", people, nowMs);
-  for (const m of MEMBERS_SEED) {
-    insMember.run(m.sub, m.email, m.name, m.init, m.tint, m.av, m.self, m.pres, nowMs, m.dm);
-    if (m.dm !== null) {
-      insDm.run(m.dm, m.dm, m.name, m.preview);
-    }
-  }
+  seedTeamsDemoPeople(store, nowMs);
+  seedSlackDemoPeople(store, nowMs);
 }
 
 function seedChatInboxRows(store: StoreDb, dayStart: number): void {
@@ -92,7 +196,11 @@ export function syncChatData(store: StoreDb, nowMs: number): void {
   seedChannelsAndIdentities(store, nowMs);
   const dayStart = nowMs - (nowMs % DAY_MS);
 
+  const updateSender = store.db.prepare(
+    `UPDATE items SET sender_subject_id = ? WHERE id = ? AND sender_subject_id != ?`,
+  );
   for (const m of CHAT_MESSAGES_SEED) {
+    const senderSubjectId = seedSenderSubjectId(m);
     store.upsertItem({
       id: m.id,
       accountId: m.acc,
@@ -103,7 +211,7 @@ export function syncChatData(store: StoreDb, nowMs: number): void {
       parentItemId: m.parent,
       externalId: m.id,
       globalKey: m.id,
-      senderSubjectId: m.email,
+      senderSubjectId,
       senderName: m.sender,
       senderEmail: m.email,
       senderInitials: m.init,
@@ -117,8 +225,9 @@ export function syncChatData(store: StoreDb, nowMs: number): void {
       replyCount: m.replies,
       reactionsJson: m.react,
       bodyState: 1,
-      richIr: { text: m.body },
+      richIr: { text: m.body, blocks: buildSeedBlocks(m.body) },
     });
+    updateSender.run(senderSubjectId, m.id, senderSubjectId);
   }
 
   store.db

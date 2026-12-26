@@ -180,7 +180,7 @@ export function queryCalendarEvent(
 }
 
 /** Reads the events of a stretch of time the way they are now, also when Apple Calendar lags behind. */
-function listEventRows(
+export function listEventRows(
   db: DatabaseSync,
   range: { readonly rangeStartMs: number; readonly rangeEndMs: number },
 ): Array<CalendarRowSql> {

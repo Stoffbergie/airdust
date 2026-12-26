@@ -20,8 +20,14 @@ const FAILED_PERSON_PAUSE_MS = 10 * 60_000;
 
 /** Accounts being read right now, so a slow pass is not started twice. */
 const runningAccounts = new Set<string>();
+/** Individual on-demand person picture lookups currently in flight, keyed by account and person. */
+const runningPeople = new Map<string, Promise<boolean>>();
 /** Until when an account, or one person in it, is not asked about again. */
 const pausedUntilMs = new Map<string, number>();
+
+function extendPause(key: string, untilMs: number): void {
+  pausedUntilMs.set(key, Math.max(pausedUntilMs.get(key) ?? 0, untilMs));
+}
 
 function isPaused(key: string): boolean {
   return Date.now() < (pausedUntilMs.get(key) ?? 0);
@@ -72,9 +78,10 @@ function pauseAfterProblem(accountId: string, personKey: string, err: unknown): 
   const isRefused = problem === "refused" || problem === "signed_out";
   const accountPauseMs = isRefused ? REFUSED_PAUSE_MS : readRetryAfterMs(err);
   const personPauseMs = problem === "refused" ? DAY_MS : FAILED_PERSON_PAUSE_MS;
-  pausedUntilMs.set(accountId, Date.now() + accountPauseMs);
+  const nowMs = Date.now();
+  extendPause(accountId, nowMs + accountPauseMs);
   if (problem === "rate_limited") return;
-  pausedUntilMs.set(`${accountId}:${personKey}`, Date.now() + personPauseMs);
+  extendPause(`${accountId}:${personKey}`, nowMs + personPauseMs);
 }
 
 async function readMissingPictures(
@@ -105,6 +112,62 @@ async function readMissingPictures(
   }
   if (missing.length === 0 || !isWanted()) return isChanged;
   return deleteOldPersonPictures(store.db, accountId) || isChanged;
+}
+
+async function fetchAndSavePersonPicture(
+  store: StoreDb,
+  driver: ChatDriver,
+  person: {
+    readonly personKey: string;
+    readonly fetchId: string;
+    readonly teamId: string | null;
+  },
+): Promise<boolean> {
+  const { accountId } = driver;
+  const { personKey, fetchId, teamId } = person;
+  try {
+    const picture = await readPicture(driver, { person: fetchId, teamId });
+    if (!isChatAccountOn(store, accountId)) return false;
+    return savePersonPicture(store.db, { accountId, personKey }, picture);
+  } catch (err) {
+    if (isUnknownToSlack(err)) {
+      extendPause(`${accountId}:${personKey}`, Date.now() + DAY_MS);
+      return false;
+    }
+    pauseAfterProblem(accountId, personKey, err);
+    return false;
+  }
+}
+
+/** Reads one person's picture on demand when their card opens and it is not cached yet. */
+export function refreshPersonPicture(
+  store: StoreDb,
+  driver: ChatDriver,
+  person: { readonly personId: string; readonly teamId?: string | undefined },
+): Promise<boolean> {
+  const { accountId } = driver;
+  const isSelf = driver.isSelf(person.personId);
+  const personKey = isSelf ? SELF_PERSON : toPersonKey(person.personId);
+  const dedupeKey = `${accountId}:${personKey}`;
+  const inFlight = runningPeople.get(dedupeKey);
+  if (inFlight !== undefined) return inFlight;
+  if (
+    runningAccounts.has(accountId) ||
+    !isChatAccountOn(store, accountId) ||
+    isPaused(accountId) ||
+    isPaused(dedupeKey) ||
+    isChatAccountPaused(accountId) ||
+    listFreshPeople(store.db, accountId).has(personKey)
+  ) {
+    return Promise.resolve(false);
+  }
+  const started = fetchAndSavePersonPicture(store, driver, {
+    personKey,
+    fetchId: isSelf ? driver.selfId : person.personId,
+    teamId: person.teamId ?? null,
+  }).finally(() => runningPeople.delete(dedupeKey));
+  runningPeople.set(dedupeKey, started);
+  return started;
 }
 
 /**

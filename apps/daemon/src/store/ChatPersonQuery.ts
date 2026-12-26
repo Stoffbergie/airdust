@@ -4,22 +4,29 @@ import type { CalendarAttendeeView, ChatPersonView } from "@airdust/contracts";
 import { formatClock, timeOnDay } from "@airdust/shared/inboxTime";
 
 import type { ChatContainerMeta } from "../adapters/chatContainerMeta.ts";
+import { type CalendarRowSql, listEventRows } from "./CalendarQueries.ts";
 import { readDirectMessageIds } from "./ChatMembersQuery.ts";
 import { type ChatClock, formatChatMoment } from "./chatTimeLabels.ts";
+import { NEW_MEETING_PREFIX } from "./meetingPayload.ts";
 import { readLatestPresence } from "./peoplePresence.ts";
 import { readPersonPictureUrl, SELF_PERSON, toPersonKey } from "./personPictures.ts";
 import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const LOOK_AHEAD_MS = 14 * DAY_MS;
 
-interface PersonRow {
+interface ContainerRow {
   readonly account_id: string;
   readonly source: "teams" | "slack";
   readonly account_meta: string;
+}
+
+interface PersonRow extends ContainerRow {
   readonly name: string | null;
   readonly role: string | null;
   readonly email: string | null;
   readonly is_self: number | null;
+  readonly avatar_url: string | null;
+  readonly presence: string | null;
 }
 
 interface DirectMessageRow {
@@ -27,38 +34,30 @@ interface DirectMessageRow {
   readonly meta_json: string;
 }
 
-interface EventRow {
-  readonly id: string;
-  readonly title: string;
-  readonly start_at: number;
-  readonly end_at: number;
-  readonly organizer_email: string;
-  readonly attendees_json: string;
-}
-
-const OWN_EVENTS = `SELECT e.id AS id, e.title, e.start_at, e.end_at, e.organizer_email, e.attendees_json
-  FROM calendar_events e JOIN accounts a ON a.id = e.account_id AND a.enabled = 1
-  WHERE e.start_at < ?2 AND e.end_at > ?1
-    AND e.is_all_day = 0 AND e.is_cancelled = 0 AND e.rsvp_status != 'declined'`;
-
-/** Lists what the person has in their own calendars, earliest first, without what they declined. */
+/** Lists what the person has in their own calendars, earliest first, without cancelled or declined. */
 function queryOwnEvents(
   db: DatabaseSync,
   range: { readonly fromMs: number; readonly toMs: number },
-): ReadonlyArray<EventRow> {
-  return sqlAll<EventRow>(
-    db,
-    `${OWN_EVENTS} AND e.is_long = 0 AND e.start_at >= ?1 - ${String(DAY_MS)}
-     UNION ALL
-     ${OWN_EVENTS} AND e.is_long = 1
-     ORDER BY start_at, id`,
-    range.fromMs,
-    range.toMs,
+): ReadonlyArray<CalendarRowSql> {
+  const enabledIds = new Set(
+    sqlAll<{ readonly id: string }>(db, `SELECT id FROM accounts WHERE enabled = 1`).map(
+      (row) => row.id,
+    ),
   );
+  return listEventRows(db, { rangeStartMs: range.fromMs, rangeEndMs: range.toMs })
+    .filter(
+      (row) =>
+        enabledIds.has(row.account_id) &&
+        row.is_all_day === 0 &&
+        row.is_cancelled === 0 &&
+        row.is_unsent !== 1 &&
+        row.rsvp_status !== "declined",
+    )
+    .toSorted((a, b) => a.start_at - b.start_at || a.id.localeCompare(b.id));
 }
 
 /** Whether someone is at an event. Its organizer need not be on the list of who was asked. */
-function isWithPerson(event: EventRow, email: string): boolean {
+function isWithPerson(event: CalendarRowSql, email: string): boolean {
   const isPerson = (address: string | undefined) => address?.toLowerCase() === email.toLowerCase();
   const attendees = parseJsonSafe<ReadonlyArray<CalendarAttendeeView>>(event.attendees_json, []);
   const attendee = attendees.find((candidate) => isPerson(candidate.email));
@@ -74,14 +73,29 @@ function findNextEventTogether(
   if (email.length === 0) return undefined;
   const range = { fromMs: clock.nowMs, toMs: clock.nowMs + LOOK_AHEAD_MS };
   const event = queryOwnEvents(db, range).find(
-    (candidate) => candidate.start_at >= clock.nowMs && isWithPerson(candidate, email),
+    (candidate) =>
+      candidate.start_at >= clock.nowMs &&
+      !candidate.id.startsWith(NEW_MEETING_PREFIX) &&
+      isWithPerson(candidate, email),
   );
   if (event === undefined) return undefined;
   return { id: event.id, title: event.title, when: formatChatMoment(event.start_at, clock) };
 }
 
+function hasReadableCalendar(db: DatabaseSync): boolean {
+  return (
+    sqlGet(
+      db,
+      `SELECT 1 FROM accounts
+       WHERE source = 'calendar' AND enabled = 1 AND freshness = 'live'
+       LIMIT 1`,
+    ) !== undefined
+  );
+}
+
 /** Says until when the person is free or busy today, from their own calendars. */
-function describeOwnDay(db: DatabaseSync, clock: ChatClock): string {
+function describeOwnDay(db: DatabaseSync, clock: ChatClock): string | undefined {
+  if (!hasReadableCalendar(db)) return undefined;
   const toMs = timeOnDay(clock.nowMs, { dayOffset: 1 }, clock.useUtc);
   const events = queryOwnEvents(db, { fromMs: clock.nowMs, toMs });
   let busyUntilMs = clock.nowMs;
@@ -119,7 +133,7 @@ function describeSelf(
   clock: ChatClock,
 ): Pick<ChatPersonView, "avatarUrl" | "presence" | "ownDay"> {
   return {
-    avatarUrl: readPersonPictureUrl(db, row.account_id, SELF_PERSON),
+    avatarUrl: readPersonPictureUrl(db, row.account_id, SELF_PERSON) ?? row.avatar_url ?? undefined,
     presence: "unknown",
     ownDay: describeOwnDay(db, clock),
   };
@@ -140,11 +154,66 @@ function describeOther(
     dmId ?? "",
   );
   return {
-    avatarUrl: readPersonPictureUrl(db, accountId, personKey),
-    presence: readLatestPresence({ accountId, personId: personKey }, dmId) ?? "unknown",
+    avatarUrl: readPersonPictureUrl(db, accountId, personKey) ?? row.avatar_url ?? undefined,
+    presence:
+      readLatestPresence({ accountId, personId: personKey }, dmId) ??
+      ((row.presence ?? "unknown") as ChatPersonView["presence"]),
     nextEvent: findNextEventTogether(db, email, clock),
     dmId,
     callUrl: buildCallUrl(row, email, dm),
+  };
+}
+
+function isOwnAuthorKey(container: ContainerRow, personKey: string): boolean {
+  const ownSuffix = container.account_id.toLowerCase().split(":").at(-1) ?? "";
+  if (ownSuffix.length === 0) return false;
+  const ownAuthorKey = container.source === "teams" ? `8:orgid:${ownSuffix}` : ownSuffix;
+  return personKey === ownAuthorKey;
+}
+
+function readPersonRow(
+  db: DatabaseSync,
+  container: ContainerRow,
+  personKey: string,
+  matchesSelfKey: boolean,
+): PersonRow {
+  const selfFlag = matchesSelfKey ? 1 : 0;
+  const facts = sqlGet<{
+    readonly name: string | null;
+    readonly role: string | null;
+    readonly email: string | null;
+    readonly is_self: number | null;
+  }>(
+    db,
+    `SELECT name, role, email, is_self FROM chat_people
+     WHERE account_id = ?1 AND (person_key = ?2 OR (?3 = 1 AND is_self = 1))
+     ORDER BY (person_key = ?2) DESC LIMIT 1`,
+    container.account_id,
+    personKey,
+    selfFlag,
+  );
+  const endpoint = sqlGet<{ readonly avatar_url: string | null; readonly presence: string | null }>(
+    db,
+    `SELECT
+       (SELECT e.avatar_url FROM identity_endpoints e
+        WHERE e.account_id = ?1 AND (lower(e.value_norm) = ?2 OR (?3 = 1 AND e.is_self = 1))
+          AND e.avatar_url IS NOT NULL
+        ORDER BY (lower(e.value_norm) = ?2) DESC LIMIT 1) AS avatar_url,
+       (SELECT e.presence FROM identity_endpoints e
+        WHERE e.account_id = ?1 AND lower(e.value_norm) = ?2 AND e.presence != 'unknown'
+        LIMIT 1) AS presence`,
+    container.account_id,
+    personKey,
+    selfFlag,
+  );
+  return {
+    ...container,
+    name: facts?.name ?? null,
+    role: facts?.role ?? null,
+    email: facts?.email ?? null,
+    is_self: facts?.is_self ?? null,
+    avatar_url: endpoint?.avatar_url ?? null,
+    presence: endpoint?.presence ?? null,
   };
 }
 
@@ -155,17 +224,17 @@ export function queryChatPerson(
   clock: ChatClock,
 ): ChatPersonView | undefined {
   const personKey = toPersonKey(person.personId);
-  const row = sqlGet<PersonRow>(
+  const container = sqlGet<ContainerRow>(
     db,
-    `SELECT c.account_id, c.source, a.meta_json AS account_meta, p.name, p.role, p.email, p.is_self
+    `SELECT c.account_id, c.source, a.meta_json AS account_meta
      FROM containers c JOIN accounts a ON a.id = c.account_id
-     LEFT JOIN chat_people p ON p.account_id = c.account_id AND p.person_key = ?
      WHERE c.id = ?`,
-    personKey,
     person.channelId,
   );
-  if (row === undefined) return undefined;
-  const isSelf = row.is_self === 1;
+  if (container === undefined) return undefined;
+  const matchesSelfKey = isOwnAuthorKey(container, personKey);
+  const row = readPersonRow(db, container, personKey, matchesSelfKey);
+  const isSelf = row.is_self === 1 || matchesSelfKey;
   return {
     id: personKey,
     name: row.name ?? undefined,

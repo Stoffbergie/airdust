@@ -51,7 +51,7 @@ export const CHANNELS_SEED = [
     name: "product-launch",
     topic: "macOS release train, notarization, and board deck prep",
     unread: 2,
-    members: 8,
+    members: 6,
   },
   {
     id: "architecture",
@@ -107,8 +107,9 @@ export const CHANNELS_SEED = [
 
 export const MEMBERS_SEED = [
   {
-    sub: "self-dirk",
+    sub: "8:orgid:dirk",
     name: "Dirk Beukes",
+    role: "Founder",
     email: "dirk@tidewell.co",
     init: "DB",
     tint: "e",
@@ -119,8 +120,9 @@ export const MEMBERS_SEED = [
     preview: "",
   },
   {
-    sub: "u-annelie",
+    sub: "8:orgid:annelie",
     name: "Annelie Kruger",
+    role: "Operations",
     email: "annelie@tidewell.co",
     init: "AK",
     tint: "a",
@@ -131,8 +133,9 @@ export const MEMBERS_SEED = [
     preview: "Let me know once slide 6 looks right",
   },
   {
-    sub: "u-thabo",
+    sub: "8:orgid:thabo",
     name: "Thabo Mokoena",
+    role: "Engineering",
     email: "thabo@tidewell.co",
     init: "TM",
     tint: "c",
@@ -143,8 +146,9 @@ export const MEMBERS_SEED = [
     preview: "Notary ticket stapled cleanly",
   },
   {
-    sub: "u-joris",
+    sub: "8:orgid:joris",
     name: "Joris Verhoeven",
+    role: "Engineering",
     email: "joris@tidewell.co",
     init: "JV",
     tint: "e",
@@ -155,8 +159,9 @@ export const MEMBERS_SEED = [
     preview: "10:00 works for everyone if you prefer",
   },
   {
-    sub: "u-sanne",
+    sub: "8:orgid:sanne",
     name: "Sanne Hoekstra",
+    role: "Product",
     email: "sanne@tidewell.co",
     init: "SH",
     tint: "b",
@@ -167,8 +172,9 @@ export const MEMBERS_SEED = [
     preview: "Pushed final copy edits for review",
   },
   {
-    sub: "u-ines",
+    sub: "8:orgid:ines",
     name: "Ines Carvalho",
+    role: "Design",
     email: "ines@tidewell.co",
     init: "IC",
     tint: "f",

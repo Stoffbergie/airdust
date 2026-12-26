@@ -29,8 +29,16 @@ export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "chat.openPerson": async (ctx, p) => {
     const person = { channelId: str(p, "channelId"), personId: str(p, "personId") };
-    await refreshChatPerson(ctx.store, person.channelId, person.personId, ctx.onMutate);
-    return queryChatPerson(ctx.store.db, person, chatClock(ctx)) ?? null;
+    const isReached = await refreshChatPerson(
+      ctx.store,
+      person.channelId,
+      person.personId,
+      ctx.onMutate,
+    );
+    return {
+      person: queryChatPerson(ctx.store.db, person, chatClock(ctx)) ?? null,
+      isReached,
+    };
   },
   "chat.setNotify": (ctx, p) => {
     chooseChatNotify(ctx.store, str(p, "channelId"), readNotifyView(p["notify"]), chatClock(ctx));
