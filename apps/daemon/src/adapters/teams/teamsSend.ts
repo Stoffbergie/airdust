@@ -4,7 +4,7 @@ import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outbo
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { classifyChatProblem } from "../chatProblem.ts";
+import { classifyChatProblem, didProviderAnswer, isConnectionLost } from "../chatProblem.ts";
 import { classifyChatSendError, classifyChatSendStatus } from "../chatSendFailure.ts";
 import { asString } from "../jsonValue.ts";
 import {
@@ -140,8 +140,9 @@ async function postTeamsMessageDirect(
 
 function describeSignInFailure(err: unknown): OutboxDeliveryOutcome {
   const problem = classifyChatProblem(err);
-  if (problem === "unreachable") return { status: "failed", reason: "error:offline" };
-  return { status: "failed", reason: `error:${problem}` };
+  if (problem !== "unreachable") return { status: "failed", reason: `error:${problem}` };
+  const isTemporary = didProviderAnswer(err) || isConnectionLost(err);
+  return { status: "failed", reason: isTemporary ? "error:offline" : "error:sign_in_failed" };
 }
 
 /**

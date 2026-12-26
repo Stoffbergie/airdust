@@ -25,6 +25,7 @@ const FAILURE_REASONS: Record<string, string> = {
   rate_limited: "Too many messages were sent at once.",
   restricted_action: "You are not allowed to post here.",
   sending_off: "Sending was turned off.",
+  sign_in_failed: "Airdust could not sign in to Teams.",
   signed_out: "The sign-in has expired.",
 };
 

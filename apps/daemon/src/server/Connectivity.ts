@@ -2,7 +2,7 @@
 import type { NetworkView } from "@airdust/contracts";
 
 import { isEveryChatSilent, pauseChatRequests } from "../adapters/chatReach.ts";
-import { doesNetworkAnswer, hasNetworkLink } from "../adapters/networkLink.ts";
+import { doesNetworkAnswer, type NetworkLink, readNetworkLink } from "../adapters/networkLink.ts";
 import { holdForNetwork, releaseFromNetwork } from "../outbox/waitingForNetwork.ts";
 import { readNetworkState, writeNetworkState } from "../store/networkState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -18,11 +18,11 @@ interface ConnectivityOptions {
 /**
  * Knows whether Airdust is offline and holds back the outbox while it is. Being on no network at
  * all is something macOS tells for free. A network that leads nowhere is noticed when no chat
- * account answers any more, and only then is the network itself asked.
+ * account answers any more, and only then is the network itself asked. A bridge is asked first.
  */
 export class Connectivity {
   private readonly options: ConnectivityOptions;
-  private hasLink = true;
+  private link: NetworkLink = "network";
   private hasInternet = true;
   private isCatchingUp = false;
   private isStayingOffline: boolean;
@@ -33,14 +33,14 @@ export class Connectivity {
     const stored = readNetworkState(options.store);
     this.isStayingOffline = stored.isStayingOffline;
     this.lastSyncedAt = stored.lastSyncedAt;
-    if (options.mode === "live") this.hasLink = hasNetworkLink();
+    if (options.mode === "live") this.follow(readNetworkLink());
     this.followPause();
     if (this.isOffline()) holdForNetwork(options.store);
     else releaseFromNetwork(options.store);
   }
 
   isOffline(): boolean {
-    return this.isStayingOffline || !this.hasLink || !this.hasInternet;
+    return this.isStayingOffline || this.link === "none" || !this.hasInternet;
   }
 
   view(): NetworkView {
@@ -55,19 +55,16 @@ export class Connectivity {
   /** Notices at once when this Mac joined or left a network. */
   checkLink(): void {
     if (this.options.mode !== "live") return;
-    const hasLink = hasNetworkLink();
-    if (hasLink === this.hasLink) return;
-    this.change(() => {
-      this.hasLink = hasLink;
-      this.hasInternet = true;
-    });
+    const link = readNetworkLink();
+    if (link !== this.link) this.change(() => this.follow(link));
   }
 
   /** Also finds out whether the network leads anywhere, when nothing answered on it. */
   async check(): Promise<void> {
     this.checkLink();
-    if (this.options.mode !== "live" || !this.hasLink || this.isStayingOffline) return;
-    const hasInternet = !isEveryChatSilent() || (await doesNetworkAnswer());
+    if (this.options.mode !== "live" || this.link === "none" || this.isStayingOffline) return;
+    const isInDoubt = isEveryChatSilent() || (this.link === "bridge" && !this.hasInternet);
+    const hasInternet = !isInDoubt || (await doesNetworkAnswer());
     if (hasInternet !== this.hasInternet) this.change(() => (this.hasInternet = hasInternet));
   }
 
@@ -75,7 +72,7 @@ export class Connectivity {
     if (isStayingOffline === this.isStayingOffline) return;
     this.change(() => {
       this.isStayingOffline = isStayingOffline;
-      this.hasInternet = true;
+      this.follow(this.link);
     });
     this.save();
   }
@@ -87,6 +84,11 @@ export class Connectivity {
     if (!this.isCatchingUp) return;
     this.isCatchingUp = false;
     this.options.onChanged();
+  }
+
+  private follow(link: NetworkLink): void {
+    this.link = link;
+    this.hasInternet = link !== "bridge";
   }
 
   private change(apply: () => void): void {
@@ -108,7 +110,7 @@ export class Connectivity {
 
   /** On a network that leads nowhere the chats are still asked, to notice when it does again. */
   private followPause(): void {
-    pauseChatRequests(this.isStayingOffline || !this.hasLink);
+    pauseChatRequests(this.isStayingOffline || this.link === "none");
   }
 
   private save(): void {

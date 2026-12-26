@@ -1,10 +1,22 @@
 import type { OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
 
-/** Errors raised before a connection exists, so nothing can have been delivered. */
+/**
+ * Errors raised before a request is sent, so nothing can have been delivered. A certificate that is
+ * not from Teams or Slack is what the sign-in page of a Wi-Fi network shows.
+ */
 const NEVER_CONNECTED_CODES = new Set([
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "CERT_UNTRUSTED",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
   "EAI_AGAIN",
   "ECONNREFUSED",
   "ENOTFOUND",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
   "UND_ERR_CONNECT_TIMEOUT",
 ]);
 
