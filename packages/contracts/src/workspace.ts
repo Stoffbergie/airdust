@@ -29,12 +29,21 @@ export const ReminderSummaryView = Schema.Struct({
   notes: Schema.String,
   dueAt: Schema.optional(Schema.Number),
   dueLabel: Schema.optional(Schema.String),
+  isAllDay: Schema.Boolean,
   flagged: Schema.Boolean,
   completed: Schema.Boolean,
+  completedAt: Schema.optional(Schema.Number),
   tags: Schema.Array(Schema.String),
   sectionName: Schema.optional(Schema.String),
 });
 export type ReminderSummaryView = typeof ReminderSummaryView.Type;
+
+/** A reminder that came back because Apple Reminders did not delete it. */
+export const FailedReminderRemoval = Schema.Struct({
+  title: Schema.String,
+  reason: Schema.String,
+});
+export type FailedReminderRemoval = typeof FailedReminderRemoval.Type;
 
 /** Staged no-send outbox record proving safe dry-run execution. */
 export const OutboxEntryView = Schema.Struct({
@@ -83,6 +92,7 @@ export const SafetySwitches = Schema.Struct({
   allowCalendarChanges: Schema.Boolean,
   allowMailChanges: Schema.Boolean,
   allowChatReadMarks: Schema.Boolean,
+  allowReminderChanges: Schema.Boolean,
 });
 export type SafetySwitches = typeof SafetySwitches.Type;
 

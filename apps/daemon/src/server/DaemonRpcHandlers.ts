@@ -1,6 +1,7 @@
 import type { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
 import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
+import type { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import { queryMailThreadWithReplyTargets } from "../outbox/replyContext.ts";
 import {
   createLocalAgentDraft,
@@ -23,6 +24,7 @@ import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
 import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
+import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
 import { optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
 
 /** Context passed into the daemon RPC method dispatcher. */
@@ -43,6 +45,7 @@ export interface DaemonRpcContext {
     | undefined;
   readonly mailTriage?: MailTriageWriteback | undefined;
   readonly calendarWriteback?: CalendarWriteback | undefined;
+  readonly reminderWriteback?: ReminderWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
   readonly onMutate: () => void;
 }
@@ -119,6 +122,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   ...ADMIN_RPC_HANDLERS,
   ...CHAT_RPC_HANDLERS,
   ...CALENDAR_RPC_HANDLERS,
+  ...REMINDER_RPC_HANDLERS,
   ...OPEN_ITEM_RPC_HANDLERS,
   ...MAIL_RPC_HANDLERS,
 };

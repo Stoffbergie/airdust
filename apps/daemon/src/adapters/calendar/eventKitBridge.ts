@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
 const READ_TIMEOUT_MS = 15_000;
+const WRITE_TIMEOUT_MS = 15_000;
 const MAX_READ_BYTES = 128 * 1024 * 1024;
 
 /** One macOS EventKit calendar metadata entry returned by `airdust-calendar-helper`. */
@@ -171,12 +172,21 @@ export interface EventKitWritePayload {
   readonly reminderMinutes?: number | undefined;
 }
 
-/** Creates, changes or deletes an event, or shows it in Calendar.app. */
-export function runEventKitCommandAsync(
-  helperPath: string | undefined,
-  op: EventKitCommand,
-  payload: EventKitWritePayload,
-): Promise<EventKitWriteResult> {
+interface HelperFailure {
+  readonly ok: false;
+  readonly error: string;
+}
+
+interface HelperCommand {
+  readonly flag: string;
+  readonly payload: object;
+  readonly timeoutMs: number;
+}
+
+/** Runs one command of the signed helper, which reads JSON and answers with whether it worked. */
+export function runHelperCommand<
+  Result extends { readonly ok: boolean; readonly error?: string | undefined },
+>(helperPath: string | undefined, command: HelperCommand): Promise<Result | HelperFailure> {
   if (process.platform !== "darwin") {
     return Promise.resolve({ ok: false, error: "not_darwin" });
   }
@@ -184,14 +194,14 @@ export function runEventKitCommandAsync(
     return Promise.resolve({ ok: false, error: "calendar_helper_missing" });
   }
   return new Promise((resolve) => {
-    const child = NodeChildProcess.spawn(helperPath, [`--${op}`], {
+    const child = NodeChildProcess.spawn(helperPath, [command.flag], {
       stdio: ["pipe", "pipe", "pipe"],
     });
     const chunks: Array<Buffer> = [];
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       resolve({ ok: false, error: "calendar_helper_timeout" });
-    }, 15_000);
+    }, command.timeoutMs);
     child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
     child.on("error", () => {
       clearTimeout(timer);
@@ -199,11 +209,9 @@ export function runEventKitCommandAsync(
     });
     child.on("close", () => {
       clearTimeout(timer);
-      let outcome: EventKitWriteResult = { ok: false, error: "invalid_response" };
+      let outcome: Result | HelperFailure = { ok: false, error: "invalid_response" };
       try {
-        const parsed = JSON.parse(
-          Buffer.concat(chunks).toString("utf8").trim(),
-        ) as EventKitWriteResult;
+        const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8").trim()) as Result;
         if (typeof parsed.ok === "boolean") {
           outcome = parsed;
         }
@@ -213,6 +221,19 @@ export function runEventKitCommandAsync(
       resolve(outcome);
     });
     child.stdin.on("error", () => undefined);
-    child.stdin.end(JSON.stringify(payload));
+    child.stdin.end(JSON.stringify(command.payload));
+  });
+}
+
+/** Creates, changes or deletes an event, or shows it in Calendar.app. */
+export function runEventKitCommandAsync(
+  helperPath: string | undefined,
+  op: EventKitCommand,
+  payload: EventKitWritePayload,
+): Promise<EventKitWriteResult> {
+  return runHelperCommand<EventKitWriteResult>(helperPath, {
+    flag: `--${op}`,
+    payload,
+    timeoutMs: WRITE_TIMEOUT_MS,
   });
 }

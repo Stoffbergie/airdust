@@ -20,6 +20,7 @@ export const ALL_OFF: SafetySwitches = {
   allowCalendarChanges: false,
   allowMailChanges: false,
   allowChatReadMarks: false,
+  allowReminderChanges: false,
 };
 
 function readSwitches(
@@ -35,12 +36,13 @@ function readSwitches(
     allowCalendarChanges: read("allowCalendarChanges"),
     allowMailChanges: read("allowMailChanges"),
     allowChatReadMarks: read("allowChatReadMarks"),
+    allowReminderChanges: read("allowReminderChanges"),
   };
 }
 
 /**
  * Reads the stored safety switches, all off in fixture mode. A store from when one switch covered
- * calendar, mail and chats keeps that choice for all three.
+ * calendar, mail and chats keeps that choice for all three. It never covered reminders.
  */
 export function loadSafetyPolicy(
   db: DatabaseSync,
@@ -62,6 +64,7 @@ export function loadSafetyPolicy(
     allowCalendarChanges: changes,
     allowMailChanges: changes,
     allowChatReadMarks: changes,
+    allowReminderChanges: false,
   });
 }
 

@@ -13,7 +13,7 @@ import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { useInboxFeed } from "./useInboxFeed.ts";
 import { type AvailableShortcuts, usePreferencesState } from "./usePreferencesState.ts";
 import { useReadState } from "./useReadState.ts";
-import { useRefusedMoveNotice } from "./useRefusedMoveNotice.ts";
+import { useRefusedChangeNotices } from "./useRefusedChangeNotices.ts";
 import { useSnoozeContext } from "./useSnoozeContext.ts";
 import { useInboxItemLoader } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
@@ -163,7 +163,7 @@ function searchGlobal(query: string): Promise<GlobalSearchResponse> {
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
   const { snapshot, revision, connectionLost, loadError, refreshSnapshot } = useDaemonSnapshot();
-  useRefusedMoveNotice(revision);
+  useRefusedChangeNotices(revision);
   if (isShownAccountOff(snapshot, ui)) ui.showEveryAccount();
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
   const setupStep = resolveEffectiveSetupStep(snapshot, ui.setupStep, ui.onboardingDismissed);

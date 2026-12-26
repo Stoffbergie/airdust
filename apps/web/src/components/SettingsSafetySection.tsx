@@ -13,6 +13,11 @@ const SAFETY_SWITCHES: ReadonlyArray<{
     description: "Add, edit and delete events",
   },
   {
+    name: "allowReminderChanges",
+    title: "Change Apple Reminders",
+    description: "Tick off, move and delete reminders",
+  },
+  {
     name: "allowMailChanges",
     title: "Change Apple Mail",
     description: "Archive, delete and flag mail, and mark it read or unread",

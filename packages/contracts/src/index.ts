@@ -64,6 +64,7 @@ export {
   NoteSummaryView,
   OutboxEntryView,
   UnsentMailView,
+  FailedReminderRemoval,
   ReminderSummaryView,
   SafetySwitches,
   SystemPermissionsState,
