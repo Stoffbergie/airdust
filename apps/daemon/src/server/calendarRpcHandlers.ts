@@ -1,5 +1,8 @@
-import type { RsvpStatus } from "@airdust/contracts";
+import * as Schema from "effect/Schema";
 
+import { CalendarAttachedItem, type RsvpStatus } from "@airdust/contracts";
+
+import { queryAttachedItems, setAttachedItems } from "../store/CalendarAttachedItems.ts";
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
 import { queryCalendarPlaces } from "../store/CalendarPlacesQuery.ts";
 import {
@@ -15,7 +18,9 @@ import {
 import { askOrganizer, takeBackAsk } from "./askOrganizer.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { MEETING_RPC_HANDLERS } from "./meetingRpcHandlers.ts";
-import { buildCalendarMutation, optStr, str } from "./rpcHelpers.ts";
+import { buildCalendarMutation, optStr, requireEvent, str } from "./rpcHelpers.ts";
+
+const decodeAttachedItems = Schema.decodeUnknownSync(Schema.Array(CalendarAttachedItem));
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -52,6 +57,13 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
     );
   },
   "calendar.listPlaces": (ctx) => queryCalendarPlaces(ctx.store.db, ctx.nowMs()),
+  "calendar.listAttached": (ctx, p) =>
+    queryAttachedItems(ctx.store.db, requireEvent(ctx, str(p, "eventId"))),
+  "calendar.setAttached": (ctx, p) => {
+    const event = requireEvent(ctx, str(p, "eventId"));
+    setAttachedItems(ctx.store, event, decodeAttachedItems(p["items"]));
+    return mutate(ctx);
+  },
   "calendar.getHorizon": (ctx, p) =>
     queryRsvpHorizon(
       ctx.store.db,
@@ -79,9 +91,11 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "calendar.upsertEvent": async (ctx, p) => {
     const change = buildCalendarMutation(p);
-    if (ctx.calendarWriteback === undefined) upsertLocalCalendarEvent(ctx.store, change);
-    else await ctx.calendarWriteback.save(change);
-    return mutate(ctx);
+    const eventId =
+      ctx.calendarWriteback === undefined
+        ? upsertLocalCalendarEvent(ctx.store, change)
+        : await ctx.calendarWriteback.save(change);
+    return mutate(ctx, { ok: true, eventId });
   },
   "calendar.deleteEvent": async (ctx, p) => {
     const eventId = str(p, "eventId");

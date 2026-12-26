@@ -10,7 +10,6 @@ import {
 
 import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { sendMeetingAgain, takeBackMeetingSend } from "../outbox/heldMeeting.ts";
-import { queryCalendarEvent } from "../store/CalendarQueries.ts";
 import {
   findQueuedMeeting,
   type QueuedMeeting,
@@ -22,7 +21,7 @@ import {
 import { queryMeeting, queryMeetingCalendars } from "../store/MeetingQueries.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { str } from "./rpcHelpers.ts";
+import { requireEvent, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -30,16 +29,6 @@ const decodeAnswer = Schema.decodeUnknownSync(MeetingAnswerInput);
 const decodeNew = Schema.decodeUnknownSync(NewMeetingInput);
 const decodeChange = Schema.decodeUnknownSync(MeetingChangeInput);
 const decodeCancel = Schema.decodeUnknownSync(MeetingCancelInput);
-
-function requireEvent(ctx: DaemonRpcContext, eventId: string): CalendarEventView {
-  const event = queryCalendarEvent(ctx.store.db, {
-    id: eventId,
-    nowMs: ctx.nowMs(),
-    useUtc: ctx.mode === "local-fixtures",
-  });
-  if (event === undefined) throw new Error("This event is no longer in your calendar");
-  return event;
-}
 
 function afterQueue<T extends { readonly state: string }>(ctx: DaemonRpcContext, queued: T): T {
   if (queued.state === "pending_undo") ctx.onOutboxStaged?.();

@@ -1,5 +1,6 @@
 import {
   type CalendarEventMutationInput,
+  type CalendarEventView,
   type InboxItemView,
   type InboxPlace,
   type MailFolderKind,
@@ -7,11 +8,13 @@ import {
 } from "@airdust/contracts";
 
 import { readMailFolderItems } from "../adapters/mail/mailFolders.ts";
+import { queryCalendarEvent } from "../store/CalendarQueries.ts";
 import { reopenUnsentDraft } from "../store/draftApprovals.ts";
 import { setAbsentInboxItemState, type setInboxItemState } from "../store/InboxMutations.ts";
 import { queryInboxItemsByStates } from "../store/InboxQueries.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 
 const ALLOWED_SOURCE_IDS = new Set<string>([
   "mail",
@@ -61,6 +64,20 @@ export function resolveMailAccount(
   );
   if (account === undefined) throw new Error("Choose an account to send from");
   return account;
+}
+
+/** Finds the event a request is about, whatever its date. */
+export function requireEvent(
+  ctx: Pick<DaemonRpcContext, "store" | "mode" | "nowMs">,
+  eventId: string,
+): CalendarEventView {
+  const event = queryCalendarEvent(ctx.store.db, {
+    id: eventId,
+    nowMs: ctx.nowMs(),
+    useUtc: ctx.mode === "local-fixtures",
+  });
+  if (event === undefined) throw new Error("This event is no longer in your calendar");
+  return event;
 }
 
 function optNum(p: Record<string, unknown>, key: string): number | undefined {

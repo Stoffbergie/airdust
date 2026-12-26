@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import * as Schema from "effect/Schema";
 
+import { moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
 import {
   AnswerPayload,
   CancelPayload,
@@ -148,7 +149,8 @@ async function settle(store: StoreDb, row: UncertainRow, deps?: TeamsApiDeps): P
   const identity = parseTeamsAccountId(row.account_id);
   if (identity === undefined) return;
   const session = await ensureTeamsSession(identity.tenantId, identity.oid, deps);
-  const arrival = await check(session, parseJsonSafe<unknown>(row.payload_json, undefined), deps);
+  const payload = parseJsonSafe<unknown>(row.payload_json, undefined);
+  const arrival = await check(session, payload, deps);
   const isTooEarly = Date.now() - row.updated_at < SETTLE_AFTER_MS;
   if (arrival === undefined || (!arrival.hasArrived && isTooEarly)) return;
   store.db
@@ -165,6 +167,8 @@ async function settle(store: StoreDb, row: UncertainRow, deps?: TeamsApiDeps): P
       row.id,
       row.updated_at,
     );
+  const { icalUid } = arrival.made ?? {};
+  if (isCreate(payload) && icalUid) moveAttachedItems(store.db, payload.target.eventId, icalUid);
   store.bumpRevision();
 }
 
