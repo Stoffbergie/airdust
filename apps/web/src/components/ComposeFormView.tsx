@@ -7,7 +7,7 @@ import type { EmailDraft } from "../lib/composeHelpers.ts";
 import { toDraftText } from "../lib/draftText.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import type { LookedUpSignature } from "../lib/mailSignature.ts";
-import { fileDropHandlers } from "../lib/outgoingFiles.ts";
+import { fileDropHandlers, type PickedFile } from "../lib/outgoingFiles.ts";
 import { findNamesakes } from "../lib/recipientInput.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
@@ -34,7 +34,7 @@ interface ComposeFormViewProps {
   readonly onChangeFrom: (accountId: string) => void;
   readonly onUpdateCurrent: (patch: Partial<EmailDraft>) => void;
   readonly isAttaching: boolean;
-  readonly onAttachFiles: (files: ReadonlyArray<File>) => void;
+  readonly onAttachFiles: (files: ReadonlyArray<PickedFile>) => void;
   readonly onSend: () => void;
   readonly onCancel: () => void;
   readonly onDiscard: () => void;
@@ -260,6 +260,7 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         boxRef={props.boxRef}
         allowSend={props.allowSend}
         canSend={props.canSend}
+        accountId={props.fromAccountId}
         onAttachFiles={props.onAttachFiles}
         onSend={props.onSend}
       />

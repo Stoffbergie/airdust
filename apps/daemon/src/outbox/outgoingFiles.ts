@@ -4,13 +4,15 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import { IS_DISCARDED_SQL } from "../store/outboxMarks.ts";
-import { sqlGet } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 
 /** The most one mail can carry; larger mail is refused by most providers once encoded. */
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
 const KEEP_UNUSED_MS = 60 * 24 * 60 * 60 * 1000;
+const RECENT_FILES = 4;
+const RECENT_MESSAGES = 50;
 const FILE_ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MIME_TYPE_RE = /^[\w.+-]+\/[\w.+-]+$/;
 
@@ -20,6 +22,7 @@ export interface OutgoingFile {
   readonly name: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  readonly sha256?: string | undefined;
   /** How the text starts, when the file holds a forwarded message. */
   readonly preview?: string | undefined;
 }
@@ -28,7 +31,75 @@ function outgoingDir(dataDir: string): string {
   return NodePath.join(dataDir, "outgoing-files");
 }
 
-/** Deletes the files of sent mail, and those no unsent or restorable mail has used for 60 days. */
+function recentFileKey(path: string, file: OutgoingFile): string {
+  const digest =
+    typeof file.sha256 === "string" && file.sha256.length > 0
+      ? file.sha256
+      : NodeCrypto.createHash("sha256").update(NodeFS.readFileSync(path)).digest("hex");
+  return `${file.name}\0${digest}`;
+}
+
+/** Lists the last files sent from one account that are still here, newest first. */
+export function listRecentFiles(
+  store: StoreDb,
+  dataDir: string,
+  accountId: string,
+): ReadonlyArray<OutgoingFile> {
+  const messages = sqlAll<{ readonly payload_json: string; readonly updated_at: number }>(
+    store.db,
+    `SELECT payload_json, updated_at FROM outbox
+     WHERE account_id = ? AND state = 'confirmed'
+       AND json_array_length(payload_json, '$.attachments') > 0
+     ORDER BY updated_at DESC, rowid DESC LIMIT ${String(RECENT_MESSAGES)}`,
+    accountId,
+  );
+  const cutoff = Date.now() - KEEP_UNUSED_MS;
+  const files = new Map<string, OutgoingFile>();
+  for (const { payload_json, updated_at } of messages) {
+    const { attachments } = parseJsonSafe<{ readonly attachments?: unknown }>(payload_json, {});
+    for (const file of parseOutgoingFiles(attachments)) {
+      if (files.size === RECENT_FILES) return [...files.values()];
+      const path = NodePath.join(outgoingDir(dataDir), file.id);
+      if (!NodeFS.existsSync(path)) continue;
+      if (Math.max(NodeFS.statSync(path).mtimeMs, updated_at) < cutoff) continue;
+      const key = recentFileKey(path, file);
+      if (!files.has(key)) files.set(key, file);
+    }
+  }
+  return [...files.values()];
+}
+
+/** Copies a file that was sent from the same account before, to send it once more. */
+export function copyRecentFile(
+  store: StoreDb,
+  dataDir: string,
+  source: { readonly accountId: string; readonly fileId: string },
+): OutgoingFile {
+  const recent = listRecentFiles(store, dataDir, source.accountId);
+  const file = recent.find(({ id }) => id === source.fileId);
+  if (file === undefined) throw new Error("This file is no longer available. Attach it again");
+  const id = NodeCrypto.randomUUID();
+  const directory = outgoingDir(dataDir);
+  NodeFS.copyFileSync(NodePath.join(directory, file.id), NodePath.join(directory, id));
+  return { ...file, id };
+}
+
+function listFilesToOffer(store: StoreDb, dataDir: string): ReadonlySet<string> {
+  const accounts = sqlAll<{ readonly account_id: string }>(
+    store.db,
+    `SELECT DISTINCT account_id FROM outbox`,
+  );
+  return new Set(
+    accounts.flatMap(({ account_id }) =>
+      listRecentFiles(store, dataDir, account_id).map(({ id }) => id),
+    ),
+  );
+}
+
+/**
+ * Deletes the files of sent mail, and those no unsent or restorable mail has used for 60 days. The
+ * last few that were sent from an account stay for those 60 days, to be attached again.
+ */
 export function removeUnusedFiles(store: StoreDb, dataDir: string): void {
   const cutoff = Date.now() - KEEP_UNUSED_MS;
   store.db
@@ -39,8 +110,11 @@ export function removeUnusedFiles(store: StoreDb, dataDir: string): void {
     .run(cutoff);
   const directory = outgoingDir(dataDir);
   if (!NodeFS.existsSync(directory)) return;
+  const toOffer = listFilesToOffer(store, dataDir);
   for (const id of NodeFS.readdirSync(directory).filter((name) => FILE_ID_RE.test(name))) {
     const path = NodePath.join(directory, id);
+    const { mtimeMs } = NodeFS.statSync(path);
+    if (toOffer.has(id)) continue;
     const mail = sqlGet<{
       readonly waiting: number | null;
       readonly sent: number | null;
@@ -52,8 +126,9 @@ export function removeUnusedFiles(store: StoreDb, dataDir: string): void {
        FROM outbox WHERE instr(payload_json, ?) > 0`,
       id,
     );
-    const lastUsedAt = Math.max(mail?.used_at ?? 0, NodeFS.statSync(path).mtimeMs);
-    const isUnused = mail?.sent === 1 || lastUsedAt < cutoff;
+    const lastUsedAt = Math.max(mail?.used_at ?? 0, mtimeMs);
+    const isSentAndDone = mail?.sent === 1 && !toOffer.has(id);
+    const isUnused = isSentAndDone || lastUsedAt < cutoff;
     if (mail?.waiting !== 1 && isUnused) NodeFS.rmSync(path);
   }
 }
@@ -88,6 +163,7 @@ export function saveOutgoingFile(
     name: name.length > 0 ? name : "attachment",
     mimeType: MIME_TYPE_RE.test(file.mimeType) ? file.mimeType : "application/octet-stream",
     sizeBytes: file.bytes.length,
+    sha256: NodeCrypto.createHash("sha256").update(file.bytes).digest("hex"),
   };
 }
 

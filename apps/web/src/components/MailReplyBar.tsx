@@ -72,6 +72,7 @@ export function MailReplyBar(props: {
       draftKey={draftKey}
       inputRef={props.inputRef}
       label="Write a reply"
+      accountId={props.item.accountId}
       lockedAccount={props.accountAddress}
       contacts={props.contacts}
       allowSend={props.allowSend}

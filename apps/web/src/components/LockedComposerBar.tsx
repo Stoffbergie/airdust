@@ -8,7 +8,7 @@ import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
 import { hasWords, readDraftText, toDraftText } from "../lib/draftText.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
-import { attachFiles } from "../lib/outgoingFiles.ts";
+import { attachFiles, type PickedFile } from "../lib/outgoingFiles.ts";
 import { listPeople, resolveReplyPeople, warnMissingRecipient } from "../lib/replyPeople.ts";
 import {
   isTied,
@@ -38,6 +38,7 @@ interface LockedComposerBarProps {
   readonly draftKey: string;
   /** Names the box for screen readers, such as "Message Annelie". */
   readonly label: string;
+  readonly accountId?: string | undefined;
   /** The address a mail reply goes out from, which is always the one its thread arrived at. */
   readonly lockedAccount?: string | undefined;
   /** Whom the fields of a mail reply can complete. */
@@ -81,7 +82,7 @@ function useReplyDraft(
     const label = labelPeople({ ...saved, ...patch });
     saved.update(label === undefined ? patch : { ...patch, recipients: label });
   };
-  const handleFiles = (files: ReadonlyArray<File>) => {
+  const handleFiles = (files: ReadonlyArray<PickedFile>) => {
     if (submitting) return;
     const id = saved.id ?? newDraftId("reply");
     void attachFiles({ id, attachments: saved.attachments }, files, {
@@ -201,6 +202,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         placeholder="Write a reply"
         written={written}
         onChange={(next) => updateReply(toDraftText(next))}
+        accountId={props.accountId}
         sendKey={isChat ? "enter" : "modifier-enter"}
         allowSend={props.allowSend}
         canSend={canSubmit}

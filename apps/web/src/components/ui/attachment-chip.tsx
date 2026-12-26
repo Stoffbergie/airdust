@@ -1,6 +1,5 @@
-import { FileText } from "lucide-react";
-
 import { Chip } from "./chip.tsx";
+import { FileKindIcon } from "./file-kind-icon.tsx";
 import { FileName } from "./file-name.tsx";
 
 interface AttachmentChipProps {
@@ -13,7 +12,7 @@ export function AttachmentChip({ name, size, onRemove }: AttachmentChipProps) {
   return (
     <Chip
       shape="thing"
-      picture={<FileText size={15} strokeWidth={1.7} aria-hidden="true" />}
+      picture={<FileKindIcon name={name} size={16} />}
       removeLabel={`Remove ${name}`}
       onRemove={onRemove}
     >

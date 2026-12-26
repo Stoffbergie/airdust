@@ -12,7 +12,7 @@ import { sendDraft, useIsAttaching, useIsSending } from "../lib/draftActivity.ts
 import { hasWords, readDraftText, toSentText } from "../lib/draftText.ts";
 import { focusWithRing } from "../lib/focusRings.ts";
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
-import { attachFiles } from "../lib/outgoingFiles.ts";
+import { attachFiles, type PickedFile } from "../lib/outgoingFiles.ts";
 import {
   addFilesToEmail,
   isEmptyEmail,
@@ -108,7 +108,7 @@ function useEmailDraft(props: ComposeModalProps, mailAccounts: ReadonlyArray<Acc
       setWritten(next);
       saveEmail(next);
     },
-    attach: (files: ReadonlyArray<File>) =>
+    attach: (files: ReadonlyArray<PickedFile>) =>
       void attachFiles(draft, files, {
         keepDraft: () => saveEmail(draft),
         addFiles: (added) => addFilesToEmail(id, added),
