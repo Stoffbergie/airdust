@@ -1,99 +1,60 @@
-import { MessageSquareReply, ThumbsUp } from "lucide-react";
-
-import { describeReplies } from "../lib/chatReplyLabel.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
+import { ChatMessageToolbar } from "./ChatMessageToolbar.tsx";
 import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
+import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
-const ACTION_BUTTON =
-  "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink-muted hover:bg-surface-selected hover:text-ink";
+const LIKE = "👍";
+const TOOLBAR_PADDING = [
+  "",
+  "group-hover:pr-10 group-focus-within:pr-10",
+  "group-hover:pr-16 group-focus-within:pr-16",
+] as const;
 
-function RowActions(props: {
-  readonly onOpenThread: (() => void) | undefined;
-  readonly onLike: (() => void) | undefined;
-  /** Without a name on its first line, a row has words where the buttons would be. */
-  readonly isAboveRow: boolean;
-}) {
-  if (props.onOpenThread === undefined && props.onLike === undefined) return null;
-  return (
-    <div
-      className={`pointer-events-none absolute right-2 inline-flex rounded-[7px] border border-hairline bg-[var(--sheet-canvas)] p-px opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 ${props.isAboveRow ? "-top-6" : "-top-2"}`}
-    >
-      {props.onLike !== undefined && (
-        <button
-          type="button"
-          aria-label="Toggle thumbs up reaction"
-          onClick={props.onLike}
-          className={ACTION_BUTTON}
-        >
-          <ThumbsUp size={14} strokeWidth={2} />
-        </button>
-      )}
-      {props.onOpenThread !== undefined && (
-        <button
-          type="button"
-          aria-label="Reply in thread"
-          onClick={props.onOpenThread}
-          className={ACTION_BUTTON}
-        >
-          <MessageSquareReply size={14} strokeWidth={2} />
-        </button>
-      )}
-    </div>
-  );
-}
-
-function ThreadLink(props: { readonly msg: ChatEntry; readonly onOpen: () => void }) {
-  const { msg } = props;
-  const label = describeReplies(msg);
-  if (label === undefined) return null;
-  return (
-    <button
-      type="button"
-      onClick={props.onOpen}
-      className="mt-1.5 mb-1 flex h-6 cursor-pointer items-center gap-2 border-l border-hairline-strong pl-3 text-[12.5px] font-medium text-ink-secondary hover:text-ink"
-    >
-      {msg.replierAvatars.length > 0 && (
-        <span className="inline-flex -space-x-1.5">
-          {msg.replierAvatars.map((face, index) => (
-            <AvatarBadge key={`${msg.id}-replier-${String(index)}`} {...face} size="sm" />
-          ))}
-        </span>
-      )}
-      {label}
-    </button>
-  );
+function describeHeadingPadding(args: {
+  readonly isDelivered: boolean;
+  readonly hasLike: boolean;
+  readonly hasThread: boolean;
+}): string {
+  if (!args.isDelivered) return "";
+  return TOOLBAR_PADDING[Number(args.hasLike) + Number(args.hasThread)] ?? "";
 }
 
 function RowHeading(props: {
   readonly msg: ChatEntry;
+  readonly time: string;
   readonly isSending: boolean;
-  readonly isMarked: boolean;
+  readonly toolbarPadding: string;
 }) {
-  const { msg, isSending } = props;
+  const { msg } = props;
   return (
-    <div className="flex items-baseline gap-2 leading-5">
-      <span className="truncate text-[14px] font-semibold text-ink">
-        {msg.isSelf ? "You" : msg.author}
-      </span>
-      <span
-        className={`shrink-0 text-[12px] tabular-nums group-hover:text-ink-secondary ${props.isMarked ? "text-ink-secondary" : "text-ink-muted"}`}
-      >
-        {isSending ? "Sending" : msg.time}
+    <div className={`flex items-baseline gap-2 text-[14.5px] leading-5 ${props.toolbarPadding}`}>
+      <span className="truncate font-semibold text-ink">{msg.isSelf ? "You" : msg.author}</span>
+      <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
+        {props.isSending ? "Sending" : props.time}
       </span>
     </div>
   );
+}
+
+/** Space above and below a row belongs to it, so the shade under the pointer never breaks. */
+function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGroupEnd: boolean }) {
+  return `${props.isGroupStart ? "pt-[11px]" : "pt-0.5"} ${props.isGroupEnd ? "pb-[11px]" : "pb-0.5"}`;
 }
 
 /** One message, the same in a conversation, a thread and the inbox. */
 export function ChatMessageRow(props: {
   readonly msg: ChatEntry;
+  /** With its day, where nothing above it says that. */
+  readonly time: string;
   /** False when it follows another message of the same person closely. */
   readonly isGroupStart: boolean;
-  readonly isMarked: boolean;
+  readonly isGroupEnd: boolean;
+  /** Non-undefined when this message was jumped to; increments on repeat jumps to re-flash. */
+  readonly litKey?: number | undefined;
   readonly actions: ChatMessageActions;
 }) {
   const { msg, isGroupStart, actions } = props;
@@ -106,41 +67,61 @@ export function ChatMessageRow(props: {
     onToggleReaction === undefined || !isDelivered
       ? undefined
       : (emoji: string) => onToggleReaction(msg.id, emoji);
+  const toolbarPadding = describeHeadingPadding({
+    isDelivered,
+    hasLike: react !== undefined,
+    hasThread: openThread !== undefined,
+  });
   return (
     <div
-      className={`group relative -mx-2 flex rounded-[8px] px-2 py-[3px] ${isGroupStart ? "mt-3.5" : "mt-0.5"} ${
-        props.isMarked ? "bg-surface-hover" : "hover:bg-surface-subtle"
-      }`}
+      className={`group relative -mx-3 flex gap-3 rounded-[12px] px-3 hover:bg-ink/[0.035] ${describeRowSpace(props)}`}
     >
-      <div className="w-10 shrink-0">
+      {props.litKey !== undefined && (
+        <span
+          key={props.litKey}
+          aria-hidden="true"
+          className="airdust-lit pointer-events-none absolute inset-0 rounded-[12px]"
+        />
+      )}
+      <div className="w-9 shrink-0">
         {isGroupStart ? (
           <AvatarBadge
             initials={msg.initials}
             tint={msg.tint}
             avatarUrl={msg.avatarUrl}
-            size="md"
+            size="lg"
           />
         ) : (
-          <span className="text-[10.5px] leading-[22px] text-ink-secondary tabular-nums opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+          <span className="block text-center text-[11px] leading-6 text-ink-muted tabular-nums opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
             {msg.time}
           </span>
         )}
       </div>
       <div className="min-w-0 flex-1">
         {isSending && !isGroupStart && <span className="sr-only">Sending</span>}
-        {isGroupStart && <RowHeading msg={msg} isSending={isSending} isMarked={props.isMarked} />}
-        <div className={`text-[14px] leading-[22px] ${isSending ? "text-ink-muted" : "text-ink"}`}>
+        {isGroupStart && (
+          <RowHeading
+            msg={msg}
+            time={props.time}
+            isSending={isSending}
+            toolbarPadding={toolbarPadding}
+          />
+        )}
+        <div
+          className={`text-[15px] leading-6 tracking-[-0.003em] [text-wrap:pretty] ${isGroupStart ? "mt-0.5" : ""} ${isSending ? "text-ink-muted" : "text-ink"}`}
+        >
           <ChatMessageContent msg={msg} onOpenChannel={actions.onOpenChannel} />
         </div>
         <ChatDeliveryNote msg={msg} />
         <ChatReactionsBar reactions={msg.reactions} onToggleReaction={react} />
-        {openThread !== undefined && <ThreadLink msg={msg} onOpen={openThread} />}
+        {openThread !== undefined && <ChatRepliesRow msg={msg} onOpen={openThread} />}
       </div>
       {isDelivered && (
-        <RowActions
+        <ChatMessageToolbar
           onOpenThread={openThread}
           isAboveRow={!isGroupStart}
-          onLike={react === undefined ? undefined : () => react("👍")}
+          isLiked={msg.reactions.some((reaction) => reaction.emoji === LIKE && reaction.meReacted)}
+          onLike={react === undefined ? undefined : () => react(LIKE)}
         />
       )}
     </div>

@@ -1,4 +1,5 @@
 import { MessageSquare } from "lucide-react";
+import { useState } from "react";
 
 import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { useFirstUnread } from "../lib/useFirstUnread.ts";
@@ -17,6 +18,7 @@ interface ChatMessagesTimelineProps {
   readonly isCovered: boolean;
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly readUpToMs: number | undefined;
+  readonly lastLooked: string | undefined;
   readonly hasConversations: boolean;
   readonly hasOlderMessages: boolean;
   readonly onLoadOlder: () => Promise<void>;
@@ -56,9 +58,13 @@ function NotConnected({ onOpenSources }: Pick<ChatMessagesTimelineProps, "onOpen
 
 /** One visit to a conversation. The line above the unread messages stays put until it ends. */
 function VisitedTimeline(props: ChatMessagesTimelineProps) {
-  const { messages } = props;
-  const firstUnread = useFirstUnread(props);
+  const { messages, focusedMessage } = props;
+  const unreadStart = useFirstUnread(props);
   useOlderFiles(props.channelId, messages, props.revision);
+  const [lit, setLit] = useState({ target: focusedMessage, count: 0 });
+  if (lit.target !== focusedMessage) {
+    setLit({ target: focusedMessage, count: lit.count + 1 });
+  }
   if (messages.length === 0) return <TimelineNote text="No messages yet." />;
   return (
     <ChatScrollArea
@@ -67,12 +73,13 @@ function VisitedTimeline(props: ChatMessagesTimelineProps) {
       messages={messages}
       hasOlderMessages={props.hasOlderMessages}
       onLoadOlder={props.onLoadOlder}
-      openedMessage={props.focusedMessage}
+      openedMessage={focusedMessage}
     >
       <ChatMessageList
         messages={messages}
-        firstUnreadId={firstUnread?.id}
-        focusedMessageId={props.focusedMessage?.messageId}
+        unreadStart={unreadStart}
+        focusedMessageId={focusedMessage?.messageId}
+        litCount={lit.count}
         actions={props.actions}
       />
     </ChatScrollArea>

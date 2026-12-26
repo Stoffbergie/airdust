@@ -501,6 +501,16 @@
   }
 }
 
+@keyframes airdust-lit {
+  from {
+    background-color: color-mix(in oklab, var(--ink) 9%, transparent);
+  }
+}
+
+.airdust-lit {
+  animation: airdust-lit 1.6s ease-out;
+}
+
 @keyframes airdust-dialog-in {
   from {
     opacity: 0;
@@ -663,6 +673,10 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .airdust-lit {
+    background-color: color-mix(in oklab, var(--ink) 5%, transparent);
   }
 }
 

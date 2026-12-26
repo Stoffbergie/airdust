@@ -68,12 +68,12 @@ export function ChatScrollArea({
         onScroll={scroll.onScroll}
         className="flex-1 overflow-y-auto [overflow-anchor:none]"
       >
-        <div ref={scroll.contentRef} className={`flow-root pb-3 ${CHAT_COLUMN}`}>
+        <div ref={scroll.contentRef} className={`flow-root pt-[13px] pb-[9px] ${CHAT_COLUMN}`}>
           {hasOlderMessages && (
             <button
               type="button"
               onClick={loadOlder}
-              className={`mt-6 block cursor-pointer text-[12.5px] font-medium text-ink-muted hover:text-ink ${CHAT_TEXT_EDGE}`}
+              className={`mt-[11px] block cursor-pointer text-[12.5px] font-medium text-ink-muted hover:text-ink ${CHAT_TEXT_EDGE}`}
             >
               Show earlier messages
             </button>

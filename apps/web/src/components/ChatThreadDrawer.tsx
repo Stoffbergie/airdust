@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 
-import { CHAT_COLUMN } from "../lib/chatColumn.ts";
+import { CHAT_COLUMN, CHAT_TEXT_EDGE } from "../lib/chatColumn.ts";
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { formatReplyCount } from "../lib/chatReplyLabel.ts";
 import { toSentText } from "../lib/draftText.ts";
@@ -101,14 +101,14 @@ export function ChatThreadDrawer(props: ChatThreadDrawerProps) {
         onScroll={scroll.onScroll}
         className="flex-1 overflow-y-auto [overflow-anchor:none]"
       >
-        <div ref={scroll.contentRef} className={`pb-3 ${CHAT_COLUMN}`}>
+        <div ref={scroll.contentRef} className={`pt-[7px] pb-[9px] ${CHAT_COLUMN}`}>
           {parentMessage !== undefined && (
             <ChatMessageList messages={[parentMessage]} actions={threadActions} />
           )}
           {replyTotal > 0 && <ChatDividerLine label={formatReplyCount(replyTotal)} />}
           {missingNote !== undefined && (
             <p
-              className={`mt-3 pl-10 text-[13px] text-ink-muted ${missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
+              className={`py-[11px] text-[13px] ${CHAT_TEXT_EDGE} text-ink-muted ${missingNote === LOADING_NOTE ? "airdust-late" : ""}`}
             >
               {missingNote}
             </p>

@@ -18,7 +18,7 @@ const TINT_CLASSES: Record<AvatarTint, string> = {
 
 const UNKNOWN_CLASS = "bg-avatar-blank text-ink-secondary";
 
-type AvatarSize = "2xs" | "xs" | "sm" | "md" | "lg" | "xl";
+type AvatarSize = "2xs" | "xs" | "reply" | "sm" | "md" | "lg" | "xl";
 
 interface AvatarBadgeProps {
   readonly kind?: InboxItemKind | undefined;
@@ -36,6 +36,7 @@ interface AvatarBadgeProps {
 const SIZE_CLASSES: Record<AvatarSize, string> = {
   "2xs": "h-[15px] w-[15px] text-[7px]",
   xs: "h-[18px] w-[18px] text-[8px]",
+  reply: "h-[22px] w-[22px] text-[9.5px]",
   sm: "h-6 w-6 text-[10px]",
   md: "h-7 w-7 text-[11px]",
   lg: "h-9 w-9 text-[12.5px]",
@@ -45,13 +46,22 @@ const SIZE_CLASSES: Record<AvatarSize, string> = {
 const CALENDAR_PX: Record<AvatarSize, number> = {
   "2xs": 15,
   xs: 18,
+  reply: 20,
   sm: 20,
   md: 28,
   lg: 32,
   xl: 104,
 };
 
-const BLANK_PX: Record<AvatarSize, number> = { "2xs": 10, xs: 10, sm: 15, md: 15, lg: 15, xl: 44 };
+const BLANK_PX: Record<AvatarSize, number> = {
+  "2xs": 10,
+  xs: 10,
+  reply: 12,
+  sm: 15,
+  md: 15,
+  lg: 15,
+  xl: 44,
+};
 
 /** A person in a circle: their picture, the icon of their company, or their initials. */
 function PersonCircle(props: {

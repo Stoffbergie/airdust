@@ -1,3 +1,4 @@
+import type { UnreadStart } from "../lib/useFirstUnread.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
 import { ChatMessageRow } from "./ChatMessageRow.tsx";
@@ -9,33 +10,57 @@ export interface ChatMessageActions {
   readonly onOpenChannel: (channelId: string) => void;
 }
 
-/** Messages of a conversation or thread, with a line where a day or the unread ones start. */
-export function ChatMessageList(props: {
+interface ChatMessageListProps {
   readonly messages: ReadonlyArray<ChatEntry>;
   readonly focusedMessageId?: string | undefined;
-  readonly firstUnreadId?: string | undefined;
-  /** The day shown above the first message already. */
+  readonly litCount?: number | undefined;
+  readonly unreadStart?: UnreadStart | undefined;
+  /** The day of what stands above the first message already. */
   readonly shownDay?: string | undefined;
   readonly actions: ChatMessageActions;
-}) {
-  const { messages, firstUnreadId } = props;
+}
+
+/** What starts at a message: a day that needs a line, the unread ones, or a group of one person. */
+function describeStart(props: ChatMessageListProps, index: number) {
+  const msg = props.messages[index];
+  if (msg === undefined) return { isNewDay: false, isUnreadStart: false, isGroupStart: true };
+  const previousDay = index === 0 ? props.shownDay : props.messages[index - 1]?.dayLabel;
+  const isNewDay = previousDay !== undefined && previousDay !== msg.dayLabel;
+  const isUnreadStart = msg.id === props.unreadStart?.messageId;
+  return {
+    isNewDay,
+    isUnreadStart,
+    isGroupStart: index === 0 || !msg.compact || isNewDay || isUnreadStart,
+  };
+}
+
+/**
+ * Messages of a conversation or thread, with a line where another day or the unread ones start. The
+ * first day has no line, so its messages say the day beside their time.
+ */
+export function ChatMessageList(props: ChatMessageListProps) {
+  const { messages, unreadStart, shownDay } = props;
+  const firstDay = shownDay ?? messages[0]?.dayLabel;
+  const lastLooked = unreadStart?.lastLooked;
   return messages.map((msg, index) => {
-    const previousDay = index === 0 ? props.shownDay : messages[index - 1]?.dayLabel;
-    const isNewDay = previousDay !== msg.dayLabel;
-    const isUnreadStart = msg.id === firstUnreadId;
+    const start = describeStart(props, index);
+    const needsDay = shownDay === undefined && msg.dayLabel === firstDay;
     return (
       <div key={msg.id}>
-        {(isNewDay || isUnreadStart) && (
+        {start.isNewDay && <ChatDividerLine label={msg.dayLabel} />}
+        {start.isUnreadStart && (
           <ChatDividerLine
-            label={isNewDay ? msg.dayLabel : undefined}
-            isUnreadStart={isUnreadStart}
+            label="New"
+            note={lastLooked === undefined ? undefined : `Last looked ${lastLooked}`}
           />
         )}
         <div data-chat-message={msg.id}>
           <ChatMessageRow
             msg={msg}
-            isGroupStart={index === 0 || !msg.compact || isNewDay || isUnreadStart}
-            isMarked={msg.highlighted || msg.id === props.focusedMessageId}
+            time={needsDay && msg.dayLabel !== "Today" ? `${msg.dayLabel}, ${msg.time}` : msg.time}
+            isGroupStart={start.isGroupStart}
+            isGroupEnd={describeStart(props, index + 1).isGroupStart}
+            litKey={msg.id === props.focusedMessageId ? (props.litCount ?? 0) : undefined}
             actions={props.actions}
           />
         </div>

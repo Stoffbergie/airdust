@@ -216,7 +216,7 @@ export function queryChatMessages(
     const message = hydrateChatMessageRow(db, row, options.clock, compact);
     return {
       ...message,
-      lastReply: options.parentId === undefined ? readLastReply(db, row, options.clock) : undefined,
+      lastReply: row.parent_item_id === null ? readLastReply(db, row, options.clock) : undefined,
       blocks: linkChannels(message.blocks),
     };
   });
