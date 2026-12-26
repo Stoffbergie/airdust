@@ -108,7 +108,7 @@ function MeetingBlock(
     role: "slider",
     tabIndex: 0,
     "aria-label": "Move the meeting",
-    "aria-valuemin": earliest,
+    "aria-valuemin": Math.min(earliest, startHour),
     "aria-valuemax": Math.max(latest, startHour),
     "aria-valuenow": startHour,
     "aria-valuetext": `${formatHourOfDay(startHour)} to ${formatHourOfDay(endHour)}`,

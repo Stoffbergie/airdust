@@ -8,8 +8,14 @@ import { sqlGet } from "../store/queryRows.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { resolveMailAccount, str } from "./rpcHelpers.ts";
 
-/** Refuses a new question about a time that is over, or next to one that can still be taken back. */
+/**
+ * Refuses a new question once the meeting has started, about a time that is over, or next to one
+ * that can still be taken back.
+ */
 function checkCanAsk(ctx: DaemonRpcContext, ask: MeetingAskDetails): void {
+  if (ask.meetingStartAt <= ctx.nowMs()) {
+    throw new Error("This meeting has started, so it can no longer be moved");
+  }
   if (!(ask.startAt > ctx.nowMs())) {
     throw new Error("That time has passed. Pick another one");
   }

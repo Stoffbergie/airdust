@@ -2,14 +2,21 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 import { parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
-import type { RsvpHorizonView } from "./workspaceTypes.ts";
 
-/** An unfinished question to the organiser of a meeting. */
-export interface MeetingDraft {
-  /** When the meeting was as this was written. A meeting that moved since needs another question. */
+/** What a question to an organiser was written about. */
+interface DraftSubject {
+  /** When the meeting was as this was written. After a move the time must be picked again. */
   readonly meetingStartAt: number;
   /** The hour of the day to ask for. */
   readonly hour: number;
+  /** The mailbox it goes from, as the person was shown. */
+  readonly routeId: string;
+  /** The words that were filled in for that time. */
+  readonly suggestedText: string;
+}
+
+/** An unfinished question to the organiser of a meeting. */
+export interface MeetingDraft extends DraftSubject {
   readonly text: string;
   /** Stays the same until it is sent, so that it goes out once. */
   readonly sendId: string;
@@ -18,32 +25,37 @@ export interface MeetingDraft {
 }
 
 /** Keeps the question to an organiser until it is sent or cancelled, whatever else is opened. */
-export function useMeetingDraft({
-  inviteId,
-  startAt,
-}: Pick<RsvpHorizonView, "inviteId" | "startAt">) {
+export function useMeetingDraft(inviteId: string) {
   const key = `meeting:${inviteId}`;
   const raw = useSyncExternalStore(subscribe, () => readRaw(key));
-  const saved = useMemo(() => parseSaved<MeetingDraft | undefined>(raw, undefined), [raw]);
-  const draft = saved?.meetingStartAt === startAt ? saved : undefined;
+  const draft = useMemo(() => parseSaved<MeetingDraft | undefined>(raw, undefined), [raw]);
+  const update = (patch: Partial<MeetingDraft>) => {
+    if (draft !== undefined) writeRaw(key, JSON.stringify({ ...draft, ...patch }));
+  };
+  const clearWhen = (isDone: (kept: MeetingDraft) => boolean) => {
+    const kept = parseSaved<MeetingDraft | undefined>(readRaw(key), undefined);
+    if (kept !== undefined && isDone(kept)) writeRaw(key, "");
+  };
   return {
     draft,
-    start: (hour: number, text: string) => {
+    start: (subject: DraftSubject) => {
       const started: MeetingDraft = {
-        meetingStartAt: startAt,
-        hour,
-        text,
+        ...subject,
+        text: subject.suggestedText,
         sendId: crypto.randomUUID(),
       };
       writeRaw(key, JSON.stringify(started));
     },
-    update: (patch: Pick<Partial<MeetingDraft>, "text" | "withSignature">) => {
-      if (draft !== undefined) writeRaw(key, JSON.stringify({ ...draft, ...patch }));
+    update,
+    /** Asks for another time in the same words, where only the words filled in for it change. */
+    pickAgain: (subject: DraftSubject) => {
+      if (draft === undefined) return;
+      const text = draft.text.replace(draft.suggestedText, () => subject.suggestedText);
+      update({ ...subject, text });
     },
-    /** Lets go of the question that was sent or cancelled, and keeps one that was started since. */
-    clear: (sendId: string) => {
-      const kept = parseSaved<MeetingDraft | undefined>(readRaw(key), undefined);
-      if (kept?.sendId === sendId) writeRaw(key, "");
-    },
+    cancel: (sendId: string) => clearWhen((kept) => kept.sendId === sendId),
+    /** Lets go of the question that was sent, and keeps what was changed in it since. */
+    clearSent: (sent: MeetingDraft) =>
+      clearWhen((kept) => JSON.stringify(kept) === JSON.stringify(sent)),
   };
 }

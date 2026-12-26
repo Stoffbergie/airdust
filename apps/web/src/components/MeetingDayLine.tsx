@@ -4,6 +4,7 @@ import {
   findClashAt,
   isAskUnderWay,
   measureMinutes,
+  nameAskedTime,
   nameOrganizer,
 } from "../lib/meetingAsk.ts";
 import { describeClash, formatHourOfDay, type MeetingPhase } from "../lib/meetingTimes.ts";
@@ -11,8 +12,6 @@ import type { Clock } from "../lib/useClock.ts";
 import type { MeetingQuestion } from "../lib/workspaceActionHelpers.ts";
 import type { RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { ClashLine } from "./ui/clash-line.tsx";
-
-const HOUR_MS = 3_600_000;
 
 type LaneBlock = RsvpHorizonView["laneBlocks"][number];
 
@@ -79,7 +78,7 @@ export function MeetingDayLine(props: MeetingDayLineProps) {
       <AskedLine
         horizon={horizon}
         ask={ask}
-        time={formatHourOfDay(target.startHour + (ask.startAt - horizon.startAt) / HOUR_MS)}
+        time={nameAskedTime(ask, horizon, props.clock.useUtc)}
         allowSend={askActions.allowSend}
         onTakeBack={() =>
           void askActions.onTakeBackAsk(horizon.inviteId, ask.outboxId).then(props.onTakenBack)

@@ -74,12 +74,11 @@ async function reloadHorizon(ctx: WorkspaceActionContext, inviteId: string): Pro
 async function changeAsk(
   ctx: WorkspaceActionContext,
   inviteId: string,
-  method: string,
-  params: Record<string, unknown>,
+  change: () => Promise<unknown>,
 ): Promise<boolean> {
   let wasTaken = true;
   try {
-    await callDaemonRpc(method, params);
+    await change();
   } catch (err) {
     wasTaken = false;
     toastRpcError(err, "That did not work. Try again");
@@ -107,9 +106,17 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
       })();
     },
     askOrganizer: (question: MeetingQuestion): Promise<boolean> =>
-      changeAsk(ctx, question.inviteId, "calendar.askOrganizer", { ...question }),
+      changeAsk(ctx, question.inviteId, () =>
+        callDaemonRpc("calendar.askOrganizer", { ...question }),
+      ),
     takeBackAsk: async (inviteId: string, outboxId: string): Promise<void> => {
-      await changeAsk(ctx, inviteId, "calendar.takeBackAsk", { outboxId });
+      await changeAsk(ctx, inviteId, async () => {
+        const { cancelled } = await callDaemonRpc<{ readonly cancelled: boolean }>(
+          "calendar.takeBackAsk",
+          { outboxId },
+        );
+        if (!cancelled) throw new Error("This question can no longer be undone");
+      });
     },
     openEventInCalendar: async (eventId: string): Promise<void> => {
       try {

@@ -21,9 +21,10 @@ interface AskOrganizerCardProps {
   /** Puts the cursor in the text. Not wanted when it only comes back into view. */
   readonly takesFocus: boolean;
   readonly allowSend: boolean;
-  /** What became of the time since it was picked, when that is something. */
-  readonly timeNotice: ReactNode;
-  readonly hasTimePassed: boolean;
+  /** What changed since this was written, when that is something. */
+  readonly notice: ReactNode;
+  /** Whether what changed must be settled before this can go out. */
+  readonly isBlocked: boolean;
   readonly onUpdate: (patch: Pick<Partial<MeetingDraft>, "text" | "withSignature">) => void;
   readonly onSend: (withSignature: boolean | undefined) => Promise<void>;
   readonly onCancel: () => void;
@@ -31,13 +32,13 @@ interface AskOrganizerCardProps {
 
 /** Shows the question to the organiser, who gets it and from where. Only Send lets it go out. */
 export function AskOrganizerCard(props: AskOrganizerCardProps) {
-  const { route, draft, takesFocus, allowSend, hasTimePassed } = props;
+  const { route, draft, takesFocus, allowSend, isBlocked } = props;
   const { text, withSignature } = draft;
   const signature = useMailSignature(route.id);
   const [isSending, setIsSending] = useState(false);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const isReady = text.trim() !== "" && isSignatureKnown(signature, withSignature);
-  const canSend = isReady && !isSending && !hasTimePassed;
+  const canSend = isReady && !isSending && !isBlocked;
   const onUpdate: typeof props.onUpdate = (patch) => {
     if (!isSending) props.onUpdate(patch);
   };
@@ -106,7 +107,7 @@ export function AskOrganizerCard(props: AskOrganizerCardProps) {
           onChange={(next) => onUpdate({ withSignature: next })}
         />
       </div>
-      <div className="px-1 empty:hidden">{props.timeNotice}</div>
+      <div className="px-1 empty:hidden">{props.notice}</div>
       <div className="mt-1.5 flex items-center justify-end gap-2">
         {!allowSend && (
           <span className="mr-auto px-1 text-[12.5px] text-ink-muted">

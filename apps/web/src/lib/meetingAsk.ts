@@ -1,4 +1,4 @@
-import { formatDayLabel } from "@airdust/shared/inboxTime";
+import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { formatLocalGmtOffset, toDateKey } from "./calendarDates.ts";
 import { formatHourOfDay } from "./meetingTimes.ts";
@@ -22,12 +22,24 @@ export function toStartAt(meeting: RsvpHorizonView, fromHour: number, hour: numb
   return meeting.startAt + Math.round((hour - fromHour) * HOUR_MS);
 }
 
+/** Names a day by its date, never as `Tomorrow`, as it can be read on another day. */
+function nameDay(startAt: number, useUtc: boolean): string {
+  return formatDayLabel(startAt, startAt - 3 * DAY_MS, useUtc);
+}
+
 /** Says whose clock a time is on, as `Amsterdam time`, for a reader who may be somewhere else. */
 function nameClock(startAt: number, useUtc: boolean): string {
   const [region = "", ...places] = Intl.DateTimeFormat().resolvedOptions().timeZone.split("/");
   const city = places.at(-1)?.replaceAll("_", " ");
   if (!useUtc && region !== "Etc" && city !== undefined) return `${city} time`;
   return formatLocalGmtOffset(toDateKey(startAt, useUtc), useUtc);
+}
+
+/** The time a question asks for, with its day when that is not the day of the meeting by now. */
+export function nameAskedTime(ask: MeetingAsk, meeting: RsvpHorizonView, useUtc: boolean): string {
+  const time = formatClock(ask.startAt, useUtc);
+  if (toDateKey(ask.startAt, useUtc) === toDateKey(meeting.startAt, useUtc)) return time;
+  return `${nameDay(ask.startAt, useUtc)}, ${time}`;
 }
 
 /** Writes the question that the person can change before it goes out. */
@@ -37,7 +49,7 @@ export function writeQuestion(
   useUtc: boolean,
 ): string {
   const { startAt, title } = meeting;
-  const day = formatDayLabel(startAt, startAt - 3 * DAY_MS, useUtc);
+  const day = nameDay(startAt, useUtc);
   const time = `${formatHourOfDay(hours.to)} instead of ${formatHourOfDay(hours.from)}`;
   const clock = nameClock(startAt, useUtc);
   return `Hi ${nameOrganizer(meeting)}, could we move ${title} on ${day} to ${time} (${clock})? That works better for me.`;
