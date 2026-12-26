@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AgentConnectResult } from "@airdust/contracts";
 
@@ -17,10 +17,11 @@ import type {
 } from "./workspaceTypes.ts";
 
 const SIDEBAR_KEY = "airdust.sidebar";
+const LAST_CHAT_KEY = "airdust.lastChat";
 
 /**
  * The open section and chat, with the thread open in it and the message opened from a search
- * result. Leaving Chats closes both.
+ * result. Leaving Chats closes both. The chat stays open, also after a restart.
  */
 function useOpenPlace() {
   const [section, setSectionRaw] = useState<NavSection>("inbox");
@@ -33,8 +34,13 @@ function useOpenPlace() {
     }
     setSectionRaw(next);
   }, []);
-  const [activeChannelId, setActiveChannelIdRaw] = useState("");
+  const [activeChannelId, setActiveChannelIdRaw] = useState(
+    () => readStoredText(LAST_CHAT_KEY) ?? "",
+  );
   const [chatOpenCount, setChatOpenCount] = useState(0);
+  useEffect(() => {
+    storeText(LAST_CHAT_KEY, activeChannelId);
+  }, [activeChannelId]);
   const setActiveChannelId = useCallback(
     (id: string) => {
       if (id !== activeChannelId) setFocusedChatMessage(null);
@@ -43,11 +49,17 @@ function useOpenPlace() {
     },
     [activeChannelId],
   );
+  const clearActiveChannel = useCallback(() => {
+    setActiveChannelIdRaw("");
+    setFocusedChatMessage(null);
+    setActiveThreadParentId(null);
+  }, []);
   return {
     section,
     setSection,
     activeChannelId,
     setActiveChannelId,
+    clearActiveChannel,
     chatOpenCount,
     focusedChatMessage,
     setFocusedChatMessage,

@@ -161,6 +161,19 @@ function searchGlobal(query: string): Promise<GlobalSearchResponse> {
   return callDaemonRpc<GlobalSearchResponse>("search.query", { query });
 }
 
+function resolveActiveChatId(
+  snapshot: WorkspaceSnapshot | null,
+  ui: ReturnType<typeof useWorkspaceUiState>,
+): string {
+  if (snapshot === null || ui.activeChannelId.length === 0) return "";
+  const isPresent =
+    snapshot.channels.some((channel) => channel.id === ui.activeChannelId) ||
+    snapshot.directMessages.some((dm) => dm.id === ui.activeChannelId);
+  if (isPresent) return ui.activeChannelId;
+  ui.clearActiveChannel();
+  return "";
+}
+
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
@@ -172,7 +185,7 @@ export function useAirdustWorkspace() {
   const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), ui.setActiveModal);
   const chatLoad = useChatLoader({
     section: ui.section,
-    activeChannelId: ui.activeChannelId,
+    activeChannelId: resolveActiveChatId(snapshot, ui),
     activeThreadParentId: ui.activeThreadParentId,
     openedMessage: ui.focusedChatMessage,
     revision,
