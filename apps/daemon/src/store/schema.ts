@@ -53,6 +53,7 @@ const ADDED_COLUMNS = [
   { table: "drafts", column: "with_signature", type: "INTEGER" },
   { table: "local_calendar_overrides", column: "provider_base", type: "TEXT" },
   { table: "local_triage_intent", column: "seen_arrived_at", type: "INTEGER" },
+  { table: "local_triage_intent", column: "seen_due_at", type: "INTEGER" },
   { table: "local_triage_intent", column: "woke_at", type: "INTEGER" },
   { table: "mail_writeback", column: "folder_json", type: "TEXT" },
   { table: "notes_index", column: "blocks_json", type: "TEXT NOT NULL DEFAULT ''" },

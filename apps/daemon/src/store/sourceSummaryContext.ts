@@ -2,8 +2,12 @@ import type {
   AccountSummary,
   ConfiguredSourceId,
   SourceConfigMap,
+  SourceStatusSummary,
   SystemPermissionsState,
 } from "@airdust/contracts";
+import { isPlaceholderAccount } from "@airdust/shared/accountKey";
+
+import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 
 /** Context used to project real source status summaries for onboarding and Settings. */
 export interface SourceSummaryContext {
@@ -13,13 +17,46 @@ export interface SourceSummaryContext {
   readonly permissions: SystemPermissionsState;
   readonly calendarStatus?: "unknown" | "granted" | "denied" | "not_asked" | undefined;
   readonly failingSources: ReadonlyArray<ConfiguredSourceId>;
-  readonly liveNoteFolders: number;
-  readonly liveReminderLists: number;
+  readonly noteFolderCount: number;
+  readonly reminderListCount: number;
+  readonly channelCounts: { readonly teams: number; readonly slack: number };
 }
 
-/** Counts how many of these are turned on. */
-export function countEnabled(flags: ReadonlyArray<boolean>): number {
-  return flags.filter(Boolean).length;
+function hasSampleTeamsCalendar(ctx: SourceSummaryContext, source: ConfiguredSourceId): boolean {
+  return (
+    source === "calendar" &&
+    ctx.mode === "local-fixtures" &&
+    ctx.configs.calendar.cals.teams &&
+    ctx.configs.calendar.isOff !== true
+  );
+}
+
+/** Whether a source is used, switched off in Settings, or has no sign-in to read with. */
+export function findSourceState(
+  ctx: SourceSummaryContext,
+  source: ConfiguredSourceId,
+): SourceStatusSummary["state"] {
+  const accounts = ctx.accounts.filter(
+    (account) =>
+      account.source === source &&
+      account.id !== OWN_NOTES_ACCOUNT_ID &&
+      !isPlaceholderAccount(account.id),
+  );
+  const enabled = accounts.filter((account) => account.enabled);
+  const isChat = source === "teams" || source === "slack";
+  if (enabled.length > 0 || hasSampleTeamsCalendar(ctx, source)) {
+    return isChat && enabled.every(needsSignIn) ? "signed_out" : "on";
+  }
+  if (ctx.configs[source].isOff === true || (ctx.configs[source].offAccountIds ?? []).length > 0) {
+    return "off";
+  }
+  if (isChat) return "signed_out";
+  return accounts.length > 0 ? "off" : "on";
+}
+
+/** Whether a Teams tenant or Slack workspace has no sign-in that still works. */
+function needsSignIn(account: AccountSummary): boolean {
+  return account.freshness === "reconnect_required" || account.freshness === "permission_required";
 }
 
 /** Writes a number with its noun, such as "2 channels". */

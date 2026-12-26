@@ -1,197 +1,151 @@
-import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { Inbox, PanelTop, Shield } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
-import type { SafetySwitches } from "@airdust/contracts";
-
-import { APPEARANCES, type Look } from "../lib/look.ts";
-import type { AppIconTheme, SourceSetupId, SourceStatusSummary } from "../lib/workspaceTypes.ts";
-import { SettingsFooter } from "./SettingsFooter.tsx";
-import { SettingsOfflineSection } from "./SettingsOfflineSection.tsx";
-import { SettingsSafetySection } from "./SettingsSafetySection.tsx";
-import { ThemePicker } from "./ThemePicker.tsx";
-import { AppIconTile } from "./ui/app-icon-tile.tsx";
+import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
+import type { ConfiguredSourceId, SettingsPage } from "../lib/workspaceTypes.ts";
+import { SettingsLookPage } from "./SettingsLookPage.tsx";
+import { SettingsMacPage } from "./SettingsMacPage.tsx";
+import { SettingsSafetyPage } from "./SettingsSafetyPage.tsx";
+import { SettingsSourcePage } from "./SettingsSourcePage.tsx";
+import { SettingsSourcesPage } from "./SettingsSourcesPage.tsx";
 import { CloseButton } from "./ui/close-button.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
-import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
-import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
-import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
-interface SettingsModalProps {
-  readonly workspaceLoaded: boolean;
-  readonly look: Look;
-  readonly appIcon: AppIconTheme;
-  readonly unloadOnClose: boolean;
-  readonly launchAtLogin: boolean;
-  readonly isStayingOffline: boolean;
-  readonly revision: number;
-  readonly daemonVersion: string;
-  readonly daemonMode: "live" | "local-fixtures";
-  readonly safety: SafetySwitches | null;
-  readonly sources: ReadonlyArray<SourceStatusSummary>;
-  readonly notesCount: number;
-  readonly remindersCount: number;
-  readonly stagedOutboxCount: number;
-  readonly onChangeLook: (patch: Partial<Look>) => void;
-  readonly onChangeAppIcon: (icon: AppIconTheme) => void;
-  readonly onChangeUnloadOnClose: (next: boolean) => void;
-  readonly onChangeLaunchAtLogin: (next: boolean) => void;
-  readonly onStayOffline: (next: boolean) => Promise<unknown>;
-  readonly onChangeSafetyMode: (patch: Partial<SafetySwitches>) => Promise<boolean>;
-  readonly onOpenSourceSetup: (source: SourceSetupId) => void;
-  readonly onClose: () => void;
+type Workspace = ReturnType<typeof useAirdustWorkspace>;
+type SettingsTab = Exclude<SettingsPage, ConfiguredSourceId>;
+
+function HalfCircleIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M12 2.5a9.5 9.5 0 0 1 0 19z" fill="currentColor" />
+    </svg>
+  );
 }
 
-const ICON_OPTIONS: ReadonlyArray<{ readonly id: AppIconTheme; readonly label: string }> = [
-  { id: "cobalt", label: "Cobalt" },
-  { id: "carbon", label: "Carbon" },
-  { id: "stone", label: "Warm stone" },
+const ICON = { size: 17, strokeWidth: 1.7, "aria-hidden": true } as const;
+
+const TABS: ReadonlyArray<{
+  readonly id: SettingsTab;
+  readonly name: string;
+  readonly icon: ReactNode;
+  readonly needsWorkspace: boolean;
+}> = [
+  { id: "look", name: "Look", icon: <HalfCircleIcon />, needsWorkspace: false },
+  { id: "sources", name: "Sources", icon: <Inbox {...ICON} />, needsWorkspace: true },
+  { id: "mac", name: "This Mac", icon: <PanelTop {...ICON} />, needsWorkspace: false },
+  { id: "safety", name: "Safety", icon: <Shield {...ICON} />, needsWorkspace: true },
 ];
 
-function SettingsSourcesSection(props: {
-  readonly sources: SettingsModalProps["sources"];
-  readonly onOpenSourceSetup: SettingsModalProps["onOpenSourceSetup"];
-}) {
-  return (
-    <>
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Sources</div>
-      <div className="mb-4 border-t border-hairline">
-        {props.sources.map((src) => (
-          <div
-            key={src.id}
-            className="flex w-full items-center justify-between gap-3 border-b border-hairline px-1 py-2 text-left last:border-b-0"
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <SourceBrandIcon kind={src.id} size={24} />
-              <div className="min-w-0">
-                <span
-                  className={`text-[13.5px] font-medium ${
-                    src.configured ? "text-ink" : "text-ink-secondary"
-                  }`}
-                >
-                  {src.name}
-                </span>
-                <span className="ml-2 text-[12px] text-ink-muted">{src.summary}</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => props.onOpenSourceSetup(src.id)}
-              className="shrink-0 cursor-pointer rounded-[6px] px-2 py-1 text-[12.5px] font-semibold text-ink transition-colors hover:bg-surface-hover"
-            >
-              {src.configured ? "Configure…" : "Set up…"}
-            </button>
-          </div>
-        ))}
-      </div>
-    </>
-  );
+function isSourcePage(page: SettingsPage): page is ConfiguredSourceId {
+  return !TABS.some((tab) => tab.id === page);
 }
 
-function SettingsBehaviorSection(props: {
-  readonly unloadOnClose: boolean;
-  readonly launchAtLogin: boolean;
-  readonly onChangeUnloadOnClose: (v: boolean) => void;
-  readonly onChangeLaunchAtLogin: (v: boolean) => void;
+function SettingsNav(props: {
+  readonly tab: SettingsTab;
+  readonly hasWorkspace: boolean;
+  readonly onOpen: (tab: SettingsTab) => void;
 }) {
   return (
-    <SettingGroup heading="This Mac">
-      <SettingRow name="Open at login">
-        <ToggleSwitch
-          checked={props.launchAtLogin}
-          onChange={props.onChangeLaunchAtLogin}
-          label="Open at login"
-        />
-      </SettingRow>
-      <SettingRow name="Free up memory when the window is closed">
-        <ToggleSwitch
-          checked={props.unloadOnClose}
-          onChange={props.onChangeUnloadOnClose}
-          label="Free up memory when the window is closed"
-        />
-      </SettingRow>
-    </SettingGroup>
-  );
-}
-
-/**
- * Settings overlay matching Doop `14` (`600px`, five themes, light or dark, clean Sources &
- * Behavior).
- */
-export function SettingsModal(props: SettingsModalProps) {
-  return (
-    <OverlayShell onClose={props.onClose} title="Settings" widthClass="w-[600px]">
-      <header className="flex h-[50px] shrink-0 items-center justify-between border-b border-hairline pr-3.5 pl-5">
-        <span className="text-[14.5px] font-semibold text-ink">Settings</span>
-        <CloseButton label="Close settings" onClick={props.onClose} />
-      </header>
-
-      <div className="flex flex-1 flex-col overflow-y-auto px-5 pt-4 pb-3">
-        <div className="mb-2 text-[12px] font-semibold text-ink-muted">Appearance</div>
-        <ThemePicker value={props.look.theme} onChange={(theme) => props.onChangeLook({ theme })} />
-        <div className="mt-4 mb-4 flex items-center justify-between border-t border-hairline pt-3">
-          <span className="text-[13.5px] font-medium text-ink">Light or dark</span>
-          <SegmentedTabs
-            ariaLabel="Light or dark"
-            value={props.look.appearance}
-            options={APPEARANCES}
-            onChange={(appearance) => props.onChangeLook({ appearance })}
-          />
-        </div>
-
-        <div className="mb-2 text-[12px] font-semibold text-ink-muted">App icon</div>
-        <RadioGroup
-          aria-label="App icon"
-          value={props.appIcon}
-          onValueChange={(next) => {
-            if (next !== null) props.onChangeAppIcon(next);
-          }}
-          className="mb-4 grid grid-cols-3 gap-2.5"
+    <nav
+      aria-label="Settings"
+      className="flex flex-col gap-0.5 border-r border-hairline bg-pane px-3 py-5"
+    >
+      <h1 className="px-2.5 pb-3.5 text-[18px] leading-6 font-[650] tracking-[-0.015em] text-ink">
+        Settings
+      </h1>
+      {TABS.filter((tab) => props.hasWorkspace || !tab.needsWorkspace).map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          aria-current={tab.id === props.tab ? "page" : undefined}
+          onClick={() => props.onOpen(tab.id)}
+          className="flex h-9 cursor-pointer items-center gap-[11px] rounded-[10px] px-2.5 text-[14px] font-medium text-ink-secondary hover:bg-[color-mix(in_oklab,var(--ink)_4%,transparent)] aria-[current]:bg-[color-mix(in_oklab,var(--ink)_7%,transparent)] aria-[current]:font-semibold aria-[current]:text-ink"
         >
-          {ICON_OPTIONS.map((opt) => (
-            <Radio
-              key={opt.id}
-              value={opt.id}
-              className="flex cursor-pointer flex-col items-center gap-2 rounded-[10px] border-[1.5px] border-hairline-strong px-3 py-2.5 text-center transition-colors hover:bg-surface-hover data-[checked]:border-accent data-[checked]:bg-surface-selected"
-            >
-              <AppIconTile theme={opt.id} size="md" />
-              <span className="text-[12.5px] font-semibold text-ink">{opt.label}</span>
-            </Radio>
-          ))}
-        </RadioGroup>
+          {tab.icon}
+          {tab.name}
+        </button>
+      ))}
+    </nav>
+  );
+}
 
-        {props.workspaceLoaded && (
-          <SettingsSourcesSection
-            sources={props.sources}
-            onOpenSourceSetup={props.onOpenSourceSetup}
-          />
-        )}
-        <SettingsBehaviorSection
-          unloadOnClose={props.unloadOnClose}
-          launchAtLogin={props.launchAtLogin}
-          onChangeUnloadOnClose={props.onChangeUnloadOnClose}
-          onChangeLaunchAtLogin={props.onChangeLaunchAtLogin}
+function OpenPage(props: {
+  readonly ws: Workspace;
+  readonly page: SettingsPage;
+  readonly leftSource: ConfiguredSourceId | undefined;
+  readonly isWatchingTrim: boolean;
+  readonly onWatchTrimChange: (watching: boolean) => void;
+  readonly onOpen: (page: SettingsPage) => void;
+}) {
+  const { ws, page, onOpen } = props;
+  switch (page) {
+    case "look":
+      return <SettingsLookPage ws={ws} />;
+    case "sources":
+      return <SettingsSourcesPage ws={ws} leftSource={props.leftSource} onOpen={onOpen} />;
+    case "mac":
+      return (
+        <SettingsMacPage
+          ws={ws}
+          isWatchingTrim={props.isWatchingTrim}
+          onWatchTrimChange={props.onWatchTrimChange}
         />
-        {props.workspaceLoaded && (
-          <SettingsOfflineSection
-            isStayingOffline={props.isStayingOffline}
-            revision={props.revision}
-            onStayOffline={props.onStayOffline}
-          />
-        )}
-        {props.safety !== null && (
-          <SettingsSafetySection
-            daemonMode={props.daemonMode}
-            safety={props.safety}
-            onChangeSafetyMode={props.onChangeSafetyMode}
-          />
-        )}
-      </div>
+      );
+    case "safety":
+      return <SettingsSafetyPage ws={ws} />;
+    case "mail":
+    case "calendar":
+    case "notes":
+    case "reminders":
+    case "teams":
+    case "slack":
+      return (
+        <SettingsSourcePage key={page} ws={ws} source={page} onBack={() => onOpen("sources")} />
+      );
+  }
+}
 
-      <SettingsFooter
-        workspaceLoaded={props.workspaceLoaded}
-        daemonVersion={props.daemonVersion}
-        onOpenSourceSetup={props.onOpenSourceSetup}
-      />
+/** Settings: the pages at the left, and plain rows with a switch or choice that works at once. */
+export function SettingsModal({
+  ws,
+  onClose,
+}: {
+  readonly ws: Workspace;
+  readonly onClose: () => void;
+}) {
+  const [{ page, leftSource }, setPlace] = useState<{
+    readonly page: SettingsPage;
+    readonly leftSource?: ConfiguredSourceId | undefined;
+  }>({ page: ws.settingsPage });
+  const [isWatchingTrim, setIsWatchingTrim] = useState(false);
+  const openSource = isSourcePage(page) ? page : undefined;
+  const tab = isSourcePage(page) ? "sources" : page;
+  const open = (next: SettingsPage) => {
+    setPlace({ page: next, leftSource: openSource });
+  };
+  return (
+    <OverlayShell
+      title="Settings"
+      widthClass="w-[836px]"
+      heightClass="h-[min(624px,calc(100vh-32px))]"
+      onClose={onClose}
+      onEscape={openSource !== undefined ? () => open("sources") : undefined}
+    >
+      <div className="relative grid min-h-0 flex-1 grid-cols-[196px_minmax(0,1fr)]">
+        <SettingsNav tab={tab} hasWorkspace={ws.snapshot !== null} onOpen={open} />
+        <OpenPage
+          ws={ws}
+          page={page}
+          leftSource={leftSource}
+          isWatchingTrim={isWatchingTrim}
+          onWatchTrimChange={setIsWatchingTrim}
+          onOpen={open}
+        />
+        <div className="absolute top-5 right-[22px]">
+          <CloseButton label="Close settings" onClick={onClose} />
+        </div>
+      </div>
     </OverlayShell>
   );
 }

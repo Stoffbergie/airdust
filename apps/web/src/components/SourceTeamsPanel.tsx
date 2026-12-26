@@ -15,7 +15,6 @@ interface SourceTeamsPanelProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly initialConfig: TeamsSourceConfig;
-  readonly fromSettings: boolean;
   readonly onUnlockSession: () => Promise<boolean>;
   readonly onUpdateAccount: (patch: {
     readonly accountId: string;
@@ -98,7 +97,6 @@ export function SourceTeamsPanel({
   accounts,
   channels: syncedChannels,
   initialConfig,
-  fromSettings,
   onUnlockSession,
   onUpdateAccount,
   onBack,
@@ -117,10 +115,7 @@ export function SourceTeamsPanel({
   };
 
   return (
-    <SourceSetupShell
-      stepIndex={fromSettings ? undefined : 4}
-      onClose={fromSettings ? onBack : undefined}
-    >
+    <SourceSetupShell stepIndex={4}>
       <SourceSetupTitle source="teams">Configure Microsoft Teams</SourceSetupTitle>
       <p className="mb-3.5 text-[13.5px] leading-5 text-ink-secondary">
         {isLive
@@ -164,7 +159,6 @@ export function SourceTeamsPanel({
         onSaveReturn={() => save(onSaveReturn)}
         onContinue={() => save(onContinue)}
         continueLabel="Continue"
-        fromSettings={fromSettings}
       />
     </SourceSetupShell>
   );

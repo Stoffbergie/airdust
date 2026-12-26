@@ -1,7 +1,11 @@
 // @effect-diagnostics globalDate:off
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { buildChatContainerId, readStoredChatName } from "../chatContainerStore.ts";
+import {
+  buildChatContainerId,
+  isChatContainerActive,
+  readStoredChatName,
+} from "../chatContainerStore.ts";
 import type {
   ChatConversationRef,
   ChatDriver,
@@ -222,7 +226,9 @@ async function fetchPage(
     message.parentExternalId === undefined ? message : { ...message, cameWithChannel: true },
   );
   const roots = messages.filter(plan.mayHaveNewReplies);
-  const threads = await fetchStaleThreads(reader, roots);
+  const threads = isChatContainerActive(store, session.accountId, containerId)
+    ? await fetchStaleThreads(reader, roots)
+    : { pages: [], isCaughtUp: true };
   const keptMessages =
     plan.keepChats || before !== undefined ? messages : messages.filter(plan.shouldKeepRoot);
   const withoutReplies = toEmptyThreadPages(keptMessages);

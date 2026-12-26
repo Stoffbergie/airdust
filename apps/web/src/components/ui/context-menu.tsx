@@ -41,16 +41,16 @@ function returnFocus(opener: Element | null): void {
 
 /** Lets a press beside a menu close it, without also pressing what is under the pointer. */
 function ignoreClickOfThisPress(): void {
+  const press = new AbortController();
+  const during = { capture: true, signal: press.signal };
   const ignore = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
   };
-  const stopIgnoring = () => {
-    window.setTimeout(() => window.removeEventListener("click", ignore, true));
-  };
-  window.addEventListener("click", ignore, true);
-  window.addEventListener("pointerup", stopIgnoring, { capture: true, once: true });
-  window.addEventListener("pointercancel", stopIgnoring, { capture: true, once: true });
+  window.addEventListener("click", ignore, during);
+  window.addEventListener("pointerup", () => window.setTimeout(() => press.abort()), during);
+  window.addEventListener("pointercancel", () => press.abort(), during);
+  window.addEventListener("blur", () => press.abort(), { signal: press.signal });
 }
 
 function ContextMenuRow({
@@ -105,7 +105,8 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       const opener = openerRef.current;
       const togglesMenu = opener?.ariaHasPopup === "menu" && opener.contains(target);
       if (menuRef.current?.contains(target) !== false || togglesMenu) return;
-      if (event.button === 0) ignoreClickOfThisPress();
+      const isOnMessage = target instanceof Element && target.closest(".airdust-toasts") !== null;
+      if (event.button === 0 && !isOnMessage) ignoreClickOfThisPress();
       onCloseRef.current();
     };
     const onKeyDown = (event: KeyboardEvent) => {

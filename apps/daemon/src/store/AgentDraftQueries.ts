@@ -228,12 +228,15 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
               ELSE d.updated_at
             END AS created_at,
             CASE
-              WHEN i.state IN ('open', 'snoozed') AND a.enabled = 1 THEN 1
+              WHEN i.state IN ('open', 'snoozed') AND a.enabled = 1
+                AND (c.id IS NULL OR c.is_included = 1) THEN 1
               ELSE 0
             END AS is_waiting
      FROM drafts d
      LEFT JOIN inbox_items i ON i.id = d.inbox_id
      LEFT JOIN accounts a ON a.id = d.account_id
+     LEFT JOIN containers c
+       ON c.id = COALESCE(i.channel_id, d.channel_id) AND c.account_id = d.account_id
      WHERE d.state = 'pending_review' AND (i.id IS NULL OR i.state != 'deleted')
      ORDER BY d.updated_at DESC`,
   );

@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { buildChatContainerId, isChatContainerActive } from "../chatContainerStore.ts";
 import type { ChatConversationRef } from "../chatDriver.ts";
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import {
@@ -218,7 +219,13 @@ export async function fetchStaleThreads(
     .filter((thread) => thread !== undefined)
     .sort((a, b) => (b.root.latestReplyMs ?? 0) - (a.root.latestReplyMs ?? 0));
   const pages: Array<FetchedSlackThreadPage> = [];
+  const containerId = buildChatContainerId(session.accountId, channel.externalId);
+  let wasStopped = false;
   for (const { root, longRead, continues } of stale.slice(0, MAX_THREADS_PER_DOWNLOAD)) {
+    if (!isChatContainerActive(reader.store, session.accountId, containerId)) {
+      wasStopped = true;
+      break;
+    }
     const request = {
       session,
       channelId: channel.externalId,
@@ -242,7 +249,8 @@ export async function fetchStaleThreads(
       refusedAtMs.set(buildMessageId(reader, root.externalId), Date.now());
     }
   }
-  const isCaughtUp = stale.length <= MAX_THREADS_PER_DOWNLOAD && pages.every((page) => page.isEnd);
+  const isCaughtUp =
+    !wasStopped && stale.length <= MAX_THREADS_PER_DOWNLOAD && pages.every((page) => page.isEnd);
   return { pages, isCaughtUp };
 }
 

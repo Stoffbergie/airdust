@@ -135,19 +135,34 @@ function seedSlackDemoPeople(store: StoreDb, nowMs: number): void {
   saveChatPeople(store.db, SLACK_ACCOUNT_ID, people, nowMs);
 }
 
+const EVERYTHING_SEED_CHANNELS = new Set(["architecture", "design-crit"]);
+const EVERYTHING_META_JSON = JSON.stringify({ notify: { reach: "everything", fromMs: 0 } });
+
 function seedChannelsAndIdentities(store: StoreDb, nowMs: number): void {
   const insContainer = store.db.prepare(
-    `INSERT INTO containers(id, account_id, source, kind, external_id, workspace_name, name, topic, unread_count, member_count, is_included)
-     VALUES (?, ?, ?, 'channel', ?, ?, ?, ?, ?, ?, 1)
+    `INSERT INTO containers(id, account_id, source, kind, external_id, workspace_name, name, topic, unread_count, member_count, is_included, meta_json)
+     VALUES (?, ?, ?, 'channel', ?, ?, ?, ?, ?, ?, 1, ?)
      ON CONFLICT(id) DO UPDATE SET
        workspace_name = excluded.workspace_name,
        name = excluded.name,
        topic = excluded.topic,
-       unread_count = excluded.unread_count,
-       member_count = excluded.member_count`,
+       member_count = excluded.member_count,
+       meta_json = CASE WHEN containers.meta_json = '{}' THEN excluded.meta_json ELSE containers.meta_json END`,
   );
   for (const ch of CHANNELS_SEED) {
-    insContainer.run(ch.id, ch.acc, ch.src, ch.id, ch.ws, ch.name, ch.topic, ch.unread, ch.members);
+    const metaJson = EVERYTHING_SEED_CHANNELS.has(ch.id) ? EVERYTHING_META_JSON : "{}";
+    insContainer.run(
+      ch.id,
+      ch.acc,
+      ch.src,
+      ch.id,
+      ch.ws,
+      ch.name,
+      ch.topic,
+      ch.unread,
+      ch.members,
+      metaJson,
+    );
   }
   seedTeamsDemoPeople(store, nowMs);
   seedSlackDemoPeople(store, nowMs);
@@ -158,12 +173,16 @@ function seedChatInboxRows(store: StoreDb, dayStart: number): void {
     `INSERT OR REPLACE INTO inbox_items(
        id, account_id, account_label, source, kind, target_id, thread_id, channel_id,
        sender, title, snippet, time_label, group_label, arrived_at, state, unread, flagged
-     ) VALUES (?, ?, ?, 'teams', 'channel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+     ) VALUES (?, ?, ?, 'teams', 'channel', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const r of CHAT_INBOX_SEED) {
-    const triage = sqlGet<{ readonly state: string }>(
+    const triage = sqlGet<{
+      readonly state: string;
+      readonly unread_override: number | null;
+      readonly flagged_override: number | null;
+    }>(
       store.db,
-      `SELECT state FROM local_triage_intent WHERE inbox_id = ?`,
+      `SELECT state, unread_override, flagged_override FROM local_triage_intent WHERE inbox_id = ?`,
       r.id,
     );
     insInbox.run(
@@ -180,7 +199,8 @@ function seedChatInboxRows(store: StoreDb, dayStart: number): void {
       r.group,
       dayStart + r.offsetMs,
       triage?.state ?? "open",
-      r.unread,
+      triage?.unread_override ?? r.unread,
+      triage?.flagged_override ?? 0,
     );
   }
 }

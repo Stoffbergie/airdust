@@ -49,6 +49,7 @@ interface CacheContext {
 }
 
 interface FileExchange {
+  readonly store: StoreDb;
   readonly parsedUrl: URL;
   readonly req: NodeHttp.IncomingMessage;
   readonly res: NodeHttp.ServerResponse;
@@ -211,7 +212,7 @@ export async function serveChatFile(
   file: ChatFileSource | undefined,
   exchange: FileExchange,
 ): Promise<void> {
-  const { parsedUrl, req, res, cache } = exchange;
+  const { store, parsedUrl, req, res, cache } = exchange;
   const isPreview = parsedUrl.searchParams.get("size") === "preview";
   const url = isPreview ? (file?.previewUrl ?? file?.url) : file?.url;
   if (file === undefined || url === undefined) {
@@ -221,7 +222,7 @@ export async function serveChatFile(
   const cacheKey =
     cache === undefined ? undefined : chatFileCacheKey(cache.itemId, cache.partId, isPreview, url);
   if (await tryServeFromCache(exchange, cacheKey)) return;
-  const conversation = findUsableConversation(file.containerId);
+  const conversation = findUsableConversation(file.containerId, store);
   if (conversation === undefined) {
     sendJson(res, 503, { ok: false, error: "Not connected" });
     return;

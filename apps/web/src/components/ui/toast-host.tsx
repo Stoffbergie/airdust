@@ -51,10 +51,10 @@ function HostedToast({ entry }: { readonly entry: ToastData<ReactNode> }) {
     >
       <div className="flex flex-col [overflow-wrap:anywhere]">
         <ToastTitle className="leading-5 font-medium" />
-        <ToastDescription className="text-[12.5px] leading-[17px] opacity-75" />
+        <ToastDescription className="text-[12.5px] leading-[17px]" />
       </div>
       {entry.action !== undefined && (
-        <ToastAction className="pointer-events-auto h-7 shrink-0 cursor-pointer rounded-full bg-[color-mix(in_oklab,var(--accent-fg)_18%,transparent)] px-3 text-[13px] font-semibold hover:bg-[color-mix(in_oklab,var(--accent-fg)_28%,transparent)]" />
+        <ToastAction className="pointer-events-auto h-7 shrink-0 cursor-pointer rounded-full bg-[color-mix(in_oklab,var(--toast-tint)_18%,transparent)] px-3 text-[13px] font-semibold hover:bg-[color-mix(in_oklab,var(--toast-tint)_24%,transparent)]" />
       )}
     </Toast>
   );
