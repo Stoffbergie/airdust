@@ -57,6 +57,18 @@ export function readStringList(p: Record<string, unknown>, key: string): Array<s
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
+/** Reads which account is meant, for mail or chats, which has to be switched on. */
+export function requireActiveAccountId(store: StoreDb, p: Record<string, unknown>): string {
+  const accountId = str(p, "accountId");
+  const account = sqlGet(
+    store.db,
+    `SELECT 1 FROM accounts WHERE id = ? AND enabled = 1`,
+    accountId,
+  );
+  if (account === undefined) throw new Error("This account is turned off");
+  return accountId;
+}
+
 /** Finds the mailbox a new mail goes out from, which has to be switched on. Never guesses. */
 export function resolveMailAccount(
   store: StoreDb,

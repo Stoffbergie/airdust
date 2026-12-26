@@ -34,6 +34,7 @@ export async function pinnedTeamsFetch(
   url: string,
   init: RequestInit,
   fetchImpl: typeof fetch,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
   if (!isTrustedTeamsUrl(url)) {
     throw new Error("Refused untrusted Microsoft Teams endpoint URL.");
@@ -41,7 +42,7 @@ export async function pinnedTeamsFetch(
   const response = await fetchImpl(url, {
     ...init,
     redirect: "error",
-    signal: init.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: init.signal ?? AbortSignal.timeout(timeoutMs),
   });
   if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
     throw new Error("Refused redirect from Microsoft Teams endpoint.");

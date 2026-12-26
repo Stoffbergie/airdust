@@ -17,6 +17,26 @@ export interface RecentFile extends AttachedFileItem {
 /** A file from this Mac, or one that was sent before. */
 export type PickedFile = File | RecentFile;
 
+/** Which files a conversation takes. Teams keeps all others in SharePoint, out of reach here. */
+export type AcceptedFiles = "any" | "pictures";
+
+/** The pictures Teams takes. */
+export const PICTURE_TYPES = "image/png,image/jpeg,image/gif";
+
+function isPicture(file: PickedFile): boolean {
+  return PICTURE_TYPES.split(",").includes(file instanceof File ? file.type : file.mimeType);
+}
+
+/** Leaves out files that cannot be sent from here, and says so. */
+export function keepAccepted(
+  files: ReadonlyArray<PickedFile>,
+  accepted: AcceptedFiles,
+): ReadonlyArray<PickedFile> {
+  if (accepted === "any" || files.every(isPicture)) return files;
+  toast("Teams takes PNG, JPEG and GIF pictures from here. Send other files in Teams itself");
+  return files.filter(isPicture);
+}
+
 function readSize(file: PickedFile): number {
   return file instanceof File ? file.size : file.sizeBytes;
 }
@@ -72,7 +92,11 @@ export function fileDropHandlers(onFiles: (files: ReadonlyArray<File>) => void) 
  * start, so that the files reach it when it is no longer on screen, or nobody when it is gone.
  */
 export async function attachFiles(
-  draft: { readonly id: string; readonly attachments: ReadonlyArray<AttachedFileItem> },
+  draft: {
+    readonly id: string;
+    readonly previousIds?: ReadonlyArray<string> | undefined;
+    readonly attachments: ReadonlyArray<AttachedFileItem>;
+  },
   picked: ReadonlyArray<PickedFile>,
   actions: {
     readonly keepDraft: () => void;
@@ -80,8 +104,13 @@ export async function attachFiles(
   },
 ): Promise<void> {
   if (picked.length === 0 || isDraftSending(draft.id)) return;
+  const previousWaiting = (draft.previousIds ?? []).flatMap((prevId) => readUploads(prevId));
   const waiting = [...readUploads(draft.id), ...picked];
-  const sizes = [...waiting.map(readSize), ...draft.attachments.map((file) => file.sizeBytes)];
+  const sizes = [
+    ...previousWaiting.map(readSize),
+    ...waiting.map(readSize),
+    ...draft.attachments.map((file) => file.sizeBytes),
+  ];
   if (sizes.reduce((sum, size) => sum + size, 0) > MAX_TOTAL_BYTES) {
     toast("Attachments can be 20 MB together at most");
     return;

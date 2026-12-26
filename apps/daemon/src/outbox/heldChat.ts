@@ -1,8 +1,11 @@
 // @effect-diagnostics globalDate:off
 import { refreshOpenedChat, refreshOpenedThread } from "../adapters/chatReading.ts";
+import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { parseOutgoingFiles, requireOutgoingFiles } from "./outgoingFiles.ts";
 import { IS_LOOKING_SQL, SENT_AGAIN_SQL, SENT_BY_PERSON_SQL } from "./waitReasons.ts";
+import { readMessageText } from "./writtenContent.ts";
 
 const HELD_CHAT_FILTER = `(state IN ('staged_no_send', 'failed', 'uncertain') OR ${IS_LOOKING_SQL})
   AND kind IN ('chat_message', 'chat_thread_reply')`;
@@ -72,4 +75,31 @@ export async function sendHeldChat(
   });
   store.bumpRevision();
   return { state: "pending_undo" };
+}
+
+/** Stages a chat message or thread reply with its validated outgoing attachments. */
+export function stageChatOutboxMessage(
+  store: StoreDb,
+  dataDir: string,
+  input: {
+    readonly sendId?: string | undefined;
+    readonly channelId: string;
+    readonly parentId?: string | undefined;
+    readonly params: Record<string, unknown>;
+  },
+) {
+  return stageChatMessage(store, {
+    sendId: input.sendId,
+    channelId: input.channelId,
+    parentId: input.parentId,
+    ...readMessageText(input.params),
+    attachments: parseOutgoingFiles(input.params["attachments"]),
+    verifyAttachments: (sentIds) => {
+      const raw = input.params["attachments"];
+      const filtered = Array.isArray(raw)
+        ? raw.filter((item: { readonly id?: unknown } | null) => !sentIds.has(String(item?.id)))
+        : raw;
+      return requireOutgoingFiles(dataDir, filtered);
+    },
+  });
 }

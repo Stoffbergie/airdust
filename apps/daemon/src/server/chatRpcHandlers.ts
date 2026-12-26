@@ -12,9 +12,7 @@ import {
   refreshThreadStart,
   retryOpenedThreadLater,
 } from "../adapters/chatReading.ts";
-import { sendHeldChat } from "../outbox/heldChat.ts";
-import { readMessageText } from "../outbox/writtenContent.ts";
-import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
+import { sendHeldChat, stageChatOutboxMessage } from "../outbox/heldChat.ts";
 import { queryChatMessages } from "../store/ChatQueries.ts";
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
 import { hasStoredReplies } from "../store/storedReplies.ts";
@@ -109,14 +107,11 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
     return changed ? mutate(ctx) : { ok: true };
   },
   "chat.stageMessage": (ctx, p) => {
-    const res = stageChatMessage(ctx.store, {
+    const res = stageChatOutboxMessage(ctx.store, ctx.dataDir, {
       sendId: optStr(p, "sendId"),
       channelId: str(p, "channelId"),
       parentId: optStr(p, "parentId"),
-      ...readMessageText(p),
-      attachmentNames: Array.isArray(p["attachmentNames"])
-        ? (p["attachmentNames"] as Array<string>)
-        : undefined,
+      params: p,
     });
     if (res.state === "pending_undo") ctx.onOutboxStaged?.();
     return mutate(ctx, res);

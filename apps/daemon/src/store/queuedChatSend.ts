@@ -1,3 +1,4 @@
+import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import type { MessageText } from "../outbox/writtenContent.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
 import {
@@ -32,15 +33,20 @@ export interface QueuedChatRow {
   readonly state: string;
   readonly body: string;
   readonly written: string | null;
+  readonly fileIds: string | null;
   readonly channelId: string | null;
   readonly meetingAsk: string | null;
   readonly isChanged: number;
   readonly mayHaveBeenSent: number | null;
+  readonly hasUploads: number;
 }
 
 export type QueuedChatMatch = QueuedChatRow | "discarded" | "edited" | "replaced" | "continue";
 
-type CancelStagedChat = (store: StoreDb, options: { readonly outboxId: string }) => unknown;
+type CancelStagedChat = (
+  store: StoreDb,
+  options: { readonly outboxId: string },
+) => { readonly cancelled: boolean; readonly mayHaveBeenSent?: boolean | undefined };
 
 function forgetSendId(store: StoreDb, outboxId: string): void {
   store.db
@@ -50,6 +56,14 @@ function forgetSendId(store: StoreDb, outboxId: string): void {
     .run(outboxId);
 }
 
+function hasUncertainUploads(queued: QueuedChatRow): boolean {
+  if (queued.hasUploads !== 1) return false;
+  if (queued.state === "confirmed" || queued.state === "cancelled") return false;
+  return (
+    queued.state === "uncertain" || queued.state === "dispatching" || queued.mayHaveBeenSent === 1
+  );
+}
+
 function matchHeldChat(
   store: StoreDb,
   queued: QueuedChatRow,
@@ -57,7 +71,12 @@ function matchHeldChat(
   cancel: CancelStagedChat,
 ): QueuedChatMatch {
   if (queued.isChanged === 1) return isSame ? queued : "edited";
-  if (isSame) cancel(store, queued);
+  if (isSame) {
+    const result = cancel(store, queued);
+    if (!result.cancelled && result.mayHaveBeenSent === true) return queued;
+  } else if (hasUncertainUploads(queued)) {
+    return "replaced";
+  }
   forgetSendId(store, queued.outboxId);
   return "continue";
 }
@@ -83,7 +102,7 @@ function matchQueuedChat(
       return "continue";
     }
   }
-  forgetSendId(store, queued.outboxId);
+  if (!hasUncertainUploads(queued)) forgetSendId(store, queued.outboxId);
   return "replaced";
 }
 
@@ -97,6 +116,7 @@ export function findQueuedChatMessage(
   sendId: string,
   options: MessageText & {
     readonly channelId: string;
+    readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
     readonly meetingAsk?: MeetingAskDetails | undefined;
   },
   cancel: CancelStagedChat,
@@ -106,9 +126,12 @@ export function findQueuedChatMessage(
     `SELECT op_id AS itemId, id AS outboxId, state, ${IS_CHANGED_SQL} AS isChanged,
        json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.body', '$.body')) AS body,
        json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.written', '$.written')) AS written,
+       (SELECT group_concat(json_extract(value, '$.id'))
+        FROM json_each(payload_json, '$.attachments')) AS fileIds,
        json_extract(payload_json, '$.channelId') AS channelId,
        json_extract(payload_json, '$.meetingAsk') AS meetingAsk,
-       json_extract(payload_json, '$.mayHaveBeenSent') AS mayHaveBeenSent
+       json_extract(payload_json, '$.mayHaveBeenSent') AS mayHaveBeenSent,
+       coalesce(json_array_length(payload_json, '$.uploadedFileIds'), 0) > 0 AS hasUploads
      FROM outbox WHERE json_extract(payload_json, '$.sendId') = ?
        AND json_extract(payload_json, '$.sendIdDetached') IS NOT 1
        AND (state != 'cancelled' OR ${IS_DISCARDED_SQL})
@@ -118,10 +141,12 @@ export function findQueuedChatMessage(
   );
   const written = options.written === undefined ? null : JSON.stringify(options.written);
   const meetingAsk = options.meetingAsk === undefined ? null : JSON.stringify(options.meetingAsk);
+  const fileIds = (options.attachments ?? []).map(({ id }) => id).join(",");
   for (const queued of newestFirst) {
     const isSame =
       queued.body === options.body &&
       queued.written === written &&
+      (queued.fileIds ?? "") === fileIds &&
       queued.channelId === options.channelId &&
       queued.meetingAsk === meetingAsk;
     const match = matchQueuedChat(store, queued, isSame, cancel);

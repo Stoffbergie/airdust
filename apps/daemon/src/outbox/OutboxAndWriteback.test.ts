@@ -13,7 +13,8 @@ import { setInboxItemState, stageNewMail } from "../store/InboxMutations.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { updateSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { StoreDb } from "../store/StoreDb.ts";
-import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "./outboxDispatcher.ts";
+import { dispatchPendingOutbox } from "./outboxDispatcher.ts";
+import { reconcileUncertainMailOutbox } from "./reconcileUncertainMail.ts";
 
 const tempDirs: Array<string> = [];
 

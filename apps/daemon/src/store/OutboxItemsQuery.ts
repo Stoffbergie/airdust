@@ -135,7 +135,10 @@ function mapChat(row: OutboxItemRow, payload: Record<string, unknown>, text: Rea
   const isDraft = row.kind === "agent_draft_approve";
   const fileNames = isDraft
     ? readDraftFileNames(text)
-    : readStringNames(payload["attachmentNames"]);
+    : [
+        ...parseOutgoingFiles(payload["attachments"]).map(({ name }) => name),
+        ...readStringNames(payload["attachmentNames"]),
+      ];
   return {
     kind: isDraft ? "agent-draft" : "chat",
     source: readChatSource(row),

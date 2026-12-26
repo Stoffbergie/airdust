@@ -3,12 +3,17 @@ import type { WrittenText } from "@airdust/contracts";
 import { readPlainText } from "@airdust/shared/writtenText";
 
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
-import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import type {
+  ChatOutboxMessage,
+  ClaimedOutboxRow,
+  OutboxDeliveryOutcome,
+} from "../../outbox/outboxPolicy.ts";
 import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { classifyChatProblem } from "../chatProblem.ts";
 import {
   classifyChatSendError,
   classifyChatSendStatus,
@@ -22,6 +27,7 @@ import {
   type TeamsAuthSession,
 } from "./teamsApi.ts";
 import { pinnedTeamsFetch } from "./teamsHttp.ts";
+import { isTeamsPicture, uploadTeamsPictures } from "./teamsPictures.ts";
 import { toTeamsContent } from "./teamsWritten.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
@@ -54,7 +60,7 @@ function hasChatAttachments(payload: Record<string, unknown>): boolean {
 
 function validateTeamsTarget(
   store: StoreDb,
-  row: ClaimedOutboxRow,
+  row: ChatOutboxMessage,
 ):
   | {
       readonly ok: true;
@@ -85,7 +91,8 @@ function validateTeamsTarget(
     return { ok: false, reason: "error:parent_channel_mismatch" };
   }
   const bodyText = resolveChatBody(row);
-  if (bodyText.length === 0) return { ok: false, reason: "error:empty_message_body" };
+  if (bodyText.length === 0 && row.files === undefined)
+    return { ok: false, reason: "error:empty_message_body" };
   return {
     ok: true,
     externalId: container.external_id,
@@ -99,6 +106,7 @@ async function postTeamsMessageDirect(
   args: {
     readonly conversationId: string;
     readonly written: WrittenText;
+    readonly pictures: { readonly ids: ReadonlyArray<string>; readonly html: string };
     readonly rootMessageId?: string | undefined;
     readonly clientMessageId: string;
   },
@@ -120,10 +128,10 @@ async function postTeamsMessageDirect(
         "User-Agent": TEAMS_USER_AGENT,
       },
       body: JSON.stringify({
-        content,
+        content: `${content}${args.pictures.html}`,
         messagetype: "RichText/Html",
         contenttype: "RichText/Html",
-        amsreferences: [],
+        amsreferences: args.pictures.ids,
         clientmessageid: args.clientMessageId,
         imdisplayname: session.displayName,
         properties: { importance: "", ...(mentions.length > 0 && { mentions }) },
@@ -140,14 +148,24 @@ async function postTeamsMessageDirect(
   return { status: "confirmed", providerRef: `teams:${String(arrival)}` };
 }
 
+/** Nobody sees a picture before a message names it, so a failure here never leaves a message. */
+function describeUploadFailure(err: unknown): OutboxDeliveryOutcome {
+  const outcome = classifyChatSendError(err);
+  if (outcome.status === "failed") return outcome;
+  const problem = classifyChatProblem(err);
+  const isAboutAccount = problem === "signed_out" || problem === "rate_limited";
+  return { status: "failed", reason: `error:${isAboutAccount ? problem : "upload_failed"}` };
+}
+
 /**
  * Outbound Microsoft Teams send adapter — lint-restricted to `outboxDispatcher.ts` only. Enforces
  * per-tenant account ownership and pinned HTTPS Teams endpoints with no redirects.
  */
 export async function sendTeamsOutboxRow(
   store: StoreDb,
-  row: ClaimedOutboxRow,
-  deps?: TeamsApiDeps & { readonly findRefusal?: SendCheck },
+  row: ChatOutboxMessage,
+  findRefusal: SendCheck,
+  deps?: TeamsApiDeps,
 ): Promise<OutboxDeliveryOutcome> {
   if (hasChatAttachments(row.payload)) {
     return { status: "failed", reason: "error:attachments_unsupported" };
@@ -157,20 +175,29 @@ export async function sendTeamsOutboxRow(
   const target = validateTeamsTarget(store, row);
   if (!target.ok) return { status: "failed", reason: target.reason };
   if (!isTeamsSessionUnlocked()) return { status: "failed", reason: "error:signed_out" };
+  const files = row.files ?? [];
+  if (!files.every(isTeamsPicture)) return { status: "failed", reason: "error:only_pictures" };
   let session: TeamsAuthSession;
   try {
     session = await ensureTeamsSession(identity.tenantId, identity.oid, deps);
   } catch (err) {
     return classifyUnsentError(err);
   }
-  const refusal = deps?.findRefusal?.();
+  let pictures: Awaited<ReturnType<typeof uploadTeamsPictures>>;
+  try {
+    pictures = await uploadTeamsPictures(session, target.externalId, files, deps);
+  } catch (err) {
+    return describeUploadFailure(err);
+  }
+  const refusal = findRefusal();
   if (refusal !== undefined) return { status: "failed", reason: refusal };
   try {
     return await postTeamsMessageDirect(
-      session,
+      pictures.session,
       {
         conversationId: target.externalId,
         written: target.written,
+        pictures,
         rootMessageId: target.parentExternalId,
         clientMessageId: buildChatClientMessageId("teams", row.id),
       },

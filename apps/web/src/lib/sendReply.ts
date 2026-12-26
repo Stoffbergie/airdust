@@ -1,7 +1,12 @@
 import { sendDraft } from "./draftActivity.ts";
 import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
 import { type DraftText, joinDraftTexts } from "./draftText.ts";
-import { restoreCancelledMail, restoreChatText } from "./restoreDraft.ts";
+import {
+  MAX_MERGED_BYTES,
+  restoreCancelledMail,
+  restoreChatText,
+  totalFileBytes,
+} from "./restoreDraft.ts";
 import {
   EMPTY_REPLY,
   isTied,
@@ -33,6 +38,7 @@ export type SendReply = (
 
 interface WaitingText extends DraftText {
   readonly id: string | undefined;
+  readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
 }
 
 const handingOver = new Set<string>();
@@ -56,18 +62,53 @@ function saveWaiting(draftKey: string, texts: ReadonlyArray<WaitingText>): void 
   writeRaw(`waiting:${draftKey}`, texts.length === 0 ? "" : JSON.stringify(texts));
 }
 
+function toSetAsideChain(entries: ReadonlyArray<WaitingText>): SavedReply | undefined {
+  let tail: SavedReply | undefined;
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const entry = entries[i];
+    if (entry === undefined) continue;
+    tail = {
+      ...EMPTY_REPLY,
+      id: entry.id,
+      text: entry.text,
+      written: entry.written,
+      attachments: entry.attachments ?? [],
+      setAside: tail,
+    };
+  }
+  return tail;
+}
+
 /** Puts texts that were sent but never accepted back in their box, also after a restart. */
 export function restoreWaitingTexts(draftKey: string): void {
   const waiting = readWaiting(draftKey);
   if (waiting.length === 0 || handingOver.has(draftKey)) return;
   saveWaiting(draftKey, []);
-  restoreChatText(draftKey, joinDraftTexts(waiting, "plain"), waiting[0]?.id);
+  const currentBytes = totalFileBytes(readReply(draftKey).attachments);
+  const merged: Array<WaitingText> = [];
+  let bytes = currentBytes;
+  const firstHasFiles = (waiting[0]?.attachments?.length ?? 0) > 0;
+  for (const entry of waiting) {
+    const entryFiles = entry.attachments ?? [];
+    const entryBytes = totalFileBytes(entryFiles);
+    const keepSeparate = firstHasFiles || entryFiles.length > 0;
+    if (merged.length > 0 && (keepSeparate || bytes + entryBytes > MAX_MERGED_BYTES)) break;
+    merged.push(entry);
+    bytes += entryBytes;
+  }
+  const overflow = waiting.slice(merged.length);
+  restoreChatText(draftKey, {
+    ...joinDraftTexts(merged, "plain"),
+    id: merged[0]?.id,
+    attachments: merged.flatMap(({ attachments = [] }) => attachments),
+    setAside: toSetAsideChain(overflow),
+  });
 }
 
 async function handOverWaiting(draftKey: string, onSend: SendReply): Promise<void> {
   let next = readWaiting(draftKey)[0];
   while (next !== undefined) {
-    const ok = await onSend(next, undefined, undefined, next.id);
+    const ok = await onSend(next, undefined, next.attachments, next.id);
     if (ok === false) return;
     saveWaiting(draftKey, readWaiting(draftKey).slice(1));
     next = readWaiting(draftKey)[0];
@@ -80,8 +121,8 @@ export async function sendChatText(
   saved: ReturnType<typeof useSavedReply>,
   onSend: SendReply,
 ): Promise<void> {
-  const { id, text, written } = saved;
-  saveWaiting(draftKey, [...readWaiting(draftKey), { id, text, written }]);
+  const { id, text, written, attachments } = saved;
+  saveWaiting(draftKey, [...readWaiting(draftKey), { id, text, written, attachments }]);
   saved.clearSent(saved);
   if (handingOver.has(draftKey)) return;
   handingOver.add(draftKey);

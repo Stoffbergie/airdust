@@ -6,6 +6,25 @@ import type { PickedFile } from "./outgoingFiles.ts";
 const sending = new Set<string>();
 const uploads = new Map<string, ReadonlyArray<PickedFile>>();
 const openDrafts = new Map<string, number>();
+const movedDrafts = new Map<string, string>();
+
+/** Records that a draft id moved to another box so in-flight file uploads still land there. */
+export function noteMovedDraft(ids: ReadonlyArray<string | undefined>, targetKey: string): void {
+  for (const id of ids) {
+    if (id !== undefined && uploads.has(id)) movedDrafts.set(id, targetKey);
+  }
+}
+
+/** Applies an update to a draft box, following it to its new box if it moved while in flight. */
+export function applyToDraftOrMoved(
+  currentKey: string,
+  id: string,
+  apply: (key: string) => boolean,
+): void {
+  if (apply(currentKey)) return;
+  const movedKey = movedDrafts.get(id);
+  if (movedKey !== undefined && !apply(movedKey)) movedDrafts.delete(id);
+}
 
 /** Marks a draft box as currently open on screen so Unsent hides it only while it is visible. */
 export function markDraftOpen(draftKey: string): () => void {
@@ -50,8 +69,12 @@ export function readUploads(id: string): ReadonlyArray<PickedFile> {
 }
 
 export function setUploads(id: string, files: ReadonlyArray<PickedFile>): void {
-  if (files.length === 0) uploads.delete(id);
-  else uploads.set(id, files);
+  if (files.length === 0) {
+    uploads.delete(id);
+    movedDrafts.delete(id);
+  } else {
+    uploads.set(id, files);
+  }
   notify();
 }
 
@@ -59,7 +82,11 @@ export function isAttaching(id: string): boolean {
   return uploads.has(id);
 }
 
-/** Whether files are still being attached to a draft. */
-export function useIsAttaching(id: string): boolean {
-  return useSyncExternalStore(subscribe, () => uploads.has(id));
+/** Whether files are still being attached to a draft (or any merged earlier draft id). */
+export function useIsAttaching(ids: string | ReadonlyArray<string | undefined>): boolean {
+  return useSyncExternalStore(subscribe, () =>
+    Array.isArray(ids)
+      ? ids.some((id) => id !== undefined && uploads.has(id))
+      : uploads.has(ids as string),
+  );
 }

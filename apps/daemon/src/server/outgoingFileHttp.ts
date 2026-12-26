@@ -17,8 +17,9 @@ export async function receiveOutgoingFile(
       sendJson(res, 413, { ok: false, error: "Attachments can be 20 MB together at most" });
       return;
     }
+    const name = parsedUrl.searchParams.get("name") ?? "";
     const file = saveOutgoingFile(dataDir, {
-      name: parsedUrl.searchParams.get("name") ?? "",
+      name,
       mimeType: String(req.headers["content-type"] ?? ""),
       bytes,
     });
