@@ -1,62 +1,70 @@
-import { CheckCircle2, Circle, Flag } from "lucide-react";
+import { splitWebLinks } from "@airdust/shared/webLinks";
 
+import { formatDue, type ShownClock } from "../lib/reminderLabels.ts";
+import type { ReminderTools } from "../lib/reminderTools.ts";
+import { useReminderOrigin } from "../lib/useReminderOrigin.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
+import { ExternalLink } from "./ExternalLink.tsx";
+import { ReminderOrigin } from "./ReminderOrigin.tsx";
+import { ReminderSteps } from "./ReminderSteps.tsx";
 
-/** Reads one reminder with its list, section, due date, tags and notes. */
-export function ReminderDetailPane({
-  reminder,
-}: {
-  readonly reminder: ReminderSummaryView | undefined;
+interface ReminderDetailPaneProps {
+  readonly reminder: ReminderSummaryView;
+  /** The name of its list, when there is more than one. */
+  readonly listName: string | undefined;
+  readonly tools: ReminderTools;
+}
+
+function ReminderFacts(props: {
+  readonly reminder: ReminderSummaryView;
+  readonly listName: string | undefined;
+  readonly clock: ShownClock;
 }) {
-  if (reminder === undefined) {
-    return (
-      <main className="airdust-sheet-canvas flex min-w-0 flex-col items-center justify-center px-8 text-center">
-        <CheckCircle2 size={24} className="text-ink-muted" />
-        <div className="mt-2 text-[14px] font-semibold text-ink">Select a reminder</div>
-        <p className="mt-1 max-w-[36ch] text-[12.5px] text-ink-muted">
-          Apple Reminders indexed read-only on this Mac appear here and in global search.
-        </p>
-      </main>
-    );
-  }
-  const place = ["Apple Reminders", reminder.listName, reminder.sectionName].filter(Boolean);
-  const facts = [
-    reminder.completed ? "Completed" : undefined,
-    reminder.dueLabel,
-    ...reminder.tags.map((tag) => `#${tag}`),
-  ].filter(Boolean);
+  const { completed, dueAt, isAllDay, sectionName, tags } = props.reminder;
+  const places = [props.listName, sectionName].filter((name) => name !== undefined);
+  if (dueAt === undefined && places.length === 0 && tags.length === 0) return null;
   return (
-    <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-y-auto">
-      <div className="mx-auto w-full max-w-[700px] px-10 py-8">
-        <div className="text-[12px] font-medium text-ink-muted">{place.join(" · ")}</div>
-        <div className="mt-2 flex items-start gap-2.5">
-          {reminder.completed ? (
-            <CheckCircle2 size={20} className="mt-1 shrink-0 text-ink-muted" />
-          ) : (
-            <Circle size={20} className="mt-1 shrink-0 text-ink-muted" />
-          )}
-          <h1 className="text-[22px] leading-7 font-[650] tracking-[-0.02em] [overflow-wrap:anywhere] text-ink">
-            {reminder.title}
-          </h1>
-          {reminder.flagged && (
-            <Flag
-              size={14}
-              aria-label="Flagged"
-              className="mt-[7px] shrink-0 fill-flag text-flag"
-            />
-          )}
-        </div>
-        {facts.length > 0 && (
-          <div className="mt-3 text-[13px] text-ink-secondary tabular-nums">
-            {facts.join(" · ")}
-          </div>
-        )}
-        {reminder.notes.length > 0 && (
-          <div className="mt-5 max-w-[68ch] text-[14.5px] leading-[1.65] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-secondary">
-            {reminder.notes}
-          </div>
-        )}
-      </div>
-    </main>
+    <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-[14.5px] leading-[22px] [overflow-wrap:anywhere] text-ink-muted">
+      {dueAt !== undefined && (
+        <b className="font-semibold text-ink tabular-nums">
+          {formatDue({ dueAt, isAllDay, completed }, props.clock)}
+        </b>
+      )}
+      {places.length > 0 && <span>{places.join(", ")}</span>}
+      {tags.length > 0 && <span>{tags.map((tag) => `#${tag}`).join(" ")}</span>}
+    </p>
+  );
+}
+
+function ReminderNotes({ notes }: { readonly notes: string }) {
+  return (
+    <p className="mt-3 max-w-[68ch] text-[15px] leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap text-ink">
+      {splitWebLinks(notes).map(({ text, start, href }) =>
+        href === undefined ? (
+          text
+        ) : (
+          <ExternalLink key={start} href={href}>
+            {text}
+          </ExternalLink>
+        ),
+      )}
+    </p>
+  );
+}
+
+/** What there is to know about the open reminder: when, where, its steps and where it came from. */
+export function ReminderDetailPane(props: ReminderDetailPaneProps) {
+  const { reminder, tools } = props;
+  const { clock } = tools;
+  const origin = useReminderOrigin(reminder.id, tools.revision);
+  return (
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 pt-[26px] pb-5">
+      <ReminderFacts reminder={reminder} listName={props.listName} clock={clock} />
+      {reminder.notes.length > 0 && <ReminderNotes notes={reminder.notes} />}
+      <ReminderSteps reminder={reminder} actions={tools} />
+      {origin !== undefined && (
+        <ReminderOrigin origin={origin} clock={clock} onOpen={() => tools.onOpenOrigin(origin)} />
+      )}
+    </div>
   );
 }

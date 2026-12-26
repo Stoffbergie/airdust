@@ -26,6 +26,7 @@ import {
   restoreInboxItem,
   undoInboxMove,
 } from "./inboxMoves.ts";
+import { createReminderActions } from "./reminderActions.ts";
 import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
 import type { CancelledMail, ReplyMode, SavedEmail } from "./savedDrafts.ts";
 import { describeApproval, undoTime } from "./undoTime.ts";
@@ -299,6 +300,7 @@ export function createWorkspaceActions(ctx: WorkspaceActionContext) {
     ...createInboxAndMailActions(ctx),
     ...createChatActions(ctx),
     ...createCalendarActions(ctx),
+    ...createReminderActions(ctx),
     ...createDraftActions(ctx),
     ...createForwardMailAction(ctx),
     ...createHeldMailActions(

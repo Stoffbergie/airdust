@@ -1,122 +1,141 @@
-import { CheckCircle2, Circle, Flag } from "lucide-react";
+import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 
-import { showPicked, useKeptScroll } from "../lib/useKeptScroll.ts";
+import { moveToRow, readRowFocus } from "../lib/reminderRowFocus.ts";
+import { findNeighbourId, readListNames, splitReminders } from "../lib/reminderRows.ts";
+import type { ReminderTools } from "../lib/reminderTools.ts";
 import { SHOW_ALL, type RemindersPlace } from "../lib/useLibraryPlaces.ts";
+import { type ReminderChange, useReminderChanges } from "../lib/useReminderChanges.ts";
+import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
-import { ListHeaderBar } from "./ListHeaderBar.tsx";
-import { ReminderDetailPane } from "./ReminderDetailPane.tsx";
+import { ReminderListPane } from "./ReminderListPane.tsx";
+import { ReminderPane } from "./ReminderPane.tsx";
 
 interface RemindersViewProps {
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
+  readonly tools: ReminderTools;
   readonly place: RemindersPlace;
   readonly onChangePlace: (patch: Partial<RemindersPlace>) => void;
   readonly selectedReminderId: string | null;
-  readonly onSelectReminder: (id: string | null) => void;
+  readonly onSelectReminder: Dispatch<SetStateAction<string | null>>;
+  readonly areShortcutsOff: boolean;
   readonly onOpenSearch: () => void;
   readonly onOpenCompose: () => void;
 }
 
-/** Two-pane read-only Apple Reminders browser synced live from local macOS remindd stores. */
+function useReminderRows(props: RemindersViewProps, justDoneId: string | null) {
+  const { place, reminders } = props;
+  const lists = [SHOW_ALL, ...readListNames(reminders)];
+  const pickedList = lists.includes(place.list) ? place.list : SHOW_ALL;
+  const { toDo, done } = useMemo(() => {
+    const isPicked = ({ listName }: ReminderSummaryView) =>
+      pickedList === SHOW_ALL || listName === pickedList;
+    return splitReminders(reminders.filter(isPicked), justDoneId);
+  }, [reminders, pickedList, justDoneId]);
+  const isDoneOpened = done.some(({ id }) => id === props.selectedReminderId);
+  const isDoneShown = place.showCompleted || isDoneOpened;
+  const rows = isDoneShown ? [...toDo, ...done] : toDo;
+  const opened = rows.find(({ id }) => id === props.selectedReminderId) ?? rows[0];
+  return { lists, pickedList, toDo, done, isDoneShown, rows, opened };
+}
+
+/** Apple Reminders: what there is to do, and the open one with its steps and its message. */
 export function RemindersView(props: RemindersViewProps) {
-  const { reminders, place, onChangePlace, selectedReminderId, onSelectReminder } = props;
-  const { showCompleted } = place;
-  const listRef = useKeptScroll("reminders");
-
-  const lists = [SHOW_ALL, ...Array.from(new Set(reminders.map((r) => r.listName))).sort()];
-  const listFilter = lists.includes(place.list) ? place.list : SHOW_ALL;
-  const visible = reminders.filter((rem) => {
-    if (!showCompleted && rem.completed && rem.id !== selectedReminderId) return false;
-    if (listFilter !== SHOW_ALL && rem.listName !== listFilter) return false;
-    return true;
+  const { onSelectReminder: select, onChangePlace, selectedReminderId } = props;
+  const [justDoneId, setJustDoneId] = useState<string | null>(null);
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+  const { reminders, change, remove } = useReminderChanges({
+    reminders: props.reminders,
+    tools: props.tools,
+    prepareRemove: (id) => {
+      if (opened?.id !== id) return () => undefined;
+      const neighbourId = findNeighbourId(rows, id);
+      const before = selectedReminderId;
+      return () => {
+        select((current) => (current === before ? neighbourId : current));
+      };
+    },
+    prepareRestore: () => {
+      if (!isMountedRef.current) return () => undefined;
+      const before = selectedReminderId;
+      return (id) => {
+        if (!isMountedRef.current) return;
+        select((current) => (current === before ? id : current));
+      };
+    },
+    onCompleted: (id, isCompleted) => {
+      setJustDoneId((current) => {
+        if (isCompleted) return id;
+        return current === id ? null : current;
+      });
+    },
   });
-  const active = visible.find((r) => r.id === selectedReminderId) ?? visible[0];
+  const list = useReminderRows(
+    { ...props, reminders },
+    justDoneId === selectedReminderId ? justDoneId : null,
+  );
+  const { rows, opened, isDoneShown } = list;
 
-  const toggleCompleted = () => {
-    if (showCompleted && active?.completed) onSelectReminder(null);
-    onChangePlace({ showCompleted: !showCompleted });
+  const open = (id: string) => {
+    if (id !== selectedReminderId) setJustDoneId(null);
+    select(id);
   };
+  const changeAndOpen = (reminder: ReminderSummaryView, asked: ReminderChange) => {
+    open(reminder.id);
+    void change(reminder, asked);
+  };
+  const toggleDone = () => {
+    if (isDoneShown && opened?.completed && opened.id !== justDoneId) select(null);
+    onChangePlace({ showCompleted: !isDoneShown });
+  };
+  const step = (distance: number) => () => {
+    const fromId = readRowFocus(document.activeElement)?.rowId ?? opened?.id;
+    const next = rows[rows.findIndex(({ id }) => id === fromId) + distance];
+    if (next !== undefined) moveToRow(next.id, () => open(next.id));
+  };
+  useSingleKeyShortcuts(!props.areShortcutsOff, {
+    j: step(1),
+    arrowdown: step(1),
+    k: step(-1),
+    arrowup: step(-1),
+  });
 
   return (
     <>
-      <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
-        <ListHeaderBar
-          title="Reminders"
-          onOpenSearch={props.onOpenSearch}
-          onOpenCompose={props.onOpenCompose}
+      <ReminderListPane
+        lists={list.lists}
+        pickedList={list.pickedList}
+        toDo={list.toDo}
+        done={list.done}
+        isDoneShown={isDoneShown}
+        openId={opened?.id}
+        clock={props.tools.clock}
+        onPickList={(name) => {
+          setJustDoneId(null);
+          onChangePlace({ list: name });
+        }}
+        onToggleDone={toggleDone}
+        onOpen={open}
+        onTick={(reminder, completed) => changeAndOpen(reminder, { completed })}
+        onOpenSearch={props.onOpenSearch}
+        onOpenCompose={props.onOpenCompose}
+      />
+      {opened === undefined ? (
+        <main className="airdust-sheet-canvas" />
+      ) : (
+        <ReminderPane
+          reminder={opened}
+          listName={list.lists.length > 2 ? opened.listName : undefined}
+          tools={props.tools}
+          onChange={changeAndOpen}
+          onDelete={(reminder) => void remove(reminder)}
         />
-        <div className="flex items-center justify-between gap-2 border-b border-hairline px-3 py-2">
-          <div
-            ref={showPicked}
-            className="flex min-w-0 flex-1 flex-nowrap gap-1 overflow-x-auto pb-0.5"
-          >
-            {lists.map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-current={listFilter === name}
-                onClick={() => onChangePlace({ list: name })}
-                className={`shrink-0 cursor-pointer rounded-[6px] px-2 py-0.5 text-[11.5px] font-medium ${
-                  listFilter === name
-                    ? "bg-surface-selected text-ink"
-                    : "text-ink-muted hover:bg-surface-hover hover:text-ink"
-                }`}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={toggleCompleted}
-            className="shrink-0 cursor-pointer text-[11.5px] font-medium text-ink-muted hover:text-ink"
-          >
-            {showCompleted ? "Hide completed" : "Show completed"}
-          </button>
-        </div>
-        <div ref={listRef} className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
-          {visible.length === 0 ? (
-            <div className="px-3 py-4 text-[12.5px] text-ink-muted">No reminders to show.</div>
-          ) : (
-            visible.map((rem) => {
-              const isSelected = active?.id === rem.id;
-              return (
-                <button
-                  key={rem.id}
-                  type="button"
-                  data-row-id={rem.id}
-                  aria-current={isSelected}
-                  onClick={() => onSelectReminder(rem.id)}
-                  className={`flex w-full shrink-0 cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left transition-colors [contain-intrinsic-size:auto_37.5px] [content-visibility:auto] ${
-                    isSelected ? "bg-surface-selected" : "hover:bg-surface-hover"
-                  }`}
-                >
-                  <span className="inline-flex min-w-0 items-center gap-2">
-                    {rem.completed ? (
-                      <CheckCircle2 size={14} className="shrink-0 text-ink-muted" />
-                    ) : (
-                      <Circle size={14} className="shrink-0 text-ink-muted" />
-                    )}
-                    <span className="min-w-0">
-                      <span
-                        className={`block truncate text-[13.5px] ${
-                          rem.completed ? "text-ink-muted line-through" : "font-medium text-ink"
-                        }`}
-                      >
-                        {rem.title}
-                      </span>
-                      <span className="block truncate text-[11.5px] text-ink-muted">
-                        {[rem.listName, rem.sectionName, rem.dueLabel].filter(Boolean).join(" · ")}
-                      </span>
-                    </span>
-                  </span>
-                  {rem.flagged && <Flag size={11} className="shrink-0 fill-flag text-flag" />}
-                </button>
-              );
-            })
-          )}
-        </div>
-      </section>
-      <ReminderDetailPane reminder={active} />
+      )}
     </>
   );
 }

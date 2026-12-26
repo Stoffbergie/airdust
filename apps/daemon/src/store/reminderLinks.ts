@@ -1,6 +1,6 @@
 const MAIL_LINK_RE = /\bmessage:(?:\/\/)?(%3c[^\s<>"]+?%3e|<[^\s<>"]+>)/i;
 const SLACK_LINK_RE = /https:\/\/[\w.-]+\.slack\.com\/archives\/([A-Z0-9]+)\/p(\d+)(\d{6})\b/;
-const TEAMS_LINK_RE = /https:\/\/teams\.microsoft\.com\/l\/message\/([^/\s]+)\/(\d+)/;
+const TEAMS_LINK_RE = /https:\/\/teams\.microsoft\.com\/l\/message\/([^/\s]+)\/(\d+)(?![\w/])/;
 
 /** The message a link points at, by the names its own app gave it. */
 export type LinkedMessage =

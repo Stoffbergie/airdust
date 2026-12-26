@@ -1,0 +1,247 @@
+// @effect-diagnostics globalDate:off
+import { toast } from "@ui-sdk/react/toast";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { ReminderChangeResult } from "@airdust/contracts";
+
+import { formatReminderTime, type ShownClock } from "./reminderLabels.ts";
+import { useAskedValues } from "./useAskedValues.ts";
+import { toastRpcError } from "./workspaceActionHelpers.ts";
+import type { ReminderSummaryView } from "./workspaceTypes.ts";
+
+/** What a person asks of a reminder. */
+export type ReminderChange =
+  | { readonly completed: boolean }
+  | { readonly dueAt: number; readonly isAllDay: false };
+
+interface ReminderChangeOptions {
+  readonly reminders: ReadonlyArray<ReminderSummaryView>;
+  readonly tools: {
+    readonly clock: ShownClock;
+    /** Whether the person allowed changes to Apple Reminders. */
+    readonly isChangeAllowed: boolean;
+    /** Asks the person to allow them. Returns whether they did. */
+    readonly onAllowChanges: () => Promise<boolean>;
+    readonly onRefresh: () => Promise<void>;
+    readonly whenCurrent: () => Promise<void>;
+  };
+  /** Runs before a delete starts; returns what to do once the delete is accepted. */
+  readonly prepareRemove?: ((reminderId: string) => () => void) | undefined;
+  /** Runs when Undo is clicked; returns what to do once the reminder is back. */
+  readonly prepareRestore?: (() => (reminderId: string) => void) | undefined;
+  /** Called when a tick starts or is reverted after a failure or refusal. */
+  readonly onCompleted?: ((reminderId: string, isCompleted: boolean) => void) | undefined;
+}
+
+type ReadBack = ReminderChangeResult["readBack"];
+
+function isAsAsked(change: ReminderChange, readBack: ReadBack): boolean {
+  if (readBack === undefined) return false;
+  return !("completed" in change) || change.completed === readBack.isCompleted;
+}
+
+/** Says what Apple Reminders holds when that is something else than what was asked. */
+function tellSurprise(before: ReminderSummaryView, readBack: ReadBack, clock: ShownClock) {
+  if (readBack === undefined) {
+    toast("Apple Reminders does not show this change yet");
+    return;
+  }
+  if (readBack.isCompleted) {
+    toast("Apple Reminders still shows this one as done");
+    return;
+  }
+  const { dueAt, isAllDay } = readBack;
+  const isRepeated = dueAt !== undefined && before.dueAt !== undefined && dueAt > before.dueAt;
+  toast(
+    isRepeated
+      ? `Done. It comes back ${formatReminderTime({ dueAt, isAllDay }, clock)}`
+      : "Apple Reminders did not tick this one off",
+  );
+}
+
+/** Offers to allow changes, and does what was asked once the person has. */
+function offerAccess(
+  options: ReminderChangeOptions,
+  asked: {
+    /** A later question with the same id takes the place of this one. */
+    readonly id: string;
+    readonly question: string;
+    readonly isAllowed: boolean;
+    readonly retry: () => void;
+  },
+): void {
+  const { id, question, isAllowed, retry } = asked;
+  const allow = async () => {
+    try {
+      if (!isAllowed && !(await options.tools.onAllowChanges())) return;
+      await callDaemonRpc("reminders.askForAccess", {});
+      retry();
+    } catch (err) {
+      toastRpcError(err, "Apple Reminders is still closed to Airdust");
+    }
+  };
+  toast(question, {
+    id,
+    action: { label: "Allow", onAction: () => void allow() },
+  });
+}
+
+async function restoreReminder(
+  reminderId: string,
+  options: ReminderChangeOptions,
+  onRestored: ((id: string) => void) | undefined,
+): Promise<void> {
+  try {
+    const { ok } = await callDaemonRpc<{ readonly ok: boolean }>("reminders.restore", {
+      id: reminderId,
+    });
+    await options.tools.onRefresh();
+    if (ok) onRestored?.(reminderId);
+    else toast("Apple Reminders already deleted this one");
+  } catch (err) {
+    toastRpcError(err, "This reminder could not be brought back");
+  }
+}
+
+async function removeReminder(
+  { id, title }: ReminderSummaryView,
+  options: ReminderChangeOptions,
+): Promise<"done" | "needs_access"> {
+  const finishRemove = options.prepareRemove?.(id);
+  try {
+    const { state } = await callDaemonRpc<{ readonly state: string }>("reminders.remove", {
+      id,
+      title,
+    });
+    if (state === "needs_access") return "needs_access";
+    finishRemove?.();
+    toast("Reminder deleted", {
+      action: {
+        label: "Undo",
+        onAction: () => void restoreReminder(id, options, options.prepareRestore?.()),
+      },
+    });
+    await options.tools.onRefresh();
+  } catch (err) {
+    toastRpcError(err, "This reminder was not deleted");
+  }
+  return "done";
+}
+
+async function sendChange(
+  reminder: ReminderSummaryView,
+  change: ReminderChange,
+  options: ReminderChangeOptions,
+): Promise<"done" | "needs_access" | "failed"> {
+  try {
+    const result = await callDaemonRpc<ReminderChangeResult>("reminders.change", {
+      id: reminder.id,
+      title: reminder.title,
+      ...("completed" in change ? { isCompleted: change.completed } : { dueAt: change.dueAt }),
+    });
+    if (result.state === "needs_access") return "needs_access";
+    if (result.state === "removed") return "done";
+    if (isAsAsked(change, result.readBack)) {
+      await options.tools.whenCurrent();
+      return "done";
+    }
+    await options.tools.onRefresh();
+    tellSurprise(reminder, result.readBack, options.tools.clock);
+    return "done";
+  } catch (err) {
+    toastRpcError(err, "Apple Reminders did not accept this change");
+    return "failed";
+  }
+}
+
+function describeShown(change: ReminderChange): Partial<ReminderSummaryView> {
+  if (!("completed" in change)) return change;
+  return { completed: change.completed, completedAt: change.completed ? Date.now() : undefined };
+}
+
+function useLatestRef<T>(value: T) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  }, [value]);
+  return ref;
+}
+
+function withLiveCallbacks(
+  options: ReminderChangeOptions,
+  optionsRef: { readonly current: ReminderChangeOptions },
+): ReminderChangeOptions {
+  return {
+    ...options,
+    prepareRemove: (id) => optionsRef.current.prepareRemove?.(id) ?? (() => undefined),
+    prepareRestore: () => optionsRef.current.prepareRestore?.() ?? (() => undefined),
+  };
+}
+
+/**
+ * Changes reminders in Apple Reminders. A change shows at once and gives way to what Apple
+ * Reminders holds when it has answered.
+ */
+export function useReminderChanges(options: ReminderChangeOptions) {
+  const { reminders } = options;
+  const { asked, ask } = useAskedValues<ReminderSummaryView>();
+  const [removingIds] = useState(() => new Set<string>());
+  const [newestWanted] = useState(() => new Map<string, ReminderChange>());
+  const optionsRef = useLatestRef(options);
+  const shownReminders = useMemo(
+    () =>
+      reminders.map((reminder) => {
+        const changing = asked.get(reminder.id);
+        return changing === undefined ? reminder : { ...reminder, ...changing.value };
+      }),
+    [reminders, asked],
+  );
+
+  const change = async (
+    reminder: ReminderSummaryView,
+    wanted: ReminderChange,
+    isAllowed = options.tools.isChangeAllowed,
+  ): Promise<void> => {
+    const key = `${reminder.id}-${"completed" in wanted ? "done" : "time"}`;
+    newestWanted.set(key, wanted);
+    const isNewest = () => newestWanted.get(key) === wanted;
+    const question = `Allow Airdust to change “${reminder.title}” in Apple Reminders?`;
+    const retry = () => {
+      if (isNewest()) void change(reminder, wanted, true);
+    };
+    if (!isAllowed) {
+      offerAccess(options, { id: key, question, isAllowed, retry });
+      return;
+    }
+    if ("completed" in wanted) optionsRef.current.onCompleted?.(reminder.id, wanted.completed);
+    const giveWay = ask(reminder.id, describeShown(wanted));
+    const outcome = await sendChange(reminder, wanted, options);
+    giveWay();
+    if ("completed" in wanted && wanted.completed && outcome !== "done" && isNewest()) {
+      optionsRef.current.onCompleted?.(reminder.id, false);
+    }
+    if (outcome === "needs_access" && isNewest()) {
+      offerAccess(options, { id: key, question, isAllowed, retry });
+    }
+  };
+
+  const remove = async (
+    reminder: ReminderSummaryView,
+    isAllowed = options.tools.isChangeAllowed,
+  ): Promise<void> => {
+    const question = `Allow Airdust to delete “${reminder.title}” in Apple Reminders?`;
+    const retry = () => void remove(reminder, true);
+    if (removingIds.has(reminder.id)) return;
+    removingIds.add(reminder.id);
+    const outcome = isAllowed
+      ? await removeReminder(reminder, withLiveCallbacks(options, optionsRef))
+      : "needs_access";
+    removingIds.delete(reminder.id);
+    if (outcome === "needs_access") {
+      offerAccess(options, { id: `${reminder.id}-delete`, question, isAllowed, retry });
+    }
+  };
+
+  return { reminders: shownReminders, change, remove };
+}
