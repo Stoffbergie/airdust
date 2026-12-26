@@ -1,5 +1,12 @@
+import { refreshReminderInboxRow } from "../adapters/reminders/reminderInboxSync.ts";
 import { takeFailedReminderRemovals } from "../adapters/reminders/reminderRemovals.ts";
 import type { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
+import {
+  addReminderStep,
+  removeReminderStep,
+  setReminderFlag,
+  setReminderStepDone,
+} from "../store/ReminderExtras.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { str } from "./rpcHelpers.ts";
 
@@ -16,7 +23,7 @@ function readShownReminder(p: Record<string, unknown>) {
   return { id: str(p, "id"), title: str(p, "title") };
 }
 
-/** RPC methods that change a reminder in Apple Reminders. */
+/** RPC methods that change a reminder in Apple Reminders, or what Airdust keeps with it. */
 export const REMINDER_RPC_HANDLERS: Record<string, RpcHandler> = {
   "reminders.change": async (ctx, p) => {
     const { isCompleted, dueAt } = p;
@@ -38,6 +45,27 @@ export const REMINDER_RPC_HANDLERS: Record<string, RpcHandler> = {
     const ok = requireWriteback(ctx).restore(str(p, "id"));
     ctx.onMutate();
     return { ok };
+  },
+  "reminders.setFlagged": (ctx, p) => {
+    setReminderFlag(ctx.store, str(p, "id"), p["isFlagged"] === true);
+    refreshReminderInboxRow(ctx.store, str(p, "id"));
+    ctx.onMutate();
+    return { ok: true };
+  },
+  "reminders.addStep": (ctx, p) => {
+    addReminderStep(ctx.store, str(p, "id"), str(p, "title"));
+    ctx.onMutate();
+    return { ok: true };
+  },
+  "reminders.setStepDone": (ctx, p) => {
+    setReminderStepDone(ctx.store, str(p, "stepId"), p["isDone"] === true);
+    ctx.onMutate();
+    return { ok: true };
+  },
+  "reminders.removeStep": (ctx, p) => {
+    removeReminderStep(ctx.store, str(p, "stepId"));
+    ctx.onMutate();
+    return { ok: true };
   },
   "reminders.askForAccess": async (ctx) => {
     await requireWriteback(ctx).askForAccess();

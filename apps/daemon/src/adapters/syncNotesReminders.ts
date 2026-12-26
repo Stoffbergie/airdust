@@ -26,6 +26,7 @@ import {
 import {
   loadIndexedReminders,
   returnReminderWhenDue,
+  syncReminderInboxRow,
   syncReminderInboxRows,
 } from "./reminders/reminderInboxSync.ts";
 import { loadRemovedReminderIds } from "./reminders/reminderRemovals.ts";
@@ -210,11 +211,9 @@ function indexReminderRow(store: StoreDb, reminder: ReminddRecord): void {
 export function showReminderFromCopy(store: StoreDb, reminder: ReminddRecord): void {
   const cfg = querySourceConfigs(store.db).reminders;
   if (!isReminderListIncluded(reminder.listName, cfg, false)) return;
-  const { surfaceInInbox } = cfg;
-  const otherIds = [...loadIndexedReminders(store).keys()];
   store.transaction(() => {
     indexReminderRow(store, reminder);
-    syncReminderInboxRows(store, [reminder], { surfaceInInbox, unreadIds: otherIds });
+    syncReminderInboxRow(store, reminder);
     store.bumpRevision();
   });
 }
