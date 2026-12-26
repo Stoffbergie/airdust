@@ -1,0 +1,257 @@
+import { toast } from "@ui-sdk/react/toast";
+import { Calendar, Clock } from "lucide-react";
+import { type ReactElement, useContext, useState } from "react";
+
+import type { AvatarTint, ChatPersonView } from "@airdust/contracts";
+
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
+import { openExternalLink } from "../lib/desktopHost.ts";
+import { useChatPerson } from "../lib/useChatPerson.ts";
+import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { PopPanel } from "./ui/pop-panel.tsx";
+import { presenceLabel } from "./ui/presence-mark.tsx";
+
+const TINTS: ReadonlyArray<AvatarTint> = ["a", "b", "c", "d", "e", "f", "g"];
+
+/** Known fields from the message or mention while the card loads full details. */
+export interface ChatPersonFallback {
+  readonly name: string;
+  readonly initials?: string | undefined;
+  readonly tint?: AvatarTint | undefined;
+  readonly avatarUrl?: string | undefined;
+  readonly email?: string | undefined;
+  readonly isSelf?: boolean | undefined;
+}
+
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "";
+  const first = parts[0]?.[0] ?? "";
+  const last = parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : (parts[0]?.[1] ?? "");
+  return `${first}${last}`.toUpperCase();
+}
+
+function tintFromName(name: string): AvatarTint {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) % TINTS.length;
+  return TINTS[Math.abs(hash) % TINTS.length] ?? "a";
+}
+
+function copyAddress(email: string): void {
+  void navigator.clipboard
+    .writeText(email)
+    .then(() => toast(`Copied ${email}`))
+    .catch(() => toast(email));
+}
+
+function PersonHeader(props: {
+  readonly name: string;
+  readonly role: string | undefined;
+  readonly email: string | undefined;
+  readonly initials: string;
+  readonly tint: AvatarTint;
+  readonly avatarUrl: string | undefined;
+  readonly presence: ChatPersonView["presence"];
+}) {
+  return (
+    <div className="flex items-center gap-[11px]">
+      <AvatarBadge
+        size="card"
+        initials={props.initials}
+        tint={props.tint}
+        avatarUrl={props.avatarUrl}
+        presence={props.presence}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-[14.5px] leading-5 font-semibold text-ink">
+            {props.name}
+          </span>
+          {props.role !== undefined && (
+            <span className="truncate text-[12.5px] leading-[18px] text-ink-muted">
+              {props.role}
+            </span>
+          )}
+        </div>
+        {props.email !== undefined && (
+          <button
+            type="button"
+            title="Copy"
+            onClick={() => copyAddress(props.email ?? "")}
+            className="max-w-full cursor-pointer self-start truncate text-[13px] leading-[18px] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+          >
+            {props.email}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PersonFacts(props: {
+  readonly statusText: string | undefined;
+  readonly nextEvent: ChatPersonView["nextEvent"];
+  readonly onOpenEvent?: (() => void) | undefined;
+}) {
+  const { statusText, nextEvent, onOpenEvent } = props;
+  if (statusText === undefined && nextEvent === undefined) return null;
+  const eventLine = nextEvent && `${nextEvent.title} together ${nextEvent.when}`;
+  return (
+    <div className="mt-3 flex flex-col gap-[5px]">
+      {statusText !== undefined && (
+        <div className="flex items-center gap-[9px] text-[13px] leading-[18px] text-ink-secondary">
+          <Clock
+            size={15}
+            strokeWidth={1.8}
+            aria-hidden="true"
+            className="shrink-0 text-ink-muted"
+          />
+          <span className="min-w-0 truncate">{statusText}</span>
+        </div>
+      )}
+      {eventLine !== undefined &&
+        (onOpenEvent === undefined ? (
+          <div className="flex items-center gap-[9px] text-[13px] leading-[18px] text-ink-secondary">
+            <Calendar
+              size={15}
+              strokeWidth={1.8}
+              aria-hidden="true"
+              className="shrink-0 text-ink-muted"
+            />
+            <span className="min-w-0 truncate">{eventLine}</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenEvent}
+            className="flex min-w-0 cursor-pointer items-center gap-[9px] text-left text-[13px] leading-[18px] text-ink-secondary transition-colors hover:text-ink"
+          >
+            <Calendar
+              size={15}
+              strokeWidth={1.8}
+              aria-hidden="true"
+              className="shrink-0 text-ink-muted"
+            />
+            <span className="min-w-0 truncate">{eventLine}</span>
+          </button>
+        ))}
+    </div>
+  );
+}
+
+const ACTION_BUTTON =
+  "inline-flex h-8 flex-1 cursor-pointer items-center justify-center rounded-full bg-ink/[0.06] text-[13px] leading-[18px] font-semibold text-ink transition-colors hover:bg-ink/[0.11]";
+
+function PersonActions(props: {
+  readonly onMessage?: (() => void) | undefined;
+  readonly onCall?: (() => void) | undefined;
+}) {
+  if (props.onMessage === undefined && props.onCall === undefined) return null;
+  return (
+    <div className="mt-[13px] flex gap-1.5">
+      {props.onMessage !== undefined && (
+        <button type="button" onClick={props.onMessage} className={ACTION_BUTTON}>
+          Message
+        </button>
+      )}
+      {props.onCall !== undefined && (
+        <button type="button" onClick={props.onCall} className={ACTION_BUTTON}>
+          Call
+        </button>
+      )}
+    </div>
+  );
+}
+
+function resolvePersonIdentity(person: ChatPersonView | null, fallback: ChatPersonFallback) {
+  const name = person?.name ?? (fallback.name || "Unknown");
+  return {
+    name,
+    role: person?.role,
+    email: person?.email ?? fallback.email,
+    initials: fallback.initials ?? initialsFromName(name),
+    tint: fallback.tint ?? tintFromName(name),
+    avatarUrl: person?.avatarUrl ?? fallback.avatarUrl,
+  };
+}
+
+function resolvePersonCard(person: ChatPersonView | null, fallback: ChatPersonFallback) {
+  const isSelf =
+    person?.isSelf === true || (person?.name === undefined && fallback.isSelf === true);
+  const presence: ChatPersonView["presence"] = isSelf ? "unknown" : (person?.presence ?? "unknown");
+  return {
+    ...resolvePersonIdentity(person, fallback),
+    presence,
+    statusText: isSelf ? person?.ownDay : presenceLabel(presence),
+    nextEvent: person?.nextEvent,
+    dmId: isSelf ? undefined : person?.dmId,
+    callUrl: isSelf ? undefined : person?.callUrl,
+  };
+}
+
+/** Card showing who someone is, their availability, next event together, and supported actions. */
+export function ChatPersonCard(props: {
+  readonly personId: string;
+  readonly fallback: ChatPersonFallback;
+  readonly trigger: ReactElement;
+}) {
+  const { personId, fallback } = props;
+  const ctx = useContext(ChatPersonContext);
+  const [isOpen, setIsOpen] = useState(false);
+  const person = useChatPerson({
+    channelId: ctx.channelId,
+    personId,
+    isOpen,
+    revision: ctx.revision,
+  });
+  const card = resolvePersonCard(person, fallback);
+  const openEvent =
+    card.nextEvent !== undefined && ctx.onOpenCalendarEvent !== undefined
+      ? () => {
+          setIsOpen(false);
+          ctx.onOpenCalendarEvent?.(card.nextEvent?.id ?? "");
+        }
+      : undefined;
+  const openMessage =
+    card.dmId !== undefined
+      ? () => {
+          setIsOpen(false);
+          ctx.onOpenChat(card.dmId ?? "");
+        }
+      : undefined;
+  const openCall =
+    card.callUrl !== undefined
+      ? () => {
+          setIsOpen(false);
+          openExternalLink(card.callUrl ?? "");
+        }
+      : undefined;
+
+  return (
+    <PopPanel
+      label={card.name}
+      trigger={props.trigger}
+      isOpen={isOpen}
+      onOpenChange={setIsOpen}
+      side="bottom"
+      align="start"
+      className="w-[292px] rounded-[15px] p-[15px] [--avatar-ground:var(--sheet-canvas)]"
+    >
+      <PersonHeader
+        name={card.name}
+        role={card.role}
+        email={card.email}
+        initials={card.initials}
+        tint={card.tint}
+        avatarUrl={card.avatarUrl}
+        presence={card.presence}
+      />
+      <PersonFacts
+        statusText={card.statusText}
+        nextEvent={card.nextEvent}
+        onOpenEvent={openEvent}
+      />
+      <PersonActions onMessage={openMessage} onCall={openCall} />
+    </PopPanel>
+  );
+}

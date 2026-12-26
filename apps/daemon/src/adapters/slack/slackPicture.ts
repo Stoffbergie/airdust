@@ -25,10 +25,11 @@ export async function fetchSlackPicture(
   deps?: SlackApiDeps,
   workspaceTeamId?: string,
 ): Promise<PersonPicture | undefined> {
-  if (userId.length === 0) return undefined;
-  const knownUrl = takeSlackPictureUrl(session.teamId, userId);
+  const slackUserId = userId.toUpperCase();
+  if (slackUserId.length === 0) return undefined;
+  const knownUrl = takeSlackPictureUrl(session.teamId, slackUserId);
   const url =
-    knownUrl ?? (await requestSlackUser(session, userId, deps, workspaceTeamId)).pictureUrl;
+    knownUrl ?? (await requestSlackUser(session, slackUserId, deps, workspaceTeamId)).pictureUrl;
   if (!isUploadedPicture(url)) return undefined;
   const response = await (deps?.fetchImpl ?? fetch)(url, {
     redirect: "error",
@@ -37,7 +38,7 @@ export async function fetchSlackPicture(
   if (response.status === 404) {
     return knownUrl === undefined
       ? undefined
-      : fetchSlackPicture(session, userId, deps, workspaceTeamId);
+      : fetchSlackPicture(session, slackUserId, deps, workspaceTeamId);
   }
   if (!response.ok) {
     const code = response.status === 429 ? "ratelimited" : `http_${String(response.status)}`;

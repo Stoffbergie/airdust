@@ -19,6 +19,11 @@ const PRESENCE: ReadonlyMap<string, PresenceLook> = new Map([
 
 const CORNER = { lower: "-right-0.5 -bottom-0.5", upper: "-top-0.5 -right-0.5" };
 
+/** Plain words for a known presence state, or nothing when unknown. */
+export function presenceLabel(presence: string): string | undefined {
+  return PRESENCE.get(presence)?.label;
+}
+
 /** Dot on the right of a face. Draws nothing while presence is not known. */
 export function PresenceMark(props: {
   readonly presence: string;

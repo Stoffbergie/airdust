@@ -1,12 +1,14 @@
 import { Bell } from "lucide-react";
 import { useContext } from "react";
 
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessageToolbar } from "./ChatMessageToolbar.tsx";
+import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ChatReactionsBar } from "./ChatReactionsBar.tsx";
 import { ChatRepliesRow } from "./ChatRepliesRow.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -60,6 +62,36 @@ function RowHeading(props: {
   );
 }
 
+function AuthorFace({ msg }: { readonly msg: ChatEntry }) {
+  const { channelId } = useContext(ChatPersonContext);
+  const avatar = (
+    <AvatarBadge initials={msg.initials} tint={msg.tint} avatarUrl={msg.avatarUrl} size="lg" />
+  );
+  if (msg.authorId === undefined || channelId.length === 0) return avatar;
+  return (
+    <ChatPersonCard
+      personId={msg.authorId}
+      fallback={{
+        name: msg.author,
+        initials: msg.initials,
+        tint: msg.tint,
+        avatarUrl: msg.avatarUrl,
+        email: msg.authorEmail,
+        isSelf: msg.isSelf,
+      }}
+      trigger={
+        <button
+          type="button"
+          aria-label={msg.isSelf ? "About you" : `About ${msg.author}`}
+          className="block cursor-pointer rounded-full transition-opacity hover:opacity-85"
+        >
+          {avatar}
+        </button>
+      }
+    />
+  );
+}
+
 /** Space above and below a row belongs to it, so the shade under the pointer never breaks. */
 function describeRowSpace(props: { readonly isGroupStart: boolean; readonly isGroupEnd: boolean }) {
   return `${props.isGroupStart ? "pt-[11px]" : "pt-0.5"} ${props.isGroupEnd ? "pb-[11px]" : "pb-0.5"}`;
@@ -105,12 +137,7 @@ export function ChatMessageRow(props: {
       )}
       <div className="w-9 shrink-0">
         {isGroupStart ? (
-          <AvatarBadge
-            initials={msg.initials}
-            tint={msg.tint}
-            avatarUrl={msg.avatarUrl}
-            size="lg"
-          />
+          <AuthorFace msg={msg} />
         ) : (
           <span className="relative block text-center text-[11px] leading-6 text-ink-muted tabular-nums">
             <span className="absolute inset-0 inline-flex items-center justify-center group-focus-within:opacity-0 group-hover:opacity-0">

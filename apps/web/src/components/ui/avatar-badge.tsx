@@ -18,7 +18,7 @@ const TINT_CLASSES: Record<AvatarTint, string> = {
 
 const UNKNOWN_CLASS = "bg-avatar-blank text-ink-secondary";
 
-type AvatarSize = "2xs" | "xs" | "reply" | "sm" | "md" | "lg" | "xl";
+type AvatarSize = "2xs" | "xs" | "reply" | "sm" | "md" | "lg" | "card" | "xl";
 
 interface AvatarBadgeProps {
   readonly kind?: InboxItemKind | undefined;
@@ -40,6 +40,7 @@ const SIZE_CLASSES: Record<AvatarSize, string> = {
   sm: "h-6 w-6 text-[10px]",
   md: "h-7 w-7 text-[11px]",
   lg: "h-9 w-9 text-[12.5px]",
+  card: "h-[42px] w-[42px] text-[13.5px]",
   xl: "h-[104px] w-[104px] text-[34px]",
 };
 
@@ -50,6 +51,7 @@ const CALENDAR_PX: Record<AvatarSize, number> = {
   sm: 20,
   md: 28,
   lg: 32,
+  card: 36,
   xl: 104,
 };
 
@@ -60,6 +62,7 @@ const BLANK_PX: Record<AvatarSize, number> = {
   sm: 15,
   md: 15,
   lg: 15,
+  card: 18,
   xl: 44,
 };
 

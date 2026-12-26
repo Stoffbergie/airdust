@@ -17,6 +17,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import { readChatContainerMeta, updateChatContainerMeta } from "./chatContainerMeta.ts";
 import type { ChatDriver, ChatPersonFacts } from "./chatDriver.ts";
 import type { ReachableChatConversation } from "./chatOpenedConversations.ts";
+import { refreshPersonPicture } from "./chatPeoplePictures.ts";
 import { askPeoplePresence } from "./chatPeoplePresence.ts";
 import { noteChatProblem } from "./chatReach.ts";
 import { findUsableConversation, toConversationRef } from "./chatReading.ts";
@@ -34,7 +35,7 @@ const MAX_PRESENCE_READS = { teams: 200, slack: 15 };
  */
 const askedAtMs = new Map<string, number>();
 
-const runningReads = new Map<string, Promise<void>>();
+const runningReads = new Map<string, Promise<unknown>>();
 
 /** Saves what was read, unless the account was switched off in the meantime. */
 function saveWhileOn(store: StoreDb, accountId: string, save: () => boolean): boolean {
@@ -121,8 +122,8 @@ async function readMembers(
 }
 
 /** Runs a read, or waits for the same one that is already running. */
-function shareRunning(key: string, read: () => Promise<void>): Promise<void> {
-  const running = runningReads.get(key);
+function shareRunning<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const running = runningReads.get(key) as Promise<T> | undefined;
   if (running !== undefined) return running;
   const started = read().finally(() => runningReads.delete(key));
   runningReads.set(key, started);
@@ -165,16 +166,30 @@ async function readPerson(
   containerId: string,
   personId: string,
   onChanged: () => void,
-): Promise<void> {
+): Promise<boolean> {
   const conversation = findUsableConversation(containerId);
-  if (conversation === undefined) return;
+  if (conversation === undefined) return false;
+  const { driver, listed } = conversation;
   try {
     const personIds = [personId];
     await readPeople(store, conversation, { personIds, shownIn: "card", onChanged });
-    if (await readPresence(conversation.driver, personIds)) onChanged();
+    if (await readPresence(driver, personIds)) onChanged();
   } catch (err) {
-    noteChatProblem(conversation.driver.accountId, err);
+    noteChatProblem(driver.accountId, err);
   }
+  try {
+    const hasPicture = await refreshPersonPicture(store, driver, {
+      personId,
+      teamId: listed.workspaceTeamId,
+    });
+    if (hasPicture) {
+      store.bumpRevision();
+      onChanged();
+    }
+  } catch (err) {
+    noteChatProblem(driver.accountId, err);
+  }
+  return true;
 }
 
 /** Reads who one person in a conversation is and whether they are there. */
@@ -183,7 +198,7 @@ export function refreshChatPerson(
   containerId: string,
   personId: string,
   onChanged: () => void,
-): Promise<void> {
+): Promise<boolean> {
   const key = `${containerId} ${toPersonKey(personId)}`;
   return shareRunning(key, () => readPerson(store, containerId, personId, onChanged));
 }

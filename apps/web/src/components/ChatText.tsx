@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 
 import type { ChatTextSpan } from "@airdust/contracts";
 
+import { ChatPersonContext } from "../lib/chatPersonContext.ts";
 import { type ChatTextPart, groupLinks, splitChatText } from "../lib/chatTextParts.ts";
+import { ChatPersonCard } from "./ChatPersonCard.tsx";
 import { ExternalLink, MESSAGE_LINK } from "./ExternalLink.tsx";
 
 /** Four spaces in front of a marker are one level deeper. */
@@ -33,7 +35,9 @@ function spanClassName(span: ChatTextSpan): string {
     names.push("mx-px rounded-[4px] bg-ink/7 px-[3px] py-px font-mono text-[0.88em]");
   }
   if (span.mention === true) {
-    names.push("mx-px rounded-[4px] bg-ink/7 box-decoration-clone px-[3px] py-px font-medium");
+    names.push(
+      "mx-px inline-block rounded-[4px] bg-ink/[0.07] box-decoration-clone px-1.5 pb-px leading-[19px] font-semibold text-ink shadow-[inset_0_0_0_1px_var(--color-hairline-strong)]",
+    );
   }
   return names.join(" ");
 }
@@ -43,6 +47,7 @@ function ChatSpan(props: {
   readonly onOpenChannel: (channelId: string) => void;
 }) {
   const { span, onOpenChannel } = props;
+  const { channelId: activeChannelId } = useContext(ChatPersonContext);
   const { channelId } = span;
   if (channelId !== undefined) {
     return (
@@ -53,6 +58,23 @@ function ChatSpan(props: {
       >
         <span className={spanClassName({ ...span, mention: false })}>{span.text}</span>
       </button>
+    );
+  }
+  if (span.mention === true && span.personId !== undefined && activeChannelId.length > 0) {
+    const name = span.text.replace(/^@/, "");
+    return (
+      <ChatPersonCard
+        personId={span.personId}
+        fallback={{ name }}
+        trigger={
+          <button
+            type="button"
+            className={`cursor-pointer transition-colors hover:bg-ink/[0.12] focus-visible:bg-ink/[0.12] ${spanClassName(span)}`}
+          >
+            {span.text}
+          </button>
+        }
+      />
     );
   }
   return <span className={spanClassName(span)}>{span.text}</span>;

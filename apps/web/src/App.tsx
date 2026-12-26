@@ -25,6 +25,7 @@ function describeConversationActions(ws: Workspace): ConversationActions {
     onToggleReaction: ws.toggleChatReaction,
     onOpenSearch: () => ws.setActiveModal("command-palette"),
     onEnableSend: () => void ws.setSafetyMode({ allowSend: true }),
+    onOpenCalendarEvent: (eventId) => ws.navigateTo("calendar", eventId),
   };
 }
 
