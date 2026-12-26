@@ -29,14 +29,12 @@ function describeConversationActions(ws: Workspace): ConversationActions {
   };
 }
 
-function resolveFilterLabel(ws: Workspace): string | null {
-  const filterAccount =
-    ws.accountFilter !== null
-      ? ws.accounts.find((a) => a.id === ws.accountFilter || a.address === ws.accountFilter)
-      : undefined;
-  return filterAccount !== undefined
-    ? filterAccount.label || filterAccount.address
-    : ws.accountFilter;
+function findFilterLabel(ws: Workspace): string | null {
+  if (ws.accountFilter === null) return null;
+  const account = ws.accounts.find(
+    (a) => a.id === ws.accountFilter || a.address === ws.accountFilter,
+  );
+  return account !== undefined ? account.label || account.address : ws.accountFilter;
 }
 
 function buildZeroFacts(ws: Workspace) {
@@ -55,7 +53,6 @@ function buildZeroFacts(ws: Workspace) {
 }
 
 function InboxSectionView({ ws }: { readonly ws: Workspace }) {
-  const filterLabel = resolveFilterLabel(ws);
   return (
     <InboxWorkspaceView
       folderLabel={ws.activeMailFolder?.label ?? null}
@@ -89,7 +86,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       isOffline={ws.snapshot?.network?.state === "offline"}
       hasMoreMailAccounts={ws.accounts.filter((a) => a.source === "mail" && a.enabled).length > 1}
       shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
-      accountFilter={filterLabel}
+      accountFilter={findFilterLabel(ws)}
       rsvpById={ws.rsvpById}
       onClearFilter={() => {
         ws.setAccountFilter(null);
@@ -104,6 +101,8 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       onUpdateDraft={ws.updateDraft}
       onToggleFlag={ws.toggleFlag}
       onSetUnread={ws.setUnread}
+      onMarkUnread={(id) => void ws.markUnread(id)}
+      onMoveToFolder={ws.moveToFolder}
       onChangeRsvp={ws.setInviteRsvp}
       askActions={{
         allowSend: ws.snapshot?.allowSend ?? false,

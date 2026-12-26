@@ -30,6 +30,7 @@ import {
   matchCorrespondence,
   type MailCorrespondence,
 } from "./mailCorrespondence.ts";
+import { findSharedMessageIds, linkToMail, resolveLiveMailLink } from "./mailLink.ts";
 import { type MailAuthor, pickMailToAnswer, queryOwnMailAddresses } from "./ownMail.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 
@@ -120,13 +121,14 @@ export type AuthoredMailMessage = MailThreadMessage & { readonly author: MailAut
 
 interface ReadOptions extends MailCorrespondence {
   readonly withBody: boolean;
+  readonly sharedMessageIds?: ReadonlySet<string> | undefined;
 }
 
 /** Shows a message straight from Apple Mail that the store does not hold. */
 export function mapLiveMessage(
-  { nowMs }: MailDetailContext,
+  { db, nowMs }: MailDetailContext,
   env: FolderEnvelopeDetailRow,
-  { withBody, ...correspondence }: ReadOptions,
+  { withBody, sharedMessageIds, ...correspondence }: ReadOptions,
 ): AuthoredMailMessage {
   const body = withBody ? readLiveBody(env) : deferredMailBody();
   const meta = personMeta(env.senderEmail, env.senderName, false);
@@ -146,13 +148,14 @@ export function mapLiveMessage(
     isPartial: body.isPartial,
     isDeferred: body.isDeferred,
     attachments: [...(body.parsedAttachments ?? [])],
+    link: resolveLiveMailLink(db, env, sharedMessageIds),
   };
 }
 
 function mapStoredMessage(
   { db, nowMs }: MailDetailContext,
   row: RawMailItemRow,
-  { withBody, ...correspondence }: ReadOptions,
+  { withBody, sharedMessageIds, ...correspondence }: ReadOptions,
 ): AuthoredMailMessage {
   const body = withBody ? hydrateStoredMailBody(db, row) : deferredMailBody();
   const attachments = resolveAttachments(db, row, body.parsedAttachments);
@@ -173,6 +176,7 @@ function mapStoredMessage(
     isPartial: body.isPartial,
     isDeferred: body.isDeferred,
     attachments,
+    link: linkToMail(row.global_key, sharedMessageIds),
   };
 }
 
@@ -198,13 +202,14 @@ function pickCopies(
 
 interface ThreadEntry {
   readonly id: string;
+  readonly accountId: string;
   readonly messageId: string;
   readonly createdAt: number;
   readonly author: MailAuthor;
   readonly senderEmail: string;
   readonly snippet: string;
   readonly locateFile: () => string | undefined;
-  readonly read: (withBody: boolean) => AuthoredMailMessage;
+  readonly read: (withBody: boolean, sharedMessageIds?: ReadonlySet<string>) => AuthoredMailMessage;
 }
 
 function toLiveEntry(
@@ -214,13 +219,15 @@ function toLiveEntry(
 ): ThreadEntry {
   return {
     id: shownFolderMessageId(live),
+    accountId: live.accountId,
     messageId: live.rfcMessageId,
     createdAt: live.dateReceivedMs,
     author: correspondence.author,
     senderEmail: live.senderEmail,
     snippet: live.summary,
     locateFile: () => live.emlxPath,
-    read: (withBody) => mapLiveMessage(context, live, { ...correspondence, withBody }),
+    read: (withBody, sharedMessageIds) =>
+      mapLiveMessage(context, live, { ...correspondence, withBody, sharedMessageIds }),
   };
 }
 
@@ -246,15 +253,16 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
     });
     return {
       id: shownMessageId(row),
+      accountId: row.account_id,
       messageId: row.global_key,
       createdAt: row.created_at,
       author: correspondence.author,
       senderEmail: row.sender_email,
       snippet: row.snippet,
       locateFile: () => locateFile(row),
-      read: (withBody) => {
+      read: (withBody, sharedMessageIds) => {
         const shown = withBody ? withCurrentFile(row, locateFile(row)) : row;
-        return mapStoredMessage(context, shown, { ...correspondence, withBody });
+        return mapStoredMessage(context, shown, { ...correspondence, withBody, sharedMessageIds });
       },
     };
   });
@@ -293,9 +301,10 @@ export function queryShownThread(
   const newest = entries.at(-1);
   const ownAddresses = queryOwnMailAddresses(context.db);
   const toAnswer = pickMailToAnswer(entries, (entry) => isFormForMe(entry, ownAddresses));
+  const sharedMessageIds = findSharedMessageIds(context.db, entries);
   const firstWithBody = entries.length - options.newestWithBody;
   const messages = entries.map((entry, index) =>
-    entry.read(index >= firstWithBody || entry === newest || entry === toAnswer),
+    entry.read(index >= firstWithBody || entry === newest || entry === toAnswer, sharedMessageIds),
   );
   return {
     messages,

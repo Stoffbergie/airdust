@@ -220,7 +220,7 @@ export function useAirdustWorkspace() {
   const isInboxOnScreen = ui.section === "inbox" && setupStep === null;
   const isItemOnScreen =
     isInboxOnScreen && isChatMentionReady(feed.selectedInboxItem, conversation, feed.openedMention);
-  const { setUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null);
+  const { setUnread, markUnread } = useReadState(isItemOnScreen ? feed.selectedInboxItem : null);
   const nextMailId = findNextMailId(feed.visibleInboxItems, feed.selectedInboxItem);
   const inboxLoad = useInboxItemLoader(feed.selectedInboxItem, revision, nextMailId);
   const calendar = useCalendarData(ui, slices, revision, snapshot !== null);
@@ -243,6 +243,7 @@ export function useAirdustWorkspace() {
     ...slices,
     ...feed,
     setUnread,
+    markUnread,
     ...createSelectionHelpers(ui, feed.visibleInboxItems, showNewestThread),
     setupStep,
     selectedAgentId: ui.selectedAgentId || slices.agents[0]?.id || "",

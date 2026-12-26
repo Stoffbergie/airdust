@@ -75,8 +75,10 @@ export type InboxPlace = typeof InboxPlace.Type;
 /** What takes a move back. It is sent to `inbox.undo` as it came. */
 export const InboxUndo = Schema.Struct({
   restore: InboxPlace,
-  /** Tells the move from a later one, which its undo leaves alone. */
-  expected: Schema.Union([InboxTriageState, Schema.Literal("folder")]),
+  /** Where the move left the item. */
+  expected: InboxTriageState,
+  /** When Apple Mail is to follow. It tells the move from a later one, which stays as it is. */
+  mailMoveAt: Schema.optional(Schema.Number),
 });
 export type InboxUndo = typeof InboxUndo.Type;
 
@@ -217,6 +219,8 @@ export const MailThreadMessage = Schema.Struct({
   isPartial: Schema.Boolean,
   isDeferred: Schema.optional(Schema.Boolean),
   attachments: Schema.Array(AttachmentView),
+  /** Opens the mail in Apple Mail from anywhere on the Mac. */
+  link: Schema.optional(Schema.String),
   replyTargets: Schema.optional(MailReplyTargets),
 });
 export type MailThreadMessage = typeof MailThreadMessage.Type;

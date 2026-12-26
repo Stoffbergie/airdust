@@ -12,7 +12,12 @@ const UNDO_TOAST_MS = 8_000;
 
 /** One way of moving an inbox item out of its list, with the text shown once it has happened. */
 export interface InboxMove {
-  readonly method: "inbox.settle" | "inbox.archive" | "inbox.delete" | "inbox.snooze";
+  readonly method:
+    | "inbox.settle"
+    | "inbox.archive"
+    | "inbox.delete"
+    | "inbox.snooze"
+    | "inbox.moveToFolder";
   readonly doneText: string;
   readonly params?: Record<string, unknown> | undefined;
 }
