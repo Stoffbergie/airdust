@@ -7,6 +7,7 @@ import type { StageMailReplyInput } from "../lib/workspaceActions.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import type {
+  AccountSummary,
   AgentDraftDetailView,
   ChatChannel,
   ChatEntry,
@@ -29,6 +30,7 @@ import { ActionButton } from "./ui/action-button.tsx";
 
 interface InboxWorkspaceViewProps {
   readonly folderLabel: string | null;
+  readonly accounts: ReadonlyArray<AccountSummary>;
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
   readonly openedMention: OpenedMention;
@@ -226,6 +228,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
     return (
       <InviteRsvpPane
         item={selectedItem}
+        accounts={props.accounts}
         horizon={props.rsvpHorizon}
         rsvpStatus={props.rsvpById[selectedItem.id] ?? "pending"}
         onChangeRsvp={(status, proposedSlotLabel) =>

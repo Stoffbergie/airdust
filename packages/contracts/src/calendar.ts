@@ -84,9 +84,16 @@ export const RsvpHorizonView = Schema.Struct({
   windowEndHour: Schema.Number,
   nowHour: Schema.Number,
   nowLabel: Schema.String,
-  hasOverlap: Schema.Boolean,
-  overlapBannerTitle: Schema.optional(Schema.String),
-  overlapBannerDetail: Schema.optional(Schema.String),
+  /** The first event this one runs into. Absent when the reader is not going. */
+  clash: Schema.optional(
+    Schema.Struct({
+      title: Schema.String,
+      accountId: Schema.String,
+      calendarTone: CalendarTone,
+      startHour: Schema.Number,
+      minutes: Schema.Number,
+    }),
+  ),
   overlapRange: Schema.optional(
     Schema.Struct({
       startHour: Schema.Number,
