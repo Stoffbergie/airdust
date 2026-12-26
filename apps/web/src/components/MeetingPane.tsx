@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
@@ -81,19 +83,30 @@ function MeetingAnswers(props: {
 }
 
 /** What the inbox row knows about a meeting, for when the calendar cannot be read. */
-function UnreadMeeting(props: { readonly item: InboxItem; readonly onRetry: () => void }) {
-  const { sender, title, snippet } = props.item;
+function UnreadMeeting(props: {
+  readonly item: InboxItem;
+  readonly onRetry: (() => void) | undefined;
+}) {
+  const { item, onRetry } = props;
+  const [hasRetried, setHasRetried] = useState(false);
+  if (onRetry === undefined && !hasRetried) return null;
   return (
     <div className="flex-1 overflow-y-auto px-6 pt-[30px] pb-10 text-[15px] leading-6 [overflow-wrap:anywhere] text-ink">
       <h1 className="font-display text-[28px] leading-[34px] font-bold tracking-[-0.02em]">
-        {sender}
+        {item.sender}
       </h1>
-      <p className="mt-1.5 text-ink-muted">{title}</p>
-      <p className="mt-6 max-w-[68ch] whitespace-pre-wrap empty:hidden">{snippet}</p>
+      <p className="mt-1.5 text-ink-muted">{item.title}</p>
+      <p className="mt-6 max-w-[68ch] whitespace-pre-wrap empty:hidden">{item.snippet}</p>
       <div className="mt-8 flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[14.5px]">
         <span role="status">The rest of this meeting could not be read.</span>
-        <ActionButton tone="secondary" onClick={props.onRetry}>
-          Try again
+        <ActionButton
+          tone="secondary"
+          onClick={() => {
+            setHasRetried(true);
+            onRetry?.();
+          }}
+        >
+          {onRetry === undefined ? "Trying again…" : "Try again"}
         </ActionButton>
       </div>
     </div>
@@ -157,9 +170,10 @@ export function MeetingPane(props: MeetingPaneProps) {
         }}
         onOpenCalendar={props.onOpenCalendar}
       />
-      {horizon !== null && <MeetingBody key={item.id} {...props} horizon={horizon} clock={clock} />}
-      {horizon === null && props.onRetry !== undefined && (
-        <UnreadMeeting item={item} onRetry={props.onRetry} />
+      {horizon === null ? (
+        <UnreadMeeting key={item.id} item={item} onRetry={props.onRetry} />
+      ) : (
+        <MeetingBody key={item.id} {...props} horizon={horizon} clock={clock} />
       )}
     </main>
   );

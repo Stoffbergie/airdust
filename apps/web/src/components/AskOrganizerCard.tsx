@@ -10,17 +10,17 @@ const APP_NAMES = { teams: "Teams message", slack: "Slack message", mail: "Mail"
 interface AskOrganizerCardProps {
   readonly route: NonNullable<RsvpHorizonView["askRoute"]>;
   readonly organizerName: string;
-  readonly question: string;
+  /** The question to start from. */
+  readonly initialText: string;
   readonly allowSend: boolean;
-  /** Returns whether it was taken, so that a failed question stays to be tried again. */
-  readonly onSend: (text: string, sendId: string) => Promise<boolean>;
+  readonly onSend: (text: string, sendId: string) => Promise<void>;
   readonly onCancel: () => void;
 }
 
 /** Shows the question to the organiser, who gets it and from where. Only Send lets it go out. */
 export function AskOrganizerCard(props: AskOrganizerCardProps) {
   const { route, allowSend, onCancel } = props;
-  const [text, setText] = useState(props.question);
+  const [text, setText] = useState(props.initialText);
   const [isSending, setIsSending] = useState(false);
   const [sendId] = useState(() => crypto.randomUUID());
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -35,8 +35,11 @@ export function AskOrganizerCard(props: AskOrganizerCardProps) {
   const send = async () => {
     if (!canSend) return;
     setIsSending(true);
-    const wasTaken = await props.onSend(text, sendId);
-    if (!wasTaken) setIsSending(false);
+    try {
+      await props.onSend(text, sendId);
+    } finally {
+      setIsSending(false);
+    }
   };
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();

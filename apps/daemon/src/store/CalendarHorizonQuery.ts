@@ -20,7 +20,6 @@ import { findAskRoute, isOwnAddress, readMeetingAsk } from "./MeetingAskQuery.ts
 import { formatHour, sqlGet } from "./queryRows.ts";
 
 const WINDOW_HOURS = 5;
-const MAX_WINDOW_HOURS = 10;
 const HOUR_MS = 3_600_000;
 
 function describeClash(
@@ -148,7 +147,6 @@ function buildHorizonContext(
   );
   const windowEndHour = Math.min(
     24,
-    windowStartHour + MAX_WINDOW_HOURS,
     Math.max(
       windowStartHour + WINDOW_HOURS,
       Math.ceil(target.startHour + target.durationMinutes / 60),

@@ -192,7 +192,7 @@ export function MeetingDay(props: MeetingDayProps) {
             <AskOrganizerCard
               route={askRoute}
               organizerName={horizon.organizerName ?? horizon.organizerEmail ?? ""}
-              question={writeQuestion(
+              initialText={writeQuestion(
                 horizon,
                 { from: target.startHour, to: movedTo },
                 props.clock.useUtc,
@@ -208,7 +208,6 @@ export function MeetingDay(props: MeetingDayProps) {
                   body,
                 });
                 if (wasTaken) stopAsking();
-                return wasTaken;
               }}
               onCancel={stopAsking}
             />

@@ -9,6 +9,7 @@ type LaneBlock = RsvpHorizonView["laneBlocks"][number];
 
 const OTHERS_TOP_PX = 80;
 const OTHERS_HEIGHT_PX = 40;
+const MAX_HOUR_LABELS = 10;
 
 /** Places a stretch of the day on a strip that shows the hours from `start` to `end`. */
 interface StripScale {
@@ -32,13 +33,14 @@ function endOf(block: Pick<LaneBlock, "startHour" | "durationMinutes">): number 
 
 function HourLines({ scale }: { readonly scale: StripScale }) {
   const hours = Array.from({ length: scale.end - scale.start }, (_, index) => scale.start + index);
+  const hoursPerLabel = Math.ceil(hours.length / MAX_HOUR_LABELS);
   return hours.map((hour) => (
     <span
       key={hour}
       style={{ left: `${String(((hour - scale.start) / hours.length) * 100)}%` }}
       className="absolute inset-y-0 border-l border-hairline pl-[7px] text-[12px] leading-4 text-ink-muted tabular-nums"
     >
-      {formatHourOfDay(hour)}
+      {(hour - scale.start) % hoursPerLabel === 0 && formatHourOfDay(hour)}
     </span>
   ));
 }
