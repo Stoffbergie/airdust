@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { formatDateKeyDisplay, toDateKey } from "./calendarDates.ts";
+import { toDateKey } from "./calendarDates.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
 
 const LAST_SECOND_MS = 1_000;
@@ -91,22 +91,4 @@ export function moveEventEnd(
   const endsAtMidnight = times.isAllDay && next.time === "00:00";
   const endAt = toTimestamp(next.dateKey, next.time, { useUtc, addDays: endsAtMidnight ? 1 : 0 });
   return { ...times, endAt };
-}
-
-/** Describes when an event happens, such as `23 Dec 2026, 22:00 – 24 Dec 2026, 06:00`. */
-export function formatEventWhen(ev: EventSpan, useUtc: boolean): string {
-  const startKey = toDateKey(ev.startAt, useUtc);
-  const endKey = lastDateKey(ev, useUtc);
-  const startDay = formatDateKeyDisplay(startKey);
-  if (ev.isAllDay) {
-    return startKey === endKey
-      ? `${startDay} · All day`
-      : `${startDay} – ${formatDateKeyDisplay(endKey)}`;
-  }
-  const startClock = toClock(ev.startAt, useUtc);
-  const endClock = toClock(ev.endAt, useUtc);
-  if (startKey === endKey) {
-    return `${startDay} · ${startClock} – ${endClock}`;
-  }
-  return `${startDay}, ${startClock} – ${formatDateKeyDisplay(toDateKey(ev.endAt, useUtc))}, ${endClock}`;
 }

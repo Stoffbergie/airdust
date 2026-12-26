@@ -12,9 +12,12 @@ export function Chip(props: {
   readonly picture?: ReactNode;
   readonly title?: string | undefined;
   readonly removeLabel?: string | undefined;
+  /** Makes the name a button, for something that can be opened. */
+  readonly onOpen?: (() => void) | undefined;
   readonly onRemove?: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
+  const nameClass = "flex min-w-0 items-center gap-2 truncate";
   return (
     <span
       title={props.title}
@@ -23,7 +26,13 @@ export function Chip(props: {
       {props.picture !== undefined && (
         <span className="inline-flex shrink-0 text-ink-muted">{props.picture}</span>
       )}
-      <span className="flex min-w-0 items-center gap-2 truncate">{props.children}</span>
+      {props.onOpen === undefined ? (
+        <span className={nameClass}>{props.children}</span>
+      ) : (
+        <button type="button" onClick={props.onOpen} className={`${nameClass} cursor-pointer`}>
+          {props.children}
+        </button>
+      )}
       {props.onRemove !== undefined && (
         <button
           type="button"

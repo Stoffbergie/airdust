@@ -117,9 +117,10 @@ export function EventAttachedRow(props: {
   /** What to look for before something is typed: the name of the event. */
   readonly topic: string;
   readonly disabled?: boolean | undefined;
+  readonly onOpen?: ((item: CalendarAttachedItem) => void) | undefined;
   readonly onChange: (items: ReadonlyArray<CalendarAttachedItem>) => void;
 }) {
-  const { items, disabled = false, onChange } = props;
+  const { items, disabled = false, onChange, onOpen } = props;
   const [isOpen, setIsOpen] = useState(false);
   const hasItems = items.length > 0;
   const canAdd = !disabled && items.length < MAX_ATTACHED;
@@ -132,6 +133,7 @@ export function EventAttachedRow(props: {
           picture={<ItemIcon item={item} />}
           title={item.title}
           removeLabel={`Remove ${item.title}`}
+          onOpen={onOpen && (() => onOpen(item))}
           onRemove={disabled ? undefined : () => onChange(items.filter((other) => other !== item))}
         >
           <span className="max-w-[150px]">

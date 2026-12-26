@@ -1,6 +1,6 @@
-import type { EventSpan } from "../calendarEventTimes.ts";
+import { type EventSpan, toEventSpan } from "../calendarEventTimes.ts";
 import type { CalendarEventItem } from "../workspaceTypes.ts";
-import { findBusyPeople, findNearestFree, findOwnClash, type TimesToAvoid } from "./freeTimes.ts";
+import { findBusyPeople, findOwnClash, listNearFree, type TimesToAvoid } from "./freeTimes.ts";
 
 const MANY_BUSY = 2;
 
@@ -21,13 +21,16 @@ export function judgeTime(
   freeAvoid: TimesToAvoid = avoid,
 ): TimeVerdict {
   const unknownNames = avoid.people.filter(({ isKnown }) => !isKnown).map(({ name }) => name);
-  if (times.isAllDay) return { kind: "free", busyNames: [], unknownNames };
-  const clash = findOwnClash(times, avoid.own);
-  const busyNames = findBusyPeople(times, avoid.people).map(({ name }) => name);
-  if (clash === undefined && busyNames.length === 0)
+  const span = times.isAllDay ? toEventSpan(times, avoid.useUtc) : times;
+  const clash = findOwnClash(span, avoid.own);
+  const busyNames = findBusyPeople(span, avoid.people).map(({ name }) => name);
+  if (clash === undefined && busyNames.length === 0) {
     return { kind: "free", busyNames, unknownNames };
+  }
   const kind = clash === undefined ? "others" : "own";
-  return { kind, clash, busyNames, unknownNames, freeStart: findNearestFree(times, freeAvoid) };
+  if (times.isAllDay) return { kind, clash, busyNames, unknownNames };
+  const [freeStart] = listNearFree(times, freeAvoid, { count: 1, stepMinutes: 15 });
+  return { kind, clash, busyNames, unknownNames, freeStart };
 }
 
 /** Joins first names the way a person would say them. */

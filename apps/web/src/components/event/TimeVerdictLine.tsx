@@ -22,15 +22,16 @@ export function TimeVerdictLine(props: {
   readonly isAllDay: boolean;
   readonly useUtc: boolean;
   readonly colorOf: (event: CalendarEventItem) => string;
-  readonly onUse: (startAt: number) => void;
+  /** Left out where the free times are offered somewhere else. */
+  readonly onUse?: ((startAt: number) => void) | undefined;
 }) {
-  const { verdict, useUtc } = props;
+  const { verdict, useUtc, onUse } = props;
   const { kind, clash, busyNames, freeStart } = verdict;
   const toClock = (ms: number) => formatMinute(toMinute(ms, toDateKey(ms, useUtc), useUtc));
   const wayOut =
-    freeStart === undefined
+    freeStart === undefined || onUse === undefined
       ? undefined
-      : { label: `Use ${toClock(freeStart)}`, onClick: () => props.onUse(freeStart) };
+      : { label: `Use ${toClock(freeStart)}`, onClick: () => onUse(freeStart) };
   if (kind === "own" && clash !== undefined) {
     return (
       <ClashLine

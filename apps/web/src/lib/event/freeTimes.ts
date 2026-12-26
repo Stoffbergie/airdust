@@ -9,7 +9,6 @@ import { atMinute, MINUTE_MS, toMinute } from "./formTimes.ts";
 const DAY_START = 9 * 60;
 const DAY_END = 18 * 60;
 const LUNCH = { from: 12 * 60, to: 14 * 60 + 30 };
-const NEAR_STEP = 15;
 const NEAR_REACH = 600;
 const PICK_STEP = 30;
 const PICK_DAYS = 14;
@@ -63,21 +62,38 @@ export function isFree(span: Span, avoid: TimesToAvoid): boolean {
   );
 }
 
-/** The free start that is closest on the same working day. */
-export function findNearestFree(times: Span, avoid: TimesToAvoid): number | undefined {
+/** The free starts that are closest on the same working day, on whole steps, in order of time. */
+export function listNearFree(
+  times: Span,
+  avoid: TimesToAvoid,
+  options: { readonly count: number; readonly stepMinutes: number },
+): Array<number> {
   const { useUtc, nowMs } = avoid;
+  const { count, stepMinutes } = options;
   const dateKey = toDateKey(times.startAt, useUtc);
   const length = times.endAt - times.startAt;
-  const start = toMinute(times.startAt, dateKey, useUtc);
-  for (let distance = 0; distance <= NEAR_REACH; distance += NEAR_STEP) {
-    for (const minute of [start + distance, start - distance]) {
-      const isInDay = minute >= DAY_START && minute + length / MINUTE_MS <= DAY_END;
-      const startAt = atMinute(dateKey, minute, useUtc);
-      const isOpen = isInDay && startAt > nowMs;
-      if (isOpen && isFree({ startAt, endAt: startAt + length }, avoid)) return startAt;
+  const maxStart = DAY_END - length / MINUTE_MS;
+  const minutes = new Set<number>();
+  for (let minute = DAY_START; minute <= maxStart; minute += stepMinutes) minutes.add(minute);
+  const startMinute = toMinute(times.startAt, dateKey, useUtc);
+  const offset = (((startMinute - DAY_START) % stepMinutes) + stepMinutes) % stepMinutes;
+  if (offset !== 0) {
+    for (let minute = DAY_START + offset; minute <= maxStart; minute += stepMinutes) {
+      minutes.add(minute);
     }
   }
-  return undefined;
+  const candidates: Array<number> = [];
+  for (const minute of minutes) {
+    const startAt = atMinute(dateKey, minute, useUtc);
+    const isNear = Math.abs(startAt - times.startAt) <= NEAR_REACH * MINUTE_MS;
+    if (isNear && startAt > nowMs && isFree({ startAt, endAt: startAt + length }, avoid)) {
+      candidates.push(startAt);
+    }
+  }
+  return candidates
+    .toSorted((a, b) => Math.abs(a - times.startAt) - Math.abs(b - times.startAt) || a - b)
+    .slice(0, count)
+    .toSorted((a, b) => a - b);
 }
 
 function pickOnDay(

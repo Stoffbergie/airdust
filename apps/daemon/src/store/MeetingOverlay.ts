@@ -93,6 +93,16 @@ export function rememberArrivedMeetings(db: DatabaseSync): void {
   ).run(MEETING_KINDS.create, Date.now() - CATCH_UP_MS);
 }
 
+function updateOwnResponse(attendeesJson: string, answer: AnswerPayload["answer"]): string {
+  const attendees = parseJsonSafe<Array<CalendarAttendeeView>>(attendeesJson, []);
+  if (!attendees.some(({ role }) => role === "You")) return attendeesJson;
+  return JSON.stringify(
+    attendees.map((person) =>
+      person.role === "You" ? { ...person, responseStatus: answer } : person,
+    ),
+  );
+}
+
 /** The answer to one date also counts when an answer to its whole series left just before it. */
 function applyAnswer(
   row: CalendarRowSql,
@@ -107,7 +117,13 @@ function applyAnswer(
     toSeriesUid(row.ical_uid) === readSeriesUid(target);
   const isAsBefore = row.rsvp_status === target.rsvpStatus;
   const isUnheard = isSameTime && (isAsBefore || stored.rsvp_status === target.rsvpStatus);
-  return isUnheard || (isInSeries && isAsBefore) ? { ...row, rsvp_status: answer } : row;
+  return isUnheard || (isInSeries && isAsBefore)
+    ? {
+        ...row,
+        rsvp_status: answer,
+        attendees_json: updateOwnResponse(row.attendees_json, answer),
+      }
+    : row;
 }
 
 function describePeople(

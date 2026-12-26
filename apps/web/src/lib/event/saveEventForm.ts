@@ -5,8 +5,6 @@ import type { MeetingChangeInput, MeetingPerson, NewMeetingInput } from "@airdus
 import { replaceNotes } from "@airdust/shared/calendarLinks";
 
 import { toEditedTimes, toEventSpan } from "../calendarEventTimes.ts";
-import { WAITING_FOR_NETWORK } from "../heldMailActions.ts";
-import { undoTime } from "../undoTime.ts";
 import { toastRpcError } from "../workspaceActionHelpers.ts";
 import type { CalendarEventItem, CalendarEventMutationInput } from "../workspaceTypes.ts";
 import {
@@ -16,6 +14,7 @@ import {
   listRooms,
   startEventForm,
 } from "./eventForm.ts";
+import { announceSend, type QueuedSend } from "./meetingSends.ts";
 
 /** Everything besides the form that decides how it is saved. */
 export interface SaveOptions {
@@ -28,13 +27,12 @@ export interface SaveOptions {
   readonly isMeeting: boolean;
   readonly withCall: boolean;
   readonly useUtc: boolean;
-}
-
-interface QueuedInvite {
-  readonly outboxId: string;
-  readonly state: string;
-  readonly sendsAt?: number;
-  readonly eventId?: string | undefined;
+  /** Sends reminderMinutes even if stale event props match it. */
+  readonly forceReminder?: boolean | undefined;
+  /** Called when EventKit returns a different event id after saving. */
+  readonly onSavedEventId?: ((eventId: string) => void) | undefined;
+  /** Queued Teams change to take back if a revert leaves no differences against the event. */
+  readonly waitingChangeId?: string | undefined;
 }
 
 function listPeople({ people, place }: EventForm): ReadonlyArray<MeetingPerson> {
@@ -63,15 +61,20 @@ function buildMeeting(form: EventForm, options: SaveOptions): NewMeetingInput {
 }
 
 /** Only what differs from the event as it is now, so that nothing else is written over. */
-function listChanges(form: EventForm, event: CalendarEventItem, useUtc: boolean) {
+function listChanges(
+  form: EventForm,
+  event: CalendarEventItem,
+  useUtc: boolean,
+  forceReminder = false,
+) {
   const before = startEventForm({ kind: "existing", event }, useUtc);
   const isMoved = JSON.stringify(toEditedTimes(event, useUtc)) !== JSON.stringify(form.times);
   const isElsewhere = JSON.stringify(before.place) !== JSON.stringify(form.place);
   return {
-    ...(form.title.trim() !== event.title && { title: form.title.trim() }),
+    ...(form.title.trim() !== event.title.trim() && { title: form.title.trim() }),
     ...(isMoved && toEventSpan(form.times, useUtc)),
     ...(isElsewhere && { locationName: describePlace(form.place) }),
-    ...(form.reminderMinutes !== before.reminderMinutes && {
+    ...((forceReminder || form.reminderMinutes !== before.reminderMinutes) && {
       reminderMinutes: form.reminderMinutes,
     }),
     ...(form.notes !== before.notes && { description: form.notes }),
@@ -128,7 +131,7 @@ function buildMeetingChange(
   options: SaveOptions,
 ): MeetingChangeInput {
   const before = startEventForm({ kind: "existing", event }, options.useUtc);
-  const changes = listChanges(form, event, options.useUtc);
+  const changes = listChanges(form, event, options.useUtc, options.forceReminder === true);
   const released =
     changes.locationName === undefined ? [] : listReleased(form, before.place, event);
   return {
@@ -158,62 +161,32 @@ function buildCalendarChange(
   form: EventForm,
   event: CalendarEventItem,
   useUtc: boolean,
+  forceReminder = false,
 ): CalendarEventMutationInput {
-  const changes = listChanges(form, event, useUtc);
+  const changes = listChanges(form, event, useUtc, forceReminder);
   const description = replaceNotes(event.description, form.notes);
   return { id: event.id, ...changes, ...(changes.description !== undefined && { description }) };
-}
-
-async function takeBack(outboxId: string): Promise<void> {
-  try {
-    const { isTakenBack } = await callDaemonRpc<{ readonly isTakenBack: boolean }>(
-      "meetings.takeBack",
-      { outboxId },
-    );
-    toast(isTakenBack ? "Nothing was sent" : "This was already sent");
-  } catch (err) {
-    toastRpcError(err, "Could not take it back");
-  }
-}
-
-function announce({ outboxId, state, sendsAt }: QueuedInvite, label: string): void {
-  if (state === "staged_no_send") {
-    toast("Kept here. Sending is off, so nobody was invited");
-    return;
-  }
-  if (state === "confirmed" || state === "dispatching") {
-    toast("Already sent");
-    return;
-  }
-  if (state === "failed") {
-    throw new Error("Sending failed. Check the outbox before trying again");
-  }
-  if (state === "uncertain") {
-    throw new Error("Airdust cannot tell whether this was sent. Look in Teams first.");
-  }
-  if (state !== "pending_undo") {
-    throw new Error("A newer change already took the place of this one");
-  }
-  toast(sendsAt === undefined ? WAITING_FOR_NETWORK : label, {
-    ...undoTime(sendsAt),
-    action: { label: "Undo", onAction: () => void takeBack(outboxId) },
-  });
 }
 
 async function saveMeeting(form: EventForm, options: SaveOptions): Promise<string> {
   const { event, sendId } = options;
   if (options.isNew || event === undefined) {
     const meeting = buildMeeting(form, options);
-    const queued = await callDaemonRpc<QueuedInvite>("meetings.create", { ...meeting });
-    announce(queued, meeting.people.length > 0 ? "Sending invite…" : "Adding to calendar…");
+    const queued = await callDaemonRpc<QueuedSend>("meetings.create", { ...meeting });
+    announceSend(queued, meeting.people.length > 0 ? "Sending invite…" : "Adding to calendar…");
     return queued.eventId ?? `teams-new-${sendId}`;
   }
   const change = buildMeetingChange(form, event, options);
   if (Object.keys(change).length > 2) {
-    announce(
-      await callDaemonRpc<QueuedInvite>("meetings.change", { ...change }),
-      "Sending changes…",
+    const queued = await callDaemonRpc<QueuedSend>("meetings.change", { ...change });
+    announceSend(queued, "Sending changes…");
+  } else if (options.waitingChangeId !== undefined) {
+    const { isTakenBack } = await callDaemonRpc<{ readonly isTakenBack: boolean }>(
+      "meetings.takeBack",
+      { outboxId: options.waitingChangeId },
     );
+    if (!isTakenBack) throw new Error("That change is already being sent");
+    toast("Change taken back");
   }
   return event.id;
 }
@@ -223,7 +196,7 @@ async function saveInCalendar(form: EventForm, options: SaveOptions): Promise<st
   const change =
     isNew || event === undefined
       ? buildCalendarEvent(form, options)
-      : buildCalendarChange(form, event, options.useUtc);
+      : buildCalendarChange(form, event, options.useUtc, options.forceReminder === true);
   const hasNothingNew = Object.keys(change).length === 1 && event?.onlyInAirdust !== true;
   if (event !== undefined && hasNothingNew) return event.id;
   const { eventId } = await callDaemonRpc<{ readonly eventId?: string }>("calendar.upsertEvent", {
@@ -257,6 +230,7 @@ async function keepAttached(
 export async function saveEventForm(form: EventForm, options: SaveOptions): Promise<boolean> {
   try {
     const eventId = await (options.isMeeting ? saveMeeting : saveInCalendar)(form, options);
+    if (eventId !== undefined && eventId !== options.event?.id) options.onSavedEventId?.(eventId);
     await keepAttached(eventId, form.attached);
     return true;
   } catch (err) {

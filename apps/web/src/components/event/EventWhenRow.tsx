@@ -1,5 +1,5 @@
 import { Clock } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { toDateKey } from "../../lib/calendarDates.ts";
 import { type EventSpan, moveEventEnd } from "../../lib/calendarEventTimes.ts";
@@ -29,9 +29,13 @@ interface WhenProps {
   readonly busyDays: ReadonlySet<string>;
   /** Whether someone has something on in the quarter that starts there. */
   readonly isTaken: (startAt: number) => boolean;
+  /** Left out where the event stays all day, or not. */
+  readonly canBeAllDay?: boolean | undefined;
   readonly onShowMonth: (dateKey: string) => void;
   /** Another day or start, which is also where good times are looked for. */
   readonly onChange: (times: EventSpan) => void;
+  /** Goes under the times, like the ones that are free. */
+  readonly children?: ReactNode;
 }
 
 function DayButton(props: {
@@ -178,15 +182,23 @@ export function EventWhenRow(props: WhenProps) {
         />
       )}
       {!times.isAllDay && <EndButton view={props} dayKey={hasLastDay ? lastKey : startKey} />}
-      <span className="ml-auto flex h-9 items-center gap-2 text-[13.5px] text-ink-secondary">
-        <span aria-hidden="true">All day</span>
-        <ToggleSwitch
-          size="sm"
-          label="All day"
-          checked={times.isAllDay}
-          onChange={(isAllDay) => onChange({ ...times, isAllDay })}
-        />
-      </span>
+      {props.canBeAllDay === true && (
+        <span className="ml-auto flex h-9 items-center gap-2 text-[13.5px] text-ink-secondary">
+          <span aria-hidden="true">All day</span>
+          <ToggleSwitch
+            size="sm"
+            label="All day"
+            checked={times.isAllDay}
+            onChange={(isAllDay) => onChange({ ...times, isAllDay })}
+          />
+        </span>
+      )}
+      {props.canBeAllDay !== true && times.isAllDay && (
+        <span className="ml-auto flex h-9 items-center text-[13.5px] text-ink-secondary">
+          All day
+        </span>
+      )}
+      {props.children}
     </FieldRow>
   );
 }

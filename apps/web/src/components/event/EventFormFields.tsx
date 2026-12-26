@@ -1,5 +1,3 @@
-import { AlignLeft } from "lucide-react";
-
 import { isWritableCalendar } from "../../lib/calendarEventDraft.ts";
 import { toEventSpan } from "../../lib/calendarEventTimes.ts";
 import type { EventForm, EventFormTarget } from "../../lib/event/eventForm.ts";
@@ -9,10 +7,10 @@ import { isFree } from "../../lib/event/freeTimes.ts";
 import { cleanTitle } from "../../lib/event/titleReading.ts";
 import type { EventFormContext, EventFormView } from "../../lib/event/useEventForm.ts";
 import { ClashLine } from "../ui/clash-line.tsx";
-import { FieldRow } from "../ui/field-row.tsx";
 import { EventAttachedRow } from "./EventAttachedRow.tsx";
 import { EventCalendarRow } from "./EventCalendarRow.tsx";
 import { EventInviteField } from "./EventInviteField.tsx";
+import { EventNotesField } from "./EventNotesField.tsx";
 import { EventPlaceRow } from "./EventPlaceRow.tsx";
 import { EventReminderRow } from "./EventReminderRow.tsx";
 import { EventWhenRow } from "./EventWhenRow.tsx";
@@ -24,21 +22,6 @@ interface FieldsProps {
   readonly target: EventFormTarget;
   readonly view: EventFormView;
   readonly context: EventFormContext;
-}
-
-function NotesField(props: { readonly notes: string; readonly onType: (notes: string) => void }) {
-  return (
-    <FieldRow icon={<AlignLeft size={18} strokeWidth={1.6} />}>
-      <textarea
-        aria-label="Notes"
-        placeholder="Notes or agenda"
-        rows={1}
-        value={props.notes}
-        onChange={(event) => props.onType(event.target.value)}
-        className="field-sizing-content max-h-40 min-h-9 w-full resize-none border-0 bg-transparent px-1 py-2 text-[14px] leading-5 text-ink outline-none placeholder:text-ink-muted"
-      />
-    </FieldRow>
-  );
 }
 
 function FormWarnings(props: {
@@ -106,6 +89,7 @@ export function EventFormFields(props: FieldsProps) {
         todayKey={view.todayKey}
         useUtc={useUtc}
         busyDays={view.busyDays}
+        canBeAllDay
         isTaken={(startAt) => !isFree({ startAt, endAt: startAt + QUARTER_MS }, avoid)}
         onShowMonth={view.setMonthKey}
         onChange={(times) => setState((current) => moveForm(current, times, useUtc))}
@@ -155,7 +139,7 @@ export function EventFormFields(props: FieldsProps) {
         disabled={view.setup === undefined && target.event !== undefined}
         onChange={(attached) => change({ attached })}
       />
-      <NotesField notes={form.notes} onType={(notes) => change({ notes })} />
+      <EventNotesField notes={form.notes} onType={(notes) => change({ notes })} />
     </>
   );
 }

@@ -2,6 +2,7 @@ import type { SafetySwitches } from "@airdust/contracts";
 
 import type { useCalendarVisibility } from "../lib/calendarVisibility.ts";
 import { useCallLobby } from "../lib/callLobby.ts";
+import { writeToGuests } from "../lib/event/writeToGuests.ts";
 import type { Look } from "../lib/look.ts";
 import type { SavedEmail } from "../lib/savedDrafts.ts";
 import type {
@@ -12,10 +13,10 @@ import type {
   CalendarEventItem,
   CalendarEventMutationInput,
   ContactSuggestionView,
+  NavSection,
   NoteSummaryView,
   OutboxEntryView,
   ReminderSummaryView,
-  RsvpStatus,
   SourceSetupId,
   SourceStatusSummary,
 } from "../lib/workspaceTypes.ts";
@@ -56,11 +57,18 @@ interface WorkspaceModalsProps {
   readonly onChangeLaunchAtLogin: (next: boolean) => void;
   readonly onStayOffline: (next: boolean) => Promise<unknown>;
   readonly onChangeSafetyMode: (patch: Partial<SafetySwitches>) => Promise<boolean>;
-  readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onSaveCalendarEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
+  readonly onSelectCalendarEvent?: ((eventId: string) => void) | undefined;
   readonly onDeleteCalendarEvent: (eventId: string) => Promise<boolean>;
   readonly onDiscardKeptEdit: (eventId: string) => Promise<boolean>;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
+  readonly onJumpTo: (
+    targetSection: NavSection,
+    targetId?: string,
+    channelId?: string,
+    threadParentId?: string,
+  ) => void;
+  readonly onWriteEmail: (email: SavedEmail) => void;
   readonly onStageEmail: (input: {
     readonly sendId: string;
     readonly accountId: string;
@@ -168,11 +176,16 @@ export function WorkspaceModals(props: WorkspaceModalsProps) {
           onShowCalendar={(accountId) => {
             props.calendarVisibility.setAccountsVisible([accountId], true);
           }}
-          onChangeRsvp={props.onChangeRsvp}
           onSaveEvent={props.onSaveCalendarEvent}
+          onSelectEvent={props.onSelectCalendarEvent}
           onDeleteEvent={props.onDeleteCalendarEvent}
           onDiscardKeptEdit={props.onDiscardKeptEdit}
-          onAnswerInCalendar={props.onAnswerInCalendar}
+          onOpenInCalendar={props.onAnswerInCalendar}
+          onMessage={(event) => props.onWriteEmail(writeToGuests(event, props.accounts))}
+          onOpenAttached={(item) => {
+            props.onClose();
+            props.onJumpTo(item.targetSection, item.targetId, item.channelId, item.threadParentId);
+          }}
           onClose={props.onClose}
         />
       </div>
