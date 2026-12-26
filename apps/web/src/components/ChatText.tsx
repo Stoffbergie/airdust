@@ -25,6 +25,7 @@ function spanClassName(span: ChatTextSpan): string {
   const names: Array<string> = [];
   if (span.bold === true) names.push("font-semibold");
   if (span.italic === true) names.push("italic");
+  if (span.underline === true) names.push("underline underline-offset-2");
   if (span.strike === true) names.push("line-through");
   if (span.code === true) {
     names.push("mx-px rounded-[4px] bg-ink/7 px-[3px] py-px font-mono text-[0.88em]");

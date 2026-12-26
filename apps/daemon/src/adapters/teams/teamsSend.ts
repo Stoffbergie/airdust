@@ -1,6 +1,10 @@
 // @effect-diagnostics globalFetch:off globalDate:off
+import type { WrittenText } from "@airdust/contracts";
+import { readPlainText } from "@airdust/shared/writtenText";
+
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import { readWritten } from "../../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
@@ -14,6 +18,7 @@ import {
   type TeamsAuthSession,
 } from "./teamsApi.ts";
 import { pinnedTeamsFetch } from "./teamsHttp.ts";
+import { toTeamsContent } from "./teamsWritten.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
 
@@ -46,7 +51,7 @@ function validateTeamsTarget(
       readonly ok: true;
       readonly externalId: string;
       readonly parentExternalId?: string | undefined;
-      readonly bodyText: string;
+      readonly written: WrittenText;
     }
   | { readonly ok: false; readonly reason: string } {
   const channelId = typeof row.payload["channelId"] === "string" ? row.payload["channelId"] : "";
@@ -76,28 +81,15 @@ function validateTeamsTarget(
     ok: true,
     externalId: container.external_id,
     parentExternalId,
-    bodyText,
+    written: readWritten(row.payload["written"]) ?? readPlainText(bodyText),
   };
-}
-
-/** Teams shows a tab or several spaces in a row as one space, and none at the start of a line. */
-function toTeamsHtml(text: string): string {
-  const escaped = text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("\t", "    ")
-    .replaceAll(/^ | (?= )/gm, "&nbsp;")
-    .replaceAll(/\r?\n/g, "<br>");
-  return `<p>${escaped}</p>`;
 }
 
 async function postTeamsMessageDirect(
   session: TeamsAuthSession,
   args: {
     readonly conversationId: string;
-    readonly bodyText: string;
+    readonly written: WrittenText;
     readonly rootMessageId?: string | undefined;
     readonly clientMessageId: string;
   },
@@ -108,6 +100,7 @@ async function postTeamsMessageDirect(
       ? `${args.conversationId};messageid=${args.rootMessageId}`
       : args.conversationId;
   const url = `${session.chatService}/v1/users/ME/conversations/${encodeURIComponent(targetConv)}/messages`;
+  const { content, mentions } = toTeamsContent(args.written);
   const response = await pinnedTeamsFetch(
     url,
     {
@@ -118,13 +111,13 @@ async function postTeamsMessageDirect(
         "User-Agent": TEAMS_USER_AGENT,
       },
       body: JSON.stringify({
-        content: toTeamsHtml(args.bodyText),
+        content,
         messagetype: "RichText/Html",
         contenttype: "RichText/Html",
         amsreferences: [],
         clientmessageid: args.clientMessageId,
         imdisplayname: session.displayName,
-        properties: { importance: "" },
+        properties: { importance: "", ...(mentions.length > 0 && { mentions }) },
       }),
     },
     deps?.fetchImpl ?? fetch,
@@ -173,7 +166,7 @@ export async function sendTeamsOutboxRow(
       session,
       {
         conversationId: target.externalId,
-        bodyText: target.bodyText,
+        written: target.written,
         rootMessageId: target.parentExternalId,
         clientMessageId: buildChatClientMessageId("teams", row.id),
       },

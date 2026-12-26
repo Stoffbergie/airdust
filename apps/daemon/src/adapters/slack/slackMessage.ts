@@ -13,7 +13,14 @@ import {
   type SlackApiDeps,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
-import { listSlackMentionIds, parseSlackMarkup } from "./slackMarkup.ts";
+import { listSlackMentionIds, parseSlackMarkup, type SlackNames } from "./slackMarkup.ts";
+import { parseSlackRichText } from "./slackRichText.ts";
+
+/** What a message is read from, kept to read it again for as long as a name in it is missing. */
+export interface SlackBodySource {
+  readonly text: string;
+  readonly richText?: unknown;
+}
 
 const HOUSEKEEPING_SUBTYPES = new Set([
   "bot_add",
@@ -85,6 +92,11 @@ async function resolveMentionNames(
   return names;
 }
 
+/** Reads what a message says, from its formatting when Slack keeps that beside the text. */
+export function readSlackBody({ text, richText }: SlackBodySource, names: SlackNames) {
+  return parseSlackRichText(richText, names) ?? parseSlackMarkup(text, names);
+}
+
 function readFiles(msg: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
   return asRecords(msg["files"])
     .filter((file) => asString(file["id"]).length > 0 && asString(file["mode"]) !== "tombstone")
@@ -125,13 +137,16 @@ async function resolveSenderName(args: {
   return resolveSlackUserName(args.session, args.userId, args.deps, args.workspaceTeamId);
 }
 
-async function resolveNames(args: Parameters<typeof resolveSenderName>[0] & { text: string }) {
+async function resolveNames(
+  args: Parameters<typeof resolveSenderName>[0] & { readonly source: SlackBodySource },
+) {
   const senderName = await resolveSenderName(args);
-  const userNames = await resolveMentionNames(args.text, args);
+  const userNames = await resolveMentionNames(args.source.text, args);
+  const isUnnamed = [senderName, ...userNames.values()].includes(undefined);
   return {
     senderName: senderName ?? UNNAMED_PERSON,
     userName: (id: string) => userNames.get(id) ?? UNNAMED_PERSON,
-    unnamedMarkup: [senderName, ...userNames.values()].includes(undefined) ? args.text : undefined,
+    unnamedSource: isUnnamed ? args.source : undefined,
   };
 }
 
@@ -168,13 +183,14 @@ export async function parseSlackMessage(args: {
   const files = readFiles(msg);
   if (text.length === 0 && files.length === 0) return undefined;
   const userId = asString(msg["user"]) || asString(msg["bot_id"]) || "slack-bot";
-  const { senderName, userName, unnamedMarkup } = await resolveNames({
+  const source: SlackBodySource = { text, richText: msg["blocks"] };
+  const { senderName, userName, unnamedSource } = await resolveNames({
     ...args,
     msg,
     userId,
-    text,
+    source,
   });
-  const blocks = parseSlackMarkup(text, {
+  const blocks = readSlackBody(source, {
     userName,
     channelName: (id) => readSlackChannelName(args.session.teamId, id),
   });
@@ -197,6 +213,6 @@ export async function parseSlackMessage(args: {
     latestReplyMs: slackTsToMs(asString(msg["latest_reply"])) || undefined,
     reactions: readReactions(msg, args.session.userId),
     files,
-    unnamedMarkup,
+    unnamedSource,
   };
 }

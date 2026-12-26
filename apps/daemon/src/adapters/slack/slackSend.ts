@@ -1,6 +1,7 @@
 // @effect-diagnostics globalFetch:off
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import { readWritten } from "../../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
@@ -16,6 +17,7 @@ import {
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
 import { getUnlockedSlackSession } from "./slackSessionReader.ts";
+import { escapeSlackText, type SlackContent, toSlackContent } from "./slackWritten.ts";
 
 const SLACK_POST_URL = "https://slack.com/api/chat.postMessage";
 const SLACK_SEND_TIMEOUT_MS = 15_000;
@@ -34,6 +36,14 @@ function resolveChatBody(row: ClaimedOutboxRow): string {
   return [...paragraphs, ...(closing.length > 0 ? [closing] : [])].join("\n\n").trim();
 }
 
+/** Text without formatting information, such as a draft of an agent, may have its own marks. */
+function resolveContent(row: ClaimedOutboxRow): SlackContent {
+  const written = readWritten(row.payload["written"]);
+  return written === undefined
+    ? { text: escapeSlackText(resolveChatBody(row)) }
+    : toSlackContent(written);
+}
+
 function hasSlackAttachments(payload: Record<string, unknown>): boolean {
   return (
     Array.isArray(payload["attachmentNames"]) &&
@@ -49,7 +59,7 @@ function validateSlackTarget(
       readonly ok: true;
       readonly externalId: string;
       readonly threadTs?: string | undefined;
-      readonly text: string;
+      readonly content: SlackContent;
       readonly workspaceTeamId?: string | undefined;
     }
   | { readonly ok: false; readonly reason: string } {
@@ -79,8 +89,8 @@ function validateSlackTarget(
   if (parentId.length > 0 && threadTs === undefined) {
     return { ok: false, reason: "error:parent_channel_mismatch" };
   }
-  const text = resolveChatBody(row);
-  if (text.length === 0) return { ok: false, reason: "error:empty_message_body" };
+  const content = resolveContent(row);
+  if (content.text.length === 0) return { ok: false, reason: "error:empty_message_body" };
   const meta = parseJsonSafe<Record<string, unknown>>(container.meta_json, {});
   const rawTeamId =
     typeof meta["workspaceTeamId"] === "string" ? meta["workspaceTeamId"].trim() : "";
@@ -89,13 +99,9 @@ function validateSlackTarget(
     ok: true,
     externalId: container.external_id,
     threadTs,
-    text,
+    content,
     workspaceTeamId,
   };
-}
-
-function escapeSlackText(text: string): string {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 /** Slack may have stored the message when it answers with an outage or without a reason. */
@@ -154,7 +160,7 @@ async function postSlackMessageDirect(
   session: SlackWorkspaceSession,
   args: {
     readonly channelId: string;
-    readonly text: string;
+    readonly content: SlackContent;
     readonly clientMessageId: string;
     readonly threadTs?: string | undefined;
     readonly workspaceTeamId?: string | undefined;
@@ -164,11 +170,13 @@ async function postSlackMessageDirect(
   if (!isTrustedSlackUrl(SLACK_POST_URL)) {
     return { status: "failed", reason: "error:untrusted_slack_url" };
   }
+  const { text, blocks } = args.content;
   const baseParams: Record<string, string> = {
     channel: args.channelId,
-    text: escapeSlackText(args.text),
+    text,
     client_msg_id: args.clientMessageId,
   };
+  if (blocks !== undefined) baseParams["blocks"] = JSON.stringify(blocks);
   if (args.threadTs !== undefined && args.threadTs.length > 0) {
     baseParams["thread_ts"] = args.threadTs;
   }
@@ -206,7 +214,7 @@ export async function sendSlackOutboxRow(
       session,
       {
         channelId: target.externalId,
-        text: target.text,
+        content: target.content,
         clientMessageId: buildChatClientMessageId("slack", row.id),
         threadTs: target.threadTs,
         workspaceTeamId: target.workspaceTeamId,

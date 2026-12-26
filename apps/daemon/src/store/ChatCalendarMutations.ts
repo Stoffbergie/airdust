@@ -1,6 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
 
+import type { WrittenText } from "@airdust/contracts";
+import { toChatBlocks } from "@airdust/shared/writtenText";
+
+import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
+import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "./chatThreadRoot.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -68,12 +73,13 @@ function persistStagedChatItem(
     readonly channelId: string;
     readonly channelName: string;
     readonly parentId?: string | undefined;
-    readonly body: string;
+    readonly text: MessageText;
     readonly senderAddress: string;
     readonly willSend: boolean;
     readonly now: number;
   },
 ): void {
+  const { body, written } = meta.text;
   const threadId = meta.parentId ?? meta.channelId;
   const self = readOwnSenderLook(store, meta.accountId);
   store.upsertItem({
@@ -93,11 +99,11 @@ function persistStagedChatItem(
     senderTint: self?.sender_tint ?? "e",
     createdAt: meta.now,
     subject: meta.channelName,
-    snippet: meta.body,
-    bodyText: meta.body,
+    snippet: body,
+    bodyText: body,
     flagsMask: meta.willSend ? 8 : 8 | 64,
     bodyState: 1,
-    richIr: { text: meta.body },
+    richIr: { text: body, blocks: written && toChatBlocks(written) },
   });
 }
 
@@ -137,22 +143,25 @@ function loadChatContainer(store: StoreDb, channelId: string) {
  * Finds what became of a text the app sends again because it did not hear back. A different text
  * takes the place of one that is about to go out, and leaves any other message as it is.
  */
-function findQueuedChatMessage(store: StoreDb, sendId: string, body: string) {
+function findQueuedChatMessage(store: StoreDb, sendId: string, text: MessageText) {
   const newestFirst = sqlAll<{
     readonly itemId: string;
     readonly outboxId: string;
     readonly state: string;
     readonly body: string;
+    readonly written: string | null;
   }>(
     store.db,
-    `SELECT op_id AS itemId, id AS outboxId, state, json_extract(payload_json, '$.body') AS body
+    `SELECT op_id AS itemId, id AS outboxId, state, json_extract(payload_json, '$.body') AS body,
+       json_extract(payload_json, '$.written') AS written
      FROM outbox WHERE json_extract(payload_json, '$.sendId') = ? AND state != 'cancelled'
        AND kind IN ('chat_message', 'chat_thread_reply')
      ORDER BY rowid DESC`,
     sendId,
   );
+  const written = text.written === undefined ? null : JSON.stringify(text.written);
   for (const queued of newestFirst) {
-    const isSameText = queued.body === body;
+    const isSameText = queued.body === text.body && queued.written === written;
     const isHeld = queued.state === "staged_no_send" || queued.state === "failed";
     const isWaiting = queued.state === "pending_undo";
     if (isSameText && !isHeld) return queued;
@@ -172,16 +181,16 @@ function forgetSendId(store: StoreDb, outboxId: string): void {
 /** Stages a chat message or thread reply atomically with parent ownership validation. */
 export function stageChatMessage(
   store: StoreDb,
-  options: {
+  options: MessageText & {
     readonly sendId?: string | undefined;
     readonly channelId: string;
     readonly parentId?: string | undefined;
-    readonly body: string;
     readonly attachmentNames?: ReadonlyArray<string> | undefined;
   },
 ): { readonly itemId: string; readonly outboxId: string; readonly state: string } {
   const ch = loadChatContainer(store, options.channelId);
   assertChatParentOwned(store, options.channelId, ch.account_id, options.parentId);
+  if (ch.source === "slack" && options.written !== undefined) requireSlackLength(options.written);
   const now = Date.now();
   const itemId = `msg-local-${NodeCrypto.randomUUID().slice(0, 8)}`;
   const threadId = options.parentId ?? options.channelId;
@@ -191,7 +200,7 @@ export function stageChatMessage(
   const senderAddress = ch.address ?? ch.name;
 
   return store.transaction(() => {
-    const queued = options.sendId && findQueuedChatMessage(store, options.sendId, options.body);
+    const queued = options.sendId && findQueuedChatMessage(store, options.sendId, options);
     if (queued) return queued;
     persistStagedChatItem(store, {
       itemId,
@@ -200,7 +209,7 @@ export function stageChatMessage(
       channelId: options.channelId,
       channelName: ch.name,
       parentId: options.parentId,
-      body: options.body,
+      text: options,
       senderAddress,
       willSend: store.allowSend && !hasAttachments,
       now,
@@ -234,6 +243,7 @@ export function cancelStagedChatMessage(
 ): {
   readonly cancelled: boolean;
   readonly body?: string | undefined;
+  readonly written?: WrittenText | undefined;
 } {
   return store.transaction(() => {
     const outbox = sqlGet<{ readonly payload_json: string; readonly kind: string }>(
@@ -257,11 +267,13 @@ export function cancelStagedChatMessage(
     store.bumpRevision();
     const payload = parseJsonSafe<Record<string, unknown>>(outbox.payload_json, {});
     const body = typeof payload["body"] === "string" ? payload["body"] : undefined;
+    const written = readWritten(payload["written"]);
+    const text = { body, ...(written !== undefined && { written }) };
     const itemId = typeof payload["itemId"] === "string" ? payload["itemId"] : "";
     if (!itemId.startsWith("msg-local-")) {
-      return { cancelled: true, body };
+      return { cancelled: true, ...text };
     }
     if (store.deleteItem(itemId)) store.bumpRevision();
-    return { cancelled: true, body };
+    return { cancelled: true, ...text };
   });
 }

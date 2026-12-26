@@ -12,6 +12,7 @@ import {
   retryOpenedThreadLater,
 } from "../adapters/chatReading.ts";
 import { sendHeldChat } from "../outbox/heldChat.ts";
+import { readMessageText } from "../outbox/writtenContent.ts";
 import { stageChatMessage } from "../store/ChatCalendarMutations.ts";
 import { queryChannelDetails, queryChatMessages } from "../store/ChatQueries.ts";
 import { readChatReactions, setOwnChatReaction } from "../store/chatReactions.ts";
@@ -106,7 +107,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
       sendId: optStr(p, "sendId"),
       channelId: str(p, "channelId"),
       parentId: optStr(p, "parentId"),
-      body: str(p, "body"),
+      ...readMessageText(p),
       attachmentNames: Array.isArray(p["attachmentNames"])
         ? (p["attachmentNames"] as Array<string>)
         : undefined,

@@ -1,0 +1,120 @@
+import type { WrittenSpan, WrittenText } from "@airdust/contracts";
+import {
+  groupWritten,
+  joinMentions,
+  linkAddresses,
+  toPlainText,
+  type WrittenRun,
+} from "@airdust/shared/writtenText";
+
+/** Slack refuses blocks with more text than this. */
+const MAX_BLOCK_TEXT = 12_000;
+const USER_ID_RE = /^[UW][A-Z0-9]+$/;
+const TYPED_EMOJI_RE = /(?<![^\s]):(?<name>[a-z0-9_+'-]*[a-z+][a-z0-9_+'-]*|-1|100):(?![^\s])/g;
+const LIST_MARKS = { text: "", item: "• ", quote: "> " } as const;
+const SECTION_TYPES = { text: "rich_text_section", quote: "rich_text_quote" } as const;
+
+type RichTextElement = Record<string, unknown>;
+
+/** What a message is posted as. Blocks win over the text where Slack shows both. */
+export interface SlackContent {
+  readonly text: string;
+  readonly blocks?: ReadonlyArray<RichTextElement> | undefined;
+}
+
+/** Keeps text from being read as a link or mention. */
+export function escapeSlackText(text: string): string {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function styleOf({ bold, italic, underline }: WrittenSpan) {
+  const style = {
+    ...(bold === true && { bold }),
+    ...(italic === true && { italic }),
+    ...(underline === true && { underline }),
+  };
+  return Object.keys(style).length === 0 ? {} : { style };
+}
+
+/** Slack turns a typed `:tada:` into an emoji in its own text box, so blocks have to name it. */
+function toTextElements(span: WrittenSpan): ReadonlyArray<RichTextElement> {
+  const elements: Array<RichTextElement> = [];
+  const addText = (text: string) => {
+    if (text.length > 0) elements.push({ type: "text", text, ...styleOf(span) });
+  };
+  let cursor = 0;
+  for (const match of span.text.matchAll(TYPED_EMOJI_RE)) {
+    addText(span.text.slice(cursor, match.index));
+    elements.push({ type: "emoji", name: match.groups?.["name"] });
+    cursor = match.index + match[0].length;
+  }
+  addText(span.text.slice(cursor));
+  return elements;
+}
+
+function toElements(span: WrittenSpan): ReadonlyArray<RichTextElement> {
+  const { text, href, mentionId } = span;
+  if (mentionId !== undefined && USER_ID_RE.test(mentionId)) {
+    return [{ type: "user", user_id: mentionId, ...styleOf(span) }];
+  }
+  if (href !== undefined) return [{ type: "link", url: href, text, ...styleOf(span) }];
+  return toTextElements(span);
+}
+
+/** Slack may refuse a part without any elements, such as an empty entry of a list. */
+function fillEmpty(elements: ReadonlyArray<RichTextElement>): ReadonlyArray<RichTextElement> {
+  return elements.length > 0 ? elements : [{ type: "text", text: " " }];
+}
+
+function toRichTextPart({ kind, lines }: WrittenRun): RichTextElement {
+  if (kind === "item") {
+    const elements = lines.map((spans) => ({
+      type: SECTION_TYPES.text,
+      elements: fillEmpty(spans.flatMap(toElements)),
+    }));
+    return { type: "rich_text_list", style: "bullet", elements };
+  }
+  const elements = lines.flatMap((spans, index) => [
+    ...(index === 0 ? [] : [{ type: "text", text: "\n" }]),
+    ...spans.flatMap(toElements),
+  ]);
+  return { type: SECTION_TYPES[kind], elements: fillEmpty(elements) };
+}
+
+/** Marks only stick to words, so spaces at the edges go around them. */
+function mark(text: string, sign: string): string {
+  return text.replace(/^(\s*)([^]*?)(\s*)$/, (all, before: string, words: string, after: string) =>
+    words.length === 0 ? all : `${before}${sign}${words}${sign}${after}`,
+  );
+}
+
+function toMarkup(span: WrittenSpan): string {
+  const { href, mentionId } = span;
+  if (mentionId !== undefined && USER_ID_RE.test(mentionId)) return `<@${mentionId}>`;
+  let text = escapeSlackText(span.text);
+  if (href !== undefined) {
+    const isBare = href === span.text;
+    text = isBare ? `<${escapeSlackText(href)}>` : `<${escapeSlackText(href)}|${text}>`;
+  }
+  if (span.italic === true) text = mark(text, "_");
+  return span.bold === true ? mark(text, "*") : text;
+}
+
+/** Writes a message as Slack blocks, with the text that notifications and older apps show. */
+export function toSlackContent(written: WrittenText): SlackContent {
+  const linked = linkAddresses(joinMentions(written));
+  return {
+    text: linked
+      .map(({ kind, spans }) => `${LIST_MARKS[kind]}${spans.map(toMarkup).join("")}`)
+      .join("\n"),
+    blocks: [{ type: "rich_text", elements: groupWritten(linked).map(toRichTextPart) }],
+  };
+}
+
+/** Refuses a message Slack would refuse, while its text is still in the box it was written in. */
+export function requireSlackLength(written: WrittenText): void {
+  const { length } = toPlainText(written);
+  if (length <= MAX_BLOCK_TEXT) return;
+  const [most, given] = [MAX_BLOCK_TEXT, length].map((count) => count.toLocaleString("en-US"));
+  throw new Error(`Slack takes ${most} characters in one message. This one has ${given}.`);
+}

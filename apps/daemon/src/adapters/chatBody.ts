@@ -7,7 +7,9 @@ interface DraftBlock {
   readonly spans: Array<ChatTextSpan>;
 }
 
-const STYLE_KEYS = ["bold", "italic", "strike", "code", "mention", "href"] as const;
+/** Blank lines, and spaces at the start of a line unless they indent an entry of a list. */
+const BLANK_START_RE = /^(?:\s*\n)?(?:[^\S\n]+(?!\s|(?:[•◦▪]|\d+\.) ))?/;
+const STYLE_KEYS = ["bold", "italic", "underline", "strike", "code", "mention", "href"] as const;
 
 function hasSameStyle(a: SpanStyle, b: SpanStyle): boolean {
   return STYLE_KEYS.every((key) => a[key] === b[key]);
@@ -15,7 +17,7 @@ function hasSameStyle(a: SpanStyle, b: SpanStyle): boolean {
 
 function dropBlankEdge(spans: Array<ChatTextSpan>, edge: "start" | "end", kind: string): void {
   const index = edge === "start" ? 0 : -1;
-  const leading = kind === "code" ? /^\n+/ : /^\s+/;
+  const leading = kind === "code" ? /^\n+/ : BLANK_START_RE;
   for (let span = spans.at(index); span !== undefined; span = spans.at(index)) {
     const text = edge === "start" ? span.text.replace(leading, "") : span.text.trimEnd();
     if (text.length > 0) {

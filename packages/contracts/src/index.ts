@@ -70,3 +70,4 @@ export {
   WorkspaceSnapshot,
   type WorkspaceSnapshotUpdate,
 } from "./workspace.ts";
+export { WrittenLine, WrittenSpan, WrittenText } from "./written.ts";

@@ -1,4 +1,5 @@
-import { splitWebLinks } from "../lib/webLinks.ts";
+import { splitWebLinks } from "@airdust/shared/webLinks";
+
 import { ExternalLink } from "./ExternalLink.tsx";
 
 function LinkedText({ text }: { readonly text: string }) {

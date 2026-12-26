@@ -1,8 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeCrypto from "node:crypto";
 
-import { renderMailHtmlFromMarkdown } from "./markdownMailHtml.ts";
+import type { WrittenText } from "@airdust/contracts";
+import { readMarkdown } from "@airdust/shared/writtenMarkdown";
+import { toPlainText } from "@airdust/shared/writtenText";
+
 import type { OriginalMail } from "./originalMail.ts";
+import { renderWrittenMailHtml } from "./writtenMailHtml.ts";
 
 const ENCODED_WORD_BYTES = 39;
 const FILE_NAME_LINE_BYTES = 255;
@@ -38,7 +42,7 @@ interface Rfc822Attachment {
   readonly bytes: Uint8Array;
 }
 
-/** Structured plain-text email inputs for RFC 5322 serialization. */
+/** Structured email inputs for RFC 5322 serialization. */
 export interface Rfc822MessageInput {
   readonly from: string;
   readonly to: ReadonlyArray<string>;
@@ -46,7 +50,9 @@ export interface Rfc822MessageInput {
   /** Never written into the message. It only counts as someone the message goes to. */
   readonly bcc?: ReadonlyArray<string> | undefined;
   readonly subject: string;
+  /** Read as Markdown unless `written` says how the text is formatted. */
   readonly bodyText: string;
+  readonly written?: WrittenText | undefined;
   readonly messageId: string;
   readonly inReplyTo?: string | undefined;
   readonly references?: string | undefined;
@@ -113,16 +119,14 @@ function foldBase64(b64: string): string {
   return lines.join("\r\n");
 }
 
-function buildBodyParts(
-  bodyText: string,
-  original: OriginalMail | undefined,
-): {
+function buildBodyParts({ bodyText, written, original }: Rfc822MessageInput): {
   readonly contentTypeHeader: string;
   readonly body: string;
 } {
-  const plainText = [bodyText, original?.text ?? ""].filter((text) => text !== "").join("\n\n");
+  const ownText = written === undefined ? bodyText : toPlainText(written, { withAddresses: true });
+  const plainText = [ownText, original?.text ?? ""].filter((text) => text !== "").join("\n\n");
   const plainB64 = foldBase64(Buffer.from(plainText, "utf8").toString("base64"));
-  const renderedHtml = renderMailHtmlFromMarkdown(bodyText, original?.html);
+  const renderedHtml = renderWrittenMailHtml(written ?? readMarkdown(bodyText), original?.html);
   if (renderedHtml === null) {
     return {
       contentTypeHeader:
@@ -236,7 +240,7 @@ function buildMessageParts(input: Rfc822MessageInput): BodyPart {
   const images = (input.original?.inlineImages ?? []).map((image) =>
     buildAttachmentPart({ ...image, bytes: Buffer.from(image.base64, "base64") }, image.contentId),
   );
-  const text = joinParts("related", buildBodyParts(input.bodyText, input.original), images);
+  const text = joinParts("related", buildBodyParts(input), images);
   const files = (input.attachments ?? []).map((file) => buildAttachmentPart(file));
   return joinParts("mixed", text, files);
 }
