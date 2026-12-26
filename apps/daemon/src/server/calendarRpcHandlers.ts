@@ -1,6 +1,7 @@
 import type { RsvpStatus } from "@airdust/contracts";
 
 import { queryRsvpHorizon } from "../store/CalendarHorizonQuery.ts";
+import { queryCalendarPlaces } from "../store/CalendarPlacesQuery.ts";
 import {
   queryCalendarEventById,
   queryVisibleCalendarEvents,
@@ -47,6 +48,7 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
       }) ?? null
     );
   },
+  "calendar.listPlaces": (ctx) => queryCalendarPlaces(ctx.store.db, ctx.nowMs()),
   "calendar.getHorizon": (ctx, p) =>
     queryRsvpHorizon(
       ctx.store.db,

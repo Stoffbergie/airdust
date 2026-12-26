@@ -84,6 +84,15 @@ export const CalendarEventView = Schema.Struct({
 });
 export type CalendarEventView = typeof CalendarEventView.Type;
 
+/** Somewhere an earlier event took place, offered when choosing a place. */
+export const CalendarPlaceView = Schema.Struct({
+  name: Schema.String,
+  address: Schema.optional(Schema.String),
+  isRoom: Schema.Boolean,
+  timesUsed: Schema.Number,
+});
+export type CalendarPlaceView = typeof CalendarPlaceView.Type;
+
 /** Dynamic RSVP Horizon Strip payload computed from live cross-calendar intervals. */
 export const RsvpHorizonView = Schema.Struct({
   inviteId: Schema.String,

@@ -1,6 +1,7 @@
 import type { CalendarEventView } from "@airdust/contracts";
 
 const WEB_LINK_RE = /https?:\/\/[^\s<>()"'[\]]+/gi;
+const LINK_IN_WORDS_RE = /https?:\/\/(?:&amp;|__;|\([^\s()<>;]*\)|[^\s<>()"'[\];])+/gi;
 const ONLY_LINK_RE = /^\s*https?:\/\/[^\s<>"]+\s*$/i;
 const PROOFPOINT_RE = /^https:\/\/urldefense\.com\/v3\/__(.+?)__;/i;
 const SAFE_LINKS_HOST_RE = /(?:^|\.)safelinks\.protection\.outlook\.(?:com|us)$/;
@@ -52,6 +53,14 @@ function joinsCall(link: string): boolean {
 function listLinks(text: string): Array<string> {
   const links = ONLY_LINK_RE.test(text) ? [text.trim()] : (text.match(WEB_LINK_RE) ?? []);
   return links.map((link) => link.replaceAll("&amp;", "&").replace(/[.,;:!?]+$/, ""));
+}
+
+/**
+ * Leaves the words of a text and takes every web link out. A semicolon ends a link, except in
+ * `&amp;` and where a mail filter wrote one of its own.
+ */
+export function removeLinks(text: string): string {
+  return text.replaceAll(LINK_IN_WORDS_RE, "").replaceAll(/<\s*>|\(\s*\)|\[\s*\]/g, "");
 }
 
 /** Finds the first call link. A wrapped one stays wrapped, so the mail filter still checks it. */
