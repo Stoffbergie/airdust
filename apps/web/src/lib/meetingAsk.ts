@@ -2,12 +2,13 @@
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { formatLocalGmtOffset, parseDateKey, toDateKey } from "./calendarDates.ts";
-import { toInstant } from "./dayTime.ts";
+import { toDayTime, toInstant } from "./dayTime.ts";
 import { formatHourOfDay } from "./meetingTimes.ts";
 import type { Clock } from "./useClock.ts";
 import type { RsvpHorizonView } from "./workspaceTypes.ts";
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const MINUTES_PER_DAY = 1_440;
 
 type MeetingAsk = NonNullable<RsvpHorizonView["ask"]>;
@@ -42,11 +43,32 @@ function nameDay(startAt: number, useUtc: boolean): string {
   return formatDayLabel(startAt, startAt - 3 * DAY_MS, useUtc);
 }
 
+function formatOffsetAt(ms: number): string {
+  const offset = -new Date(ms).getTimezoneOffset();
+  const sign = offset >= 0 ? "+" : "-";
+  const minutes = Math.abs(offset);
+  const hours = String(Math.floor(minutes / 60));
+  const rem = minutes % 60;
+  return `GMT${sign}${hours}${rem === 0 ? "" : `:${String(rem).padStart(2, "0")}`}`;
+}
+
+function isRepeatedHour(startAt: number, useUtc: boolean): boolean {
+  if (useUtc) return false;
+  return (
+    toDayTime(startAt, false).isSecondTime === true ||
+    toDayTime(startAt + HOUR_MS, false).isSecondTime === true
+  );
+}
+
 /** Says whose clock a time is on, as `Amsterdam time`, for a reader who may be somewhere else. */
 function nameClock(startAt: number, useUtc: boolean): string {
   const [region = "", ...places] = Intl.DateTimeFormat().resolvedOptions().timeZone.split("/");
   const city = places.at(-1)?.replaceAll("_", " ");
-  if (!useUtc && region !== "Etc" && city !== undefined) return `${city} time`;
+  if (!useUtc && region !== "Etc" && city !== undefined) {
+    return isRepeatedHour(startAt, useUtc)
+      ? `${city} time, ${formatOffsetAt(startAt)}`
+      : `${city} time`;
+  }
   return formatLocalGmtOffset(toDateKey(startAt, useUtc), useUtc);
 }
 
@@ -60,14 +82,15 @@ export function nameAskedTime(ask: MeetingAsk, meeting: RsvpHorizonView, useUtc:
 /** Names the times that a question to move a meeting is about. */
 export function nameTimes(
   { startAt }: RsvpHorizonView,
-  hours: { readonly from: number; readonly to: number },
+  hours: { readonly from: number; readonly to: number; readonly askedStartAt?: number },
   useUtc: boolean,
 ): QuestionWords {
+  const moment = hours.askedStartAt ?? startAt;
   return {
     askedTime: formatHourOfDay(hours.to),
     meetingTime: formatHourOfDay(hours.from),
     day: nameDay(startAt, useUtc),
-    clock: nameClock(startAt, useUtc),
+    clock: nameClock(moment, useUtc),
   };
 }
 
@@ -107,12 +130,20 @@ export function stripGeneratedWords(
   suggestedText: string,
   words: QuestionWords,
 ): string {
-  for (const generated of [
+  const clauseStart = suggestedText.indexOf("could we move ");
+  const clauseEnd = suggestedText.indexOf("?", Math.max(0, clauseStart));
+  const clause =
+    clauseStart >= 0 && clauseEnd > clauseStart
+      ? suggestedText.slice(clauseStart, clauseEnd)
+      : undefined;
+  const parts = [
     suggestedText,
+    ...(clause === undefined ? [] : [clause]),
     writeSchedule(words),
     writeTimedClock(words),
     writeTimes(words),
-  ]) {
+  ];
+  for (const generated of parts) {
     if (text.includes(generated)) return text.replace(generated, "");
   }
   return text;

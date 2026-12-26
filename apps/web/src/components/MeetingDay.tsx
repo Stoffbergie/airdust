@@ -4,6 +4,7 @@ import {
   findClashAt,
   isAskOpen,
   isAskUnderWay,
+  measureMinutes,
   nameTimes,
   toHour,
   toStartAt,
@@ -81,6 +82,42 @@ function usePickedTime({ horizon, clock }: MeetingDayProps) {
   };
 }
 
+function isSameMinute(a: number, b: number): boolean {
+  return Math.round(a * 60) === Math.round(b * 60);
+}
+
+function resolveMoveHour(props: MeetingDayProps, currentStartHour: number, hour: number): number {
+  const { horizon, clock } = props;
+  const shown = toHour(horizon, toStartAt(horizon, hour, clock), clock.useUtc);
+  if (hour < currentStartHour && shown > currentStartHour) {
+    return toHour(horizon, toStartAt(horizon, hour - 1, clock), clock.useUtc);
+  }
+  return shown;
+}
+
+function describeMeetingPick(
+  props: MeetingDayProps,
+  target: LaneBlock,
+  hour: number,
+  routeId: string,
+) {
+  const { horizon, clock } = props;
+  const startAt = toStartAt(horizon, hour, clock);
+  const shownHour = toHour(horizon, startAt, clock.useUtc);
+  const words = nameTimes(
+    horizon,
+    { from: target.startHour, to: shownHour, askedStartAt: startAt },
+    clock.useUtc,
+  );
+  return {
+    meetingStartAt: horizon.startAt,
+    startAt,
+    routeId,
+    suggestedText: writeQuestion(horizon, words),
+    words,
+  };
+}
+
 /** The day around a meeting, where it can be moved to a free time to ask the organiser for it. */
 export function MeetingDay(props: MeetingDayProps) {
   const { horizon } = props;
@@ -97,25 +134,20 @@ export function MeetingDay(props: MeetingDayProps) {
   const { phase, canAsk, ...place } = placeMeeting(props, target, movedTo);
   const freeHour = place.freeSlot?.startHour;
   const moveTo = (hour: number) => {
-    const shown = toHour(horizon, toStartAt(horizon, hour, props.clock), props.clock.useUtc);
-    tryHour(shown === target.startHour ? undefined : shown);
+    const shown = resolveMoveHour(props, place.startHour, hour);
+    tryHour(isSameMinute(shown, target.startHour) ? undefined : shown);
   };
-  const nextHour = [movedTo, freeHour].find(
-    (hour) => hour !== undefined && toStartAt(horizon, hour, props.clock) > props.clock.nowMs,
-  );
-  const describePick = (hour: number, routeId: string) => {
-    const { useUtc } = props.clock;
+  const nextHour = [movedTo, freeHour].find((hour) => {
+    if (hour === undefined) return false;
     const startAt = toStartAt(horizon, hour, props.clock);
-    const shownHour = toHour(horizon, startAt, useUtc);
-    const words = nameTimes(horizon, { from: target.startHour, to: shownHour }, useUtc);
-    return {
-      meetingStartAt: horizon.startAt,
-      startAt,
-      routeId,
-      suggestedText: writeQuestion(horizon, words),
-      words,
-    };
-  };
+    const shown = toHour(horizon, startAt, props.clock.useUtc);
+    return startAt > props.clock.nowMs && !isSameMinute(shown, target.startHour);
+  });
+  const earliest = Math.max(horizon.windowStartHour, Math.ceil(place.nowHour * 4) / 4);
+  const latest = horizon.windowEndHour - measureMinutes(horizon) / 60;
+  const canPickAgain = canAsk && (latest > earliest || nextHour !== undefined);
+  const describePick = (hour: number, routeId: string) =>
+    describeMeetingPick(props, target, hour, routeId);
 
   return (
     <div ref={dayRef} tabIndex={-1} className="outline-none" {...focusHandlers}>
@@ -137,7 +169,7 @@ export function MeetingDay(props: MeetingDayProps) {
               {...props}
               route={askRoute}
               draft={draft}
-              canPickAgain={canAsk}
+              canPickAgain={canPickAgain}
               nextHour={canAsk ? nextHour : undefined}
               takesFocus={hasStarted}
               onUpdate={question.update}

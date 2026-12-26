@@ -72,6 +72,7 @@ export function MeetingDayLine(props: MeetingDayLineProps) {
     const startAt = toStartAt(horizon, hour, props.clock);
     if (startAt <= props.clock.nowMs) return undefined;
     const shown = toHour(horizon, startAt, props.clock.useUtc);
+    if (Math.round(shown * 60) === Math.round(target.startHour * 60)) return undefined;
     return {
       label: `Ask ${nameOrganizer(horizon)} for ${formatHourOfDay(shown)}`,
       onClick: () => props.onStartAsking(shown),
