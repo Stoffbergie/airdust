@@ -2,6 +2,10 @@ import * as Schema from "effect/Schema";
 
 import { AvatarTint, AttachmentView, ChatPresence } from "./inbox.ts";
 
+/** Why a message written here did not reach anybody: it waits for a connection, or it needs help. */
+const UnsentState = Schema.Literals(["not_sent", "waiting"]);
+export type UnsentState = typeof UnsentState.Type;
+
 /** The message a conversation is listed by. */
 const ChatActivityView = Schema.Struct({
   atMs: Schema.Number,
@@ -22,8 +26,8 @@ export const ChatChannelView = Schema.Struct({
   unreadMentions: Schema.Number,
   /** Newest message that mentions the user, or one they wrote here that was not delivered. */
   lastForUser: Schema.optional(ChatActivityView),
-  /** True while a message written here was not delivered. */
-  hasUnsent: Schema.Boolean,
+  /** Set while a message written here was not delivered, or waits for a connection. */
+  unsent: Schema.optional(UnsentState),
   /** True for a copy that lists leave out because the chat shows under another account. */
   isRepeated: Schema.Boolean,
   memberCount: Schema.Number,
@@ -54,8 +58,8 @@ export const DirectMessageView = Schema.Struct({
   ),
   lastMessage: ChatActivityView,
   unread: Schema.Number,
-  /** True while a message written here was not delivered. */
-  hasUnsent: Schema.Boolean,
+  /** Set while a message written here was not delivered, or waits for a connection. */
+  unsent: Schema.optional(UnsentState),
   /** True for a copy that lists leave out because the chat shows under another account. */
   isRepeated: Schema.Boolean,
   /** "unknown" shows no mark: nobody could tell, or it was too long ago. Always so for a group. */
@@ -145,7 +149,7 @@ export const ChatMessageView = Schema.Struct({
   lastReply: Schema.optional(
     Schema.Struct({ author: Schema.String, isSelf: Schema.Boolean, time: Schema.String }),
   ),
-  hasUnsentReply: Schema.optional(Schema.Boolean),
+  unsentReply: Schema.optional(UnsentState),
   replierAvatars: Schema.Array(
     Schema.Struct({
       initials: Schema.String,

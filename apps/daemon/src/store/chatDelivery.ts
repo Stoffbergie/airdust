@@ -1,23 +1,32 @@
-import type { ChatDeliveryView } from "@airdust/contracts";
+import type { ChatDeliveryView, UnsentState } from "@airdust/contracts";
 
 import {
   ANSWERED_MEANWHILE,
   LOOKING_FOR_ANSWERS,
   NOT_LOOKED_AT,
   WAITING_FOR_NETWORK,
+  WAITS_FOR_NETWORK_SQL,
 } from "../outbox/waitReasons.ts";
 
 /** Outbox states of a message that was not delivered, as an SQL list. */
 const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
 
 /**
- * Start of an SQL query on `unsent`, the messages that were written here and not delivered. They
- * are collected once for all chats, starting from the outbox, which is far smaller than `items`.
+ * Start of an SQL query on `unsent`, the messages that were written here and were not delivered or
+ * wait for a connection. They are collected once for all chats, starting from the outbox, which is
+ * far smaller than `items`.
  */
 export const WITH_UNSENT_SQL = `WITH unsent AS MATERIALIZED (
-  SELECT i.rowid AS row, i.container_id, i.parent_item_id, i.created_at
-  FROM outbox u CROSS JOIN items i ON i.id = u.op_id
-  WHERE u.state IN (${UNSENT_STATES_SQL}))`;
+  SELECT i.rowid AS row, i.container_id, i.parent_item_id, i.created_at, u.is_waiting
+  FROM (SELECT op_id, state, ${WAITS_FOR_NETWORK_SQL} AS is_waiting FROM outbox) u
+  CROSS JOIN items i ON i.id = u.op_id
+  WHERE u.is_waiting OR u.state IN (${UNSENT_STATES_SQL}))`;
+
+/** Reads the smallest `is_waiting` of some unsent messages: one that failed says more. */
+export function readUnsentState(isWaiting: number | null): UnsentState | undefined {
+  if (isWaiting === null) return undefined;
+  return isWaiting === 1 ? "waiting" : "not_sent";
+}
 
 const FAILURE_REASONS: Record<string, string> = {
   account_disabled: "This account is turned off in Settings.",

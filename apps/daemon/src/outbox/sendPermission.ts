@@ -1,6 +1,7 @@
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type ClaimedOutboxRow, verifyAgentDraftPolicy } from "./outboxPolicy.ts";
+import { NEVER_CONNECTED } from "./waitingForNetwork.ts";
 
 /** Says why a message may not go out: its account is off, or its agent has lost permission. */
 export function findRefusal(
@@ -18,11 +19,21 @@ export function findRefusal(
   return policyCheck.ok ? undefined : (policyCheck.reason ?? "error:send_policy_denied");
 }
 
-/** Mail can take a while to start, so permission is asked again right before it gets the mail. */
-export function watchPermission(store: StoreDb, row: ClaimedOutboxRow): () => string | undefined {
+/** Says why a message that was claimed may not go out after all, or nothing when it may. */
+export type SendCheck = () => string | undefined;
+
+/**
+ * Mail and a sign-in can take a while, so this is asked again right before a message is handed
+ * over. One that is stopped by staying offline goes back to the queue.
+ */
+export function watchPermission(
+  store: StoreDb,
+  row: ClaimedOutboxRow,
+  isOffline: () => boolean = () => false,
+): SendCheck {
   const { sendingStops } = store;
-  return () =>
-    store.sendingStops === sendingStops
-      ? findRefusal(store, row)
-      : "Sending was turned off before this went out";
+  return () => {
+    if (store.sendingStops !== sendingStops) return "error:sending_off";
+    return findRefusal(store, row) ?? (isOffline() ? NEVER_CONNECTED : undefined);
+  };
 }

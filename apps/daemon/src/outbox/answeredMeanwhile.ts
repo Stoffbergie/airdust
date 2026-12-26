@@ -161,8 +161,12 @@ export function waitWithConversation(
   if (first === undefined || !isBefore(first, row)) return false;
   if (row.payload["sendAnyway"] === 1) return false;
   const said = store.db
-    .prepare(`UPDATE outbox SET provider_ref = ?1 WHERE id = ?2 AND provider_ref IS NOT ?1`)
-    .run(LOOKING_FOR_ANSWERS, row.id);
+    .prepare(
+      `UPDATE outbox SET provider_ref = ?1,
+         payload_json = json_set(payload_json, '$.hasWaited', 1, '$.waitedAt', ?3)
+       WHERE id = ?2 AND provider_ref IS NOT ?1`,
+    )
+    .run(LOOKING_FOR_ANSWERS, row.id, Date.now());
   if (said.changes > 0) store.bumpRevision();
   rememberWhatIsAnswered(store, { outboxId: row.id });
   return true;
@@ -182,6 +186,65 @@ function findReasonToHold(store: StoreDb, row: WaitedRow, isRead: boolean): stri
   return isMissing || !isRead ? NOT_LOOKED_AT : undefined;
 }
 
+interface TriggerAnswer {
+  readonly sender: string;
+  readonly text: string;
+  readonly writtenAt: number;
+  readonly files: ReadonlyArray<{ readonly name: string; readonly sizeBytes: number }>;
+}
+
+const FROM_OTHERS_SQL = `(i.flags_mask & 8) = 0 AND i.id NOT LIKE 'msg-local-%'`;
+
+function readTriggerAnswer(store: StoreDb, row: WaitedRow): TriggerAnswer | undefined {
+  const payload = parseJsonSafe<Payload>(row.payload_json, {});
+  const hit =
+    row.kind === "mail_reply"
+      ? sqlGet<{
+          readonly id: string;
+          readonly sender: string;
+          readonly text: string;
+          readonly writtenAt: number;
+        }>(
+          store.db,
+          `SELECT i.id, i.sender_name AS sender, i.snippet AS text, i.created_at AS writtenAt
+           FROM items i
+           WHERE i.thread_id = ?
+             AND lower(i.sender_email) NOT IN (SELECT value FROM json_each(?))
+           ORDER BY i.created_at DESC LIMIT 1`,
+          conversationOf(store, payload),
+          JSON.stringify([...queryOwnMailAddresses(store.db, row.account_id)]),
+        )
+      : sqlGet<{
+          readonly id: string;
+          readonly sender: string;
+          readonly text: string;
+          readonly writtenAt: number;
+        }>(
+          store.db,
+          `SELECT i.id, i.sender_name AS sender, i.snippet AS text, i.created_at AS writtenAt
+           FROM items i
+           WHERE ${typeof payload["parentId"] === "string" ? "i.parent_item_id" : "i.container_id"} = ?
+             AND ${FROM_OTHERS_SQL}
+           ORDER BY i.created_at DESC LIMIT 1`,
+          typeof payload["parentId"] === "string"
+            ? payload["parentId"]
+            : String(payload["channelId"]),
+        );
+  if (hit === undefined) return undefined;
+  const files = sqlAll<{ readonly name: string; readonly sizeBytes: number }>(
+    store.db,
+    `SELECT filename AS name, size_bytes AS sizeBytes FROM attachments
+     WHERE item_id = ? AND is_inline = 0`,
+    hit.id,
+  );
+  return {
+    sender: hit.sender,
+    text: hit.text,
+    writtenAt: hit.writtenAt,
+    files: files.map((file) => ({ ...file })),
+  };
+}
+
 /**
  * Lets a reply go out after its conversation was read, or holds it when somebody wrote there or
  * when nobody can tell. Changes nothing when the connection was lost during the look or when the
@@ -190,12 +253,23 @@ function findReasonToHold(store: StoreDb, row: WaitedRow, isRead: boolean): stri
 export function releaseOrHold(store: StoreDb, row: WaitedRow, isRead: boolean): void {
   const reason = findReasonToHold(store, row, isRead);
   const state = reason === undefined ? "state" : heldStateSql("staged_no_send");
+  const now = Date.now();
+  const trigger = reason === ANSWERED_MEANWHILE ? readTriggerAnswer(store, row) : undefined;
+  const payloadUpdate =
+    reason === ANSWERED_MEANWHILE
+      ? `json_set(json_remove(payload_json, '$.newestSeenAt', '$.backOnlineDismissed'),
+           '$.heldAt', ?, '$.heldByAnswer', json(?))`
+      : `json_remove(payload_json, '$.newestSeenAt')`;
+  const params =
+    reason === ANSWERED_MEANWHILE
+      ? [reason, now, now, JSON.stringify(trigger ?? null), row.id, row.updated_at]
+      : [reason ?? WAITING_FOR_NETWORK, now, row.id, row.updated_at];
   const decided = store.db
     .prepare(
       `UPDATE outbox SET state = ${state}, provider_ref = ?, updated_at = ?,
-         payload_json = json_remove(payload_json, '$.newestSeenAt')
+         payload_json = ${payloadUpdate}
        WHERE ${IS_STILL_CHECKED_SQL}`,
     )
-    .run(reason ?? WAITING_FOR_NETWORK, Date.now(), row.id, row.updated_at);
+    .run(...params);
   if (decided.changes > 0) store.bumpRevision();
 }

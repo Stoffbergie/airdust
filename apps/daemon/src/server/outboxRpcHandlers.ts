@@ -9,6 +9,7 @@ import {
 } from "../outbox/outboxItemActions.ts";
 import { readSendsAt, sendQueuedMailNow } from "../outbox/sendGrace.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
+import { queryBackOnline } from "../store/BackOnlineQuery.ts";
 import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { str } from "./rpcHelpers.ts";
@@ -29,6 +30,12 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
   "network.stayOffline": async (ctx, p) => {
     ctx.connectivity.stayOffline(p["isStayingOffline"] === true);
     await ctx.connectivity.check();
+    return ctx.connectivity.view();
+  },
+  "network.whatChanged": (ctx) => queryBackOnline(ctx.store) ?? null,
+  "network.forgetTimeAway": (ctx, p) => {
+    const backAt = typeof p["backAt"] === "number" ? p["backAt"] : undefined;
+    ctx.connectivity.forgetTimeAway(backAt);
     return ctx.connectivity.view();
   },
   "chat.cancelMessage": (ctx, p) =>

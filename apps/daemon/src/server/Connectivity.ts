@@ -16,6 +16,13 @@ import {
 } from "../outbox/waitingForNetwork.ts";
 import { readNetworkState, writeNetworkState } from "../store/networkState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import {
+  beginTimeAway,
+  endTimeAway,
+  forgetTimeAway,
+  freezeTimeAwayEvents,
+  readTimeAway,
+} from "../store/timeAway.ts";
 
 const ASK_AGAIN_MS = 60_000;
 const SAVE_AGAIN_MS = 60_000;
@@ -50,6 +57,8 @@ export class Connectivity {
   private mailReadFromMs = 0;
   private lastSyncedAt: number | undefined;
   private savedAtMs = 0;
+  private backSince: number | undefined;
+  private isStopped = false;
 
   constructor(options: ConnectivityOptions) {
     this.options = options;
@@ -58,8 +67,17 @@ export class Connectivity {
     this.lastSyncedAt = stored.lastSyncedAt;
     if (options.mode === "live") this.follow(readNetworkLink());
     this.followPause();
-    if (this.isOffline()) holdForNetwork(options.store);
-    else lookForAnswers(options.store);
+    const pendingAway = readTimeAway(options.store);
+    if (
+      !this.isOffline() &&
+      pendingAway !== undefined &&
+      pendingAway.backAtMs === undefined &&
+      options.mode === "live"
+    ) {
+      this.isCatchingUp = true;
+      this.onlineSinceMs = performance.now();
+    }
+    this.passOn();
   }
 
   isOffline(): boolean {
@@ -82,12 +100,21 @@ export class Connectivity {
       state: this.isOffline() ? "offline" : reached,
       isStayingOffline: this.isStayingOffline,
       lastSyncedAt: this.lastSyncedAt,
+      backSince: this.backSince,
     };
+  }
+
+  /** What happened while there was no connection was looked at. */
+  forgetTimeAway(expectedBackAt?: number): void {
+    if (this.isCatchingUp || this.backSince === undefined) return;
+    if (!forgetTimeAway(this.options.store, expectedBackAt)) return;
+    this.backSince = undefined;
+    this.options.onChanged();
   }
 
   /** Notices at once when this Mac joined, left or changed networks. */
   checkLink(): void {
-    if (this.options.mode !== "live") return;
+    if (this.options.mode !== "live" || this.isStopped) return;
     const joined = readNetworkLink();
     const isSame = joined.link === this.link && joined.addresses === this.addresses;
     if (!isSame) this.change(() => this.follow(joined));
@@ -99,8 +126,13 @@ export class Connectivity {
     if (this.options.mode !== "live" || this.link === "none" || this.isStayingOffline) return;
     const { linkChanges } = this;
     const hasInternet = await this.findInternet();
-    if (linkChanges !== this.linkChanges) return;
+    if (this.isStopped || linkChanges !== this.linkChanges) return;
     if (hasInternet !== this.hasInternet) this.change(() => (this.hasInternet = hasInternet));
+  }
+
+  /** The store closes now, so an answer that is still on its way changes nothing any more. */
+  stop(): void {
+    this.isStopped = true;
   }
 
   stayOffline(isStayingOffline: boolean): void {
@@ -110,14 +142,17 @@ export class Connectivity {
   }
 
   /** A pass is done. Ends catching up once everything that waited was tried as well. */
-  noteSynced(startedAtMs: number): void {
+  noteSynced(startedAtMs: number, syncedAtMs: number = Date.now(), isComplete = true): void {
     if (this.isOffline()) return;
     const { isCatchingUp, onlineSinceMs } = this;
     if (isCatchingUp && (startedAtMs < onlineSinceMs || this.isStillSending())) return;
     this.isCatchingUp = false;
-    this.lastSyncedAt = Date.now();
-    if (Date.now() - this.savedAtMs >= SAVE_AGAIN_MS) this.save();
+    if (isCatchingUp) freezeTimeAwayEvents(this.options.store);
+    if (isComplete) {
+      this.lastSyncedAt = Math.max(this.lastSyncedAt ?? 0, syncedAtMs);
+    }
     if (isCatchingUp) this.options.onChanged();
+    if (Date.now() - this.savedAtMs >= SAVE_AGAIN_MS) this.save();
   }
 
   /** What waits for a chat account that does not answer can wait longer than catching up takes. */
@@ -141,15 +176,19 @@ export class Connectivity {
 
   /** Without chats, a network may just not let the page through that is asked for, until it did. */
   private isSilenceMeaningful(reach: ReturnType<typeof readChatReach>): boolean {
-    return reach === "silent" || !this.hasInternet || this.hasNetworkAnswered;
+    return (
+      reach === "silent" || !this.hasInternet || this.link === "bridge" || this.hasNetworkAnswered
+    );
   }
 
+  /** A new address on a network that led nowhere is no sign yet that it leads anywhere. */
   private follow({ link, addresses }: ReturnType<typeof readNetworkLink>): void {
+    const isStillDead = this.link === "network" && !this.hasInternet;
     this.link = link;
     this.addresses = addresses;
     this.linkChanges += 1;
     forgetChatReach();
-    this.hasInternet = link !== "bridge";
+    this.hasInternet = link === "none" || (link === "network" && !isStillDead);
     this.hasNetworkAnswered = false;
     this.askedAtMs = 0;
   }
@@ -163,14 +202,24 @@ export class Connectivity {
       this.isCatchingUp = this.options.mode === "live";
       this.onlineSinceMs = performance.now();
       forgetTriedAccounts();
-      lookForAnswers(this.options.store);
     }
-    if (!wasOffline && this.isOffline()) {
-      holdForNetwork(this.options.store);
-      this.save();
-    }
+    if (this.isOffline() !== wasOffline) this.passOn();
+    if (!wasOffline && this.isOffline()) this.save();
     this.options.onChanged();
     if (isBack) this.options.onBack();
+  }
+
+  /** Has the outbox wait or go on, and remembers since when. */
+  private passOn(): void {
+    const { store } = this.options;
+    if (this.isOffline()) {
+      beginTimeAway(store, this.lastSyncedAt);
+      holdForNetwork(store, readTimeAway(store)?.fromMs);
+    } else {
+      lookForAnswers(store);
+      endTimeAway(store);
+    }
+    this.backSince = readTimeAway(store)?.backAtMs;
   }
 
   /** On a network that leads nowhere the chats are still asked, to notice when it does again. */

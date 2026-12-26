@@ -159,6 +159,8 @@ export const NetworkView = Schema.Struct({
   /** The person chose to be offline, whatever the network does. */
   isStayingOffline: Schema.Boolean,
   lastSyncedAt: Schema.optional(Schema.Number),
+  /** When the connection came back, until what happened in the meantime was looked at. */
+  backSince: Schema.optional(Schema.Number),
 });
 export type NetworkView = typeof NetworkView.Type;
 

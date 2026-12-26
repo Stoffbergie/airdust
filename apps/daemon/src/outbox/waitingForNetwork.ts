@@ -9,6 +9,8 @@ import { LOOKING_FOR_ANSWERS, WAITING_FOR_NETWORK, WAITS_FOR_NETWORK_SQL } from 
 /** What a send adapter answers when no connection was made, so nothing can have been delivered. */
 export const NEVER_CONNECTED = "error:offline";
 
+const MARK_WAITED_SQL = `payload_json = json_set(payload_json, '$.hasWaited', 1, '$.waitedAt', ?2)`;
+
 /** Accounts that could not be reached with a message since the connection came back. */
 const triedInVain = new Set<string>();
 
@@ -18,13 +20,18 @@ export function forgetTriedAccounts(): void {
 }
 
 /** Says of everything queued that it waits for a connection, which it does until it is sent. */
-export function holdForNetwork(store: StoreDb): void {
+export function holdForNetwork(store: StoreDb, awayFromMs?: number): void {
+  const now = Date.now();
+  const minWaitedAt = awayFromMs ?? now;
   const held = store.db
     .prepare(
-      `UPDATE outbox SET provider_ref = ?1, updated_at = ?2
-       WHERE state = 'pending_undo' AND coalesce(provider_ref, ?3) = ?3`,
+      `UPDATE outbox SET updated_at = ?2, ${MARK_WAITED_SQL},
+         provider_ref = IIF(coalesce(provider_ref, ?3) = ?3, ?1, provider_ref)
+       WHERE state = 'pending_undo' AND (coalesce(provider_ref, ?3) = ?3
+         OR json_extract(payload_json, '$.hasWaited') IS NULL
+         OR coalesce(json_extract(payload_json, '$.waitedAt'), 0) < ?4)`,
     )
-    .run(WAITING_FOR_NETWORK, Date.now(), LOOKING_FOR_ANSWERS);
+    .run(WAITING_FOR_NETWORK, now, LOOKING_FOR_ANSWERS, minWaitedAt);
   rememberWhatIsAnswered(store);
   if (held.changes > 0) store.bumpRevision();
 }
@@ -62,18 +69,20 @@ export function returnToQueue(
 ): void {
   const state =
     store.sendingStops === sendingStopsAtClaim ? `'pending_undo'` : heldStateSql("staged_no_send");
+  const now = Date.now();
   store.db
     .prepare(
-      `UPDATE outbox SET state = ${state}, provider_ref = ?, updated_at = ?
-       WHERE id = ? AND state = 'dispatching'`,
+      `UPDATE outbox SET state = ${state}, provider_ref = ?1, updated_at = ?2, ${MARK_WAITED_SQL}
+       WHERE id = ?3 AND state = 'dispatching'`,
     )
-    .run(WAITING_FOR_NETWORK, Date.now(), row.id);
+    .run(WAITING_FOR_NETWORK, now, row.id);
   store.db
     .prepare(
-      `UPDATE outbox SET provider_ref = ? WHERE state = 'pending_undo' AND provider_ref IS NULL
-         AND account_id = ?`,
+      `UPDATE outbox SET provider_ref = ?1, ${MARK_WAITED_SQL}
+       WHERE state = 'pending_undo' AND provider_ref IS NULL
+         AND account_id = ?3`,
     )
-    .run(WAITING_FOR_NETWORK, row.accountId);
+    .run(WAITING_FOR_NETWORK, now, row.accountId);
   triedInVain.add(row.accountId);
   rememberWhatIsAnswered(store, { accountId: row.accountId });
   store.bumpRevision();

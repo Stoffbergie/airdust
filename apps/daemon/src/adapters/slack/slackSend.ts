@@ -1,6 +1,7 @@
 // @effect-diagnostics globalFetch:off
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
@@ -18,6 +19,8 @@ import {
 } from "./slackHttp.ts";
 import { getUnlockedSlackSession, readMissingSlackSessionProblem } from "./slackSessionReader.ts";
 import { escapeSlackText, type SlackContent, toSlackContent } from "./slackWritten.ts";
+
+type SlackSendDeps = SlackApiDeps & { readonly findRefusal?: SendCheck };
 
 const SLACK_POST_URL = "https://slack.com/api/chat.postMessage";
 const SLACK_SEND_TIMEOUT_MS = 15_000;
@@ -170,7 +173,7 @@ async function postSlackMessageDirect(
     readonly threadTs?: string | undefined;
     readonly workspaceTeamId?: string | undefined;
   },
-  deps?: SlackApiDeps,
+  deps?: SlackSendDeps,
 ): Promise<OutboxDeliveryOutcome> {
   if (!isTrustedSlackUrl(SLACK_POST_URL)) {
     return { status: "failed", reason: "error:untrusted_slack_url" };
@@ -195,6 +198,8 @@ async function postSlackMessageDirect(
     deps,
   );
   if (!isSafeTeamScopeReject(scoped)) return scoped;
+  const refusal = deps?.findRefusal?.();
+  if (refusal !== undefined) return { status: "failed", reason: refusal };
   return postSlackMessageRequest(session, baseParams, deps);
 }
 
@@ -205,7 +210,7 @@ async function postSlackMessageDirect(
 export async function sendSlackOutboxRow(
   store: StoreDb,
   row: ClaimedOutboxRow,
-  deps?: SlackApiDeps,
+  deps?: SlackSendDeps,
 ): Promise<OutboxDeliveryOutcome> {
   if (hasSlackAttachments(row.payload)) {
     return { status: "failed", reason: "error:attachments_unsupported" };

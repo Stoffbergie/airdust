@@ -170,8 +170,9 @@ function deliverChatRow(
   options: OutboxDispatchOptions,
 ): Promise<OutboxDeliveryOutcome> {
   if (options.chatSender !== undefined) return options.chatSender(row);
-  if (row.accountId.startsWith("teams:")) return sendTeamsOutboxRow(store, row);
-  if (row.accountId.startsWith("slack:")) return sendSlackOutboxRow(store, row);
+  const findRefusal = watchPermission(store, row, options.isOffline);
+  if (row.accountId.startsWith("teams:")) return sendTeamsOutboxRow(store, row, { findRefusal });
+  if (row.accountId.startsWith("slack:")) return sendSlackOutboxRow(store, row, { findRefusal });
   return Promise.resolve({ status: "failed", reason: "error:transport_unavailable" });
 }
 
@@ -202,7 +203,7 @@ async function deliverSingleClaimedRow(
         sendMailViaAppleMail(mailReq, {
           dataDir: options.dataDir,
           runner: options.runner,
-          findRefusal: watchPermission(store, row),
+          findRefusal: watchPermission(store, row, options.isOffline),
         }));
     return sender(req);
   }
@@ -266,12 +267,11 @@ export async function dispatchPendingOutbox(
     return { claimed: 0, confirmed: 0, failed: 0, uncertain: 0, hasMore: false };
   }
   let claimed = 0;
-  let confirmed = 0;
-  let failed = 0;
-  let uncertain = 0;
+  const done = { confirmed: 0, failed: 0, uncertain: 0 };
+  const countDone = () => done.confirmed + done.failed + done.uncertain;
   const unreachedAccountIds = new Set<string>();
 
-  for (let i = 0; i < MAX_BATCH_PER_TICK; i += 1) {
+  while (countDone() < MAX_BATCH_PER_TICK) {
     const row = claimNextEligibleRow(store, options, unreachedAccountIds);
     if (row === undefined) {
       break;
@@ -284,13 +284,9 @@ export async function dispatchPendingOutbox(
       unreachedAccountIds.add(row.accountId);
       continue;
     }
-    const status = persistDeliveryOutcome(store, row, outcome);
-    if (status === "confirmed") confirmed += 1;
-    else if (status === "failed") failed += 1;
-    else uncertain += 1;
+    done[persistDeliveryOutcome(store, row, outcome)] += 1;
   }
-  const hasMore = claimed === MAX_BATCH_PER_TICK && claimed > unreachedAccountIds.size;
-  return { claimed, confirmed, failed, uncertain, hasMore };
+  return { claimed, ...done, hasMore: countDone() === MAX_BATCH_PER_TICK };
 }
 
 /** Reconciles `uncertain` mail outbox rows to `confirmed` if Sent contains their stamped Message-ID. */

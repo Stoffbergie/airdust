@@ -1,3 +1,4 @@
+export { AwayNewsView, BackOnlineView, HeldReplyView } from "./backOnline.ts";
 export {
   AccountId,
   AccountSummary,
@@ -46,6 +47,7 @@ export {
   ChatReactionView,
   ChatTextSpan,
   DirectMessageView,
+  type UnsentState,
 } from "./chat.ts";
 export {
   AttachmentView,

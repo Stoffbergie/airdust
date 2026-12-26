@@ -9,8 +9,8 @@ import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
 import { listFileNames } from "../outbox/outgoingFiles.ts";
 import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import {
-  HELD_BY_AIRDUST,
   LOOKING_FOR_ANSWERS,
+  readUnsentReason,
   WAITING_FOR_NETWORK,
 } from "../outbox/waitReasons.ts";
 import { isWrittenByMe } from "./mailCorrespondence.ts";
@@ -25,7 +25,6 @@ import { queryOwnMailAddresses, resolveMailAuthor } from "./ownMail.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR_ANSWERS]);
-const SAYS_WHY = new Set(["pending_undo", "failed", "uncertain"]);
 
 function formatOutboxStatusLabel(state: string, reason: string | null): string {
   if (state === "pending_undo" && WAITING_REASONS.has(reason)) return "Waiting to send";
@@ -85,7 +84,6 @@ function queryStagedMailReplies(
       `SELECT label, display_name FROM accounts WHERE id = ?`,
       r.account_id,
     );
-    const saysWhy = SAYS_WHY.has(r.state) || HELD_BY_AIRDUST.has(r.provider_ref);
     const author = acc?.label || acc?.display_name || r.account_address || "Me";
     return {
       id: r.id,
@@ -99,7 +97,7 @@ function queryStagedMailReplies(
       subject: parsed.subject || undefined,
       stagedNoSend: r.state === "staged_no_send",
       outboxState: r.state,
-      reason: saysWhy ? (r.provider_ref ?? undefined) : undefined,
+      reason: readUnsentReason(r),
       sendsAt: r.sends_at ?? undefined,
     };
   });

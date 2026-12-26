@@ -46,7 +46,12 @@ export const ChatListRow = memo(function ChatListRow({
           >
             {row.preview}
           </span>
-          {row.chat.hasUnsent && <span className="shrink-0 font-medium text-ink">Not sent</span>}
+          {row.chat.unsent === "not_sent" && (
+            <span className="shrink-0 font-medium text-ink">Not sent</span>
+          )}
+          {row.chat.unsent === "waiting" && (
+            <span className="shrink-0 text-ink-muted">Waiting to send</span>
+          )}
           {isUnread && (
             <span className="shrink-0 text-[12px] font-semibold text-ink tabular-nums">
               {row.unread}

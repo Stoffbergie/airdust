@@ -4,6 +4,7 @@ import { readPlainText } from "@airdust/shared/writtenText";
 
 import { buildChatClientMessageId } from "../../outbox/chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import type { SendCheck } from "../../outbox/sendPermission.ts";
 import { readWritten } from "../../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "../../store/chatThreadRoot.ts";
 import { parseJsonSafe, sqlGet } from "../../store/queryRows.ts";
@@ -146,7 +147,7 @@ async function postTeamsMessageDirect(
 export async function sendTeamsOutboxRow(
   store: StoreDb,
   row: ClaimedOutboxRow,
-  deps?: TeamsApiDeps,
+  deps?: TeamsApiDeps & { readonly findRefusal?: SendCheck },
 ): Promise<OutboxDeliveryOutcome> {
   if (hasChatAttachments(row.payload)) {
     return { status: "failed", reason: "error:attachments_unsupported" };
@@ -162,7 +163,8 @@ export async function sendTeamsOutboxRow(
   } catch (err) {
     return classifyUnsentError(err);
   }
-  if (!store.allowSend) return { status: "failed", reason: "error:sending_off" };
+  const refusal = deps?.findRefusal?.();
+  if (refusal !== undefined) return { status: "failed", reason: refusal };
   try {
     return await postTeamsMessageDirect(
       session,

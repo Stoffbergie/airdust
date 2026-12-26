@@ -12,6 +12,7 @@ import { runScriptWithMailOpen } from "../adapters/mail/openMail.ts";
 import { readMailBelow } from "./originalMail.ts";
 import { type OutgoingFile, readOutgoingFiles } from "./outgoingFiles.ts";
 import { buildRfc822PlainTextMessage, toMbox } from "./rfc822Mbox.ts";
+import type { SendCheck } from "./sendPermission.ts";
 
 /** Custom AppleScript error raised when Mail refuses the requested sender identity. */
 export const SENDER_REJECTED_ERROR = 1001;
@@ -52,7 +53,7 @@ export interface MailSendDeps {
   readonly dataDir: string;
   readonly runner: MailScriptRunner;
   /** Says why the mail may not go out any more. Asked right before Mail gets it. */
-  readonly findRefusal: () => string | undefined;
+  readonly findRefusal: SendCheck;
   readonly findImported?: ((packageName: string) => ReadonlyArray<string> | undefined) | undefined;
   readonly pollIntervalMs?: number | undefined;
   readonly pollAttempts?: number | undefined;
