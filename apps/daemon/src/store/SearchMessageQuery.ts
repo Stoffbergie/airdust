@@ -1,0 +1,136 @@
+import type { AvatarTint, SearchResultView, SourceKind } from "@airdust/contracts";
+
+import type { MailEnvelopeRecord } from "../adapters/mail/envelopeReader.ts";
+import { shownFolderMessageId } from "../adapters/mail/mailIdentity.ts";
+import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
+import { makeThreadAndInboxIds, personMeta } from "../adapters/mail/mailSyncHelpers.ts";
+import { findSenderAvatarUrl } from "./chatAvatars.ts";
+import { readFirstName } from "./ChatListQuery.ts";
+import { resolveSearchTargetId } from "./SearchEntityQueries.ts";
+import { findItemRows, type FoundItemRow } from "./SearchItemQuery.ts";
+import { findUnstoredMail } from "./SearchMailQuery.ts";
+import {
+  type AnswerContext,
+  isNamedPerson,
+  type RankedResult,
+  rankResult,
+} from "./searchRanking.ts";
+
+const MAX_NOTE_LENGTH = 200;
+const KIND_OF_SOURCE: Record<string, SearchResultView["kind"]> = {
+  mail: "mail",
+  teams: "chat",
+  slack: "chat",
+  notes: "note",
+  reminders: "reminder",
+};
+
+function describeWriter(ctx: AnswerContext, name: string, email: string): string {
+  if (ctx.ownAddresses.has(email.toLowerCase())) return "You";
+  return isNamedPerson(ctx, name) ? "" : readFirstName(name);
+}
+
+function describeItem(ctx: AnswerContext, row: FoundItemRow): string {
+  if (row.source === "mail") return describeWriter(ctx, row.sender_name, row.sender_email);
+  if (row.source === "notes" || row.source === "reminders") return row.snippet;
+  const writer = row.is_self === 1 ? "You" : readFirstName(row.sender_name);
+  return `${writer}: ${row.snippet}`;
+}
+
+/** What only some kinds of results have: a chat to open, or somewhere else to find the target. */
+function readPlace(ctx: AnswerContext, row: FoundItemRow, kind: SearchResultView["kind"]) {
+  if (kind === "note" || kind === "reminder") return { targetId: row.thread_id };
+  const place = {
+    targetId: resolveSearchTargetId({ ...row, item_id: row.id }),
+    avatarUrl: findSenderAvatarUrl(ctx.findPicture, row),
+  };
+  if (kind !== "chat") return place;
+  return {
+    ...place,
+    isInChannel: row.chat_kind === "channel",
+    chatId: row.container_id ?? undefined,
+    threadParentId: row.parent_item_id ?? undefined,
+  };
+}
+
+/** Mail shows once for each conversation, at the message that matches best. */
+function toItemResult(ctx: AnswerContext, row: FoundItemRow, rankIndex: number): RankedResult {
+  const kind = KIND_OF_SOURCE[row.source] ?? "mail";
+  const title = kind === "chat" ? row.chat_name : row.subject;
+  const result: SearchResultView = {
+    id: row.id,
+    kind,
+    source: row.source as SourceKind,
+    accountId: row.account_id,
+    title: title || row.snippet.slice(0, 60),
+    note: describeItem(ctx, row).slice(0, MAX_NOTE_LENGTH),
+    atMs: row.created_at,
+    initials: row.sender_initials,
+    tint: row.sender_tint as AvatarTint,
+    email: row.sender_email || undefined,
+    ...readPlace(ctx, row, kind),
+  };
+  return rankResult(ctx, result, {
+    key: kind === "mail" ? row.thread_id : row.id,
+    sender: row.sender_name,
+    rankIndex,
+    bm25: row.score,
+  });
+}
+
+function toUnstoredResult(
+  ctx: AnswerContext,
+  env: MailEnvelopeRecord,
+  generation: number,
+  rankIndex: number,
+): RankedResult {
+  const id = shownFolderMessageId(env);
+  const { initials, tint } = personMeta(env.senderEmail, env.senderName, false);
+  const result: SearchResultView = {
+    id,
+    kind: "mail",
+    source: "mail",
+    accountId: env.accountId,
+    title: (env.subject || env.summary.slice(0, 60)).slice(0, MAX_NOTE_LENGTH),
+    note: describeWriter(ctx, env.senderName, env.senderEmail).slice(0, MAX_NOTE_LENGTH),
+    atMs: env.dateReceivedMs,
+    initials,
+    tint: tint as AvatarTint,
+    email: env.senderEmail || undefined,
+    targetId: id,
+  };
+  const key = makeThreadAndInboxIds(inGeneration(env, generation), false).threadId;
+  return rankResult(ctx, result, { key, sender: env.senderName, rankIndex });
+}
+
+function findUnstoredResults(
+  ctx: AnswerContext,
+  mailIds: ReadonlyArray<string>,
+): Array<RankedResult> {
+  const unstored = findUnstoredMail(ctx, mailIds, ctx.isSuperseded);
+  if (unstored.length === 0) return [];
+  try {
+    const generation = readCurrentGeneration(ctx);
+    return unstored.map((env, index) => toUnstoredResult(ctx, env, generation, index));
+  } catch {
+    return [];
+  }
+}
+
+/** Finds messages, notes and reminders, each account in its own index. */
+export function findMessages(ctx: AnswerContext): Array<RankedResult> {
+  const { kind } = ctx.reading;
+  const accounts = ctx.accounts.filter(({ source }) => {
+    const found = KIND_OF_SOURCE[source];
+    if (found === undefined || (kind !== undefined && kind !== found)) return false;
+    return !(ctx.reading.isFromWho && (found === "note" || found === "reminder"));
+  });
+  const stored = accounts.flatMap((account) =>
+    ctx.isSuperseded()
+      ? []
+      : findItemRows(ctx, account, ctx.terms).map((row, index) => toItemResult(ctx, row, index)),
+  );
+  const mailIds = accounts.filter(({ source }) => source === "mail").map(({ id }) => id);
+  if (mailIds.length === 0 || ctx.isSuperseded()) return stored;
+  return [...stored, ...findUnstoredResults(ctx, mailIds)];
+}

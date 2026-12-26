@@ -67,23 +67,28 @@ export const DM_UNREAD_SQL = `MAX(
     WHERE i.container_id = c.id AND i.parent_item_id IS NULL AND (i.flags_mask & 8) = 0
       AND i.created_at > ${DM_READ_UP_TO_SQL})))`;
 
-const LAST_MESSAGE_COLUMNS_SQL = `m.created_at AS last_ms, m.sender_name AS last_sender,
+/** Columns with the last message `m` of a chat. */
+export const LAST_MESSAGE_COLUMNS_SQL = `m.created_at AS last_ms, m.sender_name AS last_sender,
   (m.flags_mask & 8) != 0 AS last_is_own,
   COALESCE(NULLIF(m.snippet, ''), (SELECT group_concat(filename, ', ') FROM attachments
                                    WHERE item_id = m.id), '') AS last_text`;
 
-interface LastMessageRow {
+/** What `LAST_MESSAGE_COLUMNS_SQL` reads. */
+export interface LastMessageRow {
   readonly last_ms: number | null;
   readonly last_sender: string | null;
   readonly last_is_own: number | null;
   readonly last_text: string;
 }
 
-function readFirstName(name: string): string {
-  return name.includes(",") ? name : (name.split(" ")[0] ?? name);
+/** The part of a name that small text uses for someone. */
+export function readFirstName(name: string): string {
+  const [first = name] = name.split(" ");
+  return name.includes(",") || first.endsWith(".") ? name : first;
 }
 
-function describeLastMessage(row: LastMessageRow, namesSender: boolean): string {
+/** Shows the last message of a chat in one line. */
+export function describeLastMessage(row: LastMessageRow, namesSender: boolean): string {
   if (row.last_is_own === 1) return `You: ${row.last_text}`;
   return namesSender ? `${readFirstName(row.last_sender ?? "")}: ${row.last_text}` : row.last_text;
 }

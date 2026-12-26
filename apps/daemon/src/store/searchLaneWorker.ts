@@ -2,6 +2,7 @@
 import * as NodeWorkerThreads from "node:worker_threads";
 
 import { queryRelatedItems } from "./RelatedItemsQuery.ts";
+import { answerSearch } from "./SearchAnswerQuery.ts";
 import { runScopedSearch } from "./SearchEngine.ts";
 import type {
   SearchLaneReply,
@@ -22,6 +23,7 @@ db.exec("PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000; PRAGMA mmap_siz
 function run({ task, seq, slot }: SearchLaneRequest): SearchLaneResponse {
   const isSuperseded = () => seq < Atomics.load(latestSeqBySlot, slot);
   if (task.kind === "related") return queryRelatedItems(db, task.look, isSuperseded);
+  if (task.kind === "answer") return answerSearch(db, task.request, isSuperseded);
   const { query, allowedAccounts } = task;
   return runScopedSearch(db, { query, allowedAccounts, includesUnstoredMail: true, isSuperseded });
 }

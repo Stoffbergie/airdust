@@ -59,8 +59,10 @@ function matchesEvent(row: EventText, foldedTerms: ReadonlyArray<string>): boole
   return matchesEveryTerm(foldText(text), foldedTerms);
 }
 
+type EventMoment = Pick<CalendarSearchRow, "start_at" | "end_at" | "is_cancelled">;
+
 /** Orders events that are not over first, each group nearest to now first. */
-function compareToNow(a: CalendarSearchRow, b: CalendarSearchRow, nowMs: number): number {
+export function compareToNow(a: EventMoment, b: EventMoment, nowMs: number): number {
   const isOverA = a.end_at < nowMs;
   const isOverB = b.end_at < nowMs;
   if (isOverA !== isOverB) return isOverA ? 1 : -1;
@@ -71,7 +73,7 @@ function compareToNow(a: CalendarSearchRow, b: CalendarSearchRow, nowMs: number)
  * Orders the dates of a series. Among those to come, and among those past, one that is on goes
  * first.
  */
-function compareOccurrences(a: CalendarSearchRow, b: CalendarSearchRow, nowMs: number): number {
+export function compareOccurrences(a: EventMoment, b: EventMoment, nowMs: number): number {
   const isSameSideOfNow = a.end_at < nowMs === b.end_at < nowMs;
   if (isSameSideOfNow && a.is_cancelled !== b.is_cancelled) return a.is_cancelled - b.is_cancelled;
   return compareToNow(a, b, nowMs);

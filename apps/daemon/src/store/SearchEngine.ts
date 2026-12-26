@@ -7,16 +7,12 @@ import type {
   SearchHitView,
   SourceKind,
 } from "@airdust/contracts";
-import { toPartitionTableName } from "@airdust/shared/accountKey";
 import { readTeamName } from "@airdust/shared/chatPlace";
 
-import type { StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
-import { type ChatSenderRow, findSenderAvatarUrl } from "./chatAvatars.ts";
+import { findSenderAvatarUrl } from "./chatAvatars.ts";
 import { type FindPictureUrl, readPictureUrls } from "./personPictures.ts";
-import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats, type RepeatedChats } from "./repeatedChats.ts";
 import {
-  buildVisibleItemCondition,
   readSharedTeamNames,
   nameFoundItem,
   resolveSearchTargetId,
@@ -24,12 +20,12 @@ import {
   searchCalendarMatches,
   searchChannels,
 } from "./SearchEntityQueries.ts";
+import { findItemRows, type FoundItemRow, type SearchNarrowing } from "./SearchItemQuery.ts";
 import { searchUnstoredMail } from "./SearchMailQuery.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
 import { correctSpelling } from "./SearchSpelling.ts";
-import { buildFtsExpression, foldText, parseSearchTerms, type SearchTerm } from "./searchText.ts";
+import { foldText, parseSearchTerms, type SearchTerm } from "./searchText.ts";
 
-const MAX_RANKED_MATCHES = 500;
 const DEFAULT_HIT_LIMIT = 20;
 
 /**
@@ -47,24 +43,6 @@ export interface ScopedSearchOptions {
   readonly isSuperseded?: (() => boolean) | undefined;
 }
 
-interface RawFtsRow extends StoredMailIdentity, ChatSenderRow {
-  readonly rowid: number;
-  readonly id: string;
-  readonly source: string;
-  readonly kind: string;
-  readonly container_id: string | null;
-  readonly parent_item_id: string | null;
-  readonly workspace_name: string | null;
-  readonly chat_name: string | null;
-  readonly inbox_id: string | null;
-  readonly sender_name: string;
-  readonly sender_initials: string;
-  readonly sender_tint: string;
-  readonly subject: string;
-  readonly snippet: string;
-  readonly score?: number | undefined;
-}
-
 /** Shared inputs for every part of one search. */
 export interface SearchContext {
   readonly db: DatabaseSync;
@@ -75,6 +53,9 @@ export interface SearchContext {
   readonly sharedTeamNames: ReadonlySet<string>;
   readonly repeatedChats: RepeatedChats;
   readonly findPicture: FindPictureUrl;
+  readonly narrowing?: SearchNarrowing | undefined;
+  /** When the search began, as a moment of `performance.now()`. */
+  readonly startedAt?: number | undefined;
 }
 
 function inferHitKind(source: string): SearchHitView["kind"] {
@@ -88,7 +69,7 @@ function inferHitKind(source: string): SearchHitView["kind"] {
  * Says who wrote something. A chat message has its team first in the window, so a long name cannot
  * hide it, and its sender first for connections.
  */
-function describeOrigin(ctx: SearchContext, row: RawFtsRow): string {
+function describeOrigin(ctx: SearchContext, row: FoundItemRow): string {
   if (row.source !== "teams" && row.source !== "slack") return `${row.sender_name} · ${row.source}`;
   const workspaceName = row.workspace_name ?? "";
   const team = readTeamName(row.source, workspaceName);
@@ -96,7 +77,7 @@ function describeOrigin(ctx: SearchContext, row: RawFtsRow): string {
   return ctx.isConnectionSearch ? `${row.sender_name} · ${place}` : `${place} · ${row.sender_name}`;
 }
 
-function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): SearchHitView {
+function mapFtsRowToHit(ctx: SearchContext, row: FoundItemRow, rankIndex: number): SearchHitView {
   const isChat = row.source === "teams" || row.source === "slack";
   const targetSection = isChat ? "chats" : "inbox";
   const title = (isChat ? row.chat_name : row.subject) || row.snippet.slice(0, 60);
@@ -129,77 +110,14 @@ function mapFtsRowToHit(ctx: SearchContext, row: RawFtsRow, rankIndex: number): 
   };
 }
 
-const ITEM_COLS = `i.rowid, i.id, i.account_id, i.source, i.kind, i.external_id, i.global_key, i.container_id,
-  i.parent_item_id,
-  (SELECT c.workspace_name FROM containers c WHERE c.id = i.container_id) AS workspace_name,
-  (SELECT c.name FROM containers c WHERE c.id = i.container_id) AS chat_name,
-  (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id,
-  i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
-  i.sender_subject_id, (i.flags_mask & 8) != 0 AS is_self,
-  i.subject, i.snippet, i.created_at`;
-
-const NOT_A_LOCKED_NOTE = `i.id NOT IN (SELECT 'item-' || id FROM notes_index WHERE locked = 1)`;
-
-function buildVisibleCondition(ctx: SearchContext): string {
-  const visibleItem = buildVisibleItemCondition("i");
-  return ctx.isConnectionSearch ? `${visibleItem} AND ${NOT_A_LOCKED_NOTE}` : visibleItem;
-}
-
-function queryNewestRows(
-  ctx: SearchContext,
-  table: string,
-  ftsExpr: string,
-  limit: number,
-): Array<RawFtsRow> {
-  return sqlAll<RawFtsRow>(
-    ctx.db,
-    `SELECT ${ITEM_COLS} FROM ${table} CROSS JOIN items i ON i.rowid = ${table}.rowid
-     WHERE ${table} MATCH ? AND ${buildVisibleCondition(ctx)}
-     ORDER BY ${table}.rowid DESC LIMIT ?`,
-    ftsExpr,
-    limit,
-  );
-}
-
-function queryMostRelevantRows(
-  ctx: SearchContext,
-  bodyTable: string,
-  ftsExpr: string,
-): Array<RawFtsRow> {
-  const matches = sqlAll<{ readonly rowid: number }>(
-    ctx.db,
-    `SELECT rowid FROM ${bodyTable} WHERE ${bodyTable} MATCH ? LIMIT ?`,
-    ftsExpr,
-    MAX_RANKED_MATCHES + 1,
-  );
-  if (matches.length > MAX_RANKED_MATCHES) return [];
-  return sqlAll<RawFtsRow>(
-    ctx.db,
-    `SELECT ${ITEM_COLS}, bm25(${bodyTable}) AS score FROM ${bodyTable}
-     CROSS JOIN items i ON i.rowid = ${bodyTable}.rowid
-     WHERE ${bodyTable} MATCH ? AND ${buildVisibleCondition(ctx)} ORDER BY score LIMIT 20`,
-    ftsExpr,
-  );
-}
-
 function searchSinglePartition(
   ctx: SearchContext,
   account: { readonly id: string; readonly seq: number },
   terms: ReadonlyArray<SearchTerm>,
 ): Array<SearchHitView> {
-  const bodyTable = toPartitionTableName("body", account.seq);
-  const headTable = toPartitionTableName("head", account.seq);
-  const ftsExpr = buildFtsExpression(terms);
-  const rows = new Map<number, RawFtsRow>();
-  for (const row of [
-    ...queryMostRelevantRows(ctx, bodyTable, ftsExpr),
-    ...queryNewestRows(ctx, headTable, ftsExpr, 20),
-    ...queryNewestRows(ctx, bodyTable, ftsExpr, 40),
-  ]) {
-    if (row.account_id !== account.id) continue;
-    if (!rows.has(row.rowid)) rows.set(row.rowid, row);
-  }
-  return [...rows.values()].map((row, rankIndex) => mapFtsRowToHit(ctx, row, rankIndex));
+  return findItemRows(ctx, account, terms).map((row, rankIndex) =>
+    mapFtsRowToHit(ctx, row, rankIndex),
+  );
 }
 
 function searchWithCorrectedSpelling(

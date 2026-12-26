@@ -51,6 +51,7 @@ export function foldText(text: string): string {
     .replace(BEYOND_ASCII_RUN, foldBeyondAscii)
     .toLowerCase()
     .replace(ASCII_SEPARATORS, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
@@ -77,4 +78,32 @@ export function buildFtsExpression(terms: ReadonlyArray<SearchTerm>): string {
 export function matchesEveryTerm(foldedText: string, foldedTerms: ReadonlyArray<string>): boolean {
   const text = ` ${foldedText}`;
   return foldedTerms.every((term) => text.includes(` ${term}`));
+}
+
+/** Checks that every search term matches folded text; quoted terms require whole words. */
+export function matchesEverySearchTerm(
+  foldedText: string,
+  terms: ReadonlyArray<SearchTerm>,
+): boolean {
+  const text = ` ${foldedText} `;
+  return terms.every(({ text: raw, isPhrase }) => {
+    const folded = foldText(raw);
+    if (folded === "") return true;
+    return text.includes(isPhrase ? ` ${folded} ` : ` ${folded}`);
+  });
+}
+
+/** Checks that every search term matches within at least one field, without crossing fields. */
+export function matchesEverySearchTermInFields(
+  fields: ReadonlyArray<string>,
+  terms: ReadonlyArray<SearchTerm>,
+): boolean {
+  if (terms.length === 0) return true;
+  const padded = fields.filter((field) => field !== "").map((field) => ` ${field} `);
+  return terms.every(({ text: raw, isPhrase }) => {
+    const folded = foldText(raw);
+    if (folded === "") return true;
+    const needle = isPhrase ? ` ${folded} ` : ` ${folded}`;
+    return padded.some((field) => field.includes(needle));
+  });
 }

@@ -145,6 +145,13 @@ export async function dispatchDaemonRpc(
     );
     return ctx.searchLane.searchAsync(str(params, "query"), allowedAccounts);
   }
+  if (method === "search.answer") {
+    return ctx.searchLane.answerAsync({
+      query: str(params, "query"),
+      accountId: optStr(params, "accountId"),
+      clock: { nowMs: ctx.nowMs(), useUtc: ctx.mode === "local-fixtures" },
+    });
+  }
   const handler = Object.hasOwn(RPC_TABLE, method) ? RPC_TABLE[method] : undefined;
   if (handler === undefined) {
     throw new Error(`Unknown RPC method: ${method}`);

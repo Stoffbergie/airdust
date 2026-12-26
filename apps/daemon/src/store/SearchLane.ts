@@ -1,9 +1,10 @@
 import * as NodeSea from "node:sea";
 import * as NodeWorkerThreads from "node:worker_threads";
 
-import type { GlobalSearchResponse, RelatedItemView } from "@airdust/contracts";
+import type { GlobalSearchResponse, RelatedItemView, SearchAnswerView } from "@airdust/contracts";
 
 import { queryRelatedItems, type RelatedLook } from "./RelatedItemsQuery.ts";
+import { answerSearch, type SearchAnswerRequest } from "./SearchAnswerQuery.ts";
 import { runScopedSearch } from "./SearchEngine.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -22,7 +23,8 @@ export type SearchLaneTask =
       readonly query: string;
       readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
     }
-  | { readonly kind: "related"; readonly look: RelatedLook };
+  | { readonly kind: "related"; readonly look: RelatedLook }
+  | { readonly kind: "answer"; readonly request: SearchAnswerRequest };
 
 /** One request posted to the search worker. */
 export interface SearchLaneRequest {
@@ -33,7 +35,10 @@ export interface SearchLaneRequest {
 }
 
 /** What the worker found for a task. */
-export type SearchLaneResponse = GlobalSearchResponse | ReadonlyArray<RelatedItemView>;
+export type SearchLaneResponse =
+  | GlobalSearchResponse
+  | ReadonlyArray<RelatedItemView>
+  | SearchAnswerView;
 
 /** The worker's answer to one request. A failed one carries its error and no response. */
 export type SearchLaneReply =
@@ -144,7 +149,7 @@ export class SearchLane {
 
   private resolveClientSlot(clientKey: string): number {
     if (clientKey.startsWith("related:")) return this.resolveRelatedSlot(clientKey);
-    if (clientKey === "ui-palette") return 0;
+    if (clientKey === "ui-palette" || clientKey === "search-window") return 0;
     const existing = this.clientSlots.get(clientKey);
     if (existing !== undefined) return existing;
     const next = this.clientSlots.size % 32;
@@ -195,6 +200,15 @@ export class SearchLane {
         ? `related:anon-${String(this.nextReqId % 32)}`
         : `related:${clientKey}`;
     return (await this.postTask(this.worker, slotKey, task)) as ReadonlyArray<RelatedItemView>;
+  }
+
+  /** Answers the search window off the main thread. A newer request makes an older one stop. */
+  async answerAsync(request: SearchAnswerRequest): Promise<SearchAnswerView> {
+    if (this.worker === undefined) {
+      return answerSearch(this.store.db, request);
+    }
+    const task: SearchLaneTask = { kind: "answer", request };
+    return (await this.postTask(this.worker, "search-window", task)) as SearchAnswerView;
   }
 
   close(): void {

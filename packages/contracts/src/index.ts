@@ -91,7 +91,16 @@ export {
   NoteSpan,
 } from "./notes.ts";
 export { OutboxItemView, OutboxPersonView } from "./outbox.ts";
-export { ContactSuggestionView, GlobalSearchResponse, SearchHitView } from "./search.ts";
+export {
+  CloseSearchView,
+  ContactSuggestionView,
+  GlobalSearchResponse,
+  SearchAnswerView,
+  SearchHitView,
+  SearchPartKind,
+  SearchResultKind,
+  SearchResultView,
+} from "./search.ts";
 export {
   DaemonPushEvent,
   DaemonRpcRequest,
