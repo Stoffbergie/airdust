@@ -116,7 +116,11 @@ export function MeetingDayLine(props: MeetingDayLineProps) {
   return (
     <ClashLine
       color={findEventColor(clash, props.calendars)}
-      {...describeClash(clash, { startHour, endHour }, props.phase)}
+      {...describeClash(
+        clash,
+        { startHour, endHour },
+        movedTo === undefined ? props.phase : "ahead",
+      )}
       wayOut={askFor(freeHour)}
     />
   );

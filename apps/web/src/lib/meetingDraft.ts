@@ -39,8 +39,9 @@ function escapePattern(text: string): string {
 }
 
 function hasMention(text: string, word: string): boolean {
+  const before = /^\d/.test(word) ? "(?<![\\p{L}\\p{N}+-])" : "(?<![\\p{L}\\p{N}])";
   const after = /\d$/.test(word) ? "(?!\\p{N})" : "(?![\\p{L}\\p{N}])";
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escapePattern(word)}${after}`, "u").test(text);
+  return new RegExp(`${before}${escapePattern(word)}${after}`, "u").test(text);
 }
 
 function stripCurrentMeetingTime(text: string, { meetingTime, askedTime }: QuestionWords): string {

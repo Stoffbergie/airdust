@@ -59,7 +59,8 @@ export function useMovedBlock(options: MovedBlockOptions) {
         const step = { ArrowLeft: -STEP_HOURS, ArrowRight: STEP_HOURS }[event.key];
         if (step === undefined) return;
         event.preventDefault();
-        moveTo(startHour + step);
+        const next = Math.min(latest, Math.max(earliest, toStep(startHour + step)));
+        if (step > 0 ? next > startHour : next < startHour) onMove?.(next);
       },
     },
   };
