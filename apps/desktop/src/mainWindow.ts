@@ -1,5 +1,7 @@
 import * as Electron from "electron";
 
+import { dressPdfViewer } from "./pdfViewer.ts";
+
 const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
 const CALL_DEVICE_PERMISSIONS = new Set(["media", "speaker-selection"]);
 const ALLOWED_EXTERNAL_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
@@ -104,6 +106,7 @@ export function createMainWindow(options: {
     },
   });
   lockDownWindow(win, options.appUrl);
+  dressPdfViewer(win.webContents, options.appUrl.href);
   const matchBackground = () => win.setBackgroundColor(windowBackground());
   Electron.nativeTheme.on("updated", matchBackground);
   win.once("closed", () => Electron.nativeTheme.off("updated", matchBackground));

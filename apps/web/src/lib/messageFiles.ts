@@ -4,7 +4,7 @@ import type { AttachmentView } from "@airdust/contracts";
 type FileLook = "photo" | "video" | "sound" | "file";
 
 /** What the window can show by itself. */
-const SHOWN_PICTURE = /^image\/(?:png|jpeg|gif|webp|avif)$/;
+const SHOWN_PICTURE = /^image\/(?:png|jpe?g|gif|webp|avif)$/;
 
 /** Where the window reads a file from, whole or as the small picture of it. */
 export function toFileUrl(itemId: string, partId: string, size: "whole" | "preview"): string {
@@ -15,17 +15,19 @@ export function toFileUrl(itemId: string, partId: string, size: "whole" | "previ
 /** The best picture of a photo the window can show, which for some kinds is only the small one. */
 export function toPhotoUrl(itemId: string, photo: AttachmentView): string {
   if (!photo.isDownloaded) return toFileUrl(itemId, photo.id, "preview");
-  const canShowWhole = SHOWN_PICTURE.test(photo.mimeType) || photo.hasPreview !== true;
+  const mimeType = photo.mimeType.toLowerCase();
+  const canShowWhole = SHOWN_PICTURE.test(mimeType) || photo.hasPreview !== true;
   return toFileUrl(itemId, photo.id, canShowWhole ? "whole" : "preview");
 }
 
 /** Whether the browser can display the full-size photo when its thumbnail fails. */
 export function canShowWholePhoto(photo: AttachmentView): boolean {
-  return photo.isDownloaded && (SHOWN_PICTURE.test(photo.mimeType) || photo.mimeType === "image/*");
+  const mimeType = photo.mimeType.toLowerCase();
+  return photo.isDownloaded && (SHOWN_PICTURE.test(mimeType) || mimeType === "image/*");
 }
 
 function findLook(file: AttachmentView): FileLook {
-  const { mimeType } = file;
+  const mimeType = file.mimeType.toLowerCase();
   const isPicture = mimeType.startsWith("image/");
   if (isPicture && file.hasPreview === true) return "photo";
   if (!file.isDownloaded) return "file";

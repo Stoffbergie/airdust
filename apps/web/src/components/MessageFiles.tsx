@@ -8,20 +8,43 @@ import { FileRow } from "./ui/file-row.tsx";
 import { VideoTile } from "./VideoTile.tsx";
 import { VoiceMessage } from "./VoiceMessage.tsx";
 
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+function summarizeFiles(itemId: string, files: ReadonlyArray<AttachmentView>): string {
+  const parts = files.map(
+    (file) =>
+      `${file.id}:${String(file.isDownloaded)}:${String(file.sizeBytes)}:${String(file.hasPreview ?? false)}`,
+  );
+  return `${itemId}|${parts.join(",")}`;
+}
+
 /** What came with a message: photos, then videos, sounds and other files. */
 export function MessageFiles(props: {
   readonly itemId: string;
   readonly files: ReadonlyArray<AttachmentView>;
+  readonly retryUndownloaded?: boolean | undefined;
 }) {
-  const { itemId } = props;
-  const [notShownIds, setNotShownIds] = useState<ReadonlySet<string>>(new Set());
+  const { itemId, files } = props;
+  const filesKey = summarizeFiles(itemId, files);
+  const [notShown, setNotShown] = useState<{
+    readonly of: string;
+    readonly ids: ReadonlySet<string>;
+  }>(() => ({ of: filesKey, ids: EMPTY_IDS }));
+  const notShownIds = notShown.of === filesKey ? notShown.ids : EMPTY_IDS;
   useEffect(() => {
-    const retry = () => setNotShownIds((ids) => (ids.size === 0 ? ids : new Set()));
+    const retry = () =>
+      setNotShown((current) =>
+        current.ids.size === 0 ? current : { of: current.of, ids: EMPTY_IDS },
+      );
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, []);
-  const onNotShown = (fileId: string) => setNotShownIds((ids) => new Set(ids).add(fileId));
-  const groups = groupFiles(props.files, notShownIds);
+  const onNotShown = (fileId: string) =>
+    setNotShown((current) => {
+      const base = current.of === filesKey ? current.ids : EMPTY_IDS;
+      return { of: filesKey, ids: new Set(base).add(fileId) };
+    });
+  const groups = groupFiles(files, notShownIds);
   return (
     <>
       {groups.photo.length > 0 && (
@@ -36,7 +59,12 @@ export function MessageFiles(props: {
       {groups.file.length > 0 && (
         <div className="grid justify-items-start gap-0.5">
           {groups.file.map((file) => (
-            <FileRow key={file.id} itemId={itemId} file={file} />
+            <FileRow
+              key={file.id}
+              itemId={itemId}
+              file={file}
+              retryUndownloaded={props.retryUndownloaded}
+            />
           ))}
         </div>
       )}

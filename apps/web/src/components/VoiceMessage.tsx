@@ -1,10 +1,15 @@
-import { Pause, Play } from "lucide-react";
+import { toast } from "@ui-sdk/react/toast";
+import { ExternalLink, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
+import { isDesktopHost } from "../lib/desktopHost.ts";
+import { openFile, useFileTransfer } from "../lib/fileTransfers.ts";
 import { toFileUrl } from "../lib/messageFiles.ts";
 import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
+import { IconButton } from "./ui/icon-button.tsx";
+import { SaveFileButton } from "./ui/save-file-button.tsx";
 
 const BAR_COUNT = 28;
 const QUIET_BAR_PX = 4;
@@ -31,7 +36,7 @@ function VoiceBars(props: {
   const { atMs, durationMs } = props;
   const played = durationMs > 0 ? atMs / durationMs : 0;
   return (
-    <span className="relative flex h-7 items-center gap-[2.5px] rounded-[4px] outline-offset-4 outline-[var(--focus-ring)] has-[:focus-visible]:outline-2">
+    <span className="relative flex h-7 max-w-full shrink-0 items-center gap-[2.5px] overflow-hidden rounded-[4px] outline-offset-4 outline-[var(--focus-ring)] has-[:focus-visible]:outline-2">
       {measureBars(props.waveform).map(({ index, height }) => (
         <span
           key={index}
@@ -51,6 +56,32 @@ function VoiceBars(props: {
         onChange={(event) => props.onSeek(event.currentTarget.valueAsNumber)}
         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
       />
+    </span>
+  );
+}
+
+function VoiceFileActions(props: { readonly itemId: string; readonly sound: AttachmentView }) {
+  const { itemId, sound } = props;
+  const isDownloading = useFileTransfer({ itemId, partId: sound.id })?.state === "running";
+  if (!sound.isDownloaded) return null;
+  return (
+    <span className="flex items-center">
+      {isDesktopHost() && (
+        <IconButton
+          label={isDownloading ? "Wait for download to finish" : "Open in its app"}
+          disabled={isDownloading}
+          onClick={() =>
+            void openFile({ itemId, partId: sound.id }, "open").then((res) => {
+              if (!res.ok && res.isCancelled !== true) {
+                toast(res.error ?? "Could not open this audio");
+              }
+            })
+          }
+        >
+          <ExternalLink size={15} strokeWidth={1.75} />
+        </IconButton>
+      )}
+      <SaveFileButton itemId={itemId} file={sound} />
     </span>
   );
 }
@@ -97,7 +128,7 @@ export function VoiceMessage(props: {
   };
 
   return (
-    <div className="flex items-center gap-3 text-[13px] leading-5 text-ink-muted tabular-nums">
+    <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] leading-5 text-ink-muted tabular-nums">
       <audio
         ref={audioRef}
         src={toFileUrl(itemId, sound.id, "whole")}
@@ -143,6 +174,7 @@ export function VoiceMessage(props: {
       >
         {speed}×
       </button>
+      <VoiceFileActions itemId={itemId} sound={sound} />
     </div>
   );
 }

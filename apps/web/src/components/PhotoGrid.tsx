@@ -3,16 +3,21 @@ import { useState } from "react";
 
 import type { AttachmentView } from "@airdust/contracts";
 
-import { openExternalLink } from "../lib/desktopHost.ts";
-import { saveFile } from "../lib/fileTransfers.ts";
+import { isDesktopHost, openExternalLink } from "../lib/desktopHost.ts";
+import { openFile, saveFile } from "../lib/fileTransfers.ts";
 import { canShowWholePhoto, toFileUrl, toPhotoUrl } from "../lib/messageFiles.ts";
 import { MailImageLightbox } from "./MailImageLightbox.tsx";
 
 const TILE = { width: 150, height: 112 };
 const ALONE = { width: 360, height: 260, unknownWidth: 240, unknownHeight: 180, leastHeight: 40 };
 
-/** The room for a photo by itself, taken before it is here so nothing moves when it comes in. */
-function measureAlone({ width = 0, height = 0 }: AttachmentView) {
+interface PhotoSize {
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+}
+
+/** The room for a photo by itself, taken before it is here when its size is known. */
+function measureAlone({ width = 0, height = 0 }: PhotoSize) {
   if (width <= 0 || height <= 0) return { width: ALONE.unknownWidth, height: ALONE.unknownHeight };
   const scale = Math.min(1, ALONE.width / width, ALONE.height / height);
   return { width: width * scale, height: Math.max(ALONE.leastHeight, height * scale) };
@@ -30,6 +35,21 @@ async function saveOpenedPhoto(itemId: string, photo: AttachmentView): Promise<v
   }
 }
 
+async function openOpenedPhoto(itemId: string, photo: AttachmentView): Promise<void> {
+  const res = await openFile({ itemId, partId: photo.id }, "open");
+  if (!res.ok && res.isCancelled !== true) {
+    toast(res.error ?? "Could not open this photo");
+  }
+}
+
+function buildPhotoOpenAction(itemId: string, opened: AttachmentView): (() => void) | undefined {
+  if (opened.isDownloaded && isDesktopHost()) return () => void openOpenedPhoto(itemId, opened);
+  if (!opened.isDownloaded && opened.webUrl !== undefined) {
+    return () => openExternalLink(opened.webUrl ?? "");
+  }
+  return undefined;
+}
+
 /** The photos of a message side by side. Pressing one shows it large. */
 export function PhotoGrid(props: {
   readonly itemId: string;
@@ -37,12 +57,14 @@ export function PhotoGrid(props: {
   readonly onNotShown: (fileId: string) => void;
 }) {
   const { itemId, photos } = props;
+  const [loadedSizes, setLoadedSizes] = useState<Readonly<Record<string, PhotoSize>>>({});
   const [openedId, setOpenedId] = useState<string>();
   const [wholeIds, setWholeIds] = useState<ReadonlySet<string>>(new Set());
   const opened = photos.find((photo) => photo.id === openedId);
   const [first] = photos;
   const isAlone = photos.length === 1 && first !== undefined;
-  const tile = isAlone ? measureAlone(first) : TILE;
+  const isSizeKnown = first?.width !== undefined && first.height !== undefined;
+  const tile = isAlone ? measureAlone(isSizeKnown ? first : (loadedSizes[first.id] ?? {})) : TILE;
   const columns = countColumns(photos.length);
 
   const handleTileError = (photo: AttachmentView) => {
@@ -81,6 +103,14 @@ export function PhotoGrid(props: {
             alt=""
             loading="lazy"
             decoding="async"
+            onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+              if (naturalWidth <= 0 || naturalHeight <= 0) return;
+              setLoadedSizes((prev) => {
+                const cur = prev[photo.id];
+                if (cur?.width === naturalWidth && cur.height === naturalHeight) return prev;
+                return { ...prev, [photo.id]: { width: naturalWidth, height: naturalHeight } };
+              });
+            }}
             onError={() => handleTileError(photo)}
             className="h-full w-full object-cover transition-opacity duration-150 group-hover/photo:opacity-88"
           />
@@ -88,6 +118,7 @@ export function PhotoGrid(props: {
       ))}
       {opened !== undefined && (
         <MailImageLightbox
+          itemId={itemId}
           src={
             wholeIds.has(opened.id)
               ? toFileUrl(itemId, opened.id, "whole")
@@ -95,11 +126,7 @@ export function PhotoGrid(props: {
           }
           att={opened}
           onSave={opened.isDownloaded ? () => void saveOpenedPhoto(itemId, opened) : undefined}
-          onOpenExternal={
-            !opened.isDownloaded && opened.webUrl !== undefined
-              ? () => openExternalLink(opened.webUrl ?? "")
-              : undefined
-          }
+          onOpenExternal={buildPhotoOpenAction(itemId, opened)}
           onClose={() => setOpenedId(undefined)}
         />
       )}
