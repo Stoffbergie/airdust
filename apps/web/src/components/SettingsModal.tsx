@@ -1,5 +1,4 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { X } from "lucide-react";
 
 import type { SafetySwitches } from "@airdust/contracts";
 
@@ -9,8 +8,10 @@ import { SettingsFooter } from "./SettingsFooter.tsx";
 import { SettingsSafetySection } from "./SettingsSafetySection.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
 import { AppIconTile } from "./ui/app-icon-tile.tsx";
+import { CloseButton } from "./ui/close-button.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
 import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
+import { SettingGroup, SettingRow } from "./ui/setting-row.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
@@ -89,34 +90,22 @@ function SettingsBehaviorSection(props: {
   readonly onChangeLaunchAtLogin: (v: boolean) => void;
 }) {
   return (
-    <>
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">App behavior</div>
-      <div className="border-t border-hairline">
-        <div className="flex items-center justify-between gap-4 border-b border-hairline py-2.5">
-          <div>
-            <div className="text-[13.5px] font-medium text-ink">
-              Unload interface when window closes
-            </div>
-            <div className="text-[12px] text-ink-muted">
-              Keeps memory near zero while local search and agents stay ready
-            </div>
-          </div>
-          <ToggleSwitch
-            checked={props.unloadOnClose}
-            onChange={props.onChangeUnloadOnClose}
-            label="Unload interface when window closes"
-          />
-        </div>
-        <div className="flex items-center justify-between gap-4 py-2.5">
-          <span className="text-[13.5px] font-medium text-ink">Launch at login</span>
-          <ToggleSwitch
-            checked={props.launchAtLogin}
-            onChange={props.onChangeLaunchAtLogin}
-            label="Launch at login"
-          />
-        </div>
-      </div>
-    </>
+    <SettingGroup heading="This Mac">
+      <SettingRow name="Open at login">
+        <ToggleSwitch
+          checked={props.launchAtLogin}
+          onChange={props.onChangeLaunchAtLogin}
+          label="Open at login"
+        />
+      </SettingRow>
+      <SettingRow name="Free up memory when the window is closed">
+        <ToggleSwitch
+          checked={props.unloadOnClose}
+          onChange={props.onChangeUnloadOnClose}
+          label="Free up memory when the window is closed"
+        />
+      </SettingRow>
+    </SettingGroup>
   );
 }
 
@@ -129,14 +118,7 @@ export function SettingsModal(props: SettingsModalProps) {
     <OverlayShell onClose={props.onClose} title="Settings" widthClass="w-[600px]">
       <header className="flex h-[50px] shrink-0 items-center justify-between border-b border-hairline pr-3.5 pl-5">
         <span className="text-[14.5px] font-semibold text-ink">Settings</span>
-        <button
-          type="button"
-          onClick={props.onClose}
-          aria-label="Close settings"
-          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-[var(--toolbar-icon)] transition-colors hover:bg-surface-selected hover:text-ink"
-        >
-          <X size={15} strokeWidth={2} />
-        </button>
+        <CloseButton label="Close settings" onClick={props.onClose} />
       </header>
 
       <div className="flex flex-1 flex-col overflow-y-auto px-5 pt-4 pb-3">

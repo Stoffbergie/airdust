@@ -11,7 +11,7 @@ export function looksStyledHtml(html: string): boolean {
 
 function buildFrameDocument(html: string, isDarkHost: boolean): string {
   const useLightCard = !isDarkHost || looksStyledHtml(html);
-  const bg = useLightCard ? "#ffffff" : "transparent";
+  const bg = isDarkHost && useLightCard ? "#ffffff" : "transparent";
   const fg = useLightCard ? "#18181b" : "#f4f4f6";
   const linkColor = useLightCard ? "#2563eb" : "#60a5fa";
   const colorScheme = useLightCard ? "light" : "dark";

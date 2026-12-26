@@ -45,7 +45,7 @@ export function CustomSelect({
         <SelectTrigger
           ref={triggerRef}
           aria-label={ariaLabel}
-          className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] border border-hairline-strong bg-surface-subtle px-2.5 py-1.5 text-left text-[12.5px] text-ink transition-colors hover:bg-surface-hover"
+          className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] bg-soft px-[13px] py-2 text-left text-[13.5px] font-medium text-ink transition-colors hover:bg-soft-strong"
         >
           <span className="inline-flex min-w-0 items-center gap-2">
             {selected?.colorDot !== undefined && (
@@ -73,7 +73,7 @@ export function CustomSelect({
           align="start"
           sideOffset={4}
           collisionPadding={8}
-          className="airdust-no-drag airdust-popover-enter z-[70] max-h-[220px] min-w-[max(var(--anchor-width,160px),160px)] overflow-y-auto rounded-[9px] border border-hairline bg-[var(--sheet-canvas)] p-1 text-ink shadow-[var(--shadow-popover)] outline-none"
+          className="airdust-no-drag airdust-popover-enter airdust-pop z-[70] max-h-[260px] min-w-[max(var(--anchor-width,160px),160px)] overflow-y-auto p-[5px] outline-none"
         >
           {options.map((opt) => {
             const isSelected = opt.value === value;
@@ -81,10 +81,10 @@ export function CustomSelect({
               <SelectItem
                 key={opt.value}
                 value={opt.value}
-                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors outline-none data-[highlighted]:bg-surface-hover data-[highlighted]:text-ink ${
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-left text-[13.5px] transition-colors outline-none data-[highlighted]:bg-soft data-[highlighted]:text-ink ${
                   isSelected
-                    ? "bg-surface-selected font-medium text-ink"
-                    : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                    ? "font-medium text-ink"
+                    : "text-ink-secondary hover:bg-soft hover:text-ink"
                 }`}
               >
                 <span className="inline-flex min-w-0 items-center gap-2">

@@ -7,6 +7,7 @@ import {
   separatePastedRecipients,
 } from "../lib/recipientInput.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
+import { PickRow } from "./ui/pick-row.tsx";
 
 const MAX_SUGGESTIONS = 4;
 const COMPLETE_ADDRESS_RE = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
@@ -108,23 +109,15 @@ export function ComposeRecipientRow(props: {
         {props.children}
       </div>
       {matches.length > 0 && (
-        <div className="absolute right-5 left-[72px] z-20 mt-1 overflow-hidden rounded-[9px] border border-hairline-strong bg-[var(--sheet-canvas)] shadow-[var(--shadow-popover)]">
+        <div className="airdust-pop absolute right-5 left-[72px] z-20 mt-1 overflow-hidden p-[5px]">
           {matches.map((contact, idx) => (
-            <button
+            <PickRow
               key={contact.id}
-              type="button"
-              tabIndex={-1}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                choose(contact);
-              }}
-              className={`flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[12.5px] ${
-                idx === activeIdx ? "bg-surface-selected" : "hover:bg-surface-hover"
-              }`}
-            >
-              <span className="font-medium text-ink">{contact.name}</span>
-              <span className="text-ink-muted">{contact.email}</span>
-            </button>
+              label={contact.name}
+              note={contact.email}
+              isActive={idx === activeIdx}
+              onPick={() => choose(contact)}
+            />
           ))}
         </div>
       )}

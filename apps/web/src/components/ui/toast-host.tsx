@@ -47,31 +47,31 @@ function HostedToast({ entry }: { readonly entry: ToastData<ReactNode> }) {
   return (
     <Toast
       ref={toastRef}
-      className="airdust-popover-enter pointer-events-none flex items-center gap-3 rounded-[10px] border border-hairline-strong bg-ink px-3.5 py-2 text-[12.5px] font-medium text-[var(--sheet-canvas)] shadow-[var(--shadow-popover)]"
+      className="airdust-toast-enter pointer-events-none flex min-h-[42px] items-center gap-3.5 rounded-[21px] bg-accent py-1.5 pr-[18px] pl-[18px] text-[14px] font-medium text-accent-fg shadow-[var(--shadow-toast)] has-[button]:pr-2"
     >
       <div className="flex flex-col [overflow-wrap:anywhere]">
-        <ToastTitle className="leading-4 font-medium" />
-        <ToastDescription className="text-[11.5px] opacity-80" />
+        <ToastTitle className="leading-5 font-medium" />
+        <ToastDescription className="text-[12.5px] leading-[17px] opacity-75" />
       </div>
       {entry.action !== undefined && (
-        <ToastAction className="pointer-events-auto cursor-pointer rounded-[6px] bg-white/14 px-2 py-0.5 text-[12px] font-semibold hover:bg-white/22" />
+        <ToastAction className="pointer-events-auto h-7 shrink-0 cursor-pointer rounded-full bg-[color-mix(in_oklab,var(--accent-fg)_18%,transparent)] px-3 text-[13px] font-semibold hover:bg-[color-mix(in_oklab,var(--accent-fg)_28%,transparent)]" />
       )}
     </Toast>
   );
 }
 
 /**
- * Toasts below the headers and in front of everything. Only the button of a toast takes clicks, the
- * rest go to what is under it.
+ * What just happened, as a dark pill over the open item, with Undo when there is one. In front of
+ * everything. Only the button of a toast takes clicks, the rest go to what is under it.
  */
 export function ToastHost() {
   return (
     <ToastRegion
-      side="top"
+      side="bottom"
       align="center"
       maxVisible={3}
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 top-[62px] mx-auto flex w-fit max-w-[calc(100vw-24px)] translate-none flex-col items-center gap-2"
+      className="airdust-toasts pointer-events-none fixed mx-auto flex w-fit translate-none flex-col items-center gap-2"
     >
       {(entry) => <HostedToast key={entry.id} entry={entry} />}
     </ToastRegion>
