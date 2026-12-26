@@ -38,10 +38,12 @@ function changeText(draft: MeetingDraft, subject: DraftSubject): string {
 }
 
 /** Says when the text does not go with the time that was picked again after it was written. */
-export function describeOldWords({ text, words, earlierWords }: MeetingDraft): string | undefined {
+export function describeOldWords(draft: MeetingDraft): string | undefined {
+  const { text, suggestedText, words, earlierWords } = draft;
   if (earlierWords === undefined) return undefined;
+  const ownWords = text.replace(suggestedText, "");
   const current = new Set(Object.values(words));
-  const old = earlierWords.find((word) => text.includes(word) && !current.has(word));
+  const old = earlierWords.find((word) => ownWords.includes(word) && !current.has(word));
   if (old !== undefined) return `Your words still say ${old}`;
   return text.includes(words.askedTime) ? undefined : `Your words do not say ${words.askedTime}`;
 }

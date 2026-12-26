@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { formatClock } from "@airdust/shared/inboxTime";
+
 import { findEventColor } from "../lib/calendarColors.ts";
 import { findClashAt, measureMinutes, toHour } from "../lib/meetingAsk.ts";
 import { describeOldWords, type MeetingDraft } from "../lib/meetingDraft.ts";
@@ -54,8 +56,8 @@ function findBlocker(props: MeetingQuestionProps): ReactNode {
     return <PickAgainLine {...props} reason="The meeting moved" />;
   }
   if (draft.startAt <= clock.nowMs) {
-    const hour = toHour(horizon, props.target.startHour, draft.startAt);
-    return <PickAgainLine {...props} reason={`${formatHourOfDay(hour)} has passed`} />;
+    const time = formatClock(draft.startAt, clock.useUtc);
+    return <PickAgainLine {...props} reason={`${time} has passed`} />;
   }
   if (draft.routeId !== route.id) {
     return (

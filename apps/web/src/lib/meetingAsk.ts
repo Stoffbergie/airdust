@@ -22,6 +22,8 @@ export interface QuestionWords {
   readonly askedTime: string;
   readonly meetingTime: string;
   readonly day: string;
+  /** Whose clock the times are on. */
+  readonly clock: string;
 }
 
 /** The moment that an hour of the day stands for, on the day of the meeting. */
@@ -59,6 +61,7 @@ export function nameTimes(
     askedTime: formatHourOfDay(hours.to),
     meetingTime: formatHourOfDay(hours.from),
     day: nameDay(startAt, useUtc),
+    clock: nameClock(startAt, useUtc),
   };
 }
 
@@ -67,13 +70,8 @@ function writeTimes({ askedTime, meetingTime }: QuestionWords): string {
 }
 
 /** Writes the question that the person can change before it goes out. */
-export function writeQuestion(
-  meeting: RsvpHorizonView,
-  words: QuestionWords,
-  useUtc: boolean,
-): string {
-  const clock = nameClock(meeting.startAt, useUtc);
-  return `Hi ${nameOrganizer(meeting)}, could we move ${meeting.title} on ${words.day} to ${writeTimes(words)} (${clock})? That works better for me.`;
+export function writeQuestion(meeting: RsvpHorizonView, words: QuestionWords): string {
+  return `Hi ${nameOrganizer(meeting)}, could we move ${meeting.title} on ${words.day} to ${writeTimes(words)} (${words.clock})? That works better for me.`;
 }
 
 /** Puts the new times in a question, but only where they still stand as they were filled in. */

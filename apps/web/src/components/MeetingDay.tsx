@@ -107,7 +107,7 @@ export function MeetingDay(props: MeetingDayProps) {
       meetingStartAt: horizon.startAt,
       startAt: toStartAt(horizon, target.startHour, hour),
       routeId,
-      suggestedText: writeQuestion(horizon, words, useUtc),
+      suggestedText: writeQuestion(horizon, words),
       words,
     };
   };
