@@ -7,6 +7,13 @@ export interface AssistantClient {
   readonly connectionName: string;
 }
 
+/** What the person chose for a new connection. */
+export interface AgentRequest {
+  readonly clientLabel: string;
+  readonly accountIds: ReadonlyArray<string>;
+  readonly canDraft: boolean;
+}
+
 const CLAUDE_DESKTOP = "Claude Desktop";
 const CODEX = "Codex";
 
@@ -14,7 +21,7 @@ const CODEX = "Codex";
 export const ASSISTANT_CLIENTS: readonly [AssistantClient, ...Array<AssistantClient>] = [
   { icon: "claude", label: CLAUDE_DESKTOP, connectionName: CLAUDE_DESKTOP },
   { icon: "codex", label: CODEX, connectionName: CODEX },
-  { icon: "other", label: "Another assistant", connectionName: "Local assistant" },
+  { icon: "other", label: "Another app", connectionName: "Local assistant" },
 ];
 
 /** Instructions and the exact text to paste for one assistant. */

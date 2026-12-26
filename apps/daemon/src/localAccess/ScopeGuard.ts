@@ -173,7 +173,8 @@ export function executeScopedLocalCall(options: {
     return {
       ok: false,
       code: "forbidden",
-      message: "This connection may only read. The person has not let it write drafts.",
+      message:
+        "This connection may only read. The person can let it write drafts in Airdust, Agents.",
     };
   }
   const outcome = operation(scoped, options.params);
