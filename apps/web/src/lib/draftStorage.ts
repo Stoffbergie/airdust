@@ -66,3 +66,13 @@ export function listSavedKeys(prefix: string): ReadonlyArray<string> {
   }
   return [...new Set([...stored, ...memory.keys()])].filter((key) => key.startsWith(prefix));
 }
+
+/** Lists the attachment ids held inside messages waiting to be handed to the daemon. */
+export function listWaitingFileIds(): ReadonlyArray<string> {
+  return listSavedKeys("waiting:").flatMap((key) =>
+    parseSaved<ReadonlyArray<{ readonly attachments?: ReadonlyArray<{ readonly id: string }> }>>(
+      readRaw(key),
+      [],
+    ).flatMap(({ attachments = [] }) => attachments.map((file) => file.id)),
+  );
+}

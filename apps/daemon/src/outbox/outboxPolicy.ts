@@ -4,7 +4,12 @@ import { joinWritten, readPlainText } from "@airdust/shared/writtenText";
 
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { type OutgoingFile, parseOutgoingFiles } from "./outgoingFiles.ts";
+import {
+  type FileToSend,
+  type OutgoingFile,
+  parseOutgoingFiles,
+  readOutgoingFiles,
+} from "./outgoingFiles.ts";
 import { toReplySubject } from "./replyContext.ts";
 import { readWritten } from "./writtenContent.ts";
 
@@ -15,6 +20,25 @@ export interface ClaimedOutboxRow {
   readonly accountAddress: string;
   readonly kind: string;
   readonly payload: Record<string, unknown>;
+}
+
+/** A claimed chat message with the contents of its files, when it has any. */
+export interface ChatOutboxMessage extends ClaimedOutboxRow {
+  readonly files?: ReadonlyArray<FileToSend> | undefined;
+}
+
+/** Loads the files of a claimed chat message, or returns nothing when one of them is gone. */
+export function readChatMessage(
+  row: ClaimedOutboxRow,
+  dataDir: string,
+): ChatOutboxMessage | undefined {
+  const files = parseOutgoingFiles(row.payload["attachments"]);
+  if (files.length === 0) return row;
+  try {
+    return { ...row, files: readOutgoingFiles(dataDir, files) };
+  } catch {
+    return undefined;
+  }
 }
 
 /** Terminal delivery status returned by mail or chat outbound send adapters. */

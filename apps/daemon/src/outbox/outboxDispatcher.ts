@@ -15,10 +15,12 @@ import {
 import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
 import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
+import { IN_ORDER_SQL, inLaneSql, type OutboxLane } from "./outboxLanes.ts";
 import {
   buildMailRequestFromOutbox,
   type ClaimedOutboxRow,
   type OutboxDeliveryOutcome,
+  readChatMessage,
 } from "./outboxPolicy.ts";
 import { sendsAtSql } from "./sendGrace.ts";
 import { findRefusal, watchPermission } from "./sendPermission.ts";
@@ -46,6 +48,10 @@ export interface OutboxDispatchOptions {
   readonly heldChatSources?: HeldChats | undefined;
   readonly isOffline?: (() => boolean) | undefined;
   readonly checkMail?: MailAnswer | undefined;
+  /** Which messages to send. All of them when left out. */
+  readonly lane?: OutboxLane | undefined;
+  /** Told each time a message leaves the queue for good, which others may have waited for. */
+  readonly onSettled?: (() => void) | undefined;
 }
 
 interface RawOutboxRow extends OutboxPlace {
@@ -80,7 +86,7 @@ function failPreClaimRow(
   row: RawOutboxRow,
   payload: Record<string, unknown>,
   reason: string,
-): undefined {
+): "refused" {
   markOutboxTerminal(store, {
     id: row.id,
     state: "failed",
@@ -98,7 +104,7 @@ function failPreClaimRow(
     },
     { status: "failed", reason },
   );
-  return undefined;
+  return "refused";
 }
 
 function tryClaimCandidate(
@@ -106,7 +112,7 @@ function tryClaimCandidate(
   row: RawOutboxRow,
   options: OutboxDispatchOptions,
   waiting: ReturnType<typeof listWaitingConversations>,
-): ClaimedOutboxRow | undefined {
+): ClaimedOutboxRow | "refused" | undefined {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   if (waitWithConversation(store, { ...row, payload }, waiting)) return undefined;
   const refusal = findRefusal(store, { accountId: row.account_id, kind: row.kind, payload });
@@ -131,12 +137,15 @@ function tryClaimCandidate(
   };
 }
 
-/** Claims the oldest message that may go out. */
+/**
+ * Claims the oldest message that may go out, leaving out accounts that could not be reached. Says
+ * so when it only refused some, as others may have waited for those.
+ */
 function claimNextEligibleRow(
   store: StoreDb,
   options: OutboxDispatchOptions,
   unreachedAccountIds: ReadonlySet<string>,
-): ClaimedOutboxRow | undefined {
+): ClaimedOutboxRow | "refused" | undefined {
   const nowMs = options.nowMs ?? Date.now();
   return store.transaction(() => {
     if (!store.allowSend || options.isOffline?.() === true) {
@@ -148,32 +157,38 @@ function claimNextEligibleRow(
        FROM outbox
        WHERE state = 'pending_undo' AND ${sendsAtSql(options.undoGraceMs)} <= ? ${withoutHeld(options.heldChatSources)}
          AND account_id NOT IN (SELECT value FROM json_each(?)) AND ${IS_LOOKED_AT_SQL}
+         ${inLaneSql(options.lane)} ${IN_ORDER_SQL}
        ORDER BY created_at ASC, rowid ASC`,
       nowMs,
       JSON.stringify([...unreachedAccountIds]),
     );
     const waiting = listWaitingConversations(store);
+    let hasRefused = false;
     for (const row of candidates) {
       const next = tryClaimCandidate(store, row, options, waiting);
-      if (next !== undefined) {
+      if (next === "refused") {
+        hasRefused = true;
+      } else if (next !== undefined) {
         store.bumpRevision();
         return next;
       }
     }
-    return undefined;
+    return hasRefused ? "refused" : undefined;
   });
 }
 
-function deliverChatRow(
+async function deliverChatRow(
   store: StoreDb,
   row: ClaimedOutboxRow,
   options: OutboxDispatchOptions,
 ): Promise<OutboxDeliveryOutcome> {
   if (options.chatSender !== undefined) return options.chatSender(row);
+  const message = readChatMessage(row, options.dataDir);
+  if (message === undefined) return { status: "failed", reason: "error:file_missing" };
   const findRefusal = watchPermission(store, row, options.isOffline);
-  if (row.accountId.startsWith("teams:")) return sendTeamsOutboxRow(store, row, { findRefusal });
-  if (row.accountId.startsWith("slack:")) return sendSlackOutboxRow(store, row, { findRefusal });
-  return Promise.resolve({ status: "failed", reason: "error:transport_unavailable" });
+  if (row.accountId.startsWith("teams:")) return sendTeamsOutboxRow(store, message, findRefusal);
+  if (row.accountId.startsWith("slack:")) return sendSlackOutboxRow(store, message, findRefusal);
+  return { status: "failed", reason: "error:transport_unavailable" };
 }
 
 function buildRequestOrError(
@@ -273,8 +288,10 @@ export async function dispatchPendingOutbox(
 
   while (countDone() < MAX_BATCH_PER_TICK) {
     const row = claimNextEligibleRow(store, options, unreachedAccountIds);
-    if (row === undefined) {
-      break;
+    if (row === undefined) break;
+    if (row === "refused") {
+      options.onSettled?.();
+      continue;
     }
     claimed += 1;
     const { sendingStops } = store;
@@ -285,35 +302,7 @@ export async function dispatchPendingOutbox(
       continue;
     }
     done[persistDeliveryOutcome(store, row, outcome)] += 1;
+    options.onSettled?.();
   }
   return { claimed, ...done, hasMore: countDone() === MAX_BATCH_PER_TICK };
-}
-
-/** Reconciles `uncertain` mail outbox rows to `confirmed` if Sent contains their stamped Message-ID. */
-export function reconcileUncertainMailOutbox(
-  store: StoreDb,
-  hasSentCopy: (messageId: string) => boolean | undefined,
-): number {
-  const rows = sqlAll<{ readonly id: string; readonly payload_json: string }>(
-    store.db,
-    `SELECT id, payload_json FROM outbox
-     WHERE state = 'uncertain' AND kind IN ('mail_new', 'mail_reply', 'agent_draft_approve')`,
-  );
-  let reconciled = 0;
-  for (const row of rows) {
-    const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
-    const messageId = typeof payload["messageId"] === "string" ? payload["messageId"] : "";
-    if (messageId.length > 0 && hasSentCopy(messageId) === true) {
-      store.db
-        .prepare(
-          `UPDATE outbox SET state = 'confirmed', provider_ref = ?, updated_at = ? WHERE id = ? AND state = 'uncertain'`,
-        )
-        .run(messageId, Date.now(), row.id);
-      reconciled += 1;
-    }
-  }
-  if (reconciled > 0) {
-    store.bumpRevision();
-  }
-  return reconciled;
 }

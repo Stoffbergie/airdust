@@ -29,6 +29,7 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
     );
   }
   const failureTone = delivery.state === "failed" ? "text-danger" : "text-ink-secondary";
+  const isUncertainFiles = delivery.state === "uncertain" && msg.attachments.length > 0;
   return (
     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] leading-5 text-ink-muted">
       <span>
@@ -40,17 +41,21 @@ export function ChatDeliveryNote({ msg }: { readonly msg: ChatEntry }) {
       <button
         type="button"
         className={NOTE_ACTION}
-        onClick={() => void sendChatMessageAgain(outboxId, draftKey)}
+        onClick={() =>
+          void sendChatMessageAgain(outboxId, draftKey, { canUndo: !isUncertainFiles })
+        }
       >
         Send again
       </button>
-      <button
-        type="button"
-        className={NOTE_ACTION}
-        onClick={() => void takeBackChatMessage(outboxId, draftKey)}
-      >
-        Edit
-      </button>
+      {!isUncertainFiles && (
+        <button
+          type="button"
+          className={NOTE_ACTION}
+          onClick={() => void takeBackChatMessage(outboxId, draftKey)}
+        >
+          Edit
+        </button>
+      )}
     </div>
   );
 }

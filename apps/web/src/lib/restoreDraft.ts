@@ -6,6 +6,7 @@ import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 import { type DraftText, joinDraftTexts } from "./draftText.ts";
 import {
   type CancelledMail,
+  EMPTY_REPLY,
   isStarted,
   type PreparedEmail,
   readEmails,
@@ -17,6 +18,22 @@ import {
   saveReply,
   toEmailDraft,
 } from "./savedDrafts.ts";
+import type { AttachedFileItem } from "./workspaceTypes.ts";
+
+export const MAX_MERGED_BYTES = 20 * 1024 * 1024;
+
+export function totalFileBytes(files: ReadonlyArray<AttachedFileItem>): number {
+  return files.reduce((sum, file) => sum + file.sizeBytes, 0);
+}
+
+function appendSetAside(
+  head: SavedReply | undefined,
+  tail: SavedReply | undefined,
+): SavedReply | undefined {
+  if (head === undefined) return tail;
+  if (tail === undefined) return head;
+  return { ...head, setAside: appendSetAside(head.setAside, tail) };
+}
 
 /** Whether two replies answer the same message and people, so that their texts may be joined. */
 function isSameReply(a: SavedReply, b: SavedReply): boolean {
@@ -44,14 +61,65 @@ function restoreEmail(mail: PreparedEmail): SavedEmail {
   return email;
 }
 
+function mustKeepSeparate(
+  message: {
+    readonly id?: string | undefined;
+    readonly setAside?: SavedReply | undefined;
+  },
+  msgFiles: ReadonlyArray<AttachedFileItem>,
+  current: SavedReply,
+): boolean {
+  if (!isStarted(current)) return false;
+  if (message.setAside !== undefined) return true;
+  if (message.id !== undefined && msgFiles.length > 0) return true;
+  return (
+    msgFiles.length > 0 &&
+    current.attachments.length > 0 &&
+    totalFileBytes([...msgFiles, ...current.attachments]) > MAX_MERGED_BYTES
+  );
+}
+
 /**
- * Puts text back in the box it was written in, in front of any text typed since. The id it had
- * keeps it from being posted twice when the answer to sending it got lost.
+ * Puts a text and its files back in the box it was written in, in front of any typed since. The id
+ * it had keeps it from being posted twice when the answer to sending it got lost.
  */
-export function restoreChatText(key: string, text: DraftText, id?: string): void {
+export function restoreChatText(
+  key: string,
+  message: DraftText & {
+    readonly id?: string | undefined;
+    readonly attachments?: ReadonlyArray<AttachedFileItem> | undefined;
+    readonly setAside?: SavedReply | undefined;
+  },
+): void {
   const current = readReply(key);
-  const joined = joinDraftTexts([text, current], "plain");
-  saveReply(key, { ...current, ...joined, id: id ?? current.id, isSuggested: undefined });
+  const nextId = message.id ?? current.id;
+  const previousIds =
+    current.id !== undefined && current.id !== nextId
+      ? [...(current.previousIds ?? []), current.id]
+      : current.previousIds;
+  const msgFiles = message.attachments ?? [];
+  if (mustKeepSeparate(message, msgFiles, current)) {
+    const setAside = appendSetAside(message.setAside, current);
+    saveReply(key, {
+      ...EMPTY_REPLY,
+      ...message,
+      attachments: msgFiles,
+      id: message.id,
+      isSuggested: undefined,
+      setAside,
+    });
+    return;
+  }
+  const joined = joinDraftTexts([message, current], "plain");
+  saveReply(key, {
+    ...current,
+    ...joined,
+    attachments: [...msgFiles, ...current.attachments],
+    id: nextId,
+    previousIds,
+    isSuggested: undefined,
+    setAside: appendSetAside(message.setAside, current.setAside),
+  });
 }
 
 function mergeSameReply(key: string, current: SavedReply, cancelled: SavedReply): void {

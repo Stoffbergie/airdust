@@ -1,3 +1,4 @@
+import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import type { MessageText } from "../outbox/writtenContent.ts";
 import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
 import {
@@ -32,6 +33,7 @@ export interface QueuedChatRow {
   readonly state: string;
   readonly body: string;
   readonly written: string | null;
+  readonly fileIds: string | null;
   readonly channelId: string | null;
   readonly meetingAsk: string | null;
   readonly isChanged: number;
@@ -97,6 +99,7 @@ export function findQueuedChatMessage(
   sendId: string,
   options: MessageText & {
     readonly channelId: string;
+    readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
     readonly meetingAsk?: MeetingAskDetails | undefined;
   },
   cancel: CancelStagedChat,
@@ -106,6 +109,8 @@ export function findQueuedChatMessage(
     `SELECT op_id AS itemId, id AS outboxId, state, ${IS_CHANGED_SQL} AS isChanged,
        json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.body', '$.body')) AS body,
        json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.written', '$.written')) AS written,
+       (SELECT group_concat(json_extract(value, '$.id'))
+        FROM json_each(payload_json, '$.attachments')) AS fileIds,
        json_extract(payload_json, '$.channelId') AS channelId,
        json_extract(payload_json, '$.meetingAsk') AS meetingAsk,
        json_extract(payload_json, '$.mayHaveBeenSent') AS mayHaveBeenSent
@@ -118,10 +123,12 @@ export function findQueuedChatMessage(
   );
   const written = options.written === undefined ? null : JSON.stringify(options.written);
   const meetingAsk = options.meetingAsk === undefined ? null : JSON.stringify(options.meetingAsk);
+  const fileIds = (options.attachments ?? []).map(({ id }) => id).join(",");
   for (const queued of newestFirst) {
     const isSame =
       queued.body === options.body &&
       queued.written === written &&
+      (queued.fileIds ?? "") === fileIds &&
       queued.channelId === options.channelId &&
       queued.meetingAsk === meetingAsk;
     const match = matchQueuedChat(store, queued, isSame, cancel);

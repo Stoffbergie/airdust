@@ -6,8 +6,10 @@ import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
 import { UncertainMeetingCheck } from "../adapters/teams/teamsMeetingCheck.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { ConversationLooks } from "../outbox/ConversationLooks.ts";
-import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
+import { dispatchPendingOutbox } from "../outbox/outboxDispatcher.ts";
+import type { OutboxLane } from "../outbox/outboxLanes.ts";
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
+import { reconcileUncertainMailOutbox } from "../outbox/reconcileUncertainMail.ts";
 import { nextSendAt } from "../outbox/sendGrace.ts";
 import { holdForNetwork } from "../outbox/waitingForNetwork.ts";
 import { hasQueuedMail, stopWaitingForMail } from "../outbox/waitingMail.ts";
@@ -16,6 +18,7 @@ import type { Connectivity } from "./Connectivity.ts";
 import { MailTriageWriteback } from "./MailTriageWriteback.ts";
 
 const SWEEP_MARGIN_MS = 50;
+const OTHER_LANE = { with_files: "without_files", without_files: "with_files" } as const;
 
 /** Coordinates gated native Mail writeback and single-dispatcher outbox delivery. */
 export class WritebackCoordinator {
@@ -29,8 +32,10 @@ export class WritebackCoordinator {
   readonly mailTriage: MailTriageWriteback;
   private readonly looks: ConversationLooks;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
-  private outboxInFlight = false;
-  private outboxAskedAgain = false;
+  private readonly lanes: Record<OutboxLane, { isBusy: boolean; isAskedAgain: boolean }> = {
+    with_files: { isBusy: false, isAskedAgain: false },
+    without_files: { isBusy: false, isAskedAgain: false },
+  };
   private closed = false;
   private readonly store: StoreDb;
   private readonly mode: "live" | "local-fixtures";
@@ -76,17 +81,23 @@ export class WritebackCoordinator {
     this.mailAnswerCheck.askAgain();
   }
 
+  /** Sends what is due. Messages with files go on by themselves, so no other chat waits. */
   async runOutboxTick(): Promise<void> {
+    await Promise.all([this.runLane("with_files"), this.runLane("without_files")]);
+  }
+
+  private async runLane(name: OutboxLane): Promise<void> {
     if (this.closed || this.mode !== "live") return;
-    if (this.outboxInFlight) {
-      this.outboxAskedAgain = true;
+    const lane = this.lanes[name];
+    if (lane.isBusy) {
+      lane.isAskedAgain = true;
       return;
     }
-    this.outboxInFlight = true;
-    this.outboxAskedAgain = false;
+    lane.isBusy = true;
+    lane.isAskedAgain = false;
     try {
       this.connectivity.checkLink();
-      const before = this.store.revision;
+      let reported = this.store.revision;
       if (this.connectivity.isOffline() && !this.mailAnswerCheck.isQuiet) {
         stopWaitingForMail(this.store);
       }
@@ -101,16 +112,22 @@ export class WritebackCoordinator {
           heldChatSources: this.heldChatSources,
           checkMail: this.mailAnswerCheck.check,
           isOffline: () => this.connectivity.isOffline(),
+          lane: name,
+          onSettled: () => {
+            this.tellChanges(reported);
+            reported = this.store.revision;
+            void this.runLane(OTHER_LANE[name]);
+          },
         });
-        this.outboxAskedAgain ||= hasMore;
+        lane.isAskedAgain ||= hasMore;
       }
-      this.tellChanges(before);
+      this.tellChanges(reported);
       void this.checkMeetings();
     } catch {
       void 0;
     } finally {
-      this.outboxInFlight = false;
-      if (this.outboxAskedAgain) void this.runOutboxTick();
+      lane.isBusy = false;
+      if (lane.isAskedAgain) void this.runLane(name);
       else this.scheduleOutboxSweep();
     }
   }
@@ -131,7 +148,11 @@ export class WritebackCoordinator {
     if (this.closed || this.store.revision === revisionBefore) return;
     refreshInviteInbox(this.store, Date.now());
     this.onNotify();
-    removeUnusedFiles(this.store, this.dataDir);
+    try {
+      removeUnusedFiles(this.store, this.dataDir);
+    } catch (err) {
+      process.stderr.write(`[airdustd] could not clean unused files: ${String(err)}\n`);
+    }
   }
 
   /** Sends the next message once it can no longer be undone, or has it wait while offline. */

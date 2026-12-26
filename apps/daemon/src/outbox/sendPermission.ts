@@ -23,8 +23,8 @@ export function findRefusal(
 export type SendCheck = () => string | undefined;
 
 /**
- * Mail and a sign-in can take a while, so this is asked again right before a message is handed
- * over. One that is stopped by staying offline goes back to the queue.
+ * Mail, sign-ins, and file uploads can take a while, so this is asked again right before a message
+ * is handed over. One that is stopped by staying offline goes back to the queue.
  */
 export function watchPermission(
   store: StoreDb,

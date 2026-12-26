@@ -31,16 +31,25 @@ export function readUnsentState(isWaiting: number | null): UnsentState | undefin
 const FAILURE_REASONS: Record<string, string> = {
   account_disabled: "This account is turned off in Settings.",
   attachments_unsupported: "Files cannot be sent from here yet.",
+  blocked_file_type: "Files of this kind are not allowed here.",
+  file_missing: "One of its files is no longer available.",
+  file_type_not_allowed: "Files of this kind are not allowed here.",
+  file_upload_size_restricted: "One of its files is too large.",
+  file_uploads_disabled: "Files are not allowed here.",
+  file_uploads_except_images_disabled: "Only pictures are allowed here.",
   http_413: "The message is too long.",
   is_archived: "This channel is archived.",
   msg_too_long: "The message is too long.",
   not_in_channel: "You are not in this channel.",
   offline: "There is no connection.",
+  only_pictures: "Teams keeps files in SharePoint, so only pictures can be sent from here.",
   rate_limited: "Too many messages were sent at once.",
   restricted_action: "You are not allowed to post here.",
   sending_off: "Sending was turned off.",
   sign_in_failed: "Airdust could not sign in to Teams.",
   signed_out: "The sign-in has expired.",
+  storage_limit_reached: "The workspace has no room left for files.",
+  upload_failed: "A file could not be uploaded.",
 };
 
 const HELD_REASONS: Record<string, string> = {

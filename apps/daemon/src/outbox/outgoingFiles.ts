@@ -27,6 +27,11 @@ export interface OutgoingFile {
   readonly preview?: string | undefined;
 }
 
+/** A file saved for sending with its contents. */
+export interface FileToSend extends OutgoingFile {
+  readonly bytes: Uint8Array;
+}
+
 function outgoingDir(dataDir: string): string {
   return NodePath.join(dataDir, "outgoing-files");
 }
@@ -201,7 +206,7 @@ function assertFilesCanBeSent(dataDir: string, files: ReadonlyArray<OutgoingFile
   }
 }
 
-/** Reads the files of a mail being queued, refusing it when any of them could not be sent. */
+/** Reads the files of a message being queued, refusing it when any of them could not be sent. */
 export function requireOutgoingFiles(dataDir: string, raw: unknown): Array<OutgoingFile> {
   const files = parseOutgoingFiles(raw);
   if (Array.isArray(raw) && files.length !== raw.length) {
@@ -211,11 +216,11 @@ export function requireOutgoingFiles(dataDir: string, raw: unknown): Array<Outgo
   return files;
 }
 
-/** Loads the contents of a mail's files for sending. */
+/** Loads the contents of the files of a message for sending. */
 export function readOutgoingFiles(
   dataDir: string,
   files: ReadonlyArray<OutgoingFile>,
-): Array<OutgoingFile & { readonly bytes: Uint8Array }> {
+): Array<FileToSend> {
   assertFilesCanBeSent(dataDir, files);
   return files.map((file) => ({
     ...file,

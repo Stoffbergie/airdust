@@ -42,12 +42,13 @@ export function ReminderReply(props: ReminderReplyProps) {
       column={COLUMN}
       draftKey={draftKey}
       label={`Tell ${name}`}
+      accountId={origin.accountId}
       notice={heading}
       allowSend={actions.allowSend}
       onEnableSend={actions.onEnableSend}
-      onSend={(text, _recipients, _files, sendId) => {
+      onSend={(text, _recipients, attachments, sendId) => {
         onSent();
-        const message = { sendId, channelId, parentId, ...toSentText(text, "plain") };
+        const message = { sendId, channelId, parentId, ...toSentText(text, "plain"), attachments };
         return actions.onSendChat(message, draftKey);
       }}
     />

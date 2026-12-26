@@ -403,7 +403,8 @@ describe("Slack Enterprise Grid and multi-workspace Desktop syncing", () => {
         dataDir: dir,
         runner: NOOP_RUNNER,
         undoGraceMs: 0,
-        chatSender: (row) => sendSlackOutboxRow(store, row, { fetchImpl: mockFetch }),
+        chatSender: (row) =>
+          sendSlackOutboxRow(store, row, () => undefined, { fetchImpl: mockFetch }),
       });
       expect(dispatched.confirmed).toBe(1);
       expect(seenPostBodies[0]).toContain("team_id=T088ENG");

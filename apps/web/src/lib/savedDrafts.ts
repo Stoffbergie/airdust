@@ -6,7 +6,14 @@ import type { WrittenText } from "@airdust/contracts";
 
 import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
 import { isAttaching, isDraftSending } from "./draftActivity.ts";
-import { listSavedKeys, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
+import {
+  listSavedKeys,
+  listWaitingFileIds,
+  parseSaved,
+  readRaw,
+  subscribe,
+  writeRaw,
+} from "./draftStorage.ts";
 import { type DraftText, isSameDraftText } from "./draftText.ts";
 import { parseReminderDraftKey } from "./reminderDraftKey.ts";
 import type { AccountSummary, AttachedFileItem } from "./workspaceTypes.ts";
@@ -29,6 +36,8 @@ export interface MailPeople {
 export interface SavedReply extends DraftText {
   /** Names the reply, for files that arrive late and for sending it once. */
   readonly id?: string | undefined;
+  /** Earlier draft ids merged into this one so late uploads still land here. */
+  readonly previousIds?: ReadonlyArray<string> | undefined;
   readonly replyMode: ReplyMode;
   /** Who gets it when they were chosen one by one. */
   readonly people?: MailPeople | undefined;
@@ -106,7 +115,9 @@ export function readReply(key: string): SavedReply {
 
 /** Whether anything was written in a reply, a file that is still being attached included. */
 export function isStarted(reply: SavedReply): boolean {
-  const hasFiles = reply.attachments.length > 0 || isAttaching(reply.id ?? "");
+  const ids = [reply.id, ...(reply.previousIds ?? [])];
+  const hasFiles =
+    reply.attachments.length > 0 || ids.some((id) => id !== undefined && isAttaching(id));
   return reply.text.length > 0 || hasFiles;
 }
 
@@ -140,7 +151,7 @@ function addFilesToReply(
   id: string,
   files: ReadonlyArray<AttachedFileItem>,
 ): SavedReply {
-  if (reply.id === id) {
+  if (reply.id === id || reply.previousIds?.includes(id) === true) {
     return { ...reply, isSuggested: undefined, attachments: [...reply.attachments, ...files] };
   }
   const { setAside } = reply;
@@ -185,6 +196,15 @@ export function useSavedReply(key: string, openItemId?: string) {
     ...reply,
     update: (patch: Partial<SavedReply>) => {
       const reply = { ...readReply(key), ...patch, isSuggested: undefined };
+      if (
+        !isDraftSending(key) &&
+        !isTied(reply) &&
+        reply.setAside !== undefined &&
+        isTied(reply.setAside)
+      ) {
+        saveReply(key, reply.setAside);
+        return;
+      }
       const next = isStarted(reply) ? reply : { ...reply, ...NOT_FROM_OUTBOX };
       const answeredItemId = next.answeredItemId ?? (isTied(next) ? openItemId : undefined);
       saveReply(key, { ...next, answeredItemId });
@@ -196,7 +216,12 @@ export function useSavedReply(key: string, openItemId?: string) {
       const sentIds = new Set(sent.attachments.map((file) => file.id));
       const { text, written } = isSameDraftText(current, sent) ? EMPTY_REPLY : current;
       const attachments = current.attachments.filter((file) => !sentIds.has(file.id));
-      const ofSentReply = { id: undefined, withSignature: undefined, ...NOT_FROM_OUTBOX };
+      const ofSentReply = {
+        id: undefined,
+        previousIds: undefined,
+        withSignature: undefined,
+        ...NOT_FROM_OUTBOX,
+      };
       const rest = { ...current, ...ofSentReply, text, written, attachments };
       saveReply(key, isStarted(rest) ? rest : (current.setAside ?? EMPTY_REPLY));
     },
@@ -333,11 +358,11 @@ export function useKeepSavedFiles(isLoaded: boolean): void {
     if (!isLoaded) return;
     const { emails } = listDrafts();
     const mailKeys = listReplyIds().map((id) => `mail:${id}`);
-    const keys = [...mailKeys, ...listSavedKeys("reminder:")];
+    const keys = [...mailKeys, ...listSavedKeys("chat:"), ...listSavedKeys("reminder:")];
     const replies = keys.flatMap((key) => withSetAside(readReply(key)));
     const files = [...emails, ...replies].flatMap(({ attachments }) => attachments);
     const originals = emails.flatMap(({ original }) => original ?? []);
-    const ids = [...files, ...originals].map((file) => file.id);
+    const ids = [...[...files, ...originals].map((file) => file.id), ...listWaitingFileIds()];
     if (ids.length > 0) void callDaemonRpc("mail.keepFiles", { ids }).catch(() => undefined);
   }, [isLoaded]);
 }

@@ -100,11 +100,48 @@ export function reconcileChatOutboxItem(
     )
     .run(canonical.id, canonical.externalId, canonical.id, canonical.sentAtMs, itemId);
   store.db
+    .prepare(`UPDATE attachments SET item_id = ?, created_at = ? WHERE item_id = ?`)
+    .run(canonical.id, canonical.sentAtMs, itemId);
+  store.db
     .prepare(
       `UPDATE items SET reply_count = reply_count + 1
        WHERE id = (SELECT parent_item_id FROM items WHERE id = ?)`,
     )
     .run(canonical.id);
+}
+
+/** Lists the uploads an earlier try to send a message has kept. */
+export function readUploadedFiles(payload: Record<string, unknown>): Array<string> {
+  const ids = payload["uploadedFileIds"];
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+}
+
+/**
+ * Keeps which uploads belong to a message, before Slack shows it to anyone. Tells whether the
+ * message is still being sent, as it may have turned up in the conversation by now.
+ */
+export function rememberUploadedFiles(
+  store: StoreDb,
+  outboxId: string,
+  fileIds: ReadonlyArray<string>,
+): boolean {
+  const kept = store.db
+    .prepare(
+      `UPDATE outbox SET payload_json = json_set(payload_json, '$.uploadedFileIds', json(?))
+       WHERE id = ? AND state = 'dispatching'`,
+    )
+    .run(JSON.stringify(fileIds), outboxId);
+  return kept.changes > 0;
+}
+
+/** Drops saved Slack upload ids once Slack definitively rejected sharing them. */
+export function clearUploadedFiles(store: StoreDb, outboxId: string): void {
+  store.db
+    .prepare(
+      `UPDATE outbox SET payload_json = json_remove(payload_json, '$.uploadedFileIds')
+       WHERE id = ? AND state = 'dispatching'`,
+    )
+    .run(outboxId);
 }
 
 const OLD_SEND_MARGIN_MS = 2 * 60_000;
@@ -121,7 +158,73 @@ function isOldSend(
 ): boolean {
   if (row.is_old !== 1) return false;
   if (Math.abs(message.createdAtMs - row.created_at) > OLD_SEND_MARGIN_MS) return false;
-  return readLetters(message.bodyText) === readLetters(row.body);
+  const expected = readLetters(row.body);
+  return expected.length > 0 && readLetters(message.bodyText) === expected;
+}
+
+interface ArrivedChatMessage {
+  readonly externalId: string;
+  readonly clientMessageId?: string | undefined;
+  readonly parentExternalId?: string | undefined;
+  readonly senderSubjectId: string;
+  readonly bodyText: string;
+  readonly createdAtMs: number;
+  readonly files: ReadonlyArray<{ readonly externalId: string }>;
+}
+
+interface UnsettledChatRow {
+  readonly id: string;
+  readonly op_id: string;
+  readonly is_old: number;
+  readonly body: string;
+  readonly created_at: number;
+  readonly uploaded_ids: string | null;
+  readonly parent_item_id: string | null;
+  readonly parent_external_id: string | null;
+}
+
+function expectedParentExternalId(
+  row: UnsettledChatRow,
+  arrived: { readonly source: "teams" | "slack"; readonly containerId: string },
+): string | null {
+  if (row.parent_external_id !== null) return row.parent_external_id;
+  if (row.parent_item_id === null) return null;
+  const prefix = `${arrived.source}-msg:${arrived.containerId}:`;
+  return row.parent_item_id.startsWith(prefix) ? row.parent_item_id.slice(prefix.length) : null;
+}
+
+function matchesThread(
+  row: UnsettledChatRow,
+  message: ArrivedChatMessage,
+  arrived: { readonly source: "teams" | "slack"; readonly containerId: string },
+): boolean {
+  if (row.parent_item_id === null) return message.parentExternalId === undefined;
+  const parentExt = expectedParentExternalId(row, arrived);
+  return parentExt !== null && message.parentExternalId === parentExt;
+}
+
+function findArrivedMatch(
+  arrived: {
+    readonly source: "teams" | "slack";
+    readonly containerId: string;
+    readonly isSelf: (senderSubjectId: string) => boolean;
+    readonly messages: ReadonlyArray<ArrivedChatMessage>;
+  },
+  row: UnsettledChatRow,
+): ArrivedChatMessage | undefined {
+  const clientMessageId = buildChatClientMessageId(arrived.source, row.id);
+  const uploadedIds = new Set(parseJsonSafe<ReadonlyArray<string>>(row.uploaded_ids ?? "", []));
+  return (
+    arrived.messages.find((message) => message.clientMessageId === clientMessageId) ??
+    arrived.messages.find(
+      (message) =>
+        matchesThread(row, message, arrived) &&
+        message.files.some((file) => uploadedIds.has(file.externalId)),
+    ) ??
+    arrived.messages.find(
+      (message) => arrived.isSelf(message.senderSubjectId) && isOldSend(row, message),
+    )
+  );
 }
 
 /** Settles messages whose confirmation got lost, once they show up in the conversation. */
@@ -133,37 +236,26 @@ export function settleArrivedChatMessages(
     readonly containerId: string;
     readonly containerExternalId: string;
     readonly isSelf: (senderSubjectId: string) => boolean;
-    readonly messages: ReadonlyArray<{
-      readonly externalId: string;
-      readonly clientMessageId?: string | undefined;
-      readonly senderSubjectId: string;
-      readonly bodyText: string;
-      readonly createdAtMs: number;
-    }>;
+    readonly messages: ReadonlyArray<ArrivedChatMessage>;
   },
 ): boolean {
-  const unsettled = sqlAll<{
-    readonly id: string;
-    readonly op_id: string;
-    readonly is_old: number;
-    readonly body: string;
-    readonly created_at: number;
-  }>(
+  const unsettled = sqlAll<UnsettledChatRow>(
     store.db,
-    `SELECT o.id, o.op_id, i.snippet AS body, o.created_at,
-            o.state = 'uncertain' AND json_extract(o.payload_json, '$.sendId') IS NULL AS is_old
-     FROM outbox o JOIN items i ON i.id = o.op_id
+    `SELECT o.id, o.op_id, json_extract(o.payload_json, '$.uploadedFileIds') AS uploaded_ids,
+            i.snippet AS body, o.created_at, i.parent_item_id,
+            parent.external_id AS parent_external_id,
+            o.state = 'uncertain'
+              AND json_extract(o.payload_json, '$.sendId') IS NULL
+              AND coalesce(json_array_length(o.payload_json, '$.attachments'), 0) = 0 AS is_old
+     FROM outbox o
+     JOIN items i ON i.id = o.op_id
+     LEFT JOIN items parent ON parent.id = i.parent_item_id
      WHERE i.container_id = ? AND o.state IN ('dispatching', 'uncertain', 'failed', 'staged_no_send', 'pending_undo')`,
     arrived.containerId,
   );
   let settled = false;
   for (const row of unsettled) {
-    const clientMessageId = buildChatClientMessageId(arrived.source, row.id);
-    const match =
-      arrived.messages.find((message) => message.clientMessageId === clientMessageId) ??
-      arrived.messages.find(
-        (message) => arrived.isSelf(message.senderSubjectId) && isOldSend(row, message),
-      );
+    const match = findArrivedMatch(arrived, row);
     if (match === undefined) continue;
     store.db
       .prepare(
