@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { formatClock } from "@airdust/shared/inboxTime";
 
@@ -96,22 +96,28 @@ function PickedTimeClash({ horizon, clock, calendars, draft }: MeetingQuestionPr
 /** The question for the time that was picked, and what became of the meeting since. */
 export function MeetingQuestion(props: MeetingQuestionProps) {
   const { horizon, route, draft, askActions } = props;
-  const blocker = findBlocker(props);
+  const [isSending, setIsSending] = useState(false);
+  const blocker = isSending ? undefined : findBlocker(props);
   const oldWords = describeOldWords(draft);
   const send = async (withSignature: boolean | undefined) => {
-    const wasTaken = await askActions.onAsk({
-      sendId: draft.sendId,
-      inviteId: horizon.inviteId,
-      routeId: route.id,
-      meetingStartAt: horizon.startAt,
-      organizerEmail: horizon.organizerEmail,
-      startAt: draft.startAt,
-      subject: `Another time for ${horizon.title}?`,
-      body: draft.text,
-      withSignature,
-    });
-    if (wasTaken) props.onSent();
-    else props.onRefused();
+    setIsSending(true);
+    try {
+      const wasTaken = await askActions.onAsk({
+        sendId: draft.sendId,
+        inviteId: horizon.inviteId,
+        routeId: route.id,
+        meetingStartAt: horizon.startAt,
+        organizerEmail: horizon.organizerEmail,
+        startAt: draft.startAt,
+        subject: `Another time for ${horizon.title}?`,
+        body: draft.text,
+        withSignature,
+      });
+      if (wasTaken) props.onSent();
+      else props.onRefused();
+    } finally {
+      setIsSending(false);
+    }
   };
   return (
     <AskOrganizerCard
@@ -122,14 +128,16 @@ export function MeetingQuestion(props: MeetingQuestionProps) {
       allowSend={askActions.allowSend}
       isBlocked={blocker !== undefined}
       notice={
-        blocker ?? (
-          <>
-            {oldWords !== undefined && (
-              <ClashLine size="sm" color="var(--overlap)" label={oldWords} />
-            )}
-            <PickedTimeClash {...props} />
-          </>
-        )
+        isSending
+          ? undefined
+          : (blocker ?? (
+              <>
+                {oldWords !== undefined && (
+                  <ClashLine size="sm" color="var(--overlap)" label={oldWords} />
+                )}
+                <PickedTimeClash {...props} />
+              </>
+            ))
       }
       onUpdate={props.onUpdate}
       onSend={send}

@@ -6,6 +6,8 @@ import {
   measureMinutes,
   nameAskedTime,
   nameOrganizer,
+  toHour,
+  toStartAt,
 } from "../lib/meetingAsk.ts";
 import { describeClash, formatHourOfDay, type MeetingPhase } from "../lib/meetingTimes.ts";
 import type { Clock } from "../lib/useClock.ts";
@@ -65,13 +67,16 @@ interface MeetingDayLineProps extends MeetingDayProps {
 /** The one line under the strip: how the picked time fits, what was asked, or what clashes. */
 export function MeetingDayLine(props: MeetingDayLineProps) {
   const { horizon, target, movedTo, freeHour, askActions } = props;
-  const askFor = (hour: number | undefined) =>
-    hour === undefined || hour <= props.nowHour || horizon.askRoute === undefined
-      ? undefined
-      : {
-          label: `Ask ${nameOrganizer(horizon)} for ${formatHourOfDay(hour)}`,
-          onClick: () => props.onStartAsking(hour),
-        };
+  const askFor = (hour: number | undefined) => {
+    if (hour === undefined || horizon.askRoute === undefined) return undefined;
+    const startAt = toStartAt(horizon, hour, props.clock);
+    if (startAt <= props.clock.nowMs) return undefined;
+    const shown = toHour(horizon, startAt, props.clock.useUtc);
+    return {
+      label: `Ask ${nameOrganizer(horizon)} for ${formatHourOfDay(shown)}`,
+      onClick: () => props.onStartAsking(shown),
+    };
+  };
   const { ask } = horizon;
   if (movedTo === undefined && ask !== undefined) {
     return (

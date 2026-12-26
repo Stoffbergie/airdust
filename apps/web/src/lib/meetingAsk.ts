@@ -2,7 +2,9 @@
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { formatLocalGmtOffset, parseDateKey, toDateKey } from "./calendarDates.ts";
+import { toInstant } from "./dayTime.ts";
 import { formatHourOfDay } from "./meetingTimes.ts";
+import type { Clock } from "./useClock.ts";
 import type { RsvpHorizonView } from "./workspaceTypes.ts";
 
 const DAY_MS = 86_400_000;
@@ -28,12 +30,11 @@ export interface QuestionWords {
 }
 
 /** The moment that an hour of the day stands for, on the day of the meeting. */
-export function toStartAt(meeting: RsvpHorizonView, hour: number, useUtc: boolean): number {
-  const { year, monthIndex, day } = parseDateKey(toDateKey(meeting.startAt, useUtc));
-  const minutes = Math.round(hour * 60);
-  return useUtc
-    ? Date.UTC(year, monthIndex, day, 0, minutes)
-    : new Date(year, monthIndex, day, 0, minutes).getTime();
+export function toStartAt(meeting: RsvpHorizonView, hour: number, clock: Clock): number {
+  return toInstant(
+    { dateKey: toDateKey(meeting.startAt, clock.useUtc), minutes: Math.round(hour * 60) },
+    clock,
+  );
 }
 
 /** Names a day by its date, never as `Tomorrow`, as it can be read on another day. */

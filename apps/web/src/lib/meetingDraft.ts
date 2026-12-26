@@ -38,7 +38,18 @@ function escapePattern(text: string): string {
 }
 
 function hasMention(text: string, word: string): boolean {
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escapePattern(word)}(?![\\p{L}\\p{N}])`, "u").test(text);
+  const after = /\d$/.test(word) ? "(?!\\p{N})" : "(?![\\p{L}\\p{N}])";
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapePattern(word)}${after}`, "u").test(text);
+}
+
+function stripCurrentMeetingTime(text: string, { meetingTime, askedTime }: QuestionWords): string {
+  const current = escapePattern(meetingTime);
+  const asked = escapePattern(askedTime);
+  const pair = new RegExp(
+    `(?<!\\p{N})(?:\\bfrom\\s+)?${current}(?:\\s+to|\\s*(?:->|→))\\s+${asked}(?!\\p{N})|\\b(?:instead of|rather than)\\s+${current}(?!\\p{N})`,
+    "giu",
+  );
+  return text.replace(pair, "");
 }
 
 /** Puts another time in the words that were filled in, and leaves the person's own words alone. */
@@ -54,7 +65,7 @@ function changeText(draft: MeetingDraft, subject: DraftSubject): string {
 export function describeOldWords(draft: MeetingDraft): string | undefined {
   const { text, suggestedText, words, earlierWords, earlierAskedTimes } = draft;
   if (earlierWords === undefined) return undefined;
-  const ownWords = stripGeneratedWords(text, suggestedText, words);
+  const ownWords = stripCurrentMeetingTime(stripGeneratedWords(text, suggestedText, words), words);
   const oldAsked = (earlierAskedTimes ?? []).find(
     (time) => time !== words.askedTime && hasMention(ownWords, time),
   );

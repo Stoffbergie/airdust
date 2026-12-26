@@ -96,14 +96,21 @@ export function MeetingDay(props: MeetingDayProps) {
   const isDeclined = props.rsvpStatus === "declined";
   const { phase, canAsk, ...place } = placeMeeting(props, target, movedTo);
   const freeHour = place.freeSlot?.startHour;
-  const moveTo = (hour: number) => tryHour(hour === target.startHour ? undefined : hour);
-  const nextHour = [movedTo, freeHour].find((hour) => hour !== undefined && hour > place.nowHour);
+  const moveTo = (hour: number) => {
+    const shown = toHour(horizon, toStartAt(horizon, hour, props.clock), props.clock.useUtc);
+    tryHour(shown === target.startHour ? undefined : shown);
+  };
+  const nextHour = [movedTo, freeHour].find(
+    (hour) => hour !== undefined && toStartAt(horizon, hour, props.clock) > props.clock.nowMs,
+  );
   const describePick = (hour: number, routeId: string) => {
     const { useUtc } = props.clock;
-    const words = nameTimes(horizon, { from: target.startHour, to: hour }, useUtc);
+    const startAt = toStartAt(horizon, hour, props.clock);
+    const shownHour = toHour(horizon, startAt, useUtc);
+    const words = nameTimes(horizon, { from: target.startHour, to: shownHour }, useUtc);
     return {
       meetingStartAt: horizon.startAt,
-      startAt: toStartAt(horizon, hour, useUtc),
+      startAt,
       routeId,
       suggestedText: writeQuestion(horizon, words),
       words,
