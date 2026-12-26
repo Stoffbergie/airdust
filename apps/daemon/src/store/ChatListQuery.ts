@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AvatarTint, ChatChannelView, DirectMessageView } from "@airdust/contracts";
 
 import { queryGroupAvatars } from "./chatAvatars.ts";
-import { WITH_UNSENT_SQL } from "./chatDelivery.ts";
+import { readUnsentState, WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { type ChatClock, formatChatActivityTime } from "./chatTimeLabels.ts";
 import { readPersonPresence } from "./peoplePresence.ts";
 import { readPictureUrls } from "./personPictures.ts";
@@ -97,16 +97,16 @@ export function describeLastMessage(row: LastMessageRow, namesSender: boolean): 
 const IS_GROUP_ID_SQL = `c.external_id NOT LIKE '%@unq.gbl.spaces'`;
 
 interface ListedChatRow extends LastMessageRow {
-  readonly has_unsent: number;
+  readonly unsent_waits: number | null;
   readonly is_repeated: number;
 }
 
-const CHAT_FLAGS_SQL = `EXISTS (${WITH_UNSENT_SQL} SELECT 1 FROM unsent
-          WHERE unsent.container_id = c.id) AS has_unsent,
+const CHAT_FLAGS_SQL = `(${WITH_UNSENT_SQL} SELECT min(is_waiting) FROM unsent
+          WHERE unsent.container_id = c.id) AS unsent_waits,
   c.id IN (${REPEATED_CHATS_SQL}) AS is_repeated`;
 
 function readChatFlags(row: ListedChatRow) {
-  return { hasUnsent: row.has_unsent === 1, isRepeated: row.is_repeated === 1 };
+  return { unsent: readUnsentState(row.unsent_waits), isRepeated: row.is_repeated === 1 };
 }
 
 /** Reads all chat channels across Teams and Slack. */

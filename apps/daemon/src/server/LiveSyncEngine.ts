@@ -71,6 +71,7 @@ export class LiveSyncEngine {
 
   stop(): void {
     this.stopped = true;
+    this.options.connectivity.stop();
     this.calendar.stop();
     clearTimeout(this.firstSyncTimer);
     clearInterval(this.syncTimer);
@@ -116,12 +117,22 @@ export class LiveSyncEngine {
   }
 
   private async tick(): Promise<void> {
+    try {
+      await this.syncEverything();
+    } catch (err) {
+      reportSyncError("sync", err);
+    }
+  }
+
+  private async syncEverything(): Promise<void> {
     const { connectivity } = this.options;
     connectivity.checkLink();
     const startedAtMs = performance.now();
+    const startedWallMs = Date.now();
     if (this.timeZone.followChange()) this.calendar.reapplyEverything();
     const calendarRefresh = this.calendar.refresh();
-    const chatRefresh = areChatRequestsPaused() ? Promise.resolve() : this.refreshChat();
+    const chatsPaused = areChatRequestsPaused();
+    const chatRefresh = chatsPaused ? Promise.resolve() : this.refreshChat();
     const isWanted = () => !this.stopped && !areChatRequestsPaused() && this.options.isWindowOpen();
     if (isWanted()) void refreshChatPeople(this.options.store, isWanted, this.notifyUnlessStopped);
     await this.requestProviderSync({ reingestMail: false });
@@ -130,7 +141,11 @@ export class LiveSyncEngine {
     if (this.stopped) return;
     await connectivity.check();
     await calendarRefresh;
-    if (!this.stopped) connectivity.noteSynced(startedAtMs);
+    const isComplete =
+      !chatsPaused &&
+      !areChatRequestsPaused() &&
+      !this.health.failingSources().some((source) => source === "mail" || source === "calendar");
+    if (!this.stopped) connectivity.noteSynced(startedAtMs, startedWallMs, isComplete);
   }
 
   private startPass(): Promise<void> {

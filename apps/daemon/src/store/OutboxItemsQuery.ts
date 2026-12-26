@@ -23,6 +23,7 @@ const STATES: Readonly<Record<string, OutboxItemView["state"]>> = {
   staged_no_send: "held",
   failed: "failed",
   uncertain: "uncertain",
+  confirmed: "sent",
 };
 
 interface OutboxItemRow {
@@ -164,14 +165,22 @@ function mapItem(row: OutboxItemRow): OutboxItemView {
     state,
     text: readBody(row, text),
     written: readWritten(payload["written"]),
-    canChange: row.kind !== "agent_draft_approve" && !mayBeSent && row.state !== "dispatching",
+    canChange:
+      row.kind !== "agent_draft_approve" &&
+      !mayBeSent &&
+      state !== "sent" &&
+      row.state !== "dispatching",
     writtenAt,
     ...(isChat ? mapChat(row, payload, text) : mapMail(row, payload, text)),
   };
 }
 
-/** Lists every mail and chat message that is not known to have gone out, in sending order. */
-function queryOutboxItems(db: DatabaseSync): Array<OutboxItemView> {
+/** Lists the mails and chat messages in the outbox that match an SQL condition, in sending order. */
+export function queryOutboxItemsWhere(
+  db: DatabaseSync,
+  condition: string,
+  ...params: ReadonlyArray<string | number>
+): Array<OutboxItemView> {
   return sqlAll<OutboxItemRow>(
     db,
     `SELECT o.id, o.account_id, o.account_address, o.kind, o.state, o.provider_ref,
@@ -179,10 +188,16 @@ function queryOutboxItems(db: DatabaseSync): Array<OutboxItemView> {
      FROM outbox o
      LEFT JOIN containers c ON c.id = json_extract(o.payload_json, '$.channelId')
      LEFT JOIN inbox_items ii ON ii.id = json_extract(o.payload_json, '$.inboxId')
-     WHERE o.state NOT IN ('confirmed', 'cancelled')
+     WHERE (${condition})
        AND o.kind IN ('mail_new', 'mail_reply', 'chat_message', 'chat_thread_reply', 'agent_draft_approve')
      ORDER BY o.created_at, o.rowid`,
+    ...params,
   ).map(mapItem);
+}
+
+/** Lists every mail and chat message that is not known to have gone out. */
+function queryOutboxItems(db: DatabaseSync): Array<OutboxItemView> {
+  return queryOutboxItemsWhere(db, `o.state NOT IN ('confirmed', 'cancelled')`);
 }
 
 /** What the snapshot shows of the outbox: the mail that did not go out, and everything in it. */

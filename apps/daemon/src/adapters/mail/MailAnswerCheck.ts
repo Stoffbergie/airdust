@@ -49,6 +49,11 @@ export class MailAnswerCheck {
     return "asked";
   };
 
+  /** Whether Mail still has not answered a question from a while ago. */
+  get isQuiet(): boolean {
+    return this.state === "quiet";
+  }
+
   /** When Mail was last found to answer, and so to be open. */
   get answeredSinceMs(): number {
     return this.answeredAtMs;

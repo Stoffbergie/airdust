@@ -1,6 +1,9 @@
 /** Why a queued message has not left yet: there is no connection. */
 export const WAITING_FOR_NETWORK = "waiting_for_network";
 
+/** Why a queued mail has not left yet: Mail, or macOS on its behalf, has not answered Airdust. */
+export const WAITING_FOR_MAIL = "waiting_for_mail";
+
 /** Why a reply that waited has not left yet: nobody could look whether the other person wrote. */
 export const LOOKING_FOR_ANSWERS = "looking_for_answers";
 
@@ -11,9 +14,12 @@ export const ANSWERED_MEANWHILE = "answered_meanwhile";
 export const NOT_LOOKED_AT = "not_looked_at";
 
 /** Why a reply was held here and not by the person. */
-export const HELD_BY_AIRDUST: ReadonlySet<string | null> = new Set([
-  ANSWERED_MEANWHILE,
-  NOT_LOOKED_AT,
+const HELD_BY_AIRDUST: ReadonlySet<string | null> = new Set([ANSWERED_MEANWHILE, NOT_LOOKED_AT]);
+
+const WAIT_REASONS: ReadonlySet<string | null> = new Set([
+  WAITING_FOR_NETWORK,
+  WAITING_FOR_MAIL,
+  LOOKING_FOR_ANSWERS,
 ]);
 
 /** SQL for a message that goes out by itself at a moment nobody knows yet. */
@@ -26,7 +32,8 @@ export const WAITS_FOR_NETWORK_SQL = `(state = 'pending_undo'
  * something else went wrong does not. It also remembers when the message was written, because its
  * place in the outbox starts over.
  */
-export const SENT_BY_PERSON_SQL = `json_set(json_remove(payload_json, '$.newestSeenAt'),
+export const SENT_BY_PERSON_SQL = `json_set(json_remove(payload_json,
+    '$.newestSeenAt', '$.heldAt', '$.heldByAnswer', '$.backOnlineDismissed'),
   '$.sendAnyway', CASE
     WHEN state = 'pending_undo' OR provider_ref IN ('${ANSWERED_MEANWHILE}', '${NOT_LOOKED_AT}') THEN 1
     ELSE json_extract(payload_json, '$.sendAnyway') END,
@@ -35,13 +42,18 @@ export const SENT_BY_PERSON_SQL = `json_set(json_remove(payload_json, '$.newestS
 /** The same for one that may have gone out, which says so until that is known. */
 export const SENT_AGAIN_SQL = `json_set(${SENT_BY_PERSON_SQL}, '$.mayHaveBeenSent', 1)`;
 
-/** Why a message is not on its way. One held by the person says nothing, they know. */
+/**
+ * Why a message is not on its way. One held by the person says nothing, they know, and what a
+ * message once waited for says nothing after it was taken out of the queue.
+ */
 export function readUnsentReason(row: {
   readonly state: string;
   readonly provider_ref: string | null;
 }): string | undefined {
-  const saysWhy = row.state !== "staged_no_send" || HELD_BY_AIRDUST.has(row.provider_ref);
-  return saysWhy ? (row.provider_ref ?? undefined) : undefined;
+  if (row.state === "confirmed" || row.state === "cancelled") return undefined;
+  const isHeldByPerson = row.state === "staged_no_send" && !HELD_BY_AIRDUST.has(row.provider_ref);
+  const isPast = row.state !== "pending_undo" && WAIT_REASONS.has(row.provider_ref);
+  return !isHeldByPerson && !isPast ? (row.provider_ref ?? undefined) : undefined;
 }
 
 /** SQL for a queued reply that is looked at first, and that the person can send without that. */

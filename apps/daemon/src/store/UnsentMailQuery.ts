@@ -4,8 +4,12 @@ import type { UnsentMailView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { listFileNames } from "../outbox/outgoingFiles.ts";
-import { WAITING_FOR_MAIL } from "../outbox/waitingMail.ts";
-import { IS_LOOKING_SQL, readUnsentReason, WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
+import {
+  IS_LOOKING_SQL,
+  readUnsentReason,
+  WAITING_FOR_MAIL,
+  WAITING_FOR_NETWORK,
+} from "../outbox/waitReasons.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 
 const MAX_UNSENT = 200;

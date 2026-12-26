@@ -9,14 +9,14 @@ export const OutboxPersonView = Schema.Struct({
 });
 export type OutboxPersonView = typeof OutboxPersonView.Type;
 
-/** A mail or chat message that has not gone out, or may not have. */
+/** A mail or chat message in the outbox. Only the page after coming back online shows sent ones. */
 export const OutboxItemView = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["new-mail", "mail-reply", "agent-draft", "chat"]),
   source: Schema.Literals(["mail", "teams", "slack"]),
   accountId: Schema.String,
   accountAddress: Schema.String,
-  state: Schema.Literals(["waiting", "sending", "held", "failed", "uncertain"]),
+  state: Schema.Literals(["waiting", "sending", "held", "failed", "uncertain", "sent"]),
   /** A code for what it waits for or what went wrong, or a sentence when a chat message failed. */
   reason: Schema.optional(Schema.String),
   /** Who gets it, or the name of the conversation it is for. */

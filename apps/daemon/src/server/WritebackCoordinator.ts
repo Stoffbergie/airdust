@@ -10,7 +10,7 @@ import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/o
 import { removeUnusedFiles } from "../outbox/outgoingFiles.ts";
 import { nextSendAt } from "../outbox/sendGrace.ts";
 import { holdForNetwork } from "../outbox/waitingForNetwork.ts";
-import { hasQueuedMail } from "../outbox/waitingMail.ts";
+import { hasQueuedMail, stopWaitingForMail } from "../outbox/waitingMail.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { MailTriageWriteback } from "./MailTriageWriteback.ts";
@@ -87,6 +87,9 @@ export class WritebackCoordinator {
     try {
       this.connectivity.checkLink();
       const before = this.store.revision;
+      if (this.connectivity.isOffline() && !this.mailAnswerCheck.isQuiet) {
+        stopWaitingForMail(this.store);
+      }
       reconcileUncertainMailOutbox(this.store, hasSentCopyByMessageId);
       this.looks.start();
       if (this.store.allowSend) {

@@ -1,8 +1,6 @@
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-
-/** Why a queued mail has not left yet: Mail, or macOS on its behalf, has not answered Airdust. */
-export const WAITING_FOR_MAIL = "waiting_for_mail";
+import { WAITING_FOR_MAIL, WAITING_FOR_NETWORK } from "./waitReasons.ts";
 
 /** Whether Mail answers: "quiet" when it was asked a while ago and still does not. */
 export type MailAnswer = () => "asked" | "quiet" | "answered";
@@ -40,4 +38,12 @@ export function holdUnansweredMail(
     if (marked.changes > 0) store.bumpRevision();
   }
   return answer !== "answered";
+}
+
+/** Says of the mails that waited for Mail that only a connection is missing now. */
+export function stopWaitingForMail(store: StoreDb): void {
+  const released = store.db
+    .prepare(`UPDATE outbox SET provider_ref = ? WHERE state = 'pending_undo' AND provider_ref = ?`)
+    .run(WAITING_FOR_NETWORK, WAITING_FOR_MAIL);
+  if (released.changes > 0) store.bumpRevision();
 }

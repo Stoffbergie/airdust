@@ -8,8 +8,9 @@ import {
 } from "./chatContainerMeta.ts";
 import { buildChatContainerId } from "./chatContainerStore.ts";
 import { storeChatPage } from "./chatConversationSync.ts";
-import type { ChatDriver, ChatMessagePage, ListedChatConversation } from "./chatDriver.ts";
+import type { ChatDriver, ListedChatConversation } from "./chatDriver.ts";
 import { storeNamedListing } from "./chatListingStore.ts";
+import { fetchNewMessages, MAX_CATCH_UP_PAGES } from "./chatNewMessages.ts";
 import {
   endWaitForChatConversations,
   rememberChatListing,
@@ -37,8 +38,6 @@ const MAX_FAILED_IN_A_ROW = 8;
 /** Quiet recent conversations looked at again in one pass, for edits, reactions and replies. */
 const MAX_RECHECKED_PER_PASS = 3;
 const MAX_RECHECKED_WITHOUT_ACTIVITY = 10;
-/** Pages read to catch up with a conversation after a while away. */
-const MAX_CATCH_UP_PAGES = 5;
 const RECHECK_WINDOW_MS = 7 * 86_400_000;
 
 const checkedAtMs = new Map<string, number>();
@@ -103,33 +102,6 @@ function pickConversationsToDownload(
   return { changed, rechecked };
 }
 
-/** Fetches the newest messages, and the ones before them until nothing since last time is left out. */
-async function fetchNewMessages(
-  store: StoreDb,
-  driver: ChatDriver,
-  listed: ListedChatConversation,
-): Promise<ChatMessagePage> {
-  const { workspaceTeamId } = listed;
-  const conversation = { externalId: listed.container.externalId, workspaceTeamId };
-  const { completeToMs } = readChatContainerMeta(store, containerIdOf(listed));
-  const newest = await driver.fetchMessages(conversation);
-  const pages = [newest];
-  let fromMs = newest.completeFromMs;
-  const hasGap = () => Number.isFinite(fromMs) && fromMs > (completeToMs ?? fromMs);
-  while (hasGap() && pages.length < MAX_CATCH_UP_PAGES) {
-    const page = await driver.fetchOlderMessages(conversation, { ms: fromMs });
-    pages.push(page);
-    fromMs = Math.min(fromMs, page.completeFromMs);
-  }
-  return {
-    messages: pages.flatMap((page) => page.messages),
-    completeFromMs: fromMs,
-    hasMoreThreads: newest.hasMoreThreads,
-    findDeleted: (target) => pages.flatMap((page) => page.findDeleted(target)),
-    onStored: (target) => pages.forEach((page) => page.onStored?.(target)),
-  };
-}
-
 /** Downloads one conversation again, and returns whether it changed and from when it is complete. */
 export async function syncChatConversation(
   store: StoreDb,
@@ -143,6 +115,7 @@ export async function syncChatConversation(
   checkedAtMs.set(containerId, Date.now());
   try {
     const page = await fetchNewMessages(store, driver, listed);
+    if (page === undefined) return NOTHING_READ;
     const changed = storeChatPage(store, driver, { listed, page });
     if (page.hasMoreThreads === true) checkedAtMs.delete(containerId);
     const { completeFromMs } = readChatContainerMeta(store, containerId);

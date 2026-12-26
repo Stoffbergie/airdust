@@ -4,6 +4,7 @@ import { dropAttachedItems, moveAttachedItems } from "../../store/CalendarAttach
 import { mergeEventFields, resolveCalendarAccount } from "../../store/CalendarMutations.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { noteOwnCalendarMove } from "../../store/timeAway.ts";
 import {
   type EventKitCommand,
   type EventKitWritePayload,
@@ -220,7 +221,11 @@ export class CalendarWriteback {
       { ...toPayload(change), ...locateOccurrence(event) },
       { eventId: input.id, spans: [{ fromMs: event.start_at, toMs: event.end_at }, spanNow] },
     );
-    return findSavedEvent(this.store, event.account_id, saved);
+    const savedId = findSavedEvent(this.store, event.account_id, saved);
+    if (fields.startAt !== event.provider_start_at) {
+      noteOwnCalendarMove(this.store, savedId ?? input.id);
+    }
+    return savedId;
   }
 
   private async removeNow(eventId: string): Promise<void> {
