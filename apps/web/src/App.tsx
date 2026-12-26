@@ -15,6 +15,7 @@ import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
 import { describeConnectionProblem } from "./lib/workspaceProblem.ts";
 import {
   canOpenActivity,
+  readNoteReminders,
   resolveAccountFilterLabel,
   resolveMailFolderLabel,
 } from "./lib/workspaceSlices.ts";
@@ -141,6 +142,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       onAnswerInCalendar={ws.openEventInCalendar}
       onNavigateCitation={ws.navigateTo}
       onMailNote={ws.mailNote}
+      noteReminders={readNoteReminders(ws)}
     />
   );
 }
@@ -185,12 +187,8 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
 }
 
 function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
-  if (ws.section === "inbox") {
-    return <InboxSectionView ws={ws} />;
-  }
-  if (ws.section === "chats") {
-    return <ChatsSectionView ws={ws} />;
-  }
+  if (ws.section === "inbox") return <InboxSectionView ws={ws} />;
+  if (ws.section === "chats") return <ChatsSectionView ws={ws} />;
   if (ws.section === "calendar") {
     return (
       <CalendarAgendaView
@@ -240,13 +238,12 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
           directMessages: ws.directMessages,
           onSendToChat: ws.stageChatMessage,
           onSendAsMail: ws.mailNote,
+          reminders: readNoteReminders(ws),
         }}
       />
     );
   }
-  if (ws.section === "reminders") {
-    return <RemindersSection ws={ws} />;
-  }
+  if (ws.section === "reminders") return <RemindersSection ws={ws} />;
   if (ws.section === "outbox" || ws.section === "back-online") {
     return <OfflineSectionPane ws={ws} />;
   }

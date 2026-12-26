@@ -20,6 +20,7 @@ import type { StageChatMessageInput } from "../workspaceChatActions.ts";
 import type { ChatChannel, DirectMessageThread } from "../workspaceTypes.ts";
 import { fetchNoteFile } from "./noteFileSaving.ts";
 import type { NoteText } from "./noteMerge.ts";
+import type { NoteReminders } from "./noteReminders.ts";
 import { writeAsMessage } from "./noteWritten.ts";
 
 const MOST_CHATS = 12;
@@ -31,6 +32,7 @@ export interface NoteSharing {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly onSendToChat: (input: StageChatMessageInput) => Promise<boolean>;
   readonly onSendAsMail: (noteId: string, note: NoteText) => Promise<void>;
+  readonly reminders: NoteReminders;
 }
 
 /** Finds the people, groups and channels someone was last in touch with, the newest first. */

@@ -97,6 +97,7 @@ interface InboxWorkspaceViewProps {
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
   readonly onNavigateCitation: JumpTo;
   readonly onMailNote: NoteSharing["onSendAsMail"];
+  readonly noteReminders: NoteSharing["reminders"];
 }
 
 function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxItem }) {
@@ -171,6 +172,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
           directMessages: props.directMessages,
           onSendToChat: props.conversationActions.onSendChatMessage,
           onSendAsMail: props.onMailNote,
+          reminders: props.noteReminders,
         }}
       />
     );
