@@ -60,6 +60,8 @@ export class SearchLane {
   private readonly preparesMail: boolean;
   private readonly genArr: Int32Array;
   private readonly clientSlots = new Map<string, number>();
+  private readonly relatedSlots = new Map<string, number>();
+  private nextRelatedSlot = 0;
   private readonly pending = new Map<number, PendingRequest>();
   private nextReqId = 1;
   private worker: NodeWorkerThreads.Worker | undefined;
@@ -108,7 +110,22 @@ export class SearchLane {
     this.worker = w;
   }
 
+  private resolveRelatedSlot(clientKey: string): number {
+    const existing = this.relatedSlots.get(clientKey);
+    if (existing !== undefined) return existing;
+    const next = (this.nextRelatedSlot % 31) + 1;
+    this.nextRelatedSlot += 1;
+    if (this.relatedSlots.size >= 31) {
+      const [oldest] = this.relatedSlots.keys();
+      if (oldest !== undefined) this.relatedSlots.delete(oldest);
+    }
+    this.relatedSlots.set(clientKey, next);
+    return next;
+  }
+
   private resolveClientSlot(clientKey: string): number {
+    if (clientKey.startsWith("related:")) return this.resolveRelatedSlot(clientKey);
+    if (clientKey === "ui-palette") return 0;
     const existing = this.clientSlots.get(clientKey);
     if (existing !== undefined) return existing;
     const next = this.clientSlots.size % 32;

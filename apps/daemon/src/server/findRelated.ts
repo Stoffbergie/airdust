@@ -10,6 +10,7 @@ import { optStr, str } from "./rpcHelpers.ts";
 const MAX_WORDS = 3;
 const MIN_WORD_LENGTH = 4;
 const YEAR_RE = /^20\d\d$/;
+const TIME_MARKER_RE = /^\d{1,2}(?:am|pm)$/i;
 const UNSPACED_RUN_RE =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]{2,}/gu;
 const ACRONYM_RE = /\b(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2,3}\b/g;
@@ -20,6 +21,12 @@ const COMMON_WORDS = new Set(
    weekly with workshop zoom monday tuesday wednesday thursday friday saturday sunday january
    february march april june july august september october november december`.split(/\s+/),
 );
+const SHORT_STOP_WORDS = new Set(
+  `may mon tue wed thu fri sat sun jan feb mar apr jun jul aug sep oct nov dec
+   utc gmt est edt pst pdt cet cest bst gst
+   re fw fwd fyi tbd tba new all the and for not day one two off out via vs
+   on in at to by of or as is it no up am pm`.split(/\s+/),
+);
 
 function listScriptPhrases(title: string, names: ReadonlySet<string>): Array<SearchTerm> {
   const phrases: Array<SearchTerm> = [];
@@ -29,9 +36,12 @@ function listScriptPhrases(title: string, names: ReadonlySet<string>): Array<Sea
   }
   for (const [acronym] of title.matchAll(ACRONYM_RE)) {
     const folded = acronym.toLowerCase();
-    if (!COMMON_WORDS.has(folded) && !names.has(folded)) {
-      phrases.push({ text: folded, isPhrase: true });
-    }
+    const isStopped =
+      COMMON_WORDS.has(folded) ||
+      SHORT_STOP_WORDS.has(folded) ||
+      TIME_MARKER_RE.test(folded) ||
+      names.has(folded);
+    if (!isStopped) phrases.push({ text: folded, isPhrase: true });
   }
   return phrases;
 }
@@ -41,7 +51,11 @@ function pickTopicWords(
   title: string,
   people: ReadonlyArray<CalendarAttendeeView>,
 ): Array<SearchTerm> {
-  const names = new Set(foldText(people.map((person) => person.name).join(" ")).split(" "));
+  const attendeeText = people.map((person) => person.name).join(" ");
+  const names = new Set([
+    ...foldText(attendeeText).split(" "),
+    ...Array.from(attendeeText.matchAll(UNSPACED_RUN_RE), ([run]) => foldText(run)),
+  ]);
   const regular = foldText(title)
     .split(" ")
     .filter((word) => word.length >= MIN_WORD_LENGTH && !COMMON_WORDS.has(word) && !names.has(word))
