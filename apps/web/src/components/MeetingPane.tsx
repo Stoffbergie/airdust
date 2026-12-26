@@ -4,10 +4,9 @@ import { formatDayLabel } from "@airdust/shared/inboxTime";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { describeCountdown, findMeetingPhase } from "../lib/meetingTimes.ts";
-import type { JumpTo } from "../lib/paletteActions.ts";
 import { type Clock, useClock } from "../lib/useClock.ts";
 import { useMeetingAnswer } from "../lib/useMeetingAnswer.ts";
-import type { InboxItem, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
+import type { InboxItem, JumpTo, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { MeetingAnswers } from "./MeetingAnswers.tsx";
 import { MeetingAnswerStatus } from "./MeetingAnswerStatus.tsx";
 import { MeetingDay } from "./MeetingDay.tsx";

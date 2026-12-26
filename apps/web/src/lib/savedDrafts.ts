@@ -9,7 +9,7 @@ import { isAttaching, isDraftSending } from "./draftActivity.ts";
 import { listSavedKeys, parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
 import { type DraftText, isSameDraftText } from "./draftText.ts";
 import { parseReminderDraftKey } from "./reminderDraftKey.ts";
-import type { AttachedFileItem } from "./workspaceTypes.ts";
+import type { AccountSummary, AttachedFileItem } from "./workspaceTypes.ts";
 
 const EMAILS_KEY = "emails";
 const LAST_FROM_KEY = "last-from";
@@ -233,9 +233,20 @@ export function useSavedEmail(id: string): SavedEmail | undefined {
   );
 }
 
-/** Returns the account the user last sent a new email from, or its address in an earlier version. */
-export function lastSender(): string {
-  return readRaw(LAST_FROM_KEY);
+/**
+ * The mailbox a new email starts from: the one on screen or used last. With several and neither,
+ * nobody is guessed. An earlier version kept the address of the one used last.
+ */
+export function chooseFirstSender(
+  mailAccounts: ReadonlyArray<AccountSummary>,
+  shownAccountId: string | null,
+): AccountSummary | undefined {
+  const last = readRaw(LAST_FROM_KEY);
+  return (
+    mailAccounts.find((account) => account.id === shownAccountId) ??
+    mailAccounts.find((account) => account.id === last || account.address === last) ??
+    (mailAccounts.length === 1 ? mailAccounts[0] : undefined)
+  );
 }
 
 export function rememberSender(accountId: string): void {

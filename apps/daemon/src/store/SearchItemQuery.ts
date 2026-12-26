@@ -40,6 +40,7 @@ export interface FoundItemRow extends StoredMailIdentity, ChatSenderRow {
   readonly sender_tint: string;
   readonly subject: string;
   readonly snippet: string;
+  readonly reminder_is_all_day: number | null;
   readonly score?: number | undefined;
 }
 
@@ -51,7 +52,8 @@ const ITEM_COLS = `i.rowid, i.id, i.thread_id, i.account_id, i.source, i.kind, i
   (SELECT inb.id FROM inbox_items inb WHERE inb.thread_id = i.thread_id LIMIT 1) AS inbox_id,
   i.sender_name, i.sender_email, i.sender_initials, i.sender_tint, i.sender_avatar_url,
   i.sender_subject_id, (i.flags_mask & 8) != 0 AS is_self,
-  i.subject, i.snippet, i.created_at`;
+  i.subject, i.snippet, i.created_at,
+  (SELECT r.is_all_day FROM reminders_index r WHERE i.source = 'reminders' AND r.id = i.thread_id) AS reminder_is_all_day`;
 
 function buildVisibleCondition(ctx: SearchContext): string {
   const visibleItem = buildVisibleItemCondition("i");

@@ -25,6 +25,9 @@ interface ChatStreamViewProps {
   readonly inboxItem: InboxItem | undefined;
   readonly triage: ChatTriage;
   readonly shortcutsDisabled: boolean;
+  /** Whether the list to start a new chat from is open. */
+  readonly isPicking: boolean;
+  readonly onChangePicking: (isPicking: boolean) => void;
   readonly onSelectChannel: (id: string) => void;
   readonly onOpenSources: () => void;
 }
@@ -32,7 +35,6 @@ interface ChatStreamViewProps {
 /** Teams and Slack conversations: the list, and the picked one. */
 export function ChatStreamView(props: ChatStreamViewProps) {
   const { conversation, inboxItem } = props;
-  const [pickerOpen, setPickerOpen] = useState(false);
   const messageBoxRef = useRef<HTMLDivElement>(null);
   const [keptUnread, setKeptUnread] = useState<{
     readonly channelId: string;
@@ -76,7 +78,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
     const [first, second] = [...props.channels, ...props.directMessages];
     if (first === undefined) props.onOpenSources();
     else if (second === undefined) writeInConversation(first.id);
-    else setPickerOpen(true);
+    else props.onChangePicking(true);
   };
 
   return (
@@ -87,7 +89,7 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         accounts={props.accounts}
         activeChatId={conversation.channelId}
         openCount={props.openCount}
-        shortcutsDisabled={props.shortcutsDisabled || pickerOpen}
+        shortcutsDisabled={props.shortcutsDisabled}
         onSelectChat={selectConversation}
         onOpenSearch={props.conversationActions.onOpenSearch}
         onOpenCompose={handleNewChatMessage}
@@ -102,15 +104,15 @@ export function ChatStreamView(props: ChatStreamViewProps) {
         onOpenChat={writeInConversation}
         onOpenSources={props.onOpenSources}
       />
-      {pickerOpen && (
+      {props.isPicking && (
         <ChatPickerModal
           channels={props.channels}
           directMessages={props.directMessages}
           onPick={(id) => {
             writeInConversation(id);
-            setPickerOpen(false);
+            props.onChangePicking(false);
           }}
-          onClose={() => setPickerOpen(false)}
+          onClose={() => props.onChangePicking(false)}
         />
       )}
     </>

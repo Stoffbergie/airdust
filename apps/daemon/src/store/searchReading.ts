@@ -68,9 +68,11 @@ class WordReader {
   readonly parts: Array<SearchPart> = [];
   private readonly words: ReadonlyArray<TypedWord>;
   private readonly taken = new Set<TypedWord>();
+  private readonly sourceText: string;
 
-  constructor(words: ReadonlyArray<TypedWord>) {
+  constructor(words: ReadonlyArray<TypedWord>, sourceText: string) {
     this.words = words;
+    this.sourceText = sourceText;
   }
 
   /** The words not read yet. */
@@ -89,6 +91,16 @@ class WordReader {
     const words = this.words.slice(from, from + length);
     const end = words.findIndex((word) => word.isPhrase || this.taken.has(word));
     return end === -1 ? words : words.slice(0, end);
+  }
+
+  /** Like `run`, stopping before any comma in the original query. */
+  runBeforeComma(from: number, length: number): ReadonlyArray<TypedWord> {
+    const words = this.run(from, length);
+    const commaBreak = words.findIndex((word, index) => {
+      const prev = words[index - 1];
+      return prev !== undefined && this.sourceText.slice(prev.end, word.start).includes(",");
+    });
+    return commaBreak === -1 ? words : words.slice(0, commaBreak);
   }
 
   take(kind: SearchPartKind, words: ReadonlyArray<TypedWord>): void {
@@ -126,6 +138,36 @@ function matchKindPhrase(words: ReadonlyArray<TypedWord>): SearchResultKind | un
   return KIND_WORDS.find(([pattern]) => pattern.test(joined))?.[1];
 }
 
+function startsTimeAt(reader: WordReader, from: number, clock: SearchClock): boolean {
+  const timeWords = reader.run(from, MAX_TIME_WORDS);
+  return timeWords.some((_, index) => {
+    const phrase = timeWords
+      .slice(0, index + 1)
+      .map((word) => word.folded)
+      .join(" ");
+    return readTimeWords(phrase, clock) !== undefined;
+  });
+}
+
+function canBeUnknownWriter(
+  reader: WordReader,
+  from: number,
+  first: TypedWord,
+  clock: SearchClock,
+) {
+  return !isKindWord(first) && !startsTimeAt(reader, from, clock);
+}
+
+function matchCommaSpanName(
+  fullWords: ReadonlyArray<TypedWord>,
+  commaLength: number,
+  countCommaNameWords?: CountNameWords,
+): ReadonlyArray<TypedWord> {
+  if (fullWords.length <= commaLength || countCommaNameWords === undefined) return [];
+  const count = countCommaNameWords(fullWords.map((word) => word.folded));
+  return count > commaLength ? fullWords.slice(0, count) : [];
+}
+
 function pickIntroducedName(
   reader: WordReader,
   from: number,
@@ -133,36 +175,39 @@ function pickIntroducedName(
     readonly isWriter: boolean;
     readonly clock: SearchClock;
     readonly countNameWords: CountNameWords;
+    readonly countCommaNameWords?: CountNameWords | undefined;
   },
 ): ReadonlyArray<TypedWord> {
   const next = reader.at(from);
   if (next === undefined) return [];
   if (next.isPhrase) {
-    const knownPhrase = options.countNameWords(next.folded.split(" ")) > 0;
-    return options.isWriter || knownPhrase ? [next] : [];
+    return options.isWriter || options.countNameWords(next.folded.split(" ")) > 0 ? [next] : [];
   }
-  const words = reader.run(from, 4);
-  const first = words[0];
+  const fullWords = reader.run(from, 4);
+  const commaWords = reader.runBeforeComma(from, 4);
+  const first = commaWords[0];
   if (first === undefined || SMALL_WORDS.test(first.folded)) return [];
-  const knownCount = options.countNameWords(words.map((word) => word.folded));
-  if (knownCount > 0) return words.slice(0, knownCount);
-  const timeWords = reader.run(from, MAX_TIME_WORDS);
-  const startsTime = timeWords.some((_, index) => {
-    const phrase = timeWords
-      .slice(0, index + 1)
-      .map((word) => word.folded)
-      .join(" ");
-    return readTimeWords(phrase, options.clock) !== undefined;
-  });
-  return options.isWriter && !isKindWord(first) && !startsTime ? [first] : [];
+  const commaSpan = matchCommaSpanName(fullWords, commaWords.length, options.countCommaNameWords);
+  if (commaSpan.length > 0) return commaSpan;
+  const knownCount = options.countNameWords(commaWords.map((word) => word.folded));
+  if (knownCount > 0) return commaWords.slice(0, knownCount);
+  if (!options.isWriter || !canBeUnknownWriter(reader, from, first, options.clock)) return [];
+  return [first];
 }
 
-function readIntroducedWho(reader: WordReader, clock: SearchClock, countNameWords: CountNameWords) {
+function readIntroducedWho(
+  reader: WordReader,
+  options: {
+    readonly clock: SearchClock;
+    readonly countNameWords: CountNameWords;
+    readonly countCommaNameWords?: CountNameWords | undefined;
+  },
+) {
   for (let from = 1; from < reader.count; from += 1) {
     const before = reader.run(from - 1, 1)[0];
     if (before === undefined || !PERSON_WORDS.test(before.folded)) continue;
     const isWriter = WRITER_WORDS.test(before.folded);
-    const name = pickIntroducedName(reader, from, { isWriter, clock, countNameWords });
+    const name = pickIntroducedName(reader, from, { isWriter, ...options });
     if (name.length === 0) continue;
     reader.take("who", [before, ...name]);
     return { who: name, isFromWho: isWriter };
@@ -204,11 +249,15 @@ function readKind(reader: WordReader): Pick<SearchReading, "kind" | "extension">
 /** Reads who, when and which kind a search names. Every other word is looked for. */
 export function readSearch(
   text: string,
-  options: { readonly clock: SearchClock; readonly countNameWords: CountNameWords },
+  options: {
+    readonly clock: SearchClock;
+    readonly countNameWords: CountNameWords;
+    readonly countCommaNameWords?: CountNameWords | undefined;
+  },
 ): SearchReading {
   const typed = splitWords(text);
-  const reader = new WordReader(typed);
-  const introduced = readIntroducedWho(reader, options.clock, options.countNameWords);
+  const reader = new WordReader(typed, text);
+  const introduced = readIntroducedWho(reader, options);
   const when = readWhen(reader, options.clock);
   const { who, isFromWho } = introduced ?? readBareWho(reader, options.countNameWords);
   const { kind, extension } = readKind(reader);

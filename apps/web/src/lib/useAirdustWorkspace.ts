@@ -1,10 +1,5 @@
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type {
-  CalendarEventView,
-  GlobalSearchResponse,
-  InboxItemView,
-  WorkspaceSnapshot,
-} from "@airdust/contracts";
+import type { CalendarEventView, InboxItemView, WorkspaceSnapshot } from "@airdust/contracts";
 
 import { toDateKey } from "./calendarDates.ts";
 import { useCalendarData } from "./useCalendarLoaders.ts";
@@ -56,6 +51,7 @@ async function openEventById(
   try {
     const event = await callDaemonRpc<CalendarEventView | null>("calendar.getEvent", { eventId });
     if (event === null) throw new Error("This event is no longer in your calendar");
+    ui.clearNewEvent();
     ui.setSelectedDateKey(toDateKey(event.startAt, useUtc));
     ui.setSelectedEventId(event.id);
     ui.setActiveModal("calendar-event");
@@ -181,11 +177,6 @@ function createModalOpener(
     else ui.setActiveModal(modal);
   };
 }
-
-function searchGlobal(query: string): Promise<GlobalSearchResponse> {
-  return callDaemonRpc<GlobalSearchResponse>("search.query", { query });
-}
-
 function resolveActiveChatId(
   snapshot: WorkspaceSnapshot | null,
   ui: ReturnType<typeof useWorkspaceUiState>,
@@ -198,7 +189,6 @@ function resolveActiveChatId(
   ui.clearActiveChannel();
   return "";
 }
-
 function isChatMentionReady(
   item: InboxItemView | null,
   conversation: OpenConversation,
@@ -214,7 +204,6 @@ function isChatMentionReady(
   const shown = mentionThreadId === null ? conversation.messages : conversation.threadMessages;
   return shown.some((message) => message.createdAt >= item.arrivedAt);
 }
-
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
@@ -255,7 +244,6 @@ export function useAirdustWorkspace() {
     ...feed,
     setUnread,
     ...createSelectionHelpers(ui, feed.visibleInboxItems, showNewestThread),
-    searchGlobal,
     setupStep,
     selectedAgentId: ui.selectedAgentId || slices.agents[0]?.id || "",
     ...calendar,

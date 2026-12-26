@@ -126,8 +126,8 @@ export class SearchLane {
     const busy = new Set(Array.from(this.pending.values(), (entry) => entry.slot));
     const used = new Set(this.relatedSlots.values());
     let slot: number | undefined;
-    for (let step = 0; step < 31; step += 1) {
-      const candidate = ((this.nextRelatedSlot + step) % 31) + 1;
+    for (let step = 0; step < 30; step += 1) {
+      const candidate = ((this.nextRelatedSlot + step) % 30) + 2;
       if (!used.has(candidate) && !busy.has(candidate)) {
         slot = candidate;
         break;
@@ -139,7 +139,7 @@ export class SearchLane {
         this.relatedSlots.delete(idleEntry[0]);
         slot = idleEntry[1];
       } else {
-        slot = (this.nextRelatedSlot % 31) + 1;
+        slot = (this.nextRelatedSlot % 30) + 2;
       }
     }
     this.nextRelatedSlot += 1;
@@ -149,10 +149,11 @@ export class SearchLane {
 
   private resolveClientSlot(clientKey: string): number {
     if (clientKey.startsWith("related:")) return this.resolveRelatedSlot(clientKey);
-    if (clientKey === "ui-palette" || clientKey === "search-window") return 0;
+    if (clientKey === "ui-palette") return 0;
+    if (clientKey === "search-window") return 1;
     const existing = this.clientSlots.get(clientKey);
     if (existing !== undefined) return existing;
-    const next = this.clientSlots.size % 32;
+    const next = (this.clientSlots.size % 30) + 2;
     this.clientSlots.set(clientKey, next);
     return next;
   }

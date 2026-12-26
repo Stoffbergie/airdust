@@ -12,7 +12,6 @@ import type {
   ConfiguredSourceId,
   ContactSuggestionView,
   DirectMessageView,
-  GlobalSearchResponse,
   HoverPeekView,
   InboxItemKind,
   InboxItemView,
@@ -43,7 +42,6 @@ export type {
   ConfiguredSourceId,
   ContactSuggestionView,
   DirectMessageView as DirectMessageThread,
-  GlobalSearchResponse,
   HoverPeekView,
   InboxItemKind,
   InboxItemView as InboxItem,
@@ -87,6 +85,14 @@ export type NavSection =
   | "outbox"
   | "back-online";
 
+/** Opens a section, and in it one item, conversation or thread reply. */
+export type JumpTo = (
+  section: NavSection,
+  targetId?: string,
+  channelId?: string,
+  threadParentId?: string,
+) => void;
+
 export type SourceSetupId = "welcome" | "permissions" | "choose" | ConfiguredSourceId | "agent";
 
 export type ActiveModal =
@@ -95,7 +101,8 @@ export type ActiveModal =
   | "settings"
   | "compose"
   | "snooze"
-  | "calendar-event";
+  | "calendar-event"
+  | "new-chat";
 
 /** Chat message opened from elsewhere, to be scrolled to and marked in its conversation. */
 export interface FocusedChatMessage {

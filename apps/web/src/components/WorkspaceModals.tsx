@@ -3,7 +3,6 @@ import type { SafetySwitches } from "@airdust/contracts";
 import type { useCalendarVisibility } from "../lib/calendarVisibility.ts";
 import { useCallLobby } from "../lib/callLobby.ts";
 import type { Look } from "../lib/look.ts";
-import type { JumpTo } from "../lib/paletteActions.ts";
 import type { SavedEmail } from "../lib/savedDrafts.ts";
 import type {
   AccountSummary,
@@ -12,10 +11,7 @@ import type {
   AttachedFileItem,
   CalendarEventItem,
   CalendarEventMutationInput,
-  ChatChannel,
   ContactSuggestionView,
-  GlobalSearchResponse,
-  InboxItem,
   NoteSummaryView,
   OutboxEntryView,
   ReminderSummaryView,
@@ -24,7 +20,6 @@ import type {
   SourceStatusSummary,
 } from "../lib/workspaceTypes.ts";
 import { CalendarEventModal } from "./CalendarEventModal.tsx";
-import { CommandPaletteModal } from "./CommandPaletteModal.tsx";
 import { ComposeModal } from "./ComposeModal.tsx";
 import { SettingsModal } from "./SettingsModal.tsx";
 import { SnoozeModal } from "./SnoozeModal.tsx";
@@ -43,20 +38,17 @@ interface WorkspaceModalsProps {
   readonly safety: SafetySwitches | null;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly accountId: string | null;
-  readonly channels: ReadonlyArray<ChatChannel>;
-  readonly revision: number;
   readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly sources: ReadonlyArray<SourceStatusSummary>;
   readonly notes: ReadonlyArray<NoteSummaryView>;
   readonly reminders: ReadonlyArray<ReminderSummaryView>;
   readonly outbox: ReadonlyArray<OutboxEntryView>;
-  readonly recentItems: ReadonlyArray<InboxItem>;
   readonly calendarEventId: string;
   readonly calendarVisibility: ReturnType<typeof useCalendarVisibility>;
   readonly calendarEvent: CalendarEventItem | null | undefined;
   readonly nowMs: number;
+  readonly revision: number;
   readonly hiddenAccountIds: ReadonlySet<string>;
-  readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
   readonly onChangeLook: (patch: Partial<Look>) => void;
   readonly onChangeAppIcon: (icon: AppIconTheme) => void;
@@ -69,9 +61,6 @@ interface WorkspaceModalsProps {
   readonly onDeleteCalendarEvent: (eventId: string) => Promise<boolean>;
   readonly onDiscardKeptEdit: (eventId: string) => Promise<boolean>;
   readonly onAnswerInCalendar: (eventId: string) => Promise<void>;
-  readonly onJumpTo: JumpTo;
-  readonly onOpenChannel: (channelId: string) => void;
-  readonly onOpenCompose: () => void;
   readonly onStageEmail: (input: {
     readonly sendId: string;
     readonly accountId: string;
@@ -90,20 +79,9 @@ function OpenModal(props: WorkspaceModalsProps) {
   switch (props.activeModal) {
     case null:
     case "calendar-event":
-      return null;
     case "command-palette":
-      return (
-        <CommandPaletteModal
-          recentItems={props.recentItems}
-          channels={props.channels.filter((channel) => !channel.isRepeated)}
-          revision={props.revision}
-          onSearch={props.onSearch}
-          onClose={props.onClose}
-          onJumpTo={props.onJumpTo}
-          onOpenChannel={props.onOpenChannel}
-          onOpenCompose={props.onOpenCompose}
-        />
-      );
+    case "new-chat":
+      return null;
     case "settings":
       return (
         <SettingsModal

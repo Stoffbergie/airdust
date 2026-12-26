@@ -1,0 +1,65 @@
+import { File } from "lucide-react";
+
+import type { SearchResultView } from "@airdust/contracts";
+
+import { parseDateKey, toDateKey } from "../../lib/calendarDates.ts";
+import type { SearchClock } from "../../lib/search/resultTime.ts";
+import type { ChatChannel, DirectMessageThread } from "../../lib/workspaceTypes.ts";
+import { AvatarBadge } from "../ui/avatar-badge.tsx";
+import { type AvatarApp, chatAppOf } from "../ui/avatar-marks.tsx";
+import { ChannelEmblem } from "../ui/channel-emblem.tsx";
+import { ChatAvatar } from "../ui/chat-avatar.tsx";
+import { SourceBrandIcon } from "../ui/source-brand-icon.tsx";
+
+const PICTURE_SIZE = 24;
+
+function EventDayIcon(props: { readonly atMs: number; readonly useUtc: boolean }) {
+  const { day, monthShort } = parseDateKey(toDateKey(props.atMs, props.useUtc));
+  return (
+    <SourceBrandIcon
+      kind="calendar"
+      size={PICTURE_SIZE}
+      dayNum={String(day)}
+      monthLabel={monthShort.toUpperCase()}
+    />
+  );
+}
+
+function findApp({ kind, source }: SearchResultView): AvatarApp | undefined {
+  return kind === "mail" && source === "mail" ? "mail" : chatAppOf(source);
+}
+
+/** The picture before a result: its day, its app, or the person or chat it is from. */
+export function SearchResultPicture(props: {
+  readonly result: SearchResultView;
+  /** The conversation, when the result is a whole one. */
+  readonly chat: ChatChannel | DirectMessageThread | undefined;
+  readonly clock: SearchClock;
+}) {
+  const { result, chat, clock } = props;
+  if (result.kind === "event") {
+    return <EventDayIcon atMs={result.atMs ?? clock.nowMs} useUtc={clock.useUtc} />;
+  }
+  if (result.kind === "note") return <SourceBrandIcon kind="notes" size={PICTURE_SIZE} />;
+  if (result.kind === "reminder") return <SourceBrandIcon kind="reminders" size={PICTURE_SIZE} />;
+  if (result.kind === "file") {
+    return (
+      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-ink-muted">
+        <File size={18} strokeWidth={1.8} aria-hidden="true" />
+      </span>
+    );
+  }
+  if (chat !== undefined) return <ChatAvatar chat={chat} size="sm" />;
+  const app = findApp(result);
+  if (result.isInChannel === true) return <ChannelEmblem app={app} size="sm" />;
+  return (
+    <AvatarBadge
+      initials={result.initials ?? ""}
+      tint={result.tint}
+      avatarUrl={result.avatarUrl}
+      senderEmail={result.email}
+      app={app}
+      size="sm"
+    />
+  );
+}

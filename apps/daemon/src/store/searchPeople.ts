@@ -24,6 +24,8 @@ export interface KnownPerson {
   readonly nameWords: ReadonlyArray<string>;
   /** All folded display names known for this person across accounts in view. */
   readonly allNameWords: ReadonlyArray<ReadonlyArray<string>>;
+  /** Folded display names whose original stored display name contained a comma (e.g. "Doe, Jane"). */
+  readonly commaNameWords: ReadonlyArray<ReadonlyArray<string>>;
   /** Folded display names keyed by the account where that name is used. */
   readonly namesByAccount: ReadonlyMap<string, ReadonlyArray<ReadonlyArray<string>>>;
   readonly email: string | undefined;
@@ -145,6 +147,7 @@ export function readKnownPeople(db: DatabaseSync): Array<KnownPerson> {
           firstName: readFirstName(row.display_name),
           nameWords,
           allNameWords,
+          commaNameWords: row.display_name.includes(",") ? allNameWords : [],
           namesByAccount: new Map([[row.account_id, allNameWords]]),
           email,
           chatId: row.chat_id ?? undefined,
@@ -199,6 +202,7 @@ export function joinSamePeople(people: ReadonlyArray<KnownPerson>): Array<KnownP
     joined.set(key, {
       ...primary,
       allNameWords: mergeNameWords(known.allNameWords, person.allNameWords),
+      commaNameWords: mergeNameWords(known.commaNameWords, person.commaNameWords),
       namesByAccount: mergeNamesByAccount(known.namesByAccount, person.namesByAccount),
       lastSeenMs: Math.max(known.lastSeenMs, person.lastSeenMs),
     });
@@ -236,6 +240,22 @@ export function countNameWords(
   let most = 0;
   for (const { allNameWords } of people) {
     for (const nameWords of allNameWords) {
+      most = Math.max(most, countMatchingWords(nameWords, words));
+    }
+  }
+  return most;
+}
+
+/** Like `countNameWords`, matching only stored display names that originally contained a comma. */
+export function countCommaNameWords(
+  people: ReadonlyArray<KnownPerson>,
+  words: ReadonlyArray<string>,
+): number {
+  const [first = ""] = words;
+  if (first.length < MIN_FIRST_NAME_LENGTH) return 0;
+  let most = 0;
+  for (const { commaNameWords } of people) {
+    for (const nameWords of commaNameWords) {
       most = Math.max(most, countMatchingWords(nameWords, words));
     }
   }

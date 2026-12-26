@@ -179,6 +179,8 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setActiveChannelId(id);
         ws.setActiveThreadParentId(null);
       }}
+      isPicking={ws.activeModal === "new-chat"}
+      onChangePicking={(isPicking) => ws.setActiveModal(isPicking ? "new-chat" : null)}
       onOpenSources={() => {
         ws.setSetupOrigin("settings");
         ws.setSetupStep("teams");
@@ -215,7 +217,11 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         contacts={ws.contacts}
         allowSend={ws.snapshot?.allowSend === true}
         revision={ws.revision}
+        newEventDraftId={ws.newEventDraftId}
+        onOpenNewEvent={ws.openNewEvent}
+        onCloseNewEvent={ws.closeNewEvent}
         onOpenEventModal={(eventId) => {
+          ws.clearNewEvent();
           ws.setSelectedEventId(eventId);
           ws.setActiveModal("calendar-event");
         }}

@@ -5,14 +5,19 @@ import { PresenceMark } from "./presence-mark.tsx";
 import { SourceBrandIcon } from "./source-brand-icon.tsx";
 
 /** App a person or conversation is in, or the agent behind a draft. */
-export type AvatarApp = "teams" | "slack" | "claude";
+export type AvatarApp = "teams" | "slack" | "mail" | "claude";
 
 /** The app mark for something from this source, when it came from a chat app. */
 export function chatAppOf(source: AccountSummary["source"]): AvatarApp | undefined {
   return source === "teams" || source === "slack" ? source : undefined;
 }
 
-const APP_NAME: Record<AvatarApp, string> = { teams: "Teams", slack: "Slack", claude: "Claude" };
+const APP_NAME: Record<AvatarApp, string> = {
+  teams: "Teams",
+  slack: "Slack",
+  mail: "Mail",
+  claude: "Claude",
+};
 
 type Presence = DirectMessageThread["presence"];
 

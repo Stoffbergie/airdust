@@ -198,7 +198,11 @@ export const WorkspaceSnapshot = Schema.Struct({
   nextUpcomingEvent: Schema.optional(
     Schema.Struct({
       eventId: Schema.String,
+      id: Schema.String,
+      accountId: Schema.String,
       title: Schema.String,
+      /** Who it is with and how long it takes. */
+      note: Schema.String,
       timeLabel: Schema.String,
       startAt: Schema.Number,
       endAt: Schema.Number,

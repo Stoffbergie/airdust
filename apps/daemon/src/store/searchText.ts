@@ -93,6 +93,19 @@ export function matchesEverySearchTerm(
   });
 }
 
+/** Matches unquoted terms anywhere in a folded filename and quoted terms as whole words. */
+export function matchesFilenameTerms(
+  foldedName: string,
+  terms: ReadonlyArray<SearchTerm>,
+): boolean {
+  const padded = ` ${foldedName} `;
+  return terms.every(({ text: raw, isPhrase }) => {
+    const folded = foldText(raw);
+    if (folded === "") return true;
+    return isPhrase ? padded.includes(` ${folded} `) : foldedName.includes(folded);
+  });
+}
+
 /** Checks that every search term matches within at least one field, without crossing fields. */
 export function matchesEverySearchTermInFields(
   fields: ReadonlyArray<string>,

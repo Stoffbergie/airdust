@@ -8,6 +8,7 @@ import { sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies, readRepeatedChats } from "./repeatedChats.ts";
 import { findMessages } from "./SearchMessageQuery.ts";
 import {
+  countCommaNameWords,
   countNameWords,
   findPeopleNamed,
   type KnownPerson,
@@ -15,21 +16,16 @@ import {
 } from "./searchPeople.ts";
 import {
   type AnswerContext,
+  findPeople,
   groupByKind,
-  MAX_IN_ONLY_GROUP,
+  listPeopleInView,
   type RankedResult,
 } from "./searchRanking.ts";
 import { hasOnlySmallWords, readSearch, type SearchReading } from "./searchReading.ts";
 import { readSearchShelf } from "./searchShelf.ts";
 import { correctSpelling } from "./SearchSpelling.ts";
 import { foldText, type SearchTerm } from "./searchText.ts";
-import {
-  findChats,
-  findEvents,
-  findFiles,
-  findPeople,
-  listPeopleInView,
-} from "./SearchThingQueries.ts";
+import { findChats, findEvents, findFiles } from "./SearchThingQueries.ts";
 import type { SearchClock } from "./searchTimeWords.ts";
 
 const MAX_CLOSE_SEARCHES = 6;
@@ -96,6 +92,7 @@ function readQuery(view: ViewContext, query: string): SearchReading {
   return readSearch(query, {
     clock: view.clock,
     countNameWords: (words) => countNameWords(view.people, words),
+    countCommaNameWords: (words) => countCommaNameWords(view.people, words),
   });
 }
 
@@ -165,20 +162,8 @@ function findAsTyped(
   return [...runLanes(inTitle), ...(isInTitlesOnly ? [] : findMessages(inText))];
 }
 
-/** A search for only a name finds the chat with that person, so not also each message in it. */
-function dropMessagesOfFoundChats(
-  reading: SearchReading,
-  found: ReadonlyArray<RankedResult>,
-): ReadonlyArray<RankedResult> {
-  if (reading.words.length > 0 || reading.when !== undefined || reading.kind !== undefined) {
-    return found;
-  }
-  const isWholeChat = ({ result }: RankedResult) =>
-    result.kind === "chat" && result.targetId === undefined;
-  const chatIds = new Set(found.filter(isWholeChat).map(({ result }) => result.chatId));
-  return found.filter(
-    (one) => one.result.kind !== "chat" || isWholeChat(one) || !chatIds.has(one.result.chatId),
-  );
+function isOnlyNameQuery(reading: SearchReading): boolean {
+  return reading.words.length === 0 && reading.when === undefined && reading.kind === undefined;
 }
 
 function shouldFindAsTyped({ isFromWho, when, kind }: SearchReading): boolean {
@@ -188,7 +173,7 @@ function shouldFindAsTyped({ isFromWho, when, kind }: SearchReading): boolean {
 function findAll(view: ViewContext, reading: SearchReading, query: string): Array<RankedResult> {
   if (reading.parts.length === 0) return [];
   const found = [
-    ...dropMessagesOfFoundChats(reading, runLanes(toContext(view, reading))),
+    ...runLanes(toContext(view, reading)),
     ...(shouldFindAsTyped(reading) ? findAsTyped(view, reading, query) : []),
   ].sort((a, b) => b.score - a.score);
   const byKey = new Map<string, RankedResult>();
@@ -205,15 +190,17 @@ function toCloseSearch(
   const reading = readQuery(view, query);
   if (hasOnlySmallWords(reading)) return [];
   const found = findAll(view, reading, query);
-  const first = groupByKind(found, reading.kind)[0]?.results[0];
+  const grouped = groupByKind(found, reading.kind, isOnlyNameQuery(reading));
+  const first = grouped[0]?.results[0];
   if (first === undefined) return [];
+  const shown = grouped.reduce((total, group) => total + group.results.length, 0);
   return [
     {
       query,
       leftOut,
       first,
-      count: Math.min(found.length, MAX_IN_ONLY_GROUP),
-      hasMore: found.length > MAX_IN_ONLY_GROUP,
+      count: shown,
+      hasMore: found.length > shown,
     },
   ];
 }
@@ -264,7 +251,7 @@ function completeQuery(
 ): string | undefined {
   const [, before = "", typed = ""] = /(?:(\S+)\s+)?([^\s"]+)$/u.exec(query) ?? [];
   const start = foldText(typed);
-  if (start === "") return undefined;
+  if (start === "" || start.length !== typed.length) return undefined;
   const finish = (word: string) => `${query}${word.slice(typed.length)}`;
   if (/^(last|this|next)$/i.test(before)) {
     const span = SPANS.find((word) => word.startsWith(start) && word !== start);
@@ -312,7 +299,7 @@ export function answerSearch(
     words: reading.words.map((term) => term.text),
     completedQuery: completeQuery(view, reading, query),
     ...nameThePerson(view, reading),
-    groups: groupByKind(found, reading.kind),
+    groups: groupByKind(found, reading.kind, isOnlyNameQuery(reading)),
     close: found.length === 0 ? findCloseSearches(view, reading, query) : [],
   };
 }

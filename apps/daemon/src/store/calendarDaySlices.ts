@@ -3,6 +3,7 @@ import type { CalendarEventView, WorkspaceSnapshot } from "@airdust/contracts";
 import { isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
+import { describeEvent } from "./describeEvent.ts";
 import { formatHour } from "./queryRows.ts";
 
 const JOIN_LATE_MS = 15 * 60_000;
@@ -110,15 +111,20 @@ function canStillJoin(ev: CalendarEventView, nowMs: number): boolean {
 export function findNextEvent(
   events: ReadonlyArray<CalendarEventView>,
   nowMs: number,
-  useUtc: boolean,
+  options: { readonly useUtc: boolean; readonly ownAddresses: ReadonlySet<string> },
 ): WorkspaceSnapshot["nextUpcomingEvent"] {
+  const { useUtc } = options;
   const next = events.find(
     (ev) => (ev.startAt > nowMs || canStillJoin(ev, nowMs)) && isAttended(ev) && !ev.isAllDay,
   );
   if (next === undefined) return undefined;
+  const fullDurationMinutes = Math.max(0, Math.round((next.endAt - next.startAt) / 60_000));
   const shown = {
     eventId: next.id,
+    id: next.id,
+    accountId: next.accountId,
     title: next.title,
+    note: describeEvent({ ...next, durationMinutes: fullDurationMinutes }, options.ownAddresses),
     startAt: next.startAt,
     endAt: next.endAt,
     joinUrl: findVideoCallUrl(next),

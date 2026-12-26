@@ -28,7 +28,9 @@ export function OverlayShell({
   const { appearsAtOnce, isInFront } = useDimmedApp(isInstant);
   const isTop = align === "top";
   const enterClass = isTop ? "airdust-dialog-top-enter" : "airdust-dialog-center-enter";
-  const positionClass = isTop ? "inset-x-0 top-[96px] bottom-auto mx-auto" : "inset-0 m-auto";
+  const positionClass = isTop
+    ? "inset-x-0 top-[min(112px,14vh)] bottom-auto mx-auto max-h-[calc(100vh-min(112px,14vh)-16px)]"
+    : "inset-0 m-auto";
 
   return (
     <Dialog

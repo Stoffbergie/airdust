@@ -1,0 +1,88 @@
+import type { SearchResultView } from "@airdust/contracts";
+
+import { isWritableCalendar } from "../calendarEventDraft.ts";
+import { EMPTY_EMAIL_DRAFT } from "../composeHelpers.ts";
+import { chooseFirstSender, newDraftId } from "../savedDrafts.ts";
+import type { useAirdustWorkspace } from "../useAirdustWorkspace.ts";
+import { formatRecipient, type SearchCommandActions } from "./searchCommands.ts";
+
+type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+function startEmailTo(ws: Workspace, to: string, shownAccountId: string | undefined): void {
+  const mailAccounts = ws.accounts.filter(({ source, enabled }) => source === "mail" && enabled);
+  ws.openCompose({
+    ...EMPTY_EMAIL_DRAFT,
+    id: newDraftId("email"),
+    target: to,
+    fromAccountId: chooseFirstSender(mailAccounts, shownAccountId ?? null)?.id,
+  });
+}
+
+/** What the search field can start in this workspace. */
+export function createSearchActions(
+  ws: Workspace,
+  shownAccountId: string | undefined,
+): SearchCommandActions {
+  const hasMail = ws.accounts.some(({ source, enabled }) => source === "mail" && enabled);
+  const hasChats = ws.channels.length + ws.directMessages.length > 0;
+  const hasCalendar = ws.accounts.some(isWritableCalendar);
+  return {
+    startEmail: hasMail
+      ? (to) => {
+          if (to === undefined) ws.setActiveModal("compose");
+          else startEmailTo(ws, to, shownAccountId);
+        }
+      : undefined,
+    startChat: hasChats
+      ? () => {
+          ws.setSection("chats");
+          ws.setActiveModal("new-chat");
+        }
+      : undefined,
+    startEvent: hasCalendar
+      ? () => {
+          ws.setSection("calendar");
+          ws.openNewEvent();
+        }
+      : undefined,
+    openChat: (chatId) => {
+      ws.setFocusedChatMessage(null);
+      ws.setActiveChannelId(chatId);
+      ws.setActiveThreadParentId(null);
+      ws.setSection("chats");
+    },
+    openSection: (section) => ws.navigateTo(section),
+    openSettings: () => ws.setActiveModal("settings"),
+  };
+}
+
+function openPerson(result: SearchResultView, actions: SearchCommandActions): void {
+  const { chatId, email, title } = result;
+  if (chatId !== undefined) actions.openChat(chatId);
+  else if (email !== undefined && actions.startEmail !== undefined) {
+    actions.startEmail(formatRecipient(title, email));
+  }
+}
+
+/** Opens exactly what was found: the message in its conversation, the event, the note. */
+export function openSearchResult(
+  ws: Workspace,
+  result: SearchResultView,
+  actions: SearchCommandActions,
+): void {
+  const { kind, targetId, chatId, threadParentId } = result;
+  if (kind === "person") openPerson(result, actions);
+  else if (targetId === undefined) {
+    if (chatId !== undefined) actions.openChat(chatId);
+  } else if (chatId !== undefined) ws.navigateTo("chats", targetId, chatId, threadParentId);
+  else if (kind === "event") ws.navigateTo("calendar", targetId);
+  else if (kind === "reminder") ws.navigateTo("reminders", targetId);
+  else if (kind === "note") {
+    if (ws.libraryNotes.some((note) => note.id === targetId)) {
+      ws.setSection("notes");
+      ws.setOpenNoteId(targetId);
+    } else {
+      ws.navigateTo("inbox", targetId);
+    }
+  } else ws.navigateTo("inbox", targetId);
+}
