@@ -4,8 +4,13 @@ import type { DatabaseSync } from "node:sqlite";
 import type { MailThreadDetail } from "@airdust/contracts";
 
 import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
+import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
 import { listFileNames } from "../outbox/outgoingFiles.ts";
-import { WAITING_FOR_NETWORK } from "../outbox/waitingForNetwork.ts";
+import {
+  HELD_BY_AIRDUST,
+  LOOKING_FOR_ANSWERS,
+  WAITING_FOR_NETWORK,
+} from "../outbox/waitReasons.ts";
 import { isWrittenByMe } from "./mailCorrespondence.ts";
 import {
   type AuthoredMailMessage,
@@ -17,10 +22,11 @@ import {
 import { queryOwnMailAddresses, resolveMailAuthor } from "./ownMail.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
+const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR_ANSWERS]);
 const SAYS_WHY = new Set(["pending_undo", "failed", "uncertain"]);
 
 function formatOutboxStatusLabel(state: string, reason: string | null): string {
-  if (state === "pending_undo" && reason === WAITING_FOR_NETWORK) return "Waiting to send";
+  if (state === "pending_undo" && WAITING_REASONS.has(reason)) return "Waiting to send";
   if (state === "pending_undo") return "Queued to send";
   if (state === "dispatching") return "Sending…";
   if (state === "confirmed") return "Sent";
@@ -70,6 +76,7 @@ function queryStagedMailReplies(
       `SELECT label, display_name FROM accounts WHERE id = ?`,
       r.account_id,
     );
+    const saysWhy = SAYS_WHY.has(r.state) || HELD_BY_AIRDUST.has(r.provider_ref);
     const author = acc?.label || acc?.display_name || r.account_address || "Me";
     return {
       id: r.id,
@@ -80,7 +87,7 @@ function queryStagedMailReplies(
       recipients: parsed.recipients,
       stagedNoSend: r.state === "staged_no_send",
       outboxState: r.state,
-      reason: SAYS_WHY.has(r.state) ? (r.provider_ref ?? undefined) : undefined,
+      reason: saysWhy ? (r.provider_ref ?? undefined) : undefined,
     };
   });
 }
@@ -117,7 +124,7 @@ function queryFolderMessageDetail(
   });
   return {
     inboxId,
-    threadId: inboxId,
+    threadId: makeThreadAndInboxIds(env, false).threadId,
     handle: `airdust:mail/${inboxId}`,
     accountId: env.accountId,
     accountAddress: fallbackTo,

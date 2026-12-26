@@ -3,8 +3,10 @@ import { reopenDraftToEdit } from "../store/draftApprovals.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { describeMail } from "./cancelOutboxMail.ts";
+import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
+import { IS_LOOKING_SQL } from "./waitReasons.ts";
 
-const HELD_MAIL_FILTER = `state IN ('staged_no_send', 'failed', 'uncertain')
+const HELD_MAIL_FILTER = `(state IN ('staged_no_send', 'failed', 'uncertain') OR ${IS_LOOKING_SQL})
   AND kind IN ('mail_new', 'mail_reply', 'agent_draft_approve')`;
 
 interface HeldRow {
@@ -26,6 +28,18 @@ function readHeldMail(store: StoreDb, outboxId: string) {
 
 /** Looks for the copy of a mail in Sent, or returns nothing when that cannot be told. */
 export type SentCopyCheck = (messageId: string, accountId: string) => boolean | undefined;
+
+/** Looks in Sent once more before a mail that may have been sent before goes out again. */
+export function checkEarlierSend(
+  row: ClaimedOutboxRow,
+  hasSentCopy: SentCopyCheck | undefined,
+): OutboxDeliveryOutcome | undefined {
+  const messageId = row.payload["messageId"];
+  if (row.payload["mayHaveBeenSent"] !== 1 || typeof messageId !== "string") return undefined;
+  const isFound = hasSentCopy?.(messageId, row.accountId);
+  if (isFound === undefined) return { status: "uncertain", reason: "sent_not_readable" };
+  return isFound ? { status: "confirmed", providerRef: messageId } : undefined;
+}
 
 function findSentCopy(
   row: ReturnType<typeof readHeldMail>,
@@ -64,12 +78,14 @@ export function sendHeldMail(
       "Airdust cannot tell whether this was sent. Look in Sent, and use Edit to send it again",
     );
   }
-  const mark = row.state === "uncertain" ? `json_set(payload_json, '$.mayHaveBeenSent', 1)` : null;
+  const payload = `json_remove(payload_json, '$.newestSeenAt')`;
+  const marked =
+    row.state === "uncertain" ? `json_set(${payload}, '$.mayHaveBeenSent', 1)` : payload;
   const now = Date.now();
   store.db
     .prepare(
       `UPDATE outbox SET state = 'pending_undo', provider_ref = NULL, send_at = NULL, created_at = ?, updated_at = ?,
-         payload_json = ${mark ?? "payload_json"}
+         payload_json = ${marked}
        WHERE id = ? AND ${HELD_MAIL_FILTER}`,
     )
     .run(now, now, outboxId);

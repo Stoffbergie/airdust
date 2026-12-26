@@ -153,6 +153,7 @@ export class LiveSyncEngine {
       onChanged();
     };
     this.fullDiskAccess = probeFullDiskAccess("live");
+    const startedAtMs = performance.now();
     await runLiveSyncPass(store, {
       nowMs: Date.now(),
       health: this.health,
@@ -161,6 +162,7 @@ export class LiveSyncEngine {
       shouldStop: () => this.stopped,
       onMailRead: () => {
         this.mailReingestsDone = reingestRequests;
+        this.options.connectivity.noteMailRead(startedAtMs);
       },
       onProviderSynced: () => {
         if (!this.firstSyncDone) notifyWhenStoreChanged();

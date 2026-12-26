@@ -1,7 +1,12 @@
 import { ShieldOff, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { describeHeldMail, type HeldState, SEND_LABELS } from "../lib/heldMailActions.ts";
+import {
+  describeHeldMail,
+  type HeldState,
+  LOOKING_FOR_ANSWERS,
+  SEND_LABELS,
+} from "../lib/heldMailActions.ts";
 import type { MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { MailSenderDetailsPopover } from "./MailSenderDetailsPopover.tsx";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
@@ -48,10 +53,17 @@ function StagedReplyButtons(
   const { inboxId, reply } = props;
   if (reply.outboxState === "pending_undo") {
     return (
-      <ReplyButton onClick={() => props.onCancelOutbox(reply.id, inboxId)}>
-        <Undo2 size={10.5} aria-hidden="true" />
-        <span>Cancel</span>
-      </ReplyButton>
+      <>
+        <ReplyButton onClick={() => props.onCancelOutbox(reply.id, inboxId)}>
+          <Undo2 size={10.5} aria-hidden="true" />
+          <span>Cancel</span>
+        </ReplyButton>
+        {reply.reason === LOOKING_FOR_ANSWERS && (
+          <ReplyButton onClick={() => props.onSendHeldMail(reply.id, inboxId)}>
+            Send anyway
+          </ReplyButton>
+        )}
+      </>
     );
   }
   if (!isHeld(reply.outboxState)) return null;

@@ -46,15 +46,22 @@ export const WAITING_FOR_MAIL =
 
 export const WAITING_FOR_NETWORK = "Goes out when you’re online";
 
+/** Why a queued reply waits although there is a connection. It can be sent without that. */
+export const LOOKING_FOR_ANSWERS = "looking_for_answers";
+
+const UNTRIED_STATES = new Set(["waiting", "pending_undo", "staged_no_send"]);
+
 const WAITING: Record<string, string> = {
   waiting_for_mail: WAITING_FOR_MAIL,
   waiting_for_network: WAITING_FOR_NETWORK,
+  answered_meanwhile: "A new message came in before this went out.",
+  not_looked_at: "Airdust could not check for new messages before this went out.",
+  [LOOKING_FOR_ANSWERS]: "Checking for new messages before this goes out.",
 };
 
 /** Says in plain words why a mail did not go out, or what to check first. */
 export function describeHeldMail(state: string | undefined, reason?: string): string | undefined {
-  const isQueued = state === "waiting" || state === "pending_undo";
-  if (isQueued) return WAITING[reason ?? ""];
+  if (UNTRIED_STATES.has(state ?? "")) return WAITING[reason ?? ""];
   const known = SEND_FAILURES[reason ?? ""];
   if (state === "uncertain") {
     return known === undefined ? MAY_HAVE_BEEN_SENT : `${known} ${MAY_HAVE_BEEN_SENT}`;

@@ -56,6 +56,11 @@ export class WritebackCoordinator {
     });
   }
 
+  /** Mail may have been closed during a time offline, and only fetches mail while it is open. */
+  askMailAgain(): void {
+    this.mailAnswerCheck.askAgain();
+  }
+
   async runOutboxTick(): Promise<void> {
     if (this.closed || this.mode !== "live") return;
     if (this.outboxInFlight) {
@@ -77,6 +82,8 @@ export class WritebackCoordinator {
           heldChatSources: this.heldChatSources,
           checkMail: this.mailAnswerCheck.check,
           isOffline: () => this.connectivity.isOffline(),
+          isMailCaughtUp: () =>
+            this.connectivity.isMailCaughtUp(this.mailAnswerCheck.answeredSinceMs),
         });
         this.outboxAskedAgain ||= hasMore;
       }

@@ -2,10 +2,9 @@
 import { heldStateSql } from "../store/heldState.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { IS_LOOKED_AT_SQL, rememberWhatIsAnswered } from "./answeredMeanwhile.ts";
 import type { ClaimedOutboxRow } from "./outboxPolicy.ts";
-
-/** Why a queued message has not left yet: there is no connection. */
-export const WAITING_FOR_NETWORK = "waiting_for_network";
+import { LOOKING_FOR_ANSWERS, WAITING_FOR_NETWORK } from "./waitReasons.ts";
 
 /** What a send adapter answers when no connection was made, so nothing can have been delivered. */
 export const NEVER_CONNECTED = "error:offline";
@@ -23,9 +22,10 @@ export function holdForNetwork(store: StoreDb): void {
   const held = store.db
     .prepare(
       `UPDATE outbox SET provider_ref = ?1, updated_at = ?2
-       WHERE state = 'pending_undo' AND provider_ref IS NULL`,
+       WHERE state = 'pending_undo' AND coalesce(provider_ref, ?3) = ?3`,
     )
-    .run(WAITING_FOR_NETWORK, Date.now());
+    .run(WAITING_FOR_NETWORK, Date.now(), LOOKING_FOR_ANSWERS);
+  rememberWhatIsAnswered(store);
   if (held.changes > 0) store.bumpRevision();
 }
 
@@ -38,6 +38,17 @@ export function listUntriedAccounts(store: StoreDb): Array<string> {
   )
     .map((row) => row.account_id)
     .filter((id) => !triedInVain.has(id));
+}
+
+/** Says of the replies that waited for a connection that their conversation is looked at first. */
+export function lookForAnswers(store: StoreDb): void {
+  const looked = store.db
+    .prepare(
+      `UPDATE outbox SET provider_ref = ?
+       WHERE state = 'pending_undo' AND provider_ref = ? AND NOT ${IS_LOOKED_AT_SQL}`,
+    )
+    .run(LOOKING_FOR_ANSWERS, WAITING_FOR_NETWORK);
+  if (looked.changes > 0) store.bumpRevision();
 }
 
 /**
@@ -65,5 +76,6 @@ export function returnToQueue(
     )
     .run(WAITING_FOR_NETWORK, row.accountId);
   triedInVain.add(row.accountId);
+  rememberWhatIsAnswered(store);
   store.bumpRevision();
 }

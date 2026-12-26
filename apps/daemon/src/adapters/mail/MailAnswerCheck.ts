@@ -26,6 +26,7 @@ function isAnswer(result: MailScriptRunResult): boolean {
  */
 export class MailAnswerCheck {
   private state: "unasked" | "asked" | "quiet" | "answered" = "unasked";
+  private answeredAtMs = 0;
   private readonly runner: MailScriptRunner;
   private readonly isMailWaiting: () => boolean;
   private readonly onChange: () => void;
@@ -48,6 +49,16 @@ export class MailAnswerCheck {
     return "asked";
   };
 
+  /** When Mail was last found to answer, and so to be open. */
+  get answeredSinceMs(): number {
+    return this.answeredAtMs;
+  }
+
+  /** Has Mail asked once more before the next mail, also when it answered before. */
+  askAgain(): void {
+    if (this.state === "answered") this.state = "unasked";
+  }
+
   private async ask(): Promise<void> {
     const quietTimer = setTimeout(() => this.change("quiet"), QUIET_MS);
     quietTimer.unref();
@@ -63,6 +74,7 @@ export class MailAnswerCheck {
 
   private change(state: "unasked" | "quiet" | "answered"): void {
     this.state = state;
+    if (state === "answered") this.answeredAtMs = performance.now();
     this.onChange();
   }
 }

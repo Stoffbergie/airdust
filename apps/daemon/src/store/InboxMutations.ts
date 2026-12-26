@@ -182,6 +182,8 @@ export function stageMailReply(
   options: SignedMail &
     MessageText & {
       readonly inboxId: string;
+      /** The conversation the answered message is in. */
+      readonly threadId?: string | undefined;
       readonly accountId: string;
       readonly accountAddress: string;
       readonly to: string;

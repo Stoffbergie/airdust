@@ -5,8 +5,14 @@ import { sendTeamsOutboxRow } from "../adapters/teams/teamsSend.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { parseJsonSafe, sqlAll } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import {
+  conversationOf,
+  IS_LOOKED_AT_SQL,
+  lookAtConversationsAgain,
+  type MailLook,
+} from "./answeredMeanwhile.ts";
 import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
-import type { SentCopyCheck } from "./heldMail.ts";
+import { checkEarlierSend, type SentCopyCheck } from "./heldMail.ts";
 import { type MailSendRequest, sendMailViaAppleMail } from "./mailSendAdapter.ts";
 import {
   buildMailRequestFromOutbox,
@@ -16,7 +22,7 @@ import {
 import { sendsAtSql } from "./sendGrace.ts";
 import { findRefusal, watchPermission } from "./sendPermission.ts";
 import { NEVER_CONNECTED, returnToQueue } from "./waitingForNetwork.ts";
-import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
+import { holdUnansweredMail, isMail } from "./waitingMail.ts";
 
 export { type ClaimedOutboxRow };
 
@@ -26,7 +32,7 @@ const MAX_BATCH_PER_TICK = 5;
 export type OutboxChatSender = (row: ClaimedOutboxRow) => Promise<OutboxDeliveryOutcome>;
 
 /** Options controlling one bounded outbox dispatch pass. */
-export interface OutboxDispatchOptions {
+export interface OutboxDispatchOptions extends MailLook {
   readonly mode: "live" | "local-fixtures";
   readonly dataDir: string;
   readonly runner: MailScriptRunner;
@@ -36,8 +42,13 @@ export interface OutboxDispatchOptions {
   readonly chatSender?: OutboxChatSender | undefined;
   readonly hasSentCopy?: SentCopyCheck | undefined;
   readonly heldChatSources?: HeldChats | undefined;
-  readonly checkMail?: MailAnswer | undefined;
   readonly isOffline?: (() => boolean) | undefined;
+}
+
+/** What has to stay in the queue during one pass. */
+interface LeftForLater {
+  readonly accountIds: Set<string>;
+  readonly conversations: ReadonlySet<string>;
 }
 
 interface RawOutboxRow {
@@ -97,19 +108,21 @@ function failPreClaimRow(
 function tryClaimCandidate(
   store: StoreDb,
   row: RawOutboxRow,
-  nowMs: number,
-  checkMail: MailAnswer | undefined,
+  options: OutboxDispatchOptions,
+  later: LeftForLater,
 ): ClaimedOutboxRow | undefined {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
+  if (later.conversations.has(conversationOf(payload) ?? "")) return undefined;
   const refusal = findRefusal(store, { accountId: row.account_id, kind: row.kind, payload });
   if (refusal !== undefined) return failPreClaimRow(store, row, payload, refusal);
-  if (isMail(row.kind, payload) && holdUnansweredMail(store, row.id, checkMail)) return undefined;
+  if (isMail(row.kind, payload) && holdUnansweredMail(store, row.id, options.checkMail))
+    return undefined;
   const updated = store.db
     .prepare(
       `UPDATE outbox SET state = 'dispatching', provider_ref = NULL, updated_at = ?
        WHERE id = ? AND state = 'pending_undo'`,
     )
-    .run(nowMs, row.id);
+    .run(options.nowMs ?? Date.now(), row.id);
   if (updated.changes === 0) {
     return undefined;
   }
@@ -122,11 +135,11 @@ function tryClaimCandidate(
   };
 }
 
-/** Claims the oldest message that may go out, leaving out accounts that could not be reached. */
+/** Claims the oldest message that may go out. */
 function claimNextEligibleRow(
   store: StoreDb,
   options: OutboxDispatchOptions,
-  unreachedAccountIds: ReadonlySet<string>,
+  later: LeftForLater,
 ): ClaimedOutboxRow | undefined {
   const nowMs = options.nowMs ?? Date.now();
   return store.transaction(() => {
@@ -138,13 +151,13 @@ function claimNextEligibleRow(
       `SELECT id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
        WHERE state = 'pending_undo' AND ${sendsAtSql(options.undoGraceMs)} <= ? ${withoutHeld(options.heldChatSources)}
-         AND account_id NOT IN (SELECT value FROM json_each(?))
+         AND account_id NOT IN (SELECT value FROM json_each(?)) AND ${IS_LOOKED_AT_SQL}
        ORDER BY created_at ASC, rowid ASC`,
       nowMs,
-      JSON.stringify([...unreachedAccountIds]),
+      JSON.stringify([...later.accountIds]),
     );
     for (const row of candidates) {
-      const next = tryClaimCandidate(store, row, nowMs, options.checkMail);
+      const next = tryClaimCandidate(store, row, options, later);
       if (next !== undefined) {
         store.bumpRevision();
         return next;
@@ -174,18 +187,6 @@ function buildRequestOrError(
   } catch (error) {
     return { error: error instanceof Error ? error.message : "error:invalid_message" };
   }
-}
-
-/** Looks in Sent once more before a mail that may have been sent before goes out again. */
-function checkEarlierSend(
-  row: ClaimedOutboxRow,
-  hasSentCopy: OutboxDispatchOptions["hasSentCopy"],
-): OutboxDeliveryOutcome | undefined {
-  const messageId = row.payload["messageId"];
-  if (row.payload["mayHaveBeenSent"] !== 1 || typeof messageId !== "string") return undefined;
-  const isFound = hasSentCopy?.(messageId, row.accountId);
-  if (isFound === undefined) return { status: "uncertain", reason: "sent_not_readable" };
-  return isFound ? { status: "confirmed", providerRef: messageId } : undefined;
 }
 
 async function deliverSingleClaimedRow(
@@ -273,10 +274,14 @@ export async function dispatchPendingOutbox(
   let confirmed = 0;
   let failed = 0;
   let uncertain = 0;
-  const unreachedAccountIds = new Set<string>();
+  const canSend = store.allowSend && options.isOffline?.() !== true;
+  const later: LeftForLater = {
+    accountIds: new Set(),
+    conversations: canSend ? await lookAtConversationsAgain(store, options) : new Set(),
+  };
 
   for (let i = 0; i < MAX_BATCH_PER_TICK; i += 1) {
-    const row = claimNextEligibleRow(store, options, unreachedAccountIds);
+    const row = claimNextEligibleRow(store, options, later);
     if (row === undefined) {
       break;
     }
@@ -285,7 +290,7 @@ export async function dispatchPendingOutbox(
     const outcome = await deliverOrDoubt(store, row, options);
     if (outcome.status === "failed" && outcome.reason === NEVER_CONNECTED) {
       returnToQueue(store, row, sendingStops);
-      unreachedAccountIds.add(row.accountId);
+      later.accountIds.add(row.accountId);
       continue;
     }
     const status = persistDeliveryOutcome(store, row, outcome);
@@ -293,7 +298,7 @@ export async function dispatchPendingOutbox(
     else if (status === "failed") failed += 1;
     else uncertain += 1;
   }
-  const hasMore = claimed === MAX_BATCH_PER_TICK && claimed > unreachedAccountIds.size;
+  const hasMore = claimed === MAX_BATCH_PER_TICK && claimed > later.accountIds.size;
   return { claimed, confirmed, failed, uncertain, hasMore };
 }
 

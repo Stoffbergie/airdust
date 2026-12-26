@@ -83,6 +83,26 @@ export async function refreshOpenedThread(
 }
 
 /**
+ * Downloads a conversation or one of its threads again without anybody looking at it. What is left
+ * out reaches to the end when its provider refused.
+ */
+export async function readChatAgain(
+  store: StoreDb,
+  containerId: string,
+  parentId: string | undefined,
+): Promise<ChatRefresh> {
+  const conversation = findUsableConversation(containerId);
+  if (conversation === undefined) return NOT_REFRESHED;
+  const { driver, listed } = conversation;
+  if (parentId !== undefined && driver.fetchThread !== undefined) {
+    return refreshOpenedThread(store, containerId, parentId);
+  }
+  const refresh = await syncChatConversation(store, driver, listed);
+  if (refresh.changed) store.bumpRevision();
+  return refresh;
+}
+
+/**
  * Downloads a thread from its first message when that is older than what is stored of its
  * conversation. Reaches less far back than the start when the provider does not return it.
  */

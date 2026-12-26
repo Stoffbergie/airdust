@@ -76,7 +76,7 @@ export class DaemonRuntime {
       store: this.store,
       mode: this.mode,
       onChanged: () => this.notifyListeners(),
-      onBack: () => this.liveSync?.catchUp(),
+      onBack: () => this.catchUp(),
     });
     this.writeback = new WritebackCoordinator({
       store: this.store,
@@ -110,6 +110,11 @@ export class DaemonRuntime {
     }
     this.searchLane = new SearchLane(this.store, { preparesMail: this.mode === "live" });
     this.agentCalls = new LocalAgentCalls(this.store, () => this.notifyListeners());
+  }
+
+  private catchUp(): void {
+    this.writeback.askMailAgain();
+    this.liveSync?.catchUp();
   }
 
   private holdQueuedMessages(): void {

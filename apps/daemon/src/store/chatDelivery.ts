@@ -1,6 +1,11 @@
 import type { ChatDeliveryView } from "@airdust/contracts";
 
-import { WAITING_FOR_NETWORK } from "../outbox/waitingForNetwork.ts";
+import {
+  ANSWERED_MEANWHILE,
+  LOOKING_FOR_ANSWERS,
+  NOT_LOOKED_AT,
+  WAITING_FOR_NETWORK,
+} from "../outbox/waitReasons.ts";
 
 /** Outbox states of a message that was not delivered, as an SQL list. */
 const UNSENT_STATES_SQL = `'staged_no_send', 'failed', 'uncertain'`;
@@ -29,6 +34,13 @@ const FAILURE_REASONS: Record<string, string> = {
   signed_out: "The sign-in has expired.",
 };
 
+const HELD_REASONS: Record<string, string> = {
+  [ANSWERED_MEANWHILE]: "Someone wrote here before this went out.",
+  [NOT_LOOKED_AT]: "Airdust could not check whether someone wrote here since.",
+};
+
+const WAITING_REASONS = new Set<string | null>([WAITING_FOR_NETWORK, LOOKING_FOR_ANSWERS]);
+
 function describeFailure(providerRef: string | null): string {
   const code = (providerRef ?? "").replace(/^error:/, "");
   return FAILURE_REASONS[code] ?? `It was refused (${code || "no reason given"}).`;
@@ -44,11 +56,11 @@ export function describeChatDelivery(row: {
   if (outboxId === null) return undefined;
   switch (row.outbox_state) {
     case "pending_undo":
-      return { outboxId, state: row.outbox_ref === WAITING_FOR_NETWORK ? "waiting" : "sending" };
+      return { outboxId, state: WAITING_REASONS.has(row.outbox_ref) ? "waiting" : "sending" };
     case "dispatching":
       return { outboxId, state: "sending" };
     case "staged_no_send":
-      return { outboxId, state: "held" };
+      return { outboxId, state: "held", reason: HELD_REASONS[row.outbox_ref ?? ""] };
     case "failed":
       return { outboxId, state: "failed", reason: describeFailure(row.outbox_ref) };
     case "uncertain":
