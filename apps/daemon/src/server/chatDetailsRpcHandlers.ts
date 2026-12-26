@@ -1,0 +1,40 @@
+import * as Schema from "effect/Schema";
+
+import { ChatNotifyView } from "@airdust/contracts";
+
+import { chooseChatNotify } from "../adapters/chatNotifyChoice.ts";
+import { refreshChatMembers, refreshChatPerson } from "../adapters/chatPeople.ts";
+import { queryChatMembers } from "../store/ChatMembersQuery.ts";
+import { queryChatPerson } from "../store/ChatPersonQuery.ts";
+import { queryChannelDetails } from "../store/ChatQueries.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { chatClock, str } from "./rpcHelpers.ts";
+
+type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+
+const readNotifyView = Schema.decodeUnknownSync(ChatNotifyView);
+
+/** Handlers for what is known about a conversation and the people in it. */
+export const CHAT_DETAILS_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "chat.getDetails": (ctx, p) =>
+    queryChannelDetails(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
+  "chat.getMembers": (ctx, p) => queryChatMembers(ctx.store.db, str(p, "channelId")) ?? null,
+  "chat.openMembers": async (ctx, p) => {
+    await refreshChatMembers(ctx.store, str(p, "channelId"), ctx.onMutate);
+    return { ok: true };
+  },
+  "chat.getPerson": (ctx, p) => {
+    const person = { channelId: str(p, "channelId"), personId: str(p, "personId") };
+    return queryChatPerson(ctx.store.db, person, chatClock(ctx)) ?? null;
+  },
+  "chat.openPerson": async (ctx, p) => {
+    const person = { channelId: str(p, "channelId"), personId: str(p, "personId") };
+    await refreshChatPerson(ctx.store, person.channelId, person.personId, ctx.onMutate);
+    return queryChatPerson(ctx.store.db, person, chatClock(ctx)) ?? null;
+  },
+  "chat.setNotify": (ctx, p) => {
+    chooseChatNotify(ctx.store, str(p, "channelId"), readNotifyView(p["notify"]), chatClock(ctx));
+    ctx.onMutate();
+    return { ok: true };
+  },
+};

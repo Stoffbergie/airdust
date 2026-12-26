@@ -1,4 +1,5 @@
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
+import { COMES_TO_INBOX_SQL } from "../store/chatNotify.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import { IS_THREAD_REPLY_SQL, READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -38,7 +39,7 @@ function findNewestUnreadMessageId(
      WHERE c.id = ? AND (i.id = ? OR (i.flags_mask & ${String(READ_FLAG)}) = 0 AND i.created_at >
          CASE WHEN ${IS_THREAD_REPLY_SQL} THEN ? ELSE MAX(?, ${INBOX_DONE_UP_TO_SQL}) END)
        AND (i.flags_mask & ${String(OWN_FLAG)}) = 0
-       AND (c.kind = 'dm' OR (i.flags_mask & 16) != 0)
+       AND ${COMES_TO_INBOX_SQL}
      ORDER BY i.created_at DESC, i.external_id DESC LIMIT 1`,
     containerId,
     keptId ?? null,

@@ -9,6 +9,7 @@ import {
 } from "../adapters/chatContainerMeta.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { queryRecentFiles } from "./chatFiles.ts";
+import { describeNotify } from "./chatNotify.ts";
 import { type ChatClock, formatChatMoment } from "./chatTimeLabels.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -63,6 +64,7 @@ export function queryChannelDetails(
 ): ChannelDetailsView | undefined {
   const ch = sqlGet<{
     readonly id: string;
+    readonly kind: "channel" | "dm";
     readonly workspace_name: string;
     readonly name: string;
     readonly topic: string;
@@ -70,7 +72,7 @@ export function queryChannelDetails(
     readonly meta_json: string;
   }>(
     db,
-    `SELECT id, workspace_name, name, topic, member_count, meta_json
+    `SELECT id, kind, workspace_name, name, topic, member_count, meta_json
      FROM containers WHERE id = ?`,
     channelId,
   );
@@ -85,6 +87,7 @@ export function queryChannelDetails(
     sourceLabel: ch.workspace_name,
     topic: ch.topic,
     memberCount: ch.member_count,
+    notify: describeNotify(ch.kind, meta.notify, clock.nowMs),
     sharedFiles: queryRecentFiles(db, channelId),
     recentWriters: queryRecentWriters(db, channelId),
     readUpToMs: chatReadUpToMs(meta),

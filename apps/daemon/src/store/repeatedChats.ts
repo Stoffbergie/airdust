@@ -46,6 +46,13 @@ export function readRepeatedChats(db: DatabaseSync): RepeatedChats {
   return repeatedChats;
 }
 
+/** Lists a chat with every copy of it under another account. */
+export function listChatCopies(db: DatabaseSync, chatId: string): ReadonlyArray<string> {
+  const repeatedChats = readRepeatedChats(db);
+  const behind = [...repeatedChats].filter(([, twinIds]) => twinIds.includes(chatId));
+  return [chatId, ...(repeatedChats.get(chatId) ?? []), ...behind.map(([id]) => id)];
+}
+
 /**
  * Shows what was found in several copies of a chat once: the first copy, in the place of the best
  * match. What only one copy has stays. The id of what Slack has in a chat contains the chat's id.

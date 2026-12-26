@@ -1,3 +1,4 @@
+import type { ChatNotifyChoice } from "../store/chatNotify.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import { READ_FLAG } from "../store/shownInChannel.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -42,6 +43,8 @@ export interface ChatContainerMeta {
   /** When its members were last read, and whether that was all of them. */
   readonly membersReadAtMs?: number | undefined;
   readonly hasAllMembers?: boolean | undefined;
+  /** What the person chose to see of it in the inbox. */
+  readonly notify?: ChatNotifyChoice | undefined;
   /** When no changed thread was left to read. */
   readonly threadsReadAtMs?: number | undefined;
 }
