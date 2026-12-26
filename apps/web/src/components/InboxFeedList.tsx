@@ -1,9 +1,9 @@
-import { HoverCardTrigger, type HoverCardController } from "@ui-sdk/react/hover-card";
-import { Listbox, ListboxGroup, ListboxGroupLabel, ListboxItem } from "@ui-sdk/react/listbox";
-import { Flag, Pencil } from "lucide-react";
+import type { HoverCardController } from "@ui-sdk/react/hover-card";
+import { Listbox, ListboxGroup, ListboxGroupLabel } from "@ui-sdk/react/listbox";
 import {
   Fragment,
-  memo,
+  type RefObject,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,137 +11,105 @@ import {
   type SyntheticEvent,
 } from "react";
 
-import { formatMonthLabel, isSameItem } from "../lib/inboxItems.ts";
 import {
-  GROUP_LABEL_HEIGHT,
   groupItems,
+  INBOX_SIZES,
   type InboxGroup,
+  type InboxSizes,
   isGroupNear,
   measureGroupSpace,
+  projectScrollTop,
   useHeldRows,
 } from "../lib/inboxRows.ts";
+import type { InboxLines } from "../lib/look.ts";
 import { type RowsInView, useRowsInView } from "../lib/useRowsInView.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { chatAppOf } from "./ui/avatar-marks.tsx";
-import { OverlapCue } from "./ui/overlap-cue.tsx";
+import { InboxFeedLine } from "./InboxFeedLine.tsx";
+import { InboxFeedRow } from "./InboxFeedRow.tsx";
 import { WindowedRows } from "./ui/windowed-rows.tsx";
 
 const LOAD_MORE_DISTANCE = 600;
+const LEAVE_ACTION_COOLDOWN_MS = 350;
+const POINTER_MOVE_THRESHOLD_PX = 4;
 
-function resolveRowSubtitle(item: InboxItem, rsvp: RsvpStatus | undefined): string {
-  if (item.kind === "calendar" && rsvp === "proposed") return `Proposed new time · ${item.title}`;
-  if (item.kind === "calendar" && rsvp === "declined") return `Declined · ${item.title}`;
-  if (item.kind === "channel") {
-    return item.title === item.sender ? item.snippet : `${item.title} · ${item.snippet}`;
+interface LastLeaveAction {
+  readonly at: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+function isAccidentalRepeatClick(
+  event: ReactMouseEvent,
+  lastLeave: LastLeaveAction | null,
+): boolean {
+  if (event.detail === 0) return false;
+  if (event.detail > 1) return true;
+  if (lastLeave === null) return false;
+  if (performance.now() - lastLeave.at >= LEAVE_ACTION_COOLDOWN_MS) return false;
+  return (
+    Math.hypot(event.clientX - lastLeave.x, event.clientY - lastLeave.y) < POINTER_MOVE_THRESHOLD_PX
+  );
+}
+
+function handleLineActionClick(
+  event: ReactMouseEvent,
+  lastLeaveRef: RefObject<LastLeaveAction | null>,
+  handlers: {
+    readonly closeHover: () => void;
+    readonly onSettle?: ((id: string) => void) | undefined;
+    readonly onRestoreToInbox?: ((id: string) => void) | undefined;
+    readonly onOpenSnoozeFor?: ((id: string) => void) | undefined;
+  },
+): void {
+  const id = inboxIdAt(event);
+  const button = (event.target as Element).closest<HTMLElement>("[data-line-action]");
+  if (id === null || button === null) return;
+  if (isAccidentalRepeatClick(event, lastLeaveRef.current)) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
   }
-  return item.title;
+  handlers.closeHover();
+  const action = button.dataset["lineAction"];
+  if (event.detail > 0 && (action === "settle" || action === "restore")) {
+    lastLeaveRef.current = { at: performance.now(), x: event.clientX, y: event.clientY };
+  }
+  if (action === "settle") handlers.onSettle?.(id);
+  if (action === "restore") handlers.onRestoreToInbox?.(id);
+  if (action === "snooze") handlers.onOpenSnoozeFor?.(id);
 }
 
-function resolveRowCue(item: InboxItem, rsvp: RsvpStatus | undefined): string | undefined {
-  if (item.kind === "calendar" && (rsvp === "proposed" || rsvp === "declined")) return undefined;
-  return item.cue;
+function usePreserveScrollOnLinesChange(
+  listRef: RefObject<HTMLDivElement | null>,
+  scrollTopRef: RefObject<number>,
+  layout: {
+    readonly lines: InboxLines;
+    readonly groups: ReadonlyArray<InboxGroup>;
+    readonly sizes: InboxSizes;
+  },
+): void {
+  const prevRef = useRef(layout);
+  useLayoutEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = layout;
+    if (prev.lines === layout.lines) return;
+    const list = listRef.current;
+    if (list === null) return;
+    const nextScrollTop = projectScrollTop(scrollTopRef.current, prev, layout);
+    list.scrollTop = nextScrollTop;
+    scrollTopRef.current = list.scrollTop;
+  }, [layout, listRef, scrollTopRef]);
 }
-
-interface InboxFeedRowProps {
-  readonly item: InboxItem;
-  readonly index: number;
-  readonly rsvp: RsvpStatus | undefined;
-  readonly hoverController: HoverCardController<InboxItem>;
-}
-
-function isSameRow(prev: InboxFeedRowProps, next: InboxFeedRowProps): boolean {
-  return (
-    prev.index === next.index &&
-    prev.rsvp === next.rsvp &&
-    prev.hoverController === next.hoverController &&
-    isSameItem(prev.item, next.item)
-  );
-}
-
-const InboxFeedRow = memo(function InboxFeedRow({
-  item,
-  index,
-  rsvp,
-  hoverController,
-}: InboxFeedRowProps) {
-  const subtitle = resolveRowSubtitle(item, rsvp);
-  const cue = resolveRowCue(item, rsvp);
-  const calDay =
-    item.calendarDayNum !== undefined ? String(item.calendarDayNum) : (item.calendarDay ?? "15");
-
-  return (
-    <HoverCardTrigger
-      controller={hoverController}
-      payload={item}
-      render={<div className="w-full" />}
-    >
-      <ListboxItem
-        value={item.id}
-        index={index}
-        label={item.sender}
-        data-inbox-id={item.id}
-        className="airdust-row flex h-[52px] w-full cursor-pointer scroll-my-2 items-center gap-2.5 rounded-[8px] px-2.5 text-left outline-none select-none focus-visible:outline-none data-[selected]:bg-surface-selected"
-      >
-        <AvatarBadge
-          kind={item.kind}
-          initials={item.initials}
-          tint={item.tint}
-          avatarUrl={item.avatarUrl}
-          presence={item.presence}
-          senderEmail={item.senderEmail}
-          app={chatAppOf(item.source)}
-          calendarDay={calDay}
-          calendarMonth={formatMonthLabel(item.eventStartAt)}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`truncate text-[13.5px] leading-[18px] ${
-                item.unread ? "font-semibold text-ink" : "font-normal text-ink-secondary"
-              }`}
-            >
-              {item.sender}
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-[11.5px] text-ink-muted tabular-nums">
-              {item.flagged && (
-                <Flag
-                  size={10}
-                  strokeWidth={2.2}
-                  aria-hidden="true"
-                  className="fill-flag text-flag"
-                />
-              )}
-              {item.kind === "agent" && (
-                <Pencil size={10} strokeWidth={2} aria-hidden="true" className="text-ink-muted" />
-              )}
-              <span>{item.time}</span>
-            </span>
-          </div>
-          <div className="mt-0.5 flex items-center justify-between gap-2">
-            <span
-              className={`truncate text-[12.5px] leading-[17px] ${
-                item.unread ? "text-ink-secondary" : "text-ink-muted"
-              }`}
-            >
-              {subtitle}
-            </span>
-            {cue !== undefined && <OverlapCue label={cue} compact />}
-          </div>
-        </div>
-      </ListboxItem>
-    </HoverCardTrigger>
-  );
-}, isSameRow);
 
 /** Leaves room for the groups between two that are rendered, or before the first or after the last. */
 function GroupSpace(props: {
   readonly after: InboxGroup | undefined;
   readonly last: InboxGroup | undefined;
+  readonly sizes: InboxSizes;
 }) {
-  const { after, last } = props;
+  const { after, last, sizes } = props;
   if (last === undefined || last === after) return null;
-  const height = measureGroupSpace(after, last);
+  const height = measureGroupSpace(after, last, sizes);
   return <div aria-hidden="true" className="shrink-0" style={{ height }} />;
 }
 
@@ -152,30 +120,37 @@ function inboxIdAt(event: SyntheticEvent): string | null {
 
 function InboxFeedGroup(props: {
   readonly group: InboxGroup;
+  readonly lines: InboxLines;
   readonly inView: RowsInView;
   readonly kept: ReadonlyArray<number>;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly hoverController: HoverCardController<InboxItem>;
 }) {
   const { name, items, firstIndex, top } = props.group;
+  const { rowHeight, rowGap, labelHeight, groupMargin } = INBOX_SIZES[props.lines];
+  const Row = props.lines === "one" ? InboxFeedLine : InboxFeedRow;
   return (
-    <ListboxGroup className={firstIndex === 0 ? "" : "mt-[12px]"}>
+    <ListboxGroup style={{ marginTop: firstIndex === 0 ? 0 : groupMargin }}>
       <ListboxGroupLabel
-        style={{ height: GROUP_LABEL_HEIGHT }}
-        className="px-2.5 pb-1 text-[11.5px] font-medium text-ink-muted select-none"
+        style={{ height: labelHeight }}
+        className={`text-[11.5px] font-medium text-ink-muted select-none ${
+          props.lines === "one" ? "px-2 pt-2.5 pb-[3px] leading-4" : "px-2.5 pb-1"
+        }`}
       >
         {name}
       </ListboxGroupLabel>
       <WindowedRows
         count={items.length}
-        top={top + GROUP_LABEL_HEIGHT}
+        rowHeight={rowHeight}
+        rowGap={rowGap}
+        top={top + labelHeight}
         inView={props.inView}
         kept={props.kept.map((index) => index - firstIndex)}
       >
         {(place) => {
           const item = items[place]!;
           return (
-            <InboxFeedRow
+            <Row
               key={item.id}
               item={item}
               index={firstIndex + place}
@@ -196,15 +171,24 @@ export function InboxFeedList(props: {
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly hoverController: HoverCardController<InboxItem>;
   readonly onReachEnd?: (() => void) | undefined;
+  readonly lines: InboxLines;
   readonly onPointAt: (id: string) => void;
+  readonly onSettle?: ((id: string) => void) | undefined;
+  readonly onRestoreToInbox?: ((id: string) => void) | undefined;
+  readonly onOpenSnoozeFor?: ((id: string) => void) | undefined;
   readonly onSelectItem: (id: string, options: { readonly markRead: boolean }) => void;
   readonly onOpenContextMenu: (item: InboxItem, event: ReactMouseEvent) => void;
 }) {
-  const { items } = props;
+  const { items, lines } = props;
+  const sizes = INBOX_SIZES[lines];
   const listRef = useRef<HTMLDivElement>(null);
+  const scrollTopRef = useRef(0);
+  const lastLeaveRef = useRef<LastLeaveAction | null>(null);
   const inView = useRowsInView(listRef);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const groups = useMemo(() => groupItems(items), [items]);
+  const groups = useMemo(() => groupItems(items, sizes), [items, sizes]);
+  const layout = useMemo(() => ({ lines, groups, sizes }), [lines, groups, sizes]);
+  usePreserveScrollOnLinesChange(listRef, scrollTopRef, layout);
   const options = useMemo(
     () => items.map((item) => ({ value: item.id, label: item.sender })),
     [items],
@@ -212,7 +196,7 @@ export function InboxFeedList(props: {
   const selectedIndex = items.findIndex((item) => item.id === props.selectedId);
   const focusedIndex = items.findIndex((item) => item.id === focusedId);
   const tabStop = Math.max(selectedIndex, 0);
-  const held = useHeldRows(items, groups, inView);
+  const held = useHeldRows(items, groups, inView, sizes);
   const kept = [tabStop - 1, tabStop, tabStop + 1, focusedIndex, ...held];
   const near = [...groups.keys()].filter((place) => isGroupNear(groups[place]!, inView, kept));
 
@@ -228,6 +212,14 @@ export function InboxFeedList(props: {
       }}
       onHighlight={setFocusedId}
       onFocus={(event) => setFocusedId(inboxIdAt(event))}
+      onClick={(event) =>
+        handleLineActionClick(event, lastLeaveRef, {
+          closeHover: props.hoverController.close,
+          onSettle: props.onSettle,
+          onRestoreToInbox: props.onRestoreToInbox,
+          onOpenSnoozeFor: props.onOpenSnoozeFor,
+        })
+      }
       onContextMenu={(event) => {
         const id = inboxIdAt(event);
         const item = items.find((entry) => entry.id === id);
@@ -239,15 +231,22 @@ export function InboxFeedList(props: {
       }}
       onScroll={(event) => {
         const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+        scrollTopRef.current = scrollTop;
         if (scrollHeight - scrollTop - clientHeight < LOAD_MORE_DISTANCE) props.onReachEnd?.();
       }}
-      className="flex flex-1 flex-col gap-[2px] overflow-y-auto px-2 py-[8px] outline-none select-none focus-visible:outline-none"
+      style={{ gap: sizes.rowGap, paddingTop: sizes.padding }}
+      className="flex flex-1 flex-col overflow-y-auto px-2 pb-2 outline-none select-none focus-visible:outline-none"
     >
       {near.map((place, order) => (
         <Fragment key={groups[place]!.name}>
-          <GroupSpace after={groups[near[order - 1] ?? -1]} last={groups[place - 1]} />
+          <GroupSpace
+            after={groups[near[order - 1] ?? -1]}
+            last={groups[place - 1]}
+            sizes={sizes}
+          />
           <InboxFeedGroup
             group={groups[place]!}
+            lines={lines}
             inView={inView}
             kept={kept}
             rsvpById={props.rsvpById}
@@ -255,7 +254,7 @@ export function InboxFeedList(props: {
           />
         </Fragment>
       ))}
-      <GroupSpace after={groups[near.at(-1) ?? -1]} last={groups.at(-1)} />
+      <GroupSpace after={groups[near.at(-1) ?? -1]} last={groups.at(-1)} sizes={sizes} />
     </Listbox>
   );
 }

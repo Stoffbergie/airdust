@@ -74,6 +74,18 @@ function listLibraryNotes({ notes, sourceConfigs }: WorkspaceSnapshot): Workspac
   return notes.filter((note) => note.isOwn);
 }
 
+/** Resolves the live heading label for a filtered account in the inbox. */
+export function resolveAccountFilterLabel(
+  accountFilter: string | null,
+  accounts: ReadonlyArray<AccountSummary>,
+): string | null {
+  if (accountFilter === null) return null;
+  const match = accounts.find(
+    (account) => account.id === accountFilter || account.address === accountFilter,
+  );
+  return match === undefined ? accountFilter : match.label || match.address;
+}
+
 /** Resolves the live heading label for an open mailbox, reflecting inline account renames. */
 export function resolveMailFolderLabel(
   folder: MailFolderSelection | null,

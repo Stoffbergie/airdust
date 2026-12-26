@@ -13,7 +13,11 @@ import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
 import { describeConnectionProblem } from "./lib/workspaceProblem.ts";
-import { canOpenActivity, resolveMailFolderLabel } from "./lib/workspaceSlices.ts";
+import {
+  canOpenActivity,
+  resolveAccountFilterLabel,
+  resolveMailFolderLabel,
+} from "./lib/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -27,16 +31,6 @@ function describeConversationActions(ws: Workspace): ConversationActions {
     onEnableSend: () => void ws.setSafetyMode({ allowSend: true }),
     onOpenCalendarEvent: (eventId) => ws.navigateTo("calendar", eventId),
   };
-}
-
-function resolveFilterLabel(ws: Workspace): string | null {
-  const filterAccount =
-    ws.accountFilter !== null
-      ? ws.accounts.find((a) => a.id === ws.accountFilter || a.address === ws.accountFilter)
-      : undefined;
-  return filterAccount !== undefined
-    ? filterAccount.label || filterAccount.address
-    : ws.accountFilter;
 }
 
 function buildZeroFacts(ws: Workspace) {
@@ -55,10 +49,11 @@ function buildZeroFacts(ws: Workspace) {
 }
 
 function InboxSectionView({ ws }: { readonly ws: Workspace }) {
-  const filterLabel = resolveFilterLabel(ws);
+  const filterLabel = resolveAccountFilterLabel(ws.accountFilter, ws.accounts);
   return (
     <InboxWorkspaceView
       folderLabel={resolveMailFolderLabel(ws.activeMailFolder, ws.accounts, ws.mailFolders)}
+      lines={ws.look.inboxLines}
       calendars={{
         accounts: ws.accounts,
         hiddenAccountIds: ws.calendarVisibility.hiddenAccountIds,
@@ -290,6 +285,7 @@ export function App() {
     <div
       data-sidebar-collapsed={!ws.sidebarOpen}
       data-desktop-host={isDesktopHost()}
+      data-wide-list={ws.section === "inbox" && ws.look.inboxLines === "one"}
       className="airdust-window relative grid h-screen w-screen overflow-hidden outline-none"
     >
       <WorkspaceSidebar ws={ws} />
