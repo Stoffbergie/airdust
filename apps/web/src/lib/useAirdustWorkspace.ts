@@ -33,7 +33,7 @@ function resolveEffectiveSetupStep(
     !snapshot.permissions.onboardingCompleted &&
     !onboardingDismissed
   ) {
-    return "permissions";
+    return "welcome";
   }
   return null;
 }

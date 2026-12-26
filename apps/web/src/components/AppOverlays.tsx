@@ -1,10 +1,14 @@
+import { useEffect, useRef } from "react";
+
 import type { CalendarEventMutationInput, WrittenText } from "@airdust/contracts";
 
 import type { ForwardedOriginal } from "../lib/composeHelpers.ts";
+import { saveFirstRunStep } from "../lib/firstRun.ts";
 import { useKeepSavedFiles } from "../lib/savedDrafts.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { CallLobby } from "./CallLobby.tsx";
+import { FirstRun } from "./first-run/FirstRun.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { OverlayScrim } from "./ui/overlay-scrim.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
@@ -57,11 +61,30 @@ function openChannel(ws: Workspace, channelId: string): void {
   ws.setSection("chats");
 }
 
-function finishOnboardingOverlay(ws: Workspace, section: "inbox" | "agents"): void {
-  ws.completeOnboarding();
+async function finishOnboardingOverlay(
+  ws: Workspace,
+  section: "inbox" | "agents",
+  expectedStep: Workspace["setupStep"],
+  latestSetupStepRef: { readonly current: Workspace["setupStep"] },
+): Promise<void> {
+  const isCompleted = await ws.completeOnboarding();
+  if (!isCompleted) return;
+  saveFirstRunStep(null);
+  if (latestSetupStepRef.current !== expectedStep) return;
   ws.setOnboardingDismissed(true);
   ws.setSetupStep(null);
   ws.setSection(section);
+}
+
+async function connectOnboardingAgent(
+  ws: Workspace,
+  request: Parameters<Workspace["connectAgent"]>[0],
+): Promise<void> {
+  if (!(await ws.connectAgent(request))) return;
+  if (await ws.completeOnboarding()) saveFirstRunStep(null);
+  ws.setOnboardingDismissed(true);
+  ws.setSetupStep(null);
+  ws.setSection("agents");
 }
 
 /** The account whose mail is on screen, which a new email is written from. */
@@ -82,6 +105,53 @@ function OpenCallLobby({ ws }: { readonly ws: Workspace }) {
     />
   );
 }
+
+function SetupOverlays({ ws }: { readonly ws: Workspace }) {
+  const latestSetupStepRef = useRef(ws.setupStep);
+  useEffect(() => {
+    latestSetupStepRef.current = ws.setupStep;
+  }, [ws.setupStep]);
+  if (ws.setupStep === "welcome") {
+    return <FirstRun {...ws} onDone={() => ws.setSetupStep("choose")} />;
+  }
+  if (ws.setupStep === null || ws.sourceConfigs === null) return null;
+  return (
+    <OnboardingOverlay
+      step={ws.setupStep}
+      origin={ws.setupOrigin}
+      daemonMode={ws.daemonMode}
+      permissions={ws.permissions}
+      accounts={ws.accounts}
+      firstSyncPending={ws.snapshot?.firstSyncPending ?? false}
+      sources={ws.sources}
+      notes={ws.notes}
+      reminders={ws.reminders}
+      channels={ws.channels}
+      sourceConfigs={ws.sourceConfigs}
+      onChangeStep={ws.setSetupStep}
+      onSaveSourceConfig={ws.saveSourceConfig}
+      onUpdateAccount={ws.updateAccount}
+      onRecheckPermissions={ws.recheckPermissions}
+      onAskForCalendar={() => ws.askForCalendarAccess().then(() => undefined)}
+      onUnlockTeamsSession={ws.unlockTeamsSession}
+      onUnlockSlackSession={ws.unlockSlackSession}
+      onConnectAgent={(request) => connectOnboardingAgent(ws, request)}
+      onReturnToSettings={() => {
+        ws.setOnboardingDismissed(true);
+        ws.setSetupStep(null);
+        ws.setActiveModal("settings");
+      }}
+      onCloseToAgents={() => {
+        ws.setSetupStep(null);
+        ws.setSection("agents");
+      }}
+      onFinishOnboarding={() =>
+        void finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)
+      }
+    />
+  );
+}
+
 /** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
 export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   useKeepSavedFiles(ws.snapshot !== null);
@@ -141,41 +211,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           ws.setSnoozeTargetId(null);
         }}
       />
-      {ws.setupStep !== null && ws.sourceConfigs !== null && (
-        <OnboardingOverlay
-          step={ws.setupStep}
-          origin={ws.setupOrigin}
-          daemonMode={ws.daemonMode}
-          permissions={ws.permissions}
-          accounts={ws.accounts}
-          firstSyncPending={ws.snapshot?.firstSyncPending ?? false}
-          sources={ws.sources}
-          notes={ws.notes}
-          reminders={ws.reminders}
-          channels={ws.channels}
-          sourceConfigs={ws.sourceConfigs}
-          onChangeStep={ws.setSetupStep}
-          onSaveSourceConfig={ws.saveSourceConfig}
-          onUpdateAccount={ws.updateAccount}
-          onRecheckPermissions={ws.recheckPermissions}
-          onAskForCalendar={ws.askForCalendarAccess}
-          onUnlockTeamsSession={ws.unlockTeamsSession}
-          onUnlockSlackSession={ws.unlockSlackSession}
-          onConnectAgent={async (request) => {
-            if (await ws.connectAgent(request)) finishOnboardingOverlay(ws, "agents");
-          }}
-          onReturnToSettings={() => {
-            ws.setOnboardingDismissed(true);
-            ws.setSetupStep(null);
-            ws.setActiveModal("settings");
-          }}
-          onCloseToAgents={() => {
-            ws.setSetupStep(null);
-            ws.setSection("agents");
-          }}
-          onFinishOnboarding={() => finishOnboardingOverlay(ws, "inbox")}
-        />
-      )}
+      <SetupOverlays ws={ws} />
     </>
   );
 }

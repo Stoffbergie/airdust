@@ -1,0 +1,113 @@
+import { Dialog, DialogContent } from "@ui-sdk/react/dialog";
+import { ChevronLeft } from "lucide-react";
+import { useState } from "react";
+
+import type { FirstRunStep } from "../../lib/firstRun.ts";
+import { useFirstRunSteps } from "../../lib/useFirstRunSteps.ts";
+import type { SystemPermissionsState } from "../../lib/workspaceTypes.ts";
+import { FirstRunCalendar } from "./FirstRunCalendar.tsx";
+import { FirstRunMac } from "./FirstRunMac.tsx";
+import { FirstRunSky } from "./FirstRunSky.tsx";
+import { FirstRunSwitch } from "./FirstRunSwitch.tsx";
+import { FirstRunWelcome } from "./FirstRunWelcome.tsx";
+
+const STEP_COUNT = 5;
+const PLACES: Readonly<
+  Record<FirstRunStep, { readonly dot: number; readonly lift: number | undefined }>
+> = {
+  welcome: { dot: 0, lift: undefined },
+  mac: { dot: 1, lift: 0 },
+  switch: { dot: 1, lift: 0.06 },
+  calendar: { dot: 2, lift: 0.18 },
+  done: { dot: 2, lift: 0.18 },
+};
+
+interface FirstRunProps {
+  readonly permissions: SystemPermissionsState;
+  readonly nowMs: number;
+  readonly recheckPermissions: () => Promise<void>;
+  readonly askForCalendarAccess: () => Promise<boolean>;
+  /** Goes on to choosing what to bring in. */
+  readonly onDone: () => void;
+}
+
+function StepDots({ current }: { readonly current: number }) {
+  const label = `Step ${String(current)} of ${String(STEP_COUNT)}`;
+  return (
+    <div
+      className="first-run-steps"
+      role="progressbar"
+      aria-label="Setup progress"
+      aria-valuemin={1}
+      aria-valuemax={STEP_COUNT}
+      aria-valuenow={current}
+      aria-valuetext={label}
+    >
+      {Array.from({ length: STEP_COUNT }, (_, index) => (
+        <span key={index} className={index + 1 === current ? "is-current" : ""} />
+      ))}
+    </div>
+  );
+}
+
+function focusMainButton(step: HTMLElement | null): void {
+  step?.querySelector<HTMLElement>("[data-first-run-main]")?.focus();
+}
+
+/** Welcomes somebody to Airdust on a new Mac, over the whole window. */
+export function FirstRun(props: FirstRunProps) {
+  const { step, go, goBack, canRead } = useFirstRunSteps(props);
+  const [didLeaveForSettings, setDidLeaveForSettings] = useState(false);
+  const [isRestarting, setIsRestarting] = useState(false);
+  const place = PLACES[step ?? "calendar"];
+  return (
+    <Dialog open>
+      <DialogContent className="first-run">
+        <FirstRunSky lift={place.lift} />
+        <div className="airdust-drag-region absolute inset-x-0 top-0 h-[52px]" />
+        <div key={step} ref={focusMainButton}>
+          {step === "welcome" && <FirstRunWelcome onStart={() => go("mac")} />}
+          {step === "mac" && (
+            <FirstRunMac
+              onOpen={(didLeave) => {
+                setDidLeaveForSettings(didLeave);
+                go("switch");
+              }}
+              onSkip={() => go("calendar")}
+            />
+          )}
+          {step === "switch" && (
+            <FirstRunSwitch
+              canRead={canRead}
+              initialHasLeft={didLeaveForSettings}
+              isRestarting={isRestarting}
+              onRestartChange={setIsRestarting}
+              onCheck={props.recheckPermissions}
+              onDone={() => go("calendar")}
+              onSkip={() => go("calendar")}
+            />
+          )}
+          {step === "calendar" && (
+            <FirstRunCalendar
+              nowMs={props.nowMs}
+              onAsk={props.askForCalendarAccess}
+              onContinue={() => go("done")}
+            />
+          )}
+        </div>
+        {goBack !== undefined && (
+          <button
+            type="button"
+            disabled={isRestarting}
+            onClick={goBack}
+            className="first-run-back airdust-no-drag"
+          >
+            <ChevronLeft size={18} aria-hidden="true" />
+            Back
+          </button>
+        )}
+        {place.dot > 0 && <StepDots current={place.dot} />}
+      </DialogContent>
+    </Dialog>
+  );
+}

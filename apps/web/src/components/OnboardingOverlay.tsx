@@ -24,7 +24,7 @@ import { SourceSlackPanel } from "./SourceSlackPanel.tsx";
 import { SourceTeamsPanel } from "./SourceTeamsPanel.tsx";
 
 interface OnboardingOverlayProps {
-  readonly step: SourceSetupId;
+  readonly step: Exclude<SourceSetupId, "welcome">;
   readonly origin: SetupOrigin;
   readonly daemonMode: "live" | "local-fixtures";
   readonly permissions: SystemPermissionsState;

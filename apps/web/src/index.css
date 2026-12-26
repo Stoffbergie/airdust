@@ -3,6 +3,7 @@
 @import "@fontsource-variable/bricolage-grotesque";
 @import "tailwindcss";
 @import "./notes.css";
+@import "./first-run.css";
 
 :root {
   color-scheme: light;

@@ -79,7 +79,7 @@ export type SetupOrigin = "onboarding" | "settings" | "agents";
 
 export type NavSection = "inbox" | "chats" | "calendar" | "notes" | "reminders" | "agents";
 
-export type SourceSetupId = "permissions" | "choose" | ConfiguredSourceId | "agent";
+export type SourceSetupId = "welcome" | "permissions" | "choose" | ConfiguredSourceId | "agent";
 
 export type ActiveModal =
   | null
