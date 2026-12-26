@@ -1,6 +1,7 @@
 import type { CalendarEventView } from "@airdust/contracts";
 
 const WEB_LINK_RE = /https?:\/\/[^\s<>()"'[\]]+/gi;
+const LINK_IN_WORDS_RE = /https?:\/\/(?:&amp;|__;|\([^\s()<>;]*\)|[^\s<>()"'[\];])+/gi;
 const ONLY_LINK_RE = /^\s*https?:\/\/[^\s<>"]+\s*$/i;
 const PROOFPOINT_RE = /^https:\/\/urldefense\.com\/v3\/__(.+?)__;/i;
 const SAFE_LINKS_HOST_RE = /(?:^|\.)safelinks\.protection\.outlook\.(?:com|us)$/;
@@ -54,6 +55,14 @@ function listLinks(text: string): Array<string> {
   return links.map((link) => link.replaceAll("&amp;", "&").replace(/[.,;:!?]+$/, ""));
 }
 
+/**
+ * Leaves the words of a text and takes every web link out. A semicolon ends a link, except in
+ * `&amp;` and where a mail filter wrote one of its own.
+ */
+export function removeLinks(text: string): string {
+  return text.replaceAll(LINK_IN_WORDS_RE, "").replaceAll(/<\s*>|\(\s*\)|\[\s*\]/g, "");
+}
+
 /** Finds the first call link. A wrapped one stays wrapped, so the mail filter still checks it. */
 function findCallLink(text = ""): string | undefined {
   return listLinks(text).find((link) => joinsCall(unwrapLink(link)));
@@ -73,6 +82,13 @@ export function isVideoCallUrl(text: string | undefined): text is string {
 export function findVideoCallUrl(ev: CallLinkSource): string | undefined {
   if (ev.isCancelled) return undefined;
   return findCallLink(ev.joinUrl) ?? findCallLink(ev.locationName) ?? findCallLink(ev.description);
+}
+
+/** The chat app that holds the call behind a link, when it is one Airdust knows. */
+export function findCallApp(joinUrl: string | undefined): "teams" | "slack" | undefined {
+  const host = parseUrl(unwrapLink(joinUrl ?? ""))?.hostname ?? "";
+  if (TEAMS_HOST_RE.test(host)) return "teams";
+  return host === "app.slack.com" ? "slack" : undefined;
 }
 
 /** Whether the location of an event is nothing but the link that Join opens, or opened before. */

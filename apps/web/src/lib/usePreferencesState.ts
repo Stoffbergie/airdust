@@ -5,11 +5,21 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 import {
   getDesktopShellPrefs,
   isDesktopHost,
+  setDesktopAppearance,
   setDesktopAppIcon,
   setDesktopLaunchAtLogin,
   setDesktopUnloadOnClose,
 } from "./desktopHost.ts";
-import type { ActiveModal, AppIconTheme, ResolvedThemeId, ThemeId } from "./workspaceTypes.ts";
+import {
+  isMacDark,
+  type Look,
+  paintLook,
+  readLook,
+  resolveAppearance,
+  saveLook,
+  subscribeMacAppearance,
+} from "./look.ts";
+import type { ActiveModal, AppIconTheme } from "./workspaceTypes.ts";
 
 function readStoredString<T extends string>(
   key: string,
@@ -47,32 +57,25 @@ function writeStored(key: string, value: string): void {
   }
 }
 
-function subscribeDarkMode(callback: () => void): () => void {
-  const query = window.matchMedia("(prefers-color-scheme: dark)");
-  query.addEventListener("change", callback);
-  return () => query.removeEventListener("change", callback);
-}
-
-function useResolvedTheme(theme: ThemeId): ResolvedThemeId {
-  const prefersDark = useSyncExternalStore(
-    subscribeDarkMode,
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-    () => false,
+function useLook() {
+  const [look, setLook] = useState(readLook);
+  const macIsDark = useSyncExternalStore(subscribeMacAppearance, isMacDark, () => false);
+  const resolvedAppearance = resolveAppearance(look.appearance, macIsDark);
+  useLayoutEffect(
+    () => paintLook(look.theme, resolvedAppearance),
+    [look.theme, resolvedAppearance],
   );
-  if (theme === "system") {
-    return prefersDark ? "cold-carbon" : "daylight";
-  }
-  return theme;
-}
-
-/** Turns transitions off while a theme takes over, or parts with one trail behind all the others. */
-function useSwitchedAtOnce(theme: ResolvedThemeId): void {
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset["themeSwitching"] = theme;
-    root.getBoundingClientRect();
-    delete root.dataset["themeSwitching"];
-  }, [theme]);
+  useEffect(() => {
+    void setDesktopAppearance(look.appearance);
+  }, [look.appearance]);
+  return {
+    look,
+    setLook: (patch: Partial<Look>) => {
+      const next = { ...look, ...patch };
+      setLook(next);
+      saveLook(next);
+    },
+  };
 }
 
 /** Global shortcuts that may open something now; only Settings works without a workspace. */
@@ -140,13 +143,7 @@ export function usePreferencesState(
   availableShortcuts: AvailableShortcuts,
   onOpenModal: (modal: ActiveModal) => void,
 ) {
-  const [theme, setThemeState] = useState<ThemeId>(() =>
-    readStoredString(
-      "airdust.theme",
-      ["system", "daylight", "warm-stone", "cold-carbon"],
-      "daylight",
-    ),
-  );
+  const { look, setLook } = useLook();
   const [appIcon, setAppIconState] = useState<AppIconTheme>(() =>
     readStoredString("airdust.appIcon", ["cobalt", "carbon", "stone"], "cobalt"),
   );
@@ -156,18 +153,12 @@ export function usePreferencesState(
   const [launchAtLogin, setLaunchState] = useState(() =>
     readStoredBool("airdust.launchAtLogin", false),
   );
-  const resolvedTheme = useResolvedTheme(theme);
-  useSwitchedAtOnce(resolvedTheme);
   useGlobalShortcuts(availableShortcuts, onOpenModal);
   useHydrateDesktopPrefs({ setAppIconState, setUnloadState, setLaunchState });
 
   return {
-    theme,
-    resolvedTheme,
-    setTheme: (next: ThemeId) => {
-      setThemeState(next);
-      writeStored("airdust.theme", next);
-    },
+    look,
+    setLook,
     appIcon,
     setAppIcon: (next: AppIconTheme) => {
       setAppIconState(next);

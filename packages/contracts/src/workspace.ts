@@ -21,6 +21,14 @@ export const NoteSummaryView = Schema.Struct({
 });
 export type NoteSummaryView = typeof NoteSummaryView.Type;
 
+/** A small step of a reminder, kept by Airdust. */
+export const ReminderStepView = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  isDone: Schema.Boolean,
+});
+export type ReminderStepView = typeof ReminderStepView.Type;
+
 /** Reminder item sourced from EventKit + read-only `remindd` enrichment. */
 export const ReminderSummaryView = Schema.Struct({
   id: Schema.String,
@@ -35,6 +43,7 @@ export const ReminderSummaryView = Schema.Struct({
   completedAt: Schema.optional(Schema.Number),
   tags: Schema.Array(Schema.String),
   sectionName: Schema.optional(Schema.String),
+  steps: Schema.Array(ReminderStepView),
 });
 export type ReminderSummaryView = typeof ReminderSummaryView.Type;
 

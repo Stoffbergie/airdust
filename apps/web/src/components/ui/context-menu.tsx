@@ -43,6 +43,14 @@ function moveMenuFocus(container: HTMLElement | null, step: number | "first" | "
   buttons[nextIdx]?.focus();
 }
 
+/** Gives focus back to what opened a menu, unless what was picked took it. */
+function returnFocus(opener: Element | null): void {
+  window.requestAnimationFrame(() => {
+    const isFocusFree = document.activeElement === null || document.activeElement === document.body;
+    if (isFocusFree && opener instanceof HTMLElement) opener.focus();
+  });
+}
+
 function ContextMenuRow({
   entry,
   onClose,
@@ -90,6 +98,7 @@ function ContextMenuRow({
 /** Viewport-clamped, portaled floating context menu with full keyboard navigation. */
 export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<Element | null>(null);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -97,12 +106,13 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
   }, [onClose]);
 
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openerRef.current ??= document.activeElement;
     moveMenuFocus(menuRef.current, "first");
     const onPointerDown = (event: PointerEvent) => {
-      if (menuRef.current !== null && !menuRef.current.contains(event.target as Node)) {
-        onCloseRef.current();
-      }
+      const target = event.target as Node;
+      const opener = openerRef.current;
+      const togglesMenu = opener?.ariaHasPopup === "menu" && opener.contains(target);
+      if (menuRef.current?.contains(target) === false && !togglesMenu) onCloseRef.current();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -110,9 +120,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
         event.stopPropagation();
         event.stopImmediatePropagation();
         onCloseRef.current();
-        if (opener?.isConnected) {
-          window.requestAnimationFrame(() => opener.focus());
-        }
+        returnFocus(openerRef.current);
       }
     };
     const onScroll = (event: Event) => {
@@ -147,8 +155,6 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
     }
   };
 
-  const activeTheme =
-    document.querySelector<HTMLElement>("[data-theme]")?.getAttribute("data-theme") ?? undefined;
   const tallestHeight = items.length * MAX_ROW_HEIGHT + 16;
   const clampedX = Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8));
   const clampedY = Math.max(8, Math.min(y, window.innerHeight - tallestHeight - 8));
@@ -156,7 +162,6 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
   return createPortal(
     <div
       ref={menuRef}
-      data-theme={activeTheme}
       role="menu"
       tabIndex={-1}
       aria-label={ariaLabel}
@@ -170,7 +175,14 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       className="airdust-no-drag fixed z-50 overflow-y-auto rounded-[10px] border border-hairline bg-[var(--sheet-canvas)] p-1.5 text-ink shadow-[var(--shadow-popover)]"
     >
       {items.map((entry) => (
-        <ContextMenuRow key={entry.id} entry={entry} onClose={onClose} />
+        <ContextMenuRow
+          key={entry.id}
+          entry={entry}
+          onClose={() => {
+            onClose();
+            returnFocus(openerRef.current);
+          }}
+        />
       ))}
     </div>,
     document.body,

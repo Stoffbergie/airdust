@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type {
   CalendarAttendeeView,
   CalendarEventView,
+  CalendarRepeat,
   CalendarTone,
   RsvpStatus,
 } from "@airdust/contracts";
@@ -44,7 +45,25 @@ interface CalendarRowSql {
   readonly join_url: string | null;
   readonly linked_thread_id: string | null;
   readonly reminder_minutes: number | null;
+  readonly repeats: string | null;
+  readonly changed_at: number | null;
   readonly attendees_json: string;
+}
+
+function mapOptionalFields(row: CalendarRowSql) {
+  return {
+    proposedSlotLabel: row.proposed_slot_label ?? undefined,
+    inviteId: row.invite_id ?? undefined,
+    organizerName: row.organizer_name || undefined,
+    organizerEmail: row.organizer_email || undefined,
+    locationName: row.location_name ?? undefined,
+    locationAddress: row.location_address ?? undefined,
+    joinUrl: row.join_url ?? undefined,
+    linkedThreadId: row.linked_thread_id ?? undefined,
+    reminderMinutes: row.reminder_minutes ?? undefined,
+    repeats: (row.repeats as CalendarRepeat | null) ?? undefined,
+    changedAt: row.changed_at ?? undefined,
+  };
 }
 
 function mapCalendarRow(row: CalendarRowSql, nowMs: number, useUtc: boolean): CalendarEventView {
@@ -79,15 +98,7 @@ function mapCalendarRow(row: CalendarRowSql, nowMs: number, useUtc: boolean): Ca
     past: row.end_at < nowMs,
     pending: row.rsvp_status === "pending",
     rsvpStatus: row.rsvp_status as RsvpStatus,
-    proposedSlotLabel: row.proposed_slot_label ?? undefined,
-    inviteId: row.invite_id ?? undefined,
-    organizerName: row.organizer_name || undefined,
-    organizerEmail: row.organizer_email || undefined,
-    locationName: row.location_name ?? undefined,
-    locationAddress: row.location_address ?? undefined,
-    joinUrl: row.join_url ?? undefined,
-    linkedThreadId: row.linked_thread_id ?? undefined,
-    reminderMinutes: row.reminder_minutes ?? undefined,
+    ...mapOptionalFields(row),
     rsvpCapability: row.rsvp_capability as CalendarEventView["rsvpCapability"],
     conflictColumn: 0,
     conflictColumns: 1,
@@ -119,6 +130,7 @@ const CAL_SELECT = `SELECT id, account_id, calendar_id, calendar_label, provider
   ical_uid, title, description, start_at, end_at, is_all_day, organizer_name, organizer_email, rsvp_status,
   proposed_slot_label, rsvp_capability, invite_id, location_name, location_address, join_url,
   linked_thread_id, reminder_minutes, attendees_json, is_recurring, is_cancelled, can_edit,
+  repeats, changed_at,
   (id LIKE 'ev-local-%' OR EXISTS (
     SELECT 1 FROM local_calendar_overrides kept WHERE kept.event_id = id AND kept.title IS NOT NULL
   )) AS only_in_airdust FROM calendar_events`;

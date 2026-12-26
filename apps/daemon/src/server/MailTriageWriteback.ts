@@ -12,6 +12,7 @@ import {
   enqueueMailWriteback,
   giveUpMailWriteback,
   isAwaitingThread,
+  type MailTargetFolder,
   type MailWritebackAction,
   nextMailWritebackAt,
   type QueuedMailWriteback,
@@ -51,13 +52,21 @@ export class MailTriageWriteback {
     this.schedule();
   }
 
-  record(inboxId: string, action: MailWritebackAction): InboxTriageResult["mail"] {
-    const isMove = action === "trash" || action === "archive";
+  /**
+   * Queues a change for Apple Mail. A move waits long enough for its undo; one to a folder names
+   * it.
+   */
+  record(
+    inboxId: string,
+    action: MailWritebackAction,
+    folder?: MailTargetFolder,
+  ): InboxTriageResult["mail"] {
+    const isMove = action === "trash" || action === "archive" || action === "folder";
     if (this.closed || this.mode !== "live" || !this.store.safety.allowMailChanges) return "local";
     const messages = planMailWriteback(this.store, { inboxId, action });
     if (messages.length === 0) return "local";
     const runAt = Date.now() + (isMove ? MOVE_DELAY_MS : 0);
-    enqueueMailWriteback(this.store, { inboxId, action, messages, runAt });
+    enqueueMailWriteback(this.store, { inboxId, action, messages, folder, runAt });
     this.schedule();
     return this.automationDenied ? "blocked" : "queued";
   }
@@ -88,6 +97,7 @@ export class MailTriageWriteback {
     if (this.closed) return;
     if (!this.store.safety.allowMailChanges) {
       discardWaitingMailWriteback(this.store);
+      this.onNotify();
       return;
     }
     this.flushing = true;
@@ -116,7 +126,7 @@ export class MailTriageWriteback {
       return true;
     }
     if (!this.store.safety.allowMailChanges) {
-      dropMailWriteback(this.store, entry);
+      this.stopSwitchedOff(entry);
       return true;
     }
     const runAt = Date.now() + RETRY_DELAY_MS;
@@ -133,6 +143,16 @@ export class MailTriageWriteback {
     }
     retryMailWriteback(this.store, entry, { runAt, attempts });
     return true;
+  }
+
+  /** Ends a change that was running when changes to Apple Mail were switched off. */
+  private stopSwitchedOff(entry: QueuedMailWriteback): void {
+    if (entry.action !== "folder") {
+      dropMailWriteback(this.store, entry);
+      return;
+    }
+    giveUpMailWriteback(this.store, entry);
+    this.onNotify();
   }
 
   dispose(): void {

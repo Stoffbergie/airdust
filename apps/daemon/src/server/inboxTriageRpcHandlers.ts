@@ -1,15 +1,21 @@
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
 
 import { noteChatInboxMark } from "../adapters/chatContainerMeta.ts";
+import { refreshInboxRowOfReminder } from "../adapters/reminders/reminderInboxSync.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
 import {
   setInboxItemState,
   setInboxItemUnread,
   toggleInboxItemFlag,
 } from "../store/InboxMutations.ts";
-import { dropWaitingMailMove, takeRefusedMailMoves } from "../store/MailWritebackQueue.ts";
+import {
+  dropWaitingMailMove,
+  type MailTargetFolder,
+  takeRefusedMailMoves,
+} from "../store/MailWritebackQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { requireTargetFolder } from "./mailFolderMove.ts";
 import { applyInboxUndo, optStr, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
@@ -42,7 +48,7 @@ function moveInboxItem(
     if (previous === undefined) throw new Error("That item is no longer in Airdust");
     const mail = recordMailMove(ctx, place.id, place.state);
     if (place.state === "archived" && mail === "local") {
-      dropWaitingMailMove(ctx.store, place.id, "trash");
+      dropWaitingMailMove(ctx.store, place.id, "deleted");
     }
     return { previous, mail };
   });
@@ -59,9 +65,32 @@ function refuseOutdatedUndo(ctx: DaemonRpcContext, id: string, expected: string 
     id,
   );
   if (current?.state === expected) return;
-  const action = MAIL_MOVE_BY_STATE[expected];
-  if (action !== undefined) dropWaitingMailMove(ctx.store, id, action);
+  if (expected === "archived" || expected === "deleted") {
+    dropWaitingMailMove(ctx.store, id, expected);
+  }
   throw new Error("That message has changed since, so it stays where it is");
+}
+
+/** Archives an item in Airdust and has Apple Mail put its messages in the folder. */
+function moveToFolder(
+  ctx: DaemonRpcContext,
+  id: string,
+  folder: MailTargetFolder,
+): InboxTriageResult {
+  const moved = ctx.store.transaction(() => {
+    if (ctx.mailTriage?.cancelMove(id) === false) {
+      throw new Error("Apple Mail is already moving that message");
+    }
+    const previous = setInboxItemState(ctx.store, { id, state: "archived" });
+    if (previous === undefined) throw new Error("That item is no longer in Airdust");
+    const mail = ctx.mailTriage?.record(id, "folder", folder);
+    if (mail === undefined || mail === "local") {
+      throw new Error("That mail is no longer in the inbox of Apple Mail");
+    }
+    return { previous, mail };
+  });
+  ctx.onMutate();
+  return { ok: true, state: "archived", ...moved };
 }
 
 function markInboxItem(ctx: DaemonRpcContext, id: string, unread: boolean): { readonly ok: true } {
@@ -93,6 +122,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       snoozedUntil: wakeAt,
     });
   },
+  "inbox.moveToFolder": (ctx, p) => moveToFolder(ctx, str(p, "id"), requireTargetFolder(ctx, p)),
   "inbox.takeRefusedMoves": (ctx) => takeRefusedMailMoves(ctx.store),
   "inbox.markRead": (ctx, p) => markInboxItem(ctx, str(p, "id"), false),
   "inbox.markUnread": (ctx, p) => markInboxItem(ctx, str(p, "id"), true),
@@ -108,6 +138,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       if (row === undefined) throw new Error("That item is no longer in Airdust");
       ctx.mailTriage?.record(id, row.flagged === 1 ? "flag" : "unflag");
     });
+    refreshInboxRowOfReminder(ctx.store, id);
     ctx.onMutate();
     return { ok: true };
   },

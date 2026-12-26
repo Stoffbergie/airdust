@@ -1,4 +1,6 @@
 // @effect-diagnostics globalFetch:off
+import type { Appearance } from "./workspaceTypes.ts";
+
 export type DesktopSystemSettingsPane = "full-disk-access" | "calendars" | "reminders";
 export type DesktopIconVariant = "cobalt" | "carbon" | "stone";
 
@@ -32,6 +34,7 @@ interface DesktopBridgeApi {
   readonly openSystemSettings: (pane: DesktopSystemSettingsPane) => Promise<boolean>;
   readonly relaunchApp: () => Promise<boolean>;
   readonly setAppIcon: (theme: DesktopIconVariant) => Promise<boolean>;
+  readonly setAppearance?: ((appearance: Appearance) => Promise<boolean>) | undefined;
   readonly setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
   readonly setUnloadOnClose: (enabled: boolean) => Promise<boolean>;
   readonly getShellPrefs?: (() => Promise<DesktopShellPrefsView>) | undefined;
@@ -89,6 +92,11 @@ export async function relaunchDesktopApp(): Promise<boolean> {
 /** Updates the live macOS Dock icon variant and persists it for future launches. */
 export async function setDesktopAppIcon(theme: DesktopIconVariant): Promise<boolean> {
   return (await desktopBridge()?.setAppIcon(theme)) ?? false;
+}
+
+/** Makes the native window, menus and dialogs light or dark like the app. */
+export async function setDesktopAppearance(appearance: Appearance): Promise<boolean> {
+  return (await desktopBridge()?.setAppearance?.(appearance)) ?? false;
 }
 
 /** Updates macOS Launch-at-Login registration via the Electron desktop shell. */

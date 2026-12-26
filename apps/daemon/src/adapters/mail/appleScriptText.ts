@@ -52,7 +52,8 @@ export function accountSpecifier(accountId: string): string {
   return `(first account whose id is ${quoteText(accountId)})`;
 }
 
-function mailboxSpecifier(mailbox: ScriptMailbox): string {
+/** Builds an Apple Mail mailbox specifier, within its account unless it is on this Mac. */
+export function mailboxSpecifier(mailbox: ScriptMailbox): string {
   const name = `mailbox ${quoteText(mailboxPathText(mailbox.path))}`;
   if (mailbox.isLocal) return name;
   return `${name} of ${accountSpecifier(mailbox.accountId)}`;

@@ -6,6 +6,7 @@ export const EventClashView = Schema.Struct({
   accountId: Schema.String,
   calendarId: Schema.Literals(["work", "personal", "teams"]),
   owningAccounts: Schema.Array(Schema.String),
+  startHour: Schema.Number,
   minutes: Schema.Number,
 });
 export type EventClashView = typeof EventClashView.Type;

@@ -7,6 +7,21 @@ import { AvatarTint, RsvpStatus } from "./inbox.ts";
 export const CalendarTone = Schema.Literals(["work", "personal", "teams"]);
 export type CalendarTone = typeof CalendarTone.Type;
 
+/** How a new event can be made to repeat. */
+export const NewCalendarRepeat = Schema.Literals(["weekly", "biweekly", "monthly"]);
+export type NewCalendarRepeat = typeof NewCalendarRepeat.Type;
+
+/** How an event repeats. `other` is a pattern Airdust can show but not describe. */
+export const CalendarRepeat = Schema.Literals([
+  "daily",
+  "weekly",
+  "biweekly",
+  "monthly",
+  "yearly",
+  "other",
+]);
+export type CalendarRepeat = typeof CalendarRepeat.Type;
+
 /** Attendee chip shown on invites and calendar detail drawers. */
 export const CalendarAttendeeView = Schema.Struct({
   name: Schema.String,
@@ -56,7 +71,11 @@ export const CalendarEventView = Schema.Struct({
   locationAddress: Schema.optional(Schema.String),
   joinUrl: Schema.optional(Schema.String),
   linkedThreadId: Schema.optional(Schema.String),
+  /** Minutes before the start. Negative when it comes after it, on an all-day event. */
   reminderMinutes: Schema.optional(Schema.Number),
+  repeats: Schema.optional(CalendarRepeat),
+  /** When the event was last changed in its calendar. */
+  changedAt: Schema.optional(Schema.Number),
   rsvpCapability: Schema.Literals(["teams_native", "imip_reply", "calendar_handoff", "none"]),
   conflictColumn: Schema.Number,
   conflictColumns: Schema.Number,
@@ -65,53 +84,58 @@ export const CalendarEventView = Schema.Struct({
 });
 export type CalendarEventView = typeof CalendarEventView.Type;
 
+/** Somewhere an earlier event took place, offered when choosing a place. */
+export const CalendarPlaceView = Schema.Struct({
+  name: Schema.String,
+  address: Schema.optional(Schema.String),
+  isRoom: Schema.Boolean,
+  timesUsed: Schema.Number,
+});
+export type CalendarPlaceView = typeof CalendarPlaceView.Type;
+
 /** Dynamic RSVP Horizon Strip payload computed from live cross-calendar intervals. */
 export const RsvpHorizonView = Schema.Struct({
   inviteId: Schema.String,
   eventId: Schema.String,
-  dayLabel: Schema.String,
-  dayNum: Schema.String,
   title: Schema.String,
   subtitle: Schema.String,
+  startAt: Schema.Number,
+  endAt: Schema.Number,
+  isAllDay: Schema.Boolean,
+  timeRange: Schema.String,
   description: Schema.String,
   rsvpStatus: RsvpStatus,
-  proposedSlotLabel: Schema.optional(Schema.String),
   rsvpCapability: Schema.Literals(["teams_native", "imip_reply", "calendar_handoff", "none"]),
-  organizerName: Schema.String,
-  organizerEmail: Schema.String,
+  /** The time the reader proposed, which stays the same when the free time changes. */
+  proposedSlotLabel: Schema.optional(Schema.String),
+  organizerName: Schema.optional(Schema.String),
+  organizerEmail: Schema.optional(Schema.String),
   joinUrl: Schema.optional(Schema.String),
   linkedThreadId: Schema.optional(Schema.String),
   windowStartHour: Schema.Number,
   windowEndHour: Schema.Number,
-  nowHour: Schema.Number,
-  nowLabel: Schema.String,
   /** The first event this one runs into, also when the reader is not going. */
   clash: Schema.optional(EventClashView),
-  overlapRange: Schema.optional(
-    Schema.Struct({
-      startHour: Schema.Number,
-      endHour: Schema.Number,
-    }),
-  ),
   suggestedSlot: Schema.optional(
     Schema.Struct({
       startHour: Schema.Number,
       durationMinutes: Schema.Number,
       label: Schema.String,
-      availabilitySource: Schema.Literals(["teams_schedule", "local_calendars"]),
     }),
   ),
   laneBlocks: Schema.Array(
     Schema.Struct({
       id: Schema.String,
       title: Schema.String,
-      detail: Schema.String,
+      accountId: Schema.String,
       startHour: Schema.Number,
       durationMinutes: Schema.Number,
-      calendarTone: CalendarTone,
-      lane: Schema.Literals(["work", "personal"]),
+      calendarId: CalendarTone,
+      owningAccounts: Schema.Array(Schema.String),
       isTarget: Schema.Boolean,
-      past: Schema.Boolean,
+      /** Which row of how many it has, when events next to it run at the same time. */
+      row: Schema.Number,
+      rowCount: Schema.Number,
     }),
   ),
   attendees: Schema.Array(CalendarAttendeeView),
@@ -127,7 +151,9 @@ export const CalendarEventMutationInput = Schema.Struct({
   endAt: Schema.optional(Schema.Number),
   isAllDay: Schema.optional(Schema.Boolean),
   locationName: Schema.optional(Schema.String),
-  reminderMinutes: Schema.optional(Schema.Number),
+  /** Minutes before the start, or null for no reminder. */
+  reminderMinutes: Schema.optional(Schema.NullOr(Schema.Number)),
+  repeats: Schema.optional(NewCalendarRepeat),
   description: Schema.optional(Schema.String),
 });
 export type CalendarEventMutationInput = typeof CalendarEventMutationInput.Type;

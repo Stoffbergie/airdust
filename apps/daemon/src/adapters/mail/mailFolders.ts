@@ -6,6 +6,7 @@ import type {
   InboxItemView,
   MailFolderKind,
   MailFolderSummary,
+  MailMoveFolder,
 } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
@@ -29,6 +30,7 @@ interface MailboxCountRow {
   readonly unreadCount: number;
 }
 
+/** The name of a folder with the folders it is in, without the one Gmail puts its own in. */
 function folderDisplayName(mailbox: CatalogMailbox): string {
   const [root = "", ...rest] = mailbox.path;
   return /^\[(?:gmail|google mail)\]$/i.test(root) ? rest.join(" / ") : mailbox.path.join(" / ");
@@ -155,4 +157,55 @@ export function readMailFolderItems(
     if (mailboxIds.length === 0) return [];
     return readFolderEnvelopes(db, mailboxIds, options.limit);
   }).map((env) => toFolderItem(env, options.accountLabels));
+}
+
+/** Somebody in a conversation, with the address their mail comes from. */
+export interface ThreadPerson {
+  readonly name: string;
+  readonly email: string;
+}
+
+/** The mailboxes of one account, and who of some people has the most mail in each, by its row. */
+export interface AccountMailboxes {
+  readonly mailboxes: ReadonlyArray<CatalogMailbox>;
+  readonly familiar: ReadonlyMap<number, NonNullable<MailMoveFolder["familiar"]>>;
+}
+
+function readFamiliarPeople(
+  db: DatabaseSync,
+  people: ReadonlyArray<ThreadPerson>,
+): AccountMailboxes["familiar"] {
+  if (people.length === 0) return new Map();
+  const nameByEmail = new Map(people.map(({ name, email }) => [email.toLowerCase(), name]));
+  const rows = sqlAll<{
+    readonly mailbox: number;
+    readonly email: string;
+    readonly count: number;
+  }>(
+    db,
+    `SELECT m.mailbox, lower(a.address) AS email, count(*) AS count
+     FROM addresses a JOIN messages m ON m.sender = a.ROWID
+     WHERE a.address COLLATE NOCASE IN (SELECT value FROM json_each(?)) AND m.deleted = 0
+     GROUP BY m.mailbox, lower(a.address) ORDER BY count`,
+    JSON.stringify([...nameByEmail.keys()]),
+  );
+  return new Map(
+    rows.map(({ mailbox, email, count }) => [
+      mailbox,
+      { name: nameByEmail.get(email) ?? email, count },
+    ]),
+  );
+}
+
+/** Reads the mailboxes of an account, and which of them hold mail from these people. */
+export function readAccountMailboxes(
+  accountId: string,
+  people: ReadonlyArray<ThreadPerson>,
+): AccountMailboxes {
+  const found = findEnvelopeIndex();
+  if (found === undefined) throw new Error("Apple Mail cannot be read on this Mac");
+  return withEnvelopeIndex(found.indexPath, (db) => ({
+    mailboxes: readMailboxCatalog(db).filter((mailbox) => mailbox.accountId === accountId),
+    familiar: readFamiliarPeople(db, people),
+  }));
 }

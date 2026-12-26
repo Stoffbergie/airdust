@@ -42,6 +42,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       pickCount={ws.pickCount}
       onRetryMailDetail={ws.retryMailDetail}
       rsvpHorizon={ws.rsvpHorizon}
+      fixedNowMs={ws.snapshot?.mode === "local-fixtures" ? ws.nowMs : undefined}
       drafts={ws.drafts}
       channels={ws.channels}
       directMessages={ws.directMessages}
@@ -227,7 +228,6 @@ export function App() {
   const ws = useAirdustWorkspace();
   return (
     <div
-      data-theme={ws.resolvedTheme}
       data-sidebar-collapsed={!ws.sidebarOpen}
       data-desktop-host={isDesktopHost()}
       className="airdust-window relative grid h-screen w-screen overflow-hidden outline-none"

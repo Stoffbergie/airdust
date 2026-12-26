@@ -83,6 +83,7 @@ export class CalendarSync {
       });
     }
     this.refreshInvites();
+    if (this.nextWideReadAtMs === 0) void this.refresh();
   }
 
   reapplyEverything(): void {

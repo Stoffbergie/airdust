@@ -1,5 +1,6 @@
 import type { SafetySwitches } from "@airdust/contracts";
 
+import type { Look } from "../lib/look.ts";
 import type { JumpTo } from "../lib/paletteActions.ts";
 import type { SavedEmail } from "../lib/savedDrafts.ts";
 import type {
@@ -20,7 +21,6 @@ import type {
   SnoozeContextView,
   SourceSetupId,
   SourceStatusSummary,
-  ThemeId,
 } from "../lib/workspaceTypes.ts";
 import { CalendarEventModal } from "./CalendarEventModal.tsx";
 import { CommandPaletteModal } from "./CommandPaletteModal.tsx";
@@ -32,7 +32,7 @@ interface WorkspaceModalsProps {
   readonly activeModal: ActiveModal;
   readonly composedEmail?: SavedEmail | undefined;
   readonly workspaceLoaded: boolean;
-  readonly theme: ThemeId;
+  readonly look: Look;
   readonly appIcon: AppIconTheme;
   readonly unloadOnClose: boolean;
   readonly launchAtLogin: boolean;
@@ -55,7 +55,7 @@ interface WorkspaceModalsProps {
   readonly snoozeContext: SnoozeContextView | null;
   readonly onSearch: (query: string) => Promise<GlobalSearchResponse>;
   readonly onClose: () => void;
-  readonly onChangeTheme: (theme: ThemeId) => void;
+  readonly onChangeLook: (patch: Partial<Look>) => void;
   readonly onChangeAppIcon: (icon: AppIconTheme) => void;
   readonly onChangeUnloadOnClose: (next: boolean) => void;
   readonly onChangeLaunchAtLogin: (next: boolean) => void;
@@ -105,7 +105,7 @@ function OpenModal(props: WorkspaceModalsProps) {
       return (
         <SettingsModal
           workspaceLoaded={props.workspaceLoaded}
-          theme={props.theme}
+          look={props.look}
           appIcon={props.appIcon}
           unloadOnClose={props.unloadOnClose}
           launchAtLogin={props.launchAtLogin}
@@ -116,7 +116,7 @@ function OpenModal(props: WorkspaceModalsProps) {
           notesCount={props.notes.length}
           remindersCount={props.reminders.length}
           stagedOutboxCount={props.outbox.filter((o) => o.state === "staged_no_send").length}
-          onChangeTheme={props.onChangeTheme}
+          onChangeLook={props.onChangeLook}
           onChangeAppIcon={props.onChangeAppIcon}
           onChangeUnloadOnClose={props.onChangeUnloadOnClose}
           onChangeLaunchAtLogin={props.onChangeLaunchAtLogin}

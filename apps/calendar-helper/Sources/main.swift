@@ -45,6 +45,9 @@ struct ExportedEvent: Encodable {
     let rsvpStatus: String
     let location: String?
     let url: String?
+    let reminderMinutes: Int?
+    let repeats: String?
+    let changedMs: Int64?
     let attendees: [ExportedAttendee]
 }
 
@@ -67,6 +70,8 @@ struct WriteEventRequest: Decodable {
     let isAllDay: Bool?
     let isRecurring: Bool?
     let reminderMinutes: Int?
+    let noReminder: Bool?
+    let repeats: String?
 }
 
 struct WriteEventResponse: Encodable {
@@ -127,6 +132,65 @@ func ownAnswer(to event: EKEvent) -> String {
     let me = (event.attendees ?? []).first(where: { $0.isCurrentUser })
     guard let me, !isOrganizer, me.participantStatus != .unknown else { return "accepted" }
     return mapStatus(me.participantStatus)
+}
+
+func role(of participant: EKParticipant) -> String {
+    if participant.isCurrentUser { return "You" }
+    switch participant.participantType {
+    case .room, .resource: return "Room"
+    default: return "Attendee"
+    }
+}
+
+/// Whether an alarm goes off a while before or after the start. One at a fixed date or at a place is
+/// left alone.
+func isBeforeStart(_ alarm: EKAlarm) -> Bool {
+    alarm.absoluteDate == nil && alarm.structuredLocation == nil && alarm.proximity == .none
+}
+
+/// The reminder Airdust shows and changes: the first one of the event that has to do with its start.
+func shownAlarm(of event: EKEvent) -> EKAlarm? {
+    (event.alarms ?? []).first(where: isBeforeStart)
+}
+
+func reminderMinutes(of event: EKEvent) -> Int? {
+    shownAlarm(of: event).map { Int(-$0.relativeOffset / 60) }
+}
+
+/// Whether a rule says more than "every week", "every month" or "every year" can tell, such as Monday
+/// to Friday, the second Tuesday, or the 1st and the 15th.
+func needsMoreWords(_ rule: EKRecurrenceRule) -> Bool {
+    let weekdays = rule.daysOfTheWeek?.count ?? 0
+    let monthDays = rule.daysOfTheMonth?.count ?? 0
+    let months = rule.monthsOfTheYear?.count ?? 0
+    let positions = rule.setPositions?.count ?? 0
+    return weekdays > (rule.frequency == .weekly ? 1 : 0)
+        || monthDays > 1
+        || months > (rule.frequency == .yearly ? 1 : 0)
+        || positions > 0
+}
+
+func describeRepeat(of event: EKEvent) -> String? {
+    guard event.hasRecurrenceRules, let rules = event.recurrenceRules, let rule = rules.first
+    else { return nil }
+    if rules.count > 1 || needsMoreWords(rule) { return "other" }
+    switch (rule.frequency, rule.interval) {
+    case (.daily, 1): return "daily"
+    case (.weekly, 1): return "weekly"
+    case (.weekly, 2): return "biweekly"
+    case (.monthly, 1): return "monthly"
+    case (.yearly, 1): return "yearly"
+    default: return "other"
+    }
+}
+
+func recurrenceRule(for repeats: String?) -> EKRecurrenceRule? {
+    switch repeats {
+    case "weekly": return EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil)
+    case "biweekly": return EKRecurrenceRule(recurrenceWith: .weekly, interval: 2, end: nil)
+    case "monthly": return EKRecurrenceRule(recurrenceWith: .monthly, interval: 1, end: nil)
+    default: return nil
+    }
 }
 
 func requestEventStore() -> EKEventStore? {
@@ -217,7 +281,7 @@ func runSnapshot(from start: Date, to end: Date) {
                 return ExportedAttendee(
                     name: att.name ?? rawUrl,
                     email: rawUrl,
-                    role: att.isCurrentUser ? "You" : "Attendee",
+                    role: role(of: att),
                     responseStatus: mapStatus(att.participantStatus)
                 )
             }
@@ -245,6 +309,9 @@ func runSnapshot(from start: Date, to end: Date) {
                 rsvpStatus: ownAnswer(to: ev),
                 location: ev.location,
                 url: ev.url?.absoluteString,
+                reminderMinutes: reminderMinutes(of: ev),
+                repeats: describeRepeat(of: ev),
+                changedMs: ev.lastModifiedDate.map { Int64($0.timeIntervalSince1970 * 1000) },
                 attendees: attendees
             ))
         }
@@ -259,6 +326,33 @@ func resolveWritableCalendar(store: EKEventStore, calendarId: String?) -> EKCale
     return cal.allowsContentModifications ? cal : nil
 }
 
+/// Changes the reminder that is shown and leaves every other alarm of the event as it is.
+func applyReminder(event: EKEvent, req: WriteEventRequest) {
+    var alarms = event.alarms ?? []
+    if req.noReminder == true {
+        alarms.removeAll(where: isBeforeStart)
+        event.alarms = alarms.isEmpty ? nil : alarms
+        return
+    }
+    guard let minutes = req.reminderMinutes else { return }
+    let alarm = EKAlarm(relativeOffset: TimeInterval(-minutes * 60))
+    if let shown = alarms.firstIndex(where: isBeforeStart) {
+        alarms[shown] = alarm
+    } else {
+        alarms.append(alarm)
+    }
+    event.alarms = alarms
+}
+
+/// Makes a single event repeat. An event that already repeats keeps its own rule. Returns how far
+/// saving has to reach.
+func applyRepeat(event: EKEvent, req: WriteEventRequest) -> EKSpan {
+    guard !event.hasRecurrenceRules, !event.isDetached, let rule = recurrenceRule(for: req.repeats)
+    else { return .thisEvent }
+    event.addRecurrenceRule(rule)
+    return .futureEvents
+}
+
 func applyFields(event: EKEvent, req: WriteEventRequest) {
     if let title = req.title { event.title = title }
     if let notes = req.notes { event.notes = notes }
@@ -270,9 +364,7 @@ func applyFields(event: EKEvent, req: WriteEventRequest) {
     if let endMs = req.endMs {
         event.endDate = Date(timeIntervalSince1970: Double(endMs) / 1000.0)
     }
-    if let mins = req.reminderMinutes, mins >= 0 {
-        event.alarms = [EKAlarm(relativeOffset: TimeInterval(-mins * 60))]
-    }
+    applyReminder(event: event, req: req)
 }
 
 /// Shows an event in Calendar.app, on its own day when it repeats.
@@ -319,8 +411,9 @@ func runEventCommand(mode: String) {
         let ev = EKEvent(eventStore: store)
         ev.calendar = cal
         applyFields(event: ev, req: req)
+        let span = applyRepeat(event: ev, req: req)
         do {
-            try store.save(ev, span: .thisEvent, commit: true)
+            try store.save(ev, span: span, commit: true)
             printJson(WriteEventResponse(
                 ok: true,
                 error: nil,
@@ -379,8 +472,9 @@ func runEventCommand(mode: String) {
         return
     }
     applyFields(event: ev, req: req)
+    let span = applyRepeat(event: ev, req: req)
     do {
-        try store.save(ev, span: .thisEvent, commit: true)
+        try store.save(ev, span: span, commit: true)
         printJson(WriteEventResponse(
             ok: true,
             error: nil,

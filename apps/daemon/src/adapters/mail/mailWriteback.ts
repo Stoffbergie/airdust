@@ -1,10 +1,12 @@
-import type { MailWritebackAction } from "../../store/MailWritebackQueue.ts";
+import type { MailTargetFolder, MailWritebackAction } from "../../store/MailWritebackQueue.ts";
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   accountSpecifier,
   indent,
+  mailboxPathText,
   lines,
+  mailboxSpecifier,
   messageSpecifier,
   quoteText,
   type ScriptMailbox,
@@ -45,7 +47,21 @@ function buildArchiveLookupLines(accountUuid: string): ReadonlyArray<string> {
   ];
 }
 
-function buildActionCommand(action: MailWritebackAction, msgExpr: string): string {
+/** Has Apple Mail make the folder when it is new and nobody has made it since. */
+function buildNewFolderLines(folder: ScriptMailbox): ReadonlyArray<string> {
+  return [
+    `if not (exists ${mailboxSpecifier(folder)}) then`,
+    ...indent(1, [
+      `tell ${accountSpecifier(folder.accountId)} to make new mailbox with properties {name:${quoteText(mailboxPathText(folder.path))}}`,
+    ]),
+    "end if",
+  ];
+}
+
+function buildActionCommand(
+  action: Exclude<MailWritebackAction, "folder">,
+  msgExpr: string,
+): string {
   switch (action) {
     case "markRead":
       return `set read status of (${msgExpr}) to true`;
@@ -62,17 +78,40 @@ function buildActionCommand(action: MailWritebackAction, msgExpr: string): strin
   }
 }
 
+interface MailChange {
+  readonly action: MailWritebackAction;
+  readonly folder?: MailTargetFolder | undefined;
+}
+
+/** What the change needs in the script: the lines before the messages, and the one for each. */
+function planCommands(
+  { action, folder }: MailChange,
+  mailbox: ScriptMailbox,
+): { readonly before: ReadonlyArray<string>; readonly toCommand: (msgExpr: string) => string } {
+  if (action === "folder") {
+    if (folder === undefined) throw new Error("A move to a folder needs the folder");
+    const target = { accountId: mailbox.accountId, path: folder.path, isLocal: false };
+    return {
+      before: folder.isNew ? buildNewFolderLines(target) : [],
+      toCommand: (msgExpr) => `move (${msgExpr}) to ${mailboxSpecifier(target)}`,
+    };
+  }
+  const needsArchive = action === "archive" && !mailbox.isLocal;
+  return {
+    before: needsArchive ? buildArchiveLookupLines(mailbox.accountId) : [],
+    toCommand: (msgExpr) => buildActionCommand(action, msgExpr),
+  };
+}
+
 function buildMailActionScript(
-  action: MailWritebackAction,
+  change: MailChange,
   mailbox: ScriptMailbox,
   rowIds: ReadonlyArray<string>,
 ): string {
+  const { before, toCommand } = planCommands(change, mailbox);
   const perMessage = rowIds.flatMap((rowId) => [
     "try",
-    ...indent(1, [
-      buildActionCommand(action, messageSpecifier(mailbox, rowId)),
-      'set end of outcomes to "ok"',
-    ]),
+    ...indent(1, [toCommand(messageSpecifier(mailbox, rowId)), 'set end of outcomes to "ok"']),
     "on error number errorNumber",
     ...indent(1, ["set end of outcomes to (errorNumber as text)"]),
     "end try",
@@ -80,9 +119,7 @@ function buildMailActionScript(
   return lines(
     'tell application "Mail"',
     indent(1, [
-      ...(action === "archive" && !mailbox.isLocal
-        ? buildArchiveLookupLines(mailbox.accountId)
-        : []),
+      ...before,
       "set outcomes to {}",
       ...perMessage,
       "set AppleScript's text item delimiters to linefeed",
@@ -137,8 +174,9 @@ function groupTargetsByMailbox(
 
 function isActionable(action: MailWritebackAction, target: MailScriptTarget): boolean {
   if (action === "trash") return target.isInInbox;
-  if (action !== "archive") return true;
-  return target.isInInbox && target.hasArchive && !target.isLocal && !target.isGmail;
+  if (action !== "archive" && action !== "folder") return true;
+  const hasPlace = action === "folder" || target.hasArchive;
+  return target.isInInbox && hasPlace && !target.isLocal && !target.isGmail;
 }
 
 function pickNewestMessage(
@@ -191,13 +229,14 @@ export function planMailWriteback(
  * counts as refused when Apple Mail no longer has one of the messages, or has one in the inbox that
  * can no longer be moved.
  */
-export async function runMailWriteback(options: {
-  readonly action: MailWritebackAction;
-  readonly messages: ReadonlyArray<StoredMailIdentity>;
-  readonly runner: MailScriptRunner;
-  readonly isAllowed?: (() => boolean) | undefined;
-  readonly lookupTargets?: LookupTargets | undefined;
-}): Promise<MailWritebackResult> {
+export async function runMailWriteback(
+  options: MailChange & {
+    readonly messages: ReadonlyArray<StoredMailIdentity>;
+    readonly runner: MailScriptRunner;
+    readonly isAllowed?: (() => boolean) | undefined;
+    readonly lookupTargets?: LookupTargets | undefined;
+  },
+): Promise<MailWritebackResult> {
   const lookupTargets = options.lookupTargets ?? lookupMailScriptTargets;
   const canChange = (target: MailScriptTarget) => isActionable(options.action, target);
   const found = lookupTargets(options.messages);
@@ -207,7 +246,7 @@ export async function runMailWriteback(options: {
     found.length < options.messages.length ||
     found.some((target) => target.isInInbox && !canChange(target));
   for (const group of groupTargetsByMailbox(targets).values()) {
-    const script = buildMailActionScript(options.action, group.mailbox, group.rowIds);
+    const script = buildMailActionScript(options, group.mailbox, group.rowIds);
     const stillApplies = () => {
       if (options.isAllowed?.() === false) return false;
       const current = lookupTargets(options.messages)?.filter(canChange) ?? [];

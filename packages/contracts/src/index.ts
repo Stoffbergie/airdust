@@ -22,7 +22,10 @@ export {
   CalendarAttendeeView,
   CalendarEventMutationInput,
   CalendarEventView,
+  CalendarPlaceView,
+  CalendarRepeat,
   CalendarTone,
+  NewCalendarRepeat,
   RsvpHorizonView,
 } from "./calendar.ts";
 export { EventClashView } from "./clash.ts";
@@ -49,6 +52,8 @@ export {
   RefusedMailMove,
   MailFolderKind,
   MailFolderSummary,
+  MailMoveFolder,
+  MailMoveFolders,
   MailPerson,
   MailReplyTargets,
   MailThreadDetail,
@@ -66,6 +71,7 @@ export {
   OutboxEntryView,
   UnsentMailView,
   FailedReminderRemoval,
+  ReminderStepView,
   ReminderSummaryView,
   SafetySwitches,
   SystemPermissionsState,

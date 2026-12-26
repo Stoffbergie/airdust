@@ -69,9 +69,9 @@ export type NotesSourceConfig = SourceConfigMap["notes"];
 export type RemindersSourceConfig = SourceConfigMap["reminders"];
 export type SlackSourceConfig = SourceConfigMap["slack"];
 
-export type ThemeId = "system" | "daylight" | "warm-stone" | "cold-carbon";
+export type ThemeId = "plain" | "sky" | "garden" | "dusk" | "deep";
 
-export type ResolvedThemeId = Exclude<ThemeId, "system">;
+export type Appearance = "auto" | "light" | "dark";
 
 export type AppIconTheme = "cobalt" | "carbon" | "stone";
 

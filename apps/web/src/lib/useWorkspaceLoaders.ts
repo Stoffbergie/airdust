@@ -93,7 +93,8 @@ export function useInboxItemLoader(
     void fetchInboxDetail(selectedInboxItem)
       .then((patch) => {
         if (!active) return;
-        const failure = patch.mailDetail === null ? failedMail : null;
+        const isMissing = patch.mailDetail === null || patch.rsvpHorizon === null;
+        const failure = isMissing ? failedMail : null;
         setState((prev) => ({ ...prev, ...patch, failedMail: failure, revision }));
       })
       .catch(() => {

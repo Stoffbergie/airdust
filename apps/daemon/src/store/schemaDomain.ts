@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS mail_writeback (
   state TEXT NOT NULL,
   run_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
+  folder_json TEXT,
   PRIMARY KEY (inbox_id, aspect)
 );
 
@@ -209,6 +210,14 @@ CREATE TABLE IF NOT EXISTS reminders_index (
   is_all_day INTEGER NOT NULL DEFAULT 0,
   notes TEXT NOT NULL DEFAULT '',
   completed_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS reminder_steps (
+  id TEXT PRIMARY KEY,
+  reminder_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  is_done INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS reminder_removals (

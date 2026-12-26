@@ -9,11 +9,7 @@ interface MailHtmlFrameProps {
 }
 
 function readDarkTheme(): boolean {
-  if (typeof document === "undefined") return false;
-  const themed =
-    document.documentElement.dataset["theme"] ??
-    document.querySelector("[data-theme]")?.getAttribute("data-theme");
-  return themed === "cold-carbon";
+  return document.documentElement.dataset["appearance"] === "dark";
 }
 
 /**
@@ -27,11 +23,13 @@ export function MailHtmlFrame({ html, title = "Email message", onSettled }: Mail
   const cardSurface = isDarkHost && looksStyledHtml(html);
 
   useEffect(() => {
-    const target = document.querySelector("[data-theme]") ?? document.documentElement;
     const syncTheme = () => setIsDarkHost(readDarkTheme());
     syncTheme();
     const observer = new MutationObserver(syncTheme);
-    observer.observe(target, { attributes: true, attributeFilter: ["data-theme"] });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-appearance"],
+    });
     return () => observer.disconnect();
   }, []);
 

@@ -30,7 +30,10 @@ function CollapsedAccountsList(props: {
   if (props.mailAccounts.length === 0) return null;
   return (
     <>
-      <div className="my-1.5 h-px w-5 shrink-0 bg-hairline" aria-hidden="true" />
+      <div
+        className="my-1.5 h-px w-5 shrink-0 bg-[var(--sidebar-line,var(--hairline))]"
+        aria-hidden="true"
+      />
       <div className="flex flex-col items-center gap-1" aria-label="Accounts">
         {props.mailAccounts.map((acc) => {
           const isActive = props.activeSection === "inbox" && props.activeAccountFilter === acc.id;
@@ -151,12 +154,15 @@ export function CollapsedSidebarRail(props: {
             type="button"
             onClick={props.onExpand}
             aria-label="Expand sidebar"
-            className="airdust-sidebar-item inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
+            className="airdust-sidebar-item inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
           >
             <PanelLeft size={15} strokeWidth={1.9} />
           </button>
         </IconTooltip>
-        <div className="my-1.5 h-px w-5 shrink-0 bg-hairline" aria-hidden="true" />
+        <div
+          className="my-1.5 h-px w-5 shrink-0 bg-[var(--sidebar-line,var(--hairline))]"
+          aria-hidden="true"
+        />
         <CollapsedNavButtons
           items={items}
           activeSection={props.activeSection}
@@ -182,7 +188,7 @@ export function CollapsedSidebarRail(props: {
             type="button"
             onClick={props.onOpenSettings}
             aria-label="Settings"
-            className="airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-ink"
+            className="airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
           >
             <Settings size={15} strokeWidth={1.85} />
           </button>

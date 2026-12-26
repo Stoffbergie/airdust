@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { querySourceConfigs } from "../../store/AgentDraftQueries.ts";
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import {
   formatDueShort,
@@ -8,6 +9,7 @@ import {
 } from "../../store/reminderDue.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ReminddRecord } from "./reminddReader.ts";
+import { loadStoredReminder } from "./storedReminder.ts";
 
 const DUE_SOON_MS = 7 * DAY_MS;
 
@@ -22,8 +24,10 @@ export function loadIndexedReminders(store: StoreDb) {
   return new Map(rows.map((row) => [row.id, row]));
 }
 
+const INBOX_ID_PREFIX = "rem-";
+
 function toInboxId(reminderId: string): string {
-  return `rem-${reminderId}`;
+  return `${INBOX_ID_PREFIX}${reminderId}`;
 }
 
 function resolveArrivedAt(store: StoreDb, reminder: ReminddRecord, nowMs: number): number {
@@ -78,9 +82,19 @@ function upsertReminderInboxRow(store: StoreDb, reminder: ReminddRecord, nowMs: 
   return Number(result.changes) > 0;
 }
 
-function belongsInInbox(reminder: ReminddRecord, nowMs: number): boolean {
+/** The flags set or taken off in Airdust, which count before the ones Apple Reminders has. */
+function loadFlagOverrides(store: StoreDb): ReadonlyMap<string, boolean> {
+  const rows = sqlAll<{ readonly inboxId: string; readonly flagged: number }>(
+    store.db,
+    `SELECT inbox_id AS inboxId, flagged_override AS flagged FROM local_triage_intent
+     WHERE inbox_id LIKE 'rem-%' AND flagged_override IS NOT NULL`,
+  );
+  return new Map(rows.map((row) => [row.inboxId, row.flagged === 1]));
+}
+
+function belongsInInbox(reminder: ReminddRecord, isFlagged: boolean, nowMs: number): boolean {
   if (reminder.completed) return false;
-  if (reminder.flagged) return true;
+  if (isFlagged) return true;
   if (reminder.due === undefined) return false;
   return (
     isReminderOverdue(reminder.due, nowMs) || resolveDueTime(reminder.due) <= nowMs + DUE_SOON_MS
@@ -121,8 +135,10 @@ export function syncReminderInboxRows(
   },
 ): boolean {
   const nowMs = Date.now();
+  const overrides = loadFlagOverrides(store);
+  const isFlagged = ({ id, flagged }: ReminddRecord) => overrides.get(toInboxId(id)) ?? flagged;
   const shown = options.surfaceInInbox
-    ? reminders.filter((reminder) => belongsInInbox(reminder, nowMs))
+    ? reminders.filter((reminder) => belongsInInbox(reminder, isFlagged(reminder), nowMs))
     : [];
   let hasChanged = false;
   for (const reminder of shown) {
@@ -140,4 +156,23 @@ export function syncReminderInboxRows(
     hasChanged = true;
   }
   return hasChanged;
+}
+
+/** Shows one reminder in the inbox or takes it out, and leaves the others as they are. */
+export function syncReminderInboxRow(store: StoreDb, reminder: ReminddRecord): void {
+  const otherIds = [...loadIndexedReminders(store).keys()].filter((id) => id !== reminder.id);
+  const { surfaceInInbox } = querySourceConfigs(store.db).reminders;
+  syncReminderInboxRows(store, [reminder], { surfaceInInbox, unreadIds: otherIds });
+}
+
+/** Brings the inbox in line with what is stored about a reminder. */
+export function refreshReminderInboxRow(store: StoreDb, reminderId: string): void {
+  const reminder = loadStoredReminder(store, reminderId);
+  if (reminder !== undefined) syncReminderInboxRow(store, reminder);
+}
+
+/** Does the same for a row of the inbox. Leaves it alone when it is not a reminder. */
+export function refreshInboxRowOfReminder(store: StoreDb, inboxId: string): void {
+  if (!inboxId.startsWith(INBOX_ID_PREFIX)) return;
+  refreshReminderInboxRow(store, inboxId.slice(INBOX_ID_PREFIX.length));
 }

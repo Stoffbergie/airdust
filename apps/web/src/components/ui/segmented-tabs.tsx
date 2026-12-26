@@ -26,8 +26,8 @@ export function SegmentedTabs<T extends string>({
 }: SegmentedTabsProps<T>) {
   const itemClass =
     size === "sm"
-      ? "relative z-[1] h-[22px] shrink-0 whitespace-nowrap cursor-pointer rounded-[6px] px-2.5 text-[12px] font-medium text-ink-muted transition-colors data-[checked]:font-semibold data-[checked]:text-ink"
-      : "relative z-[1] h-[26px] shrink-0 whitespace-nowrap cursor-pointer rounded-[6px] px-3 text-[12.5px] font-medium text-ink-muted transition-colors data-[checked]:font-semibold data-[checked]:text-ink";
+      ? "relative z-[1] h-[22px] shrink-0 whitespace-nowrap cursor-pointer rounded-[6px] px-2.5 text-[12px] font-medium text-ink-secondary transition-colors data-[checked]:font-semibold data-[checked]:text-ink"
+      : "relative z-[1] h-[26px] shrink-0 whitespace-nowrap cursor-pointer rounded-[6px] px-3 text-[12.5px] font-medium text-ink-secondary transition-colors data-[checked]:font-semibold data-[checked]:text-ink";
 
   return (
     <SegmentedControl

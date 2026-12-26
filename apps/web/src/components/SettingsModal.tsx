@@ -3,22 +3,20 @@ import { X } from "lucide-react";
 
 import type { SafetySwitches } from "@airdust/contracts";
 
-import type {
-  AppIconTheme,
-  SourceSetupId,
-  SourceStatusSummary,
-  ThemeId,
-} from "../lib/workspaceTypes.ts";
+import { APPEARANCES, type Look } from "../lib/look.ts";
+import type { AppIconTheme, SourceSetupId, SourceStatusSummary } from "../lib/workspaceTypes.ts";
 import { SettingsFooter } from "./SettingsFooter.tsx";
 import { SettingsSafetySection } from "./SettingsSafetySection.tsx";
+import { ThemePicker } from "./ThemePicker.tsx";
 import { AppIconTile } from "./ui/app-icon-tile.tsx";
 import { OverlayShell } from "./ui/overlay-shell.tsx";
+import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 interface SettingsModalProps {
   readonly workspaceLoaded: boolean;
-  readonly theme: ThemeId;
+  readonly look: Look;
   readonly appIcon: AppIconTheme;
   readonly unloadOnClose: boolean;
   readonly launchAtLogin: boolean;
@@ -29,7 +27,7 @@ interface SettingsModalProps {
   readonly notesCount: number;
   readonly remindersCount: number;
   readonly stagedOutboxCount: number;
-  readonly onChangeTheme: (theme: ThemeId) => void;
+  readonly onChangeLook: (patch: Partial<Look>) => void;
   readonly onChangeAppIcon: (icon: AppIconTheme) => void;
   readonly onChangeUnloadOnClose: (next: boolean) => void;
   readonly onChangeLaunchAtLogin: (next: boolean) => void;
@@ -38,47 +36,11 @@ interface SettingsModalProps {
   readonly onClose: () => void;
 }
 
-const THEME_OPTIONS: ReadonlyArray<{ readonly id: ThemeId; readonly label: string }> = [
-  { id: "system", label: "Match system" },
-  { id: "daylight", label: "Daylight" },
-  { id: "cold-carbon", label: "Cold carbon" },
-];
-
 const ICON_OPTIONS: ReadonlyArray<{ readonly id: AppIconTheme; readonly label: string }> = [
   { id: "cobalt", label: "Cobalt" },
   { id: "carbon", label: "Carbon" },
   { id: "stone", label: "Warm stone" },
 ];
-
-function ThemePreviewSwatch({ id }: { readonly id: ThemeId }) {
-  if (id === "system") {
-    return (
-      <span className="grid h-[44px] grid-cols-2 overflow-hidden rounded-[6px] border border-hairline-strong">
-        <span data-theme="daylight" className="grid grid-cols-[16px_1fr] bg-[var(--sidebar-bg)]">
-          <span className="border-r border-[var(--hairline)] bg-[var(--sidebar-bg)]" />
-          <span className="bg-[var(--sheet-canvas)]" />
-        </span>
-        <span
-          data-theme="cold-carbon"
-          className="grid grid-cols-[16px_1fr] border-l border-hairline-strong bg-[var(--sidebar-bg)]"
-        >
-          <span className="border-r border-[var(--hairline)] bg-[var(--sidebar-bg)]" />
-          <span className="bg-[var(--sheet-canvas)]" />
-        </span>
-      </span>
-    );
-  }
-  return (
-    <span
-      data-theme={id}
-      className="grid h-[44px] grid-cols-[22px_34px_1fr] overflow-hidden rounded-[6px] border border-hairline-strong bg-[var(--sheet-canvas)]"
-    >
-      <span className="border-r border-[var(--hairline)] bg-[var(--sidebar-bg)]" />
-      <span className="border-r border-[var(--hairline)] bg-[var(--sheet-list)]" />
-      <span className="bg-[var(--sheet-canvas)]" />
-    </span>
-  );
-}
 
 function SettingsSourcesSection(props: {
   readonly sources: SettingsModalProps["sources"];
@@ -158,7 +120,10 @@ function SettingsBehaviorSection(props: {
   );
 }
 
-/** Settings overlay matching Doop `14` (`600px`, 3 appearance tiles, clean Sources & Behavior). */
+/**
+ * Settings overlay matching Doop `14` (`600px`, five themes, light or dark, clean Sources &
+ * Behavior).
+ */
 export function SettingsModal(props: SettingsModalProps) {
   return (
     <OverlayShell onClose={props.onClose} title="Settings" widthClass="w-[600px]">
@@ -176,25 +141,16 @@ export function SettingsModal(props: SettingsModalProps) {
 
       <div className="flex flex-1 flex-col overflow-y-auto px-5 pt-4 pb-3">
         <div className="mb-2 text-[12px] font-semibold text-ink-muted">Appearance</div>
-        <RadioGroup
-          aria-label="Appearance theme"
-          value={props.theme === "warm-stone" ? "daylight" : props.theme}
-          onValueChange={(next) => {
-            if (next !== null) props.onChangeTheme(next);
-          }}
-          className="mb-4 grid grid-cols-3 gap-2.5"
-        >
-          {THEME_OPTIONS.map((opt) => (
-            <Radio
-              key={opt.id}
-              value={opt.id}
-              className="flex cursor-pointer flex-col gap-1.5 rounded-[10px] border-[1.5px] border-hairline-strong p-2 text-left transition-colors hover:bg-surface-hover data-[checked]:border-accent data-[checked]:bg-surface-selected"
-            >
-              <ThemePreviewSwatch id={opt.id} />
-              <span className="text-[12.5px] font-semibold text-ink">{opt.label}</span>
-            </Radio>
-          ))}
-        </RadioGroup>
+        <ThemePicker value={props.look.theme} onChange={(theme) => props.onChangeLook({ theme })} />
+        <div className="mt-4 mb-4 flex items-center justify-between border-t border-hairline pt-3">
+          <span className="text-[13.5px] font-medium text-ink">Light or dark</span>
+          <SegmentedTabs
+            ariaLabel="Light or dark"
+            value={props.look.appearance}
+            options={APPEARANCES}
+            onChange={(appearance) => props.onChangeLook({ appearance })}
+          />
+        </div>
 
         <div className="mb-2 text-[12px] font-semibold text-ink-muted">App icon</div>
         <RadioGroup
