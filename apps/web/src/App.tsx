@@ -11,7 +11,7 @@ import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
-import { resolveWorkspaceProblem } from "./lib/workspaceProblem.ts";
+import { describeConnectionProblem } from "./lib/workspaceProblem.ts";
 import { canOpenActivity } from "./lib/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -244,7 +244,7 @@ export function App() {
       ) : (
         <ActiveWorkspacePane ws={ws} />
       )}
-      <WorkspaceNotice problem={resolveWorkspaceProblem(ws)} />
+      <WorkspaceNotice message={describeConnectionProblem(ws)} />
       <AppOverlays ws={ws} />
       {ws.activeModal === "unsent" && <UnsentMailModal ws={ws} />}
       <ToastHost />
