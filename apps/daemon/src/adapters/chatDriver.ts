@@ -42,10 +42,21 @@ export interface ChatListing {
   readonly findNames?: (() => Promise<boolean>) | undefined;
 }
 
+/** A stretch of time, up to but not including `beforeMs`. */
+export interface ChatTimeStretch {
+  readonly fromMs: number;
+  readonly beforeMs: number;
+}
+
 /** Messages from one download, without gaps from `completeFromMs` on. */
 export interface ChatMessagePage {
   readonly messages: ReadonlyArray<ParsedChatMessage>;
   readonly completeFromMs: number;
+  /**
+   * The times nothing was left out of, when the provider says more than `completeFromMs` does: it
+   * hides old messages, or the middle of a long thread was not downloaded again.
+   */
+  readonly checkedTimes?: ReadonlyArray<ChatTimeStretch> | undefined;
   readonly findDeleted: (target: ChatMessageTarget) => ReadonlyArray<string>;
   /** True when changed threads were left for the next download. */
   readonly hasMoreThreads?: boolean | undefined;
@@ -119,10 +130,14 @@ export interface ChatDriver {
     conversation: ChatConversationRef,
     before: ChatPosition,
   ) => Promise<ChatMessagePage>;
-  /** Fetches every reply under a message. Absent when replies come with the conversation itself. */
+  /**
+   * Fetches every reply under a message, and those of `reachesMs` again when it leaves out ones
+   * that are stored. Absent when replies come with the conversation itself.
+   */
   readonly fetchThread?: (
     conversation: ChatConversationRef,
     rootExternalId: string,
+    reachesMs?: number,
   ) => Promise<ChatMessagePage>;
   /** Fetches a thread from its first message, however old. Absent when `fetchThread` does that. */
   readonly fetchOldThread?: (

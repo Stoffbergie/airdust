@@ -185,6 +185,7 @@ function projectToInbox(
 }
 
 function extendCompleteRange(meta: ChatContainerMeta, page: ChatMessagePage): ChatContainerMeta {
+  if (page.completeFromMs === Infinity) return meta;
   const timeline = page.messages.filter((message) => message.parentExternalId === undefined);
   const newestMs = Math.max(0, ...timeline.map((message) => message.createdAtMs));
   const reachesStored = meta.completeToMs !== undefined && page.completeFromMs <= meta.completeToMs;
@@ -241,18 +242,24 @@ export function storeChatThread(
   return isChanged;
 }
 
-/** Stores one download of a conversation in a single transaction, and returns whether it changed. */
+/**
+ * Stores one download of a conversation in a single transaction, and returns whether it changed.
+ * Leaves out an older page once messages after it are missing, because it would hide that gap.
+ */
 export function storeChatPage(
   store: StoreDb,
   driver: ChatDriver,
   args: {
     readonly listed: ListedChatConversation;
     readonly page: ChatMessagePage;
-    readonly isOlderPage?: boolean | undefined;
+    /** The moment an older page goes back from. */
+    readonly olderThanMs?: number | undefined;
   },
 ): boolean {
-  const { listed, page, isOlderPage = false } = args;
+  const { listed, page, olderThanMs = Infinity } = args;
   const target = buildTarget(driver, nameFromStoredMessages(store, driver, listed));
+  const known = readChatContainerMeta(store, target.containerId);
+  if (olderThanMs < (known.completeFromMs ?? 0)) return false;
   const isChanged = store.transaction(() => {
     const newReplies = listArrivingReplies(store, target, page.messages);
     const messagesChanged = storeMessages(store, target, page);
@@ -266,7 +273,7 @@ export function storeChatPage(
     updateChatContainerMeta(store, target.containerId, extendCompleteRange(meta, page));
     markOldRepliesRead(store, target.containerId, newReplies);
     markArrivedRepliesRead(store, target.containerId, meta.providerReadMs ?? 0, newReplies);
-    if (isOlderPage) return messagesChanged || recounted;
+    if (olderThanMs !== Infinity) return messagesChanged || recounted;
     if (listed.activityKey !== undefined) {
       updateChatContainerMeta(store, target.containerId, { activityKey: listed.activityKey });
     }

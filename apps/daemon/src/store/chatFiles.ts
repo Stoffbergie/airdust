@@ -2,8 +2,10 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AttachmentView } from "@airdust/contracts";
 
+import type { ChatTimeStretch } from "../adapters/chatDriver.ts";
 import type { ChatFilePlace } from "../adapters/chatMessage.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { IS_THREAD_REPLY_SQL } from "./shownInChannel.ts";
 
 interface ChatFileRow {
   readonly id: string;
@@ -18,6 +20,7 @@ const COLUMNS = `a.id, a.item_id, a.filename, a.mime_type, a.size_bytes, a.stora
 const RECENT_FILES_LIMIT = 8;
 
 function toAttachment(row: ChatFileRow): AttachmentView {
+  const isOnItsWay = row.item_id.startsWith("msg-local-");
   const place = parseJsonSafe<ChatFilePlace>(row.storage_ref, {});
   const { width, height, durationMs, waveform, webUrl } = place;
   return {
@@ -28,6 +31,7 @@ function toAttachment(row: ChatFileRow): AttachmentView {
     sizeLabel: row.size_bytes > 0 ? formatBytesLabel(row.size_bytes) : "",
     isInline: false,
     isDownloaded: place.url !== undefined,
+    isPlaceMissing: row.storage_ref === null && !isOnItsWay ? true : undefined,
     hasPreview: place.previewUrl === undefined ? undefined : true,
     width,
     height,
@@ -101,4 +105,54 @@ export function findStoredChatFile(
     containerId: row.container_id,
     place: parseJsonSafe<ChatFilePlace>(row.storage_ref, {}),
   };
+}
+
+/**
+ * Finds a file without a place in a message: when it was sent, and the message its thread hangs
+ * under when it is only shown there.
+ */
+export function findUnplacedFile(
+  db: DatabaseSync,
+  containerId: string,
+  itemId: string,
+): { readonly sentMs: number; readonly threadId: string | undefined } | undefined {
+  const row = sqlGet<{ readonly created_at: number; readonly thread_id: string | null }>(
+    db,
+    `SELECT a.created_at, CASE WHEN ${IS_THREAD_REPLY_SQL} THEN i.parent_item_id END AS thread_id
+     FROM attachments a JOIN items i ON i.id = a.item_id
+     WHERE a.item_id = ? AND a.container_id = ? AND a.source IN ('teams', 'slack')
+       AND a.storage_ref IS NULL`,
+    itemId,
+    containerId,
+  );
+  return row && { sentMs: row.created_at, threadId: row.thread_id ?? undefined };
+}
+
+/**
+ * Remembers that the provider no longer has the files left without a place in this time. Leaves out
+ * those of thread replies unless they were downloaded too.
+ */
+export function noteFilesLookedFor(
+  db: DatabaseSync,
+  containerId: string,
+  time: ChatTimeStretch & { readonly hasReplies: boolean },
+): void {
+  db.prepare(
+    `UPDATE attachments SET storage_ref = '{}'
+     WHERE container_id = ? AND storage_ref IS NULL AND created_at >= ? AND created_at < ?
+       AND (? OR EXISTS (SELECT 1 FROM items i WHERE i.id = item_id AND NOT ${IS_THREAD_REPLY_SQL}))`,
+  ).run(containerId, time.fromMs, time.beforeMs, time.hasReplies ? 1 : 0);
+}
+
+/** Remembers the same of the replies in one thread. */
+export function noteThreadFilesLookedFor(
+  db: DatabaseSync,
+  threadId: string,
+  time: ChatTimeStretch,
+): void {
+  db.prepare(
+    `UPDATE attachments SET storage_ref = '{}'
+     WHERE storage_ref IS NULL AND created_at >= ? AND created_at < ?
+       AND item_id IN (SELECT id FROM items WHERE parent_item_id = ?)`,
+  ).run(time.fromMs, time.beforeMs, threadId);
 }

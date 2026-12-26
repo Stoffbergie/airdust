@@ -161,7 +161,7 @@ export async function loadOlderChatMessages(store: StoreDb, containerId: string)
   if (fromMs === undefined) return (await refreshOpenedChat(store, containerId)).changed;
   if (fromMs === 0) return false;
   const page = await driver.fetchOlderMessages(toConversationRef(listed), { ms: fromMs });
-  const changed = storeChatPage(store, driver, { listed, page, isOlderPage: true });
+  const changed = storeChatPage(store, driver, { listed, page, olderThanMs: fromMs });
   if (changed) store.bumpRevision();
   return changed;
 }

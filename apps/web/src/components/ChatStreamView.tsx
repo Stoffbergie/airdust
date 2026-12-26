@@ -142,6 +142,7 @@ function ConversationPane(props: {
       </ChatHeaderBar>
       <ChatMessagesTimeline
         channelId={channelId}
+        revision={view.revision}
         isLoaded={chat.details !== undefined}
         isCovered={props.isCovered}
         messages={view.messages}

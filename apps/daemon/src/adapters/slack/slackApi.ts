@@ -29,10 +29,15 @@ export {
 
 const MAX_REPLY_PAGES = 10;
 
-/** Messages from one Slack request and the moment from which none are left out. */
+/** Messages from one Slack request and the moment it went back to. */
 export interface SlackMessagePage {
   readonly messages: ReadonlyArray<ParsedChatMessage>;
   readonly completeFromMs: number;
+  /**
+   * From when on a stored message that did not come along is deleted. Where more follow, or a free
+   * workspace hides them, another one can share its millisecond with the oldest that came.
+   */
+  readonly checkedFromMs: number;
 }
 
 /** Part of a thread without gaps up to `readToTs`, which is its newest reply when `isEnd`. */
@@ -108,7 +113,13 @@ async function parseSlackMessagePage(
     if (parsed !== undefined) messages.push(parsed);
   }
   const times = rows.map((raw) => slackTsToMs(asString(asRecord(raw)["ts"])));
-  return { messages, completeFromMs: data["has_more"] === true ? Math.min(...times) : 0 };
+  const oldestMs = Math.min(...times);
+  const hasMore = data["has_more"] === true;
+  return {
+    messages,
+    completeFromMs: hasMore ? oldestMs : 0,
+    checkedFromMs: hasMore || data["is_limited"] === true ? oldestMs + 1 : 0,
+  };
 }
 
 /** Fetches the newest messages of one Slack channel or DM, or those before a message. */
@@ -171,12 +182,14 @@ export async function fetchSlackThreadReplies(
   }
   const lastTs = messages.at(-1)?.externalId ?? threadTs;
   const isEnd = cursor.length === 0;
+  const fromMs = afterTs === undefined ? 0 : slackTsToMs(afterTs) + 1;
   const readToTs = afterTs !== undefined && Number(afterTs) > Number(lastTs) ? afterTs : lastTs;
   return {
     messages: messages.map((message) =>
       message.externalId === threadTs ? message : { ...message, parentExternalId: threadTs },
     ),
-    completeFromMs: afterTs === undefined ? 0 : slackTsToMs(afterTs) + 1,
+    completeFromMs: fromMs,
+    checkedFromMs: fromMs,
     completeToMs: isEnd ? Infinity : slackTsToMs(readToTs),
     readToTs,
     isEnd,

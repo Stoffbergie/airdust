@@ -36,6 +36,8 @@ export const AttachmentView = Schema.Struct({
   isDownloaded: Schema.Boolean,
   previewPages: Schema.optional(Schema.Number),
   previewTitle: Schema.optional(Schema.String),
+  /** True for a chat file from before Airdust kept where files are. It can be looked up. */
+  isPlaceMissing: Schema.optional(Schema.Boolean),
   /** True when there is a picture of it to show, also for a video. */
   hasPreview: Schema.optional(Schema.Boolean),
   width: Schema.optional(Schema.Number),
