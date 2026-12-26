@@ -177,11 +177,13 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onChangeLaunchAtLogin={ws.setLaunchAtLogin}
         onStayOffline={ws.setStayOffline}
         onChangeSafetyMode={ws.setSafetyMode}
-        onChangeRsvp={ws.setInviteRsvp}
         onSaveCalendarEvent={ws.saveCalendarEvent}
+        onSelectCalendarEvent={ws.setSelectedEventId}
         onDeleteCalendarEvent={ws.deleteCalendarEvent}
         onDiscardKeptEdit={ws.discardKeptEdit}
         onAnswerInCalendar={ws.openEventInCalendar}
+        onJumpTo={ws.navigateTo}
+        onWriteEmail={ws.openCompose}
         onStageEmail={(input) => stageComposedEmail(ws, input)}
         onOpenSourceSetup={(src) => {
           ws.setActiveModal(null);

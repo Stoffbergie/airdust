@@ -16,6 +16,19 @@ function triageStateFor(store: StoreDb, inboxId: string): string {
   return row?.state ?? "open";
 }
 
+/** Adds the owner of the sample data to an invite, with what they said to it. */
+function inviteOwner(attendeesJson: string, responseStatus: string): string {
+  const others = JSON.parse(attendeesJson) as ReadonlyArray<{
+    readonly email?: string;
+    readonly role?: string;
+  }>;
+  const owner = { name: "Dirk Beukes", email: "dirk@tidewell.co", initials: "DB", tint: "d" };
+  const isOwner = (entry: { readonly email?: string; readonly role?: string }) =>
+    entry.role === "You" || entry.email?.toLowerCase() === owner.email;
+  const withoutOwner = others.filter((entry) => !isOwner(entry));
+  return JSON.stringify([...withoutOwner, { ...owner, role: "You", responseStatus }]);
+}
+
 function seedCalendarEvents(
   store: StoreDb,
   nowMs: number,
@@ -41,8 +54,8 @@ function seedCalendarEvents(
        id, account_id, source, calendar_id, calendar_label, provider_event_id, occurrence_key, ical_uid,
        title, description, start_at, end_at, day_of_month, start_hour, duration_minutes, is_all_day, is_long,
        organizer_name, organizer_email, rsvp_status, rsvp_capability, invite_id, location_name,
-       location_address, join_url, linked_thread_id, reminder_minutes, attendees_json
-     ) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 30, ?)`,
+       location_address, join_url, linked_thread_id, reminder_minutes, can_edit, attendees_json
+     ) VALUES (?, ?, 'calendar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 10, ?, ?)`,
   );
   for (const ev of CALENDAR_EVENTS_SEED) {
     const startAt = at(ev.off, ev.h);
@@ -70,7 +83,8 @@ function seedCalendarEvents(
       ev.addr,
       ev.join,
       ev.thread,
-      ev.att,
+      ev.cap === "teams_native" ? 0 : 1,
+      ev.cap === "teams_native" && ev.inv !== null ? inviteOwner(ev.att, ev.rsvp) : ev.att,
     );
   }
   return { dayStart, todayDay, at };

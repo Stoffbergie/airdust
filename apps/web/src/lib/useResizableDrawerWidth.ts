@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const DRAWER_WIDTH_STORAGE_KEY = "airdust.calendarDrawerWidth";
-const DEFAULT_DRAWER_WIDTH = 368;
+const DEFAULT_DRAWER_WIDTH = 388;
 export const MIN_DRAWER_WIDTH = 300;
 export const MAX_DRAWER_WIDTH = 720;
 

@@ -37,13 +37,22 @@ export function describeReminder(minutes: number | null, isAllDay: boolean): str
   return size === HOUR ? `1 hour ${side}` : `${String(size / HOUR)} hours ${side}`;
 }
 
+/** The same in as few words as fit beside the others, such as `10 min`. */
+export function describeReminderBriefly(minutes: number | null, isAllDay: boolean): string {
+  if (minutes === null) return "None";
+  const isDays = minutes > 0 && minutes % DAY === 0;
+  if (isAllDay || !isDays) return describeReminder(minutes, isAllDay).replace(/ before$/, "");
+  return minutes === DAY ? "1 day" : `${String(minutes / DAY)} days`;
+}
+
 /** The reminders to choose from, with the one that is set already. */
 export function listReminders(
   chosen: number | null,
   isAllDay: boolean,
 ): ReadonlyArray<number | null> {
   const usual = isAllDay ? ALL_DAY_REMINDERS : TIMED_REMINDERS;
-  return usual.includes(chosen) ? usual : [chosen, ...usual];
+  const all = usual.includes(chosen) ? usual : [chosen, ...usual];
+  return all.toSorted((a, b) => (a ?? Infinity) - (b ?? Infinity));
 }
 
 const REPEATS = ["weekly", "biweekly", "monthly"] as const;

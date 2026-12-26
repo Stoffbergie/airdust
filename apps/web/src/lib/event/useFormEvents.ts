@@ -22,6 +22,7 @@ export function listSpanMonths(startKey: string, endKey: string): ReadonlyArray<
 interface CachedMonth {
   readonly revision: number;
   readonly events: ReadonlyArray<CalendarEventItem>;
+  readonly isRead: boolean;
 }
 
 type Months = ReadonlyMap<string, CachedMonth>;
@@ -53,12 +54,25 @@ export function useFormEvents(dateKeys: ReadonlyArray<string>, revision = 0): Fo
     if (missing === undefined) return;
     let isCurrent = true;
     const days = { fromDateKey: `${missing}-01`, dayCount: daysInMonth(missing) };
-    void callDaemonRpc<ReadonlyArray<CalendarEventItem>>("calendar.listDays", days)
-      .then((events) => {
-        if (isCurrent) setMonths((known) => new Map([...known, [missing, { revision, events }]]));
+    void Promise.all([
+      callDaemonRpc<ReadonlyArray<CalendarEventItem>>("calendar.listDays", days),
+      callDaemonRpc<boolean>("calendar.areDaysRead", days),
+    ])
+      .then(([events, isRead]) => {
+        if (isCurrent) {
+          setMonths((known) => new Map([...known, [missing, { revision, events, isRead }]]));
+        }
       })
       .catch(() => {
-        if (isCurrent) setFailed((known) => new Map([...known, [missing, revision]]));
+        if (!isCurrent) return;
+        setFailed((known) => new Map([...known, [missing, revision]]));
+        setMonths((known) => {
+          const prior = known.get(missing);
+          return new Map([
+            ...known,
+            [missing, { revision, events: prior?.events ?? [], isRead: false }],
+          ]);
+        });
       });
     return () => {
       isCurrent = false;
@@ -78,6 +92,9 @@ export function useFormEvents(dateKeys: ReadonlyArray<string>, revision = 0): Fo
   }, [months, neededKey]);
   return {
     all,
-    hasLoaded: (dateKey) => months.has(toMonthKey(dateKey)),
+    hasLoaded: (dateKey) => {
+      const entry = months.get(toMonthKey(dateKey));
+      return entry?.revision === revision && entry.isRead;
+    },
   };
 }

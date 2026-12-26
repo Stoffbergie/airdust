@@ -41,16 +41,19 @@ interface KeptRow {
 }
 
 /**
- * Whether a thing kept with an event can be seen: its account is on, its chat is not hidden or
- * left, the mail was not deleted, and the note or reminder is still there. A reminder can also be
- * known by its row in the inbox.
+ * Whether a thing kept with an event can be seen: its account is on, its chat is not hidden or left
+ * and still has the file, the mail was not deleted, and the note or reminder is still there. A
+ * reminder can also be known by its row in the inbox.
  */
 const IS_SHOWN_SQL = `(
   kept.account_id IN (SELECT id FROM accounts WHERE enabled = 1)
   AND (json_extract(item_json, '$.source') NOT IN ('teams', 'slack') OR EXISTS (
     SELECT 1 FROM containers
     WHERE id = json_extract(item_json, '$.channelId') AND account_id = kept.account_id
-      AND is_included = 1))
+      AND is_included = 1)
+    AND (json_extract(item_json, '$.attachmentId') IS NULL OR EXISTS (
+      SELECT 1 FROM attachments
+      WHERE id = json_extract(item_json, '$.attachmentId') AND account_id = kept.account_id)))
   AND (json_extract(item_json, '$.source') NOT IN ('notes', 'reminders') OR EXISTS (
     SELECT 1 FROM items WHERE account_id = kept.account_id AND id IN (
       json_extract(item_json, '$.targetId'),

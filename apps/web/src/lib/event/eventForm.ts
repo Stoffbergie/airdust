@@ -4,11 +4,11 @@ import {
   findVideoCallUrl,
   isJoinLinkLocation,
   isLink,
-  removeJoinText,
 } from "@airdust/shared/calendarLinks";
 
 import { type EventSpan, toEditedTimes } from "../calendarEventTimes.ts";
 import type { AvatarTint, CalendarEventItem } from "../workspaceTypes.ts";
+import { toPlainNotes } from "./plainNotes.ts";
 import { TEN_MINUTES } from "./reminders.ts";
 
 /** Someone who is invited, or could be. */
@@ -65,13 +65,15 @@ const CALL_SERVICES: ReadonlyArray<readonly [host: RegExp, name: string]> = [
   [/\.webex\.com$/, "Webex call"],
 ];
 
-const TEAMS_PLACE_RE = /^microsoft teams[\w -]*$/i;
+const TEAMS_PLACE_RE = /^(?:microsoft teams[\w -]*|teams(?: meeting| call)?)$/i;
 
 /** Names a link by the service that holds the call, or by its site. */
 export function nameLink(url: string): string {
   if (!URL.canParse(url)) return url;
-  const host = new URL(url).hostname.replace(/^www\./, "");
-  return CALL_SERVICES.find(([pattern]) => pattern.test(host))?.[1] ?? host;
+  const parsed = new URL(url);
+  if (parsed.protocol === "mailto:") return parsed.pathname || url;
+  const host = parsed.hostname.replace(/^www\./, "");
+  return CALL_SERVICES.find(([pattern]) => pattern.test(host))?.[1] ?? (host || url);
 }
 
 /** Reads a typed or pasted text as a link, also one that was copied without `https://`. */
@@ -101,19 +103,29 @@ function hasTeamsCall(event: CalendarEventItem): boolean {
 
 const toRoomPlace = ({ name, email }: EventPerson): EventPlace => ({ kind: "room", name, email });
 
+function matchBookedRoom(
+  rooms: ReadonlyArray<EventPerson>,
+  lowerName: string,
+): EventPerson | undefined {
+  const exact = rooms.find((room) => room.name.toLowerCase() === lowerName);
+  if (exact !== undefined) return exact;
+  return rooms.length === 1 && lowerName.includes(rooms[0]!.name.toLowerCase())
+    ? rooms[0]
+    : undefined;
+}
+
 /** The place of an event. Where that only says it is a Teams call, it is the room, if any. */
 function readPlace(event: CalendarEventItem): EventPlace | undefined {
   const name = event.locationName ?? "";
   const rooms = listRooms(event);
-  const isTeamsCall = isJoinLinkLocation(event) || TEAMS_PLACE_RE.test(name);
-  if (name === "" || (hasTeamsCall(event) && isTeamsCall)) {
-    const [room] = rooms;
-    return room && toRoomPlace(room);
+  const isTeamsOnly =
+    hasTeamsCall(event) && (isJoinLinkLocation(event) || TEAMS_PLACE_RE.test(name));
+  if (name === "" || isTeamsOnly) {
+    if (rooms[0] !== undefined) return toRoomPlace(rooms[0]);
+    const address = name === "" ? event.locationAddress : undefined;
+    return address ? { kind: "place", name: address, address } : undefined;
   }
-  const lower = name.toLowerCase();
-  const booked =
-    rooms.find((room) => room.name.toLowerCase() === lower) ??
-    (rooms.length === 1 && lower.includes(rooms[0]!.name.toLowerCase()) ? rooms[0] : undefined);
+  const booked = matchBookedRoom(rooms, name.toLowerCase());
   if (booked !== undefined) return toRoomPlace(booked);
   if (isLink(name)) return { kind: "link", name: nameLink(name), url: name };
   return { kind: "place", name, address: event.locationAddress };
@@ -139,6 +151,6 @@ export function startEventForm(target: EventFormTarget, useUtc: boolean): EventF
     place: event && readPlace(event),
     withCall: event && hasTeamsCall(event),
     reminderMinutes: event === undefined ? TEN_MINUTES : (event.reminderMinutes ?? null),
-    notes: removeJoinText(event?.description ?? ""),
+    notes: toPlainNotes(event?.description ?? ""),
   };
 }

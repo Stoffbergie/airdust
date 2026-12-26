@@ -48,6 +48,7 @@ interface StoredEvent {
   readonly end_at: number;
   readonly provider_start_at: number;
   readonly can_edit: number;
+  readonly is_cancelled: number;
   readonly is_recurring: number;
   readonly has_kept_edit: number;
 }
@@ -56,7 +57,8 @@ function loadStoredEvent(store: StoreDb, eventId: string): StoredEvent {
   const row = sqlGet<StoredEvent>(
     store.db,
     `SELECT account_id, provider_event_id, occurrence_key, calendar_events.start_at,
-            calendar_events.end_at, can_edit, is_recurring, kept.title IS NOT NULL AS has_kept_edit,
+            calendar_events.end_at, can_edit, is_cancelled, is_recurring,
+            kept.title IS NOT NULL AS has_kept_edit,
             COALESCE(json_extract(kept.provider_base, '$[2]'), calendar_events.start_at) AS provider_start_at
      FROM calendar_events LEFT JOIN local_calendar_overrides kept ON kept.event_id = id
      WHERE id = ?`,
@@ -70,6 +72,12 @@ function loadEditableEvent(store: StoreDb, eventId: string): StoredEvent {
   const event = loadStoredEvent(store, eventId);
   if (event.can_edit === 0) throw new Error("This event cannot be changed in Airdust");
   return event;
+}
+
+/** Someone else's event stays, until they cancel it. */
+function loadRemovableEvent(store: StoreDb, eventId: string): StoredEvent {
+  const event = loadStoredEvent(store, eventId);
+  return event.is_cancelled === 1 ? event : loadEditableEvent(store, eventId);
 }
 
 function locateOccurrence(event: StoredEvent): EventKitWritePayload {
@@ -234,7 +242,7 @@ export class CalendarWriteback {
       forgetLocalCopy(this.store, eventId);
       return;
     }
-    const event = loadEditableEvent(this.store, eventId);
+    const event = loadRemovableEvent(this.store, eventId);
     await this.write("delete", locateOccurrence(event), {
       eventId,
       spans: [{ fromMs: event.start_at, toMs: event.end_at }],
