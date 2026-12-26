@@ -11,6 +11,7 @@ interface PeekInboxRow {
   readonly id: string;
   readonly account_id: string;
   readonly kind: string;
+  readonly target_id: string;
   readonly thread_id: string;
   readonly channel_id: string | null;
   readonly sender: string;
@@ -51,26 +52,40 @@ function readMailPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
   };
 }
 
+interface PeekMessage {
+  readonly id: string;
+  readonly sender_name: string;
+  readonly snippet: string;
+  readonly is_self: number;
+  readonly reply_count: number;
+}
+
+/** The message that brought a conversation into the inbox, or the newest when it names none. */
+function readMessage(
+  db: DatabaseSync,
+  row: PeekInboxRow,
+  channelId: string,
+): PeekMessage | undefined {
+  const messages = `SELECT id, sender_name, snippet, (flags_mask & 8) != 0 AS is_self, reply_count
+    FROM items WHERE account_id = ?`;
+  if (row.target_id !== channelId) {
+    return sqlGet<PeekMessage>(db, `${messages} AND id = ?`, row.account_id, row.target_id);
+  }
+  return sqlGet<PeekMessage>(
+    db,
+    `${messages} AND container_id = ? AND parent_item_id IS NULL ORDER BY created_at DESC LIMIT 1`,
+    row.account_id,
+    channelId,
+  );
+}
+
 function readChannelPeek(
   db: DatabaseSync,
   row: PeekInboxRow,
   channelId: string,
 ): HoverPeekView | undefined {
-  const latest = sqlGet<{
-    readonly id: string;
-    readonly sender_name: string;
-    readonly snippet: string;
-    readonly is_self: number;
-    readonly reply_count: number;
-  }>(
-    db,
-    `SELECT id, sender_name, snippet, (flags_mask & 8) != 0 AS is_self, reply_count
-     FROM items WHERE container_id = ? AND account_id = ? AND parent_item_id IS NULL
-     ORDER BY created_at DESC LIMIT 1`,
-    channelId,
-    row.account_id,
-  );
-  if (latest === undefined) return undefined;
+  const message = readMessage(db, row, channelId);
+  if (message === undefined) return undefined;
   const channel = sqlGet<{ readonly unread_count: number }>(
     db,
     `SELECT IIF(c.kind = 'dm', ${DM_UNREAD_SQL}, c.unread_count) AS unread_count
@@ -80,10 +95,10 @@ function readChannelPeek(
   return {
     kind: "channel",
     title: row.sender,
-    author: latest.is_self === 1 ? "You" : latest.sender_name,
-    text: latest.snippet,
-    file: readFile(db, latest.id),
-    replyCount: latest.reply_count,
+    author: message.is_self === 1 ? "You" : message.sender_name,
+    text: message.snippet,
+    file: readFile(db, message.id),
+    replyCount: message.reply_count,
     unreadCount: channel?.unread_count ?? 0,
   };
 }
@@ -134,7 +149,7 @@ export function queryHoverPeek(
 ): HoverPeekView | undefined {
   const row = sqlGet<PeekInboxRow>(
     db,
-    `SELECT id, account_id, kind, thread_id, channel_id, sender, title, snippet
+    `SELECT id, account_id, kind, target_id, thread_id, channel_id, sender, title, snippet
      FROM inbox_items WHERE id = ?`,
     inboxId,
   );
