@@ -1,0 +1,210 @@
+import { toast } from "@ui-sdk/react/toast";
+
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { OutboxItemView, WrittenText } from "@airdust/contracts";
+
+import {
+  describeHeldMail,
+  LOOKING_FOR_ANSWERS,
+  WAITING_FOR_MAIL,
+  WAITING_FOR_NETWORK,
+} from "./heldMailActions.ts";
+import { undoTime } from "./undoTime.ts";
+import { toastRpcError } from "./workspaceActionHelpers.ts";
+
+const SEND_ANYWAY_REASONS = new Set(["answered_meanwhile", "not_looked_at", LOOKING_FOR_ANSWERS]);
+
+/** Whether an outbox item needs the person's attention instead of sending on its own. */
+export function isOutboxProblem(item: OutboxItemView): boolean {
+  return item.state === "failed" || item.state === "held" || item.state === "uncertain";
+}
+
+function formatNeedingCount(needing: ReadonlyArray<OutboxItemView>): string {
+  const allMail = needing.every((item) => item.source === "mail");
+  if (allMail) {
+    return needing.length === 1 ? "1 mail needs you" : `${String(needing.length)} mails need you`;
+  }
+  return needing.length === 1 ? "1 item needs you" : `${String(needing.length)} items need you`;
+}
+
+/** Subtitle under the Outbox heading, matching the design for empty, offline, and attention states. */
+export function describeOutboxSubtitle(
+  items: ReadonlyArray<OutboxItemView>,
+  isOffline: boolean,
+  draftCount = 0,
+): string {
+  if (items.length === 0) {
+    if (draftCount === 0) return "Nothing waiting";
+    return draftCount === 1 ? "1 unfinished draft" : `${String(draftCount)} unfinished drafts`;
+  }
+  const needing = items.filter(isOutboxProblem);
+  if (isOffline) {
+    const waitingCount = items.filter((item) => item.state === "waiting").length;
+    if (waitingCount === 0 && needing.length > 0) return formatNeedingCount(needing);
+    if (needing.length > 0)
+      return `Goes out when you’re online · ${String(needing.length)} need you`;
+    return "Goes out when you’re online";
+  }
+  if (needing.length === 0) return "Sending…";
+  return formatNeedingCount(needing);
+}
+
+const REASON_LABELS: Readonly<Record<string, string>> = {
+  timed_out: "Mail did not answer",
+  mail_not_running: "Mail did not answer",
+  waiting_for_network: "Queued to send",
+  waiting_for_mail: "Waiting for Mail",
+  answered_meanwhile: "Someone wrote again",
+  not_looked_at: "Could not check for replies",
+  [LOOKING_FOR_ANSWERS]: "Checking for replies",
+};
+
+const STATE_LABELS: Readonly<Record<string, string>> = {
+  waiting: "Queued to send",
+  sending: "Sending…",
+  sent: "Sent",
+  held: "Waits for you",
+  uncertain: "May have been sent",
+};
+
+function describeSpecialReason(item: OutboxItemView, detailed: boolean): string | undefined {
+  if (isUncertainChatDraft(item)) {
+    return detailed
+      ? "Airdust cannot tell whether this was sent. Check the conversation first."
+      : "Check conversation first";
+  }
+  if (detailed && item.reason === "waiting_for_mail") return WAITING_FOR_MAIL;
+  if (item.source === "mail" && item.state === "uncertain") {
+    return detailed
+      ? (describeHeldMail(item.state, item.reason) ?? "May have been sent")
+      : "May have been sent";
+  }
+  return undefined;
+}
+
+/** Short status or problem label for a row, or full warning/guidance for the detail footer. */
+export function describeOutboxReason(
+  item: OutboxItemView,
+  isOffline: boolean,
+  detailed = false,
+): string {
+  if (isOffline && item.state === "waiting") return "You’re offline";
+  const special = describeSpecialReason(item, detailed);
+  if (special !== undefined) return special;
+  const label =
+    (item.reason === undefined ? undefined : REASON_LABELS[item.reason]) ??
+    STATE_LABELS[item.state];
+  if (label !== undefined) return label;
+  if (item.source === "mail") {
+    return describeHeldMail(item.state, item.reason) ?? "Mail could not send this";
+  }
+  return item.reason ?? "Could not send";
+}
+
+function isUncertainChatDraft(item: OutboxItemView): boolean {
+  return item.state === "uncertain" && item.kind === "agent-draft" && item.source !== "mail";
+}
+
+/** Whether an item requires sending to be enabled before manual send while online. */
+export function needsAllowSend(item: OutboxItemView): boolean {
+  return (
+    item.state === "held" ||
+    item.state === "failed" ||
+    item.state === "uncertain" ||
+    item.reason === LOOKING_FOR_ANSWERS
+  );
+}
+
+/** Whether the primary Outbox action button can actually act on this item now. */
+export function canRunPrimaryOutboxAction(
+  item: OutboxItemView,
+  options: {
+    readonly isOffline: boolean;
+    readonly allowSend?: boolean | undefined;
+    readonly canEnableSend?: boolean | undefined;
+  },
+): boolean {
+  if (item.state === "sending" || item.state === "sent") return false;
+  if (isUncertainChatDraft(item)) return false;
+  if (!options.isOffline && item.state === "waiting" && item.reason !== LOOKING_FOR_ANSWERS) {
+    return false;
+  }
+  if (
+    !options.isOffline &&
+    options.allowSend === false &&
+    needsAllowSend(item) &&
+    options.canEnableSend === false
+  ) {
+    return false;
+  }
+  return true;
+}
+
+const TERMINAL_ACTION_LABELS: Readonly<Partial<Record<OutboxItemView["state"], string>>> = {
+  sending: "Sending",
+  sent: "Sent",
+};
+
+const RETRY_ACTION_LABELS: Readonly<Partial<Record<OutboxItemView["state"], string>>> = {
+  failed: "Try again",
+  uncertain: "Send again",
+};
+
+/** Label for the primary black button in the Outbox detail footer. */
+export function primaryOutboxActionLabel(
+  item: OutboxItemView,
+  options: {
+    readonly isOffline: boolean;
+    readonly allowSend: boolean;
+    readonly canEnableSend?: boolean | undefined;
+  },
+): string {
+  const terminal = TERMINAL_ACTION_LABELS[item.state];
+  if (terminal !== undefined) return terminal;
+  if (options.isOffline) return "Try now";
+  if (isUncertainChatDraft(item)) return "Check chat";
+  if (item.state === "waiting" && item.reason !== LOOKING_FOR_ANSWERS) return "Waiting";
+  if (!options.allowSend && needsAllowSend(item) && options.canEnableSend !== false) {
+    return "Turn on sending";
+  }
+  const retry = RETRY_ACTION_LABELS[item.state];
+  if (retry !== undefined) return retry;
+  return SEND_ANYWAY_REASONS.has(item.reason ?? "") ? "Send anyway" : "Send";
+}
+
+/** Saves an in-place text edit for a queued or held outbox item, preserving formatting. */
+export async function saveOutboxEdit(
+  outboxId: string,
+  body: string,
+  written?: WrittenText,
+): Promise<boolean> {
+  try {
+    await callDaemonRpc("outbox.change", { outboxId, body, written });
+    return true;
+  } catch (err) {
+    toastRpcError(err, "Could not update this message");
+    return false;
+  }
+}
+
+/** Sends or retries an item from the Outbox page, showing a Cancel toast during undo grace. */
+export async function sendFromOutbox(outboxId: string, onCancel?: () => void): Promise<boolean> {
+  try {
+    const res = await callDaemonRpc<{
+      readonly state: string;
+      readonly sendsAt?: number;
+    }>("outbox.send", { outboxId });
+    if (res.state === "confirmed") toast("This was already sent");
+    else if (res.state === "pending_undo" && onCancel !== undefined) {
+      const text = res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send";
+      toast(text, {
+        ...undoTime(res.sendsAt),
+        action: { label: "Cancel", onAction: onCancel },
+      });
+    }
+    return true;
+  } catch (err) {
+    toastRpcError(err, "Could not send this message");
+    return false;
+  }
+}

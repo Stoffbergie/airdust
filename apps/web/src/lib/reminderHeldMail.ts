@@ -6,8 +6,8 @@ import type { InboxItemView } from "@airdust/contracts";
 import { isAttaching } from "./draftActivity.ts";
 import { checkReminderDraft } from "./reminderDraftKey.ts";
 import { restoreCancelledMail } from "./restoreDraft.ts";
+import type { LocalDraftEntry } from "./savedDraftEntries.ts";
 import { readStartedReply, removeSavedReply } from "./savedDrafts.ts";
-import type { UnsentMail } from "./unsentMail.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
 function moveReminderReplyToMail(reminderKey: string, targetId: string): boolean {
@@ -21,18 +21,19 @@ export async function relocateMailIfOrphaned(
   reminderId: string,
   reminderKey: string,
   inboxId: string,
-): Promise<void> {
-  if ((await checkReminderDraft(reminderId, reminderKey)) !== "orphaned") return;
+): Promise<boolean> {
+  if ((await checkReminderDraft(reminderId, reminderKey)) !== "orphaned") return false;
   const target = await callDaemonRpc<InboxItemView | null>("inbox.getItem", {
     id: inboxId,
   }).catch(() => null);
-  if (target !== null) moveReminderReplyToMail(reminderKey, target.id);
+  if (target === null) return false;
+  return moveReminderReplyToMail(reminderKey, target.id);
 }
 
 /** Opens an unsent reminder reply in its reminder, or relocates it to the original mail if orphaned. */
 export async function openUnsentReminderReply(
   ctx: WorkspaceActionContext,
-  mail: UnsentMail,
+  mail: LocalDraftEntry,
 ): Promise<void> {
   if (mail.reminderId === undefined || mail.draftKey === undefined) return;
   const hasOpenedOther = ctx.watchOpenings();

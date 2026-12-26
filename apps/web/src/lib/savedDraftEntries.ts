@@ -1,41 +1,40 @@
+import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { InboxItemView, UnsentMailView } from "@airdust/contracts";
+import type { InboxItemView } from "@airdust/contracts";
 import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { isDraftOpen, isDraftSending, readUploads } from "./draftActivity.ts";
-import { describeHeldMail, LOOKING_FOR_ANSWERS } from "./heldMailActions.ts";
 import { isFolderRow } from "./inboxItems.ts";
+import { restoreCancelledMail } from "./restoreDraft.ts";
 import {
   isStarted,
   readReply,
   readStartedReply,
+  removeSavedEmail,
   removeSavedReply,
   type SavedEmail,
   type SavedReply,
+  saveEmail,
   saveReply,
   useSavedDrafts,
 } from "./savedDrafts.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
 
-/** One mail that has not gone out: queued mail that is held, or text that was never sent. */
-export interface UnsentMail {
+/** One unfinished local draft (new email or reply) saved in this window. */
+export interface LocalDraftEntry {
   readonly id: string;
   readonly title: string;
   readonly recipients: string;
   readonly preview: string;
-  readonly status: string;
-  readonly isProblem: boolean;
-  readonly canEdit: boolean;
+  readonly fileNames: ReadonlyArray<string>;
+  readonly canOpen: boolean;
   readonly inboxId?: string | undefined;
   readonly draftKey?: string | undefined;
   readonly reminderId?: string | undefined;
-  readonly held?: UnsentMailView | undefined;
   readonly email?: SavedEmail | undefined;
 }
-
-const WAITS_BY_ITSELF = new Set<string | undefined>(["waiting_for_network", LOOKING_FOR_ANSWERS]);
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -98,11 +97,6 @@ function lookupKeyOf({ inboxId, draftKey }: ReplyLookup): string {
   return draftKey ?? inboxId;
 }
 
-/**
- * Looks up the mails that unsent replies belong to, also when they have left the inbox, and again
- * on each reload, as one follows a lost connection. A lookup that fails keeps what was found
- * before.
- */
 function useRepliedItems(
   lookups: ReadonlyArray<ReplyLookup>,
   revision: number,
@@ -135,68 +129,34 @@ function useRepliedItems(
   return found.items;
 }
 
-function listNames(files: ReadonlyArray<{ readonly name: string }>): string {
-  return files.map((file) => file.name).join(", ");
-}
-
-/** One that waited for a connection keeps saying so until its turn, also when there is one again. */
-function describeStatus({ state, reason }: UnsentMailView, isOffline: boolean): string {
-  if (reason === "waiting_for_network" && !isOffline) return "Queued to send";
-  return describeHeldMail(state, reason) ?? "Waits until you send it.";
-}
-
-function describeHeld(
-  held: UnsentMailView,
-  items: ReadonlyMap<string, InboxItemView>,
-  isOffline: boolean,
-): UnsentMail {
-  const item = held.inboxId === undefined ? undefined : items.get(held.inboxId);
-  return {
-    id: held.id,
-    title: held.subject || (item === undefined ? "(no subject)" : `Re: ${item.title}`),
-    recipients: held.recipients,
-    preview: held.preview,
-    status: describeStatus(held, isOffline),
-    isProblem: held.state !== "staged_no_send" && !WAITS_BY_ITSELF.has(held.reason),
-    canEdit: held.kind === "new" || item !== undefined,
-    inboxId: held.inboxId,
-    held,
-  };
-}
-
 function titleForReply(item: InboxItemView | undefined, reminderTitle: string | undefined): string {
   if (item !== undefined) return `Re: ${item.title}`;
   return reminderTitle ?? "Reply";
 }
 
-/** Everything written but not sent, leaving out the text that is on screen right now. */
-export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
+/** Lists unfinished local drafts and keeps saved replies linked when Apple Mail moves a thread. */
+export function useLocalDrafts(ws: Workspace): ReadonlyArray<LocalDraftEntry> {
   const { emails, replies } = useSavedDrafts();
-  const isListOpen = ws.activeModal === "unsent";
+  const isOutboxOpen = ws.section === "outbox";
   const openReplyId = ws.section === "inbox" ? ws.selectedInboxItem?.id : undefined;
   const shownEmails = ws.activeModal === "compose" ? [] : emails;
   const shownReplies = replies.filter((reply) => {
-    if (isListOpen) return true;
+    if (isOutboxOpen) return true;
     if (reply.reminderId !== undefined) return !isDraftOpen(reply.draftKey);
     return reply.inboxId !== openReplyId;
   });
-  const heldMail = ws.snapshot?.unsentMail ?? [];
-  const isOffline = ws.snapshot?.network?.state === "offline";
-  const lookups: ReadonlyArray<ReplyLookup> = [
-    ...heldMail.flatMap(({ inboxId }) => (inboxId === undefined ? [] : [{ inboxId }])),
-    ...shownReplies.map(({ inboxId, draftKey }) => ({ inboxId, draftKey })),
-  ];
-  const items = useRepliedItems(lookups, ws.revision);
+  const items = useRepliedItems(
+    shownReplies.map(({ inboxId, draftKey }) => ({ inboxId, draftKey })),
+    ws.revision,
+  );
   return [
-    ...heldMail.map((held) => describeHeld(held, items, isOffline)),
     ...shownEmails.map((email) => ({
-      id: `draft-${email.id}`,
+      id: `draft:${email.id}`,
       title: email.subject || "(no subject)",
       recipients: labelRecipients({ ...email, to: email.target }),
-      preview: email.body.trim() || listNames(email.attachments),
-      status: "Not finished.",
-      isProblem: false,
-      canEdit: true,
+      preview: email.body.trim() || email.attachments.map((file) => file.name).join(", "),
+      fileNames: email.attachments.map((file) => file.name),
+      canOpen: true,
       email,
     })),
     ...shownReplies.map((reply) => {
@@ -206,17 +166,34 @@ export function useUnsentMail(ws: Workspace): ReadonlyArray<UnsentMail> {
           ? undefined
           : ws.reminders.find(({ id }) => id === reply.reminderId);
       return {
-        id: `reply-${reply.draftKey}`,
+        id: `reply:${reply.draftKey}`,
         title: titleForReply(item, reminder?.title),
         recipients: reply.recipients ?? labelRecipients({ to: item?.sender ?? "" }),
-        preview: reply.text.trim() || listNames(reply.attachments),
-        status: "Not finished.",
-        isProblem: false,
-        canEdit: reminder?.completed === true || item !== undefined,
+        preview: reply.text.trim() || reply.attachments.map((file) => file.name).join(", "),
+        fileNames: reply.attachments.map((file) => file.name),
+        canOpen: reminder?.completed === true || item !== undefined,
         inboxId: item?.id ?? reply.inboxId,
         draftKey: reply.draftKey,
         reminderId: reply.reminderId,
       };
     }),
   ];
+}
+
+/** Discards one local draft and offers an Undo toast to restore it. */
+export function discardLocalDraftWithUndo(draft: LocalDraftEntry): void {
+  if (draft.email !== undefined) {
+    const saved = draft.email;
+    removeSavedEmail(saved.id);
+    toast("Draft discarded", {
+      action: { label: "Undo", onAction: () => saveEmail(saved) },
+    });
+    return;
+  }
+  if (draft.inboxId !== undefined) {
+    const removed = removeSavedReply(draft.inboxId, draft.draftKey);
+    toast("Draft discarded", {
+      action: { label: "Undo", onAction: () => void restoreCancelledMail(removed, draft.draftKey) },
+    });
+  }
 }

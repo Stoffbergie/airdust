@@ -17,7 +17,7 @@ export function formatSyncedTime(ms: number | undefined): string | undefined {
 }
 
 /** Discards an outbox item and shows an Undo toast that restores it. */
-export async function discardOutboxWithUndo(outboxId: string): Promise<void> {
+export async function discardOutboxWithUndo(outboxId: string): Promise<boolean> {
   try {
     await callDaemonRpc("outbox.discard", { outboxId });
     endReplyUndo(outboxId);
@@ -31,8 +31,10 @@ export async function discardOutboxWithUndo(outboxId: string): Promise<void> {
         },
       },
     });
+    return true;
   } catch (err) {
     toastRpcError(err, "Could not discard this message");
+    return false;
   }
 }
 

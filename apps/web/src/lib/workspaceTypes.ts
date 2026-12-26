@@ -77,7 +77,14 @@ export type CalendarViewMode = "day" | "work-week" | "week";
 
 export type SetupOrigin = "onboarding" | "settings" | "agents";
 
-export type NavSection = "inbox" | "chats" | "calendar" | "notes" | "reminders" | "agents";
+export type NavSection =
+  | "inbox"
+  | "chats"
+  | "calendar"
+  | "notes"
+  | "reminders"
+  | "agents"
+  | "outbox";
 
 export type SourceSetupId = "welcome" | "permissions" | "choose" | ConfiguredSourceId | "agent";
 
@@ -86,7 +93,6 @@ export type ActiveModal =
   | "command-palette"
   | "settings"
   | "compose"
-  | "unsent"
   | "snooze"
   | "calendar-event";
 

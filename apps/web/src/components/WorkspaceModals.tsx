@@ -87,7 +87,6 @@ interface WorkspaceModalsProps {
 function OpenModal(props: WorkspaceModalsProps) {
   switch (props.activeModal) {
     case null:
-    case "unsent":
     case "calendar-event":
       return null;
     case "command-palette":
