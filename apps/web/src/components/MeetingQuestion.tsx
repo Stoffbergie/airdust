@@ -11,6 +11,12 @@ import { AskOrganizerCard } from "./AskOrganizerCard.tsx";
 import type { MeetingDayProps } from "./MeetingDayLine.tsx";
 import { ClashLine } from "./ui/clash-line.tsx";
 
+const ROUTE_CHANGES = {
+  mail: "This now goes by mail from",
+  teams: "This now goes in Teams from",
+  slack: "This now goes in Slack from",
+} as const;
+
 interface MeetingQuestionProps extends MeetingDayProps {
   readonly route: NonNullable<RsvpHorizonView["askRoute"]>;
   readonly draft: MeetingDraft;
@@ -70,10 +76,10 @@ function findBlocker(props: MeetingQuestionProps): ReactNode {
       <ClashLine
         size="sm"
         color="var(--overlap)"
-        label="This now goes from"
+        label={ROUTE_CHANGES[route.kind]}
         name={route.from}
         wayOut={{
-          label: "Use this address",
+          label: "Use this",
           onClick: () => {
             props.onUpdate({ routeId: route.id, withSignature: undefined });
             props.onRefused();

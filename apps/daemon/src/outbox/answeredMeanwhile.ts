@@ -95,6 +95,7 @@ function readNewestChat(store: StoreDb, { channelId, parentId }: Payload): numbe
 function readNewestFromOthers(store: StoreDb, row: WaitedRow): number | undefined {
   const payload = parseJsonSafe<Payload>(row.payload_json, {});
   if (row.kind === "mail_reply") return readNewestMail(store, row, payload);
+  if (payload["meetingAsk"] !== undefined) return undefined;
   const isChat = row.kind === "chat_message" || row.kind === "chat_thread_reply";
   return isChat ? readNewestChat(store, payload) : undefined;
 }

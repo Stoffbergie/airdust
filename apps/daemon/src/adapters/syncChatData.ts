@@ -1,3 +1,4 @@
+import { saveChatPeople } from "../store/chatPeople.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { CHANNELS_SEED, MEMBERS_SEED, WORKSPACE_ACCOUNTS_SEED } from "./chatAccountsSeed.ts";
@@ -31,6 +32,15 @@ function seedChannelsAndIdentities(store: StoreDb, nowMs: number): void {
        name = excluded.name,
        topic = excluded.topic`,
   );
+  const people = MEMBERS_SEED.map(({ email, name, self }) => ({
+    personId: email,
+    name,
+    role: "",
+    email,
+    isSelf: self === 1,
+    isBot: false,
+  }));
+  saveChatPeople(store.db, "teams:tidewell:dirk", people, nowMs);
   for (const m of MEMBERS_SEED) {
     insMember.run(m.sub, m.email, m.name, m.init, m.tint, m.av, m.self, m.pres, nowMs, m.dm);
     if (m.dm !== null) {

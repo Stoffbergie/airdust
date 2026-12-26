@@ -3,10 +3,11 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CalendarEventView, MeetingAskRoute, MeetingAskView } from "@airdust/contracts";
 import { isValidEmailAddress } from "@airdust/shared/mailAddresses";
 
+import { readDirectMessageIds } from "./ChatMembersQuery.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
-/** What a mail in the outbox remembers of the question it holds. */
+/** What a message in the outbox remembers of the question it holds. */
 export interface MeetingAskDetails {
   readonly inviteId: string;
   /** When the meeting was as the question was written. */
@@ -35,10 +36,47 @@ export function isOwnAddress(db: DatabaseSync, address: string): boolean {
 }
 
 /**
- * Where the reader can ask the organiser something: the mailbox that was invited, or the only one
- * there is when the meeting does not say who the reader is. None for a meeting of their own, for an
- * organiser without a mail address, or when that mailbox is switched off, so a question never goes
- * out from an address the organiser did not invite.
+ * The one-to-one chat with the organiser, in an account of the reader that was invited itself and
+ * that knows the organiser by this address. None in an account that must be signed in to again.
+ */
+function findChatRoute(
+  db: DatabaseSync,
+  organizerEmail: string,
+  invited: ReadonlySet<string>,
+): MeetingAskRoute | undefined {
+  const organizers = sqlAll<{
+    readonly accountId: string;
+    readonly kind: "teams" | "slack";
+    readonly from: string;
+    readonly personKey: string;
+  }>(
+    db,
+    `SELECT a.id AS accountId, a.source AS kind,
+       COALESCE(NULLIF(self.email, ''), a.address) AS "from",
+       p.person_key AS personKey
+     FROM accounts a
+     LEFT JOIN chat_people self ON self.account_id = a.id AND self.is_self = 1
+     JOIN chat_people p ON p.account_id = a.id AND p.is_self = 0 AND p.is_bot = 0
+     WHERE a.source IN ('teams', 'slack') AND a.enabled = 1
+       AND a.freshness NOT IN ('reconnect_required', 'permission_required', 'unavailable')
+       AND COALESCE(NULLIF(self.email, ''), a.address) != ''
+       AND lower(p.email) = lower(?)
+     ORDER BY a.seq`,
+    organizerEmail,
+  );
+  for (const { accountId, kind, from, personKey } of organizers) {
+    if (!isValidEmailAddress(from) || !invited.has(from.toLowerCase())) continue;
+    const id = readDirectMessageIds(db, accountId).get(personKey);
+    if (id !== undefined) return { kind, id, from };
+  }
+  return undefined;
+}
+
+/**
+ * Where the reader can ask the organiser something: in their chat, else from the mailbox that was
+ * invited, or the only one there is when the meeting does not say who the reader is. None for a
+ * meeting of their own, for an organiser without a mail address, or when that mailbox is switched
+ * off, so a question never goes out from an address the organiser did not invite.
  */
 export function findAskRoute(
   db: DatabaseSync,
@@ -46,7 +84,7 @@ export function findAskRoute(
 ): MeetingAskRoute | undefined {
   if (organizerEmail === undefined || !isValidEmailAddress(organizerEmail)) return undefined;
   if (isOwnAddress(db, organizerEmail)) return undefined;
-  const mailboxes = sqlAll<MeetingAskRoute & { readonly enabled: number }>(
+  const mailboxes = sqlAll<Omit<MeetingAskRoute, "kind"> & { readonly enabled: number }>(
     db,
     `SELECT id, address AS "from", enabled FROM accounts
      WHERE source = 'mail' AND address != '' ORDER BY seq`,
@@ -54,12 +92,16 @@ export function findAskRoute(
   const reader = attendees.filter((person) => person.role === "You" && person.email !== "");
   const isReaderKnown = reader.length > 0;
   const addresses = new Set(
-    (isReaderKnown ? reader : attendees).map((person) => person.email.toLowerCase()),
+    (isReaderKnown ? reader : attendees)
+      .filter((person) => person.email !== "")
+      .map((person) => person.email.toLowerCase()),
   );
+  const chat = isReaderKnown ? findChatRoute(db, organizerEmail, addresses) : undefined;
+  if (chat !== undefined) return chat;
   const invited = mailboxes.filter((mailbox) => addresses.has(mailbox.from.toLowerCase()));
   const onlyMailbox = !isReaderKnown && mailboxes.length === 1 ? mailboxes : [];
   const mailbox = (invited.length > 0 ? invited : onlyMailbox).find(({ enabled }) => enabled === 1);
-  return mailbox && { id: mailbox.id, from: mailbox.from };
+  return mailbox && { kind: "mail", id: mailbox.id, from: mailbox.from };
 }
 
 /**
@@ -79,7 +121,8 @@ export function readMeetingAsk(
     db,
     `SELECT id AS outboxId, state, json_extract(payload_json, '$.meetingAsk.startAt') AS startAt
      FROM outbox
-     WHERE kind = 'mail_new' AND state != 'cancelled'
+     WHERE kind IN ('mail_new', 'chat_message') AND state != 'cancelled'
+       AND json_extract(payload_json, '$.meetingAskSuperseded') IS NOT 1
        AND json_extract(payload_json, '$.meetingAsk.inviteId') = ?
        AND (state IN ('pending_undo', 'dispatching', 'staged_no_send')
          OR json_extract(payload_json, '$.meetingAsk.meetingStartAt') = ?)
