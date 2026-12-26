@@ -13,6 +13,7 @@ import { MailFolderFailure } from "./MailFolderFailure.tsx";
 
 interface InboxFeedPaneProps {
   readonly calendars: ShownCalendars;
+  readonly revision: number;
   readonly title?: string | undefined;
   readonly items: ReadonlyArray<InboxItem>;
   readonly folder?: OpenMailFolder | undefined;
@@ -36,7 +37,7 @@ interface InboxFeedPaneProps {
 /** Unified Inbox list column with shared morphing Hover Peek card and right-click triage menu. */
 export function InboxFeedPane(props: InboxFeedPaneProps) {
   const { title = "Inbox", items, accountFilterLabel = null } = props;
-  const hoverPeek = useHoverPeek(items, props.selectedId);
+  const hoverPeek = useHoverPeek(items, props.selectedId, props.revision);
   const [contextMenu, setContextMenu] = useState<{
     readonly item: InboxItem;
     readonly x: number;
@@ -87,15 +88,16 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
             align="start"
             sideOffset={10}
             collisionPadding={12}
-            className="airdust-popover-enter z-40 w-[360px] rounded-[13px] border border-hairline-strong bg-[var(--sheet-canvas)] px-4 py-[15px] text-ink shadow-[var(--shadow-popover)] transition-[transform,opacity] duration-150 outline-none empty:invisible"
+            className="airdust-popover-enter airdust-pop z-40 w-[340px] px-[18px] pt-4 pb-[17px] transition-[transform,opacity] duration-[260ms] ease-[cubic-bezier(.22,1,.36,1)] outline-none empty:invisible motion-reduce:transition-none"
           >
             {hoverPeek.item !== null && hoverPeek.peek !== undefined && (
-              <InboxHoverPeekContent
-                peek={hoverPeek.peek ?? undefined}
-                fallbackTitle={hoverPeek.item.title}
-                fallbackSnippet={hoverPeek.item.snippet}
-                calendars={props.calendars}
-              />
+              <div key={hoverPeek.item.id} className="airdust-backdrop-enter">
+                <InboxHoverPeekContent
+                  item={hoverPeek.item}
+                  peek={hoverPeek.peek ?? undefined}
+                  calendars={props.calendars}
+                />
+              </div>
             )}
           </HoverCardContent>
         </HoverCard>

@@ -1,117 +1,150 @@
-import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
-import type { HoverPeekView } from "../lib/workspaceTypes.ts";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
-import { ClashLine } from "./ui/clash-line.tsx";
+import { File } from "lucide-react";
+import type { ReactNode } from "react";
 
-interface InboxHoverPeekContentProps {
-  readonly peek: HoverPeekView | undefined;
-  readonly fallbackTitle: string;
-  readonly fallbackSnippet: string;
-  readonly calendars: ShownCalendars;
-}
+import type { ShownCalendars } from "../lib/calendarColors.ts";
+import { formatHourOfDay } from "../lib/meetingTimes.ts";
+import { splitLead } from "../lib/splitLead.ts";
+import type { HoverPeekView, InboxItem } from "../lib/workspaceTypes.ts";
+import { PeekDay } from "./PeekDay.tsx";
+import { FileName } from "./ui/file-name.tsx";
 
-function PeekBodySection({
-  peek,
-  calendars,
-}: {
-  readonly peek: HoverPeekView;
-  readonly calendars: ShownCalendars;
+type PeekOf<TKind extends HoverPeekView["kind"]> = Extract<HoverPeekView, { readonly kind: TKind }>;
+
+function PeekText(props: {
+  readonly lead: string;
+  readonly isWarning?: boolean;
+  readonly body?: string;
+  readonly file?: PeekOf<"mail">["file"];
+  readonly quiet?: ReactNode;
+  readonly children?: ReactNode;
 }) {
-  if (peek.kind === "calendar" && peek.clash !== undefined) {
-    return (
-      <div className="flex flex-col gap-1.5 rounded-[8px] bg-surface-subtle p-2">
-        <ClashLine
-          color={findEventColor(peek.clash, calendars)}
-          label="Overlaps"
-          name={peek.clash.title}
-          detail={`by ${String(peek.clash.minutes)} min`}
-          size="sm"
-        />
-        {peek.openSlotLabel !== undefined && (
-          <span className="text-[11.5px] text-ink-secondary">
-            Open slot: <strong className="font-semibold text-ink">{peek.openSlotLabel}</strong>
-          </span>
-        )}
-      </div>
-    );
-  }
-  if (peek.kind === "channel" && peek.chatPreviewLines !== undefined) {
-    return (
-      <div className="space-y-1.5 rounded-[8px] bg-surface-subtle p-2">
-        {peek.chatPreviewLines.map((line) => (
-          <div key={`${line.author}:${line.body.slice(0, 24)}`} className="flex items-start gap-2">
-            <AvatarBadge
-              initials={line.initials}
-              tint={line.tint}
-              avatarUrl={line.avatarUrl}
-              size="sm"
-            />
-            <p className="line-clamp-2 text-[12px] leading-[1.4] text-ink-secondary">
-              <strong className="font-semibold text-ink">{line.author}: </strong>
-              {line.body}
-            </p>
-          </div>
-        ))}
-      </div>
-    );
-  }
-  if (peek.snippet === undefined) {
-    return null;
-  }
+  const { lead, body = "", file, quiet, isWarning = false } = props;
   return (
-    <p className="line-clamp-3 text-[12.5px] leading-[1.45] text-ink-secondary">{peek.snippet}</p>
-  );
-}
-
-/** Renders the Doop `01e` contextual Hover Peek Card for mail, chat, calendar, and agent draft rows. */
-export function InboxHoverPeekContent({
-  peek,
-  fallbackTitle,
-  fallbackSnippet,
-  calendars,
-}: InboxHoverPeekContentProps) {
-  if (peek === undefined) {
-    return (
-      <div className="space-y-1.5">
-        <div className="text-[13px] font-semibold text-ink">{fallbackTitle}</div>
-        <p className="line-clamp-3 text-[12.5px] leading-[1.45] text-ink-secondary">
-          {fallbackSnippet}
+    <div className="[overflow-wrap:anywhere]">
+      <p
+        className={`line-clamp-3 text-[17px] leading-[23px] font-[650] tracking-[-0.015em] text-balance ${
+          isWarning ? "text-[var(--overlap)]" : "text-ink"
+        }`}
+      >
+        {lead}
+      </p>
+      {props.children}
+      {body !== "" && (
+        <p className="mt-1.5 line-clamp-4 text-[13.5px] leading-5 text-pretty text-ink-secondary">
+          {body}
         </p>
-      </div>
-    );
-  }
-
-  const footerText = peek.attachmentSummary ?? peek.footerMeta ?? peek.draftRef;
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
-        <span className="truncate font-medium">{peek.headerLabel}</span>
-        <span className="shrink-0 tabular-nums">{peek.timeLabel}</span>
-      </div>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-[13.5px] font-semibold text-ink">{peek.title}</div>
-          {peek.subtitle !== undefined && (
-            <div className="mt-0.5 truncate text-[12px] text-ink-muted">{peek.subtitle}</div>
-          )}
-        </div>
-        {peek.unreadBadge !== undefined && (
-          <span className="shrink-0 rounded-full bg-surface-selected px-2 py-0.5 text-[10.5px] font-semibold text-ink">
-            {peek.unreadBadge}
-          </span>
-        )}
-      </div>
-      <PeekBodySection peek={peek} calendars={calendars} />
-      {footerText !== undefined && (
-        <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2 text-[11.5px] text-ink-muted">
-          <span className="truncate">{footerText}</span>
-          {peek.draftRef !== undefined && (
-            <span className="shrink-0 font-mono text-[10.5px] text-ink-secondary">
-              {peek.draftRef}
-            </span>
-          )}
-        </div>
+      )}
+      {file !== undefined && (
+        <p className="mt-[11px] flex min-w-0 items-center gap-[7px] text-[12px] leading-[17px] text-ink-muted">
+          <File size={13} aria-hidden="true" className="shrink-0" />
+          <FileName name={file.name} className="font-medium text-ink" />
+          {file.sizeLabel !== undefined && <span className="shrink-0">{file.sizeLabel}</span>}
+        </p>
+      )}
+      {quiet !== undefined && (
+        <p className="mt-2.5 truncate text-[12px] leading-[17px] text-ink-muted">{quiet}</p>
       )}
     </div>
   );
+}
+
+function count(amount: number, word: string): string | undefined {
+  if (amount === 0) return undefined;
+  return `${String(amount)} ${word}`;
+}
+
+function ChannelPeek({ peek }: { readonly peek: PeekOf<"channel"> }) {
+  const { lead, rest } = splitLead(peek.title, peek.text);
+  const facts = [
+    peek.author,
+    count(peek.replyCount, peek.replyCount === 1 ? "reply" : "replies"),
+    count(peek.unreadCount, "unread"),
+  ].filter((fact) => fact !== undefined);
+  return <PeekText lead={lead} body={rest} file={peek.file} quiet={facts.join(" · ")} />;
+}
+
+function DraftPeek({ peek }: { readonly peek: PeekOf<"agent"> }) {
+  const { openClaimCount, recipients, blockedReason } = peek;
+  const claims = `${String(openClaimCount)} claim${openClaimCount === 1 ? "" : "s"} to check first`;
+  const lead = blockedReason ?? (openClaimCount === 0 ? "Ready to approve" : claims);
+  return (
+    <PeekText
+      lead={lead}
+      isWarning={blockedReason !== undefined}
+      body={peek.text}
+      quiet={recipients.length === 0 ? undefined : `To ${recipients.join(", ")}`}
+    />
+  );
+}
+
+function ReminderPeek({ peek }: { readonly peek: PeekOf<"reminder"> }) {
+  const { title, note, listName, dueLabel } = peek;
+  if (dueLabel === undefined) return <PeekText lead={title} body={note} quiet={listName} />;
+  return (
+    <PeekText lead={dueLabel} body={note} quiet={listName}>
+      <p className="mt-1.5 text-[13.5px] leading-5 font-medium text-ink">{title}</p>
+    </PeekText>
+  );
+}
+
+function InvitePeek(props: {
+  readonly peek: PeekOf<"calendar">;
+  readonly calendars: ShownCalendars;
+}) {
+  const { peek } = props;
+  const { title, timeRange, span, clash, freeSlot, isDeclined } = peek;
+  if (isDeclined) return <PeekText lead="You can’t make it" body={`${title}, ${timeRange}`} />;
+  const clashLead =
+    clash === undefined ? undefined : `Overlaps ${clash.title} by ${String(clash.minutes)} min`;
+  if (span === undefined) {
+    return clashLead === undefined ? (
+      <PeekText lead={title} body={timeRange} />
+    ) : (
+      <PeekText lead={clashLead} isWarning body={title} quiet={timeRange} />
+    );
+  }
+  const freeUntil = freeSlot && freeSlot.startHour + freeSlot.durationMinutes / 60;
+  return (
+    <PeekText
+      lead={clashLead ?? "You’re free then"}
+      isWarning={clash !== undefined}
+      quiet={timeRange}
+    >
+      <PeekDay peek={peek} span={span} calendars={props.calendars} />
+      {freeSlot !== undefined && freeUntil !== undefined && (
+        <p className="text-[13.5px] leading-5 text-ink-secondary">
+          <strong className="font-semibold text-ink">
+            {formatHourOfDay(freeSlot.startHour)} – {formatHourOfDay(freeUntil)}
+          </strong>{" "}
+          is still free
+        </p>
+      )}
+    </PeekText>
+  );
+}
+
+/** What a row says when the pointer rests on it: the one thing to know first, then a little more. */
+export function InboxHoverPeekContent(props: {
+  readonly item: InboxItem;
+  /** Not set when the row itself is all there is to show. */
+  readonly peek: HoverPeekView | undefined;
+  readonly calendars: ShownCalendars;
+}) {
+  const { item, peek } = props;
+  switch (peek?.kind) {
+    case "channel":
+      return <ChannelPeek peek={peek} />;
+    case "agent":
+      return <DraftPeek peek={peek} />;
+    case "reminder":
+      return <ReminderPeek peek={peek} />;
+    case "calendar":
+      return <InvitePeek peek={peek} calendars={props.calendars} />;
+    case "mail":
+    case undefined: {
+      const { title, text } = peek ?? { title: item.title, text: item.snippet };
+      const { lead, rest } = splitLead(title, text);
+      return <PeekText lead={lead} body={rest} file={peek?.file} />;
+    }
+  }
 }

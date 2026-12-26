@@ -27,8 +27,8 @@ interface HoveredRow {
   readonly peek: HoverPeekView | null | undefined;
 }
 
-function toPeekKey(item: InboxItem): string {
-  return [item.rev, item.arrivedAt, item.unread, item.avatarUrl].join(":");
+function toPeekKey(item: InboxItem, revision: number): string {
+  return [item.rev, item.arrivedAt, item.unread, item.avatarUrl, revision].join(":");
 }
 
 /**
@@ -45,9 +45,9 @@ function createHoveredRow() {
     for (const listener of listeners) listener();
   };
   /** An invite is kept only for a moment, as the events it overlaps can change without it. */
-  const findKept = (item: InboxItem) => {
+  const findKept = (item: InboxItem, revision: number) => {
     const kept = keptPeeks.get(item.id);
-    if (kept?.key !== toPeekKey(item)) return undefined;
+    if (kept?.key !== toPeekKey(item, revision)) return undefined;
     const isTooOld = performance.now() - kept.loadedAt > MAX_INVITE_AGE_MS;
     return item.kind === "calendar" && isTooOld ? undefined : kept.peek;
   };
@@ -69,11 +69,17 @@ function createHoveredRow() {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    open: (item: InboxItem) => {
-      update({ item, key: toPeekKey(item), peek: isFolderRow(item) ? null : findKept(item) });
+    open: (item: InboxItem, revision: number) => {
+      update({
+        item,
+        key: toPeekKey(item, revision),
+        peek: isFolderRow(item) ? null : findKept(item, revision),
+      });
     },
-    preload: (item: InboxItem) => {
-      if (!isFolderRow(item) && findKept(item) === undefined) void load(item.id, toPeekKey(item));
+    preload: (item: InboxItem, revision: number) => {
+      if (!isFolderRow(item) && findKept(item, revision) === undefined) {
+        void load(item.id, toPeekKey(item, revision));
+      }
     },
     loadOpened: (id: string, key: string) => {
       void load(id, key).then((peek) => {
@@ -88,7 +94,11 @@ function createHoveredRow() {
 }
 
 /** The hover card beside the list. It loads each time it opens and stays away from the open item. */
-export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string | null) {
+export function useHoverPeek(
+  items: ReadonlyArray<InboxItem>,
+  selectedId: string | null,
+  revision: number,
+) {
   const [controller] = useState(() => createHoverCardController<InboxItem>());
   const [hoveredRow] = useState(createHoveredRow);
   const hovered = useSyncExternalStore(hoveredRow.subscribe, hoveredRow.get);
@@ -97,7 +107,7 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
   const preloadTimer = useRef(0);
   const opened = isOpen ? item : null;
   const openedId = opened?.id;
-  const openedKey = opened === null ? "" : toPeekKey(opened);
+  const openedKey = opened === null ? "" : toPeekKey(opened, revision);
   const isLoadable = opened !== null && !isFolderRow(opened);
   const isOverOpenItem = isOpen && item?.id === selectedId;
 
@@ -125,7 +135,7 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
     preloadTimer.current = window.setTimeout(() => {
       const index = items.findIndex((entry) => entry.id === id);
       for (const nearby of items.slice(Math.max(0, index - 1), index + 2)) {
-        hoveredRow.preload(nearby);
+        hoveredRow.preload(nearby, revision);
       }
     }, PRELOAD_DELAY_MS);
   };
@@ -136,7 +146,7 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
       details.cancel();
       return;
     }
-    if (next !== undefined) hoveredRow.open(next);
+    if (next !== undefined) hoveredRow.open(next, revision);
     setIsOpen(open);
   };
 
@@ -147,7 +157,7 @@ export function useHoverPeek(items: ReadonlyArray<InboxItem>, selectedId: string
       controller.close();
       return;
     }
-    if (next.id !== hovered?.item.id) hoveredRow.open(next);
+    if (next.id !== hovered?.item.id) hoveredRow.open(next, revision);
   };
 
   return { controller, item, peek: hovered?.peek, preloadAround, onOpenChange, onPayloadChange };
