@@ -1,6 +1,13 @@
 import type { NoteBlock, NoteSpan } from "@airdust/contracts";
 
-import { caretAt, type NoteState, readRange, readSpansAt, writeSpansAt } from "./noteState.ts";
+import {
+  caretAt,
+  type NotePoint,
+  type NoteState,
+  readRange,
+  readSpansAt,
+  writeSpansAt,
+} from "./noteState.ts";
 import { countCharacters, joinSpans, type SpanFormat, sliceSpans } from "./spanEdits.ts";
 
 type SpanChange = (span: NoteSpan) => NoteSpan;
@@ -44,11 +51,16 @@ export function changeSelectedSpans(state: NoteState, change: SpanChange): NoteS
   return { ...state, blocks: state.blocks.map((block) => changed.get(block.id) ?? block) };
 }
 
-/** Tells whether every selected word has a format. */
-function isFormatted(state: NoteState, format: SpanFormat): boolean {
-  const words = listSelectedParts(state).flatMap(({ block, cell, from, to }) =>
+/** Reads every selected word, of all lines and cells together. */
+export function readSelectedWords(state: NoteState): Array<NoteSpan> {
+  return listSelectedParts(state).flatMap(({ block, cell, from, to }) =>
     sliceSpans(readSpansAt(block, { cell }), from, to),
   );
+}
+
+/** Tells whether every selected word has a format. */
+function isFormatted(state: NoteState, format: SpanFormat): boolean {
+  const words = readSelectedWords(state);
   return countCharacters(words) > 0 && words.every((span) => span[format] === true);
 }
 
@@ -56,6 +68,18 @@ function isFormatted(state: NoteState, format: SpanFormat): boolean {
 export function toggleSelectedFormat(state: NoteState, format: SpanFormat): NoteState {
   const isOn = !isFormatted(state, format);
   return changeSelectedSpans(state, (span) => ({ ...span, [format]: isOn }));
+}
+
+/** Puts formats that were picked beforehand on the words typed since, and leaves the caret behind. */
+export function formatTyped(
+  state: NoteState,
+  from: NotePoint,
+  format: Partial<NoteSpan>,
+): NoteState {
+  const { focus } = state.selection;
+  const typed = { ...state, selection: { anchor: from, focus } };
+  const formatted = changeSelectedSpans(typed, (span) => ({ ...span, ...format }));
+  return { ...formatted, selection: caretAt(focus) };
 }
 
 /** Tells whether a line belongs to the tick above it, which lines of an Apple note can. */

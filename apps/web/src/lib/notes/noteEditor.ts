@@ -1,47 +1,50 @@
 import type { NoteBlock, NoteSpan } from "@airdust/contracts";
 
-import { openExternalLink } from "../desktopHost.ts";
-import { copyBlocks, pasteInto } from "./noteClipboard.ts";
-import { deleteSelected, selectWhole } from "./noteDeletion.ts";
+import { copySelected, pasteInto, readPastedFiles } from "./noteClipboard.ts";
+import { deleteSelected } from "./noteDeletion.ts";
 import {
-  findLine,
   findTextHolder,
-  isBeforeTick,
+  readDomSelection,
   readInputTarget,
   readSpansFromPage,
   showSelection,
   toNotePoint,
 } from "./noteDom.ts";
-import { changeSelectedSpans, toggleTick } from "./noteFormatting.ts";
+import { formatTyped } from "./noteFormatting.ts";
 import { NoteHistory } from "./noteHistory.ts";
-import { applyNoteInput, applyNoteKey, FORMAT_INPUTS, readHistoryKey } from "./noteInput.ts";
+import {
+  applyNoteInput,
+  applyNoteKey,
+  describeTypingBurst,
+  isPlainTyping,
+  pickNextFormat,
+  readHistoryKey,
+} from "./noteInput.ts";
 import { NoteLines } from "./noteLines.ts";
-import { isSameText, type MergedText } from "./noteMerge.ts";
-import { takeSelected } from "./notePieces.ts";
+import { applyMergedText, type MergedText } from "./noteMerge.ts";
+import { handleEditorClick, isInNoteTools, readDrop } from "./noteMouse.ts";
 import {
   caretAt,
+  describeLineMarks,
   describePlace,
-  endOf,
   isCollapsed,
   isSamePoint,
-  isWholeBlock,
-  keepSelection,
   type NotePoint,
   type NoteState,
   openState,
-  readRange,
   startOf,
   withLastLine,
-  withTypedLine,
-  withoutLastLines,
   writeSpansAt,
 } from "./noteState.ts";
-import { readFormatBefore } from "./noteTyping.ts";
 
 interface NoteEditorListeners {
   readonly onChange: (blocks: ReadonlyArray<NoteBlock>) => void;
   /** Tells when a word begins that takes several keys, and when it is done. */
   readonly onComposing: (isComposing: boolean) => void;
+  /** Tells what is selected, or nothing when someone went elsewhere or is still selecting. */
+  readonly onSelect: (state: NoteState | undefined) => void;
+  /** Takes files that were pasted or dropped where the caret is now. */
+  readonly onFiles: (files: ReadonlyArray<File>) => void;
 }
 
 /**
@@ -64,6 +67,8 @@ export class NoteEditor {
         readonly before: NoteState;
       }
     | undefined;
+  private isSelecting = false;
+  private afterCompose: Array<() => void> = [];
 
   constructor(
     root: HTMLElement,
@@ -95,7 +100,10 @@ export class NoteEditor {
     root.addEventListener("cut", (event) => this.copy(event), { signal });
     root.addEventListener("paste", (event) => this.paste(event), { signal });
     root.addEventListener("dragstart", (event) => event.preventDefault(), { signal });
-    root.addEventListener("drop", (event) => event.preventDefault(), { signal });
+    root.addEventListener("drop", (event) => this.takeDrop(event), { signal });
+    root.addEventListener("focusin", () => this.tellSelection(), { signal });
+    root.addEventListener("focusout", (event) => this.leave(event), { signal });
+    document.addEventListener("mouseup", () => this.endSelecting(), { signal });
     document.addEventListener("selectionchange", () => this.readSelection(), { signal });
     return () => {
       this.stopComposing();
@@ -109,13 +117,35 @@ export class NoteEditor {
     showSelection(this.root, this.state.selection);
   }
 
+  /** Goes back to the text, with the same part of it selected. */
+  focus(): void {
+    showSelection(this.root, this.state.selection);
+    this.tellSelection();
+  }
+
+  /** Reads the editor's current blocks and selection. */
+  readState(): NoteState {
+    return this.state;
+  }
+
+  /** Runs a change now, or once active text composition finishes. */
+  afterComposing(work: () => void): void {
+    if (this.composed === undefined) work();
+    else this.afterCompose.push(work);
+  }
+
+  /** Changes the text where it is selected. */
+  edit(change: (state: NoteState) => NoteState): void {
+    this.change(change(this.state));
+    this.tellSelection();
+  }
+
   /** Shows text that another window changed, with the caret in the same words as before. */
-  replaceText({ blocks, newIds }: MergedText): void {
-    const shown = withoutLastLines(this.state.blocks);
-    if (isSameText({ title: "", blocks }, { title: "", blocks: shown })) return;
-    const lines = withTypedLine(this.state, blocks);
+  replaceText(merged: MergedText): void {
+    const next = applyMergedText(this.state, merged);
+    if (next === undefined) return;
     this.history.clear();
-    this.show({ blocks: lines, selection: keepSelection(lines, this.state.selection, newIds) });
+    this.show(next);
   }
 
   private show(state: NoteState): void {
@@ -146,80 +176,70 @@ export class NoteEditor {
   }
 
   private readSelection(): void {
-    const selected = document.getSelection();
-    if (this.composed !== undefined || selected === null) return;
-    const anchor = this.readPagePoint(selected.anchorNode, selected.anchorOffset);
-    const focus = this.readPagePoint(selected.focusNode, selected.focusOffset);
-    if (anchor === undefined || focus === undefined) return;
-    if (
-      selected.isCollapsed &&
-      isBeforeTick({ node: selected.focusNode!, offset: selected.focusOffset })
-    ) {
-      showSelection(this.root, { anchor, focus });
-    }
+    if (this.composed !== undefined) return;
+    const next = readDomSelection(this.root, this.state.blocks);
+    if (next === undefined) return;
     const { selection } = this.state;
-    if (isSamePoint(anchor, selection.anchor) && isSamePoint(focus, selection.focus)) return;
+    if (isSamePoint(next.anchor, selection.anchor) && isSamePoint(next.focus, selection.focus)) {
+      return;
+    }
     this.nextFormat = {};
     this.history.endTyping();
-    this.state = { ...this.state, selection: { anchor, focus } };
+    this.state = { ...this.state, selection: next };
     this.markSelection();
   }
 
   private markSelection(): void {
-    const { blocks, selection } = this.state;
-    const range = readRange(this.state);
-    if (range === undefined) return;
-    const lines = blocks.slice(range.first, range.last + 1);
-    const isEmptyLine = lines[0]?.kind === "text" && lines[0].spans.length === 0;
-    const current = isCollapsed(selection) && isEmptyLine ? lines[0]?.id : undefined;
-    const pictures = isCollapsed(selection) ? [] : lines.filter(isWholeBlock);
-    this.lines.mark(current, new Set(pictures.map((block) => block.id)));
+    const marks = describeLineMarks(this.state);
+    if (marks === undefined) return;
+    this.lines.mark(marks.current, marks.selectedWhole);
+    this.tellSelection();
   }
 
-  /** Letters inside a word go straight onto the page, which keeps typing and spelling marks fast. */
-  private canBrowserType(event: InputEvent): boolean {
-    const [target] = event.getTargetRanges();
-    const node = target?.startContainer;
-    if (event.inputType !== "insertText" || !(node instanceof Text) || !target?.collapsed) {
-      return false;
-    }
-    const before = node.data[target.startOffset - 1];
-    if (before === undefined || before === "\n" || event.data === " " || event.data === null) {
-      return false;
-    }
-    const isAtLinkEnd =
-      target.startOffset === node.length && node.parentElement?.closest("a") !== null;
-    return !isAtLinkEnd && Object.keys(this.nextFormat).length === 0;
+  private tellSelection(): void {
+    const isFocused = document.activeElement === this.root || isInNoteTools(document.activeElement);
+    const isHere = isFocused && !this.isSelecting && this.composed === undefined;
+    if (isHere) this.listeners.onSelect(this.state);
   }
 
-  /** Turns a format on or off for the next words, when no words are selected to put it on. */
-  private pickNextFormat(inputType: string): boolean {
-    const format = FORMAT_INPUTS.get(inputType);
-    const { blocks, selection } = this.state;
-    if (format === undefined || !isCollapsed(selection)) return false;
-    const current = { ...readFormatBefore(blocks, selection.focus), ...this.nextFormat };
-    this.nextFormat = { ...this.nextFormat, [format]: current[format] !== true };
-    return true;
+  private leave({ relatedTarget }: FocusEvent): void {
+    if (!isInNoteTools(relatedTarget)) this.listeners.onSelect(undefined);
+  }
+
+  private endSelecting(): void {
+    if (!this.isSelecting) return;
+    this.isSelecting = false;
+    this.readSelection();
+    this.tellSelection();
+  }
+
+  private takeDrop(event: DragEvent): void {
+    const { files, node, offset } = readDrop(event);
+    if (files.length === 0) return;
+    const point = this.readPagePoint(node, offset);
+    if (point !== undefined) this.select({ ...this.state, selection: caretAt(point) });
+    this.listeners.onFiles(files);
   }
 
   private takeInput(event: InputEvent): void {
     if (this.composed !== undefined || event.inputType === "insertCompositionText") return;
     this.readSelection();
-    if (this.canBrowserType(event)) return;
+    if (isPlainTyping(event, this.nextFormat)) return;
     event.preventDefault();
     if (event.inputType === "historyUndo") return this.moveInHistory("undo");
     if (event.inputType === "historyRedo") return this.moveInHistory("redo");
-    if (this.pickNextFormat(event.inputType)) return;
+    const picked = pickNextFormat(this.state, event.inputType, this.nextFormat);
+    if (picked !== undefined) {
+      this.nextFormat = picked;
+      return;
+    }
     const next = applyNoteInput(this.state, {
       type: event.inputType,
       text: event.data ?? event.dataTransfer?.getData("text/plain") ?? "",
       target: readInputTarget(this.root, this.state.blocks, event),
       format: this.nextFormat,
     });
-    const isTyping = event.inputType === "insertText" || event.inputType.startsWith("delete");
-    const isTypingOn = isTyping && isCollapsed(this.state.selection);
-    const place = describePlace(this.state.selection.focus);
-    this.change(next, isTypingOn ? `${event.inputType.slice(0, 6)}:${place}` : "");
+    this.change(next, describeTypingBurst(this.state, event.inputType));
   }
 
   /** Takes in what the browser typed on the page. */
@@ -258,20 +278,25 @@ export class NoteEditor {
       this.lines.forget(composed.from.blockId);
       this.show(composed.before);
       this.listeners.onComposing(false);
+      this.flushAfterCompose();
       return;
     }
     if (!isCollapsed(composed.before.selection)) this.history.add(composed.before);
     this.takeTypedText(isCollapsed(composed.before.selection));
-    const { focus } = this.state.selection;
-    this.lines.forget(focus.blockId);
-    const typed = { ...this.state, selection: { anchor: composed.from, focus } };
+    this.lines.forget(this.state.selection.focus.blockId);
     const hasFormat = Object.keys(composed.format).length > 0;
-    const formatted = hasFormat
-      ? changeSelectedSpans(typed, (span) => ({ ...span, ...composed.format }))
-      : typed;
-    this.show({ ...formatted, selection: caretAt(focus) });
+    this.show(
+      hasFormat
+        ? formatTyped(this.state, composed.from, composed.format)
+        : { ...this.state, selection: caretAt(this.state.selection.focus) },
+    );
     if (hasFormat) this.listeners.onChange(this.state.blocks);
     this.listeners.onComposing(false);
+    this.flushAfterCompose();
+  }
+
+  private flushAfterCompose(): void {
+    for (const work of this.afterCompose.splice(0)) work();
   }
 
   private takeKey(event: KeyboardEvent): void {
@@ -287,26 +312,16 @@ export class NoteEditor {
   }
 
   private pressMouse(event: MouseEvent): void {
+    if (event.button !== 0) return;
+    this.isSelecting = true;
+    this.listeners.onSelect(undefined);
     if ((event.target as Element).closest(".note-tick, figure") !== null) event.preventDefault();
   }
 
   private click(event: MouseEvent): void {
-    const target = event.target as Element;
-    const id = findLine(this.root, target)?.dataset["id"];
-    const block = this.state.blocks.find((candidate) => candidate.id === id);
-    if (block === undefined) return;
-    if (target.closest(".note-tick") !== null) {
-      if (this.root.isContentEditable) this.change(toggleTick(this.state, block.id));
-    } else if (isWholeBlock(block)) this.select(selectWhole(this.state, block));
-    else if (event.detail === 3 && block.kind !== "table") {
-      this.select({ ...this.state, selection: { anchor: startOf(block), focus: endOf(block) } });
-    } else this.openLink(event, target.closest("a"));
-  }
-
-  private openLink(event: MouseEvent, link: HTMLAnchorElement | null): void {
-    if (link === null || link.href === "" || !isCollapsed(this.state.selection)) return;
-    event.preventDefault();
-    openExternalLink(link.href);
+    const result = handleEditorClick(this.root, this.state, event);
+    if (result?.change !== undefined) this.change(result.change);
+    else if (result?.select !== undefined) this.select(result.select);
   }
 
   private select(state: NoteState): void {
@@ -317,17 +332,16 @@ export class NoteEditor {
 
   private copy(event: ClipboardEvent): void {
     this.readSelection();
-    const taken = takeSelected(this.state);
-    if (taken.length === 0 || event.clipboardData === null) return;
-    event.preventDefault();
-    copyBlocks(event.clipboardData, taken);
-    if (event.type === "cut") this.change(deleteSelected(this.state));
+    const isCopied = copySelected(event, this.state);
+    if (isCopied && event.type === "cut") this.change(deleteSelected(this.state));
   }
 
   private paste(event: ClipboardEvent): void {
     event.preventDefault();
     this.readSelection();
     if (event.clipboardData === null) return;
-    this.change(pasteInto(this.state, event.clipboardData));
+    const files = readPastedFiles(event.clipboardData);
+    if (files.length > 0) this.listeners.onFiles(files);
+    else this.change(pasteInto(this.state, event.clipboardData));
   }
 }

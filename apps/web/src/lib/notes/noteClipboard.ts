@@ -5,7 +5,7 @@ import { parseSaved } from "../draftStorage.ts";
 import { createBlockElement } from "./noteBlocks.ts";
 import { changeSelectedSpans } from "./noteFormatting.ts";
 import { readPastedPage } from "./notePaste.ts";
-import { insertBlocks } from "./notePieces.ts";
+import { insertBlocks, takeSelected } from "./notePieces.ts";
 import { fillWithSpans } from "./noteSpans.ts";
 import {
   createBlock,
@@ -65,12 +65,43 @@ function toHtml(blocks: ReadonlyArray<NoteBlock>): string {
 }
 
 /** Puts lines on the clipboard: for this app, for apps that read pages, and as plain text. */
-export function copyBlocks(clipboard: DataTransfer, blocks: ReadonlyArray<NoteBlock>): void {
+function copyBlocks(clipboard: DataTransfer, blocks: ReadonlyArray<NoteBlock>): void {
   const [only] = blocks;
   const isWords = blocks.length === 1 && only !== undefined && isTextLine(only);
   clipboard.setData("text/plain", isWords ? spansToText(only.spans) : blocksToText(blocks));
   clipboard.setData("text/html", toHtml(blocks));
   clipboard.setData(NOTE_TYPE, JSON.stringify(blocks));
+}
+
+const UPLOADABLE_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+/**
+ * Reads picture files from the clipboard unless rich HTML + plain text accompany a spreadsheet
+ * snapshot.
+ */
+export function readPastedFiles(clipboard: DataTransfer): Array<File> {
+  if (clipboard.getData(NOTE_TYPE) !== "") return [];
+  const plain = clipboard.getData("text/plain");
+  const html = clipboard.getData("text/html");
+  if (plain.trim() !== "" && html.trim() !== "") {
+    const parsed = readPastedPage(html);
+    if (parsed.some((block) => block.kind === "table") && blocksToText(parsed).trim() !== "") {
+      return [];
+    }
+  }
+  const files = [...clipboard.files];
+  const images = files.filter((file) => UPLOADABLE_IMAGE_TYPES.has(file.type));
+  if (images.length > 0) return images;
+  return plain === "" ? files : [];
+}
+
+/** Copies what is selected. Returns false when nothing is. */
+export function copySelected(event: ClipboardEvent, state: NoteState): boolean {
+  const taken = takeSelected(state);
+  if (taken.length === 0 || event.clipboardData === null) return false;
+  event.preventDefault();
+  copyBlocks(event.clipboardData, taken);
+  return true;
 }
 
 function withNewIds(blocks: ReadonlyArray<NoteBlock>): Array<NoteBlock> {

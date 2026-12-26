@@ -196,6 +196,9 @@
 .note-body ::selection {
   background: var(--text-selection);
 }
+.note-body:not(:focus)::highlight(note-selection) {
+  background: var(--text-selection);
+}
 .note-title {
   field-sizing: content;
 }
@@ -213,7 +216,7 @@
 }
 .note-body[data-empty] > p::before,
 .note-body > p[data-current]::before {
-  content: "Start writing";
+  content: "Type / to add something";
   float: left;
   height: 0;
   color: var(--ink-muted);

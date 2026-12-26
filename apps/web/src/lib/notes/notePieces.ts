@@ -127,6 +127,19 @@ export function insertBlocks(selected: NoteState, added: ReadonlyArray<NoteBlock
   const block = state.blocks[index]!;
   if (added.length === 1 && isInline(only, block)) return insertSpans(state, only.spans);
   if (block.kind === "table" || block.kind === "code") {
+    if (added.some(isWholeBlock)) {
+      const lines =
+        block.kind === "code"
+          ? (() => {
+              const { before, after } = splitLine(block, range.from.offset);
+              return [...before, ...added, ...after];
+            })()
+          : [block, ...added];
+      return {
+        blocks: replaceBlocks(state.blocks, { first: index, last: index }, lines),
+        selection: caretAt(endOf(added.at(-1)!)),
+      };
+    }
     return insertText(state, blocksToText(added));
   }
   const { before, after } = splitLine(block, range.from.offset);

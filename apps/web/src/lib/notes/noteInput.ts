@@ -9,6 +9,7 @@ import {
 } from "./noteDeletion.ts";
 import { moveToCell, toggleSelectedFormat, toggleTick } from "./noteFormatting.ts";
 import {
+  describePlace,
   isCollapsed,
   isListKind,
   isWholeBlock,
@@ -16,16 +17,28 @@ import {
   type NoteState,
   readRange,
 } from "./noteState.ts";
-import { applyLineShortcut, breakLine, insertText } from "./noteTyping.ts";
+import { applyLineShortcut, breakLine, insertText, readFormatBefore } from "./noteTyping.ts";
 import type { SpanFormat } from "./spanEdits.ts";
 
 /** The formats a browser knows keys for, such as ⌘B. */
-export const FORMAT_INPUTS: ReadonlyMap<string, SpanFormat> = new Map([
+const FORMAT_INPUTS: ReadonlyMap<string, SpanFormat> = new Map([
   ["formatBold", "bold"],
   ["formatItalic", "italic"],
   ["formatUnderline", "underline"],
   ["formatStrikeThrough", "strike"],
 ]);
+
+/** Turns a format on or off for the next words, when no words are selected to put it on. */
+export function pickNextFormat(
+  { blocks, selection }: NoteState,
+  inputType: string,
+  picked: Partial<NoteSpan>,
+): Partial<NoteSpan> | undefined {
+  const format = FORMAT_INPUTS.get(inputType);
+  if (format === undefined || !isCollapsed(selection)) return undefined;
+  const current = { ...readFormatBefore(blocks, selection.focus), ...picked };
+  return { ...picked, [format]: current[format] !== true };
+}
 
 /** What a key asks for, in the words of the browser's `beforeinput` event. */
 export interface NoteInput {
@@ -105,4 +118,30 @@ export function readHistoryKey(event: KeyboardEvent): "undo" | "redo" | undefine
   const key = event.key.toLowerCase();
   if (key === "z") return event.shiftKey ? "redo" : "undo";
   return key === "y" && event.ctrlKey ? "redo" : undefined;
+}
+
+/** Names the typing burst when collapsing sequential single-line typing into one undo step. */
+export function describeTypingBurst(state: NoteState, inputType: string): string {
+  const isTyping = inputType === "insertText" || inputType.startsWith("delete");
+  if (!isTyping || !isCollapsed(state.selection)) return "";
+  return `${inputType.slice(0, 6)}:${describePlace(state.selection.focus)}`;
+}
+
+/**
+ * Tells whether the browser can put typed letters on the page by itself, which keeps typing and
+ * spelling marks fast. That is so inside a word, when no other format was picked.
+ */
+export function isPlainTyping(event: InputEvent, format: Partial<NoteSpan>): boolean {
+  const [target] = event.getTargetRanges();
+  const node = target?.startContainer;
+  if (event.inputType !== "insertText" || !(node instanceof Text) || !target?.collapsed) {
+    return false;
+  }
+  const before = node.data[target.startOffset - 1];
+  if (before === undefined || before === "\n" || event.data === " " || event.data === null) {
+    return false;
+  }
+  const isAtLinkEnd =
+    target.startOffset === node.length && node.parentElement?.closest("a") !== null;
+  return !isAtLinkEnd && Object.keys(format).length === 0;
 }
