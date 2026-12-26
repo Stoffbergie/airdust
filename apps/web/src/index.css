@@ -2,6 +2,7 @@
 @import "@fontsource-variable/hanken-grotesk";
 @import "@fontsource-variable/bricolage-grotesque";
 @import "tailwindcss";
+@import "./notes.css";
 
 :root {
   color-scheme: light;
@@ -11,6 +12,8 @@
   --danger-soft: light-dark(#fdf2f4, rgba(248, 113, 113, 0.16));
   --flag-soft: light-dark(#fef9c3, rgba(253, 224, 71, 0.16));
   --ok-soft: light-dark(#e8f5ee, rgba(74, 222, 128, 0.14));
+  --text-highlight: rgba(255, 216, 77, 0.46);
+  --text-selection: rgba(74, 134, 255, 0.3);
   --maybe-bg: light-dark(#f1f1f3, #1d1d1d);
   --maybe-fg: light-dark(#55555c, #c6c6c6);
   --now-line: light-dark(#f05e5e, #f87171);

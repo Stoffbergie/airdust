@@ -5,8 +5,10 @@ import { ReminderDetailPane } from "./ReminderDetailPane.tsx";
 /** A note or reminder opened from outside the inbox list, such as from search. */
 export function KnowledgeDetailPane({
   item,
+  revision,
 }: {
   readonly item: NonNullable<SelectedKnowledgeItem>;
+  readonly revision: number;
 }) {
   if (item.kind === "loading") return <main className="airdust-sheet-canvas" />;
   if (item.kind === "missing") {
@@ -16,6 +18,6 @@ export function KnowledgeDetailPane({
       </main>
     );
   }
-  if (item.kind === "note") return <NoteDetailPane note={item.note} />;
+  if (item.kind === "note") return <NoteDetailPane note={item.note} revision={revision} />;
   return <ReminderDetailPane reminder={item.reminder} />;
 }

@@ -191,7 +191,8 @@ CREATE TABLE IF NOT EXISTS notes_index (
   updated_time TEXT NOT NULL,
   locked INTEGER NOT NULL DEFAULT 0,
   checklist_done INTEGER NOT NULL DEFAULT 0,
-  checklist_total INTEGER NOT NULL DEFAULT 0
+  checklist_total INTEGER NOT NULL DEFAULT 0,
+  blocks_json TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS reminders_index (

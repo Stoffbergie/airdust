@@ -62,6 +62,7 @@ export {
   SnoozeContextView,
   SnoozePresetView,
 } from "./inbox.ts";
+export { NoteBlock, NoteBlockKind, NoteDocument, NoteFile, NoteSpan } from "./notes.ts";
 export { ContactSuggestionView, GlobalSearchResponse, SearchHitView } from "./search.ts";
 export {
   DaemonPushEvent,

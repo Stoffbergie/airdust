@@ -205,7 +205,7 @@ export class DaemonServer {
     const serveFile = findFileRoute(pathname);
     if (serveFile === undefined) return false;
     if (this.verifyUiRequestBoundary(req, res, false)) {
-      serveFile(this.runtime.store, parsedUrl, res);
+      serveFile(this.runtime, parsedUrl, res);
     }
     return true;
   }

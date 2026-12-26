@@ -2,9 +2,9 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import * as NodeZlib from "node:zlib";
 
 import { MAIL_FIXTURE_SEEDS, type MailFixtureSeed } from "./mailFixtureSeeds.ts";
+import { buildNotesFixture } from "./noteFixtures.ts";
 
 /** Paths to real on-disk local provider fixture databases generated for Linux/offline execution. */
 export interface LocalFixturePaths {
@@ -15,48 +15,6 @@ export interface LocalFixturePaths {
 }
 
 const CORE_DATA_EPOCH_MS = Date.UTC(2001, 0, 1);
-
-function encodeVarint(val: number): Buffer {
-  const bytes: Array<number> = [];
-  let v = val >>> 0;
-  while (v >= 0x80) {
-    bytes.push((v & 0x7f) | 0x80);
-    v >>>= 7;
-  }
-  bytes.push(v);
-  return Buffer.from(bytes);
-}
-
-function encodeLengthDelimited(fieldNum: number, payload: Buffer): Buffer {
-  return Buffer.concat([encodeVarint((fieldNum << 3) | 2), encodeVarint(payload.length), payload]);
-}
-
-function encodeNumberField(fieldNum: number, value: number): Buffer {
-  return Buffer.concat([encodeVarint(fieldNum << 3), encodeVarint(value)]);
-}
-
-/** Encodes a note whose last lines are checklist items, as Apple Notes stores it. */
-function encodeNoteProtobufGzip(text: string, todos: ReadonlyArray<boolean>): Buffer {
-  const lines = text.split("\n");
-  const firstTodoLine = lines.length - todos.length;
-  const runs = lines.map((line, index) => {
-    const isLast = index === lines.length - 1;
-    const done = todos[index - firstTodoLine];
-    const style =
-      done === undefined
-        ? Buffer.alloc(0)
-        : encodeLengthDelimited(5, encodeNumberField(2, done ? 1 : 0));
-    return encodeLengthDelimited(
-      5,
-      Buffer.concat([
-        encodeNumberField(1, line.length + (isLast ? 0 : 1)),
-        encodeLengthDelimited(2, style),
-      ]),
-    );
-  });
-  const note = Buffer.concat([encodeLengthDelimited(2, Buffer.from(text, "utf8")), ...runs]);
-  return NodeZlib.gzipSync(encodeLengthDelimited(2, encodeLengthDelimited(3, note)));
-}
 
 function messageIdOf(seed: MailFixtureSeed): string {
   return `<msg-${String(seed.rowId)}@${seed.acc.split("@")[1] ?? "tidewell.co"}>`;
@@ -129,36 +87,6 @@ const MAIL_FIXTURE_SCHEMA = `
   CREATE TABLE attachments (message INTEGER, attachment_id TEXT, name TEXT);
 `;
 
-const NOTE_SEEDS = [
-  {
-    pk: 10,
-    id: "note-arch-bench",
-    folder: 1,
-    title: "Architecture & Storage Benchmark Notes",
-    text: "Architecture & Storage Benchmark Notes\nSingle FULL WAL store.sqlite with 3-lane concurrency.\nPer-account detail=full FTS5 with event-time rowids.\nTwo-tier B-tree for 180k calendar events.",
-    todos: [true, true, false],
-    locked: 0,
-  },
-  {
-    pk: 11,
-    id: "note-board-prep",
-    folder: 2,
-    title: "Q4 Board Deck Talking Points",
-    text: "Q4 Board Deck Talking Points\nSlide 6 runway sits at 22.4 months with arm64 release on track.\nConfirm §4.2 renewal redlines with Daniel Kessler before Thursday.",
-    todos: [true, false],
-    locked: 0,
-  },
-  {
-    pk: 12,
-    id: "note-personal-vault",
-    folder: 3,
-    title: "Personal Tax Docs",
-    text: "Encrypted",
-    todos: [],
-    locked: 1,
-  },
-];
-
 function buildMailEnvelopeFixture(mailRoot: string, nowMs: number): void {
   const versionRoot = NodePath.join(mailRoot, "V11");
   const mailData = NodePath.join(versionRoot, "MailData");
@@ -210,39 +138,6 @@ function buildMailEnvelopeFixture(mailRoot: string, nowMs: number): void {
     writeEmlxMessage(versionRoot, storeUuid, m);
   }
   db.exec("COMMIT");
-  db.close();
-}
-
-function buildNotesFixture(notesDbPath: string, nowMs: number): void {
-  if (NodeFS.existsSync(notesDbPath)) {
-    return;
-  }
-  NodeFS.mkdirSync(NodePath.dirname(notesDbPath), { recursive: true });
-  const db = new DatabaseSync(notesDbPath);
-  db.exec(`
-    CREATE TABLE ZICCLOUDSYNCINGOBJECT (
-      Z_PK INTEGER PRIMARY KEY, ZIDENTIFIER TEXT, ZTITLE1 TEXT, ZTITLE2 TEXT,
-      ZFOLDER INTEGER, ZMODIFICATIONDATE1 REAL, ZISPASSWORDPROTECTED INTEGER, ZMARKEDFORDELETION INTEGER
-    );
-    CREATE TABLE ZICNOTEDATA (Z_PK INTEGER PRIMARY KEY, ZNOTE INTEGER, ZDATA BLOB);
-    INSERT INTO ZICCLOUDSYNCINGOBJECT(Z_PK, ZTITLE2, ZMARKEDFORDELETION) VALUES (1, 'Work notes', 0);
-    INSERT INTO ZICCLOUDSYNCINGOBJECT(Z_PK, ZTITLE2, ZMARKEDFORDELETION) VALUES (2, 'Meeting notes', 0);
-    INSERT INTO ZICCLOUDSYNCINGOBJECT(Z_PK, ZTITLE2, ZMARKEDFORDELETION) VALUES (3, 'Personal', 0);
-  `);
-  const modSec = (nowMs - CORE_DATA_EPOCH_MS) / 1000;
-  for (const n of NOTE_SEEDS) {
-    db.prepare(
-      `INSERT INTO ZICCLOUDSYNCINGOBJECT(Z_PK, ZIDENTIFIER, ZTITLE1, ZFOLDER, ZMODIFICATIONDATE1, ZISPASSWORDPROTECTED, ZMARKEDFORDELETION)
-       VALUES (?, ?, ?, ?, ?, ?, 0)`,
-    ).run(n.pk, n.id, n.title, n.folder, modSec, n.locked);
-    if (n.locked === 0) {
-      db.prepare(`INSERT INTO ZICNOTEDATA(Z_PK, ZNOTE, ZDATA) VALUES (?, ?, ?)`).run(
-        n.pk,
-        n.pk,
-        encodeNoteProtobufGzip(n.text, n.todos),
-      );
-    }
-  }
   db.close();
 }
 
@@ -307,13 +202,22 @@ function buildRemindersFixture(remindersDir: string, nowMs: number): void {
   db.close();
 }
 
+/** Tells where the sample stores of a data folder are. */
+export function localFixturePaths(dataDir: string): LocalFixturePaths {
+  const rootDir = NodePath.join(dataDir, "local-fixtures");
+  return {
+    rootDir,
+    mailRoot: NodePath.join(rootDir, "Mail"),
+    notesDbPath: NodePath.join(rootDir, "Notes", "NoteStore.sqlite"),
+    remindersDir: NodePath.join(rootDir, "Reminders", "Stores"),
+  };
+}
+
 /** Materializes real on-disk Apple Mail, Apple Notes, and Apple Reminders SQLite/`.emlx` stores. */
-export function ensureLocalProviderFixtures(rootDir: string, nowMs: number): LocalFixturePaths {
-  const mailRoot = NodePath.join(rootDir, "Mail");
-  const notesDbPath = NodePath.join(rootDir, "Notes", "NoteStore.sqlite");
-  const remindersDir = NodePath.join(rootDir, "Reminders", "Stores");
-  buildMailEnvelopeFixture(mailRoot, nowMs);
-  buildNotesFixture(notesDbPath, nowMs);
-  buildRemindersFixture(remindersDir, nowMs);
-  return { rootDir, mailRoot, notesDbPath, remindersDir };
+export function ensureLocalProviderFixtures(dataDir: string, nowMs: number): LocalFixturePaths {
+  const paths = localFixturePaths(dataDir);
+  buildMailEnvelopeFixture(paths.mailRoot, nowMs);
+  buildNotesFixture(paths.notesDbPath, nowMs);
+  buildRemindersFixture(paths.remindersDir, nowMs);
+  return paths;
 }
