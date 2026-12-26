@@ -84,7 +84,8 @@ export type NavSection =
   | "notes"
   | "reminders"
   | "agents"
-  | "outbox";
+  | "outbox"
+  | "back-online";
 
 export type SourceSetupId = "welcome" | "permissions" | "choose" | ConfiguredSourceId | "agent";
 

@@ -53,21 +53,28 @@ function createSidebarHandlers(ws: Workspace) {
   };
 }
 
+function renderNetworkSign(ws: Workspace) {
+  const network = ws.snapshot?.network;
+  const hasBackOnline = network?.backSince !== undefined || network?.state === "syncing";
+  return (
+    <SidebarNetworkSign
+      network={network}
+      collapsed={!ws.sidebarOpen}
+      onTryAgain={ws.checkNetwork}
+      onStayOffline={ws.setStayOffline}
+      onOpenWhatToKeep={() => ws.setActiveModal("settings")}
+      onOpenBackOnline={hasBackOnline ? () => ws.setSection("back-online") : undefined}
+    />
+  );
+}
+
 /** Renders either the expanded `SidebarRail` or the `CollapsedSidebarRail` bound to workspace state. */
 export function WorkspaceSidebar({ ws }: { readonly ws: Workspace }) {
   const problem = findSourceProblem(ws);
   const showRemindersSection = ws.reminders.length > 0;
   const mailByAccount = countMailByAccount(ws.inboxItems);
   const handlers = createSidebarHandlers(ws);
-  const networkSign = (
-    <SidebarNetworkSign
-      network={ws.snapshot?.network}
-      collapsed={!ws.sidebarOpen}
-      onTryAgain={ws.checkNetwork}
-      onStayOffline={ws.setStayOffline}
-      onOpenWhatToKeep={() => ws.setActiveModal("settings")}
-    />
-  );
+  const networkSign = renderNetworkSign(ws);
   if (!ws.sidebarOpen) {
     return (
       <CollapsedSidebarRail

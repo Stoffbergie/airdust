@@ -3,6 +3,7 @@ import {
   Building2,
   Calendar,
   CheckSquare,
+  Cloud,
   Code2,
   FileText,
   Folder,
@@ -60,6 +61,8 @@ export function SectionNavIcon({
       return <Sun size={size} strokeWidth={strokeWidth} />;
     case "outbox":
       return <Upload size={size} strokeWidth={strokeWidth} />;
+    case "back-online":
+      return <Cloud size={size} strokeWidth={strokeWidth} />;
   }
 }
 
