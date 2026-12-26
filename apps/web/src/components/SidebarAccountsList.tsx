@@ -1,184 +1,193 @@
-import { type MouseEvent, useEffect, useRef } from "react";
+import { ChevronRight } from "lucide-react";
+import { useEffect, useRef } from "react";
 
-import type { AccountSummary, NavSection } from "../lib/workspaceTypes.ts";
+import type {
+  AccountSummary,
+  MailFolderSelection,
+  MailFolderSummary,
+} from "../lib/workspaceTypes.ts";
+import { SidebarAccountFolders } from "./SidebarAccountFolders.tsx";
 import { AccountGlyph } from "./ui/source-icons.tsx";
 
-const ACTIVE_CLICK_DELAY_MS = 200;
+/** The account whose mail is shown, and the mailbox of it when that is not the inbox. */
+interface CurrentMailbox {
+  readonly accountId: string;
+  readonly folder: MailFolderSelection | null;
+}
 
-function AccountRenameInput(props: {
+interface AccountRowProps {
   readonly account: AccountSummary;
-  readonly displayLabel: string;
+  readonly name: string;
   readonly count: number;
-  readonly onCommit: (nextLabel: string) => void;
-  readonly onDone: () => void;
-}) {
+}
+
+function AccountCount({ count }: { readonly count: number }) {
+  if (count === 0) return null;
+  return (
+    <span className="ml-auto shrink-0 text-[11.5px] font-normal text-[var(--sidebar-muted)] tabular-nums">
+      {count}
+    </span>
+  );
+}
+
+function AccountRenameInput(
+  props: AccountRowProps & {
+    readonly onCommit: (nextLabel: string) => void;
+    readonly onDone: (isByKeyboard: boolean) => void;
+  },
+) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const isByKeyboard = useRef(false);
 
   useEffect(() => {
     inputRef.current?.focus();
-    inputRef.current?.select();
+    inputRef.current?.setSelectionRange(0, inputRef.current.value.length, "backward");
   }, []);
 
   return (
-    <div className="airdust-sidebar-active flex h-[29px] items-center justify-between gap-2 rounded-[7px] px-2.5 text-[13px] font-medium text-[var(--sidebar-ink-active)]">
-      <span className="inline-flex min-w-0 flex-1 items-center gap-2">
-        <AccountGlyph icon={props.account.icon} />
-        <input
-          ref={inputRef}
-          defaultValue={props.displayLabel}
-          aria-label="Account name"
-          spellCheck={false}
-          autoComplete="off"
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === "Escape") e.currentTarget.value = props.displayLabel;
-            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-          }}
-          onBlur={(e) => {
-            const trimmed = e.currentTarget.value.trim();
-            if (trimmed.length > 0 && trimmed !== props.displayLabel) {
-              props.onCommit(trimmed);
-            }
-            props.onDone();
-          }}
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--sidebar-ink-active)] outline-none select-text focus-visible:outline-none"
-        />
-      </span>
-      {props.count > 0 && (
-        <span className="shrink-0 text-[11.5px] text-[var(--sidebar-muted)] tabular-nums">
-          {props.count}
-        </span>
-      )}
+    <div className="flex h-[29px] items-center gap-2 rounded-[7px] bg-[var(--sidebar-hover)] px-2.5 text-[13px] font-medium tracking-[-0.01em] text-[var(--sidebar-ink-active)]">
+      <AccountGlyph icon={props.account.icon} />
+      <input
+        ref={inputRef}
+        defaultValue={props.name}
+        aria-label="Account name"
+        spellCheck={false}
+        autoComplete="off"
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === "Escape") e.currentTarget.value = props.name;
+          isByKeyboard.current = true;
+          e.currentTarget.blur();
+        }}
+        onBlur={(e) => {
+          const next = e.currentTarget.value.trim();
+          if (next !== "" && next !== props.name) props.onCommit(next);
+          props.onDone(isByKeyboard.current);
+        }}
+        className="min-w-0 flex-1 bg-transparent outline-none select-text focus-visible:outline-none"
+      />
+      <AccountCount count={props.count} />
     </div>
   );
 }
 
-function SidebarAccountRow(props: {
-  readonly account: AccountSummary;
-  readonly isActive: boolean;
-  readonly count: number;
-  readonly renaming: boolean;
-  readonly onClick: (e: MouseEvent<HTMLButtonElement>) => void;
-  readonly onDoubleClick: () => void;
-  readonly onRename: (label: string) => void;
-  readonly onFinishRename: () => void;
-  readonly onContextMenu: (x: number, y: number) => void;
-}) {
-  const { account, isActive, count, renaming } = props;
-  const displayLabel =
-    account.label && account.label !== account.address ? account.label : account.address;
-  if (renaming) {
-    return (
-      <AccountRenameInput
-        account={account}
-        displayLabel={displayLabel}
-        count={count}
-        onCommit={props.onRename}
-        onDone={props.onFinishRename}
-      />
-    );
-  }
+function SidebarAccountRow(
+  props: AccountRowProps & {
+    readonly foldersId: string;
+    readonly isOpen: boolean;
+    readonly isCurrent: boolean;
+    readonly isMenuOpen: boolean;
+    readonly isFocused: boolean;
+    readonly onToggle: () => void;
+    readonly onOpenMenu: (x: number, y: number) => void;
+  },
+) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const { isFocused } = props;
+  useEffect(() => {
+    if (isFocused) buttonRef.current?.focus();
+  }, [isFocused]);
+  const isCurrentClosed = props.isCurrent && !props.isOpen;
   return (
     <button
+      ref={buttonRef}
       type="button"
-      onClick={props.onClick}
-      onDoubleClick={(e) => {
-        e.preventDefault();
-        props.onDoubleClick();
-      }}
+      aria-expanded={props.isOpen}
+      aria-controls={props.foldersId}
+      onClick={props.onToggle}
       onContextMenu={(e) => {
         e.preventDefault();
-        props.onContextMenu(e.clientX, e.clientY);
+        props.onOpenMenu(e.clientX, e.clientY);
       }}
-      title={`${account.address} · Double-click to rename, right-click for mailboxes`}
-      className={`airdust-sidebar-item flex h-[29px] cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 text-[13px] tracking-[-0.01em] ${
-        isActive
+      title={props.account.address}
+      className={`airdust-sidebar-item flex h-[29px] w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 text-left text-[13px] tracking-[-0.01em] ${
+        isCurrentClosed
           ? "airdust-sidebar-active font-semibold text-[var(--sidebar-ink-active)]"
           : "font-medium text-[var(--sidebar-ink)]"
-      }`}
+      } ${props.isMenuOpen ? "bg-[var(--sidebar-hover)]" : ""}`}
     >
-      <span className="inline-flex min-w-0 items-center gap-2">
-        <AccountGlyph icon={account.icon} />
-        <span className="truncate">{displayLabel}</span>
-      </span>
-      {count > 0 && (
-        <span className="shrink-0 text-[11.5px] text-[var(--sidebar-muted)] tabular-nums">
-          {count}
-        </span>
-      )}
+      <AccountGlyph icon={props.account.icon} />
+      <span className="truncate">{props.name}</span>
+      <ChevronRight
+        size={12}
+        strokeWidth={2.4}
+        aria-hidden="true"
+        className={`-ml-[3px] shrink-0 text-[var(--sidebar-muted)] transition-transform duration-200 ease-[cubic-bezier(.2,.8,.2,1)] ${props.isOpen ? "rotate-90" : ""}`}
+      />
+      <AccountCount count={props.count} />
     </button>
   );
 }
 
-/** Sidebar mail account list with double-click inline rename and right-click mailbox menu. */
+/** The mail accounts in the sidebar. Each one opens to show its mailboxes. */
 export function SidebarAccountsList(props: {
-  readonly activeSection: NavSection;
-  readonly activeAccountFilter: string | null;
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
+  readonly mailFolders: ReadonlyArray<MailFolderSummary>;
   readonly mailByAccount: Readonly<Record<string, number>>;
+  readonly current: CurrentMailbox | null;
+  readonly openIds: ReadonlySet<string>;
+  readonly menuAccountId: string | null;
   readonly renamingId: string | null;
-  readonly onSetRenamingId: (id: string | null) => void;
-  readonly onSelectAccount: (accountId: string) => void;
+  readonly renamedId: string | null;
+  readonly onToggleAccount: (accountId: string) => void;
+  readonly onFinishRename: (accountId: string, isByKeyboard: boolean) => void;
   readonly onRenameAccount: (accountId: string, label: string) => void;
+  readonly onSelectAccountInbox: (accountId: string) => void;
+  readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
   readonly onOpenAccountMenu: (account: AccountSummary, x: number, y: number) => void;
 }) {
-  const pendingToggle = useRef<number | undefined>(undefined);
-  const latest = useRef(props);
-  useEffect(() => {
-    latest.current = props;
-  }, [props]);
-  useEffect(() => () => window.clearTimeout(pendingToggle.current), []);
-
   if (props.mailAccounts.length === 0) return null;
-
-  const handleAccountClick = (
-    accountId: string,
-    isActive: boolean,
-    e: MouseEvent<HTMLButtonElement>,
-  ) => {
-    window.clearTimeout(pendingToggle.current);
-    pendingToggle.current = undefined;
-    if (!isActive || e.detail === 0) {
-      props.onSelectAccount(accountId);
-      return;
-    }
-    if (e.detail === 1) {
-      pendingToggle.current = window.setTimeout(() => {
-        pendingToggle.current = undefined;
-        const { activeSection, activeAccountFilter, onSelectAccount } = latest.current;
-        const isStillShown = activeSection === "inbox" && activeAccountFilter === accountId;
-        if (isStillShown) onSelectAccount(accountId);
-      }, ACTIVE_CLICK_DELAY_MS);
-    }
-  };
-
-  const handleDoubleClick = (accountId: string) => {
-    window.clearTimeout(pendingToggle.current);
-    pendingToggle.current = undefined;
-    props.onSetRenamingId(accountId);
-  };
-
   return (
     <>
       <div className="mt-6 px-2.5 pb-1.5 text-[11.5px] font-medium text-[var(--sidebar-muted)]">
         Accounts
       </div>
       <div className="flex flex-col gap-0.5">
-        {props.mailAccounts.map((acc) => {
-          const isActive = props.activeSection === "inbox" && props.activeAccountFilter === acc.id;
+        {props.mailAccounts.map((account) => {
+          const { id } = account;
+          const row = {
+            account,
+            name: account.label || account.address,
+            count: props.mailByAccount[id] ?? 0,
+          };
+          const isOpen = props.openIds.has(id);
+          const current = props.current?.accountId === id ? props.current : null;
+          const foldersId = `account-folders-${id}`;
           return (
-            <SidebarAccountRow
-              key={acc.id}
-              account={acc}
-              isActive={isActive}
-              count={props.mailByAccount[acc.id] ?? 0}
-              renaming={props.renamingId === acc.id}
-              onClick={(e) => handleAccountClick(acc.id, isActive, e)}
-              onDoubleClick={() => handleDoubleClick(acc.id)}
-              onRename={(label) => props.onRenameAccount(acc.id, label)}
-              onFinishRename={() => props.onSetRenamingId(null)}
-              onContextMenu={(x, y) => props.onOpenAccountMenu(acc, x, y)}
-            />
+            <div key={id}>
+              {props.renamingId === id ? (
+                <AccountRenameInput
+                  {...row}
+                  onCommit={(label) => props.onRenameAccount(id, label)}
+                  onDone={(isByKeyboard) => props.onFinishRename(id, isByKeyboard)}
+                />
+              ) : (
+                <SidebarAccountRow
+                  {...row}
+                  foldersId={foldersId}
+                  isOpen={isOpen}
+                  isCurrent={current !== null}
+                  isMenuOpen={props.menuAccountId === id}
+                  isFocused={props.renamedId === id}
+                  onToggle={() => props.onToggleAccount(id)}
+                  onOpenMenu={(x, y) => props.onOpenAccountMenu(account, x, y)}
+                />
+              )}
+              <SidebarAccountFolders
+                id={foldersId}
+                account={account}
+                accountName={row.name}
+                isOpen={isOpen}
+                inboxCount={row.count}
+                mailFolders={props.mailFolders}
+                isCurrent={current !== null}
+                currentFolder={current?.folder ?? null}
+                onSelectInbox={props.onSelectAccountInbox}
+                onSelectMailFolder={props.onSelectMailFolder}
+              />
+            </div>
           );
         })}
       </div>

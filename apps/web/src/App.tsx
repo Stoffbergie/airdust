@@ -13,7 +13,7 @@ import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
 import { useAirdustWorkspace } from "./lib/useAirdustWorkspace.ts";
 import { describeConnectionProblem } from "./lib/workspaceProblem.ts";
-import { canOpenActivity } from "./lib/workspaceSlices.ts";
+import { canOpenActivity, resolveMailFolderLabel } from "./lib/workspaceSlices.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -58,7 +58,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
   const filterLabel = resolveFilterLabel(ws);
   return (
     <InboxWorkspaceView
-      folderLabel={ws.activeMailFolder?.label ?? null}
+      folderLabel={resolveMailFolderLabel(ws.activeMailFolder, ws.accounts, ws.mailFolders)}
       calendars={{
         accounts: ws.accounts,
         hiddenAccountIds: ws.calendarVisibility.hiddenAccountIds,
