@@ -67,7 +67,7 @@ function addDays(timestampMs: number, days: number): number {
 const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   "inbox.list": (scoped, params) => {
     const items = scoped.listInbox(readLimit(params));
-    return { ok: true, data: { items }, use: describeList(items.length, "inbox item") };
+    return { ok: true, data: { items }, use: describeList("inbox", items.length) };
   },
   search: (scoped, params) => {
     const query = readText(params, "query");
@@ -87,7 +87,7 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   },
   "chats.list": (scoped) => {
     const chats = scoped.listChats();
-    return { ok: true, data: { chats }, use: describeList(chats.length, "chat") };
+    return { ok: true, data: { chats }, use: describeList("chats", chats.length) };
   },
   "calendar.list": (scoped, params) => {
     const fromMs = readDate(params, "from") ?? Date.now();
@@ -96,7 +96,7 @@ const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
       return invalid("Give from and to as dates like 2026-12-08, with to after from");
     }
     const list = scoped.listEvents({ fromMs, toMs });
-    return { ok: true, data: list, use: describeList(list.events.length, "calendar event") };
+    return { ok: true, data: list, use: describeList("calendar", list.events.length) };
   },
 };
 

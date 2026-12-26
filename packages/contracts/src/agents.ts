@@ -6,7 +6,11 @@ import { AttachmentView, AvatarTint } from "./inbox.ts";
 /** Clickable audit log row linking back to the touched item or channel. */
 export const AgentActivityView = Schema.Struct({
   id: Schema.String,
+  /** What it was done with. Not known for what was done before Airdust kept it apart. */
+  title: Schema.optional(Schema.String),
   description: Schema.String,
+  /** The app that item is in. Not given for a list or a search. */
+  source: Schema.optional(SourceKind),
   at: Schema.Number,
   targetSection: Schema.Literals(["inbox", "chats", "calendar", "agents"]),
   targetInboxId: Schema.optional(Schema.String),

@@ -118,9 +118,16 @@ function AgentActivityList({
             onClick={() =>
               onNavigateActivity(entry.targetSection, entry.targetInboxId, entry.targetChannelId)
             }
-            className="flex w-full items-center justify-between gap-4 border-b border-hairline py-2.5 text-left last:border-b-0 enabled:cursor-pointer enabled:hover:opacity-80"
+            className="-mx-2.5 flex w-[calc(100%+20px)] items-center justify-between gap-4 border-b border-hairline px-2.5 py-2.5 text-left last:border-b-0 enabled:cursor-pointer enabled:hover:bg-surface-hover"
           >
-            <span className="min-w-0 truncate text-[13.5px] text-ink">{entry.description}</span>
+            <span className="flex min-w-0 gap-3 text-[13.5px] text-ink-muted">
+              {entry.title !== undefined && (
+                <b className="truncate font-semibold text-ink">{entry.title}</b>
+              )}
+              <span className={entry.title === undefined ? "truncate" : "shrink-0"}>
+                {entry.description}
+              </span>
+            </span>
             <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-ink-muted tabular-nums">
               <span>{formatPastTime(entry.at)}</span>
               {canOpen ? (
