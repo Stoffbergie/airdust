@@ -1,0 +1,170 @@
+import { type DefaultTreeAdapterMap, parseFragment } from "parse5";
+
+import { parseJsonSafe } from "../../store/queryRows.ts";
+import type { ParsedChatFile, ParsedChatLink } from "../chatMessage.ts";
+import { asRecord, asString } from "../jsonValue.ts";
+
+type Element = DefaultTreeAdapterMap["element"];
+type ParentNode = DefaultTreeAdapterMap["parentNode"];
+
+const AUDIO_CARD_TYPE = "application/vnd.microsoft.card.audio";
+const VIDEO_VIEW = /\/views\/video$/;
+const EMOJI_TYPE = "http://schema.skype.com/Emoji";
+const VOICE = { name: "Voice message.m4a", mimeType: "audio/mp4" };
+/** Files Teams puts in the text itself, by their tag. */
+const MEDIA_BY_TAG = new Map([
+  ["img", { name: "Image", mimeType: "image/*" }],
+  ["video", { name: "Video.mp4", mimeType: "video/mp4" }],
+  ["audio", VOICE],
+]);
+const MIME_BY_EXTENSION = new Map([
+  ["gif", "image/gif"],
+  ["jpeg", "image/jpeg"],
+  ["jpg", "image/jpeg"],
+  ["pdf", "application/pdf"],
+  ["png", "image/png"],
+  ["webp", "image/webp"],
+]);
+
+/** Teams keeps pictures, videos and voice messages on these, behind its own sign-in. */
+export function isKeptByTeams(url: string): boolean {
+  const { protocol, host = "" } = URL.parse(url) ?? {};
+  if (protocol !== "https:") return false;
+  return host.endsWith(".asm.skype.com") || host.endsWith(".asyncgw.teams.microsoft.com");
+}
+
+/** The moving pictures people pick in Teams come straight from these two. They want no sign-in. */
+export function isPublicPicture(url: string): boolean {
+  const { protocol, host = "" } = URL.parse(url) ?? {};
+  return protocol === "https:" && (host.endsWith(".giphy.com") || host.endsWith(".tenor.com"));
+}
+
+function readAttributes(element: Element): ReadonlyMap<string, string> {
+  return new Map(element.attrs.map(({ name, value }) => [name, value]));
+}
+
+interface MediaElement {
+  readonly element: Element;
+  readonly kind: Pick<ParsedChatFile, "name" | "mimeType">;
+}
+
+function listMedia(node: ParentNode): ReadonlyArray<MediaElement> {
+  return node.childNodes.flatMap((child) => {
+    if (!("tagName" in child)) return [];
+    const kind = MEDIA_BY_TAG.get(child.tagName);
+    return kind === undefined ? listMedia(child) : [{ element: child, kind }];
+  });
+}
+
+/** Reads a length such as `PT1M42.5S`. */
+function readDurationMs(value = ""): number | undefined {
+  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/.exec(value);
+  if (match === null) return undefined;
+  const [hours, minutes, seconds] = match.slice(1).map((part) => Number(part ?? 0));
+  const total = ((hours ?? 0) * 60 + (minutes ?? 0)) * 60 + (seconds ?? 0);
+  return total > 0 ? Math.round(total * 1000) : undefined;
+}
+
+function keepReadable(url: string | undefined): string | undefined {
+  return url !== undefined && (isKeptByTeams(url) || isPublicPicture(url)) ? url : undefined;
+}
+
+/** Finds the small picture of something in the text. Teams keeps one next to each video. */
+function findPreviewUrl(tagName: string, url: string | undefined, poster: string | undefined) {
+  if (tagName === "img") return url;
+  const known = keepReadable(poster);
+  if (known !== undefined || url === undefined || !isKeptByTeams(url)) return known;
+  return VIDEO_VIEW.test(url) ? url.replace(VIDEO_VIEW, "/views/thumbnail") : undefined;
+}
+
+function readMedia({ element, kind }: MediaElement, index: number): ParsedChatFile {
+  const attributes = readAttributes(element);
+  const source = attributes.get("src");
+  const url = keepReadable(source);
+  const isElsewhere = url === undefined && source?.startsWith("https://") === true;
+  return {
+    externalId: `image-${String(index)}`,
+    ...kind,
+    sizeBytes: 0,
+    place: {
+      url,
+      previewUrl: findPreviewUrl(element.tagName, url, attributes.get("poster")),
+      webUrl: isElsewhere ? source : undefined,
+      width: Number(attributes.get("width")) || undefined,
+      height: Number(attributes.get("height")) || undefined,
+      durationMs: readDurationMs(attributes.get("data-duration") ?? attributes.get("duration")),
+    },
+  };
+}
+
+/** Reads the pictures, videos and voice messages inside a Teams message, leaving out emoji. */
+export function readTeamsMedia(html: string): ReadonlyArray<ParsedChatFile> {
+  if (!/<(?:img|video|audio)\b/i.test(html)) return [];
+  return listMedia(parseFragment(html))
+    .filter(({ element }) => readAttributes(element).get("itemtype") !== EMOJI_TYPE)
+    .map(readMedia);
+}
+
+function asRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
+  const list = typeof value === "string" ? parseJsonSafe<unknown>(value, []) : value;
+  return Array.isArray(list) ? list.map(asRecord) : [];
+}
+
+/** Reads the voice messages Teams sends as a card beside the text. */
+export function readTeamsVoiceCards(
+  properties: Record<string, unknown>,
+): ReadonlyArray<ParsedChatFile> {
+  return asRecords(properties["cards"]).flatMap((card, index) => {
+    const content = asRecord(card["content"]);
+    const url = asString(asRecords(content["media"])[0]?.["url"]);
+    if (asString(card["contentType"]) !== AUDIO_CARD_TYPE || !isKeptByTeams(url)) return [];
+    const durationMs = readDurationMs(asString(content["duration"]));
+    return [
+      { externalId: `card-${String(index)}`, ...VOICE, sizeBytes: 0, place: { url, durationMs } },
+    ];
+  });
+}
+
+function guessMimeType(name: string): string {
+  const extension = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  return MIME_BY_EXTENSION.get(extension) ?? "application/octet-stream";
+}
+
+/** Reads the files shared with a Teams message. They are in SharePoint, so they open there. */
+export function readTeamsFiles(properties: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
+  return asRecords(properties["files"]).map((file, index) => {
+    const name = asString(file["fileName"]) || asString(file["title"]) || "File";
+    const info = asRecord(file["fileInfo"]);
+    const preview = asRecord(file["filePreview"]);
+    const previewUrl = asString(preview["previewUrl"]);
+    const webUrl =
+      asString(info["shareUrl"]) || asString(file["objectUrl"]) || asString(info["fileUrl"]);
+    return {
+      externalId: asString(file["id"]) || String(index),
+      name,
+      mimeType: guessMimeType(name),
+      sizeBytes: Number(file["size"] ?? 0) || 0,
+      place: {
+        previewUrl: isKeptByTeams(previewUrl) ? previewUrl : undefined,
+        webUrl: webUrl.startsWith("https://") ? webUrl : undefined,
+        width: Number(preview["previewWidth"]) || undefined,
+        height: Number(preview["previewHeight"]) || undefined,
+      },
+    };
+  });
+}
+
+/** Reads what Teams says about the links in a message. */
+export function readTeamsLinks(properties: Record<string, unknown>): ReadonlyArray<ParsedChatLink> {
+  return asRecords(properties["links"])
+    .map((link) => {
+      const preview = asRecord(link["preview"]);
+      const pictureUrl = asString(preview["previewurl"]);
+      return {
+        url: asString(link["url"]),
+        title: asString(preview["title"]),
+        pictureUrl: isKeptByTeams(pictureUrl) ? pictureUrl : undefined,
+      };
+    })
+    .filter(({ url, title }) => /^https?:/.test(url) && title.length > 0);
+}

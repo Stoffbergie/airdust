@@ -6,7 +6,8 @@ import { readAuthorId } from "./chatAuthorId.ts";
 import { type ChatSenderRow, queryReplierAvatars, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { createChannelLinker } from "./chatChannelLinks.ts";
 import { describeChatDelivery, WITH_UNSENT_SQL } from "./chatDelivery.ts";
-import { readBodyBlocks } from "./chatMessageBody.ts";
+import { queryMessageFiles } from "./chatFiles.ts";
+import { readMessageBody } from "./chatMessageBody.ts";
 import { parseChatReactions } from "./chatReactions.ts";
 import {
   type ChatClock,
@@ -14,7 +15,7 @@ import {
   formatChatDayLabel,
   formatChatMessageTime,
 } from "./chatTimeLabels.ts";
-import { formatBytesLabel, sqlAll, sqlGet } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
 
@@ -89,29 +90,12 @@ function readLastReply(
   };
 }
 
-function loadChatRowExtras(db: DatabaseSync, itemId: string, replyCount: number) {
-  const attRows = sqlAll<{
-    readonly id: string;
-    readonly filename: string;
-    readonly mime_type: string;
-    readonly size_bytes: number;
-    readonly is_inline: number;
-    readonly is_downloaded: number;
-  }>(
-    db,
-    `SELECT id, filename, mime_type, size_bytes, is_inline, is_downloaded FROM attachments WHERE item_id = ?`,
-    itemId,
-  );
-  return { attRows, replierAvatars: replyCount > 0 ? queryReplierAvatars(db, itemId) : [] };
-}
-
 function hydrateChatMessageRow(
   db: DatabaseSync,
   row: RawChatItemRow,
   clock: ChatClock,
   compact: boolean,
 ): ChatMessageView {
-  const { attRows, replierAvatars } = loadChatRowExtras(db, row.id, row.reply_count);
   return {
     id: row.id,
     channelId: row.container_id,
@@ -128,22 +112,14 @@ function hydrateChatMessageRow(
     dayLabel: formatChatDayLabel(row.created_at, clock),
     compact,
     body: row.snippet,
-    blocks: readBodyBlocks(row),
+    ...readMessageBody(row),
     edited: row.edited_at !== null ? true : undefined,
     highlighted: (row.flags_mask & 16) !== 0,
     replyCount: row.reply_count,
     hasUnsentReply: row.has_unsent_reply === 1 ? true : undefined,
-    replierAvatars,
+    replierAvatars: row.reply_count > 0 ? queryReplierAvatars(db, row.id) : [],
     reactions: parseChatReactions(row.reactions_json),
-    attachments: attRows.map((a) => ({
-      id: a.id,
-      name: a.filename,
-      mimeType: a.mime_type,
-      sizeBytes: a.size_bytes,
-      sizeLabel: a.size_bytes > 0 ? formatBytesLabel(a.size_bytes) : "",
-      isInline: a.is_inline === 1,
-      isDownloaded: a.is_downloaded === 1,
-    })),
+    attachments: queryMessageFiles(db, row.id),
     delivery: describeChatDelivery(row),
   };
 }

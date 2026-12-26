@@ -57,10 +57,13 @@ function queryOwnEvents(
   );
 }
 
+/** Whether someone is at an event. Its organizer need not be on the list of who was asked. */
 function isWithPerson(event: EventRow, email: string): boolean {
+  const isPerson = (address: string | undefined) => address?.toLowerCase() === email.toLowerCase();
   const attendees = parseJsonSafe<ReadonlyArray<CalendarAttendeeView>>(event.attendees_json, []);
-  const addresses = [event.organizer_email, ...attendees.map((attendee) => attendee.email)];
-  return addresses.some((address) => address?.toLowerCase() === email.toLowerCase());
+  const attendee = attendees.find((candidate) => isPerson(candidate.email));
+  if (attendee === undefined) return isPerson(event.organizer_email);
+  return attendee.responseStatus !== "declined";
 }
 
 function findNextEventTogether(

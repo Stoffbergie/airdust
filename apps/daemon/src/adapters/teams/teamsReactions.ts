@@ -1,22 +1,22 @@
 import { withSkinTone } from "../skinTone.ts";
 import { TEAMS_EMOJI_BY_NAME } from "./teamsEmojiNames.ts";
 
-const EMOJI_BY_KEY: Readonly<Record<string, string>> = {
-  like: "👍",
-  heart: "❤️",
-  laugh: "😂",
-  surprised: "😮",
-  sad: "😢",
-  angry: "😠",
-  starmser: "⭐",
-  likewithfacemser: "👍",
-};
+const EMOJI_BY_KEY = new Map([
+  ["like", "👍"],
+  ["heart", "❤️"],
+  ["laugh", "😂"],
+  ["surprised", "😮"],
+  ["sad", "😢"],
+  ["angry", "😠"],
+  ["starmser", "⭐"],
+  ["likewithfacemser", "👍"],
+]);
 
 const CODE_POINT_KEY = /^([0-9][0-9a-f]{3,4}(?:(?:-|_200d_)[0-9a-f]{4,5})*)_/i;
 const SKIN_TONE_KEY = /^(.+)-tone([1-5])$/;
 
 function findEmoji(name: string): string | undefined {
-  const known = EMOJI_BY_KEY[name.toLowerCase()] ?? TEAMS_EMOJI_BY_NAME.get(name);
+  const known = EMOJI_BY_KEY.get(name.toLowerCase()) ?? TEAMS_EMOJI_BY_NAME.get(name);
   if (known !== undefined) return known;
   const codePoints = CODE_POINT_KEY.exec(name)?.[1];
   if (codePoints === undefined) return undefined;
@@ -38,5 +38,5 @@ export function teamsReactionKeyToEmoji(key: string): string {
 
 /** Finds the Teams reaction key of an emoji. */
 export function teamsEmojiToReactionKey(emoji: string): string | undefined {
-  return Object.entries(EMOJI_BY_KEY).find(([, known]) => known === emoji)?.[0];
+  return [...EMOJI_BY_KEY].find(([, known]) => known === emoji)?.[0];
 }

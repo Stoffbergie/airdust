@@ -27,6 +27,7 @@ const UNNAMED_MESSAGES_SQL = `
     sender_name AS senderName, sender_email AS senderEmail, sender_initials AS senderInitials,
     sender_tint AS senderTint, created_at AS createdAt, subject, flags_mask AS flagsMask,
     body_state AS bodyState, raw_codec AS sourceCodec, source_raw_blob AS sourceBlob,
+    rich_codec AS bodyCodec, rich_ir_blob AS body,
     (SELECT json_extract(meta_json, '$.workspaceTeamId') FROM containers WHERE id = container_id) AS teamId
   FROM items JOIN item_blobs ON item_rowid = items.rowid
   WHERE account_id = ? AND (flags_mask & ${String(UNNAMED_FLAG)}) != 0 ORDER BY random() LIMIT 200`;
@@ -36,6 +37,8 @@ interface UnnamedMessage extends UpsertItemInput {
   readonly flagsMask: number;
   readonly sourceCodec: number;
   readonly sourceBlob: Uint8Array;
+  readonly bodyCodec: number;
+  readonly body: Uint8Array;
   /** The workspace inside an Enterprise Grid organisation. */
   readonly teamId: string | null;
 }
@@ -46,6 +49,10 @@ function readSource(row: UnnamedMessage): SlackBodySource {
   if (typeof stored === "string") return { text: stored };
   const { text, richText } = asRecord(stored);
   return { text: asString(text), richText };
+}
+
+function readRichBody(row: UnnamedMessage): Record<string, unknown> {
+  return asRecord(decodeLosslessBlob(row.bodyCodec, row.body));
 }
 
 /** Puts names in one message once everyone in it is known, and returns who is not. */
@@ -69,7 +76,7 @@ function nameMessage(store: StoreDb, teamId: string, row: UnnamedMessage): Reado
     snippet: text,
     bodyText: chatBodyToSearchText(blocks),
     flagsMask,
-    richIr: { text, blocks },
+    richIr: { ...readRichBody(row), text, blocks },
   });
   const { initials, tint } = buildSenderVisual(senderName);
   store.db

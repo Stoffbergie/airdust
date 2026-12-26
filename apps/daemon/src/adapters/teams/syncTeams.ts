@@ -15,6 +15,7 @@ import {
   resolveTeamsConversationName,
   resolveTeamsTenantName,
 } from "./teamsConversations.ts";
+import { fetchTeamsFile } from "./teamsFiles.ts";
 import {
   fetchOlderTeamsMessages,
   fetchTeamsThread,
@@ -157,6 +158,7 @@ function createTeamsDriver(
     fetchPeople: async (mris, { onFound }) =>
       fetchTeamsPeople(await openSession(), mris, onFound, deps),
     fetchPicture: async (person) => fetchTeamsPicture(await openSession(), person, deps),
+    fetchFile: (url, request) => fetchTeamsFile(openSession, url, request, deps),
     markRead: async (conversation, upTo) => {
       const session = await openSession();
       if (!store.safety.allowChatReadMarks) throw new Error("Marking chats read was turned off.");

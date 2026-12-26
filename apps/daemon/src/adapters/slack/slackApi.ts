@@ -1,6 +1,10 @@
 import type { ParsedChatMessage } from "../chatMessage.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
-import { fetchSlackConversations, type ParsedSlackConversation } from "./slackConversations.ts";
+import {
+  fetchSlackConversations,
+  type ParsedSlackConversation,
+  type SlackConversationList,
+} from "./slackConversations.ts";
 import {
   asRecord,
   asString,
@@ -19,6 +23,7 @@ export {
   isTrustedSlackUrl,
   type ParsedSlackConversation,
   type SlackApiDeps,
+  type SlackConversationList,
   type SlackWorkspaceSession,
 };
 

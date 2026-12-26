@@ -37,6 +37,7 @@ export {
   ChatBodyBlock,
   ChatChannelView,
   ChatDeliveryView,
+  ChatLinkView,
   ChatMembersView,
   ChatMessageView,
   ChatPersonView,

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { toPersonKey } from "./personPictures.ts";
-import { sqlAll } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 
 /** Someone in Teams or Slack as last read. */
 export interface StoredChatPerson {
@@ -11,6 +11,11 @@ export interface StoredChatPerson {
   readonly email: string;
   readonly isSelf: boolean;
   readonly isBot: boolean;
+}
+
+/** Tells whether an account is still there and switched on. */
+export function isAccountOn(db: DatabaseSync, accountId: string): boolean {
+  return sqlGet(db, `SELECT 1 FROM accounts WHERE id = ? AND enabled = 1`, accountId) !== undefined;
 }
 
 /** Lists which of these people were read since a moment. */
@@ -42,14 +47,14 @@ export function saveChatPeople(
   const save = db.prepare(
     `INSERT OR REPLACE INTO chat_people(
        account_id, person_key, name, role, email, is_self, is_bot, read_at
-     ) SELECT id, ?, ?, ?, ?, ?, ?, ? FROM accounts WHERE id = ?`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   let isChanged = false;
   for (const { personId, name, role, email, isSelf, isBot } of people) {
     const key = toPersonKey(personId);
     const bot = isBot ? 1 : 0;
     if (known.get(accountId, key, name, role, email, bot) === undefined) isChanged = true;
-    save.run(key, name, role, email, isSelf ? 1 : 0, bot, nowMs, accountId);
+    save.run(accountId, key, name, role, email, isSelf ? 1 : 0, bot, nowMs);
   }
   return isChanged;
 }

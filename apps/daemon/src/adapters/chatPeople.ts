@@ -1,5 +1,6 @@
 // @effect-diagnostics globalDate:off
 import {
+  isAccountOn,
   listChatMemberKeys,
   listPeopleReadSince,
   saveChatMembers,
@@ -32,6 +33,13 @@ const MAX_PRESENCE_READS = { teams: 200, slack: 15 };
  * apart for lists, because in a long one not everybody gets asked about.
  */
 const askedAtMs = new Map<string, number>();
+
+const runningReads = new Map<string, Promise<void>>();
+
+/** Saves what was read, unless the account was switched off in the meantime. */
+function saveWhileOn(store: StoreDb, accountId: string, save: () => boolean): boolean {
+  return store.transaction(() => isAccountOn(store.db, accountId) && save());
+}
 
 async function readPresence(
   driver: ChatDriver,
@@ -75,7 +83,9 @@ async function readPeople(
   let hasNews = false;
   const onFound = (people: ReadonlyArray<ChatPersonFacts>) => {
     const stored = people.map((person) => ({ ...person, isSelf: isSelf(person.personId) }));
-    const isNew = store.transaction(() => saveChatPeople(store.db, accountId, stored, Date.now()));
+    const isNew = saveWhileOn(store, accountId, () =>
+      saveChatPeople(store.db, accountId, stored, Date.now()),
+    );
     hasNews ||= isNew;
     for (const { personId } of people) unknown.delete(askKeyOf(personId));
   };
@@ -98,24 +108,32 @@ async function readMembers(
   const { membersReadAtMs = 0 } = readChatContainerMeta(store, containerId);
   if (Date.now() - membersReadAtMs < MEMBERS_READ_AGAIN_AFTER_MS) return false;
   const { personIds, isComplete } = await driver.fetchMemberIds(toConversationRef(listed));
-  const isFirstRead = membersReadAtMs === 0;
-  const hasMoved = store.transaction(() => {
+  const hasMoved = saveWhileOn(store, driver.accountId, () => {
     updateChatContainerMeta(store, containerId, {
       membersReadAtMs: Date.now(),
       hasAllMembers: isComplete,
     });
-    return saveChatMembers(store.db, containerId, { personIds, isComplete });
+    const isFirstRead = membersReadAtMs === 0;
+    return saveChatMembers(store.db, containerId, { personIds, isComplete }) || isFirstRead;
   });
-  const isNews = hasMoved || isFirstRead;
-  if (isNews) store.bumpRevision();
-  return isNews;
+  if (hasMoved) store.bumpRevision();
+  return hasMoved;
+}
+
+/** Runs a read, or waits for the same one that is already running. */
+function shareRunning(key: string, read: () => Promise<void>): Promise<void> {
+  const running = runningReads.get(key);
+  if (running !== undefined) return running;
+  const started = read().finally(() => runningReads.delete(key));
+  runningReads.set(key, started);
+  return started;
 }
 
 /**
  * Reads who is in a conversation, who they are and whether they are there. Keeps what came in when
  * a later step fails, and then leaves the account alone for as long as its provider asked for.
  */
-export async function refreshChatMembers(
+async function readConversationPeople(
   store: StoreDb,
   containerId: string,
   onChanged: () => void,
@@ -133,8 +151,16 @@ export async function refreshChatMembers(
   }
 }
 
-/** Reads who one person in a conversation is and whether they are there. */
-export async function refreshChatPerson(
+/** Brings the members of a conversation up to date. Two windows opening it share one read. */
+export function refreshChatMembers(
+  store: StoreDb,
+  containerId: string,
+  onChanged: () => void,
+): Promise<void> {
+  return shareRunning(containerId, () => readConversationPeople(store, containerId, onChanged));
+}
+
+async function readPerson(
   store: StoreDb,
   containerId: string,
   personId: string,
@@ -149,4 +175,15 @@ export async function refreshChatPerson(
   } catch (err) {
     noteChatProblem(conversation.driver.accountId, err);
   }
+}
+
+/** Reads who one person in a conversation is and whether they are there. */
+export function refreshChatPerson(
+  store: StoreDb,
+  containerId: string,
+  personId: string,
+  onChanged: () => void,
+): Promise<void> {
+  const key = `${containerId} ${toPersonKey(personId)}`;
+  return shareRunning(key, () => readPerson(store, containerId, personId, onChanged));
 }

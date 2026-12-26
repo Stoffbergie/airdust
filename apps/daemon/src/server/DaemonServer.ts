@@ -21,7 +21,7 @@ import { handleLocalSocketRequest } from "./localSocketHttp.ts";
 import { receiveNotePicture } from "./noteFileHttp.ts";
 import { receiveOutgoingFile } from "./outgoingFileHttp.ts";
 import { prepareDataDir } from "./prepareDataDir.ts";
-import { findFileRoute } from "./storedFileHttp.ts";
+import { endChatFiles, findFileRoute } from "./storedFileHttp.ts";
 import { WindowEventStream } from "./WindowEventStream.ts";
 
 const IDLE_CONNECTION_TIMEOUT_MS = 120_000;
@@ -209,7 +209,7 @@ export class DaemonServer {
     const serveFile = findFileRoute(pathname);
     if (serveFile === undefined) return false;
     if (this.verifyUiRequestBoundary(req, res, false)) {
-      serveFile(this.runtime, parsedUrl, res);
+      serveFile(this.runtime, parsedUrl, res, req);
     }
     return true;
   }
@@ -312,6 +312,7 @@ export class DaemonServer {
   async stop(): Promise<void> {
     this.runtime.stopLiveSync();
     this.windowEvents.stop();
+    endChatFiles();
     await closeHttpServer(this.httpServer);
     await closeHttpServer(this.unixServer);
     this.runtime.close();
