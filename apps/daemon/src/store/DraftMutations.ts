@@ -2,6 +2,10 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodePath from "node:path";
 
+import { isSameShownMessage } from "@airdust/shared/mailMessageId";
+
+import { readMailByMessageId } from "../adapters/mail/mailFolderEnvelope.ts";
+import { shownFolderMessageId } from "../adapters/mail/mailIdentity.ts";
 import { requireMailAddresses, withoutAddresses } from "../outbox/mailAddresses.ts";
 import { saveQuote } from "../outbox/originalMail.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
@@ -179,6 +183,22 @@ function approvedDraftPayload(row: ApprovableDraftRow, inboxId: string) {
   };
 }
 
+/** Quotes the answered mail, also when Apple Mail gave it another number since the draft. */
+function saveAnsweredQuote(store: StoreDb, reply: DraftReplyLink) {
+  const { answeredItemId, inReplyTo } = reply;
+  const dataDir = NodePath.dirname(store.dbPath);
+  const quote = saveQuote(store, dataDir, answeredItemId);
+  if (quote !== undefined || inReplyTo === undefined) return quote;
+  const copyIds = readMailByMessageId(inReplyTo)
+    .map(shownFolderMessageId)
+    .filter((id) => isSameShownMessage(id, answeredItemId));
+  for (const id of copyIds) {
+    const copyQuote = saveQuote(store, dataDir, id);
+    if (copyQuote !== undefined) return copyQuote;
+  }
+  return undefined;
+}
+
 /** What makes an approved draft go out as a reply, below the mail it answers. */
 function buildReplyPayload(store: StoreDb, replyJson: string | null) {
   const reply = parseJsonSafe<DraftReplyLink | undefined>(replyJson, undefined);
@@ -186,7 +206,7 @@ function buildReplyPayload(store: StoreDb, replyJson: string | null) {
   return {
     inReplyTo: reply.inReplyTo,
     references: reply.references,
-    original: saveQuote(store, NodePath.dirname(store.dbPath), reply.answeredItemId),
+    original: saveAnsweredQuote(store, reply),
   };
 }
 

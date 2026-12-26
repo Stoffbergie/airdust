@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { queryShownThread } from "./MailThreadMessages.ts";
-import { resolveItemId } from "./OpenedItemQuery.ts";
+import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
 import { findEvent } from "./ScopedEvents.ts";
@@ -295,7 +295,7 @@ export function readScopedItem(
   id: string,
 ): ScopedItem | undefined {
   const accounts = filterAccounts(accountIds);
-  const item = findStoredItem(db, accounts, [resolveItemId(db, id) ?? id]);
+  const item = findStoredItem(db, accounts, [findNamedItemId(db, id) ?? id]);
   if (item !== undefined) return readStoredItem(db, accounts, item);
   return (
     readInboxEntry(db, accounts, id) ??

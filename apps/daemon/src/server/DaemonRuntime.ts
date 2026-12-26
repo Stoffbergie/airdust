@@ -2,11 +2,11 @@
 import * as NodePath from "node:path";
 
 import { CalendarWriteback } from "../adapters/calendar/calendarWriteback.ts";
+import { removeDeletedNotes } from "../adapters/notes/ownNoteFiles.ts";
 import { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import { syncFixtureProviders } from "../adapters/syncAllProviders.ts";
 import type { LocalAccessResult } from "../localAccess/ScopeGuard.ts";
-import { heldStateSql } from "../store/heldState.ts";
-import { loadSafetyPolicy } from "../store/SafetyPolicy.ts";
+import { holdQueuedMessages, loadSafetyPolicy } from "../store/SafetyPolicy.ts";
 import { SearchLane } from "../store/SearchLane.ts";
 import { SnapshotParts } from "../store/SnapshotParts.ts";
 import { StoreDb } from "../store/StoreDb.ts";
@@ -71,7 +71,7 @@ export class DaemonRuntime {
       allowWriteback: initialAllowWriteback,
     });
     this.store.setSafetyPolicy(resolvedSafety);
-    if (!resolvedSafety.allowSend) this.holdQueuedMessages();
+    if (!resolvedSafety.allowSend) holdQueuedMessages(this.store.db);
     this.connectivity = new Connectivity({
       store: this.store,
       mode: this.mode,
@@ -117,18 +117,11 @@ export class DaemonRuntime {
     this.liveSync?.catchUp();
   }
 
-  private holdQueuedMessages(): void {
-    this.store.db
-      .prepare(
-        `UPDATE outbox SET state = ${heldStateSql("staged_no_send")}, updated_at = ?
-         WHERE state = 'pending_undo'`,
-      )
-      .run(Date.now());
-  }
-
   /** Begins reading live sources; call once the daemon can already answer requests. */
   startLiveSync(): void {
-    this.liveSync?.start();
+    if (this.liveSync === undefined) return;
+    removeDeletedNotes(this.store, this.dataDir);
+    this.liveSync.start();
   }
 
   /** Ends live syncing after the source being read now, so a shutdown is not held up by the rest. */

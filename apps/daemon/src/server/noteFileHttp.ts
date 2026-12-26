@@ -1,12 +1,18 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
-import { localFixturePaths } from "../adapters/devFixtures/fixtureBuilder.ts";
-import { type NotePicture, readAppleNotePicture } from "../adapters/notes/noteFiles.ts";
-import { DEFAULT_NOTES_DB } from "../adapters/notes/noteStoreReader.ts";
+import { findNoteFilePlaces } from "../adapters/notes/noteFilePlaces.ts";
+import {
+  type NotePicture,
+  readAppleNotePicture,
+  readRasterPicture,
+} from "../adapters/notes/noteFiles.ts";
+import { readOwnNoteFile, saveOwnNoteFile } from "../adapters/notes/ownNoteFiles.ts";
 import { queryNoteDocument } from "../store/SnapshotExtrasQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { sendJson } from "./httpHelpers.ts";
+import { readRequestBytes, sendJson } from "./httpHelpers.ts";
+
+const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
 
 /** Where the files in notes are looked up. */
 export interface NoteFileSource {
@@ -15,18 +21,46 @@ export interface NoteFileSource {
   readonly mode: "live" | "local-fixtures";
 }
 
+/** Finds a picture in a note. One that was just added to a note is there before the note is saved. */
 function readNotePicture(
-  { store, dataDir, mode }: NoteFileSource,
+  source: NoteFileSource,
   noteId: string,
   fileId: string,
 ): NotePicture | undefined {
-  const isInNote = queryNoteDocument(store.db, noteId)?.blocks.some(
+  const ownFile = readOwnNoteFile(source.dataDir, fileId);
+  if (ownFile !== undefined) return readRasterPicture(ownFile);
+  const isInNote = queryNoteDocument(source.store.db, noteId)?.blocks.some(
     (block) => block.kind === "picture" && block.file?.id === fileId,
   );
   if (isInNote !== true) return undefined;
-  const notesDbPath =
-    mode === "local-fixtures" ? localFixturePaths(dataDir).notesDbPath : DEFAULT_NOTES_DB;
-  return readAppleNotePicture(notesDbPath, fileId);
+  return readAppleNotePicture(findNoteFilePlaces(source).notesDbPath, fileId);
+}
+
+/** Keeps a picture for a note made in Airdust and answers with its reference. */
+export async function receiveNotePicture(
+  dataDir: string,
+  req: NodeHttp.IncomingMessage,
+  res: NodeHttp.ServerResponse,
+  parsedUrl: URL,
+): Promise<void> {
+  try {
+    const bytes = await readRequestBytes(req, MAX_PICTURE_BYTES);
+    if (bytes === undefined) {
+      sendJson(res, 413, { ok: false, error: "A picture can be 20 MB at most." });
+      return;
+    }
+    if (readRasterPicture(bytes) === undefined) {
+      sendJson(res, 415, {
+        ok: false,
+        error: "Only PNG, JPEG, GIF and WebP pictures can be added.",
+      });
+      return;
+    }
+    const name = parsedUrl.searchParams.get("name")?.trim() || "Picture";
+    sendJson(res, 200, { ok: true, result: { id: saveOwnNoteFile(dataDir, bytes), name } });
+  } catch {
+    sendJson(res, 500, { ok: false, error: "The picture could not be saved." });
+  }
 }
 
 /** Serves a picture in a note the window may read. */

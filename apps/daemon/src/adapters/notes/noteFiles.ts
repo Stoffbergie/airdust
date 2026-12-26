@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import { sniffRasterImage } from "../rasterImage.ts";
-import { findNoteMediaId } from "./noteStoreReader.ts";
+import { findNoteMediaIds } from "./noteStoreReader.ts";
 
 const SAFE_ID_PATTERN = /^[\w-]+$/;
 const PREVIEW_SIZE_PATTERN = /-(\d+)x(\d+)-/;
@@ -12,6 +12,15 @@ const PREVIEW_SIZE_PATTERN = /-(\d+)x(\d+)-/;
 export interface NotePicture {
   readonly bytes: Buffer;
   readonly mimeType: string;
+}
+
+/** Does something with a file, or nothing when Apple Notes or the file itself is out of reach. */
+export function ifReachable<T>(use: () => T): T | undefined {
+  try {
+    return use();
+  } catch {
+    return undefined;
+  }
 }
 
 function listNames(folder: string): Array<string> {
@@ -24,13 +33,15 @@ function listNames(folder: string): Array<string> {
 
 /**
  * Lists the files at a path that is a file itself, or a folder with one folder per version. A link
- * to somewhere else is never followed.
+ * to somewhere else is never followed, and hidden files such as `.DS_Store` are not of the note.
  */
 function listFiles(path: string): Array<string> {
   const stats = NodeFS.lstatSync(path, { throwIfNoEntry: false });
   if (stats?.isFile() === true) return [path];
   if (stats?.isDirectory() !== true) return [];
-  return listNames(path).flatMap((name) => listFiles(NodePath.join(path, name)));
+  return listNames(path)
+    .filter((name) => !name.startsWith("."))
+    .flatMap((name) => listFiles(NodePath.join(path, name)));
 }
 
 function pickNewest(paths: ReadonlyArray<string>): string | undefined {
@@ -38,18 +49,35 @@ function pickNewest(paths: ReadonlyArray<string>): string | undefined {
   return paths.toSorted((a, b) => timeOf(b) - timeOf(a))[0];
 }
 
-function readPicture(path: string | undefined): NotePicture | undefined {
-  if (path === undefined) return undefined;
-  const bytes = NodeFS.readFileSync(path);
+/** Takes the content of a file as a picture, when it is one that a window can show. */
+export function readRasterPicture(bytes: Buffer): NotePicture | undefined {
   const mimeType = sniffRasterImage(bytes);
   return mimeType === null ? undefined : { bytes, mimeType };
 }
 
+function readPicture(path: string | undefined): NotePicture | undefined {
+  return path === undefined ? undefined : readRasterPicture(NodeFS.readFileSync(path));
+}
+
+function listAccountFolders(notesDbPath: string): Array<string> {
+  const accountsFolder = NodePath.join(NodePath.dirname(notesDbPath), "Accounts");
+  return listNames(accountsFolder)
+    .map((name) => NodePath.join(accountsFolder, name))
+    .filter((path) => NodeFS.lstatSync(path).isDirectory());
+}
+
+/** A picture that Apple Notes made itself. Of a drawing it is all there is. */
+export interface NotePreview extends NotePicture {
+  readonly isDrawing: boolean;
+}
+
 /** Finds the drawing or the largest preview that Apple Notes keeps next to the original. */
-function readPreview(
-  accountFolders: ReadonlyArray<string>,
+export function readAppleNotePreview(
+  notesDbPath: string,
   attachmentId: string,
-): NotePicture | undefined {
+): NotePreview | undefined {
+  if (!SAFE_ID_PATTERN.test(attachmentId)) return undefined;
+  const accountFolders = listAccountFolders(notesDbPath);
   const drawings = accountFolders.flatMap((folder) => {
     const drawingsFolder = NodePath.join(folder, "FallbackImages");
     return ["", ".png", ".jpg", ".jpeg"].flatMap((ending) =>
@@ -57,7 +85,7 @@ function readPreview(
     );
   });
   const drawing = readPicture(pickNewest(drawings));
-  if (drawing !== undefined) return drawing;
+  if (drawing !== undefined) return { ...drawing, isDrawing: true };
   const sizeOf = (name: string) => {
     const [, width = "0", height = "0"] = PREVIEW_SIZE_PATTERN.exec(name) ?? [];
     return Number(width) * Number(height);
@@ -70,32 +98,33 @@ function readPreview(
         .map((name) => ({ size: sizeOf(name), path: NodePath.join(previews, name) }));
     })
     .toSorted((a, b) => b.size - a.size)[0];
-  return largest === undefined ? undefined : readPicture(pickNewest(listFiles(largest.path)));
+  if (largest === undefined) return undefined;
+  const preview = readPicture(pickNewest(listFiles(largest.path)));
+  return preview === undefined ? undefined : { ...preview, isDrawing: false };
 }
 
-function listOriginals(
-  notesDbPath: string,
-  accountFolders: ReadonlyArray<string>,
-  attachmentId: string,
-): Array<string> {
-  const mediaId = findNoteMediaId(notesDbPath, attachmentId);
-  if (mediaId === undefined || !SAFE_ID_PATTERN.test(mediaId)) return [];
-  return accountFolders.flatMap((folder) => listFiles(NodePath.join(folder, "Media", mediaId)));
+/** Reads the original that Apple Notes keeps in a folder of its own, as it was put in the note. */
+export function readAppleNoteOriginal(notesDbPath: string, mediaId: string): Buffer | undefined {
+  if (!SAFE_ID_PATTERN.test(mediaId)) return undefined;
+  const files = listAccountFolders(notesDbPath).flatMap((folder) =>
+    listFiles(NodePath.join(folder, "Media", mediaId)),
+  );
+  const original = pickNewest(files);
+  return original === undefined ? undefined : NodeFS.readFileSync(original);
 }
 
 /**
- * Reads a picture inside an Apple note. One that a window cannot show, such as a HEIC photo, is
- * replaced by the preview Apple Notes made of it.
+ * Reads a picture inside an Apple note. One that a window cannot show, such as a HEIC photo, or
+ * that cannot be read now, is replaced by the preview Apple Notes made of it.
  */
 export function readAppleNotePicture(
   notesDbPath: string,
   attachmentId: string,
 ): NotePicture | undefined {
-  if (!SAFE_ID_PATTERN.test(attachmentId)) return undefined;
-  const accountsFolder = NodePath.join(NodePath.dirname(notesDbPath), "Accounts");
-  const accountFolders = listNames(accountsFolder)
-    .map((name) => NodePath.join(accountsFolder, name))
-    .filter((path) => NodeFS.lstatSync(path).isDirectory());
-  const original = pickNewest(listOriginals(notesDbPath, accountFolders, attachmentId));
-  return readPicture(original) ?? readPreview(accountFolders, attachmentId);
+  const original = ifReachable(() => {
+    const mediaId = findNoteMediaIds(notesDbPath, [attachmentId]).get(attachmentId);
+    return mediaId === undefined ? undefined : readAppleNoteOriginal(notesDbPath, mediaId);
+  });
+  const picture = original === undefined ? undefined : readRasterPicture(original);
+  return picture ?? readAppleNotePreview(notesDbPath, attachmentId);
 }

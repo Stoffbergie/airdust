@@ -165,18 +165,30 @@ export function readAppleNotes(
   }
 }
 
-/** Finds the name of the folder in which Apple Notes keeps the original of an attachment. */
-export function findNoteMediaId(notesDbPath: string, attachmentId: string): string | undefined {
+/**
+ * Finds the names of the folders in which Apple Notes keeps the originals of attachments. One that
+ * has no original, such as a drawing, is not in the answer.
+ */
+export function findNoteMediaIds(
+  notesDbPath: string,
+  attachmentIds: ReadonlyArray<string>,
+): ReadonlyMap<string, string> {
+  const mediaIds = new Map<string, string>();
+  if (attachmentIds.length === 0) return mediaIds;
   const db = new DatabaseSync(notesDbPath, { readOnly: true, timeout: 2000 });
   try {
-    if (!readObjectColumns(db).has("ZMEDIA")) return undefined;
-    return sqlGet<{ readonly id: string }>(
-      db,
-      `SELECT m.ZIDENTIFIER AS id FROM ZICCLOUDSYNCINGOBJECT a
-       JOIN ZICCLOUDSYNCINGOBJECT m ON m.Z_PK = a.ZMEDIA
-       WHERE a.ZIDENTIFIER = ? AND coalesce(a.ZMARKEDFORDELETION, 0) = 0`,
-      attachmentId,
-    )?.id;
+    if (!readObjectColumns(db).has("ZMEDIA")) return mediaIds;
+    for (const attachmentId of attachmentIds) {
+      const media = sqlGet<{ readonly id: string }>(
+        db,
+        `SELECT m.ZIDENTIFIER AS id FROM ZICCLOUDSYNCINGOBJECT a
+         JOIN ZICCLOUDSYNCINGOBJECT m ON m.Z_PK = a.ZMEDIA
+         WHERE a.ZIDENTIFIER = ? AND coalesce(a.ZMARKEDFORDELETION, 0) = 0`,
+        attachmentId,
+      );
+      if (media !== undefined) mediaIds.set(attachmentId, media.id);
+    }
+    return mediaIds;
   } finally {
     db.close();
   }

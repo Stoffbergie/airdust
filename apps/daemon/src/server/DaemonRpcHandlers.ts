@@ -14,7 +14,6 @@ import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
 import { sqlAll } from "../store/queryRows.ts";
 import type { SearchLane } from "../store/SearchLane.ts";
 import type { SnapshotParts } from "../store/SnapshotParts.ts";
-import { querySnoozeContext } from "../store/SnoozeContextQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { type LiveSyncState, queryWorkspaceSnapshot } from "../store/WorkspaceSnapshotQuery.ts";
 import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
@@ -24,6 +23,7 @@ import type { Connectivity } from "./Connectivity.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
 import { MAIL_RPC_HANDLERS, reportStaged } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
+import { NOTE_RPC_HANDLERS } from "./noteRpcHandlers.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
 import { optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
@@ -81,11 +81,6 @@ const RPC_TABLE: Record<string, RpcHandler> = {
       nowMs: ctx.nowMs(),
       useUtc: ctx.mode === "local-fixtures",
     }) ?? null,
-  "inbox.snoozeContext": (ctx) =>
-    querySnoozeContext(ctx.store.db, {
-      nowMs: ctx.nowMs(),
-      useUtc: ctx.mode === "local-fixtures",
-    }),
   "mail.getDetail": (ctx, p) =>
     queryMailThreadWithReplyTargets(ctx.store, str(p, "inboxId"), ctx.nowMs()) ?? null,
   "drafts.update": (ctx, p) => {
@@ -126,6 +121,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
   ...CHAT_RPC_HANDLERS,
   ...CALENDAR_RPC_HANDLERS,
   ...REMINDER_RPC_HANDLERS,
+  ...NOTE_RPC_HANDLERS,
   ...OPEN_ITEM_RPC_HANDLERS,
   ...MAIL_RPC_HANDLERS,
 };
