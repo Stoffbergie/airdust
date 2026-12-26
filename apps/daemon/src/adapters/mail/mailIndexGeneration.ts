@@ -13,7 +13,11 @@ import {
 } from "./envelopeReader.ts";
 import { readMailCursor, writeMailCursor } from "./mailCursors.ts";
 import { isNumberedMessageId, type StoredMailIdentity } from "./mailIdentity.ts";
-import { inboxIdOfThread, makeThreadAndInboxIds } from "./mailSyncHelpers.ts";
+import {
+  inboxIdOfThread,
+  makeThreadAndInboxIds,
+  migrateConversationThreadRefs,
+} from "./mailSyncHelpers.ts";
 import type { StoredMailRow } from "./mailSyncPlan.ts";
 
 /** Tells two index files apart, so a rebuilt index is noticed even at the same path. */
@@ -279,6 +283,7 @@ export function restoreMovedConversation(
          WHERE json_extract(payload_json, '$.inboxId') = ?`,
       )
       .run(inboxId, previousId);
+    migrateConversationThreadRefs(store, previousId, inboxId);
   }
 }
 

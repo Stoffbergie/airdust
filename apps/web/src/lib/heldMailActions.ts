@@ -146,6 +146,7 @@ export async function putBackMail(
 type TakenOutMail =
   | { readonly kind: "email"; readonly email: SavedEmail }
   | { readonly kind: "reminder"; readonly reminderId: string }
+  | { readonly kind: "draft"; readonly inboxId: string }
   | { readonly kind: "mail" };
 
 /**
@@ -156,13 +157,16 @@ async function takeOutToEdit(
   outboxId: string,
   options?: { readonly useRememberedBox?: boolean },
 ): Promise<TakenOutMail | undefined> {
-  const { mail, mayHaveBeenSent } = await callDaemonRpc<{
+  const { mail, mayHaveBeenSent, reopenedDraftInboxId } = await callDaemonRpc<{
     readonly mail?: CancelledMail;
     readonly mayHaveBeenSent: boolean;
+    readonly reopenedDraftInboxId?: string;
   }>("outbox.edit", { outboxId });
   if (mail === undefined) {
     if (mayHaveBeenSent) toast(MAY_HAVE_BEEN_SENT);
-    return undefined;
+    return reopenedDraftInboxId === undefined
+      ? undefined
+      : { kind: "draft", inboxId: reopenedDraftInboxId };
   }
   const reminderTarget =
     options?.useRememberedBox === true
@@ -192,31 +196,47 @@ async function removeUnsent(mail: UnsentMail): Promise<() => Promise<unknown> | 
   return () => callDaemonRpc("outbox.restore", { outboxId });
 }
 
-async function openEditedUnsent(ctx: WorkspaceActionContext, mail: UnsentMail): Promise<void> {
+function openMailIfStillHere(
+  ctx: WorkspaceActionContext,
+  inboxId: string | undefined,
+  hasMovedOn: () => boolean,
+): void {
+  if (inboxId !== undefined && !hasMovedOn()) ctx.openMail(inboxId);
+}
+
+async function openEditedUnsent(
+  ctx: WorkspaceActionContext,
+  mail: UnsentMail,
+  hasMovedOn: () => boolean,
+): Promise<void> {
   const { held } = mail;
   const taken = held && (await takeOutToEdit(held.id, { useRememberedBox: true }));
   if (taken?.kind === "email") {
     ctx.openCompose(taken.email);
     return;
   }
+  if (taken?.kind === "draft") {
+    openMailIfStillHere(ctx, taken.inboxId, hasMovedOn);
+    return;
+  }
   if (taken?.kind === "reminder") {
-    if (!ctx.openReminderDraft(taken.reminderId) && mail.inboxId !== undefined) {
-      ctx.openMail(mail.inboxId);
-    }
+    if (!ctx.openReminderDraft(taken.reminderId))
+      openMailIfStillHere(ctx, mail.inboxId, hasMovedOn);
     return;
   }
   if (mail.email !== undefined) ctx.openCompose(mail.email);
   else if (held === undefined && mail.reminderId !== undefined) {
     await openUnsentReminderReply(ctx, mail);
-  } else if (mail.inboxId !== undefined) ctx.openMail(mail.inboxId);
+  } else openMailIfStillHere(ctx, mail.inboxId, hasMovedOn);
 }
 
 function createUnsentMailActions(ctx: WorkspaceActionContext) {
   return {
     editUnsentMail: (mail: UnsentMail): Promise<void> =>
       editOnce(mail.id, async () => {
+        const hasMovedOn = ctx.watchOpenings();
         try {
-          await openEditedUnsent(ctx, mail);
+          await openEditedUnsent(ctx, mail, hasMovedOn);
         } catch (err) {
           toastRpcError(err, "Could not open this message");
         }
@@ -284,9 +304,11 @@ export function createHeldMailActions(
     },
     editHeldMail: (outboxId: string, inboxId?: string): Promise<void> =>
       editOnce(outboxId, async () => {
+        const hasMovedOn = ctx.watchOpenings();
         try {
           const taken = await takeOutToEdit(outboxId);
           if (taken?.kind === "email") ctx.openCompose(taken.email);
+          else if (taken?.kind === "draft" && !hasMovedOn()) ctx.openMail(taken.inboxId);
         } catch (err) {
           toastRpcError(err, "Could not open this message");
         }

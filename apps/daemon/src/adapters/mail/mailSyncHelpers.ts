@@ -155,6 +155,35 @@ export function inboxIdOfThread(threadId: string): string {
   return threadId.replace(/:conv-([^:]+)$/, ":$1");
 }
 
+function threadIdOfInboxId(inboxId: string): string {
+  return inboxId.includes(":")
+    ? inboxId.replace(/:([^:]+)$/, ":conv-$1")
+    : inboxId.replace(/^mail-/, "mail-conv-");
+}
+
+/** Moves queued draft replies and pending drafts to a conversation's new thread id after rebuild. */
+export function migrateConversationThreadRefs(
+  store: StoreDb,
+  previousInboxId: string,
+  nextInboxId: string,
+): void {
+  const prevThreadId = threadIdOfInboxId(previousInboxId);
+  const nextThreadId = threadIdOfInboxId(nextInboxId);
+  if (prevThreadId === nextThreadId) return;
+  store.db
+    .prepare(
+      `UPDATE outbox SET payload_json = json_set(payload_json, '$.threadId', ?)
+       WHERE json_extract(payload_json, '$.threadId') = ?`,
+    )
+    .run(nextThreadId, prevThreadId);
+  store.db
+    .prepare(
+      `UPDATE drafts SET reply_json = json_set(reply_json, '$.threadId', ?)
+       WHERE json_extract(reply_json, '$.threadId') = ?`,
+    )
+    .run(nextThreadId, prevThreadId);
+}
+
 const PERSONAL_MAIL_DOMAINS = new Set([
   "gmail.com",
   "googlemail.com",

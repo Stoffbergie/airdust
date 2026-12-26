@@ -3,12 +3,6 @@ import type { CalendarWindow } from "../adapters/calendar/eventKitSync.ts";
 import type { ChatConnectResult } from "../adapters/chatSyncCoordinator.ts";
 import type { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
 import { queryMailThreadWithReplyTargets } from "../outbox/replyContext.ts";
-import {
-  createLocalAgentDraft,
-  hasDraftChanged,
-  stageApproveAgentDraft,
-  updateAgentDraft,
-} from "../store/DraftMutations.ts";
 import { wakeDueSnoozedItems } from "../store/InboxMutations.ts";
 import { queryHoverPeek } from "../store/InboxPeekQuery.ts";
 import { sqlAll } from "../store/queryRows.ts";
@@ -20,13 +14,14 @@ import { ADMIN_RPC_HANDLERS } from "./adminRpcHandlers.ts";
 import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
 import type { Connectivity } from "./Connectivity.ts";
+import { DRAFT_RPC_HANDLERS } from "./draftRpcHandlers.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
-import { MAIL_RPC_HANDLERS, reportStaged } from "./mailRpcHandlers.ts";
+import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
 import { NOTE_RPC_HANDLERS } from "./noteRpcHandlers.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
-import { optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
+import { optStr, str } from "./rpcHelpers.ts";
 
 /** Context passed into the daemon RPC method dispatcher. */
 export interface DaemonRpcContext {
@@ -58,11 +53,6 @@ export interface DaemonRpcContext {
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
-function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown {
-  ctx.onMutate();
-  return result;
-}
-
 const RPC_TABLE: Record<string, RpcHandler> = {
   "workspace.snapshot": (ctx, { heldTags }) => {
     const now = ctx.nowMs();
@@ -86,40 +76,7 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     }) ?? null,
   "mail.getDetail": (ctx, p) =>
     queryMailThreadWithReplyTargets(ctx.store, str(p, "inboxId"), ctx.nowMs()) ?? null,
-  "drafts.update": (ctx, p) => {
-    updateAgentDraft(ctx.store, {
-      inboxId: str(p, "inboxId"),
-      closingText: optStr(p, "closingText"),
-      toggleClaimId: optStr(p, "toggleClaimId"),
-      removeToEmail: optStr(p, "removeToEmail"),
-      addToRecipient:
-        typeof p["addToRecipient"] === "object" && p["addToRecipient"] !== null
-          ? (p["addToRecipient"] as { readonly name: string; readonly email: string })
-          : undefined,
-    });
-    return mutate(ctx);
-  },
-  "drafts.stageApprove": (ctx, p) => {
-    const inboxId = str(p, "inboxId");
-    const shownText = optStr(p, "shownText");
-    if (shownText !== undefined && hasDraftChanged(ctx.store, inboxId, shownText)) {
-      return { state: "changed" };
-    }
-    const res = stageApproveAgentDraft(ctx.store, inboxId);
-    return res === undefined ? mutate(ctx, null) : reportStaged(ctx, res);
-  },
-  "drafts.createLocal": (ctx, p) => {
-    const acc = resolveMailAccount(ctx.store, p);
-    return mutate(ctx, {
-      inboxId: createLocalAgentDraft(ctx.store, {
-        target: str(p, "target"),
-        subject: str(p, "subject"),
-        body: str(p, "body"),
-        accountId: acc.accountId,
-        accountAddress: acc.accountAddress,
-      }),
-    });
-  },
+  ...DRAFT_RPC_HANDLERS,
   ...ADMIN_RPC_HANDLERS,
   ...CHAT_RPC_HANDLERS,
   ...CALENDAR_RPC_HANDLERS,

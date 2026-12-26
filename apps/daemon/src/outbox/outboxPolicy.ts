@@ -1,6 +1,6 @@
 import type { WrittenText } from "@airdust/contracts";
 import { requireMailAddresses } from "@airdust/shared/mailAddresses";
-import { readPlainText } from "@airdust/shared/writtenText";
+import { joinWritten, readPlainText } from "@airdust/shared/writtenText";
 
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -212,6 +212,14 @@ function buildApprovedMailDraftPayload(
   );
   const closing = typeof row.payload["closingText"] === "string" ? row.payload["closingText"] : "";
   const bodyText = [...paragraphs, ...(closing.length > 0 ? [closing] : [])].join("\n\n");
+  const closingWritten = readWritten(row.payload["closingWritten"]);
+  const written =
+    closingWritten === undefined
+      ? readPlainText(bodyText)
+      : joinWritten([
+          ...(paragraphs.length > 0 ? [readPlainText(paragraphs.join("\n\n"))] : []),
+          closingWritten,
+        ]);
   return {
     outboxId: row.id,
     from,
@@ -219,11 +227,12 @@ function buildApprovedMailDraftPayload(
     cc: draftAddresses("ccJson"),
     subject: typeof row.payload["subject"] === "string" ? row.payload["subject"] : "",
     bodyText,
-    written: readPlainText(bodyText),
+    written,
     messageId,
     inReplyTo: payloadText(row, "inReplyTo") || undefined,
     references: payloadText(row, "references") || undefined,
     quote: parseOutgoingFiles([row.payload["original"]])[0],
+    signature: parseOutgoingFiles([row.payload["signature"]])[0],
   };
 }
 

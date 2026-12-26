@@ -1,0 +1,65 @@
+import { signMail } from "../outbox/mailSignature.ts";
+import { readWritten } from "../outbox/writtenContent.ts";
+import {
+  createLocalAgentDraft,
+  hasDraftChanged,
+  stageApproveAgentDraft,
+  updateAgentDraft,
+} from "../store/DraftMutations.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { reportStaged } from "./mailRpcHandlers.ts";
+import { optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
+
+type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+
+function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown {
+  ctx.onMutate();
+  return result;
+}
+
+/** RPC handlers for editing, approving and creating local agent drafts. */
+export const DRAFT_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "drafts.update": (ctx, p) => {
+    updateAgentDraft(ctx.store, {
+      inboxId: str(p, "inboxId"),
+      closingText: optStr(p, "closingText"),
+      closingWritten:
+        "closingWritten" in p ? (readWritten(p["closingWritten"]) ?? null) : undefined,
+      withSignature: typeof p["withSignature"] === "boolean" ? p["withSignature"] : undefined,
+      toggleClaimId: optStr(p, "toggleClaimId"),
+      removeToEmail: optStr(p, "removeToEmail"),
+      addToRecipient:
+        typeof p["addToRecipient"] === "object" && p["addToRecipient"] !== null
+          ? (p["addToRecipient"] as { readonly name: string; readonly email: string })
+          : undefined,
+    });
+    return mutate(ctx);
+  },
+  "drafts.stageApprove": (ctx, p) => {
+    const inboxId = str(p, "inboxId");
+    const shownText = optStr(p, "shownText");
+    const closingWritten = readWritten(p["closingWritten"]);
+    if (shownText !== undefined && hasDraftChanged(ctx.store, inboxId, shownText, closingWritten)) {
+      return { state: "changed" };
+    }
+    const withSignature = typeof p["withSignature"] === "boolean" ? p["withSignature"] : undefined;
+    const res = stageApproveAgentDraft(ctx.store, inboxId, {
+      sign: (accountId) => signMail(ctx, accountId, p["withSignature"]),
+      closingWritten,
+      withSignature,
+    });
+    return res === undefined ? mutate(ctx, null) : reportStaged(ctx, res);
+  },
+  "drafts.createLocal": (ctx, p) => {
+    const acc = resolveMailAccount(ctx.store, p);
+    return mutate(ctx, {
+      inboxId: createLocalAgentDraft(ctx.store, {
+        target: str(p, "target"),
+        subject: str(p, "subject"),
+        body: str(p, "body"),
+        accountId: acc.accountId,
+        accountAddress: acc.accountAddress,
+      }),
+    });
+  },
+};

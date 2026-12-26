@@ -1,5 +1,5 @@
 import { ArrowUp, Bold, Italic, List, type LucideIcon, Underline } from "lucide-react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { useIsOffline } from "../lib/networkContext.ts";
 import type { PickedFile } from "../lib/outgoingFiles.ts";
@@ -29,9 +29,12 @@ export interface ComposerBarProps {
   readonly canSend: boolean;
   /** The account the message goes out from, whose files can be sent again. */
   readonly accountId: string | undefined;
+  readonly isDisabled?: boolean | undefined;
   readonly onAttachFiles?: ((files: ReadonlyArray<PickedFile>) => void) | undefined;
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSend: () => void;
+  /** Replaces the send button when another set of actions belongs in its place. */
+  readonly actions?: ReactNode;
 }
 
 function sendButtonLabel(allowSend: boolean, isOffline: boolean): string {
@@ -58,33 +61,39 @@ function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onS
 
 /** The bar under every message: files, formatting, links and send. Its box is a size container. */
 export function ComposerBar(props: ComposerBarProps) {
-  const { boxRef, onAttachFiles, onEnableSend } = props;
+  const { boxRef, isDisabled = false, onAttachFiles, onEnableSend } = props;
   const active = useActiveFormats(boxRef);
   const hasInsertTools = onAttachFiles !== undefined;
   return (
     <div
       role="toolbar"
       aria-label="Message tools"
-      className="flex flex-wrap items-center gap-0.5 px-2 pb-2"
+      className="flex shrink-0 flex-wrap items-center gap-0.5 px-2 pb-2"
     >
-      {onAttachFiles !== undefined && (
-        <ComposerAttachMenu boxRef={boxRef} accountId={props.accountId} onAttach={onAttachFiles} />
-      )}
-      {hasInsertTools && (
-        <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
-      )}
-      {FORMAT_TOOLS.map(({ format, label, icon, shortcut }) => (
-        <ComposerTool
-          key={format}
-          label={label}
-          shortcut={shortcut}
-          icon={icon}
-          isActive={active[format]}
-          aria-pressed={active[format]}
-          onClick={() => toggleFormat(boxRef.current, format)}
-        />
-      ))}
-      <ComposerLinkTool boxRef={boxRef} />
+      <fieldset disabled={isDisabled} className="contents">
+        {onAttachFiles !== undefined && (
+          <ComposerAttachMenu
+            boxRef={boxRef}
+            accountId={props.accountId}
+            onAttach={onAttachFiles}
+          />
+        )}
+        {hasInsertTools && (
+          <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
+        )}
+        {FORMAT_TOOLS.map(({ format, label, icon, shortcut }) => (
+          <ComposerTool
+            key={format}
+            label={label}
+            shortcut={shortcut}
+            icon={icon}
+            isActive={active[format]}
+            aria-pressed={active[format]}
+            onClick={() => toggleFormat(boxRef.current, format)}
+          />
+        ))}
+        <ComposerLinkTool boxRef={boxRef} />
+      </fieldset>
       <span className="flex-1" />
       {!props.allowSend && onEnableSend !== undefined && (
         <button
@@ -96,7 +105,7 @@ export function ComposerBar(props: ComposerBarProps) {
           Turn on sending
         </button>
       )}
-      <SendButton {...props} />
+      {props.actions ?? <SendButton {...props} />}
     </div>
   );
 }

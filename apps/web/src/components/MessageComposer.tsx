@@ -34,18 +34,23 @@ export interface MessageComposerProps {
   readonly sendKey: SendKey;
   readonly allowSend: boolean;
   readonly canSend: boolean;
+  readonly isDisabled?: boolean | undefined;
   readonly onSend: () => void;
   readonly onEnableSend?: (() => void) | undefined;
   /** Left out where files cannot be sent. */
   readonly files?: ComposerFiles | undefined;
   /** Shown above the text, such as who gets it. */
   readonly top?: ReactNode;
+  /** Shown inside the scrolling text area above the editable text. */
+  readonly aboveText?: ReactNode;
   /** Shown under the text, such as a signature. */
   readonly below?: ReactNode;
+  /** Replaces the send button when another set of actions belongs in its place. */
+  readonly actions?: ReactNode;
 }
 
 function handleTextKey(event: KeyboardEvent, props: MessageComposerProps): void {
-  if (event.nativeEvent.isComposing) return;
+  if (props.isDisabled === true || event.nativeEvent.isComposing) return;
   const isMail = props.sendKey === "modifier-enter";
   if (event.key === "Escape" && isMail) props.boxRef.current?.blur();
   if (event.key !== "Enter") return;
@@ -67,43 +72,49 @@ export function MessageComposer(props: MessageComposerProps) {
   return (
     <div
       ref={areaRef}
-      className="@container overflow-hidden rounded-[16px] bg-[var(--composer-bg)] shadow-[0_0_0_1px_var(--composer-border),var(--shadow-chip)] transition-shadow focus-within:shadow-[0_0_0_1.5px_var(--color-ink-muted),var(--shadow-chip)]"
+      className="@container flex max-h-full min-h-0 flex-col overflow-hidden rounded-[16px] bg-[var(--composer-bg)] shadow-[0_0_0_1px_var(--composer-border),var(--shadow-chip)] transition-shadow focus-within:shadow-[0_0_0_1.5px_var(--color-ink-muted),var(--shadow-chip)]"
       {...(files !== undefined && fileDropHandlers(files.onAttach))}
     >
-      {props.top}
-      <div
-        className="max-h-[240px] overflow-y-auto"
-        onKeyDown={(event) => handleTextKey(event, props)}
-      >
-        <ComposerTextBox
-          key={props.messageKey}
-          takesFiles={files !== undefined}
-          boxRef={boxRef}
-          label={props.label}
-          placeholder={props.placeholder}
-          written={props.written}
-          onChange={props.onChange}
-          className="px-4 pt-2.5 pb-3"
-        />
-      </div>
-      <div className="px-4 pb-3 empty:hidden">
-        {props.below}
-        {files !== undefined && (files.attached.length > 0 || files.isAttaching) && (
-          <AttachedFilesRow
-            files={files.attached}
-            isAttaching={files.isAttaching}
-            onChange={files.onChange}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {props.top}
+        <div
+          className="max-h-[240px] overflow-y-auto"
+          onKeyDown={(event) => handleTextKey(event, props)}
+        >
+          {props.aboveText}
+          <ComposerTextBox
+            key={props.messageKey}
+            takesFiles={files !== undefined}
+            isDisabled={props.isDisabled}
+            boxRef={boxRef}
+            label={props.label}
+            placeholder={props.placeholder}
+            written={props.written}
+            onChange={props.onChange}
+            className="px-4 pt-2.5 pb-3"
           />
-        )}
+        </div>
+        <div className="px-4 pb-3 empty:hidden">
+          {props.below}
+          {files !== undefined && (files.attached.length > 0 || files.isAttaching) && (
+            <AttachedFilesRow
+              files={files.attached}
+              isAttaching={files.isAttaching}
+              onChange={files.onChange}
+            />
+          )}
+        </div>
       </div>
       <ComposerBar
         boxRef={boxRef}
         allowSend={props.allowSend}
         canSend={props.canSend}
         accountId={props.accountId}
+        isDisabled={props.isDisabled}
         onAttachFiles={files?.onAttach}
         onEnableSend={props.onEnableSend}
         onSend={props.onSend}
+        actions={props.actions}
       />
     </div>
   );

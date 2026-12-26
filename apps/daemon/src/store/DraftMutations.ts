@@ -1,84 +1,53 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off cryptoRandomUUID:off
 import * as NodeCrypto from "node:crypto";
-import * as NodePath from "node:path";
 
-import { requireMailAddresses, withoutAddresses } from "@airdust/shared/mailAddresses";
-import { isSameShownMessage } from "@airdust/shared/mailMessageId";
+import type { WrittenText } from "@airdust/contracts";
 
-import { readMailByMessageId } from "../adapters/mail/mailFolderEnvelope.ts";
-import { shownFolderMessageId } from "../adapters/mail/mailIdentity.ts";
-import { saveQuote } from "../outbox/originalMail.ts";
+import type { SignedMail } from "../outbox/mailSignature.ts";
+import { readWritten } from "../outbox/writtenContent.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
-import type { DraftReplyLink } from "./AgentReplyDraft.ts";
 import { takeBackUnsentMail } from "./draftApprovals.ts";
 import { insertDraftInboxRow } from "./draftInboxRow.ts";
+import {
+  type ApprovableDraftRow,
+  approvedDraftPayload,
+  assertDraftRecipients,
+  buildChatDraftWritten,
+  buildDraftReplyPayload,
+  type EditableDraftRow,
+  findMailConversationInboxId,
+  patchDraftRecipients,
+} from "./draftReplyPayload.ts";
 import { setInboxItemState } from "./InboxMutations.ts";
 import { parseJsonSafe, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
-interface DraftRow {
-  readonly id: string;
-  readonly closing_text: string;
-  readonly claims_json: string;
-  readonly to_json: string;
+function toSignatureFlag(value: boolean | undefined): number | null {
+  if (value === undefined) return null;
+  return value ? 1 : 0;
 }
 
-function patchDraftRecipients(
-  toJson: string,
-  removeToEmail?: string,
-  addToRecipient?: { readonly name: string; readonly email: string },
-): string {
-  let toList = parseJsonSafe<
-    Array<{
-      readonly name: string;
-      readonly email: string;
-      readonly initials: string;
-      readonly tint: string;
-      readonly knownCorrespondent: boolean;
-    }>
-  >(toJson, []);
-  if (removeToEmail !== undefined) {
-    toList = toList.filter((r) => r.email !== removeToEmail);
-  }
-  if (addToRecipient !== undefined) {
-    const added = requireMailAddresses(addToRecipient.email);
-    if (added.length === 0) throw new Error("Add at least one recipient");
-    const present = toList.map((r) => r.email);
-    for (const { name, address } of withoutAddresses(added, present)) {
-      const shownName = name || address;
-      const initials = shownName.slice(0, 2).toUpperCase();
-      toList.push({
-        name: shownName,
-        email: address,
-        initials,
-        tint: "b",
-        knownCorrespondent: true,
-      });
-    }
-  }
-  return JSON.stringify(toList);
+function serializeClosingWritten(
+  current: string | null,
+  closingText: string | undefined,
+  closingWritten: WrittenText | null | undefined,
+): string | null {
+  if (closingWritten === null) return null;
+  if (closingWritten !== undefined) return JSON.stringify(closingWritten);
+  return closingText !== undefined ? null : current;
 }
 
-/** Updates an existing agent draft's closing text, claim state, or recipients. */
-export function updateAgentDraft(
-  store: StoreDb,
-  options: {
-    readonly inboxId: string;
-    readonly closingText?: string | undefined;
-    readonly toggleClaimId?: string | undefined;
-    readonly removeToEmail?: string | undefined;
-    readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
-  },
-): void {
-  const row = sqlGet<DraftRow>(
-    store.db,
-    `SELECT id, closing_text, claims_json, to_json FROM drafts
-     WHERE inbox_id = ? AND state = 'pending_review'`,
-    options.inboxId,
-  );
-  if (row === undefined) {
-    throw new Error("This draft was already approved or discarded");
-  }
+interface UpdateDraftOptions {
+  readonly inboxId: string;
+  readonly closingText?: string | undefined;
+  readonly closingWritten?: WrittenText | null | undefined;
+  readonly withSignature?: boolean | undefined;
+  readonly toggleClaimId?: string | undefined;
+  readonly removeToEmail?: string | undefined;
+  readonly addToRecipient?: { readonly name: string; readonly email: string } | undefined;
+}
+
+function toggleDraftClaims(claimsJson: string, toggleClaimId?: string): string {
   const claims = parseJsonSafe<
     Array<{
       readonly id: string;
@@ -86,57 +55,53 @@ export function updateAgentDraft(
       readonly reason: string;
       readonly removed: boolean;
     }>
-  >(row.claims_json, []).map((c) =>
-    c.id === options.toggleClaimId ? { ...c, removed: !c.removed } : c,
+  >(claimsJson, []);
+  return JSON.stringify(
+    claims.map((c) => (c.id === toggleClaimId ? { ...c, removed: !c.removed } : c)),
   );
+}
+
+/** Updates an existing agent draft's closing text, claim state, signature choice, or recipients. */
+export function updateAgentDraft(store: StoreDb, options: UpdateDraftOptions): void {
+  const row = sqlGet<EditableDraftRow>(
+    store.db,
+    `SELECT id, agent_id, account_id, kind, closing_text, closing_written_json, with_signature,
+            claims_json, to_json
+     FROM drafts WHERE inbox_id = ? AND state = 'pending_review'`,
+    options.inboxId,
+  );
+  if (row === undefined) {
+    throw new Error("This draft was already approved or discarded");
+  }
   const nextToJson = patchDraftRecipients(
-    row.to_json,
+    store,
+    row,
     options.removeToEmail,
     options.addToRecipient,
   );
+  const nextWrittenJson = serializeClosingWritten(
+    row.closing_written_json,
+    options.closingText,
+    options.closingWritten,
+  );
+  const nextWithSignature = toSignatureFlag(options.withSignature) ?? row.with_signature;
   store.db
     .prepare(
-      `UPDATE drafts SET closing_text = ?, claims_json = ?, to_json = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE drafts
+       SET closing_text = ?, closing_written_json = ?, with_signature = ?, claims_json = ?,
+           to_json = ?, updated_at = ?
+       WHERE id = ?`,
     )
     .run(
       options.closingText ?? row.closing_text,
-      JSON.stringify(claims),
+      nextWrittenJson,
+      nextWithSignature,
+      toggleDraftClaims(row.claims_json, options.toggleClaimId),
       nextToJson,
       Date.now(),
       row.id,
     );
   store.bumpRevision();
-}
-
-interface ApprovableDraftRow {
-  readonly id: string;
-  readonly inbox_id: string;
-  readonly kind: string;
-  readonly account_id: string;
-  readonly account_address: string;
-  readonly subject: string;
-  readonly draft_ref: string;
-  readonly channel_id: string | null;
-  readonly channel_name: string | null;
-  readonly to_json: string;
-  readonly cc_json: string;
-  readonly body_paragraphs_json: string;
-  readonly closing_text: string;
-  readonly claims_json: string;
-  readonly attachments_json: string;
-  readonly reply_json: string | null;
-  readonly state: string;
-  readonly inbox_state: string | null;
-  readonly is_agent_revoked: number;
-}
-
-function assertDraftRecipients(row: ApprovableDraftRow): void {
-  const readAddresses = (json: string) => {
-    const entries = parseJsonSafe<Array<{ readonly email: string }>>(json, []);
-    return requireMailAddresses(entries.map(({ email }) => email).join(", "));
-  };
-  if (readAddresses(row.to_json).length === 0) throw new Error("Add at least one recipient");
-  readAddresses(row.cc_json);
 }
 
 function prepareApproval(store: StoreDb, row: ApprovableDraftRow): void {
@@ -151,63 +116,74 @@ function prepareApproval(store: StoreDb, row: ApprovableDraftRow): void {
 }
 
 /** Whether a draft that waits for approval says something else than the text a window shows. */
-export function hasDraftChanged(store: StoreDb, inboxId: string, shownText: string): boolean {
-  const changed = sqlGet(
+export function hasDraftChanged(
+  store: StoreDb,
+  inboxId: string,
+  shownText: string,
+  shownWritten?: WrittenText,
+): boolean {
+  const row = sqlGet<{
+    readonly closing_text: string;
+    readonly closing_written_json: string | null;
+  }>(
     store.db,
-    `SELECT 1 FROM drafts WHERE inbox_id = ? AND state = 'pending_review' AND closing_text <> ?`,
+    `SELECT closing_text, closing_written_json FROM drafts
+     WHERE inbox_id = ? AND state = 'pending_review'`,
     inboxId,
-    shownText,
   );
-  return changed !== undefined;
+  if (row === undefined) return false;
+  if (row.closing_text !== shownText) return true;
+  const savedWritten = readWritten(parseJsonSafe(row.closing_written_json, undefined));
+  return JSON.stringify(savedWritten ?? null) !== JSON.stringify(shownWritten ?? null);
 }
 
-function approvedDraftPayload(row: ApprovableDraftRow, inboxId: string) {
-  const domain = row.account_address.includes("@")
-    ? row.account_address.split("@")[1]?.replace(/[^a-zA-Z0-9.-]/g, "") || "airdust.local"
-    : "airdust.local";
-  const messageId =
-    row.kind === "mail" ? `<airdust-${NodeCrypto.randomUUID()}@${domain}>` : undefined;
-  return {
-    draftId: row.id,
-    kind: row.kind,
+interface ApproveDraftOptions {
+  readonly sign?: (accountId: string) => SignedMail;
+  readonly closingWritten?: WrittenText | undefined;
+  readonly withSignature?: boolean | undefined;
+}
+
+function queryApprovableDraft(store: StoreDb, inboxId: string): ApprovableDraftRow | undefined {
+  return sqlGet<ApprovableDraftRow>(
+    store.db,
+    `SELECT id, inbox_id, kind, account_id, account_address, subject, draft_ref, channel_id, channel_name,
+            to_json, cc_json, body_paragraphs_json, closing_text, closing_written_json, claims_json,
+            attachments_json, reply_json, state,
+            (SELECT i.state FROM inbox_items i WHERE i.id = d.inbox_id) AS inbox_state,
+            (SELECT i.thread_id FROM inbox_items i WHERE i.id = d.inbox_id) AS inbox_thread_id,
+            ${IS_WRITER_REVOKED} AS is_agent_revoked
+     FROM drafts d WHERE inbox_id = ?`,
     inboxId,
-    subject: row.subject,
-    messageId,
-    channelId: row.channel_id ?? undefined,
-    channelName: row.channel_name ?? undefined,
-    toJson: row.to_json,
-    ccJson: row.cc_json,
-    bodyParagraphsJson: row.body_paragraphs_json,
-    closingText: row.closing_text,
-    attachmentsJson: row.attachments_json,
-  };
+  );
 }
 
-/** Quotes the answered mail, also when Apple Mail gave it another number since the draft. */
-function saveAnsweredQuote(store: StoreDb, reply: DraftReplyLink) {
-  const { answeredItemId, inReplyTo } = reply;
-  const dataDir = NodePath.dirname(store.dbPath);
-  const quote = saveQuote(store, dataDir, answeredItemId);
-  if (quote !== undefined || inReplyTo === undefined) return quote;
-  const copyIds = readMailByMessageId(inReplyTo)
-    .map(shownFolderMessageId)
-    .filter((id) => isSameShownMessage(id, answeredItemId));
-  for (const id of copyIds) {
-    const copyQuote = saveQuote(store, dataDir, id);
-    if (copyQuote !== undefined) return copyQuote;
-  }
-  return undefined;
-}
-
-/** What makes an approved draft go out as a reply, below the mail it answers. */
-function buildReplyPayload(store: StoreDb, replyJson: string | null) {
-  const reply = parseJsonSafe<DraftReplyLink | undefined>(replyJson, undefined);
-  if (reply === undefined) return {};
-  return {
-    inReplyTo: reply.inReplyTo,
-    references: reply.references,
-    original: saveAnsweredQuote(store, reply),
+function buildApprovedOutboxPayload(
+  store: StoreDb,
+  row: ApprovableDraftRow,
+  inboxId: string,
+  options?: ApproveDraftOptions,
+) {
+  const { payload: replyPayload, reply } = buildDraftReplyPayload(
+    store,
+    row.account_id,
+    row.reply_json,
+    row.inbox_thread_id,
+  );
+  const signed = row.kind === "mail" && options?.sign ? options.sign(row.account_id) : {};
+  const closingWritten =
+    readWritten(parseJsonSafe(row.closing_written_json, undefined)) ?? options?.closingWritten;
+  const chatWritten =
+    row.kind === "chat"
+      ? buildChatDraftWritten(row.body_paragraphs_json, closingWritten)
+      : undefined;
+  const payload = {
+    ...approvedDraftPayload(row, inboxId),
+    ...(closingWritten === undefined ? {} : { closingWritten }),
+    ...(chatWritten === undefined ? {} : { written: chatWritten }),
+    ...replyPayload,
+    ...signed,
   };
+  return { payload, threadId: replyPayload.threadId, reply };
 }
 
 /**
@@ -217,44 +193,41 @@ function buildReplyPayload(store: StoreDb, replyJson: string | null) {
 export function stageApproveAgentDraft(
   store: StoreDb,
   inboxId: string,
-): { readonly outboxId: string; readonly state: string } | undefined {
+  options?: ApproveDraftOptions,
+):
+  | { readonly outboxId: string; readonly state: string; readonly mailInboxId?: string }
+  | undefined {
   return store.transaction(() => {
-    const row = sqlGet<ApprovableDraftRow>(
-      store.db,
-      `SELECT id, inbox_id, kind, account_id, account_address, subject, draft_ref, channel_id, channel_name,
-              to_json, cc_json, body_paragraphs_json, closing_text, claims_json, attachments_json, reply_json, state,
-              (SELECT i.state FROM inbox_items i WHERE i.id = d.inbox_id) AS inbox_state,
-              ${IS_WRITER_REVOKED} AS is_agent_revoked
-       FROM drafts d WHERE inbox_id = ?`,
-      inboxId,
-    );
-    if (row === undefined || row.state !== "pending_review") {
-      return undefined;
-    }
+    const row = queryApprovableDraft(store, inboxId);
+    if (row === undefined || row.state !== "pending_review") return undefined;
     prepareApproval(store, row);
     const updated = store.db
       .prepare(
-        `UPDATE drafts SET state = 'approved', updated_at = ? WHERE id = ? AND state = 'pending_review'`,
+        `UPDATE drafts SET state = 'approved',
+           with_signature = coalesce(?, with_signature), updated_at = ?
+         WHERE id = ? AND state = 'pending_review'`,
       )
-      .run(Date.now(), row.id);
-    if (updated.changes === 0) {
-      return undefined;
-    }
+      .run(toSignatureFlag(options?.withSignature), Date.now(), row.id);
+    if (updated.changes === 0) return undefined;
     const hasAttachments = parseJsonSafe<Array<unknown>>(row.attachments_json, []).length > 0;
+    const { payload, threadId, reply } = buildApprovedOutboxPayload(store, row, inboxId, options);
     const staged = store.stageOutboxAction({
       opId: `approve-${row.id}-${String(Date.now())}-${NodeCrypto.randomUUID().slice(0, 6)}`,
       accountId: row.account_id,
       accountAddress: row.account_address,
       kind: "agent_draft_approve",
       summary: `Approve ${row.draft_ref} (${row.subject})`,
-      payload: {
-        ...approvedDraftPayload(row, inboxId),
-        ...buildReplyPayload(store, row.reply_json),
-      },
+      payload,
       forceNoSend: row.kind !== "mail" || hasAttachments,
     });
     setInboxItemState(store, { id: inboxId, state: "settled" });
-    return { outboxId: staged.id, state: staged.state };
+    const mailInboxId =
+      row.kind === "mail"
+        ? findMailConversationInboxId(store, row.account_id, threadId, reply)
+        : undefined;
+    return mailInboxId === undefined
+      ? { outboxId: staged.id, state: staged.state }
+      : { outboxId: staged.id, state: staged.state, mailInboxId };
   });
 }
 

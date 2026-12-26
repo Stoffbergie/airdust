@@ -13,6 +13,7 @@ import type {
   SourceKind,
 } from "@airdust/contracts";
 
+import { readWritten } from "../outbox/writtenContent.ts";
 import { isFirstChatRead } from "./firstChatReads.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
@@ -211,6 +212,8 @@ interface DraftQueryRow {
   readonly parent_context_json: string | null;
   readonly body_paragraphs_json: string;
   readonly closing_text: string;
+  readonly closing_written_json: string | null;
+  readonly with_signature: number | null;
   readonly claims_json: string;
   readonly attachments_json: string;
 }
@@ -260,6 +263,8 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     ),
     bodyParagraphs: parseJsonSafe<Array<string>>(r.body_paragraphs_json, []),
     closingText: r.closing_text,
+    closingWritten: readWritten(parseJsonSafe(r.closing_written_json, undefined)),
+    withSignature: r.with_signature === null ? undefined : r.with_signature === 1,
     claims: parseJsonSafe<Array<DraftClaimView>>(r.claims_json, []),
     citations: queryDraftCitations(db, r.id),
     attachments: parseJsonSafe<Array<AttachmentView>>(r.attachments_json, []),

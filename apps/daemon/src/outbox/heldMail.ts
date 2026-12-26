@@ -102,8 +102,10 @@ export function takeHeldMailToEdit(store: StoreDb, outboxId: string, hasSentCopy
     confirmHeldMail(store, outboxId, copy.messageId);
     throw new Error("This was already sent");
   }
+  let reopenedDraftInboxId: string | undefined;
   if (row.kind === "agent_draft_approve") {
-    reopenDraftToEdit(store, String(row.payload["inboxId"]), outboxId);
+    reopenedDraftInboxId = String(row.payload["inboxId"]);
+    reopenDraftToEdit(store, reopenedDraftInboxId, outboxId);
   }
   const mayHaveBeenSent = row.state === "uncertain";
   const mail = describeMail(store, {
@@ -112,5 +114,9 @@ export function takeHeldMailToEdit(store: StoreDb, outboxId: string, hasSentCopy
     payload: { ...row.payload, sendId: undefined },
     mayHaveBeenSent,
   });
-  return { mail, mayHaveBeenSent };
+  return {
+    mail,
+    mayHaveBeenSent,
+    ...(reopenedDraftInboxId === undefined ? {} : { reopenedDraftInboxId }),
+  };
 }
