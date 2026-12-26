@@ -4,6 +4,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { WrittenText } from "@airdust/contracts";
+import { isSameMailPeople } from "@airdust/shared/mailAddresses";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import type { EmailDraft, ForwardedOriginal } from "./composeHelpers.ts";
@@ -15,14 +16,24 @@ import type { AttachedFileItem } from "./workspaceTypes.ts";
 const EMAILS_KEY = "emails";
 const LAST_FROM_KEY = "last-from";
 
-/** Whether a reply goes to everyone or only to the sender. */
-export type ReplyMode = "all" | "single";
+/** Whether a reply goes to everyone, only to the sender, or to people chosen one by one. */
+export type ReplyMode = "all" | "single" | "chosen";
+
+/** Who gets a mail and what it is called, as lists the way they are typed. */
+export interface MailPeople {
+  readonly to: string;
+  readonly cc: string;
+  readonly bcc: string;
+  readonly subject: string;
+}
 
 /** An unfinished reply, or the text typed in a chat. */
 export interface SavedReply extends DraftText {
   /** Names the reply, for files that arrive late and for sending it once. */
   readonly id?: string | undefined;
   readonly replyMode: ReplyMode;
+  /** Who gets it when they were chosen one by one. */
+  readonly people?: MailPeople | undefined;
   readonly attachments: ReadonlyArray<AttachedFileItem>;
   readonly mayHaveBeenSent?: boolean | undefined;
   /** The mails this text was taken from, so that taking one out again does not add it twice. */
@@ -85,9 +96,15 @@ export function readReply(key: string): SavedReply {
   return { ...EMPTY_REPLY, ...parseSaved(readRaw(key), EMPTY_REPLY) };
 }
 
-/** Whether there is anything in a reply to keep, a file that is still being attached included. */
+/** Whether anything was written in a reply, a file that is still being attached included. */
 export function isStarted(reply: SavedReply): boolean {
-  return reply.text.length > 0 || reply.attachments.length > 0 || isAttaching(reply.id ?? "");
+  const hasFiles = reply.attachments.length > 0 || isAttaching(reply.id ?? "");
+  return reply.text.length > 0 || hasFiles;
+}
+
+/** Whether a reply stays with its message. Newer mail would change who was chosen to get it. */
+export function isTied(reply: SavedReply): boolean {
+  return isStarted(reply) || reply.replyMode !== "all";
 }
 
 export function newDraftId(kind: "email" | "reply"): string {
@@ -96,9 +113,8 @@ export function newDraftId(kind: "email" | "reply"): string {
 
 export function saveReply(key: string, reply: SavedReply): void {
   const isBlank =
-    !isStarted(reply) &&
+    !isTied(reply) &&
     reply.id === undefined &&
-    reply.replyMode === "all" &&
     reply.answeredItemId === undefined &&
     reply.setAside === undefined;
   const id = reply.id ?? newDraftId("reply");
@@ -122,15 +138,16 @@ export function readStartedReply(key: string): SavedReply {
 }
 
 /**
- * Lets a reply without any text answer the newest message again. It keeps its id until it was
- * accepted: its text may only have been cut to paste it back, and another window may still be
- * attaching a file to it.
+ * Lets a reply without any text answer the newest message again, unless somebody was chosen to get
+ * it. It keeps its id until it was accepted: its text may only have been cut to paste it back, and
+ * another window may still be attaching a file to it.
  */
 export function releaseEmptyReply(key: string): void {
   if (isDraftSending(key)) return;
-  const reply = readStartedReply(key);
-  const { id, replyMode } = reply;
-  saveReply(key, isStarted(reply) ? reply : { ...EMPTY_REPLY, id, replyMode });
+  const reply = readReply(key);
+  if (isTied(reply)) return;
+  const next = reply.setAside;
+  saveReply(key, next !== undefined && isTied(next) ? next : { ...EMPTY_REPLY, id: reply.id });
 }
 
 /** Ties a reply to the message shown since: its mail had not loaded yet, or has a new id. */
@@ -152,13 +169,10 @@ export function useSavedReply(key: string, openItemId?: string) {
   return {
     ...reply,
     update: (patch: Partial<SavedReply>) => {
-      const next = { ...readReply(key), ...patch };
-      saveReply(
-        key,
-        isStarted(next)
-          ? { ...next, answeredItemId: next.answeredItemId ?? openItemId }
-          : { ...next, ...NOT_FROM_OUTBOX },
-      );
+      const reply = { ...readReply(key), ...patch };
+      const next = isStarted(reply) ? reply : { ...reply, ...NOT_FROM_OUTBOX };
+      const answeredItemId = next.answeredItemId ?? (isTied(next) ? openItemId : undefined);
+      saveReply(key, { ...next, answeredItemId });
     },
     addFiles: (id: string, files: ReadonlyArray<AttachedFileItem>) =>
       saveReply(key, addFilesToReply(readReply(key), id, files)),
@@ -251,8 +265,13 @@ export function toEmailDraft(mail: PreparedEmail): SavedEmail {
 
 /** Whether two replies answer the same message and people, so that their texts may be joined. */
 function isSameReply(a: SavedReply, b: SavedReply): boolean {
+  const samePeople =
+    a.people === undefined || b.people === undefined
+      ? a.people === b.people
+      : isSameMailPeople(a.people, b.people);
   return (
     a.replyMode === b.replyMode &&
+    samePeople &&
     isSameShownMessage(a.answeredItemId ?? "", b.answeredItemId ?? "")
   );
 }

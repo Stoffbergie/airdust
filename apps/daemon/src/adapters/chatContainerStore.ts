@@ -1,6 +1,7 @@
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
+
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { buildSenderVisual } from "./teams/teamsParser.ts";
 
 /** One synced Teams or Slack conversation ready to be stored as a `containers` row. */
 export interface SyncedChatContainer {

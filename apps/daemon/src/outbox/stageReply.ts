@@ -1,11 +1,15 @@
-import { stageMailReply } from "../store/InboxMutations.ts";
+import { stageMailReply, validateMailRecipients } from "../store/InboxMutations.ts";
 import { type AuthoredMailThread, queryMailThreadDetail } from "../store/MailDetailQuery.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { SignedMail } from "./mailSignature.ts";
 import { saveQuote } from "./originalMail.ts";
-import { toReplySubject } from "./outboxPolicy.ts";
 import type { OutgoingFile } from "./outgoingFiles.ts";
-import { findThreadMessage, queryReplyTargets, queryReplyThreading } from "./replyContext.ts";
+import {
+  findThreadMessage,
+  queryReplyTargets,
+  queryReplyThreading,
+  toReplySubject,
+} from "./replyContext.ts";
 import type { MessageText } from "./writtenContent.ts";
 
 /** A reply as written, before it is tied to the message it answers. */
@@ -14,9 +18,14 @@ export interface ReplyInput extends SignedMail, MessageText {
   readonly thread: AuthoredMailThread;
   readonly to?: string | undefined;
   readonly cc: string;
+  readonly bcc: string;
+  /** Left out for the subject of the message it answers. */
+  readonly subject?: string | undefined;
   readonly replyToItemId?: string | undefined;
   readonly replyMode?: string | undefined;
   readonly attachments: ReadonlyArray<OutgoingFile>;
+  /** Saves the account's signature once recipients are validated. */
+  readonly sign?: (() => SignedMail) | undefined;
 }
 
 /** Reads the conversation a reply is for, which also says the account it goes out from. */
@@ -32,16 +41,20 @@ export function stageReplyToThread(
   dataDir: string,
   input: ReplyInput,
 ): { readonly outboxId: string; readonly state: string } {
-  const { replyToItemId, thread, ...reply } = input;
+  const { replyToItemId, thread, sign, ...reply } = input;
   const answered = findThreadMessage(thread, replyToItemId);
+  const to = input.to ?? queryReplyTargets(store, answered, thread.subject)?.reply ?? "";
+  validateMailRecipients({ to, cc: input.cc, bcc: input.bcc });
   const threading = queryReplyThreading(store, answered.id, thread.subject);
+  const signed = sign ? sign() : {};
   return stageMailReply(store, {
     ...reply,
+    ...signed,
     threadId: thread.threadId,
     accountId: thread.accountId,
     accountAddress: thread.accountAddress,
-    to: input.to ?? queryReplyTargets(store, answered)?.reply ?? "",
-    subject: toReplySubject(threading.subject),
+    to,
+    subject: input.subject ?? toReplySubject(threading.subject),
     inReplyTo: threading.inReplyTo,
     references: threading.references,
     answeredItemId: answered.id,

@@ -1,10 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { OutboxItemView, OutboxPersonView } from "@airdust/contracts";
+import { parseMailAddresses } from "@airdust/shared/mailAddresses";
 
-import { parseMailAddresses } from "../outbox/mailAddresses.ts";
-import { toReplySubject } from "../outbox/outboxPolicy.ts";
 import { parseOutgoingFiles } from "../outbox/outgoingFiles.ts";
+import { toReplySubject } from "../outbox/replyContext.ts";
 import { readUnsentReason } from "../outbox/waitReasons.ts";
 import { readWritten } from "../outbox/writtenContent.ts";
 import { describeChatDelivery } from "./chatDelivery.ts";

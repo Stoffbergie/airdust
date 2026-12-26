@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { CalendarEventView, MeetingAskRoute, MeetingAskView } from "@airdust/contracts";
+import { isValidEmailAddress } from "@airdust/shared/mailAddresses";
 
-import { isValidEmailAddress } from "../outbox/rfc822Mbox.ts";
 import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 

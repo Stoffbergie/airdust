@@ -1,7 +1,12 @@
+import {
+  type MailAddress,
+  parseMailAddresses,
+  withoutAddresses,
+} from "@airdust/shared/mailAddresses";
+
 import { decodeMimeHeaderWord } from "../adapters/mail/mailSyncHelpers.ts";
 import { readMessageFile } from "../adapters/mail/storedMailFiles.ts";
 import type { MailAuthor } from "../store/ownMail.ts";
-import { type MailAddress, parseMailAddresses, withoutAddresses } from "./mailAddresses.ts";
 
 const GROUP_LABEL = /(?<=^|[,;])(?:"(?:\\.|[^"\\])*"|[^"\\,;:<>@()])+:/;
 const QUOTED_TEXT = /(?<!\\)"(?:\\.|[^"\\])*"/;

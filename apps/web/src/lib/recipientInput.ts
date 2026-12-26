@@ -1,22 +1,22 @@
+import {
+  formatMailAddresses,
+  type MailAddress,
+  readTypedRecipients,
+  type TypedRecipient,
+} from "@airdust/shared/mailAddresses";
+
+import type { ContactSuggestionView } from "./workspaceTypes.ts";
+
 const RECIPIENT = String.raw`(?:"(?:\\.|[^"\\])*"|[^,;"])*`;
 const COMPLETED_RECIPIENTS_RE = new RegExp(`^(?:${RECIPIENT}[,;])*\\s*`);
 const LAST_RECIPIENT_RE = /[^,;\s][^,;]*[,;]\s*$/;
-const RECIPIENT_RE = new RegExp(`^${RECIPIENT}`);
+const COMPLETE_ADDRESS_RE = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
+const MAX_SUGGESTIONS = 4;
 
-/** The recipient the cursor is in: everything between the commas outside quotes around it. */
-function findRecipient(
-  value: string,
-  cursor: number,
-): { readonly before: string; readonly typed: string; readonly after: string } {
-  const before = COMPLETED_RECIPIENTS_RE.exec(value.slice(0, cursor))?.[0] ?? "";
-  const rest = value.slice(before.length);
-  const typed = RECIPIENT_RE.exec(rest)?.[0] || rest;
-  return { before, typed, after: rest.slice(typed.length).replace(/^[,;]\s*/, "") };
-}
-
-/** Returns what was typed of the recipient the cursor is in. */
-export function currentRecipientQuery(value: string, cursor: number): string {
-  return findRecipient(value, cursor).typed.trim().toLowerCase();
+/** What is typed at the end of a list, after the last comma outside quotes. */
+function findTyped(value: string): { readonly before: string; readonly typed: string } {
+  const before = COMPLETED_RECIPIENTS_RE.exec(value)?.[0] ?? "";
+  return { before, typed: value.slice(before.length) };
 }
 
 /** Leaves out the start of a name with a comma in it, such as "Doe, Ja" for "Doe, Jane". */
@@ -27,23 +27,89 @@ function dropStartOfName(before: string, typed: string, name: string): string {
   return name.toLowerCase().startsWith(written) ? before.slice(0, start) : before;
 }
 
-/** Writes a contact as one recipient, quoting a name that would read as a list. */
-function writeRecipient(contact: { readonly name: string; readonly email: string }): string {
-  const name = /[",;<>()@]/.test(contact.name)
-    ? `"${contact.name.replace(/(["\\])/g, String.raw`\$1`)}"`
-    : contact.name;
-  return name.length > 0 ? `${name} <${contact.email}>` : contact.email;
-}
-
-/** Replaces the recipient the cursor is in with the chosen contact, keeping the others. */
+/** Replaces what is typed at the end of a list with the chosen contact, keeping the others. */
 export function completeRecipient(
   value: string,
-  cursor: number,
-  contact: { readonly name: string; readonly email: string },
-): { readonly value: string; readonly cursor: number } {
-  const { before, typed, after } = findRecipient(value, cursor);
-  const completed = `${dropStartOfName(before, typed, contact.name)}${writeRecipient(contact)}, `;
-  return { value: completed + after, cursor: completed.length };
+  { name, email }: Pick<ContactSuggestionView, "name" | "email">,
+): string {
+  const { before, typed } = findTyped(value);
+  const recipient = formatMailAddresses([{ name, address: email }]);
+  return `${dropStartOfName(before, typed, name)}${recipient}, `;
+}
+
+/** What a recipient field shows: those that are complete, and what is being typed after them. */
+export interface ShownRecipients {
+  readonly chosen: ReadonlyArray<TypedRecipient>;
+  readonly typed: string;
+}
+
+/** Splits a list for its field. The last one is complete when nobody is typing it any more. */
+export function splitRecipients(value: string, isTyping: boolean): ShownRecipients {
+  const { before, typed } = findTyped(value);
+  const chosen = readTypedRecipients(before);
+  const last = readTypedRecipients(typed);
+  const isComplete = !isTyping && last.length === 1 && last[0]?.person !== undefined;
+  return isComplete ? { chosen: [...chosen, ...last], typed: "" } : { chosen, typed };
+}
+
+/** Writes what a recipient field shows as one list again. */
+export function joinRecipients({ chosen, typed }: ShownRecipients): string {
+  return `${chosen.map(({ raw }) => `${raw}, `).join("")}${typed}`;
+}
+
+/** What somebody is called where they get a mail: by their name, or by address without one. */
+export function nameRecipient(
+  { name, address }: MailAddress,
+  contacts: ReadonlyArray<ContactSuggestionView>,
+): string {
+  const email = address.toLowerCase();
+  const contact = contacts.find((entry) => entry.email.toLowerCase() === email);
+  return name || contact?.name || address;
+}
+
+/** The addresses of those on a mail whose name somebody else on it has too, in lower case. */
+export function findNamesakes(
+  lists: ReadonlyArray<string>,
+  contacts: ReadonlyArray<ContactSuggestionView>,
+): ReadonlySet<string> {
+  const addressesByName = new Map<string, Set<string>>();
+  for (const { person } of lists.flatMap(readTypedRecipients)) {
+    if (person === undefined) continue;
+    const name = nameRecipient(person, contacts).toLowerCase();
+    const addresses = addressesByName.get(name) ?? new Set();
+    addressesByName.set(name, addresses.add(person.address.toLowerCase()));
+  }
+  return new Set([...addressesByName.values()].flatMap((all) => (all.size > 1 ? [...all] : [])));
+}
+
+/** Names each recipient for a list on screen, also when somebody is on it twice. */
+export function keyRecipients(
+  chosen: ReadonlyArray<TypedRecipient>,
+): ReadonlyArray<{ readonly key: string; readonly recipient: TypedRecipient }> {
+  const seen = new Map<string, number>();
+  return chosen.map((recipient) => {
+    const times = (seen.get(recipient.raw) ?? 0) + 1;
+    seen.set(recipient.raw, times);
+    return { key: `${recipient.raw}:${String(times)}`, recipient };
+  });
+}
+
+/** The contacts whose name or address has what is typed in it, those starting with it first. */
+export function findContacts(
+  contacts: ReadonlyArray<ContactSuggestionView>,
+  { chosen, typed }: ShownRecipients,
+): ReadonlyArray<ContactSuggestionView> {
+  const query = typed.trim().toLowerCase();
+  if (query.length === 0 || COMPLETE_ADDRESS_RE.test(query)) return [];
+  const added = new Set(chosen.map(({ person }) => person?.address.toLowerCase()));
+  const matches = contacts
+    .filter(({ email }) => !added.has(email.toLowerCase()))
+    .map((contact) => ({ contact, words: ` ${contact.name} ${contact.email}`.toLowerCase() }))
+    .filter(({ words }) => words.includes(query));
+  const isStart = ({ words }: { readonly words: string }) => words.includes(` ${query}`);
+  return [...matches.filter(isStart), ...matches.filter((match) => !isStart(match))]
+    .slice(0, MAX_SUGGESTIONS)
+    .map(({ contact }) => contact);
 }
 
 /** The recipients in one pasted line: a name with its address in the next cell, or one per cell. */
@@ -55,7 +121,7 @@ function readPastedLine(line: string): Array<string> {
   const [name = "", address = ""] = cells;
   const email = /^<?([^\s@<>]+@[^\s@<>]+)>?$/.exec(address)?.[1];
   const isPerson = cells.length === 2 && email !== undefined && !name.includes("@");
-  return isPerson ? [writeRecipient({ name, email })] : cells;
+  return isPerson ? [formatMailAddresses([{ name, address: email }])] : cells;
 }
 
 /**

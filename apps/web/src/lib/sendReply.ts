@@ -3,7 +3,7 @@ import { parseSaved, readRaw, writeRaw } from "./draftStorage.ts";
 import { type DraftText, joinDraftTexts } from "./draftText.ts";
 import {
   EMPTY_REPLY,
-  isStarted,
+  isTied,
   newDraftId,
   readReply,
   readStartedReply,
@@ -19,6 +19,9 @@ import type { AttachedFileItem } from "./workspaceTypes.ts";
 export interface ComposerRecipients {
   readonly to: string;
   readonly cc: string;
+  readonly bcc?: string | undefined;
+  /** Left out for the subject of the message it answers. */
+  readonly subject?: string | undefined;
   readonly replyMode: ReplyMode;
 }
 
@@ -87,10 +90,13 @@ function withoutReply(reply: SavedReply | undefined, id: string): SavedReply | u
   return { ...reply, setAside: withoutReply(reply.setAside, id) };
 }
 
-/** Reads what is left once a reply was handed over, also what was set aside meanwhile. */
-function readReplyWithout(draftKey: string, id: string): SavedReply {
-  const reply = withoutReply(readReply(draftKey), id) ?? EMPTY_REPLY;
-  return isStarted(reply) ? reply : (reply.setAside ?? EMPTY_REPLY);
+/**
+ * Reads what is left once a reply was handed over, also what was set aside meanwhile. People that
+ * were chosen since stay chosen for the next one, and those of the sent reply do not.
+ */
+function readReplyWithout(draftKey: string, sentId: string) {
+  const reply = withoutReply(readReply(draftKey), sentId) ?? EMPTY_REPLY;
+  return isTied(reply) ? reply : (reply.setAside ?? EMPTY_REPLY);
 }
 
 /**
@@ -108,22 +114,26 @@ export async function sendMailReply(
   },
 ): Promise<void> {
   const { id = newDraftId("reply"), setAside, ...reply } = readStartedReply(draftKey);
-  const { replyMode, attachments, answeredItemId, recipients } = reply;
+  const { attachments } = reply;
   const sent = { ...reply, id, setAside };
-  saveReply(draftKey, { ...EMPTY_REPLY, replyMode, answeredItemId, recipients, setAside: sent });
-  const ok = await sendDraft(draftKey, async () =>
-    mail.onSend(reply, mail.recipients, attachments, id),
-  );
-  const hasTypedOn = readStartedReply(draftKey).id !== id;
-  const rest = readReplyWithout(draftKey, id);
-  if (ok !== false) {
-    saveReply(draftKey, rest);
+  saveReply(draftKey, { ...EMPTY_REPLY, setAside: sent });
+  const { wasAccepted, hasTypedOn, rest } = await sendDraft(draftKey, async () => {
+    const ok = await mail.onSend(reply, mail.recipients, attachments, id);
+    const left = {
+      wasAccepted: ok !== false,
+      hasTypedOn: readStartedReply(draftKey).id !== id,
+      rest: readReplyWithout(draftKey, id),
+    };
+    if (left.wasAccepted) saveReply(draftKey, left.rest);
+    return left;
+  });
+  if (wasAccepted) {
     if (!hasTypedOn) mail.onSent(rest.text);
   } else if (hasTypedOn) {
     saveReply(draftKey, rest);
     restoreCancelledMail({ kind: "reply", inboxId: draftKey.slice("mail:".length), ...reply, id });
     saveReply(draftKey, { ...readReply(draftKey), id });
   } else {
-    saveReply(draftKey, { ...sent, setAside: isStarted(rest) ? rest : undefined });
+    saveReply(draftKey, { ...sent, setAside: isTied(rest) ? rest : undefined });
   }
 }

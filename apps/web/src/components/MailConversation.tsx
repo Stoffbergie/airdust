@@ -55,6 +55,7 @@ export function MailConversation(props: {
         ))}
         <MailStagedReplies
           inboxId={item.id}
+          threadSubject={detail?.subject ?? item.title}
           replies={replies}
           actions={props.replyActions}
           viewportRef={viewportRef}

@@ -9,26 +9,26 @@ import { useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
 import { hasWords, readDraftText, toDraftText } from "../lib/draftText.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import { attachFiles } from "../lib/outgoingFiles.ts";
+import { listPeople, resolveReplyPeople, warnMissingRecipient } from "../lib/replyPeople.ts";
 import {
-  isStarted,
+  isTied,
   keepAnsweredMessage,
   newDraftId,
   releaseEmptyReply,
-  type ReplyMode,
   type SavedReply,
   useSavedReply,
 } from "../lib/savedDrafts.ts";
 import {
-  type ComposerRecipients,
   restoreWaitingTexts,
   sendChatText,
   sendMailReply,
   type SendReply,
 } from "../lib/sendReply.ts";
 import { TYPING_PAUSE_MS } from "../lib/useSingleKeyShortcuts.ts";
+import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { readWrittenDom } from "../lib/writtenDom.ts";
 import { type ComposerFiles, MessageComposer } from "./MessageComposer.tsx";
-import { SegmentedTabs } from "./ui/segmented-tabs.tsx";
+import { ReplyPeople } from "./ReplyPeople.tsx";
 
 const CHAT_LAYOUT = `pt-2 pb-5 ${CHAT_COLUMN}`;
 const MAIL_LAYOUT = "mx-auto w-full max-w-[740px] px-6 pt-2 pb-5";
@@ -40,62 +40,18 @@ interface LockedComposerBarProps {
   readonly label: string;
   /** The address a mail reply goes out from, which is always the one its thread arrived at. */
   readonly lockedAccount?: string | undefined;
+  /** Whom the fields of a mail reply can complete. */
+  readonly contacts?: ReadonlyArray<ContactSuggestionView> | undefined;
   readonly allowSend: boolean;
   readonly replyTargets?: MailReplyTargets | undefined;
   readonly answeredItemId?: string | undefined;
+  readonly canFollowNewest?: boolean | undefined;
   readonly sendBlocked?: boolean | undefined;
   readonly notice?: ReactNode;
   readonly signature?: ReactNode;
   readonly inputRef?: RefObject<HTMLDivElement | null> | undefined;
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSend: SendReply;
-}
-
-function ReplyScopeHeader(props: {
-  readonly targets: MailReplyTargets;
-  readonly replyMode: ReplyMode;
-  readonly lockedAccount: string | undefined;
-  readonly onModeChange: (mode: ReplyMode) => void;
-}) {
-  const { targets, replyMode } = props;
-  const { to, cc } = resolveActiveRecipients(targets, replyMode);
-  const summary = labelRecipients({ to, cc });
-  const hasReplyAll = targets.replyAllCc.length > 0 || targets.replyAllTo !== targets.reply;
-  return (
-    <div className="flex items-center gap-3 px-3 pt-2.5 text-[13px]">
-      {hasReplyAll && (
-        <SegmentedTabs
-          value={replyMode}
-          onChange={props.onModeChange}
-          options={[
-            { value: "all", label: `Reply all · ${String(targets.replyAllCount)}` },
-            { value: "single", label: "Reply" },
-          ]}
-          ariaLabel="Reply scope"
-          size="sm"
-        />
-      )}
-      <span className="min-w-0 truncate text-ink-muted" title={summary}>
-        {summary}
-      </span>
-      {targets.isSenderOnly === true && (
-        <span className="shrink-0 text-ink-muted">Not downloaded, others unknown</span>
-      )}
-      {props.lockedAccount !== undefined && (
-        <span className="ml-auto max-w-[45%] shrink-0 truncate text-ink-muted">
-          from {props.lockedAccount}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function resolveActiveRecipients(
-  targets: MailReplyTargets,
-  replyMode: ReplyMode,
-): ComposerRecipients {
-  if (replyMode === "single") return { to: targets.reply, cc: "", replyMode };
-  return { to: targets.replyAllTo, cc: targets.replyAllCc, replyMode };
 }
 
 /** The unfinished reply in this box: its text, files and recipients, and whether it is on its way. */
@@ -112,17 +68,17 @@ function useReplyDraft(
     releaseEmptyReply(draftKey);
   }, [draftKey]);
 
-  const labelTargets = (replyMode: ReplyMode) =>
-    targets && labelRecipients(resolveActiveRecipients(targets, replyMode));
-  const recipients = labelTargets(saved.replyMode);
+  const labelPeople = (reply: SavedReply) =>
+    targets && labelRecipients(resolveReplyPeople(targets, reply));
+  const recipients = labelPeople(saved);
   const isKept = isSameShownMessage(saved.answeredItemId ?? "", answeredItemId ?? "");
-  const needsMessage = isStarted(saved) && !isKept;
+  const needsMessage = isTied(saved) && !isKept;
   useEffect(() => {
     if (needsMessage) keepAnsweredMessage(draftKey, answeredItemId, recipients);
   }, [needsMessage, draftKey, answeredItemId, recipients]);
 
   const updateReply = (patch: Partial<SavedReply>) => {
-    const label = labelTargets(patch.replyMode ?? saved.replyMode);
+    const label = labelPeople({ ...saved, ...patch });
     saved.update(label === undefined ? patch : { ...patch, recipients: label });
   };
   const handleFiles = (files: ReadonlyArray<File>) => {
@@ -162,6 +118,26 @@ function useLeaveAfterSend() {
   };
 }
 
+function toSubmittedRecipients(people: ReturnType<typeof resolveReplyPeople>, saved: SavedReply) {
+  return {
+    to: people.to,
+    cc: people.cc,
+    ...(people.bcc.length > 0 ? { bcc: people.bcc } : {}),
+    ...(saved.people !== undefined ? { subject: people.subject } : {}),
+    replyMode: saved.replyMode,
+  };
+}
+
+function openLinesPatch(
+  targets: MailReplyTargets,
+  saved: SavedReply,
+  answeredItemId: string | undefined,
+): Partial<SavedReply> {
+  const base = { answeredItemId: saved.answeredItemId ?? answeredItemId };
+  if (targets.isSenderOnly !== true || saved.people !== undefined) return base;
+  return { ...base, replyMode: "chosen", people: resolveReplyPeople(targets, saved) };
+}
+
 /**
  * The composer of one conversation, tied to its unfinished text. A mail reply always goes out from
  * the account its thread arrived in.
@@ -177,28 +153,37 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     replyTargets,
     props.answeredItemId,
   );
-  const { text, replyMode, attachments } = saved;
+  const { text, attachments } = saved;
+  const people = replyTargets && resolveReplyPeople(replyTargets, saved);
   const written = useMemo(
     () => readDraftText({ text, written: saved.written }, isChat ? "plain" : "markdown"),
     [text, saved.written, isChat],
   );
-  const isBlocked = props.sendBlocked === true || submitting || isAttaching;
-  const canSubmit = !isBlocked && (hasWords(written) || attachments.length > 0);
+  const hasContent = hasWords(written) || attachments.length > 0;
+  const isForNobody =
+    people !== undefined && listPeople(people.to, people.cc, people.bcc).length === 0;
+  const isBlocked = [props.sendBlocked, submitting, isAttaching, isForNobody].some(Boolean);
+  const canSubmit = !isBlocked && hasContent;
 
-  const handleSubmit = () => {
-    if (!canSubmit) return;
+  const handleSubmit = (): boolean => {
+    if (people !== undefined && isForNobody && hasContent) {
+      warnMissingRecipient(people);
+      return false;
+    }
+    if (!canSubmit) return false;
     boxRef.current?.focus();
     stay();
     setSentCount(sentCount + 1);
     if (isChat) {
       void sendChatText(draftKey, saved, onSend);
-      return;
+      return true;
     }
     void sendMailReply(draftKey, {
-      recipients: replyTargets && resolveActiveRecipients(replyTargets, replyMode),
+      recipients: people && toSubmittedRecipients(people, saved),
       onSend,
       onSent: (textInBox) => leaveSoon(boxRef, textInBox),
     });
+    return true;
   };
   const files: ComposerFiles = {
     attached: attachments,
@@ -226,11 +211,20 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
           <>
             {props.notice}
             {replyTargets !== undefined && (
-              <ReplyScopeHeader
+              <ReplyPeople
+                key={`${draftKey}:${String(sentCount)}`}
                 targets={replyTargets}
-                replyMode={replyMode}
+                reply={saved}
                 lockedAccount={props.lockedAccount}
-                onModeChange={(mode) => updateReply({ replyMode: mode })}
+                contacts={props.contacts ?? []}
+                isSending={submitting}
+                canFollowNewest={props.canFollowNewest ?? true}
+                onOpenLines={() =>
+                  updateReply(openLinesPatch(replyTargets, saved, props.answeredItemId))
+                }
+                onChange={updateReply}
+                onLeave={() => boxRef.current?.focus()}
+                onSend={handleSubmit}
               />
             )}
             {saved.mayHaveBeenSent === true && (

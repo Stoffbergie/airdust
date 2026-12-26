@@ -4,9 +4,9 @@ import type { DatabaseSync } from "node:sqlite";
 import * as Schema from "effect/Schema";
 
 import type { CalendarAttendeeView, MeetingPerson } from "@airdust/contracts";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { classifyCalendarTone } from "../adapters/calendar/eventKitProjection.ts";
-import { buildSenderVisual } from "../adapters/teams/teamsParser.ts";
 import type { CalendarRowSql } from "./CalendarQueries.ts";
 import {
   AnswerPayload,

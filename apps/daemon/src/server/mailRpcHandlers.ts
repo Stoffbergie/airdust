@@ -6,7 +6,7 @@ import { readSendsAt } from "../outbox/sendGrace.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
 import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
-import { stageNewMail } from "../store/InboxMutations.ts";
+import { stageNewMail, validateMailRecipients } from "../store/InboxMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { listMoveFolders } from "./mailFolderMove.ts";
 import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
@@ -47,21 +47,25 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
+    const { bcc, ...withoutBcc } = p;
+    const once = bcc === "" ? withoutBcc : p;
     const queue = () => {
       const thread = requireMailThread(ctx.store, inboxId);
       return stageReplyToThread(ctx.store, ctx.dataDir, {
         inboxId,
         thread,
-        ...signMail(ctx, thread.accountId, p["withSignature"]),
+        sign: () => signMail(ctx, thread.accountId, p["withSignature"]),
         ...readMessageText(p),
         to: optStr(p, "to"),
         cc: str(p, "cc"),
+        bcc: str(p, "bcc"),
+        subject: optStr(p, "subject"),
         replyToItemId: optStr(p, "replyToItemId"),
         replyMode: optStr(p, "replyMode"),
         attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),
       });
     };
-    return reportStaged(ctx, sendOnce(ctx.store, p, queue));
+    return reportStaged(ctx, sendOnce(ctx.store, once, queue));
   },
   "mail.prepareForward": (ctx, p) =>
     prepareForward(ctx.store, ctx.dataDir, {
@@ -72,12 +76,12 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
   "mail.stageNew": (ctx, p) => {
     const queue = () => {
       const account = resolveMailAccount(ctx.store, p);
+      const recipients = { to: str(p, "to"), cc: str(p, "cc"), bcc: str(p, "bcc") };
+      validateMailRecipients(recipients);
       return stageNewMail(ctx.store, {
         ...account,
         ...signMail(ctx, account.accountId, p["withSignature"]),
-        to: str(p, "to"),
-        cc: str(p, "cc"),
-        bcc: str(p, "bcc"),
+        ...recipients,
         subject: str(p, "subject"),
         ...readMessageText(p),
         attachments: requireOutgoingFiles(ctx.dataDir, p["attachments"]),

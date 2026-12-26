@@ -1,4 +1,9 @@
 import type { MailReplyTargets, MailThreadDetail, MailThreadMessage } from "@airdust/contracts";
+import {
+  formatMailAddresses,
+  type MailAddress,
+  withoutAddresses,
+} from "@airdust/shared/mailAddresses";
 import { findShownMessage, rowIdOfShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readShownMessage } from "../adapters/mail/attachmentReader.ts";
@@ -13,7 +18,6 @@ import type { AuthoredMailMessage } from "../store/MailThreadMessages.ts";
 import { type MailAuthor, queryOwnMailAddresses } from "../store/ownMail.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
-import { formatMailAddresses, type MailAddress, withoutAddresses } from "./mailAddresses.ts";
 import { findAskedFor, type MailParties, namesAddress, readMailParties } from "./mailParties.ts";
 
 const LOCAL_MESSAGE_ID_RE = /@airdust\.local>$/i;
@@ -65,7 +69,7 @@ function resolveReplyTargets(
   parties: MailParties,
   accountAddresses: ReadonlySet<string>,
   author: MailAuthor,
-): MailReplyTargets {
+): Omit<MailReplyTargets, "subject"> {
   const { sender, to, cc } = parties;
   const isSenderMe = author === "sent" && !namesAddress([...to, ...cc], sender.address);
   const own = isSenderMe ? [...accountAddresses, sender.address] : [...accountAddresses];
@@ -86,18 +90,28 @@ function resolveReplyTargets(
 export function queryReplyTargets(
   store: StoreDb,
   message: AuthoredMailMessage,
+  fallbackSubject = "",
 ): MailReplyTargets | undefined {
   const headers = readMessageHeaders(store, message.id);
   const parties = readMailParties(headers, message.senderEmail);
   if (parties === undefined) return undefined;
   const targets = resolveReplyTargets(parties, queryOwnMailAddresses(store.db), message.author);
-  return { ...targets, isSenderOnly: headers.size === 0 && message.isPartial };
+  const { subject } = readThreading(store, message.id, headers, fallbackSubject);
+  return {
+    ...targets,
+    subject: toReplySubject(subject),
+    isSenderOnly: headers.size === 0 && message.isPartial,
+  };
 }
 
-function withReplyTargets(store: StoreDb, message: AuthoredMailMessage): MailThreadMessage {
+function withReplyTargets(
+  store: StoreDb,
+  message: AuthoredMailMessage,
+  fallbackSubject = "",
+): MailThreadMessage {
   const { author: _author, ...shown } = message;
   if (message.isDeferred === true) return shown;
-  return { ...shown, replyTargets: queryReplyTargets(store, message) };
+  return { ...shown, replyTargets: queryReplyTargets(store, message, fallbackSubject) };
 }
 
 /** Loads a mail thread with the recipients of a reply to each message that carries its body. */
@@ -108,7 +122,9 @@ export function queryMailThreadWithReplyTargets(
 ): MailThreadDetail | undefined {
   const detail = queryMailThreadDetail(store.db, inboxId, nowMs);
   if (detail === undefined) return undefined;
-  const messages = detail.messages.map((message) => withReplyTargets(store, message));
+  const messages = detail.messages.map((message) =>
+    withReplyTargets(store, message, detail.subject),
+  );
   return { ...detail, messages };
 }
 
@@ -151,24 +167,45 @@ function readKnownMessage(store: StoreDb, itemId: string): KnownMessage | undefi
   return listed && { messageId: listed.rfcMessageId, subject: listed.subject };
 }
 
+/** Prefixes `Re:` unless the subject already carries it. */
+export function toReplySubject(subject: string): string {
+  return /^re:/i.test(subject) ? subject : `Re: ${subject}`;
+}
+
 /** Reads the subject and `Message-ID` chain a reply to `itemId` has to carry. */
 export function queryReplyThreading(
   store: StoreDb,
   itemId: string,
   fallbackSubject: string,
 ): ReplyThreading {
-  const headers = readMessageHeaders(store, itemId);
-  const written = headers.get("message-id")?.trim();
-  const known = written ? undefined : readKnownMessage(store, itemId);
+  return readThreading(store, itemId, readMessageHeaders(store, itemId), fallbackSubject);
+}
+
+function readInReplyTo(
+  written: string | undefined,
+  known: KnownMessage | undefined,
+): string | undefined {
   const ownId = (written || known?.messageId || "").replace(LOOSE_MESSAGE_ID_RE, "<$1>");
   const messageId = ownId.match(MESSAGE_ID_RE)?.[0];
-  const inReplyTo =
-    messageId !== undefined && !LOCAL_MESSAGE_ID_RE.test(messageId) ? messageId : undefined;
+  return messageId !== undefined && !LOCAL_MESSAGE_ID_RE.test(messageId) ? messageId : undefined;
+}
+
+function readThreading(
+  store: StoreDb,
+  itemId: string,
+  headers: ReadonlyMap<string, string>,
+  fallbackSubject: string,
+): ReplyThreading {
+  const written = headers.get("message-id")?.trim();
+  const headerSubject = headers.get("subject");
+  const known =
+    written && headerSubject !== undefined ? undefined : readKnownMessage(store, itemId);
+  const inReplyTo = readInReplyTo(written, known);
   const chain = headers.get("references") ?? headers.get("in-reply-to") ?? "";
   const references = new Set(chain.match(MESSAGE_ID_RE) ?? []);
   if (inReplyTo !== undefined) references.add(inReplyTo);
   return {
-    subject: decodeMimeHeaderWord(headers.get("subject") ?? known?.subject ?? fallbackSubject),
+    subject: decodeMimeHeaderWord(headerSubject ?? known?.subject ?? fallbackSubject),
     inReplyTo,
     references: [...references].join(" "),
   };

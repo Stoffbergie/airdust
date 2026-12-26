@@ -39,7 +39,11 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
   const isAgentDraft = row.kind === "agent_draft_approve";
   const recipients = isAgentDraft
     ? { to: draftAddresses(text("toJson")), cc: draftAddresses(text("ccJson")) }
-    : { to: text("to") || text("recipients"), cc: text("cc"), bcc: text("bcc") };
+    : {
+        to: typeof payload["to"] === "string" ? payload["to"] : text("recipients"),
+        cc: text("cc"),
+        bcc: text("bcc"),
+      };
   const body = isAgentDraft
     ? [...parseJsonSafe<Array<string>>(text("bodyParagraphsJson"), []), text("closingText")].join(
         " ",

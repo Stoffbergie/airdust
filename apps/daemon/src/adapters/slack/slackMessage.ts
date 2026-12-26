@@ -1,9 +1,9 @@
 // @effect-diagnostics globalDate:off
 import type { ChatReactionView } from "@airdust/contracts";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
 import { chatBodyToText } from "../chatBody.ts";
 import { type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
-import { buildSenderVisual } from "../teams/teamsParser.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
 import { readSlackFiles, readSlackLinks } from "./slackFiles.ts";
 import {

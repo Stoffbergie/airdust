@@ -12,6 +12,7 @@ import type {
   AgentDraftDetailView,
   ChatChannel,
   ChatEntry,
+  ContactSuggestionView,
   DirectMessageThread,
   InboxItem,
   MailThreadDetail,
@@ -78,6 +79,7 @@ interface InboxWorkspaceViewProps {
   readonly onChangeRsvp: (inviteId: string, status: RsvpStatus) => void;
   readonly onAskOrganizer: AskActions["onAsk"];
   readonly onTakeBackAsk: AskActions["onTakeBackAsk"];
+  readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly onSendMailReply: (input: StageMailReplyInput) => Promise<boolean>;
   readonly onToggleReaction: (messageId: string, emoji: string) => void;
   readonly onSendChatMessage: (input: StageChatMessageInput) => Promise<boolean>;
@@ -111,6 +113,7 @@ function InboxMailPane(props: InboxWorkspaceViewProps & { readonly item: InboxIt
         allowSend: props.allowSend,
         isOffline: props.isOffline,
         hasMoreAccounts: props.hasMoreMailAccounts,
+        contacts: props.contacts,
         onCancelOutbox: props.onCancelOutbox,
         onSendNow: props.onSendMailNow,
         onSendHeldMail: props.onSendHeldMail,

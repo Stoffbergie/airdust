@@ -10,9 +10,11 @@
     "./dataDir": "./src/dataDir.ts",
     "./eventNotes": "./src/eventNotes.ts",
     "./inboxTime": "./src/inboxTime.ts",
+    "./mailAddresses": "./src/mailAddresses.ts",
     "./mailMessageId": "./src/mailMessageId.ts",
     "./mailRecipients": "./src/mailRecipients.ts",
     "./noteText": "./src/noteText.ts",
+    "./senderVisual": "./src/senderVisual.ts",
     "./webLinks": "./src/webLinks.ts",
     "./writtenMarkdown": "./src/writtenMarkdown.ts",
     "./writtenText": "./src/writtenText.ts"

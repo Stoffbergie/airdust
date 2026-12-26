@@ -8,12 +8,13 @@ import { toDraftText } from "../lib/draftText.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import type { LookedUpSignature } from "../lib/mailSignature.ts";
 import { fileDropHandlers } from "../lib/outgoingFiles.ts";
+import { findNamesakes } from "../lib/recipientInput.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
 import { ComposerBar } from "./ComposerBar.tsx";
-import { ComposeRecipientRow } from "./ComposeRecipientRow.tsx";
 import { ComposerTextBox } from "./ComposerTextBox.tsx";
 import { MailSignature } from "./MailSignature.tsx";
+import { RecipientField } from "./RecipientField.tsx";
 import { CustomSelect } from "./ui/custom-select.tsx";
 
 interface ComposeFormViewProps {
@@ -40,6 +41,8 @@ interface ComposeFormViewProps {
   readonly onStartAnother?: (() => void) | undefined;
 }
 
+const RECIPIENT_LINE = "min-h-[40px] border-b border-hairline px-5 py-1";
+
 function ComposeRecipientRows(props: {
   readonly targetRef: RefObject<HTMLInputElement | null>;
   readonly draft: EmailDraft;
@@ -47,39 +50,46 @@ function ComposeRecipientRows(props: {
   readonly onUpdate: (patch: Partial<EmailDraft>) => void;
 }) {
   const { draft, contacts, onUpdate } = props;
+  const namesakes = findNamesakes([draft.target, draft.cc, draft.bcc], contacts);
   const [isExpanded, setIsExpanded] = useState(draft.cc !== "" || draft.bcc !== "");
   const showsCopies = isExpanded || draft.cc !== "" || draft.bcc !== "";
   return (
     <>
-      <ComposeRecipientRow
+      <RecipientField
         label="To"
         value={draft.target}
         inputRef={props.targetRef}
         contacts={contacts}
+        namesakes={namesakes}
+        className={RECIPIENT_LINE}
         onChange={(target) => onUpdate({ target })}
       >
         {!showsCopies && (
           <button
             type="button"
             onClick={() => setIsExpanded(true)}
-            className="shrink-0 cursor-pointer text-[12.5px] text-ink-muted hover:text-ink"
+            className="h-8 shrink-0 cursor-pointer text-[12.5px] text-ink-muted hover:text-ink"
           >
             Cc, Bcc
           </button>
         )}
-      </ComposeRecipientRow>
+      </RecipientField>
       {showsCopies && (
         <>
-          <ComposeRecipientRow
+          <RecipientField
             label="Cc"
             value={draft.cc}
             contacts={contacts}
+            namesakes={namesakes}
+            className={RECIPIENT_LINE}
             onChange={(cc) => onUpdate({ cc })}
           />
-          <ComposeRecipientRow
+          <RecipientField
             label="Bcc"
             value={draft.bcc}
             contacts={contacts}
+            namesakes={namesakes}
+            className={RECIPIENT_LINE}
             onChange={(bcc) => onUpdate({ bcc })}
           />
         </>

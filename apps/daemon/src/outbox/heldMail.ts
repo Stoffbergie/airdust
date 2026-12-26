@@ -106,11 +106,11 @@ export function takeHeldMailToEdit(store: StoreDb, outboxId: string, hasSentCopy
     reopenDraftToEdit(store, String(row.payload["inboxId"]), outboxId);
   }
   const mayHaveBeenSent = row.state === "uncertain";
-  const mail = describeMail(
-    outboxId,
-    row.kind,
-    { ...row.payload, sendId: undefined },
+  const mail = describeMail(store, {
+    id: outboxId,
+    kind: row.kind,
+    payload: { ...row.payload, sendId: undefined },
     mayHaveBeenSent,
-  );
+  });
   return { mail, mayHaveBeenSent };
 }

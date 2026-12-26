@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 
 import type { MailThreadMessage } from "@airdust/contracts";
+import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import { useIsSending } from "../lib/draftActivity.ts";
 import type { DraftText } from "../lib/draftText.ts";
@@ -8,7 +9,7 @@ import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mail
 import { useFollowedMessage } from "../lib/openedMessage.ts";
 import { isStarted, type ReplyMode, useSavedReply } from "../lib/savedDrafts.ts";
 import { useMailMessage } from "../lib/useMailMessage.ts";
-import type { AttachedFileItem, InboxItem } from "../lib/workspaceTypes.ts";
+import type { AttachedFileItem, ContactSuggestionView, InboxItem } from "../lib/workspaceTypes.ts";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
 import { MailSignature } from "./MailSignature.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -18,6 +19,8 @@ export interface MailReplyTarget {
   readonly sendId?: string | undefined;
   readonly to?: string | undefined;
   readonly cc?: string | undefined;
+  readonly bcc?: string | undefined;
+  readonly subject?: string | undefined;
   readonly replyToItemId?: string | undefined;
   readonly replyMode?: ReplyMode | undefined;
   readonly withSignature?: boolean | undefined;
@@ -49,6 +52,7 @@ export function MailReplyBar(props: {
   readonly messageToAnswerId: string | undefined;
   readonly isOpenedGone: boolean;
   readonly accountAddress: string;
+  readonly contacts: ReadonlyArray<ContactSuggestionView>;
   readonly allowSend: boolean;
   readonly inputRef: RefObject<HTMLDivElement | null>;
   readonly onEnableSend: () => void;
@@ -69,9 +73,13 @@ export function MailReplyBar(props: {
       inputRef={props.inputRef}
       label="Write a reply"
       lockedAccount={props.accountAddress}
+      contacts={props.contacts}
       allowSend={props.allowSend}
       replyTargets={opened.message?.replyTargets}
       answeredItemId={answered?.id}
+      canFollowNewest={
+        answered !== undefined && newest !== undefined && isSameShownMessage(answered.id, newest.id)
+      }
       sendBlocked={opened.message === undefined || !isSignatureKnown(signature, withSignature)}
       notice={
         <>
@@ -79,7 +87,9 @@ export function MailReplyBar(props: {
             <ReplyNotice
               text="The message you were answering is no longer here."
               actionLabel={`Reply to ${newest.senderName} instead`}
-              onAction={() => update({ answeredItemId: newest.id })}
+              onAction={() =>
+                update({ answeredItemId: newest.id, replyMode: "single", people: undefined })
+              }
             />
           )}
           {opened.hasFailed && (

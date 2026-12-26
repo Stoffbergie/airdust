@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { WrittenText } from "@airdust/contracts";
+import { isValidEmailAddress } from "@airdust/shared/mailAddresses";
 import { readMarkdown } from "@airdust/shared/writtenMarkdown";
 import { toPlainText } from "@airdust/shared/writtenText";
 
@@ -12,7 +13,6 @@ const ENCODED_WORD_BYTES = 39;
 const FILE_NAME_LINE_BYTES = 255;
 const MAX_PLAIN_SUBJECT = 900;
 const NOT_BASE64_TYPE_RE = /^(?:message|multipart)\//i;
-const EMAIL_ADDRESS_RE = /^[^\s@<>",;\r\n]+@[^\s@<>",;\r\n][^\s@<>",;\r\n.]*\.[^\s@<>",;\r\n]+$/;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTHS = [
   "Jan",
@@ -66,11 +66,6 @@ function assertCleanHeaderValue(label: string, value: string): string {
     throw new Error(`Invalid header control character in ${label}`);
   }
   return value.trim();
-}
-
-/** Validates a bare RFC 5322 email address without angle brackets or header breaks. */
-export function isValidEmailAddress(address: string): boolean {
-  return EMAIL_ADDRESS_RE.test(address.trim());
 }
 
 /** Cuts text into pieces of at most `maxBytes`, never inside a character. */

@@ -2,11 +2,11 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodePath from "node:path";
 
+import { requireMailAddresses, withoutAddresses } from "@airdust/shared/mailAddresses";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
 import { readMailByMessageId } from "../adapters/mail/mailFolderEnvelope.ts";
 import { shownFolderMessageId } from "../adapters/mail/mailIdentity.ts";
-import { requireMailAddresses, withoutAddresses } from "../outbox/mailAddresses.ts";
 import { saveQuote } from "../outbox/originalMail.ts";
 import { IS_WRITER_REVOKED } from "./AgentDraftQueries.ts";
 import type { DraftReplyLink } from "./AgentReplyDraft.ts";
