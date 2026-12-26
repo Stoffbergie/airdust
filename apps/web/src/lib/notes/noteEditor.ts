@@ -136,7 +136,9 @@ export class NoteEditor {
 
   /** Changes the text where it is selected. */
   edit(change: (state: NoteState) => NoteState): void {
-    this.change(change(this.state));
+    const next = change(this.state);
+    if (next === this.state) return;
+    this.change(next);
     this.tellSelection();
   }
 
@@ -171,7 +173,7 @@ export class NoteEditor {
   }
 
   private readPagePoint(node: Node | null, offset: number): NotePoint | undefined {
-    if (node === null || !this.root.contains(node)) return undefined;
+    if (node === null) return undefined;
     return toNotePoint(this.root, this.state.blocks, { node, offset });
   }
 

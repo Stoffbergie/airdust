@@ -5,9 +5,11 @@ import type { NoteDocument } from "@airdust/contracts";
 
 import { deleteNote } from "../lib/notes/noteActions.ts";
 import type { SaveProblem } from "../lib/notes/noteSaver.ts";
+import { useLineDragging } from "../lib/notes/useLineDragging.ts";
 import { useNoteTools } from "../lib/notes/useNoteTools.ts";
 import { useNoteWriting } from "../lib/notes/useNoteWriting.ts";
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
+import { NoteGrip } from "./NoteGrip.tsx";
 import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteTextTools } from "./NoteTextTools.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
@@ -30,6 +32,7 @@ export function NoteWriter({ note, document, onOpenNote, onDeleted, onRestored }
   const rootRef = useRef<HTMLDivElement>(null);
   const { tools, follow, close } = useNoteTools(rootRef);
   const writing = useNoteWriting(rootRef, document, follow);
+  const dragging = useLineDragging(rootRef, writing.writingRef);
   const { title, problem, changeTitle, focusText, save } = writing;
   const [isDeleting, setIsDeleting] = useState(false);
   const isNew = document.title === "" && document.blocks.length === 0;
@@ -80,7 +83,14 @@ export function NoteWriter({ note, document, onOpenNote, onDeleted, onRestored }
           </IconButton>
         }
       />
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div
+        onPointerMove={dragging.follow}
+        onPointerDown={(event) => {
+          if (event.pointerType === "touch") dragging.follow(event);
+        }}
+        onPointerLeave={dragging.leave}
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto"
+      >
         <div
           ref={rootRef}
           contentEditable={!isDeleting}
@@ -91,6 +101,7 @@ export function NoteWriter({ note, document, onOpenNote, onDeleted, onRestored }
           spellCheck={false}
           className="note-body flex-1 cursor-text outline-none"
         />
+        <NoteGrip dragging={dragging} />
         {tools !== undefined && (
           <NoteTextTools tools={tools} writingRef={writing.writingRef} onClose={close} />
         )}

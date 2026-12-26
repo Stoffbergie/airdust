@@ -211,6 +211,10 @@
   border-radius: 12px;
   cursor: default;
 }
+.note-body > [data-moving] {
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  border-radius: 6px;
+}
 .note-body > [data-selected] {
   box-shadow: 0 0 0 3px var(--text-selection);
 }

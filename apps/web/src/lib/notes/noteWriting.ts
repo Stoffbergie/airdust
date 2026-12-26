@@ -31,6 +31,7 @@ export class NoteWriting {
   private hasSavedUploads = false;
   private title: string;
   private isClosed = false;
+  isComposing = false;
 
   constructor(root: HTMLElement, document: NoteDocument, listeners: NoteWritingListeners) {
     this.id = document.id;
@@ -44,7 +45,11 @@ export class NoteWriting {
       { id: this.id, blocks },
       {
         onChange: (next) => this.saver.change({ blocks: next }),
-        onComposing: (isComposing) => (isComposing ? this.saver.hold() : this.saver.release()),
+        onComposing: (isComposing) => {
+          this.isComposing = isComposing;
+          if (isComposing) this.saver.hold();
+          else this.saver.release();
+        },
         onSelect: listeners.onSelect,
         onFiles: (files) => void this.addPictures(files),
       },
