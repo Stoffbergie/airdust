@@ -54,8 +54,10 @@ interface InboxWorkspaceViewProps {
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
   readonly chatMessages: ReadonlyArray<ChatEntry>;
   readonly revision: number;
+  readonly isLive: boolean;
   readonly zeroFacts: InboxZeroFacts;
   readonly allowSend: boolean;
+  readonly allowCalendarChanges: boolean;
   readonly isOffline: boolean;
   readonly hasMoreMailAccounts: boolean;
   readonly shortcutsDisabled?: boolean | undefined;
@@ -204,6 +206,9 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         item={selectedItem}
         calendars={props.calendars}
         revision={props.revision}
+        isLive={props.isLive}
+        allowSend={props.allowSend}
+        allowCalendarChanges={props.allowCalendarChanges}
         horizon={props.rsvpHorizon}
         onRetry={props.onRetryMailDetail}
         fixedNowMs={props.fixedNowMs}

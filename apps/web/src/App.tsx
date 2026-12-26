@@ -68,8 +68,10 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       directMessages={ws.directMessages}
       chatMessages={ws.chatMessages}
       revision={ws.revision}
+      isLive={ws.snapshot !== null && ws.snapshot.mode !== "local-fixtures"}
       zeroFacts={buildZeroFacts(ws)}
       allowSend={ws.snapshot?.allowSend ?? false}
+      allowCalendarChanges={ws.snapshot?.allowCalendarChanges ?? false}
       isOffline={ws.snapshot?.network?.state === "offline"}
       hasMoreMailAccounts={ws.accounts.filter((a) => a.source === "mail" && a.enabled).length > 1}
       shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
