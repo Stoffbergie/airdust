@@ -2,6 +2,7 @@
 import type { FailedReminderRemoval } from "@airdust/contracts";
 
 import { sqlAll, sqlGet } from "../../store/queryRows.ts";
+import { forgetReminderExtras } from "../../store/ReminderExtras.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { ReminddRecord, RemindersReadout } from "./reminddReader.ts";
 
@@ -117,9 +118,12 @@ export function loadRemovedReminderIds(
   const settledBefore = Date.now() - REMOVAL_SETTLE_MS;
   const hiddenIds = new Set<string>();
   for (const { id, removedAt } of rows) {
-    if (removedAt !== null && !presentIds.has(id)) {
+    const isPresent = presentIds.has(id);
+    const isGone = !isPresent && readout.readError === undefined;
+    if (removedAt !== null && isGone) {
       store.db.prepare(`DELETE FROM reminder_removals WHERE reminder_id = ?`).run(id);
-    } else if (removedAt !== null && removedAt < settledBefore) {
+      forgetReminderExtras(store, id);
+    } else if (removedAt !== null && isPresent && removedAt < settledBefore) {
       failReminderRemoval(store, id, "Apple Reminders kept it");
     } else {
       hiddenIds.add(id);

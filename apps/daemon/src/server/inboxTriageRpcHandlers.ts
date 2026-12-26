@@ -1,6 +1,7 @@
 import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
 
 import { noteChatInboxMark } from "../adapters/chatContainerMeta.ts";
+import { refreshInboxRowOfReminder } from "../adapters/reminders/reminderInboxSync.ts";
 import { withdrawApprovedDraft } from "../store/draftApprovals.ts";
 import {
   setInboxItemState,
@@ -137,6 +138,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       if (row === undefined) throw new Error("That item is no longer in Airdust");
       ctx.mailTriage?.record(id, row.flagged === 1 ? "flag" : "unflag");
     });
+    refreshInboxRowOfReminder(ctx.store, id);
     ctx.onMutate();
     return { ok: true };
   },

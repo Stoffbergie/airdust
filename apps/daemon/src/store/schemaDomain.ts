@@ -212,6 +212,14 @@ CREATE TABLE IF NOT EXISTS reminders_index (
   completed_at INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS reminder_steps (
+  id TEXT PRIMARY KEY,
+  reminder_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  is_done INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS reminder_removals (
   reminder_id TEXT PRIMARY KEY,
   title TEXT NOT NULL,

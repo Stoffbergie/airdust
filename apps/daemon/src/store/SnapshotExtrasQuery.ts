@@ -10,6 +10,7 @@ import type {
 
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import { formatDueLong, resolveDueTime } from "./reminderDue.ts";
+import { queryReminderSteps } from "./ReminderExtras.ts";
 import { formatSearchRecencyTime } from "./searchScoring.ts";
 import { foldKeepingSymbols } from "./searchText.ts";
 
@@ -50,6 +51,7 @@ export function queryReminderSummaries(
   db: DatabaseSync,
   nowMs: number,
 ): Array<ReminderSummaryView> {
+  const steps = queryReminderSteps(db);
   const summaries = sqlAll<{
     readonly id: string;
     readonly list_name: string;
@@ -64,7 +66,9 @@ export function queryReminderSummaries(
     readonly section_name: string | null;
   }>(
     db,
-    `SELECT id, list_name, title, notes, due_at, is_all_day, flagged, completed, completed_at, tags_json, section_name
+    `SELECT id, list_name, title, notes, due_at, is_all_day, completed, completed_at, tags_json, section_name,
+            coalesce((SELECT flagged_override FROM local_triage_intent
+                      WHERE inbox_id = 'rem-' || reminders_index.id), flagged) AS flagged
      FROM reminders_index WHERE ${IS_SWITCHED_ON_SQL} ORDER BY id ASC`,
   ).map((r) => {
     const due = r.due_at === null ? undefined : { dueAt: r.due_at, isAllDay: r.is_all_day === 1 };
@@ -81,6 +85,7 @@ export function queryReminderSummaries(
       completedAt: r.completed_at ?? undefined,
       tags: parseJsonSafe<Array<string>>(r.tags_json, []),
       sectionName: r.section_name ?? undefined,
+      steps: steps.get(r.id) ?? [],
     };
   });
   return summaries.sort(
