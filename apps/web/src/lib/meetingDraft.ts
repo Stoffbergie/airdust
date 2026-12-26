@@ -61,6 +61,11 @@ function changeText(draft: MeetingDraft, subject: DraftSubject): string {
   return rewriteTimes(text, words, subject.words);
 }
 
+function stripCurrentWords(text: string, words: QuestionWords): string {
+  const values = Object.values(words).toSorted((a, b) => b.length - a.length);
+  return values.reduce((rest, word) => rest.replaceAll(word, ""), text);
+}
+
 /** Says when the text does not go with the time that was picked again after it was written. */
 export function describeOldWords(draft: MeetingDraft): string | undefined {
   const { text, suggestedText, words, earlierWords, earlierAskedTimes } = draft;
@@ -71,7 +76,8 @@ export function describeOldWords(draft: MeetingDraft): string | undefined {
   );
   if (oldAsked !== undefined) return `Your words still say ${oldAsked}`;
   const current = new Set(Object.values(words));
-  const old = earlierWords.find((word) => !current.has(word) && hasMention(ownWords, word));
+  const withoutCurrent = stripCurrentWords(ownWords, words);
+  const old = earlierWords.find((word) => !current.has(word) && hasMention(withoutCurrent, word));
   if (old !== undefined) return `Your words still say ${old}`;
   return hasMention(text, words.askedTime) ? undefined : `Your words do not say ${words.askedTime}`;
 }

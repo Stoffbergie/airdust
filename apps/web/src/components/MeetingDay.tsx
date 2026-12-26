@@ -86,13 +86,24 @@ function isSameMinute(a: number, b: number): boolean {
   return Math.round(a * 60) === Math.round(b * 60);
 }
 
+function isValidStart(props: MeetingDayProps, hour: number): boolean {
+  const { horizon, clock } = props;
+  const maxStart = horizon.windowEndHour - measureMinutes(horizon) / 60;
+  if (hour < horizon.windowStartHour || hour > maxStart) return false;
+  const startAt = toStartAt(horizon, hour, clock);
+  return startAt > clock.nowMs && isSameMinute(toHour(horizon, startAt, clock.useUtc), hour);
+}
+
 function resolveMoveHour(props: MeetingDayProps, currentStartHour: number, hour: number): number {
   const { horizon, clock } = props;
   const shown = toHour(horizon, toStartAt(horizon, hour, clock), clock.useUtc);
-  if (hour < currentStartHour && shown > currentStartHour) {
-    return toHour(horizon, toStartAt(horizon, hour - 1, clock), clock.useUtc);
+  if (isSameMinute(shown, hour)) return hour;
+  const step = hour < currentStartHour ? -0.25 : 0.25;
+  for (let tries = 1; tries <= 12; tries += 1) {
+    const candidate = hour + step * tries;
+    if (isValidStart(props, candidate)) return candidate;
   }
-  return shown;
+  return currentStartHour;
 }
 
 function describeMeetingPick(

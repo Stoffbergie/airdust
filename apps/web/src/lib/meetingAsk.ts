@@ -131,15 +131,16 @@ export function stripGeneratedWords(
   words: QuestionWords,
 ): string {
   const clauseStart = suggestedText.indexOf("could we move ");
-  const clauseEnd = suggestedText.indexOf("?", Math.max(0, clauseStart));
+  const schedule = writeSchedule(words);
+  const scheduleStart = clauseStart >= 0 ? suggestedText.indexOf(schedule, clauseStart) : -1;
   const clause =
-    clauseStart >= 0 && clauseEnd > clauseStart
-      ? suggestedText.slice(clauseStart, clauseEnd)
+    scheduleStart >= 0
+      ? suggestedText.slice(clauseStart, scheduleStart + schedule.length)
       : undefined;
   const parts = [
     suggestedText,
     ...(clause === undefined ? [] : [clause]),
-    writeSchedule(words),
+    schedule,
     writeTimedClock(words),
     writeTimes(words),
   ];
