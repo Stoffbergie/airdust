@@ -2,6 +2,7 @@ import { prepareForward } from "../outbox/forwardMail.ts";
 import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
 import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles.ts";
 import { queryMailMessageWithReplyTargets } from "../outbox/replyContext.ts";
+import { readSendsAt } from "../outbox/sendGrace.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
 import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
@@ -12,10 +13,10 @@ import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
-function reportStaged(ctx: DaemonRpcContext, staged: unknown): unknown {
+function reportStaged(ctx: DaemonRpcContext, staged: ReturnType<typeof sendOnce>): unknown {
   ctx.onOutboxStaged?.();
   ctx.onMutate();
-  return staged;
+  return { ...staged, sendsAt: readSendsAt(ctx.store, staged.outboxId) };
 }
 
 /** RPC handlers that read, prepare and queue mail, registered on `DaemonRpcHandlers`. */

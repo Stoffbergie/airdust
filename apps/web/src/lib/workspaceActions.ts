@@ -25,6 +25,7 @@ import {
   undoInboxMove,
 } from "./inboxMoves.ts";
 import type { CancelledMail, ReplyMode, SavedEmail } from "./savedDrafts.ts";
+import { describeApproval, undoTime } from "./undoTime.ts";
 import type { LeavingItem } from "./useInboxFeed.ts";
 import {
   createAgentAndSourceActions,
@@ -36,6 +37,12 @@ import { createChatActions } from "./workspaceChatActions.ts";
 import type { AttachedFileItem, NavSection } from "./workspaceTypes.ts";
 
 const NOT_SENT_LABEL = "Kept in Unsent, sending is off";
+
+interface StagedMail {
+  readonly outboxId: string;
+  readonly state: string;
+  readonly sendsAt?: number;
+}
 
 function describeStagedMail(
   { isOffline }: WorkspaceActionContext,
@@ -149,12 +156,10 @@ async function runStageMailReply(
   input: StageMailReplyInput,
 ): Promise<boolean> {
   try {
-    const res = await callDaemonRpc<{ readonly outboxId: string; readonly state: string }>(
-      "mail.stageReply",
-      { ...input },
-    );
+    const res = await callDaemonRpc<StagedMail>("mail.stageReply", { ...input });
     void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
     toast(describeStagedMail(ctx, res.state, "Reply queued to send"), {
+      ...undoTime(res.sendsAt),
       action: {
         label: "Cancel",
         onAction: () => {
@@ -174,12 +179,10 @@ async function runStageNewMail(
   input: StageNewMailInput,
 ): Promise<boolean> {
   try {
-    const res = await callDaemonRpc<{ readonly outboxId: string; readonly state: string }>(
-      "mail.stageNew",
-      { ...input },
-    );
+    const res = await callDaemonRpc<StagedMail>("mail.stageNew", { ...input });
     void ctx.refreshSnapshot();
     toast(describeStagedMail(ctx, res.state, "Email queued to send"), {
+      ...undoTime(res.sendsAt),
       action: {
         label: "Cancel",
         onAction: () => {
@@ -246,6 +249,7 @@ function createDraftActions(ctx: WorkspaceActionContext) {
         const res = await callDaemonRpc<{
           readonly outboxId?: string;
           readonly state: string;
+          readonly sendsAt?: number;
         } | null>("drafts.stageApprove", { inboxId, shownText });
         if (res === null) {
           toast("That draft is no longer waiting for approval");
@@ -258,12 +262,8 @@ function createDraftActions(ctx: WorkspaceActionContext) {
           return true;
         }
         const leaving = ctx.leaveList(inboxId);
-        await ctx.refreshSnapshot();
-        leaving.finish();
-        const queued = ctx.isOffline
-          ? "Draft approved, goes out when you’re online"
-          : "Draft approved, sending in 5 seconds";
-        toast(res.state === "pending_undo" ? queued : "Draft approved, not sent", {
+        toast(describeApproval(res.sendsAt, ctx.isOffline), {
+          ...undoTime(res.sendsAt),
           action: {
             label: "Undo",
             onAction: () => {
@@ -271,6 +271,8 @@ function createDraftActions(ctx: WorkspaceActionContext) {
             },
           },
         });
+        await ctx.refreshSnapshot();
+        leaving.finish();
       } catch (err) {
         toastRpcError(err, "Failed to approve draft");
       }

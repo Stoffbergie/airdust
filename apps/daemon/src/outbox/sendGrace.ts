@@ -1,0 +1,54 @@
+// @effect-diagnostics globalDate:off
+import { sqlGet } from "../store/queryRows.ts";
+import type { StoreDb } from "../store/StoreDb.ts";
+
+const MAIL_GRACE_MS = 8_000;
+const CHAT_GRACE_MS = 5_000;
+
+const IS_MAIL_SQL = `(kind IN ('mail_new', 'mail_reply')
+  OR kind = 'agent_draft_approve' AND payload_json ->> '$.kind' = 'mail')`;
+
+/** SQL for when a queued message goes out, which leaves time to undo it. A mail gets longer. */
+export const SENDS_AT_SQL = `coalesce(send_at, created_at + CASE
+  WHEN ${IS_MAIL_SQL} THEN ${String(MAIL_GRACE_MS)}
+  ELSE ${String(CHAT_GRACE_MS)} END)`;
+
+/** The same moment, unless one fixed time to undo is asked for. */
+export function sendsAtSql(undoGraceMs: number | undefined): string {
+  return undoGraceMs === undefined ? SENDS_AT_SQL : `(created_at + ${String(undoGraceMs)})`;
+}
+
+/** When the next message that is still waiting for its undo goes out. */
+export function nextSendAt(store: StoreDb, nowMs: number): number | undefined {
+  const next = sqlGet<{ readonly at: number | null }>(
+    store.db,
+    `SELECT min(${SENDS_AT_SQL}) AS at FROM outbox
+     WHERE state = 'pending_undo' AND ${SENDS_AT_SQL} > ?`,
+    nowMs,
+  );
+  return next?.at ?? undefined;
+}
+
+/** When a queued message goes out by itself, as long as it can still be undone. */
+export function readSendsAt(store: StoreDb, outboxId: string): number | undefined {
+  const row = sqlGet<{ readonly at: number }>(
+    store.db,
+    `SELECT ${SENDS_AT_SQL} AS at FROM outbox WHERE id = ? AND state = 'pending_undo'`,
+    outboxId,
+  );
+  return row?.at;
+}
+
+/** Gives up the time left to undo a mail, so that it goes out at once. That can be done once. */
+export function sendQueuedMailNow(store: StoreDb, outboxId: string): { readonly ok: true } {
+  const now = Date.now();
+  const updated = store.db
+    .prepare(
+      `UPDATE outbox SET send_at = ?, updated_at = ?
+       WHERE id = ? AND state = 'pending_undo' AND ${IS_MAIL_SQL} AND ${SENDS_AT_SQL} > ?`,
+    )
+    .run(now, now, outboxId, now);
+  if (updated.changes === 0) throw new Error("This mail is already being sent or has been sent");
+  store.bumpRevision();
+  return { ok: true };
+}

@@ -13,13 +13,13 @@ import {
   type ClaimedOutboxRow,
   type OutboxDeliveryOutcome,
 } from "./outboxPolicy.ts";
+import { sendsAtSql } from "./sendGrace.ts";
 import { findRefusal, watchPermission } from "./sendPermission.ts";
 import { NEVER_CONNECTED, returnToQueue } from "./waitingForNetwork.ts";
 import { holdUnansweredMail, isMail, type MailAnswer } from "./waitingMail.ts";
 
 export { type ClaimedOutboxRow };
 
-const DEFAULT_UNDO_GRACE_MS = 5_000;
 const MAX_BATCH_PER_TICK = 5;
 
 /** Injectable chat send adapter plugged into the single outbox dispatcher. */
@@ -133,15 +133,14 @@ function claimNextEligibleRow(
     if (!store.allowSend || options.isOffline?.() === true) {
       return undefined;
     }
-    const cutoff = nowMs - (options.undoGraceMs ?? DEFAULT_UNDO_GRACE_MS);
     const candidates = sqlAll<RawOutboxRow>(
       store.db,
       `SELECT id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
-       WHERE state = 'pending_undo' AND created_at <= ? ${withoutHeld(options.heldChatSources)}
+       WHERE state = 'pending_undo' AND ${sendsAtSql(options.undoGraceMs)} <= ? ${withoutHeld(options.heldChatSources)}
          AND account_id NOT IN (SELECT value FROM json_each(?))
        ORDER BY created_at ASC, rowid ASC`,
-      cutoff,
+      nowMs,
       JSON.stringify([...unreachedAccountIds]),
     );
     for (const row of candidates) {

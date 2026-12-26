@@ -283,7 +283,8 @@ CREATE TABLE IF NOT EXISTS outbox (
   state TEXT NOT NULL,
   provider_ref TEXT,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  send_at INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS sync_cursors (
