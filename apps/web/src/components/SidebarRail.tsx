@@ -35,7 +35,10 @@ interface SidebarRailProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly mailFolders: ReadonlyArray<MailFolderSummary>;
   readonly onSelectSection: (section: NavSection) => void;
-  readonly onSelectAccount: (accountId: string) => void;
+  readonly openAccountIds: ReadonlySet<string>;
+  readonly renamingId: string | null;
+  readonly onSetRenamingId: (accountId: string | null) => void;
+  readonly onToggleAccount: (accountId: string) => void;
   readonly onSelectAccountInbox: (accountId: string) => void;
   readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
   readonly onRenameAccount: (accountId: string, label: string) => void;
@@ -56,7 +59,6 @@ function SidebarPrimaryNav(props: {
     readonly id: NavSection;
     readonly label: string;
     readonly count?: number | undefined;
-    readonly urgent?: boolean | undefined;
   }> = [
     { id: "inbox", label: "Inbox", count: props.counts.inbox > 0 ? props.counts.inbox : undefined },
     { id: "chats", label: "Chats", count: props.counts.chats > 0 ? props.counts.chats : undefined },
@@ -64,7 +66,6 @@ function SidebarPrimaryNav(props: {
       id: "calendar",
       label: "Calendar",
       count: props.counts.calendarPending > 0 ? props.counts.calendarPending : undefined,
-      urgent: props.counts.calendarPending > 0,
     },
     { id: "notes", label: "Notes", count: props.counts.notes > 0 ? props.counts.notes : undefined },
   ];
@@ -108,13 +109,7 @@ function SidebarPrimaryNav(props: {
               <span>{item.label}</span>
             </span>
             {item.count !== undefined && (
-              <span
-                className={`text-[12px] tabular-nums ${
-                  item.urgent
-                    ? "font-semibold text-[var(--sidebar-ink-active)]"
-                    : "text-[var(--sidebar-muted)]"
-                }`}
-              >
+              <span className="text-[12px] font-normal text-[var(--sidebar-muted)] tabular-nums">
                 {item.count}
               </span>
             )}
@@ -125,11 +120,13 @@ function SidebarPrimaryNav(props: {
   );
 }
 
-/** Scrollable left sidebar rail with double-click account rename and right-click mailbox menus. */
+/** The open sidebar: the sections of Airdust and the mail accounts with their mailboxes. */
 export function SidebarRail(props: SidebarRailProps) {
-  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renamedId, setRenamedId] = useState<string | null>(null);
   const [menu, setMenu] = useState<SidebarMenuState | null>(null);
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
+  const currentAccountId = props.activeMailFolder?.accountId ?? props.activeAccountFilter;
+  const isAccountShown = props.activeSection === "inbox" && currentAccountId !== null;
 
   return (
     <aside className="airdust-sidebar flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden px-3 pb-3.5 outline-none select-none">
@@ -151,14 +148,24 @@ export function SidebarRail(props: SidebarRailProps) {
         />
         {props.unsentEntry}
         <SidebarAccountsList
-          activeSection={props.activeSection}
-          activeAccountFilter={props.activeAccountFilter}
           mailAccounts={mailAccounts}
+          mailFolders={props.mailFolders}
           mailByAccount={props.counts.mailByAccount}
-          renamingId={renamingId}
-          onSetRenamingId={setRenamingId}
-          onSelectAccount={props.onSelectAccount}
+          current={
+            isAccountShown ? { accountId: currentAccountId, folder: props.activeMailFolder } : null
+          }
+          openIds={props.openAccountIds}
+          menuAccountId={menu?.kind === "account" ? menu.account.id : null}
+          renamingId={props.renamingId}
+          renamedId={renamedId}
+          onToggleAccount={props.onToggleAccount}
+          onFinishRename={(accountId, isByKeyboard) => {
+            setRenamedId(isByKeyboard ? accountId : null);
+            props.onSetRenamingId(null);
+          }}
           onRenameAccount={props.onRenameAccount}
+          onSelectAccountInbox={props.onSelectAccountInbox}
+          onSelectMailFolder={props.onSelectMailFolder}
           onOpenAccountMenu={(account, x, y) => setMenu({ kind: "account", account, x, y })}
         />
       </div>
@@ -171,9 +178,8 @@ export function SidebarRail(props: SidebarRailProps) {
           mailFolders={props.mailFolders}
           snoozedCount={props.counts.snoozed}
           settledCount={props.counts.settled}
-          onSelectAccountInbox={props.onSelectAccountInbox}
           onSelectMailFolder={props.onSelectMailFolder}
-          onStartRename={setRenamingId}
+          onStartRename={props.onSetRenamingId}
           onOpenMailSettings={props.onOpenMailSettings}
           onClose={() => setMenu(null)}
         />

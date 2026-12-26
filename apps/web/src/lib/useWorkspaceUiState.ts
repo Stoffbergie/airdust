@@ -101,10 +101,11 @@ function useShownMail(countOpening: () => void) {
   const [selectedInboxId, setSelectedInboxId] = useState<string | null>(null);
   const [inspectedHistoryId, setInspectedHistoryId] = useState<string | null>(null);
   const setAccountFilter = useCallback(
-    (next: string | null) => {
+    (next: string | null, options?: { readonly clearSelection?: boolean }) => {
       countOpening();
       setInspectedHistoryId(null);
       setActiveMailFolderRaw(null);
+      if (options?.clearSelection === true) setSelectedInboxId(null);
       setAccountFilterRaw(next);
     },
     [countOpening],

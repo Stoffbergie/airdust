@@ -7,7 +7,9 @@ import type {
   WorkspaceSnapshot,
 } from "@airdust/contracts";
 
+import { MAILBOX_ROLES } from "./mailboxRoles.ts";
 import type { OpenedItem } from "./useOpenedItemLoader.ts";
+import type { AccountSummary, MailFolderSelection, MailFolderSummary } from "./workspaceTypes.ts";
 
 /** What fills the reading pane when the opened item has no inbox row of its own. */
 export type SelectedKnowledgeItem =
@@ -70,6 +72,29 @@ function findKnowledgeHit(
 function listLibraryNotes({ notes, sourceConfigs }: WorkspaceSnapshot): WorkspaceSnapshot["notes"] {
   if (sourceConfigs?.notes.placement === "sidebar") return notes;
   return notes.filter((note) => note.isOwn);
+}
+
+/** Resolves the live heading label for an open mailbox, reflecting inline account renames. */
+export function resolveMailFolderLabel(
+  folder: MailFolderSelection | null,
+  accounts: ReadonlyArray<AccountSummary>,
+  mailFolders: ReadonlyArray<MailFolderSummary>,
+): string | null {
+  if (folder === null) return null;
+  if (folder.accountId === undefined) return folder.label;
+  const account = accounts.find((candidate) => candidate.id === folder.accountId);
+  if (account === undefined) return folder.label;
+  const accountName = account.label || account.address;
+  const splitAt = folder.label.lastIndexOf(" · ");
+  const fallbackName = splitAt === -1 ? folder.label : folder.label.slice(0, splitAt);
+  let baseName = fallbackName;
+  if (folder.role === "mailbox") {
+    baseName =
+      mailFolders.find((candidate) => candidate.id === folder.folderId)?.name ?? fallbackName;
+  } else {
+    baseName = MAILBOX_ROLES.find((entry) => entry.role === folder.role)?.label ?? fallbackName;
+  }
+  return `${baseName} · ${accountName}`;
 }
 
 /**
