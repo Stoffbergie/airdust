@@ -281,7 +281,7 @@ export function queryBackOnline(store: StoreDb): BackOnlineView | undefined {
       `json_extract(o.payload_json, '$.hasWaited') = 1
          AND coalesce(json_extract(o.payload_json, '$.waitedAt'), o.created_at) >= ?
          AND o.updated_at >= ?
-         AND o.state IN ('pending_undo', 'dispatching', 'confirmed')`,
+         AND o.state IN ('pending_undo', 'dispatching', 'confirmed', 'failed', 'uncertain')`,
       fromMs,
       fromMs,
     ),

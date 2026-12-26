@@ -220,7 +220,8 @@ export function SidebarNetworkSign(props: SidebarNetworkSignProps) {
       </PopPanel>
     );
   }
-  if (network.state === "syncing" || showUpToDate) {
+  const hasBackSummary = network.state === "online" && network.backSince !== undefined;
+  if (network.state === "syncing" || showUpToDate || hasBackSummary) {
     return (
       <SyncingOrReadySign
         isSyncing={network.state === "syncing"}

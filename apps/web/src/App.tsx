@@ -5,7 +5,7 @@ import { ChatStreamView } from "./components/ChatStreamView.tsx";
 import type { ConversationActions } from "./components/ConversationPane.tsx";
 import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
-import { OutboxSectionPane } from "./components/OutboxSectionPane.tsx";
+import { OfflineSectionPane } from "./components/OfflineSectionPane.tsx";
 import { RemindersSection } from "./components/RemindersSection.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
 import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
@@ -239,8 +239,8 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   if (ws.section === "reminders") {
     return <RemindersSection ws={ws} />;
   }
-  if (ws.section === "outbox") {
-    return <OutboxSectionPane ws={ws} />;
+  if (ws.section === "outbox" || ws.section === "back-online") {
+    return <OfflineSectionPane ws={ws} />;
   }
   return (
     <AgentsView

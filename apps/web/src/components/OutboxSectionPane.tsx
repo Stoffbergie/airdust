@@ -33,7 +33,15 @@ function hasChatChannel(ws: Workspace, channelId: string): boolean {
 }
 
 /** Wires the Outbox page to live workspace state, drafts, and composer actions. */
-export function OutboxSectionPane({ ws }: { readonly ws: Workspace }) {
+export function OutboxSectionPane({
+  ws,
+  initialSelectedId = null,
+  onClose,
+}: {
+  readonly ws: Workspace;
+  readonly initialSelectedId?: string | null | undefined;
+  readonly onClose?: (() => void) | undefined;
+}) {
   const drafts = useLocalDrafts(ws);
   const network = ws.snapshot?.network;
 
@@ -63,6 +71,7 @@ export function OutboxSectionPane({ ws }: { readonly ws: Workspace }) {
     <OutboxView
       items={ws.snapshot?.outboxItems ?? []}
       drafts={drafts}
+      initialSelectedId={initialSelectedId}
       isOffline={network?.state === "offline"}
       isStayingOffline={network?.isStayingOffline ?? false}
       allowSend={ws.snapshot?.allowSend ?? false}
@@ -94,7 +103,7 @@ export function OutboxSectionPane({ ws }: { readonly ws: Workspace }) {
         void ws.cancelOutboxItem({ outboxId: item.id, inboxId: item.inboxId, isInView: false });
       }}
       onOpenDraft={openDraft}
-      onClose={() => ws.setSection("inbox")}
+      onClose={onClose ?? (() => ws.setSection("inbox"))}
     />
   );
 }

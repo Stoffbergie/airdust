@@ -21,6 +21,7 @@ const OUTBOX_ROW_PITCH = OUTBOX_ROW_HEIGHT + ROW_GAP;
 interface OutboxViewProps {
   readonly items: ReadonlyArray<OutboxItemView>;
   readonly drafts?: ReadonlyArray<LocalDraftEntry> | undefined;
+  readonly initialSelectedId?: string | null | undefined;
   readonly isOffline: boolean;
   readonly isStayingOffline: boolean;
   readonly allowSend: boolean;
@@ -174,8 +175,15 @@ function useOutboxKeyboardNav(options: {
 
 /** Full-page Outbox listing every waiting, held, failed, uncertain, and drafted message. */
 export function OutboxView(props: OutboxViewProps) {
-  const { items, drafts = [], isOffline, shortcutsDisabled = false, onClose } = props;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const {
+    items,
+    drafts = [],
+    initialSelectedId = null,
+    isOffline,
+    shortcutsDisabled = false,
+    onClose,
+  } = props;
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inView = useRowsInView(scrollRef);
   const allIds = [...items.map((item) => item.id), ...drafts.map((draft) => draft.id)];
