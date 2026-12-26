@@ -82,12 +82,13 @@ function insertLines(count: number): void {
   for (let line = 0; line < count; line += 1) insertLine();
 }
 
-function insertFilled(written: WrittenText): void {
+/** The box names the account whose own emoji show in it. */
+function insertFilled(box: HTMLElement, written: WrittenText): void {
   const [only] = written;
   const isOneRun = written.length === 1 && only?.kind === "text" && only.spans.length === 1;
   const span = isOneRun ? only.spans[0] : undefined;
   if (span !== undefined && Object.keys(span).length === 1) change("insertText", span.text);
-  else change("insertHTML", writtenToHtml(written));
+  else change("insertHTML", writtenToHtml(written, box.dataset["accountId"]));
 }
 
 /**
@@ -105,7 +106,7 @@ export function insertWritten(box: HTMLElement | null, written: WrittenText): vo
   }
   const end = written.findLastIndex(isFilled) + 1;
   insertLines(start);
-  insertFilled(written.slice(start, end));
+  insertFilled(box, written.slice(start, end));
   insertLines(written.length - end);
 }
 
@@ -120,11 +121,14 @@ export function keepSelection(box: HTMLElement | null): {
   readonly restore: () => void;
 } {
   const range = box === null ? undefined : rangeIn(box)?.cloneRange();
+  const startNode = range?.startContainer;
   return {
     text: range?.toString() ?? "",
     restore: () => {
       focusTextBox(box);
-      if (range !== undefined) selectRange(range);
+      if (box === null || range === undefined) return;
+      if (startNode !== undefined && !box.contains(startNode)) moveCursorToEnd(box);
+      else selectRange(range);
     },
   };
 }
@@ -139,7 +143,9 @@ export function startListAfterDash(box: HTMLElement): boolean {
   if (!isOwnLine) return false;
   const before = range.cloneRange();
   before.setStart(line, 0);
-  if (before.toString() !== "-") return false;
+  if (before.toString() !== "-" || before.cloneContents().querySelector("img") !== null) {
+    return false;
+  }
   change("delete");
   change("insertUnorderedList");
   return true;

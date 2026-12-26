@@ -21,7 +21,7 @@ export function readPlainText(text: string): WrittenText {
 }
 
 export function isStyledSpan(span: WrittenSpan): boolean {
-  const { text: _text, ...style } = span;
+  const { text: _text, emoji: _emoji, ...style } = span;
   return Object.values(style).some((value) => value !== undefined && value !== false);
 }
 
@@ -114,7 +114,7 @@ function linkLine(spans: ReadonlyArray<WrittenSpan>): ReadonlyArray<WrittenSpan>
   const linked: Array<ReadonlyArray<WrittenSpan>> = [];
   let run: Array<WrittenSpan> = [];
   for (const span of spans) {
-    if (span.href === undefined && span.mentionId === undefined) {
+    if (span.href === undefined && span.mentionId === undefined && span.emoji === undefined) {
       run.push(span);
       continue;
     }
@@ -143,7 +143,7 @@ export function joinMentions(written: WrittenText): WrittenText {
   });
 }
 
-function toChatSpan({ mentionId, ...span }: WrittenSpan): ChatTextSpan {
+function toChatSpan({ mentionId, emoji: _emoji, ...span }: WrittenSpan): ChatTextSpan {
   if (mentionId === undefined) return span;
   return { ...span, mention: true, personId: mentionId.toLowerCase() };
 }

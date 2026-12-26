@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type * as NodeHttp from "node:http";
 
+import { readOwnEmojiPicture } from "../adapters/ownEmoji.ts";
 import { readPersonPicture } from "../store/personPictures.ts";
 import { serveAttachmentHttpRequest } from "./attachmentHttp.ts";
 import { type NoteFileSource, serveNoteFileHttpRequest } from "./noteFileHttp.ts";
@@ -28,6 +29,28 @@ export function findFileRoute(pathname: string): FileRoute | undefined {
     return ({ store }, parsedUrl, res) => {
       const pictureId = parsedUrl.searchParams.get("id") ?? "";
       writeIconResponse(res, readPersonPicture(store.db, pictureId) ?? null);
+    };
+  }
+  if (pathname === "/api/own-emoji") {
+    return ({ store }, { searchParams }, res) => {
+      const accountId = searchParams.get("accountId") ?? "";
+      void readOwnEmojiPicture(store, accountId, searchParams.get("name") ?? "")
+        .then((picture) => {
+          if (picture === undefined) {
+            res.writeHead(404, { "cache-control": "no-store" }).end();
+            return;
+          }
+          res
+            .writeHead(200, {
+              "content-type": picture.contentType,
+              "content-length": String(picture.bytes.length),
+              "cache-control": "no-store",
+            })
+            .end(picture.bytes);
+        })
+        .catch(() => {
+          if (!res.writableEnded) res.writeHead(500, { "cache-control": "no-store" }).end();
+        });
     };
   }
   return undefined;

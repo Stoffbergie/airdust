@@ -4,6 +4,7 @@ import {
   listConnectedChatAccountIds,
   recordMissingChatSessions,
 } from "./chatAccountHealth.ts";
+import type { ChatDriver } from "./chatDriver.ts";
 import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection.ts";
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";
 import { refreshPeoplePictures } from "./chatPeoplePictures.ts";
@@ -167,6 +168,14 @@ export async function syncChatProviders(
   if (!refreshChatInboxLabels(store)) return;
   store.bumpRevision();
   listeners.onChanged();
+}
+
+/** Finds an account that is signed in and turned on. */
+export function findChatDriver(store: StoreDb, accountId: string): ChatDriver | undefined {
+  return Object.values(SOURCES)
+    .filter(({ isUnlocked }) => isUnlocked())
+    .flatMap(({ listJobs }) => listEnabledJobs(store, listJobs(store)))
+    .find(({ account }) => account.id === accountId)?.driver;
 }
 
 /** Reads who is there and what people look like, for as long as someone wants to know. */
