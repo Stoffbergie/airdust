@@ -53,14 +53,15 @@ async function finishOnboardingOverlay(
   section: "inbox" | "agents",
   expectedStep: Workspace["setupStep"],
   latestSetupStepRef: { readonly current: Workspace["setupStep"] },
-): Promise<void> {
+): Promise<boolean> {
   const isCompleted = await ws.completeOnboarding();
-  if (!isCompleted) return;
+  if (!isCompleted) return false;
   saveFirstRunStep(null);
-  if (latestSetupStepRef.current !== expectedStep) return;
+  if (latestSetupStepRef.current !== expectedStep) return false;
   ws.setOnboardingDismissed(true);
   ws.setSetupStep(null);
   ws.setSection(section);
+  return true;
 }
 
 async function connectOnboardingAgent(
@@ -102,7 +103,7 @@ function SetupOverlays({ ws }: { readonly ws: Workspace }) {
     return (
       <FirstRun
         ws={ws}
-        onDone={() => void finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)}
+        onDone={() => finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)}
       />
     );
   }

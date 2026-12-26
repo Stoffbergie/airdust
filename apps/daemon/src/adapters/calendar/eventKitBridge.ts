@@ -270,8 +270,8 @@ export function runEventKitCommandAsync(
   });
 }
 
-/** Lets macOS ask the person whether Airdust may use Calendar. Only call it when they ask to. */
-export async function askForCalendarAccess(): Promise<void> {
+/** Lets macOS ask the person whether Airdust may use Calendar. Returns true when access was granted. */
+export async function askForCalendarAccess(): Promise<boolean> {
   const result = await runHelperCommand<{ readonly ok: boolean; readonly error?: string }>(
     resolveCalendarHelperPath(),
     {
@@ -284,4 +284,5 @@ export async function askForCalendarAccess(): Promise<void> {
   if (!result.ok && result.error !== undefined) {
     throw new Error(`Calendar helper failed: ${result.error}`);
   }
+  return result.ok;
 }

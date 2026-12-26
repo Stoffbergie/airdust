@@ -15,13 +15,13 @@ import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toWallClock } from "./calendarDaySlices.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
-import { queryInboxItems, queryPutAwayCounts } from "./InboxQueries.ts";
+import { queryInboxItems, queryOpenInboxCount, queryPutAwayCounts } from "./InboxQueries.ts";
 import { queryNextEvent } from "./NextEventQuery.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { readUnsentItems } from "./OutboxItemsQuery.ts";
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { describeAllPresence } from "./peoplePresence.ts";
-import { sqlAll } from "./queryRows.ts";
+import { sqlAll, sqlGet } from "./queryRows.ts";
 import {
   queryContacts,
   queryNoteSummaries,
@@ -38,6 +38,7 @@ const MINUTE_MS = 60_000;
 export interface LiveSyncState {
   readonly eventKitStatus: "unknown" | "granted" | "denied" | "not_asked";
   readonly firstSyncPending: boolean;
+  readonly calendarFirstSyncPending?: boolean | undefined;
   readonly failingSources: ReadonlyArray<ConfiguredSourceId>;
 }
 
@@ -178,6 +179,64 @@ function readNextUpcomingEvent(db: DatabaseSync, options: SnapshotOptions) {
   });
 }
 
+function querySyncedMailCount(db: DatabaseSync): number {
+  return (
+    sqlGet<{ readonly c: number }>(
+      db,
+      `SELECT count(*) AS c FROM (
+         SELECT 1
+         FROM items i
+         JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
+         WHERE i.source = 'mail' AND i.kind = 'mail'
+         GROUP BY i.account_id, i.global_key, lower(i.sender_email), i.created_at
+       )`,
+    )?.c ?? 0
+  );
+}
+
+function querySyncedCalendarEventCount(db: DatabaseSync): number {
+  return (
+    sqlGet<{ readonly c: number }>(
+      db,
+      `SELECT count(*) AS c FROM (
+         SELECT 1
+         FROM calendar_events e
+         JOIN accounts a ON a.id = e.account_id AND a.enabled = 1
+         WHERE a.source = 'calendar'
+         GROUP BY
+           CASE WHEN e.ical_uid IS NOT NULL AND e.ical_uid != '' THEN e.ical_uid ELSE e.id END,
+           CASE WHEN e.ical_uid IS NOT NULL AND e.ical_uid != '' THEN e.occurrence_key ELSE '' END
+       )`,
+    )?.c ?? 0
+  );
+}
+
+function readSyncedCounts(
+  db: DatabaseSync,
+  options: SnapshotOptions,
+  onboardingCompleted: boolean,
+) {
+  const { nowMs, parts } = options;
+  return {
+    openInboxCount: parts.read("openInboxCount", nowMs, {
+      inputs: [],
+      read: () => queryOpenInboxCount(db),
+    }),
+    syncedMailCount: onboardingCompleted
+      ? undefined
+      : parts.read("syncedMailCount", nowMs, {
+          inputs: [],
+          read: () => querySyncedMailCount(db),
+        }),
+    syncedCalendarEventCount: onboardingCompleted
+      ? undefined
+      : parts.read("syncedCalendarEventCount", nowMs, {
+          inputs: [],
+          read: () => querySyncedCalendarEventCount(db),
+        }),
+  };
+}
+
 /** Reads complete workspace snapshot served by `airdustd` to `apps/web`. */
 export function queryWorkspaceSnapshot(
   store: StoreDb,
@@ -194,6 +253,8 @@ export function queryWorkspaceSnapshot(
     daemonVersion: options.daemonVersion,
     mode,
     firstSyncPending: liveSync?.firstSyncPending ?? false,
+    calendarFirstSyncPending: liveSync?.calendarFirstSyncPending ?? false,
+    ...readSyncedCounts(db, options, permissions.onboardingCompleted),
     ...store.safety,
     network: options.network,
     nowMs,

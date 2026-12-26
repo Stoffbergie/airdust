@@ -1,39 +1,64 @@
 import { useEffect, useRef, useState } from "react";
 
+import { setSourceOn } from "../../lib/sourceSettings.ts";
 import { CalendarHint } from "./CalendarHint.tsx";
 import { FirstRunCopy } from "./FirstRunCopy.tsx";
 import { SkyButton } from "./SkyButton.tsx";
 
 interface FirstRunCalendarProps {
   readonly nowMs: number;
+  readonly onBusyChange?: ((busy: boolean) => void) | undefined;
   readonly onAsk: () => Promise<boolean>;
   readonly onContinue: () => void;
 }
 
 /** Explains the calendar before macOS asks about it, which only happens on the click here. */
-export function FirstRunCalendar({ nowMs, onAsk, onContinue }: FirstRunCalendarProps) {
-  const [isAsking, setIsAsking] = useState(false);
+export function FirstRunCalendar({
+  nowMs,
+  onBusyChange,
+  onAsk,
+  onContinue,
+}: FirstRunCalendarProps) {
+  const [isBusy, setIsBusy] = useState(false);
   const isMountedRef = useRef(true);
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      onBusyChange?.(false);
     };
-  }, []);
+  }, [onBusyChange]);
+
+  const setBusy = (next: boolean) => {
+    setIsBusy(next);
+    onBusyChange?.(next);
+  };
+
   const handleAllow = async () => {
-    setIsAsking(true);
-    const completed = await onAsk();
-    if (!isMountedRef.current) return;
-    setIsAsking(false);
-    if (completed) onContinue();
+    setBusy(true);
+    try {
+      const completed = await onAsk();
+      if (isMountedRef.current && completed) onContinue();
+    } finally {
+      if (isMountedRef.current) setBusy(false);
+    }
+  };
+  const handleSkip = async () => {
+    setBusy(true);
+    try {
+      const saved = await setSourceOn("calendar", false);
+      if (isMountedRef.current && saved) onContinue();
+    } finally {
+      if (isMountedRef.current) setBusy(false);
+    }
   };
   return (
     <div className="first-run-split">
       <FirstRunCopy title="And your calendar." subtitle="So you see clashes before you say yes.">
-        <SkyButton isMain isDisabled={isAsking} onClick={() => void handleAllow()}>
+        <SkyButton isMain isDisabled={isBusy} onClick={() => void handleAllow()}>
           Allow calendar
         </SkyButton>
-        <SkyButton isQuiet isDisabled={isAsking} onClick={onContinue}>
+        <SkyButton isQuiet isDisabled={isBusy} onClick={() => void handleSkip()}>
           Not now
         </SkyButton>
       </FirstRunCopy>

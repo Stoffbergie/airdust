@@ -31,7 +31,7 @@ function buildSidebarCounts(ws: Workspace, mailByAccount: Record<string, number>
     0,
   );
   return {
-    inbox: ws.inboxItems.length,
+    inbox: ws.snapshot?.openInboxCount ?? ws.inboxItems.length,
     chats,
     calendarPending: countPendingInvites(ws),
     notes: ws.libraryNotes.length,

@@ -17,6 +17,7 @@ import {
   upsertLocalCalendarEvent,
 } from "../store/ChatCalendarMutations.ts";
 import { cancelPendingCreateBySendId, replacePendingLocalCreate } from "../store/meetingQueue.ts";
+import { getCalendarDisableGen, setSourceEnabled } from "../store/SourceSwitches.ts";
 import { askOrganizer, takeBackAsk } from "./askOrganizer.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { findRelated } from "./findRelated.ts";
@@ -87,11 +88,23 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
     await ctx.calendarWriteback.openInCalendar(str(p, "eventId"));
     return { ok: true };
   },
-  "calendar.askForAccess": async (ctx) => {
-    if (ctx.mode !== "live") return { ok: true };
-    await askForCalendarAccess();
+  "calendar.askForAccess": async (ctx, p) => {
+    const enableOnGrant = p["enableOnGrant"] === true;
+    const disableGenBefore = getCalendarDisableGen();
+    if (ctx.mode !== "live") {
+      if (enableOnGrant) {
+        setSourceEnabled(ctx.store, "calendar", true);
+        ctx.onMutate();
+      }
+      return { ok: true, granted: true };
+    }
+    const granted = await askForCalendarAccess();
+    const disabledDuringAsk = getCalendarDisableGen() !== disableGenBefore;
+    if (granted && enableOnGrant && !disabledDuringAsk) {
+      setSourceEnabled(ctx.store, "calendar", true);
+    }
     await ctx.onRecheckPermissions?.();
-    return { ok: true };
+    return { ok: true, granted };
   },
   "calendar.setRsvp": (ctx, p) => {
     if (ctx.mode !== "local-fixtures") throw new Error("Answer this invite in Calendar");

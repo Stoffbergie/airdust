@@ -62,6 +62,8 @@ export class CalendarSync {
   private nextWideReadAtMs = 0;
   private writesFinished = 0;
   private access: CalendarAccess = "unknown";
+  private hasCompletedImport = false;
+  private hasWideReadFailed = false;
   private stopped = false;
 
   constructor(options: CalendarSyncOptions) {
@@ -70,6 +72,11 @@ export class CalendarSync {
 
   get permission(): CalendarAccess {
     return this.access;
+  }
+
+  get isInitialImportPending(): boolean {
+    if (this.access === "denied" || this.access === "not_asked") return false;
+    return !this.hasCompletedImport;
   }
 
   refresh(): Promise<void> {
@@ -100,6 +107,7 @@ export class CalendarSync {
   reapplyEverything(): void {
     this.applied.clear();
     this.nextWideReadAtMs = 0;
+    this.hasWideReadFailed = false;
   }
 
   /** Whether the days in a window are known, so that one without events is really free. */
@@ -133,8 +141,15 @@ export class CalendarSync {
       .catch((err: unknown) => {
         reportSyncError("calendar", err);
         this.options.health.recordFailure("calendar");
+        this.hasCompletedImport = true;
       })
-      .then(() => this.options.onPassFinished());
+      .then(() => {
+        try {
+          this.options.onPassFinished();
+        } catch (err: unknown) {
+          reportSyncError("calendar", err);
+        }
+      });
     return this.chain;
   }
 
@@ -146,19 +161,27 @@ export class CalendarSync {
     return this.viewed.filter((entry) => nowMs - entry.readAtMs >= VIEWED_WINDOW_FRESH_MS);
   }
 
+  private async readWideWindowIfDue(): Promise<boolean> {
+    if (Date.now() < this.nextWideReadAtMs) return false;
+    const wide = await this.readWindow(windowAroundToday(WIDE_DAYS));
+    if (wide === undefined) return false;
+    const failed = !wide.ok && wide.refusal === undefined;
+    this.hasWideReadFailed = failed;
+    this.nextWideReadAtMs = Date.now() + (wide.ok ? WIDE_READ_EVERY_MS : WIDE_READ_RETRY_MS);
+    return failed;
+  }
+
   private async readDueWindows(): Promise<void> {
     for (const entry of this.viewedWindowsDue(Date.now())) {
       const read = await this.readWindow(entry.window);
       if (read?.ok === true) entry.readAtMs = Date.now();
     }
     const near = await this.readWindow(windowAroundToday(NEAR_DAYS));
-    if (near?.ok === true && Date.now() >= this.nextWideReadAtMs) {
-      const wide = await this.readWindow(windowAroundToday(WIDE_DAYS));
-      this.nextWideReadAtMs =
-        Date.now() + (wide?.ok === true ? WIDE_READ_EVERY_MS : WIDE_READ_RETRY_MS);
-    }
+    const wideFailed = near?.ok === true ? await this.readWideWindowIfDue() : false;
     this.refreshInvites();
+    if (wideFailed) throw new Error("The calendar helper gave no usable answer");
     if (near !== undefined) this.recordHealth(near);
+    if (near?.ok === true) this.hasCompletedImport = true;
   }
 
   /** Rebuilds calendar invite rows in the inbox after calendars are switched on or off. */
@@ -172,7 +195,7 @@ export class CalendarSync {
     if (!read.ok && read.refusal === undefined) {
       throw new Error("The calendar helper gave no usable answer");
     }
-    this.options.health.recordSuccess("calendar");
+    if (!this.hasWideReadFailed) this.options.health.recordSuccess("calendar");
   }
 
   private noteCalendars(calendars: EventKitReadResult["calendars"]): void {
@@ -205,7 +228,10 @@ export class CalendarSync {
       return undefined;
     }
     if (read.ok) this.access = "granted";
-    else if (read.refusal !== undefined) this.access = read.refusal;
+    else if (read.refusal !== undefined) {
+      this.access = read.refusal;
+      this.hasWideReadFailed = false;
+    }
     if (!read.ok) return read;
     this.noteCalendars(read.calendars);
     const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });

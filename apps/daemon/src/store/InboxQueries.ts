@@ -266,6 +266,21 @@ export function queryInboxItemsByStates(
   return rows.map((row) => mapInboxRow(row, options.liveNowMs, findPicture));
 }
 
+/** Counts uncapped open inbox items across enabled accounts. */
+export function queryOpenInboxCount(db: DatabaseSync): number {
+  return (
+    sqlGet<{ readonly c: number }>(
+      db,
+      `SELECT count(*) AS c
+       FROM inbox_items i
+       JOIN accounts a ON a.id = i.account_id AND a.enabled = 1
+       WHERE i.state = 'open'
+         AND ${NOT_A_HIDDEN_CHAT_SQL} AND ${NOT_A_REPEATED_CHAT_SQL}
+         AND ${NOT_SWITCHED_OFF_SQL}`,
+    )?.c ?? 0
+  );
+}
+
 /** Counts snoozed and settled or archived items for sidebar badges. */
 export function queryPutAwayCounts(db: DatabaseSync): {
   readonly snoozedCount: number;

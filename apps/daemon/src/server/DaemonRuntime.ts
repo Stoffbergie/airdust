@@ -208,6 +208,7 @@ export class DaemonRuntime {
           }
         },
         onRecheckPermissions: async () => {
+          this.liveSync?.requestChatSync();
           await Promise.all([
             this.liveSync?.requestProviderSync({ reingestMail: false }),
             this.liveSync?.calendar.refresh(),
