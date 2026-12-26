@@ -2,17 +2,19 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 import { parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
+import { type QuestionWords, rewriteTimes } from "./meetingAsk.ts";
 
 /** What a question to an organiser was written about. */
 interface DraftSubject {
   /** When the meeting was as this was written. After a move the time must be picked again. */
   readonly meetingStartAt: number;
-  /** The hour of the day to ask for. */
-  readonly hour: number;
+  /** The moment to ask for, which stays the same in another time zone. */
+  readonly startAt: number;
   /** The mailbox it goes from, as the person was shown. */
   readonly routeId: string;
   /** The words that were filled in for that time. */
   readonly suggestedText: string;
+  readonly words: QuestionWords;
 }
 
 /** An unfinished question to the organiser of a meeting. */
@@ -22,6 +24,26 @@ export interface MeetingDraft extends DraftSubject {
   readonly sendId: string;
   /** False when the signature is left out. */
   readonly withSignature?: boolean | undefined;
+  /** What was named before another time was picked. The text may still say it. */
+  readonly earlierWords?: ReadonlyArray<string>;
+}
+
+/** Puts another time in the words that were filled in, and leaves the person's own words alone. */
+function changeText(draft: MeetingDraft, subject: DraftSubject): string {
+  const { text, suggestedText, words } = draft;
+  if (text.includes(suggestedText)) {
+    return text.replace(suggestedText, () => subject.suggestedText);
+  }
+  return rewriteTimes(text, words, subject.words);
+}
+
+/** Says when the text does not go with the time that was picked again after it was written. */
+export function describeOldWords({ text, words, earlierWords }: MeetingDraft): string | undefined {
+  if (earlierWords === undefined) return undefined;
+  const current = new Set(Object.values(words));
+  const old = earlierWords.find((word) => text.includes(word) && !current.has(word));
+  if (old !== undefined) return `Your words still say ${old}`;
+  return text.includes(words.askedTime) ? undefined : `Your words do not say ${words.askedTime}`;
 }
 
 /** Keeps the question to an organiser until it is sent or cancelled, whatever else is opened. */
@@ -50,8 +72,8 @@ export function useMeetingDraft(inviteId: string) {
     /** Asks for another time in the same words, where only the words filled in for it change. */
     pickAgain: (subject: DraftSubject) => {
       if (draft === undefined) return;
-      const text = draft.text.replace(draft.suggestedText, () => subject.suggestedText);
-      update({ ...subject, text });
+      const earlierWords = [...Object.values(draft.words), ...(draft.earlierWords ?? [])];
+      update({ ...subject, text: changeText(draft, subject), earlierWords });
     },
     cancel: (sendId: string) => clearWhen((kept) => kept.sendId === sendId),
     /** Lets go of the question that was sent, and keeps what was changed in it since. */

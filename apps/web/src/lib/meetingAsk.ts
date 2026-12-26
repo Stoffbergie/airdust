@@ -17,6 +17,13 @@ export function nameOrganizer({ organizerName, organizerEmail }: RsvpHorizonView
   return firstNames.trim().split(/[\s@]/)[0] ?? fullName;
 }
 
+/** What a question says about time, as the person reads it. */
+export interface QuestionWords {
+  readonly askedTime: string;
+  readonly meetingTime: string;
+  readonly day: string;
+}
+
 /** The moment that an hour of the day stands for, on the day of the meeting. */
 export function toStartAt(meeting: RsvpHorizonView, fromHour: number, hour: number): number {
   return meeting.startAt + Math.round((hour - fromHour) * HOUR_MS);
@@ -42,17 +49,41 @@ export function nameAskedTime(ask: MeetingAsk, meeting: RsvpHorizonView, useUtc:
   return `${nameDay(ask.startAt, useUtc)}, ${time}`;
 }
 
+/** Names the times that a question to move a meeting is about. */
+export function nameTimes(
+  { startAt }: RsvpHorizonView,
+  hours: { readonly from: number; readonly to: number },
+  useUtc: boolean,
+): QuestionWords {
+  return {
+    askedTime: formatHourOfDay(hours.to),
+    meetingTime: formatHourOfDay(hours.from),
+    day: nameDay(startAt, useUtc),
+  };
+}
+
+function writeTimes({ askedTime, meetingTime }: QuestionWords): string {
+  return `${askedTime} instead of ${meetingTime}`;
+}
+
 /** Writes the question that the person can change before it goes out. */
 export function writeQuestion(
   meeting: RsvpHorizonView,
-  hours: { readonly from: number; readonly to: number },
+  words: QuestionWords,
   useUtc: boolean,
 ): string {
-  const { startAt, title } = meeting;
-  const day = nameDay(startAt, useUtc);
-  const time = `${formatHourOfDay(hours.to)} instead of ${formatHourOfDay(hours.from)}`;
-  const clock = nameClock(startAt, useUtc);
-  return `Hi ${nameOrganizer(meeting)}, could we move ${title} on ${day} to ${time} (${clock})? That works better for me.`;
+  const clock = nameClock(meeting.startAt, useUtc);
+  return `Hi ${nameOrganizer(meeting)}, could we move ${meeting.title} on ${words.day} to ${writeTimes(words)} (${clock})? That works better for me.`;
+}
+
+/** Puts the new times in a question, but only where they still stand as they were filled in. */
+export function rewriteTimes(text: string, from: QuestionWords, to: QuestionWords): string {
+  return text.replace(writeTimes(from), () => writeTimes(to));
+}
+
+/** The hour on the day of the meeting that a moment falls on. The reverse of `toStartAt`. */
+export function toHour(meeting: RsvpHorizonView, fromHour: number, startAt: number): number {
+  return fromHour + (startAt - meeting.startAt) / HOUR_MS;
 }
 
 /** How long a meeting takes, also past midnight, where the strip of its day ends. */
