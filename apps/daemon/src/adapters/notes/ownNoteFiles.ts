@@ -38,12 +38,17 @@ export function saveOwnNoteFile(dataDir: string, bytes: Uint8Array, preview?: Ui
   return id;
 }
 
-/** Reads the version to show of a file, or returns undefined when there is none with this id. */
-export function readOwnNoteFile(dataDir: string, fileId: string): Buffer | undefined {
+/** Reads the version to show of a file, or the file itself. There may be none with this id. */
+export function readOwnNoteFile(
+  dataDir: string,
+  fileId: string,
+  version: "shown" | "original",
+): Buffer | undefined {
   if (!FILE_ID_PATTERN.test(fileId)) return undefined;
   const path = NodePath.join(filesFolder(dataDir), fileId);
-  const shown = [path + PREVIEW_ENDING, path].find((candidate) => NodeFS.existsSync(candidate));
-  return shown === undefined ? undefined : NodeFS.readFileSync(shown);
+  const candidates = version === "shown" ? [path + PREVIEW_ENDING, path] : [path];
+  const found = candidates.find((candidate) => NodeFS.existsSync(candidate));
+  return found === undefined ? undefined : NodeFS.readFileSync(found);
 }
 
 /** Notes that files are used until now, for a note that no longer has them. */
@@ -77,5 +82,9 @@ function removeUnusedNoteFiles(dataDir: string, usedIds: ReadonlySet<string>): v
  * be removed now stays until the next time, because the rest of Airdust does not depend on it.
  */
 export function removeDeletedNotes(store: StoreDb, dataDir: string): void {
-  ifReachable(() => removeUnusedNoteFiles(dataDir, purgeDeletedNotes(store, Date.now())));
+  try {
+    removeUnusedNoteFiles(dataDir, purgeDeletedNotes(store, Date.now()));
+  } catch (cause) {
+    process.stderr.write(`[airdustd] could not remove deleted notes: ${String(cause)}\n`);
+  }
 }

@@ -24,6 +24,7 @@ const decodeNoteEdit = Schema.decodeUnknownSync(
   Schema.Struct({
     id: Schema.String,
     baseRevision: Schema.Number,
+    saveId: Schema.optional(Schema.String),
     title: Schema.String,
     blocks: Schema.Array(NoteBlock),
   }),
@@ -89,9 +90,13 @@ export const NOTE_RPC_HANDLERS: Record<string, RpcHandler> = {
     return { ok: true };
   },
   "notes.delete": (ctx, p) => {
-    deleteOwnNote(ctx.store, str(p, "id"), ctx.nowMs());
+    const deletedAt = ctx.nowMs();
+    deleteOwnNote(ctx.store, str(p, "id"), {
+      nowMs: deletedAt,
+      onlyIfEmpty: p["onlyIfEmpty"] === true,
+    });
     ctx.onMutate();
-    return { ok: true };
+    return { ok: true, deletedAt };
   },
   "notes.restore": (ctx, p) => {
     restoreOwnNote(ctx.store, str(p, "id"));

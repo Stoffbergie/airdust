@@ -36,7 +36,10 @@ export function NoteList({ notes, openNoteId, shortcutsDisabled, onOpenNote }: N
   useSteadyNoteRows(listRef, notes, NOTE_ROW_HEIGHT + ROW_GAP);
   const inView = useRowsInView(listRef);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const items = useMemo(() => notes.map(({ id, title }) => ({ value: id, label: title })), [notes]);
+  const items = useMemo(
+    () => notes.map(({ id, title }) => ({ value: id, label: title || "New note" })),
+    [notes],
+  );
   const openIndex = notes.findIndex((note) => note.id === openNoteId);
   const focusedIndex = notes.findIndex((note) => note.id === focusedId);
   const next = notes[openIndex + 1];

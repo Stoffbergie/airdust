@@ -55,6 +55,7 @@ const ADDED_COLUMNS = [
   { table: "mail_writeback", column: "folder_json", type: "TEXT" },
   { table: "notes_index", column: "blocks_json", type: "TEXT NOT NULL DEFAULT ''" },
   { table: "outbox", column: "send_at", type: "INTEGER" },
+  { table: "own_notes", column: "save_id", type: "TEXT" },
   { table: "reminders_index", column: "is_all_day", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "reminders_index", column: "notes", type: "TEXT NOT NULL DEFAULT ''" },
   { table: "reminders_index", column: "completed_at", type: "INTEGER" },

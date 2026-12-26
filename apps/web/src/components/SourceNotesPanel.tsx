@@ -160,19 +160,21 @@ export function SourceNotesPanel({
         folders={folders}
         onToggle={toggle}
       />
-      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">Where notes appear</div>
+      <div className="mb-1.5 text-[12px] font-semibold text-ink-muted">
+        Where Apple notes appear
+      </div>
       <div className="grid grid-cols-2 gap-2">
         {(
           [
             {
               id: "search",
               title: "Search & agents only",
-              desc: "Available in ⌘K and connected agents without adding sidebar items.",
+              desc: "Available in ⌘K and connected agents. Notes only lists what you write in Airdust.",
             },
             {
               id: "sidebar",
-              title: "Show in sidebar",
-              desc: "Browse indexed notes directly inside Airdust.",
+              title: "Show in Notes",
+              desc: "Listed together with the notes you write in Airdust.",
             },
           ] as const
         ).map((opt) => (

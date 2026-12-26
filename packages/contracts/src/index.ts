@@ -83,6 +83,8 @@ export {
   NewMeetingInput,
 } from "./meetings.ts";
 export {
+  DEEPEST_NOTE_INDENT,
+  isNoteBlocks,
   NoteBlock,
   NoteBlockKind,
   NoteDocument,

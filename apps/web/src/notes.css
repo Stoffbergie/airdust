@@ -61,11 +61,6 @@
   left: auto;
   font-variant-numeric: tabular-nums;
 }
-.note-body > :not([data-kind="check"]) + [data-kind="check"],
-.note-body > :not([data-kind="bullet"]) + [data-kind="bullet"],
-.note-body > :not([data-kind="number"]) + [data-kind="number"] {
-  margin-top: 4px;
-}
 .note-tick {
   position: absolute;
   top: 6px;
@@ -151,6 +146,42 @@
   font-size: 13.5px;
   font-weight: 500;
 }
+.note-body > figure {
+  position: relative;
+}
+.note-save {
+  height: 30px;
+  margin-left: 6px;
+  padding: 0 11px;
+  border-radius: 8px;
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+.note-save::before {
+  content: "Save";
+}
+.note-save:hover {
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+.note-body img + .note-save {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  margin: 0;
+  background: var(--sheet-canvas);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
+  color: var(--ink);
+  opacity: 0;
+}
+.note-body figure:hover > .note-save,
+.note-body [data-selected] > .note-save,
+.note-body .note-save:focus-visible {
+  opacity: 1;
+}
 .note-body mark {
   padding: 1px 0;
   border-radius: 3px;
@@ -164,4 +195,27 @@
 }
 .note-body ::selection {
   background: var(--text-selection);
+}
+.note-title {
+  field-sizing: content;
+}
+.note-body[contenteditable] .note-tick {
+  cursor: pointer;
+}
+.note-body[contenteditable] > figure {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 12px;
+  cursor: default;
+}
+.note-body > [data-selected] {
+  box-shadow: 0 0 0 3px var(--text-selection);
+}
+.note-body[data-empty] > p::before,
+.note-body > p[data-current]::before {
+  content: "Start writing";
+  float: left;
+  height: 0;
+  color: var(--ink-muted);
+  pointer-events: none;
 }

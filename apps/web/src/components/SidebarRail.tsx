@@ -29,7 +29,6 @@ interface SidebarRailProps {
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
-  readonly showNotesSection?: boolean | undefined;
   readonly showRemindersSection?: boolean | undefined;
   readonly counts: SidebarCounts;
   readonly accounts: ReadonlyArray<AccountSummary>;
@@ -47,7 +46,6 @@ interface SidebarRailProps {
 function SidebarPrimaryNav(props: {
   readonly activeSection: NavSection;
   readonly hasInboxSubSelection: boolean;
-  readonly showNotesSection: boolean;
   readonly showRemindersSection: boolean;
   readonly counts: SidebarCounts;
   readonly onSelectSection: (section: NavSection) => void;
@@ -67,14 +65,8 @@ function SidebarPrimaryNav(props: {
       count: props.counts.calendarPending > 0 ? props.counts.calendarPending : undefined,
       urgent: props.counts.calendarPending > 0,
     },
+    { id: "notes", label: "Notes", count: props.counts.notes > 0 ? props.counts.notes : undefined },
   ];
-  if (props.showNotesSection) {
-    navItems.push({
-      id: "notes",
-      label: "Notes",
-      count: props.counts.notes > 0 ? props.counts.notes : undefined,
-    });
-  }
   if (props.showRemindersSection) {
     navItems.push({
       id: "reminders",
@@ -151,7 +143,6 @@ export function SidebarRail(props: SidebarRailProps) {
           hasInboxSubSelection={
             props.activeAccountFilter !== null || props.activeMailFolder !== null
           }
-          showNotesSection={props.showNotesSection ?? false}
           showRemindersSection={props.showRemindersSection ?? false}
           counts={props.counts}
           onSelectSection={props.onSelectSection}

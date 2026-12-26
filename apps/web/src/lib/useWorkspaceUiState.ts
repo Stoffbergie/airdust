@@ -24,18 +24,24 @@ const LAST_CHAT_KEY = "airdust.lastChat";
  * The open section and chat, with the thread open in it and the message opened from a search
  * result. Leaving Chats closes both. The chat stays open, also after a restart.
  */
-function useOpenPlace() {
+function useOpenPlace(countOpening: () => void) {
   const [section, setSectionRaw] = useState<NavSection>("inbox");
+  const sectionRef = useRef<NavSection>("inbox");
   const [focusedChatMessage, setFocusedChatMessage] = useState<FocusedChatMessage | null>(null);
   const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
-  const setSection = useCallback((next: NavSection) => {
-    closeCallLobby();
-    if (next !== "chats") {
-      setFocusedChatMessage(null);
-      setActiveThreadParentId(null);
-    }
-    setSectionRaw(next);
-  }, []);
+  const setSection = useCallback(
+    (next: NavSection) => {
+      closeCallLobby();
+      if (sectionRef.current !== next) countOpening();
+      sectionRef.current = next;
+      if (next !== "chats") {
+        setFocusedChatMessage(null);
+        setActiveThreadParentId(null);
+      }
+      setSectionRaw(next);
+    },
+    [countOpening],
+  );
   const [activeChannelId, setActiveChannelIdRaw] = useState(
     () => readStoredText(LAST_CHAT_KEY) ?? "",
   );
@@ -138,10 +144,10 @@ function useSidebarWidth() {
 }
 
 function useSelectionState() {
-  const place = useOpenPlace();
+  const { countOpening, watchOpenings } = useOpenings();
+  const place = useOpenPlace(countOpening);
   const [pickCount, setPickCount] = useState(0);
   const countPick = useCallback(() => setPickCount((count) => count + 1), []);
-  const { countOpening, watchOpenings } = useOpenings();
   const shownMail = useShownMail(countOpening);
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const { viewMode, changeViewMode } = useCalendarViewMode();
@@ -221,7 +227,7 @@ export function useWorkspaceUiState() {
   const libraryPlaces = useLibraryPlaces();
   const selection = useSelectionState();
   const overlay = useOverlayState();
-  const { section, setSection: setSectionRaw } = selection;
+  const { section, setSection: setSectionRaw, countOpening } = selection;
   const { setActiveModal } = overlay;
   const setSection = useCallback(
     (next: NavSection) => {
@@ -229,6 +235,14 @@ export function useWorkspaceUiState() {
       if (next !== section) setActiveModal(null);
     },
     [section, setSectionRaw, setActiveModal],
+  );
+  const { setOpenNoteId: setOpenNoteIdRaw, ...otherLibrary } = libraryPlaces;
+  const setOpenNoteId = useCallback(
+    (noteId: string | null) => {
+      countOpening();
+      setOpenNoteIdRaw(noteId);
+    },
+    [countOpening, setOpenNoteIdRaw],
   );
   const { changeRemindersPlace } = libraryPlaces;
   const openReminder = useCallback(
@@ -243,7 +257,8 @@ export function useWorkspaceUiState() {
     ...selection,
     setSection,
     ...overlay,
-    ...libraryPlaces,
+    ...otherLibrary,
+    setOpenNoteId,
     openReminder,
     lobbyCall: useCallLobby(),
     calendarVisibility: useCalendarVisibility(),

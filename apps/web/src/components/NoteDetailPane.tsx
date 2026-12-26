@@ -1,27 +1,110 @@
-import { toast } from "@ui-sdk/react/toast";
-import { SquareArrowOutUpRight } from "lucide-react";
+import { FilePen, SquareArrowOutUpRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
-import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-
+import { editCopy, openInNotes } from "../lib/notes/noteActions.ts";
+import { useNoteDocument } from "../lib/notes/useNoteDocument.ts";
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
+import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteReader } from "./NoteReader.tsx";
-import { IconTooltip } from "./ui/icon-tooltip.tsx";
-import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
+import { NoteWriter } from "./NoteWriter.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
 
-function openInNotes(noteId: string): void {
-  callDaemonRpc("notes.openInNotes", { id: noteId }).catch((error: unknown) => {
-    toast(error instanceof Error ? error.message : "Apple Notes could not be opened.");
-  });
+interface NoteDetailPaneProps {
+  readonly note: NoteSummaryView | undefined;
+  /** Goes up when something in the workspace changed. */
+  readonly revision: number;
+  readonly onOpenNote: (noteId: string) => void;
+  readonly onDeleted?: ((noteId: string) => void) | undefined;
 }
 
-/** Reads one note in full, with a way to open it in Apple Notes. */
-export function NoteDetailPane({
+function OwnNote({
   note,
   revision,
-}: {
-  readonly note: NoteSummaryView | undefined;
-  readonly revision: number;
-}) {
+  onOpenNote,
+  onDeleted = () => undefined,
+}: NoteDetailPaneProps & { readonly note: NoteSummaryView }) {
+  const [session, setSession] = useState(0);
+  const [isDeleted, setIsDeleted] = useState(false);
+  const document = useNoteDocument(note, revision);
+  if (isDeleted) {
+    return (
+      <div className="flex flex-1 items-center justify-center px-8 text-[13px] text-ink-muted">
+        Select a note
+      </div>
+    );
+  }
+  if (document === undefined) return null;
+  if (document === null) {
+    return (
+      <p className="px-6 pt-[26px] text-[15px] text-ink-muted">This note could not be read.</p>
+    );
+  }
+  return (
+    <NoteWriter
+      key={session}
+      note={note}
+      document={document}
+      onOpenNote={onOpenNote}
+      onDeleted={() => {
+        setIsDeleted(true);
+        onDeleted(note.id);
+      }}
+      onRestored={() => {
+        setSession((count) => count + 1);
+        setIsDeleted(false);
+      }}
+    />
+  );
+}
+
+/** Apple Notes would lose parts of a note that is written back, so it is read here and copied. */
+function AppleNote({
+  note,
+  revision,
+  onOpenNote,
+}: NoteDetailPaneProps & { readonly note: NoteSummaryView }) {
+  const isShown = useRef(false);
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+  const copy = () =>
+    editCopy(note.id, (copyId) => {
+      if (isShown.current) onOpenNote(copyId);
+    });
+  return (
+    <>
+      <NoteHeader
+        note={note}
+        title={
+          <h2 className="min-w-0 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
+            {note.title || "New note"}
+          </h2>
+        }
+        actions={
+          <>
+            {!note.locked && (
+              <IconButton label="Edit a copy" onClick={() => void copy()}>
+                <FilePen size={17} strokeWidth={1.6} />
+              </IconButton>
+            )}
+            <IconButton label="Open in Notes" onClick={() => openInNotes(note.id)}>
+              <SquareArrowOutUpRight size={17} strokeWidth={1.6} />
+            </IconButton>
+          </>
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <NoteReader note={note} revision={revision} />
+      </div>
+    </>
+  );
+}
+
+/** One note in full. One made in Airdust can be written in, one of Apple Notes can be read. */
+export function NoteDetailPane({ note, ...actions }: NoteDetailPaneProps) {
   if (note === undefined) {
     return (
       <main className="airdust-sheet-canvas flex min-w-0 items-center justify-center px-8 text-[13px] text-ink-muted">
@@ -29,29 +112,10 @@ export function NoteDetailPane({
       </main>
     );
   }
+  const Note = note.isOwn ? OwnNote : AppleNote;
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
-      <header className="flex h-[54px] shrink-0 items-center gap-2 border-b border-hairline pr-[18px] pl-6">
-        <IconTooltip label={note.folderName}>
-          <SourceBrandIcon kind="notes" size={18} />
-        </IconTooltip>
-        <h2 className="min-w-0 flex-1 truncate text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink">
-          {note.title}
-        </h2>
-        <IconTooltip label="Open in Notes">
-          <button
-            type="button"
-            aria-label="Open in Notes"
-            onClick={() => openInNotes(note.id)}
-            className="airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[8px] text-ink-muted hover:bg-[color-mix(in_oklab,var(--ink)_7%,transparent)] hover:text-ink"
-          >
-            <SquareArrowOutUpRight size={16} strokeWidth={1.7} />
-          </button>
-        </IconTooltip>
-      </header>
-      <div key={note.id} className="min-h-0 flex-1 overflow-y-auto">
-        <NoteReader note={note} revision={revision} />
-      </div>
+      <Note key={note.id} note={note} {...actions} />
     </main>
   );
 }

@@ -33,14 +33,14 @@ function listNames(folder: string): Array<string> {
 
 /**
  * Lists the files at a path that is a file itself, or a folder with one folder per version. A link
- * to somewhere else is never followed, and hidden files such as `.DS_Store` are not of the note.
+ * to somewhere else is never followed, and the files macOS adds to a folder are not of the note.
  */
 function listFiles(path: string): Array<string> {
   const stats = NodeFS.lstatSync(path, { throwIfNoEntry: false });
   if (stats?.isFile() === true) return [path];
   if (stats?.isDirectory() !== true) return [];
   return listNames(path)
-    .filter((name) => !name.startsWith("."))
+    .filter((name) => name !== ".DS_Store" && !name.startsWith("._"))
     .flatMap((name) => listFiles(NodePath.join(path, name)));
 }
 
@@ -104,13 +104,22 @@ export function readAppleNotePreview(
 }
 
 /** Reads the original that Apple Notes keeps in a folder of its own, as it was put in the note. */
-export function readAppleNoteOriginal(notesDbPath: string, mediaId: string): Buffer | undefined {
+/** Reads the original file and its extension from Apple Notes Media storage. */
+export function readAppleNoteOriginalFile(
+  notesDbPath: string,
+  mediaId: string,
+): { readonly bytes: Buffer; readonly extension: string } | undefined {
   if (!SAFE_ID_PATTERN.test(mediaId)) return undefined;
   const files = listAccountFolders(notesDbPath).flatMap((folder) =>
     listFiles(NodePath.join(folder, "Media", mediaId)),
   );
   const original = pickNewest(files);
-  return original === undefined ? undefined : NodeFS.readFileSync(original);
+  if (original === undefined) return undefined;
+  return { bytes: NodeFS.readFileSync(original), extension: NodePath.extname(original) };
+}
+
+function readAppleNoteOriginal(notesDbPath: string, mediaId: string): Buffer | undefined {
+  return readAppleNoteOriginalFile(notesDbPath, mediaId)?.bytes;
 }
 
 /**

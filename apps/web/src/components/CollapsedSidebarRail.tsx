@@ -127,7 +127,6 @@ export function CollapsedSidebarRail(props: {
   readonly mailByAccount: Readonly<Record<string, number>>;
   readonly snoozedCount: number;
   readonly settledCount: number;
-  readonly showNotesSection?: boolean | undefined;
   readonly showRemindersSection?: boolean | undefined;
   readonly onExpand: () => void;
   readonly onSelectSection: (section: NavSection) => void;
@@ -142,7 +141,7 @@ export function CollapsedSidebarRail(props: {
   const mailAccounts = props.accounts.filter((a) => a.source === "mail" && a.enabled);
   const items: ReadonlyArray<{ readonly id: NavSection; readonly label: string }> = [
     ...COLLAPSED_NAV.slice(0, 3),
-    ...(props.showNotesSection ? [{ id: "notes" as const, label: "Notes" }] : []),
+    { id: "notes", label: "Notes" },
     ...(props.showRemindersSection ? [{ id: "reminders" as const, label: "Reminders" }] : []),
     { id: "agents", label: "Agents" },
   ];

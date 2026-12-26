@@ -31,18 +31,26 @@ export const NoteBlockKind = Schema.Literals([
 ]);
 export type NoteBlockKind = typeof NoteBlockKind.Type;
 
+/** How many steps a line can be moved to the right at most. */
+export const DEEPEST_NOTE_INDENT = 8;
+
 /** One line of a note. Its id stays the same while the line is edited or moved. */
 export const NoteBlock = Schema.Struct({
   id: Schema.String,
   kind: NoteBlockKind,
   spans: Schema.Array(NoteSpan),
   isDone: Schema.optional(Schema.Boolean),
-  indent: Schema.optional(Schema.Number),
+  indent: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: DEEPEST_NOTE_INDENT })),
+  ),
   /** The cells of a table, row by row. */
   rows: Schema.optional(Schema.Array(Schema.Array(Schema.Array(NoteSpan)))),
   file: Schema.optional(NoteFile),
 });
 export type NoteBlock = typeof NoteBlock.Type;
+
+/** Tells whether something that came from outside, such as the clipboard, is lines of a note. */
+export const isNoteBlocks = Schema.is(Schema.Array(NoteBlock));
 
 /** A note as it is opened. `isMissing` means Apple Notes has not saved its text on this Mac yet. */
 export const NoteDocument = Schema.Struct({
@@ -52,6 +60,8 @@ export const NoteDocument = Schema.Struct({
   isMissing: Schema.optional(Schema.Boolean),
   /** Counts the saves of a note made in Airdust. An Apple note has none, as it is only read. */
   revision: Schema.optional(Schema.Number),
+  /** The save this text came from, by which a window knows text of its own. */
+  saveId: Schema.optional(Schema.String),
 });
 export type NoteDocument = typeof NoteDocument.Type;
 

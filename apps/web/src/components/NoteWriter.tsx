@@ -1,0 +1,92 @@
+import { Trash2 } from "lucide-react";
+import { type KeyboardEvent, useState } from "react";
+
+import type { NoteDocument } from "@airdust/contracts";
+
+import { deleteNote } from "../lib/notes/noteActions.ts";
+import type { SaveProblem } from "../lib/notes/noteSaver.ts";
+import { useNoteWriting } from "../lib/notes/useNoteWriting.ts";
+import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
+import { NoteHeader } from "./NoteHeader.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
+
+const PROBLEM_LABELS: Readonly<Record<SaveProblem, string>> = {
+  "not-saved": "Not saved yet",
+  "too-long": "Too long to save",
+};
+
+interface NoteWriterProps {
+  readonly note: NoteSummaryView;
+  readonly document: NoteDocument;
+  readonly onOpenNote: (noteId: string) => void;
+  readonly onDeleted: () => void;
+  readonly onRestored?: (() => void) | undefined;
+}
+
+/** A note made in Airdust, open for writing. */
+export function NoteWriter({ note, document, onOpenNote, onDeleted, onRestored }: NoteWriterProps) {
+  const { rootRef, title, problem, changeTitle, focusText, save } = useNoteWriting(document);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const isNew = document.title === "" && document.blocks.length === 0;
+  const pressTitleKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") event.currentTarget.blur();
+    if (event.key !== "Enter" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    focusText();
+  };
+  const remove = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      if (await deleteNote(note.id, save, onOpenNote, onRestored)) onDeleted();
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+  return (
+    <>
+      <NoteHeader
+        note={note}
+        title={
+          <>
+            <input
+              value={title}
+              aria-label="Note name"
+              placeholder="Title"
+              autoFocus={isNew}
+              readOnly={isDeleting}
+              spellCheck={false}
+              onChange={(event) => changeTitle(event.target.value)}
+              onKeyDown={pressTitleKey}
+              className="note-title -ml-1.5 max-w-full min-w-[60px] truncate rounded-[7px] px-1.5 py-0.5 text-[16px] leading-[22px] font-[650] tracking-[-0.012em] text-ink outline-none placeholder:text-ink-muted hover:bg-[color-mix(in_oklab,var(--ink)_4%,transparent)] focus:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)]"
+            />
+            {problem !== undefined && (
+              <span role="status" className="shrink-0 text-[12.5px] text-ink-muted">
+                {PROBLEM_LABELS[problem]}
+              </span>
+            )}
+          </>
+        }
+        actions={null}
+        deletion={
+          <IconButton label="Delete" disabled={isDeleting} onClick={() => void remove()}>
+            <Trash2 size={17} strokeWidth={1.6} />
+          </IconButton>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div
+          ref={rootRef}
+          contentEditable={!isDeleting}
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Note"
+          spellCheck={false}
+          className="note-body flex-1 cursor-text outline-none"
+        />
+      </div>
+    </>
+  );
+}

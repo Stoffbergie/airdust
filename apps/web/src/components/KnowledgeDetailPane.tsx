@@ -9,10 +9,12 @@ export function KnowledgeDetailPane({
   item,
   revision,
   renderReminder,
+  onOpenNote,
 }: {
   readonly item: NonNullable<SelectedKnowledgeItem>;
   readonly revision: number;
   readonly renderReminder: (opened: OpenedReminder) => ReactNode;
+  readonly onOpenNote: (noteId: string) => void;
 }) {
   if (item.kind === "loading") return <main className="airdust-sheet-canvas" />;
   if (item.kind === "missing") {
@@ -22,6 +24,8 @@ export function KnowledgeDetailPane({
       </main>
     );
   }
-  if (item.kind === "note") return <NoteDetailPane note={item.note} revision={revision} />;
+  if (item.kind === "note") {
+    return <NoteDetailPane note={item.note} revision={revision} onOpenNote={onOpenNote} />;
+  }
   return renderReminder({ reminder: item.reminder });
 }

@@ -8,6 +8,8 @@ import {
 import type { WorkspaceSnapshot, WorkspaceSnapshotUpdate } from "@airdust/contracts";
 
 import { keepUnchanged } from "./keepUnchanged.ts";
+import { useReturnedNotes } from "./notes/returnedNotes.ts";
+import { useAbandonedNotes } from "./notes/useAbandonedNotes.ts";
 import { useNetworkWatch } from "./useNetworkWatch.ts";
 
 const DISCONNECT_NOTICE_DELAY_MS = 2000;
@@ -195,6 +197,8 @@ export function useDaemonSnapshot() {
       setConnectionLost(false);
     };
   }, [connected]);
+  useAbandonedNotes(connected && snapshot !== null);
+  useReturnedNotes(snapshot?.notes);
 
   return {
     snapshot,

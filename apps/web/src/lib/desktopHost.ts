@@ -148,6 +148,18 @@ export async function checkDesktopForUpdates(
   return api.checkForUpdates();
 }
 
+/** Lets the window save a file under a name. */
+export function saveAsDownload(content: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(content);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+}
+
 async function triggerBrowserAttachmentDownload(
   itemId: string,
   partId: string,
@@ -164,15 +176,7 @@ async function triggerBrowserAttachmentDownload(
     } catch {
       filename = rawName;
     }
-    const blob = await res.blob();
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = filename;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+    saveAsDownload(await res.blob(), filename);
     return { ok: true, filename };
   } catch {
     return { ok: false, error: "Could not download attachment" };

@@ -120,13 +120,17 @@ export class StoreDb {
       this.db,
       `SELECT seq, id FROM accounts`,
     );
+    this.seqByAccount.clear();
     for (const row of rows) {
       this.seqByAccount.set(row.id, row.seq);
       ensureAccountPartitions(this.db, row.seq);
     }
   }
 
-  /** Runs `fn` atomically inside `BEGIN IMMEDIATE` (re-entrant safe). */
+  /**
+   * Runs `fn` atomically inside `BEGIN IMMEDIATE` (re-entrant safe). On a full disk SQLite rolls
+   * back by itself.
+   */
   transaction<T>(fn: () => T): T {
     if (this.inTx) {
       return fn();
@@ -138,7 +142,8 @@ export class StoreDb {
       this.db.exec("COMMIT");
       return result;
     } catch (err) {
-      this.db.exec("ROLLBACK");
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      this.loadAccountSequences();
       throw err;
     } finally {
       this.inTx = false;

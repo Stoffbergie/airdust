@@ -33,8 +33,13 @@ export interface ReminderTools extends ReminderStepActions {
 function openReminderOrigin(ws: Workspace, origin: ReminderOriginView): void {
   const { source, targetId, channelId, threadParentId } = origin;
   if (source === "notes") {
-    ws.setOpenNoteId(targetId.replace(/^item-/, ""));
-    ws.setSection("notes");
+    const noteId = targetId.replace(/^item-/, "");
+    if (ws.libraryNotes.some((note) => note.id === noteId)) {
+      ws.setOpenNoteId(noteId);
+      ws.setSection("notes");
+      return;
+    }
+    ws.navigateTo("inbox", targetId);
     return;
   }
   ws.navigateTo(source === "mail" ? "inbox" : "chats", targetId, channelId, threadParentId);
