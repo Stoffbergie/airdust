@@ -66,6 +66,18 @@ function useDraftApproval(
   return { shownText, setTypedText, isApproving, save, approve };
 }
 
+/** Says what keeps a draft from being approved, or nothing when it can go out. */
+function findApprovalProblem(
+  draft: AgentDraftDetailView | undefined,
+  hasUnverifiedClaim: boolean,
+): string | undefined {
+  if (draft === undefined) return "This draft is no longer waiting for approval";
+  if (draft.isAgentRevoked) return "The connection that wrote this was revoked";
+  if (hasUnverifiedClaim) return "Remove unverified claim to enable approval";
+  const hasRecipient = draft.toRecipients.some(({ email }) => email.trim().length > 0);
+  return draft.kind === "chat" || hasRecipient ? undefined : "Add a recipient to approve";
+}
+
 /**
  * Agent Draft Review pane matching Doop `04` / `04b` with a bordered white draft card and a pinned
  * bottom approval bar that stays above the fold at 900px.
@@ -84,16 +96,10 @@ export function AgentDraftPane({
     onUpdateDraft,
     onApproveDraft,
   );
-  const activeClaims = (draft?.claims ?? []).filter((c) => !c.removed);
   const isWaiting = draft !== undefined;
-  const hasRecipient = draft?.toRecipients.some(({ email }) => email.trim().length > 0);
-  const needsRecipient = draft?.kind !== "chat" && hasRecipient === false;
-  const canApprove = isWaiting && !isApproving && activeClaims.length === 0 && !needsRecipient;
-  let hint = "Nothing is sent until you approve";
-  if (!isWaiting) hint = "This draft is no longer waiting for approval";
-  if (needsRecipient) hint = "Add a recipient to approve";
-  if (activeClaims.length > 0) hint = "Remove unverified claim to enable approval";
-  if (isApproving) hint = "Saving your changes before it is approved";
+  const activeClaims = (draft?.claims ?? []).filter((c) => !c.removed);
+  const problem = findApprovalProblem(draft, activeClaims.length > 0);
+  const hint = isApproving ? "Saving your changes before it is approved" : problem;
 
   return (
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
@@ -124,7 +130,7 @@ export function AgentDraftPane({
           <AgentDraftBody
             item={item}
             draft={draft}
-            isLocked={!isWaiting || isApproving}
+            isLocked={!isWaiting || draft.isAgentRevoked || isApproving}
             closingText={shownText}
             onTypeClosing={setTypedText}
             activeClaims={activeClaims}
@@ -136,20 +142,24 @@ export function AgentDraftPane({
 
       <footer className="shrink-0 border-t border-hairline bg-[var(--sheet-canvas)]">
         <div className="mx-auto flex w-full max-w-[740px] items-center justify-between px-10 py-3.5">
-          <span className="text-[12.5px] text-ink-muted">{hint}</span>
+          <span className="text-[12.5px] text-ink-muted">
+            {hint ?? "Nothing is sent until you approve"}
+          </span>
           {isWaiting && (
             <div className="inline-flex items-center gap-2.5">
               <ActionButton tone="secondary" size="md" onClick={() => onDiscard(item.id)}>
                 Discard
               </ActionButton>
-              <ActionButton
-                tone="primary"
-                size="md"
-                disabled={!canApprove}
-                onClick={() => void approve()}
-              >
-                Approve and send
-              </ActionButton>
+              {!draft.isAgentRevoked && (
+                <ActionButton
+                  tone="primary"
+                  size="md"
+                  disabled={isApproving || problem !== undefined}
+                  onClick={() => void approve()}
+                >
+                  Approve and send
+                </ActionButton>
+              )}
             </div>
           )}
         </div>

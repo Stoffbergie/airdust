@@ -170,6 +170,24 @@ CREATE TABLE IF NOT EXISTS person_pictures (
   PRIMARY KEY (account_id, person_key)
 );
 
+CREATE TABLE IF NOT EXISTS chat_people (
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  person_key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL,
+  email TEXT NOT NULL,
+  is_self INTEGER NOT NULL,
+  is_bot INTEGER NOT NULL,
+  read_at INTEGER NOT NULL,
+  PRIMARY KEY (account_id, person_key)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS chat_members (
+  container_id TEXT NOT NULL REFERENCES containers(id) ON DELETE CASCADE,
+  person_key TEXT NOT NULL,
+  PRIMARY KEY (container_id, person_key)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS _rowid_reset (
   id INTEGER PRIMARY KEY
 );

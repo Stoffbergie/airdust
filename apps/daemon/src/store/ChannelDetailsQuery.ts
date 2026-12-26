@@ -20,7 +20,6 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
     readonly sender_initials: string;
     readonly sender_tint: string;
     readonly presence: string | null;
-    readonly presence_observed_at: number | null;
     readonly dm_id: string | null;
     readonly last_written_ms: number;
   }
@@ -33,7 +32,7 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
        GROUP BY CASE WHEN (flags_mask & 8) != 0 THEN 'self'
                      ELSE sender_subject_id || ':' || sender_name END
        ORDER BY last_written_ms DESC LIMIT ?)
-     SELECT w.*, e.presence, e.presence_observed_at, e.dm_id
+     SELECT w.*, e.presence, e.dm_id
      FROM writers w LEFT JOIN identity_endpoints e ON e.rowid = (
        SELECT rowid FROM identity_endpoints
        WHERE account_id = w.account_id AND source = w.source
@@ -51,7 +50,6 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
     avatarUrl: readSenderAvatarUrl(db, writer),
     isSelf: writer.is_self === 1,
     presence: (writer.presence ?? "unknown") as ChannelMemberView["presence"],
-    presenceObservedAt: writer.presence_observed_at ?? undefined,
     dmId: writer.dm_id ?? undefined,
   }));
 }

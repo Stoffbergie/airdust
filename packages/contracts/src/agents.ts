@@ -33,6 +33,7 @@ export const AgentConnectionView = Schema.Struct({
   authGeneration: Schema.Number,
   connectedAt: Schema.Number,
   accountIds: Schema.Array(Schema.String),
+  canDraft: Schema.Boolean,
   activity: Schema.Array(AgentActivityView),
 });
 export type AgentConnectionView = typeof AgentConnectionView.Type;
@@ -87,6 +88,7 @@ export const AgentDraftDetailView = Schema.Struct({
   agentId: Schema.String,
   agentName: Schema.String,
   agentClient: Schema.String,
+  isAgentRevoked: Schema.Boolean,
   createdTime: Schema.String,
   subject: Schema.String,
   channelId: Schema.optional(Schema.String),
@@ -120,6 +122,9 @@ export const AgentDraftDetailView = Schema.Struct({
       tint: AvatarTint,
       avatarUrl: Schema.optional(Schema.String),
       excerpt: Schema.String,
+      isExcerptCut: Schema.optional(Schema.Boolean),
+      /** Only the sender is known, as the mail is not downloaded. */
+      isSenderOnly: Schema.optional(Schema.Boolean),
     }),
   ),
   bodyParagraphs: Schema.Array(Schema.String),

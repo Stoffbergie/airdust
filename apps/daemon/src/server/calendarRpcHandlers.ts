@@ -13,6 +13,7 @@ import {
   upsertLocalCalendarEvent,
 } from "../store/ChatCalendarMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { MEETING_RPC_HANDLERS } from "./meetingRpcHandlers.ts";
 import { buildCalendarMutation, optStr, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
@@ -24,6 +25,7 @@ function mutate(ctx: DaemonRpcContext, result: unknown = { ok: true }): unknown 
 
 /** Calendar RPC handlers registered on `DaemonRpcHandlers`. */
 export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
+  ...MEETING_RPC_HANDLERS,
   "calendar.listDays": (ctx, p) => {
     const window = resolveDayWindow({
       fromDateKey: str(p, "fromDateKey"),

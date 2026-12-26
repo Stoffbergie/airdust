@@ -4,7 +4,7 @@ import type { AgentConnectionView } from "@airdust/contracts";
 import { isPlaceholderAccount } from "@airdust/shared/accountKey";
 
 import { queryAgentActivity } from "./AgentActivity.ts";
-import { sqlAll, sqlGet } from "./queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 /** One account a connection can hold access to. */
@@ -25,6 +25,17 @@ export interface SignedConnectionRow {
   readonly revoked: number;
   readonly auth_generation: number;
   readonly mac: string;
+}
+
+/**
+ * What a connection's signed groups must hold before it may write drafts. Versions up to 0.2.2
+ * signed every connection with a `draft` group nobody had agreed to, so that one means nothing.
+ */
+export const DRAFTING_GROUP = "write-drafts";
+
+/** Whether the person allowed a connection to write drafts. */
+export function canWriteDrafts(groupsJson: string): boolean {
+  return parseJsonSafe<Array<string>>(groupsJson, []).includes(DRAFTING_GROUP);
 }
 
 /** Maps a stored connection to the record that gets signed. */
@@ -174,6 +185,7 @@ export function queryAgents(store: StoreDb): Array<AgentConnectionView> {
       authGeneration: r.auth_generation,
       connectedAt: r.created_at,
       accountIds,
+      canDraft: isTrusted && canWriteDrafts(r.groups_json),
       activity: queryAgentActivity(db, r.id),
     };
   });

@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import type { ChatMemberIds, ChatPersonFacts, PeopleQuestion } from "../chatDriver.ts";
 import { classifyChatProblem } from "../chatProblem.ts";
 import { asRecord, asString } from "../jsonValue.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
@@ -30,21 +31,73 @@ export function isTeamsPersonAwaited(tenantId: string, mri: string): boolean {
   return !knownNames.has(key) && !unknownPeople.has(key);
 }
 
+/** People from outside the organisation have a sign-in name that is not an address. */
+function readEmail(person: Record<string, unknown>): string {
+  const candidates = [person["mail"], person["email"], person["userPrincipalName"]].map(asString);
+  return candidates.find((value) => value.includes("@") && !value.includes("#EXT#")) ?? "";
+}
+
 async function lookUp(
   session: TeamsAuthSession,
   path: string,
   mris: ReadonlyArray<string>,
   deps?: TeamsApiDeps,
-): Promise<void> {
+): Promise<ReadonlyArray<ChatPersonFacts>> {
   const url = `${session.middleTier}${path}`;
   const request = { operation: "people lookup", url, method: "POST", body: mris } as const;
   const response = await requestTeams(session, { ...request, signIn: "people" }, deps);
   const data: unknown = await response.json();
   const people = Array.isArray(data) ? data : asRecord(data)["value"];
-  for (const person of Array.isArray(people) ? people.map(asRecord) : []) {
-    const name = asString(person["displayName"]).trim();
-    if (name.length > 0) knownNames.set(personKey(session.tenantId, asString(person["mri"])), name);
+  const facts = (Array.isArray(people) ? people.map(asRecord) : [])
+    .map((person) => ({
+      personId: asString(person["mri"]).toLowerCase(),
+      name: asString(person["displayName"]).trim(),
+      role: asString(person["jobTitle"]).trim(),
+      email: readEmail(person),
+      isBot: false,
+    }))
+    .filter(({ name }) => name.length > 0);
+  for (const { personId, name } of facts) {
+    knownNames.set(personKey(session.tenantId, personId), name);
   }
+  return facts;
+}
+
+/** Reads who people are, first in the tenant itself and then in other organisations. */
+export async function fetchTeamsPeople(
+  session: TeamsAuthSession,
+  mris: ReadonlyArray<string>,
+  onFound: PeopleQuestion["onFound"],
+  deps?: TeamsApiDeps,
+): Promise<void> {
+  for (let start = 0; start < mris.length; start += MAX_PEOPLE_PER_LOOKUP) {
+    let wanted = mris.slice(start, start + MAX_PEOPLE_PER_LOOKUP);
+    for (const path of [SAME_ORGANISATION_PATH, OTHER_ORGANISATIONS_PATH]) {
+      if (wanted.length === 0) break;
+      const people = await lookUp(session, path, wanted, deps).catch((err: unknown) => {
+        if (classifyChatProblem(err) === "refused") return [];
+        throw err;
+      });
+      onFound(people);
+      const found = new Set(people.map(({ personId }) => personId));
+      wanted = wanted.filter((mri) => !found.has(mri.toLowerCase()));
+    }
+  }
+}
+
+/** Lists who is in a Teams conversation, leaving out bots. */
+export async function fetchTeamsMemberIds(
+  session: TeamsAuthSession,
+  conversationId: string,
+  deps?: TeamsApiDeps,
+): Promise<ChatMemberIds> {
+  const url = `${session.chatService}/v1/threads/${encodeURIComponent(conversationId)}?view=msnp24Equivalent`;
+  const response = await requestTeams(session, { operation: "members", url }, deps);
+  const { members } = asRecord(await response.json());
+  const personIds = (Array.isArray(members) ? members.map(asRecord) : [])
+    .map((member) => asString(member["id"]).toLowerCase())
+    .filter((id) => id.startsWith("8:"));
+  return { personIds, isComplete: Array.isArray(members) };
 }
 
 /**

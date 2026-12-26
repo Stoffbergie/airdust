@@ -157,11 +157,41 @@ export const ChannelMemberView = Schema.Struct({
   tint: AvatarTint,
   avatarUrl: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
-  presence: Schema.Literals(["online", "idle", "offline", "unknown"]),
-  presenceObservedAt: Schema.optional(Schema.Number),
+  presence: ChatPresence,
   dmId: Schema.optional(Schema.String),
 });
 export type ChannelMemberView = typeof ChannelMemberView.Type;
+
+/** Who is in a conversation. */
+export const ChatMembersView = Schema.Struct({
+  /** False until Teams or Slack said who is in it. */
+  isRead: Schema.Boolean,
+  /** Can be more than the members listed, when not all of their names are known. */
+  total: Schema.Number,
+  members: Schema.Array(ChannelMemberView),
+});
+export type ChatMembersView = typeof ChatMembersView.Type;
+
+/** One person in Teams or Slack. What their source does not say is left out. */
+export const ChatPersonView = Schema.Struct({
+  id: Schema.String,
+  name: Schema.optional(Schema.String),
+  role: Schema.optional(Schema.String),
+  email: Schema.optional(Schema.String),
+  avatarUrl: Schema.optional(Schema.String),
+  isSelf: Schema.Boolean,
+  presence: ChatPresence,
+  /** Until when the user is free or busy today. Only their own calendars are known. */
+  ownDay: Schema.optional(Schema.String),
+  /** The first event of the next two weeks that both are in, such as `Planning` with `at 10:30`. */
+  nextEvent: Schema.optional(
+    Schema.Struct({ id: Schema.String, title: Schema.String, when: Schema.String }),
+  ),
+  dmId: Schema.optional(Schema.String),
+  /** Starts a call in Teams or Slack. */
+  callUrl: Schema.optional(Schema.String),
+});
+export type ChatPersonView = typeof ChatPersonView.Type;
 
 /** Right-hand Channel Details inspector payload. */
 export const ChannelDetailsView = Schema.Struct({

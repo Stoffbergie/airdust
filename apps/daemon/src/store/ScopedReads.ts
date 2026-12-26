@@ -1,7 +1,9 @@
 // @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
+import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { queryShownThread } from "./MailThreadMessages.ts";
+import { resolveItemId } from "./OpenedItemQuery.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { resolveDueTime } from "./reminderDue.ts";
 import { findEvent } from "./ScopedEvents.ts";
@@ -17,13 +19,11 @@ const MAIL_MESSAGE_LIMIT = 20;
 const CHAT_MESSAGES_BEFORE = 40;
 const CHAT_MESSAGES_AFTER = 10;
 
-interface ItemRow {
+interface ItemRow extends StoredMailIdentity {
   readonly id: string;
-  readonly account_id: string;
   readonly source: string;
   readonly thread_id: string;
   readonly container_id: string | null;
-  readonly created_at: number;
   readonly subject: string;
   readonly snippet: string;
 }
@@ -179,7 +179,7 @@ function readStoredItem(
 ): ScopedItem | undefined {
   if (item.source === "mail") {
     return readMailThread(db, {
-      storedId: item.id,
+      storedId: shownMessageId(item),
       threadId: item.thread_id,
       accountId: item.account_id,
       subject: item.subject,
@@ -229,7 +229,8 @@ function findStoredItem(
 ): ItemRow | undefined {
   return sqlGet<ItemRow>(
     db,
-    `SELECT id, account_id, source, thread_id, container_id, created_at, subject, snippet
+    `SELECT id, account_id, source, thread_id, container_id, created_at, subject, snippet,
+            external_id, global_key, sender_email
      FROM items WHERE id IN (${ids.map(() => "?").join(", ")}) AND ${accounts.sql} LIMIT 1`,
     ...ids,
     ...accounts.ids,
@@ -294,7 +295,7 @@ export function readScopedItem(
   id: string,
 ): ScopedItem | undefined {
   const accounts = filterAccounts(accountIds);
-  const item = findStoredItem(db, accounts, [id]);
+  const item = findStoredItem(db, accounts, [resolveItemId(db, id) ?? id]);
   if (item !== undefined) return readStoredItem(db, accounts, item);
   return (
     readInboxEntry(db, accounts, id) ??

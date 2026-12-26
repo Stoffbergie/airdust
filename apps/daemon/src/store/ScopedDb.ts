@@ -1,7 +1,12 @@
 import type { InboxItemView, SearchHitView } from "@airdust/contracts";
 
 import { type AgentUse, recordAgentUse } from "./AgentActivity.ts";
-import { type GrantableAccount, queryGrantableAccounts } from "./AgentConnectionQueries.ts";
+import {
+  DRAFTING_GROUP,
+  type GrantableAccount,
+  queryGrantableAccounts,
+} from "./AgentConnectionQueries.ts";
+import { createAgentReplyDraft, type DraftReplyOutcome } from "./AgentReplyDraft.ts";
 import { queryInboxItems } from "./InboxQueries.ts";
 import { listScopedEvents, type ScopedEventList } from "./ScopedEvents.ts";
 import { formatLocalIso, type ScopedItem } from "./ScopedItem.ts";
@@ -13,6 +18,7 @@ import type { StoreDb } from "./StoreDb.ts";
 export interface ScopedDb {
   readonly connectionId: string;
   readonly accounts: ReadonlyArray<GrantableAccount>;
+  readonly canDraft: boolean;
   readonly groups: ReadonlyArray<string>;
   recordUse(use?: AgentUse): void;
   listInbox(limit: number): ReadonlyArray<Record<string, unknown>>;
@@ -20,6 +26,8 @@ export interface ScopedDb {
   read(id: string): ScopedItem | undefined;
   listChats(): ReadonlyArray<Record<string, unknown>>;
   listEvents(range: { readonly fromMs: number; readonly toMs: number }): ScopedEventList;
+  /** Leaves a reply waiting for the person. Only callable by a connection that may write drafts. */
+  draftReply(mailId: string, text: string): DraftReplyOutcome;
 }
 
 /** Search results with ids that `read` accepts. */
@@ -121,6 +129,7 @@ export function createScopedDb(
   return {
     connectionId: grant.connectionId,
     accounts,
+    canDraft: grant.groups.includes(DRAFTING_GROUP),
     groups: [...grant.groups],
     recordUse: (use) => recordAgentUse(store, grant.connectionId, use),
     listInbox: (limit) =>
@@ -131,5 +140,14 @@ export function createScopedDb(
     read: (id) => readScopedItem(store.db, accountIds, id),
     listChats: () => listScopedChats(store.db, accountIds),
     listEvents: (range) => listScopedEvents(store.db, accountIds, range),
+    draftReply: (mailId, text) => {
+      if (!grant.groups.includes(DRAFTING_GROUP)) throw new Error("Drafting is not allowed");
+      return createAgentReplyDraft(store, {
+        connectionId: grant.connectionId,
+        accountIds,
+        mailId,
+        text,
+      });
+    },
   };
 }

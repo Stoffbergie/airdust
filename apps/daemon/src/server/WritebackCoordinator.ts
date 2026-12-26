@@ -1,7 +1,9 @@
 // @effect-diagnostics globalTimers:off globalDate:off
+import { refreshInviteInbox } from "../adapters/calendar/inviteInbox.ts";
 import { MailAnswerCheck } from "../adapters/mail/MailAnswerCheck.ts";
 import { hasSentCopy, hasSentCopyByMessageId } from "../adapters/mail/mailEnvelopeLookup.ts";
 import { MailScriptingWorker } from "../adapters/mail/mailScripting.ts";
+import { UncertainMeetingCheck } from "../adapters/teams/teamsMeetingCheck.ts";
 import type { HeldChats } from "../outbox/chatOutboxReconcile.ts";
 import { ConversationLooks } from "../outbox/ConversationLooks.ts";
 import { dispatchPendingOutbox, reconcileUncertainMailOutbox } from "../outbox/outboxDispatcher.ts";
@@ -23,6 +25,7 @@ export class WritebackCoordinator {
     isMailWaiting: () => !this.closed && hasQueuedMail(this.store),
     onChange: () => void this.runOutboxTick(),
   });
+  private readonly meetingCheck = new UncertainMeetingCheck();
   readonly mailTriage: MailTriageWriteback;
   private readonly looks: ConversationLooks;
   private outboxTimer: ReturnType<typeof setTimeout> | undefined;
@@ -98,10 +101,8 @@ export class WritebackCoordinator {
         });
         this.outboxAskedAgain ||= hasMore;
       }
-      if (this.store.revision !== before && !this.closed) {
-        this.onNotify();
-        removeUnusedFiles(this.store, this.dataDir);
-      }
+      this.tellChanges(before);
+      void this.checkMeetings();
     } catch {
       void 0;
     } finally {
@@ -109,6 +110,25 @@ export class WritebackCoordinator {
       if (this.outboxAskedAgain) void this.runOutboxTick();
       else this.scheduleOutboxSweep();
     }
+  }
+
+  /** Asks Teams on its own time, so a slow answer holds up no mail or message. */
+  private async checkMeetings(): Promise<void> {
+    if (this.connectivity.isOffline()) return;
+    const before = this.store.revision;
+    try {
+      await this.meetingCheck.run(this.store);
+      this.tellChanges(before);
+    } catch (err) {
+      process.stderr.write(`[airdustd] could not check sent meetings: ${String(err)}\n`);
+    }
+  }
+
+  private tellChanges(revisionBefore: number): void {
+    if (this.closed || this.store.revision === revisionBefore) return;
+    refreshInviteInbox(this.store, Date.now());
+    this.onNotify();
+    removeUnusedFiles(this.store, this.dataDir);
   }
 
   /** Sends the next message once it can no longer be undone, or has it wait while offline. */

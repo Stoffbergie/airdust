@@ -1,7 +1,7 @@
 // @effect-diagnostics globalDate:off
 import type { AgentUse } from "../store/AgentActivity.ts";
 import type { ScopedDb } from "../store/ScopedDb.ts";
-import { describeList, describeRead, describeSearch } from "./describeUse.ts";
+import { describeDraft, describeList, describeRead, describeSearch } from "./describeUse.ts";
 
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 200;
@@ -18,7 +18,7 @@ export type LocalAccessResult = { readonly ok: true; readonly data: unknown } | 
 /** Resolver callback provided by daemon wiring so `localAccess` never imports `StoreDb`. */
 export type ScopeResolver = (token: string) => ScopedDb | undefined;
 
-type ReadOperation = (
+type Operation = (
   scoped: ScopedDb,
   params: Record<string, unknown>,
 ) => { readonly ok: true; readonly data: unknown; readonly use: AgentUse } | LocalAccessFailure;
@@ -27,9 +27,13 @@ function invalid(message: string): LocalAccessFailure {
   return { ok: false, code: "invalid", message };
 }
 
-function readText(params: Record<string, unknown>, key: string): string {
+function readExactText(params: Record<string, unknown>, key: string): string {
   const value = params[key];
-  return typeof value === "string" ? value.trim() : "";
+  return typeof value === "string" ? value : "";
+}
+
+function readText(params: Record<string, unknown>, key: string): string {
+  return readExactText(params, key).trim();
 }
 
 function readLimit(params: Record<string, unknown>): number {
@@ -60,7 +64,7 @@ function addDays(timestampMs: number, days: number): number {
   return date.setDate(date.getDate() + days);
 }
 
-const READ_OPERATIONS: Readonly<Record<string, ReadOperation>> = {
+const READ_OPERATIONS: Readonly<Record<string, Operation>> = {
   "inbox.list": (scoped, params) => {
     const items = scoped.listInbox(readLimit(params));
     return { ok: true, data: { items }, use: describeList(items.length, "inbox item") };
@@ -96,6 +100,43 @@ const READ_OPERATIONS: Readonly<Record<string, ReadOperation>> = {
   },
 };
 
+const MAX_DRAFT_LENGTH = 50_000;
+
+const DRAFT_PROBLEMS = {
+  notFound: { ok: false, code: "notFound", message: "No mail with that id is available" },
+  unknownMessage: {
+    ok: false,
+    code: "notFound",
+    message:
+      "This id does not say which mail you mean. Search for the mail again and use its new id",
+  },
+  alreadyWaiting: invalid("Your draft for this mail is still waiting for the person to look at it"),
+  noRecipient: invalid("This mail has no address to answer"),
+  unknownRecipient: invalid(
+    "This mail asks for answers at an address the person has had no mail from, so only they can answer it",
+  ),
+} as const;
+
+const DRAFT_OPERATIONS: Readonly<Record<string, Operation>> = {
+  "drafts.reply": (scoped, params) => {
+    const text = readExactText(params, "text").replace(/\r\n?/g, "\n");
+    if (text.trim().length === 0) return invalid("Give the text of the reply");
+    if (text.length > MAX_DRAFT_LENGTH) {
+      return invalid("This reply is too long. Keep it under 50,000 characters");
+    }
+    const outcome = scoped.draftReply(readText(params, "id"), text);
+    if (!outcome.ok) return DRAFT_PROBLEMS[outcome.problem];
+    const { id, accountId, to, subject } = outcome;
+    const data = { id, accountId, to, subject, state: "waiting for the person to approve it" };
+    return { ok: true, data, use: describeDraft(outcome) };
+  },
+};
+
+function findOperation(name: string): Operation | undefined {
+  if (Object.hasOwn(READ_OPERATIONS, name)) return READ_OPERATIONS[name];
+  return Object.hasOwn(DRAFT_OPERATIONS, name) ? DRAFT_OPERATIONS[name] : undefined;
+}
+
 /** Executes a fail-closed `/local/call` operation strictly through `ScopedDb`. */
 export function executeScopedLocalCall(options: {
   readonly token: string;
@@ -114,11 +155,10 @@ export function executeScopedLocalCall(options: {
   if (options.operation === "whoami") {
     scoped.recordUse();
     const accounts = scoped.accounts.map((account) => ({ id: account.id, name: account.name }));
-    return { ok: true, data: { connectionId: scoped.connectionId, access: "read only", accounts } };
+    const access = scoped.canDraft ? "read, and write drafts the person approves" : "read only";
+    return { ok: true, data: { connectionId: scoped.connectionId, access, accounts } };
   }
-  const operation = Object.hasOwn(READ_OPERATIONS, options.operation)
-    ? READ_OPERATIONS[options.operation]
-    : undefined;
+  const operation = findOperation(options.operation);
   if (operation === undefined) {
     return { ok: false, code: "notFound", message: `Unknown operation: ${options.operation}` };
   }
@@ -127,6 +167,13 @@ export function executeScopedLocalCall(options: {
       ok: false,
       code: "forbidden",
       message: "No accounts are switched on for this connection. Turn some on in Airdust, Agents.",
+    };
+  }
+  if (Object.hasOwn(DRAFT_OPERATIONS, options.operation) && !scoped.canDraft) {
+    return {
+      ok: false,
+      code: "forbidden",
+      message: "This connection may only read. The person has not let it write drafts.",
     };
   }
   const outcome = operation(scoped, options.params);

@@ -35,6 +35,13 @@ const SEND_FAILURES: Record<string, string> = {
   rejected_by_mail: "Mail refused this message.",
   sent_not_readable: "Airdust could not look in Sent.",
   "error:account_disabled": "This account is turned off in Airdust.",
+  "error:agent_revoked": "The connection that wrote this was revoked.",
+  "error:agent_account_not_scoped":
+    "The connection that wrote this may no longer use this account.",
+  "error:agent_mac_invalid":
+    "The connection that wrote this was changed outside Airdust, so it is no longer trusted.",
+  "error:send_policy_unknown_recipient":
+    "A connection can only write to people who sent mail to this account before.",
   "error:attachments_unsupported": "Its attachments were not saved. Edit it and attach them again.",
 };
 

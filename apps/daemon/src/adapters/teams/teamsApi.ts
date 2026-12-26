@@ -170,6 +170,10 @@ interface TeamsRequest {
    * Teams sign-in itself next to the chat token, and pictures want it the way a browser sends it.
    */
   readonly signIn?: "people" | "picture" | undefined;
+  /** Runs right before every attempt, and keeps it from going out by throwing. */
+  readonly beforeAttempt?: (() => void) | undefined;
+  /** Runs when Teams did nothing with an attempt and wants a new sign-in first. */
+  readonly onTurnedDown?: (() => void) | undefined;
 }
 
 function buildSignInHeaders(
@@ -196,8 +200,9 @@ export async function requestTeams(
   request: TeamsRequest,
   deps?: TeamsApiDeps,
 ): Promise<Response> {
-  const send = (current: TeamsAuthSession) =>
-    pinnedTeamsFetch(
+  const send = (current: TeamsAuthSession) => {
+    request.beforeAttempt?.();
+    return pinnedTeamsFetch(
       request.url,
       {
         method: request.method ?? "GET",
@@ -210,10 +215,12 @@ export async function requestTeams(
       },
       deps?.fetchImpl ?? fetch,
     );
+  };
   const cacheKey = `${session.tenantId}:${session.oid}`;
   let response = await send(sessionCache.get(cacheKey) ?? session);
   const usesChatToken = request.signIn !== "picture";
   if (response.status === 401 && usesChatToken) {
+    request.onTurnedDown?.();
     sessionCache.delete(cacheKey);
     response = await send(await ensureTeamsSession(session.tenantId, session.oid, deps));
   }

@@ -1,4 +1,5 @@
 import type { OutboxDeliveryOutcome } from "../outbox/outboxPolicy.ts";
+import { classifyChatProblem, didProviderAnswer, isConnectionLost } from "./chatProblem.ts";
 
 /** A certificate Airdust does not trust, as on a company network that inspects secure connections. */
 const UNTRUSTED_CERTIFICATE_CODES = new Set([
@@ -28,6 +29,7 @@ const NEVER_CONNECTED_CODES = new Set([
 /** Errors that say the same while connecting, but can also end a request that was already sent. */
 const NETWORK_LOST_CODES = new Set(["EHOSTUNREACH", "ENETDOWN", "ENETUNREACH"]);
 const CONNECTING_CALLS = new Set<unknown>(["connect", "getaddrinfo"]);
+const SQLITE_BUSY_OR_LOCKED = new Set([5, 6]);
 
 function readCause(err: unknown): unknown {
   return err instanceof Error ? err.cause : undefined;
@@ -54,6 +56,20 @@ function wasNeverConnected(err: unknown): boolean {
 export function classifyChatSendError(err: unknown): OutboxDeliveryOutcome {
   if (wasNeverConnected(err)) return { status: "failed", reason: "error:offline" };
   return { status: "uncertain", reason: err instanceof Error ? err.message : "send_failed" };
+}
+
+/** Teams is writing its sign-ins at this moment, so they can be read a little later. */
+function isDatabaseBusy(err: unknown): boolean {
+  if (!(err instanceof Error) || !("errcode" in err)) return false;
+  return SQLITE_BUSY_OR_LOCKED.has(Number(err.errcode) & 0xff);
+}
+
+/** Sorts an error from before anything was sent. What can pass by itself waits for a connection. */
+export function classifyUnsentError(err: unknown): OutboxDeliveryOutcome {
+  const problem = classifyChatProblem(err);
+  if (problem !== "unreachable") return { status: "failed", reason: `error:${problem}` };
+  const isTemporary = didProviderAnswer(err) || isConnectionLost(err) || isDatabaseBusy(err);
+  return { status: "failed", reason: isTemporary ? "error:offline" : "error:sign_in_failed" };
 }
 
 /** Sorts an HTTP error answer; only a server fault leaves open whether the message was stored. */

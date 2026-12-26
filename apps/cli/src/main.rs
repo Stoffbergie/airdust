@@ -153,13 +153,29 @@ fn describe_tool(name: &str, description: &str, properties: Value, required: Val
     })
 }
 
+fn describe_draft_tool() -> Value {
+    json!({
+        "name": "draft_reply",
+        "description": "Write a reply to a mail for the person to look at. It goes to whoever the mail asks to be answered, and is only sent when the person approves it in Airdust",
+        "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": { "type": "string", "description": "The mail to answer, using an id from another tool" },
+                "text": { "type": "string", "description": "The reply as plain text, without the quoted mail" }
+            },
+            "required": ["id", "text"]
+        }
+    })
+}
+
 fn tool_manifest() -> Value {
     let limit = json!({ "type": "integer", "description": "How many to return, 50 unless given, 200 at most" });
     let date = |meaning: &str| json!({ "type": "string", "description": format!("{meaning}, like 2026-12-08 or 2026-12-08T14:00") });
     json!([
         describe_tool(
             "whoami",
-            "Show which accounts this connection may read",
+            "Show which accounts this connection may read, and whether it may write drafts",
             json!({}),
             json!([])
         ),
@@ -192,7 +208,8 @@ fn tool_manifest() -> Value {
             "List calendar events, for the next seven days unless dates are given",
             json!({ "from": date("Start"), "to": date("End, not included") }),
             json!([])
-        )
+        ),
+        describe_draft_tool()
     ])
 }
 
@@ -204,6 +221,7 @@ fn tool_method(tool: &str) -> Option<&'static str> {
         "read" => Some("read"),
         "chats_list" => Some("chats.list"),
         "calendar_list" => Some("calendar.list"),
+        "draft_reply" => Some("drafts.reply"),
         _ => None,
     }
 }
@@ -293,9 +311,11 @@ fn usage() -> String {
          chats             List channels and direct messages\n  \
          calendar [from] [to]\n                    \
          List events, for the next seven days unless dates are given\n  \
+         draft <id> <text> Write a reply to a mail that waits for your approval\n  \
          mcp               Serve these as MCP tools over stdio\n  \
          health            Check that Airdust is running\n\n\
-         The token is read from AIRDUST_TOKEN when --token is not given.",
+         The token is read from AIRDUST_TOKEN when --token is not given.\n\
+         With draft, --token and --socket go before the command.",
         format_banner()
     )
 }
@@ -303,6 +323,25 @@ fn usage() -> String {
 fn exit_with(message: &str, code: i32) -> ! {
     eprintln!("{message}");
     std::process::exit(code);
+}
+
+/// Everything after this command is the reply itself, so options go before it.
+const DRAFT_COMMAND: &str = "draft";
+
+fn asks_for_version(args: &[String]) -> bool {
+    let mut has_command = false;
+    let mut remaining = args.iter();
+    while let Some(arg) = remaining.next() {
+        match arg.as_str() {
+            "--version" | "-V" => return true,
+            "--socket" | "--token" => {
+                remaining.next();
+            }
+            DRAFT_COMMAND if !has_command => return false,
+            _ => has_command = true,
+        }
+    }
+    false
 }
 
 fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
@@ -313,7 +352,10 @@ fn parse_arguments(args: Vec<String>) -> (Connection, Vec<String>) {
     let mut positional = Vec::new();
     let mut remaining = args.into_iter();
     while let Some(arg) = remaining.next() {
-        if arg != "--socket" && arg != "--token" {
+        let is_reply_text = positional
+            .first()
+            .is_some_and(|command| command == DRAFT_COMMAND);
+        if is_reply_text || (arg != "--socket" && arg != "--token") {
             positional.push(arg);
             continue;
         }
@@ -342,6 +384,10 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
             "calendar.list",
             json!({ "from": operand(0), "to": operand(1) }),
         ),
+        DRAFT_COMMAND => (
+            "drafts.reply",
+            json!({ "id": operand(0), "text": operands.get(1..).unwrap_or_default().join(" ") }),
+        ),
         _ => return None,
     };
     Some(request)
@@ -349,7 +395,7 @@ fn command_request(command: &str, operands: &[String]) -> Option<(&'static str, 
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
+    if asks_for_version(&args) {
         println!("{VERSION}");
         return;
     }
@@ -369,6 +415,10 @@ fn main() {
             exit_with("Usage: airdust search <words>", 2)
         }
         "read" if operands.is_empty() => exit_with("Usage: airdust read <id>", 2),
+        DRAFT_COMMAND if operands.len() < 2 => exit_with(
+            "Usage: airdust [--token <token>] [--socket <path>] draft <id> <text>",
+            2,
+        ),
         "health" => send_unix_http(&connection.socket_path, "GET", "/local/health", None, None),
         _ => {
             let Some((method, params)) = command_request(command, operands) else {

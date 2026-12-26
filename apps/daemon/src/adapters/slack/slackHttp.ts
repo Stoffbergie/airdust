@@ -242,7 +242,7 @@ export async function requestSlackUser(
   userId: string,
   deps?: SlackApiDeps,
   workspaceTeamId?: string,
-): Promise<{ readonly name: string; readonly pictureUrl: string }> {
+): Promise<{ readonly name: string; readonly pictureUrl: string; readonly user: unknown }> {
   const method = "users.info";
   const limitedForMs = (namingPausedUntilMs.get(session.teamId) ?? 0) - Date.now();
   if (limitedForMs > 0) {
@@ -260,15 +260,21 @@ export async function requestSlackUser(
     }
     throw err;
   });
-  const user = asRecord(data["user"]);
+  const { user } = data;
+  const pictureUrl = asString(asRecord(asRecord(user)["profile"])["image_72"]);
+  return { name: readSlackPersonName(user) || UNNAMED_PERSON, pictureUrl, user };
+}
+
+/** Reads the name Slack shows for someone, or nothing when it sent none. */
+export function readSlackPersonName(rawUser: unknown): string {
+  const user = asRecord(rawUser);
   const profile = asRecord(user["profile"]);
-  const name =
+  return (
     asString(profile["display_name"]) ||
     asString(profile["real_name"]) ||
     asString(user["real_name"]) ||
-    asString(user["name"]) ||
-    UNNAMED_PERSON;
-  return { name, pictureUrl: asString(profile["image_72"]) };
+    asString(user["name"])
+  );
 }
 
 /** Finds and caches a Slack user's display name. Returns nothing when Slack cannot say yet. */

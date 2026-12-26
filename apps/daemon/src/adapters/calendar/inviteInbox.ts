@@ -1,5 +1,7 @@
 import { toWallClock } from "../../store/calendarDaySlices.ts";
+import { findStoredEvent } from "../../store/CalendarQueries.ts";
 import { toPlainDescription } from "../../store/eventDescription.ts";
+import { loadMeetingOverlay } from "../../store/MeetingOverlay.ts";
 import { formatHour, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import type { EventKitExportedEvent } from "./eventKitBridge.ts";
@@ -54,8 +56,19 @@ function adoptOldTriage(store: StoreDb, invite: PendingInviteRow): void {
     );
 }
 
+/** Leaves out invites that were answered through Teams and that Apple Calendar still shows open. */
+function createPendingCheck(db: StoreDb["db"]): (eventId: string) => boolean {
+  const overlay = loadMeetingOverlay(db);
+  if (!overlay.hasAnswers) return () => true;
+  return (eventId) => {
+    const row = findStoredEvent(db, eventId);
+    return row !== undefined && overlay.apply(row)?.rsvp_status === "pending";
+  };
+}
+
 /** The next occurrence of every invite that waits for an answer and is not over yet. */
 function findOpenInvites(store: StoreDb, nowMs: number): Array<PendingInviteRow> {
+  const isStillPending = createPendingCheck(store.db);
   const rows = sqlAll<PendingInviteRow>(
     store.db,
     `SELECT e.id, e.account_id, a.display_name AS account_name, e.provider_event_id, e.ical_uid,
@@ -64,7 +77,7 @@ function findOpenInvites(store: StoreDb, nowMs: number): Array<PendingInviteRow>
      WHERE e.id LIKE 'ek-%' AND e.invite_id IS NOT NULL AND e.end_at > ?
      ORDER BY a.enabled DESC, e.start_at, e.id`,
     nowMs,
-  );
+  ).filter((row) => isStillPending(row.id));
   const byInvite = new Map<string, PendingInviteRow>();
   for (const row of rows) {
     const key = dropOccurrenceMark(row.ical_uid || row.provider_event_id);

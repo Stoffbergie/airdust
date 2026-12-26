@@ -17,6 +17,20 @@ export function describeSearch(query: string): AgentUse {
   return { description: `Searched for “${shorten(query)}”` };
 }
 
+/** Describes a written draft and points to where it waits. */
+export function describeDraft(draft: {
+  readonly id: string;
+  readonly accountId: string;
+  readonly subject: string;
+}): AgentUse {
+  return {
+    description: `Wrote a draft for “${shorten(draft.subject)}”`,
+    section: "inbox",
+    accountId: draft.accountId,
+    inboxId: draft.id,
+  };
+}
+
 /** Describes an opened item and points back to it. */
 export function describeRead(item: ScopedItem): AgentUse {
   const description = `Read ${item.kind} “${shorten(item.title)}”`;
