@@ -5,7 +5,12 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { readMailConversation } from "../adapters/mail/mailConversation.ts";
 import type { FolderEnvelopeDetailRow } from "../adapters/mail/mailFolderEnvelope.ts";
-import { shownFolderMessageId, shownMessageId } from "../adapters/mail/mailIdentity.ts";
+import {
+  identityOfCurrent,
+  identityOfStored,
+  shownFolderMessageId,
+  shownMessageId,
+} from "../adapters/mail/mailIdentity.ts";
 import { personMeta } from "../adapters/mail/mailSyncHelpers.ts";
 import {
   bareMessageId,
@@ -21,11 +26,11 @@ import {
   missingMailBody,
 } from "./MailBodyHydrator.ts";
 import {
-  type MailAuthor,
-  pickMailToAnswer,
-  queryOwnMailAddresses,
-  resolveMailAuthor,
-} from "./ownMail.ts";
+  describeCorrespondence,
+  matchCorrespondence,
+  type MailCorrespondence,
+} from "./mailCorrespondence.ts";
+import { type MailAuthor, pickMailToAnswer, queryOwnMailAddresses } from "./ownMail.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 
 interface RawMailItemRow extends StoredMailFile {
@@ -104,21 +109,15 @@ export interface MailDetailContext {
   readonly nowMs: number;
 }
 
-function summariseRecipients(body: HydratedMailBody): string {
-  const names = [...body.toList, ...body.ccList].map((r) => r.split("<")[0]?.trim() || r);
-  return `to ${names.join(", ")}`;
-}
-
-function readLiveBody(env: FolderEnvelopeDetailRow, fallbackTo: string): HydratedMailBody {
-  if (env.emlxPath === undefined) return missingMailBody(env.summary, fallbackTo);
-  return hydrateMailBodyFromEmlx(env.emlxPath, env.rfcMessageId, env.summary, fallbackTo);
+function readLiveBody(env: FolderEnvelopeDetailRow): HydratedMailBody {
+  if (env.emlxPath === undefined) return missingMailBody(env.summary);
+  return hydrateMailBodyFromEmlx(env.emlxPath, env.rfcMessageId, env.summary);
 }
 
 /** A message of a thread, with whose mail it is. */
 export type AuthoredMailMessage = MailThreadMessage & { readonly author: MailAuthor };
 
-interface ReadOptions {
-  readonly author: MailAuthor;
+interface ReadOptions extends MailCorrespondence {
   readonly withBody: boolean;
 }
 
@@ -126,17 +125,15 @@ interface ReadOptions {
 export function mapLiveMessage(
   { fallbackTo, nowMs }: MailDetailContext,
   env: FolderEnvelopeDetailRow,
-  { author, withBody }: ReadOptions,
+  { withBody, ...correspondence }: ReadOptions,
 ): AuthoredMailMessage {
-  const body = withBody ? readLiveBody(env, fallbackTo) : deferredMailBody(fallbackTo);
+  const body = withBody ? readLiveBody(env) : deferredMailBody();
   const meta = personMeta(env.senderEmail, env.senderName, false);
   return {
     id: shownFolderMessageId(env),
     senderName: env.senderName,
     senderEmail: env.senderEmail,
-    recipientsSummary: summariseRecipients(body),
-    toList: body.toList,
-    ccList: body.ccList,
+    ...describeCorrespondence(body, correspondence, fallbackTo),
     time: formatMessageTime(env.dateReceivedMs, nowMs),
     createdAt: env.dateReceivedMs,
     initials: meta.initials,
@@ -144,7 +141,7 @@ export function mapLiveMessage(
     snippet: env.summary || (body.paragraphs[0] ?? ""),
     bodyParagraphs: body.paragraphs,
     bodyHtml: body.bodyHtml,
-    author,
+    author: correspondence.author,
     isPartial: body.isPartial,
     isDeferred: body.isDeferred,
     attachments: [...(body.parsedAttachments ?? [])],
@@ -154,17 +151,15 @@ export function mapLiveMessage(
 function mapStoredMessage(
   { db, fallbackTo, nowMs }: MailDetailContext,
   row: RawMailItemRow,
-  { author, withBody }: ReadOptions,
+  { withBody, ...correspondence }: ReadOptions,
 ): AuthoredMailMessage {
-  const body = withBody ? hydrateStoredMailBody(db, row, fallbackTo) : deferredMailBody(fallbackTo);
+  const body = withBody ? hydrateStoredMailBody(db, row) : deferredMailBody();
   const attachments = resolveAttachments(db, row, body.parsedAttachments);
   return {
     id: shownMessageId(row),
     senderName: row.sender_name,
     senderEmail: row.sender_email,
-    recipientsSummary: summariseRecipients(body),
-    toList: body.toList,
-    ccList: body.ccList,
+    ...describeCorrespondence(body, correspondence, fallbackTo),
     time: formatMessageTime(row.created_at, nowMs),
     createdAt: row.created_at,
     initials: row.sender_initials,
@@ -173,7 +168,7 @@ function mapStoredMessage(
     snippet: row.snippet,
     bodyParagraphs: body.paragraphs,
     bodyHtml: body.bodyHtml,
-    author,
+    author: correspondence.author,
     isPartial: body.isPartial,
     isDeferred: body.isDeferred,
     attachments,
@@ -214,17 +209,17 @@ interface ThreadEntry {
 function toLiveEntry(
   context: MailDetailContext,
   live: CurrentMailMessage,
-  author: MailAuthor,
+  correspondence: MailCorrespondence,
 ): ThreadEntry {
   return {
     id: shownFolderMessageId(live),
     messageId: live.rfcMessageId,
     createdAt: live.dateReceivedMs,
-    author,
+    author: correspondence.author,
     senderEmail: live.senderEmail,
     snippet: live.summary,
     locateFile: () => live.emlxPath,
-    read: (withBody) => mapLiveMessage(context, live, { author, withBody }),
+    read: (withBody) => mapLiveMessage(context, live, { ...correspondence, withBody }),
   };
 }
 
@@ -237,36 +232,40 @@ function listThreadEntries(context: MailDetailContext, thread: MailThreadKey): A
     thread.threadId,
     thread.accountId,
   );
-  const { messages, locateFile } = readMailConversation(context, rows);
-  const accountAddresses = queryOwnMailAddresses(context.db, thread.accountId);
-  const ownAddresses = queryOwnMailAddresses(context.db);
-  const sentIds = new Set(messages.filter((live) => live.inSent).map((live) => live.rfcMessageId));
-  const authorOf = (messageId: string, senderEmail: string) =>
-    resolveMailAuthor(
-      { senderEmail, inSent: sentIds.has(messageId) },
-      accountAddresses,
-      ownAddresses,
-    );
+  const conversation = readMailConversation(context, rows);
+  const { messages, locateFile } = conversation;
+  const correspondenceOf = matchCorrespondence(context.db, thread.accountId, conversation);
   const copies = pickCopies(messages);
   const entries = rows.map((row): ThreadEntry => {
-    const author = authorOf(row.global_key, row.sender_email);
+    const correspondence = correspondenceOf({
+      identity: identityOfStored(row),
+      messageId: row.global_key,
+      senderEmail: row.sender_email,
+      locateFile: () => locateFile(row),
+    });
     return {
       id: shownMessageId(row),
       messageId: row.global_key,
       createdAt: row.created_at,
-      author,
+      author: correspondence.author,
       senderEmail: row.sender_email,
       snippet: row.snippet,
       locateFile: () => locateFile(row),
       read: (withBody) => {
         const shown = withBody ? withCurrentFile(row, locateFile(row)) : row;
-        return mapStoredMessage(context, shown, { author, withBody });
+        return mapStoredMessage(context, shown, { ...correspondence, withBody });
       },
     };
   });
   for (const row of rows) copies.delete(row.global_key);
   for (const live of copies.values()) {
-    entries.push(toLiveEntry(context, live, authorOf(live.rfcMessageId, live.senderEmail)));
+    const correspondence = correspondenceOf({
+      identity: identityOfCurrent(live),
+      messageId: live.rfcMessageId,
+      senderEmail: live.senderEmail,
+      locateFile: () => live.emlxPath,
+    });
+    entries.push(toLiveEntry(context, live, correspondence));
   }
   return entries.sort((a, b) => a.createdAt - b.createdAt);
 }

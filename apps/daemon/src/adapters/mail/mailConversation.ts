@@ -6,6 +6,7 @@ import {
   readMailStoreUuid,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
+import { type MailRecipients, readRecipients } from "./mailFolderEnvelope.ts";
 import { isSameMessage } from "./mailIdentity.ts";
 import { isIndexOfLastSync } from "./mailIndexGeneration.ts";
 import {
@@ -18,8 +19,12 @@ import {
 /** A conversation as Apple Mail has it now, and where the stored messages asked about are kept. */
 export interface MailConversation {
   readonly messages: ReadonlyArray<CurrentMailMessage>;
+  /** Who each of the messages went to, by what it is. */
+  readonly recipients: ReadonlyMap<string, MailRecipients>;
   readonly locateFile: (stored: StoredMailFile) => string | undefined;
 }
+
+const NOTHING_FOUND = { messages: [], recipients: new Map<string, MailRecipients>() };
 
 /**
  * Reads every message Apple Mail keeps of a conversation, wherever it is filed except trash, junk
@@ -33,7 +38,7 @@ export function readMailConversation(
   mailRoot?: string,
 ): MailConversation {
   const found = findEnvelopeIndex(mailRoot);
-  if (found === undefined) return { messages: [], locateFile: findFileAmong([]) };
+  if (found === undefined) return { ...NOTHING_FOUND, locateFile: findFileAmong([]) };
   try {
     return withEnvelopeIndex(found.indexPath, (db) => {
       const rowIds = known.map((message) => Number(message.external_id));
@@ -49,11 +54,12 @@ export function readMailConversation(
       const messages = withFiles(conversation, mailStore);
       return {
         messages,
+        recipients: readRecipients(db, conversation),
         locateFile: findFileAmong([...withFiles(current, mailStore), ...messages]),
       };
     });
   } catch {
     const isNumberingKept = isIndexOfLastSync(store, found);
-    return { messages: [], locateFile: findFileAmong([], { isNumberingKept }) };
+    return { ...NOTHING_FOUND, locateFile: findFileAmong([], { isNumberingKept }) };
   }
 }
