@@ -250,3 +250,77 @@
   color: var(--ink-muted);
   pointer-events: none;
 }
+.note-print {
+  display: none;
+}
+@media print {
+  @page note-page {
+    margin: 18mm 16mm;
+    background: white;
+  }
+  :root[data-appearance]:has(.note-print),
+  html:has(.note-print),
+  html:has(.note-print) :is(body, #root) {
+    height: auto;
+    overflow: visible;
+    color-scheme: light;
+    background: white;
+  }
+  body:has(> .note-print) > :not(.note-print) {
+    display: none !important;
+  }
+  .note-print {
+    display: block;
+    page: note-page;
+    color-scheme: light;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .note-print > h1 {
+    margin: 0 0 14px;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 650;
+    letter-spacing: -0.018em;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .note-print > .note-body {
+    padding: 0;
+  }
+  .note-print .note-item {
+    height: auto;
+    white-space: normal;
+  }
+  .note-print .note-item-name {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .note-print .note-body > [data-kind="bullet"]::before {
+    border: 2.75px solid var(--ink-muted);
+    box-sizing: border-box;
+  }
+  .note-print .note-tick {
+    border: 1.5px solid var(--ink-muted);
+    box-shadow: none;
+    box-sizing: border-box;
+  }
+  .note-print .note-body > [data-done] .note-tick {
+    border-color: var(--ink);
+    background: transparent;
+  }
+  .note-print .note-body > [data-done] .note-tick::after {
+    border-color: var(--ink);
+  }
+  .note-print .note-save {
+    display: none;
+  }
+  .note-print :is(figure, tr) {
+    break-inside: avoid;
+  }
+  .note-print :is(h2, h3) {
+    break-after: avoid;
+  }
+}

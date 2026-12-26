@@ -1,7 +1,8 @@
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { CalendarEventView, InboxItemView, WorkspaceSnapshot } from "@airdust/contracts";
+import type { InboxItemView, WorkspaceSnapshot } from "@airdust/contracts";
 
-import { toDateKey } from "./calendarDates.ts";
+import { useOpenedNoteLinks } from "./notes/noteAddress.ts";
+import { openEventById } from "./openEventById.ts";
 import { useCalendarData } from "./useCalendarLoaders.ts";
 import { useDaemonSnapshot } from "./useDaemonSnapshot.ts";
 import { useInboxFeed } from "./useInboxFeed.ts";
@@ -11,7 +12,6 @@ import { useReadState } from "./useReadState.ts";
 import { useRefusedChangeNotices } from "./useRefusedChangeNotices.ts";
 import { useInboxItemLoader } from "./useWorkspaceLoaders.ts";
 import { useWorkspaceUiState } from "./useWorkspaceUiState.ts";
-import { toastRpcError } from "./workspaceActionHelpers.ts";
 import { createWorkspaceActions, type WorkspaceActionContext } from "./workspaceActions.ts";
 import { deriveSnapshotSlices } from "./workspaceSlices.ts";
 import type { SourceSetupId } from "./workspaceTypes.ts";
@@ -41,23 +41,6 @@ function findNextMailId(
   const idx = items.findIndex((entry) => entry.id === selected.id);
   const next = idx >= 0 ? items[idx + 1] : undefined;
   return next?.kind === "mail" ? next.id : undefined;
-}
-
-async function openEventById(
-  ui: ReturnType<typeof useWorkspaceUiState>,
-  eventId: string,
-  useUtc: boolean,
-): Promise<void> {
-  try {
-    const event = await callDaemonRpc<CalendarEventView | null>("calendar.getEvent", { eventId });
-    if (event === null) throw new Error("This event is no longer in your calendar");
-    ui.clearNewEvent();
-    ui.setSelectedDateKey(toDateKey(event.startAt, useUtc));
-    ui.setSelectedEventId(event.id);
-    ui.setActiveModal("calendar-event");
-  } catch (error) {
-    toastRpcError(error, "Could not open this event");
-  }
 }
 
 function openMailById(ui: ReturnType<typeof useWorkspaceUiState>, inboxId: string): void {
@@ -235,6 +218,7 @@ export function useAirdustWorkspace() {
     inboxLoad,
   });
   const openModal = createModalOpener(ui, actions.startNote);
+  useOpenedNoteLinks({ ...ui, ...slices, ...actions, snapshot });
   const prefs = usePreferencesState(resolveShortcuts(snapshot, setupStep), openModal);
   return {
     ...ui,

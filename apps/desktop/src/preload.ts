@@ -27,6 +27,15 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     readonly result?: unknown;
     readonly error?: string | undefined;
   }> => Electron.ipcRenderer.invoke("airdust:confirm-privileged-action", input),
+  savePageAsPdf: (name: string): Promise<boolean> =>
+    Electron.ipcRenderer.invoke("airdust:save-page-as-pdf", name),
+  takeOpenedLink: (): Promise<string | undefined> =>
+    Electron.ipcRenderer.invoke("airdust:take-opened-link"),
+  onLinkOpened: (listener: () => void): (() => void) => {
+    const tell = () => listener();
+    Electron.ipcRenderer.on("airdust:link-opened", tell);
+    return () => Electron.ipcRenderer.off("airdust:link-opened", tell);
+  },
   checkForUpdates: (): Promise<{
     readonly status: "up_to_date" | "update_available" | "error";
     readonly currentVersion: string;
