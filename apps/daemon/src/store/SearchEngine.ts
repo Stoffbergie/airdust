@@ -40,6 +40,8 @@ export interface ScopedSearchOptions {
   readonly isConnectionSearch?: boolean | undefined;
   /** Whether to search the mail Apple Mail keeps besides what Airdust stored itself. */
   readonly includesUnstoredMail?: boolean | undefined;
+  /** Whether to filter fixture calendar tones using `calendar.cals` config. */
+  readonly isFixtureMode?: boolean | undefined;
   readonly isSuperseded?: (() => boolean) | undefined;
 }
 
@@ -50,6 +52,7 @@ export interface SearchContext {
   readonly terms: ReadonlyArray<SearchTerm>;
   readonly foldedTerms: ReadonlyArray<string>;
   readonly isConnectionSearch: boolean;
+  readonly isFixtureMode?: boolean | undefined;
   readonly sharedTeamNames: ReadonlySet<string>;
   readonly repeatedChats: RepeatedChats;
   readonly findPicture: FindPictureUrl;
@@ -176,6 +179,7 @@ export function runScopedSearch(
     terms,
     foldedTerms,
     isConnectionSearch: options.isConnectionSearch === true,
+    isFixtureMode: options.isFixtureMode === true,
     sharedTeamNames: readSharedTeamNames(db, accountIds),
     repeatedChats: readRepeatedChats(db),
     findPicture: readPictureUrls(db),

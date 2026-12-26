@@ -1,28 +1,26 @@
 import { openExternalLink } from "../desktopHost.ts";
 import { selectWhole } from "./noteDeletion.ts";
-import { findLine } from "./noteDom.ts";
+import { findLine, toNotePoint } from "./noteDom.ts";
 import { toggleTick } from "./noteFormatting.ts";
+import { type NoteItemPlace, readItemLink } from "./noteItemLinks.ts";
 import { endOf, isCollapsed, isWholeBlock, type NoteState, startOf } from "./noteState.ts";
 
-/** Applies a click in the editor: toggles checkboxes, selects figures/lines, or opens links. */
-export function handleEditorClick(
-  root: HTMLElement,
-  state: NoteState,
-  event: MouseEvent,
-): { readonly change?: NoteState; readonly select?: NoteState } | undefined {
-  const target = event.target as Element;
-  const id = findLine(root, target)?.dataset["id"];
-  const block = state.blocks.find((candidate) => candidate.id === id);
-  if (block === undefined) return undefined;
-  if (target.closest(".note-tick") !== null) {
-    return root.isContentEditable ? { change: toggleTick(state, block.id) } : undefined;
-  }
-  if (isWholeBlock(block)) return { select: selectWhole(state, block) };
-  if (event.detail === 3 && block.kind !== "table") {
-    return { select: { ...state, selection: { anchor: startOf(block), focus: endOf(block) } } };
-  }
-  if (isCollapsed(state.selection)) openClickedLink(event);
-  return undefined;
+/** Reads the mail, chat or event that something on the page is the name of. */
+export function readItemAt(target: EventTarget | null): NoteItemPlace | undefined {
+  const item = target instanceof Element ? target.closest<HTMLElement>(".note-item") : null;
+  return readItemLink(item?.dataset["href"]);
+}
+
+/** Works the button of a mail, chat or event that has the focus. */
+export function handleItemKey(
+  event: KeyboardEvent,
+  item: NoteItemPlace,
+  actions: { readonly onFocus: () => void; readonly onOpenItem: (place: NoteItemPlace) => void },
+): void {
+  if (event.key === "Escape") actions.onFocus();
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  actions.onOpenItem(item);
 }
 
 /** Opens the link that was clicked, if any. */
@@ -33,15 +31,41 @@ function openClickedLink(event: MouseEvent): void {
   openExternalLink(link.href);
 }
 
+/** Handles clicks inside the note body: ticks, item chips, whole blocks, triple-click, and links. */
+export function handleNoteClick(
+  event: MouseEvent,
+  root: HTMLElement,
+  state: NoteState,
+  actions: {
+    readonly onChange: (next: NoteState) => void;
+    readonly onSelect: (next: NoteState) => void;
+    readonly onOpenItem: (place: NoteItemPlace) => void;
+  },
+): void {
+  const place = readItemAt(event.target);
+  if (place !== undefined) return actions.onOpenItem(place);
+  const target = event.target as Element;
+  const id = findLine(root, target)?.dataset["id"];
+  const block = state.blocks.find((candidate) => candidate.id === id);
+  if (block === undefined) return;
+  if (target.closest(".note-tick") !== null) {
+    if (root.isContentEditable) actions.onChange(toggleTick(state, block.id));
+  } else if (isWholeBlock(block)) actions.onSelect(selectWhole(state, block));
+  else if (event.detail === 3 && block.kind !== "table") {
+    actions.onSelect({ ...state, selection: { anchor: startOf(block), focus: endOf(block) } });
+  } else if (isCollapsed(state.selection)) openClickedLink(event);
+}
+
 /** Takes the files that are dropped, and finds the place in the text they are dropped on. */
-export function readDrop(event: DragEvent) {
+export function readDrop(event: DragEvent, root: HTMLElement, state: NoteState) {
   event.preventDefault();
   const place = document.caretPositionFromPoint(event.clientX, event.clientY);
-  return {
-    files: [...(event.dataTransfer?.files ?? [])],
-    node: place?.offsetNode ?? null,
-    offset: place?.offset ?? 0,
-  };
+  const files = [...(event.dataTransfer?.files ?? [])];
+  const point =
+    place === null
+      ? undefined
+      : toNotePoint(root, state.blocks, { node: place.offsetNode, offset: place.offset });
+  return { files, point };
 }
 
 /** Marks the parts of a page that do something with the selected text and must not end it. */

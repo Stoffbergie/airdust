@@ -9,6 +9,7 @@ import {
   shownMessageId,
   type StoredMailIdentity,
 } from "../adapters/mail/mailIdentity.ts";
+import { querySourceConfigs } from "./AgentDraftQueries.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
@@ -30,6 +31,7 @@ interface EventText {
 interface CalendarSearchRow extends EventText {
   readonly id: string;
   readonly account_id: string;
+  readonly calendar_id: string;
   readonly ical_uid: string;
   readonly day_of_month: number;
   readonly duration_minutes: number;
@@ -134,14 +136,21 @@ function findMatchingEvents(
     if (!matchesEvent(text, ctx.foldedTerms)) continue;
     for (const rowid of parseJsonSafe<Array<number>>(rowids, [])) textByRowid.set(rowid, text);
   }
+  const enabledTones =
+    ctx.isFixtureMode === true ? querySourceConfigs(ctx.db).calendar.cals : undefined;
   const rows = sqlAll<Omit<CalendarSearchRow, keyof EventText> & { readonly rowid: number }>(
     ctx.db,
-    `SELECT rowid, id, account_id, ical_uid, day_of_month, duration_minutes, is_all_day, is_cancelled, start_at, end_at
+    `SELECT rowid, id, account_id, calendar_id, ical_uid, day_of_month, duration_minutes, is_all_day, is_cancelled, start_at, end_at
      FROM calendar_events WHERE rowid IN (SELECT value FROM json_each(?))
      ORDER BY account_id, calendar_id, provider_event_id, occurrence_key`,
     JSON.stringify([...textByRowid.keys()]),
   );
   return rows.flatMap(({ rowid, ...row }) => {
+    const isHiddenFixtureTone =
+      enabledTones !== undefined &&
+      Object.hasOwn(enabledTones, row.calendar_id) &&
+      !enabledTones[row.calendar_id as keyof typeof enabledTones];
+    if (isHiddenFixtureTone) return [];
     const text = textByRowid.get(rowid);
     return text === undefined ? [] : [{ ...row, ...text }];
   });

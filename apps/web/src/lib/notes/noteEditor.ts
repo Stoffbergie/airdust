@@ -2,14 +2,7 @@ import type { NoteBlock, NoteSpan } from "@airdust/contracts";
 
 import { copySelected, pasteInto, readPastedFiles } from "./noteClipboard.ts";
 import { deleteSelected } from "./noteDeletion.ts";
-import {
-  findTextHolder,
-  readDomSelection,
-  readInputTarget,
-  readSpansFromPage,
-  showSelection,
-  toNotePoint,
-} from "./noteDom.ts";
+import { readDomSelection, readInputTarget, readTypedBlock, showSelection } from "./noteDom.ts";
 import { formatTyped } from "./noteFormatting.ts";
 import { NoteHistory } from "./noteHistory.ts";
 import {
@@ -20,12 +13,18 @@ import {
   pickNextFormat,
   readHistoryKey,
 } from "./noteInput.ts";
+import type { NoteItemPlace } from "./noteItemLinks.ts";
 import { NoteLines } from "./noteLines.ts";
 import { applyMergedText, type MergedText } from "./noteMerge.ts";
-import { handleEditorClick, isInNoteTools, readDrop } from "./noteMouse.ts";
+import {
+  handleItemKey,
+  handleNoteClick,
+  isInNoteTools,
+  readDrop,
+  readItemAt,
+} from "./noteMouse.ts";
 import {
   caretAt,
-  describeLineMarks,
   describePlace,
   isCollapsed,
   isSamePoint,
@@ -34,7 +33,6 @@ import {
   openState,
   startOf,
   withLastLine,
-  writeSpansAt,
 } from "./noteState.ts";
 
 interface NoteEditorListeners {
@@ -45,6 +43,7 @@ interface NoteEditorListeners {
   readonly onSelect: (state: NoteState | undefined) => void;
   /** Takes files that were pasted or dropped where the caret is now. */
   readonly onFiles: (files: ReadonlyArray<File>) => void;
+  readonly onOpenItem: (place: NoteItemPlace) => void;
 }
 
 /**
@@ -172,11 +171,6 @@ export class NoteEditor {
     this.listeners.onChange(this.state.blocks);
   }
 
-  private readPagePoint(node: Node | null, offset: number): NotePoint | undefined {
-    if (node === null) return undefined;
-    return toNotePoint(this.root, this.state.blocks, { node, offset });
-  }
-
   private readSelection(): void {
     if (this.composed !== undefined) return;
     const next = readDomSelection(this.root, this.state.blocks);
@@ -192,9 +186,7 @@ export class NoteEditor {
   }
 
   private markSelection(): void {
-    const marks = describeLineMarks(this.state);
-    if (marks === undefined) return;
-    this.lines.mark(marks.current, marks.selectedWhole);
+    this.lines.mark(this.state);
     this.tellSelection();
   }
 
@@ -216,9 +208,8 @@ export class NoteEditor {
   }
 
   private takeDrop(event: DragEvent): void {
-    const { files, node, offset } = readDrop(event);
+    const { files, point } = readDrop(event, this.root, this.state);
     if (files.length === 0) return;
-    const point = this.readPagePoint(node, offset);
     if (point !== undefined) this.select({ ...this.state, selection: caretAt(point) });
     this.listeners.onFiles(files);
   }
@@ -247,12 +238,9 @@ export class NoteEditor {
   /** Takes in what the browser typed on the page. */
   private takeTypedText(recordHistory = true): void {
     if (this.composed !== undefined) return;
-    const selected = document.getSelection();
-    const point = this.readPagePoint(selected?.focusNode ?? null, selected?.focusOffset ?? 0);
-    const holder = point === undefined ? undefined : findTextHolder(this.root, point);
-    const block = this.state.blocks.find((candidate) => candidate.id === point?.blockId);
-    if (point === undefined || holder === undefined || block === undefined) return;
-    const typed = writeSpansAt(block, point, readSpansFromPage(holder));
+    const result = readTypedBlock(this.root, this.state.blocks);
+    if (result === undefined) return;
+    const { block, typed, point } = result;
     if (recordHistory) this.history.add(this.state, `insert:${describePlace(point)}`);
     this.state = {
       blocks: this.state.blocks.map((line) => (line === block ? typed : line)),
@@ -280,29 +268,33 @@ export class NoteEditor {
       this.lines.forget(composed.from.blockId);
       this.show(composed.before);
       this.listeners.onComposing(false);
-      this.flushAfterCompose();
+      for (const work of this.afterCompose.splice(0)) work();
       return;
     }
     if (!isCollapsed(composed.before.selection)) this.history.add(composed.before);
     this.takeTypedText(isCollapsed(composed.before.selection));
-    this.lines.forget(this.state.selection.focus.blockId);
+    const { focus } = this.state.selection;
+    this.lines.forget(focus.blockId);
     const hasFormat = Object.keys(composed.format).length > 0;
     this.show(
       hasFormat
         ? formatTyped(this.state, composed.from, composed.format)
-        : { ...this.state, selection: caretAt(this.state.selection.focus) },
+        : { ...this.state, selection: caretAt(focus) },
     );
     if (hasFormat) this.listeners.onChange(this.state.blocks);
     this.listeners.onComposing(false);
-    this.flushAfterCompose();
-  }
-
-  private flushAfterCompose(): void {
     for (const work of this.afterCompose.splice(0)) work();
   }
 
   private takeKey(event: KeyboardEvent): void {
     if (event.isComposing || !this.root.isContentEditable) return;
+    const item = event.target === this.root ? undefined : readItemAt(event.target);
+    if (item !== undefined) {
+      return handleItemKey(event, item, {
+        onFocus: () => this.focus(),
+        onOpenItem: this.listeners.onOpenItem,
+      });
+    }
     if (event.key === "Escape") return this.root.blur();
     const step = readHistoryKey(event);
     this.readSelection();
@@ -317,13 +309,17 @@ export class NoteEditor {
     if (event.button !== 0) return;
     this.isSelecting = true;
     this.listeners.onSelect(undefined);
-    if ((event.target as Element).closest(".note-tick, figure") !== null) event.preventDefault();
+    if ((event.target as Element).closest(".note-tick, .note-item, figure") !== null) {
+      event.preventDefault();
+    }
   }
 
   private click(event: MouseEvent): void {
-    const result = handleEditorClick(this.root, this.state, event);
-    if (result?.change !== undefined) this.change(result.change);
-    else if (result?.select !== undefined) this.select(result.select);
+    handleNoteClick(event, this.root, this.state, {
+      onChange: (next) => this.change(next),
+      onSelect: (next) => this.select(next),
+      onOpenItem: this.listeners.onOpenItem,
+    });
   }
 
   private select(state: NoteState): void {

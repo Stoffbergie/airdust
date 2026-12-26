@@ -1,5 +1,7 @@
 import type { NoteSpan } from "@airdust/contracts";
 
+import { isItemSpan } from "./noteItemLinks.ts";
+
 export type SpanFormat = "bold" | "italic" | "underline" | "strike" | "highlight";
 export type NoteSpans = ReadonlyArray<NoteSpan>;
 
@@ -23,13 +25,13 @@ function looksLike(a: NoteSpan, b: NoteSpan): boolean {
   );
 }
 
-/** Joins words that look the same, and leaves out empty ones. */
+/** Joins words that look the same, and leaves out empty ones. Two linked items stay two. */
 export function joinSpans(spans: NoteSpans): Array<NoteSpan> {
   const joined: Array<NoteSpan> = [];
   for (const span of spans) {
     const last = joined.at(-1);
     if (span.text === "") continue;
-    if (last !== undefined && looksLike(last, span)) {
+    if (last !== undefined && looksLike(last, span) && !isItemSpan(span)) {
       joined[joined.length - 1] = { ...last, text: last.text + span.text };
     } else {
       joined.push(tidySpan(span));
@@ -72,5 +74,6 @@ export function readFormatAt(spans: NoteSpans, offset: number): Omit<NoteSpan, "
   const [after] = sliceSpans(spans, offset, offset + 1);
   if (before === undefined) return {};
   const { text: _text, href, ...format } = before;
-  return href !== undefined && after?.href === href ? { ...format, href } : format;
+  const isInLink = href !== undefined && after?.href === href && !isItemSpan(before);
+  return isInLink ? { ...format, href } : format;
 }

@@ -229,19 +229,3 @@ export function openState(blocks: ReadonlyArray<NoteBlock>): NoteState {
   const lines = withLastLine(blocks);
   return { blocks: lines, selection: caretAt(startOf(lines[0]!)) };
 }
-
-/** Finds which empty line has the caret and which whole-line pictures or files are selected. */
-export function describeLineMarks(state: NoteState):
-  | {
-      readonly current: string | undefined;
-      readonly selectedWhole: ReadonlySet<string>;
-    }
-  | undefined {
-  const range = readRange(state);
-  if (range === undefined) return undefined;
-  const lines = state.blocks.slice(range.first, range.last + 1);
-  const isEmptyLine = lines[0]?.kind === "text" && lines[0].spans.length === 0;
-  const current = isCollapsed(state.selection) && isEmptyLine ? lines[0]?.id : undefined;
-  const whole = isCollapsed(state.selection) ? [] : lines.filter(isWholeBlock);
-  return { current, selectedWhole: new Set(whole.map((block) => block.id)) };
-}
