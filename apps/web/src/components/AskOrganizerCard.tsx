@@ -1,4 +1,11 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
 import type { MeetingDraft } from "../lib/meetingDraft.ts";
@@ -14,6 +21,9 @@ interface AskOrganizerCardProps {
   /** Puts the cursor in the text. Not wanted when it only comes back into view. */
   readonly takesFocus: boolean;
   readonly allowSend: boolean;
+  /** What became of the time since it was picked, when that is something. */
+  readonly timeNotice: ReactNode;
+  readonly hasTimePassed: boolean;
   readonly onUpdate: (patch: Pick<Partial<MeetingDraft>, "text" | "withSignature">) => void;
   readonly onSend: (withSignature: boolean | undefined) => Promise<void>;
   readonly onCancel: () => void;
@@ -21,12 +31,19 @@ interface AskOrganizerCardProps {
 
 /** Shows the question to the organiser, who gets it and from where. Only Send lets it go out. */
 export function AskOrganizerCard(props: AskOrganizerCardProps) {
-  const { route, draft, takesFocus, allowSend, onUpdate, onCancel } = props;
+  const { route, draft, takesFocus, allowSend, hasTimePassed } = props;
   const { text, withSignature } = draft;
   const signature = useMailSignature(route.id);
   const [isSending, setIsSending] = useState(false);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const canSend = text.trim() !== "" && !isSending && isSignatureKnown(signature, withSignature);
+  const isReady = text.trim() !== "" && isSignatureKnown(signature, withSignature);
+  const canSend = isReady && !isSending && !hasTimePassed;
+  const onUpdate: typeof props.onUpdate = (patch) => {
+    if (!isSending) props.onUpdate(patch);
+  };
+  const onCancel = () => {
+    if (!isSending) props.onCancel();
+  };
 
   useEffect(() => {
     const field = fieldRef.current;
@@ -76,6 +93,7 @@ export function AskOrganizerCard(props: AskOrganizerCardProps) {
         ref={fieldRef}
         aria-label="Your question"
         value={text}
+        readOnly={isSending}
         rows={3}
         onChange={(event) => onUpdate({ text: event.target.value })}
         onKeyDown={onKeyDown}
@@ -88,13 +106,14 @@ export function AskOrganizerCard(props: AskOrganizerCardProps) {
           onChange={(next) => onUpdate({ withSignature: next })}
         />
       </div>
+      <div className="px-1 empty:hidden">{props.timeNotice}</div>
       <div className="mt-1.5 flex items-center justify-end gap-2">
         {!allowSend && (
           <span className="mr-auto px-1 text-[12.5px] text-ink-muted">
             Sending is off, so this is kept and not sent
           </span>
         )}
-        <ActionButton tone="ghost" onClick={onCancel}>
+        <ActionButton tone="ghost" disabled={isSending} onClick={onCancel}>
           Cancel
         </ActionButton>
         <ActionButton type="submit" disabled={!canSend}>

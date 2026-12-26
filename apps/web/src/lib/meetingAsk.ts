@@ -43,6 +43,17 @@ export function writeQuestion(
   return `Hi ${nameOrganizer(meeting)}, could we move ${title} on ${day} to ${time} (${clock})? That works better for me.`;
 }
 
+/** How long a meeting takes, also past midnight, where the strip of its day ends. */
+export function measureMinutes({ startAt, endAt }: RsvpHorizonView): number {
+  return Math.round((endAt - startAt) / 60_000);
+}
+
+/** Whether a question has not left yet, so it must be taken back before another one is asked. */
+export function isAskOpen(ask: MeetingAsk | undefined): boolean {
+  const state = ask?.state;
+  return state === "waiting" || state === "sending" || state === "held";
+}
+
 /** Whether a question is with the organiser or on its way there. */
 export function isAskUnderWay({ state }: MeetingAsk): boolean {
   return state === "waiting" || state === "sending" || state === "sent";
@@ -65,12 +76,8 @@ export function describeAsk(
 }
 
 /** The first event a meeting would run into at another time of the day. */
-export function findClashAt(
-  meeting: RsvpHorizonView,
-  startHour: number,
-  durationMinutes: number,
-): RsvpHorizonView["clash"] {
-  const endHour = startHour + durationMinutes / 60;
+export function findClashAt(meeting: RsvpHorizonView, startHour: number): RsvpHorizonView["clash"] {
+  const endHour = startHour + measureMinutes(meeting) / 60;
   const endOf = (block: LaneBlock) => block.startHour + block.durationMinutes / 60;
   const [other] = meeting.laneBlocks
     .filter((block) => !block.isTarget && block.startHour < endHour && endOf(block) > startHour)

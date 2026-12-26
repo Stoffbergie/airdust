@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
+import { measureMinutes } from "../lib/meetingAsk.ts";
 import { formatHourOfDay } from "../lib/meetingTimes.ts";
 import { useMovedBlock } from "../lib/useMovedBlock.ts";
 import type { RsvpHorizonView } from "../lib/workspaceTypes.ts";
@@ -80,16 +81,17 @@ interface MeetingDayStripProps {
   readonly freeSlot: RsvpHorizonView["suggestedSlot"];
   /** Not set when the meeting cannot be moved. */
   readonly onMove: ((startHour: number) => void) | undefined;
+  readonly onPickFree: (startHour: number) => void;
 }
 
 function MeetingBlock(
-  props: Omit<MeetingDayStripProps, "calendars" | "clash" | "freeSlot"> & {
+  props: Omit<MeetingDayStripProps, "calendars" | "clash" | "freeSlot" | "onPickFree"> & {
     readonly scale: StripScale;
     readonly target: LaneBlock;
   },
 ) {
   const { horizon, scale, target, startHour, nowHour, isDeclined, onMove } = props;
-  const hours = target.durationMinutes / 60;
+  const hours = measureMinutes(horizon) / 60;
   const endHour = startHour + hours;
   const earliest = Math.max(scale.start, Math.ceil(nowHour * 4) / 4);
   const latest = scale.end - hours;
@@ -107,7 +109,7 @@ function MeetingBlock(
     tabIndex: 0,
     "aria-label": "Move the meeting",
     "aria-valuemin": earliest,
-    "aria-valuemax": latest,
+    "aria-valuemax": Math.max(latest, startHour),
     "aria-valuenow": startHour,
     "aria-valuetext": `${formatHourOfDay(startHour)} to ${formatHourOfDay(endHour)}`,
     ...handlers,
@@ -171,7 +173,7 @@ export function MeetingDayStrip(props: MeetingDayStripProps) {
           type="button"
           disabled={onMove === undefined}
           aria-label={`Move the meeting to ${formatHourOfDay(freeSlot.startHour)}, when you are free`}
-          onClick={() => onMove?.(freeSlot.startHour)}
+          onClick={() => props.onPickFree(freeSlot.startHour)}
           style={placeSpan(scale, freeSlot.startHour, endOf(freeSlot))}
           className="absolute top-[30px] flex h-11 cursor-pointer items-center justify-center rounded-[10px] border border-dashed border-ok/55 bg-[color-mix(in_srgb,var(--ok)_10%,var(--sheet-canvas))] text-[13px] font-semibold text-ok hover:bg-[color-mix(in_srgb,var(--ok)_16%,var(--sheet-canvas))] disabled:pointer-events-none"
         >

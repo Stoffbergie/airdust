@@ -57,6 +57,9 @@ export interface MeetingQuestion {
   readonly inviteId: string;
   /** The way it goes out that the person was shown. */
   readonly routeId: string;
+  /** The start and the organiser of the meeting that the person was shown. */
+  readonly meetingStartAt: number;
+  readonly organizerEmail: string | undefined;
   readonly startAt: number;
   readonly subject: string;
   readonly body: string;
@@ -64,9 +67,8 @@ export interface MeetingQuestion {
 }
 
 async function reloadHorizon(ctx: WorkspaceActionContext, inviteId: string): Promise<void> {
-  ctx.setRsvpHorizon(
-    await callDaemonRpc<RsvpHorizonView | null>("calendar.getHorizon", { inviteId }),
-  );
+  const horizon = await callDaemonRpc<RsvpHorizonView | null>("calendar.getHorizon", { inviteId });
+  ctx.replaceRsvpHorizon(inviteId, horizon);
 }
 
 async function changeAsk(
@@ -75,16 +77,17 @@ async function changeAsk(
   method: string,
   params: Record<string, unknown>,
 ): Promise<boolean> {
+  let wasTaken = true;
   try {
     await callDaemonRpc(method, params);
   } catch (err) {
+    wasTaken = false;
     toastRpcError(err, "That did not work. Try again");
-    return false;
   }
   await reloadHorizon(ctx, inviteId).catch(() => {
     void 0;
   });
-  return true;
+  return wasTaken;
 }
 
 export function createCalendarActions(ctx: WorkspaceActionContext) {

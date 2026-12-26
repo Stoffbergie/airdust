@@ -92,7 +92,7 @@ function buildActionsForWorkspace(args: {
     agents: slices.agents,
     refreshSnapshot,
     setMailDetail: inboxLoad.setMailDetail,
-    setRsvpHorizon: inboxLoad.setRsvpHorizon,
+    replaceRsvpHorizon: inboxLoad.replaceRsvpHorizon,
     setSelectedInboxId: ui.setSelectedInboxId,
     isListed,
     leaveList,

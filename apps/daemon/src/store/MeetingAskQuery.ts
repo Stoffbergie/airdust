@@ -4,6 +4,15 @@ import type { CalendarEventView, MeetingAskRoute, MeetingAskView } from "@airdus
 
 import { sqlAll, sqlGet } from "./queryRows.ts";
 
+/** What a mail in the outbox remembers of the question it holds. */
+export interface MeetingAskDetails {
+  readonly inviteId: string;
+  /** When the meeting was as the question was written. */
+  readonly meetingStartAt: number;
+  /** The time that is asked for. */
+  readonly startAt: number;
+}
+
 const ASK_STATES: Readonly<Record<string, MeetingAskView["state"]>> = {
   pending_undo: "waiting",
   dispatching: "sending",
@@ -25,8 +34,9 @@ export function isOwnAddress(db: DatabaseSync, address: string): boolean {
 
 /**
  * Where the reader can ask the organiser something: the mailbox that was invited, or the only one
- * there is. None for a meeting of their own, or when that mailbox is switched off, so a question
- * never goes out from an address the organiser did not invite.
+ * there is when the meeting does not say who the reader is. None for a meeting of their own, or
+ * when that mailbox is switched off, so a question never goes out from an address the organiser did
+ * not invite.
  */
 export function findAskRoute(
   db: DatabaseSync,
@@ -38,9 +48,13 @@ export function findAskRoute(
     `SELECT id, address AS "from", enabled FROM accounts
      WHERE source = 'mail' AND address != '' ORDER BY seq`,
   );
-  const addresses = new Set(attendees.map((person) => person.email.toLowerCase()));
+  const reader = attendees.filter((person) => person.role === "You" && person.email !== "");
+  const isReaderKnown = reader.length > 0;
+  const addresses = new Set(
+    (isReaderKnown ? reader : attendees).map((person) => person.email.toLowerCase()),
+  );
   const invited = mailboxes.filter((mailbox) => addresses.has(mailbox.from.toLowerCase()));
-  const onlyMailbox = mailboxes.length === 1 ? mailboxes : [];
+  const onlyMailbox = !isReaderKnown && mailboxes.length === 1 ? mailboxes : [];
   const mailbox = (invited.length > 0 ? invited : onlyMailbox).find(({ enabled }) => enabled === 1);
   return mailbox && { id: mailbox.id, from: mailbox.from };
 }

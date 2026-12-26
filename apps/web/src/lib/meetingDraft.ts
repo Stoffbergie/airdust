@@ -40,6 +40,10 @@ export function useMeetingDraft({
     update: (patch: Pick<Partial<MeetingDraft>, "text" | "withSignature">) => {
       if (draft !== undefined) writeRaw(key, JSON.stringify({ ...draft, ...patch }));
     },
-    clear: () => writeRaw(key, ""),
+    /** Lets go of the question that was sent or cancelled, and keeps one that was started since. */
+    clear: (sendId: string) => {
+      const kept = parseSaved<MeetingDraft | undefined>(readRaw(key), undefined);
+      if (kept?.sendId === sendId) writeRaw(key, "");
+    },
   };
 }

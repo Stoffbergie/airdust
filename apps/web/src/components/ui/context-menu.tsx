@@ -43,11 +43,11 @@ function moveMenuFocus(container: HTMLElement | null, step: number | "first" | "
   buttons[nextIdx]?.focus();
 }
 
-/** Gives focus back to what opened a menu. What was picked may have taken it, and then keeps it. */
-function returnFocus(opener: Element | null, after: "escape" | "pick"): void {
+/** Gives focus back to what opened a menu, unless what was picked took it. */
+function returnFocus(opener: Element | null): void {
   window.requestAnimationFrame(() => {
     const isFocusFree = document.activeElement === null || document.activeElement === document.body;
-    if (opener instanceof HTMLElement && (after === "escape" || isFocusFree)) opener.focus();
+    if (isFocusFree && opener instanceof HTMLElement) opener.focus();
   });
 }
 
@@ -120,7 +120,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
         event.stopPropagation();
         event.stopImmediatePropagation();
         onCloseRef.current();
-        returnFocus(openerRef.current, "escape");
+        returnFocus(openerRef.current);
       }
     };
     const onScroll = (event: Event) => {
@@ -180,7 +180,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
           entry={entry}
           onClose={() => {
             onClose();
-            returnFocus(openerRef.current, "pick");
+            returnFocus(openerRef.current);
           }}
         />
       ))}

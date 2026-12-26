@@ -25,7 +25,7 @@ import { InboxFeedPane } from "./InboxFeedPane.tsx";
 import { InboxZeroPane, type NextUpcomingEvent } from "./InboxZeroPane.tsx";
 import { KnowledgeDetailPane } from "./KnowledgeDetailPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
-import type { AskActions } from "./MeetingDay.tsx";
+import type { AskActions } from "./MeetingDayLine.tsx";
 import { MeetingPane } from "./MeetingPane.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
