@@ -7,7 +7,7 @@ import { toastRpcError } from "../workspaceActionHelpers.ts";
 import { addPicturesAt, capturePictureTarget, type PictureTarget } from "./noteAdding.ts";
 import { NoteEditor } from "./noteEditor.ts";
 import type { NoteItemPlace } from "./noteItemLinks.ts";
-import type { MergedText } from "./noteMerge.ts";
+import type { MergedText, NoteText } from "./noteMerge.ts";
 import { uploadPicture } from "./notePictures.ts";
 import { NoteSaver, type SaveProblem } from "./noteSaver.ts";
 import { createNoteId, type NoteState, openState, withoutLastLines } from "./noteState.ts";
@@ -20,6 +20,7 @@ interface NoteWritingListeners {
   readonly onProblem: (problem: SaveProblem | undefined) => void;
   readonly onSelect: (state: NoteState | undefined) => void;
   readonly onOpenItem: (place: NoteItemPlace) => void;
+  readonly onFilesChange?: () => void;
 }
 
 /** One note made in Airdust while it is open: its title, its text, and saving both. */
@@ -32,6 +33,7 @@ export class NoteWriting {
   private closing: Promise<void> | undefined;
   private hasSavedUploads = false;
   private title: string;
+  private hasFiles: boolean;
   private isClosed = false;
   isComposing = false;
 
@@ -41,12 +43,22 @@ export class NoteWriting {
     this.saver = NoteSaver.open(document);
     const { title, blocks } = this.saver.text;
     this.title = title;
+    this.hasFiles = blocks.some((block) => block.file !== undefined);
     if (title !== document.title) listeners.onTitleChange(title);
+    const notifyFiles = (next: ReadonlyArray<NoteDocument["blocks"][number]>) => {
+      const nextHasFiles = next.some((block) => block.file !== undefined);
+      if (nextHasFiles === this.hasFiles) return;
+      this.hasFiles = nextHasFiles;
+      listeners.onFilesChange?.();
+    };
     this.editor = new NoteEditor(
       root,
       { id: this.id, blocks },
       {
-        onChange: (next) => this.saver.change({ blocks: next }),
+        onChange: (next) => {
+          this.saver.change({ blocks: next });
+          notifyFiles(next);
+        },
         onComposing: (isComposing) => {
           this.isComposing = isComposing;
           if (isComposing) this.saver.hold();
@@ -68,6 +80,11 @@ export class NoteWriting {
       stopEditor();
       window.removeEventListener("pagehide", keep);
     };
+  }
+
+  /** The note as it is on the page now, also when that is not saved yet. */
+  get text(): NoteText {
+    return this.saver.text;
   }
 
   changeTitle(title: string): void {
@@ -209,6 +226,11 @@ export class NoteWriting {
     if (text.title !== this.title.trim()) {
       this.title = text.title;
       listeners.onTitleChange(text.title);
+    }
+    const nextHasFiles = text.blocks.some((block) => block.file !== undefined);
+    if (nextHasFiles !== this.hasFiles) {
+      this.hasFiles = nextHasFiles;
+      listeners.onFilesChange?.();
     }
     this.editor.replaceText(text);
   }

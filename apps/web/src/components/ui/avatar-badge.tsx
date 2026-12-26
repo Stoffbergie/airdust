@@ -19,7 +19,7 @@ const TINT_CLASSES: Record<AvatarTint, string> = {
 const UNKNOWN_CLASS = "bg-avatar-blank text-ink-secondary";
 
 /** `fill` takes the size of what it stands in. */
-type AvatarSize = "2xs" | "xs" | "reply" | "sm" | "md" | "lg" | "card" | "xl" | "fill";
+type AvatarSize = "2xs" | "xs" | "reply" | "sm" | "md" | "lg" | "card" | "tile" | "xl" | "fill";
 
 interface AvatarBadgeProps {
   readonly kind?: InboxItemKind | undefined;
@@ -42,6 +42,7 @@ const SIZE_CLASSES: Record<AvatarSize, string> = {
   md: "h-7 w-7 text-[11px]",
   lg: "h-9 w-9 text-[12.5px]",
   card: "h-[42px] w-[42px] text-[13.5px]",
+  tile: "h-[46px] w-[46px] text-[15px]",
   xl: "h-[104px] w-[104px] text-[34px]",
   fill: "h-full w-full text-[10px]",
 };
@@ -54,6 +55,7 @@ const CALENDAR_PX: Record<AvatarSize, number> = {
   md: 28,
   lg: 32,
   card: 36,
+  tile: 46,
   xl: 104,
   fill: 26,
 };
@@ -66,6 +68,7 @@ const BLANK_PX: Record<AvatarSize, number> = {
   md: 15,
   lg: 15,
   card: 18,
+  tile: 22,
   xl: 44,
   fill: 15,
 };
@@ -146,7 +149,11 @@ export function AvatarBadge({
   }
 
   return (
-    <AvatarMarks app={kind === "agent" ? "claude" : app} presence={presence}>
+    <AvatarMarks
+      app={kind === "agent" ? "claude" : app}
+      presence={presence}
+      isLarge={size === "tile" || size === "xl"}
+    >
       <PersonCircle
         initials={initials}
         tint={tint}

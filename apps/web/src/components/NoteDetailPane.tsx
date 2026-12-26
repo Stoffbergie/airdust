@@ -1,11 +1,13 @@
 import { FilePen, SquareArrowOutUpRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { editCopy, openInNotes } from "../lib/notes/noteActions.ts";
+import { editCopy, openInNotes, readNote } from "../lib/notes/noteActions.ts";
+import type { NoteSharing } from "../lib/notes/noteSharing.ts";
 import { useNoteDocument } from "../lib/notes/useNoteDocument.ts";
 import type { JumpTo, NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { NoteHeader } from "./NoteHeader.tsx";
 import { NoteReader } from "./NoteReader.tsx";
+import { NoteShare } from "./NoteShare.tsx";
 import { NoteWriter } from "./NoteWriter.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 
@@ -17,6 +19,7 @@ interface NoteDetailPaneProps {
   readonly onDeleted?: ((noteId: string) => void) | undefined;
   /** Opens the mail, chat or event that a note links to. */
   readonly onJumpTo: JumpTo;
+  readonly sharing: NoteSharing;
 }
 
 const ITEM_SECTIONS = {
@@ -32,6 +35,7 @@ function OwnNote({
   onOpenNote,
   onDeleted = () => undefined,
   onJumpTo,
+  sharing,
 }: NoteDetailPaneProps & { readonly note: NoteSummaryView }) {
   const [session, setSession] = useState(0);
   const [isDeleted, setIsDeleted] = useState(false);
@@ -63,6 +67,7 @@ function OwnNote({
         setSession((count) => count + 1);
         setIsDeleted(false);
       }}
+      sharing={sharing}
       onOpenItem={({ source, targetId, channelId, threadParentId }) =>
         onJumpTo(ITEM_SECTIONS[source], targetId, channelId, threadParentId)
       }
@@ -75,6 +80,7 @@ function AppleNote({
   note,
   revision,
   onOpenNote,
+  sharing,
 }: NoteDetailPaneProps & { readonly note: NoteSummaryView }) {
   const isShown = useRef(false);
   useEffect(() => {
@@ -87,6 +93,10 @@ function AppleNote({
     editCopy(note.id, (copyId) => {
       if (isShown.current) onOpenNote(copyId);
     });
+  const readAppleNote = useCallback(
+    (options?: { readonly silent?: boolean }) => readNote(note.id, options),
+    [note.id],
+  );
   return (
     <>
       <NoteHeader
@@ -106,6 +116,14 @@ function AppleNote({
             <IconButton label="Open in Notes" onClick={() => openInNotes(note.id)}>
               <SquareArrowOutUpRight size={17} strokeWidth={1.6} />
             </IconButton>
+            {!note.locked && (
+              <NoteShare
+                noteId={note.id}
+                revision={revision}
+                sharing={sharing}
+                readNote={readAppleNote}
+              />
+            )}
           </>
         }
       />

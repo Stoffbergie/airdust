@@ -145,6 +145,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       onOpenCalendar={(eventId) => ws.navigateTo("calendar", eventId)}
       onAnswerInCalendar={ws.openEventInCalendar}
       onNavigateCitation={ws.navigateTo}
+      onMailNote={ws.mailNote}
     />
   );
 }
@@ -239,6 +240,12 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onNewNote={() => void ws.startNote()}
         onJumpTo={ws.navigateTo}
+        sharing={{
+          channels: ws.channels,
+          directMessages: ws.directMessages,
+          onSendToChat: ws.stageChatMessage,
+          onSendAsMail: ws.mailNote,
+        }}
       />
     );
   }

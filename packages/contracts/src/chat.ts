@@ -26,6 +26,8 @@ export const ChatChannelView = Schema.Struct({
   unreadMentions: Schema.Number,
   /** Newest message that mentions the user, or one they wrote here that was not delivered. */
   lastForUser: Schema.optional(ChatActivityView),
+  /** Timestamp of the user's newest confirmed message in this channel, for recent share ranking. */
+  lastOwnAtMs: Schema.optional(Schema.Number),
   /** Set while a message written here was not delivered, or waits for a connection. */
   unsent: Schema.optional(UnsentState),
   /** True for a copy that lists leave out because the chat shows under another account. */
@@ -127,6 +129,10 @@ export const ChatDeliveryView = Schema.Struct({
   reason: Schema.optional(Schema.String),
   /** True when Slack already holds uploaded file ids that Send again must reconcile first. */
   hasUploadedFiles: Schema.optional(Schema.Boolean),
+  /** True when the message came from sharing a note rather than a chat composer. */
+  isShared: Schema.optional(Schema.Boolean),
+  /** True when a queued retry belongs to an uncertain message whose original may have arrived. */
+  isUncertainRetry: Schema.optional(Schema.Boolean),
 });
 export type ChatDeliveryView = typeof ChatDeliveryView.Type;
 

@@ -47,6 +47,7 @@ interface StageChatMessageOptions extends MessageToSend {
   readonly sendId?: string | undefined;
   readonly channelId: string;
   readonly parentId?: string | undefined;
+  readonly isShared?: boolean | undefined;
   readonly meetingAsk?: MeetingAskDetails | undefined;
   readonly beforeStage?: (() => void) | undefined;
   readonly verifyAttachments?: ((sentIds: ReadonlySet<string>) => Array<OutgoingFile>) | undefined;
@@ -172,48 +173,94 @@ function hasUncertainUploadedFiles(state: string, payload: Record<string, unknow
   return mayHaveBeenSent && readUploadedFiles(payload).length > 0;
 }
 
+function readCancelledPayload(payload: Record<string, unknown>, isUncertainRetry: boolean) {
+  const body = typeof payload["body"] === "string" ? payload["body"] : undefined;
+  const written = readWritten(payload["written"]);
+  const attachments = parseOutgoingFiles(payload["attachments"]);
+  const isShared = payload["isShared"] === true ? true : undefined;
+  return {
+    itemId: typeof payload["itemId"] === "string" ? payload["itemId"] : "",
+    result: {
+      cancelled: true as const,
+      body,
+      ...(written !== undefined && { written }),
+      ...(attachments.length > 0 && { attachments }),
+      ...(isShared !== undefined && { isShared }),
+      ...(isUncertainRetry && { keptUncertain: true }),
+    },
+  };
+}
+
+function revertUncertainRetry(
+  store: StoreDb,
+  outboxId: string,
+  payload: Record<string, unknown>,
+  itemId: string,
+): boolean {
+  const originalCreatedAt =
+    typeof payload["originalCreatedAt"] === "number" ? payload["originalCreatedAt"] : null;
+  const reverted = store.db
+    .prepare(
+      `UPDATE outbox SET state = 'uncertain', created_at = COALESCE(?, created_at), updated_at = ?
+       WHERE id = ? AND state = 'pending_undo'`,
+    )
+    .run(originalCreatedAt, Date.now(), outboxId);
+  if (Number(reverted.changes) === 0) return false;
+  if (originalCreatedAt !== null && itemId.startsWith("msg-local-")) {
+    store.db.prepare(`UPDATE items SET created_at = ? WHERE id = ?`).run(originalCreatedAt, itemId);
+  }
+  store.bumpRevision();
+  return true;
+}
+
+function cancelOutboxChatRow(store: StoreDb, outboxId: string, itemId: string): boolean {
+  const cancelled = store.db
+    .prepare(
+      `UPDATE outbox SET state = 'cancelled', updated_at = ?
+       WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed', 'uncertain')`,
+    )
+    .run(Date.now(), outboxId);
+  if (Number(cancelled.changes) === 0) return false;
+  store.bumpRevision();
+  if (itemId.startsWith("msg-local-") && store.deleteItem(itemId)) store.bumpRevision();
+  return true;
+}
+
 /** Takes back a chat message that was not delivered, and returns what was written. */
 export function cancelStagedChatMessage(
   store: StoreDb,
-  options: { readonly outboxId: string },
+  options: { readonly outboxId: string; readonly onlyPendingUndo?: boolean | undefined },
 ): {
   readonly cancelled: boolean;
   readonly mayHaveBeenSent?: boolean | undefined;
   readonly body?: string | undefined;
   readonly written?: WrittenText | undefined;
   readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
+  readonly isShared?: boolean | undefined;
+  readonly keptUncertain?: boolean | undefined;
 } {
   return store.transaction(() => {
     const outbox = sqlGet<{
+      readonly state: string;
       readonly payload_json: string;
       readonly kind: string;
-      readonly state: string;
-    }>(store.db, `SELECT payload_json, kind, state FROM outbox WHERE id = ?`, options.outboxId);
-    if (outbox === undefined || !["chat_message", "chat_thread_reply"].includes(outbox.kind)) {
-      return { cancelled: false };
-    }
+    }>(store.db, `SELECT state, payload_json, kind FROM outbox WHERE id = ?`, options.outboxId);
+    const isChat = outbox?.kind === "chat_message" || outbox?.kind === "chat_thread_reply";
+    if (outbox === undefined || !isChat) return { cancelled: false };
     const payload = parseJsonSafe<Record<string, unknown>>(outbox.payload_json, {});
     if (hasUncertainUploadedFiles(outbox.state, payload)) {
       return { cancelled: false, mayHaveBeenSent: true };
     }
-    const cancelled = store.db
-      .prepare(
-        `UPDATE outbox SET state = 'cancelled', updated_at = ?
-         WHERE id = ? AND state IN ('pending_undo', 'staged_no_send', 'failed', 'uncertain')`,
-      )
-      .run(Date.now(), options.outboxId);
-    if (Number(cancelled.changes) === 0) return { cancelled: false };
-    store.bumpRevision();
-    const body = typeof payload["body"] === "string" ? payload["body"] : undefined;
-    const written = readWritten(payload["written"]);
-    const attachments = parseOutgoingFiles(payload["attachments"]);
-    const content = {
-      body,
-      ...(written !== undefined && { written }),
-      ...(attachments.length > 0 && { attachments }),
-    };
-    const itemId = typeof payload["itemId"] === "string" ? payload["itemId"] : "";
-    if (itemId.startsWith("msg-local-") && store.deleteItem(itemId)) store.bumpRevision();
-    return { cancelled: true, ...content };
+    if (options.onlyPendingUndo === true && outbox.state !== "pending_undo") {
+      return outbox.state === "uncertain"
+        ? readCancelledPayload(payload, true).result
+        : { cancelled: false };
+    }
+    const isUncertainRetry = outbox.state === "pending_undo" && payload["mayHaveBeenSent"] === 1;
+    const { itemId, result } = readCancelledPayload(payload, isUncertainRetry);
+    const ok = isUncertainRetry
+      ? revertUncertainRetry(store, options.outboxId, payload, itemId)
+      : cancelOutboxChatRow(store, options.outboxId, itemId);
+    return ok ? result : { cancelled: false };
   });
 }
