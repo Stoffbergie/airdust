@@ -229,7 +229,12 @@ export function queryWorkspaceSnapshot(
     nextUpcomingEvent: parts.read("nextUpcomingEvent", nowMs, {
       inputs: [describeDay(options)],
       read: () => queryNextUpcomingEvent(db, options),
-      changesAtMs: () => nextMinuteMs(nowMs),
+      changesAtMs: (next) => {
+        const marks = [nextMinuteMs(nowMs), next?.startAt, next?.endAt].filter(
+          (ms): ms is number => ms !== undefined && ms > nowMs,
+        );
+        return Math.min(...marks);
+      },
     }),
   };
 }

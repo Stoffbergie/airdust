@@ -119,7 +119,8 @@ export function findNextEvent(
   const shown = {
     eventId: next.id,
     title: next.title,
-    hasStarted: next.startAt <= nowMs,
+    startAt: next.startAt,
+    endAt: next.endAt,
     joinUrl: findVideoCallUrl(next),
   };
   const start = toWallClock(next.startAt, useUtc);
