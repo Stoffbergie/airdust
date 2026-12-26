@@ -4,7 +4,7 @@ import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 import { addDays, formatDateKeyDisplay, getNowMarker, toDateKey } from "./calendarDates.ts";
 
 /** Formats a past date in local time, e.g. `17 Dec 2026`. */
-export function formatPastDate(timestampMs: number): string {
+function formatPastDate(timestampMs: number): string {
   return formatDateKeyDisplay(toDateKey(timestampMs, false));
 }
 

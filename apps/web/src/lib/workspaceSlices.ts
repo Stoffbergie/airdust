@@ -65,13 +65,16 @@ function findKnowledgeHit(
   return null;
 }
 
-/** Whether what a connection read can be opened. Everything but chats is looked up when opened. */
+/**
+ * Whether what a connection did can be opened: a list it saw, or an item. Every item but a chat is
+ * looked up when it is opened.
+ */
 export function canOpenActivity(
   snapshot: Pick<WorkspaceSnapshot, "channels" | "directMessages">,
   entry: AgentActivityView,
 ): boolean {
   const targetId = entry.targetChannelId ?? entry.targetInboxId;
-  if (targetId === undefined) return false;
+  if (targetId === undefined) return entry.targetSection !== "agents";
   if (entry.targetSection !== "chats") return true;
   return [...snapshot.channels, ...snapshot.directMessages].some(({ id }) => id === targetId);
 }

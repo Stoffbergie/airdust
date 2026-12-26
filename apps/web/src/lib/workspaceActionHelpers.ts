@@ -222,12 +222,18 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         requiresConfirmation: enabled,
       });
     },
+    setAgentDrafting: (agentId: string, canDraft: boolean) => {
+      void runPrivilegedAction(ctx, {
+        method: "agents.setDrafting",
+        params: { agentId, canDraft },
+        requiresConfirmation: canDraft,
+      });
+    },
     setAgentRevoked: (agentId: string, revoked: boolean): Promise<boolean> =>
       runPrivilegedAction(ctx, {
         method: "agents.setRevoked",
         params: { agentId, revoked },
         requiresConfirmation: !revoked,
-        toastText: revoked ? "Revoked agent access" : "Restored agent access",
       }),
     removeAgent: (agentId: string): Promise<boolean> =>
       runPrivilegedAction(ctx, {

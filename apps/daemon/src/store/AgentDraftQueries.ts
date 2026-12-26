@@ -189,34 +189,50 @@ export const IS_WRITER_REVOKED = `(d.agent_id != 'local-user' AND NOT EXISTS (
   SELECT 1 FROM connections c WHERE c.id = d.agent_id AND c.revoked = 0
 ))`;
 
+interface DraftQueryRow {
+  readonly id: string;
+  readonly inbox_id: string;
+  readonly draft_ref: string;
+  readonly kind: string;
+  readonly account_id: string;
+  readonly account_address: string;
+  readonly agent_id: string;
+  readonly agent_name: string;
+  readonly agent_client: string;
+  readonly is_agent_revoked: number;
+  readonly created_time: string;
+  readonly created_at: number;
+  readonly is_waiting: number;
+  readonly subject: string;
+  readonly channel_id: string | null;
+  readonly channel_name: string | null;
+  readonly to_json: string;
+  readonly cc_json: string;
+  readonly parent_context_json: string | null;
+  readonly body_paragraphs_json: string;
+  readonly closing_text: string;
+  readonly claims_json: string;
+  readonly attachments_json: string;
+}
+
 /** Reads pending agent drafts along with resolved cross-source citations (`04`, `04b`, `04c`). */
 export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
-  const rows = sqlAll<{
-    readonly id: string;
-    readonly inbox_id: string;
-    readonly draft_ref: string;
-    readonly kind: string;
-    readonly account_id: string;
-    readonly account_address: string;
-    readonly agent_id: string;
-    readonly agent_name: string;
-    readonly agent_client: string;
-    readonly is_agent_revoked: number;
-    readonly created_time: string;
-    readonly subject: string;
-    readonly channel_id: string | null;
-    readonly channel_name: string | null;
-    readonly to_json: string;
-    readonly cc_json: string;
-    readonly parent_context_json: string | null;
-    readonly body_paragraphs_json: string;
-    readonly closing_text: string;
-    readonly claims_json: string;
-    readonly attachments_json: string;
-  }>(
+  const rows = sqlAll<DraftQueryRow>(
     db,
-    `SELECT d.*, ${IS_WRITER_REVOKED} AS is_agent_revoked
-     FROM drafts d WHERE d.state = 'pending_review' ORDER BY d.updated_at DESC`,
+    `SELECT d.*, ${IS_WRITER_REVOKED} AS is_agent_revoked,
+            CASE
+              WHEN i.arrived_at IS NOT NULL AND i.arrived_at < d.updated_at THEN i.arrived_at
+              ELSE d.updated_at
+            END AS created_at,
+            CASE
+              WHEN i.state IN ('open', 'snoozed') AND a.enabled = 1 THEN 1
+              ELSE 0
+            END AS is_waiting
+     FROM drafts d
+     LEFT JOIN inbox_items i ON i.id = d.inbox_id
+     LEFT JOIN accounts a ON a.id = d.account_id
+     WHERE d.state = 'pending_review' AND (i.id IS NULL OR i.state != 'deleted')
+     ORDER BY d.updated_at DESC`,
   );
 
   return rows.map((r) => ({
@@ -231,6 +247,8 @@ export function queryDrafts(db: DatabaseSync): Array<AgentDraftDetailView> {
     agentClient: r.agent_client,
     isAgentRevoked: r.is_agent_revoked === 1,
     createdTime: r.created_time,
+    createdAt: r.created_at,
+    isWaiting: r.is_waiting === 1,
     subject: r.subject,
     channelId: r.channel_id ?? undefined,
     channelName: r.channel_name ?? undefined,

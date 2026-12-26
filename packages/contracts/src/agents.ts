@@ -94,6 +94,8 @@ export const AgentDraftDetailView = Schema.Struct({
   agentClient: Schema.String,
   isAgentRevoked: Schema.Boolean,
   createdTime: Schema.String,
+  createdAt: Schema.optional(Schema.Number),
+  isWaiting: Schema.optional(Schema.Boolean),
   subject: Schema.String,
   channelId: Schema.optional(Schema.String),
   channelName: Schema.optional(Schema.String),
