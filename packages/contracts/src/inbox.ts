@@ -66,10 +66,12 @@ export const InboxTriageResult = Schema.Struct({
 });
 export type InboxTriageResult = typeof InboxTriageResult.Type;
 
-/** An archive or delete Apple Mail would not make, so its thread is back in the inbox. */
+/** A move Apple Mail would not make, so its thread is back in the inbox. */
 export const RefusedMailMove = Schema.Struct({
-  action: Schema.Literals(["archive", "trash"]),
+  action: Schema.Literals(["archive", "trash", "folder"]),
   sender: Schema.String,
+  /** The name of the folder, for a move to one. */
+  folderName: Schema.optional(Schema.String),
 });
 export type RefusedMailMove = typeof RefusedMailMove.Type;
 
@@ -133,6 +135,21 @@ export const MailFolderSummary = Schema.Struct({
   totalCount: Schema.Number,
 });
 export type MailFolderSummary = typeof MailFolderSummary.Type;
+
+/** A folder a conversation can go to, with who of its people already has the most mail there. */
+export const MailMoveFolder = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  familiar: Schema.optional(Schema.Struct({ name: Schema.String, count: Schema.Number })),
+});
+export type MailMoveFolder = typeof MailMoveFolder.Type;
+
+/** Where a conversation can go, or in `unavailable` why it cannot be moved. */
+export const MailMoveFolders = Schema.Struct({
+  unavailable: Schema.optional(Schema.String),
+  folders: Schema.Array(MailMoveFolder),
+});
+export type MailMoveFolders = typeof MailMoveFolders.Type;
 
 /** Recipients of a reply and a reply-all, as `Name <address>` lists. */
 export const MailReplyTargets = Schema.Struct({

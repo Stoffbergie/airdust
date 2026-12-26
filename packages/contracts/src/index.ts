@@ -51,6 +51,8 @@ export {
   RefusedMailMove,
   MailFolderKind,
   MailFolderSummary,
+  MailMoveFolder,
+  MailMoveFolders,
   MailPerson,
   MailReplyTargets,
   MailThreadDetail,

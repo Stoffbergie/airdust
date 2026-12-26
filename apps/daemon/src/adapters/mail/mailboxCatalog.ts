@@ -247,6 +247,11 @@ export function buildMailboxCatalog(
   });
 }
 
+/** Whether these are the mailboxes of a Gmail account, where a folder is a label. */
+export function isGmailAccount(mailboxes: ReadonlyArray<CatalogMailbox>): boolean {
+  return mailboxes.some((mailbox) => isGmailRoot(mailbox.path));
+}
+
 /** Whether a mailbox only holds other mailboxes, as `[Gmail]` does. */
 export function isContainerMailbox(mailbox: CatalogMailbox): boolean {
   return mailbox.path.length === 1 && isGmailRoot(mailbox.path);

@@ -7,6 +7,7 @@ import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
 import { stageNewMail } from "../store/InboxMutations.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { listMoveFolders } from "./mailFolderMove.ts";
 import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
@@ -28,6 +29,7 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
     ) ?? null,
   "mail.listFolder": (ctx, p) =>
     listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
+  "mail.listMoveFolders": (ctx, p) => listMoveFolders(ctx, str(p, "inboxId")),
   "mail.getSignature": (ctx, p) => {
     const accountId = str(p, "accountId");
     const signature = ctx.mode === "live" ? readMailSignature(accountId) : undefined;
