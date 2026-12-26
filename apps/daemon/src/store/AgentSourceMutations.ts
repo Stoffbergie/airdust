@@ -6,6 +6,7 @@ import type { ConfiguredSourceId, SourceConfigMap } from "@airdust/contracts";
 import {
   hasValidSignature,
   queryGrantableAccounts,
+  requireGrantableAccounts,
   type SignedConnectionRow,
   toMacRecord,
 } from "./AgentConnectionQueries.ts";
@@ -56,23 +57,26 @@ function saveSignedConnection(
   store.bumpRevision();
 }
 
-/** Gives or takes away one account on a connection and re-signs its account list. */
-export function setAgentAccount(
+/** Gives or takes away accounts on a connection together and re-signs its account list. */
+export function setAgentAccounts(
   store: StoreDb,
-  options: { readonly agentId: string; readonly accountId: string; readonly enabled: boolean },
+  options: {
+    readonly agentId: string;
+    readonly accountIds: ReadonlyArray<string>;
+    readonly enabled: boolean;
+  },
 ): void {
+  if (options.accountIds.length === 0) throw new Error("Choose an account first");
   const row = loadConnectionRow(store, options.agentId);
   const others = parseJsonSafe<Array<string>>(row.account_ids_json, []).filter(
-    (id) => id !== options.accountId,
+    (id) => !options.accountIds.includes(id),
   );
   if (!options.enabled) {
     saveSignedConnection(store, row, { accountIds: others });
     return;
   }
-  if (!queryGrantableAccounts(store.db).some((acc) => acc.id === options.accountId)) {
-    throw new Error("This account is not available");
-  }
-  saveSignedConnection(store, row, { accountIds: [...others, options.accountId] });
+  const added = requireGrantableAccounts(store.db, options.accountIds).map((acc) => acc.id);
+  saveSignedConnection(store, row, { accountIds: [...others, ...added] });
 }
 
 /** Revokes or restores a connection. An altered connection can be revoked but never restored. */
