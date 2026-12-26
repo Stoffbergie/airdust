@@ -8,6 +8,7 @@ import {
   selectWhole,
 } from "./noteDeletion.ts";
 import { moveToCell, toggleSelectedFormat, toggleTick } from "./noteFormatting.ts";
+import { stepLines } from "./noteMoving.ts";
 import {
   describePlace,
   isCollapsed,
@@ -27,6 +28,9 @@ const FORMAT_INPUTS: ReadonlyMap<string, SpanFormat> = new Map([
   ["formatUnderline", "underline"],
   ["formatStrikeThrough", "strike"],
 ]);
+
+/** The keys that move a line in Apple Notes, together with ⌃⌘. */
+const LINE_STEPS: Readonly<Record<string, 1 | -1 | undefined>> = { ArrowUp: -1, ArrowDown: 1 };
 
 /** Turns a format on or off for the next words, when no words are selected to put it on. */
 export function pickNextFormat(
@@ -104,6 +108,8 @@ function pressTab(state: NoteState, isBack: boolean): NoteState | undefined {
 /** Works out what a key changes that the browser has no `beforeinput` for. */
 export function applyNoteKey(state: NoteState, event: KeyboardEvent): NoteState | undefined {
   if (event.altKey) return undefined;
+  const step = LINE_STEPS[event.key];
+  if (step !== undefined && event.metaKey && event.ctrlKey) return stepLines(state, step);
   const hasModifier = event.metaKey || event.ctrlKey;
   if (event.key === "Tab" && !hasModifier) return pressTab(state, event.shiftKey);
   if (event.key !== "Enter" || !hasModifier) return undefined;
