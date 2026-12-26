@@ -7,13 +7,9 @@ import { toChatBlocks } from "@airdust/shared/writtenText";
 import { requireSlackLength } from "../adapters/slack/slackWritten.ts";
 import { type MessageText, readWritten } from "../outbox/writtenContent.ts";
 import { findChatThreadRoot } from "./chatThreadRoot.ts";
-import {
-  CHANGED_IN_OUTBOX,
-  DISCARDED_BEFORE,
-  IS_CHANGED_SQL,
-  IS_DISCARDED_SQL,
-} from "./outboxMarks.ts";
-import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
+import { parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { findQueuedChatMessage, unwrapQueuedChatOutcome } from "./queuedChatSend.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 export {
@@ -148,83 +144,21 @@ export function loadChatContainer(store: StoreDb, channelId: string) {
   return ch;
 }
 
-interface QueuedChatRow {
-  readonly itemId: string;
-  readonly outboxId: string;
-  readonly state: string;
-  readonly body: string;
-  readonly written: string | null;
-  readonly isChanged: number;
-}
-
-function matchQueuedChat(
-  store: StoreDb,
-  queued: QueuedChatRow,
-  isSameText: boolean,
-): QueuedChatRow | "discarded" | "edited" | "continue" | undefined {
-  if (queued.state === "cancelled") {
-    forgetSendId(store, queued.outboxId);
-    return isSameText ? "discarded" : "continue";
-  }
-  const isHeld = queued.state === "staged_no_send" || queued.state === "failed";
-  if (isHeld) {
-    if (queued.isChanged === 1) return isSameText ? queued : "edited";
-    if (isSameText) cancelStagedChatMessage(store, queued);
-    forgetSendId(store, queued.outboxId);
-    return "continue";
-  }
-  if (isSameText) return queued;
-  if (queued.state !== "pending_undo") return undefined;
-  if (queued.isChanged === 1) return "edited";
-  cancelStagedChatMessage(store, queued);
-  return "continue";
-}
-
-/**
- * Finds what became of a text the app sends again because it did not hear back. A different text
- * takes the place of one that is about to go out, and leaves any other message as it is. One that
- * was changed in the outbox is known by the text it was sent with, and stays as it is too.
- */
-function findQueuedChatMessage(store: StoreDb, sendId: string, text: MessageText) {
-  const newestFirst = sqlAll<QueuedChatRow>(
-    store.db,
-    `SELECT op_id AS itemId, id AS outboxId, state, ${IS_CHANGED_SQL} AS isChanged,
-       json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.body', '$.body')) AS body,
-       json_extract(payload_json, iif(${IS_CHANGED_SQL}, '$.firstText.written', '$.written')) AS written
-     FROM outbox WHERE json_extract(payload_json, '$.sendId') = ?
-       AND (state != 'cancelled' OR ${IS_DISCARDED_SQL})
-       AND kind IN ('chat_message', 'chat_thread_reply')
-     ORDER BY rowid DESC`,
-    sendId,
-  );
-  const written = text.written === undefined ? null : JSON.stringify(text.written);
-  for (const queued of newestFirst) {
-    const match = matchQueuedChat(
-      store,
-      queued,
-      queued.body === text.body && queued.written === written,
-    );
-    if (match !== "continue") return match;
-  }
-  return undefined;
-}
-
-function forgetSendId(store: StoreDb, outboxId: string): void {
-  store.db
-    .prepare(`UPDATE outbox SET payload_json = json_remove(payload_json, '$.sendId') WHERE id = ?`)
-    .run(outboxId);
+interface StageChatMessageOptions extends MessageText {
+  readonly sendId?: string | undefined;
+  readonly channelId: string;
+  readonly parentId?: string | undefined;
+  readonly attachmentNames?: ReadonlyArray<string> | undefined;
+  readonly meetingAsk?: MeetingAskDetails | undefined;
+  readonly beforeStage?: (() => void) | undefined;
 }
 
 /** Stages a chat message or thread reply atomically with parent ownership validation. */
 export function stageChatMessage(
   store: StoreDb,
-  options: MessageText & {
-    readonly sendId?: string | undefined;
-    readonly channelId: string;
-    readonly parentId?: string | undefined;
-    readonly attachmentNames?: ReadonlyArray<string> | undefined;
-  },
+  options: StageChatMessageOptions,
 ): { readonly itemId: string; readonly outboxId: string; readonly state: string } {
+  const { beforeStage, ...payloadOptions } = options;
   const ch = loadChatContainer(store, options.channelId);
   assertChatParentOwned(store, options.channelId, ch.account_id, options.parentId);
   if (ch.source === "slack" && options.written !== undefined) requireSlackLength(options.written);
@@ -237,8 +171,11 @@ export function stageChatMessage(
   const senderAddress = ch.address ?? ch.name;
 
   const message = store.transaction(() => {
-    const queued = options.sendId && findQueuedChatMessage(store, options.sendId, options);
+    const queued =
+      options.sendId &&
+      findQueuedChatMessage(store, options.sendId, options, cancelStagedChatMessage);
     if (queued) return queued;
+    beforeStage?.();
     persistStagedChatItem(store, {
       itemId,
       accountId: ch.account_id,
@@ -266,14 +203,12 @@ export function stageChatMessage(
       accountAddress: senderAddress,
       kind: options.parentId !== undefined ? "chat_thread_reply" : "chat_message",
       summary: `Post to ${ch.name}`,
-      payload: { itemId, ...options },
+      payload: { itemId, ...payloadOptions },
       forceNoSend: hasAttachments,
     });
     return { itemId, outboxId: staged.id, state: staged.state };
   });
-  if (message === "discarded") throw new Error(DISCARDED_BEFORE);
-  if (message === "edited") throw new Error(CHANGED_IN_OUTBOX);
-  return message;
+  return unwrapQueuedChatOutcome(message);
 }
 
 /** Takes back a chat message that was not delivered, and returns what was written. */

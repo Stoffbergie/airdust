@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mailSignature.ts";
+import { ROUTE_NAMES } from "../lib/meetingAsk.ts";
 import type { MeetingDraft } from "../lib/meetingDraft.ts";
 import type { RsvpHorizonView } from "../lib/workspaceTypes.ts";
 import { MailSignature } from "./MailSignature.tsx";
@@ -34,7 +35,7 @@ interface AskOrganizerCardProps {
 export function AskOrganizerCard(props: AskOrganizerCardProps) {
   const { route, draft, takesFocus, allowSend, isBlocked } = props;
   const { text, withSignature } = draft;
-  const signature = useMailSignature(route.id);
+  const signature = useMailSignature(route.kind === "mail" ? route.id : undefined);
   const [isSending, setIsSending] = useState(false);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const isReady = text.trim() !== "" && isSignatureKnown(signature, withSignature);
@@ -85,9 +86,9 @@ export function AskOrganizerCard(props: AskOrganizerCardProps) {
       className="mt-3 max-w-[560px] rounded-[14px] border border-hairline-strong bg-[var(--composer-bg)] p-3"
     >
       <p className="flex items-center gap-2 px-1 text-[13px] text-ink-muted">
-        <SourceBrandIcon kind="mail" size={15} />
+        <SourceBrandIcon kind={route.kind} size={15} />
         <span className="min-w-0 truncate">
-          Mail to {props.organizerName}, from {route.from}
+          {ROUTE_NAMES[route.kind]} to {props.organizerName}, from {route.from}
         </span>
       </p>
       <textarea

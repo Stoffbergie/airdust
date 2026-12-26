@@ -20,6 +20,13 @@ export function nameOrganizer({ organizerName, organizerEmail }: RsvpHorizonView
   return firstNames.trim().split(/[\s@]/)[0] ?? fullName;
 }
 
+/** What a question goes out as. */
+export const ROUTE_NAMES = {
+  mail: "Mail",
+  teams: "Teams message",
+  slack: "Slack message",
+} as const;
+
 /** What a question says about time, as the person reads it. */
 export interface QuestionWords {
   readonly askedTime: string;
