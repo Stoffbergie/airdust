@@ -1,5 +1,6 @@
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { moveCompletedMailLinks } from "../../store/storedReminderLinks.ts";
 import { type ParsedEmlxMessage, readEmlxFile } from "./emlxParser.ts";
 import type { MailEnvelopeRecord } from "./envelopeReader.ts";
 import { htmlToParagraphs } from "./htmlText.ts";
@@ -150,6 +151,7 @@ function updateWithoutFile(store: StoreDb, ingest: MailIngest): boolean {
 /** Stores one message with what its file holds, replacing whatever its row id held before. */
 export function ingestMailMessage(store: StoreDb, ingest: MailIngest): void {
   const { env, isFixture } = ingest;
+  moveCompletedMailLinks(store, mailItemId(env.rowId), env);
   const isOwnFile =
     ingest.file !== undefined && !isAnotherMessage(ingest.file.message, env.rfcMessageId);
   const ownFile = isOwnFile ? ingest.file : undefined;

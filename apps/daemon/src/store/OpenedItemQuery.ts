@@ -41,7 +41,7 @@ const SELECT_MESSAGES = `SELECT id, thread_id, external_id, account_id, global_k
  * The stored item a message id meant, also when a rebuilt index gave the message another number.
  * Nothing when it is gone, or when copies of it are in more than one conversation.
  */
-function resolveItemId(db: DatabaseSync, id: string): string | undefined {
+export function resolveItemId(db: DatabaseSync, id: string): string | undefined {
   const itemId = rowIdOfShownMessage(id);
   if (itemId === id || !itemId.startsWith("mail-row-")) return id;
   const stored = sqlGet<StoredMessageRow>(db, `${SELECT_MESSAGES} WHERE id = ?`, itemId);

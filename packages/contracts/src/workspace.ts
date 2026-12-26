@@ -1,9 +1,15 @@
 import * as Schema from "effect/Schema";
 
-import { AccountSummary, SourceConfigMap, SourceStatusSummary } from "./accounts.ts";
+import { AccountSummary, SourceConfigMap, SourceKind, SourceStatusSummary } from "./accounts.ts";
 import { AgentConnectionView, AgentDraftDetailView, AgentKeyProblem } from "./agents.ts";
 import { ChatChannelView, DirectMessageView } from "./chat.ts";
-import { InboxItemView, MailFolderSummary, RsvpStatus } from "./inbox.ts";
+import {
+  AttachmentView,
+  AvatarTint,
+  InboxItemView,
+  MailFolderSummary,
+  RsvpStatus,
+} from "./inbox.ts";
 import { ContactSuggestionView } from "./search.ts";
 
 /** Note item indexed from read-only Apple Notes `NoteStore.sqlite`. */
@@ -53,6 +59,27 @@ export const FailedReminderRemoval = Schema.Struct({
   reason: Schema.String,
 });
 export type FailedReminderRemoval = typeof FailedReminderRemoval.Type;
+
+/** The message or note a reminder was made from, with what is needed to open and answer it. */
+export const ReminderOriginView = Schema.Struct({
+  targetId: Schema.String,
+  source: SourceKind,
+  accountId: Schema.String,
+  placeName: Schema.String,
+  isDirectMessage: Schema.Boolean,
+  channelId: Schema.optional(Schema.String),
+  threadParentId: Schema.optional(Schema.String),
+  isOwn: Schema.Boolean,
+  senderName: Schema.String,
+  senderEmail: Schema.String,
+  initials: Schema.String,
+  tint: AvatarTint,
+  avatarUrl: Schema.optional(Schema.String),
+  sentAt: Schema.Number,
+  text: Schema.String,
+  attachments: Schema.Array(AttachmentView),
+});
+export type ReminderOriginView = typeof ReminderOriginView.Type;
 
 /** Staged no-send outbox record proving safe dry-run execution. */
 export const OutboxEntryView = Schema.Struct({

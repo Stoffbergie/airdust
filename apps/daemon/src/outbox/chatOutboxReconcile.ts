@@ -1,8 +1,10 @@
 // @effect-diagnostics globalDate:off
 import type { ChatSourceId } from "../adapters/chatAccountHealth.ts";
+import { buildChatMessageId } from "../adapters/chatMessageStore.ts";
 import { slackTsToMs } from "../adapters/slack/slackMessage.ts";
-import { sqlAll, sqlGet } from "../store/queryRows.ts";
+import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
+import { moveReminderLinks } from "../store/storedReminderLinks.ts";
 import { buildChatClientMessageId } from "./chatClientMessageId.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
 
@@ -16,7 +18,7 @@ export function withoutHeld(heldChats: HeldChats = () => new Set()): string {
 
 function resolveCanonicalChatItemId(
   store: StoreDb,
-  row: ClaimedOutboxRow,
+  row: Pick<ClaimedOutboxRow, "accountId" | "payload">,
   providerRef: string,
 ): { readonly id: string; readonly externalId: string; readonly sentAtMs: number } | undefined {
   const channelId = typeof row.payload["channelId"] === "string" ? row.payload["channelId"] : "";
@@ -48,6 +50,23 @@ function resolveCanonicalChatItemId(
   return undefined;
 }
 
+/** The id a sent message has by now, given the one it had while it was waiting to be sent. */
+export function findSentChatItemId(store: StoreDb, localItemId: string): string | undefined {
+  const sent = sqlGet<{
+    readonly accountId: string;
+    readonly payloadJson: string;
+    readonly providerRef: string;
+  }>(
+    store.db,
+    `SELECT account_id AS accountId, payload_json AS payloadJson, provider_ref AS providerRef
+     FROM outbox WHERE op_id = ? AND state = 'confirmed' AND provider_ref IS NOT NULL`,
+    localItemId,
+  );
+  if (sent === undefined) return undefined;
+  const payload = parseJsonSafe<Record<string, unknown>>(sent.payloadJson, {});
+  return resolveCanonicalChatItemId(store, { ...sent, payload }, sent.providerRef)?.id;
+}
+
 /** Reconciles a local staged chat placeholder item after terminal outbox delivery. */
 export function reconcileChatOutboxItem(
   store: StoreDb,
@@ -63,6 +82,7 @@ export function reconcileChatOutboxItem(
   }
   const canonical = resolveCanonicalChatItemId(store, row, outcome.providerRef);
   if (canonical === undefined) return;
+  moveReminderLinks(store, itemId, canonical.id);
   const exists = sqlGet<{ readonly id: string }>(
     store.db,
     `SELECT id FROM items WHERE id = ?`,
@@ -109,7 +129,9 @@ export function settleArrivedChatMessages(
   store: StoreDb,
   arrived: {
     readonly source: "teams" | "slack";
+    readonly accountId: string;
     readonly containerId: string;
+    readonly containerExternalId: string;
     readonly isSelf: (senderSubjectId: string) => boolean;
     readonly messages: ReadonlyArray<{
       readonly externalId: string;
@@ -148,6 +170,7 @@ export function settleArrivedChatMessages(
         `UPDATE outbox SET state = 'confirmed', provider_ref = ?, updated_at = ? WHERE id = ?`,
       )
       .run(`${arrived.source}:${match.externalId}`, Date.now(), row.id);
+    moveReminderLinks(store, row.op_id, buildChatMessageId(arrived, match.externalId));
     store.deleteItem(row.op_id);
     settled = true;
   }

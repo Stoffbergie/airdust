@@ -9,9 +9,16 @@ struct WriteReminderRequest: Decodable {
     let dueMs: Int64?
 }
 
+struct CreateReminderRequest: Decodable {
+    let title: String
+    let notes: String?
+    let dueMs: Int64?
+}
+
 struct WriteReminderResponse: Encodable {
     let ok: Bool
     let error: String?
+    var reminderId: String?
 }
 
 func reminderFailure(_ code: String) {
@@ -93,6 +100,32 @@ func moveAllDayAlarms(
     return kept + [EKAlarm(absoluteDate: due)]
 }
 
+/// Adds a reminder to the list Apple Reminders uses for new ones.
+func createReminder(from stdinData: Data) {
+    guard let req = try? JSONDecoder().decode(CreateReminderRequest.self, from: stdinData) else {
+        reminderFailure("invalid_request_json")
+        return
+    }
+    let store = EKEventStore()
+    guard let list = store.defaultCalendarForNewReminders() else {
+        reminderFailure("reminder_not_writable")
+        return
+    }
+    let reminder = EKReminder(eventStore: store)
+    reminder.calendar = list
+    reminder.title = req.title
+    reminder.notes = req.notes
+    if let dueMs = req.dueMs {
+        moveReminder(reminder, to: Date(timeIntervalSince1970: Double(dueMs) / 1000.0))
+    }
+    do {
+        try store.save(reminder, commit: true)
+        printJson(WriteReminderResponse(ok: true, error: nil, reminderId: reminder.calendarItemIdentifier))
+    } catch {
+        reminderFailure("reminder_save_failed")
+    }
+}
+
 /// Changes or deletes one reminder. Refuses when it is not the reminder the person was looking at.
 func runReminderCommand(mode: String) {
     if let problem = reminderAccessProblem() {
@@ -100,6 +133,10 @@ func runReminderCommand(mode: String) {
         return
     }
     let stdinData = FileHandle.standardInput.readDataToEndOfFile()
+    if mode == "--reminder-create" {
+        createReminder(from: stdinData)
+        return
+    }
     guard let req = try? JSONDecoder().decode(WriteReminderRequest.self, from: stdinData) else {
         reminderFailure("invalid_request_json")
         return

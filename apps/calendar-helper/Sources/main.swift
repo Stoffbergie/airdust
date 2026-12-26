@@ -500,7 +500,7 @@ func dateArgument(_ name: String, defaultDaysFromNow: Double) -> Date {
 let args = CommandLine.arguments
 if args.count >= 2 && ["--create", "--update", "--delete", "--open"].contains(args[1]) {
     runEventCommand(mode: args[1])
-} else if args.count >= 2 && ["--reminder-update", "--reminder-delete"].contains(args[1]) {
+} else if args.count >= 2 && ["--reminder-create", "--reminder-update", "--reminder-delete"].contains(args[1]) {
     runReminderCommand(mode: args[1])
 } else if args.count >= 2 && args[1] == "--reminder-access" {
     reportReminderAccess()
