@@ -113,7 +113,12 @@ function SetupOverlays({ ws }: { readonly ws: Workspace }) {
     latestSetupStepRef.current = ws.setupStep;
   }, [ws.setupStep]);
   if (ws.setupStep === "welcome") {
-    return <FirstRun {...ws} onDone={() => ws.setSetupStep("choose")} />;
+    return (
+      <FirstRun
+        ws={ws}
+        onDone={() => void finishOnboardingOverlay(ws, "inbox", ws.setupStep, latestSetupStepRef)}
+      />
+    );
   }
   if (ws.setupStep === null || ws.sourceConfigs === null) return null;
   return (

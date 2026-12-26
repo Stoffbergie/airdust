@@ -3,13 +3,16 @@ import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 
 import type { FirstRunStep } from "../../lib/firstRun.ts";
+import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { useFirstRunSteps } from "../../lib/useFirstRunSteps.ts";
-import type { SystemPermissionsState } from "../../lib/workspaceTypes.ts";
 import { FirstRunCalendar } from "./FirstRunCalendar.tsx";
 import { FirstRunMac } from "./FirstRunMac.tsx";
 import { FirstRunSky } from "./FirstRunSky.tsx";
+import { FirstRunSources } from "./FirstRunSources.tsx";
 import { FirstRunSwitch } from "./FirstRunSwitch.tsx";
 import { FirstRunWelcome } from "./FirstRunWelcome.tsx";
+
+type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 const STEP_COUNT = 5;
 const PLACES: Readonly<
@@ -19,15 +22,12 @@ const PLACES: Readonly<
   mac: { dot: 1, lift: 0 },
   switch: { dot: 1, lift: 0.06 },
   calendar: { dot: 2, lift: 0.18 },
-  done: { dot: 2, lift: 0.18 },
+  found: { dot: 3, lift: 0.34 },
 };
 
 interface FirstRunProps {
-  readonly permissions: SystemPermissionsState;
-  readonly nowMs: number;
-  readonly recheckPermissions: () => Promise<void>;
-  readonly askForCalendarAccess: () => Promise<boolean>;
-  /** Goes on to choosing what to bring in. */
+  readonly ws: Workspace;
+  /** Completes onboarding once the person has chosen what to bring in. */
   readonly onDone: () => void;
 }
 
@@ -55,11 +55,11 @@ function focusMainButton(step: HTMLElement | null): void {
 }
 
 /** Welcomes somebody to Airdust on a new Mac, over the whole window. */
-export function FirstRun(props: FirstRunProps) {
-  const { step, go, goBack, canRead } = useFirstRunSteps(props);
+export function FirstRun({ ws, onDone }: FirstRunProps) {
+  const { step, go, goBack, canRead } = useFirstRunSteps(ws);
   const [didLeaveForSettings, setDidLeaveForSettings] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
-  const place = PLACES[step ?? "calendar"];
+  const place = PLACES[step];
   return (
     <Dialog open>
       <DialogContent className="first-run">
@@ -82,18 +82,19 @@ export function FirstRun(props: FirstRunProps) {
               initialHasLeft={didLeaveForSettings}
               isRestarting={isRestarting}
               onRestartChange={setIsRestarting}
-              onCheck={props.recheckPermissions}
+              onCheck={ws.recheckPermissions}
               onDone={() => go("calendar")}
               onSkip={() => go("calendar")}
             />
           )}
           {step === "calendar" && (
             <FirstRunCalendar
-              nowMs={props.nowMs}
-              onAsk={props.askForCalendarAccess}
-              onContinue={() => go("done")}
+              nowMs={ws.nowMs}
+              onAsk={ws.askForCalendarAccess}
+              onContinue={() => go("found")}
             />
           )}
+          {step === "found" && <FirstRunSources ws={ws} onContinue={onDone} />}
         </div>
         {goBack !== undefined && (
           <button
