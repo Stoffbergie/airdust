@@ -1,7 +1,7 @@
 import { ChevronDown, type LucideIcon, Mic, Video, Volume2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { playTestTone } from "../lib/playTestTone.ts";
+import { playTestTone, stopTestTone } from "../lib/playTestTone.ts";
 import { type CallDevice, type CallDevices, useCallDevices } from "../lib/useCallDevices.ts";
 import type { useMediaInput } from "../lib/useMediaInput.ts";
 import type { MenuEntry } from "./ui/menu-entry.tsx";
@@ -16,9 +16,10 @@ function DevicePicker(props: {
   readonly chosenId: string | undefined;
   /** Shown when the system does not say which devices there are. */
   readonly emptyText: string;
+  readonly reselect?: boolean;
   readonly onChoose: (device: CallDevice) => void;
 }) {
-  const { label, Icon, devices, onChoose } = props;
+  const { label, Icon, devices, onChoose, reselect = false } = props;
   const { choices, usual } = devices;
   const chosen = choices.find((choice) => choice.id === props.chosenId) ?? usual;
   const entries: ReadonlyArray<MenuEntry> =
@@ -37,6 +38,7 @@ function DevicePicker(props: {
       side="top"
       align="start"
       widthClass="w-[250px]"
+      reselect={reselect}
       items={entries}
       trigger={
         <button
@@ -61,6 +63,7 @@ export function CallDevicePickers(props: {
   const { camera, microphone } = props;
   const devices = useCallDevices();
   const [speakerId, setSpeakerId] = useState<string>();
+  useEffect(() => () => stopTestTone(), []);
   return (
     <div className="-ml-[11px] flex min-w-0 gap-1">
       <DevicePicker
@@ -85,6 +88,7 @@ export function CallDevicePickers(props: {
         devices={devices.audiooutput}
         chosenId={speakerId}
         emptyText="Turn the microphone on to choose"
+        reselect
         onChoose={(device) => {
           setSpeakerId(device.id);
           void playTestTone(device.id).catch(() => {

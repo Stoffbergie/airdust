@@ -4,14 +4,28 @@ import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 
 import type { CalendarEventItem } from "./workspaceTypes.ts";
 
-/** Loads the event of a call. Undefined until it is there, also when it does not come. */
-export function useLobbyEvent(eventId: string): CalendarEventItem | undefined {
-  const [event, setEvent] = useState<CalendarEventItem>();
+export type LobbyEventState =
+  | { readonly status: "loading"; readonly event?: undefined }
+  | { readonly status: "missing"; readonly event?: undefined }
+  | { readonly status: "loaded"; readonly event: CalendarEventItem };
+
+interface LoadedLobbyEvent {
+  readonly eventId: string;
+  readonly revision: number;
+  readonly state: LobbyEventState;
+}
+
+/** Loads the event of a call and keeps it current with `revision`. */
+export function useLobbyEvent(eventId: string, revision: number): LobbyEventState {
+  const [loaded, setLoaded] = useState<LoadedLobbyEvent>();
   useEffect(() => {
     let isCurrent = true;
     void callDaemonRpc<CalendarEventItem | null>("calendar.getEvent", { eventId })
-      .then((loaded) => {
-        if (isCurrent) setEvent(loaded ?? undefined);
+      .then((event) => {
+        if (!isCurrent) return;
+        const state: LobbyEventState =
+          event === null ? { status: "missing" } : { status: "loaded", event };
+        setLoaded({ eventId, revision, state });
       })
       .catch(() => {
         void 0;
@@ -19,6 +33,6 @@ export function useLobbyEvent(eventId: string): CalendarEventItem | undefined {
     return () => {
       isCurrent = false;
     };
-  }, [eventId]);
-  return event;
+  }, [eventId, revision]);
+  return loaded?.eventId === eventId ? loaded.state : { status: "loading" };
 }

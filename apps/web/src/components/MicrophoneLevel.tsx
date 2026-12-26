@@ -41,7 +41,7 @@ export function MicrophoneLevel({ stream }: { readonly stream: MediaStream }) {
     <span
       ref={barsRef}
       aria-hidden="true"
-      className="absolute bottom-[30px] left-[18px] flex h-5 items-center gap-[3px]"
+      className="absolute bottom-[24px] left-[18px] flex h-8 items-center gap-[3px] rounded-full bg-[rgb(18_18_20/0.62)] px-2.5 py-1.5 backdrop-blur-[14px]"
     >
       {BARS.map((bar) => (
         <i

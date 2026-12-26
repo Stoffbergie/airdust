@@ -48,7 +48,8 @@ function stopStream(stream: MediaStream | undefined): void {
  */
 export function useMediaInput(kind: MediaKind) {
   const [input, setInput] = useState<MediaInput>({ status: "off" });
-  const [deviceId, setDeviceId] = useState<string>();
+  const [chosenId, setChosenId] = useState<string>();
+  const [activeId, setActiveId] = useState<string>();
   const held = useRef<{ request: number; stream?: MediaStream | undefined }>({ request: 0 });
 
   /** Lets go of what is on, and of what was asked for and may still come. */
@@ -60,11 +61,12 @@ export function useMediaInput(kind: MediaKind) {
 
   function turnOff(problem?: MediaProblem): void {
     release();
-    if (problem === "missing") setDeviceId(undefined);
+    setActiveId(undefined);
+    if (problem === "missing") setChosenId(undefined);
     setInput(problem === undefined ? { status: "off" } : { status: "off", problem });
   }
 
-  async function turnOn(wantedId = deviceId): Promise<void> {
+  async function turnOn(wantedId = chosenId): Promise<void> {
     const request = release();
     setInput({ status: "asking" });
     try {
@@ -78,7 +80,7 @@ export function useMediaInput(kind: MediaKind) {
       track?.addEventListener("ended", () => {
         if (held.current.request === request) turnOff("missing");
       });
-      setDeviceId(track?.getSettings().deviceId ?? wantedId);
+      setActiveId(track?.getSettings().deviceId ?? wantedId);
       setInput({ status: "on", stream });
       announceDevices();
     } catch (error) {
@@ -87,7 +89,7 @@ export function useMediaInput(kind: MediaKind) {
   }
 
   function choose(nextId: string): void {
-    setDeviceId(nextId);
+    setChosenId(nextId);
     if (input.status !== "off") void turnOn(nextId);
   }
 
@@ -99,5 +101,11 @@ export function useMediaInput(kind: MediaKind) {
     [],
   );
 
-  return { input, deviceId, turnOn: () => turnOn(), turnOff: () => turnOff(), choose };
+  return {
+    input,
+    deviceId: chosenId ?? activeId,
+    turnOn: () => turnOn(),
+    turnOff: () => turnOff(),
+    choose,
+  };
 }

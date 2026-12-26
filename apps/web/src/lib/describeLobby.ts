@@ -12,14 +12,43 @@ function firstNameOf({ name, email }: CalendarAttendeeView): string {
   return firstNames.trim().split(/[\s@]/)[0] ?? name;
 }
 
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? "?";
+  const last = parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : "";
+  return `${first}${last}`.toUpperCase();
+}
+
 /** Everyone else who was invited, the organiser first. */
 export function listOthers(event: CalendarEventItem): ReadonlyArray<CalendarAttendeeView> {
-  const organizer = event.organizerEmail?.toLowerCase();
+  const organizerEmail = event.organizerEmail?.trim().toLowerCase() ?? "";
+  const organizerName = event.organizerName?.trim() ?? "";
   const isOrganizer = (person: CalendarAttendeeView) =>
-    person.role === "Organizer" || person.email.toLowerCase() === organizer;
-  return event.attendees
+    person.role === "Organizer" ||
+    (organizerEmail !== "" && person.email.toLowerCase() === organizerEmail);
+  const hasOrganizerInList = event.attendees.some(
+    (person) =>
+      isOrganizer(person) ||
+      (organizerName !== "" && person.name.trim().toLowerCase() === organizerName.toLowerCase()),
+  );
+  const isOrganizerSelf = organizerName.toLowerCase() === "you";
+  const extraOrganizer: ReadonlyArray<CalendarAttendeeView> =
+    !hasOrganizerInList && !isOrganizerSelf && (organizerName !== "" || organizerEmail !== "")
+      ? [
+          {
+            name: organizerName || organizerEmail,
+            email: organizerEmail,
+            initials: initialsOf(organizerName || organizerEmail),
+            tint: "e",
+            role: "Organizer",
+            responseStatus: "accepted",
+          },
+        ]
+      : [];
+  const listed = event.attendees
     .filter((person) => !NOT_PEOPLE.has(person.role ?? ""))
     .toSorted((a, b) => Number(isOrganizer(b)) - Number(isOrganizer(a)));
+  return [...extraOrganizer, ...listed];
 }
 
 /** Names who was invited. Who is in the call already is not known, so it says nothing about that. */
@@ -32,6 +61,7 @@ export function describeOthers(others: ReadonlyArray<CalendarAttendeeView>): str
 }
 
 export function describeStart(event: CalendarEventItem, clock: Clock): string {
+  if (event.isCancelled) return "Cancelled";
   const countdown = describeCountdown(event, clock);
   const start = countdown.startsWith("In ") ? `Starts in ${countdown.slice(3)}` : countdown;
   return event.isAllDay ? start : `${start} · ${event.timeRange}`;

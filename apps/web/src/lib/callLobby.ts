@@ -21,6 +21,11 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** Whether the screen before a call is currently open. */
+export function isCallLobbyOpen(): boolean {
+  return shownCall !== null;
+}
+
 /** Shows the screen before a call. Every Join in the app goes through it. */
 export function openCallLobby(call: LobbyCall): void {
   opener = document.activeElement;
@@ -33,7 +38,16 @@ export function closeCallLobby(): void {
   show(null);
   requestAnimationFrame(() => {
     const isFocusFree = document.activeElement === null || document.activeElement === document.body;
-    if (isFocusFree && opener instanceof HTMLElement) opener.focus();
+    if (!isFocusFree) return;
+    if (opener instanceof HTMLElement && opener.isConnected) {
+      opener.focus();
+      return;
+    }
+    const main = document.querySelector<HTMLElement>("main");
+    if (main !== null) {
+      if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+      main.focus({ preventScroll: true });
+    }
   });
 }
 

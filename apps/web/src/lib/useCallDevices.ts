@@ -29,11 +29,23 @@ function nameDevice(label: string): string {
 /** Devices have no name and no id until the app may use them, and then there is nothing to choose. */
 function listKind(devices: ReadonlyArray<MediaDeviceInfo>, kind: DeviceKind): CallDevices {
   const named = devices.filter((device) => device.kind === kind && device.label !== "");
-  const choices = named
-    .filter((device) => !STAND_INS.has(device.deviceId))
-    .map((device) => ({ id: device.deviceId, name: nameDevice(device.label) }));
-  const usualName = named.find((device) => device.deviceId === "default")?.label;
-  const usual = choices.find((choice) => choice.name === nameDevice(usualName ?? ""));
+  const real = named.filter((device) => !STAND_INS.has(device.deviceId));
+  const choices = real.map((device) => ({ id: device.deviceId, name: nameDevice(device.label) }));
+  const fallback = named.find((device) => device.deviceId === "default");
+  const fallbackName = nameDevice(fallback?.label ?? "");
+  const byGroup =
+    fallback !== undefined && fallback.groupId !== ""
+      ? real.find(
+          (device) =>
+            device.groupId === fallback.groupId && nameDevice(device.label) === fallbackName,
+        )
+      : undefined;
+  const matchingName = choices.filter((choice) => choice.name === fallbackName);
+  const usual =
+    (byGroup === undefined
+      ? undefined
+      : choices.find((choice) => choice.id === byGroup.deviceId)) ??
+    (matchingName.length === 1 ? matchingName[0] : undefined);
   return { choices, usual: usual ?? choices[0] };
 }
 

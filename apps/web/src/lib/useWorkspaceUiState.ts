@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentConnectResult } from "@airdust/contracts";
 
 import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
-import { closeCallLobby, useCallLobby } from "./callLobby.ts";
+import { closeCallLobby, isCallLobbyOpen, useCallLobby } from "./callLobby.ts";
 import type { SavedEmail } from "./savedDrafts.ts";
 import { readStoredText, storeText } from "./storedPreference.ts";
 import { forgetKeptScroll } from "./useKeptScroll.ts";
@@ -174,11 +174,20 @@ interface OpenModal {
 
 function useOverlayState() {
   const [{ activeModal, composedEmail }, setModal] = useState<OpenModal>({ activeModal: null });
-  const setActiveModal = useCallback((next: ActiveModal) => setModal({ activeModal: next }), []);
+  const setActiveModal = useCallback((next: ActiveModal) => {
+    if (next !== null) closeCallLobby();
+    setModal({ activeModal: next });
+  }, []);
   const openCompose = useCallback(
     (email: SavedEmail, options?: { readonly onlyIfNothingIsOpen: boolean }) =>
       setModal((open) => {
-        if (options?.onlyIfNothingIsOpen === true && open.activeModal !== null) return open;
+        if (
+          options?.onlyIfNothingIsOpen === true &&
+          (open.activeModal !== null || isCallLobbyOpen())
+        ) {
+          return open;
+        }
+        closeCallLobby();
         return { activeModal: "compose", composedEmail: email };
       }),
     [],
@@ -210,6 +219,17 @@ function useOverlayState() {
 export function useWorkspaceUiState() {
   const [selectedReminderId, setSelectedReminderId] = useState<string | null>(null);
   const libraryPlaces = useLibraryPlaces();
+  const selection = useSelectionState();
+  const overlay = useOverlayState();
+  const { setSection: setSectionRaw } = selection;
+  const { setActiveModal } = overlay;
+  const setSection = useCallback(
+    (next: NavSection) => {
+      setSectionRaw(next);
+      setActiveModal(null);
+    },
+    [setSectionRaw, setActiveModal],
+  );
   const { changeRemindersPlace } = libraryPlaces;
   const openReminder = useCallback(
     (reminderId: string) => {
@@ -220,8 +240,9 @@ export function useWorkspaceUiState() {
     [changeRemindersPlace],
   );
   return {
-    ...useSelectionState(),
-    ...useOverlayState(),
+    ...selection,
+    setSection,
+    ...overlay,
     ...libraryPlaces,
     openReminder,
     lobbyCall: useCallLobby(),
