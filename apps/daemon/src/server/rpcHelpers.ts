@@ -42,6 +42,11 @@ export function optStr(p: Record<string, unknown>, key: string): string | undefi
   return typeof p[key] === "string" ? p[key] : undefined;
 }
 
+export function readStringList(p: Record<string, unknown>, key: string): Array<string> {
+  const value = p[key];
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
 /** Finds the mailbox a new mail goes out from, which has to be switched on. Never guesses. */
 export function resolveMailAccount(
   store: StoreDb,

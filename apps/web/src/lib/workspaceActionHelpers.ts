@@ -154,10 +154,10 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
 
 export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
   return {
-    setAgentAccount: (agentId: string, accountId: string, enabled: boolean) => {
+    setAgentAccounts: (agentId: string, accountIds: ReadonlyArray<string>, enabled: boolean) => {
       void runPrivilegedAction(ctx, {
-        method: "agents.setAccount",
-        params: { agentId, accountId, enabled },
+        method: "agents.setAccounts",
+        params: { agentId, accountIds, enabled },
         requiresConfirmation: enabled,
       });
     },

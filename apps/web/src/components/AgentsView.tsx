@@ -28,7 +28,11 @@ interface AgentsViewProps {
   readonly lastConnectedToken: AgentConnectResult | null;
   readonly onDismissToken: () => void;
   readonly onSelectAgent: (id: string) => void;
-  readonly onChangeAccount: (agentId: string, accountId: string, enabled: boolean) => void;
+  readonly onChangeAccounts: (
+    agentId: string,
+    accountIds: ReadonlyArray<string>,
+    enabled: boolean,
+  ) => void;
   readonly onSetRevoked: (agentId: string, revoked: boolean) => Promise<boolean>;
   readonly onRemoveAgent: (agentId: string) => Promise<boolean>;
   readonly onConnectAgent: () => void;
@@ -179,7 +183,7 @@ export function AgentsView(props: AgentsViewProps) {
             onConfirm={() => void confirmAccessChange({ agentId: activeAgent.id, action })}
             onRestore={() => void props.onSetRevoked(activeAgent.id, false)}
             onChangeAccount={(accountId, enabled) =>
-              props.onChangeAccount(activeAgent.id, accountId, enabled)
+              props.onChangeAccounts(activeAgent.id, [accountId], enabled)
             }
             canOpenActivity={props.canOpenActivity}
             onNavigateActivity={props.onNavigateActivity}

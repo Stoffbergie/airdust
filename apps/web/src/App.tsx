@@ -204,7 +204,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
       lastConnectedToken={ws.lastConnectedToken}
       onDismissToken={() => ws.setLastConnectedToken(null)}
       onSelectAgent={ws.setSelectedAgentId}
-      onChangeAccount={ws.setAgentAccount}
+      onChangeAccounts={ws.setAgentAccounts}
       onSetRevoked={ws.setAgentRevoked}
       onRemoveAgent={ws.removeAgent}
       onConnectAgent={() => {
