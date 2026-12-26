@@ -34,19 +34,28 @@ export interface MeetingDraft extends DraftSubject {
   readonly earlierAskedTimes?: ReadonlyArray<string>;
 }
 
+const TZ_OFFSET_RE = /\b(?:GMT|UTC)[+-]\d{1,2}(?::\d{2})?\b/gi;
+const LEGACY_SCHEDULE_RE =
+  /^[\s\S]*\bon ([^?\n]+?) to (\d{2}:\d{2})(?: instead of (\d{2}:\d{2}))?(?: \(([^)\n]+)\))?\?/;
+
 function escapePattern(text: string): string {
   return text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function formatWordPattern(word: string): string {
+  return /^0\d:\d{2}$/.test(word) ? `0?${escapePattern(word.slice(1))}` : escapePattern(word);
+}
+
 function hasMention(text: string, word: string): boolean {
-  const before = /^\d/.test(word) ? "(?<![\\p{L}\\p{N}+-])" : "(?<![\\p{L}\\p{N}])";
+  const searchable = /^\d/.test(word) ? text.replace(TZ_OFFSET_RE, "") : text;
+  const before = "(?<![\\p{L}\\p{N}])";
   const after = /\d$/.test(word) ? "(?!\\p{N})" : "(?![\\p{L}\\p{N}])";
-  return new RegExp(`${before}${escapePattern(word)}${after}`, "u").test(text);
+  return new RegExp(`${before}${formatWordPattern(word)}${after}`, "u").test(searchable);
 }
 
 function stripCurrentMeetingTime(text: string, { meetingTime, askedTime }: QuestionWords): string {
-  const current = escapePattern(meetingTime);
-  const asked = escapePattern(askedTime);
+  const current = formatWordPattern(meetingTime);
+  const asked = formatWordPattern(askedTime);
   const pair = new RegExp(
     `(?<!\\p{N})(?:\\bfrom\\s+)?${current}(?:\\s+to\\s+|\\s*(?:->|→)\\s*)${asked}(?!\\p{N})|\\b(?:instead of|rather than)\\s+${current}(?!\\p{N})`,
     "giu",
@@ -98,6 +107,17 @@ function isMeetingDraft(value: unknown): value is MeetingDraft {
   );
 }
 
+function extractLegacyWords(suggestedText: string, oldTime: string): ReadonlyArray<string> {
+  const match = LEGACY_SCHEDULE_RE.exec(suggestedText);
+  if (match === null) return [oldTime];
+  const [, day, , meetingTime, clock] = match;
+  return [
+    ...new Set(
+      [oldTime, meetingTime, day, clock].filter((value): value is string => Boolean(value)),
+    ),
+  ];
+}
+
 function migrateLegacyDraft(value: unknown): MeetingDraft | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const record = value as Record<string, unknown>;
@@ -105,16 +125,17 @@ function migrateLegacyDraft(value: unknown): MeetingDraft | undefined {
     return undefined;
   }
   const oldTime = formatHourOfDay(record.hour);
+  const suggestedText = record.suggestedText as string;
   return {
     meetingStartAt: record.meetingStartAt as number,
     startAt: 0,
     routeId: record.routeId as string,
-    suggestedText: record.suggestedText as string,
+    suggestedText,
     words: EMPTY_WORDS,
     text: record.text as string,
     sendId: record.sendId as string,
     withSignature: typeof record.withSignature === "boolean" ? record.withSignature : undefined,
-    earlierWords: [oldTime],
+    earlierWords: extractLegacyWords(suggestedText, oldTime),
     earlierAskedTimes: [oldTime],
   };
 }

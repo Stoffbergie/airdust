@@ -4,6 +4,15 @@ import type { Clock } from "./useClock.ts";
 
 export const MINUTES_PER_DAY = 1_440;
 const HOUR_MS = 3_600_000;
+const FALLBACK_PROBE_MS = 3 * HOUR_MS;
+
+function findFallbackShiftMs(ms: number, useUtc: boolean, direction: 1 | -1): number {
+  if (useUtc) return 0;
+  const current = new Date(ms).getTimezoneOffset();
+  const other = new Date(ms + direction * FALLBACK_PROBE_MS).getTimezoneOffset();
+  const deltaMin = direction === 1 ? other - current : current - other;
+  return deltaMin > 0 ? deltaMin * 60_000 : 0;
+}
 
 /** A moment as a person says it: a day and a time on the clock. */
 export interface DayTime {
@@ -25,9 +34,19 @@ function readShownClock(ms: number, useUtc: boolean): DayTime {
 /** The day and time an instant has, in the zone the calendar is shown in. */
 export function toDayTime(ms: number, useUtc: boolean): DayTime {
   const shown = readShownClock(ms, useUtc);
-  const before = readShownClock(ms - HOUR_MS, useUtc);
+  const shiftMs = findFallbackShiftMs(ms, useUtc, -1);
+  if (shiftMs === 0) return shown;
+  const before = readShownClock(ms - shiftMs, useUtc);
   const isSecondTime = before.dateKey === shown.dateKey && before.minutes === shown.minutes;
   return isSecondTime ? { ...shown, isSecondTime } : shown;
+}
+
+/** Whether this instant's wall-clock time occurs twice on a DST fall-back day. */
+export function isRepeatedWallTime(ms: number, useUtc: boolean): boolean {
+  if (useUtc) return false;
+  if (toDayTime(ms, false).isSecondTime === true) return true;
+  const shiftMs = findFallbackShiftMs(ms, false, 1);
+  return shiftMs > 0 && toDayTime(ms + shiftMs, false).isSecondTime === true;
 }
 
 function readWallClock({ dateKey, minutes }: DayTime, useUtc: boolean): number {
@@ -44,7 +63,9 @@ function readWallClock({ dateKey, minutes }: DayTime, useUtc: boolean): number {
  */
 export function toInstant(dayTime: DayTime, { nowMs, useUtc }: Clock): number {
   const first = readWallClock(dayTime, useUtc);
-  const again = first + HOUR_MS;
+  const shiftMs = findFallbackShiftMs(first, useUtc, 1);
+  if (shiftMs === 0) return first;
+  const again = first + shiftMs;
   const isShownTwice =
     toDayTime(again, useUtc).minutes === dayTime.minutes &&
     toDateKey(again, useUtc) === dayTime.dateKey;

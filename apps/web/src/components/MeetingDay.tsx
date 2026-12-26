@@ -6,6 +6,7 @@ import {
   isAskUnderWay,
   measureMinutes,
   nameTimes,
+  toEndHour,
   toHour,
   toStartAt,
   writeQuestion,
@@ -46,19 +47,20 @@ function placeMeeting(props: MeetingDayProps, target: LaneBlock, movedTo: number
     phase,
     nowHour,
     startHour,
+    endHour: toEndHour(horizon, startHour, clock),
     canAsk: isOpen && horizon.askRoute !== undefined && !isAskOpen(horizon.ask),
     freeSlot: isOpen && isSlotAhead ? suggestedSlot : undefined,
-    clash: startHour === target.startHour ? horizon.clash : findClashAt(horizon, startHour),
+    clash: startHour === target.startHour ? horizon.clash : findClashAt(horizon, startHour, clock),
   };
 }
 
-/** Keeps the time that is tried out for the start it was tried on, so another start drops it. */
-function useTriedHour(meetingStartAt: number) {
-  const [tried, setTried] = useState<{ readonly on: number; readonly hour: number } | undefined>();
+/** Keeps the time that is tried out for the strip view it was tried on, so another drops it. */
+function useTriedHour(scope: string) {
+  const [tried, setTried] = useState<{ readonly on: string; readonly hour: number } | undefined>();
   return {
-    triedHour: tried?.on === meetingStartAt ? tried.hour : undefined,
+    triedHour: tried?.on === scope ? tried.hour : undefined,
     tryHour: (hour: number | undefined) =>
-      setTried(hour === undefined ? undefined : { on: meetingStartAt, hour }),
+      setTried(hour === undefined ? undefined : { on: scope, hour }),
   };
 }
 
@@ -66,29 +68,40 @@ function isOnStrip(horizon: RsvpHorizonView, hour: number): boolean {
   return hour >= horizon.windowStartHour && hour < horizon.windowEndHour;
 }
 
+function isDraftOpen(
+  horizon: RsvpHorizonView,
+  nowMs: number,
+  draft: ReturnType<typeof useMeetingDraft>["draft"],
+  draftHour: number | undefined,
+): boolean {
+  if (draft === undefined || draftHour === undefined) return true;
+  return (
+    draft.meetingStartAt !== horizon.startAt ||
+    draft.startAt <= nowMs ||
+    !isOnStrip(horizon, draftHour)
+  );
+}
+
 /** The time the meeting is tried at, and the question about it that was not sent yet. */
-function usePickedTime({ horizon, clock }: MeetingDayProps) {
+function usePickedTime({ horizon, clock }: MeetingDayProps, targetStartHour: number | undefined) {
   const { startAt, askRoute, ask } = horizon;
-  const { triedHour, tryHour } = useTriedHour(startAt);
+  const tryScope = `${startAt}:${targetStartHour ?? ""}:${horizon.windowStartHour}:${horizon.windowEndHour}:${clock.useUtc ? "u" : "l"}`;
+  const { triedHour, tryHour } = useTriedHour(tryScope);
   const { draft: savedDraft, ...question } = useMeetingDraft(horizon.inviteId);
   const isWaiting = isAskOpen(ask);
   const draft = isWaiting || askRoute === undefined ? undefined : savedDraft;
   const draftHour = draft === undefined ? undefined : toHour(horizon, draft.startAt, clock.useUtc);
-  const isTimeOpen =
-    draft === undefined ||
-    draft.meetingStartAt !== startAt ||
-    draft.startAt <= clock.nowMs ||
-    draftHour === undefined ||
-    !isOnStrip(horizon, draftHour);
-  const canShow = !isWaiting && clock.nowMs < startAt;
-  const pickedHour = isTimeOpen ? triedHour : draftHour;
+  const isTimeOpen = isDraftOpen(horizon, clock.nowMs, draft, draftHour);
+  const visibleTried =
+    triedHour !== undefined && isOnStrip(horizon, triedHour) ? triedHour : undefined;
+  const pickedHour = isTimeOpen ? visibleTried : draftHour;
   return {
     draft,
     question,
     tryHour,
     /** Whether another time can still be picked, which a question about this meeting ends. */
     isTimeOpen,
-    movedTo: canShow ? pickedHour : undefined,
+    movedTo: !isWaiting && clock.nowMs < startAt ? pickedHour : undefined,
   };
 }
 
@@ -170,7 +183,7 @@ export function MeetingDay(props: MeetingDayProps) {
   const { horizon } = props;
   const { askRoute } = horizon;
   const target = horizon.laneBlocks.find((block) => block.isTarget);
-  const picked = usePickedTime(props);
+  const picked = usePickedTime(props, target?.startHour);
   const { draft, question, tryHour, isTimeOpen, movedTo } = picked;
   const [hasStarted, setHasStarted] = useState(false);
   const dayRef = useRef<HTMLDivElement>(null);
@@ -184,16 +197,10 @@ export function MeetingDay(props: MeetingDayProps) {
     const shown = resolveMoveHour(props, place.startHour, hour);
     tryHour(isSameMinute(shown, target.startHour) ? undefined : shown);
   };
-  const nextHour = [movedTo, freeHour].find((hour) => {
-    if (hour === undefined) return false;
-    const startAt = toStartAt(horizon, hour, props.clock);
-    const shown = toHour(horizon, startAt, props.clock.useUtc);
-    return (
-      isOnStrip(horizon, shown) &&
-      startAt > props.clock.nowMs &&
-      !isSameMinute(shown, target.startHour)
-    );
-  });
+  const nextHour = [movedTo, freeHour].find(
+    (hour): hour is number =>
+      hour !== undefined && isValidStart(props, hour) && !isSameMinute(hour, target.startHour),
+  );
   const sliderRange = findSliderRange(props, target);
   const canPickAgain = canAsk && (sliderRange.canSlide || nextHour !== undefined);
   const describePick = (hour: number, routeId: string) =>
@@ -226,6 +233,7 @@ export function MeetingDay(props: MeetingDayProps) {
               onUpdate={question.update}
               onPickAgain={(hour) => {
                 question.pickAgain(describePick(hour, draft.routeId));
+                tryHour(undefined);
                 moveFocus("question");
               }}
               onSent={() => {
@@ -251,6 +259,7 @@ export function MeetingDay(props: MeetingDayProps) {
               onStartAsking={(hour) => {
                 if (askRoute === undefined) return;
                 question.start(describePick(hour, askRoute.id));
+                tryHour(undefined);
                 setHasStarted(true);
               }}
               onTakenBack={() => moveFocus("strip")}

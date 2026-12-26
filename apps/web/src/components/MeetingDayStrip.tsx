@@ -1,7 +1,6 @@
 import type { CSSProperties } from "react";
 
 import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
-import { measureMinutes } from "../lib/meetingAsk.ts";
 import { formatHourOfDay } from "../lib/meetingTimes.ts";
 import { useMovedBlock } from "../lib/useMovedBlock.ts";
 import type { RsvpHorizonView } from "../lib/workspaceTypes.ts";
@@ -76,6 +75,7 @@ interface MeetingDayStripProps {
   readonly nowHour: number;
   /** Where the meeting is shown, which can be another time than its own. */
   readonly startHour: number;
+  readonly endHour: number;
   readonly clash: RsvpHorizonView["clash"];
   readonly isDeclined: boolean;
   readonly freeSlot: RsvpHorizonView["suggestedSlot"];
@@ -95,9 +95,7 @@ function MeetingBlock(
     readonly target: LaneBlock;
   },
 ) {
-  const { horizon, scale, target, startHour, isDeclined, sliderRange, onMove } = props;
-  const hours = measureMinutes(horizon) / 60;
-  const endHour = startHour + hours;
+  const { horizon, scale, target, startHour, endHour, isDeclined, sliderRange, onMove } = props;
   const { earliest, latest, canSlide } = sliderRange;
   const { isDragging, handlers } = useMovedBlock({
     startHour,

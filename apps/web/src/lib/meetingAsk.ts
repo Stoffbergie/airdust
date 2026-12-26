@@ -2,13 +2,12 @@
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { formatLocalGmtOffset, parseDateKey, toDateKey } from "./calendarDates.ts";
-import { toDayTime, toInstant } from "./dayTime.ts";
+import { isRepeatedWallTime, toInstant } from "./dayTime.ts";
 import { formatHourOfDay } from "./meetingTimes.ts";
 import type { Clock } from "./useClock.ts";
 import type { RsvpHorizonView } from "./workspaceTypes.ts";
 
 const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
 const MINUTES_PER_DAY = 1_440;
 
 type MeetingAsk = NonNullable<RsvpHorizonView["ask"]>;
@@ -52,20 +51,12 @@ function formatOffsetAt(ms: number): string {
   return `GMT${sign}${hours}${rem === 0 ? "" : `:${String(rem).padStart(2, "0")}`}`;
 }
 
-function isRepeatedHour(startAt: number, useUtc: boolean): boolean {
-  if (useUtc) return false;
-  return (
-    toDayTime(startAt, false).isSecondTime === true ||
-    toDayTime(startAt + HOUR_MS, false).isSecondTime === true
-  );
-}
-
 /** Says whose clock a time is on, as `Amsterdam time`, for a reader who may be somewhere else. */
 function nameClock(startAt: number, useUtc: boolean): string {
   const [region = "", ...places] = Intl.DateTimeFormat().resolvedOptions().timeZone.split("/");
   const city = places.at(-1)?.replaceAll("_", " ");
   if (!useUtc && region !== "Etc" && city !== undefined) {
-    return isRepeatedHour(startAt, useUtc)
+    return isRepeatedWallTime(startAt, useUtc)
       ? `${city} time, ${formatOffsetAt(startAt)}`
       : `${city} time`;
   }
@@ -199,17 +190,29 @@ export function describeAsk(
   return `Asking ${name} for ${time}`;
 }
 
+/** The wall-clock hour when a meeting would end if it started at `startHour`. */
+export function toEndHour(meeting: RsvpHorizonView, startHour: number, clock: Clock): number {
+  const startAt = toStartAt(meeting, startHour, clock);
+  return toHour(meeting, startAt + (meeting.endAt - meeting.startAt), clock.useUtc);
+}
+
 /** The first event a meeting would run into at another time of the day. */
-export function findClashAt(meeting: RsvpHorizonView, startHour: number): RsvpHorizonView["clash"] {
-  const startMin = Math.round(startHour * 60);
-  const endMin = startMin + measureMinutes(meeting);
-  const startOf = (block: LaneBlock) => Math.round(block.startHour * 60);
-  const endOf = (block: LaneBlock) => startOf(block) + block.durationMinutes;
+export function findClashAt(
+  meeting: RsvpHorizonView,
+  startHour: number,
+  clock: Clock,
+): RsvpHorizonView["clash"] {
+  const startAt = toStartAt(meeting, startHour, clock);
+  const endAt = startAt + (meeting.endAt - meeting.startAt);
+  const startOf = (block: LaneBlock) => toStartAt(meeting, block.startHour, clock);
+  const endOf = (block: LaneBlock) => startOf(block) + block.durationMinutes * 60_000;
   const [other] = meeting.laneBlocks
-    .filter((block) => !block.isTarget && startOf(block) < endMin && endOf(block) > startMin)
+    .filter((block) => !block.isTarget && startOf(block) < endAt && endOf(block) > startAt)
     .toSorted((a, b) => a.startHour - b.startHour);
   if (other === undefined) return undefined;
-  const sharedMinutes = Math.min(endMin, endOf(other)) - Math.max(startMin, startOf(other));
+  const sharedMinutes = Math.round(
+    (Math.min(endAt, endOf(other)) - Math.max(startAt, startOf(other))) / 60_000,
+  );
   const { title, accountId, calendarId, owningAccounts } = other;
   return {
     title,

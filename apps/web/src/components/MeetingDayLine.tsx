@@ -3,9 +3,9 @@ import {
   describeAsk,
   findClashAt,
   isAskUnderWay,
-  measureMinutes,
   nameAskedTime,
   nameOrganizer,
+  toEndHour,
   toHour,
   toStartAt,
 } from "../lib/meetingAsk.ts";
@@ -107,12 +107,12 @@ export function MeetingDayLine(props: MeetingDayLineProps) {
     );
   }
   const startHour = movedTo ?? target.startHour;
-  const clash = movedTo === undefined ? horizon.clash : findClashAt(horizon, movedTo);
+  const clash = movedTo === undefined ? horizon.clash : findClashAt(horizon, movedTo, props.clock);
   if (clash === undefined) {
     if (movedTo === undefined) return null;
     return <ClashLine label="You’re free then" wayOut={askFor(movedTo)} />;
   }
-  const endHour = startHour + measureMinutes(horizon) / 60;
+  const endHour = toEndHour(horizon, startHour, props.clock);
   return (
     <ClashLine
       color={findEventColor(clash, props.calendars)}

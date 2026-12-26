@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { formatClock } from "@airdust/shared/inboxTime";
 
 import { findEventColor } from "../lib/calendarColors.ts";
-import { findClashAt, measureMinutes, toHour } from "../lib/meetingAsk.ts";
+import { findClashAt, toEndHour, toHour } from "../lib/meetingAsk.ts";
 import { describeOldWords, type MeetingDraft } from "../lib/meetingDraft.ts";
 import { describeClash, formatHourOfDay } from "../lib/meetingTimes.ts";
 import type { RsvpHorizonView } from "../lib/workspaceTypes.ts";
@@ -88,9 +88,9 @@ function findBlocker(props: MeetingQuestionProps): ReactNode {
 /** Says when the reader is no longer free at the time that was picked. */
 function PickedTimeClash({ horizon, clock, calendars, draft }: MeetingQuestionProps) {
   const hour = toHour(horizon, draft.startAt, clock.useUtc);
-  const clash = findClashAt(horizon, hour);
+  const clash = findClashAt(horizon, hour, clock);
   if (clash === undefined) return null;
-  const endHour = hour + measureMinutes(horizon) / 60;
+  const endHour = toEndHour(horizon, hour, clock);
   return (
     <ClashLine
       size="sm"
