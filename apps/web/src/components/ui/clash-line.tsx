@@ -2,7 +2,7 @@ interface ClashLineProps {
   /** Colour of the calendar the other event is in. Left out when the time is free. */
   readonly color?: string | undefined;
   /** What the line says, such as `Runs into`. */
-  readonly label: string;
+  readonly label?: string | undefined;
   /** Name of the other event, the only part that is shortened when space is short. */
   readonly name?: string | undefined;
   /** What follows the name, such as `by 15 min`. */
@@ -42,7 +42,7 @@ export function ClashLine({ color, label, name, detail, wayOut, size = "md" }: C
           style={color === undefined ? undefined : { background: color }}
         />
         <span role="status" className="flex min-w-0 gap-[0.28em] whitespace-nowrap">
-          <span className="shrink-0">{label}</span>
+          {label !== undefined && <span className="shrink-0">{label}</span>}
           {name !== undefined && (
             <span className="min-w-0 truncate" title={name}>
               {name}

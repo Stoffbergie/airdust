@@ -23,9 +23,9 @@ import { InboxChatPane } from "./InboxChatPane.tsx";
 import type { OpenMailFolder } from "./InboxFeedEmpty.tsx";
 import { InboxFeedPane } from "./InboxFeedPane.tsx";
 import { InboxZeroPane, type NextUpcomingEvent } from "./InboxZeroPane.tsx";
-import { InviteRsvpPane } from "./InviteRsvpPane.tsx";
 import { KnowledgeDetailPane } from "./KnowledgeDetailPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
+import { MeetingPane } from "./MeetingPane.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
 
 interface InboxWorkspaceViewProps {
@@ -41,6 +41,8 @@ interface InboxWorkspaceViewProps {
   readonly pickCount: number;
   readonly onRetryMailDetail?: (() => void) | undefined;
   readonly rsvpHorizon: RsvpHorizonView | null;
+  /** The moment the sample data stands still at. */
+  readonly fixedNowMs?: number | undefined;
   readonly drafts: ReadonlyArray<AgentDraftDetailView>;
   readonly channels: ReadonlyArray<ChatChannel>;
   readonly directMessages: ReadonlyArray<DirectMessageThread>;
@@ -226,10 +228,11 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
   }
   if (selectedItem.kind === "calendar") {
     return (
-      <InviteRsvpPane
+      <MeetingPane
         item={selectedItem}
         calendars={props.calendars}
         horizon={props.rsvpHorizon}
+        fixedNowMs={props.fixedNowMs}
         rsvpStatus={props.rsvpById[selectedItem.id] ?? "pending"}
         onChangeRsvp={(status, proposedSlotLabel) =>
           props.onChangeRsvp(selectedItem.id, status, proposedSlotLabel)
@@ -237,6 +240,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
         onSettle={props.onSettle}
         onRestoreToInbox={props.onRestoreToInbox}
         onOpenSnooze={props.onOpenSnooze}
+        onToggleFlag={props.onToggleFlag}
         onOpenCalendar={() => props.onOpenCalendar(props.rsvpHorizon?.eventId)}
         onAnswerInCalendar={props.onAnswerInCalendar}
       />

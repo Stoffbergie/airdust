@@ -35,7 +35,7 @@ export function queryInvitePeek(
       startHour: b.startHour,
       durationMinutes: b.durationMinutes,
       lane: b.isTarget ? "primary" : "conflict",
-      calendarTone: b.calendarTone,
+      calendarTone: b.calendarId,
     })),
   };
 }

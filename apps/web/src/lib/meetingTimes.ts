@@ -1,0 +1,78 @@
+import { timeOnDay } from "@airdust/shared/inboxTime";
+
+import type { Clock } from "./useClock.ts";
+import type { RsvpHorizonView } from "./workspaceTypes.ts";
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+const SOON_MS = 10 * MINUTE_MS;
+
+export type MeetingPhase = "ahead" | "soon" | "running" | "over";
+
+type MeetingSpan = Pick<RsvpHorizonView, "startAt" | "endAt">;
+
+export function findMeetingPhase({ startAt, endAt }: MeetingSpan, nowMs: number): MeetingPhase {
+  if (nowMs >= endAt) return "over";
+  if (nowMs >= startAt) return "running";
+  return startAt - nowMs <= SOON_MS ? "soon" : "ahead";
+}
+
+function spell(count: number, unit: string): string {
+  return `${String(count)} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+function spellMinutes(minutes: number): string {
+  if (minutes < 60) return spell(minutes, "minute");
+  const hours = spell(Math.floor(minutes / 60), "hour");
+  return minutes % 60 === 0 ? hours : `${hours} ${spell(minutes % 60, "minute")}`;
+}
+
+function describeStart(
+  { startAt, isAllDay }: Pick<RsvpHorizonView, "startAt" | "isAllDay">,
+  { nowMs, useUtc }: Clock,
+): string {
+  const minutes = Math.ceil((startAt - nowMs) / MINUTE_MS);
+  if (!isAllDay && minutes < 120) return `In ${spellMinutes(minutes)}`;
+  const midnightsBetween = timeOnDay(startAt, {}, useUtc) - timeOnDay(nowMs, {}, useUtc);
+  const days = Math.round(midnightsBetween / DAY_MS);
+  if (days === 0) return `In ${spell(Math.round(minutes / 60), "hour")}`;
+  return days === 1 ? "Tomorrow" : `In ${spell(days, "day")}`;
+}
+
+/** How far away a meeting is, such as `In 45 minutes` or `Started 3 minutes ago`. */
+export function describeCountdown(
+  meeting: MeetingSpan & Pick<RsvpHorizonView, "isAllDay">,
+  clock: Clock,
+): string {
+  const phase = findMeetingPhase(meeting, clock.nowMs);
+  if (phase === "over") return "This is over";
+  if (phase !== "running") return describeStart(meeting, clock);
+  if (meeting.isAllDay) return "Now";
+  const minutes = Math.floor((clock.nowMs - meeting.startAt) / MINUTE_MS);
+  return minutes === 0 ? "Starting now" : `Started ${spellMinutes(minutes)} ago`;
+}
+
+/** Writes an hour of the day such as `10.25` as `10:15`. */
+export function formatHourOfDay(hour: number): string {
+  const minutes = Math.round(hour * 60);
+  const clockHours = String(Math.floor(minutes / 60) % 24).padStart(2, "0");
+  return `${clockHours}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** Says what a meeting runs into, or what that costs once it is too late to move it. */
+export function describeClash(
+  clash: NonNullable<RsvpHorizonView["clash"]>,
+  meeting: { readonly startHour: number; readonly endHour: number },
+  phase: MeetingPhase,
+): { readonly label?: string; readonly name: string; readonly detail: string } {
+  const { title, startHour, minutes } = clash;
+  const cutsOffTheEnd =
+    startHour > meeting.startHour && startHour + minutes / 60 >= meeting.endHour - 0.01;
+  if (phase !== "ahead" && cutsOffTheEnd) {
+    return {
+      name: title,
+      detail: `is at ${formatHourOfDay(startHour)}, so you leave ${String(minutes)} min early`,
+    };
+  }
+  return { label: "Runs into", name: title, detail: `by ${String(minutes)} min` };
+}

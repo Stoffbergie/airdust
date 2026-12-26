@@ -5,66 +5,61 @@ import type { CalendarEventView, RsvpHorizonView } from "@airdust/contracts";
 import {
   findOpenSlotHour,
   findOverlappingEvents,
+  isAllDayLike,
   isAttended,
   isSameOccurrence,
+  layoutCalendarDayEvents,
 } from "@airdust/shared/calendarLayout";
 import { findVideoCallUrl } from "@airdust/shared/calendarLinks";
 
+import { buildSenderVisual } from "../adapters/teams/teamsParser.ts";
 import { sliceEventByDay, startOfDay, toWallClock } from "./calendarDaySlices.ts";
 import { queryCalendarEvent } from "./CalendarQueries.ts";
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { toPlainDescription } from "./eventDescription.ts";
 import { formatHour, sqlGet } from "./queryRows.ts";
 
+const WINDOW_HOURS = 5;
+
 function describeClash(
   target: CalendarEventView,
   other: CalendarEventView | undefined,
-): Pick<RsvpHorizonView, "clash" | "overlapRange"> {
-  if (other === undefined || target.isCancelled) return {};
+): RsvpHorizonView["clash"] {
+  if (other === undefined || target.isCancelled) return undefined;
   const sharedMs = Math.min(target.endAt, other.endAt) - Math.max(target.startAt, other.startAt);
   return {
-    clash: {
-      title: other.title,
-      accountId: other.accountId,
-      calendarId: other.calendarId,
-      owningAccounts: other.owningAccounts,
-      minutes: Math.round(sharedMs / 60_000),
-    },
-    overlapRange: {
-      startHour: Math.max(target.startHour, other.startHour),
-      endHour: Math.min(
-        target.startHour + target.durationMinutes / 60,
-        other.startHour + other.durationMinutes / 60,
-      ),
-    },
+    title: other.title,
+    accountId: other.accountId,
+    calendarId: other.calendarId,
+    owningAccounts: other.owningAccounts,
+    startHour: other.startHour,
+    minutes: Math.round(sharedMs / 60_000),
   };
 }
 
+/** The meeting and everything else the reader goes to in the hours around it. */
 function buildHorizonLaneBlocks(
   dayEvents: ReadonlyArray<CalendarEventView>,
-  targetId: string,
-  windowStartHour: number,
-  windowEndHour: number,
-) {
-  return dayEvents
-    .filter(
-      (ev) =>
-        !ev.isAllDay &&
-        !ev.isCancelled &&
-        ev.startHour + ev.durationMinutes / 60 > windowStartHour &&
-        ev.startHour < windowEndHour,
-    )
-    .map((ev) => ({
-      id: ev.id,
-      title: ev.title,
-      detail: ev.detail,
-      startHour: ev.startHour,
-      durationMinutes: ev.durationMinutes,
-      calendarTone: ev.calendarId,
-      lane: ev.calendarId === "personal" ? ("personal" as const) : ("work" as const),
-      isTarget: ev.id === targetId,
-      past: ev.past,
-    }));
+  target: CalendarEventView,
+  window: { readonly startHour: number; readonly endHour: number },
+): RsvpHorizonView["laneBlocks"] {
+  const isShown = (ev: CalendarEventView) =>
+    !isAllDayLike(ev) &&
+    ev.startHour + ev.durationMinutes / 60 > window.startHour &&
+    ev.startHour < window.endHour;
+  const others = dayEvents.filter((ev) => ev.id !== target.id && isAttended(ev));
+  return [...layoutCalendarDayEvents(others), target].filter(isShown).map((ev) => ({
+    id: ev.id,
+    title: ev.title,
+    accountId: ev.accountId,
+    startHour: ev.startHour,
+    durationMinutes: ev.durationMinutes,
+    calendarId: ev.calendarId,
+    owningAccounts: ev.owningAccounts,
+    isTarget: ev.id === target.id,
+    row: ev.id === target.id ? 0 : ev.conflictColumn,
+    rowCount: ev.id === target.id ? 1 : ev.conflictColumns,
+  }));
 }
 
 function resolveSuggestedSlot(
@@ -95,8 +90,6 @@ function resolveSuggestedSlot(
     startHour: openHour,
     durationMinutes,
     label: `${formatHour(openHour)} – ${endLabel}`,
-    availabilitySource:
-      target.rsvpCapability === "teams_native" ? "teams_schedule" : "local_calendars",
   };
 }
 
@@ -107,17 +100,52 @@ function hoursIntoDay(eventStartMs: number, nowMs: number, useUtc: boolean): num
   return nowMs < eventStartMs ? -1 : 25;
 }
 
+function isOwnAddress(db: DatabaseSync, address: string): boolean {
+  return (
+    sqlGet(db, `SELECT 1 FROM accounts WHERE lower(address) = lower(?) LIMIT 1`, address) !==
+    undefined
+  );
+}
+
+/** Everyone in the meeting. Some calendars name the organiser only apart from the attendees. */
+function listAttendees(
+  db: DatabaseSync,
+  { attendees, organizerName, organizerEmail = "" }: CalendarEventView,
+): RsvpHorizonView["attendees"] {
+  const name = organizerName ?? organizerEmail;
+  const isListed = attendees.some((person) =>
+    organizerEmail === ""
+      ? person.name === name
+      : person.email.toLowerCase() === organizerEmail.toLowerCase(),
+  );
+  if (name === "" || isListed || isOwnAddress(db, organizerEmail)) return attendees;
+  const organizer = {
+    name,
+    email: organizerEmail,
+    ...buildSenderVisual(name),
+    role: "Organizer",
+    responseStatus: "accepted" as const,
+  };
+  return [organizer, ...attendees];
+}
+
 function buildHorizonContext(
   target: CalendarEventView,
   dayEvents: ReadonlyArray<CalendarEventView>,
   nowMs: number,
   useUtc: boolean,
-): RsvpHorizonView {
+): Omit<RsvpHorizonView, "attendees"> {
   const conflict = findOverlappingEvents(target, dayEvents)[0];
-  const windowStartHour = Math.min(20, Math.max(0, Math.floor(target.startHour) - 1));
+  const windowStartHour = Math.min(
+    24 - WINDOW_HOURS,
+    Math.max(0, Math.floor(target.startHour) - 1),
+  );
   const windowEndHour = Math.min(
     24,
-    Math.max(windowStartHour + 4, Math.ceil(target.startHour + target.durationMinutes / 60)),
+    Math.max(
+      windowStartHour + WINDOW_HOURS,
+      Math.ceil(target.startHour + target.durationMinutes / 60),
+    ),
   );
   const nowHour = hoursIntoDay(target.startAt, nowMs, useUtc);
   const suggestedSlot =
@@ -129,25 +157,26 @@ function buildHorizonContext(
   return {
     inviteId: target.inviteId ?? target.id,
     eventId: target.id,
-    dayLabel: target.dayLabel,
-    dayNum: String(target.dayOfMonth),
     title: target.title,
     subtitle: `${target.dayLabel}, ${String(target.dayOfMonth)} ${monthLabel} · ${target.timeRange} · ${target.calendarLabel}${target.isRecurring ? " · Repeats" : ""} · Organized by ${target.organizerName ?? "Organizer"}`,
+    startAt: target.startAt,
+    endAt: target.endAt,
+    isAllDay: isAllDayLike(target),
+    timeRange: target.timeRange,
     description: toPlainDescription(target.description),
     rsvpStatus: target.rsvpStatus,
-    proposedSlotLabel: target.proposedSlotLabel,
     rsvpCapability: target.rsvpCapability,
-    organizerName: target.organizerName ?? "Organizer",
-    organizerEmail: target.organizerEmail ?? "",
+    organizerName: target.organizerName,
+    organizerEmail: target.organizerEmail,
     linkedThreadId: target.linkedThreadId,
     windowStartHour,
     windowEndHour,
-    nowHour,
-    nowLabel: formatHour(toWallClock(nowMs, useUtc).hour),
-    ...describeClash(target, conflict),
+    clash: describeClash(target, conflict),
     suggestedSlot,
-    laneBlocks: buildHorizonLaneBlocks(dayEvents, target.id, windowStartHour, windowEndHour),
-    attendees: target.attendees,
+    laneBlocks: buildHorizonLaneBlocks(dayEvents, target, {
+      startHour: windowStartHour,
+      endHour: windowEndHour,
+    }),
   };
 }
 
@@ -184,6 +213,7 @@ export function queryRsvpHorizon(
   const others = sameDay.filter((ev) => !isSameOccurrence(ev, event));
   return {
     ...buildHorizonContext(target, [...others, target], nowMs, useUtc),
+    attendees: listAttendees(db, target),
     inviteId,
     joinUrl:
       findVideoCallUrl({ ...target, joinUrl: target.joinUrl ?? copy?.joinUrl }) ??
