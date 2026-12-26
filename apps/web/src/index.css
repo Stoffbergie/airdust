@@ -4,6 +4,7 @@
 @import "tailwindcss";
 @import "./notes.css";
 @import "./first-run.css";
+@import "./first-run-finish.css";
 
 :root {
   color-scheme: light;

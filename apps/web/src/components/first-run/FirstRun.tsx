@@ -5,7 +5,10 @@ import { useState } from "react";
 import type { FirstRunStep } from "../../lib/firstRun.ts";
 import type { useAirdustWorkspace } from "../../lib/useAirdustWorkspace.ts";
 import { useFirstRunSteps } from "../../lib/useFirstRunSteps.ts";
+import { FirstRunAllClear } from "./FirstRunAllClear.tsx";
+import { FirstRunBringing } from "./FirstRunBringing.tsx";
 import { FirstRunCalendar } from "./FirstRunCalendar.tsx";
+import { FirstRunLook } from "./FirstRunLook.tsx";
 import { FirstRunMac } from "./FirstRunMac.tsx";
 import { FirstRunSky } from "./FirstRunSky.tsx";
 import { FirstRunSources } from "./FirstRunSources.tsx";
@@ -16,18 +19,24 @@ type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
 const STEP_COUNT = 5;
 const PLACES: Readonly<
-  Record<FirstRunStep, { readonly dot: number; readonly lift: number | undefined }>
+  Record<
+    FirstRunStep,
+    { readonly dot: number; readonly lift: number | undefined; readonly isMorning?: boolean }
+  >
 > = {
   welcome: { dot: 0, lift: undefined },
   mac: { dot: 1, lift: 0 },
   switch: { dot: 1, lift: 0.06 },
   calendar: { dot: 2, lift: 0.18 },
   found: { dot: 3, lift: 0.34 },
+  look: { dot: 4, lift: 0.48 },
+  sync: { dot: 5, lift: 0.7 },
+  clear: { dot: 0, lift: 1, isMorning: true },
 };
 
 interface FirstRunProps {
   readonly ws: Workspace;
-  /** Completes onboarding once the person has chosen what to bring in. */
+  /** Completes onboarding once the person opens their inbox. */
   readonly onDone: () => void;
 }
 
@@ -63,7 +72,7 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
   return (
     <Dialog open>
       <DialogContent className="first-run">
-        <FirstRunSky lift={place.lift} />
+        <FirstRunSky lift={place.lift} isMorning={place.isMorning} />
         <div className="airdust-drag-region absolute inset-x-0 top-0 h-[52px]" />
         <div key={step} ref={focusMainButton}>
           {step === "welcome" && <FirstRunWelcome onStart={() => go("mac")} />}
@@ -94,7 +103,10 @@ export function FirstRun({ ws, onDone }: FirstRunProps) {
               onContinue={() => go("found")}
             />
           )}
-          {step === "found" && <FirstRunSources ws={ws} onContinue={onDone} />}
+          {step === "found" && <FirstRunSources ws={ws} onContinue={() => go("look")} />}
+          {step === "look" && <FirstRunLook ws={ws} onContinue={() => go("sync")} />}
+          {step === "sync" && <FirstRunBringing ws={ws} onDone={() => go("clear")} />}
+          {step === "clear" && <FirstRunAllClear ws={ws} onDone={onDone} />}
         </div>
         {goBack !== undefined && (
           <button
