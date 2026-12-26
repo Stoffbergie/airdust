@@ -1,6 +1,11 @@
 import { prepareForward } from "../outbox/forwardMail.ts";
 import { readMailSignature, signMail } from "../outbox/mailSignature.ts";
-import { keepOutgoingFiles, requireOutgoingFiles } from "../outbox/outgoingFiles.ts";
+import {
+  copyRecentFile,
+  keepOutgoingFiles,
+  listRecentFiles,
+  requireOutgoingFiles,
+} from "../outbox/outgoingFiles.ts";
 import { queryMailMessageWithReplyTargets } from "../outbox/replyContext.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
@@ -45,6 +50,13 @@ export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
     keepOutgoingFiles(ctx.dataDir, ids);
     return { ok: true };
   },
+  "mail.listRecentFiles": (ctx, p) =>
+    listRecentFiles(ctx.store, ctx.dataDir, resolveMailAccount(ctx.store, p).accountId),
+  "mail.attachRecentFile": (ctx, p) =>
+    copyRecentFile(ctx.store, ctx.dataDir, {
+      accountId: resolveMailAccount(ctx.store, p).accountId,
+      fileId: str(p, "fileId"),
+    }),
   "mail.stageReply": (ctx, p) => {
     const inboxId = str(p, "inboxId");
     const { bcc, ...withoutBcc } = p;

@@ -2,7 +2,7 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useRef } from "reac
 
 import type { WrittenText } from "@airdust/contracts";
 
-import { fileDropHandlers } from "../lib/outgoingFiles.ts";
+import { fileDropHandlers, type PickedFile } from "../lib/outgoingFiles.ts";
 import { useKeptFocus } from "../lib/useKeptFocus.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { insertLine } from "../lib/writtenEditing.ts";
@@ -17,7 +17,7 @@ export type SendKey = "enter" | "modifier-enter";
 export interface ComposerFiles {
   readonly attached: ReadonlyArray<AttachedFileItem>;
   readonly isAttaching: boolean;
-  readonly onAttach: (files: ReadonlyArray<File>) => void;
+  readonly onAttach: (files: ReadonlyArray<PickedFile>) => void;
   readonly onChange: (files: ReadonlyArray<AttachedFileItem>) => void;
 }
 
@@ -29,6 +29,8 @@ export interface MessageComposerProps {
   readonly placeholder: string;
   readonly written: WrittenText;
   readonly onChange: (written: WrittenText) => void;
+  /** The account it goes out from. */
+  readonly accountId: string | undefined;
   readonly sendKey: SendKey;
   readonly allowSend: boolean;
   readonly canSend: boolean;
@@ -98,6 +100,7 @@ export function MessageComposer(props: MessageComposerProps) {
         boxRef={boxRef}
         allowSend={props.allowSend}
         canSend={props.canSend}
+        accountId={props.accountId}
         onAttachFiles={files?.onAttach}
         onEnableSend={props.onEnableSend}
         onSend={props.onSend}

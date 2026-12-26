@@ -2,14 +2,32 @@
 import { toast } from "@ui-sdk/react/toast";
 import type { ClipboardEvent, DragEvent, SyntheticEvent } from "react";
 
-import type { DaemonRpcEnvelope } from "@airdust/client-runtime/daemonClient";
+import { callDaemonRpc, type DaemonRpcEnvelope } from "@airdust/client-runtime/daemonClient";
 
 import { isDraftSending, readUploads, setUploads } from "./draftActivity.ts";
 import type { AttachedFileItem } from "./workspaceTypes.ts";
 
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 
-async function uploadFile(file: File): Promise<AttachedFileItem> {
+/** A file that was sent from this account before. */
+export interface RecentFile extends AttachedFileItem {
+  readonly accountId: string;
+}
+
+/** A file from this Mac, or one that was sent before. */
+export type PickedFile = File | RecentFile;
+
+function readSize(file: PickedFile): number {
+  return file instanceof File ? file.size : file.sizeBytes;
+}
+
+async function saveFile(file: PickedFile): Promise<AttachedFileItem> {
+  if (!(file instanceof File)) {
+    return callDaemonRpc<AttachedFileItem>("mail.attachRecentFile", {
+      accountId: file.accountId,
+      fileId: file.id,
+    });
+  }
   const response = await fetch(`/api/outgoing-files?name=${encodeURIComponent(file.name)}`, {
     method: "POST",
     headers: { "content-type": file.type || "application/octet-stream" },
@@ -61,7 +79,7 @@ export function fileDropHandlers(onFiles: (files: ReadonlyArray<File>) => void) 
  */
 export async function attachFiles(
   draft: { readonly id: string; readonly attachments: ReadonlyArray<AttachedFileItem> },
-  picked: ReadonlyArray<File>,
+  picked: ReadonlyArray<PickedFile>,
   actions: {
     readonly keepDraft: () => void;
     readonly addFiles: (files: ReadonlyArray<AttachedFileItem>) => void;
@@ -69,17 +87,14 @@ export async function attachFiles(
 ): Promise<void> {
   if (picked.length === 0 || isDraftSending(draft.id)) return;
   const waiting = [...readUploads(draft.id), ...picked];
-  const sizes = [
-    ...waiting.map((file) => file.size),
-    ...draft.attachments.map((file) => file.sizeBytes),
-  ];
+  const sizes = [...waiting.map(readSize), ...draft.attachments.map((file) => file.sizeBytes)];
   if (sizes.reduce((sum, size) => sum + size, 0) > MAX_TOTAL_BYTES) {
     toast("Attachments can be 20 MB together at most");
     return;
   }
   setUploads(draft.id, waiting);
   actions.keepDraft();
-  const uploads = await Promise.allSettled(picked.map(uploadFile));
+  const uploads = await Promise.allSettled(picked.map(saveFile));
   actions.addFiles(
     uploads.flatMap((upload) => (upload.status === "fulfilled" ? upload.value : [])),
   );

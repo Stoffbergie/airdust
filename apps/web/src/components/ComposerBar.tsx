@@ -1,8 +1,10 @@
-import { ArrowUp, Bold, Italic, List, type LucideIcon, Plus, Underline } from "lucide-react";
-import { type RefObject, useRef } from "react";
+import { ArrowUp, Bold, Italic, List, type LucideIcon, Underline } from "lucide-react";
+import type { RefObject } from "react";
 
+import type { PickedFile } from "../lib/outgoingFiles.ts";
 import { useActiveFormats } from "../lib/useActiveFormats.ts";
 import { type TextFormat, toggleFormat } from "../lib/writtenEditing.ts";
+import { ComposerAttachMenu } from "./ComposerAttachMenu.tsx";
 import { ComposerLinkTool } from "./ComposerLinkTool.tsx";
 import { ComposerTool } from "./ComposerTool.tsx";
 
@@ -23,33 +25,11 @@ export interface ComposerBarProps {
   readonly boxRef: RefObject<HTMLElement | null>;
   readonly allowSend: boolean;
   readonly canSend: boolean;
-  readonly onAttachFiles?: ((files: ReadonlyArray<File>) => void) | undefined;
+  /** The account the message goes out from, whose files can be sent again. */
+  readonly accountId: string | undefined;
+  readonly onAttachFiles?: ((files: ReadonlyArray<PickedFile>) => void) | undefined;
   readonly onEnableSend?: (() => void) | undefined;
   readonly onSend: () => void;
-}
-
-function AttachTool({ onFiles }: { readonly onFiles: (files: ReadonlyArray<File>) => void }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <ComposerTool
-        label="Attach"
-        icon={Plus}
-        isActive={false}
-        onClick={() => inputRef.current?.click()}
-      />
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(event) => {
-          onFiles([...(event.target.files ?? [])]);
-          event.target.value = "";
-        }}
-      />
-    </>
-  );
 }
 
 function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onSend">) {
@@ -77,7 +57,9 @@ export function ComposerBar(props: ComposerBarProps) {
       aria-label="Message tools"
       className="flex flex-wrap items-center gap-0.5 px-2 pb-2"
     >
-      {onAttachFiles !== undefined && <AttachTool onFiles={onAttachFiles} />}
+      {onAttachFiles !== undefined && (
+        <ComposerAttachMenu boxRef={boxRef} accountId={props.accountId} onAttach={onAttachFiles} />
+      )}
       {hasInsertTools && (
         <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
       )}
