@@ -8,7 +8,7 @@ import { toPlainText } from "@airdust/shared/writtenText";
 
 import { type CalendarPart, describeCalendarPart, toInviteFile } from "./mailCalendarPart.ts";
 import type { OriginalMail } from "./originalMail.ts";
-import { renderWrittenMailHtml } from "./writtenMailHtml.ts";
+import { renderWrittenMailHtml, stripBccMentions } from "./writtenMailHtml.ts";
 
 const ENCODED_WORD_BYTES = 39;
 const FILE_NAME_LINE_BYTES = 255;
@@ -118,13 +118,23 @@ function foldBase64(b64: string): string {
 
 const toBase64Lines = (text: string) => foldBase64(Buffer.from(text, "utf8").toString("base64"));
 
-function buildBodyParts({ bodyText, written, original, calendar }: Rfc822MessageInput): {
+function buildBodyParts({
+  bodyText,
+  written,
+  to,
+  cc,
+  bcc,
+  original,
+  calendar,
+}: Rfc822MessageInput): {
   readonly contentTypeHeader: string;
   readonly body: string;
 } {
-  const ownText = written === undefined ? bodyText : toPlainText(written, { withAddresses: true });
+  const safeWritten = stripBccMentions(written, to, cc, bcc);
+  const ownText =
+    safeWritten === undefined ? bodyText : toPlainText(safeWritten, { withAddresses: true });
   const plainText = [ownText, original?.text ?? ""].filter((text) => text !== "").join("\n\n");
-  const renderedHtml = renderWrittenMailHtml(written ?? readMarkdown(bodyText), original?.html);
+  const renderedHtml = renderWrittenMailHtml(safeWritten ?? readMarkdown(bodyText), original?.html);
   const calendarPart = calendar === undefined ? [] : [describeCalendarPart(calendar)];
   if (renderedHtml === null && calendar === undefined) {
     return {

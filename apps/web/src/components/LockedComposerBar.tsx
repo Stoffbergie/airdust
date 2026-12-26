@@ -8,16 +8,23 @@ import { CHAT_COLUMN } from "../lib/chatColumn.ts";
 import { useIsAttaching, useIsSending } from "../lib/draftActivity.ts";
 import { hasWords, readDraftText, toDraftText } from "../lib/draftText.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
+import type { MentionSource } from "../lib/mentions.ts";
 import {
   type AcceptedFiles,
   attachFiles,
   keepAccepted,
   type PickedFile,
 } from "../lib/outgoingFiles.ts";
-import { listPeople, resolveReplyPeople, warnMissingRecipient } from "../lib/replyPeople.ts";
+import {
+  listMentionable,
+  listPeople,
+  resolveReplyPeople,
+  warnMissingRecipient,
+} from "../lib/replyPeople.ts";
 import {
   isTied,
   keepAnsweredMessage,
+  type MailPeople,
   newDraftId,
   releaseEmptyReply,
   type SavedReply,
@@ -38,10 +45,14 @@ import { ReplyPeople } from "./ReplyPeople.tsx";
 const CHAT_LAYOUT = `pt-2 pb-5 ${CHAT_COLUMN}`;
 const MAIL_LAYOUT = "mx-auto w-full max-w-[740px] px-6 pt-2 pb-5";
 
+const NO_CONTACTS: ReadonlyArray<ContactSuggestionView> = [];
+
 interface LockedComposerBarProps {
   readonly isChat?: boolean | undefined;
   /** Where the box stands, when that is not the column of a conversation. */
   readonly column?: string | undefined;
+  /** The chat it is in, whose people the text can name. */
+  readonly channelId?: string | undefined;
   readonly draftKey: string;
   /** Names the box for screen readers, such as "Message Annelie". */
   readonly label: string;
@@ -103,6 +114,15 @@ function useReplyDraft(
     );
   };
   return { saved, submitting, isAttaching, updateReply, handleFiles };
+}
+
+/** Whom the text can name: who is in the chat, or who gets the reply. */
+function findMentionable(
+  { channelId, contacts = NO_CONTACTS, lockedAccount }: LockedComposerBarProps,
+  people: MailPeople | undefined,
+): MentionSource {
+  if (channelId !== undefined) return { channelId };
+  return { people: people === undefined ? [] : listMentionable(people, contacts, lockedAccount) };
 }
 
 /**
@@ -172,6 +192,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
     () => readDraftText({ text, written: saved.written }, isChat ? "plain" : "markdown"),
     [text, saved.written, isChat],
   );
+  const { contacts = NO_CONTACTS } = props;
   const hasContent = hasWords(written) || attachments.length > 0;
   const isForNobody =
     people !== undefined && listPeople(people.to, people.cc, people.bcc).length === 0;
@@ -219,6 +240,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
         written={written}
         onChange={(next) => updateReply(toDraftText(next))}
         accountId={props.accountId}
+        mentionable={findMentionable(props, people)}
         sendKey={isChat ? "enter" : "modifier-enter"}
         allowSend={props.allowSend}
         canSend={canSubmit}
@@ -234,7 +256,7 @@ export function LockedComposerBar(props: LockedComposerBarProps) {
                 targets={replyTargets}
                 reply={saved}
                 lockedAccount={props.lockedAccount}
-                contacts={props.contacts ?? []}
+                contacts={contacts}
                 isSending={submitting}
                 canFollowNewest={props.canFollowNewest ?? true}
                 onOpenLines={() =>
