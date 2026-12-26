@@ -17,6 +17,7 @@ interface SegmentedTabsProps<T extends string> {
   readonly size?: "sm" | "md";
 }
 
+/** Two to four choices side by side where exactly one holds, like Light or Dark. */
 export function SegmentedTabs<T extends string>({
   value,
   onChange,
@@ -24,10 +25,8 @@ export function SegmentedTabs<T extends string>({
   ariaLabel,
   size = "md",
 }: SegmentedTabsProps<T>) {
-  const itemClass =
-    size === "sm"
-      ? "relative z-[1] h-[22px] shrink-0 whitespace-nowrap cursor-pointer rounded-[6px] px-2.5 text-[12px] font-medium text-ink-secondary transition-colors data-[checked]:font-semibold data-[checked]:text-ink"
-      : "relative z-[1] h-[26px] shrink-0 whitespace-nowrap cursor-pointer rounded-[6px] px-3 text-[12.5px] font-medium text-ink-secondary transition-colors data-[checked]:font-semibold data-[checked]:text-ink";
+  const sizeClass =
+    size === "sm" ? "h-[24px] px-2.5 text-[12.5px]" : "h-[30px] px-[13px] text-[13.5px]";
 
   return (
     <SegmentedControl
@@ -38,11 +37,15 @@ export function SegmentedTabs<T extends string>({
         }
       }}
       aria-label={ariaLabel}
-      className="relative inline-flex shrink-0 items-center gap-0.5 rounded-[8px] bg-[var(--composer-seg-track)] p-0.5"
+      className="relative inline-flex shrink-0 items-center gap-0.5 rounded-[12px] bg-soft p-[3px]"
     >
       <SegmentedControlIndicator className="airdust-segmented-indicator" />
       {options.map((option) => (
-        <SegmentedControlItem key={option.value} value={option.value} className={itemClass}>
+        <SegmentedControlItem
+          key={option.value}
+          value={option.value}
+          className={`relative z-[1] shrink-0 cursor-pointer rounded-[9px] font-medium whitespace-nowrap text-ink-secondary transition-colors hover:text-ink data-[checked]:font-semibold data-[checked]:text-ink ${sizeClass}`}
+        >
           {option.label}
         </SegmentedControlItem>
       ))}

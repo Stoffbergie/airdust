@@ -1,34 +1,22 @@
-import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
-/** One entry in a floating `ContextMenu`. */
-export type ContextMenuEntry =
-  | { readonly type: "separator"; readonly id: string }
-  | { readonly type: "label"; readonly id: string; readonly label: string }
-  | {
-      readonly type: "item";
-      readonly id: string;
-      readonly label: string;
-      readonly icon?: ReactNode | undefined;
-      readonly count?: number | undefined;
-      readonly danger?: boolean | undefined;
-      readonly onSelect: () => void;
-    };
+import { type MenuEntry, MenuItemContent, menuRowClass } from "./menu-entry.tsx";
 
 interface ContextMenuProps {
   readonly x: number;
   readonly y: number;
   readonly ariaLabel: string;
-  readonly items: ReadonlyArray<ContextMenuEntry>;
+  readonly items: ReadonlyArray<MenuEntry>;
   readonly onClose: () => void;
 }
 
 const MENU_WIDTH = 208;
-const MAX_ROW_HEIGHT = 31;
+const MAX_ROW_HEIGHT = 32;
 
 function moveMenuFocus(container: HTMLElement | null, step: number | "first" | "last"): void {
   if (container === null) return;
-  const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+  const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]'));
   if (buttons.length === 0) return;
   if (step === "first") {
     buttons[0]?.focus();
@@ -51,19 +39,33 @@ function returnFocus(opener: Element | null): void {
   });
 }
 
+/** Lets a press beside a menu close it, without also pressing what is under the pointer. */
+function ignoreClickOfThisPress(): void {
+  const ignore = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const stopIgnoring = () => {
+    window.setTimeout(() => window.removeEventListener("click", ignore, true));
+  };
+  window.addEventListener("click", ignore, true);
+  window.addEventListener("pointerup", stopIgnoring, { capture: true, once: true });
+  window.addEventListener("pointercancel", stopIgnoring, { capture: true, once: true });
+}
+
 function ContextMenuRow({
   entry,
   onClose,
 }: {
-  readonly entry: ContextMenuEntry;
+  readonly entry: MenuEntry;
   readonly onClose: () => void;
 }) {
   if (entry.type === "separator") {
-    return <hr className="my-1 border-0 border-t border-hairline" />;
+    return <hr className="mx-[9px] my-1 border-0 border-t border-hairline" />;
   }
   if (entry.type === "label") {
     return (
-      <div className="truncate px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-ink-muted">
+      <div className="truncate px-[9px] pt-1.5 pb-1 text-[12px] font-medium text-ink-muted">
         {entry.label}
       </div>
     );
@@ -71,31 +73,21 @@ function ContextMenuRow({
   return (
     <button
       type="button"
-      role="menuitem"
+      role={entry.isChosen === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={entry.isChosen}
       onClick={() => {
         entry.onSelect();
         onClose();
       }}
-      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus-visible:bg-surface-selected ${
-        entry.danger
-          ? "text-danger hover:bg-danger-soft"
-          : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
-      }`}
+      onPointerMove={(event) => event.currentTarget.focus({ preventScroll: true })}
+      className={`h-8 gap-[9px] rounded-[7px] px-[9px] text-[13px] ${menuRowClass(entry)}`}
     >
-      <span className="inline-flex min-w-0 items-center gap-2">
-        {entry.icon !== undefined && <span className="shrink-0 opacity-75">{entry.icon}</span>}
-        <span className="truncate">{entry.label}</span>
-      </span>
-      {entry.count !== undefined && entry.count > 0 && (
-        <span className="shrink-0 text-[11px] text-ink-muted tabular-nums">
-          {String(entry.count)}
-        </span>
-      )}
+      <MenuItemContent entry={entry} />
     </button>
   );
 }
 
-/** Viewport-clamped, portaled floating context menu with full keyboard navigation. */
+/** The menu of a right click, at the pointer. For a button, use `PopMenu` with the same entries. */
 export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
@@ -112,7 +104,9 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
       const target = event.target as Node;
       const opener = openerRef.current;
       const togglesMenu = opener?.ariaHasPopup === "menu" && opener.contains(target);
-      if (menuRef.current?.contains(target) === false && !togglesMenu) onCloseRef.current();
+      if (menuRef.current?.contains(target) !== false || togglesMenu) return;
+      if (event.button === 0) ignoreClickOfThisPress();
+      onCloseRef.current();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -172,7 +166,7 @@ export function ContextMenu({ x, y, ariaLabel, items, onClose }: ContextMenuProp
         width: `${String(MENU_WIDTH)}px`,
         maxHeight: `calc(100vh - ${String(clampedY + 8)}px)`,
       }}
-      className="airdust-no-drag fixed z-50 overflow-y-auto rounded-[10px] border border-hairline bg-[var(--sheet-canvas)] p-1.5 text-ink shadow-[var(--shadow-popover)]"
+      className="airdust-no-drag airdust-popover-enter airdust-pop fixed z-50 overflow-y-auto p-[5px] outline-none"
     >
       {items.map((entry) => (
         <ContextMenuRow

@@ -1,0 +1,96 @@
+import {
+  Menu,
+  MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@ui-sdk/react/menu";
+import type { ReactElement } from "react";
+
+import { type MenuEntry, MenuItemContent, menuRowClass } from "./menu-entry.tsx";
+
+function PopMenuRow({ entry }: { readonly entry: MenuEntry }) {
+  if (entry.type === "separator") {
+    return <MenuSeparator className="mx-2.5 my-1.5 h-px bg-hairline" />;
+  }
+  if (entry.type === "label") {
+    return (
+      <MenuGroupLabel className="truncate px-2.5 pt-1.5 pb-1 text-[12.5px] text-ink-muted">
+        {entry.label}
+      </MenuGroupLabel>
+    );
+  }
+  const className = `gap-3 rounded-[9px] px-2.5 py-2 text-[14px] leading-[19px] ${menuRowClass(entry)}`;
+  if (entry.isChosen !== undefined) {
+    return (
+      <MenuRadioItem value={entry.id} label={entry.label} closeOnSelect className={className}>
+        <MenuItemContent entry={entry} />
+      </MenuRadioItem>
+    );
+  }
+  return (
+    <MenuItem value={entry.id} label={entry.label} onSelect={entry.onSelect} className={className}>
+      <MenuItemContent entry={entry} />
+    </MenuItem>
+  );
+}
+
+/** Splits the entries at each label, because a label names the group it stands in. */
+function groupByLabel(items: ReadonlyArray<MenuEntry>): Array<Array<MenuEntry>> {
+  const groups: Array<Array<MenuEntry>> = [];
+  for (const entry of items) {
+    const group = groups.at(-1);
+    if (group === undefined || entry.type === "label") groups.push([entry]);
+    else group.push(entry);
+  }
+  return groups;
+}
+
+/** A label with the entries under it. The choices among them are one set, where one holds. */
+function PopMenuGroup({ entries }: { readonly entries: ReadonlyArray<MenuEntry> }) {
+  const items = entries.filter((entry) => entry.type === "item");
+  const rows = entries.map((entry) => <PopMenuRow key={entry.id} entry={entry} />);
+  if (items.every((item) => item.isChosen === undefined)) return <MenuGroup>{rows}</MenuGroup>;
+  return (
+    <MenuRadioGroup
+      value={items.find((item) => item.isChosen)?.id ?? null}
+      onValueChange={(id) => items.find((item) => item.id === id)?.onSelect()}
+    >
+      {rows}
+    </MenuRadioGroup>
+  );
+}
+
+/** A menu that opens from a button. For a right click, use `ContextMenu` with the same entries. */
+export function PopMenu(props: {
+  readonly label: string;
+  /** The button itself. It gets the click, the keys and `aria-expanded`. */
+  readonly trigger: ReactElement;
+  readonly items: ReadonlyArray<MenuEntry>;
+  readonly side?: "top" | "bottom";
+  readonly align?: "start" | "end";
+  readonly widthClass?: string;
+}) {
+  const { side = "bottom", align = "end", widthClass = "w-[236px]" } = props;
+  return (
+    <Menu modal={false}>
+      <MenuTrigger render={props.trigger} />
+      <MenuContent
+        aria-label={props.label}
+        side={side}
+        align={align}
+        sideOffset={8}
+        collisionPadding={8}
+        className={`airdust-no-drag airdust-popover-enter airdust-pop z-[70] overflow-y-auto p-1.5 outline-none ${widthClass}`}
+      >
+        {groupByLabel(props.items).map((group) => (
+          <PopMenuGroup key={group[0]?.id} entries={group} />
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+}

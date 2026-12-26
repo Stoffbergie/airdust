@@ -1,3 +1,4 @@
+import { AlignLeft, CalendarDays, Clock, MapPin } from "lucide-react";
 import { useState } from "react";
 
 import { buildEventChange, buildNewEvent } from "../lib/calendarEventDraft.ts";
@@ -15,12 +16,10 @@ import type {
   CalendarEventMutationInput,
 } from "../lib/workspaceTypes.ts";
 import { ActionButton } from "./ui/action-button.tsx";
-import { CheckBox } from "./ui/check-box.tsx";
-import { CustomSelect } from "./ui/custom-select.tsx";
-import { OverlayShell } from "./ui/overlay-shell.tsx";
-
-const FIELD_CLASS =
-  "min-w-0 rounded-[7px] border border-hairline-strong bg-surface-subtle px-2 py-1.5 text-[12.5px] text-ink tabular-nums";
+import { FieldInput, FieldRow } from "./ui/field-row.tsx";
+import { PaneDialog, PaneTitleInput } from "./ui/pane-dialog.tsx";
+import { SoftChoices } from "./ui/soft-choices.tsx";
+import { ToggleSwitch } from "./ui/toggle-switch.tsx";
 
 const DATE_LIMITS = { min: "1000-01-01", max: "9999-12-31" };
 
@@ -29,7 +28,6 @@ function DateOrTimeInput(props: {
   readonly type: "date" | "time";
   readonly label: string;
   readonly value: string;
-  readonly widthClass: string;
   readonly onChange: (value: string) => void;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
@@ -37,7 +35,8 @@ function DateOrTimeInput(props: {
     if (field.validity.valid) setTyped(null);
   };
   return (
-    <input
+    <FieldInput
+      fill="soft"
       type={props.type}
       aria-label={props.label}
       required
@@ -51,12 +50,12 @@ function DateOrTimeInput(props: {
       onKeyDown={({ key, currentTarget }) => {
         if (key === "Enter") finishTyping(currentTarget);
       }}
-      className={`${FIELD_CLASS} ${props.widthClass}`}
+      className="w-auto shrink-0"
     />
   );
 }
 
-function DateTimeRow(props: {
+function DateTimeFields(props: {
   readonly label: string;
   readonly dateKey: string;
   readonly time: string;
@@ -64,13 +63,11 @@ function DateTimeRow(props: {
   readonly onChange: (next: { readonly dateKey: string; readonly time: string }) => void;
 }) {
   return (
-    <div className="flex items-center gap-2 text-[12.5px] text-ink-muted">
-      <span className="w-[52px] shrink-0">{props.label}</span>
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       <DateOrTimeInput
         type="date"
         label={`${props.label} date`}
         value={props.dateKey}
-        widthClass="flex-1"
         onChange={(dateKey) => props.onChange({ dateKey, time: props.time })}
       />
       {!props.isAllDay && (
@@ -78,11 +75,10 @@ function DateTimeRow(props: {
           type="time"
           label={`${props.label} time`}
           value={props.time}
-          widthClass="w-[116px]"
           onChange={(time) => props.onChange({ dateKey: props.dateKey, time })}
         />
       )}
-    </div>
+    </span>
   );
 }
 
@@ -101,35 +97,39 @@ function ScheduleFields(props: {
   const { times, useUtc, onChange } = props;
   const shown = toEventTimeFields(times, useUtc);
   return (
-    <div className="space-y-2">
-      <DateTimeRow
+    <FieldRow icon={<Clock size={18} strokeWidth={1.6} />}>
+      <DateTimeFields
         label="Starts"
         dateKey={shown.startDateKey}
         time={shown.startTime}
         isAllDay={times.isAllDay}
         onChange={(next) => onChange(moveEventStart(times, next, useUtc))}
       />
-      <DateTimeRow
-        label="Ends"
-        dateKey={shown.endDateKey}
-        time={shown.endTime}
-        isAllDay={times.isAllDay}
-        onChange={(next) => onChange(moveEventEnd(times, next, useUtc))}
-      />
-      <div className="flex items-center gap-2 pl-[60px] text-[12.5px] text-ink">
-        <CheckBox
+      <span className="ml-auto flex h-9 items-center gap-2 text-[14px] text-ink">
+        <span aria-hidden="true">All day</span>
+        <ToggleSwitch
+          size="sm"
           checked={times.isAllDay}
-          onChange={() => onChange({ ...times, isAllDay: !times.isAllDay })}
+          onChange={(isAllDay) => onChange({ ...times, isAllDay })}
           label="All day"
         />
-        <span aria-hidden="true">All day</span>
-      </div>
+      </span>
+      <span className="inline-flex w-full items-center gap-1.5">
+        <span className="pr-1 text-[14px] text-ink-muted">to</span>
+        <DateTimeFields
+          label="Ends"
+          dateKey={shown.endDateKey}
+          time={shown.endTime}
+          isAllDay={times.isAllDay}
+          onChange={(next) => onChange(moveEventEnd(times, next, useUtc))}
+        />
+      </span>
       {props.endsBeforeStart && (
-        <p role="alert" className="pl-[60px] text-[12px] text-danger">
+        <p role="alert" className="w-full text-[13px] text-danger">
           The event ends before it starts.
         </p>
       )}
-    </div>
+    </FieldRow>
   );
 }
 
@@ -154,24 +154,24 @@ function CalendarRow(props: {
 }) {
   const { target } = props;
   return (
-    <div className="flex items-center gap-2 text-[12.5px] text-ink-muted">
-      <span className="w-[52px] shrink-0">Calendar</span>
+    <FieldRow icon={<CalendarDays size={18} strokeWidth={1.6} />}>
       {target.kind === "existing" ? (
-        <span className="truncate text-ink">{target.event.calendarLabel || "Calendar"}</span>
+        <span className="truncate px-1 text-[14px] text-ink">
+          {target.event.calendarLabel || "Calendar"}
+        </span>
       ) : (
-        <CustomSelect
-          ariaLabel="Calendar"
-          className="min-w-0 flex-1"
-          value={props.accountId}
-          onChange={props.onChange}
+        <SoftChoices
+          label="Calendar"
+          value={props.accountId === "" ? null : props.accountId}
           options={target.calendars.map((calendar) => ({
-            value: calendar.id,
-            label: nameCalendar(calendar),
-            colorDot: calendar.color,
+            id: calendar.id,
+            name: nameCalendar(calendar),
+            dotColor: calendar.color,
           }))}
+          onChange={props.onChange}
         />
       )}
-    </div>
+    </FieldRow>
   );
 }
 
@@ -183,24 +183,25 @@ function PlaceAndNotesFields(props: {
 }) {
   return (
     <>
-      <label className="flex items-center gap-2 text-[12.5px] text-ink-muted">
-        <span className="w-[52px] shrink-0">Location</span>
-        <input
+      <FieldRow icon={<MapPin size={18} strokeWidth={1.6} />}>
+        <FieldInput
           type="text"
+          aria-label="Location"
           value={props.locationName}
           onChange={(e) => props.onChangeLocation(e.target.value)}
-          placeholder="Room or link..."
-          className={`${FIELD_CLASS} flex-1`}
+          placeholder="Add a place"
         />
-      </label>
-      <textarea
-        rows={3}
-        aria-label="Event notes"
-        value={props.description}
-        onChange={(e) => props.onChangeDescription(e.target.value)}
-        placeholder="Notes or agenda..."
-        className="w-full resize-none rounded-[8px] border border-hairline-strong bg-surface-subtle p-2.5 text-[13px] text-ink outline-none"
-      />
+      </FieldRow>
+      <FieldRow icon={<AlignLeft size={18} strokeWidth={1.6} />}>
+        <textarea
+          rows={3}
+          aria-label="Event notes"
+          value={props.description}
+          onChange={(e) => props.onChangeDescription(e.target.value)}
+          placeholder="Add a note"
+          className="w-full resize-none border-0 bg-transparent px-1 py-2 text-[14px] leading-5 text-ink -outline-offset-2 placeholder:text-ink-muted"
+        />
+      </FieldRow>
     </>
   );
 }
@@ -253,61 +254,53 @@ export function CalendarEventEditor({
   };
 
   return (
-    <OverlayShell
-      onClose={saving ? () => undefined : onCancel}
-      title={heading}
-      widthClass="w-[440px]"
-    >
-      <form
-        className="contents"
-        onSubmit={(submitEvent) => {
-          submitEvent.preventDefault();
-          void save();
-        }}
-      >
-        <fieldset disabled={saving} className="min-w-0 space-y-3 overflow-y-auto p-5">
-          <h2 className="text-[16px] font-semibold text-ink">{heading}</h2>
-          <input
-            type="text"
-            aria-label="Event title"
-            placeholder="Event title..."
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="w-full rounded-[8px] border border-hairline-strong bg-surface-subtle px-3 py-2 text-[14px] font-medium text-ink outline-none"
-          />
-          {event?.isRecurring === true && (
-            <p className="text-[12.5px] text-ink-secondary">
-              This event repeats. Your changes apply to this one only.
-            </p>
-          )}
-          <ScheduleFields
-            times={times}
-            useUtc={useUtc}
-            endsBeforeStart={endsBeforeStart}
-            onChange={setTimes}
-          />
-          <CalendarRow target={target} accountId={accountId} onChange={setAccountId} />
-          <PlaceAndNotesFields
-            locationName={locationName}
-            description={description}
-            onChangeLocation={setLocationName}
-            onChangeDescription={setDescription}
-          />
-        </fieldset>
-        <footer className="flex items-center justify-end gap-2 border-t border-hairline bg-surface-subtle px-5 py-3">
-          <ActionButton tone="secondary" size="sm" disabled={saving} onClick={onCancel}>
+    <PaneDialog
+      label={heading}
+      isBusy={saving}
+      onClose={onCancel}
+      onSubmit={() => void save()}
+      title={
+        <PaneTitleInput
+          type="text"
+          aria-label="Event title"
+          placeholder="New event"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      }
+      footer={
+        <>
+          <ActionButton tone="ghost" size="lg" onClick={onCancel}>
             Cancel
           </ActionButton>
           <ActionButton
             type="submit"
-            tone="primary"
-            size="sm"
+            size="lg"
             disabled={title.trim().length === 0 || endsBeforeStart || needsCalendar || saving}
           >
             Save
           </ActionButton>
-        </footer>
-      </form>
-    </OverlayShell>
+        </>
+      }
+    >
+      {event?.isRecurring === true && (
+        <p className="text-[13.5px] text-ink-secondary">
+          This event repeats. Your changes apply to this one only.
+        </p>
+      )}
+      <ScheduleFields
+        times={times}
+        useUtc={useUtc}
+        endsBeforeStart={endsBeforeStart}
+        onChange={setTimes}
+      />
+      <CalendarRow target={target} accountId={accountId} onChange={setAccountId} />
+      <PlaceAndNotesFields
+        locationName={locationName}
+        description={description}
+        onChangeLocation={setLocationName}
+        onChangeDescription={setDescription}
+      />
+    </PaneDialog>
   );
 }

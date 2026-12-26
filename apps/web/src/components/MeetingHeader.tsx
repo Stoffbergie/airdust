@@ -8,8 +8,9 @@ import { formatMonthLabel } from "../lib/inboxItems.ts";
 import type { MeetingPhase } from "../lib/meetingTimes.ts";
 import type { InboxItem, RsvpHorizonView } from "../lib/workspaceTypes.ts";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
-import { ContextMenu, type ContextMenuEntry } from "./ui/context-menu.tsx";
+import { ContextMenu } from "./ui/context-menu.tsx";
 import { JoinCallButton } from "./ui/join-call-button.tsx";
+import type { MenuEntry } from "./ui/menu-entry.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 export interface MeetingTriage {
@@ -44,7 +45,7 @@ function MeetingMoreMenu(props: {
 }) {
   const { joinUrl } = props;
   const [corner, setCorner] = useState<{ readonly x: number; readonly y: number } | null>(null);
-  const entries: Array<ContextMenuEntry> = [
+  const entries: Array<MenuEntry> = [
     { type: "item", id: "calendar", label: "Show in Calendar", onSelect: props.onOpenCalendar },
   ];
   if (joinUrl !== undefined) {

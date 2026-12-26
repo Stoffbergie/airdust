@@ -16,13 +16,13 @@ import type {
 } from "../lib/workspaceTypes.ts";
 import { ChatDetailsInspector } from "./ChatDetailsInspector.tsx";
 import { ChatHeaderBar } from "./ChatHeaderBar.tsx";
-import { ChatHeaderButton } from "./ChatHeaderButton.tsx";
 import { ChatListPane } from "./ChatListPane.tsx";
 import type { ChatMessageActions } from "./ChatMessageList.tsx";
 import { ChatMessagesTimeline } from "./ChatMessagesTimeline.tsx";
 import { ChatPickerModal } from "./ChatPickerModal.tsx";
 import { ChatThreadDrawer } from "./ChatThreadDrawer.tsx";
 import { LockedComposerBar } from "./LockedComposerBar.tsx";
+import { IconButton } from "./ui/icon-button.tsx";
 
 interface ChatStreamViewProps {
   readonly channels: ReadonlyArray<ChatChannel>;
@@ -125,18 +125,18 @@ function ConversationPane(props: {
     >
       <ChatHeaderBar heading={chat.heading}>
         {channelId.length > 0 && (
-          <ChatHeaderButton label="Search" shortcut="⌘K" onClick={view.onOpenSearch}>
+          <IconButton label="Search" shortcut="⌘K" onClick={view.onOpenSearch}>
             <Search size={16} strokeWidth={2} />
-          </ChatHeaderButton>
+          </IconButton>
         )}
         {channelId.length > 0 && !chat.isDirectMessage && (
-          <ChatHeaderButton
+          <IconButton
             label="Channel details"
             isPressed={props.showsDetails}
             onClick={props.onToggleDetails}
           >
             <Info size={16} strokeWidth={2} />
-          </ChatHeaderButton>
+          </IconButton>
         )}
       </ChatHeaderBar>
       <ChatMessagesTimeline

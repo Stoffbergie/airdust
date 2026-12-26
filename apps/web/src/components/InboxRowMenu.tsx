@@ -3,7 +3,8 @@ import { Archive, Check, Clock, Copy, Flag, Inbox, Mail, MailOpen, Trash2 } from
 
 import { isFolderRow, isPutAway } from "../lib/inboxItems.ts";
 import type { InboxItem } from "../lib/workspaceTypes.ts";
-import { ContextMenu, type ContextMenuEntry } from "./ui/context-menu.tsx";
+import { ContextMenu } from "./ui/context-menu.tsx";
+import type { MenuEntry } from "./ui/menu-entry.tsx";
 
 interface InboxRowMenuProps {
   readonly item: InboxItem;
@@ -19,7 +20,7 @@ interface InboxRowMenuProps {
   readonly onClose: () => void;
 }
 
-function appendTriageEntries(entries: Array<ContextMenuEntry>, props: InboxRowMenuProps): void {
+function appendTriageEntries(entries: Array<MenuEntry>, props: InboxRowMenuProps): void {
   const { item } = props;
   if (isPutAway(item) && props.onRestoreToInbox !== undefined) {
     entries.push({
@@ -81,7 +82,7 @@ function appendTriageEntries(entries: Array<ContextMenuEntry>, props: InboxRowMe
 export function InboxRowMenu(props: InboxRowMenuProps) {
   const { item } = props;
   const isFromFolder = isFolderRow(item);
-  const entries: Array<ContextMenuEntry> = [];
+  const entries: Array<MenuEntry> = [];
   if (!isFromFolder) appendTriageEntries(entries, props);
   entries.push({
     type: "item",

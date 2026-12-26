@@ -1,7 +1,8 @@
-import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { toast } from "@ui-sdk/react/toast";
 import { Copy } from "lucide-react";
 import type { ReactNode } from "react";
+
+import { PopPanel } from "./ui/pop-panel.tsx";
 
 interface MailSenderDetailsPopoverProps {
   readonly trigger: ReactNode;
@@ -51,39 +52,31 @@ export function MailSenderDetailsPopover(props: MailSenderDetailsPopoverProps) {
       : props.fromEmail || props.fromName;
 
   return (
-    <Popover>
-      <PopoverTrigger className="inline-flex max-w-full min-w-0 cursor-pointer items-center rounded-[5px] text-left transition-colors hover:text-ink hover:underline">
-        {props.trigger}
-      </PopoverTrigger>
-      <PopoverContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        collisionPadding={12}
-        className="airdust-no-drag airdust-popover-enter z-[70] w-[340px] space-y-2 rounded-[11px] border border-hairline bg-[var(--sheet-canvas)] p-3.5 text-ink shadow-[var(--shadow-popover)] outline-none"
-      >
-        <DetailRow label="From" value={fromDisplay} copyValue={props.fromEmail ?? props.fromName} />
-        {props.toList.length > 0 && (
-          <DetailRow
-            label="To"
-            value={props.toList.join(", ")}
-            copyValue={props.toList.join(", ")}
-          />
-        )}
-        {props.ccList !== undefined && props.ccList.length > 0 && (
-          <DetailRow
-            label="CC"
-            value={props.ccList.join(", ")}
-            copyValue={props.ccList.join(", ")}
-          />
-        )}
-        {props.dateLabel !== undefined && props.dateLabel.length > 0 && (
-          <DetailRow label="Date" value={props.dateLabel} />
-        )}
-        {props.accountLabel !== undefined && props.accountLabel.length > 0 && (
-          <DetailRow label="Account" value={props.accountLabel} />
-        )}
-      </PopoverContent>
-    </Popover>
+    <PopPanel
+      label="Message details"
+      className="w-[340px] space-y-2 p-3.5"
+      trigger={
+        <button
+          type="button"
+          className="inline-flex max-w-full min-w-0 cursor-pointer items-center rounded-[5px] text-left transition-colors hover:text-ink hover:underline"
+        >
+          {props.trigger}
+        </button>
+      }
+    >
+      <DetailRow label="From" value={fromDisplay} copyValue={props.fromEmail ?? props.fromName} />
+      {props.toList.length > 0 && (
+        <DetailRow label="To" value={props.toList.join(", ")} copyValue={props.toList.join(", ")} />
+      )}
+      {props.ccList !== undefined && props.ccList.length > 0 && (
+        <DetailRow label="CC" value={props.ccList.join(", ")} copyValue={props.ccList.join(", ")} />
+      )}
+      {props.dateLabel !== undefined && props.dateLabel.length > 0 && (
+        <DetailRow label="Date" value={props.dateLabel} />
+      )}
+      {props.accountLabel !== undefined && props.accountLabel.length > 0 && (
+        <DetailRow label="Account" value={props.accountLabel} />
+      )}
+    </PopPanel>
   );
 }
