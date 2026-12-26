@@ -107,6 +107,8 @@ export const CalendarAttachedItem = Schema.Struct({
   targetId: Schema.NonEmptyString,
   channelId: Schema.optional(Schema.String),
   threadParentId: Schema.optional(Schema.String),
+  /** Which file it is, as one message can have more files with the same name. */
+  attachmentId: Schema.optional(Schema.String),
 });
 export type CalendarAttachedItem = typeof CalendarAttachedItem.Type;
 

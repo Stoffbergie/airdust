@@ -8,6 +8,7 @@ import type {
   RsvpStatus,
 } from "@airdust/contracts";
 
+import { dropAttachedItems } from "./CalendarAttachedItems.ts";
 import { queryRsvpHorizon } from "./CalendarHorizonQuery.ts";
 import { DAY_MS, sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
@@ -306,6 +307,7 @@ export function upsertLocalCalendarEvent(
 /** Deletes a local calendar event (`06e`) and records a tombstone so sync will not resurrect it. */
 export function deleteLocalCalendarEvent(store: StoreDb, eventId: string): void {
   store.transaction(() => {
+    dropAttachedItems(store.db, eventId);
     store.db.prepare(`DELETE FROM calendar_events WHERE id = ?`).run(eventId);
     store.db.prepare(`DELETE FROM inbox_items WHERE target_id = ?`).run(eventId);
     store.db
