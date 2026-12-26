@@ -1,6 +1,6 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 
-import { APPEARANCES } from "../lib/look.ts";
+import { APPEARANCES, INBOX_LINES } from "../lib/look.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import type { AppIconTheme } from "../lib/workspaceTypes.ts";
 import { ThemePicker } from "./ThemePicker.tsx";
@@ -43,7 +43,7 @@ function AppIconChoice(props: {
   );
 }
 
-/** How Airdust looks: the theme, light or dark, and the icon in the Dock. */
+/** How Airdust looks: the theme, light or dark, the inbox and the icon in the Dock. */
 export function SettingsLookPage({ ws }: { readonly ws: ReturnType<typeof useAirdustWorkspace> }) {
   return (
     <SettingsPageFrame title="Look">
@@ -56,6 +56,14 @@ export function SettingsLookPage({ ws }: { readonly ws: ReturnType<typeof useAir
           value={ws.look.appearance}
           options={APPEARANCES}
           onChange={(appearance) => ws.setLook({ appearance })}
+        />
+      </SettingRow>
+      <SettingRow name="Inbox list">
+        <SegmentedTabs
+          ariaLabel="Inbox list"
+          value={ws.look.inboxLines}
+          options={INBOX_LINES}
+          onChange={(inboxLines) => ws.setLook({ inboxLines })}
         />
       </SettingRow>
       <SettingRow name="App icon">

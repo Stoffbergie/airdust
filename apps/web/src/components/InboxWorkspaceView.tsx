@@ -4,6 +4,7 @@ import type { ShownCalendars } from "../lib/calendarColors.ts";
 import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
+import type { InboxLines } from "../lib/look.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -62,6 +63,7 @@ interface InboxWorkspaceViewProps {
   readonly isOffline: boolean;
   readonly hasMoreMailAccounts: boolean;
   readonly shortcutsDisabled?: boolean | undefined;
+  readonly lines: InboxLines;
   readonly accountFilter?: string | null | undefined;
   readonly rsvpById: Readonly<Record<string, RsvpStatus>>;
   readonly onClearFilter?: (() => void) | undefined;
@@ -241,6 +243,7 @@ export function InboxWorkspaceView(props: InboxWorkspaceViewProps) {
         calendars={props.calendars}
         revision={props.conversationActions.revision}
         title={props.folderLabel ?? "Inbox"}
+        lines={props.lines}
         items={props.items}
         folder={props.mailFolder}
         readingFirstTime={props.zeroFacts.readingFirstTime}

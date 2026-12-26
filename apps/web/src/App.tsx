@@ -59,6 +59,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
   return (
     <InboxWorkspaceView
       folderLabel={ws.activeMailFolder?.label ?? null}
+      lines={ws.look.inboxLines}
       calendars={{
         accounts: ws.accounts,
         hiddenAccountIds: ws.calendarVisibility.hiddenAccountIds,
@@ -282,6 +283,7 @@ export function App() {
     <div
       data-sidebar-collapsed={!ws.sidebarOpen}
       data-desktop-host={isDesktopHost()}
+      data-wide-list={ws.section === "inbox" && ws.look.inboxLines === "one"}
       className="airdust-window relative grid h-screen w-screen overflow-hidden outline-none"
     >
       <WorkspaceSidebar ws={ws} />

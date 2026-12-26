@@ -4,19 +4,26 @@ import type { Appearance, ThemeId } from "./workspaceTypes.ts";
 export interface Look {
   readonly theme: ThemeId;
   readonly appearance: Appearance;
+  readonly inboxLines: InboxLines;
 }
+
+/** Whether something in the inbox takes two lines, or one line in a wider list. */
+export type InboxLines = "two" | "one";
 
 export type ResolvedAppearance = Exclude<Appearance, "auto">;
 
 const THEME_KEY = "airdust.theme";
 const APPEARANCE_KEY = "airdust.appearance";
+const INBOX_LINES_KEY = "airdust.inbox-lines";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-const DEFAULT_LOOK: Look = { theme: "plain", appearance: "light" };
+type Colours = Omit<Look, "inboxLines">;
 
-const EARLIER_THEMES: Readonly<Record<string, Look>> = {
-  daylight: DEFAULT_LOOK,
-  "warm-stone": DEFAULT_LOOK,
+const DEFAULT_COLOURS: Colours = { theme: "plain", appearance: "light" };
+
+const EARLIER_THEMES: Readonly<Record<string, Colours>> = {
+  daylight: DEFAULT_COLOURS,
+  "warm-stone": DEFAULT_COLOURS,
   "cold-carbon": { theme: "plain", appearance: "dark" },
   system: { theme: "plain", appearance: "auto" },
 };
@@ -35,21 +42,28 @@ export const APPEARANCES: ReadonlyArray<{ readonly value: Appearance; readonly l
   { value: "dark", label: "Dark" },
 ];
 
+export const INBOX_LINES: ReadonlyArray<{ readonly value: InboxLines; readonly label: string }> = [
+  { value: "two", label: "Two lines" },
+  { value: "one", label: "One line" },
+];
+
 /** Reads the saved look. A theme of an earlier version becomes Plain and stays light or dark. */
 export function readLook(): Look {
   try {
+    const inboxLines = window.localStorage.getItem(INBOX_LINES_KEY) === "one" ? "one" : "two";
     const savedTheme = window.localStorage.getItem(THEME_KEY) ?? "";
     const savedAppearance = window.localStorage.getItem(APPEARANCE_KEY);
     const earlier = EARLIER_THEMES[savedTheme];
-    if (earlier !== undefined) return earlier;
+    if (earlier !== undefined) return { ...earlier, inboxLines };
     return {
-      theme: THEMES.find((theme) => theme.id === savedTheme)?.id ?? DEFAULT_LOOK.theme,
+      inboxLines,
+      theme: THEMES.find((theme) => theme.id === savedTheme)?.id ?? DEFAULT_COLOURS.theme,
       appearance:
         APPEARANCES.find((option) => option.value === savedAppearance)?.value ??
-        DEFAULT_LOOK.appearance,
+        DEFAULT_COLOURS.appearance,
     };
   } catch {
-    return DEFAULT_LOOK;
+    return { ...DEFAULT_COLOURS, inboxLines: "two" };
   }
 }
 
@@ -57,6 +71,7 @@ export function saveLook(look: Look): void {
   try {
     window.localStorage.setItem(THEME_KEY, look.theme);
     window.localStorage.setItem(APPEARANCE_KEY, look.appearance);
+    window.localStorage.setItem(INBOX_LINES_KEY, look.inboxLines);
   } catch {
     void 0;
   }

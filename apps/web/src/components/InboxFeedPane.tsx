@@ -2,6 +2,7 @@ import { HoverCard, HoverCardContent } from "@ui-sdk/react/hover-card";
 import { useState } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
+import type { InboxLines } from "../lib/look.ts";
 import { useHoverPeek } from "../lib/useHoverPeek.ts";
 import type { InboxItem, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxFeedEmpty, type OpenMailFolder } from "./InboxFeedEmpty.tsx";
@@ -15,6 +16,7 @@ interface InboxFeedPaneProps {
   readonly calendars: ShownCalendars;
   readonly revision: number;
   readonly title?: string | undefined;
+  readonly lines: InboxLines;
   readonly items: ReadonlyArray<InboxItem>;
   readonly folder?: OpenMailFolder | undefined;
   readonly readingFirstTime: boolean;
@@ -70,12 +72,17 @@ export function InboxFeedPane(props: InboxFeedPaneProps) {
           onPayloadChange={hoverPeek.onPayloadChange}
         >
           <InboxFeedList
+            key={props.lines}
+            lines={props.lines}
             items={items}
             selectedId={props.selectedId}
             rsvpById={props.rsvpById}
             hoverController={hoverPeek.controller}
             onReachEnd={props.folder?.loadMore}
             onPointAt={hoverPeek.preloadAround}
+            onSettle={props.onSettle}
+            onRestoreToInbox={props.onRestoreToInbox}
+            onOpenSnoozeFor={props.onOpenSnoozeFor}
             onSelectItem={props.onSelectItem}
             onOpenContextMenu={(item, event) => {
               event.preventDefault();

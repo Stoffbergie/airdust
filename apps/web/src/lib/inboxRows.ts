@@ -1,12 +1,28 @@
 import { useMemo, useState } from "react";
 
+import type { InboxLines } from "./look.ts";
 import { LINE_HEIGHT, ROW_HEIGHT, type RowsInView } from "./useRowsInView.ts";
 import type { InboxItem } from "./workspaceTypes.ts";
 
-const LIST_PADDING = 8;
-const LIST_GAP = LINE_HEIGHT - ROW_HEIGHT;
-const GROUP_MARGIN = 12;
-export const GROUP_LABEL_HEIGHT = 21.25;
+/** The sizes of the inbox in pixels, which say where a row is before it is rendered. */
+export interface InboxSizes {
+  readonly padding: number;
+  readonly rowHeight: number;
+  readonly rowGap: number;
+  readonly labelHeight: number;
+  readonly groupMargin: number;
+}
+
+export const INBOX_SIZES: Readonly<Record<InboxLines, InboxSizes>> = {
+  two: {
+    padding: 8,
+    rowHeight: ROW_HEIGHT,
+    rowGap: LINE_HEIGHT - ROW_HEIGHT,
+    labelHeight: 21.25,
+    groupMargin: 12,
+  },
+  one: { padding: 4, rowHeight: 30, rowGap: 0, labelHeight: 29, groupMargin: 0 },
+};
 
 export interface InboxGroup {
   readonly name: string;
@@ -18,14 +34,18 @@ export interface InboxGroup {
 }
 
 /** Puts the items under their days, and works out where each day is in the list. */
-export function groupItems(items: ReadonlyArray<InboxItem>): ReadonlyArray<InboxGroup> {
+export function groupItems(
+  items: ReadonlyArray<InboxItem>,
+  sizes: InboxSizes,
+): ReadonlyArray<InboxGroup> {
+  const { rowHeight, rowGap, labelHeight } = sizes;
   let firstIndex = 0;
-  let top = LIST_PADDING;
+  let top = sizes.padding;
   return [...Map.groupBy(items, (item) => item.group)].map(([name, inGroup]) => {
-    const bottom = top + GROUP_LABEL_HEIGHT + inGroup.length * LINE_HEIGHT - LIST_GAP;
+    const bottom = top + labelHeight + inGroup.length * (rowHeight + rowGap) - rowGap;
     const group = { name, items: inGroup, firstIndex, top, bottom };
     firstIndex += inGroup.length;
-    top = bottom + LIST_GAP + GROUP_MARGIN;
+    top = bottom + rowGap + sizes.groupMargin;
     return group;
   });
 }
@@ -44,15 +64,24 @@ export function isGroupNear(
 }
 
 /** The room that groups which are not rendered take up after another one, or from the top. */
-export function measureGroupSpace(after: InboxGroup | undefined, last: InboxGroup): number {
-  return last.bottom - (after === undefined ? LIST_PADDING : after.bottom + LIST_GAP);
+export function measureGroupSpace(
+  after: InboxGroup | undefined,
+  last: InboxGroup,
+  sizes: InboxSizes,
+): number {
+  return last.bottom - (after === undefined ? sizes.padding : after.bottom + sizes.rowGap);
 }
 
-function findIdsInView(groups: ReadonlyArray<InboxGroup>, inView: RowsInView): ReadonlySet<string> {
+function findIdsInView(
+  groups: ReadonlyArray<InboxGroup>,
+  inView: RowsInView,
+  sizes: InboxSizes,
+): ReadonlySet<string> {
+  const lineHeight = sizes.rowHeight + sizes.rowGap;
   const ids = groups.flatMap(({ items, top }) => {
-    const rowsTop = top + GROUP_LABEL_HEIGHT;
-    const first = Math.floor((inView.top - rowsTop) / LINE_HEIGHT);
-    const last = Math.floor((inView.bottom - rowsTop) / LINE_HEIGHT);
+    const rowsTop = top + sizes.labelHeight;
+    const first = Math.floor((inView.top - rowsTop) / lineHeight);
+    const last = Math.floor((inView.bottom - rowsTop) / lineHeight);
     return items.slice(Math.max(0, first), Math.max(0, last + 1)).map((item) => item.id);
   });
   return new Set(ids);
@@ -68,10 +97,11 @@ export function useHeldRows(
   items: ReadonlyArray<InboxItem>,
   groups: ReadonlyArray<InboxGroup>,
   inView: RowsInView,
+  sizes: InboxSizes,
 ): ReadonlyArray<number> {
   const [last, setLast] = useState({ items, groups, inView, heldIds: NO_IDS });
   if (last.items !== items) {
-    setLast({ items, groups, inView, heldIds: findIdsInView(last.groups, last.inView) });
+    setLast({ items, groups, inView, heldIds: findIdsInView(last.groups, last.inView, sizes) });
   } else if (last.inView !== inView) {
     setLast({ items, groups, inView, heldIds: NO_IDS });
   }
