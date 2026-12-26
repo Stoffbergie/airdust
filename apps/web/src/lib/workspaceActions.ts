@@ -16,6 +16,7 @@ import {
   createHeldMailActions,
   describeHeldMail,
   putBackMail,
+  type QueuedMail,
   WAITING_FOR_NETWORK,
 } from "./heldMailActions.ts";
 import {
@@ -25,6 +26,7 @@ import {
   restoreInboxItem,
   undoInboxMove,
 } from "./inboxMoves.ts";
+import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
 import type { CancelledMail, ReplyMode, SavedEmail } from "./savedDrafts.ts";
 import { describeApproval, undoTime } from "./undoTime.ts";
 import type { LeavingItem } from "./useInboxFeed.ts";
@@ -45,10 +47,14 @@ interface StagedMail {
   readonly sendsAt?: number;
 }
 
-function describeStagedMail({ state, sendsAt }: StagedMail, queuedText: string): string {
-  if (state === "pending_undo") return sendsAt === undefined ? WAITING_FOR_NETWORK : queuedText;
+function describeNotQueued(state: string): string {
   if (state === "staged_no_send") return NOT_SENT_LABEL;
   return describeHeldMail(state) ?? "This is already being sent or has been sent";
+}
+
+function describeStagedMail({ state, sendsAt }: StagedMail): string {
+  if (state !== "pending_undo") return describeNotQueued(state);
+  return sendsAt === undefined ? WAITING_FOR_NETWORK : "Email queued to send";
 }
 
 /** Context needed to create daemon-backed workspace action dispatchers. */
@@ -122,31 +128,37 @@ async function reloadMailDetail(ctx: WorkspaceActionContext, inboxId: string): P
   }
 }
 
+interface CancelledSend {
+  readonly cancelled?: boolean;
+  readonly isHeld?: boolean;
+  readonly mail?: CancelledMail;
+}
+
+/** Says how a cancel went, unless that shows by itself. */
+function describeCancel(res: CancelledSend, isInView: boolean): string | undefined {
+  if (res.isHeld === true) return "Not sent again. It may have been sent before";
+  if (res.cancelled !== true) return "Message is already sending or sent";
+  return isInView ? undefined : "Cancelled queued send";
+}
+
 async function cancelStagedReply(
   ctx: WorkspaceActionContext,
-  inboxId: string | undefined,
-  outboxId: string,
+  { outboxId, inboxId, isInView }: QueuedMail,
 ): Promise<void> {
   try {
-    const res = await callDaemonRpc<{
-      readonly cancelled?: boolean;
-      readonly isHeld?: boolean;
-      readonly mail?: CancelledMail;
-    }>("outbox.cancel", { outboxId });
+    const res = await callDaemonRpc<CancelledSend>("outbox.cancel", { outboxId });
+    endReplyUndo(outboxId);
     if (res.cancelled === true && res.isHeld !== true) {
       const email = await putBackMail(res.mail, inboxId, outboxId);
       if (email !== undefined) ctx.openCompose(email);
     }
     await ctx.refreshSnapshot();
     if (inboxId !== undefined) await reloadMailDetail(ctx, inboxId);
-    if (res.isHeld === true) toast("Not sent again. It may have been sent before");
-    else {
-      toast(
-        res.cancelled === true ? "Cancelled queued send" : "Message is already sending or sent",
-      );
-    }
+    const outcome = describeCancel(res, isInView);
+    if (outcome !== undefined) toast(outcome);
   } catch (err) {
     toastRpcError(err, "Failed to cancel staged message");
+    offerReplyUndo(outboxId);
   }
 }
 
@@ -157,15 +169,15 @@ async function runStageMailReply(
   try {
     const res = await callDaemonRpc<StagedMail>("mail.stageReply", { ...input });
     void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
-    toast(describeStagedMail(res, "Reply queued to send"), {
-      ...undoTime(res.sendsAt),
-      action: {
-        label: "Cancel",
-        onAction: () => {
-          void cancelStagedReply(ctx, input.inboxId, res.outboxId);
-        },
-      },
-    });
+    if (res.state !== "pending_undo") toast(describeNotQueued(res.state));
+    else {
+      const mail = { outboxId: res.outboxId, inboxId: input.inboxId, isInView: false };
+      keepReplyUndo(res.outboxId, {
+        text: res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Reply queued to send",
+        sendsAt: res.sendsAt,
+        undo: () => void cancelStagedReply(ctx, mail),
+      });
+    }
     return true;
   } catch (err) {
     toastRpcError(err, "Failed to stage mail reply");
@@ -180,12 +192,12 @@ async function runStageNewMail(
   try {
     const res = await callDaemonRpc<StagedMail>("mail.stageNew", { ...input });
     void ctx.refreshSnapshot();
-    toast(describeStagedMail(res, "Email queued to send"), {
+    toast(describeStagedMail(res), {
       ...undoTime(res.sendsAt),
       action: {
         label: "Cancel",
         onAction: () => {
-          void cancelStagedReply(ctx, undefined, res.outboxId);
+          void cancelStagedReply(ctx, { outboxId: res.outboxId, isInView: false });
         },
       },
     });
@@ -215,8 +227,7 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
       }),
     stageMailReply: (input: StageMailReplyInput): Promise<boolean> => runStageMailReply(ctx, input),
     stageNewMail: (input: StageNewMailInput): Promise<boolean> => runStageNewMail(ctx, input),
-    cancelOutboxItem: (outboxId: string, inboxId?: string): Promise<void> =>
-      cancelStagedReply(ctx, inboxId, outboxId),
+    cancelOutboxItem: (mail: QueuedMail): Promise<void> => cancelStagedReply(ctx, mail),
   };
 }
 
@@ -291,7 +302,7 @@ export function createWorkspaceActions(ctx: WorkspaceActionContext) {
     ...createHeldMailActions(
       ctx,
       (inboxId) => reloadMailDetail(ctx, inboxId),
-      (inboxId, outboxId) => cancelStagedReply(ctx, inboxId, outboxId),
+      (mail) => cancelStagedReply(ctx, mail),
     ),
     ...createAgentAndSourceActions(ctx),
   };

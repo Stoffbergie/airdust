@@ -5,7 +5,6 @@ import { looksStyledHtml, showMailInFrame } from "../lib/mailFrame.ts";
 interface MailHtmlFrameProps {
   readonly html: string;
   readonly title?: string | undefined;
-  readonly onSettled?: (() => void) | undefined;
 }
 
 function readDarkTheme(): boolean {
@@ -16,7 +15,7 @@ function readDarkTheme(): boolean {
  * Sandboxed auto-sizing iframe rendering sanitized HTML emails with remote images enabled. The mail
  * is written and measured before the screen is drawn, so it appears at once at its own height.
  */
-export function MailHtmlFrame({ html, title = "Email message", onSettled }: MailHtmlFrameProps) {
+export function MailHtmlFrame({ html, title = "Email message" }: MailHtmlFrameProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [measured, setMeasured] = useState<{ readonly html: string; readonly height: number }>();
   const [isDarkHost, setIsDarkHost] = useState(readDarkTheme);
@@ -40,13 +39,8 @@ export function MailHtmlFrame({ html, title = "Email message", onSettled }: Mail
     );
   }, [html, isDarkHost]);
 
-  const isSettled = measured?.html === html;
-  useEffect(() => {
-    if (isSettled) onSettled?.();
-  }, [isSettled, onSettled]);
-
   return (
-    <div className="mt-5">
+    <div className="mt-0.5">
       <div
         className={
           cardSurface

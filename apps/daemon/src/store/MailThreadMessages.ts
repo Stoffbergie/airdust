@@ -106,7 +106,6 @@ function formatMessageTime(createdAt: number, nowMs: number): string {
 /** What every message of a thread is shown with. */
 export interface MailDetailContext {
   readonly db: DatabaseSync;
-  readonly fallbackTo: string;
   readonly nowMs: number;
 }
 
@@ -125,7 +124,7 @@ interface ReadOptions extends MailCorrespondence {
 
 /** Shows a message straight from Apple Mail that the store does not hold. */
 export function mapLiveMessage(
-  { fallbackTo, nowMs }: MailDetailContext,
+  { nowMs }: MailDetailContext,
   env: FolderEnvelopeDetailRow,
   { withBody, ...correspondence }: ReadOptions,
 ): AuthoredMailMessage {
@@ -135,7 +134,7 @@ export function mapLiveMessage(
     id: shownFolderMessageId(env),
     senderName: env.senderName,
     senderEmail: env.senderEmail,
-    ...describeCorrespondence(body, correspondence, fallbackTo),
+    ...describeCorrespondence(body, correspondence),
     time: formatMessageTime(env.dateReceivedMs, nowMs),
     createdAt: env.dateReceivedMs,
     initials: meta.initials,
@@ -151,7 +150,7 @@ export function mapLiveMessage(
 }
 
 function mapStoredMessage(
-  { db, fallbackTo, nowMs }: MailDetailContext,
+  { db, nowMs }: MailDetailContext,
   row: RawMailItemRow,
   { withBody, ...correspondence }: ReadOptions,
 ): AuthoredMailMessage {
@@ -161,7 +160,7 @@ function mapStoredMessage(
     id: shownMessageId(row),
     senderName: row.sender_name,
     senderEmail: row.sender_email,
-    ...describeCorrespondence(body, correspondence, fallbackTo),
+    ...describeCorrespondence(body, correspondence),
     time: formatMessageTime(row.created_at, nowMs),
     createdAt: row.created_at,
     initials: row.sender_initials,

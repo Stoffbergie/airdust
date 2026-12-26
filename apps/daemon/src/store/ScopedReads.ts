@@ -2,6 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
+import { writeMailPerson } from "./mailCorrespondence.ts";
 import { queryShownThread } from "./MailThreadMessages.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
@@ -139,16 +140,9 @@ function readMailThread(
     thread.threadId,
     thread.accountId,
   );
-  const account = sqlGet<{ readonly address: string }>(
-    db,
-    `SELECT address FROM accounts WHERE id = ?`,
-    thread.accountId,
-  );
-  const { messages } = queryShownThread(
-    { db, fallbackTo: account?.address ?? "", nowMs: Date.now() },
-    thread,
-    { newestWithBody: MAIL_MESSAGE_LIMIT },
-  );
+  const { messages } = queryShownThread({ db, nowMs: Date.now() }, thread, {
+    newestWithBody: MAIL_MESSAGE_LIMIT,
+  });
   if (messages.length === 0) return undefined;
   return {
     kind: "mail",
@@ -159,8 +153,8 @@ function readMailThread(
     earlierMessagesLeftOut: Math.max(0, messages.length - MAIL_MESSAGE_LIMIT),
     messages: messages.slice(-MAIL_MESSAGE_LIMIT).map((message) => ({
       from: `${message.senderName} <${message.senderEmail}>`,
-      to: message.toList,
-      cc: message.ccList,
+      to: message.to.map(writeMailPerson),
+      cc: message.cc.map(writeMailPerson),
       at: formatLocalIso(message.createdAt),
       text: message.bodyParagraphs.join("\n\n"),
       notFullyDownloaded:

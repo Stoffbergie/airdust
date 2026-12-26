@@ -3,6 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { UnsentMailView } from "@airdust/contracts";
 
+import { endReplyUndo, keepReplyUndo } from "./replyUndo.ts";
 import {
   type CancelledMail,
   removeSavedEmail,
@@ -15,6 +16,14 @@ import { undoTime } from "./undoTime.ts";
 import type { UnsentMail } from "./unsentMail.ts";
 import { toastRpcError } from "./workspaceActionHelpers.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
+
+/** A mail in the outbox, as it is acted on. */
+export interface QueuedMail {
+  readonly outboxId: string;
+  readonly inboxId?: string | undefined;
+  /** Whether what happens to it shows where it was acted on, so that no message has to say it. */
+  readonly isInView: boolean;
+}
 
 /** The states of a mail that only goes out when asked to. */
 export type HeldState = Exclude<UnsentMailView["state"], "waiting">;
@@ -184,7 +193,7 @@ function createUnsentMailActions(ctx: WorkspaceActionContext) {
 export function createHeldMailActions(
   ctx: WorkspaceActionContext,
   reloadMail: (inboxId: string) => Promise<void>,
-  cancelQueued: (inboxId: string | undefined, outboxId: string) => Promise<void>,
+  cancelQueued: (mail: QueuedMail) => Promise<void>,
 ) {
   const refresh = async (inboxId: string | undefined) => {
     await ctx.refreshSnapshot();
@@ -192,21 +201,31 @@ export function createHeldMailActions(
   };
   return {
     ...createUnsentMailActions(ctx),
-    sendHeldMail: async (outboxId: string, inboxId?: string): Promise<void> => {
+    sendHeldMail: async (mail: QueuedMail): Promise<void> => {
+      const { outboxId, inboxId } = mail;
       try {
         const res = await callDaemonRpc<{
           readonly state: string;
           readonly sendsAt?: number;
         }>("outbox.send", { outboxId });
+        const text = res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send";
+        const undo = () => void cancelQueued({ ...mail, isInView: false });
         if (res.state === "confirmed") toast("This was already sent");
+        else if (mail.isInView) keepReplyUndo(outboxId, { text, sendsAt: res.sendsAt, undo });
         else {
-          toast(res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send", {
-            ...undoTime(res.sendsAt),
-            action: { label: "Cancel", onAction: () => void cancelQueued(inboxId, outboxId) },
-          });
+          toast(text, { ...undoTime(res.sendsAt), action: { label: "Cancel", onAction: undo } });
         }
       } catch (err) {
         toastRpcError(err, "Could not send this message");
+      }
+      await refresh(inboxId);
+    },
+    sendMailNow: async (outboxId: string, inboxId: string): Promise<void> => {
+      try {
+        await callDaemonRpc("outbox.sendNow", { outboxId });
+        endReplyUndo(outboxId);
+      } catch (err) {
+        toastRpcError(err, "Could not send this message now");
       }
       await refresh(inboxId);
     },

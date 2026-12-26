@@ -52,6 +52,8 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       readingFirstTime={readingFirstTime}
       nextUpcomingEvent={ws.snapshot?.nextUpcomingEvent}
       allowSend={ws.snapshot?.allowSend ?? false}
+      isOffline={ws.snapshot?.network?.state === "offline"}
+      hasMoreMailAccounts={ws.accounts.filter((a) => a.source === "mail" && a.enabled).length > 1}
       shortcutsDisabled={ws.activeModal !== null || ws.setupStep !== null}
       accountFilter={filterLabel}
       rsvpById={ws.rsvpById}
@@ -84,11 +86,16 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
         ws.setSnoozeTargetId(id);
         ws.setActiveModal("snooze");
       }}
-      onCancelOutbox={(outboxId, inboxId) => void ws.cancelOutboxItem(outboxId, inboxId)}
+      onCancelOutbox={(outboxId, inboxId) =>
+        void ws.cancelOutboxItem({ outboxId, inboxId, isInView: true })
+      }
       onForwardMail={(inboxId, itemId) =>
         void ws.forwardMail({ inboxId, itemId, openedItemId: ws.inspectedHistoryId ?? undefined })
       }
-      onSendHeldMail={(outboxId, inboxId) => void ws.sendHeldMail(outboxId, inboxId)}
+      onSendMailNow={(outboxId, inboxId) => void ws.sendMailNow(outboxId, inboxId)}
+      onSendHeldMail={(outboxId, inboxId) =>
+        void ws.sendHeldMail({ outboxId, inboxId, isInView: true })
+      }
       onEditHeldMail={(outboxId, inboxId) => void ws.editHeldMail(outboxId, inboxId)}
       onEnableSend={() => void ws.setSafetyMode({ allowSend: true })}
       onOpenSources={() => {

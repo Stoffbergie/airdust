@@ -1,20 +1,14 @@
 import { toast } from "@ui-sdk/react/toast";
-import { useCallback, useEffect, useRef } from "react";
+import { useRef } from "react";
 
 import type { DraftText } from "../lib/draftText.ts";
-import { useOpenedMessage } from "../lib/openedMessage.ts";
-import { formatReceivedAt } from "../lib/pastTime.ts";
-import { useMailMessage } from "../lib/useMailMessage.ts";
+import { useFollowedMessage } from "../lib/openedMessage.ts";
 import { useSingleKeyShortcuts } from "../lib/useSingleKeyShortcuts.ts";
 import type { InboxItem, MailThreadDetail } from "../lib/workspaceTypes.ts";
 import { MailActionHeader } from "./MailActionHeader.tsx";
-import { MailAttachmentsSection } from "./MailAttachmentsSection.tsx";
-import { MailBodyContent } from "./MailBodyContent.tsx";
+import { MailConversation } from "./MailConversation.tsx";
 import { MailReplyBar, type MailReplyTarget } from "./MailReplyBar.tsx";
-import { MailSenderDetailsPopover } from "./MailSenderDetailsPopover.tsx";
-import { MailStagedReplies, type StagedReplyActions } from "./MailStagedReplies.tsx";
-import { PriorMailMessages } from "./PriorMailMessages.tsx";
-import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import type { StagedReplyActions } from "./MailStagedReplies.tsx";
 
 interface MailDetailPaneProps {
   readonly item: InboxItem;
@@ -35,101 +29,6 @@ interface MailDetailPaneProps {
   readonly onSendReply: (text: DraftText, target: MailReplyTarget) => Promise<boolean>;
 }
 
-interface FullMailMessageProps {
-  readonly item: InboxItem;
-  readonly detailLoaded: boolean;
-  readonly accountAddress: string;
-  readonly message: MailThreadDetail["messages"][number] | undefined;
-  readonly scrollToOpened?: ((row: HTMLElement | null) => void) | undefined;
-  readonly onRetryLoad: (() => void) | undefined;
-}
-
-function FullMailMessage(props: FullMailMessageProps) {
-  const { item, detailLoaded, accountAddress, message, scrollToOpened } = props;
-  const headerRef = useRef<HTMLDivElement>(null);
-  const showOpened = useCallback(() => scrollToOpened?.(headerRef.current), [scrollToOpened]);
-  const hasFrame = message?.bodyHtml !== undefined;
-  useEffect(() => {
-    if (!hasFrame) showOpened();
-  }, [hasFrame, showOpened]);
-  const senderName = message?.senderName ?? item.sender;
-  const senderEmail = message?.senderEmail ?? item.senderEmail;
-  const dateLabel = formatReceivedAt(message?.createdAt ?? item.arrivedAt);
-  const toList = message?.toList ?? [accountAddress];
-
-  return (
-    <>
-      <div
-        ref={headerRef}
-        className="flex items-center justify-between gap-3 pt-6 [h2+&]:scroll-mt-96"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <AvatarBadge
-            initials={message?.initials ?? item.initials ?? "AK"}
-            tint={message?.tint ?? item.tint ?? "a"}
-            avatarUrl={message?.avatarUrl ?? item.avatarUrl}
-            senderEmail={senderEmail}
-            size="lg"
-          />
-          <div className="min-w-0">
-            <MailSenderDetailsPopover
-              fromName={senderName}
-              fromEmail={senderEmail}
-              toList={toList}
-              ccList={message?.ccList}
-              dateLabel={dateLabel}
-              accountLabel={accountAddress}
-              trigger={
-                <span className="truncate text-[14.5px] font-semibold text-ink">{senderName}</span>
-              }
-            />
-            <div>
-              <MailSenderDetailsPopover
-                fromName={senderName}
-                fromEmail={senderEmail}
-                toList={toList}
-                ccList={message?.ccList}
-                dateLabel={dateLabel}
-                accountLabel={accountAddress}
-                trigger={
-                  <span className="truncate text-[12.5px] text-ink-muted">
-                    {message?.recipientsSummary ?? `to ${item.account}`}
-                  </span>
-                }
-              />
-            </div>
-          </div>
-        </div>
-        <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">{dateLabel}</span>
-      </div>
-      <MailBodyContent
-        item={item}
-        detailLoaded={detailLoaded}
-        message={message}
-        onRetryLoad={props.onRetryLoad}
-        onFrameSettled={showOpened}
-      />
-      {message !== undefined && (
-        <MailAttachmentsSection itemId={message.id} attachments={message.attachments} />
-      )}
-    </>
-  );
-}
-
-/** Shows a message in full, also once it is not the newest and its body is left out. */
-function LoadedMailMessage(props: FullMailMessageProps) {
-  const { message: loaded, hasFailed, retry } = useMailMessage(props.item.id, props.message, true);
-  const isBodyMissing = props.message !== undefined && loaded === undefined;
-  return (
-    <FullMailMessage
-      {...props}
-      message={loaded ?? props.message}
-      detailLoaded={props.detailLoaded && !isBodyMissing}
-      onRetryLoad={hasFailed ? retry : props.onRetryLoad}
-    />
-  );
-}
-
 async function copyRef(ref: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(ref);
@@ -139,7 +38,7 @@ async function copyRef(ref: string): Promise<void> {
   }
 }
 
-/** Lazy `.emlx`-backed email detail canvas with zero-flash loading, domain icons, and inline reply. */
+/** An open mail conversation: what can be done with it, its mails, and a reply. */
 export function MailDetailPane({
   item,
   detail,
@@ -161,17 +60,12 @@ export function MailDetailPane({
   const composerRef = useRef<HTMLDivElement>(null);
   const detailLoaded = detail !== null && detail.inboxId === item.id;
   const messages = detailLoaded ? detail.messages : [];
-  const { opened, folded, firstInFull, newerInFull, scrollToOpened } = useOpenedMessage(
-    messages,
-    openedMessageId,
-    pickCount,
-  );
+  const opened = useFollowedMessage(messages, openedMessageId);
   const messageToAnswerId = opened?.id ?? (detailLoaded ? detail.messageToAnswerId : undefined);
   const isOpenedKnown = opened !== undefined || [null, item.id].includes(openedMessageId);
   const handleForward = () => onForward(item.id, isOpenedKnown ? messageToAnswerId : undefined);
   const accountAddress = detailLoaded ? detail.accountAddress : item.account;
   const isFolderRow = item.id.startsWith("folder-row-");
-  const fullMessageProps = { item, detailLoaded, accountAddress, onRetryLoad };
 
   const handleCopyRef = () => copyRef(detailLoaded ? detail.handle : `airdust:mail/${item.id}`);
 
@@ -185,6 +79,7 @@ export function MailDetailPane({
     <main className="airdust-sheet-canvas flex min-w-0 flex-col overflow-hidden">
       <MailActionHeader
         item={item}
+        title={detailLoaded ? detail.subject : item.title}
         isFolderRow={isFolderRow}
         isSettledOrSnoozed={isSettledOrSnoozed}
         onForward={handleForward}
@@ -199,36 +94,14 @@ export function MailDetailPane({
         onOpenSnooze={onOpenSnooze}
       />
 
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[760px] px-10 pt-7 pb-8">
-          <h2 className="text-[26px] leading-8 font-[650] tracking-[-0.025em] text-ink">
-            {detailLoaded ? detail.subject : item.title}
-          </h2>
-          <PriorMailMessages
-            inboxId={item.id}
-            messages={folded}
-            openedMessageId={opened?.id}
-            pickCount={pickCount}
-            messageToAnswerId={detail?.messageToAnswerId}
-            scrollToOpened={scrollToOpened}
-          />
-          <LoadedMailMessage
-            {...fullMessageProps}
-            message={firstInFull}
-            scrollToOpened={
-              opened !== undefined && firstInFull === opened ? scrollToOpened : undefined
-            }
-          />
-          {newerInFull.map((message) => (
-            <LoadedMailMessage key={message.id} {...fullMessageProps} message={message} />
-          ))}
-          <MailStagedReplies
-            inboxId={item.id}
-            replies={detailLoaded ? detail.stagedReplies : []}
-            {...replyActions}
-          />
-        </div>
-      </div>
+      <MailConversation
+        item={item}
+        detail={detailLoaded ? detail : undefined}
+        opened={opened}
+        pick={`${item.id}:${openedMessageId ?? ""}:${String(pickCount)}`}
+        replyActions={replyActions}
+        onRetryLoad={onRetryLoad}
+      />
 
       <MailReplyBar
         key={`${item.id}:${openedMessageId ?? ""}`}

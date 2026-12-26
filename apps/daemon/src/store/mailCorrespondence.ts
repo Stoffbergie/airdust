@@ -79,6 +79,11 @@ function toMailPerson(written: string, ownAddresses: ReadonlySet<string>): MailP
   };
 }
 
+/** Writes somebody as `Name <address>`, or as the bare address when that is all there is. */
+export function writeMailPerson({ name, email }: MailPerson): string {
+  return name === email ? email : `${name} <${email}>`;
+}
+
 function toMailPeople(
   written: ReadonlyArray<string>,
   ownAddresses: ReadonlySet<string>,
@@ -96,19 +101,13 @@ function toMailPeople(
 export function describeCorrespondence(
   body: HydratedMailBody,
   { isOwn, recipients, ownAddresses }: MailCorrespondence,
-  fallbackTo: string,
-): Pick<MailThreadMessage, "isOwn" | "to" | "cc" | "toList" | "ccList" | "recipientsSummary"> {
+): Pick<MailThreadMessage, "isOwn" | "to" | "cc"> {
   const written = { to: body.toList, cc: body.ccList };
   const isWritten = written.to.length + written.cc.length > 0;
   const { to, cc } = isWritten ? written : (recipients ?? written);
-  const toList = to.length + cc.length > 0 ? to : [fallbackTo];
-  const names = [...toList, ...cc].map((entry) => toMailPerson(entry, ownAddresses).name);
   return {
     isOwn: isOwn(!body.isDeferred),
     to: toMailPeople(to, ownAddresses),
     cc: toMailPeople(cc, ownAddresses),
-    toList,
-    ccList: cc,
-    recipientsSummary: `to ${names.join(", ")}`,
   };
 }

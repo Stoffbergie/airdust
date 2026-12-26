@@ -131,11 +131,12 @@ function isAlreadyWaiting(store: StoreDb, agentId: string, mail: AnswerableMail)
   return waiting !== undefined;
 }
 
-function describeAnswered({ answered: message, targets }: WrittenReply): string {
+function describeAnswered({ answered: message, targets, mail }: WrittenReply): string {
   const text = message.bodyParagraphs.join("\n\n");
+  const receivers = [...message.to, ...message.cc].map(({ name }) => name);
   return JSON.stringify({
     author: message.senderName,
-    recipientsLine: message.recipientsSummary,
+    recipientsLine: `to ${receivers.join(", ") || mail.address}`,
     time: message.time,
     initials: message.initials,
     tint: message.tint,

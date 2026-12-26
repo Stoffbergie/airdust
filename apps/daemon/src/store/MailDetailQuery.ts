@@ -7,6 +7,7 @@ import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { inGeneration, readCurrentGeneration } from "../adapters/mail/mailIndexGeneration.ts";
 import { makeThreadAndInboxIds } from "../adapters/mail/mailSyncHelpers.ts";
 import { listFileNames } from "../outbox/outgoingFiles.ts";
+import { KNOWN_SENDS_AT_SQL } from "../outbox/sendGrace.ts";
 import {
   HELD_BY_AIRDUST,
   LOOKING_FOR_ANSWERS,
@@ -43,6 +44,7 @@ interface StagedReplyRow {
   readonly state: string;
   readonly provider_ref: string | null;
   readonly payload_json: string;
+  readonly sends_at: number | null;
 }
 
 /** Whether Mail's copy takes the place of a reply, which has to keep its buttons until it is out. */
@@ -60,7 +62,8 @@ function queryStagedMailReplies(
 ) {
   const stagedRows = sqlAll<StagedReplyRow>(
     db,
-    `SELECT id, account_id, account_address, state, provider_ref, payload_json FROM outbox
+    `SELECT id, account_id, account_address, state, provider_ref, payload_json,
+       ${KNOWN_SENDS_AT_SQL} AS sends_at FROM outbox
      WHERE kind = 'mail_reply' AND state != 'cancelled' AND payload_json LIKE ?
      ORDER BY created_at ASC`,
     `%"inboxId":"${inboxId}"%`,
@@ -89,6 +92,7 @@ function queryStagedMailReplies(
       stagedNoSend: r.state === "staged_no_send",
       outboxState: r.state,
       reason: saysWhy ? (r.provider_ref ?? undefined) : undefined,
+      sendsAt: r.sends_at ?? undefined,
     };
   });
 }
@@ -111,12 +115,11 @@ function queryFolderMessageDetail(
     readonly enabled: number;
   }>(db, `SELECT address, label, enabled FROM accounts WHERE id = ?`, env.accountId);
   if (account === undefined || account.enabled !== 1) return undefined;
-  const fallbackTo = account.address || account.label || env.accountId;
   const ownAddresses = queryOwnMailAddresses(db);
   const author = resolveMailAuthor(env, queryOwnMailAddresses(db, env.accountId), ownAddresses);
   const { recipients, rfcMessageId: messageId, senderEmail } = env;
   const mail = { messageId, senderEmail, author, locateFile: () => env.emlxPath };
-  const message = mapLiveMessage({ db, fallbackTo, nowMs }, env, {
+  const message = mapLiveMessage({ db, nowMs }, env, {
     author,
     isOwn: () => isWrittenByMe(mail, recipients, ownAddresses),
     recipients,
@@ -129,9 +132,8 @@ function queryFolderMessageDetail(
       .threadId,
     handle: `airdust:mail/${inboxId}`,
     accountId: env.accountId,
-    accountAddress: fallbackTo,
+    accountAddress: account.address || account.label || env.accountId,
     subject: env.subject || "(no subject)",
-    replyAllCount: Math.max(1, message.toList.length + message.ccList.length),
     messages: [message],
     messageToAnswerId: message.id,
     stagedReplies: queryStagedMailReplies(db, inboxId, () => false),
@@ -166,20 +168,17 @@ export function queryMailThreadDetail(
   if (inboxId.startsWith("folder-row-")) return queryFolderMessageDetail(db, inboxId, nowMs);
   const inbox = queryInboxThread(db, inboxId);
   if (inbox === undefined) return undefined;
-  const fallbackTo = inbox.address ?? inbox.account_label;
   const { messages, hasCopyOf, messageToAnswerId } = queryShownThread(
-    { db, fallbackTo, nowMs },
+    { db, nowMs },
     { threadId: inbox.thread_id, accountId: inbox.account_id },
   );
-  const lastMsg = messages[messages.length - 1];
   return {
     inboxId: inbox.id,
     threadId: inbox.thread_id,
     handle: `airdust:mail/${inbox.id}`,
     accountId: inbox.account_id,
-    accountAddress: fallbackTo,
+    accountAddress: inbox.address ?? inbox.account_label,
     subject: inbox.title,
-    replyAllCount: Math.max(1, (lastMsg?.toList.length ?? 1) + (lastMsg?.ccList.length ?? 0)),
     messages,
     messageToAnswerId,
     stagedReplies: queryStagedMailReplies(db, inboxId, hasCopyOf),
@@ -196,7 +195,7 @@ export function queryMailThreadMessage(
   const inbox = queryInboxThread(db, inboxId);
   if (inbox === undefined) return undefined;
   return queryThreadMessage(
-    { db, fallbackTo: inbox.address ?? inbox.account_label, nowMs },
+    { db, nowMs },
     { threadId: inbox.thread_id, accountId: inbox.account_id },
     messageId,
   );

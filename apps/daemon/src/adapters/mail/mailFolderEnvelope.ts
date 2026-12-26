@@ -6,7 +6,6 @@ import { sqlAll } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   findEnvelopeIndex,
-  hasTable,
   isShownMail,
   type MailEnvelopeRecord,
   readEnvelopesByMessageId,
@@ -29,12 +28,20 @@ export interface MailRecipients {
 const TO = 0;
 const CC = 1;
 
+function hasRecipientOrder(db: DatabaseSync): boolean {
+  const columns = sqlAll(
+    db,
+    `SELECT 1 FROM pragma_table_info('recipients') WHERE name IN ('type', 'position')`,
+  );
+  return columns.length === 2;
+}
+
 /** Reads who messages went to without opening their files, by their `identityOfCurrent`. */
 export function readRecipients(
   db: DatabaseSync,
   messages: ReadonlyArray<MailEnvelopeRecord>,
 ): ReadonlyMap<string, MailRecipients> {
-  if (messages.length === 0 || !hasTable(db, "recipients")) return new Map();
+  if (messages.length === 0 || !hasRecipientOrder(db)) return new Map();
   const rows = sqlAll<{
     readonly rowId: number;
     readonly type: number;
