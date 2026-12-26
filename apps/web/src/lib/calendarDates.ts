@@ -141,6 +141,23 @@ export function formatCalendarPeriodHeading(options: {
   return `${String(start.day)} ${start.monthShort}${startYear} – ${String(end.day)} ${end.monthShort}${yearSuffix(end.year)}`;
 }
 
+/** Names a date in full: `Today`, `Tomorrow` or `Thursday 10 December`, with the year if it differs. */
+export function formatDayName(dateKey: string, todayDateKey: string): string {
+  if (dateKey === todayDateKey) return "Today";
+  if (dateKey === addDays(todayDateKey, 1)) return "Tomorrow";
+  const { weekday, day, monthName, year } = parseDateKey(dateKey);
+  const name = `${FULL_DAYS[weekday] ?? "Monday"} ${String(day)} ${monthName}`;
+  return year === parseDateKey(todayDateKey).year ? name : `${name} ${String(year)}`;
+}
+
+/** Names a date inside a sentence: `today`, `tomorrow`, `Thursday` within a week, or in full. */
+export function formatDayInSentence(dateKey: string, todayDateKey: string): string {
+  const name = formatDayName(dateKey, todayDateKey);
+  if (name === "Today" || name === "Tomorrow") return name.toLowerCase();
+  const isWithinWeek = dateKey < addDays(todayDateKey, 7);
+  return isWithinWeek ? (FULL_DAYS[parseDateKey(dateKey).weekday] ?? name) : name;
+}
+
 /** Formats an event date key (`YYYY-MM-DD`) into `17 Dec 2026`. */
 export function formatDateKeyDisplay(dateKey: string): string {
   const { day, monthShort, year } = parseDateKey(dateKey);

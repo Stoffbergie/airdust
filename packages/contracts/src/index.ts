@@ -65,7 +65,6 @@ export {
   MailThreadDetail,
   MailThreadMessage,
   RsvpStatus,
-  SnoozeContextView,
   SnoozePresetView,
 } from "./inbox.ts";
 export {

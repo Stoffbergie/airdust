@@ -15,13 +15,13 @@ interface ClashLineProps {
 const SIZE_CLASSES = {
   sm: {
     line: "min-h-[34px] gap-x-2.5 text-[13px] leading-[18px]",
-    gap: "gap-2",
+    text: "flex-[1_1_7rem] gap-2",
     dot: "h-2 w-2",
     button: "h-7 px-[11px] text-[12.5px]",
   },
   md: {
     line: "min-h-9 gap-x-3.5 text-[14.5px] leading-5",
-    gap: "gap-2.5",
+    text: "flex-[1_1_14rem] gap-2.5",
     dot: "h-[9px] w-[9px]",
     button: "h-[34px] px-[15px] text-[13.5px]",
   },
@@ -35,7 +35,7 @@ export function ClashLine({ color, label, name, detail, wayOut, size = "md" }: C
   const classes = SIZE_CLASSES[size];
   return (
     <div className={`flex min-w-0 flex-wrap items-center gap-y-1.5 text-ink ${classes.line}`}>
-      <span className={`flex max-w-max min-w-0 flex-[1_1_14rem] items-center ${classes.gap}`}>
+      <span className={`flex max-w-max min-w-0 items-center ${classes.text}`}>
         <span
           aria-hidden="true"
           className={`shrink-0 rounded-full bg-ok ${classes.dot}`}

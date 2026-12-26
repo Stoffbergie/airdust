@@ -16,7 +16,7 @@ import {
   takeRefusedMailMoves,
 } from "../store/MailWritebackQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
-import { querySnoozeContext } from "../store/SnoozeContextQuery.ts";
+import { querySnoozePresets } from "../store/SnoozePresetsQuery.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { requireTargetFolder, resumeFolderMove } from "./mailFolderMove.ts";
 import { applyInboxUndo, optStr, str } from "./rpcHelpers.ts";
@@ -124,8 +124,8 @@ function markInboxItem(ctx: DaemonRpcContext, id: string, unread: boolean): { re
 
 /** Inbox triage RPCs: every way an inbox item moves, is marked, or is brought back. */
 export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
-  "inbox.snoozeContext": (ctx) =>
-    querySnoozeContext(ctx.store.db, {
+  "inbox.listSnoozePresets": (ctx) =>
+    querySnoozePresets(ctx.store.db, {
       nowMs: ctx.nowMs(),
       useUtc: ctx.mode === "local-fixtures",
     }),
