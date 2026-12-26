@@ -89,7 +89,7 @@ export class ChatTrimmer {
       keepChats ? ALWAYS_KEPT : MIN_KEPT_WHEN_OFF,
     );
     if (this.walk === undefined) return undefined;
-    const conversation = findUsableConversation(this.walk.containerId);
+    const conversation = findUsableConversation(this.walk.containerId, store);
     if (conversation === undefined || !isTrimAccountEnabled(store, this.walk.containerId)) {
       this.walk = undefined;
       return undefined;
@@ -106,14 +106,14 @@ export class ChatTrimmer {
     const chats = sqlAll<{ readonly id: string }>(
       store.db,
       `SELECT c.id FROM containers c JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
-       WHERE a.source IN ('teams', 'slack')
+       WHERE a.source IN ('teams', 'slack') AND c.is_included = 1
          AND EXISTS (SELECT 1 FROM items i WHERE i.container_id = c.id AND i.created_at < ?)`,
       sinceMs,
     );
     for (const { id } of chats) {
       const isChecked = nowMs - (this.checkedAtByChat.get(id) ?? -Infinity) < CHECK_AGAIN_MS;
       if (isChecked || wasChatConversationJustOpened(id)) continue;
-      if (findUsableConversation(id) === undefined) continue;
+      if (findUsableConversation(id, store) === undefined) continue;
       const edgeMs = readTrimEdge(store, id, sinceMs, alwaysKept);
       if (edgeMs !== undefined && hasTrimMessagesBefore(store, id, edgeMs)) {
         return {

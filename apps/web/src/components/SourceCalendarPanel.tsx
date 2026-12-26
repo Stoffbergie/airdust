@@ -17,7 +17,6 @@ interface SourceCalendarPanelProps {
   readonly permissions: SystemPermissionsState;
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly initialConfig: CalendarSourceConfig;
-  readonly fromSettings: boolean;
   readonly onBack: () => void;
   readonly onAskForCalendar: () => Promise<void>;
   readonly onUpdateAccount: (patch: {
@@ -162,7 +161,6 @@ export function SourceCalendarPanel({
   permissions,
   accounts,
   initialConfig,
-  fromSettings,
   onBack,
   onAskForCalendar,
   onUpdateAccount,
@@ -194,10 +192,7 @@ export function SourceCalendarPanel({
   };
 
   return (
-    <SourceSetupShell
-      stepIndex={fromSettings ? undefined : 3}
-      onClose={fromSettings ? onBack : undefined}
-    >
+    <SourceSetupShell stepIndex={3}>
       <SourceSetupTitle source="calendar">Configure Apple Calendar</SourceSetupTitle>
       <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Reads macOS EventKit directly with zero sign-in and private cross-calendar overlap checks.
@@ -246,7 +241,6 @@ export function SourceCalendarPanel({
         continueLabel="Continue"
         disabledLabel="Allow access to continue"
         isDisabled={!granted}
-        fromSettings={fromSettings}
       />
     </SourceSetupShell>
   );

@@ -30,7 +30,6 @@ interface SourceMailPanelProps {
   readonly accounts: ReadonlyArray<AccountSummary>;
   readonly firstSyncPending: boolean;
   readonly initialConfig: MailSourceConfig;
-  readonly fromSettings: boolean;
   readonly onBack: () => void;
   readonly onUpdateAccount: (patch: {
     readonly accountId: string;
@@ -169,7 +168,7 @@ function MailStartModePicker(props: {
 
 /** Apple Mail local setup panel with independent account icon and name selectors. */
 export function SourceMailPanel(props: SourceMailPanelProps) {
-  const { daemonMode, permissions, accounts, initialConfig, fromSettings, onBack } = props;
+  const { daemonMode, permissions, accounts, initialConfig, onBack } = props;
   const mailAccounts = accounts.filter((a) => a.source === "mail");
   const fdaDenied = daemonMode === "live" && permissions.fullDiskAccess === "denied";
   const findingAccounts = props.firstSyncPending && !fdaDenied && mailAccounts.length === 0;
@@ -221,10 +220,7 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
       : "Requires Full Disk Access on macOS";
 
   return (
-    <SourceSetupShell
-      stepIndex={fromSettings ? undefined : 2}
-      onClose={fromSettings ? onBack : undefined}
-    >
+    <SourceSetupShell stepIndex={2}>
       <SourceSetupTitle source="mail">Configure Apple Mail</SourceSetupTitle>
       <p className="mb-5 text-[13.5px] leading-5 text-ink-secondary">
         Reads your local Mail store directly. No sign-in required; nothing is moved or uploaded.
@@ -240,7 +236,7 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
         findingAccounts={findingAccounts}
         onChangeEdit={updateEdit}
       />
-      {!fromSettings && <MailStartModePicker value={startMode} onChange={setStartMode} />}
+      <MailStartModePicker value={startMode} onChange={setStartMode} />
       <SetupFooter
         onBack={onBack}
         onSaveReturn={() => props.onSaveReturn(commitChanges())}
@@ -248,7 +244,6 @@ export function SourceMailPanel(props: SourceMailPanelProps) {
         continueLabel="Continue to Calendar"
         isDisabled={findingAccounts}
         disabledLabel="Finding accounts…"
-        fromSettings={fromSettings}
       />
     </SourceSetupShell>
   );

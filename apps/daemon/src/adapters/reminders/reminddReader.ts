@@ -24,8 +24,16 @@ export interface ReminddRecord {
   readonly completedAtMs: number | undefined;
 }
 
+/** A list in Apple Reminders, including empty lists. */
+export interface ReminddList {
+  readonly key: string;
+  readonly name: string;
+  readonly accountName?: string | undefined;
+}
+
 /** Reminders of every store that could be read. */
 export interface RemindersReadout {
+  readonly lists: ReadonlyArray<ReminddList>;
   readonly reminders: ReadonlyArray<ReminddRecord>;
   /** Every list in those stores, deleted ones too. Reminders of other lists may still exist. */
   readonly listKeys: ReadonlySet<string>;
@@ -118,12 +126,40 @@ function listReminderRows(db: DatabaseSync, storeName: string): Array<ReminderRo
   );
 }
 
-function loadListKeys(db: DatabaseSync, storeName: string): Array<string> {
-  return sqlAll<{ readonly listKey: string }>(
+function loadLists(
+  db: DatabaseSync,
+  storeName: string,
+): {
+  readonly lists: Array<ReminddList>;
+  readonly listKeys: Array<string>;
+} {
+  const hasAccount =
+    hasColumn(db, "ZREMCDBASELIST", "ZACCOUNT") && hasColumn(db, "ZREMCDACCOUNT", "ZNAME");
+  const accountSelect = hasAccount ? `, a.ZNAME AS accountName` : `, NULL AS accountName`;
+  const accountJoin = hasAccount ? `LEFT JOIN ZREMCDACCOUNT a ON a.Z_PK = l.ZACCOUNT` : ``;
+  const rows = sqlAll<{
+    readonly listKey: string;
+    readonly name: string | null;
+    readonly deleted: number;
+    readonly accountName: string | null;
+  }>(
     db,
-    `SELECT coalesce(ZCKIDENTIFIER, ? || ':' || Z_PK) AS listKey FROM ZREMCDBASELIST`,
+    `SELECT coalesce(l.ZCKIDENTIFIER, ? || ':' || l.Z_PK) AS listKey,
+            l.ZNAME AS name,
+            coalesce(l.ZMARKEDFORDELETION, 0) AS deleted${accountSelect}
+     FROM ZREMCDBASELIST l ${accountJoin}`,
     storeName,
-  ).map((row) => row.listKey);
+  );
+  return {
+    lists: rows
+      .filter((row) => row.deleted === 0 && row.name !== null && row.name.trim().length > 0)
+      .map((row) => ({
+        key: row.listKey,
+        name: row.name!,
+        accountName: row.accountName ?? undefined,
+      })),
+    listKeys: rows.map((row) => row.listKey),
+  };
 }
 
 function loadTags(db: DatabaseSync): ReadonlyMap<number, ReadonlyArray<string>> {
@@ -184,6 +220,7 @@ function loadSectionNames(db: DatabaseSync): ReadonlyMap<string, string> {
 }
 
 function readReminddStore(filePath: string): {
+  readonly lists: Array<ReminddList>;
   readonly reminders: Array<ReminddRecord>;
   readonly listKeys: Array<string>;
 } {
@@ -212,7 +249,8 @@ function readReminddStore(filePath: string): {
       completed: row.completed === 1,
       completedAtMs: row.completedSec === null ? undefined : fromCoreDataSeconds(row.completedSec),
     }));
-    return { reminders, listKeys: loadListKeys(db, storeName) };
+    const { lists, listKeys } = loadLists(db, storeName);
+    return { lists, reminders, listKeys };
   } finally {
     db.close();
   }
@@ -235,17 +273,19 @@ function listStoreFiles(storesDir: string): Array<string> {
 export function readReminddStores(storesDir: string): RemindersReadout | undefined {
   const files = listStoreFiles(storesDir);
   if (files.length === 0) return undefined;
+  const lists = new Map<string, ReminddList>();
   const reminders = new Map<string, ReminddRecord>();
   const listKeys = new Set<string>();
   let readError: Error | undefined;
   for (const file of files.sort()) {
     try {
       const store = readReminddStore(NodePath.join(storesDir, file));
+      for (const list of store.lists) lists.set(list.key, list);
       for (const record of store.reminders) reminders.set(record.id, record);
       for (const listKey of store.listKeys) listKeys.add(listKey);
     } catch (err) {
       readError ??= err instanceof Error ? err : new Error(String(err));
     }
   }
-  return { reminders: [...reminders.values()], listKeys, readError };
+  return { lists: [...lists.values()], reminders: [...reminders.values()], listKeys, readError };
 }

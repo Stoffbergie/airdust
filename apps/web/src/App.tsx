@@ -182,8 +182,7 @@ function ChatsSectionView({ ws }: { readonly ws: Workspace }) {
       isPicking={ws.activeModal === "new-chat"}
       onChangePicking={(isPicking) => ws.setActiveModal(isPicking ? "new-chat" : null)}
       onOpenSources={() => {
-        ws.setSetupOrigin("settings");
-        ws.setSetupStep("teams");
+        ws.openSettings("teams");
       }}
     />
   );

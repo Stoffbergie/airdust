@@ -17,33 +17,30 @@ interface CalendarViewContext {
 const CALENDAR_TONES = ["work", "personal", "teams"] as const satisfies ReadonlyArray<CalendarTone>;
 
 function readCalendarVisibility(db: DatabaseSync, mode: CalendarViewContext["mode"]) {
-  const calendars = sqlAll<{ readonly id: string; readonly enabled: number }>(
+  const calendarConfig = querySourceConfigs(db).calendar;
+  const accounts = sqlAll<{
+    readonly id: string;
+    readonly source: string;
+    readonly enabled: number;
+  }>(db, `SELECT id, source, enabled FROM accounts WHERE source IN ('calendar', 'teams')`);
+  const isFixture = mode === "local-fixtures";
+  const hasCalendars = accounts.some((account) => account.source === "calendar");
+  const enabledIds = accounts
+    .filter((account) => account.enabled === 1 || (isFixture && account.source === "teams"))
+    .map(({ id }) => id);
+  const disabledIds = sqlAll<{ readonly id: string; readonly source: string }>(
     db,
-    `SELECT id, enabled FROM accounts WHERE source = 'calendar'`,
-  );
-  const disabledAccounts = sqlAll<{ readonly id: string }>(
-    db,
-    `SELECT id FROM accounts WHERE enabled != 1`,
-  );
-  const enabledIds = calendars.filter((calendar) => calendar.enabled === 1).map(({ id }) => id);
-  const disabledIds = new Set(disabledAccounts.map(({ id }) => id));
-  const enabledTones = querySourceConfigs(db).calendar.cals;
+    `SELECT id, source FROM accounts WHERE enabled != 1`,
+  )
+    .filter((account) => !(isFixture && account.source === "teams"))
+    .map(({ id }) => id);
   return {
-    enabledTones: CALENDAR_TONES.filter((tone) => enabledTones[tone]),
-    enabledAccountIds: mode === "live" && calendars.length > 0 ? new Set(enabledIds) : undefined,
-    disabledAccountIds: disabledIds,
+    isOff: calendarConfig.isOff === true,
+    isFixture,
+    enabledTones: calendarConfig.cals,
+    enabledAccountIds: hasCalendars ? new Set(enabledIds) : undefined,
+    disabledAccountIds: new Set(disabledIds),
   };
-}
-
-function isCalendarAccountEnabled(
-  event: CalendarEventView,
-  visibility: ReturnType<typeof readCalendarVisibility>,
-): boolean {
-  if (visibility.disabledAccountIds.has(event.accountId)) return false;
-  if (visibility.enabledAccountIds !== undefined) {
-    return visibility.enabledAccountIds.has(event.accountId);
-  }
-  return true;
 }
 
 /** Reads the events of every calendar that is turned on. */
@@ -51,15 +48,17 @@ export function queryVisibleCalendarEvents(
   db: DatabaseSync,
   options: CalendarViewContext & { readonly rangeStartMs: number; readonly rangeEndMs: number },
 ): Array<CalendarEventView> {
-  const visibility = readCalendarVisibility(db, options.mode);
+  const { isOff, isFixture, enabledTones, enabledAccountIds, disabledAccountIds } =
+    readCalendarVisibility(db, options.mode);
+  if (isOff) return [];
   return queryCalendarEvents(db, {
     rangeStartMs: options.rangeStartMs,
     rangeEndMs: options.rangeEndMs,
     nowMs: options.nowMs,
-    useUtc: options.mode === "local-fixtures",
-    enabledTones: visibility.enabledTones,
-    enabledAccountIds: visibility.enabledAccountIds,
-    disabledAccountIds: visibility.disabledAccountIds,
+    useUtc: isFixture,
+    enabledTones: isFixture ? CALENDAR_TONES.filter((tone) => enabledTones[tone]) : undefined,
+    enabledAccountIds,
+    disabledAccountIds,
   });
 }
 
@@ -84,16 +83,33 @@ export function resolveDayWindow(options: {
   return { fromMs, toMs };
 }
 
+function isEventVisible(
+  event: CalendarEventView,
+  visibility: ReturnType<typeof readCalendarVisibility>,
+): boolean {
+  if (visibility.disabledAccountIds.has(event.accountId)) return false;
+  if (
+    visibility.enabledAccountIds !== undefined &&
+    !visibility.enabledAccountIds.has(event.accountId)
+  ) {
+    return false;
+  }
+  return !visibility.isFixture || visibility.enabledTones[event.calendarId];
+}
+
 /** Reads one whole event, with its overlaps, whatever its date. */
 export function queryCalendarEventById(
   db: DatabaseSync,
   options: CalendarViewContext & { readonly eventId: string },
 ): CalendarEventView | undefined {
-  const useUtc = options.mode === "local-fixtures";
-  const event = queryCalendarEvent(db, { id: options.eventId, nowMs: options.nowMs, useUtc });
-  if (event === undefined) return undefined;
   const visibility = readCalendarVisibility(db, options.mode);
-  if (!isCalendarAccountEnabled(event, visibility)) return undefined;
+  if (visibility.isOff) return undefined;
+  const event = queryCalendarEvent(db, {
+    id: options.eventId,
+    nowMs: options.nowMs,
+    useUtc: visibility.isFixture,
+  });
+  if (event === undefined || !isEventVisible(event, visibility)) return undefined;
   const sameDays = queryVisibleCalendarEvents(db, {
     mode: options.mode,
     nowMs: options.nowMs,

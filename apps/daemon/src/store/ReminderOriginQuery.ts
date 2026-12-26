@@ -219,7 +219,7 @@ export function queryReminderOrigin(
 ): ReminderOriginView | undefined {
   const reminder = sqlGet<{ readonly notes: string }>(
     db,
-    `SELECT notes FROM reminders_index WHERE id = ? AND ${IS_SWITCHED_ON_SQL}`,
+    `SELECT notes FROM reminders_index WHERE id = ? AND ${IS_SWITCHED_ON_SQL} AND is_included = 1`,
     reminderId,
   );
   if (reminder === undefined) return undefined;

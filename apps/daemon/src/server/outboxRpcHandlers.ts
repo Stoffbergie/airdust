@@ -56,7 +56,10 @@ export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
   "keptData.setKeepFiles": async (ctx, p) => {
     const keepFiles = p["keepFiles"] === true;
     writeKeepFiles(ctx.store, keepFiles);
-    if (!keepFiles) await clearCachedChatFiles(ctx.dataDir);
+    if (!keepFiles) {
+      await clearCachedChatFiles(ctx.dataDir);
+      ctx.store.bumpRevision();
+    }
     ctx.onMutate();
     return readKeptDataView(ctx.store, ctx.dataDir, ctx.mode);
   },

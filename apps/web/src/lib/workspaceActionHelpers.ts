@@ -7,7 +7,7 @@ import type {
   RsvpHorizonView,
   RsvpStatus,
   SafetySwitches,
-  SourceConfigMap,
+  SourceConfigPatch,
 } from "@airdust/contracts";
 
 import type { AgentRequest } from "./agentSetup.ts";
@@ -168,25 +168,25 @@ export function createCalendarActions(ctx: WorkspaceActionContext) {
 
 function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
   return {
-    saveSourceConfig: <K extends ConfiguredSourceId>(sourceId: K, patch: SourceConfigMap[K]) => {
-      void runRpcWithToast(ctx, {
+    saveSourceConfig: <K extends ConfiguredSourceId>(
+      sourceId: K,
+      patch: SourceConfigPatch<K>,
+    ): Promise<boolean> =>
+      runRpcWithToast(ctx, {
         method: "sources.saveConfig",
         params: { sourceId, patch },
-        toastText: "Saved source settings",
-      });
-    },
+      }),
     updateAccount: (input: {
       readonly accountId: string;
       readonly enabled?: boolean | undefined;
       readonly label?: string | undefined;
       readonly icon?: string | undefined;
-    }) => {
-      void runPrivilegedAction(ctx, {
+    }) =>
+      runPrivilegedAction(ctx, {
         method: "accounts.update",
         params: { ...input },
         requiresConfirmation: false,
-      });
-    },
+      }),
     recheckPermissions: () => recheckPermissions(ctx),
     askForCalendarAccess: () => askForCalendarAccess(ctx),
     completeOnboarding: (): Promise<boolean> =>

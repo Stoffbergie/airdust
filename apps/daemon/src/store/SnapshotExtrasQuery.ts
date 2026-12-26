@@ -80,7 +80,7 @@ export function queryReminderSummaries(
     `SELECT id, list_name, title, notes, due_at, is_all_day, completed, completed_at, tags_json, section_name,
             coalesce((SELECT flagged_override FROM local_triage_intent
                       WHERE inbox_id = 'rem-' || reminders_index.id), flagged) AS flagged
-     FROM reminders_index WHERE ${IS_SWITCHED_ON_SQL} ORDER BY id ASC`,
+     FROM reminders_index WHERE ${IS_SWITCHED_ON_SQL} AND is_included = 1 ORDER BY id ASC`,
   ).map((r) => {
     const due = r.due_at === null ? undefined : { dueAt: r.due_at, isAllDay: r.is_all_day === 1 };
     return {

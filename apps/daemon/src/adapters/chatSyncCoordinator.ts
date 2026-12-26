@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import type { StoreDb } from "../store/StoreDb.ts";
 import {
   type ChatSourceId,
@@ -8,6 +9,7 @@ import { readConnectedAtMs, refreshChatInboxLabels } from "./chatInboxProjection
 import { forgetReachableChatConversations } from "./chatOpenedConversations.ts";
 import { refreshPeoplePictures } from "./chatPeoplePictures.ts";
 import { refreshPeoplePresence } from "./chatPeoplePresence.ts";
+import { keepChatReach } from "./chatReach.ts";
 import { listEnabledJobs, storeSignedInAccounts } from "./chatSourceSync.ts";
 import {
   isSlackSessionUnlocked,
@@ -28,12 +30,17 @@ const SOURCES = {
   teams: {
     unlock: () => unlockTeamsSession(),
     isUnlocked: isTeamsSessionUnlocked,
+    lock: () => {
+      clearTeamsApiSessions();
+      lockTeamsSession();
+    },
     listJobs: listTeamsJobs,
     sync: syncLiveTeamsAsync,
   },
   slack: {
     unlock: () => unlockSlackSession(),
     isUnlocked: isSlackSessionUnlocked,
+    lock: lockSlackSession,
     listJobs: listSlackJobs,
     sync: syncLiveSlackAsync,
   },
@@ -69,10 +76,20 @@ export interface ChatConnectResult {
   readonly ok: boolean;
   /** False when every signed-in account is switched off, so nothing is downloaded. */
   readonly isReading: boolean;
+  readonly signedInAccountIds?: ReadonlyArray<string> | undefined;
   readonly error?: string | undefined;
 }
 
 const runningConnects = new Map<ChatSourceId, Promise<ChatConnectResult>>();
+
+/** Sources whose last account was switched off while a Keychain unlock was still running. */
+const pendingForgetSources = new Set<ChatSourceId>();
+
+/** Grace window after a user unlock with workspaces found, while the UI enables one. */
+const USER_UNLOCK_GRACE_MS = 5_000;
+
+/** Sources explicitly unlocked by the user and when periodic cleanup may lock them if still unused. */
+const userUnlockedUntilMs = new Map<ChatSourceId, number>();
 
 /** Sources unlocked since launch, by hand or on its own, because macOS may ask for the Keychain. */
 const triedSources = new Set<ChatSourceId>();
@@ -85,18 +102,25 @@ async function unlockAndStartSync(
   const { unlock, isUnlocked, listJobs } = SOURCES[source];
   const { ok, error, problem = "signed_out" } = await unlock();
   let isReading = false;
+  let signedInAccountIds: ReadonlyArray<string> | undefined;
   if (isUnlocked()) {
     const found = listJobs(store);
     storeSignedInAccounts(store, found);
+    signedInAccountIds = found.jobs.map((job) => job.account.id);
     isReading = listEnabledJobs(store, found).length > 0;
     if (found.jobs.length > 0) readConnectedAtMs(store, source);
+    if (isReading || !ok) userUnlockedUntilMs.delete(source);
+    else if (found.jobs.length > 0 && userUnlockedUntilMs.has(source)) {
+      userUnlockedUntilMs.set(source, Date.now() + USER_UNLOCK_GRACE_MS);
+    }
   } else {
+    userUnlockedUntilMs.delete(source);
     recordMissingChatSessions(store, source, { signedInIds: [], problem });
   }
   store.bumpRevision();
   onChanged();
-  void syncAfterRunning(store, source, onChanged);
-  return { ok, isReading, error };
+  if (isReading) void syncAfterRunning(store, source, onChanged);
+  return { ok, isReading, signedInAccountIds, error };
 }
 
 /**
@@ -107,13 +131,19 @@ export function connectChatSource(
   store: StoreDb,
   source: ChatSourceId,
   onChanged: () => void,
+  isUserConnect = true,
 ): Promise<ChatConnectResult> {
+  if (isUserConnect) {
+    pendingForgetSources.delete(source);
+    userUnlockedUntilMs.set(source, Number.POSITIVE_INFINITY);
+  }
   const running = runningConnects.get(source);
   if (running !== undefined) return running;
   triedSources.add(source);
-  const started = unlockAndStartSync(store, source, onChanged).finally(() =>
-    runningConnects.delete(source),
-  );
+  const started = unlockAndStartSync(store, source, onChanged).finally(() => {
+    runningConnects.delete(source);
+    if (pendingForgetSources.delete(source)) forgetUnusedSignIns(store, source, true);
+  });
   runningConnects.set(source, started);
   return started;
 }
@@ -129,7 +159,42 @@ async function reconnectChatSource(
   source: ChatSourceId,
   onChanged: () => void,
 ): Promise<void> {
-  if (shouldReconnect(store, source)) await connectChatSource(store, source, onChanged);
+  if (shouldReconnect(store, source)) await connectChatSource(store, source, onChanged, false);
+}
+
+/** Forgets the sign-ins of a source once its last account was signed out or switched off. */
+function forgetUnusedSignIns(
+  store: StoreDb,
+  source: ChatSourceId,
+  isExplicitDisable = false,
+): void {
+  if (listConnectedChatAccountIds(store, source).length > 0) {
+    pendingForgetSources.delete(source);
+    userUnlockedUntilMs.delete(source);
+    return;
+  }
+  if (isExplicitDisable) userUnlockedUntilMs.delete(source);
+  if (runningConnects.has(source)) {
+    if (isExplicitDisable) pendingForgetSources.add(source);
+    return;
+  }
+  const keepUntilMs = userUnlockedUntilMs.get(source);
+  if (!isExplicitDisable && keepUntilMs !== undefined && Date.now() < keepUntilMs) return;
+  userUnlockedUntilMs.delete(source);
+  triedSources.delete(source);
+  forgetReachableChatConversations(source);
+  keepChatReach(source, []);
+  if (SOURCES[source].isUnlocked()) SOURCES[source].lock();
+}
+
+/** Locks Teams or Slack immediately once its last account is switched off. */
+export function forgetUnusedChatSignIns(store: StoreDb, disabledSource?: ChatSourceId): void {
+  if (disabledSource !== undefined) {
+    forgetUnusedSignIns(store, disabledSource, true);
+    return;
+  }
+  forgetUnusedSignIns(store, "teams", false);
+  forgetUnusedSignIns(store, "slack", false);
 }
 
 async function refreshChatSource(
@@ -137,6 +202,7 @@ async function refreshChatSource(
   source: ChatSourceId,
   { onChanged, onSignInsRead }: ChatSyncListeners,
 ): Promise<void> {
+  forgetUnusedSignIns(store, source);
   if (SOURCES[source].isUnlocked()) {
     onSignInsRead(source);
     return syncAfterRunning(store, source, onChanged);
@@ -188,9 +254,9 @@ export async function refreshChatPeople(
 
 /** Zeroes and clears all memory-only Teams and Slack keys and session tokens on daemon shutdown. */
 export function lockAllChatSessions(): void {
+  pendingForgetSources.clear();
+  userUnlockedUntilMs.clear();
   triedSources.clear();
   forgetReachableChatConversations();
-  clearTeamsApiSessions();
-  lockTeamsSession();
-  lockSlackSession();
+  for (const { lock } of Object.values(SOURCES)) lock();
 }

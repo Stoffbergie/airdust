@@ -13,6 +13,7 @@ import type {
   FocusedChatMessage,
   MailFolderSelection,
   NavSection,
+  SettingsPage,
   SetupOrigin,
   SourceSetupId,
 } from "./workspaceTypes.ts";
@@ -179,6 +180,8 @@ interface OpenModal {
   readonly activeModal: ActiveModal;
   /** The email compose was asked to show, instead of the one edited last. */
   readonly composedEmail?: SavedEmail | undefined;
+  /** The page Settings opens on. */
+  readonly settingsPage?: SettingsPage | undefined;
 }
 
 function useNewEventDraft() {
@@ -204,8 +207,10 @@ function useNewEventDraft() {
   return { newEventDraftId, openNewEvent, closeNewEvent, clearNewEvent };
 }
 
-function useOverlayState() {
-  const [{ activeModal, composedEmail }, setModal] = useState<OpenModal>({ activeModal: null });
+function useModalState() {
+  const [{ activeModal, composedEmail, settingsPage = "look" }, setModal] = useState<OpenModal>({
+    activeModal: null,
+  });
   const setActiveModal = useCallback(
     (next: ActiveModal | ((current: ActiveModal) => ActiveModal)) =>
       setModal((open) => {
@@ -221,6 +226,10 @@ function useOverlayState() {
       }),
     [],
   );
+  const openSettings = useCallback((page: SettingsPage) => {
+    closeCallLobby();
+    setModal({ activeModal: "settings", settingsPage: page });
+  }, []);
   const openCompose = useCallback(
     (email: SavedEmail, options?: { readonly onlyIfNothingIsOpen: boolean }) =>
       setModal((open) => {
@@ -235,6 +244,11 @@ function useOverlayState() {
       }),
     [],
   );
+  return { activeModal, setActiveModal, composedEmail, settingsPage, openSettings, openCompose };
+}
+
+function useOverlayState() {
+  const modal = useModalState();
   const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);
   const newEvent = useNewEventDraft();
   const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
@@ -242,10 +256,7 @@ function useOverlayState() {
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [lastConnectedToken, setLastConnectedToken] = useState<AgentConnectResult | null>(null);
   return {
-    activeModal,
-    setActiveModal,
-    composedEmail,
-    openCompose,
+    ...modal,
     ...newEvent,
     snoozeTargetId,
     setSnoozeTargetId,

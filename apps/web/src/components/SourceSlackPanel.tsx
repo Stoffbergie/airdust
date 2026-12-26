@@ -21,7 +21,6 @@ interface SourceSlackPanelProps {
     readonly accountId: string;
     readonly enabled: boolean;
   }) => void;
-  readonly fromSettings: boolean;
   readonly onBack: () => void;
   readonly onSave: (config: SlackSourceConfig) => void;
 }
@@ -92,7 +91,6 @@ export function SourceSlackPanel({
   accounts,
   channels: syncedChannels,
   initialConfig,
-  fromSettings,
   onUnlockSession,
   onUpdateAccount,
   onBack,
@@ -107,7 +105,7 @@ export function SourceSlackPanel({
   const [silenceBanners, setSilenceBanners] = useState(initialConfig.silenceBanners);
 
   return (
-    <SourceSetupShell stepIndex={fromSettings ? undefined : 1} onClose={onBack}>
+    <SourceSetupShell stepIndex={1} onClose={onBack}>
       <SourceSetupTitle source="slack">Configure Slack</SourceSetupTitle>
       <p className="mb-4 text-[13.5px] leading-5 text-ink-secondary">
         Uses the Slack sign-in on this Mac. No password needed.

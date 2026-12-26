@@ -32,11 +32,12 @@ const IS_NEEDED_SQL = `(i.id LIKE 'msg-local-%' OR i.external_id = ''
   OR EXISTS (SELECT 1 FROM outbox o WHERE o.state NOT IN ('confirmed', 'cancelled')
     AND json_extract(o.payload_json, '$.parentId') = i.id))`;
 
-/** Whether the account owning a chat container is still enabled. */
+/** Whether the account and conversation of a chat container are still enabled. */
 export function isTrimAccountEnabled(store: StoreDb, containerId: string): boolean {
   const row = sqlGet<{ readonly enabled: number }>(
     store.db,
-    `SELECT a.enabled FROM containers c JOIN accounts a ON a.id = c.account_id WHERE c.id = ?`,
+    `SELECT 1 AS enabled FROM containers c JOIN accounts a ON a.id = c.account_id
+     WHERE c.id = ? AND a.enabled = 1 AND c.is_included = 1`,
     containerId,
   );
   return row?.enabled === 1;

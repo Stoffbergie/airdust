@@ -53,6 +53,7 @@ const ADDED_COLUMNS = [
   { table: "drafts", column: "with_signature", type: "INTEGER" },
   { table: "local_calendar_overrides", column: "provider_base", type: "TEXT" },
   { table: "local_triage_intent", column: "seen_arrived_at", type: "INTEGER" },
+  { table: "local_triage_intent", column: "seen_due_at", type: "INTEGER" },
   { table: "local_triage_intent", column: "woke_at", type: "INTEGER" },
   { table: "mail_writeback", column: "folder_json", type: "TEXT" },
   { table: "notes_index", column: "blocks_json", type: "TEXT NOT NULL DEFAULT ''" },
@@ -61,6 +62,8 @@ const ADDED_COLUMNS = [
   { table: "reminders_index", column: "is_all_day", type: "INTEGER NOT NULL DEFAULT 0" },
   { table: "reminders_index", column: "notes", type: "TEXT NOT NULL DEFAULT ''" },
   { table: "reminders_index", column: "completed_at", type: "INTEGER" },
+  { table: "reminders_index", column: "is_included", type: "INTEGER NOT NULL DEFAULT 1" },
+  { table: "reminders_index", column: "created_at", type: "INTEGER NOT NULL DEFAULT 0" },
 ] as const;
 
 /** Adds columns introduced after a table first shipped, so stores from older versions keep working. */

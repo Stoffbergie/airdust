@@ -2,7 +2,6 @@ import { DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient
 
 import { WAITING_FOR_MAIL } from "./heldMailActions.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
-import type { SourceSetupId } from "./workspaceTypes.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
@@ -50,17 +49,13 @@ function describeSignedOut({ accounts }: Workspace, source: Workspace["sources"]
 
 /** What the sources need from the person, the most urgent first. */
 export function findSourceProblem(ws: Workspace): SourceProblem | null {
-  const openSetup = (step: SourceSetupId) => {
-    ws.setSetupOrigin("settings");
-    ws.setSetupStep(step);
-  };
   const troubled = ws.sources.filter((source) => source.notice !== undefined);
   const lostAccess = troubled.find((source) => source.freshness === "permission_required");
   if (lostAccess?.notice !== undefined) {
     return {
       message: lostAccess.notice,
       opens: "settings",
-      onResolve: () => openSetup("permissions"),
+      onResolve: () => ws.openSettings("safety"),
     };
   }
   const signedOut = troubled.find((source) => source.freshness === "reconnect_required");
@@ -68,7 +63,7 @@ export function findSourceProblem(ws: Workspace): SourceProblem | null {
     return {
       message: describeSignedOut(ws, signedOut),
       opens: "settings",
-      onResolve: () => openSetup(signedOut.id),
+      onResolve: () => ws.openSettings(signedOut.id),
     };
   }
   const isMailWaiting = ws.snapshot?.unsentMail?.some(
@@ -83,5 +78,9 @@ export function findSourceProblem(ws: Workspace): SourceProblem | null {
   }
   const [other] = troubled;
   if (other?.notice === undefined) return null;
-  return { message: other.notice, opens: "settings", onResolve: () => openSetup(other.id) };
+  return {
+    message: other.notice,
+    opens: "settings",
+    onResolve: () => ws.openSettings(other.id),
+  };
 }
