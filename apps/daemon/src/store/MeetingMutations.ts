@@ -101,6 +101,9 @@ export function stageNewMeeting(store: StoreDb, input: NewMeetingInput): QueuedM
   if (calendar === undefined) throw new Error("This calendar does not belong to a Teams account");
   if (title === "") throw new Error("Give the event a title");
   if (!(input.endAt > input.startAt)) throw new Error("The event has to end after it starts");
+  if (input.repeats !== undefined && !calendar.canRepeat) {
+    throw new Error("Airdust can’t invite people to a repeating event yet");
+  }
   return store.transaction(() => {
     if (input.replacesEventId?.startsWith("ev-local-")) {
       replacePendingLocalCreate(store, input.replacesEventId);
