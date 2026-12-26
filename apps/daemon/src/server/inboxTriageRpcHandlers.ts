@@ -10,11 +10,13 @@ import {
 import {
   dropWaitingMailMove,
   type MailTargetFolder,
+  readWaitingFolder,
+  readWaitingMove,
   takeRefusedMailMoves,
 } from "../store/MailWritebackQueue.ts";
 import { sqlGet } from "../store/queryRows.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { requireTargetFolder } from "./mailFolderMove.ts";
+import { requireTargetFolder, resumeFolderMove } from "./mailFolderMove.ts";
 import { applyInboxUndo, optStr, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
@@ -31,7 +33,21 @@ function recordMailMove(
   state: InboxTriageState,
 ): InboxTriageResult["mail"] {
   const action = MAIL_MOVE_BY_STATE[state];
-  return action === undefined ? undefined : ctx.mailTriage?.record(id, action);
+  return action === undefined ? undefined : ctx.mailTriage?.record(id, { action });
+}
+
+/** Cancels a move Apple Mail was not given yet, and returns the folder it was for, if any. */
+function cancelEarlierMove(ctx: DaemonRpcContext, id: string): MailTargetFolder | undefined {
+  const folder = readWaitingFolder(ctx.store, id);
+  if (ctx.mailTriage?.cancelMove(id) === false) {
+    throw new Error("Apple Mail is already moving that message");
+  }
+  return folder;
+}
+
+function withFolder(place: InboxPlace, folder: MailTargetFolder | undefined): InboxPlace {
+  if (folder === undefined || place.state !== "archived") return place;
+  return { ...place, folder: { path: folder.path, isNew: folder.isNew } };
 }
 
 function moveInboxItem(
@@ -39,23 +55,23 @@ function moveInboxItem(
   place: InboxPlace & { readonly id: string },
 ): InboxTriageResult {
   const moved = ctx.store.transaction(() => {
-    if (ctx.mailTriage?.cancelMove(place.id) === false) {
-      throw new Error("Apple Mail is already moving that message");
-    }
+    const folder = cancelEarlierMove(ctx, place.id);
     if (place.state === "deleted") withdrawApprovedDraft(ctx.store, place.id);
     const previous = setInboxItemState(ctx.store, place);
     if (previous === undefined) throw new Error("That item is no longer in Airdust");
     const mail = recordMailMove(ctx, place.id, place.state);
-    if (place.state === "archived" && mail === "local") {
-      dropWaitingMailMove(ctx.store, place.id, "deleted");
-    }
-    return { previous, mail };
+    if (mail === "local") dropWaitingMailMove(ctx.store, place.id);
+    return { restore: withFolder(previous, folder), mail };
   });
   ctx.onMutate();
-  return { ok: true, state: place.state, ...moved };
+  const { restore, mail } = moved;
+  return { ok: true, undo: { restore, expected: place.state }, mail };
 }
 
-/** Refuses the undo of a move once its item has changed, and keeps that move from Apple Mail. */
+/**
+ * Refuses the undo of a move once its item has changed, and keeps that move from Apple Mail. The
+ * move is known by the state it left the item in, or as `folder` when it went to one.
+ */
 function refuseOutdatedUndo(ctx: DaemonRpcContext, id: string, expected: string | undefined): void {
   if (expected === undefined) return;
   const current = sqlGet<{ readonly state: string }>(
@@ -63,10 +79,12 @@ function refuseOutdatedUndo(ctx: DaemonRpcContext, id: string, expected: string 
     `SELECT state FROM local_triage_intent WHERE inbox_id = ?`,
     id,
   );
-  if (current?.state === expected) return;
-  if (expected === "archived" || expected === "deleted") {
-    dropWaitingMailMove(ctx.store, id, expected);
-  }
+  const move = expected === "folder" ? "folder" : MAIL_MOVE_BY_STATE[expected];
+  const waiting = readWaitingMove(ctx.store, id);
+  const isMovedAgain = move !== undefined && waiting !== undefined && waiting !== move;
+  const state = expected === "folder" ? "archived" : expected;
+  if (current?.state === state && !isMovedAgain) return;
+  if (move !== undefined) dropWaitingMailMove(ctx.store, id, move);
   throw new Error("That message has changed since, so it stays where it is");
 }
 
@@ -77,26 +95,25 @@ function moveToFolder(
   folder: MailTargetFolder,
 ): InboxTriageResult {
   const moved = ctx.store.transaction(() => {
-    if (ctx.mailTriage?.cancelMove(id) === false) {
-      throw new Error("Apple Mail is already moving that message");
-    }
+    const earlierFolder = cancelEarlierMove(ctx, id);
     const previous = setInboxItemState(ctx.store, { id, state: "archived" });
     if (previous === undefined) throw new Error("That item is no longer in Airdust");
-    const mail = ctx.mailTriage?.record(id, "folder", folder);
+    const mail = ctx.mailTriage?.record(id, { action: "folder", folder });
     if (mail === undefined || mail === "local") {
       throw new Error("That mail is no longer in the inbox of Apple Mail");
     }
-    return { previous, mail };
+    return { restore: withFolder(previous, earlierFolder), mail };
   });
   ctx.onMutate();
-  return { ok: true, state: "archived", ...moved };
+  const { restore, mail } = moved;
+  return { ok: true, undo: { restore, expected: "folder" }, mail };
 }
 
 function markInboxItem(ctx: DaemonRpcContext, id: string, unread: boolean): { readonly ok: true } {
   const changed = ctx.store.transaction(() => {
     if (!setInboxItemUnread(ctx.store, id, unread)) return false;
     noteChatInboxMark(ctx.store, id, unread);
-    ctx.mailTriage?.record(id, unread ? "markUnread" : "markRead");
+    ctx.mailTriage?.record(id, { action: unread ? "markUnread" : "markRead" });
     return true;
   });
   if (changed) ctx.onMutate();
@@ -135,7 +152,7 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
         id,
       );
       if (row === undefined) throw new Error("That item is no longer in Airdust");
-      ctx.mailTriage?.record(id, row.flagged === 1 ? "flag" : "unflag");
+      ctx.mailTriage?.record(id, { action: row.flagged === 1 ? "flag" : "unflag" });
     });
     ctx.onMutate();
     return { ok: true };
@@ -147,7 +164,9 @@ export const INBOX_TRIAGE_RPC_HANDLERS: Record<string, RpcHandler> = {
       if (ctx.mailTriage?.cancelMove(id) === false) {
         throw new Error("Already moved in Apple Mail. Move it back there to see it here");
       }
-      recordMailMove(ctx, id, applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState));
+      const place = applyInboxUndo(ctx.store, p, ctx.nowMs(), setInboxItemState);
+      if (place.folder === undefined) recordMailMove(ctx, id, place.state);
+      else resumeFolderMove(ctx, id, place.folder);
     });
     ctx.onMutate();
     return { ok: true };

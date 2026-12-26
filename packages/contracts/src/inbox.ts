@@ -54,14 +54,25 @@ export const InboxPlace = Schema.Struct({
   state: InboxTriageState,
   snoozedUntil: Schema.optional(Schema.Number),
   snoozeLabel: Schema.optional(Schema.String),
+  /** The mail folder an archived item was on its way to, and whether it was still to be made. */
+  folder: Schema.optional(
+    Schema.Struct({ path: Schema.Array(Schema.String), isNew: Schema.Boolean }),
+  ),
 });
 export type InboxPlace = typeof InboxPlace.Type;
+
+/** What takes a move back. It is sent to `inbox.undo` as it came. */
+export const InboxUndo = Schema.Struct({
+  restore: InboxPlace,
+  /** Tells the move from a later one, which its undo leaves alone. */
+  expected: Schema.Union([InboxTriageState, Schema.Literal("folder")]),
+});
+export type InboxUndo = typeof InboxUndo.Type;
 
 /** Outcome of moving an inbox item, including whether Apple Mail will follow. */
 export const InboxTriageResult = Schema.Struct({
   ok: Schema.Literal(true),
-  state: InboxTriageState,
-  previous: InboxPlace,
+  undo: InboxUndo,
   mail: Schema.optional(Schema.Literals(["queued", "local", "blocked"])),
 });
 export type InboxTriageResult = typeof InboxTriageResult.Type;

@@ -141,10 +141,21 @@ export function listMailFolderRpc(
 
 const RESTORABLE_STATES = ["open", "settled", "archived", "deleted", "snoozed"] as const;
 
+function readFolder(place: object): InboxPlace["folder"] {
+  const folder = "folder" in place ? place.folder : undefined;
+  if (typeof folder !== "object" || folder === null) return undefined;
+  if (!("path" in folder) || !Array.isArray(folder.path)) return undefined;
+  return {
+    path: folder.path.filter((name) => typeof name === "string"),
+    isNew: "isNew" in folder && folder.isNew === true,
+  };
+}
+
 function readRestorePlace(value: unknown): InboxPlace {
   const place = typeof value === "object" && value !== null ? value : {};
   const requested = "state" in place ? place.state : undefined;
   const state = RESTORABLE_STATES.find((known) => known === requested) ?? "open";
+  if (state === "archived") return { state, folder: readFolder(place) };
   if (state !== "snoozed") return { state };
   const wakeAt = "snoozedUntil" in place ? place.snoozedUntil : undefined;
   const label = "snoozeLabel" in place ? place.snoozeLabel : undefined;
@@ -156,16 +167,16 @@ function readRestorePlace(value: unknown): InboxPlace {
 }
 
 /**
- * Puts an item back where a move took it from, and returns the state it has again. The mail of an
- * approval is stopped when its `outboxId` is given, and a draft whose mail is not sent waits again.
- * With no place or mail to go back to, the item counts as new, like one that woke from a snooze.
+ * Puts an item back where a move took it from, and returns that place. The mail of an approval is
+ * stopped when its `outboxId` is given, and a draft whose mail is not sent waits again. With no
+ * place or mail to go back to, the item counts as new, like one that woke from a snooze.
  */
 export function applyInboxUndo(
   store: StoreDb,
   p: Record<string, unknown>,
   nowMs: number,
   setState: typeof setInboxItemState,
-): InboxPlace["state"] {
+): InboxPlace {
   const id = str(p, "id");
   const place = readRestorePlace(p["restore"]);
   const outboxId = optStr(p, "outboxId");
@@ -196,5 +207,5 @@ export function applyInboxUndo(
         .run(nowMs, id);
     }
   });
-  return place.state;
+  return place;
 }

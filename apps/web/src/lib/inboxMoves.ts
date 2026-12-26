@@ -2,7 +2,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { InboxPlace, InboxTriageResult, InboxTriageState } from "@airdust/contracts";
+import type { InboxTriageResult, InboxUndo } from "@airdust/contracts";
 import { formatClock, formatDayLabel } from "@airdust/shared/inboxTime";
 
 import { toastRpcError } from "./workspaceActionHelpers.ts";
@@ -31,22 +31,25 @@ function describeMove(doneText: string, mail: InboxTriageResult["mail"]): string
 }
 
 /**
- * Puts an inbox item back where it was, or in the inbox when no earlier place is given, and opens
- * it unless the user has opened something else by then. Nothing happens when the item is no longer
- * in the `expected` state.
+ * Puts an inbox item back where it was, or in the inbox when the `undo` of its move is not given,
+ * and opens it unless the user has opened something else by then. Nothing happens when the item has
+ * moved again since.
  */
 export async function undoInboxMove(
   ctx: WorkspaceActionContext,
   options: {
     readonly id: string;
     readonly outboxId?: string | undefined;
-    readonly restore?: InboxPlace | undefined;
-    readonly expected?: InboxTriageState | undefined;
+    readonly undo?: InboxUndo | undefined;
   },
 ): Promise<void> {
   const hasOpenedOther = ctx.watchOpenings();
   try {
-    await callDaemonRpc("inbox.undo", { ...options });
+    await callDaemonRpc("inbox.undo", {
+      id: options.id,
+      outboxId: options.outboxId,
+      ...options.undo,
+    });
     await ctx.refreshSnapshot();
     if (hasOpenedOther()) return;
     ctx.setInspectedHistoryId(options.id);
@@ -83,7 +86,7 @@ export async function moveInboxItem(
       action: {
         label: "Undo",
         onAction: () => {
-          void undoInboxMove(ctx, { id, restore: result.previous, expected: result.state });
+          void undoInboxMove(ctx, { id, undo: result.undo });
         },
       },
     });

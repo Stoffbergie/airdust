@@ -47,6 +47,7 @@ export {
   InboxItemView,
   InboxPlace,
   InboxTriageResult,
+  InboxUndo,
   InboxTriageState,
   RefusedMailMove,
   MailFolderKind,

@@ -1,12 +1,14 @@
-import type { MailMoveFolders } from "@airdust/contracts";
+import type { InboxPlace, InboxTriageResult, MailMoveFolders } from "@airdust/contracts";
 
 import type { ThreadPerson } from "../adapters/mail/mailFolders.ts";
 import {
   findMoveFolder,
+  findMoveFolderAt,
   GMAIL_REFUSAL,
   nameMoveFolder,
   readMoveFolders,
 } from "../adapters/mail/moveFolders.ts";
+import { setAbsentInboxItemState, setInboxItemState } from "../store/InboxMutations.ts";
 import type { MailTargetFolder } from "../store/MailWritebackQueue.ts";
 import { queryOwnMailAddresses } from "../store/ownMail.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
@@ -69,4 +71,32 @@ export function requireTargetFolder(
   const folderId = optStr(p, "folderId");
   if (folderId !== undefined) return findMoveFolder(accountId, folderId);
   return nameMoveFolder(accountId, str(p, "newFolderName"));
+}
+
+function queueFolderMove(
+  ctx: DaemonRpcContext,
+  id: string,
+  chosen: NonNullable<InboxPlace["folder"]>,
+): InboxTriageResult["mail"] {
+  try {
+    const folder = findMoveFolderAt(requireMovableThread(ctx, id).accountId, chosen);
+    return folder && ctx.mailTriage?.record(id, { action: "folder", folder });
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Sends a conversation to its folder again after an undo. It goes back to the inbox when Apple Mail
+ * may not or cannot move it any more, so that the undo always holds.
+ */
+export function resumeFolderMove(
+  ctx: DaemonRpcContext,
+  id: string,
+  chosen: NonNullable<InboxPlace["folder"]>,
+): void {
+  const mail = queueFolderMove(ctx, id, chosen);
+  if (mail !== undefined && mail !== "local") return;
+  const place = { id, state: "open" } as const;
+  if (setInboxItemState(ctx.store, place) === undefined) setAbsentInboxItemState(ctx.store, place);
 }
