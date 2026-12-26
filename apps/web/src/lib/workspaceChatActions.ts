@@ -1,6 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { WrittenText } from "@airdust/contracts";
 
 import { announceChatSend, chatDraftKey } from "./chatDelivery.ts";
 import { WAITING_FOR_NETWORK } from "./heldMailActions.ts";
@@ -14,6 +15,7 @@ export interface StageChatMessageInput {
   readonly channelId: string;
   readonly parentId?: string | undefined;
   readonly body: string;
+  readonly written?: WrittenText | undefined;
 }
 
 async function runChatSessionUnlock(

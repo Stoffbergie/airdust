@@ -16,8 +16,7 @@ import {
   type SlackApiDeps,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
-import { listSlackMentionIds } from "./slackMarkup.ts";
-import { readSlackBody, type SlackBodySource } from "./slackMessage.ts";
+import { listSlackPeople, readSlackBody, type SlackBodySource } from "./slackMessage.ts";
 
 const MAX_LOOKUPS_PER_PASS = 20;
 
@@ -61,7 +60,7 @@ function nameMessage(store: StoreDb, teamId: string, row: UnnamedMessage): Reado
   const userName = (id: string) => readSlackUserName(teamId, id);
   const isSenderUnnamed = row.senderName === UNNAMED_PERSON;
   const unnamedSender = isSenderUnnamed ? [row.senderSubjectId] : [];
-  const people = [...unnamedSender, ...listSlackMentionIds(source.text)];
+  const people = [...unnamedSender, ...listSlackPeople(source)];
   const unknown = people.filter((id) => userName(id) === undefined);
   if (unknown.length > 0) return unknown;
   const channelName = (id: string) => readSlackChannelName(teamId, id);

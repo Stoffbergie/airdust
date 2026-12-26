@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import { findChatHeading } from "../lib/chatHeading.ts";
+import { toSentText } from "../lib/draftText.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { useIsCovered } from "../lib/useIsCovered.ts";
 import type { StageChatMessageInput } from "../lib/workspaceChatActions.ts";
@@ -113,7 +114,7 @@ function ConversationPane(props: {
   readonly isCovered: boolean;
   readonly conversationRef: React.RefObject<HTMLDivElement | null>;
   readonly actions: ChatMessageActions;
-  readonly composerRef: React.RefObject<HTMLTextAreaElement | null>;
+  readonly composerRef: React.RefObject<HTMLDivElement | null>;
   readonly onToggleDetails: () => void;
 }) {
   const { view, chat, composerRef } = props;
@@ -158,12 +159,11 @@ function ConversationPane(props: {
           isChat
           draftKey={chatDraftKey(channelId)}
           inputRef={composerRef}
-          placeholder={`Message ${chat.channelName}...`}
-          lockedAccount=""
+          label={`Message ${chat.channelName}`}
           allowSend={view.allowSend}
           onEnableSend={view.onEnableSend}
-          onSend={(body, _recipients, _files, sendId) =>
-            view.onSendChatMessage({ sendId, channelId, body })
+          onSend={(text, _recipients, _files, sendId) =>
+            view.onSendChatMessage({ sendId, channelId, ...toSentText(text, "plain") })
           }
         />
       )}
@@ -174,7 +174,7 @@ function ConversationPane(props: {
 /** Teams and Slack conversations: the list, the picked one, and its thread or details beside it. */
 export function ChatStreamView(props: ChatStreamViewProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
   const chat = resolveActiveChat(props);
   const { channelId, details } = chat;

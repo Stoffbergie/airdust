@@ -77,8 +77,19 @@ function readMessageText(msg: Record<string, unknown>): string {
   return lines.filter((line) => line.length > 0).join("\n");
 }
 
+/** Everyone a message names where it is read from: its formatting, or else its text. */
+export function listSlackPeople({ text, richText }: SlackBodySource): ReadonlyArray<string> {
+  const ids = new Set<string>();
+  const userName = (id: string) => {
+    ids.add(id);
+    return id;
+  };
+  const isRead = parseSlackRichText(richText, { userName, channelName: () => "" }) !== undefined;
+  return isRead ? [...ids] : listSlackMentionIds(text);
+}
+
 async function resolveMentionNames(
-  text: string,
+  source: SlackBodySource,
   args: {
     readonly session: SlackWorkspaceSession;
     readonly workspaceTeamId?: string | undefined;
@@ -86,7 +97,7 @@ async function resolveMentionNames(
   },
 ): Promise<ReadonlyMap<string, string | undefined>> {
   const names = new Map<string, string | undefined>();
-  for (const userId of listSlackMentionIds(text)) {
+  for (const userId of listSlackPeople(source)) {
     const name = await resolveSlackUserName(args.session, userId, args.deps, args.workspaceTeamId);
     names.set(userId, name);
   }
@@ -131,7 +142,7 @@ async function resolveNames(
   args: Parameters<typeof resolveSenderName>[0] & { readonly source: SlackBodySource },
 ) {
   const senderName = await resolveSenderName(args);
-  const userNames = await resolveMentionNames(args.source.text, args);
+  const userNames = await resolveMentionNames(args.source, args);
   const isUnnamed = [senderName, ...userNames.values()].includes(undefined);
   return {
     senderName: senderName ?? UNNAMED_PERSON,

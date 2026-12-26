@@ -10,7 +10,7 @@ export function AttachedFilesRow(props: {
 }) {
   if (props.files.length === 0 && !props.isAttaching) return null;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {props.files.map((file) => (
         <AttachmentChip
           key={file.id}

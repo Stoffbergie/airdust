@@ -133,6 +133,7 @@ function OpenModal(props: WorkspaceModalsProps) {
           daemonMode={props.daemonMode}
           accounts={props.accounts}
           accountId={props.accountId}
+          allowSend={props.safety?.allowSend === true}
           contacts={props.contacts}
           onStageEmail={props.onStageEmail}
           onClose={props.onClose}

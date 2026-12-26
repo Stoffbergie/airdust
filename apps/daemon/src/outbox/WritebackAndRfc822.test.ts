@@ -86,7 +86,7 @@ describe("RFC 822, mboxrd, AppleScript safety, and Mail/Calendar writeback gates
     expect(decodedHtml).toContain("<em>italic</em>");
     expect(decodedHtml).toContain("<u>A &amp; B</u>");
     expect(decodedHtml).toContain(
-      '<strong><a href="https://example.com/**a**/_b_" rel="noopener noreferrer">Docs</a></strong>',
+      '<a href="https://example.com/**a**/_b_" rel="noopener noreferrer"><strong>Docs</strong></a>',
     );
     expect(decodedHtml).toContain("<ul><li>Item 1</li></ul>");
     expect(decodedHtml).toContain("<blockquote");

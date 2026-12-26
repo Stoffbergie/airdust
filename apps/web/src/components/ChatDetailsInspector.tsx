@@ -55,7 +55,7 @@ function describeSize(details: ChannelDetailsView): string {
 /** What a channel is for, who writes in it and its files. Opened on request. */
 export function ChatDetailsInspector(props: {
   readonly details: ChannelDetailsView;
-  readonly messageBoxRef: RefObject<HTMLTextAreaElement | null>;
+  readonly messageBoxRef: RefObject<HTMLDivElement | null>;
   readonly onOpenChat: (chatId: string) => void;
   readonly onClose: () => void;
 }) {

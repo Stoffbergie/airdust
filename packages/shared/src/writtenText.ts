@@ -77,6 +77,13 @@ export function trimWritten(written: WrittenText): WrittenText {
   return written.slice(start, written.findLastIndex((line) => !isBlankLine(line)) + 1);
 }
 
+/** Puts one message below another, with an empty line between them. */
+export function joinWritten(parts: ReadonlyArray<WrittenText>): WrittenText {
+  return parts.flatMap((part, index) =>
+    index === 0 ? part : [{ kind: "text" as const, spans: [] }, ...part],
+  );
+}
+
 export function groupWritten(written: WrittenText): ReadonlyArray<WrittenRun> {
   const runs: Array<{ kind: LineKind; lines: Array<ReadonlyArray<WrittenSpan>> }> = [];
   for (const { kind, spans } of written) {

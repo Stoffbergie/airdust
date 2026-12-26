@@ -1,14 +1,18 @@
-import { X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { type KeyboardEvent, type RefObject, useState } from "react";
 
-import type { EmailDraft, FormatKind } from "../lib/composeHelpers.ts";
+import type { WrittenText } from "@airdust/contracts";
+
+import type { EmailDraft } from "../lib/composeHelpers.ts";
+import { toDraftText } from "../lib/draftText.ts";
 import { MAY_HAVE_BEEN_SENT } from "../lib/heldMailActions.ts";
 import type { LookedUpSignature } from "../lib/mailSignature.ts";
 import { fileDropHandlers } from "../lib/outgoingFiles.ts";
 import type { AccountSummary, ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AttachedFilesRow } from "./AttachedFilesRow.tsx";
-import { ComposeFooterBar } from "./ComposeFooterBar.tsx";
+import { ComposerBar } from "./ComposerBar.tsx";
 import { ComposeRecipientRow } from "./ComposeRecipientRow.tsx";
+import { ComposerTextBox } from "./ComposerTextBox.tsx";
 import { MailSignature } from "./MailSignature.tsx";
 import { CustomSelect } from "./ui/custom-select.tsx";
 
@@ -22,11 +26,12 @@ interface ComposeFormViewProps {
   readonly canSend: boolean;
   readonly fromRef: RefObject<HTMLButtonElement | null>;
   readonly targetRef: RefObject<HTMLInputElement | null>;
-  readonly textareaRef: RefObject<HTMLTextAreaElement | null>;
-  readonly fileInputRef: RefObject<HTMLInputElement | null>;
+  readonly boxRef: RefObject<HTMLDivElement | null>;
+  readonly written: WrittenText;
+  readonly allowSend: boolean;
+  readonly isSending: boolean;
   readonly onChangeFrom: (accountId: string) => void;
   readonly onUpdateCurrent: (patch: Partial<EmailDraft>) => void;
-  readonly onFormat: (kind: FormatKind) => void;
   readonly isAttaching: boolean;
   readonly onAttachFiles: (files: ReadonlyArray<File>) => void;
   readonly onSend: () => void;
@@ -113,11 +118,16 @@ function ComposeFromRow(props: {
   );
 }
 
+const HEADER_BUTTON =
+  "airdust-press inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] outline-none hover:bg-surface-selected hover:text-ink focus-visible:outline-none";
+
 function ComposeHeaderBar({
   onCancel,
+  onDiscard,
   onStartAnother,
 }: {
   readonly onCancel: () => void;
+  readonly onDiscard: () => void;
   readonly onStartAnother?: (() => void) | undefined;
 }) {
   return (
@@ -134,9 +144,17 @@ function ComposeHeaderBar({
       )}
       <button
         type="button"
+        aria-label="Discard draft"
+        onClick={onDiscard}
+        className={`${HEADER_BUTTON} ${onStartAnother === undefined ? "ml-auto" : ""}`}
+      >
+        <Trash2 size={14} strokeWidth={1.9} />
+      </button>
+      <button
+        type="button"
         aria-label="Close compose"
         onClick={onCancel}
-        className="airdust-press -mr-1 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--toolbar-icon)] outline-none hover:bg-surface-selected hover:text-ink focus-visible:outline-none"
+        className={`-mr-1 ${HEADER_BUTTON}`}
       >
         <X size={15} strokeWidth={2} />
       </button>
@@ -158,7 +176,11 @@ export function ComposeFormView(props: ComposeFormViewProps) {
       onKeyDown={handleKeyDown}
       {...fileDropHandlers(props.onAttachFiles)}
     >
-      <ComposeHeaderBar onCancel={props.onCancel} onStartAnother={props.onStartAnother} />
+      <ComposeHeaderBar
+        onCancel={props.onCancel}
+        onDiscard={props.onDiscard}
+        onStartAnother={props.onStartAnother}
+      />
       {props.current.mayHaveBeenSent === true && (
         <p className="border-b border-hairline px-5 py-2 text-[12.5px] text-danger">
           {MAY_HAVE_BEEN_SENT}
@@ -190,48 +212,45 @@ export function ComposeFormView(props: ComposeFormViewProps) {
         />
       </label>
 
-      <div className="min-h-0 overflow-y-auto px-5 py-3">
-        <textarea
-          ref={props.textareaRef}
-          rows={8}
-          aria-label="Message body"
-          value={props.current.body}
-          onChange={(e) => props.onUpdateCurrent({ body: e.target.value })}
-          placeholder="Write your message..."
-          className="w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
-        />
-        <MailSignature
-          signature={props.signature}
-          withSignature={props.current.withSignature}
-          onChange={(withSignature) => props.onUpdateCurrent({ withSignature })}
-        />
-        {props.current.original !== undefined && (
-          <blockquote className="mt-3 border-l border-hairline-strong pl-3 text-[12.5px] leading-[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-muted">
-            {props.current.original.preview}
-          </blockquote>
-        )}
-        <input
-          ref={props.fileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            props.onAttachFiles([...(e.target.files ?? [])]);
-            e.target.value = "";
+      <div className="@container min-h-0 overflow-y-auto pb-3">
+        <ComposerTextBox
+          key={props.draftId}
+          takesFiles
+          boxRef={props.boxRef}
+          label="Message body"
+          placeholder="Write something"
+          written={props.written}
+          isDisabled={props.isSending}
+          onChange={(written) => {
+            const { text: body, written: kept } = toDraftText(written);
+            props.onUpdateCurrent({ body, written: kept });
           }}
+          className="min-h-[200px] px-5 py-3"
         />
-        <AttachedFilesRow
-          files={props.current.attachments}
-          isAttaching={props.isAttaching}
-          onChange={(attachments) => props.onUpdateCurrent({ attachments })}
-        />
+        <div className="px-5 empty:hidden">
+          <MailSignature
+            signature={props.signature}
+            withSignature={props.current.withSignature}
+            onChange={(withSignature) => props.onUpdateCurrent({ withSignature })}
+          />
+          {props.current.original !== undefined && (
+            <blockquote className="mt-3 border-l border-hairline-strong pl-3 text-[12.5px] leading-[1.5] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-muted">
+              {props.current.original.preview}
+            </blockquote>
+          )}
+          <AttachedFilesRow
+            files={props.current.attachments}
+            isAttaching={props.isAttaching}
+            onChange={(attachments) => props.onUpdateCurrent({ attachments })}
+          />
+        </div>
       </div>
 
-      <ComposeFooterBar
+      <ComposerBar
+        boxRef={props.boxRef}
+        allowSend={props.allowSend}
         canSend={props.canSend}
-        onFormat={props.onFormat}
-        onAttachClick={() => props.fileInputRef.current?.click()}
-        onDiscard={props.onDiscard}
+        onAttachFiles={props.onAttachFiles}
         onSend={props.onSend}
       />
     </div>
