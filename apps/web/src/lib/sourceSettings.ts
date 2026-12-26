@@ -82,20 +82,25 @@ async function commitPartToggle(
   sourceId: PartedSource,
   toggle: { readonly partId: string; readonly enabled: boolean; readonly seq: number },
   refs: PartToggleRefs,
-): Promise<void> {
+): Promise<boolean> {
   const { partId, enabled, seq } = toggle;
   const { activeSourceRef, confirmedRef, pendingRef, savedSeqRef, fetchSeqRef, setLoaded } = refs;
   try {
     await callDaemonRpc("sources.setPartEnabled", { sourceId, partId, enabled });
-    if (activeSourceRef.current !== sourceId || pendingRef.current.get(partId)?.seq !== seq) return;
+    if (activeSourceRef.current !== sourceId || pendingRef.current.get(partId)?.seq !== seq) {
+      return true;
+    }
     pendingRef.current.delete(partId);
     savedSeqRef.current += 1;
     confirmedRef.current = confirmedRef.current?.map((part) =>
       part.id === partId ? { ...part, isOn: enabled } : part,
     );
+    return true;
   } catch (error: unknown) {
     showFailure(error);
-    if (activeSourceRef.current !== sourceId || pendingRef.current.get(partId)?.seq !== seq) return;
+    if (activeSourceRef.current !== sourceId || pendingRef.current.get(partId)?.seq !== seq) {
+      return false;
+    }
     pendingRef.current.delete(partId);
     const fetchSeq = ++fetchSeqRef.current;
     const savedAtStart = savedSeqRef.current;
@@ -103,10 +108,10 @@ async function commitPartToggle(
       const next = await callDaemonRpc<ReadonlyArray<SourcePartView>>("sources.listParts", {
         sourceId,
       });
-      if (activeSourceRef.current !== sourceId) return;
+      if (activeSourceRef.current !== sourceId) return false;
       if (fetchSeqRef.current !== fetchSeq || savedSeqRef.current !== savedAtStart) {
         revertPartFromConfirmed(sourceId, partId, seq, refs);
-        return;
+        return false;
       }
       confirmedRef.current = next;
       setLoaded((current) => ({
@@ -118,6 +123,7 @@ async function commitPartToggle(
     } catch {
       revertPartFromConfirmed(sourceId, partId, seq, refs);
     }
+    return false;
   }
 }
 
@@ -178,16 +184,35 @@ function usePartToggleRefs(
   return { refsRef, seqRef };
 }
 
+function commitExclusivePart(args: {
+  readonly sourceId: PartedSource;
+  readonly partId: string;
+  readonly allPartIds: ReadonlyArray<string>;
+  readonly refs: PartToggleRefs;
+  readonly nextSeq: () => number;
+}): Promise<boolean> {
+  const { sourceId, partId, allPartIds, refs, nextSeq } = args;
+  const commits = allPartIds.map((id) => {
+    const enabled = id === partId;
+    const seq = nextSeq();
+    refs.pendingRef.current.set(id, { isOn: enabled, seq });
+    refs.partSeqRef.current.set(id, seq);
+    return commitPartToggle(sourceId, { partId: id, enabled, seq }, refs);
+  });
+  refs.setLoaded((current) => ({
+    ...current,
+    sourceId,
+    parts: current.parts?.map((part) => ({ ...part, isOn: part.id === partId })),
+  }));
+  return Promise.all(commits).then((results) => results.every(Boolean));
+}
+
 /**
  * The channels, folders or lists of a source, including the ones that are switched off. A switch
  * moves at once, and moves back when the change is refused.
  */
 export function useSourceParts(sourceId: PartedSource, revision: number) {
-  const [loaded, setLoaded] = useState<LoadedPartsState>({
-    sourceId,
-    revision: -1,
-    attempt: 0,
-  });
+  const [loaded, setLoaded] = useState<LoadedPartsState>({ sourceId, revision: -1, attempt: 0 });
   const [attempt, setAttempt] = useState(0);
   const { refsRef, seqRef } = usePartToggleRefs(sourceId, setLoaded);
 
@@ -227,6 +252,18 @@ export function useSourceParts(sourceId: PartedSource, revision: number) {
     [sourceId, refsRef, seqRef],
   );
 
+  const enableSinglePart = useCallback(
+    (partId: string, allPartIds: ReadonlyArray<string>): Promise<boolean> =>
+      commitExclusivePart({
+        sourceId,
+        partId,
+        allPartIds,
+        refs: refsRef.current,
+        nextSeq: () => ++seqRef.current,
+      }),
+    [sourceId, refsRef, seqRef],
+  );
+
   const isSameSource = loaded.sourceId === sourceId;
   return {
     parts: isSameSource ? loaded.parts : undefined,
@@ -234,6 +271,7 @@ export function useSourceParts(sourceId: PartedSource, revision: number) {
     isRetrying: isSameSource && loaded.isRetrying === true,
     retry,
     setPartOn,
+    enableSinglePart,
   };
 }
 
