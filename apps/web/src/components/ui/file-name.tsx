@@ -12,7 +12,7 @@ export function FileName({
       title={name}
       className={`airdust-file-name flex w-fit min-w-0 overflow-hidden ${className}`}
     >
-      <span className="truncate">{name}</span>
+      <span className="truncate pr-px">{name}</span>
       <span aria-hidden="true" className="airdust-file-name-ending shrink-0 select-none">
         {name.match(/.{0,10}$/su)}
       </span>

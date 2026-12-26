@@ -1,0 +1,148 @@
+import { Pause, Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import type { AttachmentView } from "@airdust/contracts";
+
+import { toFileUrl } from "../lib/messageFiles.ts";
+import { formatPlayTime, playAlone, requestPlay, stopPlaying } from "../lib/playingMedia.ts";
+
+const BAR_COUNT = 28;
+const QUIET_BAR_PX = 4;
+const LOUD_BAR_PX = 28;
+const SPEEDS = [1, 1.5, 2];
+
+/** How tall each bar is, from the loudest moment it stands for. All low when that is not known. */
+function measureBars(waveform: ReadonlyArray<number> = []) {
+  const loudest = Math.max(1, ...waveform);
+  return Array.from({ length: BAR_COUNT }, (_, index) => {
+    const start = Math.floor((index * waveform.length) / BAR_COUNT);
+    const end = Math.max(start + 1, Math.floor(((index + 1) * waveform.length) / BAR_COUNT));
+    const share = Math.max(0, ...waveform.slice(start, end)) / loudest;
+    return { index, height: Math.round(QUIET_BAR_PX + share * (LOUD_BAR_PX - QUIET_BAR_PX)) };
+  });
+}
+
+function VoiceBars(props: {
+  readonly waveform: ReadonlyArray<number> | undefined;
+  readonly atMs: number;
+  readonly durationMs: number;
+  readonly onSeek: (atMs: number) => void;
+}) {
+  const { atMs, durationMs } = props;
+  const played = durationMs > 0 ? atMs / durationMs : 0;
+  return (
+    <span className="relative flex h-7 items-center gap-[2.5px] rounded-[4px] outline-offset-4 outline-[var(--focus-ring)] has-[:focus-visible]:outline-2">
+      {measureBars(props.waveform).map(({ index, height }) => (
+        <span
+          key={index}
+          className={`w-[3px] rounded-[2px] ${index / BAR_COUNT < played ? "bg-ink" : "bg-ink/32"}`}
+          style={{ height }}
+        />
+      ))}
+      <input
+        type="range"
+        aria-label="Place in the sound"
+        aria-valuetext={formatPlayTime(atMs)}
+        min={0}
+        max={Math.max(1, Math.round(durationMs))}
+        step={100}
+        value={atMs}
+        disabled={durationMs <= 0}
+        onChange={(event) => props.onSeek(event.currentTarget.valueAsNumber)}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      />
+    </span>
+  );
+}
+
+/** A voice message or other sound. Nothing of it is read before it is played. */
+export function VoiceMessage(props: {
+  readonly itemId: string;
+  readonly sound: AttachmentView;
+  readonly onNotShown: (fileId: string) => void;
+}) {
+  const { itemId, sound } = props;
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const playTokenRef = useRef<number | undefined>(undefined);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [atMs, setAtMs] = useState(0);
+  const [foundMs, setFoundMs] = useState(0);
+  const durationMs = sound.durationMs ?? foundMs;
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    return () => stopPlaying(audio);
+  }, []);
+
+  const toggle = () => {
+    const audio = audioRef.current;
+    if (audio === null) return;
+    if (!audio.paused) return audio.pause();
+    playTokenRef.current = requestPlay();
+    setHasStarted(true);
+    audio.playbackRate = speed;
+    audio.play().catch(() => undefined);
+  };
+  const seek = (toMs: number) => {
+    if (audioRef.current !== null) audioRef.current.currentTime = toMs / 1000;
+    setHasStarted(true);
+    setAtMs(toMs);
+  };
+  const changeSpeed = () => {
+    const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1;
+    if (audioRef.current !== null) audioRef.current.playbackRate = next;
+    setSpeed(next);
+  };
+
+  return (
+    <div className="flex items-center gap-3 text-[13px] leading-5 text-ink-muted tabular-nums">
+      <audio
+        ref={audioRef}
+        src={toFileUrl(itemId, sound.id, "whole")}
+        preload="none"
+        onPlay={(event) => {
+          const token = playTokenRef.current;
+          playTokenRef.current = undefined;
+          playAlone(event.currentTarget, token);
+          setIsPlaying(!event.currentTarget.paused);
+        }}
+        onPause={() => setIsPlaying(false)}
+        onEnded={() => {
+          setHasStarted(false);
+          setAtMs(0);
+        }}
+        onTimeUpdate={(event) => setAtMs(event.currentTarget.currentTime * 1000)}
+        onDurationChange={(event) => {
+          const { duration } = event.currentTarget;
+          if (Number.isFinite(duration)) setFoundMs(duration * 1000);
+        }}
+        onError={() => props.onNotShown(sound.id)}
+      />
+      <button
+        type="button"
+        aria-label={isPlaying ? `Pause ${sound.name}` : `Play ${sound.name}`}
+        onClick={toggle}
+        className="airdust-press flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-fg"
+      >
+        {isPlaying ? (
+          <Pause size={15} strokeWidth={0} fill="currentColor" />
+        ) : (
+          <Play size={15} strokeWidth={0} fill="currentColor" className="ml-0.5" />
+        )}
+      </button>
+      <VoiceBars waveform={sound.waveform} atMs={atMs} durationMs={durationMs} onSeek={seek} />
+      {durationMs > 0 && <span>{formatPlayTime(hasStarted || isPlaying ? atMs : durationMs)}</span>}
+      <button
+        type="button"
+        aria-label={`Speed ${String(speed)} times`}
+        title="Speed"
+        onClick={changeSpeed}
+        className="cursor-pointer rounded-[7px] px-[7px] py-[3px] text-[12px] leading-[18px] font-semibold hover:bg-ink/6"
+      >
+        {speed}×
+      </button>
+    </div>
+  );
+}
