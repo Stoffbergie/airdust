@@ -15,6 +15,7 @@ import {
   Sparkles,
   Star,
   Sun,
+  Upload,
 } from "lucide-react";
 
 import type { NavSection } from "../../lib/workspaceTypes.ts";
@@ -57,6 +58,8 @@ export function SectionNavIcon({
       return <CheckSquare size={size} strokeWidth={strokeWidth} />;
     case "agents":
       return <Sun size={size} strokeWidth={strokeWidth} />;
+    case "outbox":
+      return <Upload size={size} strokeWidth={strokeWidth} />;
   }
 }
 

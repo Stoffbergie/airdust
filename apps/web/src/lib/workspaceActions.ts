@@ -14,8 +14,11 @@ import type { ForwardedOriginal } from "./composeHelpers.ts";
 import { createDraftActions } from "./draftActions.ts";
 import { createForwardMailAction } from "./forwardMailAction.ts";
 import {
+  type CancelledSend,
   createHeldMailActions,
+  describeCancel,
   describeHeldMail,
+  openRestoredMail,
   putBackMail,
   type QueuedMail,
   WAITING_FOR_NETWORK,
@@ -26,7 +29,7 @@ import { createNoteActions } from "./notes/noteActions.ts";
 import { createReminderActions } from "./reminderActions.ts";
 import { rememberMailDraftKey, resolveMailDraftKey } from "./reminderDraftKey.ts";
 import { endReplyUndo, keepReplyUndo, offerReplyUndo } from "./replyUndo.ts";
-import type { CancelledMail, ReplyMode, SavedEmail } from "./savedDrafts.ts";
+import type { ReplyMode, SavedEmail } from "./savedDrafts.ts";
 import { undoTime } from "./undoTime.ts";
 import type { LeavingItem } from "./useInboxFeed.ts";
 import {
@@ -134,20 +137,6 @@ async function reloadMailDetail(ctx: WorkspaceActionContext, inboxId: string): P
   }
 }
 
-interface CancelledSend {
-  readonly cancelled?: boolean;
-  readonly isHeld?: boolean;
-  readonly mail?: CancelledMail;
-  readonly reopenedDraftInboxId?: string;
-}
-
-/** Says how a cancel went, unless that shows by itself. */
-function describeCancel(res: CancelledSend, isInView: boolean): string | undefined {
-  if (res.isHeld === true) return "Not sent again. It may have been sent before";
-  if (res.cancelled !== true) return "Message is already sending or sent";
-  return isInView ? undefined : "Cancelled queued send";
-}
-
 function resolveCancelDraftKey(
   { outboxId, inboxId, isInView }: QueuedMail,
   draftKey?: string,
@@ -160,26 +149,31 @@ async function cancelStagedReply(
   ctx: WorkspaceActionContext,
   mail: QueuedMail,
   draftKey?: string,
-): Promise<void> {
+): Promise<boolean> {
   const { outboxId, inboxId, isInView } = mail;
   const rememberedKey = resolveCancelDraftKey(mail, draftKey);
   const hasMovedOn = ctx.watchOpenings();
   try {
     const res = await callDaemonRpc<CancelledSend>("outbox.cancel", { outboxId });
     endReplyUndo(outboxId);
-    if (res.cancelled === true && res.isHeld !== true && res.reopenedDraftInboxId === undefined) {
-      const email = await putBackMail(res.mail, inboxId, outboxId, rememberedKey);
-      if (email !== undefined) ctx.openCompose(email);
-    }
+    const restored = res.cancelled === true && res.isHeld !== true;
+    const placed =
+      restored && res.reopenedDraftInboxId === undefined
+        ? await putBackMail(res.mail, inboxId, outboxId, rememberedKey)
+        : undefined;
+    const alreadyOpened =
+      res.reopenedDraftInboxId !== undefined || openRestoredMail(ctx, placed, !isInView);
     await ctx.refreshSnapshot();
     if (res.reopenedDraftInboxId !== undefined) {
       if (!hasMovedOn()) ctx.openMail(res.reopenedDraftInboxId);
     } else if (inboxId !== undefined) await reloadMailDetail(ctx, inboxId);
     const outcome = describeCancel(res, isInView);
     if (outcome !== undefined) toast(outcome);
+    return restored && !alreadyOpened && !hasMovedOn();
   } catch (err) {
     toastRpcError(err, "Failed to cancel staged message");
     offerReplyUndo(outboxId);
+    return false;
   }
 }
 
@@ -252,14 +246,16 @@ function createInboxAndMailActions(ctx: WorkspaceActionContext) {
     stageMailReply: (input: StageMailReplyInput, draftKey?: string): Promise<boolean> =>
       runStageMailReply(ctx, input, draftKey),
     stageNewMail: (input: StageNewMailInput): Promise<boolean> => runStageNewMail(ctx, input),
-    cancelOutboxItem: (mail: QueuedMail): Promise<void> => cancelStagedReply(ctx, mail),
+    cancelOutboxItem: (mail: QueuedMail): Promise<boolean> => cancelStagedReply(ctx, mail),
   };
 }
 
 /** Creates the full suite of daemon-backed workspace action callbacks. */
 export function createWorkspaceActions(ctx: WorkspaceActionContext) {
   const reloadMail = (inboxId: string) => reloadMailDetail(ctx, inboxId);
-  const cancelQueued = (mail: QueuedMail) => cancelStagedReply(ctx, mail);
+  const cancelQueued = async (mail: QueuedMail): Promise<void> => {
+    await cancelStagedReply(ctx, mail);
+  };
   return {
     ...createInboxAndMailActions(ctx),
     ...createChatActions(ctx),

@@ -5,9 +5,9 @@ import { ChatStreamView } from "./components/ChatStreamView.tsx";
 import type { ConversationActions } from "./components/ConversationPane.tsx";
 import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
+import { OutboxSectionPane } from "./components/OutboxSectionPane.tsx";
 import { RemindersSection } from "./components/RemindersSection.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
-import { UnsentMailModal } from "./components/UnsentMailModal.tsx";
 import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar.tsx";
 import { isDesktopHost } from "./lib/desktopHost.ts";
@@ -239,6 +239,9 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
   if (ws.section === "reminders") {
     return <RemindersSection ws={ws} />;
   }
+  if (ws.section === "outbox") {
+    return <OutboxSectionPane ws={ws} />;
+  }
   return (
     <AgentsView
       agents={ws.agents}
@@ -286,7 +289,6 @@ export function App() {
       </div>
       <WorkspaceNotice message={describeConnectionProblem(ws)} />
       <AppOverlays ws={ws} />
-      {ws.activeModal === "unsent" && <UnsentMailModal ws={ws} />}
       <ToastHost />
     </div>
   );

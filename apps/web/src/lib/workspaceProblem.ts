@@ -78,7 +78,7 @@ export function findSourceProblem(ws: Workspace): SourceProblem | null {
     return {
       message: WAITING_FOR_MAIL,
       opens: "unsent",
-      onResolve: () => ws.setActiveModal("unsent"),
+      onResolve: () => ws.setSection("outbox"),
     };
   }
   const [other] = troubled;
