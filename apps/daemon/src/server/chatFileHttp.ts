@@ -5,8 +5,16 @@ import * as NodeStreamPromises from "node:stream/promises";
 
 import { noteChatProblem } from "../adapters/chatReach.ts";
 import { findUsableConversation } from "../adapters/chatReading.ts";
+import {
+  chatFileCacheKey,
+  MAX_CACHED_CHAT_FILE_BYTES,
+  openCachedChatFile,
+  readChatFileCacheGeneration,
+  writeCachedChatFile,
+} from "../store/chatFileCache.ts";
 import { findStoredChatFile } from "../store/chatFiles.ts";
 import { findLinkPicture } from "../store/chatMessageBody.ts";
+import { readKeptFlags } from "../store/keepRange.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { buildFileHeaders } from "./fileHeaders.ts";
 import { sendJson } from "./httpHelpers.ts";
@@ -33,10 +41,18 @@ interface ChatFileSource {
   readonly previewUrl?: string | undefined;
 }
 
+interface CacheContext {
+  readonly store: StoreDb;
+  readonly dataDir: string;
+  readonly itemId: string;
+  readonly partId: string;
+}
+
 interface FileExchange {
   readonly parsedUrl: URL;
   readonly req: NodeHttp.IncomingMessage;
   readonly res: NodeHttp.ServerResponse;
+  readonly cache?: CacheContext | undefined;
 }
 
 interface RunningExchange extends FileExchange {
@@ -69,7 +85,11 @@ function nameFile(file: ChatFileSource, mimeType: string): string {
 }
 
 /** Reads a file as it is wanted, and gives up when its provider sends nothing for a while. */
-async function* readWhileComing(body: ReadableStream<Uint8Array>, abort: AbortController) {
+async function* readWhileComing(
+  body: ReadableStream<Uint8Array>,
+  abort: AbortController,
+  onChunk?: (chunk: Uint8Array) => void,
+) {
   const reader = body.getReader();
   const stopReading = () => void reader.cancel().catch(() => undefined);
   abort.signal.addEventListener("abort", stopReading, { once: true });
@@ -77,15 +97,87 @@ async function* readWhileComing(body: ReadableStream<Uint8Array>, abort: AbortCo
     const timer = setTimeout(() => abort.abort(), SILENCE_TIMEOUT_MS);
     const { done, value } = await reader.read().finally(() => clearTimeout(timer));
     if (done) return;
+    onChunk?.(value);
     yield value;
   }
+}
+
+async function tryServeFromCache(
+  exchange: FileExchange,
+  cacheKey: string | undefined,
+): Promise<boolean> {
+  const { parsedUrl, req, res, cache } = exchange;
+  if (
+    cache === undefined ||
+    cacheKey === undefined ||
+    req.headers.range !== undefined ||
+    !readKeptFlags(cache.store).keepFiles
+  ) {
+    return false;
+  }
+  const hit = await openCachedChatFile(cache.dataDir, cacheKey);
+  if (hit === undefined) return false;
+  const isInline = parsedUrl.searchParams.get("inline") === "1";
+  if (isInline && !SHOWN_TYPES.test(hit.mimeType)) {
+    await hit.handle.close().catch(() => undefined);
+    sendJson(res, 415, { ok: false, error: "This file cannot be shown here" });
+    return true;
+  }
+  res.writeHead(200, {
+    ...buildFileHeaders({ filename: hit.filename, mimeType: hit.mimeType, isInline }),
+    "content-length": String(hit.sizeBytes),
+  });
+  const stream = hit.handle.createReadStream({ autoClose: true });
+  await NodeStreamPromises.pipeline(stream, res).catch(() => undefined);
+  return true;
+}
+
+function createCacheCollector(
+  exchange: RunningExchange,
+  responseStatus: number,
+  cacheKey: string | undefined,
+) {
+  const { req, cache } = exchange;
+  const enabled =
+    cache !== undefined &&
+    cacheKey !== undefined &&
+    responseStatus === 200 &&
+    req.headers.range === undefined &&
+    readKeptFlags(cache.store).keepFiles;
+  if (!enabled) return undefined;
+  const generation = readChatFileCacheGeneration();
+  const chunks: Array<Uint8Array> = [];
+  let cachedBytes = 0;
+  let overflow = false;
+  return {
+    record: (chunk: Uint8Array) => {
+      if (overflow) return;
+      cachedBytes += chunk.byteLength;
+      if (cachedBytes > MAX_CACHED_CHAT_FILE_BYTES) {
+        overflow = true;
+        chunks.length = 0;
+        return;
+      }
+      chunks.push(chunk);
+    },
+    save: async (filename: string, mimeType: string) => {
+      if (overflow || chunks.length === 0 || !readKeptFlags(cache.store).keepFiles) return;
+      await writeCachedChatFile(
+        { dataDir: cache.dataDir, key: cacheKey, generation },
+        { filename, mimeType },
+        Buffer.concat(chunks),
+      );
+    },
+  };
 }
 
 async function passOn(
   response: Response,
   file: ChatFileSource,
-  { parsedUrl, res, abort }: RunningExchange,
+  exchange: RunningExchange,
+  cacheKey: string | undefined,
 ): Promise<void> {
+  const { parsedUrl, res, abort } = exchange;
   const mimeType = readMimeType(response);
   const isInline = parsedUrl.searchParams.get("inline") === "1";
   if (response.status === 416) {
@@ -103,26 +195,32 @@ async function passOn(
     const value = response.headers.get(name);
     if (value !== null) res.setHeader(name, value);
   }
+  const filename = nameFile(file, mimeType);
   res.writeHead(
     response.status === 206 ? 206 : 200,
-    buildFileHeaders({ filename: nameFile(file, mimeType), mimeType, isInline }),
+    buildFileHeaders({ filename, mimeType, isInline }),
   );
-  const source = NodeStream.Readable.from(readWhileComing(response.body, abort));
+  const collector = createCacheCollector(exchange, response.status, cacheKey);
+  const source = NodeStream.Readable.from(readWhileComing(response.body, abort, collector?.record));
   await NodeStreamPromises.pipeline(source, res, { signal: abort.signal });
+  await collector?.save(filename, mimeType);
 }
 
-/** Asks Teams or Slack for a file and passes it on as it comes in, or for as long as it is wanted. */
+/** Asks Teams or Slack for a file and passes it on as it comes in, or serves it from local cache. */
 export async function serveChatFile(
   file: ChatFileSource | undefined,
   exchange: FileExchange,
 ): Promise<void> {
-  const { parsedUrl, req, res } = exchange;
+  const { parsedUrl, req, res, cache } = exchange;
   const isPreview = parsedUrl.searchParams.get("size") === "preview";
   const url = isPreview ? (file?.previewUrl ?? file?.url) : file?.url;
   if (file === undefined || url === undefined) {
     sendJson(res, 404, { ok: false, error: "This file cannot be read here" });
     return;
   }
+  const cacheKey =
+    cache === undefined ? undefined : chatFileCacheKey(cache.itemId, cache.partId, isPreview, url);
+  if (await tryServeFromCache(exchange, cacheKey)) return;
   const conversation = findUsableConversation(file.containerId);
   if (conversation === undefined) {
     sendJson(res, 503, { ok: false, error: "Not connected" });
@@ -142,7 +240,7 @@ export async function serveChatFile(
     const request = { range, isWebPage, signal: abort.signal };
     const response = await driver.fetchFile(url, request);
     clearTimeout(timer);
-    await passOn(response, file, { ...exchange, abort });
+    await passOn(response, file, { ...exchange, abort }, cacheKey);
   } catch (err) {
     clearTimeout(timer);
     noteChatProblem(driver.accountId, err);

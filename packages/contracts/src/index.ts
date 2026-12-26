@@ -94,6 +94,7 @@ export {
   NoteSaveResult,
   NoteSpan,
 } from "./notes.ts";
+export { KeepRange, KeptDataView } from "./keptData.ts";
 export { OutboxItemView, OutboxPersonView } from "./outbox.ts";
 export {
   CloseSearchView,

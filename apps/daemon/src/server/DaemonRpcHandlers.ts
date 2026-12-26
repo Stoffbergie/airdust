@@ -52,6 +52,7 @@ export interface DaemonRpcContext {
   readonly reminderWriteback?: ReminderWriteback | undefined;
   readonly onOutboxStaged?: (() => void) | undefined;
   readonly onSendNow?: (() => void) | undefined;
+  readonly onKeptDataChanged?: (() => void) | undefined;
   readonly onMutate: () => void;
 }
 
