@@ -1,12 +1,7 @@
 import type { CalendarAttendeeView } from "@airdust/contracts";
 
-import { resolveAccountCalendarColor } from "../lib/calendarColors.ts";
-import type {
-  AccountSummary,
-  InboxItem,
-  RsvpHorizonView,
-  RsvpStatus,
-} from "../lib/workspaceTypes.ts";
+import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
+import type { InboxItem, RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
 import { InboxTriageButtons } from "./InboxTriageButtons.tsx";
 import { RsvpHorizonStrip } from "./RsvpHorizonStrip.tsx";
 import { ActionButton } from "./ui/action-button.tsx";
@@ -17,7 +12,7 @@ import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 
 interface InviteRsvpPaneProps {
   readonly item: InboxItem;
-  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly calendars: ShownCalendars;
   readonly horizon: RsvpHorizonView | null;
   readonly rsvpStatus: RsvpStatus;
   readonly onChangeRsvp: (status: RsvpStatus, proposedSlotLabel?: string) => void;
@@ -205,7 +200,7 @@ function findWayOut(
 /** Live Calendar Invite RSVP canvas backed by `calendar.getHorizon` cross-calendar overlap data. */
 export function InviteRsvpPane({
   item,
-  accounts,
+  calendars,
   horizon,
   rsvpStatus,
   onChangeRsvp,
@@ -235,14 +230,10 @@ export function InviteRsvpPane({
         <div className="mx-auto flex w-full max-w-[740px] flex-col px-10 pt-[30px] pb-8">
           <InviteHeroBlock item={item} horizon={horizon} pill={pill} />
 
-          {horizon?.clash !== undefined && (
+          {horizon?.clash !== undefined && rsvpStatus !== "declined" && (
             <div className="mt-4">
               <ClashLine
-                color={resolveAccountCalendarColor(
-                  accounts.find((account) => account.id === horizon.clash?.accountId),
-                  horizon.clash.accountId,
-                  horizon.clash.calendarTone,
-                )}
+                color={findEventColor(horizon.clash, calendars)}
                 label="Runs into"
                 name={horizon.clash.title}
                 detail={`by ${String(horizon.clash.minutes)} min`}

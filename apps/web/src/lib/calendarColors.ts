@@ -60,7 +60,7 @@ export function resolveAccountCalendarColor(
 
 /** Resolves the display color for an event from its first visible owning calendar account. */
 export function resolveEventCalendarColor(
-  ev: CalendarEventItem,
+  ev: Pick<CalendarEventItem, "accountId" | "calendarId" | "owningAccounts">,
   accountsById: ReadonlyMap<string, AccountSummary>,
   hiddenAccountIds?: ReadonlySet<string>,
 ): string {
@@ -70,6 +70,21 @@ export function resolveEventCalendarColor(
       : undefined;
   const primaryId = visibleOwner ?? ev.owningAccounts[0] ?? ev.accountId;
   return resolveAccountCalendarColor(accountsById.get(primaryId), primaryId, ev.calendarId);
+}
+
+/** The calendars of the person, and which of them are switched off. */
+export interface ShownCalendars {
+  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly hiddenAccountIds: ReadonlySet<string>;
+}
+
+/** Finds the colour an event has in the calendar, for a place that shows only a few events. */
+export function findEventColor(
+  event: Parameters<typeof resolveEventCalendarColor>[0],
+  { accounts, hiddenAccountIds }: ShownCalendars,
+): string {
+  const accountsById = new Map(accounts.map((account) => [account.id, account]));
+  return resolveEventCalendarColor(event, accountsById, hiddenAccountIds);
 }
 
 /** Whether an event may or may not happen for the reader: unanswered, or answered with maybe. */

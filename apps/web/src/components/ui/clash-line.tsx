@@ -35,7 +35,7 @@ export function ClashLine({ color, label, name, detail, wayOut, size = "md" }: C
   const classes = SIZE_CLASSES[size];
   return (
     <div className={`flex min-w-0 flex-wrap items-center gap-y-1.5 text-ink ${classes.line}`}>
-      <span className={`flex max-w-full min-w-0 items-center ${classes.gap}`}>
+      <span className={`flex max-w-max min-w-0 flex-[1_1_14rem] items-center ${classes.gap}`}>
         <span
           aria-hidden="true"
           className={`shrink-0 rounded-full bg-ok ${classes.dot}`}

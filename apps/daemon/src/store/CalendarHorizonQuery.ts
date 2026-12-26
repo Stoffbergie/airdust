@@ -20,13 +20,14 @@ function describeClash(
   target: CalendarEventView,
   other: CalendarEventView | undefined,
 ): Pick<RsvpHorizonView, "clash" | "overlapRange"> {
-  if (other === undefined || !isAttended(target)) return {};
+  if (other === undefined || target.isCancelled) return {};
   const sharedMs = Math.min(target.endAt, other.endAt) - Math.max(target.startAt, other.startAt);
   return {
     clash: {
       title: other.title,
       accountId: other.accountId,
-      calendarTone: other.calendarId,
+      calendarId: other.calendarId,
+      owningAccounts: other.owningAccounts,
       minutes: Math.round(sharedMs / 60_000),
     },
     overlapRange: {
