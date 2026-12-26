@@ -1,7 +1,8 @@
 import type { PersonPicture } from "../store/personPictures.ts";
 import { sniffRasterImage } from "./rasterImage.ts";
 
-const MAX_PICTURE_BYTES = 100_000;
+/** Slack keeps emoji of up to 128 KB. */
+const MAX_PICTURE_BYTES = 131_072;
 
 /** Reads a small picture, or nothing when the answer is too large or not a picture at all. */
 export async function readPictureResponse(response: Response): Promise<PersonPicture | undefined> {

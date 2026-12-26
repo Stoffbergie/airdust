@@ -1,0 +1,19 @@
+import { findChatDriver } from "../adapters/chatSyncCoordinator.ts";
+import { refreshOwnEmoji } from "../adapters/ownEmoji.ts";
+import { listOwnEmoji } from "../store/ownEmoji.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { str } from "./rpcHelpers.ts";
+
+type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+
+/** What the box a message is written in asks for, registered with the mail handlers. */
+export const COMPOSER_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "chat.listOwnEmoji": async (ctx, p) => {
+    const accountId = str(p, "accountId");
+    const driver = findChatDriver(ctx.store, accountId);
+    if (p["refresh"] === true && driver !== undefined && !ctx.connectivity.isOffline()) {
+      await refreshOwnEmoji(ctx.store, driver);
+    }
+    return { ...listOwnEmoji(ctx.store.db, accountId), addUrl: driver?.addEmojiUrl };
+  },
+};

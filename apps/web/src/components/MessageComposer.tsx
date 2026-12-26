@@ -90,6 +90,7 @@ export function MessageComposer(props: MessageComposerProps) {
             label={props.label}
             placeholder={props.placeholder}
             written={props.written}
+            accountId={props.accountId}
             onChange={props.onChange}
             className="px-4 pt-2.5 pb-3"
           />

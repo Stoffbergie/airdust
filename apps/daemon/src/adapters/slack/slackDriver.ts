@@ -32,7 +32,7 @@ import {
   nameSlackDirectMessages,
   type SlackDirectMessageNames,
 } from "./slackDirectMessageNames.ts";
-import { slackEmojiToShortcode } from "./slackEmoji.ts";
+import { fetchSlackOwnEmoji, slackEmojiToShortcode } from "./slackEmoji.ts";
 import { fetchSlackFile } from "./slackFiles.ts";
 import { isEnterpriseOrgSession, slackPostForWorkspace } from "./slackHttp.ts";
 import { toSlackTs } from "./slackMessage.ts";
@@ -293,6 +293,8 @@ export function createSlackDriver(
       fetchThread({ store, session, channel, deps }, rootExternalId, reachesMs),
     ...createSlackPeopleReader(session, deps),
     fetchFile: (url, request) => fetchSlackFile(session, url, request, deps),
+    fetchOwnEmoji: () => fetchSlackOwnEmoji(session, deps),
+    addEmojiUrl: session.domain && `https://${session.domain}.slack.com/customize/emoji`,
     markRead: (channel, upTo) => markSlackRead(session, channel, upTo, deps),
     reactionKeyOf: slackEmojiToShortcode,
     setReaction: (channel, ts, reaction) =>

@@ -9,6 +9,8 @@ export const WrittenSpan = Schema.Struct({
   href: Schema.optional(Schema.String),
   /** The person this text names: their id in Teams or Slack, or their address in a mail. */
   mentionId: Schema.optional(Schema.String),
+  /** The name of a workspace's own emoji. The text says it the way Slack does, as `:name:`. */
+  emoji: Schema.optional(Schema.String),
 });
 export type WrittenSpan = typeof WrittenSpan.Type;
 

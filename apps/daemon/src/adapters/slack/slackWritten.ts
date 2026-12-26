@@ -54,10 +54,11 @@ function toTextElements(span: WrittenSpan): ReadonlyArray<RichTextElement> {
 }
 
 function toElements(span: WrittenSpan): ReadonlyArray<RichTextElement> {
-  const { text, href, mentionId } = span;
+  const { text, href, mentionId, emoji } = span;
   if (mentionId !== undefined && USER_ID_RE.test(mentionId)) {
     return [{ type: "user", user_id: mentionId, ...styleOf(span) }];
   }
+  if (emoji !== undefined) return [{ type: "emoji", name: emoji }];
   if (href !== undefined) return [{ type: "link", url: href, text, ...styleOf(span) }];
   return toTextElements(span);
 }

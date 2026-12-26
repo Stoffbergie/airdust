@@ -1,4 +1,15 @@
+import type { OwnEmoji } from "../../store/ownEmoji.ts";
+import type { PersonPicture } from "../../store/personPictures.ts";
+import { readPictureResponse } from "../pictureResponse.ts";
 import { withSkinTone } from "../skinTone.ts";
+import {
+  asRecord,
+  asString,
+  type SlackApiDeps,
+  slackPostForWorkspace,
+  type SlackWorkspaceSession,
+} from "./slackHttp.ts";
+import { requestSlackPicture } from "./slackPicture.ts";
 
 const EMOJI_BY_SHORTCODE: ReadonlyMap<string, string> = new Map(
   `+1 👍 thumbsup 👍 -1 👎 thumbsdown 👎 heart ❤️ joy 😂 rolling_on_the_floor_laughing 🤣
@@ -111,4 +122,34 @@ export function slackShortcodeToEmoji(shortcode: string): string {
 /** Finds the Slack shortcode of an emoji. */
 export function slackEmojiToShortcode(emoji: string): string | undefined {
   return [...EMOJI_BY_SHORTCODE].find(([, known]) => known === emoji)?.[0];
+}
+
+const ALIAS = "alias:";
+
+function isEmojiPicture(url: string): boolean {
+  const { protocol, host } = URL.parse(url) ?? {};
+  return protocol === "https:" && host === "emoji.slack-edge.com";
+}
+
+/** Lists the emoji a workspace made. Second names of standard emoji are left out. */
+export async function fetchSlackOwnEmoji(
+  session: SlackWorkspaceSession,
+  deps?: SlackApiDeps,
+): Promise<ReadonlyArray<OwnEmoji>> {
+  const data = await slackPostForWorkspace({ method: "emoji.list", session, params: {}, deps });
+  const targets = asRecord(data["emoji"]);
+  return Object.entries(targets).flatMap(([name, value]) => {
+    const target = asString(value);
+    const pictureUrl = target.startsWith(ALIAS)
+      ? asString(targets[target.slice(ALIAS.length)])
+      : target;
+    return isEmojiPicture(pictureUrl) ? [{ name, pictureUrl }] : [];
+  });
+}
+
+/** Reads the picture of an emoji, or nothing when it cannot be had now. */
+export async function fetchSlackEmojiPicture(url: string): Promise<PersonPicture | undefined> {
+  if (!isEmojiPicture(url)) return undefined;
+  const response = await requestSlackPicture(url);
+  return response.ok ? readPictureResponse(response) : undefined;
 }

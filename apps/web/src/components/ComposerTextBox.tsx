@@ -14,17 +14,21 @@ import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.t
 import { insertWritten, moveCursorToEnd, startListAfterDash } from "../lib/writtenEditing.ts";
 
 const TEXT_STYLE =
-  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5";
+  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em]";
 
 /** Shows a text that was changed elsewhere. What was typed here is in the box already. */
-function useShownText(boxRef: RefObject<HTMLDivElement | null>, written: WrittenText): void {
+function useShownText(
+  boxRef: RefObject<HTMLDivElement | null>,
+  written: WrittenText,
+  accountId: string | undefined,
+): void {
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (box === null) return;
     if (isSameDraftText(toDraftText(readWrittenDom(box)), toDraftText(written))) return;
-    box.replaceChildren(renderWritten(written));
+    box.replaceChildren(renderWritten(written, accountId));
     if (document.activeElement === box) moveCursorToEnd(box);
-  }, [boxRef, written]);
+  }, [boxRef, written, accountId]);
 }
 
 function useTypedLists(boxRef: RefObject<HTMLDivElement | null>): void {
@@ -52,7 +56,8 @@ function leaveStart(box: HTMLDivElement): void {
 function handlePaste(event: ClipboardEvent<HTMLDivElement>, takesFiles: boolean): void {
   event.preventDefault();
   if (takesFiles && !isPastedText(event.clipboardData)) return;
-  insertWritten(event.currentTarget, readTransfer(event.clipboardData));
+  const accountId = event.currentTarget.dataset["accountId"];
+  insertWritten(event.currentTarget, readTransfer(event.clipboardData, accountId));
 }
 
 function handleDrop(event: DragEvent<HTMLDivElement>): void {
@@ -68,7 +73,8 @@ function handleDrop(event: DragEvent<HTMLDivElement>): void {
         range.startContainer,
         range.startOffset,
       );
-  insertWritten(event.currentTarget, readTransfer(event.dataTransfer));
+  const accountId = event.currentTarget.dataset["accountId"];
+  insertWritten(event.currentTarget, readTransfer(event.dataTransfer, accountId));
 }
 
 /**
@@ -78,6 +84,8 @@ function handleDrop(event: DragEvent<HTMLDivElement>): void {
 export function ComposerTextBox(props: {
   readonly boxRef: RefObject<HTMLDivElement | null>;
   readonly written: WrittenText;
+  /** The account it goes out from, whose workspace may have its own emoji. */
+  readonly accountId?: string | undefined;
   readonly label: string;
   readonly placeholder: string;
   readonly isDisabled?: boolean | undefined;
@@ -87,7 +95,7 @@ export function ComposerTextBox(props: {
   readonly onChange: (written: WrittenText) => void;
 }) {
   const { boxRef, written, isDisabled = false } = props;
-  useShownText(boxRef, written);
+  useShownText(boxRef, written, props.accountId);
   useTypedLists(boxRef);
   const showsPlaceholder =
     !hasWords(written) && written.length < 2 && written.every(({ kind }) => kind === "text");
@@ -103,6 +111,7 @@ export function ComposerTextBox(props: {
       )}
       <div
         ref={boxRef}
+        data-account-id={props.accountId}
         role="textbox"
         aria-multiline="true"
         aria-label={props.label}

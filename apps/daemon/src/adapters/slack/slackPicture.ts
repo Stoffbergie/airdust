@@ -18,7 +18,15 @@ function isUploadedPicture(url: string): boolean {
   return protocol === "https:" && host === "avatars.slack-edge.com";
 }
 
-/** Reads the small picture someone uploaded to Slack. Its address is public, so nobody signs in. */
+/** Reads a picture whose address is public, so nobody signs in. */
+export function requestSlackPicture(url: string, deps?: SlackApiDeps): Promise<Response> {
+  return (deps?.fetchImpl ?? fetch)(url, {
+    redirect: "error",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+}
+
+/** Reads the small picture someone uploaded to Slack. */
 export async function fetchSlackPicture(
   session: SlackWorkspaceSession,
   userId: string,
@@ -31,10 +39,7 @@ export async function fetchSlackPicture(
   const url =
     knownUrl ?? (await requestSlackUser(session, slackUserId, deps, workspaceTeamId)).pictureUrl;
   if (!isUploadedPicture(url)) return undefined;
-  const response = await (deps?.fetchImpl ?? fetch)(url, {
-    redirect: "error",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  const response = await requestSlackPicture(url, deps);
   if (response.status === 404) {
     return knownUrl === undefined
       ? undefined
