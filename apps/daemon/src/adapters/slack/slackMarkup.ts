@@ -51,7 +51,11 @@ function readAngleToken(token: string, names: SlackNames): ChatTextSpan {
   const id = target.slice(1);
   switch (target.charAt(0)) {
     case "@":
-      return { text: `@${label || (names.userName(id) ?? id)}`, mention: true };
+      return {
+        text: `@${label || (names.userName(id) ?? id)}`,
+        mention: true,
+        personId: id.toLowerCase(),
+      };
     case "#":
       return { text: `#${label || (names.channelName(id) ?? "channel")}`, mention: true };
     case "!":

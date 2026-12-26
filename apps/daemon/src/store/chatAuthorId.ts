@@ -1,0 +1,26 @@
+import { toPersonKey } from "./personPictures.ts";
+
+/** Set on a message an app wrote. */
+export const FROM_APP_FLAG = 1024;
+
+const PERSON_KEY = { teams: /^8:/, slack: /^[uw][a-z0-9]+$/ };
+
+/**
+ * Tells who wrote a message, in the form mentions use. Nothing for an app, or when the provider did
+ * not say who it was: those share an id without being the same sender.
+ */
+export function readAuthorId(message: {
+  readonly account_id: string;
+  readonly sender_subject_id: string;
+  readonly is_self: number;
+  readonly flags_mask: number;
+}): string | undefined {
+  const account = message.account_id.toLowerCase().split(":");
+  const [source] = account;
+  if (source !== "teams" && source !== "slack") return undefined;
+  if ((message.flags_mask & FROM_APP_FLAG) !== 0) return undefined;
+  const ownId = account.at(-1) ?? "";
+  if (message.is_self === 1) return source === "teams" ? `8:orgid:${ownId}` : ownId;
+  const key = toPersonKey(message.sender_subject_id);
+  return PERSON_KEY[source].test(key) ? key : undefined;
+}

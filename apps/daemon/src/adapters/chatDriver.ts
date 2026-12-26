@@ -23,6 +23,8 @@ export interface ListedChatConversation {
   readonly activityKey?: string | undefined;
   readonly latestMs: number;
   readonly readUpToMs?: number | undefined;
+  /** When the person read up to there, if the provider says. */
+  readonly lookedAtMs?: number | undefined;
   /** Where the person's own read mark stands, when `readUpToMs` can move on without them. */
   readonly readMarkMs?: number | undefined;
   /** False when the provider knows that no unread message mentions the person. */

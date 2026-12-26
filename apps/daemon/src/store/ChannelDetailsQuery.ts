@@ -2,8 +2,13 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ChannelDetailsView, ChannelMemberView } from "@airdust/contracts";
 
-import { type ChatContainerMeta, chatReadUpToMs } from "../adapters/chatContainerMeta.ts";
+import {
+  type ChatContainerMeta,
+  chatLookedAtMs,
+  chatReadUpToMs,
+} from "../adapters/chatContainerMeta.ts";
 import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
+import { type ChatClock, formatChatMoment } from "./chatTimeLabels.ts";
 import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
 
 const RECENT_WRITERS_LIMIT = 12;
@@ -55,6 +60,7 @@ function queryRecentWriters(db: DatabaseSync, channelId: string): Array<ChannelM
 export function queryChannelDetails(
   db: DatabaseSync,
   channelId: string,
+  clock: ChatClock,
 ): ChannelDetailsView | undefined {
   const ch = sqlGet<{
     readonly id: string;
@@ -73,6 +79,7 @@ export function queryChannelDetails(
     return undefined;
   }
   const meta = parseJsonSafe<ChatContainerMeta>(ch.meta_json, {});
+  const lookedAtMs = chatLookedAtMs(meta);
   const fileRows = sqlAll<{
     readonly id: string;
     readonly filename: string;
@@ -103,6 +110,7 @@ export function queryChannelDetails(
     })),
     recentWriters: queryRecentWriters(db, channelId),
     readUpToMs: chatReadUpToMs(meta),
+    lastLooked: lookedAtMs === undefined ? undefined : formatChatMoment(lookedAtMs, clock),
     hasOlderMessages: (meta.completeFromMs ?? 0) > 0,
   };
 }

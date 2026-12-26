@@ -93,10 +93,12 @@ function storeListedMeta(
   listed: ListedChatConversation,
 ): ChatContainerMeta {
   const known = readChatContainerMeta(store, containerId);
+  const { readUpToMs, lookedAtMs } = listed;
   const next = {
     workspaceTeamId: listed.workspaceTeamId,
     latestMs: listed.latestMs || known.latestMs,
-    providerReadMs: listed.readUpToMs ?? known.providerReadMs,
+    providerReadMs: readUpToMs ?? known.providerReadMs,
+    providerLookedAtMs: readUpToMs === undefined ? known.providerLookedAtMs : lookedAtMs,
     readMarkMs: listed.readMarkMs ?? known.readMarkMs,
     assumedReadMs:
       known.assumedReadMs ?? readAssumedReadMs(store, listed.container.accountId, containerId),

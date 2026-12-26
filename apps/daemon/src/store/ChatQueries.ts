@@ -2,12 +2,18 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AvatarTint, ChatMessageView } from "@airdust/contracts";
 
+import { readAuthorId } from "./chatAuthorId.ts";
 import { type ChatSenderRow, queryReplierAvatars, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { createChannelLinker } from "./chatChannelLinks.ts";
 import { describeChatDelivery, WITH_UNSENT_SQL } from "./chatDelivery.ts";
 import { readBodyBlocks } from "./chatMessageBody.ts";
 import { parseChatReactions } from "./chatReactions.ts";
-import { type ChatClock, formatChatDayLabel, formatChatMessageTime } from "./chatTimeLabels.ts";
+import {
+  type ChatClock,
+  formatChatActivityTime,
+  formatChatDayLabel,
+  formatChatMessageTime,
+} from "./chatTimeLabels.ts";
 import { formatBytesLabel, sqlAll, sqlGet } from "./queryRows.ts";
 
 export { queryChannelDetails } from "./ChannelDetailsQuery.ts";
@@ -50,6 +56,39 @@ const CHAT_ITEM_SELECT = `
   LEFT JOIN item_blobs b ON b.item_rowid = i.rowid
   LEFT JOIN outbox o ON o.op_id = i.id`;
 
+interface LastReplyRow {
+  readonly sender_name: string;
+  readonly is_self: number;
+  readonly created_at: number;
+}
+
+/**
+ * Tells who replied last to a message in the timeline, unless a later reply is missing here. Slack
+ * counts its replies. Teams does not, but the timeline only goes back to the last gap.
+ */
+function readLastReply(
+  db: DatabaseSync,
+  row: RawChatItemRow,
+  clock: ChatClock,
+): ChatMessageView["lastReply"] {
+  if (row.reply_count === 0) return undefined;
+  const reply = sqlGet<LastReplyRow>(
+    db,
+    `SELECT sender_name, (flags_mask & 8) != 0 AS is_self, created_at FROM items
+     WHERE parent_item_id = ?1 AND id NOT LIKE 'msg-local-%'
+       AND ?2 <= (SELECT count(*) FROM items WHERE parent_item_id = ?1 AND id NOT LIKE 'msg-local-%')
+     ORDER BY created_at DESC, external_id DESC LIMIT 1`,
+    row.id,
+    row.reply_count,
+  );
+  if (reply === undefined) return undefined;
+  return {
+    author: reply.sender_name,
+    isSelf: reply.is_self === 1,
+    time: formatChatActivityTime(reply.created_at, clock),
+  };
+}
+
 function loadChatRowExtras(db: DatabaseSync, itemId: string, replyCount: number) {
   const attRows = sqlAll<{
     readonly id: string;
@@ -78,6 +117,7 @@ function hydrateChatMessageRow(
     channelId: row.container_id,
     parentId: row.parent_item_id ?? undefined,
     author: row.sender_name,
+    authorId: readAuthorId(row),
     isSelf: (row.flags_mask & 8) !== 0,
     authorEmail: row.sender_email || undefined,
     initials: row.sender_initials,
@@ -198,6 +238,10 @@ export function queryChatMessages(
     prevCreatedAt = row.created_at;
     prevDayLabel = dayLabel;
     const message = hydrateChatMessageRow(db, row, options.clock, compact);
-    return { ...message, blocks: linkChannels(message.blocks) };
+    return {
+      ...message,
+      lastReply: options.parentId === undefined ? readLastReply(db, row, options.clock) : undefined,
+      blocks: linkChannels(message.blocks),
+    };
   });
 }

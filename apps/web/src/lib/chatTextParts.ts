@@ -18,10 +18,13 @@ export type ChatTextPart = { readonly isSpaced: boolean } & (
 
 const LIST_MARKER = /^(\s*)([•◦▪*–-]|\d{1,3}[.)])\s+/;
 
-/** Makes links of the web addresses that were typed as plain text. */
+/**
+ * Makes links of the web addresses that were typed as plain text, not of a name that looks like
+ * one.
+ */
 function linkAddresses(span: ChatTextSpan): Line {
-  const isPlain = span.href === undefined && span.channelId === undefined && span.code !== true;
-  if (!isPlain) return [span];
+  const isName = span.mention === true || span.channelId !== undefined;
+  if (isName || span.href !== undefined || span.code === true) return [span];
   return splitWebLinks(span.text).map(({ text, href }) =>
     href === undefined ? { ...span, text } : { ...span, text, href },
   );
