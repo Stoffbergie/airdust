@@ -25,6 +25,14 @@ const JORIS_ATTENDEES = JSON.stringify([
     avatarUrl: "/avatars/thabo.jpg",
     responseStatus: "accepted",
   },
+  {
+    name: "Dirk Beukes",
+    email: "dirk@tidewell.co",
+    initials: "DB",
+    tint: "b",
+    role: "You",
+    responseStatus: "pending",
+  },
 ]);
 
 const BOARD_ATTENDEES = JSON.stringify([

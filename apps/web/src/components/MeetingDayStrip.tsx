@@ -158,11 +158,12 @@ export function MeetingDayStrip(props: MeetingDayStripProps) {
       {startHour !== target.startHour && (
         <div
           style={placeSpan(scale, target.startHour, endOf(target))}
-          className={`absolute top-[30px] flex h-11 items-center overflow-hidden rounded-[10px] border border-dashed border-hairline-strong px-2.5 text-[12px] whitespace-nowrap text-ink-muted ${
+          className={`@container absolute top-[30px] flex h-11 items-center overflow-hidden rounded-[10px] border border-dashed border-hairline-strong px-2 text-[12px] whitespace-nowrap text-ink-muted ${
             hidesOwnStart ? "justify-end" : ""
           }`}
         >
-          Still {formatHourOfDay(target.startHour)}
+          <span className="hidden @min-[84px]:inline">Still&nbsp;</span>
+          {formatHourOfDay(target.startHour)}
         </div>
       )}
       {freeSlot !== undefined && freeSlot.startHour !== startHour && (

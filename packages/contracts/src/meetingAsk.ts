@@ -1,11 +1,9 @@
 import * as Schema from "effect/Schema";
 
-/** Where a question to the organiser of a meeting goes out. */
+/** The mailbox a question to the organiser of a meeting goes out from. */
 export const MeetingAskRoute = Schema.Struct({
-  app: Schema.Literals(["teams", "slack", "mail"]),
-  /** The one-to-one chat, or the mail account it goes out from. */
   id: Schema.String,
-  /** The address or name the organiser sees it come from. */
+  /** The address the organiser sees it come from. */
   from: Schema.String,
 });
 export type MeetingAskRoute = typeof MeetingAskRoute.Type;

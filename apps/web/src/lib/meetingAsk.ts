@@ -1,5 +1,6 @@
 import { formatDayLabel } from "@airdust/shared/inboxTime";
 
+import { formatLocalGmtOffset, toDateKey } from "./calendarDates.ts";
 import { formatHourOfDay } from "./meetingTimes.ts";
 import type { RsvpHorizonView } from "./workspaceTypes.ts";
 
@@ -21,6 +22,14 @@ export function toStartAt(meeting: RsvpHorizonView, fromHour: number, hour: numb
   return meeting.startAt + Math.round((hour - fromHour) * HOUR_MS);
 }
 
+/** Says whose clock a time is on, as `Amsterdam time`, for a reader who may be somewhere else. */
+function nameClock(startAt: number, useUtc: boolean): string {
+  const [region = "", ...places] = Intl.DateTimeFormat().resolvedOptions().timeZone.split("/");
+  const city = places.at(-1)?.replaceAll("_", " ");
+  if (!useUtc && region !== "Etc" && city !== undefined) return `${city} time`;
+  return formatLocalGmtOffset(toDateKey(startAt, useUtc), useUtc);
+}
+
 /** Writes the question that the person can change before it goes out. */
 export function writeQuestion(
   meeting: RsvpHorizonView,
@@ -30,7 +39,8 @@ export function writeQuestion(
   const { startAt, title } = meeting;
   const day = formatDayLabel(startAt, startAt - 3 * DAY_MS, useUtc);
   const time = `${formatHourOfDay(hours.to)} instead of ${formatHourOfDay(hours.from)}`;
-  return `Hi ${nameOrganizer(meeting)}, could we move ${title} on ${day} to ${time}? That works better for me.`;
+  const clock = nameClock(startAt, useUtc);
+  return `Hi ${nameOrganizer(meeting)}, could we move ${title} on ${day} to ${time} (${clock})? That works better for me.`;
 }
 
 /** Whether a question is with the organiser or on its way there. */
@@ -39,10 +49,17 @@ export function isAskUnderWay({ state }: MeetingAsk): boolean {
 }
 
 /** Says what became of a question, and never that it arrived before it did. */
-export function describeAsk(state: MeetingAsk["state"], name: string, time: string): string {
+export function describeAsk(
+  state: MeetingAsk["state"],
+  {
+    name,
+    time,
+    allowSend,
+  }: { readonly name: string; readonly time: string; readonly allowSend: boolean },
+): string {
   if (state === "sent") return `Asked ${name} for ${time}`;
-  if (state === "held") return `Not sent to ${name}, sending is off`;
-  if (state === "failed") return `Your question to ${name} was not sent`;
+  if (state === "held" && !allowSend) return `Not sent to ${name}, sending is off`;
+  if (state === "failed" || state === "held") return `Your question to ${name} was not sent`;
   if (state === "uncertain") return `Your question to ${name} may not have arrived`;
   return `Asking ${name} for ${time}`;
 }

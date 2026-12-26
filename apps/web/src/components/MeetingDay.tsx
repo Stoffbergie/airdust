@@ -9,6 +9,7 @@ import {
   toStartAt,
   writeQuestion,
 } from "../lib/meetingAsk.ts";
+import { useMeetingDraft } from "../lib/meetingDraft.ts";
 import {
   describeClash,
   findMeetingPhase,
@@ -47,14 +48,15 @@ function AskedLine(props: {
   readonly horizon: RsvpHorizonView;
   readonly ask: NonNullable<RsvpHorizonView["ask"]>;
   readonly time: string;
+  readonly allowSend: boolean;
   readonly onTakeBack: () => void;
 }) {
-  const { ask, onTakeBack } = props;
+  const { ask, time, allowSend, onTakeBack } = props;
   const canTakeBack = ask.state === "waiting" || ask.state === "held";
   return (
     <ClashLine
       color={isAskUnderWay(ask) ? undefined : "var(--overlap)"}
-      label={describeAsk(ask.state, nameOrganizer(props.horizon), props.time)}
+      label={describeAsk(ask.state, { name: nameOrganizer(props.horizon), time, allowSend })}
       wayOut={canTakeBack ? { label: "Undo", onClick: onTakeBack } : undefined}
     />
   );
@@ -87,6 +89,7 @@ function DayLine(props: DayLineProps) {
         horizon={horizon}
         ask={ask}
         time={formatHourOfDay(target.startHour + (ask.startAt - horizon.startAt) / HOUR_MS)}
+        allowSend={askActions.allowSend}
         onTakeBack={() => void askActions.onTakeBackAsk(horizon.inviteId, ask.outboxId)}
       />
     );
@@ -152,30 +155,32 @@ function placeMeeting(props: MeetingDayProps, target: LaneBlock, movedTo: number
 /** The day around a meeting, where it can be moved to a free time to ask the organiser for it. */
 export function MeetingDay(props: MeetingDayProps) {
   const { horizon, askActions } = props;
-  const [movedTo, setMovedTo] = useState<number | undefined>();
-  const [isAsking, setIsAsking] = useState(false);
+  const { askRoute } = horizon;
+  const [triedHour, setTriedHour] = useState<number | undefined>();
+  const [hasStarted, setHasStarted] = useState(false);
+  const { draft: savedDraft, ...question } = useMeetingDraft(horizon);
+  const draft = askRoute === undefined ? undefined : savedDraft;
+  const movedTo = draft?.hour ?? triedHour;
+  const isWriting = draft !== undefined;
   const lineRef = useRef<HTMLDivElement>(null);
-  const hasAsked = useRef(false);
   useEffect(() => {
-    if (isAsking) hasAsked.current = true;
-    else if (hasAsked.current) lineRef.current?.querySelector("button")?.focus();
-  }, [isAsking]);
+    if (hasStarted && !isWriting) lineRef.current?.querySelector("button")?.focus();
+  }, [hasStarted, isWriting]);
 
   const target = horizon.laneBlocks.find((block) => block.isTarget);
   if (target === undefined) return null;
-  const { askRoute } = horizon;
   const isDeclined = props.rsvpStatus === "declined";
   const { phase, canAsk, ...place } = placeMeeting(props, target, movedTo);
   const stopAsking = () => {
-    setIsAsking(false);
-    setMovedTo(undefined);
+    question.clear();
+    setTriedHour(undefined);
   };
-  const moveTo = (hour: number) => setMovedTo(hour === target.startHour ? undefined : hour);
+  const moveTo = (hour: number) => setTriedHour(hour === target.startHour ? undefined : hour);
   const askAbout = (hour: number) => {
-    setMovedTo(hour);
-    setIsAsking(true);
+    const hours = { from: target.startHour, to: hour };
+    question.start(hour, writeQuestion(horizon, hours, props.clock.useUtc));
+    setHasStarted(true);
   };
-  const isWriting = isAsking && askRoute !== undefined && movedTo !== undefined;
 
   return (
     <>
@@ -188,24 +193,23 @@ export function MeetingDay(props: MeetingDayProps) {
       />
       {phase !== "over" && !isDeclined && (
         <div ref={lineRef} className="mt-2.5 empty:hidden">
-          {isWriting ? (
+          {draft !== undefined && askRoute !== undefined ? (
             <AskOrganizerCard
               route={askRoute}
               organizerName={horizon.organizerName ?? horizon.organizerEmail ?? ""}
-              initialText={writeQuestion(
-                horizon,
-                { from: target.startHour, to: movedTo },
-                props.clock.useUtc,
-              )}
+              draft={draft}
+              takesFocus={hasStarted}
               allowSend={askActions.allowSend}
-              onSend={async (body, sendId) => {
+              onUpdate={question.update}
+              onSend={async (withSignature) => {
                 const wasTaken = await askActions.onAsk({
-                  sendId,
+                  sendId: draft.sendId,
                   inviteId: horizon.inviteId,
                   routeId: askRoute.id,
-                  startAt: toStartAt(horizon, target.startHour, movedTo),
+                  startAt: toStartAt(horizon, target.startHour, draft.hour),
                   subject: `Another time for ${horizon.title}?`,
-                  body,
+                  body: draft.text,
+                  withSignature,
                 });
                 if (wasTaken) stopAsking();
               }}

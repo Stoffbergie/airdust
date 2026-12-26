@@ -60,6 +60,7 @@ export interface MeetingQuestion {
   readonly startAt: number;
   readonly subject: string;
   readonly body: string;
+  readonly withSignature?: boolean | undefined;
 }
 
 async function reloadHorizon(ctx: WorkspaceActionContext, inviteId: string): Promise<void> {
@@ -76,12 +77,14 @@ async function changeAsk(
 ): Promise<boolean> {
   try {
     await callDaemonRpc(method, params);
-    await reloadHorizon(ctx, inviteId);
-    return true;
   } catch (err) {
     toastRpcError(err, "That did not work. Try again");
     return false;
   }
+  await reloadHorizon(ctx, inviteId).catch(() => {
+    void 0;
+  });
+  return true;
 }
 
 export function createCalendarActions(ctx: WorkspaceActionContext) {
