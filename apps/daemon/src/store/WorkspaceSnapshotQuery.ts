@@ -19,6 +19,7 @@ import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
 import { queryInboxItems, queryPutAwayCounts } from "./InboxQueries.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
+import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { describeAllPresence } from "./peoplePresence.ts";
 import { DAY_MS, sqlAll } from "./queryRows.ts";
 import {
@@ -208,11 +209,11 @@ export function queryWorkspaceSnapshot(
     }),
     sources: summarizeWorkspaceSources({
       configs: sourceConfigs,
-      accounts,
+      accounts: accounts.filter((account) => account.id !== OWN_NOTES_ACCOUNT_ID),
       mode,
       permissions,
       failingSources: liveSync?.failingSources ?? [],
-      liveNoteFolders: new Set(notes.map((n) => n.folderName)).size,
+      liveNoteFolders: new Set(notes.filter((n) => !n.isOwn).map((n) => n.folderName)).size,
       liveReminderLists: new Set(reminders.map((r) => r.listName)).size,
     }),
     sourceConfigs,

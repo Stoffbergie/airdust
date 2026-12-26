@@ -50,5 +50,14 @@ export const NoteDocument = Schema.Struct({
   title: Schema.String,
   blocks: Schema.Array(NoteBlock),
   isMissing: Schema.optional(Schema.Boolean),
+  /** Counts the saves of a note made in Airdust. An Apple note has none, as it is only read. */
+  revision: Schema.optional(Schema.Number),
 });
 export type NoteDocument = typeof NoteDocument.Type;
+
+/** Answer to saving a note. With a `conflict` nothing was saved, as another window was first. */
+export const NoteSaveResult = Schema.Struct({
+  revision: Schema.Number,
+  conflict: Schema.optional(NoteDocument),
+});
+export type NoteSaveResult = typeof NoteSaveResult.Type;

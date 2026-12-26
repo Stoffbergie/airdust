@@ -106,3 +106,11 @@ export function updateSafetyPolicy(
   store.bumpRevision();
   return next;
 }
+
+/** Holds the messages that were about to go, for when sending is switched off. */
+export function holdQueuedMessages(db: DatabaseSync): void {
+  db.prepare(
+    `UPDATE outbox SET state = ${heldStateSql("staged_no_send")}, updated_at = ?
+     WHERE state = 'pending_undo'`,
+  ).run(Date.now());
+}

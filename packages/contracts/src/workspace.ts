@@ -12,7 +12,7 @@ import {
 } from "./inbox.ts";
 import { ContactSuggestionView } from "./search.ts";
 
-/** Note item indexed from read-only Apple Notes `NoteStore.sqlite`. */
+/** A note in the list, read from Apple Notes or made in Airdust. */
 export const NoteSummaryView = Schema.Struct({
   id: Schema.String,
   folderName: Schema.String,
@@ -23,6 +23,9 @@ export const NoteSummaryView = Schema.Struct({
   locked: Schema.Boolean,
   checklistDone: Schema.Number,
   checklistTotal: Schema.Number,
+  isFlagged: Schema.Boolean,
+  /** Made in Airdust, so it can be changed here. */
+  isOwn: Schema.Boolean,
 });
 export type NoteSummaryView = typeof NoteSummaryView.Type;
 

@@ -18,12 +18,16 @@ import {
 } from "./httpHelpers.ts";
 import { acquireDaemonInstanceLock, daemonLockPath } from "./instanceLock.ts";
 import { handleLocalSocketRequest } from "./localSocketHttp.ts";
+import { receiveNotePicture } from "./noteFileHttp.ts";
 import { receiveOutgoingFile } from "./outgoingFileHttp.ts";
 import { prepareDataDir } from "./prepareDataDir.ts";
 import { findFileRoute } from "./storedFileHttp.ts";
 import { WindowEventStream } from "./WindowEventStream.ts";
 
 const IDLE_CONNECTION_TIMEOUT_MS = 120_000;
+
+/** The most a window can send at once, such as a long note with everything in it. */
+const MAX_WINDOW_BODY_BYTES = 8 * 1024 * 1024;
 
 /**
  * Options for starting the dual-transport `airdustd` server (loopback HTTP/SSE + `0700` Unix
@@ -131,7 +135,7 @@ export class DaemonServer {
       return;
     }
     try {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, MAX_WINDOW_BODY_BYTES);
       const method = String(body["method"] ?? "");
       const params =
         typeof body["params"] === "object" &&
@@ -244,6 +248,11 @@ export class DaemonServer {
     if (pathname === "/api/outgoing-files") {
       if (!this.verifyUiRequestBoundary(req, res, false)) return true;
       await receiveOutgoingFile(this.runtime.dataDir, req, res, parsedUrl);
+      return true;
+    }
+    if (pathname === "/api/note-files") {
+      if (!this.verifyUiRequestBoundary(req, res, false)) return true;
+      await receiveNotePicture(this.runtime.dataDir, req, res, parsedUrl);
       return true;
     }
     if (pathname === "/api/shutdown") {

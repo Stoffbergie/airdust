@@ -3,6 +3,7 @@
 import * as NodeFS from "node:fs";
 
 import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
+import { APPLE_NOTES_ACCOUNT_ID, writeNoteIndex } from "../store/noteIndex.ts";
 import { sqlAll, sqlGet } from "../store/queryRows.ts";
 import { resolveDueTime } from "../store/reminderDue.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -52,8 +53,6 @@ function ensureSystemAccount(
   });
 }
 
-const NOTES_ACCOUNT_ID = "notes:icloud";
-
 type NoteBody = Pick<
   DecodedAppleNote,
   "blocksJson" | "bodyText" | "snippet" | "checklistDone" | "checklistTotal"
@@ -73,47 +72,10 @@ function withStoredBody(store: StoreDb, note: DecodedAppleNote): DecodedAppleNot
 
 function indexNoteRow(store: StoreDb, readNote: DecodedAppleNote): void {
   const note = readNote.isBodyMissing ? withStoredBody(store, readNote) : readNote;
-  store.db
-    .prepare(
-      `INSERT OR REPLACE INTO notes_index(
-         id, account_id, folder_key, folder_name, title, snippet, body_text, updated_at,
-         updated_time, locked, checklist_done, checklist_total, blocks_json
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)`,
-    )
-    .run(
-      note.id,
-      NOTES_ACCOUNT_ID,
-      note.folderKey,
-      note.folderName,
-      note.title,
-      note.snippet,
-      note.bodyText,
-      note.updatedAtMs,
-      note.locked ? 1 : 0,
-      note.checklistDone,
-      note.checklistTotal,
-      note.blocksJson,
-    );
-  store.deleteItem(`item-${note.id}`);
-  store.upsertItem({
-    id: `item-${note.id}`,
-    accountId: NOTES_ACCOUNT_ID,
-    source: "notes",
-    kind: "note",
-    threadId: note.id,
-    containerId: note.folderKey,
-    externalId: note.id,
-    globalKey: note.id,
-    senderSubjectId: "notes:self",
-    senderName: note.folderName,
-    senderEmail: "",
-    senderInitials: "NT",
-    senderTint: "b",
-    createdAt: note.updatedAtMs,
-    subject: note.title,
-    snippet: note.snippet,
-    bodyText: note.bodyText,
-    bodyState: note.isBodyMissing || note.isAttachmentMissing ? 0 : 1,
+  writeNoteIndex(store, {
+    ...note,
+    accountId: APPLE_NOTES_ACCOUNT_ID,
+    isIncomplete: note.isBodyMissing || note.isAttachmentMissing,
   });
 }
 
@@ -136,7 +98,9 @@ function loadIndexedNotes(store: StoreDb): Map<string, IndexedNote> {
             n.updated_at AS updatedAtMs, n.locked,
             coalesce(i.body_state, 0) = 1 AS hasAllText,
             n.locked = 1 OR n.blocks_json <> '' AS hasBlocks
-     FROM notes_index n LEFT JOIN items i ON i.id = 'item-' || n.id`,
+     FROM notes_index n LEFT JOIN items i ON i.id = 'item-' || n.id
+     WHERE n.account_id = ?`,
+    APPLE_NOTES_ACCOUNT_ID,
   );
   return new Map(
     rows.map(({ hasBlocks, ...row }) => {
@@ -262,7 +226,7 @@ export function syncNotesFromDisk(
   const removedIds = [...indexed.keys()].filter((id) => !currentIds.has(id));
   if (changed.length === 0 && removedIds.length === 0) return;
   store.transaction(() => {
-    ensureSystemAccount(store, NOTES_ACCOUNT_ID, "notes", "Apple Notes");
+    ensureSystemAccount(store, APPLE_NOTES_ACCOUNT_ID, "notes", "Apple Notes");
     for (const note of changed) indexNoteRow(store, note);
     removeStoredRows(store, "notes_index", removedIds);
     store.bumpRevision();

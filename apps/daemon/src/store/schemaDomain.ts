@@ -196,6 +196,21 @@ CREATE TABLE IF NOT EXISTS notes_index (
   blocks_json TEXT NOT NULL DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS own_notes (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  blocks_json TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS flagged_notes (
+  note_id TEXT PRIMARY KEY,
+  flagged_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS reminders_index (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL,
