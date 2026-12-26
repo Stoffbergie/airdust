@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { toPartitionTableName } from "@airdust/shared/accountKey";
 
 import { sqlAll, sqlGet } from "./queryRows.ts";
+import { CALENDAR_SCHEMA_SQL } from "./schemaCalendar.ts";
 import { CORE_ENTITY_SCHEMA_SQL } from "./schemaCore.ts";
 import { DOMAIN_SCHEMA_SQL } from "./schemaDomain.ts";
 
@@ -37,7 +38,7 @@ UPDATE accounts SET label = (
 WHERE source = 'teams' AND label = 'Teams' AND address LIKE '%@%.%';
 `;
 
-const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}\n${APPROVED_DRAFT_MIGRATION_SQL}\n${TEAMS_LABEL_MIGRATION_SQL}`;
+const CORE_SCHEMA_SQL = `${CORE_ENTITY_SCHEMA_SQL}\n${CALENDAR_SCHEMA_SQL}\n${DOMAIN_SCHEMA_SQL}\n${LOCAL_DRAFT_MIGRATION_SQL}\n${APPROVED_DRAFT_MIGRATION_SQL}\n${TEAMS_LABEL_MIGRATION_SQL}`;
 
 const ADDED_COLUMNS = [
   { table: "activity_log", column: "target_account_id", type: "TEXT" },

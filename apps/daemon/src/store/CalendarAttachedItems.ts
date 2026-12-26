@@ -5,9 +5,11 @@ import * as Schema from "effect/Schema";
 import { CalendarAttachedItem, type CalendarEventView } from "@airdust/contracts";
 import { isSameShownMessage } from "@airdust/shared/mailMessageId";
 
+import { readShownFolderMessage } from "../adapters/mail/mailFolderEnvelope.ts";
 import { shownMessageId, type StoredMailIdentity } from "../adapters/mail/mailIdentity.ts";
 import { toSeriesUid } from "./meetingPayload.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { readDeletedCheck } from "./SearchMailQuery.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
 const MAX_ITEMS = 20;
@@ -41,14 +43,32 @@ const IS_SHOWN_SQL = `(
       SELECT id FROM inbox_items WHERE state = 'deleted'
       UNION SELECT inbox_id FROM local_triage_intent WHERE state = 'deleted')))`;
 
-/** The ids that search gives the messages of deleted conversations. */
+/**
+ * The ids that search gives the messages of deleted conversations, also of those from before Apple
+ * Mail rebuilt its index.
+ */
 function listDeletedMail(db: DatabaseSync): Array<string> {
   return sqlAll<StoredMailIdentity & { readonly id: string }>(
     db,
     `SELECT id, external_id, account_id, global_key, sender_email, created_at FROM items
      WHERE source = 'mail' AND thread_id IN (
-       SELECT thread_id FROM inbox_items WHERE state = 'deleted' AND kind = 'mail')`,
+       SELECT thread_id FROM inbox_items WHERE state = 'deleted' AND kind = 'mail')
+     UNION ALL
+     SELECT '', '', account_id, message_key ->> 0, message_key ->> 1, message_key ->> 2
+     FROM mail_moved_conversations
+     WHERE inbox_id IN (SELECT inbox_id FROM local_triage_intent WHERE state = 'deleted')`,
   ).map(shownMessageId);
+}
+
+/** Finds out which kept mail was deleted in Airdust, also when only Apple Mail still has it. */
+function readDeletedMailCheck(db: DatabaseSync): (mailId: string) => boolean {
+  const deletedIds = listDeletedMail(db);
+  const isDeleted = readDeletedCheck({ db });
+  return (mailId) => {
+    if (deletedIds.some((deletedId) => isSameShownMessage(deletedId, mailId))) return true;
+    const env = readShownFolderMessage(mailId.replace(/^mail-row-/, "folder-row-"));
+    return env !== undefined && isDeleted(env);
+  };
 }
 
 function listKeptRows(db: DatabaseSync, eventUid: string): Array<KeptRow> {
@@ -60,13 +80,11 @@ function listKeptRows(db: DatabaseSync, eventUid: string): Array<KeptRow> {
      FROM calendar_attached_items kept WHERE event_uid = ? ORDER BY position`,
     eventUid,
   );
-  const deletedMail = rows.some((row) => row.mail_id !== null) ? listDeletedMail(db) : [];
-  return rows.map((row) => {
-    const mailId = row.mail_id;
-    const isDeleted =
-      mailId !== null && deletedMail.some((deletedId) => isSameShownMessage(deletedId, mailId));
-    return isDeleted ? { ...row, is_shown: 0 } : row;
-  });
+  if (!rows.some((row) => row.is_shown === 1 && row.mail_id !== null)) return rows;
+  const isDeletedMail = readDeletedMailCheck(db);
+  return rows.map((row) =>
+    row.mail_id !== null && isDeletedMail(row.mail_id) ? { ...row, is_shown: 0 } : row,
+  );
 }
 
 /** Lists what was kept with an event, as far as it can still be seen elsewhere in Airdust. */
@@ -82,17 +100,21 @@ export function queryAttachedItems(
 
 /**
  * Changes what is kept with an event, for every date of one that repeats. What could not be seen
- * was not on screen, so it stays.
+ * was not on screen, so it stays. Two copies that became one event can have more than fits, and
+ * that list can still be kept or made shorter.
  */
 export function setAttachedItems(
   store: StoreDb,
   event: Pick<CalendarEventView, "icalUid">,
   items: ReadonlyArray<CalendarAttachedItem>,
 ): void {
-  if (items.length > MAX_ITEMS) throw new Error("An event can keep 20 things at most");
   const uid = toSeriesUid(event.icalUid);
   store.transaction(() => {
-    const hidden = listKeptRows(store.db, uid).filter((row) => row.is_shown !== 1);
+    const kept = listKeptRows(store.db, uid);
+    const hidden = kept.filter((row) => row.is_shown !== 1);
+    if (items.length > Math.max(MAX_ITEMS, kept.length - hidden.length)) {
+      throw new Error("An event can keep 20 things at most");
+    }
     store.db.prepare(`DELETE FROM calendar_attached_items WHERE event_uid = ?`).run(uid);
     const insert = store.db.prepare(
       `INSERT INTO calendar_attached_items(event_uid, position, account_id, item_json)

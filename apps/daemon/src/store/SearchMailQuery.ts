@@ -17,6 +17,7 @@ import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import type { SearchContext } from "./SearchEngine.ts";
 import { formatSearchRecencyTime, scoreSearchHit } from "./searchScoring.ts";
+import type { StoreDb } from "./StoreDb.ts";
 
 const MAX_SHOWN_LENGTH = 500;
 
@@ -52,14 +53,14 @@ function toMailHit(ctx: SearchContext, env: MailEnvelopeRecord, rankIndex: numbe
 }
 
 /** Finds out which messages belong to a conversation deleted in Airdust. */
-function readDeletedCheck(ctx: SearchContext): (env: MailEnvelopeRecord) => boolean {
+export function readDeletedCheck(store: Pick<StoreDb, "db">): (env: MailEnvelopeRecord) => boolean {
   const deleted = new Set<string | undefined>(
     sqlAll<{ readonly inbox_id: string }>(
-      ctx.db,
+      store.db,
       `SELECT inbox_id FROM local_triage_intent WHERE state = 'deleted'`,
     ).map((row) => row.inbox_id),
   );
-  const inboxIdOf = readInboxIdNaming(ctx);
+  const inboxIdOf = readInboxIdNaming(store);
   return (env) => deleted.has(inboxIdOf(env));
 }
 
