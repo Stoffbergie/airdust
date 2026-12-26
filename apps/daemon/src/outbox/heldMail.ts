@@ -4,7 +4,7 @@ import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { describeMail } from "./cancelOutboxMail.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
-import { IS_LOOKING_SQL } from "./waitReasons.ts";
+import { IS_LOOKING_SQL, SENT_BY_PERSON_SQL } from "./waitReasons.ts";
 
 const HELD_MAIL_FILTER = `(state IN ('staged_no_send', 'failed', 'uncertain') OR ${IS_LOOKING_SQL})
   AND kind IN ('mail_new', 'mail_reply', 'agent_draft_approve')`;
@@ -78,9 +78,10 @@ export function sendHeldMail(
       "Airdust cannot tell whether this was sent. Look in Sent, and use Edit to send it again",
     );
   }
-  const payload = `json_set(json_remove(payload_json, '$.newestSeenAt'), '$.sendAnyway', 1)`;
   const marked =
-    row.state === "uncertain" ? `json_set(${payload}, '$.mayHaveBeenSent', 1)` : payload;
+    row.state === "uncertain"
+      ? `json_set(${SENT_BY_PERSON_SQL}, '$.mayHaveBeenSent', 1)`
+      : SENT_BY_PERSON_SQL;
   const now = Date.now();
   store.db
     .prepare(

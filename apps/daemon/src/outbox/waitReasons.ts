@@ -20,5 +20,15 @@ export const HELD_BY_AIRDUST: ReadonlySet<string | null> = new Set([
 export const WAITS_FOR_NETWORK_SQL = `(state = 'pending_undo'
   AND provider_ref IN ('${WAITING_FOR_NETWORK}', '${LOOKING_FOR_ANSWERS}'))`;
 
+/**
+ * SQL for what is kept of a message the person sends from the outbox. Sending a reply that is being
+ * checked, or that was held by that check, also decides that it needs none. Trying again after
+ * something else went wrong does not.
+ */
+export const SENT_BY_PERSON_SQL = `json_set(json_remove(payload_json, '$.newestSeenAt'),
+  '$.sendAnyway', CASE
+    WHEN state = 'pending_undo' OR provider_ref IN ('${ANSWERED_MEANWHILE}', '${NOT_LOOKED_AT}') THEN 1
+    ELSE json_extract(payload_json, '$.sendAnyway') END)`;
+
 /** SQL for a queued reply that is looked at first, and that the person can send without that. */
 export const IS_LOOKING_SQL = `(state = 'pending_undo' AND provider_ref = '${LOOKING_FOR_ANSWERS}')`;
