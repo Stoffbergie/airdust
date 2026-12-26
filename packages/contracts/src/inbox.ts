@@ -36,6 +36,15 @@ export const AttachmentView = Schema.Struct({
   isDownloaded: Schema.Boolean,
   previewPages: Schema.optional(Schema.Number),
   previewTitle: Schema.optional(Schema.String),
+  /** True when there is a picture of it to show, also for a video. */
+  hasPreview: Schema.optional(Schema.Boolean),
+  width: Schema.optional(Schema.Number),
+  height: Schema.optional(Schema.Number),
+  durationMs: Schema.optional(Schema.Number),
+  /** How loud a voice message is from start to end, each from 0 to 100. */
+  waveform: Schema.optional(Schema.Array(Schema.Number)),
+  /** Where it opens in the browser, for a file that cannot be read here. */
+  webUrl: Schema.optional(Schema.String),
 });
 export type AttachmentView = typeof AttachmentView.Type;
 

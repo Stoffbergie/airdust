@@ -1,18 +1,68 @@
-import type { ChatBodyBlock } from "@airdust/contracts";
+import type { DatabaseSync } from "node:sqlite";
 
+import type { ChatBodyBlock, ChatLinkView } from "@airdust/contracts";
+
+import type { ParsedChatLink } from "../adapters/chatMessage.ts";
 import { decodeLosslessBlob } from "./blobCodec.ts";
+import { sqlGet } from "./queryRows.ts";
 
-/** Reads the styled text of a stored chat message, or its preview while there is nothing else. */
-export function readBodyBlocks(row: {
-  readonly snippet: string;
+interface StoredBody {
+  readonly blocks?: ReadonlyArray<ChatBodyBlock>;
+  readonly links?: ReadonlyArray<ParsedChatLink>;
+}
+
+interface BodyRow {
   readonly rich_codec: number | null;
   readonly rich_ir_blob: Uint8Array | null;
-}): ReadonlyArray<ChatBodyBlock> {
-  if (row.rich_codec !== null && row.rich_ir_blob !== null) {
-    const stored = decodeLosslessBlob(row.rich_codec, row.rich_ir_blob) as {
-      readonly blocks?: ReadonlyArray<ChatBodyBlock>;
-    };
-    if (stored.blocks !== undefined) return stored.blocks;
-  }
-  return row.snippet.length > 0 ? [{ kind: "text", spans: [{ text: row.snippet }] }] : [];
+}
+
+const LINK_PICTURE_PREFIX = "link:";
+
+function decodeBody(row: BodyRow): StoredBody {
+  if (row.rich_codec === null || row.rich_ir_blob === null) return {};
+  return decodeLosslessBlob(row.rich_codec, row.rich_ir_blob) as StoredBody;
+}
+
+/** Reads the styled text of a stored chat message, or its preview while there is nothing else. */
+export function readMessageBody(row: BodyRow & { readonly snippet: string }): {
+  readonly blocks: ReadonlyArray<ChatBodyBlock>;
+  readonly links: ReadonlyArray<ChatLinkView>;
+} {
+  const { blocks, links = [] } = decodeBody(row);
+  const plain: ReadonlyArray<ChatBodyBlock> =
+    row.snippet.length > 0 ? [{ kind: "text", spans: [{ text: row.snippet }] }] : [];
+  return {
+    blocks: blocks ?? plain,
+    links: links.map(({ url, title, pictureUrl }, index) => ({
+      url,
+      title,
+      host: URL.parse(url)?.hostname.replace(/^www\./, "") ?? "",
+      pictureId: pictureUrl === undefined ? undefined : `${LINK_PICTURE_PREFIX}${String(index)}`,
+    })),
+  };
+}
+
+/**
+ * Finds where the picture of a link in a message is, by the id the window was given. Nothing when
+ * its account is off or its conversation is hidden.
+ */
+export function findLinkPicture(
+  db: DatabaseSync,
+  itemId: string,
+  pictureId: string,
+): { readonly url: string; readonly containerId: string } | undefined {
+  if (!pictureId.startsWith(LINK_PICTURE_PREFIX)) return undefined;
+  const row = sqlGet<BodyRow & { readonly container_id: string }>(
+    db,
+    `SELECT i.container_id, b.rich_codec, b.rich_ir_blob
+     FROM items i JOIN item_blobs b ON b.item_rowid = i.rowid
+     JOIN accounts acc ON acc.id = i.account_id AND acc.enabled = 1
+     JOIN containers c ON c.id = i.container_id AND c.is_included = 1
+     WHERE i.id = ? AND i.source IN ('teams', 'slack')`,
+    itemId,
+  );
+  if (row === undefined) return undefined;
+  const link = decodeBody(row).links?.[Number(pictureId.slice(LINK_PICTURE_PREFIX.length))];
+  const url = link?.pictureUrl;
+  return url === undefined ? undefined : { url, containerId: row.container_id };
 }

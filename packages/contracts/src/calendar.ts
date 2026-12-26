@@ -1,7 +1,9 @@
 import * as Schema from "effect/Schema";
 
+import { SourceKind } from "./accounts.ts";
 import { EventClashView } from "./clash.ts";
 import { AvatarTint, RsvpStatus } from "./inbox.ts";
+import { MeetingAskRoute, MeetingAskView } from "./meetingAsk.ts";
 
 /** Visual calendar source bucket preserving authentic Apple Calendar palette roles. */
 export const CalendarTone = Schema.Literals(["work", "personal", "teams"]);
@@ -95,6 +97,22 @@ export const CalendarPlaceView = Schema.Struct({
 });
 export type CalendarPlaceView = typeof CalendarPlaceView.Type;
 
+/** A mail, chat, note, reminder or file kept with an event. Only Airdust knows it belongs there. */
+export const CalendarAttachedItem = Schema.Struct({
+  kind: Schema.Literals(["mail", "channel", "note", "reminder", "attachment"]),
+  source: SourceKind,
+  accountId: Schema.String,
+  title: Schema.NonEmptyString,
+  author: Schema.optional(Schema.String),
+  targetSection: Schema.Literals(["inbox", "chats"]),
+  targetId: Schema.NonEmptyString,
+  channelId: Schema.optional(Schema.String),
+  threadParentId: Schema.optional(Schema.String),
+  /** Which file it is, as one message can have more files with the same name. */
+  attachmentId: Schema.optional(Schema.String),
+});
+export type CalendarAttachedItem = typeof CalendarAttachedItem.Type;
+
 /** Dynamic RSVP Horizon Strip payload computed from live cross-calendar intervals. */
 export const RsvpHorizonView = Schema.Struct({
   inviteId: Schema.String,
@@ -141,6 +159,9 @@ export const RsvpHorizonView = Schema.Struct({
     }),
   ),
   attendees: Schema.Array(CalendarAttendeeView),
+  /** How the reader can ask the organiser for another time. Not set when there is no safe way. */
+  askRoute: Schema.optional(MeetingAskRoute),
+  ask: Schema.optional(MeetingAskView),
 });
 export type RsvpHorizonView = typeof RsvpHorizonView.Type;
 

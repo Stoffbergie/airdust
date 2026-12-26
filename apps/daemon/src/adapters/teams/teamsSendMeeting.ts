@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import type { MeetingAnswer } from "@airdust/contracts";
 
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "../../outbox/outboxPolicy.ts";
+import { moveAttachedItems } from "../../store/CalendarAttachedItems.ts";
 import {
   AnswerPayload,
   CancelPayload,
@@ -173,7 +174,9 @@ async function sendNewMeeting(send: MeetingSend, payload: CreatePayload): Promis
     },
   });
   const event = parseTeamsEvent(answer["value"] ?? answer);
-  remember(send, "made", describeMade(event, event.joinUrl || joinUrl));
+  const made = describeMade(event, event.joinUrl || joinUrl);
+  remember(send, "made", made);
+  if (made.icalUid) moveAttachedItems(send.store.db, payload.target.eventId, made.icalUid);
   return event.objectId;
 }
 

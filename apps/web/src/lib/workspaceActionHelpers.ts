@@ -50,26 +50,73 @@ function recheckPermissions(ctx: WorkspaceActionContext): Promise<void> {
   return runningRecheck;
 }
 
+/** A question to the organiser of a meeting for another time, as the person wrote it. */
+export interface MeetingQuestion {
+  /** Stays the same when it is tried again, so that it goes out once. */
+  readonly sendId: string;
+  readonly inviteId: string;
+  /** The way it goes out that the person was shown. */
+  readonly routeId: string;
+  /** The start and the organiser of the meeting that the person was shown. */
+  readonly meetingStartAt: number;
+  readonly organizerEmail: string | undefined;
+  readonly startAt: number;
+  readonly subject: string;
+  readonly body: string;
+  readonly withSignature?: boolean | undefined;
+}
+
+async function reloadHorizon(ctx: WorkspaceActionContext, inviteId: string): Promise<void> {
+  const horizon = await callDaemonRpc<RsvpHorizonView | null>("calendar.getHorizon", { inviteId });
+  ctx.replaceRsvpHorizon(inviteId, horizon);
+}
+
+async function changeAsk(
+  ctx: WorkspaceActionContext,
+  inviteId: string,
+  change: () => Promise<unknown>,
+): Promise<boolean> {
+  let wasTaken = true;
+  try {
+    await change();
+  } catch (err) {
+    wasTaken = false;
+    toastRpcError(err, "That did not work. Try again");
+  }
+  await reloadHorizon(ctx, inviteId).catch(() => {
+    void 0;
+  });
+  return wasTaken;
+}
+
 export function createCalendarActions(ctx: WorkspaceActionContext) {
   return {
-    setInviteRsvp: (inviteId: string, status: RsvpStatus, proposedSlotLabel?: string) => {
+    setInviteRsvp: (inviteId: string, status: RsvpStatus) => {
       void (async () => {
         try {
           await runRpcWithToast(ctx, {
             method: "calendar.setRsvp",
-            params: { inviteId, status, proposedSlotLabel },
-            toastText:
-              status === "proposed" && proposedSlotLabel !== undefined
-                ? `Proposed ${proposedSlotLabel} (no-send)`
-                : `RSVP "${status}" staged locally (no-send)`,
+            params: { inviteId, status },
+            toastText: `RSVP "${status}" staged locally (no-send)`,
           });
-          ctx.setRsvpHorizon(
-            await callDaemonRpc<RsvpHorizonView | null>("calendar.getHorizon", { inviteId }),
-          );
+          await reloadHorizon(ctx, inviteId);
         } catch (err) {
           toastRpcError(err, "Failed to stage RSVP");
         }
       })();
+    },
+    askOrganizer: (question: MeetingQuestion): Promise<boolean> =>
+      changeAsk(ctx, question.inviteId, () =>
+        callDaemonRpc("calendar.askOrganizer", { ...question }),
+      ),
+    takeBackAsk: async (inviteId: string, outboxId: string): Promise<void> => {
+      await changeAsk(ctx, inviteId, async () => {
+        const { cancelled } = await callDaemonRpc<{ readonly cancelled: boolean }>(
+          "calendar.takeBackAsk",
+          { outboxId },
+        );
+        if (!cancelled) throw new Error("This question can no longer be undone");
+      });
     },
     openEventInCalendar: async (eventId: string): Promise<void> => {
       try {

@@ -16,10 +16,10 @@ import { sliceEventByDay, startOfDay, toWallClock } from "./calendarDaySlices.ts
 import { queryCalendarEvent } from "./CalendarQueries.ts";
 import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
 import { toPlainDescription } from "./eventDescription.ts";
+import { findAskRoute, isOwnAddress, readMeetingAsk } from "./MeetingAskQuery.ts";
 import { formatHour, sqlGet } from "./queryRows.ts";
 
 const WINDOW_HOURS = 5;
-const MAX_WINDOW_HOURS = 10;
 const HOUR_MS = 3_600_000;
 
 function describeClash(
@@ -112,13 +112,6 @@ function hoursIntoDay(eventStartMs: number, nowMs: number, useUtc: boolean): num
   return nowMs < eventStartMs ? -1 : 25;
 }
 
-function isOwnAddress(db: DatabaseSync, address: string): boolean {
-  return (
-    sqlGet(db, `SELECT 1 FROM accounts WHERE lower(address) = lower(?) LIMIT 1`, address) !==
-    undefined
-  );
-}
-
 /** Everyone in the meeting. Some calendars name the organiser only apart from the attendees. */
 function listAttendees(
   db: DatabaseSync,
@@ -154,7 +147,6 @@ function buildHorizonContext(
   );
   const windowEndHour = Math.min(
     24,
-    windowStartHour + MAX_WINDOW_HOURS,
     Math.max(
       windowStartHour + WINDOW_HOURS,
       Math.ceil(target.startHour + target.durationMinutes / 60),
@@ -229,6 +221,8 @@ export function queryRsvpHorizon(
     ...buildHorizonContext(target, [...others, target], nowMs, useUtc),
     attendees: listAttendees(db, target),
     inviteId,
+    askRoute: event.isCancelled ? undefined : findAskRoute(db, event),
+    ask: readMeetingAsk(db, { inviteId, startAt: event.startAt }),
     joinUrl:
       findVideoCallUrl({ ...target, joinUrl: target.joinUrl ?? copy?.joinUrl }) ??
       (copy && findVideoCallUrl(copy)),

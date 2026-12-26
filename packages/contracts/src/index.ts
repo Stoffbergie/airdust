@@ -19,6 +19,7 @@ export {
   DraftClaimView,
 } from "./agents.ts";
 export {
+  CalendarAttachedItem,
   CalendarAttendeeView,
   CalendarEventMutationInput,
   CalendarEventView,
@@ -29,12 +30,14 @@ export {
   RsvpHorizonView,
 } from "./calendar.ts";
 export { EventClashView } from "./clash.ts";
+export { MeetingAskRoute, MeetingAskView } from "./meetingAsk.ts";
 export {
   ChannelDetailsView,
   ChannelMemberView,
   ChatBodyBlock,
   ChatChannelView,
   ChatDeliveryView,
+  ChatLinkView,
   ChatMembersView,
   ChatMessageView,
   ChatPersonView,

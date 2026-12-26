@@ -1,5 +1,6 @@
 import type {
   ChatConversationRef,
+  ChatDriver,
   ChatMemberIds,
   ChatPersonFacts,
   PeopleQuestion,
@@ -14,6 +15,8 @@ import {
   slackPostForWorkspace,
   type SlackWorkspaceSession,
 } from "./slackHttp.ts";
+import { fetchSlackPicture } from "./slackPicture.ts";
+import { fetchSlackPresence } from "./slackPresence.ts";
 
 const PAGE_SIZE = "1000";
 const MAX_MEMBER_PAGES = 5;
@@ -50,7 +53,7 @@ async function readPages(
 }
 
 /** Lists who is in a Slack conversation. */
-export async function fetchSlackMemberIds(
+async function fetchSlackMemberIds(
   session: SlackWorkspaceSession,
   channel: ChatConversationRef,
   deps?: SlackApiDeps,
@@ -119,7 +122,7 @@ async function findInDirectory(
 }
 
 /** Reads who people are: a few of them one by one, more of them from the list of everyone. */
-export async function fetchSlackPeople(
+async function fetchSlackPeople(
   session: SlackWorkspaceSession,
   personIds: ReadonlyArray<string>,
   question: PeopleQuestion,
@@ -136,4 +139,18 @@ export async function fetchSlackPeople(
       if (!isUnknownToSlack(err)) throw err;
     }
   }
+}
+
+/** Reads the people of a workspace: who is where, who they are, how they look, if they are there. */
+export function createSlackPeopleReader(
+  session: SlackWorkspaceSession,
+  deps?: SlackApiDeps,
+): Pick<ChatDriver, "fetchMemberIds" | "fetchPeople" | "fetchPicture" | "fetchPresence"> {
+  return {
+    fetchMemberIds: (channel) => fetchSlackMemberIds(session, channel, deps),
+    fetchPeople: (userIds, question) => fetchSlackPeople(session, userIds, question, deps),
+    fetchPicture: (userId, workspaceTeamId) =>
+      fetchSlackPicture(session, userId, deps, workspaceTeamId),
+    fetchPresence: (userIds, question) => fetchSlackPresence(session, userIds, question, deps),
+  };
 }

@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeCrypto from "node:crypto";
 
+import { followNewUid } from "../../store/CalendarAttachedItems.ts";
 import { rememberArrivedMeetings } from "../../store/MeetingOverlay.ts";
 import { DAY_MS, sqlAll, sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
@@ -207,6 +208,7 @@ function upsertEvent(
     return;
   }
   const fields = resolveEventKitFields(ev, kept);
+  followNewUid(store.db, eventRowId, ev.icalUid);
   insert.run(
     eventRowId,
     ev.accountId,

@@ -2,9 +2,10 @@
 import type { ChatReactionView } from "@airdust/contracts";
 
 import { chatBodyToText } from "../chatBody.ts";
-import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
+import { type ParsedChatMessage, UNNAMED_PERSON } from "../chatMessage.ts";
 import { buildSenderVisual } from "../teams/teamsParser.ts";
 import { slackShortcodeToEmoji } from "./slackEmoji.ts";
+import { readSlackFiles, readSlackLinks } from "./slackFiles.ts";
 import {
   asRecord,
   asString,
@@ -97,17 +98,6 @@ export function readSlackBody({ text, richText }: SlackBodySource, names: SlackN
   return parseSlackRichText(richText, names) ?? parseSlackMarkup(text, names);
 }
 
-function readFiles(msg: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
-  return asRecords(msg["files"])
-    .filter((file) => asString(file["id"]).length > 0 && asString(file["mode"]) !== "tombstone")
-    .map((file) => ({
-      externalId: asString(file["id"]),
-      name: asString(file["name"]) || asString(file["title"]) || "File",
-      mimeType: asString(file["mimetype"]) || "application/octet-stream",
-      sizeBytes: Number(file["size"] ?? 0) || 0,
-    }));
-}
-
 function readReactions(
   msg: Record<string, unknown>,
   selfUserId: string,
@@ -184,7 +174,7 @@ export async function parseSlackMessage(args: {
   const createdAtMs = slackTsToMs(ts);
   if (!(createdAtMs > 0) || HOUSEKEEPING_SUBTYPES.has(asString(msg["subtype"]))) return undefined;
   const text = readMessageText(msg);
-  const files = readFiles(msg);
+  const files = readSlackFiles(msg);
   if (text.length === 0 && files.length === 0) return undefined;
   const userId = asString(msg["user"]) || asString(msg["bot_id"]) || "slack-bot";
   const source: SlackBodySource = { text, richText: msg["blocks"] };
@@ -218,6 +208,7 @@ export async function parseSlackMessage(args: {
     latestReplyMs: slackTsToMs(asString(msg["latest_reply"])) || undefined,
     reactions: readReactions(msg, args.session.userId),
     files,
+    links: readSlackLinks(msg),
     unnamedSource,
   };
 }

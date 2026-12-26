@@ -41,7 +41,7 @@ export async function pinnedTeamsFetch(
   const response = await fetchImpl(url, {
     ...init,
     redirect: "error",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: init.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
     throw new Error("Refused redirect from Microsoft Teams endpoint.");
