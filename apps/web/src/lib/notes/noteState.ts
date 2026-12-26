@@ -137,6 +137,15 @@ export function readRange({ blocks, selection }: NoteState): NoteRange | undefin
     : { from: focus, to: anchor, first: focusIndex, last: anchorIndex };
 }
 
+/** Finds the lines that something is selected of. A last line that is only touched is left out. */
+export function readSelectedLines(state: NoteState) {
+  const range = readRange(state);
+  if (range === undefined) return undefined;
+  const isTouched = range.last > range.first && range.to.offset === 0 && !range.to.cell;
+  const lines = { first: range.first, last: isTouched ? range.last - 1 : range.last };
+  return { ...lines, blocks: state.blocks.slice(lines.first, lines.last + 1) };
+}
+
 export function isCollapsed({ anchor, focus }: NoteSelection): boolean {
   return isSamePoint(anchor, focus);
 }
@@ -178,11 +187,6 @@ export function withoutLastLines(blocks: ReadonlyArray<NoteBlock>): ReadonlyArra
   return blocks.slice(0, last + 1);
 }
 
-export function openState(blocks: ReadonlyArray<NoteBlock>): NoteState {
-  const lines = withLastLine(blocks);
-  return { blocks: lines, selection: caretAt(startOf(lines[0]!)) };
-}
-
 /** Names the line or cell someone types in, so that typing on there is undone at once. */
 export function describePlace({ blockId, cell }: NotePoint): string {
   return cell === undefined ? blockId : `${blockId}:${String(cell.row)}:${String(cell.column)}`;
@@ -218,4 +222,26 @@ export function keepSelection(
   const focus = findKeptPoint(blocks, selection.focus, newIds);
   if (anchor !== undefined && focus !== undefined) return { anchor, focus };
   return caretAt(focus ?? anchor ?? startOf(blocks[0]!));
+}
+
+/** Opens the lines of a note with the caret before the first word. */
+export function openState(blocks: ReadonlyArray<NoteBlock>): NoteState {
+  const lines = withLastLine(blocks);
+  return { blocks: lines, selection: caretAt(startOf(lines[0]!)) };
+}
+
+/** Finds which empty line has the caret and which whole-line pictures or files are selected. */
+export function describeLineMarks(state: NoteState):
+  | {
+      readonly current: string | undefined;
+      readonly selectedWhole: ReadonlySet<string>;
+    }
+  | undefined {
+  const range = readRange(state);
+  if (range === undefined) return undefined;
+  const lines = state.blocks.slice(range.first, range.last + 1);
+  const isEmptyLine = lines[0]?.kind === "text" && lines[0].spans.length === 0;
+  const current = isCollapsed(state.selection) && isEmptyLine ? lines[0]?.id : undefined;
+  const whole = isCollapsed(state.selection) ? [] : lines.filter(isWholeBlock);
+  return { current, selectedWhole: new Set(whole.map((block) => block.id)) };
 }

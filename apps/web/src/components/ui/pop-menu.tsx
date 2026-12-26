@@ -1,3 +1,4 @@
+import type { MenuContentProps } from "@ui-sdk/core/menu";
 import {
   Menu,
   MenuContent,
@@ -106,6 +107,7 @@ export function PopMenu(props: {
   readonly widthClass?: string;
   /** When true, picking an already-chosen item still runs `onSelect`. */
   readonly reselect?: boolean;
+  readonly finalFocus?: MenuContentProps["finalFocus"];
 }) {
   const { side = "bottom", align = "end", widthClass = "w-[236px]", reselect = false } = props;
   return (
@@ -117,6 +119,7 @@ export function PopMenu(props: {
         align={align}
         sideOffset={8}
         collisionPadding={8}
+        {...(props.finalFocus === undefined ? {} : { finalFocus: props.finalFocus })}
         className={`airdust-no-drag airdust-popover-enter airdust-pop z-[70] overflow-y-auto p-1.5 outline-none ${widthClass}`}
       >
         {groupByLabel(props.items).map((group) => (

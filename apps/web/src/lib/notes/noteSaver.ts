@@ -166,6 +166,11 @@ export class NoteSaver {
     return (this.base.revision ?? 0) <= 1 && title === "" && blocks.length === 0;
   }
 
+  /** Whether this closed saver is still retrying unsaved changes in the background. */
+  get isUnfinished(): boolean {
+    return unfinished.get(this.base.id) === this;
+  }
+
   /** Neither saves nor joins texts until it is released, as a word is only half there. */
   hold(): void {
     this.isHeld = true;

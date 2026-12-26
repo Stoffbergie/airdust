@@ -1,6 +1,12 @@
 import type { NoteBlock, NoteSpan } from "@airdust/contracts";
 
-import { createNoteId } from "./noteState.ts";
+import {
+  createNoteId,
+  keepSelection,
+  type NoteState,
+  withTypedLine,
+  withoutLastLines,
+} from "./noteState.ts";
 
 /** The title and lines of a note, as one window has them. */
 export interface NoteText {
@@ -148,4 +154,15 @@ export function mergeNoteTexts({ base, mine, theirs }: NoteVersions): MergedText
   });
   const title = mine.title === base.title ? theirs.title : mine.title;
   return { title, blocks, newIds };
+}
+
+/** Puts merged blocks into the editor state while keeping the caret in the same words. */
+export function applyMergedText(
+  state: NoteState,
+  { blocks, newIds }: MergedText,
+): NoteState | undefined {
+  const shown = withoutLastLines(state.blocks);
+  if (isSameText({ title: "", blocks }, { title: "", blocks: shown })) return undefined;
+  const lines = withTypedLine(state, blocks);
+  return { blocks: lines, selection: keepSelection(lines, state.selection, newIds) };
 }

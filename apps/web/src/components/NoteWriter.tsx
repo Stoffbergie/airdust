@@ -1,13 +1,15 @@
 import { Trash2 } from "lucide-react";
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 
 import type { NoteDocument } from "@airdust/contracts";
 
 import { deleteNote } from "../lib/notes/noteActions.ts";
 import type { SaveProblem } from "../lib/notes/noteSaver.ts";
+import { useNoteTools } from "../lib/notes/useNoteTools.ts";
 import { useNoteWriting } from "../lib/notes/useNoteWriting.ts";
 import type { NoteSummaryView } from "../lib/workspaceTypes.ts";
 import { NoteHeader } from "./NoteHeader.tsx";
+import { NoteTextTools } from "./NoteTextTools.tsx";
 import { IconButton } from "./ui/icon-button.tsx";
 
 const PROBLEM_LABELS: Readonly<Record<SaveProblem, string>> = {
@@ -25,7 +27,10 @@ interface NoteWriterProps {
 
 /** A note made in Airdust, open for writing. */
 export function NoteWriter({ note, document, onOpenNote, onDeleted, onRestored }: NoteWriterProps) {
-  const { rootRef, title, problem, changeTitle, focusText, save } = useNoteWriting(document);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { tools, follow, close } = useNoteTools(rootRef);
+  const writing = useNoteWriting(rootRef, document, follow);
+  const { title, problem, changeTitle, focusText, save } = writing;
   const [isDeleting, setIsDeleting] = useState(false);
   const isNew = document.title === "" && document.blocks.length === 0;
   const pressTitleKey = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -75,7 +80,7 @@ export function NoteWriter({ note, document, onOpenNote, onDeleted, onRestored }
           </IconButton>
         }
       />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div
           ref={rootRef}
           contentEditable={!isDeleting}
@@ -86,6 +91,9 @@ export function NoteWriter({ note, document, onOpenNote, onDeleted, onRestored }
           spellCheck={false}
           className="note-body flex-1 cursor-text outline-none"
         />
+        {tools !== undefined && (
+          <NoteTextTools tools={tools} writingRef={writing.writingRef} onClose={close} />
+        )}
       </div>
     </>
   );

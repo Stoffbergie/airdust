@@ -140,7 +140,7 @@ export function readInputTarget(
 }
 
 /** Tells whether a place is in front of the tick of a line, where a caret can end up but not type. */
-export function isBeforeTick({ node, offset }: DomPlace): boolean {
+function isBeforeTick({ node, offset }: DomPlace): boolean {
   const next = node.childNodes[offset];
   return next !== undefined && isTick(next);
 }
@@ -169,6 +169,48 @@ export function findTextHolder(root: Element, point: NotePoint): Element | undef
   const line = findLine(root, place.node);
   if (line === undefined) return undefined;
   return point.cell === undefined ? line : readCell(line, place.node)?.element;
+}
+
+/** Finds the part of the page that shows a selection. */
+export function findShownRange(root: Element, selection: NoteSelection): Range | undefined {
+  const ends = [toDomPlace(root, selection.anchor), toDomPlace(root, selection.focus)];
+  const [anchor, focus] = ends;
+  if (anchor === undefined || focus === undefined) return undefined;
+  const range = document.createRange();
+  range.setStart(anchor.node, anchor.offset);
+  const isForward = range.comparePoint(focus.node, focus.offset) >= 0;
+  if (isForward) range.setEnd(focus.node, focus.offset);
+  else range.setStart(focus.node, focus.offset);
+  if (!isForward) range.setEnd(anchor.node, anchor.offset);
+  return range;
+}
+
+/** Reads the current browser selection inside a note root, fixing a caret placed before a tick. */
+export function readDomSelection(
+  root: HTMLElement,
+  blocks: ReadonlyArray<NoteBlock>,
+): NoteSelection | undefined {
+  const selected = document.getSelection();
+  if (selected === null || selected.anchorNode === null || selected.focusNode === null) {
+    return undefined;
+  }
+  if (!root.contains(selected.anchorNode) || !root.contains(selected.focusNode)) return undefined;
+  const anchor = toNotePoint(root, blocks, {
+    node: selected.anchorNode,
+    offset: selected.anchorOffset,
+  });
+  const focus = toNotePoint(root, blocks, {
+    node: selected.focusNode,
+    offset: selected.focusOffset,
+  });
+  if (anchor === undefined || focus === undefined) return undefined;
+  if (
+    selected.isCollapsed &&
+    isBeforeTick({ node: selected.focusNode, offset: selected.focusOffset })
+  ) {
+    showSelection(root, { anchor, focus });
+  }
+  return { anchor, focus };
 }
 
 /** Selects a part of the text on the page and brings it into view. */

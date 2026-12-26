@@ -1,29 +1,40 @@
-import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
-import type { NoteDocument } from "@airdust/contracts";
+import { toast } from "@ui-sdk/react/toast";
 
+import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
+import type { NoteDocument, NoteFile } from "@airdust/contracts";
+
+import { toastRpcError } from "../workspaceActionHelpers.ts";
+import { addPicturesAt, capturePictureTarget, type PictureTarget } from "./noteAdding.ts";
 import { NoteEditor } from "./noteEditor.ts";
 import type { MergedText } from "./noteMerge.ts";
+import { uploadPicture } from "./notePictures.ts";
 import { NoteSaver, type SaveProblem } from "./noteSaver.ts";
+import { createNoteId, type NoteState, openState, withoutLastLines } from "./noteState.ts";
 
 /** Notes that are open in this window. */
-const openIds = new Set<string>();
+const openWritings = new Map<string, NoteWriting>();
 
 interface NoteWritingListeners {
   readonly onTitleChange: (title: string) => void;
   readonly onProblem: (problem: SaveProblem | undefined) => void;
+  readonly onSelect: (state: NoteState | undefined) => void;
 }
 
 /** One note made in Airdust while it is open: its title, its text, and saving both. */
 export class NoteWriting {
   private readonly id: string;
   private readonly saver: NoteSaver;
-  private readonly editor: NoteEditor;
+  readonly editor: NoteEditor;
   private readonly stopListening: () => void;
+  private readonly uploads = new Set<Promise<void>>();
+  private closing: Promise<void> | undefined;
+  private hasSavedUploads = false;
   private title: string;
+  private isClosed = false;
 
   constructor(root: HTMLElement, document: NoteDocument, listeners: NoteWritingListeners) {
     this.id = document.id;
-    openIds.add(this.id);
+    openWritings.set(this.id, this);
     this.saver = NoteSaver.open(document);
     const { title, blocks } = this.saver.text;
     this.title = title;
@@ -34,6 +45,8 @@ export class NoteWriting {
       {
         onChange: (next) => this.saver.change({ blocks: next }),
         onComposing: (isComposing) => (isComposing ? this.saver.hold() : this.saver.release()),
+        onSelect: listeners.onSelect,
+        onFiles: (files) => void this.addPictures(files),
       },
     );
     this.saver.attach({
@@ -54,8 +67,105 @@ export class NoteWriting {
     this.saver.change({ title });
   }
 
-  focusText(): void {
-    this.editor.focusStart();
+  /** Puts pictures where the caret was when they were added, one below the other. */
+  async addPictures(
+    files: ReadonlyArray<File>,
+    options?: { readonly removeSlash?: boolean; readonly target?: PictureTarget | undefined },
+  ): Promise<void> {
+    const target =
+      options?.target ??
+      capturePictureTarget(this.editor.readState(), options?.removeSlash === true);
+    const job = this.uploadAndInsert(files, target);
+    this.uploads.add(job);
+    try {
+      await job;
+    } finally {
+      this.uploads.delete(job);
+    }
+  }
+
+  private async uploadAndInsert(files: ReadonlyArray<File>, target: PictureTarget): Promise<void> {
+    const pictures = await Promise.all(
+      files.map((file) =>
+        uploadPicture(file).catch((error: unknown) => {
+          toastRpcError(error, "The picture could not be added.");
+        }),
+      ),
+    );
+    const uploaded = pictures.filter((picture): picture is NoteFile => picture !== undefined);
+    if (uploaded.length === 0) return;
+    if (!this.isClosed) {
+      this.editor.afterComposing(() =>
+        this.editor.edit((state) => addPicturesAt(state, uploaded, target)),
+      );
+      return;
+    }
+    await this.closing;
+    const reopened = openWritings.get(this.id);
+    if (reopened !== undefined) {
+      reopened.editor.afterComposing(() =>
+        reopened.editor.edit((state) => addPicturesAt(state, uploaded, target)),
+      );
+      return;
+    }
+    if (this.saver.isUnfinished) {
+      try {
+        const existing = await callDaemonRpc<NoteDocument | null>("notes.get", { id: this.id });
+        if (existing === null) {
+          this.saver.abandon();
+          return;
+        }
+      } catch (error) {
+        toastRpcError(error, "The picture could not be saved to the note.");
+        return;
+      }
+      if (this.saver.isUnfinished) {
+        const next = addPicturesAt(openState(this.saver.text.blocks), uploaded, target);
+        this.saver.change({ blocks: withoutLastLines(next.blocks) });
+        this.saver.keep();
+        this.hasSavedUploads = true;
+        return;
+      }
+    }
+    await this.savePicturesToClosedNote(uploaded, target);
+  }
+
+  private async savePicturesToClosedNote(
+    uploaded: ReadonlyArray<NoteFile>,
+    target: PictureTarget,
+  ): Promise<void> {
+    let initial: NoteDocument | null;
+    try {
+      initial = await callDaemonRpc<NoteDocument | null>("notes.get", { id: this.id });
+    } catch (error) {
+      toastRpcError(error, "The picture could not be saved to the note.");
+      return;
+    }
+    if (initial === null) return;
+    let current: NoteDocument = initial;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const next = addPicturesAt(openState(current.blocks), uploaded, target);
+      try {
+        const outcome: { readonly conflict?: NoteDocument } = await callDaemonRpc<{
+          readonly conflict?: NoteDocument;
+        }>("notes.save", {
+          id: this.id,
+          baseRevision: current.revision ?? 0,
+          saveId: createNoteId(),
+          title: current.title,
+          blocks: withoutLastLines(next.blocks),
+        });
+        if (outcome.conflict === undefined) {
+          this.hasSavedUploads = true;
+          return;
+        }
+        current = outcome.conflict;
+      } catch (error) {
+        toastRpcError(error, "The picture could not be saved to the note.");
+        return;
+      }
+    }
+    toast("The picture could not be saved to the note.");
   }
 
   /** Takes in the note as it is saved now, which another window may have changed. */
@@ -70,10 +180,13 @@ export class NoteWriting {
 
   /** Saves what is left. A new note that nothing was written in is not kept. */
   async close(): Promise<void> {
+    this.isClosed = true;
     this.stopListening();
-    openIds.delete(this.id);
-    await this.saver.close();
-    if (!this.saver.isUntouched || openIds.has(this.id)) return;
+    if (openWritings.get(this.id) === this) openWritings.delete(this.id);
+    this.closing = this.saver.close();
+    await this.closing;
+    if (this.uploads.size > 0) await Promise.allSettled(this.uploads);
+    if (!this.saver.isUntouched || this.hasSavedUploads || openWritings.has(this.id)) return;
     await callDaemonRpc("notes.delete", { id: this.id, onlyIfEmpty: true }).catch(() => undefined);
   }
 
