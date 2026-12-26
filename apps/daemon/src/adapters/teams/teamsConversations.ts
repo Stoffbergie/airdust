@@ -18,6 +18,7 @@ export interface ParsedTeamsConversation {
   readonly topic: string;
   readonly activityKey: string;
   readonly readUpToMs?: number | undefined;
+  readonly lookedAtMs?: number | undefined;
   readonly memberCount: number;
   readonly lastMessageMs: number;
 }
@@ -129,9 +130,10 @@ function readOtherMembers(
   return { names, unnamedIds: listsEveryone ? unnamedIds : undefined };
 }
 
-function readConsumptionHorizonMs(properties: unknown): number | undefined {
+function readConsumptionHorizon(properties: unknown) {
   const horizon = asString(asRecord(properties)["consumptionhorizon"]);
-  return Number(horizon.split(";")[0]) || undefined;
+  const [readUpToMs, lookedAtMs] = horizon.split(";").map((ms) => Number(ms) || undefined);
+  return { readUpToMs, lookedAtMs };
 }
 
 function parseSingleTeamsConversation(
@@ -155,7 +157,7 @@ function parseSingleTeamsConversation(
     externalId,
     lastMessageMs,
     activityKey: `${asString(lastMsg["id"])}:${asString(lastMsg["version"])}`,
-    readUpToMs: readConsumptionHorizonMs(item["properties"]),
+    ...readConsumptionHorizon(item["properties"]),
   };
   if (isChannelThread(externalId, threadType)) {
     const teamName = resolveTeamName(externalId, threadProps, teamNames);

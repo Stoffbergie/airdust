@@ -1,14 +1,18 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodeTimersPromises from "node:timers/promises";
 
+import { findSentChatItemId } from "../../outbox/chatOutboxReconcile.ts";
 import { sqlGet } from "../../store/queryRows.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
+import { linkReminder, resolveReminderLink } from "../../store/storedReminderLinks.ts";
 import { removeStoredRows } from "../noteReminderSettings.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
 import { showReminderFromCopy, syncRemindersFromDisk } from "../syncNotesReminders.ts";
 import { isMadeUpReminderId, type ReminddRecord } from "./reminddReader.ts";
 import {
   askForReminderAccess,
+  createReminder,
+  type NewReminder,
   readReminderAccess,
   type ReminderHelperResult,
   writeReminder,
@@ -32,6 +36,9 @@ const READ_BACK_GAP_MS = 250;
 
 const ACCESS_NOT_ASKED = "reminders_access_not_asked";
 
+const NO_ANSWER =
+  "Apple Reminders did not answer in time. Check the reminder before you try again.";
+
 const FAILURE_MESSAGES: Record<string, string> = {
   [ACCESS_NOT_ASKED]: "macOS does not let Airdust use Reminders yet",
   reminders_permission_denied:
@@ -39,8 +46,8 @@ const FAILURE_MESSAGES: Record<string, string> = {
   reminder_not_found: "This reminder is no longer in Apple Reminders",
   reminder_changed: "This reminder was changed in Apple Reminders. Check it and try again.",
   reminder_not_writable: "This list cannot be changed",
-  calendar_helper_timeout:
-    "Apple Reminders did not answer in time. Check the reminder before you try again.",
+  calendar_helper_timeout: NO_ANSWER,
+  invalid_response: NO_ANSWER,
 };
 
 /** The reminder a person acted on, with the title their window showed. */
@@ -73,6 +80,28 @@ export class ReminderWriteback {
     this.schedule();
   }
 
+  /** Adds a reminder, and remembers the message or note it was made from. */
+  create(reminder: NewReminder, fromItemId: string | undefined): Promise<string | undefined> {
+    return this.enqueue(async () => {
+      this.requireAllowed();
+      const link =
+        fromItemId === undefined ? undefined : resolveReminderLink(this.store.db, fromItemId);
+      const result = await createReminder(reminder);
+      if (result.error === ACCESS_NOT_ASKED) return undefined;
+      if (!result.ok || result.reminderId === undefined) {
+        this.readFromDisk();
+        throw toFailure(result);
+      }
+      const newId = result.reminderId;
+      if (link !== undefined) {
+        const itemId = findSentChatItemId(this.store, link.itemId) ?? link.itemId;
+        linkReminder(this.store, newId, { ...link, itemId });
+      }
+      await this.readBack(() => this.readRevision(newId) !== undefined);
+      return newId;
+    });
+  }
+
   /**
    * Ticks a reminder off or back on, or moves it to another time. Changes nothing and says so when
    * macOS never asked the person for access, because only they may bring that question up.
@@ -90,9 +119,12 @@ export class ReminderWriteback {
         expectedTitle: shown.title,
         ...change,
       });
-      await this.readBack(shown.id, result.ok ? revisionBefore : undefined);
       if (result.error === ACCESS_NOT_ASKED) return "needs_access";
-      if (!result.ok) throw toFailure(result);
+      if (!result.ok) {
+        this.readFromDisk();
+        throw toFailure(result);
+      }
+      await this.readBack(() => this.readRevision(shown.id) !== revisionBefore);
       return "changed";
     });
   }
@@ -190,12 +222,11 @@ export class ReminderWriteback {
     )?.provider_rev;
   }
 
-  /** Reads until the change from `revisionBefore` has reached the store that Reminders keeps. */
-  private async readBack(reminderId: string, revisionBefore: string | undefined): Promise<void> {
+  /** Reads until a change has reached the store that Reminders keeps, which can take a moment. */
+  private async readBack(hasArrived: () => boolean): Promise<void> {
     for (let attempt = 1; attempt <= READ_BACK_TRIES; attempt += 1) {
       this.readFromDisk();
-      if (this.closed || revisionBefore === undefined) return;
-      if (this.readRevision(reminderId) !== revisionBefore) return;
+      if (this.closed || hasArrived()) return;
       await NodeTimersPromises.setTimeout(READ_BACK_GAP_MS);
     }
   }

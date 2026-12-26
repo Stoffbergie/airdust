@@ -7,12 +7,15 @@ import type { StoreDb } from "../../store/StoreDb.ts";
 import {
   findEnvelopeIndex,
   hasTable,
+  isShownMail,
   type MailEnvelopeRecord,
+  readEnvelopesByMessageId,
   readEnvelopesByRowId,
+  readMailboxCatalog,
   readMailStoreUuid,
   withEnvelopeIndex,
 } from "./envelopeReader.ts";
-import { identityOfCurrent, shownFolderMessageId } from "./mailIdentity.ts";
+import { identityOfCurrent, messageIdForms, shownFolderMessageId } from "./mailIdentity.ts";
 import { mailboxDirectory, resolveEmlxPath } from "./mailPaths.ts";
 import { decodeMimeHeaderWord } from "./mailSyncHelpers.ts";
 
@@ -93,6 +96,35 @@ export function readMailFolderEnvelopeById(
     });
   } catch {
     return undefined;
+  }
+}
+
+function keepShownMail(
+  db: DatabaseSync,
+  envelopes: ReadonlyArray<MailEnvelopeRecord>,
+): ReadonlyArray<MailEnvelopeRecord> {
+  const shown = sqlAll<{ readonly rowId: number }>(
+    db,
+    `SELECT m.ROWID AS rowId FROM messages m WHERE m.ROWID IN (SELECT value FROM json_each(?))
+       AND ${isShownMail(db, readMailboxCatalog(db))}`,
+    JSON.stringify(envelopes.map(({ rowId }) => rowId)),
+  );
+  const shownIds = new Set(shown.map(({ rowId }) => rowId));
+  return envelopes.filter(({ rowId }) => shownIds.has(rowId));
+}
+
+/** Finds a message in Apple Mail by its Message-ID, outside its trash, junk and drafts. */
+export function readMailByMessageId(messageId: string): ReadonlyArray<MailEnvelopeRecord> {
+  const forms = messageIdForms(messageId);
+  if (forms[0].length === 0) return [];
+  try {
+    const found = findEnvelopeIndex();
+    if (found === undefined) return [];
+    return withEnvelopeIndex(found.indexPath, (db) =>
+      keepShownMail(db, readEnvelopesByMessageId(db, forms)),
+    );
+  } catch {
+    return [];
   }
 }
 

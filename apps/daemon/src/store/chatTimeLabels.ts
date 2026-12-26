@@ -27,3 +27,11 @@ export function formatChatActivityTime(
   if (dayLabel === "Yesterday") return dayLabel;
   return dayLabel.split(" ").slice(1).join(" ");
 }
+
+/** A moment inside a sentence: `at 09:21`, `yesterday at 18:04`, `Thu 8 Jan at 18:04`. */
+export function formatChatMoment(atMs: number, clock: ChatClock): string {
+  const time = `at ${formatChatMessageTime(atMs, clock)}`;
+  const dayLabel = formatChatDayLabel(atMs, clock);
+  if (dayLabel === "Today") return time;
+  return `${dayLabel === "Yesterday" ? "yesterday" : dayLabel} ${time}`;
+}

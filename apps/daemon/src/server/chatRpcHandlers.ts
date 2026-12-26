@@ -70,7 +70,8 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
       includeParent: p["includeParent"] === true,
       clock: chatClock(ctx),
     }),
-  "chat.getDetails": (ctx, p) => queryChannelDetails(ctx.store.db, str(p, "channelId")) ?? null,
+  "chat.getDetails": (ctx, p) =>
+    queryChannelDetails(ctx.store.db, str(p, "channelId"), chatClock(ctx)) ?? null,
   "chat.open": async (ctx, p) => {
     const { changed } = await refreshOpenedChat(ctx.store, str(p, "channelId"));
     return changed ? mutate(ctx) : { ok: true };
@@ -94,7 +95,7 @@ export const CHAT_RPC_HANDLERS: Record<string, RpcHandler> = {
   },
   "chat.markRead": async (ctx, p) => {
     const channelId = str(p, "channelId");
-    if (markChatRead(ctx.store, channelId)) ctx.onMutate();
+    if (markChatRead(ctx.store, channelId, ctx.nowMs())) ctx.onMutate();
     if (ctx.store.safety.allowChatReadMarks) await markProviderChatRead(ctx.store, channelId);
     return { ok: true };
   },

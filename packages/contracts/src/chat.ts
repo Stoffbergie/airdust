@@ -81,6 +81,8 @@ export const ChatTextSpan = Schema.Struct({
   strike: Schema.optional(Schema.Boolean),
   code: Schema.optional(Schema.Boolean),
   mention: Schema.optional(Schema.Boolean),
+  /** The person a mention names, in the form of `ChatMessageView.authorId`. */
+  personId: Schema.optional(Schema.String),
   href: Schema.optional(Schema.String),
   /** The channel this text names, to open it in Airdust. */
   channelId: Schema.optional(Schema.String),
@@ -109,6 +111,11 @@ export const ChatMessageView = Schema.Struct({
   channelId: Schema.String,
   parentId: Schema.optional(Schema.String),
   author: Schema.String,
+  /**
+   * Tells people of one account apart, also when they share a name. Absent for an app and when the
+   * provider did not say who wrote it.
+   */
+  authorId: Schema.optional(Schema.String),
   isSelf: Schema.Boolean,
   authorEmail: Schema.optional(Schema.String),
   initials: Schema.String,
@@ -124,6 +131,10 @@ export const ChatMessageView = Schema.Struct({
   highlighted: Schema.Boolean,
   /** Counts delivered replies only. */
   replyCount: Schema.Number,
+  /** Only in the timeline, and absent while a later reply is still missing here. */
+  lastReply: Schema.optional(
+    Schema.Struct({ author: Schema.String, isSelf: Schema.Boolean, time: Schema.String }),
+  ),
   hasUnsentReply: Schema.optional(Schema.Boolean),
   replierAvatars: Schema.Array(
     Schema.Struct({
@@ -165,6 +176,8 @@ export const ChannelDetailsView = Schema.Struct({
   recentWriters: Schema.Array(ChannelMemberView),
   /** How far the person has read, in Airdust or in Teams or Slack. Absent when neither says. */
   readUpToMs: Schema.optional(Schema.Number),
+  /** When the person last had it open, such as `at 09:21`. Absent when they read on elsewhere. */
+  lastLooked: Schema.optional(Schema.String),
   /** True while Teams or Slack has messages from before the ones stored here. */
   hasOlderMessages: Schema.Boolean,
 });

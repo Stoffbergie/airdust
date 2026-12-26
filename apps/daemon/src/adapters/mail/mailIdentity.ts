@@ -17,6 +17,12 @@ export function isNumberedMessageId(messageId: string): boolean {
   return /^<global-\d+@airdust\.local>$/.test(messageId);
 }
 
+/** A Message-ID without and with its brackets, because Apple Mail's index has both forms. */
+export function messageIdForms(messageId: string): readonly [string, string] {
+  const bare = messageId.trim().replace(/^<|>$/g, "");
+  return [bare, `<${bare}>`];
+}
+
 function identityOf(
   accountId: string,
   messageId: string,

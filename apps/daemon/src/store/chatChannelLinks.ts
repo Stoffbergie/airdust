@@ -77,6 +77,7 @@ export function createChannelLinker(
     return linkedId === undefined ? span : { ...span, channelId: linkedId };
   };
   const linkSpan = (span: ChatTextSpan): ReadonlyArray<ChatTextSpan> => {
+    if (span.personId !== undefined) return [span];
     if (span.mention === true) return [linkName(span)];
     if (pattern === undefined || span.href !== undefined || span.code === true) return [span];
     return span.text
