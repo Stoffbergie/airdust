@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import type { InboxItem } from "./workspaceTypes.ts";
 
 /** Whether an item has been settled, archived or snoozed, so it can be moved back to the inbox. */
@@ -28,4 +29,10 @@ export function orderForDisplay(items: ReadonlyArray<InboxItem>): ReadonlyArray<
     else group.push(item);
   }
   return [...groups.values()].flat();
+}
+
+/** Month on the calendar icon of an invite. */
+export function formatMonthLabel(eventStartAt: number | undefined): string | undefined {
+  if (eventStartAt === undefined) return undefined;
+  return new Date(eventStartAt).toLocaleString("en-US", { month: "short" }).toUpperCase();
 }

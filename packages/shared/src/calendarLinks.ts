@@ -75,6 +75,13 @@ export function findVideoCallUrl(ev: CallLinkSource): string | undefined {
   return findCallLink(ev.joinUrl) ?? findCallLink(ev.locationName) ?? findCallLink(ev.description);
 }
 
+/** The chat app that holds the call behind a link, when it is one Airdust knows. */
+export function findCallApp(joinUrl: string | undefined): "teams" | "slack" | undefined {
+  const host = parseUrl(unwrapLink(joinUrl ?? ""))?.hostname ?? "";
+  if (TEAMS_HOST_RE.test(host)) return "teams";
+  return host === "app.slack.com" ? "slack" : undefined;
+}
+
 /** Whether the location of an event is nothing but the link that Join opens, or opened before. */
 export function isJoinLinkLocation(ev: CallLinkSource): boolean {
   const joinUrl = findVideoCallUrl({ ...ev, isCancelled: false });

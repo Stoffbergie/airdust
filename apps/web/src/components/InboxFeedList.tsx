@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off
 import { HoverCardTrigger, type HoverCardController } from "@ui-sdk/react/hover-card";
 import { Listbox, ListboxGroup, ListboxGroupLabel, ListboxItem } from "@ui-sdk/react/listbox";
 import { Flag, Pencil } from "lucide-react";
@@ -12,7 +11,7 @@ import {
   type SyntheticEvent,
 } from "react";
 
-import { isSameItem } from "../lib/inboxItems.ts";
+import { formatMonthLabel, isSameItem } from "../lib/inboxItems.ts";
 import {
   GROUP_LABEL_HEIGHT,
   groupItems,
@@ -42,11 +41,6 @@ function resolveRowSubtitle(item: InboxItem, rsvp: RsvpStatus | undefined): stri
 function resolveRowCue(item: InboxItem, rsvp: RsvpStatus | undefined): string | undefined {
   if (item.kind === "calendar" && (rsvp === "proposed" || rsvp === "declined")) return undefined;
   return item.cue;
-}
-
-function formatMonthLabel(eventStartAt: number | undefined): string | undefined {
-  if (eventStartAt === undefined) return undefined;
-  return new Date(eventStartAt).toLocaleString("en-US", { month: "short" }).toUpperCase();
 }
 
 interface InboxFeedRowProps {
