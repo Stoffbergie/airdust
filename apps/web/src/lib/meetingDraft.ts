@@ -3,6 +3,7 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { parseSaved, readRaw, subscribe, writeRaw } from "./draftStorage.ts";
 import { type QuestionWords, rewriteTimes, stripGeneratedWords } from "./meetingAsk.ts";
+import { formatHourOfDay } from "./meetingTimes.ts";
 
 /** What a question to an organiser was written about. */
 interface DraftSubject {
@@ -46,7 +47,7 @@ function stripCurrentMeetingTime(text: string, { meetingTime, askedTime }: Quest
   const current = escapePattern(meetingTime);
   const asked = escapePattern(askedTime);
   const pair = new RegExp(
-    `(?<!\\p{N})(?:\\bfrom\\s+)?${current}(?:\\s+to|\\s*(?:->|→))\\s+${asked}(?!\\p{N})|\\b(?:instead of|rather than)\\s+${current}(?!\\p{N})`,
+    `(?<!\\p{N})(?:\\bfrom\\s+)?${current}(?:\\s+to\\s+|\\s*(?:->|→)\\s*)${asked}(?!\\p{N})|\\b(?:instead of|rather than)\\s+${current}(?!\\p{N})`,
     "giu",
   );
   return text.replace(pair, "");
@@ -102,6 +103,7 @@ function migrateLegacyDraft(value: unknown): MeetingDraft | undefined {
   if (!hasDraftBase(record) || typeof record.hour !== "number" || !Number.isFinite(record.hour)) {
     return undefined;
   }
+  const oldTime = formatHourOfDay(record.hour);
   return {
     meetingStartAt: record.meetingStartAt as number,
     startAt: 0,
@@ -111,6 +113,8 @@ function migrateLegacyDraft(value: unknown): MeetingDraft | undefined {
     text: record.text as string,
     sendId: record.sendId as string,
     withSignature: typeof record.withSignature === "boolean" ? record.withSignature : undefined,
+    earlierWords: [oldTime],
+    earlierAskedTimes: [oldTime],
   };
 }
 

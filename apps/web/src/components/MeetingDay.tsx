@@ -37,7 +37,7 @@ function placeMeeting(props: MeetingDayProps, target: LaneBlock, movedTo: number
   const { suggestedSlot } = horizon;
   const phase = findMeetingPhase(horizon, clock.nowMs);
   const nowHour = toHour(horizon, clock.nowMs, clock.useUtc);
-  const isOpen = phase === "ahead" && rsvpStatus !== "declined";
+  const isOpen = clock.nowMs < horizon.startAt && rsvpStatus !== "declined";
   const isSlotAhead = suggestedSlot !== undefined && suggestedSlot.startHour >= nowHour;
   const wantedHour = movedTo ?? findRequestedHour(props) ?? target.startHour;
   const isOnStrip = wantedHour >= horizon.windowStartHour && wantedHour < horizon.windowEndHour;
@@ -99,7 +99,9 @@ function isSameMinute(a: number, b: number): boolean {
 function isValidStart(props: MeetingDayProps, hour: number): boolean {
   const { horizon, clock } = props;
   const maxStart = horizon.windowEndHour - measureMinutes(horizon) / 60;
-  if (hour < horizon.windowStartHour || hour > maxStart) return false;
+  if (hour < horizon.windowStartHour || hour >= horizon.windowEndHour || hour > maxStart) {
+    return false;
+  }
   const startAt = toStartAt(horizon, hour, clock);
   return startAt > clock.nowMs && isSameMinute(toHour(horizon, startAt, clock.useUtc), hour);
 }
@@ -120,18 +122,19 @@ function resolveMoveHour(props: MeetingDayProps, currentStartHour: number, hour:
 
 function findSliderRange(props: MeetingDayProps, target: LaneBlock) {
   const { horizon } = props;
-  const latest = horizon.windowEndHour - measureMinutes(horizon) / 60;
+  const maxStart = horizon.windowEndHour - measureMinutes(horizon) / 60;
   const candidates: Array<number> = [];
   for (let step = 0; ; step += 1) {
     const hour = horizon.windowStartHour + step * 0.25;
-    if (hour > latest + 1e-6) break;
+    if (hour > maxStart + 1e-6) break;
     if (isValidStart(props, hour)) candidates.push(hour);
   }
-  const hasLatest =
-    latest >= horizon.windowStartHour &&
-    !candidates.some((hour) => isSameMinute(hour, latest)) &&
-    isValidStart(props, latest);
-  if (hasLatest) candidates.push(latest);
+  const hasMax =
+    maxStart >= horizon.windowStartHour &&
+    !candidates.some((hour) => isSameMinute(hour, maxStart)) &&
+    isValidStart(props, maxStart);
+  if (hasMax) candidates.push(maxStart);
+  const latest = candidates.at(-1) ?? maxStart;
   return {
     earliest: candidates[0] ?? latest,
     latest,
@@ -185,7 +188,11 @@ export function MeetingDay(props: MeetingDayProps) {
     if (hour === undefined) return false;
     const startAt = toStartAt(horizon, hour, props.clock);
     const shown = toHour(horizon, startAt, props.clock.useUtc);
-    return startAt > props.clock.nowMs && !isSameMinute(shown, target.startHour);
+    return (
+      isOnStrip(horizon, shown) &&
+      startAt > props.clock.nowMs &&
+      !isSameMinute(shown, target.startHour)
+    );
   });
   const sliderRange = findSliderRange(props, target);
   const canPickAgain = canAsk && (sliderRange.canSlide || nextHour !== undefined);
