@@ -3,7 +3,8 @@ import { blocksToText, spansToText } from "@airdust/shared/noteText";
 
 import { parseSaved } from "../draftStorage.ts";
 import { createBlockElement } from "./noteBlocks.ts";
-import { changeSelectedSpans } from "./noteFormatting.ts";
+import { isItemSpan, withoutItemLinks } from "./noteItemLinks.ts";
+import { linkSelected } from "./noteLook.ts";
 import { readPastedPage } from "./notePaste.ts";
 import { insertBlocks, takeSelected } from "./notePieces.ts";
 import { fillWithSpans } from "./noteSpans.ts";
@@ -69,7 +70,7 @@ function copyBlocks(clipboard: DataTransfer, blocks: ReadonlyArray<NoteBlock>): 
   const [only] = blocks;
   const isWords = blocks.length === 1 && only !== undefined && isTextLine(only);
   clipboard.setData("text/plain", isWords ? spansToText(only.spans) : blocksToText(blocks));
-  clipboard.setData("text/html", toHtml(blocks));
+  clipboard.setData("text/html", toHtml(blocks.map(withoutItemLinks)));
   clipboard.setData(NOTE_TYPE, JSON.stringify(blocks));
 }
 
@@ -122,6 +123,30 @@ function readOwnBlocks(copied: string): ReadonlyArray<NoteBlock> | undefined {
   return isNoteBlocks(blocks) ? withNewIds(blocks) : undefined;
 }
 
+function isPlainCopiedUrl(blocks: ReadonlyArray<NoteBlock>, href: string): boolean {
+  const [only] = blocks;
+  if (blocks.length !== 1 || only === undefined || only.kind !== "text") return false;
+  if (
+    only.spans.some((span) => isItemSpan(span) || (span.href !== undefined && span.href !== href))
+  ) {
+    return false;
+  }
+  return spansToText(only.spans).trim() === href;
+}
+
+function pastePlainLink(
+  state: NoteState,
+  text: string,
+  own: ReadonlyArray<NoteBlock> | undefined,
+): NoteState | undefined {
+  const href = text.trim();
+  if (!LINK_PATTERN.test(href)) return undefined;
+  const canLinkOver = own === undefined || isPlainCopiedUrl(own, href);
+  if (canLinkOver && !isCollapsed(state.selection)) return linkSelected(state, href);
+  if (own === undefined) return insertBlocks(state, [createBlock("text", [{ text: href, href }])]);
+  return undefined;
+}
+
 /** Puts what is on the clipboard where the caret is. A link pasted on words is put on them. */
 export function pasteInto(state: NoteState, clipboard: DataTransfer): NoteState {
   const text = clipboard.getData("text/plain").replaceAll("\r\n", "\n");
@@ -130,14 +155,8 @@ export function pasteInto(state: NoteState, clipboard: DataTransfer): NoteState 
     return text === "" ? state : insertText(state, text);
   }
   const own = readOwnBlocks(clipboard.getData(NOTE_TYPE));
-  const href = text.trim();
-  const isLink = LINK_PATTERN.test(href);
-  if (isLink && !isCollapsed(state.selection)) {
-    return changeSelectedSpans(state, (span) => ({ ...span, href }));
-  }
-  if (isLink && own === undefined) {
-    return insertBlocks(state, [createBlock("text", [{ text: href, href }])]);
-  }
+  const linked = pastePlainLink(state, text, own);
+  if (linked !== undefined) return linked;
   const blocks = own ?? readPastedPage(clipboard.getData("text/html"));
   return insertBlocks(state, blocks.length > 0 || text === "" ? blocks : splitLines(text));
 }

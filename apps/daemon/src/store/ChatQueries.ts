@@ -180,6 +180,19 @@ function identifySender(row: RawChatItemRow): string {
   return (row.flags_mask & 8) !== 0 ? "self" : `${row.sender_subject_id}:${row.sender_name}`;
 }
 
+function isIncludedChat(db: DatabaseSync, channelId: string): boolean {
+  return (
+    sqlGet<{ readonly id: string }>(
+      db,
+      `SELECT c.id
+       FROM containers c
+       JOIN accounts a ON a.id = c.account_id AND a.enabled = 1
+       WHERE c.id = ? AND c.is_included = 1`,
+      channelId,
+    ) !== undefined
+  );
+}
+
 /** Reads messages for a channel, DM, or reply thread with strict channel ownership enforcement. */
 export function queryChatMessages(
   db: DatabaseSync,
@@ -195,6 +208,7 @@ export function queryChatMessages(
     readonly clock: ChatClock;
   },
 ): Array<ChatMessageView> {
+  if (!isIncludedChat(db, options.channelId)) return [];
   const rows =
     options.parentId !== undefined
       ? sqlAll<RawChatItemRow>(

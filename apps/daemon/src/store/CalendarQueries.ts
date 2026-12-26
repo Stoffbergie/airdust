@@ -216,6 +216,7 @@ export function queryCalendarEvents(
     readonly useUtc?: boolean | undefined;
     readonly enabledTones?: ReadonlyArray<CalendarTone>;
     readonly enabledAccountIds?: ReadonlySet<string> | undefined;
+    readonly disabledAccountIds?: ReadonlySet<string> | undefined;
   },
 ): Array<CalendarEventView> {
   const useUtc = options.useUtc ?? true;
@@ -223,6 +224,7 @@ export function queryCalendarEvents(
   const mapped = rows
     .map((row) => mapCalendarRow(row, options.nowMs, useUtc))
     .filter((event) => {
+      if (options.disabledAccountIds?.has(event.accountId) === true) return false;
       if (options.enabledAccountIds !== undefined) {
         return options.enabledAccountIds.has(event.accountId);
       }

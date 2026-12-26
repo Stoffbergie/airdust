@@ -31,17 +31,31 @@ export function formatSearchRecencyTime(ts: number, nowMs = Date.now()): string 
 }
 
 /** Formats when an event starts, including its date and leaving out the time for all-day events. */
-export function formatEventStart(startAt: number, isAllDay: boolean, nowMs: number): string {
+export function formatEventStart(
+  startAt: number,
+  isAllDay: boolean,
+  nowMs: number,
+  useUtc = false,
+): string {
   const start = new Date(startAt);
   const now = new Date(nowMs);
+  const timeZone = useUtc ? "UTC" : undefined;
+  const sameYear = useUtc
+    ? start.getUTCFullYear() === now.getUTCFullYear()
+    : start.getFullYear() === now.getFullYear();
   const day = start.toLocaleDateString("en-GB", {
     weekday: "short",
     day: "numeric",
     month: "short",
-    ...(start.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+    ...(sameYear ? {} : { year: "numeric" }),
+    ...(timeZone === undefined ? {} : { timeZone }),
   });
   if (isAllDay) return day;
-  return `${day}, ${start.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  return `${day}, ${start.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  })}`;
 }
 
 /** Combines relevance with how close the hit is to now, in the past or in the future. */

@@ -4,6 +4,7 @@ import type { NoteBlockKind } from "@airdust/contracts";
 
 import { addKind, addTable, capturePictureTarget } from "../lib/notes/noteAdding.ts";
 import { toggleSelectedFormat } from "../lib/notes/noteFormatting.ts";
+import { addItem, startItem } from "../lib/notes/noteItemAdding.ts";
 import { ADD_CHOICES, filterChoices } from "../lib/notes/noteKindChoices.ts";
 import { turnInto } from "../lib/notes/noteKinds.ts";
 import { linkSelected } from "../lib/notes/noteLook.ts";
@@ -13,21 +14,28 @@ import type { NoteState } from "../lib/notes/noteState.ts";
 import type { NoteWriting } from "../lib/notes/noteWriting.ts";
 import type { NoteTools } from "../lib/notes/useNoteTools.ts";
 import { NoteChoiceList } from "./NoteChoiceList.tsx";
+import { NoteItemList } from "./NoteItemList.tsx";
 import { NoteToolbar } from "./NoteToolbar.tsx";
 
 interface NoteTextToolsProps {
   readonly tools: NoteTools;
   readonly writingRef: RefObject<NoteWriting | null>;
+  /** Offers mail, chats and events for the slash that is open. */
+  readonly onAskForItem: () => void;
   readonly onClose: () => void;
 }
 
 /** What is offered next to the text: a bar above selected words, or a list after a slash. */
-export function NoteTextTools({ tools, writingRef, onClose }: NoteTextToolsProps) {
+export function NoteTextTools({ tools, writingRef, onAskForItem, onClose }: NoteTextToolsProps) {
   const edit = (change: (state: NoteState) => NoteState) => {
     writingRef.current?.editor.focus();
     writingRef.current?.editor.edit(change);
   };
-  const add = (kind: NoteBlockKind) => {
+  const add = (kind: NoteBlockKind | "item") => {
+    if (kind === "item") {
+      onAskForItem();
+      return edit(startItem);
+    }
     if (kind === "table") return edit(addTable);
     if (kind !== "picture") return edit((state) => addKind(state, kind));
     const writing = writingRef.current;
@@ -63,6 +71,14 @@ export function NoteTextTools({ tools, writingRef, onClose }: NoteTextToolsProps
           choices={choices}
           near={tools.range}
           onPick={add}
+          onClose={onClose}
+        />
+      )}
+      {tools.type === "item" && (
+        <NoteItemList
+          words={tools.words}
+          near={tools.range}
+          onPick={(target) => edit((state) => addItem(state, target, tools.anchor))}
           onClose={onClose}
         />
       )}

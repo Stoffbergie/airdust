@@ -93,6 +93,7 @@ export {
   NoteBlockKind,
   NoteDocument,
   NoteFile,
+  NoteLinkTarget,
   NoteSaveResult,
   NoteSpan,
 } from "./notes.ts";

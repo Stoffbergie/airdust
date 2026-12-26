@@ -16,25 +16,50 @@ interface CalendarViewContext {
 
 const CALENDAR_TONES = ["work", "personal", "teams"] as const satisfies ReadonlyArray<CalendarTone>;
 
+function readCalendarVisibility(db: DatabaseSync, mode: CalendarViewContext["mode"]) {
+  const calendars = sqlAll<{ readonly id: string; readonly enabled: number }>(
+    db,
+    `SELECT id, enabled FROM accounts WHERE source = 'calendar'`,
+  );
+  const disabledAccounts = sqlAll<{ readonly id: string }>(
+    db,
+    `SELECT id FROM accounts WHERE enabled != 1`,
+  );
+  const enabledIds = calendars.filter((calendar) => calendar.enabled === 1).map(({ id }) => id);
+  const disabledIds = new Set(disabledAccounts.map(({ id }) => id));
+  const enabledTones = querySourceConfigs(db).calendar.cals;
+  return {
+    enabledTones: CALENDAR_TONES.filter((tone) => enabledTones[tone]),
+    enabledAccountIds: mode === "live" && calendars.length > 0 ? new Set(enabledIds) : undefined,
+    disabledAccountIds: disabledIds,
+  };
+}
+
+function isCalendarAccountEnabled(
+  event: CalendarEventView,
+  visibility: ReturnType<typeof readCalendarVisibility>,
+): boolean {
+  if (visibility.disabledAccountIds.has(event.accountId)) return false;
+  if (visibility.enabledAccountIds !== undefined) {
+    return visibility.enabledAccountIds.has(event.accountId);
+  }
+  return true;
+}
+
 /** Reads the events of every calendar that is turned on. */
 export function queryVisibleCalendarEvents(
   db: DatabaseSync,
   options: CalendarViewContext & { readonly rangeStartMs: number; readonly rangeEndMs: number },
 ): Array<CalendarEventView> {
-  const calendars = sqlAll<{ readonly id: string; readonly enabled: number }>(
-    db,
-    `SELECT id, enabled FROM accounts WHERE source = 'calendar'`,
-  );
-  const enabledIds = calendars.filter((calendar) => calendar.enabled === 1).map(({ id }) => id);
-  const enabledTones = querySourceConfigs(db).calendar.cals;
+  const visibility = readCalendarVisibility(db, options.mode);
   return queryCalendarEvents(db, {
     rangeStartMs: options.rangeStartMs,
     rangeEndMs: options.rangeEndMs,
     nowMs: options.nowMs,
     useUtc: options.mode === "local-fixtures",
-    enabledTones: CALENDAR_TONES.filter((tone) => enabledTones[tone]),
-    enabledAccountIds:
-      options.mode === "live" && calendars.length > 0 ? new Set(enabledIds) : undefined,
+    enabledTones: visibility.enabledTones,
+    enabledAccountIds: visibility.enabledAccountIds,
+    disabledAccountIds: visibility.disabledAccountIds,
   });
 }
 
@@ -67,6 +92,8 @@ export function queryCalendarEventById(
   const useUtc = options.mode === "local-fixtures";
   const event = queryCalendarEvent(db, { id: options.eventId, nowMs: options.nowMs, useUtc });
   if (event === undefined) return undefined;
+  const visibility = readCalendarVisibility(db, options.mode);
+  if (!isCalendarAccountEnabled(event, visibility)) return undefined;
   const sameDays = queryVisibleCalendarEvents(db, {
     mode: options.mode,
     nowMs: options.nowMs,

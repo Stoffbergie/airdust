@@ -22,6 +22,7 @@ export type SearchLaneTask =
       readonly kind: "search";
       readonly query: string;
       readonly allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>;
+      readonly isFixtureMode?: boolean | undefined;
     }
   | { readonly kind: "related"; readonly look: RelatedLook }
   | { readonly kind: "answer"; readonly request: SearchAnswerRequest };
@@ -181,11 +182,12 @@ export class SearchLane {
     query: string,
     allowedAccounts: ReadonlyArray<{ readonly id: string; readonly seq: number }>,
     clientKey = "ui-palette",
+    isFixtureMode = false,
   ): Promise<GlobalSearchResponse> {
     if (this.worker === undefined || query.trim().length === 0) {
-      return runScopedSearch(this.store.db, { query, allowedAccounts });
+      return runScopedSearch(this.store.db, { query, allowedAccounts, isFixtureMode });
     }
-    const task: SearchLaneTask = { kind: "search", query, allowedAccounts };
+    const task: SearchLaneTask = { kind: "search", query, allowedAccounts, isFixtureMode };
     return (await this.postTask(this.worker, clientKey, task)) as GlobalSearchResponse;
   }
 

@@ -135,6 +135,7 @@ function readInbox(
       read: () =>
         queryInboxItems(db, {
           accountIds,
+          skipHiddenChats: true,
           skipRepeatedChats: true,
           liveNowMs: mode === "live" ? nowMs : undefined,
         }),

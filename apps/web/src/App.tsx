@@ -239,6 +239,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
         onOpenNote={ws.setOpenNoteId}
         onOpenSearch={() => ws.setActiveModal("command-palette")}
         onNewNote={() => void ws.startNote()}
+        onJumpTo={ws.navigateTo}
       />
     );
   }

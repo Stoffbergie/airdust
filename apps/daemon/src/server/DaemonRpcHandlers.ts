@@ -97,11 +97,28 @@ export async function dispatchDaemonRpc(
     return { ok: true };
   }
   if (method === "search.query") {
-    const allowedAccounts = sqlAll<{ readonly id: string; readonly seq: number }>(
-      ctx.store.db,
-      `SELECT id, seq FROM accounts WHERE enabled = 1 ORDER BY seq ASC`,
+    const rawSources = Array.isArray(params["sources"])
+      ? params["sources"].filter((item): item is string => typeof item === "string")
+      : [];
+    const allowedAccounts =
+      rawSources.length > 0
+        ? sqlAll<{ readonly id: string; readonly seq: number }>(
+            ctx.store.db,
+            `SELECT id, seq FROM accounts
+             WHERE enabled = 1 AND source IN (${rawSources.map(() => "?").join(", ")})
+             ORDER BY seq ASC`,
+            ...rawSources,
+          )
+        : sqlAll<{ readonly id: string; readonly seq: number }>(
+            ctx.store.db,
+            `SELECT id, seq FROM accounts WHERE enabled = 1 ORDER BY seq ASC`,
+          );
+    return ctx.searchLane.searchAsync(
+      str(params, "query"),
+      allowedAccounts,
+      optStr(params, "clientKey") ?? "ui-palette",
+      ctx.mode === "local-fixtures",
     );
-    return ctx.searchLane.searchAsync(str(params, "query"), allowedAccounts);
   }
   if (method === "search.answer") {
     return ctx.searchLane.answerAsync({
