@@ -202,9 +202,6 @@ export const MailThreadMessage = Schema.Struct({
   /** Everyone it went to; both lists are empty while that is not known. */
   to: Schema.Array(MailPerson),
   cc: Schema.Array(MailPerson),
-  recipientsSummary: Schema.String,
-  toList: Schema.Array(Schema.String),
-  ccList: Schema.Array(Schema.String),
   time: Schema.String,
   createdAt: Schema.Number,
   initials: Schema.String,
@@ -228,7 +225,6 @@ export const MailThreadDetail = Schema.Struct({
   accountId: Schema.String,
   accountAddress: Schema.String,
   subject: Schema.String,
-  replyAllCount: Schema.Number,
   messages: Schema.Array(MailThreadMessage),
   messageToAnswerId: Schema.optional(Schema.String),
   stagedReplies: Schema.Array(
@@ -242,6 +238,8 @@ export const MailThreadDetail = Schema.Struct({
       stagedNoSend: Schema.Boolean,
       outboxState: Schema.optional(Schema.String),
       reason: Schema.optional(Schema.String),
+      /** When it goes out by itself, unless it waits for a connection. */
+      sendsAt: Schema.optional(Schema.Number),
     }),
   ),
 });

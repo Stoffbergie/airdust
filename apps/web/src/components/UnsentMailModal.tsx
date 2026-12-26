@@ -26,7 +26,9 @@ function UnsentButtons({ ws, mail }: { readonly ws: Workspace; readonly mail: Un
         <ActionButton
           tone="secondary"
           size="sm"
-          onClick={() => void ws.cancelOutboxItem(held.id, held.inboxId)}
+          onClick={() =>
+            void ws.cancelOutboxItem({ outboxId: held.id, inboxId: held.inboxId, isInView: false })
+          }
         >
           Cancel
         </ActionButton>
@@ -34,7 +36,9 @@ function UnsentButtons({ ws, mail }: { readonly ws: Workspace; readonly mail: Un
           <ActionButton
             tone="secondary"
             size="sm"
-            onClick={() => void ws.sendHeldMail(held.id, held.inboxId)}
+            onClick={() =>
+              void ws.sendHeldMail({ outboxId: held.id, inboxId: held.inboxId, isInView: false })
+            }
           >
             Send anyway
           </ActionButton>
@@ -62,7 +66,9 @@ function UnsentButtons({ ws, mail }: { readonly ws: Workspace; readonly mail: Un
           tone="secondary"
           size="sm"
           disabled={ws.snapshot?.allowSend !== true}
-          onClick={() => void ws.sendHeldMail(held.id, held.inboxId)}
+          onClick={() =>
+            void ws.sendHeldMail({ outboxId: held.id, inboxId: held.inboxId, isInView: false })
+          }
         >
           {SEND_LABELS[held.state]}
         </ActionButton>

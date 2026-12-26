@@ -8,14 +8,26 @@ export function formatPastDate(timestampMs: number): string {
   return formatDateKeyDisplay(toDateKey(timestampMs, false));
 }
 
-/** Formats the day a message came in, e.g. `Yesterday`. */
-function formatReceivedDay(timestampMs: number): string {
-  return formatDayLabel(timestampMs, Date.now());
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
+const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long" });
+const WEEK_MS = 6 * 24 * 60 * 60 * 1000;
+
+/** Formats when a message came in, e.g. `Today, 14:05`, `Friday, 14:05` or `Tue 1 Dec, 14:05`. */
+export function formatReceivedAt(timestampMs: number, nowMs = Date.now()): string {
+  const day = formatDayLabel(timestampMs, nowMs);
+  const isNamed = day === "Today" || day === "Yesterday";
+  const isThisWeek = timestampMs < nowMs && nowMs - timestampMs < WEEK_MS;
+  const label = isThisWeek && !isNamed ? WEEKDAY.format(timestampMs) : day;
+  return `${label}, ${formatClock(timestampMs)}`;
 }
 
-/** Formats when a message came in, e.g. `Yesterday, 14:05`. */
-export function formatReceivedAt(timestampMs: number): string {
-  return `${formatReceivedDay(timestampMs)}, ${formatClock(timestampMs)}`;
+/** Formats a moment in full, e.g. `Tuesday 8 December 2026, 09:42`. The year is left out this year. */
+export function formatFullMoment(timestampMs: number, nowMs = Date.now()): string {
+  const date = new Date(timestampMs);
+  const isThisYear = date.getFullYear() === new Date(nowMs).getFullYear();
+  const day = `${WEEKDAY.format(date)} ${String(date.getDate())} ${MONTH.format(date)}`;
+  const year = isThisYear ? "" : ` ${String(date.getFullYear())}`;
+  return `${day}${year}, ${formatClock(timestampMs)}`;
 }
 
 /** Formats a past moment as `14:05` today, `Yesterday`, or its date. */
