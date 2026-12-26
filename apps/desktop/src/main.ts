@@ -10,6 +10,8 @@ import { registerConfirmationIpcHandlers } from "./confirmationIpc.ts";
 import { DaemonConnection } from "./DaemonConnection.ts";
 import { type DaemonEndpoint, requestAuthenticatedDaemonShutdown } from "./daemonProcess.ts";
 import { createMainWindow } from "./mainWindow.ts";
+import { registerOpenedLinks } from "./openedLinks.ts";
+import { registerPagePdfIpcHandler } from "./pagePdfIpc.ts";
 import {
   applyDesktopAppearance,
   applyDesktopDockIcon,
@@ -225,6 +227,14 @@ if (!isOnlyInstance) {
     getWindow: () => mainWindow,
   });
   registerConfirmationIpcHandlers(() => connection.current());
+  registerPagePdfIpcHandler();
+  registerOpenedLinks({
+    showWindow: () => {
+      userActivated = true;
+      openOrFocusMainWindow();
+    },
+    getWindow: () => mainWindow,
+  });
 
   Electron.app.on("second-instance", () => {
     userActivated = true;

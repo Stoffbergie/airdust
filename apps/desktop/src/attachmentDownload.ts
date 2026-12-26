@@ -49,10 +49,11 @@ function truncateUtf8Bytes(input: string, maxBytes: number): string {
   return out;
 }
 
-function sanitizeSafeBasename(raw: string): string {
+/** Makes a name safe for a file, without folders, hidden names or control characters. */
+export function sanitizeSafeBasename(raw: string): string {
   const base = NodePath.basename(raw.replace(/\\/g, "/"))
     .replace(/[\u0000-\u001f\u007f]/g, "")
-    .replace(/^\.+/, "")
+    .replace(/^[\s.]+/, "")
     .trim();
   const safe = truncateUtf8Bytes(base, 180).trim();
   if (safe.length === 0 || safe === "." || safe === "..") {

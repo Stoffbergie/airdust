@@ -115,6 +115,21 @@ function buildExtraResources(artifacts: {
   ];
 }
 
+const MAC_EXTEND_INFO = {
+  NSCalendarsUsageDescription:
+    "Airdust reads your local Apple Calendars to show meetings and RSVP conflicts.",
+  NSCalendarsFullAccessUsageDescription:
+    "Airdust reads and updates your local Apple Calendars to keep your schedule in sync.",
+  NSRemindersUsageDescription:
+    "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
+  NSRemindersFullAccessUsageDescription:
+    "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
+  NSCameraUsageDescription:
+    "Airdust shows you your own picture before you join a call, once you turn the camera on.",
+  NSMicrophoneUsageDescription:
+    "Airdust shows that your microphone hears you before you join a call, once you turn it on.",
+};
+
 function buildElectronBuilderConfig(options: {
   readonly electronVersion: string;
   readonly packDir: string;
@@ -129,6 +144,7 @@ function buildElectronBuilderConfig(options: {
   return {
     appId: APP_ID,
     productName: PRODUCT_NAME,
+    protocols: [{ name: "Airdust link", schemes: ["airdust"] }],
     electronVersion: options.electronVersion,
     electronDist: NodePath.join(electronDir, "dist"),
     directories: { output: options.packDir, buildResources: stageResources },
@@ -158,20 +174,7 @@ function buildElectronBuilderConfig(options: {
         options.developerIdentity !== null
           ? electronBuilderMacIdentity(options.developerIdentity)
           : null,
-      extendInfo: {
-        NSCalendarsUsageDescription:
-          "Airdust reads your local Apple Calendars to show meetings and RSVP conflicts.",
-        NSCalendarsFullAccessUsageDescription:
-          "Airdust reads and updates your local Apple Calendars to keep your schedule in sync.",
-        NSRemindersUsageDescription:
-          "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
-        NSRemindersFullAccessUsageDescription:
-          "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
-        NSCameraUsageDescription:
-          "Airdust shows you your own picture before you join a call, once you turn the camera on.",
-        NSMicrophoneUsageDescription:
-          "Airdust shows that your microphone hears you before you join a call, once you turn it on.",
-      },
+      extendInfo: MAC_EXTEND_INFO,
     },
   };
 }
