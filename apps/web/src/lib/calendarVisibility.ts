@@ -1,11 +1,17 @@
 import { useState } from "react";
 
 import { readStoredText, storeText } from "./storedPreference.ts";
-import type { CalendarEventItem, CalendarViewMode } from "./workspaceTypes.ts";
+import type { AccountSummary, CalendarEventItem, CalendarViewMode } from "./workspaceTypes.ts";
 
 const HIDDEN_CALENDARS_KEY = "airdust.calendar.hidden";
 const VIEW_MODE_KEY = "airdust.calendar.view";
 const VIEW_MODES: ReadonlyArray<CalendarViewMode> = ["day", "work-week", "week"];
+
+/** Whether an account is a calendar of the person, and not one of the sample data. */
+export function isRealCalendar(account: AccountSummary): boolean {
+  const isSample = account.id === "calendar:work" || account.id === "calendar:personal";
+  return account.source === "calendar" && account.enabled && !isSample;
+}
 
 /** Whether an event belongs to a calendar that is switched on. */
 export function matchesVisibleCalendars(

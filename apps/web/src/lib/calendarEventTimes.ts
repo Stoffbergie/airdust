@@ -16,7 +16,8 @@ interface EventTimeFields {
 /** When an event starts and ends. */
 export type EventSpan = Pick<CalendarEventItem, "startAt" | "endAt" | "isAllDay">;
 
-function toClock(ms: number, useUtc: boolean): string {
+/** The clock time of an instant, such as `09:00`. */
+export function toClock(ms: number, useUtc: boolean): string {
   const d = new Date(ms);
   const hours = useUtc ? d.getUTCHours() : d.getHours();
   const minutes = useUtc ? d.getUTCMinutes() : d.getMinutes();

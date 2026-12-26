@@ -2,6 +2,7 @@ import type { ReminderOriginView } from "@airdust/contracts";
 
 import type { ShownClock } from "./reminderLabels.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
+import type { PersonCalendars } from "./useDayEvents.ts";
 import type { ReminderSummaryView } from "./workspaceTypes.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
@@ -20,6 +21,7 @@ export interface ReminderTools extends ReminderStepActions {
   readonly clock: ShownClock;
   /** Goes up whenever the workspace has loaded something newer. */
   readonly revision: number;
+  readonly calendars: PersonCalendars;
   readonly isChangeAllowed: boolean;
   readonly onAllowChanges: () => Promise<boolean>;
   readonly onRefresh: () => Promise<void>;
@@ -43,6 +45,12 @@ export function toReminderTools(ws: Workspace): ReminderTools {
   return {
     clock: { nowMs: ws.nowMs, useUtc: ws.snapshot?.mode === "local-fixtures" },
     revision: ws.revision,
+    calendars: {
+      accounts: ws.accounts,
+      hiddenAccountIds: ws.calendarVisibility.hiddenAccountIds,
+      visibleCals: ws.calendarVisibility.visibleCals,
+      revision: ws.revision,
+    },
     isChangeAllowed: ws.snapshot?.allowReminderChanges === true,
     onAllowChanges: () => ws.setSafetyMode({ allowReminderChanges: true }),
     onRefresh: ws.refreshSnapshot,

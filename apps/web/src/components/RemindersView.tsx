@@ -86,7 +86,11 @@ export function RemindersView(props: RemindersViewProps) {
     select(id);
   };
   const changeAndOpen = (reminder: ReminderSummaryView, asked: ReminderChange) => {
-    open(reminder.id);
+    if (!("completed" in asked)) {
+      select((current) => (current === selectedReminderId ? reminder.id : current));
+    } else {
+      open(reminder.id);
+    }
     void change(reminder, asked);
   };
   const toggleDone = () => {
