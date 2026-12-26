@@ -54,9 +54,16 @@ function findBlocker(props: MeetingQuestionProps): ReactNode {
   if (draft.meetingStartAt !== horizon.startAt) {
     return <PickAgainLine {...props} reason="The meeting moved" />;
   }
+  if (draft.startAt <= 0) {
+    return <PickAgainLine {...props} reason="This question has no saved time" />;
+  }
   if (draft.startAt <= clock.nowMs) {
     const time = formatClock(draft.startAt, clock.useUtc);
     return <PickAgainLine {...props} reason={`${time} has passed`} />;
+  }
+  const draftHour = toHour(horizon, draft.startAt, clock.useUtc);
+  if (draftHour < horizon.windowStartHour || draftHour >= horizon.windowEndHour) {
+    return <PickAgainLine {...props} reason="The time zone changed" />;
   }
   if (draft.routeId !== route.id) {
     return (

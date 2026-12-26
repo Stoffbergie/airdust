@@ -79,6 +79,11 @@ interface MeetingDayStripProps {
   readonly clash: RsvpHorizonView["clash"];
   readonly isDeclined: boolean;
   readonly freeSlot: RsvpHorizonView["suggestedSlot"];
+  readonly sliderRange: {
+    readonly earliest: number;
+    readonly latest: number;
+    readonly canSlide: boolean;
+  };
   /** Not set when the meeting cannot be moved. */
   readonly onMove: ((startHour: number) => void) | undefined;
   readonly onPickFree: (startHour: number) => void;
@@ -90,11 +95,10 @@ function MeetingBlock(
     readonly target: LaneBlock;
   },
 ) {
-  const { horizon, scale, target, startHour, nowHour, isDeclined, onMove } = props;
+  const { horizon, scale, target, startHour, isDeclined, sliderRange, onMove } = props;
   const hours = measureMinutes(horizon) / 60;
   const endHour = startHour + hours;
-  const earliest = Math.max(scale.start, Math.ceil(nowHour * 4) / 4);
-  const latest = scale.end - hours;
+  const { earliest, latest, canSlide } = sliderRange;
   const { isDragging, handlers } = useMovedBlock({
     startHour,
     homeHour: target.startHour,
@@ -103,7 +107,7 @@ function MeetingBlock(
     spanHours: scale.end - scale.start,
     onMove,
   });
-  const canMove = onMove !== undefined && latest > earliest;
+  const canMove = onMove !== undefined && canSlide;
   const slider = {
     role: "slider",
     tabIndex: 0,

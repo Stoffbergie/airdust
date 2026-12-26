@@ -58,8 +58,11 @@ function changeText(draft: MeetingDraft, subject: DraftSubject): string {
   if (text.includes(suggestedText)) {
     return text.replace(suggestedText, () => subject.suggestedText);
   }
+  if (words.askedTime === "") return text;
   return rewriteTimes(text, words, subject.words);
 }
+
+const EMPTY_WORDS: QuestionWords = { askedTime: "", meetingTime: "", day: "", clock: "" };
 
 function stripContainingWords(text: string, words: QuestionWords, candidate: string): string {
   const containers = Object.values(words)
@@ -74,25 +77,46 @@ function isStringRecord(value: unknown, keys: ReadonlyArray<string>): boolean {
   return keys.every((key) => typeof record[key] === "string");
 }
 
+function hasDraftBase(record: Record<string, unknown>): boolean {
+  return (
+    typeof record.meetingStartAt === "number" &&
+    Number.isFinite(record.meetingStartAt) &&
+    isStringRecord(record, ["routeId", "suggestedText", "text", "sendId"])
+  );
+}
+
 function isMeetingDraft(value: unknown): value is MeetingDraft {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;
   return (
-    typeof record.meetingStartAt === "number" &&
-    Number.isFinite(record.meetingStartAt) &&
+    hasDraftBase(record) &&
     typeof record.startAt === "number" &&
     Number.isFinite(record.startAt) &&
-    typeof record.routeId === "string" &&
-    typeof record.suggestedText === "string" &&
-    typeof record.text === "string" &&
-    typeof record.sendId === "string" &&
     isStringRecord(record.words, ["askedTime", "meetingTime", "day", "clock"])
   );
 }
 
+function migrateLegacyDraft(value: unknown): MeetingDraft | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const record = value as Record<string, unknown>;
+  if (!hasDraftBase(record) || typeof record.hour !== "number" || !Number.isFinite(record.hour)) {
+    return undefined;
+  }
+  return {
+    meetingStartAt: record.meetingStartAt as number,
+    startAt: 0,
+    routeId: record.routeId as string,
+    suggestedText: record.suggestedText as string,
+    words: EMPTY_WORDS,
+    text: record.text as string,
+    sendId: record.sendId as string,
+    withSignature: typeof record.withSignature === "boolean" ? record.withSignature : undefined,
+  };
+}
+
 function readSavedDraft(raw: string): MeetingDraft | undefined {
   const parsed = parseSaved<unknown>(raw, undefined);
-  return isMeetingDraft(parsed) ? parsed : undefined;
+  return isMeetingDraft(parsed) ? parsed : migrateLegacyDraft(parsed);
 }
 
 /** Says when the text does not go with the time that was picked again after it was written. */
@@ -138,8 +162,12 @@ export function useMeetingDraft(inviteId: string) {
     /** Asks for another time in the same words, where only the words filled in for it change. */
     pickAgain: (subject: DraftSubject) => {
       if (draft === undefined) return;
-      const earlierWords = [...Object.values(draft.words), ...(draft.earlierWords ?? [])];
-      const earlierAskedTimes = [draft.words.askedTime, ...(draft.earlierAskedTimes ?? [])];
+      const previousWords = Object.values(draft.words).filter(Boolean);
+      const earlierWords = [...previousWords, ...(draft.earlierWords ?? [])];
+      const earlierAskedTimes = [
+        ...(draft.words.askedTime === "" ? [] : [draft.words.askedTime]),
+        ...(draft.earlierAskedTimes ?? []),
+      ];
       update({ ...subject, text: changeText(draft, subject), earlierWords, earlierAskedTimes });
     },
     cancel: (sendId: string) => clearWhen((kept) => kept.sendId === sendId),
