@@ -1,0 +1,51 @@
+import type { AttachmentView } from "@airdust/contracts";
+
+/** How a file of a message is shown. */
+type FileLook = "photo" | "video" | "sound" | "file";
+
+/** What the window can show by itself. */
+const SHOWN_PICTURE = /^image\/(?:png|jpeg|gif|webp|avif)$/;
+
+/** Where the window reads a file from, whole or as the small picture of it. */
+export function toFileUrl(itemId: string, partId: string, size: "whole" | "preview"): string {
+  const base = `/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}?inline=1`;
+  return size === "preview" ? `${base}&size=preview` : base;
+}
+
+/** The best picture of a photo the window can show, which for some kinds is only the small one. */
+export function toPhotoUrl(itemId: string, photo: AttachmentView): string {
+  if (!photo.isDownloaded) return toFileUrl(itemId, photo.id, "preview");
+  const canShowWhole = SHOWN_PICTURE.test(photo.mimeType) || photo.hasPreview !== true;
+  return toFileUrl(itemId, photo.id, canShowWhole ? "whole" : "preview");
+}
+
+/** Whether the browser can display the full-size photo when its thumbnail fails. */
+export function canShowWholePhoto(photo: AttachmentView): boolean {
+  return photo.isDownloaded && (SHOWN_PICTURE.test(photo.mimeType) || photo.mimeType === "image/*");
+}
+
+function findLook(file: AttachmentView): FileLook {
+  const { mimeType } = file;
+  const isPicture = mimeType.startsWith("image/");
+  if (isPicture && file.hasPreview === true) return "photo";
+  if (!file.isDownloaded) return "file";
+  if (mimeType.startsWith("video/")) return "video";
+  if (mimeType.startsWith("audio/")) return "sound";
+  const canShow = SHOWN_PICTURE.test(mimeType) || mimeType === "image/*";
+  return isPicture && canShow ? "photo" : "file";
+}
+
+/** Sorts the files of a message by how they are shown. One that cannot be shown stays a file. */
+export function groupFiles(
+  files: ReadonlyArray<AttachmentView>,
+  notShownIds: ReadonlySet<string>,
+): Readonly<Record<FileLook, ReadonlyArray<AttachmentView>>> {
+  const groups: Record<FileLook, Array<AttachmentView>> = {
+    photo: [],
+    video: [],
+    sound: [],
+    file: [],
+  };
+  for (const file of files) groups[notShownIds.has(file.id) ? "file" : findLook(file)].push(file);
+  return groups;
+}

@@ -1,8 +1,10 @@
-import type { ChatBodyBlock } from "@airdust/contracts";
+import type { ChatBodyBlock, ChatLinkView } from "@airdust/contracts";
 
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatText } from "./ChatText.tsx";
-import { FileRow } from "./ui/file-row.tsx";
+import { CodeBlock } from "./CodeBlock.tsx";
+import { LinkPreview } from "./LinkPreview.tsx";
+import { MessageFiles } from "./MessageFiles.tsx";
 
 function EditedLabel() {
   return <span className="ml-1 text-[12px] text-ink-muted"> (edited)</span>;
@@ -15,11 +17,7 @@ function ChatBlock(props: {
 }) {
   const { kind, spans } = props.block;
   if (kind === "code") {
-    return (
-      <pre className="overflow-x-auto rounded-[8px] border border-hairline bg-surface-subtle px-3 py-2 font-mono text-[12.5px] leading-[19px]">
-        {spans.map((span) => span.text).join("")}
-      </pre>
-    );
+    return <CodeBlock code={spans.map((span) => span.text).join("")} />;
   }
   if (kind === "quote") {
     return (
@@ -39,17 +37,17 @@ function ChatBlock(props: {
   );
 }
 
-function ChatFiles({ msg }: { readonly msg: ChatEntry }) {
-  return (
-    <div className="grid justify-items-start gap-0.5">
-      {msg.attachments.map((file) => (
-        <FileRow key={file.id} itemId={msg.id} file={file} />
-      ))}
-    </div>
-  );
+function keyedLinks(links: ReadonlyArray<ChatLinkView>) {
+  const seen = new Map<string, number>();
+  return links.map((link) => {
+    const base = `${link.url} ${link.title} ${link.pictureId ?? ""}`;
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return { key: count === 0 ? base : `${base} #${String(count)}`, link };
+  });
 }
 
-/** Text, quotes, code and files of one Teams or Slack message. */
+/** Text, quotes, code, links and files of one Teams or Slack message. */
 export function ChatMessageContent(props: {
   readonly msg: ChatEntry;
   readonly onOpenChannel: (channelId: string) => void;
@@ -68,7 +66,10 @@ export function ChatMessageContent(props: {
           onOpenChannel={props.onOpenChannel}
         />
       ))}
-      {msg.attachments.length > 0 && <ChatFiles msg={msg} />}
+      {keyedLinks(msg.links).map(({ key, link }) => (
+        <LinkPreview key={key} itemId={msg.id} link={link} />
+      ))}
+      {msg.attachments.length > 0 && <MessageFiles itemId={msg.id} files={msg.attachments} />}
       {isEdited && editedText === undefined && <EditedLabel />}
     </div>
   );

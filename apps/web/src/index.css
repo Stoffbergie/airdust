@@ -42,6 +42,10 @@
   --file-sheet: #1c7c45;
   --file-slides: #bd4524;
   --file-letter: #ffffff;
+  --media-scrim: rgba(18, 18, 20, 0.62);
+  --media-ink: #ffffff;
+  --code-word: light-dark(#8a5300, #f0b860);
+  --code-text: light-dark(#1c6b45, #7fd6a5);
   --deck-grad: linear-gradient(155deg, #1c254d 0%, #354694 62%, #4f63b8 100%);
   --deck-bar-accent: #f5c87a;
   --backdrop-scrim: light-dark(rgba(20, 20, 20, 0.28), rgba(0, 0, 0, 0.6));
@@ -651,6 +655,7 @@
   content: attr(title);
   position: absolute;
   inset: 0;
+  padding-right: 1px;
   overflow: hidden;
   white-space: nowrap;
   visibility: hidden;
