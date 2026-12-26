@@ -139,6 +139,13 @@ const CAL_SELECT = `SELECT id, account_id, calendar_id, calendar_label, provider
     SELECT 1 FROM local_calendar_overrides kept WHERE kept.event_id = id AND kept.title IS NOT NULL
   )) AS only_in_airdust FROM calendar_events`;
 
+/** Reads every stored event with pending Teams meeting updates applied. */
+export function listAllCalendarRows(db: DatabaseSync): Array<CalendarRowSql> {
+  const overlay = loadMeetingOverlay(db);
+  const stored = sqlAll<CalendarRowSql>(db, CAL_SELECT).flatMap((row) => overlay.apply(row) ?? []);
+  return [...stored, ...overlay.newMeetings];
+}
+
 /** Reads one event exactly as Apple Calendar last gave it. */
 export function findStoredEvent(db: DatabaseSync, id: string): CalendarRowSql | undefined {
   return sqlGet<CalendarRowSql>(db, `${CAL_SELECT} WHERE id = ?`, id);

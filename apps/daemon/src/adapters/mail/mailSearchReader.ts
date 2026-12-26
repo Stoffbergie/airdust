@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { sqlAll } from "../../store/queryRows.ts";
+import { buildRangeCondition, type SearchNarrowing } from "../../store/SearchItemQuery.ts";
 import { foldText, type SearchTerm } from "../../store/searchText.ts";
 import {
   findEnvelopeIndex,
@@ -24,8 +25,11 @@ export interface MailSearchQuery {
   readonly terms: ReadonlyArray<SearchTerm>;
   readonly accountIds: ReadonlyArray<string>;
   readonly ownAddresses: ReadonlySet<string>;
+  readonly narrowing?: SearchNarrowing | undefined;
   readonly isLeftOut: (env: MailEnvelopeRecord) => boolean;
   readonly isSuperseded: () => boolean;
+  /** Since when a comparison with the words in Apple Mail is new enough. */
+  readonly startedAt?: number | undefined;
 }
 
 /** Whether two messages are one mail that lies in two folders of the same account. */
@@ -41,6 +45,26 @@ function areCopies(a: MailEnvelopeRecord, b: MailEnvelopeRecord): boolean {
 /** Folds a term so that it is found where a word starts. A quoted one also ends with a word. */
 function toFoldedTerm({ text, isPhrase }: SearchTerm): string {
   return isPhrase ? `${foldText(text)} ` : foldText(text);
+}
+
+const RECEIVED_MS = `iif(m.date_received > 1e11, m.date_received, m.date_received * 1000)`;
+
+/** SQL that is true for a message `m` from the time and the person a search is limited to. */
+function buildNarrowing(narrowing: SearchNarrowing | undefined): string {
+  const senderMatches = (narrowing?.sender ?? []).map(
+    (_, index) => `m.sender IN (
+      SELECT rowid FROM words_addresses WHERE words_addresses MATCH :sender${String(index)})`,
+  );
+  const isFromSender = senderMatches.length === 0 ? [] : [`(${senderMatches.join(" OR ")})`];
+  return [buildRangeCondition(RECEIVED_MS, narrowing?.ranges), ...isFromSender].join(" AND ");
+}
+
+/** SQL for whether a term starts a word in the subject of a message `m`. */
+function hasTermInSubject(db: DatabaseSync, index: number): string {
+  return `(m.subject IN (
+      SELECT rowid FROM words_subjects WHERE words_subjects MATCH :words${String(index)})
+    OR ${subjectPrefixOf(db)} IN (
+      SELECT text FROM prefixes WHERE instr(' ' || fold(text) || ' ', :start${String(index)})))`;
 }
 
 /**
@@ -59,6 +83,10 @@ function hasTerm(db: DatabaseSync, isSent: string, index: number): string {
     OR ${subjectPrefixOf(db)} IN (
       SELECT text FROM prefixes WHERE instr(' ' || fold(text) || ' ', :start${String(index)}))
     ${hasTable(db, "recipients") ? isToFoundPerson : ""})`;
+}
+
+function toWordMatch(start: string): string {
+  return start.endsWith(" ") ? `"${start}"` : `"${start}"*`;
 }
 
 /** SQL for whether any mail can have a term. It holds for all at once, so it spares a look at each. */
@@ -86,16 +114,27 @@ function* findMatchingRowIds(db: DatabaseSync, query: MailSearchQuery): Generato
   ).map(({ id }) => id);
   const isSent = `(${isInMailboxes(db, sentMailboxes)} OR m.sender IN (${ownIds.join(",")}))`;
   const starts = [...new Set(query.terms.map(toFoldedTerm))].slice(0, MAX_TERMS);
-  const params = starts.flatMap((start, index) => [
-    [`start${String(index)}`, ` ${start}`],
-    [`words${String(index)}`, start.endsWith(" ") ? `"${start}"` : `"${start}"*`],
-  ]);
+  const senders = (query.narrowing?.sender ?? []).map(toFoldedTerm);
+  const params = [
+    ...starts.flatMap((start, index) => [
+      [`start${String(index)}`, ` ${start}`],
+      [`words${String(index)}`, toWordMatch(start)],
+    ]),
+    ...senders.map((start, index) => [`sender${String(index)}`, toWordMatch(start)]),
+  ];
+  const isTitleOnly = query.narrowing?.isTitleOnly === true;
+  const conditions = [
+    ...starts.map((_, index) => occursAnywhere(index)),
+    ...starts.map((_, index) =>
+      isTitleOnly ? hasTermInSubject(db, index) : hasTerm(db, isSent, index),
+    ),
+    buildNarrowing(query.narrowing),
+    isShownMail(db, mailboxes),
+  ];
   const rows = db
     .prepare(
       `SELECT m.ROWID AS rowId FROM messages m
-       WHERE ${starts.map((_, index) => occursAnywhere(index)).join(" AND ")}
-         AND ${starts.map((_, index) => hasTerm(db, isSent, index)).join(" AND ")}
-         AND ${isShownMail(db, mailboxes)}
+       WHERE ${conditions.join(" AND ")}
        ORDER BY m.date_received DESC`,
     )
     .iterate(Object.fromEntries(params));
@@ -121,7 +160,7 @@ function* inBatches(rowIds: Iterable<number>): Generator<Array<number>> {
 export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecord> {
   const found = findEnvelopeIndex();
   if (found === undefined) return [];
-  return withMailWordIndex(found.indexPath, (db) => {
+  const search = (db: DatabaseSync): Array<MailEnvelopeRecord> => {
     const matches: Array<MailEnvelopeRecord> = [];
     for (const rowIds of inBatches(findMatchingRowIds(db, query))) {
       const batch = readEnvelopesByRowId(db, rowIds)
@@ -133,5 +172,6 @@ export function searchAppleMail(query: MailSearchQuery): Array<MailEnvelopeRecor
       if (matches.length >= MAX_MATCHES || query.isSuperseded()) break;
     }
     return matches.slice(0, MAX_MATCHES);
-  });
+  };
+  return withMailWordIndex(found.indexPath, search, query.startedAt);
 }

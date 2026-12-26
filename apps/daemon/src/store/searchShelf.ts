@@ -1,0 +1,212 @@
+// @effect-diagnostics globalDate:off
+import type { DatabaseSync } from "node:sqlite";
+
+import type { CalendarAttendeeView } from "@airdust/contracts";
+
+import { dropOccurrenceMark } from "../adapters/calendar/inviteInbox.ts";
+import { type CalendarRowSql, listAllCalendarRows } from "./CalendarQueries.ts";
+import { toPlainDescription } from "./eventDescription.ts";
+import { DAY_MS, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { buildVisibleItemCondition } from "./SearchEntityQueries.ts";
+import { type KnownPerson, readKnownPeople } from "./searchPeople.ts";
+import { foldText } from "./searchText.ts";
+
+const OVERLAY_WINDOW_MS = 2 * DAY_MS;
+
+/** An event with its text ready to compare. */
+export interface ShelvedEvent {
+  readonly id: string;
+  readonly accountId: string;
+  readonly eventKey: string;
+  readonly seriesKey: string;
+  readonly rawTitle: string;
+  readonly organizerName: string;
+  readonly organizerEmail: string;
+  readonly organizerEmailFolded: string;
+  readonly isAllDay: boolean;
+  readonly durationMinutes: number;
+  readonly start_at: number;
+  readonly end_at: number;
+  readonly is_cancelled: number;
+  readonly title: string;
+  readonly organizer: string;
+  /** Separate searchable fields so quoted phrases do not span unrelated columns. */
+  readonly fields: ReadonlyArray<string>;
+}
+
+/** A file with its text ready to compare. */
+export interface ShelvedFile {
+  readonly id: string;
+  readonly accountId: string;
+  readonly chatId: string | null;
+  readonly createdAt: number;
+  readonly name: string;
+  readonly extension: string;
+  readonly sender: string;
+  readonly senderEmail: string;
+  readonly chatName: string;
+}
+
+/** What is not in the full-text index, kept in memory because typing compares it on every key. */
+export interface SearchShelf {
+  readonly events: ReadonlyArray<ShelvedEvent>;
+  readonly files: ReadonlyArray<ShelvedFile>;
+  readonly people: ReadonlyArray<KnownPerson>;
+}
+
+type EventText = Pick<ShelvedEvent, "title" | "organizer" | "fields">;
+
+/** Remembers prepared text for as long as each new reading still asks for it. */
+class PreparedTexts<Prepared> {
+  private before = new Map<string, Prepared>();
+  private current = new Map<string, Prepared>();
+
+  startReading(): void {
+    this.before = this.current;
+    this.current = new Map();
+  }
+
+  read(key: string, prepare: () => Prepared): Prepared {
+    const known = this.current.get(key) ?? this.before.get(key) ?? prepare();
+    this.current.set(key, known);
+    return known;
+  }
+}
+
+function prepareEventText(row: CalendarRowSql): EventText {
+  const attendees = parseJsonSafe<ReadonlyArray<CalendarAttendeeView>>(row.attendees_json, []);
+  const organizer = foldText(row.organizer_name);
+  const place = foldText(row.location_name ?? "");
+  const description = foldText(toPlainDescription(row.description));
+  const title = foldText(row.title);
+  const fields = [
+    title,
+    organizer,
+    foldText(row.organizer_email),
+    ...attendees.map(({ name }) => foldText(name)),
+    place,
+    description,
+  ].filter((field) => field !== "");
+  return { title, organizer, fields };
+}
+
+const eventTexts = new PreparedTexts<EventText>();
+const fileTexts = new PreparedTexts<string>();
+
+function readEvents(db: DatabaseSync): Array<ShelvedEvent> {
+  eventTexts.startReading();
+  return listAllCalendarRows(db).map((row) => {
+    const texts = [
+      row.title,
+      row.organizer_name,
+      row.organizer_email,
+      row.location_name,
+      row.attendees_json,
+      row.description,
+    ];
+    return {
+      id: row.id,
+      accountId: row.account_id,
+      eventKey: `event ${row.ical_uid} ${row.occurrence_key}`,
+      seriesKey: `${dropOccurrenceMark(row.ical_uid)}|${row.title}`,
+      rawTitle: row.title,
+      organizerName: row.organizer_name,
+      organizerEmail: row.organizer_email,
+      organizerEmailFolded: foldText(row.organizer_email),
+      isAllDay: row.is_all_day === 1,
+      durationMinutes: Math.max(0, Math.round((row.end_at - row.start_at) / 60_000)),
+      start_at: row.start_at,
+      end_at: row.end_at,
+      is_cancelled: row.is_cancelled,
+      ...eventTexts.read(texts.join("\n"), () => prepareEventText(row)),
+    };
+  });
+}
+
+function readExtension(filename: string): string {
+  const dot = filename.lastIndexOf(".");
+  return dot > 0 && dot < filename.length - 1 ? filename.slice(dot + 1).toLowerCase() : "";
+}
+
+function readFiles(db: DatabaseSync): Array<ShelvedFile> {
+  fileTexts.startReading();
+  const fold = (text: string) => fileTexts.read(text, () => foldText(text));
+  return sqlAll<{
+    readonly id: string;
+    readonly account_id: string;
+    readonly container_id: string | null;
+    readonly filename: string;
+    readonly created_at: number;
+    readonly sender_name: string;
+    readonly sender_email: string;
+    readonly chat_name: string | null;
+  }>(
+    db,
+    `SELECT a.id, a.account_id, a.container_id, a.filename, i.created_at, i.sender_name,
+            i.sender_email, c.name AS chat_name
+     FROM attachments a JOIN items i ON i.id = a.item_id
+     LEFT JOIN containers c ON c.id = a.container_id AND c.kind = 'dm'
+     WHERE NOT (a.is_inline = 1 AND a.mime_type LIKE 'image/%')
+       AND ${buildVisibleItemCondition("a")}
+     ORDER BY i.created_at DESC`,
+  ).map((row) => ({
+    id: row.id,
+    accountId: row.account_id,
+    chatId: row.container_id,
+    createdAt: row.created_at,
+    name: fold(row.filename),
+    extension: readExtension(row.filename),
+    sender: fold(row.sender_name),
+    senderEmail: fold(row.sender_email),
+    chatName: fold(row.chat_name ?? ""),
+  }));
+}
+
+/** Changes with every write to the store, by this connection or another one. */
+function readStoreVersion(db: DatabaseSync): { readonly others: number; readonly own: number } {
+  const others = sqlGet<{ readonly data_version: number }>(db, "PRAGMA data_version");
+  const own = sqlGet<{ readonly changes: number }>(db, "SELECT total_changes() AS changes");
+  return { others: others?.data_version ?? 0, own: own?.changes ?? 0 };
+}
+
+function readNextOverlayExpiryMs(db: DatabaseSync, nowMs: number): number {
+  const oldest = sqlGet<{ readonly updated_at: number | null }>(
+    db,
+    `SELECT min(updated_at) AS updated_at FROM outbox
+     WHERE kind LIKE 'teams_meeting_%' AND state = 'confirmed' AND updated_at > ?`,
+    nowMs - OVERLAY_WINDOW_MS,
+  );
+  const at = oldest?.updated_at;
+  return at === undefined || at === null ? Infinity : at + OVERLAY_WINDOW_MS;
+}
+
+interface KeptShelf {
+  readonly version: ReturnType<typeof readStoreVersion>;
+  readonly overlayExpiresAtMs: number;
+  readonly shelf: SearchShelf;
+}
+
+const shelves = new WeakMap<DatabaseSync, KeptShelf>();
+
+function isStillGood(kept: KeptShelf, version: KeptShelf["version"], nowMs: number): boolean {
+  return (
+    kept.version.own === version.own &&
+    kept.version.others === version.others &&
+    nowMs < kept.overlayExpiresAtMs
+  );
+}
+
+/** Reads the events, files and people of every account, again only after the store changed. */
+export function readSearchShelf(db: DatabaseSync): SearchShelf {
+  const nowMs = Date.now();
+  const version = readStoreVersion(db);
+  const kept = shelves.get(db);
+  if (kept !== undefined && isStillGood(kept, version, nowMs)) return kept.shelf;
+  const shelf = { events: readEvents(db), files: readFiles(db), people: readKnownPeople(db) };
+  shelves.set(db, {
+    version,
+    overlayExpiresAtMs: readNextOverlayExpiryMs(db, nowMs),
+    shelf,
+  });
+  return shelf;
+}

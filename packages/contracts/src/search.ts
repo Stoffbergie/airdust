@@ -62,6 +62,87 @@ export const GlobalSearchResponse = Schema.Struct({
 });
 export type GlobalSearchResponse = typeof GlobalSearchResponse.Type;
 
+/** A kind of thing the search window lists together. */
+export const SearchResultKind = Schema.Literals([
+  "mail",
+  "chat",
+  "event",
+  "note",
+  "reminder",
+  "file",
+  "person",
+]);
+export type SearchResultKind = typeof SearchResultKind.Type;
+
+/** What a stretch of the typed text was read as. */
+export const SearchPartKind = Schema.Literals(["who", "when", "kind", "word"]);
+export type SearchPartKind = typeof SearchPartKind.Type;
+
+/** One thing the search window found, with what it takes to open exactly that. */
+export const SearchResultView = Schema.Struct({
+  id: Schema.String,
+  kind: SearchResultKind,
+  source: SourceKind,
+  accountId: Schema.String,
+  title: Schema.String,
+  /** The small text after the title. */
+  note: Schema.String,
+  /** When it is from, or starts. */
+  atMs: Schema.optional(Schema.Number),
+  isAllDay: Schema.optional(Schema.Boolean),
+  /** The person or chat whose picture it has. */
+  initials: Schema.optional(Schema.String),
+  tint: Schema.optional(AvatarTint),
+  avatarUrl: Schema.optional(Schema.String),
+  email: Schema.optional(Schema.String),
+  /** Set for something in a channel, which has no person's picture. */
+  isInChannel: Schema.optional(Schema.Boolean),
+  /** What opens: a message, an event, a note, a reminder, or nothing for a whole chat. */
+  targetId: Schema.optional(Schema.String),
+  chatId: Schema.optional(Schema.String),
+  threadParentId: Schema.optional(Schema.String),
+});
+export type SearchResultView = typeof SearchResultView.Type;
+
+/** A search close to one that found nothing, and what it would find. */
+export const CloseSearchView = Schema.Struct({
+  query: Schema.String,
+  /** The stretch of the typed text it leaves out. Nothing when it only spells a word differently. */
+  leftOut: Schema.optional(Schema.Struct({ start: Schema.Number, end: Schema.Number })),
+  first: SearchResultView,
+  count: Schema.Number,
+  /** Whether there are more than the count says. */
+  hasMore: Schema.Boolean,
+});
+export type CloseSearchView = typeof CloseSearchView.Type;
+
+/** Everything the search window shows for what is typed. */
+export const SearchAnswerView = Schema.Struct({
+  query: Schema.String,
+  /** What each stretch of the text was read as, in the order it was typed. */
+  parts: Schema.Array(
+    Schema.Struct({ kind: SearchPartKind, start: Schema.Number, end: Schema.Number }),
+  ),
+  /** The words that were looked for. */
+  words: Schema.Array(Schema.String),
+  /** The text with its last word finished, when that word starts a name. */
+  completedQuery: Schema.optional(Schema.String),
+  /** The person the text names. */
+  person: Schema.optional(
+    Schema.Struct({
+      name: Schema.String,
+      email: Schema.optional(Schema.String),
+      chatId: Schema.optional(Schema.String),
+    }),
+  ),
+  groups: Schema.Array(
+    Schema.Struct({ kind: SearchResultKind, results: Schema.Array(SearchResultView) }),
+  ),
+  /** Searches that do find something, when this one found nothing. */
+  close: Schema.Array(CloseSearchView),
+});
+export type SearchAnswerView = typeof SearchAnswerView.Type;
+
 /** Autocomplete contact option sourced from account-scoped `identity_endpoints`. */
 export const ContactSuggestionView = Schema.Struct({
   id: Schema.String,

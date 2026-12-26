@@ -1,0 +1,318 @@
+import type { DatabaseSync } from "node:sqlite";
+
+import type { CloseSearchView, SearchAnswerView, SearchPartKind } from "@airdust/contracts";
+
+import { queryOwnMailAddresses } from "./ownMail.ts";
+import { readPictureUrls } from "./personPictures.ts";
+import { sqlAll } from "./queryRows.ts";
+import { mergeFoundCopies, readRepeatedChats } from "./repeatedChats.ts";
+import { findMessages } from "./SearchMessageQuery.ts";
+import {
+  countNameWords,
+  findPeopleNamed,
+  type KnownPerson,
+  senderTermsOf,
+} from "./searchPeople.ts";
+import {
+  type AnswerContext,
+  groupByKind,
+  MAX_IN_ONLY_GROUP,
+  type RankedResult,
+} from "./searchRanking.ts";
+import { hasOnlySmallWords, readSearch, type SearchReading } from "./searchReading.ts";
+import { readSearchShelf } from "./searchShelf.ts";
+import { correctSpelling } from "./SearchSpelling.ts";
+import { foldText, type SearchTerm } from "./searchText.ts";
+import {
+  findChats,
+  findEvents,
+  findFiles,
+  findPeople,
+  listPeopleInView,
+} from "./SearchThingQueries.ts";
+import type { SearchClock } from "./searchTimeWords.ts";
+
+const MAX_CLOSE_SEARCHES = 6;
+const MAX_SPELLINGS = 2;
+const LEAVE_OUT_ORDER: ReadonlyArray<SearchPartKind> = ["when", "kind", "who", "word"];
+const TITLE_AS_TYPED = 0.08;
+const TEXT_AS_TYPED = -0.08;
+const ONLY_MEANING_AS_TYPED = -0.09;
+const SPANS = ["week", "month"];
+
+/** What the search window asks for. */
+export interface SearchAnswerRequest {
+  readonly query: string;
+  /** The one account in view, or nothing for all of them. */
+  readonly accountId?: string | undefined;
+  readonly clock: SearchClock;
+}
+
+type ViewContext = Omit<
+  AnswerContext,
+  | "reading"
+  | "terms"
+  | "foldedTerms"
+  | "isConnectionSearch"
+  | "sharedTeamNames"
+  | "narrowing"
+  | "asTypedScore"
+> & {
+  readonly clock: SearchClock;
+  readonly people: ReadonlyArray<KnownPerson>;
+};
+
+/** Reads the accounts in view. A switched off account is in no view, also when it is asked for. */
+function openView(
+  db: DatabaseSync,
+  { accountId, clock }: SearchAnswerRequest,
+  isSuperseded: () => boolean,
+): ViewContext {
+  const startedAt = performance.now();
+  const accounts = sqlAll<AnswerContext["accounts"][number]>(
+    db,
+    `SELECT id, seq, source FROM accounts WHERE enabled = 1 AND id = coalesce(?, id) ORDER BY seq`,
+    accountId ?? null,
+  );
+  const shelf = readSearchShelf(db);
+  const accountIds = new Set(accounts.map(({ id }) => id));
+  return {
+    db,
+    clock,
+    nowMs: clock.nowMs,
+    accounts,
+    accountIds,
+    ownAddresses: queryOwnMailAddresses(db),
+    shelf,
+    people: listPeopleInView({ shelf, accountIds }),
+    repeatedChats: readRepeatedChats(db),
+    findPicture: readPictureUrls(db),
+    isSuperseded,
+    startedAt,
+  };
+}
+
+function readQuery(view: ViewContext, query: string): SearchReading {
+  return readSearch(query, {
+    clock: view.clock,
+    countNameWords: (words) => countNameWords(view.people, words),
+  });
+}
+
+function toContext(view: ViewContext, reading: SearchReading, isTitleOnly = false): AnswerContext {
+  const terms = reading.isFromWho ? reading.words : [...reading.who, ...reading.words];
+  const filter = reading.isFromWho ? senderTermsOf(view.people, reading.who) : undefined;
+  return {
+    ...view,
+    reading,
+    terms,
+    foldedTerms: terms.map((term) => foldText(term.text)),
+    isConnectionSearch: false,
+    sharedTeamNames: new Set(),
+    narrowing: {
+      sender: filter?.global ?? [],
+      senderByAccount: filter?.byAccount,
+      ranges: reading.when,
+      isTitleOnly,
+    },
+  };
+}
+
+function runLanes(ctx: AnswerContext): Array<RankedResult> {
+  const { kind } = ctx.reading;
+  const isAsked = (one: SearchReading["kind"]) => kind === undefined || kind === one;
+  return [
+    ...findMessages(ctx),
+    ...(isAsked("event") ? findEvents(ctx) : []),
+    ...(isAsked("chat") ? findChats(ctx) : []),
+    ...(isAsked("file") ? findFiles(ctx) : []),
+    ...(isAsked("person") ? findPeople(ctx) : []),
+  ];
+}
+
+/**
+ * Finds what has the typed text itself, so that "call notes" also finds the message with those
+ * words, although "call" names a kind of thing. A search with only a time or a kind gets those
+ * first. One word, or only a time, is looked for in titles alone, as too many messages have it.
+ */
+function findAsTyped(
+  view: ViewContext,
+  reading: SearchReading,
+  query: string,
+): Array<RankedResult> {
+  const text = foldText(query);
+  const words: ReadonlyArray<SearchTerm> = [{ text, isPhrase: false }];
+  const plain: SearchReading = {
+    parts: [],
+    words,
+    who: [],
+    isFromWho: false,
+    when: undefined,
+    kind: undefined,
+    extension: undefined,
+  };
+  const hasOnlyMeaning = reading.words.length === 0 && reading.who.length === 0;
+  const isOnlyTime = reading.parts.every(({ kind }) => kind === "when");
+  const inTitle = {
+    ...toContext(view, plain, true),
+    asTypedScore: hasOnlyMeaning ? ONLY_MEANING_AS_TYPED : TITLE_AS_TYPED,
+  };
+  const inText = {
+    ...toContext(view, plain),
+    asTypedScore: hasOnlyMeaning ? ONLY_MEANING_AS_TYPED : TEXT_AS_TYPED,
+  };
+  const isInTitlesOnly = isOnlyTime || !text.includes(" ");
+  return [...runLanes(inTitle), ...(isInTitlesOnly ? [] : findMessages(inText))];
+}
+
+/** A search for only a name finds the chat with that person, so not also each message in it. */
+function dropMessagesOfFoundChats(
+  reading: SearchReading,
+  found: ReadonlyArray<RankedResult>,
+): ReadonlyArray<RankedResult> {
+  if (reading.words.length > 0 || reading.when !== undefined || reading.kind !== undefined) {
+    return found;
+  }
+  const isWholeChat = ({ result }: RankedResult) =>
+    result.kind === "chat" && result.targetId === undefined;
+  const chatIds = new Set(found.filter(isWholeChat).map(({ result }) => result.chatId));
+  return found.filter(
+    (one) => one.result.kind !== "chat" || isWholeChat(one) || !chatIds.has(one.result.chatId),
+  );
+}
+
+function shouldFindAsTyped({ isFromWho, when, kind }: SearchReading): boolean {
+  return !isFromWho && (when === undefined) !== (kind === undefined);
+}
+
+function findAll(view: ViewContext, reading: SearchReading, query: string): Array<RankedResult> {
+  if (reading.parts.length === 0) return [];
+  const found = [
+    ...dropMessagesOfFoundChats(reading, runLanes(toContext(view, reading))),
+    ...(shouldFindAsTyped(reading) ? findAsTyped(view, reading, query) : []),
+  ].sort((a, b) => b.score - a.score);
+  const byKey = new Map<string, RankedResult>();
+  for (const one of found) if (!byKey.has(one.key)) byKey.set(one.key, one);
+  return mergeFoundCopies([...byKey.values()], view.repeatedChats, (one) => one.result.chatId);
+}
+
+function toCloseSearch(
+  view: ViewContext,
+  query: string,
+  leftOut?: CloseSearchView["leftOut"],
+): Array<CloseSearchView> {
+  if (query === "" || view.isSuperseded()) return [];
+  const reading = readQuery(view, query);
+  if (hasOnlySmallWords(reading)) return [];
+  const found = findAll(view, reading, query);
+  const first = groupByKind(found, reading.kind)[0]?.results[0];
+  if (first === undefined) return [];
+  return [
+    {
+      query,
+      leftOut,
+      first,
+      count: Math.min(found.length, MAX_IN_ONLY_GROUP),
+      hasMore: found.length > MAX_IN_ONLY_GROUP,
+    },
+  ];
+}
+
+/** Spells the words of a search the way they are written in an account. */
+function listSpellings(view: ViewContext, reading: SearchReading, query: string): Array<string> {
+  const places = reading.parts.filter(({ kind }) => kind === "word");
+  const spellings = new Set<string>();
+  for (const { seq } of view.accounts) {
+    if (view.isSuperseded() || spellings.size >= MAX_SPELLINGS) break;
+    const corrected = correctSpelling(view.db, seq, reading.words);
+    if (corrected === undefined) continue;
+    let spelled = query;
+    for (const [index, { start, end }] of [...places.entries()].toReversed()) {
+      const word = corrected[index];
+      if (word === undefined || word.text === reading.words[index]?.text) continue;
+      spelled = `${spelled.slice(0, start)}${word.text}${spelled.slice(end)}`;
+    }
+    if (spelled !== query) spellings.add(spelled);
+  }
+  return [...spellings];
+}
+
+/** Tries the search spelled right, and then without each of its parts. */
+function findCloseSearches(
+  view: ViewContext,
+  reading: SearchReading,
+  query: string,
+): Array<CloseSearchView> {
+  const spelledRight = listSpellings(view, reading, query).flatMap((spelling) =>
+    toCloseSearch(view, spelling),
+  );
+  const leaveOut = reading.parts
+    .toSorted((a, b) => LEAVE_OUT_ORDER.indexOf(a.kind) - LEAVE_OUT_ORDER.indexOf(b.kind))
+    .slice(0, MAX_CLOSE_SEARCHES);
+  const shorter = leaveOut.flatMap(({ start, end }) => {
+    const rest = `${query.slice(0, start)} ${query.slice(end)}`.replace(/\s+/g, " ").trim();
+    return toCloseSearch(view, rest, { start, end });
+  });
+  return [...spelledRight, ...shorter];
+}
+
+/** Finishes the last word when it starts a first name, or "week" and "month" after "last". */
+function completeQuery(
+  view: ViewContext,
+  reading: SearchReading,
+  query: string,
+): string | undefined {
+  const [, before = "", typed = ""] = /(?:(\S+)\s+)?([^\s"]+)$/u.exec(query) ?? [];
+  const start = foldText(typed);
+  if (start === "") return undefined;
+  const finish = (word: string) => `${query}${word.slice(typed.length)}`;
+  if (/^(last|this|next)$/i.test(before)) {
+    const span = SPANS.find((word) => word.startsWith(start) && word !== start);
+    if (span !== undefined) return finish(span);
+  }
+  const minLength = /^(from|by|with)$/i.test(before) ? 1 : 3;
+  const known = reading.who.length > 0 && findPeopleNamed(view.people, reading.who).length > 0;
+  if (known || start.length < minLength) return undefined;
+  const person = view.people.find(({ nameWords: [first = ""], firstName }) => {
+    const isLonger = first.startsWith(start) && first !== start;
+    return isLonger && firstName.length === first.length;
+  });
+  return person && finish(person.firstName);
+}
+
+function nameThePerson(
+  view: ViewContext,
+  { who }: SearchReading,
+): Pick<SearchAnswerView, "person"> {
+  const person = who.length === 0 ? undefined : findPeopleNamed(view.people, who)[0];
+  if (person === undefined) return {};
+  return { person: { name: person.name, email: person.email, chatId: person.chatId } };
+}
+
+/**
+ * Answers what is typed in the search window, from the accounts in view only. Asked for nothing, as
+ * when the window opens, it gets ready for the first letter.
+ */
+export function answerSearch(
+  db: DatabaseSync,
+  request: SearchAnswerRequest,
+  isSuperseded: () => boolean = () => false,
+): SearchAnswerView {
+  const { query } = request;
+  const nothing: SearchAnswerView = { query, parts: [], words: [], groups: [], close: [] };
+  if (query.trim() === "") readSearchShelf(db);
+  if (query.trim() === "" || isSuperseded()) return nothing;
+  const view = openView(db, request, isSuperseded);
+  const reading = readQuery(view, query);
+  const found = findAll(view, reading, query);
+  if (isSuperseded()) return nothing;
+  return {
+    query,
+    parts: [...reading.parts],
+    words: reading.words.map((term) => term.text),
+    completedQuery: completeQuery(view, reading, query),
+    ...nameThePerson(view, reading),
+    groups: groupByKind(found, reading.kind),
+    close: found.length === 0 ? findCloseSearches(view, reading, query) : [],
+  };
+}

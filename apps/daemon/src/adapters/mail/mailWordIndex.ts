@@ -18,6 +18,8 @@ const TEXT_TABLES = {
 
 let wordIndex: DatabaseSync | undefined;
 let indexedVersion: string | undefined;
+let comparedAt = 0;
+let comparedStamp: string | undefined;
 
 /**
  * Opens the word index over the texts of Apple Mail. It lives in memory only, next to a copy of
@@ -40,19 +42,23 @@ function openWordIndex(): DatabaseSync {
 }
 
 /**
- * Tells apart the states of Apple Mail's index, with its write-ahead log. Nothing is returned while
- * the last write is recent: SQLite writes a change to the log before others can read it, so what is
- * read now may still be the old text.
+ * Tells apart the states of Apple Mail's index, with its write-ahead log. A settled version is
+ * empty while the last write is recent: SQLite writes a change to the log before others can read
+ * it, so what is read now may still be the old text.
  */
-function readSettledVersion(indexPath: string): string | undefined {
+function readIndexStamp(indexPath: string): {
+  readonly stamp: string;
+  readonly settledVersion: string | undefined;
+} {
   const files = [indexPath, `${indexPath}-wal`].map((file) =>
     NodeFS.statSync(file, { bigint: true, throwIfNoEntry: false }),
   );
   const lastWriteMs = Math.max(...files.map((stats) => Number(stats?.mtimeMs ?? 0)));
-  if (Date.now() - lastWriteMs < SETTLE_TIME_MS) return undefined;
-  return files
+  const stamp = files
     .map((stats) => `${String(stats?.ino)}:${String(stats?.size)}:${String(stats?.mtimeNs)}`)
     .join(" ");
+  const settledVersion = Date.now() - lastWriteMs < SETTLE_TIME_MS ? undefined : stamp;
+  return { stamp, settledVersion };
 }
 
 /**
@@ -107,17 +113,27 @@ export function dropMailWordIndex(): void {
   wordIndex?.close();
   wordIndex = undefined;
   indexedVersion = undefined;
+  comparedAt = 0;
+  comparedStamp = undefined;
 }
 
 /**
  * Reads Apple Mail's index, opened read-only, next to a word index of its texts that is up to date
  * with it: `words_subjects`, `words_summaries` and `words_addresses` by row number, and the
- * `prefixes` that subjects have.
+ * `prefixes` that subjects have. Mail writes its index all the time, so a caller that reads more
+ * than once can tell since when a comparison is new enough, as a moment of `performance.now()`.
  */
-export function withMailWordIndex<T>(indexPath: string, read: (db: DatabaseSync) => T): T {
+export function withMailWordIndex<T>(
+  indexPath: string,
+  read: (db: DatabaseSync) => T,
+  newEnoughSince = Number.POSITIVE_INFINITY,
+): T {
   const db = openWordIndex();
-  const version = readSettledVersion(indexPath);
-  const isUnchanged = version !== undefined && version === indexedVersion;
+  const { stamp, settledVersion } = readIndexStamp(indexPath);
+  const isNewEnough = comparedAt >= newEnoughSince && stamp === comparedStamp;
+  const version = isNewEnough ? indexedVersion : settledVersion;
+  const isUnchanged = isNewEnough || (version !== undefined && version === indexedVersion);
+  const startedAt = performance.now();
   sqlAll(db, "ATTACH ? AS mail", `${NodeURL.pathToFileURL(indexPath).href}?mode=ro`);
   try {
     db.exec("BEGIN");
@@ -125,6 +141,10 @@ export function withMailWordIndex<T>(indexPath: string, read: (db: DatabaseSync)
     const result = read(db);
     db.exec("COMMIT");
     indexedVersion = version;
+    if (!isNewEnough) {
+      comparedAt = startedAt;
+      comparedStamp = stamp;
+    }
     return result;
   } finally {
     if (db.isTransaction) db.exec("ROLLBACK");

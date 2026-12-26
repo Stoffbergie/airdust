@@ -94,14 +94,14 @@ export function prepareMailSearch(db: DatabaseSync): void {
 }
 
 /**
- * Searches archived, sent, filed and older mail in Apple Mail itself. While Mail's index cannot be
+ * Finds archived, sent, filed and older mail in Apple Mail itself. While Mail's index cannot be
  * read, the mail Airdust stored is still found.
  */
-export function searchUnstoredMail(
+export function findUnstoredMail(
   ctx: SearchContext,
   accountIds: ReadonlyArray<string>,
   isSuperseded: () => boolean,
-): Array<SearchHitView> {
+): Array<MailEnvelopeRecord> {
   if (!isMailEnabled(ctx.db)) return [];
   try {
     const isStored = readStoredCheck(ctx.db);
@@ -110,10 +110,23 @@ export function searchUnstoredMail(
       terms: ctx.terms,
       accountIds,
       ownAddresses: queryOwnMailAddresses(ctx.db),
+      narrowing: ctx.narrowing,
       isLeftOut: (env) => isStored(env) || isDeleted(env),
       isSuperseded,
-    }).map((env, rankIndex) => toMailHit(ctx, env, rankIndex));
+      startedAt: ctx.startedAt,
+    });
   } catch {
     return [];
   }
+}
+
+/** Searches the mail that only Apple Mail has. */
+export function searchUnstoredMail(
+  ctx: SearchContext,
+  accountIds: ReadonlyArray<string>,
+  isSuperseded: () => boolean,
+): Array<SearchHitView> {
+  return findUnstoredMail(ctx, accountIds, isSuperseded).map((env, rankIndex) =>
+    toMailHit(ctx, env, rankIndex),
+  );
 }
