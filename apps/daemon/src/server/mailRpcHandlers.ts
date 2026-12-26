@@ -12,6 +12,7 @@ import { sendOnce } from "../outbox/sendOnce.ts";
 import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
 import { readMessageText } from "../outbox/writtenContent.ts";
 import { stageNewMail, validateMailRecipients } from "../store/InboxMutations.ts";
+import { COMPOSER_RPC_HANDLERS } from "./composerRpcHandlers.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { listMoveFolders } from "./mailFolderMove.ts";
 import {
@@ -36,6 +37,7 @@ export function reportStaged(
 
 /** RPC handlers that read, prepare and queue mail, registered on `DaemonRpcHandlers`. */
 export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
+  ...COMPOSER_RPC_HANDLERS,
   "mail.getMessage": (ctx, p) =>
     queryMailMessageWithReplyTargets(
       ctx.store,

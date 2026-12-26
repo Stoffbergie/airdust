@@ -110,6 +110,15 @@ export const ChatLinkView = Schema.Struct({
 });
 export type ChatLinkView = typeof ChatLinkView.Type;
 
+/** The emoji people of a Slack workspace made themselves. */
+export const OwnEmojiList = Schema.Struct({
+  workspace: Schema.String,
+  names: Schema.Array(Schema.String),
+  /** Where to add one, while the workspace is signed in. */
+  addUrl: Schema.optional(Schema.String),
+});
+export type OwnEmojiList = typeof OwnEmojiList.Type;
+
 /** How far a message written in Airdust has come. Absent once Teams or Slack has it. */
 export const ChatDeliveryView = Schema.Struct({
   outboxId: Schema.String,

@@ -1,3 +1,4 @@
+import type { OwnEmoji } from "../store/ownEmoji.ts";
 import type { PersonPresence } from "../store/peoplePresence.ts";
 import type { PersonPicture } from "../store/personPictures.ts";
 import type { SyncedChatContainer } from "./chatContainerStore.ts";
@@ -168,6 +169,10 @@ export interface ChatDriver {
    * it. Refuses any other address. A part past the end of the file comes back as HTTP 416.
    */
   readonly fetchFile: (url: string, request: ChatFileRequest) => Promise<Response>;
+  /** Lists the emoji people of the workspace made. Absent when the provider does not tell. */
+  readonly fetchOwnEmoji?: () => Promise<ReadonlyArray<OwnEmoji>>;
+  /** The page where people add emoji to the workspace. */
+  readonly addEmojiUrl?: string | undefined;
   /** Tells the provider how far the person has read. */
   readonly markRead: (conversation: ChatConversationRef, upTo: ChatPosition) => Promise<void>;
   /** The provider's own name for an emoji, or nothing when it has none. */

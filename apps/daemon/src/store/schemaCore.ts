@@ -189,6 +189,15 @@ CREATE TABLE IF NOT EXISTS chat_members (
   PRIMARY KEY (container_id, person_key)
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS own_emoji (
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  picture_url TEXT NOT NULL,
+  content_type TEXT,
+  bytes BLOB,
+  PRIMARY KEY (account_id, name)
+);
+
 CREATE TABLE IF NOT EXISTS _rowid_reset (
   id INTEGER PRIMARY KEY
 );

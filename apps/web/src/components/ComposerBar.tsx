@@ -6,6 +6,7 @@ import type { AcceptedFiles, PickedFile } from "../lib/outgoingFiles.ts";
 import { useActiveFormats } from "../lib/useActiveFormats.ts";
 import { type TextFormat, toggleFormat } from "../lib/writtenEditing.ts";
 import { ComposerAttachMenu } from "./ComposerAttachMenu.tsx";
+import { ComposerEmojiTool } from "./ComposerEmojiTool.tsx";
 import { ComposerLinkTool } from "./ComposerLinkTool.tsx";
 import { ComposerTool } from "./ComposerTool.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
@@ -60,11 +61,13 @@ function SendButton(props: Pick<ComposerBarProps, "allowSend" | "canSend" | "onS
   );
 }
 
-/** The bar under every message: files, formatting, links and send. Its box is a size container. */
+/**
+ * The bar under every message: files, emoji, formatting, links and send. Its box is a size
+ * container.
+ */
 export function ComposerBar(props: ComposerBarProps) {
   const { boxRef, isDisabled = false, onAttachFiles, onEnableSend } = props;
   const active = useActiveFormats(boxRef);
-  const hasInsertTools = onAttachFiles !== undefined;
   return (
     <div
       role="toolbar"
@@ -80,9 +83,8 @@ export function ComposerBar(props: ComposerBarProps) {
             onAttach={onAttachFiles}
           />
         )}
-        {hasInsertTools && (
-          <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
-        )}
+        <ComposerEmojiTool boxRef={boxRef} accountId={props.accountId} />
+        <span aria-hidden="true" className="mx-1.5 h-[18px] w-px shrink-0 bg-hairline-strong" />
         {FORMAT_TOOLS.map(({ format, label, icon, shortcut }) => (
           <ComposerTool
             key={format}

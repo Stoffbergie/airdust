@@ -4,27 +4,38 @@ import {
   type RefObject,
   useEffect,
   useLayoutEffect,
+  useRef,
 } from "react";
 
 import type { WrittenText } from "@airdust/contracts";
+import { toPlainText } from "@airdust/shared/writtenText";
 
 import { hasWords, isSameDraftText, toDraftText } from "../lib/draftText.ts";
 import { isPastedText } from "../lib/outgoingFiles.ts";
 import { readTransfer, readWrittenDom, renderWritten } from "../lib/writtenDom.ts";
-import { insertWritten, moveCursorToEnd, startListAfterDash } from "../lib/writtenEditing.ts";
+import {
+  deleteSelection,
+  insertWritten,
+  moveCursorToEnd,
+  startListAfterDash,
+} from "../lib/writtenEditing.ts";
 
 const TEXT_STYLE =
-  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5";
+  "text-[15px] leading-6 whitespace-pre-wrap text-ink outline-none [overflow-wrap:anywhere] focus-visible:outline-none [&_a]:cursor-text [&_a]:underline [&_a]:decoration-hairline-strong [&_a]:underline-offset-[3px] [&_blockquote]:border-l-2 [&_blockquote]:border-hairline-strong [&_blockquote]:pl-3 [&_blockquote]:text-ink-secondary [&_ul]:list-disc [&_ul]:pl-5 [&_img]:mx-px [&_img]:inline-block [&_img]:h-[22px] [&_img]:align-[-.3em]";
 
 /** Shows a text that was changed elsewhere. What was typed here is in the box already. */
-function useShownText(boxRef: RefObject<HTMLDivElement | null>, written: WrittenText): void {
+function useShownText(
+  boxRef: RefObject<HTMLDivElement | null>,
+  written: WrittenText,
+  accountId: string | undefined,
+): void {
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (box === null) return;
     if (isSameDraftText(toDraftText(readWrittenDom(box)), toDraftText(written))) return;
-    box.replaceChildren(renderWritten(written));
+    box.replaceChildren(renderWritten(written, accountId));
     if (document.activeElement === box) moveCursorToEnd(box);
-  }, [boxRef, written]);
+  }, [boxRef, written, accountId]);
 }
 
 function useTypedLists(boxRef: RefObject<HTMLDivElement | null>): void {
@@ -49,10 +60,62 @@ function leaveStart(box: HTMLDivElement): void {
   }
 }
 
+const BLOCK_TAGS = new Set(["DIV", "P", "LI", "BLOCKQUOTE"]);
+
+function hasTrailingEmptyBlock(fragment: DocumentFragment): boolean {
+  const last = fragment.lastElementChild;
+  if (last === null || fragment.childNodes.length < 2) return false;
+  return (
+    BLOCK_TAGS.has(last.tagName) &&
+    last.textContent === "" &&
+    last.querySelector("img, br") === null
+  );
+}
+
+function wrapWithAncestors(
+  fragment: DocumentFragment,
+  commonAncestor: Node,
+  root: HTMLElement,
+): HTMLDivElement {
+  let inner: Node = fragment;
+  let cursor =
+    commonAncestor instanceof HTMLElement ? commonAncestor : commonAncestor.parentElement;
+  while (cursor !== null && cursor !== root && root.contains(cursor)) {
+    const wrapper = cursor.cloneNode(false);
+    wrapper.appendChild(inner);
+    inner = wrapper;
+    cursor = cursor.parentElement;
+  }
+  const box = document.createElement("div");
+  box.appendChild(inner);
+  return box;
+}
+
+function copySelectionWithEmoji(event: ClipboardEvent<HTMLDivElement>, isCut: boolean): boolean {
+  const selection = window.getSelection();
+  if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return false;
+  const range = selection.getRangeAt(0);
+  if (!event.currentTarget.contains(range.commonAncestorContainer)) return false;
+  const fragment = range.cloneContents();
+  if (fragment.querySelector("img[data-emoji]") === null) return false;
+  const trailingBreak = hasTrailingEmptyBlock(fragment);
+  const box = wrapWithAncestors(fragment, range.commonAncestorContainer, event.currentTarget);
+  const plain = toPlainText(readWrittenDom(box));
+  event.preventDefault();
+  event.clipboardData.setData(
+    "text/plain",
+    trailingBreak && !plain.endsWith("\n") ? `${plain}\n` : plain,
+  );
+  event.clipboardData.setData("text/html", box.innerHTML);
+  if (isCut) deleteSelection();
+  return isCut;
+}
+
 function handlePaste(event: ClipboardEvent<HTMLDivElement>, takesFiles: boolean): void {
   event.preventDefault();
   if (takesFiles && !isPastedText(event.clipboardData)) return;
-  insertWritten(event.currentTarget, readTransfer(event.clipboardData));
+  const accountId = event.currentTarget.dataset["accountId"];
+  insertWritten(event.currentTarget, readTransfer(event.clipboardData, accountId));
 }
 
 function handleDrop(event: DragEvent<HTMLDivElement>): void {
@@ -68,7 +131,8 @@ function handleDrop(event: DragEvent<HTMLDivElement>): void {
         range.startContainer,
         range.startOffset,
       );
-  insertWritten(event.currentTarget, readTransfer(event.dataTransfer));
+  const accountId = event.currentTarget.dataset["accountId"];
+  insertWritten(event.currentTarget, readTransfer(event.dataTransfer, accountId));
 }
 
 /**
@@ -78,6 +142,8 @@ function handleDrop(event: DragEvent<HTMLDivElement>): void {
 export function ComposerTextBox(props: {
   readonly boxRef: RefObject<HTMLDivElement | null>;
   readonly written: WrittenText;
+  /** The account it goes out from, whose workspace may have its own emoji. */
+  readonly accountId?: string | undefined;
   readonly label: string;
   readonly placeholder: string;
   readonly isDisabled?: boolean | undefined;
@@ -87,7 +153,8 @@ export function ComposerTextBox(props: {
   readonly onChange: (written: WrittenText) => void;
 }) {
   const { boxRef, written, isDisabled = false } = props;
-  useShownText(boxRef, written);
+  const cutFiredInputRef = useRef(false);
+  useShownText(boxRef, written, props.accountId);
   useTypedLists(boxRef);
   const showsPlaceholder =
     !hasWords(written) && written.length < 2 && written.every(({ kind }) => kind === "text");
@@ -103,14 +170,26 @@ export function ComposerTextBox(props: {
       )}
       <div
         ref={boxRef}
+        data-account-id={props.accountId}
         role="textbox"
         aria-multiline="true"
         aria-label={props.label}
         aria-disabled={isDisabled}
         tabIndex={isDisabled ? -1 : 0}
         contentEditable={!isDisabled}
-        onInput={(event) => props.onChange(readWrittenDom(event.currentTarget))}
+        onInput={(event) => {
+          cutFiredInputRef.current = true;
+          props.onChange(readWrittenDom(event.currentTarget));
+        }}
         onFocus={(event) => leaveStart(event.currentTarget)}
+        onCopy={(event) => void copySelectionWithEmoji(event, false)}
+        onCut={(event) => {
+          if (isDisabled) return;
+          cutFiredInputRef.current = false;
+          if (copySelectionWithEmoji(event, true) && !cutFiredInputRef.current) {
+            props.onChange(readWrittenDom(event.currentTarget));
+          }
+        }}
         onPaste={(event) => handlePaste(event, props.takesFiles)}
         onDrop={handleDrop}
         onDragStart={(event) => event.preventDefault()}

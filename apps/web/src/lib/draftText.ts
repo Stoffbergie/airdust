@@ -44,13 +44,14 @@ export function joinDraftTexts(
 function describeWritten(written: WrittenText | undefined): string {
   const lines = written?.map(({ kind, spans }) => [
     kind,
-    spans.map(({ text, bold, italic, underline, href, mentionId }) => [
+    spans.map(({ text, bold, italic, underline, href, mentionId, emoji }) => [
       text,
       bold === true,
       italic === true,
       underline === true,
       href,
       mentionId,
+      emoji,
     ]),
   ]);
   return JSON.stringify(lines ?? null);
