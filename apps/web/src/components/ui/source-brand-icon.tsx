@@ -196,7 +196,7 @@ function CalendarDateIcon({
       />
       <path
         d="M1.6 7.5C1.6 4.2 4.2 1.6 7.5 1.6H20.5C23.8 1.6 26.4 4.2 26.4 7.5V9.5H1.6V7.5Z"
-        fill="#E04A3F"
+        fill="#C9362C"
       />
       <text
         x="14"

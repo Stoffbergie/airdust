@@ -65,6 +65,7 @@ function toItemResult(ctx: AnswerContext, row: FoundItemRow, rankIndex: number):
     title: title || row.snippet.slice(0, 60),
     note: describeItem(ctx, row).slice(0, MAX_NOTE_LENGTH),
     atMs: row.created_at,
+    ...(kind === "reminder" && row.reminder_is_all_day === 1 && { isAllDay: true }),
     initials: row.sender_initials,
     tint: row.sender_tint as AvatarTint,
     email: row.sender_email || undefined,

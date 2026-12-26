@@ -7,6 +7,7 @@ import {
   type LastMessageRow,
   readFirstName,
 } from "./ChatListQuery.ts";
+import { describeEvent } from "./describeEvent.ts";
 import { formatBytesLabel, sqlAll } from "./queryRows.ts";
 import { mergeFoundCopies } from "./repeatedChats.ts";
 import {
@@ -15,7 +16,6 @@ import {
   compareToNow,
   resolveSearchTargetId,
 } from "./SearchEntityQueries.ts";
-import { type KnownPerson, joinSamePeople } from "./searchPeople.ts";
 import {
   type AnswerContext,
   isNamedPerson,
@@ -28,6 +28,7 @@ import {
   foldText,
   matchesEverySearchTerm,
   matchesEverySearchTermInFields,
+  matchesFilenameTerms,
   type SearchTerm,
 } from "./searchText.ts";
 
@@ -67,12 +68,6 @@ function inOrder<Row extends { readonly id: string }>(
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-function formatLength(minutes: number): string {
-  if (minutes < 60) return `${String(minutes)} min`;
-  const rest = minutes % 60;
-  return `${String(Math.floor(minutes / 60))} h${rest === 0 ? "" : ` ${String(rest)}`}`;
-}
-
 function dedupePickedEvents(events: Iterable<ShelvedEvent>, nowMs: number): Array<ShelvedEvent> {
   const byEvent = new Map<string, ShelvedEvent>();
   for (const event of [...events].sort((a, b) => compareToNow(a, b, nowMs))) {
@@ -81,7 +76,6 @@ function dedupePickedEvents(events: Iterable<ShelvedEvent>, nowMs: number): Arra
   }
   return [...byEvent.values()];
 }
-
 /** Picks one date of each series, those to come first and then the latest ones. */
 function pickEvents(ctx: AnswerContext): Array<ShelvedEvent> {
   const isTitleOnly = ctx.narrowing?.isTitleOnly === true;
@@ -112,17 +106,23 @@ function pickEvents(ctx: AnswerContext): Array<ShelvedEvent> {
 /** Finds events by their title, place, notes and people. One in two calendars shows once. */
 export function findEvents(ctx: AnswerContext): Array<RankedResult> {
   const results = pickEvents(ctx).map((event, rankIndex) => {
-    const isOwn = ctx.ownAddresses.has(event.organizerEmail.toLowerCase());
-    const organizer = isOwn ? "" : readFirstName(event.organizerName);
-    const length = event.isAllDay ? "All day" : formatLength(event.durationMinutes);
-    const note = [organizer, length, event.is_cancelled === 1 ? "Cancelled" : ""];
+    const note = describeEvent(
+      {
+        isAllDay: event.isAllDay,
+        isCancelled: event.is_cancelled === 1,
+        durationMinutes: event.durationMinutes,
+        organizerName: event.organizerName,
+        organizerEmail: event.organizerEmail,
+      },
+      ctx.ownAddresses,
+    );
     const result: SearchResultView = {
       id: event.id,
       kind: "event",
       source: "calendar",
       accountId: event.accountId,
       title: event.rawTitle,
-      note: note.filter((part) => part !== "").join(", "),
+      note,
       atMs: event.start_at,
       isAllDay: event.isAllDay,
       targetId: event.id,
@@ -136,19 +136,30 @@ export function findEvents(ctx: AnswerContext): Array<RankedResult> {
   return keepOrder(results);
 }
 
+function whoTermsForFile(
+  ctx: AnswerContext,
+  baseWho: ReadonlyArray<SearchTerm>,
+  accountId: string,
+): ReadonlyArray<SearchTerm> {
+  if (!ctx.reading.isFromWho) return baseWho;
+  const extra = ctx.narrowing?.senderByAccount?.get(accountId);
+  return extra === undefined ? baseWho : [...baseWho, ...extra];
+}
+
 function pickFiles(ctx: AnswerContext): Array<string> {
   const { extension, isFromWho, words } = ctx.reading;
-  const who = isFromWho
+  const baseWho = isFromWho
     ? (ctx.narrowing?.sender ?? exactWhoTerms(ctx.reading.who))
     : exactWhoTerms(ctx.reading.who);
   const matched: Array<ShelvedFile> = [];
   for (const file of ctx.shelf.files) {
     if (!ctx.accountIds.has(file.accountId) || !isInTime(ctx, file.createdAt)) continue;
     if (extension !== undefined && file.extension !== extension) continue;
+    const who = whoTermsForFile(ctx, baseWho, file.accountId);
     const peopleFields = isFromWho
       ? [file.sender, file.senderEmail]
       : [file.sender, file.senderEmail, file.chatName, file.name];
-    if (matchesEverySearchTerm(file.name, words) && matchesAnySender(peopleFields, who)) {
+    if (matchesFilenameTerms(file.name, words) && matchesAnySender(peopleFields, who)) {
       matched.push(file);
     }
   }
@@ -213,27 +224,46 @@ interface ChatRow extends LastMessageRow {
 
 function pickChats(ctx: AnswerContext): {
   readonly ids: Array<string>;
-  readonly namedIds: ReadonlySet<string>;
+  readonly matchTier: ReadonlyMap<string, number>;
 } {
-  const chats = sqlAll<{ readonly id: string; readonly name: string; readonly topic: string }>(
+  const chats = sqlAll<{
+    readonly id: string;
+    readonly kind: string;
+    readonly name: string;
+    readonly topic: string;
+    readonly workspace_name: string;
+  }>(
     ctx.db,
-    `SELECT id, name, topic FROM containers
+    `SELECT id, kind, name, topic, workspace_name FROM containers
      WHERE account_id ${PICK_BY_ID} AND kind IN ('channel', 'dm') AND is_included = 1`,
     JSON.stringify([...ctx.accountIds]),
-  ).map((chat) => ({ id: chat.id, name: foldText(chat.name), topic: foldText(chat.topic) }));
-  const named = chats.filter(({ name }) => matchesEverySearchTerm(name, ctx.terms));
-  const namedIds = new Set(named.map(({ id }) => id));
+  ).map((chat) => ({
+    id: chat.id,
+    name: foldText(chat.name),
+    topic: foldText(chat.topic),
+    workspace: chat.kind === "channel" ? foldText(chat.workspace_name) : "",
+  }));
   const isTitleOnly = ctx.narrowing?.isTitleOnly === true;
-  const about = isTitleOnly
-    ? []
-    : chats.filter(({ name, topic }) => matchesEverySearchTermInFields([name, topic], ctx.terms));
-  return { ids: [...new Set([...named, ...about])].map(({ id }) => id), namedIds };
+  const matchTier = new Map<string, number>();
+  for (const { id, name, topic, workspace } of chats) {
+    if (matchesEverySearchTerm(name, ctx.terms)) matchTier.set(id, 2);
+    else if (!isTitleOnly && matchesEverySearchTermInFields([name, topic], ctx.terms)) {
+      matchTier.set(id, 1);
+    } else if (
+      !isTitleOnly &&
+      workspace !== "" &&
+      matchesEverySearchTermInFields([name, topic, workspace], ctx.terms)
+    ) {
+      matchTier.set(id, 0);
+    }
+  }
+  return { ids: [...matchTier.keys()], matchTier };
 }
 
 /** Finds whole chats by their name and topic. Not the ones from someone: a chat has no writer. */
 export function findChats(ctx: AnswerContext): Array<RankedResult> {
   if (ctx.reading.isFromWho) return [];
-  const { ids, namedIds } = pickChats(ctx);
+  const { ids, matchTier } = pickChats(ctx);
   if (ids.length === 0) return [];
   const rows = sqlAll<ChatRow>(
     ctx.db,
@@ -257,9 +287,9 @@ export function findChats(ctx: AnswerContext): Array<RankedResult> {
       return atMs === null ? ctx.reading.when === undefined : isInTime(ctx, atMs);
     })
     .sort((a, b) => {
-      const namedDiff = Number(namedIds.has(b.id)) - Number(namedIds.has(a.id));
+      const tierDiff = (matchTier.get(b.id) ?? 0) - (matchTier.get(a.id) ?? 0);
       return (
-        namedDiff || (activityOf(b) ?? 0) - (activityOf(a) ?? 0) || a.name.localeCompare(b.name)
+        tierDiff || (activityOf(b) ?? 0) - (activityOf(a) ?? 0) || a.name.localeCompare(b.name)
       );
     });
   return mergeFoundCopies(sorted, ctx.repeatedChats, (row) => row.id)
@@ -278,43 +308,5 @@ export function findChats(ctx: AnswerContext): Array<RankedResult> {
         chatId: row.id,
       };
       return rankResult(ctx, result, { sender: row.is_direct === 1 ? row.name : "", rankIndex });
-    });
-}
-
-function toPersonResult(ctx: AnswerContext, person: KnownPerson): SearchResultView {
-  return {
-    id: `person:${person.accountId}:${person.subjectId}`,
-    kind: "person",
-    source: person.source,
-    accountId: person.accountId,
-    title: person.name,
-    note: person.email ?? "",
-    initials: person.initials,
-    tint: person.tint,
-    avatarUrl: ctx.findPicture(person.accountId, person.subjectId),
-    email: person.email,
-    chatId: person.chatId,
-  };
-}
-
-/** Lists the people the accounts in view know, the one heard from last first. */
-export function listPeopleInView(ctx: Pick<AnswerContext, "shelf" | "accountIds">) {
-  return joinSamePeople(ctx.shelf.people.filter(({ accountId }) => ctx.accountIds.has(accountId)));
-}
-
-/**
- * Finds people by their name. They go after everything else, as a person has no time. A search for
- * what someone wrote finds nobody.
- */
-export function findPeople(ctx: AnswerContext): Array<RankedResult> {
-  if (ctx.reading.when !== undefined || ctx.reading.isFromWho) return [];
-  return listPeopleInView(ctx)
-    .filter(({ allNameWords }) =>
-      allNameWords.some((words) => matchesEverySearchTerm(words.join(" "), ctx.terms)),
-    )
-    .slice(0, MAX_THINGS)
-    .map((person, index) => {
-      const result = toPersonResult(ctx, person);
-      return { id: result.id, key: result.id, score: 1 / (100 + index), result };
     });
 }

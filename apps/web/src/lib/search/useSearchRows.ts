@@ -1,0 +1,84 @@
+import { useRef, useState } from "react";
+
+import type { SearchResultView } from "@airdust/contracts";
+
+import { findCommands, type SearchCommandActions } from "./searchCommands.ts";
+import {
+  buildAnswerGroups,
+  buildFirstGroups,
+  type SearchRow,
+  type SearchRowGroup,
+} from "./searchRows.ts";
+import { useSearchAnswer } from "./useSearchAnswer.ts";
+
+function listRows(groups: ReadonlyArray<SearchRowGroup>): Array<SearchRow> {
+  return groups.flatMap(({ rows }) => rows);
+}
+
+function nextSelectionIndex(activeIndex: number, step: number, count: number): number {
+  if (activeIndex < 0) return step > 0 ? 0 : count - 1;
+  return (activeIndex + step + count) % count;
+}
+
+/**
+ * The lines for what is typed and the selected one, which stays selected wherever it moves. Enter
+ * right after typing waits for the reply, unless a line was chosen or the text names a command.
+ */
+export function useSearchRows(options: {
+  readonly text: string;
+  readonly accountId: string | undefined;
+  readonly revision: number;
+  /** Reads what to offer before anything is typed, which nobody waits for while typing. */
+  readonly listRecent: () => ReadonlyArray<SearchResultView>;
+  readonly actions: SearchCommandActions;
+  readonly onRun: (row: SearchRow) => void;
+}) {
+  const { text, listRecent, actions, onRun } = options;
+  const [selectedKey, setSelectedKey] = useState<string>();
+  const isEnterWaiting = useRef(false);
+  const reply = useSearchAnswer({
+    text,
+    accountId: options.accountId,
+    revision: options.revision,
+    onReply: ({ answer }) => {
+      const [first] = listRows(buildAnswerGroups(text, answer, actions));
+      if (isEnterWaiting.current && (first?.kind === "result" || first?.kind === "close")) {
+        onRun(first);
+      }
+      isEnterWaiting.current = false;
+    },
+  });
+  const typedGroups = buildAnswerGroups(text, reply?.answer, actions);
+  const showsTyped = text.trim() !== "" && (reply !== undefined || typedGroups.length > 0);
+  const groups = showsTyped ? typedGroups : buildFirstGroups(listRecent(), actions);
+  const rows = listRows(groups);
+  const keptIndex = rows.findIndex(({ key }) => key === selectedKey);
+  const defaultRow = groups.find((group) => group.isFallback !== true)?.rows[0];
+  const selected = keptIndex >= 0 ? rows[keptIndex] : defaultRow;
+
+  const select = (key: string | undefined) => {
+    isEnterWaiting.current = false;
+    setSelectedKey(key);
+  };
+  return {
+    groups,
+    answer: reply?.answer,
+    hasFailed: reply !== undefined && reply.answer === undefined,
+    selectedKey: selected?.key,
+    select,
+    moveSelection: (step: number) => {
+      if (rows.length === 0) return;
+      const activeIndex = selected === undefined ? -1 : rows.indexOf(selected);
+      select(rows[nextSelectionIndex(activeIndex, step, rows.length)]?.key);
+    },
+    runSelected: () => {
+      const isSearching = text.trim() !== "" && reply?.text !== text;
+      const isNamedCommand =
+        selected?.kind === "command" &&
+        findCommands(text, actions).direct.some((command) => command.id === selected.command.id);
+      const isChosen = showsTyped && (keptIndex >= 0 || isNamedCommand);
+      if (isSearching && !isChosen) isEnterWaiting.current = true;
+      else if (selected !== undefined) onRun(selected);
+    },
+  };
+}

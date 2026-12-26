@@ -4,7 +4,6 @@ import type { ShownCalendars } from "../lib/calendarColors.ts";
 import type { ApproveDraftInput, DraftPatch } from "../lib/draftActions.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { isPutAway } from "../lib/inboxItems.ts";
-import type { JumpTo } from "../lib/paletteActions.ts";
 import { showNewerFirst } from "../lib/showNewerFirst.ts";
 import { useInboxShortcuts } from "../lib/useInboxShortcuts.ts";
 import type { OpenConversation } from "../lib/useOpenChat.ts";
@@ -17,6 +16,7 @@ import type {
   ContactSuggestionView,
   DirectMessageThread,
   InboxItem,
+  JumpTo,
   MailThreadDetail,
   RsvpHorizonView,
   RsvpStatus,

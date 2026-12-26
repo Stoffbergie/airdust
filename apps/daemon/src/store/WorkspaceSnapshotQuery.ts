@@ -1,4 +1,3 @@
-// @effect-diagnostics globalDate:off
 import type { DatabaseSync } from "node:sqlite";
 
 import type {
@@ -14,15 +13,15 @@ import { discoverMailFolders } from "../adapters/mail/mailFolders.ts";
 import { probeFullDiskAccess, resolveCalendarPermission } from "../adapters/permissionsProbe.ts";
 import { queryAgents } from "./AgentConnectionQueries.ts";
 import { queryAccounts, queryDrafts, querySourceConfigs } from "./AgentDraftQueries.ts";
-import { findNextEvent, toWallClock } from "./calendarDaySlices.ts";
-import { queryVisibleCalendarEvents } from "./CalendarViewQuery.ts";
+import { toWallClock } from "./calendarDaySlices.ts";
 import { queryChatChannels, queryDirectMessages } from "./ChatListQuery.ts";
 import { queryInboxItems, queryPutAwayCounts } from "./InboxQueries.ts";
+import { queryNextEvent } from "./NextEventQuery.ts";
 import { queryOnboardingCompleted } from "./OnboardingState.ts";
 import { readUnsentItems } from "./OutboxItemsQuery.ts";
 import { OWN_NOTES_ACCOUNT_ID } from "./OwnNotes.ts";
 import { describeAllPresence } from "./peoplePresence.ts";
-import { DAY_MS, sqlAll } from "./queryRows.ts";
+import { sqlAll } from "./queryRows.ts";
 import {
   queryContacts,
   queryNoteSummaries,
@@ -50,24 +49,6 @@ function queryRsvpById(db: DatabaseSync): Record<string, RsvpStatus> {
      ORDER BY rsvp_status <> 'pending'`,
   );
   return Object.fromEntries(invites.map((invite) => [invite.invite_id, invite.rsvp_status]));
-}
-
-/** Reads from last month into the next, so that copies of a moved event are seen together. */
-function queryNextUpcomingEvent(
-  db: DatabaseSync,
-  { mode, nowMs }: SnapshotOptions,
-): WorkspaceSnapshot["nextUpcomingEvent"] {
-  const useUtc = mode === "local-fixtures";
-  const { year, monthIndex } = toWallClock(nowMs, useUtc);
-  const startOfMonth = (month: number) =>
-    useUtc ? Date.UTC(year, month, 1) : new Date(year, month, 1).getTime();
-  const events = queryVisibleCalendarEvents(db, {
-    rangeStartMs: startOfMonth(monthIndex) - 7 * DAY_MS,
-    rangeEndMs: startOfMonth(monthIndex + 1) + 14 * DAY_MS,
-    mode,
-    nowMs,
-  });
-  return findNextEvent(events, nowMs, useUtc);
 }
 
 function buildPermissionsState(
@@ -228,7 +209,7 @@ export function queryWorkspaceSnapshot(
     ...readContactsAndDrafts(db, options),
     nextUpcomingEvent: parts.read("nextUpcomingEvent", nowMs, {
       inputs: [describeDay(options)],
-      read: () => queryNextUpcomingEvent(db, options),
+      read: () => queryNextEvent(db, options),
       changesAtMs: (next) => {
         const marks = [nextMinuteMs(nowMs), next?.startAt, next?.endAt].filter(
           (ms): ms is number => ms !== undefined && ms > nowMs,

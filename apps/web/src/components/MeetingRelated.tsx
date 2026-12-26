@@ -1,5 +1,5 @@
-import type { JumpTo } from "../lib/paletteActions.ts";
 import { useRelatedItems } from "../lib/useRelatedItems.ts";
+import type { JumpTo } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 import { SourceBrandIcon } from "./ui/source-brand-icon.tsx";
 

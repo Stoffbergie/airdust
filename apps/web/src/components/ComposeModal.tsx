@@ -15,8 +15,8 @@ import { chooseSignature, isSignatureKnown, useMailSignature } from "../lib/mail
 import { attachFiles, type PickedFile } from "../lib/outgoingFiles.ts";
 import {
   addFilesToEmail,
+  chooseFirstSender,
   isEmptyEmail,
-  lastSender,
   latestSavedEmail,
   newDraftId,
   rememberSender,
@@ -57,24 +57,15 @@ interface ComposeModalProps {
   readonly onClose: () => void;
 }
 
-/**
- * Starts an email from the account on screen or used last. With several and neither, nobody is
- * guessed.
- */
 function createEmailDraft(
   daemonMode: "live" | "local-fixtures",
   accounts: ReadonlyArray<AccountSummary>,
   accountId: string | null,
 ): SavedEmail {
-  const last = lastSender();
-  const fromAccount =
-    accounts.find((account) => account.id === accountId) ??
-    accounts.find((account) => account.id === last || account.address === last) ??
-    (accounts.length === 1 ? accounts[0] : undefined);
   return {
     ...(daemonMode === "local-fixtures" ? INITIAL_EMAIL_DRAFT : EMPTY_EMAIL_DRAFT),
     id: newDraftId("email"),
-    fromAccountId: fromAccount?.id,
+    fromAccountId: chooseFirstSender(accounts, accountId)?.id,
   };
 }
 

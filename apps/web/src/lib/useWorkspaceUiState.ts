@@ -181,12 +181,46 @@ interface OpenModal {
   readonly composedEmail?: SavedEmail | undefined;
 }
 
+function useNewEventDraft() {
+  const nextIdRef = useRef(0);
+  const activeIdRef = useRef<number | null>(null);
+  const [newEventDraftId, setNewEventDraftId] = useState<number | null>(null);
+  const openNewEvent = useCallback(() => {
+    closeCallLobby();
+    nextIdRef.current += 1;
+    activeIdRef.current = nextIdRef.current;
+    setNewEventDraftId(nextIdRef.current);
+  }, []);
+  const closeNewEvent = useCallback((draftId: number): boolean => {
+    if (activeIdRef.current !== draftId) return false;
+    activeIdRef.current = null;
+    setNewEventDraftId(null);
+    return true;
+  }, []);
+  const clearNewEvent = useCallback(() => {
+    activeIdRef.current = null;
+    setNewEventDraftId(null);
+  }, []);
+  return { newEventDraftId, openNewEvent, closeNewEvent, clearNewEvent };
+}
+
 function useOverlayState() {
   const [{ activeModal, composedEmail }, setModal] = useState<OpenModal>({ activeModal: null });
-  const setActiveModal = useCallback((next: ActiveModal) => {
-    if (next !== null) closeCallLobby();
-    setModal({ activeModal: next });
-  }, []);
+  const setActiveModal = useCallback(
+    (next: ActiveModal | ((current: ActiveModal) => ActiveModal)) =>
+      setModal((open) => {
+        const resolved = typeof next === "function" ? next(open.activeModal) : next;
+        if (
+          resolved === open.activeModal &&
+          (typeof next === "function" || open.composedEmail === undefined)
+        ) {
+          return open;
+        }
+        if (resolved !== null) closeCallLobby();
+        return { activeModal: resolved };
+      }),
+    [],
+  );
   const openCompose = useCallback(
     (email: SavedEmail, options?: { readonly onlyIfNothingIsOpen: boolean }) =>
       setModal((open) => {
@@ -202,6 +236,7 @@ function useOverlayState() {
     [],
   );
   const [snoozeTargetId, setSnoozeTargetId] = useState<string | null>(null);
+  const newEvent = useNewEventDraft();
   const [setupStep, setSetupStep] = useState<SourceSetupId | null>(null);
   const [setupOrigin, setSetupOrigin] = useState<SetupOrigin>("onboarding");
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
@@ -211,6 +246,7 @@ function useOverlayState() {
     setActiveModal,
     composedEmail,
     openCompose,
+    ...newEvent,
     snoozeTargetId,
     setSnoozeTargetId,
     setupStep,
@@ -231,13 +267,14 @@ export function useWorkspaceUiState() {
   const selection = useSelectionState();
   const overlay = useOverlayState();
   const { section, setSection: setSectionRaw, countOpening } = selection;
-  const { setActiveModal } = overlay;
+  const { setActiveModal, clearNewEvent } = overlay;
   const setSection = useCallback(
     (next: NavSection) => {
       setSectionRaw(next);
       if (next !== section) setActiveModal(null);
+      if (next !== "calendar") clearNewEvent();
     },
-    [section, setSectionRaw, setActiveModal],
+    [section, setSectionRaw, setActiveModal, clearNewEvent],
   );
   const { setOpenNoteId: setOpenNoteIdRaw, ...otherLibrary } = libraryPlaces;
   const setOpenNoteId = useCallback(

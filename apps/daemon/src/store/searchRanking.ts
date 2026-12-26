@@ -1,15 +1,20 @@
 import type { SearchAnswerView, SearchResultView } from "@airdust/contracts";
 
 import type { SearchContext } from "./SearchEngine.ts";
-import { countMatchingWords, stripHonorificWords } from "./searchPeople.ts";
+import {
+  countMatchingWords,
+  type KnownPerson,
+  joinSamePeople,
+  stripHonorificWords,
+} from "./searchPeople.ts";
 import type { SearchReading } from "./searchReading.ts";
 import { scoreSearchHit } from "./searchScoring.ts";
 import type { SearchShelf } from "./searchShelf.ts";
-import { foldText } from "./searchText.ts";
+import { foldText, matchesEverySearchTerm } from "./searchText.ts";
 
 const ABOUT_THE_PERSON = 0.1;
 const MAX_PER_GROUP = 4;
-export const MAX_IN_ONLY_GROUP = 20;
+const MAX_IN_ONLY_GROUP = 20;
 const MAX_AS_TYPED_IN_FULL_GROUP = 2;
 
 /** Shared inputs for every part of one search from the window. */
@@ -90,7 +95,7 @@ export function keepOrder(results: ReadonlyArray<RankedResult>): Array<RankedRes
 }
 
 /** Picks the best ones, and keeps some room for what has the typed text itself. */
-function pickBest(ones: ReadonlyArray<RankedResult>, limit: number): Array<RankedResult> {
+function pickSlots(ones: ReadonlyArray<RankedResult>, limit: number): Array<RankedResult> {
   const semantic = ones.filter(({ isAsTyped }) => !isAsTyped);
   const asTyped = ones.filter(({ isAsTyped }) => isAsTyped);
   const keptAsTyped = asTyped.slice(
@@ -101,10 +106,56 @@ function pickBest(ones: ReadonlyArray<RankedResult>, limit: number): Array<Ranke
   return ones.filter((one) => picked.has(one));
 }
 
+function dropMessagesOfSurvivingChats(
+  pool: ReadonlyArray<RankedResult>,
+  survivingWhole: ReadonlyArray<SearchResultView>,
+  isOnlyName: boolean,
+): ReadonlyArray<RankedResult> {
+  if (survivingWhole.length === 0) return pool;
+  const lastMessageAt = new Map(survivingWhole.map(({ chatId, atMs }) => [chatId, atMs]));
+  const droppedChats = new Set<string>();
+  return pool.filter(({ result: { kind, targetId, chatId, atMs, threadParentId } }) => {
+    if (kind !== "chat" || targetId === undefined || chatId === undefined) return true;
+    if (!lastMessageAt.has(chatId)) return true;
+    if (isOnlyName) return false;
+    if (threadParentId !== undefined) return true;
+    if (lastMessageAt.get(chatId) !== atMs || droppedChats.has(chatId)) return true;
+    droppedChats.add(chatId);
+    return false;
+  });
+}
+
+function prioritizeWholeChats(ones: ReadonlyArray<RankedResult>): Array<RankedResult> {
+  const whole = ones.filter(
+    ({ result }) => result.kind === "chat" && result.targetId === undefined,
+  );
+  if (whole.length === 0) return [...ones];
+  const rest = ones.filter(({ result }) => result.kind !== "chat" || result.targetId !== undefined);
+  return [...whole, ...rest];
+}
+
+function pickBest(
+  ones: ReadonlyArray<RankedResult>,
+  limit: number,
+  isOnlyName: boolean,
+): Array<RankedResult> {
+  let pool = isOnlyName ? prioritizeWholeChats(ones) : ones;
+  for (;;) {
+    const candidate = pickSlots(pool, limit);
+    const survivingWhole = candidate
+      .map(({ result }) => result)
+      .filter(({ kind, targetId }) => kind === "chat" && targetId === undefined);
+    const nextPool = dropMessagesOfSurvivingChats(pool, survivingWhole, isOnlyName);
+    if (nextPool.length === pool.length) return candidate;
+    pool = nextPool;
+  }
+}
+
 /** Groups ranked results by kind, placing an explicitly requested kind first. */
 export function groupByKind(
   found: ReadonlyArray<RankedResult>,
   askedKind: SearchReading["kind"],
+  isOnlyName = false,
 ): SearchAnswerView["groups"] {
   const groups = Map.groupBy(found, ({ result }) => result.kind);
   const entries = Array.from(groups, ([kind, ones]) => ({
@@ -112,9 +163,48 @@ export function groupByKind(
     results: pickBest(
       ones,
       groups.size === 1 || kind === askedKind ? MAX_IN_ONLY_GROUP : MAX_PER_GROUP,
+      isOnlyName,
     ).map(({ result }) => result),
   }));
   return askedKind === undefined
     ? entries
     : entries.toSorted((a, b) => Number(b.kind === askedKind) - Number(a.kind === askedKind));
+}
+
+function toPersonResult(ctx: AnswerContext, person: KnownPerson): SearchResultView {
+  return {
+    id: `person:${person.accountId}:${person.subjectId}`,
+    kind: "person",
+    source: person.source,
+    accountId: person.accountId,
+    title: person.name,
+    note: person.email ?? "",
+    initials: person.initials,
+    tint: person.tint,
+    avatarUrl: ctx.findPicture(person.accountId, person.subjectId),
+    email: person.email,
+    chatId: person.chatId,
+  };
+}
+
+/** Lists the people the accounts in view know, the one heard from last first. */
+export function listPeopleInView(ctx: Pick<AnswerContext, "shelf" | "accountIds">) {
+  return joinSamePeople(ctx.shelf.people.filter(({ accountId }) => ctx.accountIds.has(accountId)));
+}
+
+/**
+ * Finds people by their name. They go after everything else, as a person has no time. A search for
+ * what someone wrote finds nobody.
+ */
+export function findPeople(ctx: AnswerContext): Array<RankedResult> {
+  if (ctx.reading.when !== undefined || ctx.reading.isFromWho) return [];
+  return listPeopleInView(ctx)
+    .filter(({ allNameWords }) =>
+      allNameWords.some((words) => matchesEverySearchTerm(words.join(" "), ctx.terms)),
+    )
+    .slice(0, 21)
+    .map((person, index) => {
+      const result = toPersonResult(ctx, person);
+      return { id: result.id, key: result.id, score: 1 / (100 + index), result };
+    });
 }

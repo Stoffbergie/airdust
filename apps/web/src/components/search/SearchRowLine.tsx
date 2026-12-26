@@ -1,0 +1,137 @@
+import type { ReactNode } from "react";
+
+import { extractExactWords } from "../../lib/search/matchedWords.ts";
+import { formatResultTime, type SearchClock } from "../../lib/search/resultTime.ts";
+import type { SearchRow } from "../../lib/search/searchRows.ts";
+import type { ChatChannel, DirectMessageThread } from "../../lib/workspaceTypes.ts";
+import { MatchedText } from "./MatchedText.tsx";
+import { SearchCommandGlyph } from "./SearchCommandGlyph.tsx";
+import { SearchResultPicture } from "./SearchResultPicture.tsx";
+
+const TITLE_CLASS = "min-w-0 max-w-[78%] shrink truncate font-[550] text-ink";
+const NOTE_CLASS = "min-w-0 flex-1 truncate text-[13px] text-ink-muted";
+const END_CLASS = "ml-auto shrink-0 text-[13px] text-ink-muted tabular-nums";
+
+export interface SearchRowContext {
+  /** What was typed, which a close search leaves a part out of. */
+  readonly text: string;
+  readonly words: ReadonlyArray<string>;
+  readonly clock: SearchClock;
+  readonly chats: ReadonlyMap<string, ChatChannel | DirectMessageThread>;
+}
+
+type RowOf<Kind extends SearchRow["kind"]> = Extract<SearchRow, { readonly kind: Kind }>;
+
+function ResultLine({
+  row,
+  context,
+}: {
+  readonly row: RowOf<"result">;
+  readonly context: SearchRowContext;
+}) {
+  const { result } = row;
+  const { text, words, clock, chats } = context;
+  const exactWords = extractExactWords(text);
+  const isWholeChat = result.kind === "chat" && result.targetId === undefined;
+  const chat = isWholeChat ? chats.get(result.chatId ?? "") : undefined;
+  const note = result.note !== "" ? result.note : (chat?.workspaceName ?? "");
+  return (
+    <>
+      <SearchResultPicture result={result} chat={chat} clock={clock} />
+      <span className={TITLE_CLASS}>
+        <MatchedText
+          text={result.title}
+          words={words}
+          exactWords={exactWords}
+          allowMidWord={result.kind === "file"}
+          boldClass="font-[750]"
+        />
+      </span>
+      <span className={NOTE_CLASS}>
+        <MatchedText
+          text={note}
+          words={words}
+          exactWords={exactWords}
+          boldClass="font-semibold text-ink"
+        />
+      </span>
+      <span className={END_CLASS}>{formatResultTime(result, clock)}</span>
+    </>
+  );
+}
+
+function CloseLine({
+  row,
+  context,
+}: {
+  readonly row: RowOf<"close">;
+  readonly context: SearchRowContext;
+}) {
+  const { query, leftOut, first, count, hasMore } = row.close;
+  const { text } = context;
+  return (
+    <>
+      <SearchResultPicture result={first} chat={undefined} clock={context.clock} />
+      <span className={TITLE_CLASS}>
+        {leftOut === undefined ? (
+          query
+        ) : (
+          <>
+            {text.slice(0, leftOut.start)}
+            <s className="text-ink-muted">{text.slice(leftOut.start, leftOut.end)}</s>
+            {text.slice(leftOut.end)}
+          </>
+        )}
+      </span>
+      <span className={END_CLASS}>
+        {count}
+        {hasMore ? "+" : ""} {count === 1 && !hasMore ? "result" : "results"}
+      </span>
+    </>
+  );
+}
+
+function CommandLine({ row }: { readonly row: RowOf<"command"> }) {
+  return (
+    <>
+      <SearchCommandGlyph icon={row.command.icon} />
+      <span className={TITLE_CLASS}>{row.command.label}</span>
+    </>
+  );
+}
+
+function renderLine(row: SearchRow, context: SearchRowContext): ReactNode {
+  if (row.kind === "command") return <CommandLine row={row} />;
+  if (row.kind === "close") return <CloseLine row={row} context={context} />;
+  return <ResultLine row={row} context={context} />;
+}
+
+/** One line of the search window. The pointer selects it by moving, as the list can move under it. */
+export function SearchRowLine(props: {
+  readonly id: string;
+  readonly row: SearchRow;
+  readonly context: SearchRowContext;
+  readonly isSelected: boolean;
+  readonly onSelect: () => void;
+  readonly onRun: () => void;
+}) {
+  const { row, isSelected } = props;
+  return (
+    <button
+      id={props.id}
+      type="button"
+      role="option"
+      tabIndex={-1}
+      aria-selected={isSelected}
+      onMouseMove={isSelected ? undefined : props.onSelect}
+      onClick={props.onRun}
+      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-[14px] ${
+        isSelected
+          ? "bg-soft [--avatar-ground:color-mix(in_oklab,var(--ink)_6%,var(--sheet-canvas))]"
+          : ""
+      }`}
+    >
+      {renderLine(row, props.context)}
+    </button>
+  );
+}

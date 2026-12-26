@@ -10,6 +10,7 @@ import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
 import { CallLobby } from "./CallLobby.tsx";
 import { FirstRun } from "./first-run/FirstRun.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
+import { SearchWindow } from "./search/SearchWindow.tsx";
 import { OverlayScrim } from "./ui/overlay-scrim.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
 
@@ -44,12 +45,6 @@ function stageComposedEmail(
     original: input.original,
     withSignature: input.withSignature,
   });
-}
-
-function openChannel(ws: Workspace, channelId: string): void {
-  ws.setActiveChannelId(channelId);
-  ws.setActiveThreadParentId(null);
-  ws.setSection("chats");
 }
 
 async function finishOnboardingOverlay(
@@ -163,20 +158,17 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         safety={ws.snapshot}
         accounts={ws.accounts}
         accountId={findOpenAccount(ws)}
-        channels={ws.channels}
-        revision={ws.revision}
         contacts={ws.contacts}
         sources={ws.sources}
         notes={ws.notes}
         reminders={ws.reminders}
         outbox={ws.outbox}
-        recentItems={ws.inboxItems}
         calendarEventId={ws.selectedEventId}
         calendarVisibility={ws.calendarVisibility}
         calendarEvent={ws.openedCalendarEvent}
         nowMs={ws.nowMs}
+        revision={ws.revision}
         hiddenAccountIds={ws.calendarVisibility.hiddenAccountIds}
-        onSearch={ws.searchGlobal}
         onClose={() => ws.setActiveModal(null)}
         onChangeLook={ws.setLook}
         onChangeAppIcon={ws.setAppIcon}
@@ -188,9 +180,6 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onDeleteCalendarEvent={ws.deleteCalendarEvent}
         onDiscardKeptEdit={ws.discardKeptEdit}
         onAnswerInCalendar={ws.openEventInCalendar}
-        onJumpTo={ws.navigateTo}
-        onOpenChannel={(channelId) => openChannel(ws, channelId)}
-        onOpenCompose={() => ws.setActiveModal("compose")}
         onStageEmail={(input) => stageComposedEmail(ws, input)}
         onOpenSourceSetup={(src) => {
           ws.setActiveModal(null);
@@ -203,6 +192,13 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           ws.setSnoozeTargetId(null);
         }}
       />
+      {ws.activeModal === "command-palette" && (
+        <SearchWindow
+          ws={ws}
+          initialAccountId={findOpenAccount(ws) ?? undefined}
+          onClose={() => ws.setActiveModal(null)}
+        />
+      )}
       <SetupOverlays ws={ws} />
     </>
   );
