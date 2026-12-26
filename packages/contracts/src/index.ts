@@ -25,6 +25,7 @@ export {
   CalendarTone,
   RsvpHorizonView,
 } from "./calendar.ts";
+export { EventClashView } from "./clash.ts";
 export {
   ChannelDetailsView,
   ChannelMemberView,
