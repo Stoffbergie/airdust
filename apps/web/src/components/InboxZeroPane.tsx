@@ -84,7 +84,8 @@ export function InboxZeroPane({
       </ActionButton>
     );
   } else if (nextUpcomingEvent?.joinUrl !== undefined) {
-    actions = <JoinCallButton joinUrl={nextUpcomingEvent.joinUrl} />;
+    const { eventId, title, joinUrl } = nextUpcomingEvent;
+    actions = <JoinCallButton call={{ eventId, title, joinUrl }} />;
   }
 
   return (

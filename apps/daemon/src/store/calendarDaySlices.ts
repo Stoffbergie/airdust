@@ -117,6 +117,7 @@ export function findNextEvent(
   );
   if (next === undefined) return undefined;
   const shown = {
+    eventId: next.id,
     title: next.title,
     hasStarted: next.startAt <= nowMs,
     joinUrl: findVideoCallUrl(next),

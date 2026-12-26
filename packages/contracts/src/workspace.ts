@@ -193,6 +193,7 @@ export const WorkspaceSnapshot = Schema.Struct({
   outboxItems: Schema.optional(Schema.Array(OutboxItemView)),
   nextUpcomingEvent: Schema.optional(
     Schema.Struct({
+      eventId: Schema.String,
       title: Schema.String,
       timeLabel: Schema.String,
       hasStarted: Schema.Boolean,

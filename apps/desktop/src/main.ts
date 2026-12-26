@@ -23,6 +23,8 @@ const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
   "full-disk-access": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
   calendars: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
   reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
+  camera: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
+  microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
 };
 
 function resolveResource(...segments: ReadonlyArray<string>): string {

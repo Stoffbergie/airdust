@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentConnectResult } from "@airdust/contracts";
 
 import { useCalendarViewMode, useCalendarVisibility } from "./calendarVisibility.ts";
+import { closeCallLobby, useCallLobby } from "./callLobby.ts";
 import type { SavedEmail } from "./savedDrafts.ts";
 import { readStoredText, storeText } from "./storedPreference.ts";
 import { forgetKeptScroll } from "./useKeptScroll.ts";
@@ -28,6 +29,7 @@ function useOpenPlace() {
   const [focusedChatMessage, setFocusedChatMessage] = useState<FocusedChatMessage | null>(null);
   const [activeThreadParentId, setActiveThreadParentId] = useState<string | null>(null);
   const setSection = useCallback((next: NavSection) => {
+    closeCallLobby();
     if (next !== "chats") {
       setFocusedChatMessage(null);
       setActiveThreadParentId(null);
@@ -222,6 +224,7 @@ export function useWorkspaceUiState() {
     ...useOverlayState(),
     ...libraryPlaces,
     openReminder,
+    lobbyCall: useCallLobby(),
     calendarVisibility: useCalendarVisibility(),
     selectedReminderId,
     setSelectedReminderId,

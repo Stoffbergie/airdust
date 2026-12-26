@@ -167,6 +167,10 @@ function buildElectronBuilderConfig(options: {
           "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
         NSRemindersFullAccessUsageDescription:
           "Airdust ticks off, moves and deletes reminders when you do so in Airdust.",
+        NSCameraUsageDescription:
+          "Airdust shows you your own picture before you join a call, once you turn the camera on.",
+        NSMicrophoneUsageDescription:
+          "Airdust shows that your microphone hears you before you join a call, once you turn it on.",
       },
     },
   };

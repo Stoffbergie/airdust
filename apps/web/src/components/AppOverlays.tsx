@@ -4,6 +4,7 @@ import type { ForwardedOriginal } from "../lib/composeHelpers.ts";
 import { useKeepSavedFiles } from "../lib/savedDrafts.ts";
 import type { useAirdustWorkspace } from "../lib/useAirdustWorkspace.ts";
 import type { AttachedFileItem } from "../lib/workspaceTypes.ts";
+import { CallLobby } from "./CallLobby.tsx";
 import { OnboardingOverlay } from "./OnboardingOverlay.tsx";
 import { OverlayScrim } from "./ui/overlay-scrim.tsx";
 import { WorkspaceModals } from "./WorkspaceModals.tsx";
@@ -50,6 +51,12 @@ async function saveEventAndShow(ws: Workspace, input: CalendarEventMutationInput
   return isSaved;
 }
 
+function openChannel(ws: Workspace, channelId: string): void {
+  ws.setActiveChannelId(channelId);
+  ws.setActiveThreadParentId(null);
+  ws.setSection("chats");
+}
+
 function finishOnboardingOverlay(ws: Workspace, section: "inbox" | "agents"): void {
   ws.completeOnboarding();
   ws.setOnboardingDismissed(true);
@@ -62,11 +69,25 @@ function findOpenAccount(ws: Workspace): string | null {
   return ws.section === "inbox" ? (ws.activeMailFolder?.accountId ?? ws.accountFilter) : null;
 }
 
+function OpenCallLobby({ ws }: { readonly ws: Workspace }) {
+  const { lobbyCall, snapshot, nowMs, revision } = ws;
+  if (lobbyCall === null) return null;
+  const fixedNowMs = snapshot?.mode === "local-fixtures" ? nowMs : undefined;
+  return (
+    <CallLobby
+      key={lobbyCall.eventId}
+      call={lobbyCall}
+      fixedNowMs={fixedNowMs}
+      revision={revision}
+    />
+  );
+}
 /** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
 export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   useKeepSavedFiles(ws.snapshot !== null);
   return (
     <>
+      <OpenCallLobby ws={ws} />
       <OverlayScrim />
       <WorkspaceModals
         activeModal={ws.activeModal}
@@ -106,11 +127,7 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
         onDiscardKeptEdit={ws.discardKeptEdit}
         onAnswerInCalendar={ws.openEventInCalendar}
         onJumpTo={ws.navigateTo}
-        onOpenChannel={(id) => {
-          ws.setActiveChannelId(id);
-          ws.setActiveThreadParentId(null);
-          ws.setSection("chats");
-        }}
+        onOpenChannel={(channelId) => openChannel(ws, channelId)}
         onOpenCompose={() => ws.setActiveModal("compose")}
         onStageEmail={(input) => stageComposedEmail(ws, input)}
         onOpenSourceSetup={(src) => {

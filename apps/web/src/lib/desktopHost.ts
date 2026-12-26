@@ -1,7 +1,12 @@
 // @effect-diagnostics globalFetch:off
 import type { Appearance } from "./workspaceTypes.ts";
 
-export type DesktopSystemSettingsPane = "full-disk-access" | "calendars" | "reminders";
+export type DesktopSystemSettingsPane =
+  | "full-disk-access"
+  | "calendars"
+  | "reminders"
+  | "camera"
+  | "microphone";
 export type DesktopIconVariant = "cobalt" | "carbon" | "stone";
 
 export interface DesktopUpdateCheckResult {

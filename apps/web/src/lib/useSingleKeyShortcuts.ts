@@ -49,7 +49,7 @@ export function useSingleKeyShortcuts(enabled: boolean, actions: KeyActions): vo
       const key = event.key.toLowerCase();
       if (!latest.current.enabled || hasModifier(event)) return;
       if (event.repeat && !REPEATABLE_KEYS.has(key)) return;
-      if (document.querySelector('[role="dialog"], [role="menu"]') !== null) return;
+      if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]') !== null) return;
       if (isArrowForFocusedList(key)) return;
       const action = latest.current.actions[key];
       if (action === undefined) return;
