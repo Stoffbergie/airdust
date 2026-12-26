@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { callDaemonRpc } from "@airdust/client-runtime/daemonClient";
 import type { ChannelDetailsView } from "@airdust/contracts";
@@ -35,6 +35,8 @@ export interface OpenConversation {
   readonly hasOlderMessages: boolean;
   readonly loadOlderMessages: () => Promise<void>;
   readonly selectThread: (parentId: string | null) => void;
+  /** Goes to one of its messages and lights it up. */
+  readonly showMessage: (message: FocusedChatMessage) => void;
 }
 
 type InboxFeed = Pick<
@@ -59,6 +61,30 @@ function describeVisit(place: OpenChatPlace, feed: InboxFeed): ChatVisit {
     threadParentId: isChatRow ? feed.rowThreadId : null,
     openedMessage: null,
     reachesBackToMs: isChatRow ? feed.openedMention.at : undefined,
+  };
+}
+
+interface PickedMessage {
+  readonly visitId: string;
+  /** What the visit was opened for by then. Opening it for something else ends the pick. */
+  readonly openedMessage: FocusedChatMessage | null;
+  readonly reachesBackToMs: number | undefined;
+  readonly message: FocusedChatMessage;
+}
+
+/** Keeps the message that was gone to within a conversation, for as long as the visit lasts. */
+function usePickedMessage({ id, openedMessage, reachesBackToMs }: ChatVisit) {
+  const [picked, setPicked] = useState<PickedMessage | null>(null);
+  const isCurrent =
+    picked !== null &&
+    picked.visitId === id &&
+    picked.openedMessage === openedMessage &&
+    picked.reachesBackToMs === reachesBackToMs;
+  if (picked !== null && !isCurrent) setPicked(null);
+  return {
+    pickedMessage: isCurrent ? picked.message : null,
+    pickMessage: (message: FocusedChatMessage) =>
+      setPicked({ visitId: id, openedMessage, reachesBackToMs, message }),
   };
 }
 
@@ -97,7 +123,9 @@ export function useOpenChat(
   options: { readonly feed: InboxFeed; readonly revision: number },
 ): OpenConversation {
   const { feed, revision } = options;
-  const visit = describeVisit(place, feed);
+  const opened = describeVisit(place, feed);
+  const { pickedMessage, pickMessage } = usePickedMessage(opened);
+  const visit = { ...opened, openedMessage: pickedMessage ?? opened.openedMessage };
   const loaded = useChatLoader(visit, revision);
   const rowMessage = useRowMessage(visit, loaded);
   usePickedRowReading(
@@ -107,13 +135,18 @@ export function useOpenChat(
   );
   const isInChats = place.section === "chats";
   const isUnread = feed.selectedInboxItem?.unread === true;
+  const selectThread = isInChats ? place.setActiveThreadParentId : feed.pickRowThread;
   return {
     ...loaded,
     channelId: visit.channelId,
     isOpened: isInChats || (!isUnread && !feed.openedMention.isNewerElsewhere),
     threadParentId: visit.threadParentId,
     isThreadPicked: isInChats || feed.isRowThreadPicked,
-    focusedMessage: isInChats ? place.focusedChatMessage : rowMessage,
-    selectThread: isInChats ? place.setActiveThreadParentId : feed.pickRowThread,
+    focusedMessage: visit.openedMessage ?? rowMessage,
+    selectThread,
+    showMessage: (message) => {
+      pickMessage(message);
+      if (message.threadParentId !== null) selectThread(message.threadParentId);
+    },
   };
 }

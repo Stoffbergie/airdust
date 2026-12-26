@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 
 import { chatDraftKey } from "../lib/chatDelivery.ts";
 import type { ChatHeading } from "../lib/chatHeading.ts";
+import { ChatSpotlightContext, useChatSpotlight } from "../lib/chatSpotlight.ts";
 import { toSentText } from "../lib/draftText.ts";
 import { useOpenedConversation } from "../lib/useConversationReading.ts";
 import { useIsCovered } from "../lib/useIsCovered.ts";
@@ -60,7 +61,7 @@ function useSidePane(props: ConversationPaneProps, conversationRef: RefObject<HT
   const [wantsDetails, setWantsDetails] = useState(false);
   const [place, setPlace] = useState({ channelId, focusedMessage });
   const openThread = resolveOpenThread(conversation);
-  const canShowDetails = openThread === undefined && heading?.isDirectMessage === false;
+  const canShowDetails = openThread === undefined && heading !== undefined;
   const details = wantsDetails && canShowDetails ? conversation.details : null;
   const hasSidePane = details !== null || openThread !== undefined;
   const isCovered = useIsCovered(conversationRef, hasSidePane);
@@ -76,18 +77,23 @@ function ConversationHeader(props: {
   readonly showsDetails: boolean;
   readonly onToggleDetails: () => void;
 }) {
-  const { heading, triage, onOpenSearch } = props.view;
+  const { heading, triage, conversation, onOpenSearch } = props.view;
+  const isMuted = conversation.details?.notify.reach === "nothing";
   return (
-    <ChatHeaderBar heading={heading}>
+    <ChatHeaderBar heading={heading} isMuted={isMuted}>
       {heading !== undefined && (
-        <IconButton label="Search" shortcut="⌘K" onClick={onOpenSearch}>
-          <Search size={17} strokeWidth={1.6} />
-        </IconButton>
-      )}
-      {heading?.isDirectMessage === false && (
-        <IconButton label="Details" isPressed={props.showsDetails} onClick={props.onToggleDetails}>
-          <Info size={17} strokeWidth={1.6} />
-        </IconButton>
+        <>
+          <IconButton label="Search" shortcut="⌘K" onClick={onOpenSearch}>
+            <Search size={17} strokeWidth={1.6} />
+          </IconButton>
+          <IconButton
+            label="Details"
+            isPressed={props.showsDetails}
+            onClick={props.onToggleDetails}
+          >
+            <Info size={17} strokeWidth={1.6} />
+          </IconButton>
+        </>
       )}
       {triage}
     </ChatHeaderBar>
@@ -102,6 +108,7 @@ export function ConversationPane(props: ConversationPaneProps) {
   const conversationRef = useRef<HTMLDivElement>(null);
   const pane = useSidePane(props, conversationRef);
   useOpenedConversation(channelId);
+  const { spotlight, setLookedAt } = useChatSpotlight(conversation.messages, details?.notify.reach);
   const hasThreads = heading?.isDirectMessage === false || heading?.source === "slack";
   const actions: ChatMessageActions = {
     onOpenThread: hasThreads ? selectThread : undefined,
@@ -124,22 +131,24 @@ export function ConversationPane(props: ConversationPaneProps) {
             pane.setWantsDetails(pane.details === null);
           }}
         />
-        <ChatMessagesTimeline
-          channelId={channelId}
-          revision={props.revision}
-          isLoaded={details !== null}
-          isOpened={conversation.isOpened}
-          isCovered={pane.isCovered}
-          messages={conversation.messages}
-          readUpToMs={details?.readUpToMs}
-          lastLooked={details?.lastLooked}
-          focusedMessage={conversation.focusedMessage}
-          actions={actions}
-          hasConversations={props.hasConversations}
-          hasOlderMessages={conversation.hasOlderMessages}
-          onLoadOlder={conversation.loadOlderMessages}
-          onOpenSources={props.onOpenSources}
-        />
+        <ChatSpotlightContext value={spotlight}>
+          <ChatMessagesTimeline
+            channelId={channelId}
+            revision={props.revision}
+            isLoaded={details !== null}
+            isOpened={conversation.isOpened}
+            isCovered={pane.isCovered}
+            messages={conversation.messages}
+            readUpToMs={details?.readUpToMs}
+            lastLooked={details?.lastLooked}
+            focusedMessage={conversation.focusedMessage}
+            actions={actions}
+            hasConversations={props.hasConversations}
+            hasOlderMessages={conversation.hasOlderMessages}
+            onLoadOlder={conversation.loadOlderMessages}
+            onOpenSources={props.onOpenSources}
+          />
+        </ChatSpotlightContext>
         {props.notice}
         {heading !== undefined && (
           <LockedComposerBar
@@ -157,9 +166,14 @@ export function ConversationPane(props: ConversationPaneProps) {
       </div>
       {pane.details !== null && (
         <ChatDetailsInspector
+          key={channelId}
           details={pane.details}
+          isDirectMessage={heading?.isDirectMessage === true}
+          revision={props.revision}
           messageBoxRef={messageBoxRef}
           onOpenChat={props.onOpenChat}
+          onShowMessage={conversation.showMessage}
+          onLookAt={setLookedAt}
           onClose={() => pane.setWantsDetails(false)}
         />
       )}

@@ -1,3 +1,7 @@
+import { Bell } from "lucide-react";
+import { useContext } from "react";
+
+import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
 import type { ChatEntry } from "../lib/workspaceTypes.ts";
 import { ChatDeliveryNote } from "./ChatDeliveryNote.tsx";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
@@ -23,6 +27,21 @@ function describeHeadingPadding(args: {
   return TOOLBAR_PADDING[Number(args.hasLike) + Number(args.hasThread)] ?? "";
 }
 
+/** Shown on a message that comes into the inbox, while that is being chosen. */
+function InboxMark({ msg }: { readonly msg: ChatEntry }) {
+  const { reach } = useContext(ChatSpotlightContext);
+  const comesIn = reach === "everything" || (reach === "mentions" && msg.highlighted);
+  if (!comesIn || msg.isSelf) return null;
+  return (
+    <Bell
+      size={13}
+      strokeWidth={2}
+      aria-hidden="true"
+      className="shrink-0 self-center text-ink-muted transition duration-200 starting:scale-60 starting:opacity-0"
+    />
+  );
+}
+
 function RowHeading(props: {
   readonly msg: ChatEntry;
   readonly time: string;
@@ -36,6 +55,7 @@ function RowHeading(props: {
       <span className="shrink-0 text-[12.5px] text-ink-muted tabular-nums">
         {props.isSending ? "Sending" : props.time}
       </span>
+      <InboxMark msg={msg} />
     </div>
   );
 }
@@ -92,8 +112,13 @@ export function ChatMessageRow(props: {
             size="lg"
           />
         ) : (
-          <span className="block text-center text-[11px] leading-6 text-ink-muted tabular-nums opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-            {msg.time}
+          <span className="relative block text-center text-[11px] leading-6 text-ink-muted tabular-nums">
+            <span className="absolute inset-0 inline-flex items-center justify-center group-focus-within:opacity-0 group-hover:opacity-0">
+              <InboxMark msg={msg} />
+            </span>
+            <span className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+              {msg.time}
+            </span>
           </span>
         )}
       </div>

@@ -17,3 +17,17 @@ export function findChats<Chat extends ChatChannel | DirectMessageThread>(
     return !chat.isRepeated && words.every((word) => text.includes(word));
   });
 }
+
+/** Finds people by how any of their names start, in any order. */
+export function findPeople<Person extends { readonly name: string }>(
+  people: ReadonlyArray<Person>,
+  query: string,
+): ReadonlyArray<Person> {
+  const words = foldText(query.trim())
+    .split(/[\s-]+/)
+    .filter((word) => word.length > 0);
+  return people.filter((person) => {
+    const names = foldText(person.name).split(/[\s-]+/);
+    return words.every((word) => names.some((name) => name.startsWith(word)));
+  });
+}

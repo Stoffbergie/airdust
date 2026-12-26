@@ -1,0 +1,163 @@
+import { MessageCircle } from "lucide-react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+
+import type { ChannelMemberView } from "@airdust/contracts";
+
+import { findPeople } from "../lib/chatSearch.ts";
+import { useRowsInView } from "../lib/useRowsInView.ts";
+import { AvatarBadge } from "./ui/avatar-badge.tsx";
+import { FieldInput } from "./ui/field-row.tsx";
+import { WindowedRows } from "./ui/windowed-rows.tsx";
+
+const MEMBER_ROW_HEIGHT = 42;
+
+function MemberRow(props: {
+  readonly person: ChannelMemberView;
+  readonly onOpenChat: (chatId: string) => void;
+  readonly onLookedAt: (personId: string | undefined) => void;
+  readonly onFocused: () => void;
+}) {
+  const { person, onOpenChat, onLookedAt } = props;
+  const { dmId } = person;
+  const row = {
+    onPointerEnter: () => onLookedAt(person.id),
+    onPointerLeave: () => onLookedAt(undefined),
+    className:
+      "group/member flex h-[42px] w-full shrink-0 items-center gap-3 rounded-[10px] px-2.5 text-left text-[14px] font-medium text-ink",
+  };
+  const face = (
+    <>
+      <AvatarBadge
+        initials={person.initials}
+        tint={person.tint}
+        avatarUrl={person.avatarUrl}
+        presence={person.presence}
+        size="md"
+      />
+      <span className="min-w-0 flex-1 truncate">{person.name}</span>
+    </>
+  );
+  if (person.isSelf || dmId === undefined) {
+    return (
+      <div {...row}>
+        {face}
+        {person.isSelf && <span className="text-[13px] font-normal text-ink-muted">You</span>}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      {...row}
+      aria-label={`Message ${person.name}`}
+      onClick={() => onOpenChat(dmId)}
+      onFocus={props.onFocused}
+      className={`${row.className} cursor-pointer hover:bg-soft`}
+    >
+      {face}
+      <MessageCircle
+        size={15}
+        strokeWidth={1.75}
+        aria-hidden="true"
+        className="shrink-0 text-ink-muted opacity-0 group-hover/member:opacity-100 group-focus-visible/member:opacity-100"
+      />
+    </button>
+  );
+}
+
+/** Follows where a list starts in the pane that scrolls it, as what stands above it grows. */
+function useListTop() {
+  const [top, setTop] = useState(0);
+  const attachList = useCallback((list: HTMLElement | null) => {
+    if (list === null) return undefined;
+    const content = list.closest("[data-pane-content]");
+    const resizes = new ResizeObserver(() => setTop(list.offsetTop));
+    if (content !== null) resizes.observe(content);
+    return () => resizes.disconnect();
+  }, []);
+  return { top, attachList };
+}
+
+function describePlaceholder(isEveryone: boolean, total: number): string {
+  if (isEveryone) return total === 1 ? "1 member" : `Find one of ${String(total)} members`;
+  if (total > 0) return `Find recent writers (${String(total)} members)`;
+  return "Find someone who wrote here";
+}
+
+/** The people in a conversation, found by name. */
+export function ChatMemberFinder(props: {
+  readonly people: ReadonlyArray<ChannelMemberView>;
+  /** False when Teams or Slack did not say who is in it, and only those who wrote are known. */
+  readonly isEveryone: boolean;
+  /** Can be more than the people listed. */
+  readonly total: number;
+  readonly paneRef: RefObject<HTMLElement | null>;
+  readonly onOpenChat: (chatId: string) => void;
+  readonly onLookedAt: (personId: string | undefined) => void;
+}) {
+  const { people, isEveryone, total, onLookedAt } = props;
+  const [query, setQuery] = useState("");
+  const [focusedId, setFocusedId] = useState("");
+  const lookedAtRef = useRef<string | undefined>(undefined);
+  const inView = useRowsInView(props.paneRef);
+  const { top, attachList } = useListTop();
+  const placeholder = describePlaceholder(isEveryone, total);
+  const found = findPeople(people, query);
+  const isSomeoneUnnamed = isEveryone && total > people.length;
+  const handleLookedAt = (personId: string | undefined) => {
+    lookedAtRef.current = personId;
+    onLookedAt(personId);
+  };
+  useEffect(() => {
+    const hovered = lookedAtRef.current;
+    if (hovered !== undefined && !found.some((person) => person.id === hovered)) {
+      lookedAtRef.current = undefined;
+      onLookedAt(undefined);
+    }
+  }, [found, onLookedAt]);
+  return (
+    <div
+      className="flex min-w-0 flex-1 flex-wrap gap-2"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.nativeEvent.isComposing || query.length === 0) return;
+        event.preventDefault();
+        setQuery("");
+      }}
+    >
+      <FieldInput
+        aria-label={placeholder}
+        placeholder={placeholder}
+        autoComplete="off"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <div ref={attachList} className="-mx-2.5 basis-full">
+        <WindowedRows
+          count={found.length}
+          rowHeight={MEMBER_ROW_HEIGHT}
+          top={top}
+          inView={inView}
+          kept={[found.findIndex((person) => person.id === focusedId)]}
+        >
+          {(index) => {
+            const person = found[index]!;
+            return (
+              <MemberRow
+                key={person.id}
+                person={person}
+                onOpenChat={props.onOpenChat}
+                onLookedAt={handleLookedAt}
+                onFocused={() => setFocusedId(person.id)}
+              />
+            );
+          }}
+        </WindowedRows>
+        {found.length === 0 && (
+          <p className="p-2.5 text-[14px] text-ink-muted">
+            {isSomeoneUnnamed ? "Not every name is known yet." : "Nobody by that name"}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

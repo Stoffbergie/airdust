@@ -1,3 +1,6 @@
+import { type ReactNode, useContext } from "react";
+
+import { ChatSpotlightContext } from "../lib/chatSpotlight.ts";
 import type { UnreadStart } from "../lib/useFirstUnread.ts";
 import type { ChatEntry, FocusedChatMessage } from "../lib/workspaceTypes.ts";
 import { ChatDividerLine } from "./ChatDividerLine.tsx";
@@ -34,6 +37,21 @@ function describeStart(props: ChatMessageListProps, index: number) {
   };
 }
 
+/** Steps back while someone else is pointed out. */
+function SpotlitMessage(props: { readonly msg: ChatEntry; readonly children: ReactNode }) {
+  const { msg, children } = props;
+  const { personId } = useContext(ChatSpotlightContext);
+  const isDimmed = personId !== undefined && msg.authorId !== personId;
+  return (
+    <div
+      data-chat-message={msg.id}
+      className={`transition-opacity duration-[180ms] ${isDimmed ? "opacity-[0.58]" : ""}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 /**
  * Messages of a conversation or thread, with a line where another day or the unread ones start. The
  * first day has no line, so its messages say the day beside their time.
@@ -55,7 +73,7 @@ export function ChatMessageList(props: ChatMessageListProps) {
             note={lastLooked === undefined ? undefined : `Last looked ${lastLooked}`}
           />
         )}
-        <div data-chat-message={msg.id}>
+        <SpotlitMessage msg={msg}>
           <ChatMessageRow
             msg={msg}
             time={needsDay && msg.dayLabel !== "Today" ? `${msg.dayLabel}, ${msg.time}` : msg.time}
@@ -64,7 +82,7 @@ export function ChatMessageList(props: ChatMessageListProps) {
             litKey={msg.id === litId ? (props.litCount ?? 0) : undefined}
             actions={props.actions}
           />
-        </div>
+        </SpotlitMessage>
       </div>
     );
   });
