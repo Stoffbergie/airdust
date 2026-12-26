@@ -39,7 +39,7 @@ export function MailSignature(props: {
           className={
             isLeftOut
               ? "mt-3 cursor-pointer text-[12.5px] text-ink-muted hover:text-ink"
-              : "mt-4 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink-muted hover:bg-surface-selected hover:text-ink"
+              : "mt-0.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-ink-muted hover:bg-surface-selected hover:text-ink"
           }
         >
           {isLeftOut ? label : <X size={13} strokeWidth={2} />}
