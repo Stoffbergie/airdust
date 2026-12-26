@@ -44,12 +44,8 @@ interface StagedMail {
   readonly sendsAt?: number;
 }
 
-function describeStagedMail(
-  { isOffline }: WorkspaceActionContext,
-  state: string,
-  queuedText: string,
-): string {
-  if (state === "pending_undo") return isOffline ? WAITING_FOR_NETWORK : queuedText;
+function describeStagedMail({ state, sendsAt }: StagedMail, queuedText: string): string {
+  if (state === "pending_undo") return sendsAt === undefined ? WAITING_FOR_NETWORK : queuedText;
   if (state === "staged_no_send") return NOT_SENT_LABEL;
   return describeHeldMail(state) ?? "This is already being sent or has been sent";
 }
@@ -158,7 +154,7 @@ async function runStageMailReply(
   try {
     const res = await callDaemonRpc<StagedMail>("mail.stageReply", { ...input });
     void ctx.refreshSnapshot().then(() => reloadMailDetail(ctx, input.inboxId));
-    toast(describeStagedMail(ctx, res.state, "Reply queued to send"), {
+    toast(describeStagedMail(res, "Reply queued to send"), {
       ...undoTime(res.sendsAt),
       action: {
         label: "Cancel",
@@ -181,7 +177,7 @@ async function runStageNewMail(
   try {
     const res = await callDaemonRpc<StagedMail>("mail.stageNew", { ...input });
     void ctx.refreshSnapshot();
-    toast(describeStagedMail(ctx, res.state, "Email queued to send"), {
+    toast(describeStagedMail(res, "Email queued to send"), {
       ...undoTime(res.sendsAt),
       action: {
         label: "Cancel",
@@ -262,7 +258,7 @@ function createDraftActions(ctx: WorkspaceActionContext) {
           return true;
         }
         const leaving = ctx.leaveList(inboxId);
-        toast(describeApproval(res.sendsAt, ctx.isOffline), {
+        toast(describeApproval(res.state, res.sendsAt), {
           ...undoTime(res.sendsAt),
           action: {
             label: "Undo",

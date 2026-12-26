@@ -69,7 +69,7 @@ export class WritebackCoordinator {
       const before = this.store.revision;
       reconcileUncertainMailOutbox(this.store, hasSentCopyByMessageId);
       if (this.store.allowSend) {
-        await dispatchPendingOutbox(this.store, {
+        const { hasMore } = await dispatchPendingOutbox(this.store, {
           mode: this.mode,
           dataDir: this.dataDir,
           runner: this.mailRunner,
@@ -78,6 +78,7 @@ export class WritebackCoordinator {
           checkMail: this.mailAnswerCheck.check,
           isOffline: () => this.connectivity.isOffline(),
         });
+        this.outboxAskedAgain ||= hasMore;
       }
       if (this.store.revision !== before && !this.closed) {
         this.onNotify();

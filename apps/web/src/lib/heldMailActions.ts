@@ -186,7 +186,7 @@ export function createHeldMailActions(
         }>("outbox.send", { outboxId });
         if (res.state === "confirmed") toast("This was already sent");
         else {
-          toast(ctx.isOffline ? WAITING_FOR_NETWORK : "Queued to send", {
+          toast(res.sendsAt === undefined ? WAITING_FOR_NETWORK : "Queued to send", {
             ...undoTime(res.sendsAt),
             action: { label: "Cancel", onAction: () => void cancelQueued(inboxId, outboxId) },
           });

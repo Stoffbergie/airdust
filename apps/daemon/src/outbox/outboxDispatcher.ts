@@ -263,9 +263,11 @@ export async function dispatchPendingOutbox(
   readonly confirmed: number;
   readonly failed: number;
   readonly uncertain: number;
+  /** Whether more can go out at once. Never when nothing could be reached. */
+  readonly hasMore: boolean;
 }> {
   if (options.mode !== "live") {
-    return { claimed: 0, confirmed: 0, failed: 0, uncertain: 0 };
+    return { claimed: 0, confirmed: 0, failed: 0, uncertain: 0, hasMore: false };
   }
   let claimed = 0;
   let confirmed = 0;
@@ -291,7 +293,8 @@ export async function dispatchPendingOutbox(
     else if (status === "failed") failed += 1;
     else uncertain += 1;
   }
-  return { claimed, confirmed, failed, uncertain };
+  const hasMore = claimed === MAX_BATCH_PER_TICK && claimed > unreachedAccountIds.size;
+  return { claimed, confirmed, failed, uncertain, hasMore };
 }
 
 /** Reconciles `uncertain` mail outbox rows to `confirmed` if Sent contains their stamped Message-ID. */

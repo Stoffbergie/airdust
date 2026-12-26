@@ -13,7 +13,11 @@ import { listMailFolderRpc, optStr, resolveMailAccount, str } from "./rpcHelpers
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
-function reportStaged(ctx: DaemonRpcContext, staged: ReturnType<typeof sendOnce>): unknown {
+/** Has a message that was just queued go out, and answers when that is, if it is known. */
+export function reportStaged(
+  ctx: DaemonRpcContext,
+  staged: { readonly outboxId: string; readonly state: string },
+): unknown {
   ctx.onOutboxStaged?.();
   ctx.onMutate();
   return { ...staged, sendsAt: readSendsAt(ctx.store, staged.outboxId) };

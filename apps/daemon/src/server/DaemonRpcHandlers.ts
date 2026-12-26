@@ -22,7 +22,7 @@ import { CALENDAR_RPC_HANDLERS } from "./calendarRpcHandlers.ts";
 import { CHAT_RPC_HANDLERS } from "./chatRpcHandlers.ts";
 import type { Connectivity } from "./Connectivity.ts";
 import { INBOX_TRIAGE_RPC_HANDLERS } from "./inboxTriageRpcHandlers.ts";
-import { MAIL_RPC_HANDLERS } from "./mailRpcHandlers.ts";
+import { MAIL_RPC_HANDLERS, reportStaged } from "./mailRpcHandlers.ts";
 import type { MailTriageWriteback } from "./MailTriageWriteback.ts";
 import { OPEN_ITEM_RPC_HANDLERS } from "./openItemRpcHandlers.ts";
 import { REMINDER_RPC_HANDLERS } from "./reminderRpcHandlers.ts";
@@ -107,9 +107,8 @@ const RPC_TABLE: Record<string, RpcHandler> = {
     if (shownText !== undefined && hasDraftChanged(ctx.store, inboxId, shownText)) {
       return { state: "changed" };
     }
-    const res = stageApproveAgentDraft(ctx.store, inboxId) ?? null;
-    if (res !== null) ctx.onOutboxStaged?.();
-    return mutate(ctx, res);
+    const res = stageApproveAgentDraft(ctx.store, inboxId);
+    return res === undefined ? mutate(ctx, null) : reportStaged(ctx, res);
   },
   "drafts.createLocal": (ctx, p) => {
     const acc = resolveMailAccount(ctx.store, p);
