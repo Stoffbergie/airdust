@@ -31,6 +31,8 @@ const LOCAL_EVENT_PREFIX = "ev-local-";
 const FAILURE_MESSAGES: Record<string, string> = {
   calendar_permission_denied:
     "macOS does not let Airdust use your calendar. Allow it in System Settings, under Privacy & Security, Calendars.",
+  calendar_access_not_asked:
+    "Airdust does not have access to your calendar yet. Click Allow Calendar Access in Settings to turn it on.",
   calendar_not_writable: "This calendar is gone or cannot be changed",
   event_not_found: "This event is no longer in Apple Calendar",
   calendar_helper_timeout:

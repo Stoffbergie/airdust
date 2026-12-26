@@ -14,6 +14,7 @@ interface OnboardingPermissionsPanelProps {
   readonly permissions: SystemPermissionsState;
   readonly fromSettings?: boolean | undefined;
   readonly onRecheckPermissions: () => Promise<void>;
+  readonly onAskForCalendar: () => Promise<void>;
   readonly onContinue: () => void;
   readonly onSkip: () => void;
 }
@@ -46,7 +47,7 @@ function PermissionsListCard(props: {
   readonly fdaGranted: boolean;
   readonly calGranted: boolean;
   readonly desktop: boolean;
-  readonly onRecheck: () => void;
+  readonly onAskForCalendar: () => void;
 }) {
   return (
     <div className="mb-4 overflow-hidden rounded-[11px] border border-hairline-strong bg-surface-subtle">
@@ -103,7 +104,7 @@ function PermissionsListCard(props: {
         </div>
         {!props.calGranted && (
           <div className="mt-3 flex flex-wrap items-center gap-2 pl-[26px]">
-            <ActionButton tone="secondary" size="sm" onClick={props.onRecheck}>
+            <ActionButton tone="secondary" size="sm" onClick={props.onAskForCalendar}>
               Allow Calendar Access
             </ActionButton>
             <ActionButton
@@ -125,6 +126,7 @@ export function OnboardingPermissionsPanel({
   permissions,
   fromSettings = false,
   onRecheckPermissions,
+  onAskForCalendar,
   onContinue,
   onSkip,
 }: OnboardingPermissionsPanelProps) {
@@ -166,7 +168,7 @@ export function OnboardingPermissionsPanel({
         fdaGranted={fdaGranted}
         calGranted={calGranted}
         desktop={isDesktopHost()}
-        onRecheck={() => void handleRecheck()}
+        onAskForCalendar={() => void onAskForCalendar()}
       />
 
       <div className="flex items-center justify-between text-[12px] text-ink-muted">

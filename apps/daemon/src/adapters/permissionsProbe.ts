@@ -43,13 +43,16 @@ export function probeFullDiskAccess(
 export function resolveCalendarPermission(
   mode: "live" | "local-fixtures",
   accounts: ReadonlyArray<AccountSummary>,
-  lastEventKitStatus: "unknown" | "granted" | "denied",
+  lastEventKitStatus: "unknown" | "granted" | "denied" | "not_asked",
 ): SystemPermissionsState["calendar"] {
   if (mode !== "live" || process.platform !== "darwin") {
     return "not_applicable";
   }
   if (lastEventKitStatus === "denied") {
     return "denied";
+  }
+  if (lastEventKitStatus === "not_asked") {
+    return "unknown";
   }
   if (lastEventKitStatus === "granted" || accounts.some((a) => a.source === "calendar")) {
     return "granted";

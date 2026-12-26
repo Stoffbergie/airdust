@@ -37,7 +37,7 @@ const MINUTE_MS = 60_000;
 
 /** What the live sync engine currently knows, projected into the snapshot. */
 export interface LiveSyncState {
-  readonly eventKitStatus: "unknown" | "granted" | "denied";
+  readonly eventKitStatus: "unknown" | "granted" | "denied" | "not_asked";
   readonly firstSyncPending: boolean;
   readonly failingSources: ReadonlyArray<ConfiguredSourceId>;
 }
@@ -212,6 +212,7 @@ export function queryWorkspaceSnapshot(
       accounts: accounts.filter((account) => account.id !== OWN_NOTES_ACCOUNT_ID),
       mode,
       permissions,
+      calendarStatus: liveSync?.eventKitStatus ?? "unknown",
       failingSources: liveSync?.failingSources ?? [],
       liveNoteFolders: new Set(notes.filter((n) => !n.isOwn).map((n) => n.folderName)).size,
       liveReminderLists: new Set(reminders.map((r) => r.listName)).size,

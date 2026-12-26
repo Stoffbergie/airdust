@@ -39,7 +39,7 @@ export async function runRpcWithToast(
 
 let runningRecheck: Promise<void> | undefined;
 
-/** Shares one recheck between everyone who asks, because it stays open while macOS asks for access. */
+/** Shares one recheck between everyone who asks, because it takes a moment. */
 function recheckPermissions(ctx: WorkspaceActionContext): Promise<void> {
   runningRecheck ??= callDaemonRpc("system.recheckPermissions", {})
     .then(() => ctx.refreshSnapshot())
@@ -48,6 +48,19 @@ function recheckPermissions(ctx: WorkspaceActionContext): Promise<void> {
       runningRecheck = undefined;
     });
   return runningRecheck;
+}
+
+let runningCalendarAsk: Promise<void> | undefined;
+
+/** Lets macOS ask for access to the calendar. Only for somebody who chose to allow it. */
+function askForCalendarAccess(ctx: WorkspaceActionContext): Promise<void> {
+  runningCalendarAsk ??= callDaemonRpc("calendar.askForAccess", {})
+    .then(() => ctx.refreshSnapshot())
+    .catch((err: unknown) => toastRpcError(err, "macOS could not ask for your calendar"))
+    .finally(() => {
+      runningCalendarAsk = undefined;
+    });
+  return runningCalendarAsk;
 }
 
 /** A question to the organiser of a meeting for another time, as the person wrote it. */
@@ -168,6 +181,7 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
       });
     },
     recheckPermissions: () => recheckPermissions(ctx),
+    askForCalendarAccess: () => askForCalendarAccess(ctx),
     completeOnboarding: () => {
       void runRpcWithToast(ctx, { method: "system.completeOnboarding", params: {} });
     },
