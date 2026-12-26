@@ -1,0 +1,57 @@
+import type { ReminderOriginView } from "@airdust/contracts";
+
+import type { ShownClock } from "./reminderLabels.ts";
+import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
+import type { ReminderSummaryView } from "./workspaceTypes.ts";
+
+type Workspace = ReturnType<typeof useAirdustWorkspace>;
+
+/** What a person can do with the small steps of a reminder. */
+export interface ReminderStepActions {
+  readonly onAddStep: (reminderId: string, title: string) => Promise<boolean>;
+  readonly onTickStep: (stepId: string, isDone: boolean) => Promise<boolean>;
+  readonly onRemoveStep: (stepId: string) => void;
+  /** Resolves once everything changed so far is in what the workspace shows. */
+  readonly whenCurrent: () => Promise<void>;
+}
+
+/** What the workspace offers for every reminder, wherever it is shown. */
+export interface ReminderTools extends ReminderStepActions {
+  readonly clock: ShownClock;
+  /** Goes up whenever the workspace has loaded something newer. */
+  readonly revision: number;
+  readonly isChangeAllowed: boolean;
+  readonly onAllowChanges: () => Promise<boolean>;
+  readonly onRefresh: () => Promise<void>;
+  readonly onFlag: (reminderId: string, isFlagged: boolean) => Promise<boolean>;
+  readonly onOpenInReminders?: ((reminder: ReminderSummaryView) => void) | undefined;
+  readonly onOpenOrigin: (origin: ReminderOriginView) => void;
+}
+
+function openReminderOrigin(ws: Workspace, origin: ReminderOriginView): void {
+  const { source, targetId, channelId, threadParentId } = origin;
+  if (source === "notes") {
+    ws.setOpenNoteId(targetId.replace(/^item-/, ""));
+    ws.setSection("notes");
+    return;
+  }
+  ws.navigateTo(source === "mail" ? "inbox" : "chats", targetId, channelId, threadParentId);
+}
+
+/** Everything a reminder on screen needs from the workspace. */
+export function toReminderTools(ws: Workspace): ReminderTools {
+  return {
+    clock: { nowMs: ws.nowMs, useUtc: ws.snapshot?.mode === "local-fixtures" },
+    revision: ws.revision,
+    isChangeAllowed: ws.snapshot?.allowReminderChanges === true,
+    onAllowChanges: () => ws.setSafetyMode({ allowReminderChanges: true }),
+    onRefresh: ws.refreshSnapshot,
+    whenCurrent: ws.whenSnapshotCurrent,
+    onFlag: ws.flagReminder,
+    onOpenInReminders: ws.snapshot?.mode === "local-fixtures" ? undefined : ws.openInReminders,
+    onAddStep: ws.addReminderStep,
+    onTickStep: ws.tickReminderStep,
+    onRemoveStep: ws.removeReminderStep,
+    onOpenOrigin: (origin) => openReminderOrigin(ws, origin),
+  };
+}

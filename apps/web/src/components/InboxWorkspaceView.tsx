@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { findChatHeading } from "../lib/chatHeading.ts";
 import { toSentText } from "../lib/draftText.ts";
@@ -28,7 +30,7 @@ import { KnowledgeDetailPane } from "./KnowledgeDetailPane.tsx";
 import { MailDetailPane } from "./MailDetailPane.tsx";
 import type { AskActions } from "./MeetingDayLine.tsx";
 import { MeetingPane } from "./MeetingPane.tsx";
-import { ReminderInboxDetailPane } from "./ReminderInboxDetailPane.tsx";
+import type { OpenedReminder } from "./RemindersSection.tsx";
 
 interface InboxWorkspaceViewProps {
   readonly folderLabel: string | null;
@@ -36,6 +38,7 @@ interface InboxWorkspaceViewProps {
   readonly items: ReadonlyArray<InboxItem>;
   readonly selectedItem: InboxItem | null;
   readonly openedMention: OpenedMention;
+  readonly renderReminder: (opened: OpenedReminder) => ReactNode;
   readonly selectedKnowledgeItem?: SelectedKnowledgeItem | undefined;
   readonly mailFolder?: OpenMailFolder | undefined;
   readonly mailDetail: MailThreadDetail | null;
@@ -157,7 +160,13 @@ function NothingSelectedPane(props: InboxWorkspaceViewProps) {
 function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
   const { selectedItem, selectedKnowledgeItem = null } = props;
   if (selectedKnowledgeItem !== null) {
-    return <KnowledgeDetailPane item={selectedKnowledgeItem} revision={props.revision} />;
+    return (
+      <KnowledgeDetailPane
+        item={selectedKnowledgeItem}
+        revision={props.revision}
+        renderReminder={props.renderReminder}
+      />
+    );
   }
   if (selectedItem === null) return <NothingSelectedPane {...props} />;
   if (selectedItem.kind === "mail") {
@@ -229,7 +238,7 @@ function ActiveInboxDetailPane(props: InboxWorkspaceViewProps) {
       />
     );
   }
-  return <ReminderInboxDetailPane {...props} item={selectedItem} />;
+  return props.renderReminder({ inboxItem: selectedItem });
 }
 
 /** Unified Inbox two-pane view wiring live mail, chat, calendar RSVP, and agent drafts. */

@@ -1,0 +1,163 @@
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+
+import { describeReminder, type ShownClock } from "../lib/reminderLabels.ts";
+import { focusRow, readRowFocus, type RowFocus, showRow } from "../lib/reminderRowFocus.ts";
+import { showPicked, useKeptScroll } from "../lib/useKeptScroll.ts";
+import { useRowsInView } from "../lib/useRowsInView.ts";
+import { useSteadyCallback } from "../lib/useSteadyCallback.ts";
+import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
+import { ListHeaderBar } from "./ListHeaderBar.tsx";
+import { REMINDER_ROW_HEIGHT, ReminderRow } from "./ReminderRow.tsx";
+import { ROW_GAP, WindowedRows } from "./ui/windowed-rows.tsx";
+
+interface ReminderListPaneProps {
+  /** The names of the lists to choose from, with the one for all of them first. */
+  readonly lists: ReadonlyArray<string>;
+  readonly pickedList: string;
+  readonly toDo: ReadonlyArray<ReminderSummaryView>;
+  readonly done: ReadonlyArray<ReminderSummaryView>;
+  readonly isDoneShown: boolean;
+  readonly openId: string | undefined;
+  readonly clock: ShownClock;
+  readonly onPickList: (list: string) => void;
+  readonly onToggleDone: () => void;
+  readonly onOpen: (reminderId: string) => void;
+  readonly onTick: (reminder: ReminderSummaryView, isDone: boolean) => void;
+  readonly onOpenSearch: () => void;
+  readonly onOpenCompose: () => void;
+}
+
+function ListChoice(props: Pick<ReminderListPaneProps, "lists" | "pickedList" | "onPickList">) {
+  return (
+    <div ref={showPicked} className="flex shrink-0 gap-1 overflow-x-auto px-3 pt-2 pb-1">
+      {props.lists.map((name) => (
+        <button
+          key={name}
+          type="button"
+          aria-current={props.pickedList === name}
+          onClick={() => props.onPickList(name)}
+          className={`shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[12.5px] leading-[18px] font-medium ${
+            props.pickedList === name
+              ? "bg-surface-selected text-ink"
+              : "text-ink-muted hover:bg-surface-hover hover:text-ink"
+          }`}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const LIST_PADDING = 4;
+const NOTHING_HEIGHT = 37;
+const DONE_BUTTON_SPACE = 42;
+
+/** Where the done reminders start, in pixels from the top of the list. */
+function measureDoneTop(toDoCount: number): number {
+  const toDoHeight = toDoCount * (REMINDER_ROW_HEIGHT + ROW_GAP) - ROW_GAP;
+  return LIST_PADDING + (toDoCount === 0 ? NOTHING_HEIGHT : toDoHeight) + DONE_BUTTON_SPACE;
+}
+
+function useReminderScroll({ toDo, done, isDoneShown }: ReminderListPaneProps) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const keepScroll = useKeptScroll("reminders", (reminderId) => {
+    const rowStep = REMINDER_ROW_HEIGHT + ROW_GAP;
+    const toDoIndex = toDo.findIndex(({ id }) => id === reminderId);
+    if (toDoIndex !== -1) return LIST_PADDING + toDoIndex * rowStep;
+    const doneIndex = isDoneShown ? done.findIndex(({ id }) => id === reminderId) : -1;
+    return doneIndex === -1 ? undefined : measureDoneTop(toDo.length) + doneIndex * rowStep;
+  });
+  const attachList = useCallback(
+    (list: HTMLDivElement) => {
+      listRef.current = list;
+      return keepScroll(list);
+    },
+    [keepScroll],
+  );
+  return { listRef, attachList, inView: useRowsInView(listRef) };
+}
+
+/**
+ * Remembers what has focus, and gives it back when its row moves to the other group. The list
+ * follows someone who uses the keyboard and stays put for someone who uses the mouse.
+ */
+function useRowFocus(listRef: RefObject<HTMLDivElement | null>) {
+  const [focused, setFocused] = useState<RowFocus>();
+  useLayoutEffect(() => {
+    if (focused === undefined || document.activeElement !== document.body) return;
+    const list = listRef.current;
+    if (list === null) return;
+    const part = focusRow(list, focused);
+    if (part?.matches(":focus-visible")) showRow(list, focused.rowId);
+  });
+  return { focused, setFocused };
+}
+
+/** The reminders to do, with the ones that are done under a button. */
+export function ReminderListPane(props: ReminderListPaneProps) {
+  const { toDo, done, isDoneShown } = props;
+  const { listRef, attachList, inView } = useReminderScroll(props);
+  const { focused, setFocused } = useRowFocus(listRef);
+  const openRow = useSteadyCallback(props.onOpen);
+  const tickRow = useSteadyCallback(props.onTick);
+  const renderRows = (reminders: ReadonlyArray<ReminderSummaryView>, top: number) => {
+    const openIndex = reminders.findIndex(({ id }) => id === props.openId);
+    const focusedIndex = reminders.findIndex(({ id }) => id === focused?.rowId);
+    return (
+      <WindowedRows
+        count={reminders.length}
+        rowHeight={REMINDER_ROW_HEIGHT}
+        top={top}
+        inView={inView}
+        kept={[openIndex - 1, openIndex, openIndex + 1, focusedIndex]}
+      >
+        {(index) => {
+          const reminder = reminders[index]!;
+          return (
+            <ReminderRow
+              key={reminder.id}
+              reminder={reminder}
+              isOpen={reminder.id === props.openId}
+              detail={describeReminder(reminder, props.clock)}
+              onOpen={openRow}
+              onTick={tickRow}
+            />
+          );
+        }}
+      </WindowedRows>
+    );
+  };
+  return (
+    <section className="airdust-sheet-list flex min-w-0 flex-col overflow-hidden">
+      <ListHeaderBar
+        title="Reminders"
+        onOpenSearch={props.onOpenSearch}
+        onOpenCompose={props.onOpenCompose}
+      />
+      {props.lists.length > 2 && <ListChoice {...props} />}
+      <div
+        ref={attachList}
+        onFocus={(event) => setFocused(readRowFocus(event.target))}
+        onBlur={() => setFocused(undefined)}
+        className="flex flex-1 flex-col overflow-y-auto px-2 py-1"
+      >
+        {renderRows(toDo, LIST_PADDING)}
+        {toDo.length === 0 && (
+          <p className="px-3 py-[9px] text-[13px] leading-[19px] text-ink-muted">Nothing to do</p>
+        )}
+        {done.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={isDoneShown}
+            onClick={props.onToggleDone}
+            className="mt-2.5 mb-1 ml-1 h-7 shrink-0 cursor-pointer self-start rounded-[7px] px-2 text-[12.5px] leading-[18px] font-medium text-ink-muted hover:text-ink"
+          >
+            {isDoneShown ? "Hide completed" : "Show completed"}
+          </button>
+        )}
+        {isDoneShown && renderRows(done, measureDoneTop(toDo.length))}
+      </div>
+    </section>
+  );
+}

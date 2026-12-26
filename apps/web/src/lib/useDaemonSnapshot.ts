@@ -32,6 +32,17 @@ interface RevisionLoaderOptions {
   readonly onFailed: (error: unknown) => void;
 }
 
+function createWaitingList() {
+  let waiting: Array<() => void> = [];
+  return {
+    wait: () => new Promise<void>((resolve) => waiting.push(resolve)),
+    release: () => {
+      for (const resolve of waiting) resolve();
+      waiting = [];
+    },
+  };
+}
+
 /** Loads until the held data is at least as new as every revision the daemon has reported. */
 function createRevisionLoader({ load, onLoaded, onFailed }: RevisionLoaderOptions) {
   let generation = 0;
@@ -40,7 +51,9 @@ function createRevisionLoader({ load, onLoaded, onFailed }: RevisionLoaderOption
   let running: Promise<void> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let isRetry = false;
+  const waitingForCurrent = createWaitingList();
 
+  const isBehind = () => heldRevision < wantedRevision;
   const loadOnce = async (startedIn: number): Promise<boolean> => {
     const wantedAtStart = wantedRevision;
     try {
@@ -51,6 +64,7 @@ function createRevisionLoader({ load, onLoaded, onFailed }: RevisionLoaderOption
       const daemonRestarted = revision < wantedAtStart;
       if (daemonRestarted) wantedRevision = revision;
       onLoaded(held);
+      if (!isBehind()) waitingForCurrent.release();
       return true;
     } catch (err) {
       if (generation !== startedIn) return false;
@@ -61,13 +75,12 @@ function createRevisionLoader({ load, onLoaded, onFailed }: RevisionLoaderOption
     }
   };
   const catchUp = async (startedIn: number) => {
-    const isBehind = () => heldRevision < wantedRevision;
     let loaded = true;
     while (loaded && isBehind()) loaded = await loadOnce(startedIn);
     if (generation === startedIn) running = null;
   };
   const start = () => {
-    if (running !== null || heldRevision >= wantedRevision) return;
+    if (running !== null || !isBehind()) return;
     clearTimeout(retryTimer);
     running = catchUp(generation);
   };
@@ -89,6 +102,8 @@ function createRevisionLoader({ load, onLoaded, onFailed }: RevisionLoaderOption
     },
     abandonLoads,
     settled: () => running ?? Promise.resolve(),
+    /** Resolves once everything the daemon has reported is held, however often a load fails. */
+    whenCurrent: () => (isBehind() ? waitingForCurrent.wait() : Promise.resolve()),
   };
 }
 
@@ -187,5 +202,6 @@ export function useDaemonSnapshot() {
     connectionLost,
     loadError,
     refreshSnapshot: loader.settled,
+    whenSnapshotCurrent: loader.whenCurrent,
   };
 }

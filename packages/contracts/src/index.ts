@@ -99,6 +99,7 @@ export {
   FailedReminderRemoval,
   ReminderOriginView,
   ReminderStepView,
+  ReminderChangeResult,
   ReminderSummaryView,
   SafetySwitches,
   SystemPermissionsState,

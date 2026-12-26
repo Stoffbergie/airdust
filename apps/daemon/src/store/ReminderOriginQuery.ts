@@ -21,6 +21,7 @@ import { queryOwnMailAddresses } from "./ownMail.ts";
 import { sqlAll, sqlGet } from "./queryRows.ts";
 import { findMessageLink, type LinkedMessage } from "./reminderLinks.ts";
 import { buildVisibleItemCondition, resolveSearchTargetId } from "./SearchEntityQueries.ts";
+import { readDeletedCheck } from "./SearchMailQuery.ts";
 import { IS_SWITCHED_ON_SQL } from "./SnapshotExtrasQuery.ts";
 import type { ReminderLink } from "./storedReminderLinks.ts";
 
@@ -99,14 +100,14 @@ function toFolderOrigin(db: DatabaseSync, env: MailEnvelopeRecord): ReminderOrig
     initials,
     tint: tint as AvatarTint,
     sentAt: env.dateReceivedMs,
-    text: env.summary,
+    text: env.summary || (body.paragraphs[0] ?? ""),
     attachments: (body.parsedAttachments ?? []).filter((file) => !file.isInline),
   };
 }
 
 /**
- * Finds a mail that Airdust does not keep in Apple Mail, outside its trash, junk and drafts. The
- * newest one, when several have the same Message-ID.
+ * Finds a mail that Airdust does not keep in Apple Mail, outside its trash, junk and drafts and the
+ * conversations deleted in Airdust. The newest one, when several have the same Message-ID.
  */
 function readFolderOrigin(
   db: DatabaseSync,
@@ -115,8 +116,9 @@ function readFolderOrigin(
 ): ReminderOriginView | undefined {
   const accounts = sqlAll<{ readonly id: string }>(db, `SELECT id FROM accounts WHERE enabled = 1`);
   const enabled = new Set(accounts.map(({ id }) => id));
+  const isDeleted = readDeletedCheck({ db });
   const env = readMailByMessageId(messageId)
-    .filter((candidate) => enabled.has(candidate.accountId) && isMeant(candidate))
+    .filter((mail) => enabled.has(mail.accountId) && isMeant(mail) && !isDeleted(mail))
     .toSorted((a, b) => b.dateReceivedMs - a.dateReceivedMs)
     .at(0);
   return env === undefined ? undefined : toFolderOrigin(db, env);

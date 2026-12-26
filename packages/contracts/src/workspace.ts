@@ -55,6 +55,22 @@ export const ReminderSummaryView = Schema.Struct({
 });
 export type ReminderSummaryView = typeof ReminderSummaryView.Type;
 
+/**
+ * What Apple Reminders did with a change. Without `readBack` it does not show the change yet.
+ * `removed` is a reminder the person deleted in the meantime.
+ */
+export const ReminderChangeResult = Schema.Struct({
+  state: Schema.Literals(["changed", "needs_access", "removed"]),
+  readBack: Schema.optional(
+    Schema.Struct({
+      isCompleted: Schema.Boolean,
+      dueAt: Schema.optional(Schema.Number),
+      isAllDay: Schema.Boolean,
+    }),
+  ),
+});
+export type ReminderChangeResult = typeof ReminderChangeResult.Type;
+
 /** A reminder that came back because Apple Reminders did not delete it. */
 export const FailedReminderRemoval = Schema.Struct({
   title: Schema.String,

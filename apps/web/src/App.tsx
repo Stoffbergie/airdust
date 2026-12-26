@@ -4,7 +4,7 @@ import { CalendarAgendaView } from "./components/CalendarAgendaView.tsx";
 import { ChatStreamView } from "./components/ChatStreamView.tsx";
 import { InboxWorkspaceView } from "./components/InboxWorkspaceView.tsx";
 import { NotesLibraryView } from "./components/NotesLibraryView.tsx";
-import { RemindersView } from "./components/RemindersView.tsx";
+import { RemindersSection } from "./components/RemindersSection.tsx";
 import { ToastHost } from "./components/ui/toast-host.tsx";
 import { UnsentMailModal } from "./components/UnsentMailModal.tsx";
 import { WorkspaceNotice } from "./components/WorkspaceNotice.tsx";
@@ -35,6 +35,7 @@ function InboxSectionView({ ws }: { readonly ws: Workspace }) {
       items={ws.visibleInboxItems}
       selectedItem={ws.selectedInboxItem}
       openedMention={ws.openedMention}
+      renderReminder={(opened) => <RemindersSection ws={ws} only={opened} />}
       selectedKnowledgeItem={ws.selectedKnowledgeItem}
       mailFolder={ws.mailFolder}
       mailDetail={ws.mailDetail}
@@ -197,17 +198,7 @@ function ActiveWorkspacePane({ ws }: { readonly ws: Workspace }) {
     );
   }
   if (ws.section === "reminders") {
-    return (
-      <RemindersView
-        reminders={ws.reminders}
-        place={ws.remindersPlace}
-        onChangePlace={ws.changeRemindersPlace}
-        selectedReminderId={ws.selectedReminderId}
-        onSelectReminder={ws.setSelectedReminderId}
-        onOpenSearch={() => ws.setActiveModal("command-palette")}
-        onOpenCompose={() => ws.setActiveModal("compose")}
-      />
-    );
+    return <RemindersSection ws={ws} />;
   }
   return (
     <AgentsView

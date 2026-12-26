@@ -164,7 +164,7 @@ function searchGlobal(query: string): Promise<GlobalSearchResponse> {
 /** Live workspace state hook backed exclusively by `airdustd` RPC + SSE push. */
 export function useAirdustWorkspace() {
   const ui = useWorkspaceUiState();
-  const { snapshot, revision, connectionLost, loadError, refreshSnapshot } = useDaemonSnapshot();
+  const { snapshot, revision, refreshSnapshot, ...connection } = useDaemonSnapshot();
   useRefusedChangeNotices(revision);
   if (isShownAccountOff(snapshot, ui)) ui.showEveryAccount();
   const slices = deriveSnapshotSlices(snapshot, ui.accountFilter);
@@ -209,8 +209,8 @@ export function useAirdustWorkspace() {
     ...calendar,
     snapshot,
     revision,
-    connectionLost,
-    loadError,
+    refreshSnapshot,
+    ...connection,
     mailDetail: inboxLoad.mailDetail,
     retryMailDetail: inboxLoad.retryMailDetail,
     rsvpHorizon: inboxLoad.rsvpHorizon,

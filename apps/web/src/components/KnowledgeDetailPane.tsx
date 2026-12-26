@@ -1,14 +1,18 @@
+import type { ReactNode } from "react";
+
 import type { SelectedKnowledgeItem } from "../lib/workspaceSlices.ts";
 import { NoteDetailPane } from "./NoteDetailPane.tsx";
-import { ReminderDetailPane } from "./ReminderDetailPane.tsx";
+import type { OpenedReminder } from "./RemindersSection.tsx";
 
 /** A note or reminder opened from outside the inbox list, such as from search. */
 export function KnowledgeDetailPane({
   item,
   revision,
+  renderReminder,
 }: {
   readonly item: NonNullable<SelectedKnowledgeItem>;
   readonly revision: number;
+  readonly renderReminder: (opened: OpenedReminder) => ReactNode;
 }) {
   if (item.kind === "loading") return <main className="airdust-sheet-canvas" />;
   if (item.kind === "missing") {
@@ -19,5 +23,5 @@ export function KnowledgeDetailPane({
     );
   }
   if (item.kind === "note") return <NoteDetailPane note={item.note} revision={revision} />;
-  return <ReminderDetailPane reminder={item.reminder} />;
+  return renderReminder({ reminder: item.reminder });
 }

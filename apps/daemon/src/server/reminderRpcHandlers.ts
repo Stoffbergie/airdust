@@ -1,3 +1,4 @@
+import { openInReminders } from "../adapters/reminders/openReminder.ts";
 import { refreshReminderInboxRow } from "../adapters/reminders/reminderInboxSync.ts";
 import { takeFailedReminderRemovals } from "../adapters/reminders/reminderRemovals.ts";
 import type { ReminderWriteback } from "../adapters/reminders/reminderWriteback.ts";
@@ -42,13 +43,17 @@ export const REMINDER_RPC_HANDLERS: Record<string, RpcHandler> = {
   "reminders.getOrigin": (ctx, p) => queryReminderOrigin(ctx.store.db, str(p, "id")) ?? null,
   "reminders.change": async (ctx, p) => {
     const { isCompleted } = p;
-    const state = await requireWriteback(ctx)
+    return requireWriteback(ctx)
       .change(readShownReminder(p), {
         isCompleted: typeof isCompleted === "boolean" ? isCompleted : undefined,
         dueMs: readTime(p["dueAt"]),
       })
       .finally(ctx.onMutate);
-    return { state };
+  },
+  "reminders.open": async (ctx, p) => {
+    requireWriteback(ctx);
+    await openInReminders(str(p, "id"));
+    return { ok: true };
   },
   "reminders.remove": async (ctx, p) => {
     const state = await requireWriteback(ctx).remove(readShownReminder(p));

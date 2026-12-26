@@ -1,10 +1,17 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodeTimersPromises from "node:timers/promises";
 
+import type { ReminderChangeResult } from "@airdust/contracts";
+
 import { findSentChatItemId } from "../../outbox/chatOutboxReconcile.ts";
 import { sqlGet } from "../../store/queryRows.ts";
+import { resolveDueTime } from "../../store/reminderDue.ts";
 import type { StoreDb } from "../../store/StoreDb.ts";
-import { linkReminder, resolveReminderLink } from "../../store/storedReminderLinks.ts";
+import {
+  linkReminder,
+  type ReminderLink,
+  resolveReminderLink,
+} from "../../store/storedReminderLinks.ts";
 import { removeStoredRows } from "../noteReminderSettings.ts";
 import { reportSyncError } from "../syncAllProviders.ts";
 import { showReminderFromCopy, syncRemindersFromDisk } from "../syncNotesReminders.ts";
@@ -22,6 +29,7 @@ import {
   cancelReminderRemoval,
   claimDueReminderRemoval,
   failReminderRemoval,
+  isReminderRemoved,
   markReminderRemoved,
   nextReminderRemovalAt,
   releaseReminderRemovals,
@@ -49,6 +57,12 @@ const FAILURE_MESSAGES: Record<string, string> = {
   calendar_helper_timeout: NO_ANSWER,
   invalid_response: NO_ANSWER,
 };
+
+/** What a person asked for: a tick, another time, or both. */
+interface AskedChange {
+  readonly isCompleted?: boolean | undefined;
+  readonly dueMs?: number | undefined;
+}
 
 /** The reminder a person acted on, with the title their window showed. */
 interface ShownReminder {
@@ -84,8 +98,7 @@ export class ReminderWriteback {
   create(reminder: NewReminder, fromItemId: string | undefined): Promise<string | undefined> {
     return this.enqueue(async () => {
       this.requireAllowed();
-      const link =
-        fromItemId === undefined ? undefined : resolveReminderLink(this.store.db, fromItemId);
+      const link = fromItemId === undefined ? undefined : this.resolveLink(fromItemId);
       const result = await createReminder(reminder);
       if (result.error === ACCESS_NOT_ASKED) return undefined;
       if (!result.ok || result.reminderId === undefined) {
@@ -106,26 +119,38 @@ export class ReminderWriteback {
    * Ticks a reminder off or back on, or moves it to another time. Changes nothing and says so when
    * macOS never asked the person for access, because only they may bring that question up.
    */
-  change(
-    shown: ShownReminder,
-    change: { readonly isCompleted?: boolean | undefined; readonly dueMs?: number | undefined },
-  ): Promise<"changed" | "needs_access"> {
+  change(shown: ShownReminder, change: AskedChange): Promise<ReminderChangeResult> {
     return this.enqueue(async () => {
       this.requireAllowed();
-      this.requireReminder(shown);
+      if (isReminderRemoved(this.store, shown.id)) return { state: "removed" };
+      const before = this.requireReminder(shown);
       const revisionBefore = this.readRevision(shown.id);
       const result = await writeReminder("update", {
         reminderId: shown.id,
         expectedTitle: shown.title,
         ...change,
       });
-      if (result.error === ACCESS_NOT_ASKED) return "needs_access";
+      if (result.error === ACCESS_NOT_ASKED) return { state: "needs_access" };
       if (!result.ok) {
         this.readFromDisk();
         throw toFailure(result);
       }
-      await this.readBack(() => this.readRevision(shown.id) !== revisionBefore);
-      return "changed";
+      const isReadBack = () =>
+        this.readRevision(shown.id) !== revisionBefore || this.isAlreadySo(shown.id, change);
+      const hasArrived = () => isReadBack() && this.hasTicked(before, change.isCompleted);
+      await this.readBack(hasArrived);
+      if (isReminderRemoved(this.store, shown.id)) return { state: "removed" };
+      const reminder = loadStoredReminder(this.store, shown.id);
+      if (reminder === undefined || !hasArrived()) return { state: "changed" };
+      const { completed, due } = reminder;
+      return {
+        state: "changed",
+        readBack: {
+          isCompleted: completed,
+          dueAt: due === undefined ? undefined : resolveDueTime(due),
+          isAllDay: due?.isAllDay === true,
+        },
+      };
     });
   }
 
@@ -172,6 +197,11 @@ export class ReminderWriteback {
     clearTimeout(this.timer);
   }
 
+  /** Resolves a message that may have been sent, and so got another id, since it was on screen. */
+  private resolveLink(shownId: string): ReminderLink | undefined {
+    return resolveReminderLink(this.store.db, findSentChatItemId(this.store, shownId) ?? shownId);
+  }
+
   private requireAllowed(): void {
     if (!this.store.safety.allowReminderChanges) {
       throw new Error("Airdust is not allowed to change Apple Reminders yet");
@@ -212,6 +242,27 @@ export class ReminderWriteback {
     const hasRead = this.readFromDisk();
     if (hasRead || this.readRevision(copy.id) !== undefined) return;
     showReminderFromCopy(this.store, copy);
+  }
+
+  /** Whether Apple Reminders holds exactly what was asked, which it may have done all along. */
+  private isAlreadySo(reminderId: string, { isCompleted, dueMs }: AskedChange): boolean {
+    const now = loadStoredReminder(this.store, reminderId);
+    if (now === undefined) return false;
+    const isDueThen = now.due?.dueAt === dueMs && now.due?.isAllDay !== true;
+    return (
+      (isCompleted === undefined || now.completed === isCompleted) &&
+      (dueMs === undefined || isDueThen)
+    );
+  }
+
+  /**
+   * Whether a tick has arrived, and not only another change made at the same time. A repeating
+   * reminder answers a tick with its next date.
+   */
+  private hasTicked(before: ReminddRecord, isCompleted: boolean | undefined): boolean {
+    const now = loadStoredReminder(this.store, before.id);
+    if (isCompleted === undefined || now === undefined) return true;
+    return now.completed === isCompleted || now.due?.dueAt !== before.due?.dueAt;
   }
 
   private readRevision(reminderId: string): string | undefined {

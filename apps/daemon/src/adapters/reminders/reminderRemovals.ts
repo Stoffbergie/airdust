@@ -52,6 +52,16 @@ export function cancelReminderRemoval(
   );
 }
 
+/** Whether the person deleted this reminder, which Apple Reminders may still have. */
+export function isReminderRemoved(store: StoreDb, reminderId: string): boolean {
+  const removal = sqlGet(
+    store.db,
+    `SELECT 1 FROM reminder_removals WHERE reminder_id = ? AND state <> 'failed'`,
+    reminderId,
+  );
+  return removal !== undefined;
+}
+
 /** When the next removal is due. */
 export function nextReminderRemovalAt(store: StoreDb): number | undefined {
   return sqlGet<{ readonly removeAt: number }>(
