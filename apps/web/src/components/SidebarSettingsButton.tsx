@@ -8,10 +8,11 @@ const BUTTON_CLASS =
 
 function SettingsGearButton(props: {
   readonly sizeClass: string;
+  readonly tooltipSide?: "bottom" | "right" | undefined;
   readonly onOpenSettings: () => void;
 }) {
   return (
-    <IconTooltip label="Settings">
+    <IconTooltip label="Settings" side={props.tooltipSide}>
       <button
         type="button"
         onClick={props.onOpenSettings}
@@ -28,9 +29,10 @@ function SettingsGearButton(props: {
 export function SidebarSettingsButton(props: {
   readonly problem: SourceProblem | null;
   readonly sizeClass: string;
+  readonly tooltipSide?: "bottom" | "right" | undefined;
   readonly onOpenSettings: () => void;
 }) {
-  const { problem, sizeClass, onOpenSettings } = props;
+  const { problem, sizeClass, tooltipSide, onOpenSettings } = props;
   const labelPrefix = problem?.opens === "unsent" ? "Unsent mail" : "Settings";
   return (
     <>
@@ -38,10 +40,14 @@ export function SidebarSettingsButton(props: {
         {problem?.message ?? ""}
       </span>
       {problem === null ? (
-        <SettingsGearButton sizeClass={sizeClass} onOpenSettings={onOpenSettings} />
+        <SettingsGearButton
+          sizeClass={sizeClass}
+          tooltipSide={tooltipSide}
+          onOpenSettings={onOpenSettings}
+        />
       ) : (
         <>
-          <IconTooltip label={problem.message}>
+          <IconTooltip label={problem.message} side={tooltipSide}>
             <button
               type="button"
               onClick={problem.onResolve}
@@ -57,7 +63,11 @@ export function SidebarSettingsButton(props: {
             </button>
           </IconTooltip>
           {problem.opens === "unsent" && (
-            <SettingsGearButton sizeClass={sizeClass} onOpenSettings={onOpenSettings} />
+            <SettingsGearButton
+              sizeClass={sizeClass}
+              tooltipSide={tooltipSide}
+              onOpenSettings={onOpenSettings}
+            />
           )}
         </>
       )}

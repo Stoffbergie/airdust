@@ -20,7 +20,10 @@ export function UnsentMailEntry(props: {
   const open = () => props.ws.setSection("outbox");
   if (props.collapsed === true) {
     return (
-      <IconTooltip label={totalCount > 0 ? `Outbox (${String(totalCount)})` : "Outbox"}>
+      <IconTooltip
+        label={totalCount > 0 ? `Outbox (${String(totalCount)})` : "Outbox"}
+        side="right"
+      >
         <button
           type="button"
           onClick={open}

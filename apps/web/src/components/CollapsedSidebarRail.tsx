@@ -24,7 +24,7 @@ const COLLAPSED_NAV: ReadonlyArray<{ readonly id: NavSection; readonly label: st
 function CollapsedAccountsList(props: {
   readonly mailAccounts: ReadonlyArray<AccountSummary>;
   readonly activeSection: NavSection;
-  readonly activeAccountFilter: string | null;
+  readonly currentAccountId: string | null;
   readonly mailByAccount: Readonly<Record<string, number>>;
   readonly onSelectAccount: (accountId: string) => void;
   readonly onOpenAccountMenu: (account: AccountSummary, x: number, y: number) => void;
@@ -36,14 +36,14 @@ function CollapsedAccountsList(props: {
         className="my-1.5 h-px w-5 shrink-0 bg-[var(--sidebar-line,var(--hairline))]"
         aria-hidden="true"
       />
-      <div className="flex flex-col items-center gap-1" aria-label="Accounts">
+      <div className="flex flex-col items-center gap-[3px]" aria-label="Accounts">
         {props.mailAccounts.map((acc) => {
-          const isActive = props.activeSection === "inbox" && props.activeAccountFilter === acc.id;
+          const isActive = props.activeSection === "inbox" && props.currentAccountId === acc.id;
           const displayLabel = acc.label && acc.label !== acc.address ? acc.label : acc.address;
           const count = props.mailByAccount[acc.id] ?? 0;
           const tooltip = count > 0 ? `${displayLabel} (${String(count)})` : displayLabel;
           return (
-            <IconTooltip key={acc.id} label={tooltip}>
+            <IconTooltip key={acc.id} label={tooltip} side="right">
               <button
                 type="button"
                 onClick={() => props.onSelectAccount(acc.id)}
@@ -82,12 +82,12 @@ function CollapsedNavButtons(props: {
   readonly onOpenInboxMenu: (x: number, y: number) => void;
 }) {
   return (
-    <nav className="flex shrink-0 flex-col items-center gap-1" aria-label="Primary">
+    <nav className="flex shrink-0 flex-col items-center gap-[3px]" aria-label="Primary">
       {props.items.map((item) => {
         const isActive =
           props.activeSection === item.id && !(item.id === "inbox" && props.hasInboxSubSelection);
         return (
-          <IconTooltip key={item.id} label={item.label}>
+          <IconTooltip key={item.id} label={item.label} side="right">
             <button
               type="button"
               onClick={() => props.onSelectSection(item.id)}
@@ -132,8 +132,8 @@ export function CollapsedSidebarRail(props: {
   readonly onExpand: () => void;
   readonly onSelectSection: (section: NavSection) => void;
   readonly onSelectAccount: (accountId: string) => void;
-  readonly onSelectAccountInbox: (accountId: string) => void;
   readonly onSelectMailFolder: (selection: MailFolderSelection) => void;
+  readonly onStartRename: (accountId: string) => void;
   readonly onOpenMailSettings: () => void;
   readonly onOpenSettings: () => void;
 }) {
@@ -152,7 +152,7 @@ export function CollapsedSidebarRail(props: {
       className={`airdust-sidebar airdust-drag-region flex h-full min-h-0 flex-col items-center justify-between overflow-hidden ${padClass}`}
     >
       <div className="airdust-no-drag flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto">
-        <IconTooltip label="Expand sidebar">
+        <IconTooltip label="Expand sidebar" side="right">
           <button
             type="button"
             onClick={props.onExpand}
@@ -179,7 +179,7 @@ export function CollapsedSidebarRail(props: {
         <CollapsedAccountsList
           mailAccounts={mailAccounts}
           activeSection={props.activeSection}
-          activeAccountFilter={props.activeAccountFilter}
+          currentAccountId={props.activeMailFolder?.accountId ?? props.activeAccountFilter}
           mailByAccount={props.mailByAccount}
           onSelectAccount={props.onSelectAccount}
           onOpenAccountMenu={(account, x, y) => setMenu({ kind: "account", account, x, y })}
@@ -190,6 +190,7 @@ export function CollapsedSidebarRail(props: {
         <SidebarSettingsButton
           problem={props.problem}
           sizeClass="h-8 w-8"
+          tooltipSide="right"
           onOpenSettings={props.onOpenSettings}
         />
       </div>
@@ -199,8 +200,8 @@ export function CollapsedSidebarRail(props: {
           mailFolders={props.mailFolders}
           snoozedCount={props.snoozedCount}
           settledCount={props.settledCount}
-          onSelectAccountInbox={props.onSelectAccountInbox}
           onSelectMailFolder={props.onSelectMailFolder}
+          onStartRename={props.onStartRename}
           onOpenMailSettings={props.onOpenMailSettings}
           onClose={() => setMenu(null)}
         />
