@@ -51,7 +51,7 @@ export function findChatFile(
   const picture = findLinkPicture(db, itemId, partId);
   if (picture !== undefined) {
     const { url, containerId } = picture;
-    return { name: "Preview", mimeType: "image/*", containerId, previewUrl: url };
+    return { name: "Preview", mimeType: "image/*", containerId, url };
   }
   const file = findStoredChatFile(db, itemId, partId);
   return file && { ...file, ...file.place };

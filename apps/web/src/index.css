@@ -36,6 +36,11 @@
   --tl-red: #ff5f57;
   --tl-yellow: #febc2e;
   --tl-green: #28c840;
+  --file-pdf: #d93a2b;
+  --file-word: #2b6cc4;
+  --file-sheet: #1c7c45;
+  --file-slides: #bd4524;
+  --file-letter: #ffffff;
   --deck-grad: linear-gradient(155deg, #1c254d 0%, #354694 62%, #4f63b8 100%);
   --deck-bar-accent: #f5c87a;
   --backdrop-scrim: light-dark(rgba(20, 20, 20, 0.28), rgba(0, 0, 0, 0.6));

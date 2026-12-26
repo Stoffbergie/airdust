@@ -1,15 +1,18 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetch:off globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as Electron from "electron";
 
+import {
+  discardDownload,
+  downloadAttachment,
+  type DownloadedAttachment,
+  isInsideDir,
+} from "./attachmentDownload.ts";
 import type { DaemonEndpoint } from "./daemonProcess.ts";
-
-const TEMP_ROOT_NAME = "Airdust Attachments";
 
 const SAFE_OPEN_EXTENSIONS = new Set<string>([
   ".pdf",
@@ -41,49 +44,6 @@ const SAFE_OPEN_EXTENSIONS = new Set<string>([
   ".vcf",
 ]);
 
-function attachmentTempRoot(): string {
-  return NodePath.join(NodeOS.tmpdir(), TEMP_ROOT_NAME);
-}
-
-/** Clears stale previewed attachment copies created during prior app sessions. */
-export function clearAttachmentTempDir(): void {
-  try {
-    NodeFS.rmSync(attachmentTempRoot(), { recursive: true, force: true });
-  } catch {
-    void 0;
-  }
-}
-
-function truncateUtf8Bytes(input: string, maxBytes: number): string {
-  let out = "";
-  let used = 0;
-  for (const ch of input) {
-    const chBytes = Buffer.byteLength(ch, "utf8");
-    if (used + chBytes > maxBytes) break;
-    out += ch;
-    used += chBytes;
-  }
-  return out;
-}
-
-function sanitizeSafeBasename(raw: string): string {
-  const base = NodePath.basename(raw.replace(/\\/g, "/"))
-    .replace(/[\u0000-\u001f\u007f]/g, "")
-    .replace(/^\.+/, "")
-    .trim();
-  const safe = truncateUtf8Bytes(base, 180).trim();
-  if (safe.length === 0 || safe === "." || safe === "..") {
-    return "attachment";
-  }
-  return safe;
-}
-
-function isInsideDir(rootDir: string, candidatePath: string): boolean {
-  const rootReal = NodeFS.realpathSync(rootDir);
-  const candReal = NodeFS.realpathSync(candidatePath);
-  return candReal === rootReal || candReal.startsWith(`${rootReal}${NodePath.sep}`);
-}
-
 function stampMacQuarantine(filePath: string): void {
   if (process.platform !== "darwin") return;
   try {
@@ -98,71 +58,88 @@ function stampMacQuarantine(filePath: string): void {
   }
 }
 
-async function fetchDaemonAttachment(
-  daemon: DaemonEndpoint,
-  itemId: string,
-  partId: string,
-): Promise<{ readonly filename: string; readonly bytes: Buffer } | undefined> {
-  const url = `http://127.0.0.1:${String(daemon.port)}/api/attachments/${encodeURIComponent(itemId)}/${encodeURIComponent(partId)}`;
-  const res = await fetch(url, {
-    method: "GET",
-    headers: { "x-airdust-ui-token": daemon.uiToken },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) return undefined;
-  const rawName = res.headers.get("x-airdust-filename") ?? "attachment";
-  let decodedName = rawName;
+const savingPaths = new Set<string>();
+
+function createExistsError(): NodeJS.ErrnoException {
+  const err = new Error("Destination already exists") as NodeJS.ErrnoException;
+  err.code = "EEXIST";
+  return err;
+}
+
+async function publishPartToDownloads(
+  partPath: string,
+  filePath: string,
+  savedPath: string,
+): Promise<void> {
   try {
-    decodedName = decodeURIComponent(rawName);
-  } catch {
-    decodedName = rawName;
+    await NodeFS.promises.link(partPath, savedPath);
+  } catch (err) {
+    const code = (err as { readonly code?: string }).code;
+    if (code === "EPERM" || code === "ENOTSUP") {
+      await NodeFS.promises.copyFile(filePath, savedPath, NodeFS.constants.COPYFILE_EXCL);
+      return;
+    }
+    throw err;
   }
-  const bytes = Buffer.from(await res.arrayBuffer());
-  return { filename: sanitizeSafeBasename(decodedName), bytes };
 }
 
-function writeExclusiveTempFile(filename: string, bytes: Buffer): string {
-  const root = attachmentTempRoot();
-  NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
-  NodeFS.chmodSync(root, 0o700);
-  const subDir = NodePath.join(root, NodeCrypto.randomBytes(8).toString("hex"));
-  NodeFS.mkdirSync(subDir, { recursive: true, mode: 0o700 });
-  const target = NodePath.join(subDir, filename);
-  NodeFS.writeFileSync(target, bytes, { flag: "wx", mode: 0o600 });
-  if (!isInsideDir(root, target)) {
-    NodeFS.rmSync(target, { force: true });
-    throw new Error("Attachment path escaped temp directory");
+/** Moves or copies a downloaded file to Downloads without leaving a partial file at savedPath. */
+async function moveFileToDownloads(
+  filePath: string,
+  savedPath: string,
+  signal: AbortSignal,
+): Promise<void> {
+  if (savingPaths.has(savedPath)) throw createExistsError();
+  savingPaths.add(savedPath);
+  try {
+    try {
+      await NodeFS.promises.link(filePath, savedPath);
+      return;
+    } catch (err) {
+      if ((err as { readonly code?: string }).code === "EEXIST") throw err;
+    }
+    const partPath = NodePath.join(
+      NodePath.dirname(savedPath),
+      `.airdust-${NodeCrypto.randomUUID().slice(0, 8)}.part`,
+    );
+    try {
+      await NodeFS.promises.copyFile(filePath, partPath, NodeFS.constants.COPYFILE_EXCL);
+      if (signal.aborted) throw new Error("Cancelled");
+      await publishPartToDownloads(partPath, filePath, savedPath);
+    } finally {
+      await NodeFS.promises.rm(partPath, { force: true }).catch(() => undefined);
+    }
+  } finally {
+    savingPaths.delete(savedPath);
   }
-  stampMacQuarantine(target);
-  return target;
 }
 
-function writeUniqueDownloadFile(
-  filename: string,
-  bytes: Buffer,
-): {
+/** Places a downloaded file in Downloads next to existing names, keeping private permissions. */
+async function copyToDownloads(
+  { filename, filePath }: DownloadedAttachment,
+  signal: AbortSignal,
+): Promise<{
   readonly savedPath: string;
   readonly savedName: string;
-} {
+}> {
   const downloadsDir = Electron.app.getPath("downloads");
   const ext = NodePath.extname(filename);
   const stem = ext.length > 0 ? filename.slice(0, -ext.length) : filename;
   for (let attempt = 1; attempt <= 99; attempt += 1) {
-    const candidateName = attempt === 1 ? filename : `${stem} ${String(attempt)}${ext}`;
-    const candidatePath = NodePath.join(downloadsDir, candidateName);
+    const savedName = attempt === 1 ? filename : `${stem} ${String(attempt)}${ext}`;
+    const savedPath = NodePath.join(downloadsDir, savedName);
     try {
-      NodeFS.writeFileSync(candidatePath, bytes, { flag: "wx", mode: 0o644 });
-      if (!isInsideDir(downloadsDir, candidatePath)) {
-        NodeFS.rmSync(candidatePath, { force: true });
-        throw new Error("Download path escaped Downloads directory");
-      }
-      stampMacQuarantine(candidatePath);
-      return { savedPath: candidatePath, savedName: candidateName };
+      await moveFileToDownloads(filePath, savedPath, signal);
     } catch (err) {
-      const code = (err as { readonly code?: string }).code;
-      if (code === "EEXIST") continue;
+      if ((err as { readonly code?: string }).code === "EEXIST") continue;
       throw err;
     }
+    if (!isInsideDir(downloadsDir, savedPath)) {
+      NodeFS.rmSync(savedPath, { force: true });
+      throw new Error("Download path escaped Downloads directory");
+    }
+    stampMacQuarantine(savedPath);
+    return { savedPath, savedName };
   }
   throw new Error("Could not allocate a unique filename in Downloads");
 }
@@ -180,57 +157,99 @@ function parseAttachmentArgs(raw: unknown): {
   return { itemId: obj["itemId"], partId: obj["partId"], mode };
 }
 
-/** Registers attachment Quick Look, safe Open, and Save-to-Downloads IPC handlers. */
+type AttachmentArgs = NonNullable<ReturnType<typeof parseAttachmentArgs>>;
+
+async function openDownloaded(
+  { filename, filePath }: DownloadedAttachment,
+  mode: AttachmentArgs["mode"],
+  window: Electron.BrowserWindow | null,
+) {
+  const canOpenDirect =
+    mode === "open" && SAFE_OPEN_EXTENSIONS.has(NodePath.extname(filename).toLowerCase());
+  if (canOpenDirect) {
+    const error = await Electron.shell.openPath(filePath);
+    return error.length === 0
+      ? { ok: true, filename, action: "opened" as const }
+      : { ok: false, error };
+  }
+  if (window !== null && !window.isDestroyed() && process.platform === "darwin") {
+    window.previewFile(filePath, filename);
+    return { ok: true, filename, action: "quickLook" as const };
+  }
+  Electron.shell.showItemInFolder(filePath);
+  return { ok: true, filename, action: "revealed" as const };
+}
+
+async function saveDownloaded(file: DownloadedAttachment, signal: AbortSignal) {
+  try {
+    const { savedPath, savedName } = await copyToDownloads(file, signal);
+    if (signal.aborted) {
+      await NodeFS.promises.rm(savedPath, { force: true }).catch(() => undefined);
+      return { ok: false, isCancelled: true };
+    }
+    Electron.shell.showItemInFolder(savedPath);
+    return { ok: true, filename: savedName };
+  } finally {
+    discardDownload(file.filePath);
+  }
+}
+
+const running = new Map<string, AbortController>();
+
+function toKey({ itemId, partId }: AttachmentArgs): string {
+  return JSON.stringify([itemId, partId]);
+}
+
+/** Registers the handlers that open a file, save it to Downloads, or stop doing so. */
 export function registerAttachmentIpcHandlers(args: {
   readonly getDaemon: () => DaemonEndpoint | null;
   readonly getWindow: () => Electron.BrowserWindow | null;
 }): void {
-  Electron.ipcMain.handle("airdust:open-attachment", async (_event, raw: unknown) => {
-    try {
+  const handleDownload = (
+    channel: string,
+    finish: (file: DownloadedAttachment, parsed: AttachmentArgs, signal: AbortSignal) => unknown,
+  ) =>
+    Electron.ipcMain.handle(channel, async (event, raw: unknown) => {
       const parsed = parseAttachmentArgs(raw);
       const daemon = args.getDaemon();
       if (parsed === null || daemon === null) return { ok: false, error: "Unavailable" };
-      const fetched = await fetchDaemonAttachment(daemon, parsed.itemId, parsed.partId);
-      if (fetched === undefined) return { ok: false, error: "Attachment not downloaded yet" };
-      const filePath = writeExclusiveTempFile(fetched.filename, fetched.bytes);
-      const win = args.getWindow();
-      const ext = NodePath.extname(fetched.filename).toLowerCase();
-      const canOpenDirect = parsed.mode === "open" && SAFE_OPEN_EXTENSIONS.has(ext);
-      if (canOpenDirect) {
-        const openErr = await Electron.shell.openPath(filePath);
-        return openErr.length === 0
-          ? { ok: true, filename: fetched.filename, action: "opened" as const }
-          : { ok: false, error: openErr };
+      const key = toKey(parsed);
+      if (running.has(key)) return { ok: false, isCancelled: true };
+      const abort = new AbortController();
+      running.set(key, abort);
+      const { itemId, partId } = parsed;
+      try {
+        const file = await downloadAttachment(daemon, parsed, {
+          signal: abort.signal,
+          onProgress: (progress) => {
+            if (event.sender.isDestroyed()) return;
+            event.sender.send("airdust:attachment-progress", { itemId, partId, ...progress });
+          },
+        });
+        if (file === undefined) return { ok: false, error: "Attachment not downloaded yet" };
+        stampMacQuarantine(file.filePath);
+        if (abort.signal.aborted) {
+          discardDownload(file.filePath);
+          return { ok: false, isCancelled: true };
+        }
+        return await finish(file, parsed, abort.signal);
+      } catch (err) {
+        if (abort.signal.aborted) return { ok: false, isCancelled: true };
+        const error = err instanceof Error ? err.message : "Could not download the file";
+        return { ok: false, error };
+      } finally {
+        running.delete(key);
       }
-      if (win !== null && !win.isDestroyed() && process.platform === "darwin") {
-        win.previewFile(filePath, fetched.filename);
-        return { ok: true, filename: fetched.filename, action: "quickLook" as const };
-      }
-      Electron.shell.showItemInFolder(filePath);
-      return { ok: true, filename: fetched.filename, action: "revealed" as const };
-    } catch (err) {
-      return {
-        ok: false,
-        error: err instanceof Error ? err.message : "Could not open attachment",
-      };
-    }
-  });
+    });
 
-  Electron.ipcMain.handle("airdust:save-attachment", async (_event, raw: unknown) => {
-    try {
-      const parsed = parseAttachmentArgs(raw);
-      const daemon = args.getDaemon();
-      if (parsed === null || daemon === null) return { ok: false, error: "Unavailable" };
-      const fetched = await fetchDaemonAttachment(daemon, parsed.itemId, parsed.partId);
-      if (fetched === undefined) return { ok: false, error: "Attachment not downloaded yet" };
-      const saved = writeUniqueDownloadFile(fetched.filename, fetched.bytes);
-      Electron.shell.showItemInFolder(saved.savedPath);
-      return { ok: true, filename: saved.savedName };
-    } catch (err) {
-      return {
-        ok: false,
-        error: err instanceof Error ? err.message : "Could not save attachment",
-      };
-    }
+  handleDownload("airdust:open-attachment", (file, { mode }) =>
+    openDownloaded(file, mode, args.getWindow()),
+  );
+  handleDownload("airdust:save-attachment", (file, _parsed, signal) =>
+    saveDownloaded(file, signal),
+  );
+  Electron.ipcMain.handle("airdust:cancel-attachment", (_event, raw: unknown) => {
+    const parsed = parseAttachmentArgs(raw);
+    if (parsed !== null) running.get(toKey(parsed))?.abort();
   });
 }

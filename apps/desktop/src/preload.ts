@@ -42,6 +42,7 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     readonly filename?: string | undefined;
     readonly action?: "quickLook" | "opened" | "revealed" | undefined;
     readonly error?: string | undefined;
+    readonly isCancelled?: boolean | undefined;
   }> => Electron.ipcRenderer.invoke("airdust:open-attachment", input),
   saveAttachment: (input: {
     readonly itemId: string;
@@ -50,5 +51,13 @@ Electron.contextBridge.exposeInMainWorld("__AIRDUST_DESKTOP_API__", {
     readonly ok: boolean;
     readonly filename?: string | undefined;
     readonly error?: string | undefined;
+    readonly isCancelled?: boolean | undefined;
   }> => Electron.ipcRenderer.invoke("airdust:save-attachment", input),
+  cancelAttachment: (input: { readonly itemId: string; readonly partId: string }): Promise<void> =>
+    Electron.ipcRenderer.invoke("airdust:cancel-attachment", input),
+  onAttachmentProgress: (listener: (progress: unknown) => void): void => {
+    Electron.ipcRenderer.on("airdust:attachment-progress", (_event, progress: unknown) =>
+      listener(progress),
+    );
+  },
 });

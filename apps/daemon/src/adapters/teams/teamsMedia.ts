@@ -110,10 +110,7 @@ function asRecords(value: unknown): ReadonlyArray<Record<string, unknown>> {
   return Array.isArray(list) ? list.map(asRecord) : [];
 }
 
-/** Reads the voice messages Teams sends as a card beside the text. */
-export function readTeamsVoiceCards(
-  properties: Record<string, unknown>,
-): ReadonlyArray<ParsedChatFile> {
+function readVoiceCards(properties: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
   return asRecords(properties["cards"]).flatMap((card, index) => {
     const content = asRecord(card["content"]);
     const url = asString(asRecords(content["media"])[0]?.["url"]);
@@ -123,6 +120,26 @@ export function readTeamsVoiceCards(
       { externalId: `card-${String(index)}`, ...VOICE, sizeBytes: 0, place: { url, durationMs } },
     ];
   });
+}
+
+/**
+ * Adds the voice messages Teams sends as a card beside the text. One that is in the text as well is
+ * kept once, with the length the card gives.
+ */
+export function addTeamsVoiceCards(
+  media: ReadonlyArray<ParsedChatFile>,
+  properties: Record<string, unknown>,
+): ReadonlyArray<ParsedChatFile> {
+  const cards = readVoiceCards(properties);
+  const inText = media.map((file) => {
+    const card = cards.find(({ place }) => place.url === file.place.url);
+    const durationMs = file.place.durationMs ?? card?.place.durationMs;
+    return { ...file, place: { ...file.place, durationMs } };
+  });
+  const besideText = cards.filter(
+    ({ place }) => !media.some((file) => file.place.url === place.url),
+  );
+  return [...inText, ...besideText];
 }
 
 function guessMimeType(name: string): string {

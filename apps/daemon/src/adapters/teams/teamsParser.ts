@@ -8,10 +8,10 @@ import { type ParsedChatFile, type ParsedChatMessage, UNNAMED_PERSON } from "../
 import { asRecord, asString } from "../jsonValue.ts";
 import { parseTeamsHtml } from "./teamsHtml.ts";
 import {
+  addTeamsVoiceCards,
   readTeamsFiles,
   readTeamsLinks,
   readTeamsMedia,
-  readTeamsVoiceCards,
 } from "./teamsMedia.ts";
 import { teamsReactionKeyToEmoji } from "./teamsReactions.ts";
 
@@ -44,10 +44,7 @@ function isPlainText(raw: Record<string, unknown>): boolean {
 function readFiles(raw: Record<string, unknown>): ReadonlyArray<ParsedChatFile> {
   const properties = asRecord(raw["properties"]);
   const media = isPlainText(raw) ? [] : readTeamsMedia(asString(raw["content"]));
-  const voice = readTeamsVoiceCards(properties).filter(
-    ({ place }) => !media.some((file) => file.place.url === place.url),
-  );
-  return [...media, ...voice, ...readTeamsFiles(properties)];
+  return [...addTeamsVoiceCards(media, properties), ...readTeamsFiles(properties)];
 }
 
 function readReactions(

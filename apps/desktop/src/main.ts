@@ -4,7 +4,8 @@ import * as NodePath from "node:path";
 import * as Electron from "electron";
 
 import { APP_URL, handleAppProtocol, registerAppSchemePrivileges } from "./appProtocol.ts";
-import { clearAttachmentTempDir, registerAttachmentIpcHandlers } from "./attachmentsIpc.ts";
+import { clearAttachmentTempDir } from "./attachmentDownload.ts";
+import { registerAttachmentIpcHandlers } from "./attachmentsIpc.ts";
 import { registerConfirmationIpcHandlers } from "./confirmationIpc.ts";
 import { DaemonConnection } from "./DaemonConnection.ts";
 import { type DaemonEndpoint, requestAuthenticatedDaemonShutdown } from "./daemonProcess.ts";
