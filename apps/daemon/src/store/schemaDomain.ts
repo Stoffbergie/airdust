@@ -220,6 +220,12 @@ CREATE TABLE IF NOT EXISTS reminder_steps (
   position INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS reminder_links (
+  reminder_id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  message_id TEXT
+);
+
 CREATE TABLE IF NOT EXISTS reminder_removals (
   reminder_id TEXT PRIMARY KEY,
   title TEXT NOT NULL,

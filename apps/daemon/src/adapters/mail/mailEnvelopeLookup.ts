@@ -9,7 +9,7 @@ import {
   readMailboxCatalog,
 } from "./envelopeReader.ts";
 import { ARCHIVE_MAILBOX_NAMES } from "./mailboxCatalog.ts";
-import { isSameMessage, type StoredMailIdentity } from "./mailIdentity.ts";
+import { isSameMessage, messageIdForms, type StoredMailIdentity } from "./mailIdentity.ts";
 import { decodeUrlSegment, findEnvelopeIndex, isInboxPath } from "./mailPaths.ts";
 
 /** Where Apple Mail keeps a stored message now, under the number it has there now. */
@@ -228,8 +228,8 @@ export function hasSentCopyByMessageId(
   overrideIndexPath?: string,
   accountId?: string,
 ): boolean | undefined {
-  const cleaned = messageId.trim().replace(/^<|>$/g, "");
-  if (cleaned.length === 0) return false;
+  const [bare, bracketed] = messageIdForms(messageId);
+  if (bare.length === 0) return false;
   const indexPath = overrideIndexPath ?? findEnvelopeIndex()?.indexPath;
   if (indexPath === undefined) return undefined;
   let db: DatabaseSync | undefined;
@@ -250,7 +250,7 @@ export function hasSentCopyByMessageId(
            AND (mgd.message_id_header = ? OR mgd.message_id_header = ?)
          LIMIT 1`,
       )
-      .get(cleaned, `<${cleaned}>`);
+      .get(bare, bracketed);
     if (row !== undefined) return true;
     return sent.isComplete ? false : undefined;
   } catch {

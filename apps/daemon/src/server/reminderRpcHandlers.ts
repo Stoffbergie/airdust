@@ -7,8 +7,9 @@ import {
   setReminderFlag,
   setReminderStepDone,
 } from "../store/ReminderExtras.ts";
+import { queryReminderOrigin } from "../store/ReminderOriginQuery.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
-import { str } from "./rpcHelpers.ts";
+import { optStr, str } from "./rpcHelpers.ts";
 
 type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
 
@@ -23,14 +24,28 @@ function readShownReminder(p: Record<string, unknown>) {
   return { id: str(p, "id"), title: str(p, "title") };
 }
 
+function readTime(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) ? value : undefined;
+}
+
 /** RPC methods that change a reminder in Apple Reminders, or what Airdust keeps with it. */
 export const REMINDER_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "reminders.create": async (ctx, p) => {
+    const title = str(p, "title").trim();
+    if (title.length === 0) throw new Error("Write what to remind you of");
+    const reminder = { title, notes: optStr(p, "notes"), dueMs: readTime(p["dueAt"]) };
+    const id = await requireWriteback(ctx)
+      .create(reminder, optStr(p, "fromItemId"))
+      .finally(ctx.onMutate);
+    return id === undefined ? { state: "needs_access" } : { state: "created", id };
+  },
+  "reminders.getOrigin": (ctx, p) => queryReminderOrigin(ctx.store.db, str(p, "id")) ?? null,
   "reminders.change": async (ctx, p) => {
-    const { isCompleted, dueAt } = p;
+    const { isCompleted } = p;
     const state = await requireWriteback(ctx)
       .change(readShownReminder(p), {
         isCompleted: typeof isCompleted === "boolean" ? isCompleted : undefined,
-        dueMs: typeof dueAt === "number" && Number.isSafeInteger(dueAt) ? dueAt : undefined,
+        dueMs: readTime(p["dueAt"]),
       })
       .finally(ctx.onMutate);
     return { state };

@@ -12,9 +12,16 @@ export interface ReminderChange {
   readonly dueMs?: number | undefined;
 }
 
+export interface NewReminder {
+  readonly title: string;
+  readonly notes?: string | undefined;
+  readonly dueMs?: number | undefined;
+}
+
 export interface ReminderHelperResult {
   readonly ok: boolean;
   readonly error?: string | undefined;
+  readonly reminderId?: string | undefined;
 }
 
 /** Changes or deletes one reminder through the signed EventKit helper. Never asks for access. */
@@ -34,6 +41,15 @@ export function readReminderAccess(): Promise<ReminderHelperResult> {
   return runHelperCommand<ReminderHelperResult>(resolveCalendarHelperPath(), {
     flag: "--reminder-access",
     payload: {},
+    timeoutMs: WRITE_TIMEOUT_MS,
+  });
+}
+
+/** Adds a reminder to the list Apple Reminders uses for new ones. */
+export function createReminder(reminder: NewReminder): Promise<ReminderHelperResult> {
+  return runHelperCommand<ReminderHelperResult>(resolveCalendarHelperPath(), {
+    flag: "--reminder-create",
+    payload: reminder,
     timeoutMs: WRITE_TIMEOUT_MS,
   });
 }

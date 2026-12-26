@@ -45,7 +45,8 @@ interface RawMailItemRow extends StoredMailFile {
   readonly body_state: number;
 }
 
-function queryItemAttachments(db: DatabaseSync, itemId: string): Array<AttachmentView> {
+/** Lists the stored files of one message. */
+export function queryItemAttachments(db: DatabaseSync, itemId: string): Array<AttachmentView> {
   const attRows = sqlAll<{
     readonly id: string;
     readonly filename: string;
@@ -109,7 +110,8 @@ export interface MailDetailContext {
   readonly nowMs: number;
 }
 
-function readLiveBody(env: FolderEnvelopeDetailRow): HydratedMailBody {
+/** Reads the text and attachments of a message from its file, when Apple Mail keeps one. */
+export function readLiveBody(env: FolderEnvelopeDetailRow): HydratedMailBody {
   if (env.emlxPath === undefined) return missingMailBody(env.summary);
   return hydrateMailBodyFromEmlx(env.emlxPath, env.rfcMessageId, env.summary);
 }

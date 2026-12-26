@@ -62,6 +62,7 @@ export function removeReminderStep(store: StoreDb, stepId: string): void {
 /** Forgets what Airdust kept about a reminder that was deleted for good. */
 export function forgetReminderExtras(store: StoreDb, reminderId: string): void {
   store.db.prepare(`DELETE FROM reminder_steps WHERE reminder_id = ?`).run(reminderId);
+  store.db.prepare(`DELETE FROM reminder_links WHERE reminder_id = ?`).run(reminderId);
 }
 
 /**
