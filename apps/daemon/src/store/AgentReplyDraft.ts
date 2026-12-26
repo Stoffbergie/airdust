@@ -12,7 +12,7 @@ import { insertDraftInboxRow } from "./draftInboxRow.ts";
 import {
   type AuthoredMailMessage,
   queryShownThread,
-  queryThreadMessage,
+  queryThreadMessages,
 } from "./MailThreadMessages.ts";
 import { findNamedItemId } from "./OpenedItemQuery.ts";
 import { sqlGet } from "./queryRows.ts";
@@ -113,7 +113,10 @@ function readAnsweredMessage(
   mail: AnswerableMail,
 ): AuthoredMailMessage | undefined {
   const context = { db: store.db, nowMs: Date.now() };
-  if (mail.messageId !== undefined) return queryThreadMessage(context, mail, mail.messageId);
+  if (mail.messageId !== undefined) {
+    const [named] = queryThreadMessages(context, mail, new Set([mail.messageId]));
+    return named;
+  }
   const { messages, messageToAnswerId = "" } = queryShownThread(context, mail);
   return findShownMessage(messages, messageToAnswerId);
 }

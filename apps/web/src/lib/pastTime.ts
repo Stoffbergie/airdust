@@ -30,6 +30,13 @@ export function formatFullMoment(timestampMs: number, nowMs = Date.now()): strin
   return `${day}${year}, ${formatClock(timestampMs)}`;
 }
 
+const LONG_DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "long" });
+
+/** Formats the days from one moment to another, e.g. `8 December 2026` or `4 to 8 December 2026`. */
+export function formatDays(fromMs: number, toMs: number): string {
+  return LONG_DATE.formatRange(fromMs, toMs).replace(/\s*–\s*/, " to ");
+}
+
 /** Formats a past moment as `14:05` today, `Yesterday`, or its date. */
 export function formatPastTime(timestampMs: number, nowMs = Date.now()): string {
   const dateKey = toDateKey(timestampMs, false);

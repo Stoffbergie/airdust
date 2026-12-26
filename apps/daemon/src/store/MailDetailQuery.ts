@@ -20,7 +20,7 @@ import {
   type AuthoredMailMessage,
   mapLiveMessage,
   queryShownThread,
-  queryThreadMessage,
+  queryThreadMessages,
   type ShownThread,
 } from "./MailThreadMessages.ts";
 import { queryOwnMailAddresses, resolveMailAuthor } from "./ownMail.ts";
@@ -282,18 +282,18 @@ export function queryMailThreadDetail(
   };
 }
 
-/** Loads one message of a thread whose body the thread left out. */
-export function queryMailThreadMessage(
+/** Loads messages of a thread whose bodies the thread left out. */
+export function queryMailThreadMessages(
   db: DatabaseSync,
   inboxId: string,
-  messageId: string,
+  messageIds: ReadonlySet<string>,
   nowMs: number,
-): AuthoredMailMessage | undefined {
+): Array<AuthoredMailMessage> {
   const inbox = queryInboxThread(db, inboxId);
-  if (inbox === undefined) return undefined;
-  return queryThreadMessage(
+  if (inbox === undefined) return [];
+  return queryThreadMessages(
     { db, nowMs },
     { threadId: inbox.thread_id, accountId: inbox.account_id },
-    messageId,
+    messageIds,
   );
 }

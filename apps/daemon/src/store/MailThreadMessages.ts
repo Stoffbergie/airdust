@@ -309,13 +309,13 @@ export function queryShownThread(
   };
 }
 
-/** One message of a thread with its body. */
-export function queryThreadMessage(
+/** Some messages of a thread with their bodies. */
+export function queryThreadMessages(
   context: MailDetailContext,
   thread: MailThreadKey,
-  messageId: string,
-): AuthoredMailMessage | undefined {
+  messageIds: ReadonlySet<string>,
+): Array<AuthoredMailMessage> {
   return listThreadEntries(context, thread)
-    .find((entry) => entry.id === messageId)
-    ?.read(true);
+    .filter((entry) => messageIds.has(entry.id))
+    .map((entry) => entry.read(true));
 }

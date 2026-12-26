@@ -6,7 +6,7 @@ import {
   listRecentFiles,
   requireOutgoingFiles,
 } from "../outbox/outgoingFiles.ts";
-import { queryMailMessageWithReplyTargets } from "../outbox/replyContext.ts";
+import { queryMailMessagesWithReplyTargets } from "../outbox/replyContext.ts";
 import { readSendsAt } from "../outbox/sendGrace.ts";
 import { sendOnce } from "../outbox/sendOnce.ts";
 import { requireMailThread, stageReplyToThread } from "../outbox/stageReply.ts";
@@ -30,13 +30,20 @@ export function reportStaged(
 
 /** RPC handlers that read, prepare and queue mail, registered on `DaemonRpcHandlers`. */
 export const MAIL_RPC_HANDLERS: Record<string, RpcHandler> = {
-  "mail.getMessage": (ctx, p) =>
-    queryMailMessageWithReplyTargets(
+  "mail.getMessage": (ctx, p) => {
+    const messageIds = new Set([str(p, "messageId")]);
+    const [message] = queryMailMessagesWithReplyTargets(
       ctx.store,
       str(p, "inboxId"),
-      str(p, "messageId"),
+      messageIds,
       ctx.nowMs(),
-    ) ?? null,
+    );
+    return message ?? null;
+  },
+  "mail.getMessages": (ctx, p) => {
+    const messageIds = new Set(Array.isArray(p["messageIds"]) ? p["messageIds"].map(String) : []);
+    return queryMailMessagesWithReplyTargets(ctx.store, str(p, "inboxId"), messageIds, ctx.nowMs());
+  },
   "mail.listFolder": (ctx, p) =>
     listMailFolderRpc(ctx.store, ctx.mode === "live" ? ctx.nowMs() : undefined, p),
   "mail.listMoveFolders": (ctx, p) => listMoveFolders(ctx, str(p, "inboxId")),

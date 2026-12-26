@@ -10,6 +10,7 @@ import { registerConfirmationIpcHandlers } from "./confirmationIpc.ts";
 import { DaemonConnection } from "./DaemonConnection.ts";
 import { type DaemonEndpoint, requestAuthenticatedDaemonShutdown } from "./daemonProcess.ts";
 import { createMainWindow } from "./mainWindow.ts";
+import { hasActivePrints, registerPrintIpcHandlers, waitForActivePrints } from "./printIpc.ts";
 import {
   applyDesktopAppearance,
   applyDesktopDockIcon,
@@ -224,6 +225,10 @@ if (!isOnlyInstance) {
     getDaemon: () => connection.current(),
     getWindow: () => mainWindow,
   });
+  registerPrintIpcHandlers({
+    getDaemon: () => connection.current(),
+    getWindow: () => mainWindow,
+  });
   registerConfirmationIpcHandlers(() => connection.current());
 
   Electron.app.on("second-instance", () => {
@@ -234,9 +239,20 @@ if (!isOnlyInstance) {
     userActivated = true;
     openOrFocusMainWindow();
   });
+  let isWaitingToQuit = false;
+  Electron.app.on("before-quit", (event) => {
+    if (!hasActivePrints()) return;
+    event.preventDefault();
+    if (isWaitingToQuit) return;
+    isWaitingToQuit = true;
+    void waitForActivePrints().finally(() => {
+      isWaitingToQuit = false;
+      Electron.app.quit();
+    });
+  });
   Electron.app.on("window-all-closed", () => {
     if (process.platform === "darwin" && !shellPrefs.unloadOnClose) return;
-    void connection.reach().then(() => {
+    void Promise.all([connection.reach(), waitForActivePrints()]).then(() => {
       if (mainWindow === null) Electron.app.quit();
     });
   });
