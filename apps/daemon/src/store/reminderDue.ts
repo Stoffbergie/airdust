@@ -52,3 +52,11 @@ export function formatDueLong(due: ReminderDue, nowMs: number, isCompleted: bool
   const label = due.isAllDay ? day : `${day} ${formatClock(time)}`;
   return !isCompleted && isReminderOverdue(due, nowMs) ? `Overdue, ${label}` : label;
 }
+
+/** Says when an open reminder is due in a few words, such as `Due tomorrow, 09:00`. */
+export function describeDue(due: ReminderDue, nowMs: number): string {
+  const time = resolveDueTime(due);
+  const day = formatDay(time, nowMs).replace(/^(?:To|Yes)/, (start) => start.toLowerCase());
+  const label = due.isAllDay ? day : `${day}, ${formatClock(time)}`;
+  return isReminderOverdue(due, nowMs) ? `Was due ${label}` : `Due ${label}`;
+}

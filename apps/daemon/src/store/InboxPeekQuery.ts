@@ -1,166 +1,149 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import type { AttachmentView, AvatarTint, HoverPeekView, InboxItemKind } from "@airdust/contracts";
+import type { HoverPeekView } from "@airdust/contracts";
 
-import { type ChatSenderRow, readSenderAvatarUrl } from "./chatAvatars.ts";
 import { DM_UNREAD_SQL } from "./ChatListQuery.ts";
 import { queryInvitePeek } from "./InvitePeekQuery.ts";
-import { formatBytesLabel, parseJsonSafe, sqlAll, sqlGet } from "./queryRows.ts";
+import { formatBytesLabel, parseJsonSafe, sqlGet } from "./queryRows.ts";
+import { describeDue } from "./reminderDue.ts";
 
 interface PeekInboxRow {
   readonly id: string;
   readonly account_id: string;
-  readonly account_label: string;
   readonly kind: string;
   readonly thread_id: string;
   readonly channel_id: string | null;
-  readonly draft_ref: string | null;
   readonly sender: string;
   readonly title: string;
   readonly snippet: string;
-  readonly time_label: string;
-  readonly initials: string | null;
-  readonly tint: string | null;
-  readonly avatar_url: string | null;
-  readonly rev: number;
 }
 
-function buildChannelPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
-  const channelId = row.channel_id ?? "";
-  const msgs = sqlAll<
-    ChatSenderRow & {
-      readonly sender_name: string;
-      readonly sender_initials: string;
-      readonly sender_tint: string;
-      readonly snippet: string;
-      readonly flags_mask: number;
-      readonly reply_count: number;
-    }
-  >(
-    db,
-    `SELECT account_id, sender_subject_id, sender_name, sender_avatar_url, sender_initials, sender_tint,
-            snippet, flags_mask, (flags_mask & 8) != 0 AS is_self, reply_count
-     FROM items WHERE container_id = ? AND account_id = ? AND parent_item_id IS NULL
-     ORDER BY created_at DESC LIMIT 2`,
-    channelId,
-    row.account_id,
-  );
-  const ch = sqlGet<{ readonly unread_count: number; readonly workspace_name: string }>(
-    db,
-    `SELECT IIF(c.kind = 'dm', ${DM_UNREAD_SQL}, c.unread_count) AS unread_count, c.workspace_name
-     FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id WHERE c.id = ?`,
-    channelId,
-  );
-  const att = sqlGet<{ readonly filename: string }>(
-    db,
-    `SELECT filename FROM attachments WHERE container_id = ? ORDER BY created_at DESC LIMIT 1`,
-    channelId,
-  );
-  const replies = msgs.reduce((sum, m) => sum + m.reply_count, 0);
-  return {
-    inboxId: row.id,
-    kind: "channel",
-    rev: row.rev,
-    headerLabel: `${ch?.workspace_name ?? row.account_label} · ${row.sender}`,
-    timeLabel: row.time_label,
-    title: row.title,
-    unreadBadge:
-      ch !== undefined && ch.unread_count > 0 ? `${String(ch.unread_count)} unread` : undefined,
-    chatPreviewLines: msgs.reverse().map((m) => ({
-      author: m.sender_name.split(" ")[0] ?? m.sender_name,
-      avatarUrl: readSenderAvatarUrl(db, m),
-      initials: m.sender_initials,
-      tint: m.sender_tint as AvatarTint,
-      body: m.snippet,
-      highlighted: (m.flags_mask & 16) !== 0,
-    })),
-    footerMeta: [att?.filename, replies > 0 ? `${String(replies)} replies` : undefined]
-      .filter((x) => x !== undefined)
-      .join(" · "),
-  };
+interface PeekClock {
+  readonly nowMs: number;
+  readonly useUtc: boolean;
 }
 
-function buildAgentPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
-  const draft = sqlGet<{
-    readonly id: string;
-    readonly draft_ref: string;
-    readonly subject: string;
-    readonly to_json: string;
-    readonly closing_text: string;
-    readonly attachments_json: string;
-  }>(
+/** The first file that came with one message, without pictures that are part of its text. */
+function readFile(db: DatabaseSync, itemId: string | undefined) {
+  if (itemId === undefined) return undefined;
+  const file = sqlGet<{ readonly filename: string; readonly size_bytes: number }>(
     db,
-    `SELECT id, draft_ref, subject, to_json, closing_text, attachments_json FROM drafts WHERE inbox_id = ?`,
-    row.id,
+    `SELECT filename, size_bytes FROM attachments WHERE item_id = ? AND is_inline = 0
+     ORDER BY rowid LIMIT 1`,
+    itemId,
   );
-  const cites =
-    draft === undefined
-      ? 0
-      : (sqlGet<{ readonly c: number }>(
-          db,
-          `SELECT count(*) AS c FROM draft_citations WHERE draft_id = ?`,
-          draft.id,
-        )?.c ?? 0);
-  const atts = parseJsonSafe<Array<AttachmentView>>(draft?.attachments_json, []);
-  const toList = parseJsonSafe<Array<{ readonly name: string }>>(draft?.to_json, []);
-  return {
-    inboxId: row.id,
-    kind: "agent",
-    rev: row.rev,
-    headerLabel: "Agent draft · Ready to review",
-    timeLabel: row.time_label,
-    title: draft?.subject ?? row.title,
-    subtitle: `To ${toList.map((r) => r.name).join(", ")}`,
-    snippet: draft?.closing_text ?? row.snippet,
-    draftRef: draft?.draft_ref ?? row.draft_ref ?? undefined,
-    footerMeta: `${String(cites)} citations · ${String(atts.length)} attached`,
-  };
+  return file && { name: file.filename, sizeLabel: formatBytesLabel(file.size_bytes) };
 }
 
-/** Computes a live, principal-bound hover peek payload for any inbox item type (`01e`). */
-export function queryHoverPeek(
-  db: DatabaseSync,
-  inboxId: string,
-  clock: { readonly nowMs: number; readonly useUtc: boolean },
-): HoverPeekView | undefined {
-  const row = sqlGet<PeekInboxRow>(
+function readMailPeek(db: DatabaseSync, row: PeekInboxRow): HoverPeekView {
+  const latest = sqlGet<{ readonly id: string }>(
     db,
-    `SELECT id, account_id, account_label, kind, thread_id, channel_id, draft_ref,
-            sender, title, snippet, time_label, initials, tint, avatar_url, rev
-     FROM inbox_items WHERE id = ?`,
-    inboxId,
-  );
-  if (row === undefined) {
-    return undefined;
-  }
-  if (row.kind === "calendar") {
-    return queryInvitePeek(db, row, clock);
-  }
-  if (row.kind === "channel" && row.channel_id !== null) {
-    return buildChannelPeek(db, row);
-  }
-  if (row.kind === "agent") {
-    return buildAgentPeek(db, row);
-  }
-  const att = sqlGet<{ readonly filename: string; readonly size_bytes: number }>(
-    db,
-    `SELECT filename, size_bytes FROM attachments WHERE thread_id = ? AND account_id = ? LIMIT 1`,
+    `SELECT id FROM items WHERE thread_id = ? AND account_id = ?
+     ORDER BY created_at DESC, rowid DESC LIMIT 1`,
     row.thread_id,
     row.account_id,
   );
   return {
-    inboxId: row.id,
-    kind: row.kind as InboxItemKind,
-    rev: row.rev,
-    headerLabel: `Email · ${row.account_label}`,
-    timeLabel: row.time_label,
+    kind: "mail",
     title: row.title,
-    senderName: row.sender,
-    senderAvatar: row.avatar_url ?? undefined,
-    senderInitials: row.initials ?? undefined,
-    senderTint: (row.tint ?? undefined) as AvatarTint | undefined,
-    snippet: row.snippet,
-    attachmentSummary:
-      att !== undefined ? `${att.filename} (${formatBytesLabel(att.size_bytes)})` : undefined,
+    text: row.snippet,
+    file: readFile(db, latest?.id),
   };
+}
+
+function readChannelPeek(
+  db: DatabaseSync,
+  row: PeekInboxRow,
+  channelId: string,
+): HoverPeekView | undefined {
+  const latest = sqlGet<{
+    readonly id: string;
+    readonly sender_name: string;
+    readonly snippet: string;
+    readonly is_self: number;
+    readonly reply_count: number;
+  }>(
+    db,
+    `SELECT id, sender_name, snippet, (flags_mask & 8) != 0 AS is_self, reply_count
+     FROM items WHERE container_id = ? AND account_id = ? AND parent_item_id IS NULL
+     ORDER BY created_at DESC LIMIT 1`,
+    channelId,
+    row.account_id,
+  );
+  if (latest === undefined) return undefined;
+  const channel = sqlGet<{ readonly unread_count: number }>(
+    db,
+    `SELECT IIF(c.kind = 'dm', ${DM_UNREAD_SQL}, c.unread_count) AS unread_count
+     FROM containers c LEFT JOIN inbox_items n ON n.id = 'chat-inbox:' || c.id WHERE c.id = ?`,
+    channelId,
+  );
+  return {
+    kind: "channel",
+    title: row.sender,
+    author: latest.is_self === 1 ? "You" : latest.sender_name,
+    text: latest.snippet,
+    file: readFile(db, latest.id),
+    replyCount: latest.reply_count,
+    unreadCount: channel?.unread_count ?? 0,
+  };
+}
+
+function readDraftPeek(db: DatabaseSync, inboxId: string): HoverPeekView | undefined {
+  const draft = sqlGet<{
+    readonly to_json: string;
+    readonly body_paragraphs_json: string;
+    readonly closing_text: string;
+    readonly claims_json: string;
+  }>(
+    db,
+    `SELECT to_json, body_paragraphs_json, closing_text, claims_json FROM drafts WHERE inbox_id = ?`,
+    inboxId,
+  );
+  if (draft === undefined) return undefined;
+  const paragraphs = parseJsonSafe<Array<string>>(draft.body_paragraphs_json, []);
+  const people = parseJsonSafe<Array<{ readonly name: string }>>(draft.to_json, []);
+  const claims = parseJsonSafe<Array<{ readonly removed: boolean }>>(draft.claims_json, []);
+  return {
+    kind: "agent",
+    text: [...paragraphs, draft.closing_text].join(" ").replace(/\s*\[\d+\]/g, ""),
+    recipients: people.map(({ name }) => name),
+    openClaimCount: claims.filter(({ removed }) => !removed).length,
+  };
+}
+
+function readReminderPeek(db: DatabaseSync, row: PeekInboxRow, nowMs: number): HoverPeekView {
+  const due = sqlGet<{ readonly due_at: number; readonly is_all_day: number }>(
+    db,
+    `SELECT due_at, is_all_day FROM reminders_index WHERE id = ? AND due_at IS NOT NULL`,
+    row.thread_id,
+  );
+  return {
+    kind: "reminder",
+    title: row.title,
+    listName: row.sender,
+    note: row.snippet,
+    dueLabel: due && describeDue({ dueAt: due.due_at, isAllDay: due.is_all_day === 1 }, nowMs),
+  };
+}
+
+/** Reads what a row of the inbox says when the pointer rests on it. */
+export function queryHoverPeek(
+  db: DatabaseSync,
+  inboxId: string,
+  clock: PeekClock,
+): HoverPeekView | undefined {
+  const row = sqlGet<PeekInboxRow>(
+    db,
+    `SELECT id, account_id, kind, thread_id, channel_id, sender, title, snippet
+     FROM inbox_items WHERE id = ?`,
+    inboxId,
+  );
+  if (row === undefined) return undefined;
+  if (row.kind === "calendar") return queryInvitePeek(db, row.id, clock);
+  if (row.kind === "agent") return readDraftPeek(db, row.id);
+  if (row.kind === "reminder") return readReminderPeek(db, row, clock.nowMs);
+  if (row.kind === "channel" && row.channel_id !== null) {
+    return readChannelPeek(db, row, row.channel_id);
+  }
+  return readMailPeek(db, row);
 }
