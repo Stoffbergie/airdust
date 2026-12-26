@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 interface SkyButtonProps {
+  readonly buttonRef?: Ref<HTMLButtonElement> | undefined;
   readonly isQuiet?: boolean;
   readonly isMain?: boolean;
   readonly isDisabled?: boolean;
@@ -9,9 +10,17 @@ interface SkyButtonProps {
 }
 
 /** A button on the sky of the welcome. The main one of a step has the focus, so Enter goes on. */
-export function SkyButton({ isQuiet, isMain, isDisabled, onClick, children }: SkyButtonProps) {
+export function SkyButton({
+  buttonRef,
+  isQuiet,
+  isMain,
+  isDisabled,
+  onClick,
+  children,
+}: SkyButtonProps) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       data-first-run-main={isMain === true ? "" : undefined}
       disabled={isDisabled}

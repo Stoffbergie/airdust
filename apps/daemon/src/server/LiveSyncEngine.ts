@@ -13,6 +13,7 @@ import { ChatTrimmer } from "../adapters/chatTrim.ts";
 import { probeFullDiskAccess } from "../adapters/permissionsProbe.ts";
 import { reportSyncError, runLiveSyncPass } from "../adapters/syncAllProviders.ts";
 import { SyncHealth } from "../adapters/SyncHealth.ts";
+import { querySourceConfigs } from "../store/AgentDraftQueries.ts";
 import { hasFinishedFirstSync, markFirstSyncFinished } from "../store/FirstSyncState.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import type { LiveSyncState } from "../store/WorkspaceSnapshotQuery.ts";
@@ -49,18 +50,25 @@ export class LiveSyncEngine {
   private mailReingestsDone = 0;
   private readonly heldChats: Set<ChatSourceId>;
   private fullDiskAccess = probeFullDiskAccess("live");
-  private firstSyncDone: boolean;
+  private readonly hadInitialSyncAtLaunch: boolean;
+  private providerFirstSyncDone: boolean;
+  private persistedFirstSync: boolean;
   private stopped = false;
 
   constructor(options: LiveSyncEngineOptions) {
     this.options = options;
     this.heldChats = new Set(options.intervalMs > 0 ? ["teams", "slack"] : []);
-    this.firstSyncDone = hasFinishedFirstSync(options.store);
+    this.persistedFirstSync = hasFinishedFirstSync(options.store);
+    this.hadInitialSyncAtLaunch = this.persistedFirstSync;
+    this.providerFirstSyncDone = this.persistedFirstSync;
     this.calendar = new CalendarSync({
       store: options.store,
       health: this.health,
       onChanged: options.onChanged,
-      onPassFinished: () => this.notifyWhenProblemsChange(),
+      onPassFinished: () => {
+        this.maybePersistFirstSync();
+        this.notifyWhenProblemsChange();
+      },
     });
   }
 
@@ -83,9 +91,16 @@ export class LiveSyncEngine {
 
   state(): LiveSyncState {
     const canStillRead = this.options.intervalMs > 0 && this.fullDiskAccess !== "denied";
+    const isCalendarOff = querySourceConfigs(this.options.store.db).calendar.isOff === true;
+    const calendarFirstSyncPending =
+      this.options.intervalMs > 0 &&
+      !this.hadInitialSyncAtLaunch &&
+      !isCalendarOff &&
+      this.calendar.isInitialImportPending;
     return {
       eventKitStatus: this.calendar.permission,
-      firstSyncPending: canStillRead && !this.firstSyncDone,
+      firstSyncPending: canStillRead && !this.providerFirstSyncDone,
+      calendarFirstSyncPending,
       failingSources: this.health.failingSources(),
     };
   }
@@ -209,15 +224,29 @@ export class LiveSyncEngine {
         this.options.connectivity.noteMailRead(startedAtMs);
       },
       onProviderSynced: () => {
-        if (!this.firstSyncDone) notifyWhenStoreChanged();
+        if (!this.providerFirstSyncDone) notifyWhenStoreChanged();
       },
     });
     notifyWhenStoreChanged();
     this.notifyWhenProblemsChange();
-    if (this.firstSyncDone || this.stopped || this.fullDiskAccess === "denied") return;
-    markFirstSyncFinished(store, Date.now());
-    this.firstSyncDone = true;
-    onChanged();
+    if (this.stopped || this.fullDiskAccess === "denied") return;
+    const wasPending = !this.providerFirstSyncDone;
+    this.providerFirstSyncDone = true;
+    this.maybePersistFirstSync();
+    if (wasPending) onChanged();
+  }
+
+  private maybePersistFirstSync(): void {
+    if (this.persistedFirstSync || this.stopped || this.fullDiskAccess === "denied") return;
+    if (!this.providerFirstSyncDone) return;
+    try {
+      const isCalendarOff = querySourceConfigs(this.options.store.db).calendar.isOff === true;
+      if (!isCalendarOff && this.calendar.isInitialImportPending) return;
+      markFirstSyncFinished(this.options.store, Date.now());
+      this.persistedFirstSync = true;
+    } catch (err: unknown) {
+      reportSyncError("first-sync", err);
+    }
   }
 
   /** Reaches the window when access is lost or a source starts failing, which changes no data. */
@@ -225,6 +254,7 @@ export class LiveSyncEngine {
     const problems = [
       this.fullDiskAccess,
       this.calendar.permission,
+      String(this.calendar.isInitialImportPending),
       ...this.health.failingSources(),
     ];
     const summary = problems.join(" ");

@@ -98,12 +98,20 @@ function planSampleCalendarToggle(
   return { rememberedChanged, toggleTeams, rememberedTeams };
 }
 
+let calendarDisableGen = 0;
+
+/** Monotonic count of explicit Calendar disable actions, used to avoid overwriting mid-prompt skips. */
+export function getCalendarDisableGen(): number {
+  return calendarDisableGen;
+}
+
 /** Switches a whole source off, or on again with the accounts it had. */
 export function setSourceEnabled(
   store: StoreDb,
   sourceId: ConfiguredSourceId,
   enabled: boolean,
 ): void {
+  if (sourceId === "calendar" && !enabled) calendarDisableGen += 1;
   const configs = querySourceConfigs(store.db);
   const changed = enabled
     ? findAccountsToRestore(store, sourceId)

@@ -54,8 +54,12 @@ function recheckPermissions(ctx: WorkspaceActionContext): Promise<void> {
 let runningCalendarAsk: Promise<boolean> | undefined;
 
 /** Lets macOS ask for access to the calendar. Only for somebody who chose to allow it. */
-function askForCalendarAccess(ctx: WorkspaceActionContext): Promise<boolean> {
-  runningCalendarAsk ??= callDaemonRpc("calendar.askForAccess", {})
+function askForCalendarAccess(
+  ctx: WorkspaceActionContext,
+  options?: { readonly enableOnGrant?: boolean | undefined },
+): Promise<boolean> {
+  const payload = options?.enableOnGrant === true ? { enableOnGrant: true } : {};
+  runningCalendarAsk ??= callDaemonRpc("calendar.askForAccess", payload)
     .then(async () => {
       await ctx.refreshSnapshot();
       return true;
@@ -188,7 +192,8 @@ function createSystemAndAccountActions(ctx: WorkspaceActionContext) {
         requiresConfirmation: false,
       }),
     recheckPermissions: () => recheckPermissions(ctx),
-    askForCalendarAccess: () => askForCalendarAccess(ctx),
+    askForCalendarAccess: (options?: { readonly enableOnGrant?: boolean | undefined }) =>
+      askForCalendarAccess(ctx, options),
     completeOnboarding: (): Promise<boolean> =>
       runRpcWithToast(ctx, { method: "system.completeOnboarding", params: {} }),
     navigateTo: (

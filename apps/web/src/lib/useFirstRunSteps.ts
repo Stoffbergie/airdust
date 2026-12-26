@@ -24,10 +24,10 @@ function resolveBackStep(
   canRead: boolean,
   canAskCalendar: boolean,
 ): FirstRunStep | undefined {
-  if (step === "welcome") return undefined;
+  if (step === "welcome" || step === "sync" || step === "clear") return undefined;
   if (step === "mac") return "welcome";
-  if (step === "switch") return canRead ? "welcome" : "mac";
-  if (step === "calendar") return canRead ? "welcome" : "mac";
+  if (step === "switch" || step === "calendar") return canRead ? "welcome" : "mac";
+  if (step === "look") return "found";
   if (canAskCalendar) return "calendar";
   return canRead ? "welcome" : "mac";
 }

@@ -1,0 +1,304 @@
+import { isPlaceholderAccount } from "@airdust/shared/accountKey";
+
+import {
+  computeSyncProgress,
+  countForSource,
+  type FirstRunFeedRow,
+  formatReconnectLabel,
+  pluralCount,
+  toFeedRow,
+} from "./firstRunSyncCounts.ts";
+import type {
+  AccountSummary,
+  ChatChannel,
+  ConfiguredSourceId,
+  DirectMessageThread,
+  InboxItem,
+  NoteSummaryView,
+  ReminderSummaryView,
+  SourceStatusSummary,
+} from "./workspaceTypes.ts";
+
+export {
+  type FirstRunFeedRow,
+  formatNeedsSignInSubtitle,
+  formatProblemSubtitle,
+} from "./firstRunSyncCounts.ts";
+
+const OWN_NOTES_ACCOUNT_ID = "notes:airdust";
+
+export interface FirstRunSyncRow {
+  readonly id: ConfiguredSourceId;
+  readonly title: string;
+  readonly countLabel: string;
+  readonly status: "syncing" | "done" | "needs_sign_in" | "problem" | "offline";
+  readonly ratio: number;
+  readonly notice?: string | undefined;
+}
+
+export interface FirstRunReconnectTarget {
+  readonly key: string;
+  readonly sourceId: ConfiguredSourceId;
+  readonly accountId?: string | undefined;
+  readonly title: string;
+  readonly label: string;
+}
+
+export interface FirstRunSyncState {
+  readonly rows: ReadonlyArray<FirstRunSyncRow>;
+  readonly feed: ReadonlyArray<FirstRunFeedRow>;
+  readonly needsSignIn: ReadonlyArray<FirstRunReconnectTarget>;
+  readonly problems: ReadonlyArray<FirstRunSyncRow>;
+  readonly isOfflineBlocked: boolean;
+  readonly isReading: boolean;
+  readonly progress: number;
+  readonly isSettled: boolean;
+}
+
+export interface FirstRunSyncInput {
+  readonly sources: ReadonlyArray<SourceStatusSummary>;
+  readonly accounts: ReadonlyArray<AccountSummary>;
+  readonly inboxItems: ReadonlyArray<InboxItem>;
+  readonly syncedMailCount?: number | undefined;
+  readonly syncedCalendarEventCount?: number | undefined;
+  readonly channels: ReadonlyArray<ChatChannel>;
+  readonly directMessages: ReadonlyArray<DirectMessageThread>;
+  readonly notes: ReadonlyArray<NoteSummaryView>;
+  readonly reminders: ReadonlyArray<ReminderSummaryView>;
+  readonly firstSyncPending: boolean;
+  readonly calendarFirstSyncPending: boolean;
+  readonly isOffline: boolean;
+  readonly signingInSources?: Partial<Record<"teams" | "slack", boolean>> | undefined;
+  readonly skippedReconnectKeys?: ReadonlySet<string> | undefined;
+}
+
+const SOURCE_ORDER: ReadonlyArray<ConfiguredSourceId> = [
+  "mail",
+  "teams",
+  "calendar",
+  "notes",
+  "reminders",
+  "slack",
+];
+
+const SOURCE_TITLES: Readonly<Record<ConfiguredSourceId, string>> = {
+  mail: "Mail",
+  teams: "Teams",
+  calendar: "Calendar",
+  notes: "Notes",
+  reminders: "Reminders",
+  slack: "Slack",
+};
+
+function activeAccountsFor(
+  id: ConfiguredSourceId,
+  accounts: ReadonlyArray<AccountSummary>,
+): Array<AccountSummary> {
+  return accounts.filter(
+    (account) =>
+      account.source === id &&
+      account.enabled &&
+      account.id !== OWN_NOTES_ACCOUNT_ID &&
+      !isPlaceholderAccount(account.id),
+  );
+}
+
+function accountNeedsReconnect(account: AccountSummary): boolean {
+  return account.freshness === "reconnect_required" || account.freshness === "permission_required";
+}
+
+function collectReconnectTargets(
+  id: ConfiguredSourceId,
+  source: SourceStatusSummary | undefined,
+  matching: ReadonlyArray<AccountSummary>,
+  skipped: ReadonlySet<string>,
+): Array<FirstRunReconnectTarget> {
+  if (id !== "teams" && id !== "slack") return [];
+  const expiredAccounts = matching.filter(accountNeedsReconnect);
+  if (expiredAccounts.length > 0) {
+    return expiredAccounts
+      .filter((account) => !skipped.has(account.id))
+      .map((account) => ({
+        key: account.id,
+        sourceId: id,
+        accountId: account.id,
+        title: SOURCE_TITLES[id],
+        label: formatReconnectLabel(SOURCE_TITLES[id], account, expiredAccounts),
+      }));
+  }
+  const sourceKey = `source:${id}`;
+  if (source?.freshness === "reconnect_required" && !skipped.has(sourceKey)) {
+    return [{ key: sourceKey, sourceId: id, title: SOURCE_TITLES[id], label: SOURCE_TITLES[id] }];
+  }
+  return [];
+}
+
+function isFailingFreshness(freshness: AccountSummary["freshness"] | undefined): boolean {
+  return freshness === "degraded" || freshness === "stale" || freshness === "permission_required";
+}
+
+function isSourceProblem(
+  id: ConfiguredSourceId,
+  matching: ReadonlyArray<AccountSummary>,
+  source: SourceStatusSummary | undefined,
+): boolean {
+  const isChatReconnect =
+    (id === "teams" || id === "slack") && source?.freshness === "reconnect_required";
+  if (isFailingFreshness(source?.freshness) || (!isChatReconnect && source?.notice !== undefined)) {
+    return true;
+  }
+  return matching.some((account) => isFailingFreshness(account.freshness));
+}
+
+function isSigningInSource(
+  id: ConfiguredSourceId,
+  signingInSources: FirstRunSyncInput["signingInSources"],
+): boolean {
+  return (id === "teams" || id === "slack") && signingInSources?.[id] === true;
+}
+
+function shouldIncludeSource(args: {
+  readonly id: ConfiguredSourceId;
+  readonly source: SourceStatusSummary | undefined;
+  readonly matching: ReadonlyArray<AccountSummary>;
+  readonly calendarPending: boolean;
+  readonly isSigningIn: boolean;
+}): boolean {
+  const { id, source, matching, calendarPending, isSigningIn } = args;
+  if (isSigningIn) return true;
+  if (source?.state === "off") return false;
+  if (matching.length > 0) return true;
+  if (source?.state !== "on") return false;
+  if (source.configured || isSourceProblem(id, matching, source)) return true;
+  return id === "calendar" && calendarPending;
+}
+
+function readMessagesSoFar(matching: ReadonlyArray<AccountSummary>): number | undefined {
+  let total = 0;
+  let hasAny = false;
+  for (const account of matching) {
+    if (account.messagesSoFar === undefined) continue;
+    hasAny = true;
+    total += account.messagesSoFar;
+  }
+  return hasAny ? total : undefined;
+}
+
+function buildSyncingRow(
+  id: ConfiguredSourceId,
+  readingSoFar: number | undefined,
+  measured: { readonly label: string; readonly count: number },
+  isOffline: boolean,
+): FirstRunSyncRow {
+  if (isOffline && (id === "teams" || id === "slack")) {
+    return {
+      id,
+      title: SOURCE_TITLES[id],
+      countLabel: "Waiting for internet",
+      status: "offline",
+      ratio: 1,
+    };
+  }
+  const hasReading = readingSoFar !== undefined && readingSoFar > 0;
+  const countLabel = hasReading
+    ? `${pluralCount(readingSoFar, "message", "messages")} so far`
+    : measured.label;
+  return {
+    id,
+    title: SOURCE_TITLES[id],
+    countLabel,
+    status: "syncing",
+    ratio: hasReading || measured.count > 0 ? 0.55 : 0.2,
+  };
+}
+
+function buildProblemRow(
+  id: ConfiguredSourceId,
+  source: SourceStatusSummary | undefined,
+): FirstRunSyncRow {
+  const isSkippedChat =
+    (id === "teams" || id === "slack") && source?.freshness === "reconnect_required";
+  return {
+    id,
+    title: SOURCE_TITLES[id],
+    countLabel: isSkippedChat ? "Not updating" : source?.summary || "Not updating",
+    status: "problem",
+    notice: isSkippedChat ? undefined : source?.notice,
+    ratio: 1,
+  };
+}
+
+function isPendingInitialRead(id: ConfiguredSourceId, args: FirstRunSyncInput): boolean {
+  if (id === "calendar") return args.calendarFirstSyncPending;
+  return id !== "teams" && id !== "slack" && args.firstSyncPending;
+}
+
+function buildSourceRow(
+  args: FirstRunSyncInput & {
+    readonly id: ConfiguredSourceId;
+    readonly source: SourceStatusSummary | undefined;
+    readonly matching: ReadonlyArray<AccountSummary>;
+    readonly activeReconnects: ReadonlyArray<FirstRunReconnectTarget>;
+    readonly isSigningIn: boolean;
+  },
+): FirstRunSyncRow {
+  const { id, source, matching, activeReconnects, isSigningIn } = args;
+  const title = SOURCE_TITLES[id];
+  if (isSigningIn) return { id, title, countLabel: "Signing in…", status: "syncing", ratio: 0.35 };
+  if (activeReconnects.length > 0) {
+    return { id, title, countLabel: "Signed out", status: "needs_sign_in", ratio: 1 };
+  }
+  const healthyAccounts = matching.filter((account) => !accountNeedsReconnect(account));
+  const readingSoFar = readMessagesSoFar(healthyAccounts);
+  const isReading =
+    isPendingInitialRead(id, args) ||
+    readingSoFar !== undefined ||
+    healthyAccounts.some((account) => account.freshness === "unavailable");
+  if (isReading) {
+    const measured = countForSource({ ...args, matching: healthyAccounts });
+    return buildSyncingRow(id, readingSoFar, measured, args.isOffline);
+  }
+  if (isSourceProblem(id, healthyAccounts, source)) return buildProblemRow(id, source);
+  const measured = countForSource({ ...args, matching: healthyAccounts });
+  return { id, title, countLabel: measured.label, status: "done", ratio: 1 };
+}
+
+/** Projects real per-app sync status, arriving inbox feed, and reconnect needs for first run. */
+export function buildFirstRunSyncState(args: FirstRunSyncInput): FirstRunSyncState {
+  const byId = new Map(args.sources.map((source) => [source.id, source]));
+  const skipped = args.skippedReconnectKeys ?? new Set<string>();
+  const rows: Array<FirstRunSyncRow> = [];
+  const needsSignIn: Array<FirstRunReconnectTarget> = [];
+  for (const id of SOURCE_ORDER) {
+    const source = byId.get(id);
+    const matching = activeAccountsFor(id, args.accounts);
+    const isSigningIn = isSigningInSource(id, args.signingInSources);
+    if (
+      !shouldIncludeSource({
+        id,
+        source,
+        matching,
+        calendarPending: args.calendarFirstSyncPending,
+        isSigningIn,
+      })
+    ) {
+      continue;
+    }
+    const activeReconnects = isSigningIn
+      ? []
+      : collectReconnectTargets(id, source, matching, skipped);
+    needsSignIn.push(...activeReconnects);
+    rows.push(buildSourceRow({ ...args, id, source, matching, activeReconnects, isSigningIn }));
+  }
+  const feed = args.inboxItems.slice(0, 8).map(toFeedRow);
+  const problems = rows.filter((row) => row.status === "problem");
+  const isOfflineBlocked = rows.some((row) => row.status === "offline");
+  const isReading =
+    args.firstSyncPending ||
+    args.calendarFirstSyncPending ||
+    rows.some((row) => row.status === "syncing");
+  const isSettled =
+    !isReading && needsSignIn.length === 0 && problems.length === 0 && !isOfflineBlocked;
+  const progress = computeSyncProgress(rows, isSettled);
+  return { rows, feed, needsSignIn, problems, isOfflineBlocked, isReading, progress, isSettled };
+}
