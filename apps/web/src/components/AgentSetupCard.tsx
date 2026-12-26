@@ -1,5 +1,4 @@
 import { toast } from "@ui-sdk/react/toast";
-import { Copy } from "lucide-react";
 
 import type { AgentConnectResult } from "@airdust/contracts";
 
@@ -29,25 +28,20 @@ export function AgentSetupCard({ agent, connection, onDone }: AgentSetupCardProp
   return (
     <section
       aria-label="Finish setup"
-      className="max-h-[50vh] shrink-0 overflow-y-auto border-b border-hairline bg-surface-subtle px-10 py-5"
+      className="max-h-[50vh] shrink-0 overflow-y-auto border-b border-hairline px-6 pt-6 pb-5"
     >
-      <div className="mx-auto max-w-[740px]">
-        <h3 className="text-[14px] font-semibold text-ink">Finish in {agent.client}</h3>
-        <p className="mt-1 text-[13px] leading-5 text-ink-secondary">
-          {setup.instruction} It holds the access token, which is only shown now.
-        </p>
-        <pre className="mt-3 rounded-[8px] border border-hairline bg-[var(--sheet-canvas)] px-3 py-2.5 font-mono text-[11.5px] leading-[18px] break-all whitespace-pre-wrap text-ink select-text">
-          {setup.snippet}
-        </pre>
-        <div className="mt-3 flex items-center justify-end gap-2">
-          <ActionButton tone="secondary" size="sm" onClick={onDone}>
-            Done
-          </ActionButton>
-          <ActionButton tone="primary" size="sm" onClick={() => void copySetup()}>
-            <Copy size={12.5} strokeWidth={1.9} />
-            <span>Copy</span>
-          </ActionButton>
-        </div>
+      <h3 className="text-[14.5px] leading-5 font-semibold text-ink">Finish in {agent.client}</h3>
+      <p className="mt-1 max-w-[680px] text-[13.5px] leading-5 text-ink-muted">
+        {setup.instruction} It holds the access token, which is only shown now.
+      </p>
+      <pre className="mt-3.5 rounded-[10px] bg-soft px-3.5 py-3 font-mono text-[12px] leading-[18px] break-all whitespace-pre-wrap text-ink select-text">
+        {setup.snippet}
+      </pre>
+      <div className="mt-3.5 flex items-center justify-end gap-1.5">
+        <ActionButton tone="ghost" onClick={onDone}>
+          Done
+        </ActionButton>
+        <ActionButton onClick={() => void copySetup()}>Copy</ActionButton>
       </div>
     </section>
   );

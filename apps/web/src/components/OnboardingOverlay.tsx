@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import type { AgentRequest } from "../lib/agentSetup.ts";
 import type {
   AccountSummary,
   ChatChannel,
@@ -12,7 +13,7 @@ import type {
   SourceStatusSummary,
   SystemPermissionsState,
 } from "../lib/workspaceTypes.ts";
-import { ConnectAgentPanel } from "./ConnectAgentPanel.tsx";
+import { ConnectAgentDialog } from "./ConnectAgentDialog.tsx";
 import { OnboardingChoosePanel } from "./OnboardingChoosePanel.tsx";
 import { OnboardingPermissionsPanel } from "./OnboardingPermissionsPanel.tsx";
 import { SourceCalendarPanel } from "./SourceCalendarPanel.tsx";
@@ -49,7 +50,7 @@ interface OnboardingOverlayProps {
   readonly onAskForCalendar: () => Promise<void>;
   readonly onUnlockTeamsSession: () => Promise<boolean>;
   readonly onUnlockSlackSession: () => Promise<boolean>;
-  readonly onConnectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>) => void;
+  readonly onConnectAgent: (request: AgentRequest) => Promise<void>;
   readonly onReturnToSettings: () => void;
   readonly onCloseToAgents: () => void;
   readonly onFinishOnboarding: () => void;
@@ -279,12 +280,15 @@ export function OnboardingOverlay(props: OnboardingOverlayProps) {
       );
     case "agent":
       return (
-        <ConnectAgentPanel
+        <ConnectAgentDialog
           accounts={props.accounts}
-          showSteps={props.origin === "onboarding"}
-          onBack={() => handleBack(openedFromChoose ? "choose" : "teams")}
-          onSkip={props.origin === "agents" ? props.onCloseToAgents : props.onFinishOnboarding}
-          onApprove={props.onConnectAgent}
+          onBack={
+            props.origin === "onboarding"
+              ? () => handleBack(openedFromChoose ? "choose" : "teams")
+              : undefined
+          }
+          onClose={props.origin === "agents" ? props.onCloseToAgents : props.onFinishOnboarding}
+          onConnect={props.onConnectAgent}
         />
       );
   }

@@ -1,4 +1,5 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import type { ReactNode } from "react";
 
 import { SoftChoice } from "./soft-choice.tsx";
 
@@ -14,6 +15,7 @@ export function SoftChoices(props: {
     readonly id: string;
     readonly name: string;
     readonly dotColor?: string | undefined;
+    readonly icon?: ReactNode;
   }>;
   readonly onChange: (id: string) => void;
 }) {
@@ -26,12 +28,13 @@ export function SoftChoices(props: {
       }}
       className="flex min-w-0 flex-wrap items-center gap-1.5"
     >
-      {props.options.map(({ id, name, dotColor }) => (
+      {props.options.map(({ id, name, dotColor, icon }) => (
         <Radio
           key={id}
           value={id}
           render={
             <SoftChoice isOn={id === props.value} aria-pressed={undefined} dotColor={dotColor}>
+              {icon}
               {name}
             </SoftChoice>
           }

@@ -62,15 +62,6 @@ function findOpenAccount(ws: Workspace): string | null {
   return ws.section === "inbox" ? (ws.activeMailFolder?.accountId ?? ws.accountFilter) : null;
 }
 
-async function connectAgentAndFinish(
-  ws: Workspace,
-  clientLabel: string,
-  accountIds: ReadonlyArray<string>,
-): Promise<void> {
-  const isConnected = await ws.connectAgent(clientLabel, accountIds);
-  if (isConnected) finishOnboardingOverlay(ws, "agents");
-}
-
 /** Global overlay coordinator wiring all modals and onboarding steps to live daemon state. */
 export function AppOverlays({ ws }: { readonly ws: Workspace }) {
   useKeepSavedFiles(ws.snapshot !== null);
@@ -153,8 +144,8 @@ export function AppOverlays({ ws }: { readonly ws: Workspace }) {
           onAskForCalendar={ws.askForCalendarAccess}
           onUnlockTeamsSession={ws.unlockTeamsSession}
           onUnlockSlackSession={ws.unlockSlackSession}
-          onConnectAgent={(clientLabel, accountIds) => {
-            void connectAgentAndFinish(ws, clientLabel, accountIds);
+          onConnectAgent={async (request) => {
+            if (await ws.connectAgent(request)) finishOnboardingOverlay(ws, "agents");
           }}
           onReturnToSettings={() => {
             ws.setOnboardingDismissed(true);

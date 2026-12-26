@@ -3,6 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { callDaemonRpc, fetchDaemonHealth } from "@airdust/client-runtime/daemonClient";
 import type { AgentConnectResult } from "@airdust/contracts";
 
+import type { AgentRequest } from "./agentSetup.ts";
 import { confirmDesktopPrivilegedAction, isDesktopHost } from "./desktopHost.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 
@@ -61,10 +62,9 @@ export async function runPrivilegedAction(
 /** Connects a new local agent after confirmation on the desktop and reveals its one-time setup. */
 export async function runConnectAgentAction(
   ctx: WorkspaceActionContext,
-  clientLabel: string,
-  accountIds: ReadonlyArray<string>,
+  request: AgentRequest,
 ): Promise<boolean> {
-  const res = await callPossiblyConfirmedRpc("agents.connect", { clientLabel, accountIds }, true);
+  const res = await callPossiblyConfirmedRpc("agents.connect", { ...request }, true);
   if (!res.ok) {
     toast(res.error);
     return false;

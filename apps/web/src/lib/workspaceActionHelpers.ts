@@ -10,6 +10,7 @@ import type {
   SourceConfigMap,
 } from "@airdust/contracts";
 
+import type { AgentRequest } from "./agentSetup.ts";
 import { runConnectAgentAction, runPrivilegedAction } from "./privilegedActions.ts";
 import type { WorkspaceActionContext } from "./workspaceActions.ts";
 import type { NavSection } from "./workspaceTypes.ts";
@@ -253,8 +254,7 @@ export function createAgentAndSourceActions(ctx: WorkspaceActionContext) {
         params: {},
         requiresConfirmation: true,
       }),
-    connectAgent: (clientLabel: string, accountIds: ReadonlyArray<string>): Promise<boolean> =>
-      runConnectAgentAction(ctx, clientLabel, accountIds),
+    connectAgent: (request: AgentRequest): Promise<boolean> => runConnectAgentAction(ctx, request),
     setSafetyMode: (patch: Partial<SafetySwitches>): Promise<boolean> =>
       runPrivilegedAction(ctx, {
         method: "system.setSafetyMode",
