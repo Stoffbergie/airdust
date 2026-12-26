@@ -67,6 +67,9 @@ export function stageNewMailMeeting(store: StoreDb, input: NewMeetingInput): Que
   const senderId = findMailSender(store.db, input.calendarAccountId, input.mailAccountId);
   if (senderId === undefined) throw new Error("Choose a mail account to invite people with");
   if (input.withCall) throw new Error("This calendar cannot make a Teams call");
+  if (input.repeats !== undefined) {
+    throw new Error("Airdust can’t invite people to a repeating event yet");
+  }
   const title = input.title.trim();
   if (title === "") throw new Error("Give the event a title");
   if (!(input.endAt > input.startAt)) throw new Error("The event has to end after it starts");

@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { NewCalendarRepeat } from "./calendar.ts";
+
 /** What a person can say to an invite. */
 export const MeetingAnswer = Schema.Literals(["accepted", "maybe", "declined"]);
 export type MeetingAnswer = typeof MeetingAnswer.Type;
@@ -108,6 +110,7 @@ export const NewMeetingInput = Schema.Struct({
   description: Schema.String,
   /** Minutes before the start, or null for no reminder. */
   reminderMinutes: Schema.NullOr(Schema.Number),
+  repeats: Schema.optional(NewCalendarRepeat),
   people: Schema.Array(MeetingPerson),
   withCall: Schema.Boolean,
   /** An older local-only event that this meeting replaces once Teams confirms it. */
@@ -148,6 +151,8 @@ export const MeetingCalendarView = Schema.Struct({
   calendarAccountId: Schema.String,
   teamsAccountId: Schema.String,
   address: Schema.String,
+  /** Whether people can be invited to a meeting that repeats. */
+  canRepeat: Schema.Boolean,
 });
 export type MeetingCalendarView = typeof MeetingCalendarView.Type;
 

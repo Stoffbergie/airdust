@@ -69,8 +69,7 @@ function leaveOutEvent(known: KnownTimes, { event }: EventFormTarget): KnownTime
   return new Map(others);
 }
 
-/** What keeps the form from being saved, and whether it can be. */
-function checkForm(
+function checkNewBlocks(
   target: EventFormTarget,
   form: EventForm,
   can: {
@@ -78,35 +77,51 @@ function checkForm(
     readonly unbookableRoom: EventForm["place"];
     readonly isMeeting: boolean;
     readonly isLoaded: boolean;
+    readonly context: Pick<EventFormContext, "nowMs" | "useUtc">;
+  },
+) {
+  if (!can.isLoaded || target.kind !== "new") {
+    return { isPastMeeting: false, uninvited: [], unbookableRoom: undefined };
+  }
+  return {
+    isPastMeeting:
+      can.isMeeting && toEventSpan(form.times, can.context.useUtc).endAt <= can.context.nowMs,
+    uninvited: can.invite ? [] : form.people,
+    unbookableRoom: can.unbookableRoom,
+  };
+}
+
+/** What keeps the form from being saved, and whether it can be. */
+function checkForm(
+  target: EventFormTarget,
+  form: EventForm,
+  can: {
+    readonly invite: boolean;
+    readonly repeat: boolean;
+    readonly unbookableRoom: EventForm["place"];
+    readonly isMeeting: boolean;
+    readonly isLoaded: boolean;
     readonly read: FormState["read"];
     readonly context: Pick<EventFormContext, "allowSend" | "nowMs" | "useUtc">;
   },
 ) {
-  const { allowSend, nowMs, useUtc } = can.context;
-  const isNewLoaded = can.isLoaded && target.kind === "new";
-  const isFilledIn = isFormFilled(form, can.isMeeting, can.read);
-  const isRepeatingMeeting = can.isMeeting && form.repeats !== undefined;
-  const isPastMeeting =
-    isNewLoaded && can.isMeeting && toEventSpan(form.times, useUtc).endAt <= nowMs;
-  const needsSend = can.isLoaded && can.isMeeting && !allowSend;
-  const uninvited = isNewLoaded && !can.invite ? form.people : [];
-  const unbookableRoom = isNewLoaded ? can.unbookableRoom : undefined;
-  const isBlocked = [
+  const newBlocks = checkNewBlocks(target, form, can);
+  const isRepeatingMeeting = can.isMeeting && form.repeats !== undefined && !can.repeat;
+  const needsSend = can.isLoaded && can.isMeeting && !can.context.allowSend;
+  const blockers = [
     isRepeatingMeeting,
-    isPastMeeting,
+    newBlocks.isPastMeeting,
     needsSend,
-    uninvited.length > 0,
-    Boolean(unbookableRoom),
+    newBlocks.uninvited.length > 0,
+    Boolean(newBlocks.unbookableRoom),
   ];
+  const canSave =
+    can.isLoaded && isFormFilled(form, can.isMeeting, can.read) && !blockers.includes(true);
   return {
     isRepeatingMeeting,
-    isPastMeeting,
+    ...newBlocks,
     needsSend,
-    /** People who were chosen before a calendar that cannot invite anyone. */
-    uninvited,
-    /** A room that does not belong to the chosen calendar. */
-    unbookableRoom,
-    canSave: can.isLoaded && isFilledIn && !isBlocked.some(Boolean),
+    canSave,
   };
 }
 
@@ -271,7 +286,7 @@ export function useEventForm(target: EventFormTarget, context: EventFormContext)
     useUtc,
   });
   const availability = useFormAvailability(target, state, around, { context });
-  const withCall = hasCall(state, availability.hasTeams, context);
+  const withCall = hasCall(state, inviter, context);
   const isMeeting =
     canInvite && isForOthers(target, form, { hasTeams: availability.hasTeams, withCall });
 
@@ -289,6 +304,7 @@ export function useEventForm(target: EventFormTarget, context: EventFormContext)
     isMeeting,
     ...checkForm(target, form, {
       invite: canInvite,
+      repeat: inviter.canRepeat,
       unbookableRoom: findUnbookableRoom(form.place, availability.hasTeams, inviter.companyAddress),
       isMeeting,
       isLoaded: setup !== undefined,

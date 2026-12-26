@@ -13,6 +13,8 @@ export interface Inviter {
   /** The address that Teams invites from, which says who the colleagues are. */
   readonly companyAddress?: string | undefined;
   readonly mail?: MailCalendarView | undefined;
+  /** Whether it can invite people to an event that repeats. */
+  readonly canRepeat: boolean;
 }
 
 function findTeamsAccount(target: EventFormTarget, accountId: string, setup: FormSetup) {
@@ -46,31 +48,34 @@ export function findInviter(
   accountId: string,
   setup: FormSetup | undefined,
 ): Inviter {
-  if (setup === undefined) return { canInvite: false };
+  if (setup === undefined) return { canInvite: false, canRepeat: false };
   const teamsAccountId = findTeamsAccount(target, accountId, setup);
   if (teamsAccountId !== undefined) {
     const calendar = setup.calendars.find((teams) => teams.teamsAccountId === teamsAccountId);
-    return { canInvite: true, teamsAccountId, companyAddress: calendar?.address };
+    const canRepeat = calendar?.canRepeat ?? false;
+    return { canInvite: true, teamsAccountId, companyAddress: calendar?.address, canRepeat };
   }
   const mail = findMailCalendar(target, accountId, setup);
-  return { canInvite: mail !== undefined, mail };
+  return { canInvite: mail !== undefined, mail, canRepeat: false };
 }
 
 /**
  * Whether there is a Teams call. A new event gets one until the person says otherwise, but not a
- * lunch, one with a link of its own, one in the past, or one that repeats.
+ * lunch, one with a link of its own, one in the past, or one that repeats where that cannot be
+ * sent.
  */
 export function hasCall(
   { form, readsTitle }: FormState,
-  hasTeams: boolean,
+  { teamsAccountId, canRepeat }: Inviter,
   {
     allowSend,
     nowMs,
     useUtc,
   }: { readonly allowSend: boolean; readonly nowMs: number; readonly useUtc: boolean },
 ): boolean {
+  const hasTeams = teamsAccountId !== undefined;
   if (form.withCall !== undefined) return form.withCall && (hasTeams || !readsTitle);
-  const isPlain = form.place?.kind !== "link" && form.repeats === undefined;
+  const isPlain = form.place?.kind !== "link" && (form.repeats === undefined || canRepeat);
   const { endAt } = toEventSpan(form.times, useUtc);
   return hasTeams && allowSend && isPlain && endAt > nowMs && !isEating(form.title);
 }
