@@ -41,6 +41,7 @@ export function ReminderReply(props: ReminderReplyProps) {
       isChat
       column={COLUMN}
       draftKey={draftKey}
+      channelId={channelId}
       label={`Tell ${name}`}
       accountId={origin.accountId}
       notice={heading}

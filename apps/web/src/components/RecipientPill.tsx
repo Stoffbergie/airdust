@@ -1,9 +1,8 @@
 import { X } from "lucide-react";
 
 import type { TypedRecipient } from "@airdust/shared/mailAddresses";
-import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
-import { nameRecipient } from "../lib/recipientInput.ts";
+import { describePerson } from "../lib/replyPeople.ts";
 import type { ContactSuggestionView } from "../lib/workspaceTypes.ts";
 import { AvatarBadge } from "./ui/avatar-badge.tsx";
 
@@ -19,11 +18,9 @@ export function RecipientPill(props: {
   readonly onCorrect: () => void;
 }) {
   const { raw, person } = props.recipient;
-  const email = person?.address.toLowerCase();
-  const contact = props.contacts.find((entry) => entry.email.toLowerCase() === email);
-  const fullName = person === undefined ? raw : nameRecipient(person, props.contacts);
-  const name = person !== undefined && props.namesakes.has(email ?? "") ? person.address : fullName;
-  const face = contact ?? buildSenderVisual(fullName);
+  const face = describePerson(person ?? { name: raw, address: "" }, props.contacts);
+  const address = person?.address ?? "";
+  const name = props.namesakes.has(address.toLowerCase()) ? address : face.name;
   return (
     <span
       title={person === undefined ? "This is not an email address" : person.address}
@@ -44,7 +41,7 @@ export function RecipientPill(props: {
             size="xs"
             initials={face.initials}
             tint={face.tint}
-            avatarUrl={contact?.avatarUrl}
+            avatarUrl={face.avatarUrl}
             senderEmail={person.address}
           />
           <span className="ml-1.5 min-w-0 truncate font-medium">{name}</span>

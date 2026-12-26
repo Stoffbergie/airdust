@@ -1,0 +1,91 @@
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
+import { AtSign } from "lucide-react";
+
+import { COMPOSER_POPOVER } from "../lib/composerPopover.ts";
+import type { Mentions } from "../lib/useMentions.ts";
+import { ComposerTool } from "./ComposerTool.tsx";
+import { AvatarBadge } from "./ui/avatar-badge.tsx";
+
+function scrollToActive(row: HTMLElement | null): void {
+  row?.scrollIntoView({ block: "nearest" });
+}
+
+/** Whoever can be named. The text box says which of them is active. */
+function MentionList({ mentions }: { readonly mentions: Mentions }) {
+  const { listId, people, activeIndex, onPoint, onChoose } = mentions;
+  if (people.length === 0) {
+    return <p className="px-2.5 py-2 text-[13.5px] text-ink-muted">Nobody to mention</p>;
+  }
+  const nameCounts = new Map<string, number>();
+  for (const person of people) {
+    const key = person.name.trim().toLowerCase();
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+  }
+  return (
+    <div id={listId} role="listbox" aria-label="People to mention">
+      {people.map((person, index) => {
+        const isDuplicate = (nameCounts.get(person.name.trim().toLowerCase()) ?? 0) > 1;
+        const emailDetail = isDuplicate && person.id.includes("@") ? person.id : undefined;
+        return (
+          <button
+            key={person.id}
+            ref={index === activeIndex ? scrollToActive : undefined}
+            id={`${listId}-${String(index)}`}
+            type="button"
+            role="option"
+            aria-selected={index === activeIndex}
+            tabIndex={-1}
+            title={emailDetail === undefined ? person.name : `${person.name} (${emailDetail})`}
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseMove={() => onPoint(index)}
+            onClick={() => onChoose(person)}
+            className={`flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-[11px] py-1.5 text-left text-[14px] font-medium text-ink ${
+              index === activeIndex ? "bg-soft" : ""
+            }`}
+          >
+            <AvatarBadge
+              size="sm"
+              initials={person.initials}
+              tint={person.tint}
+              avatarUrl={person.avatarUrl}
+              senderEmail={person.id.includes("@") ? person.id : undefined}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate leading-tight">{person.name}</span>
+              {emailDetail !== undefined && (
+                <span className="block truncate text-[12px] leading-tight font-normal text-ink-muted">
+                  {emailDetail}
+                </span>
+              )}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The at sign, with the list of people a message can name. */
+export function ComposerMentionTool({ mentions }: { readonly mentions: Mentions }) {
+  const { isOpen, readPlace, onClose, onToggle } = mentions;
+  return (
+    <Popover open={isOpen} onOpenChange={(next) => (next ? undefined : onClose())}>
+      <PopoverTrigger
+        render={<ComposerTool label="Mention" icon={AtSign} isActive={isOpen} onClick={onToggle} />}
+      />
+      <PopoverContent
+        anchor={{ getBoundingClientRect: readPlace }}
+        side="top"
+        align="start"
+        sideOffset={8}
+        collisionPadding={12}
+        initialFocus="none"
+        finalFocus="none"
+        aria-label="Mention"
+        className={`max-h-[236px] w-[236px] overflow-y-auto p-[5px] ${COMPOSER_POPOVER}`}
+      >
+        <MentionList mentions={mentions} />
+      </PopoverContent>
+    </Popover>
+  );
+}

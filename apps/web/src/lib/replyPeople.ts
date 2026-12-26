@@ -6,8 +6,11 @@ import {
   type MailAddress,
   readTypedRecipients,
 } from "@airdust/shared/mailAddresses";
+import { buildSenderVisual } from "@airdust/shared/senderVisual";
 
+import type { MentionPerson } from "./mentions.ts";
 import type { MailPeople, SavedReply } from "./savedDrafts.ts";
+import type { ContactSuggestionView } from "./workspaceTypes.ts";
 
 type ChosenReply = Pick<SavedReply, "replyMode" | "people">;
 
@@ -59,4 +62,28 @@ export function shortNames(people: ReadonlyArray<MailAddress>): ReadonlyArray<st
     if (!isShared(person, firstName)) return firstName(person);
     return isShared(person, fullName) ? person.address : fullName(person);
   });
+}
+
+/** The name and face of somebody who gets a mail, from the contacts when they are in there. */
+export function describePerson(
+  { name, address }: MailAddress,
+  contacts: ReadonlyArray<ContactSuggestionView>,
+): MentionPerson {
+  const id = address.toLowerCase();
+  const contact = contacts.find(({ email }) => email.toLowerCase() === id);
+  const shownName = name || contact?.name || address;
+  const { initials, tint } = contact ?? buildSenderVisual(shownName);
+  return { id, name: shownName, initials, tint, avatarUrl: contact?.avatarUrl };
+}
+
+/** Whom the text of a mail can name. Not who gets a Bcc, as that would tell the others. */
+export function listMentionable(
+  { to, cc }: Pick<MailPeople, "to" | "cc">,
+  contacts: ReadonlyArray<ContactSuggestionView>,
+  ownAddress: string | undefined,
+): ReadonlyArray<MentionPerson> {
+  const people = listPeople(to, cc).map((person) => describePerson(person, contacts));
+  const byId = new Map(people.map((person) => [person.id, person]));
+  byId.delete(ownAddress?.toLowerCase() ?? "");
+  return [...byId.values()];
 }

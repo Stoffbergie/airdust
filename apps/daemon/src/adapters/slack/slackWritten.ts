@@ -53,11 +53,16 @@ function toTextElements(span: WrittenSpan): ReadonlyArray<RichTextElement> {
   return elements;
 }
 
+/** Ids of people are kept in lower case here, whichever app they are from. */
+function readUserId({ mentionId = "" }: WrittenSpan): string | undefined {
+  const id = mentionId.toUpperCase();
+  return USER_ID_RE.test(id) ? id : undefined;
+}
+
 function toElements(span: WrittenSpan): ReadonlyArray<RichTextElement> {
-  const { text, href, mentionId, emoji } = span;
-  if (mentionId !== undefined && USER_ID_RE.test(mentionId)) {
-    return [{ type: "user", user_id: mentionId, ...styleOf(span) }];
-  }
+  const { text, href, emoji } = span;
+  const userId = readUserId(span);
+  if (userId !== undefined) return [{ type: "user", user_id: userId, ...styleOf(span) }];
   if (emoji !== undefined) return [{ type: "emoji", name: emoji }];
   if (href !== undefined) return [{ type: "link", url: href, text, ...styleOf(span) }];
   return toTextElements(span);
@@ -91,8 +96,9 @@ function mark(text: string, sign: string): string {
 }
 
 function toMarkup(span: WrittenSpan): string {
-  const { href, mentionId } = span;
-  if (mentionId !== undefined && USER_ID_RE.test(mentionId)) return `<@${mentionId}>`;
+  const { href } = span;
+  const userId = readUserId(span);
+  if (userId !== undefined) return `<@${userId}>`;
   let text = escapeSlackText(span.text);
   if (href !== undefined) {
     const isBare = href === span.text;
