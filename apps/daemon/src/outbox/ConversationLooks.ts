@@ -157,12 +157,15 @@ export class ConversationLooks {
     return "later";
   }
 
-  /** An account that does not answer at all is waited for, as nothing can be sent there either. */
+  /**
+   * An account that does not answer at all, or that asked to be left alone, is waited for, as
+   * nothing can be sent there either.
+   */
   private hasFailedTooLong(row: WaitedRow): boolean {
     const { id, account_id: accountId, updated_at: updatedAt } = row;
     const isAnswering = accountId.startsWith("mail:")
       ? this.options.checkMail() === "answered"
-      : hasChatAccountAnswered(accountId);
+      : hasChatAccountAnswered(accountId) && !isChatAccountPaused(accountId);
     const known = this.failing.get(id);
     if (!isAnswering || known?.updatedAt !== updatedAt) {
       this.failing.set(id, { updatedAt, sinceMs: performance.now() });

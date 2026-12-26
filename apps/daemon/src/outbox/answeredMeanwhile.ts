@@ -18,25 +18,37 @@ export const IS_LOOKED_AT_SQL = `json_extract(payload_json, '$.newestSeenAt') IS
 export const IS_STILL_CHECKED_SQL = `id = ? AND updated_at = ? AND state = 'pending_undo'
   AND NOT ${IS_LOOKED_AT_SQL}`;
 
-export interface WaitedRow {
+/** Where a message stands in the outbox. Two of the same moment go in the order they were added. */
+export interface OutboxPlace {
+  readonly created_at: number;
+  readonly rowid: number;
+}
+
+export interface WaitedRow extends OutboxPlace {
   readonly id: string;
   readonly account_id: string;
   readonly kind: string;
   readonly payload_json: string;
-  readonly created_at: number;
   readonly updated_at: number;
 }
 
-const WAITED_COLUMNS_SQL = `id, account_id, kind, payload_json, created_at, updated_at`;
+const WAITED_COLUMNS_SQL = `rowid, id, account_id, kind, payload_json, created_at, updated_at`;
 
 type Payload = Readonly<Record<string, unknown>>;
 
 /**
- * Names the conversation a queued message is for. Its messages go out one after the other. A reply
- * from a mail folder has no inbox row, but knows the conversation it is in.
+ * Names the conversation a queued message is for. Its messages go out one after the other. A thread
+ * is one of its own, but only once the message it hangs under went out. A reply from a mail folder
+ * has no inbox row, but knows the conversation it is in.
  */
-function conversationOf(store: StoreDb, { channelId, inboxId, threadId }: Payload): string {
-  if (typeof channelId === "string") return channelId;
+function conversationOf(
+  store: StoreDb,
+  { channelId, parentId, inboxId, threadId }: Payload,
+): string {
+  if (typeof channelId === "string") {
+    const isThread = typeof parentId === "string" && !parentId.startsWith("msg-local-");
+    return isThread ? `${channelId} ${parentId}` : channelId;
+  }
   if (typeof inboxId !== "string") return "";
   const thread = sqlGet<{ readonly thread_id: string }>(
     store.db,
@@ -122,14 +134,18 @@ export function listNotLookedAt(store: StoreDb): Array<WaitedRow> {
   );
 }
 
-/** Since when each conversation has a reply in it that has to be looked at first. */
-export function listWaitingConversations(store: StoreDb): ReadonlyMap<string, number> {
-  const waiting = new Map<string, number>();
+/** The first reply of each conversation that has to be looked at before it goes out. */
+export function listWaitingConversations(store: StoreDb): ReadonlyMap<string, OutboxPlace> {
+  const waiting = new Map<string, OutboxPlace>();
   for (const row of listNotLookedAt(store)) {
     const conversation = conversationOf(store, parseJsonSafe<Payload>(row.payload_json, {}));
-    if (!waiting.has(conversation)) waiting.set(conversation, row.created_at);
+    if (!waiting.has(conversation)) waiting.set(conversation, row);
   }
   return waiting;
+}
+
+function isBefore(a: OutboxPlace, b: OutboxPlace): boolean {
+  return a.created_at < b.created_at || (a.created_at === b.created_at && a.rowid < b.rowid);
 }
 
 /**
@@ -138,11 +154,12 @@ export function listWaitingConversations(store: StoreDb): ReadonlyMap<string, nu
  */
 export function waitWithConversation(
   store: StoreDb,
-  row: Pick<WaitedRow, "id" | "created_at"> & { readonly payload: Payload },
-  waiting: ReadonlyMap<string, number>,
+  row: OutboxPlace & { readonly id: string; readonly payload: Payload },
+  waiting: ReadonlyMap<string, OutboxPlace>,
 ): boolean {
-  const waitingSince = waiting.get(conversationOf(store, row.payload)) ?? Infinity;
-  if (waitingSince > row.created_at || row.payload["sendAnyway"] === 1) return false;
+  const first = waiting.get(conversationOf(store, row.payload));
+  if (first === undefined || !isBefore(first, row)) return false;
+  if (row.payload["sendAnyway"] === 1) return false;
   const said = store.db
     .prepare(`UPDATE outbox SET provider_ref = ?1 WHERE id = ?2 AND provider_ref IS NOT ?1`)
     .run(LOOKING_FOR_ANSWERS, row.id);

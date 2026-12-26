@@ -9,6 +9,7 @@ import type { StoreDb } from "../store/StoreDb.ts";
 import {
   IS_LOOKED_AT_SQL,
   listWaitingConversations,
+  type OutboxPlace,
   waitWithConversation,
 } from "./answeredMeanwhile.ts";
 import { type HeldChats, reconcileChatOutboxItem, withoutHeld } from "./chatOutboxReconcile.ts";
@@ -47,13 +48,12 @@ export interface OutboxDispatchOptions {
   readonly checkMail?: MailAnswer | undefined;
 }
 
-interface RawOutboxRow {
+interface RawOutboxRow extends OutboxPlace {
   readonly id: string;
   readonly account_id: string;
   readonly account_address: string;
   readonly kind: string;
   readonly payload_json: string;
-  readonly created_at: number;
 }
 
 function markOutboxTerminal(
@@ -144,7 +144,7 @@ function claimNextEligibleRow(
     }
     const candidates = sqlAll<RawOutboxRow>(
       store.db,
-      `SELECT id, account_id, account_address, kind, payload_json, created_at
+      `SELECT rowid, id, account_id, account_address, kind, payload_json, created_at
        FROM outbox
        WHERE state = 'pending_undo' AND ${sendsAtSql(options.undoGraceMs)} <= ? ${withoutHeld(options.heldChatSources)}
          AND account_id NOT IN (SELECT value FROM json_each(?)) AND ${IS_LOOKED_AT_SQL}

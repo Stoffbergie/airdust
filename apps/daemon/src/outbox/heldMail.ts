@@ -4,7 +4,7 @@ import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
 import { describeMail } from "./cancelOutboxMail.ts";
 import type { ClaimedOutboxRow, OutboxDeliveryOutcome } from "./outboxPolicy.ts";
-import { IS_LOOKING_SQL, SENT_BY_PERSON_SQL } from "./waitReasons.ts";
+import { IS_LOOKING_SQL, SENT_AGAIN_SQL, SENT_BY_PERSON_SQL } from "./waitReasons.ts";
 
 const HELD_MAIL_FILTER = `(state IN ('staged_no_send', 'failed', 'uncertain') OR ${IS_LOOKING_SQL})
   AND kind IN ('mail_new', 'mail_reply', 'agent_draft_approve')`;
@@ -78,10 +78,7 @@ export function sendHeldMail(
       "Airdust cannot tell whether this was sent. Look in Sent, and use Edit to send it again",
     );
   }
-  const marked =
-    row.state === "uncertain"
-      ? `json_set(${SENT_BY_PERSON_SQL}, '$.mayHaveBeenSent', 1)`
-      : SENT_BY_PERSON_SQL;
+  const marked = row.state === "uncertain" ? SENT_AGAIN_SQL : SENT_BY_PERSON_SQL;
   const now = Date.now();
   store.db
     .prepare(
@@ -109,32 +106,11 @@ export function takeHeldMailToEdit(store: StoreDb, outboxId: string, hasSentCopy
     reopenDraftToEdit(store, String(row.payload["inboxId"]), outboxId);
   }
   const mayHaveBeenSent = row.state === "uncertain";
-  return { mail: describeMail(outboxId, row.kind, row.payload, mayHaveBeenSent), mayHaveBeenSent };
-}
-
-/** Puts a discarded mail back the way it was held. */
-export function restoreHeldMail(store: StoreDb, outboxId: string): { readonly ok: true } {
-  const restored = store.db
-    .prepare(
-      `UPDATE outbox SET state = json_extract(payload_json, '$.heldAs'), updated_at = ?
-       WHERE id = ? AND state = 'cancelled' AND json_extract(payload_json, '$.heldAs') IS NOT NULL`,
-    )
-    .run(Date.now(), outboxId);
-  if (restored.changes === 0) throw new Error("This message can no longer be brought back");
-  store.bumpRevision();
-  return { ok: true };
-}
-
-/** Takes a held mail out of the outbox. */
-export function discardHeldMail(store: StoreDb, outboxId: string): { readonly cancelled: true } {
-  const { state } = readHeldMail(store, outboxId);
-  store.db
-    .prepare(
-      `UPDATE outbox SET state = 'cancelled', updated_at = ?,
-         payload_json = json_set(payload_json, '$.heldAs', ?)
-       WHERE id = ?`,
-    )
-    .run(Date.now(), state, outboxId);
-  store.bumpRevision();
-  return { cancelled: true };
+  const mail = describeMail(
+    outboxId,
+    row.kind,
+    { ...row.payload, sendId: undefined },
+    mayHaveBeenSent,
+  );
+  return { mail, mayHaveBeenSent };
 }

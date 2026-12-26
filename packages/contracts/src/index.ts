@@ -89,6 +89,7 @@ export {
   NoteSaveResult,
   NoteSpan,
 } from "./notes.ts";
+export { OutboxItemView, OutboxPersonView } from "./outbox.ts";
 export { ContactSuggestionView, GlobalSearchResponse, SearchHitView } from "./search.ts";
 export {
   DaemonPushEvent,

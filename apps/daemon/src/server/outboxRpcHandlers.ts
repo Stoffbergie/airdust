@@ -1,0 +1,65 @@
+import { hasSentCopy } from "../adapters/mail/mailEnvelopeLookup.ts";
+import { cancelOutboxMail } from "../outbox/cancelOutboxMail.ts";
+import { takeHeldMailToEdit } from "../outbox/heldMail.ts";
+import {
+  changeOutboxText,
+  discardOutboxItem,
+  restoreOutboxItem,
+  sendOutboxItem,
+} from "../outbox/outboxItemActions.ts";
+import { readSendsAt, sendQueuedMailNow } from "../outbox/sendGrace.ts";
+import { readMessageText } from "../outbox/writtenContent.ts";
+import { cancelStagedChatMessage } from "../store/ChatCalendarMutations.ts";
+import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
+import { str } from "./rpcHelpers.ts";
+
+type RpcHandler = (ctx: DaemonRpcContext, p: Record<string, unknown>) => unknown;
+
+function mutate(ctx: DaemonRpcContext, result: unknown): unknown {
+  ctx.onMutate();
+  return result;
+}
+
+/** Everything a person can do with what waits to be sent, and with the connection it waits for. */
+export const OUTBOX_RPC_HANDLERS: Record<string, RpcHandler> = {
+  "network.check": async (ctx) => {
+    await ctx.connectivity.check();
+    return ctx.connectivity.view();
+  },
+  "network.stayOffline": async (ctx, p) => {
+    ctx.connectivity.stayOffline(p["isStayingOffline"] === true);
+    await ctx.connectivity.check();
+    return ctx.connectivity.view();
+  },
+  "chat.cancelMessage": (ctx, p) =>
+    mutate(ctx, cancelStagedChatMessage(ctx.store, { outboxId: str(p, "outboxId") })),
+  "outbox.cancel": (ctx, p) => mutate(ctx, cancelOutboxMail(ctx.store, str(p, "outboxId"))),
+  "outbox.send": async (ctx, p) => {
+    const outboxId = str(p, "outboxId");
+    const result = await sendOutboxItem(ctx.store, outboxId, hasSentCopy);
+    await ctx.connectivity.check();
+    ctx.onOutboxStaged?.();
+    ctx.onSendNow?.();
+    return mutate(ctx, { ...result, sendsAt: readSendsAt(ctx.store, outboxId) });
+  },
+  "outbox.sendNow": (ctx, p) => {
+    const result = sendQueuedMailNow(ctx.store, str(p, "outboxId"));
+    ctx.onSendNow?.();
+    return mutate(ctx, result);
+  },
+  "outbox.edit": (ctx, p) =>
+    mutate(ctx, takeHeldMailToEdit(ctx.store, str(p, "outboxId"), hasSentCopy)),
+  "outbox.restore": (ctx, p) => {
+    const result = restoreOutboxItem(ctx.store, str(p, "outboxId"));
+    ctx.onOutboxStaged?.();
+    ctx.onSendNow?.();
+    return mutate(ctx, result);
+  },
+  "outbox.discard": (ctx, p) => mutate(ctx, discardOutboxItem(ctx.store, str(p, "outboxId"))),
+  "outbox.change": (ctx, p) => {
+    if (p["body"] === undefined && p["written"] === undefined) {
+      throw new Error("The new text is missing");
+    }
+    return mutate(ctx, changeOutboxText(ctx.store, str(p, "outboxId"), readMessageText(p)));
+  },
+};

@@ -5,7 +5,7 @@ import { labelRecipients } from "@airdust/shared/mailRecipients";
 
 import { listFileNames } from "../outbox/outgoingFiles.ts";
 import { WAITING_FOR_MAIL } from "../outbox/waitingMail.ts";
-import { HELD_BY_AIRDUST, IS_LOOKING_SQL, WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
+import { IS_LOOKING_SQL, readUnsentReason, WAITING_FOR_NETWORK } from "../outbox/waitReasons.ts";
 import { parseJsonSafe, sqlAll } from "./queryRows.ts";
 
 const MAX_UNSENT = 200;
@@ -36,7 +36,6 @@ function draftAddresses(raw: string): string {
 function mapUnsentRow(row: UnsentRow): UnsentMailView {
   const payload = parseJsonSafe<Record<string, unknown>>(row.payload_json, {});
   const text = (key: string) => (typeof payload[key] === "string" ? payload[key] : "");
-  const saysWhy = row.state !== "staged_no_send" || HELD_BY_AIRDUST.has(row.provider_ref);
   const isAgentDraft = row.kind === "agent_draft_approve";
   const recipients = isAgentDraft
     ? { to: draftAddresses(text("toJson")), cc: draftAddresses(text("ccJson")) }
@@ -50,7 +49,7 @@ function mapUnsentRow(row: UnsentRow): UnsentMailView {
     id: row.id,
     kind: UNSENT_KINDS[row.kind] ?? "new",
     state: row.state === "pending_undo" ? "waiting" : row.state,
-    reason: saysWhy ? (row.provider_ref ?? undefined) : undefined,
+    reason: readUnsentReason(row),
     inboxId: text("inboxId") || undefined,
     accountAddress: row.account_address,
     recipients: labelRecipients(recipients),
