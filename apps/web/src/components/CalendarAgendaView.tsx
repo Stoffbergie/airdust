@@ -5,7 +5,11 @@ import { isAllDayLike } from "@airdust/shared/calendarLayout";
 import { toDateKey } from "../lib/calendarDates.ts";
 import { isWritableCalendar } from "../lib/calendarEventDraft.ts";
 import { recomputeVisibleOverlapColumns } from "../lib/calendarGridLayout.ts";
-import { matchesVisibleCalendars, type useCalendarVisibility } from "../lib/calendarVisibility.ts";
+import {
+  isRealCalendar,
+  matchesVisibleCalendars,
+  type useCalendarVisibility,
+} from "../lib/calendarVisibility.ts";
 import type {
   AccountSummary,
   CalendarEventItem,
@@ -35,11 +39,6 @@ interface CalendarAgendaViewProps {
   readonly canWrite: boolean;
   readonly onAllowWriteback: () => Promise<boolean>;
   readonly onSaveEvent: (input: CalendarEventMutationInput) => Promise<boolean>;
-}
-
-function isRealCalendar(account: AccountSummary): boolean {
-  const isSample = account.id === "calendar:work" || account.id === "calendar:personal";
-  return account.source === "calendar" && account.enabled && !isSample;
 }
 
 function layoutDay(events: ReadonlyArray<CalendarEventItem>): Array<CalendarEventItem> {

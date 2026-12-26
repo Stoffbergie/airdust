@@ -4,6 +4,7 @@ import type { ReminderTools } from "../lib/reminderTools.ts";
 import { useAskedValues } from "../lib/useAskedValues.ts";
 import type { ReminderChange } from "../lib/useReminderChanges.ts";
 import type { ReminderSummaryView } from "../lib/workspaceTypes.ts";
+import { ReminderDay } from "./ReminderDay.tsx";
 import { ReminderDetailPane } from "./ReminderDetailPane.tsx";
 import { ReminderHeader } from "./ReminderHeader.tsx";
 
@@ -41,12 +42,22 @@ export function ReminderPane({ reminder, tools, ...props }: ReminderPaneProps) {
         onFlag={() => void flag()}
         onDelete={() => props.onDelete(reminder)}
       />
-      <ReminderDetailPane
-        key={reminder.id}
-        reminder={reminder}
-        listName={props.listName}
-        tools={tools}
-      />
+      <div className="@container min-h-0 flex-1">
+        <div className="flex h-full @max-[640px]:flex-col">
+          <ReminderDetailPane
+            key={reminder.id}
+            reminder={reminder}
+            listName={props.listName}
+            tools={tools}
+          />
+          <ReminderDay
+            key={`day-${reminder.id}`}
+            reminder={reminder}
+            tools={tools}
+            onMove={(dueAt) => props.onChange(reminder, { dueAt, isAllDay: false })}
+          />
+        </div>
+      </div>
     </main>
   );
 }

@@ -38,17 +38,22 @@ function useReminderRows(props: RemindersViewProps, justDoneId: string | null) {
   return { lists, pickedList, toDo, done, isDoneShown, rows, opened };
 }
 
+function useIsMounted() {
+  const ref = useRef(true);
+  useEffect(() => {
+    ref.current = true;
+    return () => {
+      ref.current = false;
+    };
+  }, []);
+  return ref;
+}
+
 /** Apple Reminders: what there is to do, and the open one with its steps and its message. */
 export function RemindersView(props: RemindersViewProps) {
   const { onSelectReminder: select, onChangePlace, selectedReminderId } = props;
   const [justDoneId, setJustDoneId] = useState<string | null>(null);
-  const isMountedRef = useRef(true);
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
+  const isMountedRef = useIsMounted();
   const { reminders, change, remove } = useReminderChanges({
     reminders: props.reminders,
     tools: props.tools,
@@ -86,7 +91,11 @@ export function RemindersView(props: RemindersViewProps) {
     select(id);
   };
   const changeAndOpen = (reminder: ReminderSummaryView, asked: ReminderChange) => {
-    open(reminder.id);
+    if (!("completed" in asked)) {
+      select((current) => (current === selectedReminderId ? reminder.id : current));
+    } else {
+      open(reminder.id);
+    }
     void change(reminder, asked);
   };
   const toggleDone = () => {

@@ -9,7 +9,8 @@ let typingUntil = 0;
 
 const REPEATABLE_KEYS = new Set(["j", "k", "arrowdown", "arrowup"]);
 
-const ARROW_KEY_ROLES = '[role="listbox"], [role="combobox"], [role="tablist"], [role="separator"]';
+const ARROW_KEY_ROLES =
+  '[role="listbox"], [role="combobox"], [role="tablist"], [role="separator"], [role="slider"], [data-handles-arrows]';
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
