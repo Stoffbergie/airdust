@@ -22,6 +22,7 @@ export {
   CalendarAttendeeView,
   CalendarEventMutationInput,
   CalendarEventView,
+  CalendarPlaceView,
   CalendarRepeat,
   CalendarTone,
   NewCalendarRepeat,
