@@ -17,11 +17,16 @@ export interface InboxMove {
   readonly params?: Record<string, unknown> | undefined;
 }
 
-/** Says when a snoozed item comes back: `14:00`, `tomorrow 09:00`, or `Thu 8 Jan 15:30`. */
-export function describeWakeTime(wakeAt: number): string {
-  const day = formatDayLabel(wakeAt, Date.now());
-  if (day === "Today") return formatClock(wakeAt);
-  return `${day === "Tomorrow" ? "tomorrow" : day} ${formatClock(wakeAt)}`;
+/**
+ * Says when a snoozed item comes back: `14:00`, `tomorrow 09:00`, or `Thu 8 Jan 15:30`. Sample data
+ * stands still at `fixedNowMs`.
+ */
+export function describeWakeTime(wakeAt: number, fixedNowMs: number | undefined): string {
+  const useUtc = fixedNowMs !== undefined;
+  const day = formatDayLabel(wakeAt, fixedNowMs ?? Date.now(), useUtc);
+  const time = formatClock(wakeAt, useUtc);
+  if (day === "Today") return time;
+  return `${day === "Tomorrow" ? "tomorrow" : day} ${time}`;
 }
 
 function describeMove(doneText: string, mail: InboxTriageResult["mail"]): string {

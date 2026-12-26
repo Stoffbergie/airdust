@@ -47,7 +47,7 @@ function findDayClass(
   day: { readonly isSelected: boolean; readonly isToday: boolean; readonly isOver: boolean },
 ): string {
   if (day.isSelected) return "bg-accent font-[650] text-accent-fg";
-  if (day.isOver) return "text-ink-muted opacity-55";
+  if (day.isOver) return "text-ink-muted";
   if (day.isToday)
     return "cursor-pointer font-bold text-[color-mix(in_srgb,var(--ev-work-dot)_75%,var(--ink))] hover:bg-ink/7";
   if (cell.out) return "cursor-pointer text-ink-muted hover:bg-ink/7";
@@ -76,7 +76,8 @@ export function MonthGrid(props: MonthGridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
   const movedByKey = useRef(false);
   const cells = listShownCells(props.shownDateKey);
-  const isSelectedShown = cells.some((cell) => cell.dateKey === selectedDateKey);
+  const isSelectedShown =
+    selectedDateKey >= todayDateKey && cells.some((cell) => cell.dateKey === selectedDateKey);
   const firstOpenDateKey = cells.find((cell) => cell.dateKey >= todayDateKey)?.dateKey;
   const reachableDateKey = isSelectedShown ? selectedDateKey : firstOpenDateKey;
 
@@ -84,7 +85,7 @@ export function MonthGrid(props: MonthGridProps) {
     if (!movedByKey.current) return;
     movedByKey.current = false;
     gridRef.current?.querySelector<HTMLElement>(`[data-date="${selectedDateKey}"]`)?.focus();
-  }, [selectedDateKey]);
+  });
 
   function moveWithArrow(event: KeyboardEvent): void {
     const step = DAY_STEPS[event.key];

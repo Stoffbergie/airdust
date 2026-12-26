@@ -28,6 +28,10 @@ import { MonthGrid } from "./ui/month-grid.tsx";
 const ICON_BUTTON_CLASS =
   "flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-ink-secondary hover:bg-ink/7 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
 
+function isNoTime(draft: string | undefined): boolean {
+  return draft !== undefined && readTypedClock(draft) === undefined;
+}
+
 interface SnoozePickerProps extends SnoozeSurroundings {
   readonly initialMoment: DayTime;
   readonly onChoose: (label: string, moment: DayTime) => void;
@@ -82,25 +86,27 @@ function MonthPart(props: {
   );
 }
 
-/** The time in a field. What is typed counts as soon as it is a time. */
+/** The time in a field. What is typed counts as soon as it is a time, and stays until it is one. */
 function TimeField(props: {
   readonly minutes: number;
-  readonly onChange: (minutes: number) => void;
+  /** What is typed, while that is not written as the time itself. */
+  readonly draft: string | undefined;
+  readonly onType: (draft: string | undefined) => void;
 }) {
-  const [draft, setDraft] = useState<string>();
+  const { minutes, draft, onType } = props;
+  const isUnclear = isNoTime(draft);
   return (
     <input
       type="text"
       aria-label="Time"
+      aria-invalid={isUnclear}
       autoComplete="off"
-      value={draft ?? formatMinutes(props.minutes)}
+      value={draft ?? formatMinutes(minutes)}
       onFocus={(event) => event.target.select()}
-      onBlur={() => setDraft(undefined)}
-      onChange={(event) => {
-        setDraft(event.target.value);
-        const minutes = readTypedClock(event.target.value);
-        if (minutes !== undefined) props.onChange(minutes);
+      onBlur={() => {
+        if (!isUnclear) onType(undefined);
       }}
+      onChange={(event) => onType(event.target.value)}
       className="h-[34px] w-[62px] shrink-0 rounded-[9px] bg-ink/6 text-center text-[14px] font-semibold text-ink tabular-nums"
     />
   );
@@ -112,9 +118,11 @@ function TimePart(props: {
   readonly events: MonthEvents;
   /** The typed line is no time, so nothing is said about the one that was chosen before. */
   readonly isUnclear: boolean;
+  readonly timeDraft: string | undefined;
+  readonly onTypeTime: (draft: string | undefined) => void;
   readonly onChange: (minutes: number) => void;
 }) {
-  const { moment, around, events, onChange } = props;
+  const { moment, around, events, timeDraft, onChange } = props;
   const { bars, clash, freeFrom, status } = readSnoozeDay(moment, events, around);
   const clashBar = bars.find((bar) => bar.id === clash?.event.id);
   const line =
@@ -137,17 +145,23 @@ function TimePart(props: {
         </p>
       ) : (
         <div className="mt-2.5 flex items-center gap-3">
-          <TimeField minutes={moment.minutes} onChange={onChange} />
+          <TimeField minutes={moment.minutes} draft={timeDraft} onType={props.onTypeTime} />
           <div className="min-w-0 flex-1 font-medium">
-            <ClashLine
-              size="sm"
-              {...(status ?? line)}
-              wayOut={
-                freeFrom === undefined
-                  ? undefined
-                  : { label: `Use ${formatMinutes(freeFrom)}`, onClick: () => onChange(freeFrom) }
-              }
-            />
+            {isNoTime(timeDraft) ? (
+              <p role="status" className="text-[13px] font-normal text-ink-muted">
+                Try “9:30” or “3pm”
+              </p>
+            ) : (
+              <ClashLine
+                size="sm"
+                {...(status ?? line)}
+                wayOut={
+                  freeFrom === undefined
+                    ? undefined
+                    : { label: `Use ${formatMinutes(freeFrom)}`, onClick: () => onChange(freeFrom) }
+                }
+              />
+            )}
           </div>
         </div>
       )}
@@ -161,25 +175,43 @@ export function SnoozePicker(props: SnoozePickerProps) {
   const { now, clock, revision } = around;
   const [settled, setSettled] = useState(initialMoment);
   const [text, setText] = useState("");
-  const [browsed, setBrowsed] = useState<{ readonly from: string; readonly dateKey: string }>();
+  const [timeDraft, setTimeDraft] = useState<string>();
+  /** A date in the month that is looked at, once that is not the month of the chosen day. */
+  const [browsedDateKey, setBrowsedDateKey] = useState<string>();
   const typed = readTypedMoment(text, clock, settled);
   const moment = typed ?? settled;
   const isUnclear = text.trim() !== "" && typed === undefined;
-  const canChoose = !isUnclear && !isPast(moment, clock);
+  const canChoose = !isUnclear && !isNoTime(timeDraft) && !isPast(moment, clock);
 
-  const shownDateKey = browsed?.from === moment.dateKey ? browsed.dateKey : moment.dateKey;
+  const shownDateKey = browsedDateKey ?? moment.dateKey;
   const isDayShown = shownDateKey.slice(0, 7) === moment.dateKey.slice(0, 7);
   const shownEvents = useMonthEvents(shownDateKey, revision);
-  const otherEvents = useMonthEvents(isDayShown ? undefined : moment.dateKey, revision);
+  const otherEvents = useMonthEvents(isDayShown ? undefined : moment.dateKey, revision, {
+    isBehind: true,
+  });
 
   function settle(next: DayTime): void {
     setSettled(toShownTime(next, clock));
     setText("");
+    setTimeDraft(undefined);
+  }
+
+  function typeMoment(nextText: string): void {
+    setText(nextText);
+    setTimeDraft(undefined);
+    setBrowsedDateKey(undefined);
+  }
+
+  function typeTime(draft: string | undefined): void {
+    const minutes = draft === undefined ? undefined : readTypedClock(draft);
+    if (minutes !== undefined) settle(onDay(moment.dateKey, minutes));
+    setTimeDraft(draft);
   }
 
   function selectDay(dateKey: string): void {
     const next = { ...moment, dateKey };
     settle(isPast(next, clock) ? findNextHalfHour(now) : next);
+    setBrowsedDateKey(undefined);
   }
 
   return (
@@ -205,7 +237,7 @@ export function SnoozePicker(props: SnoozePickerProps) {
           autoComplete="off"
           placeholder="Friday 3pm"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => typeMoment(event.target.value)}
           className="h-[34px] min-w-0 flex-1 bg-transparent px-1 text-[14px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-ink-muted"
         />
       </header>
@@ -214,7 +246,7 @@ export function SnoozePicker(props: SnoozePickerProps) {
         shownDateKey={shownDateKey}
         selectedDateKey={moment.dateKey}
         events={shownEvents}
-        onBrowse={(dateKey) => setBrowsed({ from: moment.dateKey, dateKey })}
+        onBrowse={setBrowsedDateKey}
         onSelectDay={selectDay}
       />
       <TimePart
@@ -222,6 +254,8 @@ export function SnoozePicker(props: SnoozePickerProps) {
         around={around}
         events={isDayShown ? shownEvents : otherEvents}
         isUnclear={isUnclear}
+        timeDraft={timeDraft}
+        onTypeTime={typeTime}
         onChange={(minutes) => settle(onDay(moment.dateKey, minutes))}
       />
       <div className="px-3.5 pt-3">

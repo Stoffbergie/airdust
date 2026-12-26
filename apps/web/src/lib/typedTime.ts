@@ -23,7 +23,7 @@ const WEEKDAY_KEYS = "sun mon tue wed thu fri sat".split(" ");
 const DAY_NUMBER = "(\\d{1,2})(?:st|nd|rd|th)?";
 const YEAR = "(?:,? (20\\d{2})(?![:.\\d]| ?[ap]m\\b))?";
 
-const WEEKDAY = new RegExp(`\\b(?:this |(next ))?${WEEKDAY_NAMES}\\b`);
+const WEEKDAY = new RegExp(`\\b(?:(this|next) )?${WEEKDAY_NAMES}\\b`);
 const NEXT_WEEK = /\bnext week\b/;
 const PART_OF_DAY = /\b(?:in the )?(morning|afternoon|evening|night)\b/;
 const HOURS_FROM_NOW =
@@ -137,13 +137,18 @@ function findWeekday(name = ""): number {
   return WEEKDAY_KEYS.indexOf(name.slice(0, 3));
 }
 
-/** `friday` is the first one after today, `next friday` the one in the week after this one. */
-function readWeekday([nextText, name]: Groups, today: string): string {
+/**
+ * `friday` is the first one after today, `this friday` can also be today, and `next friday` is the
+ * one in the week after this one.
+ */
+function readWeekday([which, name]: Groups, today: string): string {
   const { weekday } = parseDateKey(today);
-  const daysAhead = (findWeekday(name) - weekday + 7) % 7 || 7;
+  const daysFromToday = (findWeekday(name) - weekday + 7) % 7;
+  if (which === "this") return addDays(today, daysFromToday);
+  const daysAhead = daysFromToday || 7;
   const daysLeftInWeek = (7 - weekday) % 7;
   const isThisWeek = daysAhead <= daysLeftInWeek;
-  return addDays(today, nextText !== undefined && isThisWeek ? daysAhead + 7 : daysAhead);
+  return addDays(today, which === "next" && isThisWeek ? daysAhead + 7 : daysAhead);
 }
 
 function readDayNextWeek(weekday: Groups | undefined, today: string): string {

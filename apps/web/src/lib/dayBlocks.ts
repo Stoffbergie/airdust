@@ -1,4 +1,4 @@
-import { isAllDayLike, isAttended } from "@airdust/shared/calendarLayout";
+import { isAttended } from "@airdust/shared/calendarLayout";
 
 import { MINUTES_PER_DAY } from "./dayTime.ts";
 import type { CalendarEventItem } from "./workspaceTypes.ts";
@@ -16,7 +16,7 @@ export function listDayBlocks(
   dateKey: string,
 ): Array<DayBlock> {
   return events
-    .filter((event) => event.dateKey === dateKey && isAttended(event) && !isAllDayLike(event))
+    .filter((event) => event.dateKey === dateKey && isAttended(event) && !event.isAllDay)
     .map((event) => {
       const from = Math.round(event.startHour * 60);
       return { event, from, until: from + event.durationMinutes };

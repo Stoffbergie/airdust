@@ -87,6 +87,7 @@ function buildActionsForWorkspace(args: {
   return createWorkspaceActions({
     allowSend: args.allowSend,
     isOffline: args.isOffline,
+    fixedNowMs: slices.daemonMode === "local-fixtures" ? slices.nowMs : undefined,
     accounts: slices.accounts,
     agents: slices.agents,
     refreshSnapshot,

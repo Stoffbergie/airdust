@@ -1,10 +1,11 @@
+// @effect-diagnostics globalDate:off
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { ShownCalendars } from "../lib/calendarColors.ts";
 import { type DayTime, toDayTime, toInstant } from "../lib/dayTime.ts";
 import { useClock } from "../lib/useClock.ts";
 import { useSnoozePresets } from "../lib/useSnoozeData.ts";
-import { SnoozeList } from "./SnoozeList.tsx";
+import { SnoozeList, type SnoozeSearch } from "./SnoozeList.tsx";
 import { SnoozePicker } from "./SnoozePicker.tsx";
 
 interface SnoozeModalProps {
@@ -31,7 +32,8 @@ export function SnoozeModal({
 }: SnoozeModalProps) {
   const popoverRef = useRef<HTMLDialogElement>(null);
   const clock = useClock(fixedNowMs);
-  const presets = useSnoozePresets();
+  const presets = useSnoozePresets(revision);
+  const [search, setSearch] = useState<SnoozeSearch>({ text: "" });
   const [pickedFrom, setPickedFrom] = useState<DayTime | null>(null);
 
   useEffect(() => {
@@ -70,7 +72,11 @@ export function SnoozeModal({
 
   const now = toDayTime(clock.nowMs, clock.useUtc);
   const shared = { clock, now, revision, calendars, isCalendarRead };
-  const choose = (label: string, moment: DayTime) => onPick(label, toInstant(moment, clock));
+  const pick = (label: string, wakeAt: number) => {
+    const isStillAhead = wakeAt > (fixedNowMs ?? Date.now());
+    if (isStillAhead) onPick(label, wakeAt);
+  };
+  const choose = (label: string, moment: DayTime) => pick(label, toInstant(moment, clock));
   return (
     <dialog
       ref={popoverRef}
@@ -84,8 +90,10 @@ export function SnoozeModal({
         <SnoozeList
           {...shared}
           presets={presets ?? []}
+          search={search}
+          onSearch={setSearch}
           onChoose={choose}
-          onChoosePreset={(preset) => onPick(preset.label, preset.wakeAt)}
+          onChoosePreset={(preset) => pick(preset.label, preset.wakeAt)}
           onPickDate={setPickedFrom}
         />
       ) : (

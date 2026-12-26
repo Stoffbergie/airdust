@@ -10,15 +10,24 @@ export interface DayTime {
   readonly dateKey: string;
   /** Minutes after midnight. */
   readonly minutes: number;
+  /** Set for the second time, in the night that the clock is set back and shows an hour twice. */
+  readonly isSecondTime?: true;
 }
 
-/** The day and time an instant has, in the zone the calendar is shown in. */
-export function toDayTime(ms: number, useUtc: boolean): DayTime {
+function readShownClock(ms: number, useUtc: boolean): DayTime {
   const date = new Date(ms);
   const minutes = useUtc
     ? date.getUTCHours() * 60 + date.getUTCMinutes()
     : date.getHours() * 60 + date.getMinutes();
   return { dateKey: toDateKey(ms, useUtc), minutes };
+}
+
+/** The day and time an instant has, in the zone the calendar is shown in. */
+export function toDayTime(ms: number, useUtc: boolean): DayTime {
+  const shown = readShownClock(ms, useUtc);
+  const before = readShownClock(ms - HOUR_MS, useUtc);
+  const isSecondTime = before.dateKey === shown.dateKey && before.minutes === shown.minutes;
+  return isSecondTime ? { ...shown, isSecondTime } : shown;
 }
 
 function readWallClock({ dateKey, minutes }: DayTime, useUtc: boolean): number {
@@ -30,7 +39,8 @@ function readWallClock({ dateKey, minutes }: DayTime, useUtc: boolean): number {
 
 /**
  * The instant of a day and time, in the zone the calendar is shown in. In the night that the clock
- * is set back it shows some times twice, and then it is the one that is still ahead.
+ * is set back it shows some times twice. Then it is the second one when that is said, or when the
+ * first one is over.
  */
 export function toInstant(dayTime: DayTime, { nowMs, useUtc }: Clock): number {
   const first = readWallClock(dayTime, useUtc);
@@ -38,7 +48,8 @@ export function toInstant(dayTime: DayTime, { nowMs, useUtc }: Clock): number {
   const isShownTwice =
     toDayTime(again, useUtc).minutes === dayTime.minutes &&
     toDateKey(again, useUtc) === dayTime.dateKey;
-  return isShownTwice && first <= nowMs ? again : first;
+  const isSecond = dayTime.isSecondTime === true || first <= nowMs;
+  return isShownTwice && isSecond ? again : first;
 }
 
 /** The time as the clock will show it. It skips an hour in the night that it is set forward. */

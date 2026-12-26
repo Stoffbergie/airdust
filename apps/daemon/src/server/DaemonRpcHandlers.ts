@@ -38,6 +38,8 @@ export interface DaemonRpcContext {
   readonly mode: "live" | "local-fixtures";
   readonly nowMs: () => number;
   readonly liveSyncState?: (() => LiveSyncState | undefined) | undefined;
+  /** Whether Apple Calendar was asked about these days. Without a live calendar they are known. */
+  readonly isCalendarRead?: ((window: CalendarWindow) => boolean | undefined) | undefined;
   readonly onCalendarViewed?: ((window: CalendarWindow) => void) | undefined;
   readonly onSourcesChanged?: ((mailStartModeChanged: boolean) => void) | undefined;
   readonly onRecheckPermissions?: (() => Promise<void>) | undefined;

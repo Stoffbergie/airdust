@@ -48,6 +48,7 @@ export class CalendarSync {
   private viewed:
     | { readonly window: CalendarWindow; seenAtMs: number; readAtMs: number }
     | undefined;
+  private readWindows: ReadonlyArray<CalendarWindow> = [];
   private nextWideReadAtMs = 0;
   private writesFinished = 0;
   private access: "unknown" | "granted" | "denied" = "unknown";
@@ -89,6 +90,11 @@ export class CalendarSync {
   reapplyEverything(): void {
     this.applied.clear();
     this.nextWideReadAtMs = 0;
+  }
+
+  /** Whether the days in a window are known, so that one without events is really free. */
+  hasRead(window: CalendarWindow): boolean {
+    return this.readWindows.some((known) => covers(known, window));
   }
 
   noteViewed(window: CalendarWindow): void {
@@ -166,7 +172,12 @@ export class CalendarSync {
     if (!read.ok) return read;
     const applied = applyEventKitRead(this.options.store, read, { window, applied: this.applied });
     if (applied.mayReachFurther) this.nextWideReadAtMs = 0;
-    if (applied.changed) this.options.onChanged();
+    const isNews = !this.hasRead(window);
+    if (isNews) {
+      const others = this.readWindows.filter((known) => !covers(window, known));
+      this.readWindows = [...others, window];
+    }
+    if (applied.changed || isNews) this.options.onChanged();
     return read;
   }
 }
