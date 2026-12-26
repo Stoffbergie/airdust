@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off
+import { isOfEarlierIndex } from "../adapters/mail/mailIndexGeneration.ts";
 import { heldStateSql } from "../store/heldState.ts";
 import { queryOwnMailAddresses } from "../store/ownMail.ts";
 import { parseJsonSafe, sqlAll, sqlGet } from "../store/queryRows.ts";
@@ -87,16 +88,21 @@ function readNewestFromOthers(store: StoreDb, row: WaitedRow): number | undefine
 }
 
 /**
- * Remembers how far each waiting reply was a reply to, to notice what is written after it. Does so
- * for one of them when its id is given. What the person chose to send anyway is left alone.
+ * Remembers how far each waiting reply was a reply to, to notice what is written after it. Can be
+ * limited to one of them or to one account. What the person chose to send anyway is left alone.
  */
-export function rememberWhatIsAnswered(store: StoreDb, outboxId?: string): void {
+export function rememberWhatIsAnswered(
+  store: StoreDb,
+  { outboxId, accountId }: { readonly outboxId?: string; readonly accountId?: string } = {},
+): void {
   const rows = sqlAll<WaitedRow>(
     store.db,
     `SELECT ${WAITED_COLUMNS_SQL} FROM outbox
      WHERE state = 'pending_undo' AND ${IS_LOOKED_AT_SQL} AND id = coalesce(?, id)
+       AND account_id = coalesce(?, account_id)
        AND json_extract(payload_json, '$.sendAnyway') IS NULL`,
     outboxId ?? null,
+    accountId ?? null,
   );
   const remember = store.db.prepare(
     `UPDATE outbox SET payload_json = json_set(payload_json, '$.newestSeenAt', ?) WHERE id = ?`,
@@ -141,19 +147,21 @@ export function waitWithConversation(
     .prepare(`UPDATE outbox SET provider_ref = ?1 WHERE id = ?2 AND provider_ref IS NOT ?1`)
     .run(LOOKING_FOR_ANSWERS, row.id);
   if (said.changes > 0) store.bumpRevision();
-  rememberWhatIsAnswered(store, row.id);
+  rememberWhatIsAnswered(store, { outboxId: row.id });
   return true;
 }
 
-/** A conversation that had messages and has none any more was not found again. */
+/**
+ * A conversation that had messages and has none any more was not found again. Neither is one whose
+ * number is from before Apple Mail rebuilt its index.
+ */
 function findReasonToHold(store: StoreDb, row: WaitedRow, isRead: boolean): string | undefined {
-  const { newestSeenAt = 0 } = parseJsonSafe<{ readonly newestSeenAt?: number }>(
-    row.payload_json,
-    {},
-  );
+  const payload = parseJsonSafe<Payload & { readonly newestSeenAt?: number }>(row.payload_json, {});
+  const { newestSeenAt = 0 } = payload;
   const newest = readNewestFromOthers(store, row) ?? 0;
   if (newest > newestSeenAt) return ANSWERED_MEANWHILE;
-  const isMissing = newest === 0 && newestSeenAt > 0;
+  const isMissing =
+    (newest === 0 && newestSeenAt > 0) || isOfEarlierIndex(store, conversationOf(store, payload));
   return isMissing || !isRead ? NOT_LOOKED_AT : undefined;
 }
 

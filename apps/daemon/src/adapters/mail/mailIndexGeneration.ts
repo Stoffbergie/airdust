@@ -136,6 +136,12 @@ export function readCurrentGeneration(store: Pick<StoreDb, "db">): number {
     : resolveIndexGeneration(store, found, false).number;
 }
 
+/** Whether a conversation id was given out before Apple Mail last rebuilt its index. */
+export function isOfEarlierIndex(store: Pick<StoreDb, "db">, threadId: string): boolean {
+  const numbers = /^mail:.*:conv-(?:(\d+)\.)?\d+$/.exec(threadId);
+  return numbers !== null && Number(numbers[1] ?? "0") < readIndexGeneration(store);
+}
+
 /** Marks a message's conversation as belonging to a generation after the first. */
 export function inGeneration(env: MailEnvelopeRecord, generation: number): MailEnvelopeRecord {
   if (generation === 0) return env;

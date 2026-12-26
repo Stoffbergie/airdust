@@ -1,5 +1,8 @@
-import { classifyChatProblem } from "../adapters/chatProblem.ts";
-import { hasChatAccountAnswered, isChatAccountPaused } from "../adapters/chatReach.ts";
+import {
+  hasChatAccountAnswered,
+  isChatAccountPaused,
+  noteChatProblem,
+} from "../adapters/chatReach.ts";
 import { findUsableConversation, readChatAgain } from "../adapters/chatReading.ts";
 import { parseJsonSafe, sqlGet } from "../store/queryRows.ts";
 import type { StoreDb } from "../store/StoreDb.ts";
@@ -54,7 +57,7 @@ async function readConversation(
   try {
     return (await readChatAgain(store, channelId, thread)).completeFromMs;
   } catch (err) {
-    return classifyChatProblem(err) === "refused" ? Infinity : undefined;
+    return noteChatProblem(accountId, err) === "refused" ? Infinity : undefined;
   }
 }
 

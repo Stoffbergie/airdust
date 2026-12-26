@@ -75,6 +75,6 @@ export function returnToQueue(
     )
     .run(WAITING_FOR_NETWORK, row.accountId);
   triedInVain.add(row.accountId);
-  rememberWhatIsAnswered(store);
+  rememberWhatIsAnswered(store, { accountId: row.accountId });
   store.bumpRevision();
 }
