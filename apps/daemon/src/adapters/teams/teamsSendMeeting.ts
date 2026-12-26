@@ -40,6 +40,7 @@ import {
   describeProposal,
   readTeamsZone,
 } from "./teamsMeetingRequests.ts";
+import { CAN_SEND_SERIES } from "./teamsSeries.ts";
 import { parseTeamsAccountId } from "./tokenCrypto.ts";
 import { isTeamsSessionUnlocked } from "./tokenStore.ts";
 
@@ -157,11 +158,25 @@ async function makeCall(send: MeetingSend, title: string): Promise<Record<string
   return call;
 }
 
+function finishCreatedEvent(
+  send: MeetingSend,
+  payload: CreatePayload,
+  made: ReturnType<typeof describeMade>,
+): void {
+  remember(send, "made", made);
+  if (made.icalUid) moveAttachedItems(send.store.db, payload.target.eventId, made.icalUid);
+  if (payload.meeting.replacesEventId?.startsWith("ev-local-")) {
+    deleteLocalCalendarEvent(send.store, payload.meeting.replacesEventId);
+  }
+}
+
 async function sendNewMeeting(send: MeetingSend, payload: CreatePayload): Promise<string> {
   const { meeting } = payload;
+  if (meeting.repeats !== undefined && !CAN_SEND_SERIES) throw refuse("refused");
   if (meeting.endAt < Date.now()) throw refuse("over");
   const zone = await readTeamsZone(send.session, send.deps);
-  if (meeting.isAllDay && !zone.isLocal) throw refuse("refused");
+  const needsClock = meeting.isAllDay || meeting.repeats !== undefined;
+  if (needsClock && !zone.isLocal) throw refuse("refused");
   const calendarEvent = write(() => buildNewEvent(send.session, meeting, zone));
   const call = meeting.withCall ? (payload.call ?? (await makeCall(send, meeting.title))) : null;
   const joinUrl = asString(asRecord(call?.["links"])["join"]);
@@ -175,12 +190,7 @@ async function sendNewMeeting(send: MeetingSend, payload: CreatePayload): Promis
     },
   });
   const event = parseTeamsEvent(answer["value"] ?? answer);
-  const made = describeMade(event, event.joinUrl || joinUrl);
-  remember(send, "made", made);
-  if (made.icalUid) moveAttachedItems(send.store.db, payload.target.eventId, made.icalUid);
-  if (meeting.replacesEventId?.startsWith("ev-local-")) {
-    deleteLocalCalendarEvent(send.store, meeting.replacesEventId);
-  }
+  finishCreatedEvent(send, payload, describeMade(event, event.joinUrl || joinUrl));
   return event.objectId;
 }
 

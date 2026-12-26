@@ -5,6 +5,7 @@ import { findJoinText, removeJoinText } from "@airdust/shared/calendarLinks";
 import { asRecord, asString } from "../jsonValue.ts";
 import { requestTeams, type TeamsApiDeps, type TeamsAuthSession } from "./teamsApi.ts";
 import { type TeamsCalendarEvent, toMidnight } from "./teamsCalendar.ts";
+import { describeSeries } from "./teamsSeries.ts";
 
 /** A line of underscores with the tags that hold only that line. */
 const DIVIDER_RE =
@@ -106,10 +107,11 @@ export function buildNewEvent(
     role: "Admin",
   };
   const notes = toNotesHtml(meeting.description);
+  const times = describeTimes(meeting, zone);
   return {
     subject: meeting.title,
-    ...describeTimes(meeting, zone),
-    eventType: "Single",
+    ...times,
+    ...describeSeries(meeting.repeats, times.startTime),
     location: meeting.locationName,
     attendees: [own, ...meeting.people.map(toAttendee)],
     organizerName: session.displayName,
