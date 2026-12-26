@@ -1,10 +1,13 @@
-import { PanelLeft, Settings } from "lucide-react";
+import { PanelLeft } from "lucide-react";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
+import type { SourceProblem } from "../lib/workspaceProblem.ts";
+import { SidebarSettingsButton } from "./SidebarSettingsButton.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 
 /** Top drag header bar for the expanded sidebar with Settings and Collapse controls. */
 export function SidebarHeaderBar(props: {
+  readonly problem: SourceProblem | null;
   readonly onOpenSettings: () => void;
   readonly onToggleCollapse: () => void;
 }) {
@@ -21,16 +24,11 @@ export function SidebarHeaderBar(props: {
         </span>
       )}
       <span className="airdust-no-drag inline-flex items-center gap-0.5">
-        <IconTooltip label="Settings">
-          <button
-            type="button"
-            onClick={props.onOpenSettings}
-            aria-label="Settings"
-            className="airdust-press airdust-sidebar-item inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
-          >
-            <Settings size={15} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
+        <SidebarSettingsButton
+          problem={props.problem}
+          sizeClass="h-7 w-7"
+          onOpenSettings={props.onOpenSettings}
+        />
         <IconTooltip label="Collapse sidebar">
           <button
             type="button"

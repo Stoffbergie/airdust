@@ -1,13 +1,17 @@
 import { DAEMON_UNREACHABLE_MESSAGE } from "@airdust/client-runtime/daemonClient";
 
-import type { WorkspaceProblem } from "../components/WorkspaceNotice.tsx";
 import { WAITING_FOR_MAIL } from "./heldMailActions.ts";
 import type { useAirdustWorkspace } from "./useAirdustWorkspace.ts";
 import type { SourceSetupId } from "./workspaceTypes.ts";
 
 type Workspace = ReturnType<typeof useAirdustWorkspace>;
 
-function describeConnectionProblem({ snapshot, connectionLost, loadError }: Workspace) {
+/** Why what is on screen may be out of date, or nothing. */
+export function describeConnectionProblem({
+  snapshot,
+  connectionLost,
+  loadError,
+}: Workspace): string | null {
   if (snapshot === null && loadError !== null && loadError !== DAEMON_UNREACHABLE_MESSAGE) {
     return `Airdust could not load your workspace. ${loadError}`;
   }
@@ -20,34 +24,64 @@ function describeConnectionProblem({ snapshot, connectionLost, loadError }: Work
   return loadError !== null ? `Airdust could not refresh. ${loadError}` : null;
 }
 
-/** The one problem the window tells about, the most urgent first. */
-export function resolveWorkspaceProblem(ws: Workspace): WorkspaceProblem | null {
-  const connectionProblem = describeConnectionProblem(ws);
-  if (connectionProblem !== null) return { message: connectionProblem };
-  const troubled = ws.sources.filter((entry) => entry.notice !== undefined);
-  const lostAccess = troubled.find((entry) => entry.freshness === "permission_required");
-  const signedOut = troubled.find((entry) => entry.freshness === "reconnect_required");
-  const isMailWaiting = ws.snapshot?.unsentMail?.some(
-    ({ reason }) => reason === "waiting_for_mail",
-  );
-  const other = isMailWaiting ? { notice: WAITING_FOR_MAIL, freshness: undefined } : troubled[0];
-  const source = lostAccess ?? signedOut ?? other;
-  if (source?.notice === undefined) return null;
+/** One thing a source needs, and what opens to put it right. */
+export interface SourceProblem {
+  readonly message: string;
+  readonly opens: "settings" | "unsent";
+  readonly onResolve: () => void;
+}
+
+function describeSignedOut({ accounts }: Workspace, source: Workspace["sources"][number]) {
+  const enabled = accounts.filter(({ source: id, enabled: isOn }) => id === source.id && isOn);
+  if (enabled.some(({ freshness }) => freshness === "permission_required")) {
+    return source.notice ?? "";
+  }
+  const names = enabled
+    .filter(({ freshness }) => freshness === "reconnect_required")
+    .map(({ label }) => label.trim())
+    .filter((label) => label !== "");
+  if (names.length === 0) return source.notice ?? "";
+  const listed =
+    names.length <= 2
+      ? names.join(" and ")
+      : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+  return `${listed} ${names.length === 1 ? "needs" : "need"} you to sign in`;
+}
+
+/** What the sources need from the person, the most urgent first. */
+export function findSourceProblem(ws: Workspace): SourceProblem | null {
   const openSetup = (step: SourceSetupId) => {
     ws.setSetupOrigin("settings");
     ws.setSetupStep(step);
   };
-  if (source.freshness === "permission_required") {
+  const troubled = ws.sources.filter((source) => source.notice !== undefined);
+  const lostAccess = troubled.find((source) => source.freshness === "permission_required");
+  if (lostAccess?.notice !== undefined) {
     return {
-      message: source.notice,
-      fix: { label: "Fix access", onSelect: () => openSetup("permissions") },
+      message: lostAccess.notice,
+      opens: "settings",
+      onResolve: () => openSetup("permissions"),
     };
   }
-  if (source.freshness === "reconnect_required") {
+  const signedOut = troubled.find((source) => source.freshness === "reconnect_required");
+  if (signedOut !== undefined) {
     return {
-      message: source.notice,
-      fix: { label: "Reconnect", onSelect: () => openSetup(source.id) },
+      message: describeSignedOut(ws, signedOut),
+      opens: "settings",
+      onResolve: () => openSetup(signedOut.id),
     };
   }
-  return { message: source.notice };
+  const isMailWaiting = ws.snapshot?.unsentMail?.some(
+    ({ reason }) => reason === "waiting_for_mail",
+  );
+  if (isMailWaiting === true) {
+    return {
+      message: WAITING_FOR_MAIL,
+      opens: "unsent",
+      onResolve: () => ws.setActiveModal("unsent"),
+    };
+  }
+  const [other] = troubled;
+  if (other?.notice === undefined) return null;
+  return { message: other.notice, opens: "settings", onResolve: () => openSetup(other.id) };
 }

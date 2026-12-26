@@ -257,6 +257,7 @@
 [data-theme="deep"] .airdust-sidebar {
   --accent: #ffffff;
   --danger: light-dark(#ffa3ae, #f87171);
+  --overlap: #ffb35c;
   --sidebar-line: light-dark(#24497f, #17366a);
   --focus-ring: light-dark(#d5e2f5, #cfdef5);
 }

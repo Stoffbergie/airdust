@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 
+import type { SourceProblem } from "../lib/workspaceProblem.ts";
 import type {
   AccountSummary,
   MailFolderSelection,
@@ -24,6 +25,7 @@ interface SidebarCounts {
 
 interface SidebarRailProps {
   readonly unsentEntry: ReactNode;
+  readonly problem: SourceProblem | null;
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
@@ -139,6 +141,7 @@ export function SidebarRail(props: SidebarRailProps) {
   return (
     <aside className="airdust-sidebar flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden px-3 pb-3.5 outline-none select-none">
       <SidebarHeaderBar
+        problem={props.problem}
         onOpenSettings={props.onOpenSettings}
         onToggleCollapse={props.onToggleCollapse}
       />

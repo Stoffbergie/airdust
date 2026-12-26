@@ -1,7 +1,8 @@
-import { PanelLeft, Settings } from "lucide-react";
+import { PanelLeft } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { isDesktopHost } from "../lib/desktopHost.ts";
+import type { SourceProblem } from "../lib/workspaceProblem.ts";
 import type {
   AccountSummary,
   MailFolderSelection,
@@ -9,6 +10,7 @@ import type {
   NavSection,
 } from "../lib/workspaceTypes.ts";
 import { SidebarContextMenu, type SidebarMenuState } from "./SidebarAccountMenu.tsx";
+import { SidebarSettingsButton } from "./SidebarSettingsButton.tsx";
 import { IconTooltip } from "./ui/icon-tooltip.tsx";
 import { AccountGlyph, SectionNavIcon } from "./ui/source-icons.tsx";
 
@@ -116,6 +118,7 @@ function CollapsedNavButtons(props: {
 /** Narrow icon-only sidebar rail rendered when the full sidebar is collapsed. */
 export function CollapsedSidebarRail(props: {
   readonly unsentEntry: ReactNode;
+  readonly problem: SourceProblem | null;
   readonly activeSection: NavSection;
   readonly activeAccountFilter: string | null;
   readonly activeMailFolder: MailFolderSelection | null;
@@ -182,17 +185,12 @@ export function CollapsedSidebarRail(props: {
           onOpenAccountMenu={(account, x, y) => setMenu({ kind: "account", account, x, y })}
         />
       </div>
-      <div className="airdust-no-drag shrink-0 pt-2">
-        <IconTooltip label="Settings">
-          <button
-            type="button"
-            onClick={props.onOpenSettings}
-            aria-label="Settings"
-            className="airdust-sidebar-item inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] text-[var(--sidebar-muted)] hover:text-[var(--sidebar-ink-active)]"
-          >
-            <Settings size={15} strokeWidth={1.85} />
-          </button>
-        </IconTooltip>
+      <div className="airdust-no-drag flex shrink-0 flex-col items-center gap-1 pt-2">
+        <SidebarSettingsButton
+          problem={props.problem}
+          sizeClass="h-8 w-8"
+          onOpenSettings={props.onOpenSettings}
+        />
       </div>
       {menu !== null && (
         <SidebarContextMenu
