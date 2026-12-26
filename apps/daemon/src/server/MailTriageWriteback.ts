@@ -12,8 +12,7 @@ import {
   enqueueMailWriteback,
   giveUpMailWriteback,
   isAwaitingThread,
-  type MailTargetFolder,
-  type MailWritebackAction,
+  type MailChange,
   nextMailWritebackAt,
   type QueuedMailWriteback,
   resumeInterruptedMailWriteback,
@@ -52,21 +51,15 @@ export class MailTriageWriteback {
     this.schedule();
   }
 
-  /**
-   * Queues a change for Apple Mail. A move waits long enough for its undo; one to a folder names
-   * it.
-   */
-  record(
-    inboxId: string,
-    action: MailWritebackAction,
-    folder?: MailTargetFolder,
-  ): InboxTriageResult["mail"] {
+  /** Queues a change for Apple Mail. A move waits long enough for its undo. */
+  record(inboxId: string, change: MailChange): InboxTriageResult["mail"] {
+    const { action } = change;
     const isMove = action === "trash" || action === "archive" || action === "folder";
     if (this.closed || this.mode !== "live" || !this.store.safety.allowMailChanges) return "local";
     const messages = planMailWriteback(this.store, { inboxId, action });
     if (messages.length === 0) return "local";
     const runAt = Date.now() + (isMove ? MOVE_DELAY_MS : 0);
-    enqueueMailWriteback(this.store, { inboxId, action, messages, folder, runAt });
+    enqueueMailWriteback(this.store, { ...change, inboxId, messages, runAt });
     this.schedule();
     return this.automationDenied ? "blocked" : "queued";
   }

@@ -1,6 +1,7 @@
-import type { MailMoveFolder } from "@airdust/contracts";
+import type { InboxPlace, MailMoveFolder } from "@airdust/contracts";
 
 import type { MailTargetFolder } from "../../store/MailWritebackQueue.ts";
+import { mailboxPathText } from "./appleScriptText.ts";
 import { type CatalogMailbox, isContainerMailbox, isGmailAccount } from "./mailboxCatalog.ts";
 import { parseMailboxUrlForScript } from "./mailEnvelopeLookup.ts";
 import { type AccountMailboxes, readAccountMailboxes, type ThreadPerson } from "./mailFolders.ts";
@@ -76,4 +77,17 @@ export function nameMoveFolder(accountId: string, rawName: string): MailTargetFo
   if (existing === undefined) return { name, path: [name], isNew: true };
   if (!isUserFolder(existing)) throw new Error(`Apple Mail uses ${name} for something else`);
   return toTargetFolder(existing);
+}
+
+/** Finds the folder a cancelled move was for, unless it is gone. One that was new can be made. */
+export function findMoveFolderAt(
+  accountId: string,
+  { path, isNew }: NonNullable<InboxPlace["folder"]>,
+): MailTargetFolder | undefined {
+  const existing = readMovableAccount(accountId, []).mailboxes.find(
+    (mailbox) => mailboxPathText(folderPathInMail(mailbox)) === mailboxPathText(path),
+  );
+  if (existing !== undefined) return isUserFolder(existing) ? toTargetFolder(existing) : undefined;
+  const [name] = path;
+  return isNew && name !== undefined ? nameMoveFolder(accountId, name) : undefined;
 }
