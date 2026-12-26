@@ -11,6 +11,7 @@ import {
 import type { SignedMail } from "../outbox/mailSignature.ts";
 import type { OutgoingFile } from "../outbox/outgoingFiles.ts";
 import type { MessageText } from "../outbox/writtenContent.ts";
+import type { MeetingAskDetails } from "./MeetingAskQuery.ts";
 import { sqlGet } from "./queryRows.ts";
 import type { StoreDb } from "./StoreDb.ts";
 
@@ -232,6 +233,7 @@ export function stageNewMail(
       readonly subject: string;
       readonly attachments?: ReadonlyArray<OutgoingFile> | undefined;
       readonly original?: OutgoingFile | undefined;
+      readonly meetingAsk?: MeetingAskDetails | undefined;
     },
 ): { readonly outboxId: string; readonly state: string } {
   const to = requireMailAddresses(options.to);

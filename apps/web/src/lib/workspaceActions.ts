@@ -58,7 +58,7 @@ export interface WorkspaceActionContext {
   readonly agents: ReadonlyArray<AgentConnectionView>;
   readonly refreshSnapshot: () => Promise<void>;
   readonly setMailDetail: (detail: MailThreadDetail | null) => void;
-  readonly setRsvpHorizon: (horizon: RsvpHorizonView | null) => void;
+  readonly replaceRsvpHorizon: (inviteId: string, horizon: RsvpHorizonView | null) => void;
   readonly setSelectedInboxId: (
     next: string | null | ((prev: string | null) => string | null),
   ) => void;

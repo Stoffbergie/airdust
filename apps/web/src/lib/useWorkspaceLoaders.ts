@@ -127,8 +127,11 @@ export function useInboxItemLoader(
       selectedInboxItem?.kind === "calendar" && state.rsvpHorizon?.inviteId === selectedInboxItem.id
         ? state.rsvpHorizon
         : null,
-    setRsvpHorizon: (rsvpHorizon: RsvpHorizonView | null) =>
-      setState((prev) => ({ ...prev, rsvpHorizon })),
+    /** Takes a newer version of a meeting, unless another one was opened since. */
+    replaceRsvpHorizon: (inviteId: string, rsvpHorizon: RsvpHorizonView | null) =>
+      setState((prev) =>
+        prev.rsvpHorizon?.inviteId === inviteId ? { ...prev, rsvpHorizon } : prev,
+      ),
     inboxChatMessages:
       selectedInboxItem?.id === state.chatInboxId &&
       selectedInboxItem.threadParentId === state.chatThreadParentId

@@ -12,6 +12,7 @@ import {
   setCalendarRsvp,
   upsertLocalCalendarEvent,
 } from "../store/ChatCalendarMutations.ts";
+import { askOrganizer, takeBackAsk } from "./askOrganizer.ts";
 import type { DaemonRpcContext } from "./DaemonRpcHandlers.ts";
 import { MEETING_RPC_HANDLERS } from "./meetingRpcHandlers.ts";
 import { buildCalendarMutation, optStr, str } from "./rpcHelpers.ts";
@@ -58,6 +59,8 @@ export const CALENDAR_RPC_HANDLERS: Record<string, RpcHandler> = {
       ctx.nowMs(),
       ctx.mode === "local-fixtures",
     ) ?? null,
+  "calendar.askOrganizer": askOrganizer,
+  "calendar.takeBackAsk": takeBackAsk,
   "calendar.openEvent": async (ctx, p) => {
     if (ctx.calendarWriteback === undefined) throw new Error("Sample events are not in Calendar");
     await ctx.calendarWriteback.openInCalendar(str(p, "eventId"));

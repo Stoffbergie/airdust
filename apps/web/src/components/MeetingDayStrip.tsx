@@ -1,13 +1,16 @@
 import type { CSSProperties } from "react";
 
 import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
+import { measureMinutes } from "../lib/meetingAsk.ts";
 import { formatHourOfDay } from "../lib/meetingTimes.ts";
+import { useMovedBlock } from "../lib/useMovedBlock.ts";
 import type { RsvpHorizonView } from "../lib/workspaceTypes.ts";
 
 type LaneBlock = RsvpHorizonView["laneBlocks"][number];
 
 const OTHERS_TOP_PX = 80;
 const OTHERS_HEIGHT_PX = 40;
+const MAX_HOUR_LABELS = 10;
 
 /** Places a stretch of the day on a strip that shows the hours from `start` to `end`. */
 interface StripScale {
@@ -31,13 +34,14 @@ function endOf(block: Pick<LaneBlock, "startHour" | "durationMinutes">): number 
 
 function HourLines({ scale }: { readonly scale: StripScale }) {
   const hours = Array.from({ length: scale.end - scale.start }, (_, index) => scale.start + index);
+  const hoursPerLabel = Math.ceil(hours.length / MAX_HOUR_LABELS);
   return hours.map((hour) => (
     <span
       key={hour}
       style={{ left: `${String(((hour - scale.start) / hours.length) * 100)}%` }}
       className="absolute inset-y-0 border-l border-hairline pl-[7px] text-[12px] leading-4 text-ink-muted tabular-nums"
     >
-      {formatHourOfDay(hour)}
+      {(hour - scale.start) % hoursPerLabel === 0 && formatHourOfDay(hour)}
     </span>
   ));
 }
@@ -69,24 +73,78 @@ function OtherEvent(props: {
 interface MeetingDayStripProps {
   readonly horizon: RsvpHorizonView;
   readonly calendars: ShownCalendars;
-  readonly nowMs: number;
+  readonly nowHour: number;
+  /** Where the meeting is shown, which can be another time than its own. */
   readonly startHour: number;
   readonly clash: RsvpHorizonView["clash"];
   readonly isDeclined: boolean;
   readonly freeSlot: RsvpHorizonView["suggestedSlot"];
+  /** Not set when the meeting cannot be moved. */
+  readonly onMove: ((startHour: number) => void) | undefined;
+  readonly onPickFree: (startHour: number) => void;
+}
+
+function MeetingBlock(
+  props: Omit<MeetingDayStripProps, "calendars" | "clash" | "freeSlot" | "onPickFree"> & {
+    readonly scale: StripScale;
+    readonly target: LaneBlock;
+  },
+) {
+  const { horizon, scale, target, startHour, nowHour, isDeclined, onMove } = props;
+  const hours = measureMinutes(horizon) / 60;
+  const endHour = startHour + hours;
+  const earliest = Math.max(scale.start, Math.ceil(nowHour * 4) / 4);
+  const latest = scale.end - hours;
+  const { isDragging, handlers } = useMovedBlock({
+    startHour,
+    homeHour: target.startHour,
+    earliest,
+    latest,
+    spanHours: scale.end - scale.start,
+    onMove,
+  });
+  const canMove = onMove !== undefined && latest > earliest;
+  const slider = {
+    role: "slider",
+    tabIndex: 0,
+    "aria-label": "Move the meeting",
+    "aria-valuemin": Math.min(earliest, startHour),
+    "aria-valuemax": Math.max(latest, startHour),
+    "aria-valuenow": startHour,
+    "aria-valuetext": `${formatHourOfDay(startHour)} to ${formatHourOfDay(endHour)}`,
+    ...handlers,
+  };
+  return (
+    <div
+      title={horizon.title}
+      {...(canMove ? slider : {})}
+      style={placeSpan(scale, startHour, endHour)}
+      className={`absolute top-[30px] z-[3] flex h-11 items-center overflow-hidden rounded-[10px] px-[11px] text-[13px] font-semibold ${
+        isDragging
+          ? "cursor-grabbing"
+          : "transition-[left] duration-[420ms] ease-[cubic-bezier(.2,.9,.2,1)]"
+      } ${canMove ? "touch-none select-none" : ""} ${canMove && !isDragging ? "cursor-grab" : ""} ${
+        isDeclined
+          ? "bg-surface-selected text-ink-muted line-through"
+          : "bg-accent text-accent-fg shadow-[0_8px_20px_-10px_rgb(0_0_0/0.5)]"
+      }`}
+    >
+      <span className="truncate">{horizon.title}</span>
+    </div>
+  );
 }
 
 /** The hours around a meeting: the meeting itself, everything else that day, and the time now. */
 export function MeetingDayStrip(props: MeetingDayStripProps) {
-  const { horizon, startHour, freeSlot, isDeclined } = props;
+  const { horizon, startHour, nowHour, freeSlot, isDeclined, onMove } = props;
   const target = horizon.laneBlocks.find((block) => block.isTarget);
   if (target === undefined) return null;
   const scale = { start: horizon.windowStartHour, end: horizon.windowEndHour };
-  const endHour = startHour + target.durationMinutes / 60;
-  const nowHour = target.startHour + (props.nowMs - horizon.startAt) / 3_600_000;
   const others = horizon.laneBlocks.filter((block) => !block.isTarget);
   const clash = isDeclined ? undefined : props.clash;
   const clashStart = Math.max(startHour, clash?.startHour ?? 0);
+
+  const hidesOwnStart = Math.min(startHour, freeSlot?.startHour ?? startHour) < target.startHour;
 
   return (
     <div className="relative mt-[30px] h-[132px] overflow-x-clip">
@@ -99,25 +157,30 @@ export function MeetingDayStrip(props: MeetingDayStripProps) {
           color={findEventColor(block, props.calendars)}
         />
       ))}
-      {freeSlot !== undefined && freeSlot.startHour !== startHour && (
+      {startHour !== target.startHour && (
         <div
-          style={placeSpan(scale, freeSlot.startHour, endOf(freeSlot))}
-          className="absolute top-[30px] flex h-11 items-center justify-center rounded-[10px] border border-dashed border-ok/55 bg-ok/10 text-[13px] font-semibold text-ok"
+          style={placeSpan(scale, target.startHour, endOf(target))}
+          className={`@container absolute top-[30px] flex h-11 items-center overflow-hidden rounded-[10px] border border-dashed border-hairline-strong px-2 text-[12px] whitespace-nowrap text-ink-muted ${
+            hidesOwnStart ? "justify-end" : ""
+          }`}
         >
-          Free
+          <span className="hidden @min-[84px]:inline">Still&nbsp;</span>
+          {formatHourOfDay(target.startHour)}
         </div>
       )}
-      <div
-        style={placeSpan(scale, startHour, endHour)}
-        title={horizon.title}
-        className={`absolute top-[30px] z-[3] flex h-11 items-center overflow-hidden rounded-[10px] px-[11px] text-[13px] font-semibold transition-[left] duration-[420ms] ease-[cubic-bezier(.2,.9,.2,1)] ${
-          isDeclined
-            ? "bg-surface-selected text-ink-muted line-through"
-            : "bg-accent text-accent-fg shadow-[0_8px_20px_-10px_rgb(0_0_0/0.5)]"
-        }`}
-      >
-        <span className="truncate">{horizon.title}</span>
-      </div>
+      {freeSlot !== undefined && freeSlot.startHour !== startHour && (
+        <button
+          type="button"
+          disabled={onMove === undefined}
+          aria-label={`Move the meeting to ${formatHourOfDay(freeSlot.startHour)}, when you are free`}
+          onClick={() => props.onPickFree(freeSlot.startHour)}
+          style={placeSpan(scale, freeSlot.startHour, endOf(freeSlot))}
+          className="absolute top-[30px] flex h-11 cursor-pointer items-center justify-center rounded-[10px] border border-dashed border-ok/55 bg-[color-mix(in_srgb,var(--ok)_10%,var(--sheet-canvas))] text-[13px] font-semibold text-ok hover:bg-[color-mix(in_srgb,var(--ok)_16%,var(--sheet-canvas))] disabled:pointer-events-none"
+        >
+          Free
+        </button>
+      )}
+      <MeetingBlock {...props} scale={scale} target={target} />
       {clash !== undefined && (
         <span
           aria-hidden="true"

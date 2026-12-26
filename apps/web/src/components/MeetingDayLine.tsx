@@ -1,0 +1,117 @@
+import { findEventColor, type ShownCalendars } from "../lib/calendarColors.ts";
+import {
+  describeAsk,
+  findClashAt,
+  isAskUnderWay,
+  measureMinutes,
+  nameAskedTime,
+  nameOrganizer,
+} from "../lib/meetingAsk.ts";
+import { describeClash, formatHourOfDay, type MeetingPhase } from "../lib/meetingTimes.ts";
+import type { Clock } from "../lib/useClock.ts";
+import type { MeetingQuestion } from "../lib/workspaceActionHelpers.ts";
+import type { RsvpHorizonView, RsvpStatus } from "../lib/workspaceTypes.ts";
+import { ClashLine } from "./ui/clash-line.tsx";
+
+type LaneBlock = RsvpHorizonView["laneBlocks"][number];
+
+/** Sends a question to the organiser, and takes it back. */
+export interface AskActions {
+  readonly allowSend: boolean;
+  readonly onAsk: (question: MeetingQuestion) => Promise<boolean>;
+  readonly onTakeBackAsk: (inviteId: string, outboxId: string) => Promise<void>;
+}
+
+export interface MeetingDayProps {
+  readonly horizon: RsvpHorizonView;
+  readonly clock: Clock;
+  readonly calendars: ShownCalendars;
+  readonly rsvpStatus: RsvpStatus;
+  readonly onChangeRsvp: (status: RsvpStatus) => void;
+  readonly askActions: AskActions;
+}
+
+function AskedLine(props: {
+  readonly horizon: RsvpHorizonView;
+  readonly ask: NonNullable<RsvpHorizonView["ask"]>;
+  readonly time: string;
+  readonly allowSend: boolean;
+  readonly onTakeBack: () => void;
+}) {
+  const { ask, time, allowSend, onTakeBack } = props;
+  const canTakeBack = ask.state === "waiting" || ask.state === "held";
+  return (
+    <ClashLine
+      color={isAskUnderWay(ask) ? undefined : "var(--overlap)"}
+      label={describeAsk(ask.state, { name: nameOrganizer(props.horizon), time, allowSend })}
+      wayOut={canTakeBack ? { label: "Undo", onClick: onTakeBack } : undefined}
+    />
+  );
+}
+
+interface MeetingDayLineProps extends MeetingDayProps {
+  readonly target: LaneBlock;
+  readonly phase: MeetingPhase;
+  readonly nowHour: number;
+  /** Where the person moved the meeting to, to see how that would be. */
+  readonly movedTo: number | undefined;
+  /** The free time to ask for when the person has not picked one. */
+  readonly freeHour: number | undefined;
+  readonly onStartAsking: (hour: number) => void;
+  /** Called once a question or a proposal was taken back. */
+  readonly onTakenBack: () => void;
+}
+
+/** The one line under the strip: how the picked time fits, what was asked, or what clashes. */
+export function MeetingDayLine(props: MeetingDayLineProps) {
+  const { horizon, target, movedTo, freeHour, askActions } = props;
+  const askFor = (hour: number | undefined) =>
+    hour === undefined || hour <= props.nowHour || horizon.askRoute === undefined
+      ? undefined
+      : {
+          label: `Ask ${nameOrganizer(horizon)} for ${formatHourOfDay(hour)}`,
+          onClick: () => props.onStartAsking(hour),
+        };
+  const { ask } = horizon;
+  if (movedTo === undefined && ask !== undefined) {
+    return (
+      <AskedLine
+        horizon={horizon}
+        ask={ask}
+        time={nameAskedTime(ask, horizon, props.clock.useUtc)}
+        allowSend={askActions.allowSend}
+        onTakeBack={() =>
+          void askActions.onTakeBackAsk(horizon.inviteId, ask.outboxId).then(props.onTakenBack)
+        }
+      />
+    );
+  }
+  if (movedTo === undefined && props.rsvpStatus === "proposed") {
+    return (
+      <ClashLine
+        label={`Proposed ${horizon.proposedSlotLabel ?? "another time"}`}
+        wayOut={{
+          label: "Undo",
+          onClick: () => {
+            props.onChangeRsvp("pending");
+            props.onTakenBack();
+          },
+        }}
+      />
+    );
+  }
+  const startHour = movedTo ?? target.startHour;
+  const clash = movedTo === undefined ? horizon.clash : findClashAt(horizon, movedTo);
+  if (clash === undefined) {
+    if (movedTo === undefined) return null;
+    return <ClashLine label="You’re free then" wayOut={askFor(movedTo)} />;
+  }
+  const endHour = startHour + measureMinutes(horizon) / 60;
+  return (
+    <ClashLine
+      color={findEventColor(clash, props.calendars)}
+      {...describeClash(clash, { startHour, endHour }, props.phase)}
+      wayOut={askFor(freeHour)}
+    />
+  );
+}
